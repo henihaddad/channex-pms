@@ -12,8 +12,8 @@
     "run_worker_first": ["/*", "!/_next/static/*", "!/*/_next/static/*"],
   },
   "observability": { "enabled": true },
-  // ADR-0012/0013: run next to Neon in AWS us-east-2
-  "placement": { "region": "aws:us-east-2" },
+  // ADR-0012/0013: run next to the database (Neon, AWS eu-central-1, Frankfurt, since 2026-12-03)
+  "placement": { "region": "aws:eu-central-1" },
   // ADR-0014: the Whop company key, from the account's Secrets Store (read with `.get()`)
   "secrets_store_secrets": [
     {

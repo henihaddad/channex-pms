@@ -3,6 +3,9 @@
 **Status:** accepted (2026-11-26, supersedes the web-app placement of ADR-0009 and the OpenNext
 build of ADR-0008)
 
+**Update 2026-12-03:** the database moved to Neon in AWS eu-central-1 (Frankfurt); both Workers
+are now placed at `aws:eu-central-1`.
+
 ## Context
 
 ADR-0009 moved the web app from Cloudflare (OpenNext) to Vercel because the Workers deployment

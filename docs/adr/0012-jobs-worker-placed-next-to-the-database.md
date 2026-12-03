@@ -2,6 +2,10 @@
 
 **Status:** accepted (2026-11-23; complements ADR-0009)
 
+**Update 2026-12-03:** the database moved to Neon in AWS eu-central-1 (Frankfurt); both Workers
+are now placed at `aws:eu-central-1`. The region and measurements below are those of the original
+decision.
+
 ## Context
 
 The job worker (`apps/worker-cf`, `otabridge-jobs`) runs on Cloudflare: a one-minute Cron Trigger

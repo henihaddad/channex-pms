@@ -48,7 +48,8 @@ the job worker, its queues and the landing page stay on Cloudflare (next section
 changes self-hosting.
 
 1. Vercel project `otabridge-app` with root directory `apps/web`, Node 22, functions region
-   `cle1` (Ohio, next to Neon); `apps/web/vercel.json` carries the install and build commands
+   `cle1` (Ohio, where Neon ran until 2026-12-03; switch it to `fra1`, Frankfurt, next to the
+   database, before using the fallback); `apps/web/vercel.json` carries the install and build commands
    (`pnpm turbo run build --filter=@pms/web` from the repository root) and `.vercelignore` keeps
    generated output out of the upload.
 2. Environment variables (production and preview): `DATABASE_URL` (the Neon **pooled**
@@ -69,7 +70,9 @@ changes self-hosting.
 
 The hosted service runs the same code on Cloudflare Workers: `apps/web` built with vinext
 (`apps/web/vite.config.mts`, ADR-0013) on the custom domain `app.otabridge.com`, the job worker as `apps/worker-cf` on Queues and a Cron Trigger, and
-Postgres on Neon behind Hyperdrive. Nothing here changes self-hosting.
+Postgres on Neon in AWS eu-central-1 (Frankfurt) behind Hyperdrive. Both Workers are placed next
+to the database (`placement.region` = `aws:eu-central-1`, ADR-0012). Nothing here changes
+self-hosting.
 
 1. Create the resources once: a Hyperdrive config pointing at the Neon database (caching
    disabled), the queues named in `apps/worker-cf/wrangler.jsonc` (`otabridge-*` plus

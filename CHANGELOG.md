@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The hosted database moved to Neon in Frankfurt (AWS eu-central-1) with all its data, and both
+  Workers (`otabridge-app` and `otabridge-jobs`) are placed there (`placement.region` =
+  `aws:eu-central-1`, ADR-0012, ADR-0013; persona: the host, spec 02).
+
 - Guest payments and billing run on Whop on the hosted service (ADR-0014; personas: the guest
   booking direct and the host paying for OTAbridge, spec 02). The booking checkout sends the guest
   to Whop's secure page for the amount due and confirms when they come back; a guest who paid and
