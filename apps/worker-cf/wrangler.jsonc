@@ -13,6 +13,14 @@
   "triggers": { "crons": ["* * * * *"] },
   "durable_objects": { "bindings": [{ "name": "LEASE", "class_name": "PropertyLease" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PropertyLease"] }],
+  // ADR-0014: the Whop company key, from the account's Secrets Store (read with `.get()`)
+  "secrets_store_secrets": [
+    {
+      "binding": "WHOP_API_KEY",
+      "store_id": "a3cdc16b422d46d2ae940e6e81befe6f",
+      "secret_name": "WHOP_API_KEY",
+    },
+  ],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",

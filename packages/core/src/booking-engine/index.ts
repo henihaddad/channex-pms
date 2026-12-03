@@ -11,6 +11,7 @@ export {
 } from "./search.js";
 export {
   FakePaymentProvider,
+  UnconfiguredPaymentProvider,
   type PaymentProvider,
   type PaymentIntent,
   type PaymentIntentRequest,

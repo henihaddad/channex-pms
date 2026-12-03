@@ -97,8 +97,9 @@ the complimentary plan and self-hosted installs.
   not upsells. Annual discount.
 - **Metering** — nightly `UsageRecord`s of active units; billed on the peak within
   the period, which matches how portfolios actually grow.
-- **Provider** — Stripe Billing behind a `BillingProvider` port so another
-  processor can be substituted.
+- **Provider** — a `BillingProvider` port so the processor can be substituted: **Whop** on
+  the hosted service (ADR-0014), Stripe Billing as the alternative. With no processor in
+  production, no card can be added and nothing is charged or reported paid.
 - **Invoicing** — automatic, with VAT/GST handling and reverse charge for EU B2B,
   tax IDs, and PDF delivery.
 - **Dunning** — retry schedule, escalating notices, grace period, then suspension
@@ -227,7 +228,12 @@ product and is not shown.
   a 14-day grace (tests drive it with a fake clock); a billing outage leaves the invoice open and
   the tenant untouched (BILL-1). Self-service: plan choice, card through Stripe's hosted Card
   Element and a SetupIntent (`startCardSetup`), so the one 3-D Secure challenge a European card
-  needs is answered at the desk and the invoices that follow are charged off-session, invoices
+  needs is answered at the desk and the invoices that follow are charged off-session. With Whop
+  (`WhopBillingProvider`, ADR-0014) "Add a card" opens Whop's setup checkout tagged with the
+  organization; Whop sends the host back to `/settings/billing?card=saved`, where the card saved
+  for that organization is recorded (the Whop member becomes the customer reference) and each
+  period's invoice, still our own draft, is charged off-session to it. A tenant whose customer
+  reference belongs to another processor gets a new one and its old card is dropped. Invoices
   with an explainer, cancel at period end, export, leave. *Deferred:* invoice
   PDFs of our own (the provider's PDF link is shown), tax-id validation against VIES.
 - **Support tooling** (§12.6): pre-granted time-boxed support access, impersonation approvals,

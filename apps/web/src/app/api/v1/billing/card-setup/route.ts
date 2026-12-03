@@ -2,7 +2,10 @@ import { startCardSetup } from "@pms/jobs";
 import { container } from "@/server/container";
 import { withPermission } from "@/server/with-permission";
 
-/** The client secret for setting a card up at the desk, so later invoices need no challenge. */
+/**
+ * Start setting a card up: the client secret for a hosted card field at the desk (Stripe), or
+ * the hosted page to send the host to and back from (Whop, ADR-0014).
+ */
 export const POST = withPermission.route(
   "billing:manage",
   {
@@ -20,6 +23,7 @@ export const POST = withPermission.route(
       mailer: c.mailer,
       billing: c.billing,
     };
-    return Response.json(await startCardSetup(deps, ctx.orgId, (fn) => fn(ctx.tx)));
+    const returnUrl = `${c.config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/settings/billing?card=saved`;
+    return Response.json(await startCardSetup(deps, ctx.orgId, (fn) => fn(ctx.tx), { returnUrl }));
   },
 );

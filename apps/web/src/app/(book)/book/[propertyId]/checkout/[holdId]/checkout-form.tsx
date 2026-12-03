@@ -28,11 +28,43 @@ type Guest = {
 };
 
 /**
+ * Whop's hosted checkout (ADR-0014): the guest is sent to pay there. On the way out the page
+ * goes by itself; the button is the way back in when the guest returns without having paid.
+ */
+function HostedPayment({ url, go, label }: { url: string; go: boolean; label: string }) {
+  useEffect(() => {
+    if (go) window.location.assign(url);
+  }, [go, url]);
+  return (
+    <a
+      href={url}
+      className="inline-flex h-12 items-center justify-center rounded-xl bg-accent px-5 text-base font-semibold text-accent-foreground"
+      data-testid="continue-to-payment"
+    >
+      {label}
+    </a>
+  );
+}
+
+/** Back from the hosted checkout: confirm again once, so the server reads what was paid. */
+function ResumeOnReturn({ formId }: { formId: string }) {
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    (document.getElementById(formId) as HTMLFormElement | null)?.requestSubmit();
+  }, [formId]);
+  return null;
+}
+
+/**
  * One form, one idempotency key (BE-6): a double click sends the same key twice and
  * gets the same booking. A declined card gets a fresh key so the retry is a new
  * attempt. The card is entered in Stripe's hosted field mounted on the marked element
  * and never reaches us; with no publishable key the field takes a token, which is what
- * the fake provider expects (spec 10 §10.4). The guest accepts the rate's terms before
+ * the fake provider expects (spec 10 §10.4). With Whop (`paymentMode` "redirect") there is
+ * no card field: the confirm sends the guest to Whop's page, and coming back (`returning`)
+ * confirms again by itself. The guest accepts the rate's terms before
  * paying (BE-1: nothing about the cancellation policy is a surprise). What went wrong
  * shows next to the button that was pressed, and takes the focus so a phone scrolls to it.
  */
@@ -42,6 +74,8 @@ export function CheckoutForm({
   needsPayment,
   guest,
   publishableKey,
+  paymentMode = "fields",
+  returning = false,
   paymentLine,
   acceptLine,
   labels,
@@ -51,6 +85,8 @@ export function CheckoutForm({
   needsPayment: boolean;
   guest: Guest | null;
   publishableKey: string | null;
+  paymentMode?: "fields" | "redirect";
+  returning?: boolean;
   paymentLine: string;
   acceptLine: string;
   labels: Record<string, string>;
@@ -78,7 +114,28 @@ export function CheckoutForm({
     <form id={FORM_ID} action={action} className="flex flex-col gap-5" data-testid="checkout-form">
       <input type="hidden" name="holdId" value={holdId} />
       <input type="hidden" name="idempotencyKey" value={key} />
-      {state.requiresAction ? (
+      {returning && !state.requiresAction && !state.declined && !state.error ? (
+        <Section title={labels.payment}>
+          {g?.email ? <input type="hidden" name="email" value={g.email} /> : null}
+          <p className="text-sm" data-testid="checking-payment" role="status">
+            {labels.checkingPayment}
+          </p>
+          <ResumeOnReturn formId={FORM_ID} />
+        </Section>
+      ) : state.requiresAction?.startsWith("https://") ? (
+        <Section title={labels.payment}>
+          {g?.email ? <input type="hidden" name="email" value={g.email} /> : null}
+          <p className="text-sm" data-testid="requires-action">
+            {returning ? labels.paymentNotFinished : labels.hostedPaymentHint}
+          </p>
+          {problemAlert}
+          <HostedPayment
+            url={state.requiresAction}
+            go={!returning}
+            label={labels.continueToPayment!}
+          />
+        </Section>
+      ) : state.requiresAction ? (
         <Section title={labels.payment}>
           <p className="text-sm" data-testid="requires-action">
             {labels.requiresAction}
@@ -149,7 +206,11 @@ export function CheckoutForm({
           </Section>
           <Section title={needsPayment ? labels.payment : undefined}>
             <p className="text-[13px] leading-relaxed text-muted">{paymentLine}</p>
-            {needsPayment ? (
+            {needsPayment && paymentMode === "redirect" ? (
+              <p className="text-[13px] leading-relaxed text-muted" data-testid="hosted-payment">
+                {labels.hostedPaymentHint}
+              </p>
+            ) : needsPayment ? (
               <div data-payment-mount>
                 <CardField
                   formId={FORM_ID}

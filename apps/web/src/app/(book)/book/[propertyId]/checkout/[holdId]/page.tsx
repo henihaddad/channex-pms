@@ -28,7 +28,7 @@ export default async function CheckoutPage({
   searchParams,
 }: {
   params: Promise<{ propertyId: string; holdId: string }>;
-  searchParams: Promise<{ embed?: string }>;
+  searchParams: Promise<{ embed?: string; paid?: string }>;
 }) {
   const { propertyId, holdId } = await params;
   const sp = await searchParams;
@@ -128,6 +128,8 @@ export default async function CheckoutPage({
                 needsPayment={q.dueNowMinor > 0}
                 guest={hold.guest ? { ...hold.guest, consent: hold.consentMarketing } : null}
                 publishableKey={process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null}
+                paymentMode={c.payments.checkout === "redirect" ? "redirect" : "fields"}
+                returning={sp.paid === "1" && q.dueNowMinor > 0}
                 paymentLine={paymentLine}
                 acceptLine={t("acceptTerms", {
                   rate: labels.ratePlan ?? t("rate"),
@@ -154,6 +156,10 @@ export default async function CheckoutPage({
                   afterConfirm: t("afterConfirm"),
                   requiresAction: t("requiresAction"),
                   completeVerification: t("completeVerification"),
+                  hostedPaymentHint: t("hostedPaymentHint"),
+                  continueToPayment: t("continueToPayment"),
+                  checkingPayment: t("checkingPayment"),
+                  paymentNotFinished: t("paymentNotFinished"),
                   declined: t("declined", { reason: "{reason}" }),
                 }}
               />

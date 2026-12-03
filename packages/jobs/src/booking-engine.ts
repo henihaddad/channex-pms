@@ -327,6 +327,9 @@ export async function saveHoldGuest(
   await repo.updateHold(holdId, { guest, consentMarketing });
 }
 
+/** How long a hold whose guest is on a hosted checkout outlives its expiry. */
+const PAYMENT_GRACE_MS = 30 * 60_000;
+
 /** Expired holds give the rooms back; scheduled every minute (BE-5). */
 export async function expireHolds(deps: EngineDeps, orgId?: string): Promise<number> {
   const nowIso = deps.clock.now().toString();
@@ -342,10 +345,56 @@ export async function expireHolds(deps: EngineDeps, orgId?: string): Promise<num
       ).map((r) => r.org_id);
   let released = 0;
   for (const org of orgs) {
+    const expired = await asSystem(deps.db, org, (tx) =>
+      repoFor(deps, tx, org).expiredHolds(nowIso),
+    );
+    // A guest who paid on a hosted checkout and never came back still gets the booking: the
+    // payment is read before the room is given back (never silently lose a booking). One still
+    // being paid keeps its room for a grace period. The provider call runs outside a transaction.
+    const outcomes = new Map<string, PaymentIntent>();
+    for (const h of expired) {
+      if (!h.paymentIntentId) continue;
+      try {
+        outcomes.set(h.id, await deps.payments.confirmIntent(h.paymentIntentId));
+      } catch (e) {
+        deps.log.warn(
+          { holdId: h.id, err: e instanceof Error ? e.message : String(e) },
+          "booking_engine.hold_payment_unreadable",
+        );
+        outcomes.set(h.id, { intentId: h.paymentIntentId, status: "requires_action" });
+      }
+    }
     released += await asSystem(deps.db, org, async (tx) => {
       const repo = repoFor(deps, tx, org);
       let n = 0;
-      for (const h of await repo.expiredHolds(nowIso)) {
+      for (const h of expired) {
+        const paid = outcomes.get(h.id);
+        if (paid?.status === "succeeded") {
+          const claim = await repo.claimHold(h.id, `sweep:${h.id}`);
+          const hold = claim.claimed ? await repo.hold(h.id) : null;
+          if (!hold) continue;
+          try {
+            // not released yet, the hold still owns its room: convert it at the price it quoted
+            const owned = { ...hold, expiresAt: new Date(Date.parse(nowIso) + 1000).toISOString() };
+            await finalize(deps, tx, org, owned, paid, nowIso);
+          } catch (e) {
+            // the money is taken: keep the room and say so loudly rather than release it
+            deps.log.error(
+              {
+                holdId: h.id,
+                payment: paid.intentId,
+                err: e instanceof Error ? e.message : String(e),
+              },
+              "booking_engine.paid_hold_not_converted",
+            );
+          }
+          continue;
+        }
+        if (
+          paid?.status === "requires_action" &&
+          Date.parse(nowIso) - Date.parse(h.expiresAt) < PAYMENT_GRACE_MS
+        )
+          continue;
         await repo.releaseHold(h.id, "expired");
         await recomputeAvailability(
           tx,
@@ -448,15 +497,22 @@ export async function confirmBooking(
   const dueNow = hold.quote.dueNowMinor;
   let intent: PaymentIntent | null = null;
   if (dueNow > 0) {
+    const redirect = deps.payments.checkout === "redirect";
     if (hold.paymentIntentId) intent = await deps.payments.confirmIntent(hold.paymentIntentId);
     else {
-      if (!input.paymentMethodToken)
+      if (!input.paymentMethodToken && !redirect)
         throw new EngineError("payment_required", "A payment method is required");
       intent = await deps.payments.createIntent({
         amountMinor: dueNow,
         currency: hold.quote.currency,
-        paymentMethodToken: input.paymentMethodToken,
+        paymentMethodToken: input.paymentMethodToken ?? "",
         capture: "automatic",
+        // a hosted checkout (Whop) brings the guest back to this checkout, which confirms again
+        ...(redirect
+          ? {
+              returnUrl: `${(deps.appUrl ?? "").replace(/\/+$/, "")}/book/${hold.propertyId}/checkout/${hold.id}?paid=1`,
+            }
+          : {}),
         description: `Stay ${hold.arrivalDate} → ${hold.departureDate}`,
         // one intent per confirm attempt: a retry after a decline is a new attempt, a double click is not
         idempotencyKey: `hold:${hold.id}:${input.idempotencyKey}`,

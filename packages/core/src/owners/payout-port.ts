@@ -62,3 +62,21 @@ export class FakePayoutProvider implements PayoutProvider {
     for (const t of this.transfers.values()) if (t.state === "in_transit") t.state = "paid";
   }
 }
+
+/**
+ * No payout provider: an automatic transfer fails with a reason the manager can act on, and the
+ * owner is paid by bank transfer recorded by hand (spec 17 §17.4). Never reports money as sent.
+ */
+export class UnconfiguredPayoutProvider implements PayoutProvider {
+  readonly kind = "unconfigured";
+  async createTransfer(req: PayoutRequest): Promise<PayoutOutcome> {
+    return {
+      providerRef: `unconfigured:${req.payoutId}`,
+      state: "failed",
+      failureReason: "automatic payouts are not available; pay by bank transfer and record it",
+    };
+  }
+  async getTransfer(providerRef: string): Promise<PayoutOutcome> {
+    return { providerRef, state: "failed", failureReason: "automatic payouts are not available" };
+  }
+}

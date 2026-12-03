@@ -3350,7 +3350,11 @@
     "afterConfirm": "Vous recevrez un e-mail de confirmation dans la minute, avec le lien vers votre espace séjour : itinéraire, Wi-Fi et code d'accès.",
     "fromTime": "à partir de {time}",
     "byTime": "avant {time}",
-    "youSave": "Vous économisez {amount} par rapport à {channel}"
+    "youSave": "Vous économisez {amount} par rapport à {channel}",
+    "hostedPaymentHint": "Vous payez sur la page sécurisée de Whop, puis vous revenez directement ici pour votre confirmation.",
+    "continueToPayment": "Continuer vers le paiement",
+    "checkingPayment": "Vérification de votre paiement…",
+    "paymentNotFinished": "Votre paiement n'est pas encore terminé. Votre chambre reste réservée pendant que vous le finalisez."
   },
   "guest": {
     "title": "Votre séjour",
@@ -3564,7 +3568,14 @@
     "leaveConfirm": "Commencer la sortie",
     "leaveCancel": "Rester",
     "leaving": "Lancement du départ…",
-    "selfHostedExport": "Les installations auto-hébergées peuvent exporter le même lot ici."
+    "selfHostedExport": "Les installations auto-hébergées peuvent exporter le même lot ici.",
+    "hostedCardHint": "Vous ajoutez la carte sur la page sécurisée de Whop ; le numéro n'atteint jamais OTAbridge. Vos factures y sont ensuite prélevées chaque mois.",
+    "addCardHosted": "Ajouter une carte",
+    "replaceCardHosted": "Remplacer la carte",
+    "openingCardPage": "Ouverture de Whop…",
+    "savingCard": "Enregistrement de votre carte…",
+    "cardNotSaved": "Aucune carte n'a été enregistrée sur Whop. Ajoutez la carte à nouveau.",
+    "cardUnavailable": "Le paiement par carte n'est pas encore disponible. Vos factures restent ouvertes d'ici là ; rien n'est prélevé."
   },
   "plugins": {
     "title": "Extensions",

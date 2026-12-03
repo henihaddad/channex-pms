@@ -522,6 +522,9 @@ export class DrizzleBookingEngineRepository {
       roomTypeId: string;
       arrivalDate: string;
       departureDate: string;
+      /** A payment started for this hold (a redirect checkout the guest may still complete). */
+      paymentIntentId: string | null;
+      expiresAt: string;
     }>
   > {
     const rows = await rawRows<{
@@ -530,9 +533,13 @@ export class DrizzleBookingEngineRepository {
       room_type_id: string;
       arrival_date: string;
       departure_date: string;
+      payment_intent_id: string | null;
+      expires_at: string;
     }>(
       this.tx,
-      sql`select id, property_id, room_type_id, arrival_date::text, departure_date::text from booking_hold where org_id = ${this.orgId} and state = 'held' and expires_at <= ${nowIso}`,
+      sql`select id, property_id, room_type_id, arrival_date::text, departure_date::text, payment_intent_id,
+            to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as expires_at
+          from booking_hold where org_id = ${this.orgId} and state = 'held' and expires_at <= ${nowIso}`,
     );
     return rows.map((r) => ({
       id: r.id,
@@ -540,6 +547,8 @@ export class DrizzleBookingEngineRepository {
       roomTypeId: r.room_type_id,
       arrivalDate: r.arrival_date,
       departureDate: r.departure_date,
+      paymentIntentId: r.payment_intent_id,
+      expiresAt: r.expires_at,
     }));
   }
 

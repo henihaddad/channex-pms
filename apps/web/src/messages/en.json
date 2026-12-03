@@ -3350,7 +3350,11 @@
     "afterConfirm": "You'll get a confirmation email within a minute, with a link to your stay portal: directions, Wi-Fi and the door code.",
     "fromTime": "from {time}",
     "byTime": "by {time}",
-    "youSave": "You save {amount} vs {channel}"
+    "youSave": "You save {amount} vs {channel}",
+    "hostedPaymentHint": "You pay on Whop's secure page and come straight back here to your confirmation.",
+    "continueToPayment": "Continue to payment",
+    "checkingPayment": "Checking your payment…",
+    "paymentNotFinished": "Your payment isn't finished yet. Your room is still held while you complete it."
   },
   "guest": {
     "title": "Your stay",
@@ -3564,7 +3568,14 @@
     "leaveConfirm": "Start offboarding",
     "leaveCancel": "Stay",
     "leaving": "Starting offboarding…",
-    "selfHostedExport": "Self-hosted installations can export the same bundle here."
+    "selfHostedExport": "Self-hosted installations can export the same bundle here.",
+    "hostedCardHint": "You add the card on Whop's secure page; the number never reaches OTAbridge. Invoices are then charged to it each month.",
+    "addCardHosted": "Add a card",
+    "replaceCardHosted": "Replace card",
+    "openingCardPage": "Opening Whop…",
+    "savingCard": "Saving your card…",
+    "cardNotSaved": "No card was saved on Whop. Add the card again.",
+    "cardUnavailable": "Card payments are not available yet. Your invoices stay open until they are; nothing is charged."
   },
   "plugins": {
     "title": "Plugins",

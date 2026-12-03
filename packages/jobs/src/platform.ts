@@ -9,6 +9,7 @@ import {
   DEFAULT_PLUGIN_POLICY,
   LocalDate,
   type BillingProvider,
+  type CardSetup,
   type Clock,
   type Crypto,
   type Mailer,
@@ -31,6 +32,9 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import type { TxRunner } from "./channels.js";
+
+/** Every plan is priced in euros (spec 12 §12.5); a card is set up for that currency. */
+const BILLING_CURRENCY = "EUR";
 
 export interface PlatformDeps {
   db: Db;
@@ -189,15 +193,17 @@ export async function choosePlan(
 
 /**
  * The customer at the billing provider we are actually talking to. A tenant that chose its
- * plan while the fake provider was wired (a demo, a self-hosted install before Stripe was
- * configured) carries a `cus_fake_…` reference no real provider knows: create the customer
- * for real and keep the new reference, rather than failing every card and every invoice.
+ * plan while another provider was wired (the fake one in a demo, Stripe before the move to
+ * Whop) carries a reference this provider does not know: create the customer here and keep
+ * the new reference, dropping the old card, rather than failing every card and every invoice.
  */
 async function customerFor(deps: PlatformDeps, orgId: string, run: TxRunner): Promise<string> {
   const sub = await run((tx) => repoFor(deps, tx, orgId).subscription());
   if (!sub?.customerRef) throw new Error("choose a plan first");
-  if (deps.billing.kind === "fake" || !sub.customerRef.startsWith("cus_fake_"))
-    return sub.customerRef;
+  const foreign = deps.billing.recognizes
+    ? !deps.billing.recognizes(sub.customerRef)
+    : sub.customerRef.startsWith("cus_fake_");
+  if (deps.billing.kind === "fake" || !foreign) return sub.customerRef;
   const customer = await deps.billing.ensureCustomer({
     orgId,
     name: sub.billingName ?? orgId,
@@ -206,8 +212,12 @@ async function customerFor(deps: PlatformDeps, orgId: string, run: TxRunner): Pr
     vatId: sub.vatId,
     customerRef: null,
   });
+  // a card saved with the previous processor cannot be charged by this one (ADR-0014)
   await run((tx) =>
-    repoFor(deps, tx, orgId).updateSubscription({ customerRef: customer.customerRef }),
+    repoFor(deps, tx, orgId).updateSubscription({
+      customerRef: customer.customerRef,
+      paymentMethod: null,
+    }),
   );
   return customer.customerRef;
 }
@@ -220,8 +230,14 @@ export async function startCardSetup(
   deps: PlatformDeps,
   orgId: string,
   run: TxRunner,
-): Promise<{ clientSecret: string }> {
-  return deps.billing.startCardSetup(await customerFor(deps, orgId, run));
+  opts: { returnUrl: string },
+): Promise<CardSetup> {
+  const customerRef = await customerFor(deps, orgId, run);
+  return deps.billing.startCardSetup(customerRef, {
+    orgId,
+    returnUrl: opts.returnUrl,
+    currency: BILLING_CURRENCY,
+  });
 }
 
 export async function attachPaymentMethod(
@@ -231,11 +247,39 @@ export async function attachPaymentMethod(
   run: TxRunner,
 ): Promise<{ brand: string; last4: string }> {
   const customerRef = await customerFor(deps, orgId, run);
-  const method = await deps.billing.attachPaymentMethod(customerRef, methodToken);
-  await run((tx) => repoFor(deps, tx, orgId).updateSubscription({ paymentMethod: method }));
+  const attached = await deps.billing.attachPaymentMethod(customerRef, methodToken, { orgId });
+  const method = { methodRef: attached.methodRef, brand: attached.brand, last4: attached.last4 };
+  // a provider that learns the customer at checkout (Whop) names it now
+  await run((tx) =>
+    repoFor(deps, tx, orgId).updateSubscription({
+      paymentMethod: method,
+      ...(attached.customerRef ? { customerRef: attached.customerRef } : {}),
+    }),
+  );
   // a fresh card pays the open invoice straight away (dunning recovery)
   await collectOpenInvoice(deps, orgId, run);
   return { brand: method.brand, last4: method.last4 };
+}
+
+/**
+ * Back from the processor's own card page (Whop, ADR-0014): record the card that was saved there.
+ * False when none was, so the console can say so instead of failing the page.
+ */
+export async function saveHostedCard(
+  deps: PlatformDeps,
+  orgId: string,
+  run: TxRunner,
+): Promise<boolean> {
+  try {
+    await attachPaymentMethod(deps, orgId, "hosted", run);
+    return true;
+  } catch (e) {
+    deps.log.warn(
+      { orgId, err: e instanceof Error ? e.message : String(e) },
+      "billing.hosted_card.not_saved",
+    );
+    return false;
+  }
 }
 
 /**
@@ -259,6 +303,7 @@ async function collectOpenInvoice(
       ? await deps.billing.retry(open.invoice.providerRef)
       : await deps.billing.charge({
           customerRef: open.sub.customerRef,
+          paymentMethodRef: open.sub.paymentMethod?.methodRef ?? null,
           draft: open.invoice.draft as never,
           idempotencyKey: `invoice:${orgId}:${open.invoice.periodFrom}`,
           description: `Channex PMS ${open.invoice.periodFrom} → ${open.invoice.periodTo}`,
@@ -389,6 +434,7 @@ export async function invoicePeriod(
         : built.sub.customerRef
           ? await deps.billing.charge({
               customerRef: built.sub.customerRef,
+              paymentMethodRef: built.sub.paymentMethod?.methodRef ?? null,
               draft: built.draft,
               idempotencyKey: `invoice:${orgId}:${period.from}`,
               description: `Channex PMS ${period.from} → ${period.to}`,

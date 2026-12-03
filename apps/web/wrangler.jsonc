@@ -14,6 +14,14 @@
   "observability": { "enabled": true },
   // ADR-0012/0013: run next to Neon in AWS us-east-2
   "placement": { "region": "aws:us-east-2" },
+  // ADR-0014: the Whop company key, from the account's Secrets Store (read with `.get()`)
+  "secrets_store_secrets": [
+    {
+      "binding": "WHOP_API_KEY",
+      "store_id": "a3cdc16b422d46d2ae940e6e81befe6f",
+      "secret_name": "WHOP_API_KEY",
+    },
+  ],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",

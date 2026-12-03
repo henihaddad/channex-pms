@@ -21,7 +21,9 @@ export {
 export { QUOTA_EXEMPT, quotaCheck, type QuotaDecision } from "./quotas.js";
 export {
   FakeBillingProvider,
+  UnconfiguredBillingProvider,
   type BillingProvider,
+  type CardSetup,
   type BillingCustomer,
   type BillingPaymentMethod,
   type BillingInvoiceResult,

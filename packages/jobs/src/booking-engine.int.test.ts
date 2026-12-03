@@ -7,6 +7,9 @@ import {
   FakePaymentProvider,
   Id,
   type Crypto,
+  type PaymentIntent,
+  type PaymentIntentRequest,
+  type PaymentProvider,
 } from "@pms/core";
 import { createTestDb } from "@pms/db/testing";
 import {
@@ -447,5 +450,126 @@ describe("storefront card (spec 10 §10.3)", () => {
     expect(after.pricing.markupBps).toEqual({ airbnb: 1000 });
     // the hidden review (Airbnb holds it back until the host reviews) does not count
     expect(after.reviews).toEqual({ count: 2, ratingSum: 18 });
+  });
+});
+
+/**
+ * A hosted checkout (Whop, ADR-0014): the confirm sends the guest to the provider's page, the
+ * return confirms again, and a guest who paid but never came back still gets the booking when
+ * the hold expires (never silently lose a booking); one still paying keeps the room for a while.
+ */
+class RedirectPayments implements PaymentProvider {
+  readonly kind = "redirect-test";
+  readonly checkout = "redirect" as const;
+  readonly created: PaymentIntentRequest[] = [];
+  readonly outcome = new Map<string, PaymentIntent>();
+  async createIntent(req: PaymentIntentRequest): Promise<PaymentIntent> {
+    this.created.push(req);
+    const intentId = `ch_${String(this.created.length)}`;
+    return { intentId, status: "requires_action", nextAction: `https://pay.example/${intentId}` };
+  }
+  async confirmIntent(intentId: string): Promise<PaymentIntent> {
+    return this.outcome.get(intentId) ?? { intentId, status: "requires_action" };
+  }
+  capture(intentId: string): Promise<PaymentIntent> {
+    return this.confirmIntent(intentId);
+  }
+  async refund(): Promise<{ refundId: string; status: "succeeded" | "failed" }> {
+    return { refundId: "r", status: "succeeded" };
+  }
+}
+
+describe("hosted checkout (spec 10 §10.4, ADR-0014)", () => {
+  const redirect = new RedirectPayments();
+  const hosted = (): EngineDeps => ({ ...deps, payments: redirect });
+  const holdState = async (id: string) =>
+    (
+      await run((tx) =>
+        rawRows<{ state: string; booking_id: string | null; payment_intent_id: string | null }>(
+          tx,
+          sql`select state, booking_id, payment_intent_id from booking_hold where id = ${id}`,
+        ),
+      )
+    )[0]!;
+
+  it("needs no card: the guest is sent to the provider's page and comes back to this checkout", async () => {
+    const hold = await run((tx) =>
+      createHold(hosted(), tx, ORG, holdInput("2026-06-01", "2026-06-03")),
+    );
+    await run((tx) => saveHoldGuest(hosted(), tx, ORG, hold.holdId, guest, false));
+    const r = await confirmBooking(
+      hosted(),
+      ORG,
+      { holdId: hold.holdId, idempotencyKey: "h1", paymentMethodToken: null },
+      run,
+    );
+    expect(r).toEqual({
+      state: "requires_action",
+      holdId: hold.holdId,
+      nextAction: `https://pay.example/ch_${String(redirect.created.length)}`,
+    });
+    const sent = redirect.created.at(-1)!;
+    expect(sent.paymentMethodToken).toBe("");
+    expect(sent.returnUrl).toBe(
+      `https://pms.example/book/${propertyId}/checkout/${hold.holdId}?paid=1`,
+    );
+    expect((await holdState(hold.holdId)).payment_intent_id).toBe(
+      `ch_${String(redirect.created.length)}`,
+    );
+    // back from the page, paid: the same hold confirms
+    redirect.outcome.set(`ch_${String(redirect.created.length)}`, {
+      intentId: "pay_back",
+      status: "succeeded",
+    });
+    const back = await confirmBooking(
+      hosted(),
+      ORG,
+      { holdId: hold.holdId, idempotencyKey: "h1-back", paymentMethodToken: null },
+      run,
+    );
+    expect(back.state).toBe("confirmed");
+  });
+
+  it("converts a paid hold whose guest never came back, keeps one still paying, then releases it", async () => {
+    const start = clock.now().toString();
+    const paid = await run((tx) =>
+      createHold(hosted(), tx, ORG, holdInput("2026-06-10", "2026-06-12")),
+    );
+    const paying = await run((tx) =>
+      createHold(hosted(), tx, ORG, holdInput("2026-06-20", "2026-06-22")),
+    );
+    for (const h of [paid, paying]) {
+      await run((tx) => saveHoldGuest(hosted(), tx, ORG, h.holdId, guest, false));
+      await confirmBooking(
+        hosted(),
+        ORG,
+        { holdId: h.holdId, idempotencyKey: `k-${h.holdId}`, paymentMethodToken: null },
+        run,
+      );
+    }
+    const paidIntent = (await holdState(paid.holdId)).payment_intent_id!;
+    redirect.outcome.set(paidIntent, { intentId: "pay_late", status: "succeeded" });
+    try {
+      clock.advance({ minutes: 20 });
+      await expireHolds(hosted());
+      const converted = await holdState(paid.holdId);
+      expect(converted.state).toBe("converted");
+      expect(converted.booking_id).toBeTruthy();
+      const [pay] = await run((tx) =>
+        rawRows<{ provider_ref: string }>(
+          tx,
+          sql`select provider_ref from payment where folio_id in (select id from folio where booking_id = ${converted.booking_id})`,
+        ),
+      );
+      expect(pay?.provider_ref).toBe("pay_late");
+      // still on the provider's page: the room stays held through the grace period
+      expect((await holdState(paying.holdId)).state).toBe("held");
+      clock.advance({ minutes: 40 });
+      await expireHolds(hosted());
+      expect((await holdState(paying.holdId)).state).toBe("expired");
+      expect(await availability("2026-06-20")).toBe(1);
+    } finally {
+      clock.set(start);
+    }
   });
 });

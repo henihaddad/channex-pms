@@ -103,7 +103,9 @@ gross booking revenue (nights in period, per BookingRoomDay)
 
 - Via the `PayoutProvider` port: Stripe Connect transfers as the reference
   implementation; **manual bank-transfer recording is fully supported** and will be
-  the majority case initially.
+  the majority case initially. Whop (ADR-0014) pays only Whop accounts, so on the hosted
+  service, which runs on Whop without Stripe, every payout is a recorded bank transfer: an
+  automatic transfer fails with that reason and is never reported as sent.
 - **PAY-1** `payout:execute` is step-up gated; four-eyes above a configurable
   amount. Bank details are stored as provider tokens or encrypted references, never
   plain, and are never displayed in full after entry.

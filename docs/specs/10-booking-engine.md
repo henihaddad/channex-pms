@@ -97,9 +97,12 @@ Non-functional:
 
 ## 10.4 Payments
 
-Through the `PaymentProvider` port; **Stripe** is the reference implementation, and
-Channex's payment application / Stripe tokenisation app is supported for
-properties already using it.
+Through the `PaymentProvider` port. The hosted service takes guest payments through **Whop**
+(ADR-0014): the guest pays on Whop's hosted checkout and comes back to the confirmation, so no
+card data reaches us. **Stripe** remains supported for self-hosted installs, and Channex's
+payment application / Stripe tokenisation app is supported for properties already using it.
+With no processor configured in production, a payment is declined with "online payment is not
+available" (pay-at-property rates still book); the demo's fake provider never runs in production.
 
 - Policy-driven guarantee: card-on-file, deposit (fixed or %), full prepayment, or
   pay-at-property. The settings form takes amounts in the property currency and
@@ -292,6 +295,15 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   (BE-11). A challenge comes back as the intent's client secret: `CardChallenge` runs
   `handleNextAction` in place and submits again, and `confirmIntent` reads the intent before
   confirming so an intent the browser already carried through is not confirmed twice.
+  `WhopPaymentProvider` (ADR-0014) is a redirect checkout (`checkout = "redirect"`): the
+  confirm creates a one-time Whop checkout for exactly the amount due, with its own price, and
+  answers `requires_action` with the checkout URL; the page goes there, and Whop sends the
+  guest back to `…/checkout/<hold>?paid=1`, which confirms again by itself. `confirmIntent`
+  finds the checkout's payments by its price; a paid one answers with the Whop payment id,
+  which is the folio payment's reference and what refunds use. A guest who paid and never came
+  back still gets the booking: the hold sweep reads the payment of an expired hold before
+  giving the room back, converts a paid one at the price it quoted, and keeps one still being
+  paid for 30 minutes past its expiry.
   *Deferred:* card-on-file vaulting through a SetupIntent (the guarantee is accepted, no
   instrument is stored in v0.6); multi-room bookings in one transaction (BE-3, one room type
   per hold today).

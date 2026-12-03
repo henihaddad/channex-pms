@@ -18,8 +18,22 @@ export interface BillingInvoiceResult {
   failureReason?: string;
 }
 
+/**
+ * How the browser sets a card up: a client secret for a hosted card field on our page (Stripe),
+ * or a hosted page to send the customer to and back from (Whop).
+ */
+export interface CardSetup {
+  clientSecret?: string;
+  redirectUrl?: string;
+}
+
 export interface BillingProvider {
   readonly kind: string;
+  /**
+   * Whether a stored customer reference was made by this provider. A tenant set up under another
+   * processor (or the fake one) gets a new customer here instead of failing every charge.
+   */
+  recognizes?(customerRef: string): boolean;
   ensureCustomer(input: {
     orgId: string;
     name: string;
@@ -33,12 +47,24 @@ export interface BillingProvider {
    * which is where a European card answers its one 3-D Secure challenge, so the invoices
    * that follow are charged off-session without another one.
    */
-  startCardSetup(customerRef: string): Promise<{ clientSecret: string }>;
-  /** A provider token from hosted fields; never a PAN. */
-  attachPaymentMethod(customerRef: string, methodToken: string): Promise<BillingPaymentMethod>;
+  startCardSetup(
+    customerRef: string,
+    opts: { orgId: string; returnUrl: string; currency: string },
+  ): Promise<CardSetup>;
+  /**
+   * A provider token from hosted fields (or the marker the hosted page returns with); never a PAN.
+   * A provider that only learns who the customer is at checkout returns the new `customerRef`.
+   */
+  attachPaymentMethod(
+    customerRef: string,
+    methodToken: string,
+    opts: { orgId: string },
+  ): Promise<BillingPaymentMethod & { customerRef?: string }>;
   /** Create and try to collect an invoice for one period; idempotent per key. */
   charge(input: {
     customerRef: string;
+    /** The stored method's reference, for a provider that charges a method rather than a customer. */
+    paymentMethodRef?: string | null;
     draft: InvoiceDraft;
     idempotencyKey: string;
     description: string;
@@ -69,7 +95,7 @@ export class FakeBillingProvider implements BillingProvider {
     this.customers.set(ref, { name: input.name, email: input.email });
     return { customerRef: ref };
   }
-  async startCardSetup(customerRef: string): Promise<{ clientSecret: string }> {
+  async startCardSetup(customerRef: string): Promise<CardSetup> {
     return { clientSecret: `seti_fake_${customerRef}_secret_fake` };
   }
   async attachPaymentMethod(
@@ -137,3 +163,27 @@ const strip = (i: BillingInvoiceResult): BillingInvoiceResult => ({
   pdfUrl: i.pdfUrl,
   ...(i.failureReason ? { failureReason: i.failureReason } : {}),
 });
+
+/**
+ * Hosted production with no billing processor configured: nothing is charged and nothing is
+ * reported paid. A card cannot be added, and a charge throws, which leaves the invoice open
+ * without touching the tenant (BILL-1).
+ */
+export class UnconfiguredBillingProvider implements BillingProvider {
+  readonly kind = "unconfigured";
+  async ensureCustomer(input: { orgId: string; customerRef: string | null }) {
+    return { customerRef: input.customerRef ?? `unconfigured:${input.orgId}` };
+  }
+  async startCardSetup(): Promise<CardSetup> {
+    throw new Error("card payments are not available yet");
+  }
+  async attachPaymentMethod(): Promise<BillingPaymentMethod & { customerRef?: string }> {
+    throw new Error("card payments are not available yet");
+  }
+  async charge(): Promise<BillingInvoiceResult> {
+    throw new Error("billing provider not configured");
+  }
+  async retry(): Promise<BillingInvoiceResult> {
+    throw new Error("billing provider not configured");
+  }
+}

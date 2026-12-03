@@ -1,8 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { DrizzlePlatformRepository, type InvoiceRow, type SubscriptionRow } from "@pms/db";
-import { attachPaymentMethod, choosePlan, transitionTenant } from "@pms/jobs";
+import {
+  attachPaymentMethod,
+  choosePlan,
+  saveHostedCard,
+  transitionTenant,
+  type TxRunner,
+} from "@pms/jobs";
 import type { Plan } from "@pms/core";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
@@ -109,19 +116,22 @@ export const attachCardAction = withPermission<[FormData], void>(
   },
   async (ctx, fd) => {
     const c = await container();
-    await attachPaymentMethod(
-      {
-        db: c.db.db,
-        clock: c.clock,
-        crypto: c.crypto,
-        log: c.log,
-        mailer: c.mailer,
-        billing: c.billing,
-      },
-      ctx.orgId,
-      str(fd, "cardToken"),
-      (fn) => fn(ctx.tx),
-    );
+    const deps = {
+      db: c.db.db,
+      clock: c.clock,
+      crypto: c.crypto,
+      log: c.log,
+      mailer: c.mailer,
+      billing: c.billing,
+    };
+    const run: TxRunner = (fn) => fn(ctx.tx);
+    // back from the processor's own page (Whop, ADR-0014): leave the return URL either way
+    if (str(fd, "cardToken") === "hosted") {
+      const saved = await saveHostedCard(deps, ctx.orgId, run);
+      revalidatePath("/settings/billing");
+      redirect(saved ? "/settings/billing" : "/settings/billing?card=failed");
+    }
+    await attachPaymentMethod(deps, ctx.orgId, str(fd, "cardToken"), run);
     revalidatePath("/settings/billing");
   },
 );

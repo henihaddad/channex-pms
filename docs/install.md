@@ -8,7 +8,7 @@ steps below are everything that stands between you and it.
 - A Linux host with Docker 24+ and Compose v2, 4 vCPU and 8 GB for the reference load
   (200 properties, spec 13 §13.7), a public hostname with DNS pointing at it.
 - A Channex account and API key (production or staging).
-- Outbound HTTPS to `channex.io`, your mail transport and, if you use it, Stripe.
+- Outbound HTTPS to `channex.io`, your mail transport and, if you use one, Whop or Stripe.
 
 ## Steps
 
@@ -36,6 +36,7 @@ console tracks the five steps to the first pushed rate.
 | `NEXT_PUBLIC_APP_URL`            | Public base URL used in mails and the booking widget                                                |
 | `MAIL_TRANSPORT`, `SMTP_URL`     | `console` or `smtp`                                                                                 |
 | `STRIPE_SECRET_KEY`              | Enables Stripe for guest payments, owner payouts and (hosted mode) billing                          |
+| `WHOP_API_KEY`                   | Whop company key: guest payments and billing through Whop instead of Stripe (ADR-0014)              |
 | `PMS_MODE`                       | `hosted` turns on plans, quotas and billing; unset means self-hosted with everything included       |
 | `PMS_SELLER_COUNTRY`             | Hosted mode: the operator's VAT country                                                             |
 
@@ -80,8 +81,11 @@ Postgres on Neon behind Hyperdrive. Nothing here changes self-hosting.
    role on first run.
 3. Secrets, per Worker (`wrangler secret put <NAME>` in `apps/web` and `apps/worker-cf`):
    `PMS_MASTER_KEY` and `PMS_SESSION_KEY` (the same values in both; the boot check requires them),
-   `CHANNEX_API_KEY`, `RESEND_API_KEY` (mail), optionally `STRIPE_SECRET_KEY` and
-   `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (the web app reads both at request time). Plain settings
+   `CHANNEX_API_KEY`, `RESEND_API_KEY` (mail). Payments and billing run on Whop: put the company
+   key in the account's Secrets Store as `WHOP_API_KEY` (scope Workers); both `wrangler.jsonc`
+   files bind it (`secrets_store_secrets`, the store id is in them). Stripe instead:
+   `STRIPE_SECRET_KEY` and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`. With neither, production takes no
+   card payments and pays owners by bank transfer only. Plain settings
    live in the `vars` block of each `wrangler.jsonc`.
 4. Build and deploy: `pnpm --filter @pms/web build:cf && pnpm --filter @pms/web deploy:cf` and
    `pnpm --filter @pms/worker-cf deploy`. `.github/workflows/deploy-cloudflare.yml` does the same

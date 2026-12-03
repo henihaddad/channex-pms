@@ -126,6 +126,7 @@ export {
   compTenant,
   COMPLIMENTARY_PLAN_KEY,
   attachPaymentMethod,
+  saveHostedCard,
   startCardSetup,
   meterUsage,
   quotaFor,

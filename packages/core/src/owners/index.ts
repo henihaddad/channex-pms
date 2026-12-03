@@ -10,6 +10,7 @@ export {
 } from "./statement.js";
 export {
   FakePayoutProvider,
+  UnconfiguredPayoutProvider,
   type PayoutProvider,
   type PayoutRequest,
   type PayoutOutcome,

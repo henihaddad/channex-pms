@@ -1,17 +1,6 @@
 import { createHash } from "node:crypto";
-import {
-  FakeBillingProvider,
-  FakeLockProvider,
-  FakePaymentProvider,
-  FakePayoutProvider,
-  SystemClock,
-} from "@pms/core";
-import {
-  StripeBillingProvider,
-  StripeConnectPayoutProvider,
-  StripePaymentProvider,
-  stripeTransport,
-} from "@pms/connectivity";
+import { FakeLockProvider, SystemClock } from "@pms/core";
+import { selectMoneyProviders, whopKeyFrom } from "@pms/connectivity";
 import { queueEnqueue } from "@pms/cloudflare";
 import { connectPg } from "@pms/db";
 import {
@@ -70,7 +59,12 @@ export function runtime(env: Env): Runtime {
   const db = connectPg(env.HYPERDRIVE.connectionString, { perRequest: true }).db;
   const clock = new SystemClock();
   const { provider, kind } = selectProvider(config, penv, log);
-  const stripeKey = penv.STRIPE_SECRET_KEY;
+  // ADR-0014: Whop (Secrets Store binding WHOP_API_KEY) before Stripe; never the fakes in production
+  const money = selectMoneyProviders({
+    whopKey: whopKeyFrom(env.WHOP_API_KEY ?? penv.WHOP_API_KEY),
+    stripeKey: penv.STRIPE_SECRET_KEY ?? null,
+    allowFakes: config.PMS_ENV !== "production",
+  });
   const wiring: WorkerWiring = {
     db,
     provider,
@@ -79,15 +73,9 @@ export function runtime(env: Env): Runtime {
     log,
     mailer: selectMailer(config, log),
     lock: new FakeLockProvider(),
-    payments: stripeKey
-      ? new StripePaymentProvider(stripeTransport(), stripeKey)
-      : new FakePaymentProvider(),
-    payouts: stripeKey
-      ? new StripeConnectPayoutProvider(stripeTransport(), stripeKey)
-      : new FakePayoutProvider(),
-    billing: stripeKey
-      ? new StripeBillingProvider(stripeTransport(), stripeKey)
-      : new FakeBillingProvider(),
+    payments: money.payments,
+    payouts: money.payouts,
+    billing: money.billing,
     // Channex: 10 restriction and 10 availability calls a minute per property (docs: Rate Limits)
     limiter: new TokenBucket(clock, { baseRatePerSecond: 10 / 60, burst: 10 }),
     breaker: new MemoryCircuitBreaker(clock, { failureThreshold: 5, cooldownMs: 60_000 }),
@@ -97,7 +85,7 @@ export function runtime(env: Env): Runtime {
     sellerCountry: penv.PMS_SELLER_COUNTRY ?? "PT",
     realtime: null,
   };
-  log.info({ provider: kind }, "worker-cf.ready");
+  log.info({ provider: kind, processor: money.processor }, "worker-cf.ready");
   cached = { config, log, wiring, deps: buildWorkerDeps(wiring), enqueue: queueEnqueue(env) };
   return cached;
 }

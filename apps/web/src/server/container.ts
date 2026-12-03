@@ -16,10 +16,7 @@ import {
   type TokenService,
 } from "@pms/runtime";
 import {
-  FakeBillingProvider,
   FakeLockProvider,
-  FakePaymentProvider,
-  FakePayoutProvider,
   NoLlmProvider,
   type BillingProvider,
   type PaymentProvider,
@@ -32,13 +29,7 @@ import {
   type PasswordHasher,
   type TotpVerifier,
 } from "@pms/core";
-import {
-  StripeBillingProvider,
-  StripeConnectPayoutProvider,
-  StripePaymentProvider,
-  stripeTransport,
-  type FakeProvider,
-} from "@pms/connectivity";
+import { selectMoneyProviders, whopKeyFrom, type FakeProvider } from "@pms/connectivity";
 import { selectProvider } from "@pms/jobs";
 import { Redis } from "ioredis";
 import { recordingMailer, testHooksEnabled } from "./test-hooks";
@@ -104,6 +95,17 @@ async function build(): Promise<WebContainer> {
     log.warn("using in-process PGlite; set DATABASE_URL for a real Postgres");
   }
   const selected = selectProvider(config, process.env, log);
+  // ADR-0014: Whop before Stripe; in production never the fakes. On Workers the Whop key is a
+  // Secrets Store binding, read through the current request's bindings when it is needed.
+  const whopSource = cfContext()?.env.WHOP_API_KEY ?? process.env.WHOP_API_KEY;
+  const money = selectMoneyProviders({
+    whopKey: whopKeyFrom(whopSource)
+      ? () => whopKeyFrom(cfContext()?.env.WHOP_API_KEY ?? whopSource)!()
+      : null,
+    stripeKey: process.env.STRIPE_SECRET_KEY ?? null,
+    allowFakes: config.PMS_ENV !== "production" || testHooksEnabled(),
+  });
+  log.info({ processor: money.processor }, "web.money_providers");
   const redis = process.env.REDIS_URL
     ? new Redis(process.env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 })
     : null;
@@ -117,15 +119,9 @@ async function build(): Promise<WebContainer> {
     ...(selected.fake ? { fake: selected.fake } : {}),
     redis,
     lock: new FakeLockProvider(),
-    payouts: process.env.STRIPE_SECRET_KEY
-      ? new StripeConnectPayoutProvider(stripeTransport(), process.env.STRIPE_SECRET_KEY)
-      : new FakePayoutProvider(),
-    payments: process.env.STRIPE_SECRET_KEY
-      ? new StripePaymentProvider(stripeTransport(), process.env.STRIPE_SECRET_KEY)
-      : new FakePaymentProvider(),
-    billing: process.env.STRIPE_SECRET_KEY
-      ? new StripeBillingProvider(stripeTransport(), process.env.STRIPE_SECRET_KEY)
-      : new FakeBillingProvider(),
+    payouts: money.payouts,
+    payments: money.payments,
+    billing: money.billing,
     llm: new NoLlmProvider(),
     hosted: process.env.PMS_MODE === "hosted" || testHooksEnabled(),
     crypto: createCrypto(config.PMS_MASTER_KEY ?? DEV_MASTER_KEY),

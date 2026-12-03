@@ -3350,7 +3350,11 @@
     "afterConfirm": "ستصلك رسالة تأكيد خلال دقيقة، مع رابط بوابة إقامتك: الاتجاهات والواي فاي ورمز الباب.",
     "fromTime": "من {time}",
     "byTime": "قبل {time}",
-    "youSave": "توفّر {amount} مقارنة بـ {channel}"
+    "youSave": "توفّر {amount} مقارنة بـ {channel}",
+    "hostedPaymentHint": "تدفع على صفحة Whop الآمنة ثم تعود مباشرة إلى هنا لتأكيد حجزك.",
+    "continueToPayment": "متابعة إلى الدفع",
+    "checkingPayment": "جارٍ التحقق من دفعتك…",
+    "paymentNotFinished": "لم تكتمل دفعتك بعد. تبقى غرفتك محجوزة بينما تكملها."
   },
   "guest": {
     "title": "إقامتك",
@@ -3564,7 +3568,14 @@
     "leaveConfirm": "بدء المغادرة",
     "leaveCancel": "البقاء",
     "leaving": "جارٍ بدء المغادرة…",
-    "selfHostedExport": "يمكن للتثبيتات المستضافة ذاتيًا تصدير الحزمة نفسها هنا."
+    "selfHostedExport": "يمكن للتثبيتات المستضافة ذاتيًا تصدير الحزمة نفسها هنا.",
+    "hostedCardHint": "تضيف البطاقة على صفحة Whop الآمنة؛ الرقم لا يصل إلى OTAbridge أبدًا. ثم تُخصم فواتيرك منها كل شهر.",
+    "addCardHosted": "إضافة بطاقة",
+    "replaceCardHosted": "استبدال البطاقة",
+    "openingCardPage": "جارٍ فتح Whop…",
+    "savingCard": "جارٍ حفظ بطاقتك…",
+    "cardNotSaved": "لم تُحفظ أي بطاقة على Whop. أضف البطاقة مرة أخرى.",
+    "cardUnavailable": "الدفع بالبطاقة غير متاح بعد. تبقى فواتيرك مفتوحة حتى ذلك الحين؛ لا يُخصم أي مبلغ."
   },
   "plugins": {
     "title": "الإضافات",

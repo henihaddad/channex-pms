@@ -16,6 +16,8 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { CardField } from "@/components/card-field";
+import { container } from "@/server/container";
+import { HostedCardButton, SaveHostedCard } from "./hosted-card";
 import { money } from "@/server/booking-engine";
 import { percent } from "@/lib/format";
 import {
@@ -33,8 +35,16 @@ export async function generateMetadata() {
 }
 
 /** Plan, usage, invoices, export and leaving (spec 12 §12.3, §12.5). Self-hosted sees export only. */
-export default async function BillingPage() {
+export default async function BillingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ card?: string }>;
+}) {
   const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null;
+  // ADR-0014: with Whop the card is added on Whop's page; with no processor it cannot be added
+  const processor = (await container()).billing.kind;
+  const cardParam = (await searchParams).card;
+  const cardReturn = cardParam === "saved";
   const t = await getTranslations("billing");
   const locale = await getLocale();
   const v = await guard(() => loadBilling());
@@ -162,24 +172,50 @@ export default async function BillingPage() {
               ? `${sub.paymentMethod.brand} •••• ${sub.paymentMethod.last4}`
               : t("noMethod")}
           </p>
-          <form
-            id="attach-card-form"
-            action={attachCardAction}
-            className="mt-2 flex items-end gap-2"
-          >
-            <div className="min-w-0 flex-1">
-              <CardField
-                formId="attach-card-form"
-                name="cardToken"
-                label={t("cardToken")}
-                hint={t("cardHint")}
-                publishableKey={publishableKey}
-                errorLabel={t("cardError")}
-                setupUrl="/api/v1/billing/card-setup"
-              />
+          {processor === "whop" ? (
+            <div className="mt-2 flex flex-col gap-2">
+              <p className="text-xs text-muted">{t("hostedCardHint")}</p>
+              {cardParam === "failed" ? <Alert>{t("cardNotSaved")}</Alert> : null}
+              {cardReturn ? (
+                <form id="attach-card-form" action={attachCardAction}>
+                  <input type="hidden" name="cardToken" value="hosted" />
+                  <p className="text-sm" role="status" data-testid="saving-card">
+                    {t("savingCard")}
+                  </p>
+                  <SaveHostedCard formId="attach-card-form" />
+                </form>
+              ) : (
+                <HostedCardButton
+                  label={sub.paymentMethod ? t("replaceCardHosted") : t("addCardHosted")}
+                  busyLabel={t("openingCardPage")}
+                  errorLabel={t("cardError")}
+                />
+              )}
             </div>
-            <SubmitButton testId="attach-card">{t("attachCard")}</SubmitButton>
-          </form>
+          ) : processor === "unconfigured" ? (
+            <p className="mt-2 text-xs text-muted" data-testid="card-unavailable">
+              {t("cardUnavailable")}
+            </p>
+          ) : (
+            <form
+              id="attach-card-form"
+              action={attachCardAction}
+              className="mt-2 flex items-end gap-2"
+            >
+              <div className="min-w-0 flex-1">
+                <CardField
+                  formId="attach-card-form"
+                  name="cardToken"
+                  label={t("cardToken")}
+                  hint={t("cardHint")}
+                  publishableKey={publishableKey}
+                  errorLabel={t("cardError")}
+                  setupUrl="/api/v1/billing/card-setup"
+                />
+              </div>
+              <SubmitButton testId="attach-card">{t("attachCard")}</SubmitButton>
+            </form>
+          )}
         </Card>
       ) : null}
       {v.hosted ? (

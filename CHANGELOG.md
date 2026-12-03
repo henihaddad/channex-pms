@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Guest payments and billing run on Whop on the hosted service (ADR-0014; personas: the guest
+  booking direct and the host paying for OTAbridge, spec 02). The booking checkout sends the guest
+  to Whop's secure page for the amount due and confirms when they come back; a guest who paid and
+  never came back still gets the booking when the hold expires. "Add a card" in Settings → Billing
+  saves the card on Whop, and each month's invoice is charged to it. Refunds go back through Whop.
+  Owner payouts are recorded bank transfers unless Stripe Connect is configured. Stripe remains
+  supported; Whop is used when its key is present.
+
 - The hosted web app runs on Cloudflare Workers again, built with vinext instead of OpenNext
   (ADR-0013, supersedes ADR-0009; persona: the host, spec 02, who gets one place that runs the
   whole service). `app.otabridge.com` is a Worker custom domain placed next to the database;
@@ -16,6 +24,11 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+
+- Production never uses the demo payment provider: with no payment processor configured, a
+  prepaid booking is declined ("online payment is not available"), no card can be added for
+  billing, and owner payouts are never reported as sent. Since the move to Cloudflare the demo
+  provider had been accepting any card token.
 
 - A request's queued database transaction on Workers no longer loses its connection after
   300 ms: the idle close armed by the transaction before it was never cancelled, so the booking

@@ -6,6 +6,7 @@ import {
   FakeClock,
   Id,
   QUOTA_EXEMPT,
+  type BillingProvider,
   type Crypto,
 } from "@pms/core";
 import { createTestDb } from "@pms/db/testing";
@@ -27,6 +28,8 @@ import { integrationUsage } from "./integrations.js";
 import { recomputeAvailability } from "./availability.js";
 import {
   attachPaymentMethod,
+  saveHostedCard,
+  startCardSetup,
   choosePlan,
   closeBillingPeriods,
   compTenant,
@@ -356,6 +359,67 @@ describe("metering and plans (§12.5)", () => {
     // granting again is harmless: same plan, still active, period untouched
     expect(await compTenant(deps, ORG, { type: "user", id: USER }, run)).toBeNull();
     expect((await repo((x) => x.subscription()))?.periodFrom).toBe("2026-09-10");
+  });
+});
+
+/** A processor that learns the customer at checkout and charges a saved method (Whop, ADR-0014). */
+class HostedBilling implements BillingProvider {
+  readonly kind = "hosted-test";
+  readonly setups: Array<{ customerRef: string; orgId: string; returnUrl: string }> = [];
+  readonly charges: Array<{ customerRef: string; paymentMethodRef?: string | null }> = [];
+  recognizes(ref: string): boolean {
+    return ref.startsWith("whop:") || ref.startsWith("mber_");
+  }
+  async ensureCustomer(input: { orgId: string }) {
+    return { customerRef: `whop:${input.orgId}` };
+  }
+  async startCardSetup(customerRef: string, opts: { orgId: string; returnUrl: string }) {
+    this.setups.push({ customerRef, ...opts });
+    return { redirectUrl: "https://pay.example/setup" };
+  }
+  async attachPaymentMethod() {
+    return { customerRef: "mber_1", methodRef: "payt_1", brand: "visa", last4: "1881" };
+  }
+  async charge(input: { customerRef: string; paymentMethodRef?: string | null }) {
+    this.charges.push(input);
+    return { invoiceRef: "pay_1", state: "paid" as const, pdfUrl: null };
+  }
+  async retry(invoiceRef: string) {
+    return { invoiceRef, state: "paid" as const, pdfUrl: null };
+  }
+}
+
+describe("changing processor (ADR-0014)", () => {
+  it("a customer from the previous processor starts over here: new reference, the old card dropped, the new one charged", async () => {
+    const hosted = new HostedBilling();
+    const d = { ...deps, billing: hosted };
+    // a tenant billed by Stripe before the move: its customer and card mean nothing to Whop
+    await repo((r) =>
+      r.updateSubscription({
+        customerRef: "cus_StripeCustomer1",
+        paymentMethod: { methodRef: "pm_card_old", brand: "visa", last4: "4242" },
+      }),
+    );
+    expect(
+      await startCardSetup(d, ORG, run, { returnUrl: "https://pms.example/settings/billing" }),
+    ).toEqual({ redirectUrl: "https://pay.example/setup" });
+    expect(hosted.setups).toEqual([
+      {
+        customerRef: `whop:${ORG}`,
+        orgId: ORG,
+        returnUrl: "https://pms.example/settings/billing",
+        currency: "EUR",
+      },
+    ]);
+    const switched = await repo((r) => r.subscription());
+    expect(switched?.customerRef).toBe(`whop:${ORG}`);
+    expect(switched?.paymentMethod).toBeNull();
+    expect(await saveHostedCard(d, ORG, run)).toBe(true);
+    const saved = await repo((r) => r.subscription());
+    expect(saved?.customerRef).toBe("mber_1");
+    expect(saved?.paymentMethod).toEqual({ methodRef: "payt_1", brand: "visa", last4: "1881" });
+    for (const c of hosted.charges)
+      expect(c).toMatchObject({ customerRef: "mber_1", paymentMethodRef: "payt_1" });
   });
 });
 
