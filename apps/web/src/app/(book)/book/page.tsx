@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { channelComparison, Money } from "@pms/core";
 import { asSystem, rawRows, sql, withoutTenant } from "@pms/db";

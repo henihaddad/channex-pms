@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { channelBucket } from "@pms/core";
 import { Card, DataTable, LinkButton, PageHeader, SectionTitle, Stat } from "@/components/ui";

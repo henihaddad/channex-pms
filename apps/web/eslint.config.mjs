@@ -8,7 +8,7 @@ export default defineConfig([
   {
     // The kit (src/components/ui) owns every control (ADR-0011): pages compose the kit, never a component library.
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/components/ui/**"],
+    ignores: ["src/components/ui/**", "src/components/link.tsx"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -17,6 +17,11 @@ export default defineConfig([
             {
               name: "@heroui/react",
               message: "Removed (ADR-0011). Import from @/components/ui.",
+            },
+            {
+              name: "next/link",
+              message:
+                "Import Link from @/components/link: no prefetch of per-request pages (ADR-0013).",
             },
           ],
           patterns: [

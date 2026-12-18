@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 
 export const pct = (bps: number | null): string =>
   bps === null ? "—" : `${(bps / 100).toFixed(1)}%`;

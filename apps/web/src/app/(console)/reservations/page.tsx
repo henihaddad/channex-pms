@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { bookingBalance, stayPhase, stayStatus } from "@pms/core";
 import { LIST_PILLS, SHIPPED_VIEWS, type ReservationFilters } from "@pms/db";

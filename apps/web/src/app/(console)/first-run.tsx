@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { OnboardingTrack } from "@/server/console-context";
 import { Card, LinkButton } from "@/components/ui";
 import { cn } from "@/components/ui/cn";

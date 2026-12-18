@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Chip, DataTable } from "@/components/ui";
 import { day, money } from "@/lib/format";

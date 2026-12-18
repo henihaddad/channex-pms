@@ -1,6 +1,6 @@
 import { SessionKeepAlive } from "@/components/session-keep-alive";
 import type React from "react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { LOCALES } from "@/i18n/request";

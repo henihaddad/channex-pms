@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Children, isValidElement, useId } from "react";
-import NextLink from "next/link";
+import NextLink from "@/components/link";
 import { cn } from "./cn";
 import { buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
 import { controlClasses, controlHeight } from "./controls";

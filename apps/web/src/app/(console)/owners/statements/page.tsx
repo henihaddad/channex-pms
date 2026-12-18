@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Card, Chip, PageHeader, TBody, THead, Table, Td, Th, Tr, cn } from "@/components/ui";
 import { money } from "@/lib/format";

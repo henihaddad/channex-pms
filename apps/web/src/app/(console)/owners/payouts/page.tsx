@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Card, EmptyState, LinkButton, PageHeader, SubmitButton } from "@/components/ui";
 import { guard } from "@/server/guard";

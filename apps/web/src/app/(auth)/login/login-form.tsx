@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useActionState } from "react";
 import { loginAction, requestSignInLinkAction } from "../auth.actions";
 import { Alert, Button, Field, Input, Label } from "@/components/ui";

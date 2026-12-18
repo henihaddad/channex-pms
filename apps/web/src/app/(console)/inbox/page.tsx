@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { DEFAULT_SLA, type InboxView } from "@pms/core";
 import {

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getTranslations } from "next-intl/server";
 import { Button, Card, Field, Label, PageTitle } from "@/components/ui";
 import { withOperator } from "@/server/operator";

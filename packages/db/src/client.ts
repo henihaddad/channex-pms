@@ -60,17 +60,28 @@ type ConnectCallback = (
  */
 const SCOPE_IDLE_MS = 300;
 const SCOPE_WAIT_MS = 10_000;
+/**
+ * Connections one request may hold at once. A console page runs its layout's and its own reads
+ * in parallel (about ten transactions); on one connection they queued, about 67 round trips one
+ * after another (2026-12-18). Workers allow six simultaneous outbound connections per request, so
+ * three leaves room for provider calls.
+ */
+const SCOPE_MAX_CONNECTIONS = 3;
 
-interface ScopedConnection {
-  client: pg.Client;
-  /** FIFO lock: the tail of the chain of holders. */
+/** One connection of a request, with its FIFO of holders. */
+interface Slot {
+  conn: Promise<pg.Client>;
+  /** The tail of the chain of holders. */
   tail: Promise<void>;
+  /** Holders queued or running on this connection. */
+  holders: number;
   idle: ReturnType<typeof setTimeout> | undefined;
+  closed: boolean;
   finish: () => void;
 }
 
 class PerRequestPool extends pg.Pool {
-  private readonly scoped = new WeakMap<object, Promise<ScopedConnection>>();
+  private readonly scoped = new WeakMap<object, Slot[]>();
 
   constructor(
     private readonly connectionString: string,
@@ -91,68 +102,103 @@ class PerRequestPool extends pg.Pool {
     return Object.assign(client, { release });
   }
 
-  private open(scope: RequestScope): Promise<ScopedConnection> {
-    let entry = this.scoped.get(scope.key);
-    if (entry) return entry;
-    entry = (async () => {
-      const client = new pg.Client({ connectionString: this.connectionString });
-      await client.connect();
-      let finish = () => undefined as void;
-      const done = new Promise<void>((r) => {
-        finish = r;
-      });
-      scope.waitUntil?.(done);
-      const s: ScopedConnection = { client, tail: Promise.resolve(), idle: undefined, finish };
-      client.on("error", () => {
-        this.scoped.delete(scope.key);
-        finish();
-      });
-      return s;
-    })();
-    this.scoped.set(scope.key, entry);
-    entry.catch(() => this.scoped.delete(scope.key));
-    return entry;
+  private close(scope: RequestScope, slots: Slot[], slot: Slot): void {
+    if (slot.closed) return;
+    slot.closed = true;
+    if (slot.idle) clearTimeout(slot.idle);
+    const i = slots.indexOf(slot);
+    if (i >= 0) slots.splice(i, 1);
+    if (slots.length === 0 && this.scoped.get(scope.key) === slots) this.scoped.delete(scope.key);
+    void slot.conn
+      .then((c) => c.end())
+      .catch(() => undefined)
+      .finally(() => slot.finish());
   }
 
-  /** One connection per scope, holders queued; a holder that never comes back falls through to a fresh connection. */
+  private open(scope: RequestScope, slots: Slot[]): Slot {
+    let finish = () => undefined as void;
+    const done = new Promise<void>((r) => {
+      finish = r;
+    });
+    scope.waitUntil?.(done);
+    const slot: Slot = {
+      conn: Promise.resolve(null as unknown as pg.Client),
+      tail: Promise.resolve(),
+      holders: 0,
+      idle: undefined,
+      closed: false,
+      finish,
+    };
+    slot.conn = (async () => {
+      const client = new pg.Client({ connectionString: this.connectionString });
+      await client.connect();
+      client.on("error", () => this.close(scope, slots, slot));
+      return client;
+    })();
+    slots.push(slot);
+    return slot;
+  }
+
+  /**
+   * Up to SCOPE_MAX_CONNECTIONS connections per scope: an idle one first, then a new one, then the
+   * queue of the least busy. A holder that never comes back falls through to a fresh connection.
+   */
   private async checkout(): Promise<pg.PoolClient> {
     const scope = this.scope?.();
     if (!scope) return this.fresh();
-    const s = await this.open(scope);
-    if (s.idle) clearTimeout(s.idle);
-    s.idle = undefined;
-    const previous = s.tail;
+    let slots = this.scoped.get(scope.key);
+    if (!slots) {
+      slots = [];
+      this.scoped.set(scope.key, slots);
+    }
+    const live = slots.filter((x) => !x.closed);
+    const slot =
+      live.find((x) => x.holders === 0) ??
+      (live.length < SCOPE_MAX_CONNECTIONS
+        ? this.open(scope, slots)
+        : live.reduce((a, b) => (b.holders < a.holders ? b : a)));
+    slot.holders += 1;
+    if (slot.idle) clearTimeout(slot.idle);
+    slot.idle = undefined;
+    const previous = slot.tail;
     let unlock!: () => void;
-    s.tail = new Promise<void>((r) => {
+    slot.tail = new Promise<void>((r) => {
       unlock = r;
     });
+    const set = slots;
+    let client: pg.Client;
+    try {
+      client = await slot.conn;
+    } catch {
+      slot.holders -= 1;
+      unlock();
+      this.close(scope, set, slot);
+      return this.fresh();
+    }
     const timedOut = await Promise.race([
       previous.then(() => false),
       new Promise<boolean>((r) => setTimeout(() => r(true), SCOPE_WAIT_MS)),
     ]);
-    if (timedOut) {
+    if (timedOut || slot.closed) {
+      slot.holders -= 1;
       unlock();
-      console.warn("db: request connection held too long; opening a separate one");
+      if (timedOut) console.warn("db: request connection held too long; opening a separate one");
       return this.fresh();
     }
-    // the holder before us armed the idle close when it released; this holder keeps the connection
-    if (s.idle) clearTimeout(s.idle);
-    s.idle = undefined;
+    // the holder before us may have armed the idle close when it released; this holder keeps it
+    if (slot.idle) clearTimeout(slot.idle);
+    slot.idle = undefined;
     let released = false;
     const release = () => {
       if (released) return;
       released = true;
+      slot.holders -= 1;
       unlock();
-      if (s.idle) clearTimeout(s.idle);
-      s.idle = setTimeout(() => {
-        this.scoped.delete(scope.key);
-        void s.client
-          .end()
-          .catch(() => undefined)
-          .finally(() => s.finish());
-      }, SCOPE_IDLE_MS);
+      if (slot.holders > 0 || slot.closed) return;
+      if (slot.idle) clearTimeout(slot.idle);
+      slot.idle = setTimeout(() => this.close(scope, set, slot), SCOPE_IDLE_MS);
     };
-    return Object.assign(s.client, { release });
+    return Object.assign(client, { release });
   }
 
   // pg's overloads are callback-or-promise. `Pool.query` funnels through `connect`, so overriding it is enough.

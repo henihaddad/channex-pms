@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { usePathname } from "next/navigation";
 import { SectionTabs, SectionTabsContext } from "@/components/ui";
 import { OPEN_PALETTE_EVENT } from "@/components/ui/palette-event";

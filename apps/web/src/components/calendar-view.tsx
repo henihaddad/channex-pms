@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import { plural } from "@/components/calendar-shared";
 import { useLocale } from "next-intl";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { adoptPropertyAction } from "./properties.actions";
 import { Alert, Input, SubmitButton } from "@/components/ui";
 

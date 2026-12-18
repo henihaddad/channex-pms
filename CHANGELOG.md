@@ -29,6 +29,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Console pages are faster (persona: the host working in the console, spec 02). Links no longer
+  prefetch: under vinext every prefetch of a console page was a full server render that the click
+  did not reuse, so one dashboard view rendered 21 other pages in the background (about 500
+  queries) and each click 6 to 12 more. A request now uses up to three database connections instead
+  of one, so a page's layout and content reads run side by side; measured on the same build, clicks
+  took half as long.
+
 - Production never uses the demo payment provider: with no payment processor configured, a
   prepaid booking is declined ("online payment is not available"), no card can be added for
   billing, and owner payouts are never reported as sent. Since the move to Cloudflare the demo

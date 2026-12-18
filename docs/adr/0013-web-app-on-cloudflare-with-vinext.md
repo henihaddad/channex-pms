@@ -52,3 +52,8 @@ named cloud region. The host chose to run the whole service on Cloudflare again.
   later in `apps/web`. vinext classifies routes by static analysis; every route is dynamic here
   and no response cache is configured.
 - Self-hosting is untouched: `compose.selfhost.yml` and the Node build remain the reference.
+- **Update 2026-12-18:** vinext prefetches every visible link with a full server render, and for
+  pages that render per request it does not keep the result for the navigation. The app's `Link`
+  (`src/components/link.tsx`, enforced by lint) therefore turns prefetching off. A request may hold
+  three database connections (`SCOPE_MAX_CONNECTIONS`), so a page's parallel reads no longer queue
+  on one connection; a console page sends 45 to 67 statements in about ten transactions.

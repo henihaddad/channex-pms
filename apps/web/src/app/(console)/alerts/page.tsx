@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { noisyTypes, type AlertType } from "@pms/core";
 import { Card, EmptyState, PageHeader, SubmitButton, cn } from "@/components/ui";

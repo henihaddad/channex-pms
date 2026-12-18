@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getLocale } from "next-intl/server";
 import { Money, seasonOn, seasonPrices, summariseMonths, type YearNight } from "@pms/core";
 import { DrizzleSeasonRepository, loadYearNights, rawRows, sql, type SeasonRow } from "@pms/db";

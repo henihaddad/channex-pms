@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { guestPrice, Money, OTA_CHANNELS, type PricingDefaults } from "@pms/core";
 import {

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { sumByCurrency, tenantMonthlyMinor } from "@pms/core";
 import type { ReactNode } from "react";

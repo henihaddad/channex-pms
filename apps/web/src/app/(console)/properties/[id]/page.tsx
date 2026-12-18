@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { cache, type ReactNode } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { PROVISION_STEPS } from "@pms/core";
