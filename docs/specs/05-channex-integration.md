@@ -88,6 +88,11 @@ Rules:
   plan is created with every `inherit_*` flag off, because derivation is ours
   ([06](./06-inventory-and-rates.md)) and Channex would otherwise overwrite the
   child's cells whenever the parent changes.
+  One Channex account serves every organization of an installation, so a title is not enough for a
+  property: two customers may both have a "Sea View". A property found by title is adopted only if
+  no other property here is linked to it, in any organization (`remote_property_linked`, a
+  `SECURITY DEFINER` function that answers yes or no and nothing else); otherwise a new one is
+  created. Adopting a Channex property by its ID refuses one that is already linked.
 - **PROV-4** We register exactly one webhook endpoint per property, with the full
   event mask we handle (§5.5), and `send_data` enabled where it saves a round
   trip — but handlers never *depend* on payload contents (§5.5.3).

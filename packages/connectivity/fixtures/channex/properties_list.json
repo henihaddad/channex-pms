@@ -1,0 +1,45 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "GET /properties per docs. One account, two customers with a property of the same name."
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/properties",
+    "query": { "pagination[page]": "1", "pagination[limit]": "100" }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000001",
+          "type": "property",
+          "attributes": {
+            "title": "Sea View",
+            "currency": "EUR",
+            "timezone": "Europe/Lisbon",
+            "is_active": true
+          }
+        },
+        {
+          "id": "aaaaaaaa-0000-4000-8000-000000000002",
+          "type": "property",
+          "attributes": {
+            "title": "Sea View",
+            "currency": "EUR",
+            "timezone": "Europe/Rome",
+            "is_active": true
+          }
+        }
+      ],
+      "meta": {
+        "page": 1,
+        "limit": 100,
+        "total": 2,
+        "order_by": "inserted_at",
+        "order_direction": "asc"
+      }
+    }
+  }
+}

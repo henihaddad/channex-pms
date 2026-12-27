@@ -115,13 +115,18 @@ export class ChannexProvider implements ConnectivityProvider {
     return { id: idOf(body) };
   }
 
-  async ensureProperty(p: PropertySpec, meta: CallMeta): Promise<ProviderRef> {
+  async ensureProperty(
+    p: PropertySpec,
+    meta: CallMeta,
+    linkedElsewhere?: (remoteId: string) => Promise<boolean>,
+  ): Promise<ProviderRef> {
     const existing = await this.findExisting(
       "properties.list",
       "/api/v1/properties",
       {},
       (a) => a.title === p.title,
       meta,
+      linkedElsewhere,
     );
     if (existing) return { id: existing };
     // docs: hotels-collection (Create a property)
@@ -337,6 +342,7 @@ export class ChannexProvider implements ConnectivityProvider {
     query: Record<string, string>,
     match: (attrs: Record<string, unknown>, item: Record<string, unknown>) => boolean,
     meta: CallMeta,
+    passOver?: (remoteId: string) => Promise<boolean>,
   ): Promise<string | null> {
     for (let page = 1; page < 50; page++) {
       const body = await this.call(
@@ -355,7 +361,7 @@ export class ChannexProvider implements ConnectivityProvider {
       const data = arr(obj(body).data);
       for (const item of data) {
         const o = obj(item);
-        if (match(obj(o.attributes), o)) return String(o.id);
+        if (match(obj(o.attributes), o) && !(await passOver?.(String(o.id)))) return String(o.id);
       }
       const total = Number(obj(obj(body).meta).total ?? data.length);
       if (page * PAGE_LIMIT >= total || data.length === 0) break;

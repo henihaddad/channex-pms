@@ -546,7 +546,16 @@ export interface ReviewPage {
 export interface ConnectivityProvider {
   // provisioning
   ensureGroup(g: GroupSpec, meta: CallMeta): Promise<ProviderRef>;
-  ensureProperty(p: PropertySpec, meta: CallMeta): Promise<ProviderRef>;
+  /**
+   * Find the property by its title, or create it (PROV-3). One provider account can hold the
+   * properties of many customers, and titles repeat ("Sea View"): a match that `linkedElsewhere`
+   * claims for another property is passed over, never shared.
+   */
+  ensureProperty(
+    p: PropertySpec,
+    meta: CallMeta,
+    linkedElsewhere?: (remoteId: string) => Promise<boolean>,
+  ): Promise<ProviderRef>;
   ensureRoomType(rt: RoomTypeSpec, meta: CallMeta): Promise<ProviderRef>;
   ensureRatePlan(rp: RatePlanSpec, meta: CallMeta): Promise<ProviderRef>;
   ensureWebhook(w: WebhookSpec, meta: CallMeta): Promise<ProviderRef>;

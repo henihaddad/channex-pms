@@ -1,0 +1,14 @@
+{
+  "meta": { "source": "docs", "note": "POST /properties per docs: 201 with the created property." },
+  "request": { "method": "POST", "path": "/api/v1/properties" },
+  "response": {
+    "status": 201,
+    "body": {
+      "data": {
+        "id": "aaaaaaaa-0000-4000-8000-000000000003",
+        "type": "property",
+        "attributes": { "title": "Sea View", "currency": "EUR", "timezone": "Europe/Lisbon" }
+      }
+    }
+  }
+}

@@ -740,6 +740,18 @@ export class DrizzlePropertyRepository implements PropertyRepository {
         .set({ channexRatePlanId: r.remote })
         .where(eq(s.ratePlan.id, r.local));
   }
+  /**
+   * Whether the provider's property already belongs to another property here, whoever owns it: two
+   * customers with a "Sea View" must never meet on one (PROV-3). It answers yes or no, nothing else.
+   */
+  async remoteLinkedElsewhere(remoteId: string, exceptId: string | null): Promise<boolean> {
+    const [r] = await rawRows<{ linked: boolean }>(
+      this.tx,
+      sql`select remote_property_linked(${remoteId}, ${exceptId}::uuid) as linked`,
+    );
+    return r?.linked === true;
+  }
+
   /** Local ↔ provider ids for the translating provider decorator. */
   async idMap(propertyId: string): Promise<{
     property: { local: string; remote: string };

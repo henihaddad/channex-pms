@@ -214,10 +214,12 @@ export class FakeProvider implements ConnectivityProvider {
   /** Harness hook: message and review timestamps come from here (defaults to the synthetic clock). */
   nowSource: (() => string) | null = null;
   private clock = 0;
-  private systemSeq = 1000;
+  /** Revision numbers are unique in the database, so another seed counts in another million. */
+  private systemSeq: number;
 
   constructor(readonly plan: FaultPlan = { seed: 1, rules: [] }) {
     this.rand = mulberry32(plan.seed);
+    this.systemSeq = 1000 + (plan.seed - 1) * 1_000_000;
   }
 
   // ---- fault machinery --------------------------------------------------------------
@@ -257,9 +259,17 @@ export class FakeProvider implements ConnectivityProvider {
     this.guard("ensureGroup", meta);
     return this.remember("group", g);
   }
-  async ensureProperty(p: PropertySpec, meta: CallMeta): Promise<ProviderRef> {
+  async ensureProperty(
+    p: PropertySpec,
+    meta: CallMeta,
+    linkedElsewhere?: (remoteId: string) => Promise<boolean>,
+  ): Promise<ProviderRef> {
     this.guard("ensureProperty", meta);
-    return this.remember("property", p);
+    // namesakes of other customers live in the same account; `twin` keeps them apart
+    for (let twin = 0; ; twin++) {
+      const ref = this.remember("property", twin === 0 ? p : { ...p, twin });
+      if (!(await linkedElsewhere?.(ref.id))) return ref;
+    }
   }
   async ensureRoomType(rt: RoomTypeSpec, meta: CallMeta): Promise<ProviderRef> {
     this.guard("ensureRoomType", meta);

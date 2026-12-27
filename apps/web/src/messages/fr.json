@@ -925,7 +925,8 @@
       "templateGone": "Ce modèle n'existe plus. Choisissez-en un autre, ou aucun.",
       "csvHeader": "La première ligne doit nommer les colonnes, avec au moins une colonne title.",
       "csvRow": "Ligne {row} : {message}",
-      "adoptId": "Saisissez l'ID du logement Channex."
+      "adoptId": "Saisissez l'ID du logement Channex.",
+      "adoptTaken": "Ce logement Channex est déjà connecté ici. Vérifiez l’ID, ou écrivez-nous s’il est à vous."
     },
     "csv": {
       "timezone": "Fuseau horaire par défaut",

@@ -104,7 +104,11 @@ export const property = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),
   },
-  (t) => [index("property_org_idx").on(t.orgId)],
+  (t) => [
+    index("property_org_idx").on(t.orgId),
+    // asked before a provider property is linked; not unique, because old databases may hold twins
+    index("property_channex_property_idx").on(t.channexPropertyId),
+  ],
 );
 
 /** Many-to-many: a property may sit in a city group and an owner group (spec 02 §2.1). */

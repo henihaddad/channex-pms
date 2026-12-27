@@ -246,6 +246,13 @@
       "when": 1798378383928,
       "tag": "0034_inbox_copilot",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798381871641,
+      "tag": "0035_remote_property_owner",
+      "breakpoints": true
     }
   ]
 }

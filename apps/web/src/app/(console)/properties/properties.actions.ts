@@ -348,6 +348,10 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
     const c = await container();
     const remoteId = String(fd.get("channexPropertyId") ?? "").trim();
     if (!remoteId) return { error: (await errorsT(ctx))("errors.adoptId") };
+    const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
+    // the provider account may hold other customers' properties: an id that is in use is not theirs
+    if (await repo.remoteLinkedElsewhere(remoteId, null))
+      return { error: (await errorsT(ctx))("errors.adoptTaken") };
     const imp = await c.provider.importProperty(
       { id: remoteId },
       { dedupeKey: `adopt:${remoteId}`, requestId: ctx.requestId },
@@ -382,7 +386,6 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
           };
         }),
     });
-    const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
     const rtMap = created.roomTypes.map((rt, i) => ({
       local: rt.id,
       remote: imp.roomTypes[kind === "single_unit" ? 0 : i]!.id,

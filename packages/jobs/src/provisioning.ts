@@ -81,6 +81,10 @@ export async function runProvisioning(
               settings: { state_length: DEFAULT_HORIZON_DAYS },
             },
             meta("property"),
+            (remote) =>
+              asSystem(deps.db, orgId, (tx) =>
+                new DrizzlePropertyRepository(tx, orgId).remoteLinkedElsewhere(remote, propertyId),
+              ),
           );
           state = await save(
             deps,

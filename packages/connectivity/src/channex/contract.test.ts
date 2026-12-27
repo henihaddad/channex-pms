@@ -15,6 +15,44 @@ function provider() {
 }
 
 describe("ChannexProvider contract (fixtures)", () => {
+  it("finds a property again by its title, and never one that belongs to somebody else (PROV-3)", async () => {
+    const spec = {
+      title: "Sea View",
+      currency: "EUR",
+      timezone: "Europe/Lisbon",
+      settings: { state_length: 730 },
+    };
+    const first = "aaaaaaaa-0000-4000-8000-000000000001";
+    const second = "aaaaaaaa-0000-4000-8000-000000000002";
+    // a retry after a lost response: the one it created is there, linked to nobody
+    const retry = provider();
+    expect(await retry.p.ensureProperty(spec, meta, async () => false)).toEqual({ id: first });
+    expect(retry.http.calls).toHaveLength(1);
+    // the first is another customer's: pass it over
+    const theirs = provider();
+    expect(await theirs.p.ensureProperty(spec, meta, async (id) => id === first)).toEqual({
+      id: second,
+    });
+    // both are taken: a property of its own
+    const own = provider();
+    const taken = new Set([first, second]);
+    expect(await own.p.ensureProperty(spec, meta, async (id) => taken.has(id))).toEqual({
+      id: "aaaaaaaa-0000-4000-8000-000000000003",
+    });
+    expect(own.http.calls.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/api/v1/properties",
+      body: {
+        property: {
+          title: "Sea View",
+          currency: "EUR",
+          timezone: "Europe/Lisbon",
+          settings: { state_length: 730 },
+        },
+      },
+    });
+  });
+
   it("pushes availability with date ranges and reads task ids", async () => {
     const { p, http } = provider();
     const r = await p.pushAvailability(

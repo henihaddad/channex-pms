@@ -27,6 +27,16 @@ All notable changes to this project are documented here. The format follows
   Cloudflare deploy workflow ships it from `main`. `next dev` and `next build` are unchanged for
   local work and tests. React is 19.3.1.
 
+### Security
+
+- Two organizations with a property of the same name can no longer share one Channex property
+  (spec 05 PROV-3). An installation uses one Channex account, and provisioning adopted any
+  property there with the same title, so the second "Sea View" was linked to the first one's:
+  each saw the other's messages and wrote over its prices. A property is now adopted only when
+  nothing here is linked to it, and adopting one by its ID refuses an ID already in use. To check
+  an existing database: `select channex_property_id, count(*) from property where
+  channex_property_id is not null group by 1 having count(*) > 1`.
+
 ### Fixed
 
 - A booking changed on a channel keeps its room, its lock and its check-in (RES-9). Every

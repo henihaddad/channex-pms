@@ -925,7 +925,8 @@
       "templateGone": "That template no longer exists. Pick another one, or none.",
       "csvHeader": "The first row must name the columns, with at least a title column.",
       "csvRow": "Row {row}: {message}",
-      "adoptId": "Enter the Channex property ID."
+      "adoptId": "Enter the Channex property ID.",
+      "adoptTaken": "That Channex property is already connected here. Check the ID, or ask us if it is yours."
     },
     "csv": {
       "timezone": "Default time zone",
