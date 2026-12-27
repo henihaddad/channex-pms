@@ -2,7 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { FEE_KINDS, FEE_UNITS, MAX_DISCOUNT_BPS, MAX_FEES } from "@pms/core";
+import {
+  FEE_KINDS,
+  FEE_UNITS,
+  MAX_DISCOUNT_BPS,
+  MAX_FEES,
+  MAX_MARKUP_BPS,
+  OTA_CHANNELS,
+} from "@pms/core";
 import type { ChargesChange, FeesOverview, OnAirbnb, SaveAnswer } from "@/components/fees/types";
 import { airbnbLink, feesOverview, readAirbnb, saveCharges } from "@/server/fees";
 import { withPermission } from "@/server/with-permission";
@@ -53,6 +60,10 @@ const change = z.object({
     .transform(({ vatIncluded, ...t }) => ({ ...t, vatIncluded: vatIncluded === true }))
     .optional(),
   airbnb: z.boolean().optional(),
+  markupBps: z
+    .partialRecord(z.enum(OTA_CHANNELS), z.number().int().min(0).max(MAX_MARKUP_BPS))
+    .optional(),
+  tell: z.array(z.enum(OTA_CHANNELS)).max(OTA_CHANNELS.length).optional(),
 });
 
 export const loadFeesOverview = withPermission<[], FeesOverview>(

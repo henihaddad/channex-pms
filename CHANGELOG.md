@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Channel markups reach the channel** (spec 06 §6.6 MARKUP-1..5, spec 07 §7.4b CH-10; personas:
+  the owner-operator and the revenue manager, spec 02). What Airbnb, Booking.com, Vrbo and Expedia
+  add to the calendar's price is set on "Fees & discounts", per place or for many at once, and sent
+  as a rule on the channel's own mapping. The page says what a guest pays there and what is left of
+  it, offers the exact figure that covers what the channel keeps (read from the commissions on your
+  own bookings), and shows whether the channel has it, is getting it or refused it and why. The
+  calendar's night card and the booking site's comparison count only what a channel confirmed.
+  *After upgrading:* a markup saved before was only ever drawn on the calendar. It is not sent by
+  itself; "Fees & discounts" lists the places it waits for. Markups are exact now, without
+  rounding. API and assistants: `get_fees` answers what each channel adds, keeps and needs, and
+  `set_fees` takes `channelMarkups`. Migration 0043.
+
 ### Changed
 
 - The hosted database moved to Neon in Frankfurt (AWS eu-central-1) with all its data, and both

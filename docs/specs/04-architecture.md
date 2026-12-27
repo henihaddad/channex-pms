@@ -108,11 +108,15 @@ interface ConnectivityProvider {
   createChannel(c: ChannelSpec): Promise<ProviderRef>
   checkReadiness(ref: ProviderRef): Promise<Readiness>
   setChannelActive(ref: ProviderRef, active: boolean): Promise<void>
+  mapListing(ref: ProviderRef, m: ListingMapping): Promise<ProviderRef>       // Airbnb, with its markup
+  setMarkup(ref: ProviderRef, changes: MarkupChange[]): Promise<RemoteMapping[]>   // spec 07 §7.4b
+  setListingPricing(ref: ProviderRef, mapping: string, next: ListingPricing): Promise<ListingPricing>
 
   // reservations
   listBookingRevisions(cursor?: string): Promise<BookingRevisionPage>
   ackBookingRevisions(ids: string[]): Promise<void>
   getBooking(ref: ProviderRef): Promise<BookingPayload>
+  reportBooking(ref: ProviderRef, report: BookingReport): Promise<void>       // no-show, invalid card
 
   // messaging + reviews
   listThreads(q: ThreadQuery): Promise<ThreadPage>
@@ -219,6 +223,13 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | `notify.deliver` | high | Email/push/webhook fan-out. |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
 
+**Calls somebody waits for** go through the outbox to the `system` queue, first in line and tried
+again for about half an hour when the other side cannot be reached: `payment.refund` and
+`payout.execute` (processor, bank), `guest.confirmation` (mail), `channel.report` (a no-show or a
+card that does not work, to Booking.com), `listing.fees` and `channel.markup` (what a channel
+charges on top of our prices, [07 §7.4b](./07-channels-and-mapping.md)). Each keeps the outcome in
+a table of its own, so a page can say "on its way", "done" or "refused, because …".
+
 **Priority rule:** anything that can lose money (booking ingest, ack, ARI push)
 outranks anything cosmetic (reports, thumbnails). Under saturation we shed
 report jobs, never sync jobs.
@@ -285,8 +296,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/pricing/explain?propertyId&ratePlanId&date` | `ari:read` | `explain_price` |
   | `POST /api/v1/pricing/apply` | `ari:update_rate` | `apply_price_suggestions` |
   | `PUT /api/v1/pricing/settings` (mode, strategy, limits) | `yield_rule:update` | `set_smart_pricing` |
-  | `GET /api/v1/pricing/fees?propertyId` (fees, discounts, taxes of direct stays; whether Airbnb has the same) | `yield_rule:read` | `get_fees` |
-  | `PUT /api/v1/pricing/fees` (taxes also need `tax:manage`, `sameOnAirbnb` also `channel:update_settings`) | `yield_rule:update` | `set_fees` |
+  | `GET /api/v1/pricing/fees?propertyId` (fees, discounts, taxes of direct stays; whether Airbnb has the same; per channel what it adds, what it keeps and the markup that covers it) | `yield_rule:read` | `get_fees` |
+  | `PUT /api/v1/pricing/fees` (taxes also need `tax:manage`, `sameOnAirbnb` also `channel:update_settings`; a channel named in `channelMarkups` is told at once) | `yield_rule:update` | `set_fees` |
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
   | `GET /api/v1/pricing/quote` (what a direct stay costs, all in, and what stands in the way) | `ari:read` | `quote_stay` |

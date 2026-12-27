@@ -15,7 +15,9 @@ import {
   type CallMeta,
   type ChannelSpec,
   type ChannelUpdate,
+  type MarkupChange,
   type RemoteChannel,
+  type RemoteMapping,
   type AirbnbConnectionLinkSpec,
   type RemoteListing,
   type RemoteListingCalendar,
@@ -214,7 +216,7 @@ export class FakeProvider implements ConnectivityProvider {
   private readonly liveFeed = new Map<string, LiveFeedEvent & { propertyId: string }>();
   private readonly listingMappings = new Map<
     string,
-    Array<{ id: string; ratePlanId: string; listingId: string }>
+    Array<{ id: string; ratePlanId: string; listingId: string; markupBps: number }>
   >();
   /** What each listing charges on Airbnb: read and written by tests as the host would in the app. */
   readonly listingPricing = new Map<string, ListingPricing>();
@@ -605,6 +607,7 @@ export class FakeProvider implements ConnectivityProvider {
             roomCode: m.roomCode,
             rateCode: m.rateCode,
             ...(m.occupancy !== undefined ? { occupancy: m.occupancy } : {}),
+            markupBps: m.markupBps ?? 0,
           })),
           ...(this.listingMappings.get(id) ?? []).map((m) => ({
             id: m.id,
@@ -612,6 +615,7 @@ export class FakeProvider implements ConnectivityProvider {
             roomCode: m.listingId,
             rateCode: m.listingId,
             listingId: m.listingId,
+            markupBps: m.markupBps ?? 0,
           })),
         ],
       });
@@ -755,9 +759,38 @@ export class FakeProvider implements ConnectivityProvider {
     }
     return { currency: "EUR", days };
   }
+  /** PUT /channels/{id} with the mapping set as it is held and other rules on the price. */
+  async setMarkup(
+    ref: ProviderRef,
+    changes: readonly MarkupChange[],
+    meta: CallMeta,
+  ): Promise<RemoteMapping[]> {
+    this.guard("channels.update", meta);
+    const held = [...this.created].find(([k, id]) => id === ref.id && k.startsWith("channel:"));
+    if (!held || this.deletedChannels.has(ref.id))
+      throw new ValidationError("channels.update: Resource Not Found", {
+        op: "channels.update",
+        status: 404,
+      });
+    const spec = JSON.parse(held[0].slice("channel:".length)) as ChannelSpec;
+    const property = Array.isArray(spec.settings.properties)
+      ? String(spec.settings.properties[0])
+      : spec.propertyId;
+    const bpsFor = (m: { ratePlanId: string; listingId?: string }) =>
+      changes.find(
+        (c) =>
+          c.ratePlanId === m.ratePlanId &&
+          (c.listingId === undefined || c.listingId === m.listingId),
+      )?.bps;
+    for (const m of this.listingMappings.get(ref.id) ?? []) m.markupBps = bpsFor(m) ?? m.markupBps;
+    const next = spec.mappings.map((m) => ({ ...m, markupBps: bpsFor(m) ?? m.markupBps ?? 0 }));
+    this.created.delete(held[0]);
+    this.created.set(`channel:${JSON.stringify({ ...spec, mappings: next })}`, held[1]);
+    return (await this.listChannels(property, meta)).find((c) => c.id === ref.id)?.mappings ?? [];
+  }
   async mapListing(
     ref: ProviderRef,
-    mapping: { ratePlanId: string; listingId: string },
+    mapping: { ratePlanId: string; listingId: string; markupBps?: number },
     meta: CallMeta,
   ): Promise<ProviderRef> {
     this.guard("airbnb.mapping.create", meta);
@@ -765,7 +798,7 @@ export class FakeProvider implements ConnectivityProvider {
     if (list.some((m) => m.listingId === mapping.listingId))
       throw new ValidationError("mapping the same listing twice is rejected");
     const id = Id.next();
-    list.push({ id, ...mapping });
+    list.push({ id, ...mapping, markupBps: mapping.markupBps ?? 0 });
     this.listingMappings.set(ref.id, list);
     this.attachProperty(ref.id, mapping.ratePlanId);
     return { id };

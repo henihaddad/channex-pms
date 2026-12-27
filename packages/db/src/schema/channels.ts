@@ -1,5 +1,15 @@
 import { sql } from "drizzle-orm";
-import { boolean, date, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { organization, property } from "./identity.js";
 import { ratePlan } from "./inventory.js";
 
@@ -118,4 +128,28 @@ export const listingFees = pgTable(
     settledAt: ts("settled_at"),
   },
   (t) => [index("listing_fees_org_idx").on(t.orgId)],
+);
+
+/**
+ * What a connection adds to our prices (spec 06 §6.6): the markup asked for, and the one the
+ * channel last took. No row: the channel was never told of a markup, so it adds none of ours.
+ */
+export const channelMarkup = pgTable(
+  "channel_markup",
+  {
+    connectionId: uuid("connection_id")
+      .primaryKey()
+      .references(() => channelConnection.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bps: integer("bps").notNull(),
+    takenBps: integer("taken_bps"),
+    state: text("state").notNull().default("sending"), // sending|same|refused
+    error: text("error"),
+    askedBy: text("asked_by").notNull(),
+    askedAt: ts("asked_at").notNull().default(now()),
+    settledAt: ts("settled_at"),
+  },
+  (t) => [index("channel_markup_org_idx").on(t.orgId)],
 );

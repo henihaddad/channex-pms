@@ -268,11 +268,7 @@ export function SelectionPanel({
             {typeof priceMinor === "number"
               ? otas.slice(0, 2).map((ch) => {
                   const p0 = props[0]!;
-                  const shown = guestPrice(
-                    Money.of(priceMinor, currency),
-                    p0.pricing.markupBps[ch] ?? 0,
-                    p0.pricing.rounding,
-                  );
+                  const shown = guestPrice(Money.of(priceMinor, currency), p0.markupBps[ch] ?? 0);
                   return (
                     <span
                       key={ch}

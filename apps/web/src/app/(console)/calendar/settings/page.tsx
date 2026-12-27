@@ -1,11 +1,11 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { guestPrice, Money, OTA_CHANNELS, type PricingDefaults } from "@pms/core";
+import { priceUnit, type PriceRounding } from "@pms/core";
 import {
+  DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
   DrizzleSeasonRepository,
   DrizzleSmartPricingRepository,
-  DrizzleStayChargesRepository,
   rawRows,
   sql,
   type RateImportSettings,
@@ -25,15 +25,17 @@ import {
   THead,
   Tr,
 } from "@/components/ui";
+import { feesOverview } from "@/server/fees";
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { channelName, channelNameOf } from "@/lib/channels";
-import { money } from "@/lib/format";
+import { dayMonth, money } from "@/lib/format";
 import { savePricingDefaultsAction } from "../calendar.actions";
 import { FutureNights } from "./future-nights";
 import { NavSelect } from "./nav-select";
 import { priceInput } from "@/components/calendar-price";
-import type { Charges } from "@/components/fees/types";
+import { MarkupChip, markupList } from "@/components/fees/markup";
+import type { FeePlace } from "@/components/fees/types";
 import { discountList, feeList, taxList } from "@/components/fees/words";
 
 type Plan = {
@@ -63,8 +65,8 @@ const loadSettings = withPermission<
         cta: number[];
         ctd: number[];
       };
-      defaults: PricingDefaults;
-      charges: Charges;
+      rounding: PriceRounding;
+      charges: FeePlace;
       imports: RateImportSettings;
       smart: "off" | "suggest" | "autopilot";
       seasons: SeasonRow[];
@@ -79,7 +81,6 @@ const loadSettings = withPermission<
         uses: number;
         active: boolean;
       }>;
-      rules: Array<{ type: string; params: Record<string, unknown>; enabled: boolean }>;
       taxes: Array<{
         title: string;
         taxes: Array<{ name: string; rate: number; logic: string; isInclusive: boolean }>;
@@ -125,9 +126,7 @@ const loadSettings = withPermission<
         bool_and(coalesce((values->>'closedToDeparture')::boolean, false)) as ctd
       from rate_day where rate_plan_id = ${plan.id} and date between ${q.today}::date and ${q.today}::date + 90 group by 1`,
   );
-  const [charges] = await new DrizzleStayChargesRepository(ctx.tx, ctx.orgId).places(q.today, [
-    pid,
-  ]);
+  const { places } = await feesOverview(ctx, [pid]);
   return {
     plans,
     plan,
@@ -145,8 +144,8 @@ const loadSettings = withPermission<
         cta: week.filter((w) => w.cta).map((w) => w.d),
         ctd: week.filter((w) => w.ctd).map((w) => w.d),
       },
-      defaults: charges!.pricing,
-      charges: { ...charges!.pricing, taxes: charges!.taxes },
+      rounding: (await new DrizzlePricingDefaultsRepository(ctx.tx).get(pid)).rounding,
+      charges: places[0]!,
       imports: await new DrizzleRateImportRepository(ctx.tx, ctx.orgId).get(pid),
       smart:
         (
@@ -157,10 +156,6 @@ const loadSettings = withPermission<
         ctx.tx,
         sql`select code, kind, value, valid_from::text as "validFrom", valid_to::text as "validTo", stay_from::text as "stayFrom", stay_to::text as "stayTo", uses, active
           from promo_code where property_id = ${pid} or property_id is null order by active desc, created_at desc limit 20`,
-      ),
-      rules: await rawRows(
-        ctx.tx,
-        sql`select type, params, enabled from availability_rule where property_id = ${pid} order by type`,
       ),
       taxes: await rawRows(
         ctx.tx,
@@ -174,14 +169,14 @@ const loadSettings = withPermission<
   };
 });
 
-const NAV = ["pricing", "markup", "promotions", "availability", "trip", "fees", "sync"] as const;
+const NAV = ["pricing", "fees", "promotions", "availability", "trip", "sync"] as const;
 
 /**
  * Pricing & availability (spec 06 §6.6), reached from the calendar's gear: what every
  * night of one rate plan starts from. Prices and stay limits apply to future nights
- * through a dry run and an undo; markup and rounding are kept with the property; fees, discounts
- * and taxes have their own page (spec 10 §10.2b); who proposes prices is smart pricing (§6.5c),
- * or an outside engine where one is connected.
+ * through a dry run and an undo; who proposes prices is smart pricing (§6.5c), or an outside
+ * engine where one is connected; fees, discounts, taxes and what each channel adds have their own
+ * page (spec 10 §10.2b) and are only shown here.
  */
 export async function generateMetadata() {
   const t = await getTranslations("calendar.settings");
@@ -234,12 +229,9 @@ export default async function PricingSettingsPage({
   // a price as its field shows it: the locale's decimal mark, the currency's exponent, no float
   const major = (minor: number | null | undefined) =>
     minor == null ? "" : priceInput(minor, cur, locale);
-  const pct = (bps: number | null | undefined) => (bps == null ? "" : `${String(bps / 100)}%`);
   // the import's own switches show only where an outside engine is connected
   const engine = d.imports.enabled && d.imports.providerRef !== null;
   const tipsMode = !d.imports.enabled ? "off" : d.imports.autoApply ? "auto" : "suggest";
-  const connected = new Set(d.connections.map((c) => channelName(c.adapterCode)));
-  const example = d.stats.weekend ?? d.stats.weekday;
   const fullDays = tc("weekdayNames").split(",");
   const isoName = (iso: number) => fullDays[iso - 1]!;
   const futureLabels = {
@@ -258,6 +250,7 @@ export default async function PricingSettingsPage({
     "grid items-center gap-2 border-b border-default py-3 sm:grid-cols-[236px_minmax(0,1fr)]";
   const input =
     "h-[42px] w-[120px] rounded-xl border border-border bg-surface px-3.5 text-sm outline-none focus:ring-2 focus:ring-accent";
+  const link = "font-semibold text-accent hover:underline";
   const select =
     "h-[42px] w-full max-w-[600px] rounded-xl border border-border bg-surface px-3.5 text-sm";
   const label = (title: string, hint?: string) => (
@@ -274,10 +267,7 @@ export default async function PricingSettingsPage({
         : p.validTo && p.validTo < today
           ? [t("promoEnded"), "default"]
           : [p.uses > 0 ? t("promoRunningUses", { n: p.uses }) : t("promoRunning"), "success"];
-  const short = (iso: string) =>
-    new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(
-      new Date(`${iso}T00:00:00Z`),
-    );
+  const short = (iso: string) => dayMonth(iso, locale);
 
   return (
     <div className="space-y-5">
@@ -294,11 +284,11 @@ export default async function PricingSettingsPage({
           aria-label={t("title")}
           className="flex gap-1 overflow-x-auto lg:sticky lg:top-4 lg:flex-col"
         >
-          {NAV.map((n, i) => (
+          {NAV.map((n) => (
             <a
               key={n}
               href={`#${n}`}
-              className={`rounded-xl px-3 py-2.5 text-sm whitespace-nowrap no-underline ${i === 0 ? "border border-border bg-surface font-semibold text-foreground" : "text-muted hover:text-foreground"}`}
+              className="rounded-xl px-3 py-2.5 text-sm whitespace-nowrap text-muted no-underline hover:bg-surface hover:text-foreground"
             >
               {t(`nav.${n}`)}
             </a>
@@ -364,10 +354,25 @@ export default async function PricingSettingsPage({
                 >
                   {t(`smartMode.${d.smart}`)}
                 </Chip>
-                <Link href={`/calendar/pricing/${plan.id}`} className="font-semibold">
+                <Link href={`/calendar/pricing/${plan.id}`} className={link}>
                   {t("smartOpen")}
                 </Link>
               </span>
+            </div>
+            <div className={row}>
+              {label(t("rounding"), t("roundingHint"))}
+              <select
+                name="rounding"
+                defaultValue={d.rounding === "five" ? "five" : "unit"}
+                className={select}
+              >
+                {/* suggested prices are whole ones either way */}
+                {(["unit", "five"] as const).map((r) => (
+                  <option key={r} value={r}>
+                    {t("roundTo", { price: money(priceUnit(cur, r), cur, locale) })}
+                  </option>
+                ))}
+              </select>
             </div>
             {engine ? (
               <>
@@ -421,55 +426,57 @@ export default async function PricingSettingsPage({
                           : x.title,
                       )
                       .join(" · ")}{" "}
-                · <Link href={`/properties/${plan.propertyId}`}>{t("edit")}</Link>
+                ·{" "}
+                <Link href={`/properties/${plan.propertyId}`} className={link}>
+                  {t("edit")}
+                </Link>
               </span>
             </div>
           </Card>
 
           <Card
-            title={t("nav.markup")}
-            description={t("markupLead")}
-            id="markup"
+            title={t("nav.fees")}
+            id="fees"
             className="scroll-mt-4"
+            actions={
+              <LinkButton
+                href={`/calendar/fees?propertyId=${plan.propertyId}`}
+                variant="secondary"
+                size="sm"
+              >
+                {t("feesChange")}
+              </LinkButton>
+            }
           >
-            {OTA_CHANNELS.map((ch) => {
-              const bps = d.defaults.markupBps[ch];
-              const shown =
-                example != null && bps
-                  ? `${money(example, cur, locale)} → ${money(guestPrice(Money.of(example, cur), bps, d.defaults.rounding).minor, cur, locale)}`
-                  : null;
-              return (
-                <div key={ch} className={row}>
-                  {label(channelNameOf(ch))}
-                  <span className="flex flex-wrap items-center gap-2">
-                    <input
-                      name={`markup.${ch}`}
-                      aria-label={channelNameOf(ch)}
-                      className={input}
-                      placeholder="+0%"
-                      defaultValue={bps == null ? "" : `+${pct(bps)}`}
-                    />
-                    <span className="text-xs text-muted">
-                      {[
-                        connected.has(channelNameOf(ch)) ? t("connected") : t("notConnected"),
-                        shown,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </span>
-                </div>
-              );
-            })}
-            <div className={row}>
-              {label(t("rounding"))}
-              <select name="rounding" defaultValue={d.defaults.rounding} className={select}>
-                <option value="unit">{t("roundUnit", { symbol })}</option>
-                <option value="five">{t("roundFive", { symbol })}</option>
-                <option value="none">{t("roundNone")}</option>
-              </select>
-            </div>
-            <p className="mt-3 text-xs text-muted">{t("markupNote")}</p>
+            {[
+              { key: "fees", items: feeList(d.charges.fees, cur, tw, locale) },
+              { key: "discounts", items: discountList(d.charges.discounts, tf, locale) },
+              { key: "taxes", items: taxList(d.charges.taxes, cur, tf, locale) },
+              { key: "adds.title", items: markupList(d.charges.adds, locale) },
+            ].map((x) => (
+              <div key={x.key} className={row}>
+                {label(tf(x.key))}
+                <span
+                  className={`flex flex-wrap items-center gap-2 text-sm ${x.items.length === 0 ? "text-muted" : ""}`}
+                >
+                  {x.items.length === 0 ? t("none") : x.items.join(" · ")}
+                  {x.key === "adds.title" ? <MarkupChip adds={d.charges.adds} /> : null}
+                </span>
+              </div>
+            ))}
+            {d.taxes.map((x) => (
+              <div key={x.title} className={row}>
+                {label(x.title, t("taxSetHint"))}
+                <span className="text-sm">
+                  {x.taxes
+                    .map(
+                      (tx) =>
+                        `${tx.name} ${tx.logic === "percent" ? `${String(tx.rate)}%` : money(tx.rate, cur, locale)}${tx.isInclusive ? ` ${t("included")}` : ""}`,
+                    )
+                    .join(" · ")}
+                </span>
+              </div>
+            ))}
           </Card>
 
           <Card
@@ -531,33 +538,12 @@ export default async function PricingSettingsPage({
           </Card>
 
           <Card title={t("nav.availability")} id="availability" className="scroll-mt-4">
-            {(["cut_off", "keep_back", "release"] as const).map((type) => {
-              const r = d.rules.filter((x) => x.type === type && x.enabled);
-              return (
-                <div key={type} className={row}>
-                  {label(t(`rule.${type}`), t(`ruleHint.${type}`))}
-                  <span className="text-sm">
-                    {r.length === 0 ? (
-                      <span className="text-muted">{t("notSet")}</span>
-                    ) : (
-                      r
-                        .map((x) =>
-                          Object.entries(x.params)
-                            .map(([k, v]) => `${k} ${String(v)}`)
-                            .join(", "),
-                        )
-                        .join(" · ")
-                    )}
-                  </span>
-                </div>
-              );
-            })}
             <div className={row}>
               {label(t("window"))}
               <span className="text-sm">
                 {d.stats.horizonEnd
                   ? t("windowUntil", {
-                      date: short(d.stats.horizonEnd) + " " + d.stats.horizonEnd.slice(0, 4),
+                      date: `${short(d.stats.horizonEnd)} ${d.stats.horizonEnd.slice(0, 4)}`,
                     })
                   : t("notSet")}
               </span>
@@ -611,58 +597,20 @@ export default async function PricingSettingsPage({
               <span className="text-sm">
                 {d.seasons.length === 0 ? t("noSeasons") : d.seasons.map((s) => s.name).join(" · ")}{" "}
                 ·{" "}
-                <Link href={`/calendar?view=year&propertyId=${plan.propertyId}`}>
+                <Link href={`/calendar?view=year&propertyId=${plan.propertyId}`} className={link}>
                   {tc("seasons")}
                 </Link>
               </span>
             </div>
           </Card>
 
-          <Card
-            title={t("nav.fees")}
-            id="fees"
-            className="scroll-mt-4"
-            actions={
-              <LinkButton
-                href={`/calendar/fees?propertyId=${plan.propertyId}`}
-                variant="secondary"
-                size="sm"
-              >
-                {t("feesChange")}
-              </LinkButton>
-            }
-          >
-            {[
-              { key: "fees", items: feeList(d.charges.fees, cur, tw, locale) },
-              { key: "discounts", items: discountList(d.charges.discounts, tf, locale) },
-              { key: "taxes", items: taxList(d.charges.taxes, cur, tf, locale) },
-            ].map((x) => (
-              <div key={x.key} className={row}>
-                {label(tf(x.key))}
-                <span className={`text-sm ${x.items.length === 0 ? "text-muted" : ""}`}>
-                  {x.items.length === 0 ? t("none") : x.items.join(" · ")}
-                </span>
-              </div>
-            ))}
-            {d.taxes.map((x) => (
-              <div key={x.title} className={row}>
-                {label(x.title, t("taxSetHint"))}
-                <span className="text-sm">
-                  {x.taxes
-                    .map(
-                      (tx) =>
-                        `${tx.name} ${tx.logic === "percent" ? `${String(tx.rate)}%` : money(tx.rate, cur, locale)}${tx.isInclusive ? ` ${t("included")}` : ""}`,
-                    )
-                    .join(" · ")}
-                </span>
-              </div>
-            ))}
-          </Card>
-
           <Card title={t("nav.sync")} id="sync" className="scroll-mt-4">
             {d.connections.length === 0 ? (
               <p className="text-sm text-muted">
-                {t("noChannels")} <Link href="/channels">{t("connect")}</Link>
+                {t("noChannels")}{" "}
+                <Link href="/channels" className={link}>
+                  {t("connect")}
+                </Link>
               </p>
             ) : (
               d.connections.map((c) => (
@@ -693,7 +641,9 @@ export default async function PricingSettingsPage({
               ))
             )}
             <p className="mt-3 text-xs text-muted">
-              <Link href="/sync-health">{t("syncLink")}</Link>
+              <Link href="/sync-health" className={link}>
+                {t("syncLink")}
+              </Link>
             </p>
           </Card>
 

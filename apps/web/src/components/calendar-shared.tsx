@@ -61,7 +61,8 @@ export interface GridProperty {
   city: string | null;
   country: string | null;
   channels: string[];
-  pricing: { markupBps: Record<string, number | undefined>; rounding: "none" | "unit" | "five" };
+  /** What each connected channel adds to the price it is sent (spec 06 §6.6). */
+  markupBps: Record<string, number | undefined>;
   notes: Record<string, string>;
   seasons: GridSeason[];
   roomTypes: GridRoomType[];

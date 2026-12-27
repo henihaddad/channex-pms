@@ -451,6 +451,7 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
             pricingType: "Standard",
             primaryOcc: true,
             readonly: false,
+            markupBps: 1500,
           },
         ],
       },
@@ -478,6 +479,7 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
                 pricing_type: "Standard",
                 primary_occ: true,
                 readonly: false,
+                derived_option: { rate: [["increase_by_percent", "15.00"]] },
               },
             },
           ],
@@ -527,6 +529,61 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
     });
   });
 
+  it("puts a markup on one mapping and sends every other back as it was read", async () => {
+    const { p, http } = provider();
+    const CH = "5b0f6c1e-7d2a-4f83-9c55-1e8a4d3b2f60";
+    const mine = { ratePlanId: "a35f1fd4-63c6-4fbc-8fbe-359869bd9958", listingId: "12345678" };
+    const after = await p.setMarkup({ id: CH }, [{ ...mine, bps: 1770 }], meta);
+    expect(after.map((m) => [m.listingId, m.markupBps])).toEqual([
+      ["12345678", 1770],
+      ["87654321", 1500],
+    ]);
+    expect(http.calls.map((c) => c.method)).toEqual(["GET", "PUT"]);
+    expect(http.calls[1]).toMatchObject({ path: `/api/v1/channels/${CH}` });
+    // no `settings` of the connection and no `properties`: what is left out is kept
+    expect(http.calls[1]?.body).toEqual({
+      channel: {
+        channel: "AirBNB",
+        rate_plans: [
+          {
+            rate_plan_id: mine.ratePlanId,
+            settings: {
+              listing_id: "12345678",
+              published: true,
+              availability_rule: { default_min_nights: 2 },
+              derived_option: { rate: [["increase_by_percent", "17.70"]] },
+            },
+          },
+          {
+            rate_plan_id: "2a0c416b-d8e6-4950-b52e-e7821030fd9d",
+            settings: {
+              listing_id: 87654321,
+              published: true,
+              derived_option: { rate: [["increase_by_percent", "15.00"]] },
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  it("takes a markup off with an empty rule, and asks for nothing when nothing changes", async () => {
+    const { p, http } = provider();
+    const CH = "5b0f6c1e-7d2a-4f83-9c55-1e8a4d3b2f60";
+    const other = { ratePlanId: "2a0c416b-d8e6-4950-b52e-e7821030fd9d", listingId: "87654321" };
+    await p.setMarkup({ id: CH }, [{ ...other, bps: 1500 }], meta);
+    expect(http.calls.map((c) => c.method)).toEqual(["GET"]);
+    await p.setMarkup({ id: CH }, [{ ...other, bps: 0 }], meta);
+    const sent = http.calls[2]?.body as {
+      channel: { rate_plans: Array<{ settings: Record<string, unknown> }> };
+    };
+    expect(sent.channel.rate_plans[1]?.settings).toEqual({
+      listing_id: 87654321,
+      published: true,
+      derived_option: {},
+    });
+  });
+
   it("replaces the mapping set with PUT /channels/{id} and deletes a connection with DELETE", async () => {
     const { p, http } = provider();
     const CH = "7c0e2b1a-0000-4000-8000-000000000001";
@@ -543,6 +600,7 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
             pricingType: "Standard",
             primaryOcc: true,
             readonly: false,
+            markupBps: 1500,
           },
         ],
       },
@@ -564,6 +622,7 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
                 pricing_type: "Standard",
                 primary_occ: true,
                 readonly: false,
+                derived_option: { rate: [["increase_by_percent", "15.00"]] },
               },
             },
           ],
@@ -605,6 +664,7 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
             roomCode: "12345",
             rateCode: "12345-STD",
             occupancy: 2,
+            markupBps: 0,
           },
         ],
       },
@@ -669,8 +729,22 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
     expect(http.calls[1]?.body).toEqual({
       mapping: { rate_plan_id: "rp-remote-1", settings: { listing_id: "12345678" } },
     });
+    await p.mapListing(
+      { id: CHANNEL },
+      { ratePlanId: "rp-remote-1", listingId: "12345678", markupBps: 1550 },
+      meta,
+    );
+    expect(http.calls[2]?.body).toEqual({
+      mapping: {
+        rate_plan_id: "rp-remote-1",
+        settings: {
+          listing_id: "12345678",
+          derived_option: { rate: [["increase_by_percent", "15.50"]] },
+        },
+      },
+    });
     await p.loadFutureReservations({ id: CHANNEL }, meta, "12345678");
-    expect(http.calls[2]).toMatchObject({
+    expect(http.calls[3]).toMatchObject({
       method: "POST",
       path: `/api/v1/channels/${CHANNEL}/execute/load_future_reservations`,
       body: { listing_id: "12345678" },
@@ -703,7 +777,7 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
       ["2026-10-03", true, 160, 2],
     ]);
     await p.removeMapping({ id: CHANNEL }, "8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e", meta);
-    expect(http.calls[5]).toMatchObject({
+    expect(http.calls[6]).toMatchObject({
       method: "DELETE",
       path: `/api/v1/channels/${CHANNEL}/mappings/8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e`,
     });

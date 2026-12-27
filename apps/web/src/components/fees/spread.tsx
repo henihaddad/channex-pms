@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Alert, Button, Checkbox, Dialog } from "@/components/ui";
+import { markupList } from "./markup";
 import type { ChargesChange, FeePlace } from "./types";
 import { discountList, feeList, taxList } from "./words";
 
-export const PARTS = ["fees", "discounts", "taxes", "airbnb"] as const;
+export const PARTS = ["fees", "discounts", "taxes", "markup", "airbnb"] as const;
 export type Part = (typeof PARTS)[number];
 
 /**
@@ -30,7 +31,7 @@ export function SpreadDialog({
   from: FeePlace;
   /** Places in the same currency: an amount means nothing in another one. */
   others: FeePlace[];
-  values: Required<Pick<ChargesChange, "fees" | "discounts" | "taxes" | "airbnb">>;
+  values: Required<Pick<ChargesChange, "fees" | "discounts" | "taxes" | "airbnb" | "markupBps">>;
   can: { taxes: boolean; airbnb: boolean };
   /** This place has changes of its own that are saved along with the others. */
   withThis: boolean;
@@ -74,6 +75,7 @@ export function SpreadDialog({
       ...(parts.has("fees") ? feeList(p.fees, p.currency, wf, locale) : []),
       ...(parts.has("discounts") ? discountList(p.discounts, w, locale) : []),
       ...(parts.has("taxes") ? taxList(p.taxes, p.currency, w, locale) : []),
+      ...(parts.has("markup") ? markupList(p.adds, locale) : []),
     ].join(" · ");
   const save = () =>
     onSave(
@@ -84,6 +86,7 @@ export function SpreadDialog({
           ...(parts.has("fees") ? { fees: values.fees } : {}),
           ...(parts.has("discounts") ? { discounts: values.discounts } : {}),
           ...(parts.has("taxes") ? { taxes: values.taxes } : {}),
+          ...(parts.has("markup") ? { markupBps: values.markupBps } : {}),
           ...(parts.has("airbnb") && p.airbnb?.active ? { airbnb: true } : {}),
         })),
     );

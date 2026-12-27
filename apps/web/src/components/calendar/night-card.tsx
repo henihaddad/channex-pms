@@ -15,7 +15,7 @@ import {
   type SyncState,
 } from "@/components/calendar-shared";
 import { channelNameOf } from "@/lib/channels";
-import { day as dayLabel, money as moneyText } from "@/lib/format";
+import { day as dayLabel, money as moneyText, share } from "@/lib/format";
 import { tipOn, type GridGap } from "./model";
 import type { PlanRow } from "./rows";
 
@@ -127,16 +127,13 @@ export function NightCard({
           ) : null}
           {v?.rate !== undefined
             ? otas.map((ch) => {
-                const bps = row.property.pricing.markupBps[ch] ?? 0;
-                const shown = guestPrice(
-                  Money.of(v.rate!, cur),
-                  bps,
-                  row.property.pricing.rounding,
-                );
+                const bps = row.property.markupBps[ch] ?? 0;
+                const shown = guestPrice(Money.of(v.rate!, cur), bps);
                 return (
                   <tr key={ch} className="text-muted">
                     <td className="py-[3px]">
-                      {channelNameOf(ch as "airbnb")} · +{bps / 100}%
+                      {channelNameOf(ch as "airbnb")}
+                      {bps > 0 ? ` · +${share(bps, locale)}` : null}
                     </td>
                     <td className="py-[3px] text-end">
                       {fmt(L.guestSees, { price: amount(shown.minor) })}

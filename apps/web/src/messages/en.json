@@ -1105,11 +1105,10 @@
       "title": "Pricing & availability",
       "nav": {
         "pricing": "Pricing",
-        "markup": "Channel markup",
         "promotions": "Promotions",
         "availability": "Availability",
         "trip": "Trip length",
-        "fees": "Fees, discounts & taxes",
+        "fees": "Fees, taxes and channels",
         "sync": "Sync"
       },
       "ratePlan": "Rate plan",
@@ -1136,14 +1135,7 @@
       "derived": "Derived rates",
       "noDerived": "None",
       "edit": "Edit",
-      "markupLead": "Added on top of your local rate for each channel, so the channel's fee comes out of the markup and not your price. Direct stays at your price.",
-      "connected": "connected",
-      "notConnected": "not connected",
-      "rounding": "Round shown prices",
-      "roundUnit": "Up to the next {symbol}1",
-      "roundFive": "Up to the next {symbol}5",
-      "roundNone": "Don't round",
-      "markupNote": "The calendar shows what each guest sees with these markups. Sending the markup to the channel itself is not built yet: until then, set the same markup in the channel's own extranet.",
+      "rounding": "Round suggested prices",
       "newPromotion": "New promotion",
       "noPromotions": "No promotions yet. Promo codes for your booking site show here.",
       "promotion": "Promotion",
@@ -1158,16 +1150,6 @@
       "promoEnded": "Ended",
       "promoRunning": "Running",
       "promoRunningUses": "Running · {n, plural, one {# reservation} other {# reservations}}",
-      "rule": {
-        "cut_off": "Advance notice",
-        "keep_back": "Kept back",
-        "release": "Release"
-      },
-      "ruleHint": {
-        "cut_off": "How late a guest can book",
-        "keep_back": "Units held back from the channels",
-        "release": "When held units go back on sale"
-      },
       "notSet": "Not set",
       "window": "Availability window",
       "windowUntil": "Open until {date}",
@@ -1192,7 +1174,7 @@
       "lastPush": "last sent {date}",
       "syncLink": "See sync health",
       "back": "Back to calendar",
-      "saveNote": "Save keeps markup, rounding, price tips and price limits. Prices and stay limits apply with their own preview above.",
+      "saveNote": "Save keeps the rounding, price tips and price limits. Prices and stay limits apply with their own preview above.",
       "smart": "Smart pricing",
       "smartHint": "Suggests a price for every night, with its reasons",
       "smartOpen": "Open smart pricing",
@@ -1203,7 +1185,9 @@
       },
       "feesChange": "Change",
       "none": "None",
-      "taxSetHint": "Tax set sent to the channels"
+      "taxSetHint": "Tax set sent to the channels",
+      "roundingHint": "For smart pricing. A price you type stays as it is",
+      "roundTo": "To the nearest {price}"
     },
     "seasonWorth": "Price change",
     "seasonWorthAuto": "Learned",
@@ -5919,7 +5903,7 @@
   },
   "feesPage": {
     "title": "Fees, discounts and taxes",
-    "lead": "What guests pay on top of the nightly price when they book with you directly: on your website, by phone or through Claude. Airbnb can charge the same. Booking.com and Vrbo keep the fees you set there.",
+    "lead": "What guests pay on top of the nightly price when they book with you directly: on your website, by phone or through Claude. Airbnb can charge the same. Each channel can also add its own percentage, so its commission is not yours to pay.",
     "emptyTitle": "No places yet",
     "emptyBody": "Add a place, then set its cleaning fee and discounts here.",
     "addPlace": "Add a place",
@@ -6020,7 +6004,8 @@
       "name": "Give this fee a name.",
       "amount": "Enter an amount, such as 60.",
       "nights": "Enter the nights, from 1 to 365, the smaller number first.",
-      "percent": "Enter a percentage, such as 10. Discounts go up to 90%."
+      "percent": "Enter a percentage, such as 10. Discounts go up to 90%.",
+      "markup": "Enter a percentage from 0 to 100, such as 17.7."
     },
     "airbnb": {
       "title": "On Airbnb",
@@ -6068,7 +6053,8 @@
         "fees": "Fees",
         "discounts": "Discounts",
         "taxes": "Taxes",
-        "airbnb": "Same on Airbnb, where listed"
+        "airbnb": "Same on Airbnb, where listed",
+        "markup": "Prices on each channel"
       },
       "where": "Which places",
       "all": "All ({count})",
@@ -6088,6 +6074,55 @@
     "undone": "Back to how it was.",
     "undoneAirbnb": "Back to how it was here. Airbnb keeps what it was already sent.",
     "notSaved": "Your changes to {place} are not saved.",
-    "reopen": "Go back to them"
+    "reopen": "Go back to them",
+    "adds": {
+      "title": "Prices on each channel",
+      "hint": "Your calendar keeps one price a night. Each channel adds its percentage for its own guests, so what it keeps comes out of their price and not out of yours.",
+      "none": "This place is not on a channel yet.",
+      "of": "{channel}: added percentage",
+      "keeps": "Keeps {percent}",
+      "pays": "Guests pay <m>{guest}</m>",
+      "paysLeft": "Guests pay <m>{guest}</m>, you get <b>{left}</b>",
+      "cover": "Cover it: +{percent}",
+      "coverOf": "Cover what {channel} keeps: +{percent}",
+      "ahead": "Set it before you connect:",
+      "note": "For a night at <m>{price}</m>.",
+      "noteKeeps": "What a channel keeps is read from the commissions on your bookings of the last 12 months.",
+      "off": "{channel} is not connected here yet. Its first prices will carry this.",
+      "later": "{channel} is switched off here. This goes along when you switch it on.",
+      "onSave": "{channel} gets this when you save.",
+      "own": "{channel} was never told this, so its guests still pay your calendar's price.",
+      "ownTwice": "If you raised your prices on {channel} yourself, put them back there first, or guests pay both.",
+      "stillAdds": "{channel} adds {percent} at the moment.",
+      "addsNothing": "{channel} adds nothing at the moment.",
+      "refused": "{channel} did not take it. {why}",
+      "why": {
+        "not_linked": "This place is no longer linked there.",
+        "changed": "It saved something different from what was sent.",
+        "unreachable": "It could not be reached for half an hour."
+      },
+      "send": "Send it now",
+      "chip": {
+        "same": "In force",
+        "sending": "Sending",
+        "refused": "Refused",
+        "own": "Not sent"
+      },
+      "list": {
+        "sending": "Sending to channels",
+        "refused": "A channel said no",
+        "own": "Not sent to channels"
+      },
+      "told": "On its way to {channels}.",
+      "unsent": {
+        "title": "{count, plural, one {# place has a percentage no channel was told about} other {# places have percentages no channel was told about}}",
+        "body": "They were only shown in your calendar. Guests on {channels} still pay the calendar's price.",
+        "open": "Look and send…",
+        "dialog": "Send them to the channels",
+        "lead": "This changes what guests pay on these channels, within minutes.",
+        "twice": "If you raised your prices on a channel yourself, put them back there first, or guests pay both.",
+        "send": "Send for {count, plural, one {# place} other {# places}}"
+      }
+    }
   }
 }

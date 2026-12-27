@@ -9,6 +9,7 @@ import {
   type FeeKind,
   type FeeUnit,
   type oursFromListing,
+  type OtaChannel,
 } from "@pms/core";
 import { airbnbFeesAction, saveChargesAction } from "@/app/(console)/calendar/fees/fees.actions";
 import {
@@ -24,7 +25,9 @@ import {
 } from "@/components/ui";
 import { currencySign } from "@/lib/format";
 import { AirbnbChip, AirbnbPart } from "./airbnb";
+import { ChannelsPart } from "./channels";
 import {
+  changedMarkups,
   changedParts,
   draftOf,
   RANGES,
@@ -93,6 +96,7 @@ export function ChargesEditor({
 
   const read = useMemo(() => readDraft(draft, currency), [draft, currency]);
   const parts = changedParts(place, read.charges);
+  const markups = changedMarkups(place.adds, read.markupBps);
   const dirty = JSON.stringify(draft) !== JSON.stringify(stored) || follow !== followed;
   const change = (part: Partial<Draft>) => {
     setFailed(false);
@@ -126,6 +130,7 @@ export function ChargesEditor({
     propertyId: place.propertyId,
     ...parts,
     ...(follow !== followed ? { airbnb: follow } : {}),
+    ...(markups.length > 0 ? { markupBps: read.markupBps } : {}),
   });
   const send = (changes: ChargesChange[]) =>
     start(async () => {
@@ -156,6 +161,10 @@ export function ChargesEditor({
     const empty = (f.range !== "to" && !f.min.trim()) || (f.range !== "from" && !f.max.trim());
     const text = trouble(key, nights && empty ? "" : f.amount);
     return text === null ? null : { text, nights };
+  };
+  /** Send something again, with what is typed here: closing the panel must not lose it. */
+  const again = (part: Partial<ChargesChange>) => {
+    if (complete()) send([{ ...mine(), ...part }]);
   };
   const others = places.filter((p) => p.propertyId !== place.propertyId && p.currency === currency);
   const add = (kind: FeeKind) => {
@@ -367,6 +376,20 @@ export function ChargesEditor({
               </fieldset>
             </Part>
 
+            <Part title={t("adds.title")} hint={t("adds.hint")}>
+              <ChannelsPart
+                place={place}
+                typed={draft.markup}
+                markupBps={read.markupBps}
+                changed={markups}
+                trouble={(ch: OtaChannel) => trouble(`markup-${ch}`, draft.markup[ch])}
+                onChange={(ch, text) => change({ markup: { ...draft.markup, [ch]: text } })}
+                onTell={(ch) => again({ tell: [ch] })}
+                onArrive={(id) => setArrived({ id })}
+                can={can.change}
+              />
+            </Part>
+
             {place.airbnb ? (
               <Part title={t("airbnb.title")} aside={<AirbnbChip at={place.airbnb} />}>
                 <AirbnbPart
@@ -387,9 +410,10 @@ export function ChargesEditor({
                       vatIncluded: draft.vatIncluded,
                       cityTax: draft.cityTax,
                       cityNights: draft.cityNights,
+                      markup: draft.markup,
                     });
                   }}
-                  onRetry={() => send([{ propertyId: place.propertyId, airbnb: true }])}
+                  onRetry={() => again({ airbnb: true })}
                   can={can}
                 />
               </Part>
@@ -405,7 +429,7 @@ export function ChargesEditor({
         onClose={() => setSpreading(false)}
         from={place}
         others={others}
-        values={{ ...read.charges, airbnb: follow }}
+        values={{ ...read.charges, airbnb: follow, markupBps: read.markupBps }}
         can={can}
         withThis={dirty}
         busy={pending}

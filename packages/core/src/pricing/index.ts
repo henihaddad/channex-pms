@@ -13,14 +13,18 @@ export {
   parsePercentBps,
   parseSignedPercentBps,
   channelKey,
+  isOta,
   guestPrice,
+  breakEvenMarkup,
   channelComparison,
   type OtaChannel,
   type ChannelKey,
+  type Markups,
   type PriceRounding,
   type PricingDiscounts,
   type PricingDefaults,
 } from "./defaults.js";
+export { keptShare, leftAfter, type ChannelSales, type KeptShare } from "./channel-share.js";
 export {
   changeHow,
   nightHistory,

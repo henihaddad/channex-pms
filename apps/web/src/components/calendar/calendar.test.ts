@@ -48,7 +48,7 @@ const property = (id: string, roomTypes: GridRoomType[]): GridProperty => ({
   city: null,
   country: "PT",
   channels: [],
-  pricing: { markupBps: {}, rounding: "none" },
+  markupBps: {},
   notes: {},
   seasons: [],
   roomTypes,

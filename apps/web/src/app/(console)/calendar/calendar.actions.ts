@@ -2,15 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import {
-  Id,
-  Money,
-  OTA_CHANNELS,
-  parseMinor,
-  parsePercentBps,
-  parseSignedPercentBps,
-  validateSeason,
-} from "@pms/core";
+import { Id, Money, parseMinor, parseSignedPercentBps, validateSeason } from "@pms/core";
 import {
   DrizzleRateImportRepository,
   DrizzleSeasonRepository,
@@ -60,14 +52,13 @@ const propertyScope = {
   scope: "property" as const,
   resolveScope: (fd: FormData) => ({ kind: "property" as const, id: String(fd.get("propertyId")) }),
 };
-const pct = (fd: FormData, k: string): number | null => parsePercentBps(String(fd.get(k) ?? ""));
 
 /** A price field in the form's currency, with that currency's exponent (yen have none). */
 const minorOrNull = (fd: FormData, k: string): number | null =>
   parseMinor(String(fd.get(k) ?? ""), Money.exponent(String(fd.get("currency") ?? "EUR")));
 
 /**
- * "Pricing & availability" (spec 06 §6.6): channel markup and rounding, and where an outside
+ * "Pricing & availability" (spec 06 §6.6): how suggested prices are rounded, and where an outside
  * pricing engine is connected, whether it may apply its prices and within what limits.
  */
 export const savePricingDefaultsAction = withPermission<[FormData], void>(
@@ -75,10 +66,7 @@ export const savePricingDefaultsAction = withPermission<[FormData], void>(
   propertyScope,
   async (ctx, fd) => {
     const propertyId = String(fd.get("propertyId"));
-    await savePricingRules(ctx, propertyId, {
-      markupBps: Object.fromEntries(OTA_CHANNELS.map((c) => [c, pct(fd, `markup.${c}`)])),
-      rounding: fd.get("rounding"),
-    });
+    await savePricingRules(ctx, propertyId, { rounding: fd.get("rounding") });
     // the form asks about an outside engine only where one is connected
     if (fd.has("tips")) {
       const imports = new DrizzleRateImportRepository(ctx.tx, ctx.orgId);

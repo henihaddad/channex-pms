@@ -1,16 +1,20 @@
 import { z } from "zod";
 import {
+  breakEvenMarkup,
   FEE_KINDS,
   FEE_UNITS,
   FEE_UNITS_OF,
   freeFeeId,
   MAX_DISCOUNT_BPS,
   MAX_FEES,
+  MAX_MARKUP_BPS,
+  OTA_CHANNELS,
   parsePercentBps,
   stayFeeProblem,
+  type Markups,
   type StayFee,
 } from "@pms/core";
-import type { ChargesChange, FeePlace } from "@/components/fees/types";
+import type { ChannelAdds, ChargesChange, FeePlace } from "@/components/fees/types";
 import type { ActorCtx } from "../with-permission";
 import { HttpProblem, notFound } from "../errors";
 import { feesOverview, saveCharges } from "../fees";
@@ -32,6 +36,31 @@ const asPercent = (bps: number | null) => (bps === null ? null : bps / 100);
 /** Left out keeps what is stored; null or 0 takes it away; "7.5" is read as typed, never as a float. */
 const bpsOf = (typed: number | null | undefined, stored: number | null): number | null =>
   typed === undefined ? stored : typed === null ? null : parsePercentBps(typed.toFixed(2)) || null;
+
+const STATUS = {
+  off: "not_connected",
+  later: "when_activated",
+  own: "not_sent",
+  sending: "sending",
+  same: "in_force",
+  refused: "refused",
+} as const satisfies Record<ChannelAdds["state"], string>;
+
+const readAdds = (a: ChannelAdds) => {
+  const cover = a.keeps && breakEvenMarkup(a.keeps.bps);
+  return {
+    channel: a.channel,
+    markupPercent: a.markupBps / 100,
+    status: STATUS[a.state],
+    ...(a.error ? { error: a.error } : {}),
+    // what guests there pay on top while the channel goes by another figure
+    ...((a.state === "refused" || a.state === "own") && a.nowBps !== null
+      ? { addsNowPercent: a.nowBps / 100 }
+      : {}),
+    ...(a.keeps ? { keepsPercent: a.keeps.bps / 100 } : {}),
+    ...(cover ? { coveringPercent: cover / 100 } : {}),
+  };
+};
 
 const read = (p: FeePlace) => ({
   propertyId: p.propertyId,
@@ -66,6 +95,7 @@ const read = (p: FeePlace) => ({
     charges: p.airbnb.follows?.state ?? ("own" as const),
     ...(p.airbnb.follows?.error ? { error: p.airbnb.follows.error } : {}),
   },
+  channels: p.adds.map(readAdds),
 });
 
 const placeIn = async (ctx: ActorCtx, propertyId: string): Promise<FeePlace> => {
@@ -76,9 +106,9 @@ const placeIn = async (ctx: ActorCtx, propertyId: string): Promise<FeePlace> => 
 
 export const getFees = op({
   name: "get_fees",
-  title: "Fees, discounts and taxes",
+  title: "Fees, discounts, taxes and channel markups",
   description:
-    "What a guest who books directly pays on top of the nightly prices at each property: cleaning, linen, pet, extra-guest and other fees, the discounts a stay can earn (a week, 28 nights, booked early, last minute; a stay gets only the largest one it earned), VAT and city tax. Also says whether Airbnb charges the same: own (Airbnb keeps its own), sending, same, or refused with the reason. Booking.com and Vrbo keep the fees set there. For the price of one stay use quote_stay.",
+    "What a guest who books directly pays on top of the nightly prices at each property: cleaning, linen, pet, extra-guest and other fees, the discounts a stay can earn (a week, 28 nights, booked early, last minute; a stay gets only the largest one it earned), VAT and city tax. Also says whether Airbnb charges the same: own (Airbnb keeps its own), sending, same, or refused with the reason. Booking.com and Vrbo keep the fees set there. `channels` lists what each channel adds to the nightly prices for its own guests (markupPercent) and whether it does (status), with the share of bookings the channel keeps and the markup that covers it: a channel keeping 15 % takes 17.7 % on top, not 15 %. For the price of one stay use quote_stay.",
   permission: "yield_rule:read",
   scope: "organization",
   write: false,
@@ -154,9 +184,9 @@ function feesFrom(given: ReadonlyArray<z.output<typeof feeInput>>): StayFee[] {
 
 export const setFees = op({
   name: "set_fees",
-  title: "Set fees, discounts and taxes",
+  title: "Set fees, discounts, taxes and channel markups",
   description:
-    "Change what a direct stay costs on top of its nights at one property. `fees` is the whole list: a fee left out is removed, so read get_fees first. Discounts and taxes change only where given; null takes one away. Bookings already made keep their price. `sameOnAirbnb: true` also charges the fees and discounts on the property's Airbnb listing now and after every later change; false leaves Airbnb with what it has. Confirm the amounts with the host first.",
+    "Change what a direct stay costs on top of its nights at one property. `fees` is the whole list: a fee left out is removed, so read get_fees first. Discounts and taxes change only where given; null takes one away. Bookings already made keep their price. `sameOnAirbnb: true` also charges the fees and discounts on the property's Airbnb listing now and after every later change; false leaves Airbnb with what it has. `channelMarkups` sets what a channel adds to the nightly prices for its guests and tells the channel at once. Confirm the amounts with the host first.",
   permission: "yield_rule:update",
   scope: "property",
   write: true,
@@ -196,11 +226,18 @@ export const setFees = op({
       })
       .optional(),
     sameOnAirbnb: z.boolean().optional(),
+    channelMarkups: z
+      .partialRecord(z.enum(OTA_CHANNELS), percent(MAX_MARKUP_BPS / 100))
+      .optional()
+      .describe(
+        "In percent by channel, such as {booking_com: 17.7}. A channel named here is told, also when its figure is the same; one left out keeps its own; null takes it away. A place that is not on the channel yet keeps it for its first prices",
+      ),
   }),
   rest: { method: "PUT", path: "/api/v1/pricing/fees" },
   run: async (ctx, i) => {
     const had = await placeIn(ctx, i.propertyId);
     const { discounts: d, taxes: t } = i;
+    const told = OTA_CHANNELS.filter((ch) => i.channelMarkups?.[ch] !== undefined);
     const change: ChargesChange = {
       propertyId: i.propertyId,
       ...(i.fees && { fees: feesFrom(i.fees) }),
@@ -227,6 +264,12 @@ export const setFees = op({
         },
       }),
       ...(i.sameOnAirbnb === undefined ? {} : { airbnb: i.sameOnAirbnb }),
+      ...(told.length > 0 && {
+        markupBps: Object.fromEntries(
+          had.adds.map((a) => [a.channel, bpsOf(i.channelMarkups![a.channel], a.markupBps) ?? 0]),
+        ) as Markups,
+        tell: told,
+      }),
     };
     if (i.sameOnAirbnb && !had.airbnb?.active)
       throw new HttpProblem(

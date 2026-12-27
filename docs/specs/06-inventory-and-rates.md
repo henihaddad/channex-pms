@@ -98,8 +98,8 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   named in full ("Sea View · Standard · Tue 24 Dec · €120 · Sent · Note: …") and its sync state
   is a shape as well as a colour. The night card also shows beside the night the keyboard is
   on, and stays while the pointer is over it (WCAG 1.4.13). Hovering a night shows
-  a card: your price, what the guest sees on each connected OTA (markup and rounding from
-  §6.6), the direct price, the minimum stay, any closure, the sync state and the private
+  a card: your price, what the guest sees on each connected OTA (with the markup that channel
+  confirmed, §6.6), the direct price, the minimum stay, any closure, the sync state and the private
   note. The toolbar carries Strip/Month/Year, the range, a property and group filter, Today,
   the price tips, the gear to Pricing & availability and `?`; a "Tricks that save you clicks"
   card lists every one of these, and a toast after each save names the nights and the
@@ -207,7 +207,8 @@ displayed but never editable.
 Plus native **availability rules** mirroring the Channex collection: keep-N-back,
 cut-off days, release windows. Each rule has a plain-language summary
 ("Hold 1 room back per type inside 3 days of arrival") because opaque rules are
-how properties end up with mystery inventory.
+how properties end up with mystery inventory. **Not built:** the table exists and nothing
+writes or applies it, so no page offers these rules.
 
 ## 6.5 Yield rules (rule-based revenue management)
 
@@ -351,22 +352,44 @@ should cost and why), migration 0032.
   base and weekend price, minimum and maximum nights, each applied to every future night
   through a dry run, as one reversible bulk operation (BULK-1/2); whether smart pricing is
   off, suggesting or on autopilot, with the way there (§6.5c), and where an outside engine is
-  connected its own mode, floor and ceiling (§6.5b); derived plans; check-in and check-out days and the
-  availability rules read from the nights; taxes; channel connections; promo codes.
-- **Channel markup and rounding** — basis points per OTA (Airbnb, Booking.com, Vrbo,
-  Expedia), kept in `property.settings.pricing`, and how a marked-up price is rounded (up to
-  the next unit, the next five, or not at all; up so a guest never sees less than the local
-  price). The calendar shows what each guest sees. Pushing the markup to the channel as the
-  mapping's `derived_option` is not built yet; the page says so.
-- **Length-of-stay and early-bird / last-minute discounts** — stored with the property in
-  basis points. Sending them as each channel's own discount type, or as derived plans, is not
-  built yet; today they change no price, and the page says so.
+  connected its own mode, floor and ceiling (§6.5b); how suggested prices are rounded (to the
+  nearest unit or the nearest five); derived plans; check-in and check-out days read from the
+  nights; channel connections; promo codes. Fees, discounts, taxes and channel markups are
+  shown with the way to their own page.
+- **Fees, discounts and taxes** of a stay have one page for every place, "Fees & discounts"
+  ([10 §10.2b](./10-booking-engine.md)): direct bookings are priced with them, and a listing on
+  Airbnb can carry the same ones ([07 §7.4b](./07-channels-and-mapping.md)).
+- **Channel markup** (persona: the owner-operator and the `revenue_manager`, who want the same
+  money from every channel) — what Airbnb, Booking.com, Vrbo and Expedia each add to the
+  calendar's price for their own guests, in basis points in `property.settings.pricing.markupBps`,
+  set on the same page.
+  - **MARKUP-1** The percentage is exact and never rounded: the channel does the arithmetic, and
+    a price rounded here would be another one there.
+  - **MARKUP-2** The page says what a guest pays there and what is left of it, and offers the
+    figure that covers the channel's own share in one press. That figure is not the commission:
+    +15 % does not cover 15 %, +17.65 % does (`breakEvenMarkup`, rounded up). The share is read
+    from the commissions the channel reported on the bookings of the last twelve months, of this
+    place from three bookings on, else of all places together, else not claimed
+    (`keptShare`).
+  - **MARKUP-3** A markup is a rule on the channel's mapping, sent by the job `channel.markup`
+    ([07 §7.4b](./07-channels-and-mapping.md)), and `channel_markup` keeps what the channel was
+    asked for apart from what it took. The page shows which of the two is true: "gets this when
+    you save", on its way, in force, or refused with the channel's reason, what it adds meanwhile
+    and "Send again".
+  - **MARKUP-4** The night card, the booking site's comparison with the channels and the price
+    panel count only what a live channel confirmed, so nobody is shown a price that no guest pays.
+  - **MARKUP-5** A markup saved before it could be sent (before migration 0043 it was only drawn on
+    the calendar) stays unsent until the host asks, because some raised their prices on the
+    channel by hand and guests would pay both. The page says which places are waiting and sends
+    them after one look.
+- **Rounding** belongs to suggested prices alone (§6.5c); a price somebody typed stays as typed.
 - **Rate templates** — saved value patterns ("Summer weekday", "Christmas") that
   can be applied to any range. Not built.
 - **Rate parity view** — a per-channel table of the effective price after
   connection-level and mapping-level `derived_option` modifiers, so a manager can
   see what each OTA will actually display. Parity mistakes are expensive; they
-  deserve a screen. The night card (CAL-2) is its first piece.
+  deserve a screen. The night card (CAL-2) and "Prices on each channel" (above) are its first
+  pieces; a table over many nights is not built.
 
 ## 6.7 Import, export and the rolling horizon
 

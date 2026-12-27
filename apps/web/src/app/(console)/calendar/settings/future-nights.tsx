@@ -175,7 +175,7 @@ export function FutureNights({
           </span>
         </div>
       ))}
-      <div className="flex flex-wrap items-center gap-2 pt-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2 border-b border-default py-3 text-sm">
         {preview && preview.n > 0 && preview.blocked.length === 0 ? (
           <>
             <span className="text-muted">{plural(L.wouldChange, { n: preview.n }, locale)}</span>

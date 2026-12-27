@@ -20,7 +20,7 @@ export const EXAMPLE_NIGHTS = [1, 2, 3, 5, 7, 14, 28] as const;
 export const FIRST_EXAMPLE: ExampleStay = { nights: 7, guests: 2, pets: 0, ahead: 30 };
 
 /** A place without a price in its calendar is shown at 100 a night, and says so. */
-const nightOf = (place: Pick<FeePlace, "nightMinor" | "currency">): number =>
+export const nightOf = (place: Pick<FeePlace, "nightMinor" | "currency">): number =>
   place.nightMinor ?? 100 * 10 ** Money.exponent(place.currency);
 
 /** What that stay would pay, all in, with the engine that prices a real one. */

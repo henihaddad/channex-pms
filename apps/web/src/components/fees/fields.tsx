@@ -1,31 +1,35 @@
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { cn, FieldError } from "@/components/ui";
 
 /** The columns every row of the panel lines up on: what it is about, then its figures. */
 export const ROW =
   "grid items-center gap-x-4 gap-y-2 border-t border-border py-3 first:border-t-0 first:pt-0";
 
-/** What a row is about on the start side, its figures beside it, and what is wrong under both. */
+/**
+ * What a row is about on the start side, its figures beside it, and what is wrong under both. The
+ * name stays beside the first figure however much there is to say below it.
+ */
 export function Row({
   label,
   hint,
   error,
   errorId,
   children,
+  ...rest
 }: {
   label: ReactNode;
   hint?: ReactNode;
   error?: ReactNode;
   errorId?: string;
   children: ReactNode;
-}) {
+} & HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn(ROW, "sm:grid-cols-[9.5rem_minmax(0,1fr)]")}>
-      <span className="text-sm">
+    <div {...rest} className={cn(ROW, "sm:grid-cols-[9.5rem_minmax(0,1fr)] sm:items-start")}>
+      <span className="flex flex-col justify-center text-sm sm:min-h-10.5">
         <span className="font-medium">{label}</span>
         {hint ? <span className="block text-xs text-muted">{hint}</span> : null}
       </span>
-      <span className="flex flex-wrap items-center gap-2 text-sm">{children}</span>
+      <div className="flex flex-wrap items-center gap-2 text-sm">{children}</div>
       {error && errorId ? (
         <FieldError id={errorId} className="sm:col-start-2">
           {error}

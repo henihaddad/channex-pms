@@ -85,7 +85,7 @@ export default async function PropertyBookingPage({
   const cur = p.currency;
   const policy = parsePolicy(p.policy?.cancellation ?? null);
   const compareLabel = (perNight: number) => {
-    const cmp = channelComparison(Money.of(perNight, cur), p.pricing, p.listedOn);
+    const cmp = channelComparison(Money.of(perNight, cur), p.markupBps);
     return cmp
       ? {
           minor: cmp.price.minor,

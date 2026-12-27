@@ -302,6 +302,13 @@
       "when": 1798402495834,
       "tag": "0042_listing_fees",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798405763905,
+      "tag": "0043_channel_markup",
+      "breakpoints": true
     }
   ]
 }

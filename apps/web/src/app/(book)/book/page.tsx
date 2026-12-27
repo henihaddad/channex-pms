@@ -207,9 +207,7 @@ function PlaceCard({
   // what the same nights cost where the guest found the place; the fees are each channel's own
   const nightsMinor = q ? q.roomMinor : p.minRateMinor;
   const compare =
-    nightsMinor !== null
-      ? channelComparison(Money.of(nightsMinor, p.currency), p.pricing, p.listedOn)
-      : null;
+    nightsMinor !== null ? channelComparison(Money.of(nightsMinor, p.currency), p.markupBps) : null;
   const saved = q && compare ? compare.price.minor - (q.roomMinor - q.discountMinor) : 0;
   const badge = r.from?.directOnly
     ? { text: t("directOnly"), cls: "bg-accent text-white" }

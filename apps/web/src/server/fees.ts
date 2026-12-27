@@ -3,9 +3,11 @@ import {
   parseStayFees,
   stayFeeProblem,
   type ListingPricing,
+  type OtaChannel,
 } from "@pms/core";
 import {
   DrizzleBookingEngineRepository,
+  DrizzleChannelMarkupRepository,
   DrizzlePricingDefaultsRepository,
   DrizzleStayChargesRepository,
   type ListingLink,
@@ -13,6 +15,7 @@ import {
 } from "@pms/db";
 import { askListingFees, listingPricing } from "@pms/jobs";
 import type {
+  ChannelAdds,
   ChargesChange,
   FeePlace,
   FeesOverview,
@@ -21,6 +24,7 @@ import type {
 } from "@/components/fees/types";
 import { container } from "./container";
 import { forbidden, HttpProblem, notFound } from "./errors";
+import { channelAdds, tellMarkups } from "./markups";
 import { portfolioToday } from "./portfolio-day";
 import { rightsOf } from "./rights";
 import type { ActorCtx } from "./with-permission";
@@ -34,7 +38,7 @@ import type { ActorCtx } from "./with-permission";
 const repoOf = (ctx: Pick<ActorCtx, "tx" | "orgId">) =>
   new DrizzleStayChargesRepository(ctx.tx, ctx.orgId);
 
-const placeOf = (p: PlaceCharges, links: readonly ListingLink[]): FeePlace => {
+const placeOf = (p: PlaceCharges, links: readonly ListingLink[], adds: ChannelAdds[]): FeePlace => {
   const mine = links.filter((l) => l.propertyId === p.propertyId);
   const link = mine.find((l) => l.active) ?? mine[0];
   return {
@@ -54,6 +58,7 @@ const placeOf = (p: PlaceCharges, links: readonly ListingLink[]): FeePlace => {
           follows: link.follows && { state: link.follows.state, error: link.follows.error },
         }
       : null,
+    adds,
   };
 };
 
@@ -61,9 +66,10 @@ export async function feesOverview(ctx: ActorCtx, propertyIds?: string[]): Promi
   const today = await portfolioToday(ctx);
   const places = await repoOf(ctx).places(today, propertyIds);
   const links = await repoOf(ctx).links(propertyIds);
+  const adds = await channelAdds(ctx, today, places);
   const may = await rightsOf(ctx);
   return {
-    places: places.map((p) => placeOf(p, links)),
+    places: places.map((p) => placeOf(p, links, adds(p.propertyId))),
     today,
     can: {
       change: may("yield_rule:update"),
@@ -88,13 +94,15 @@ export async function saveCharges(
   const places = await repoOf(ctx).places(await portfolioToday(ctx), ids);
   if (places.length !== ids.length) throw notFound();
   const links = await repoOf(ctx).links(ids);
+  const channels = await new DrizzleChannelMarkupRepository(ctx.tx, ctx.orgId).links(ids);
   const c = await container();
   const defaults = new DrizzlePricingDefaultsRepository(ctx.tx);
   const engine = new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto);
   const before: ChargesChange[] = [];
   let toAirbnb = 0;
+  const told = new Set<OtaChannel>();
   for (const change of changes) {
-    const { propertyId, fees, discounts, taxes, airbnb } = change;
+    const { propertyId, fees, discounts, taxes, airbnb, markupBps, tell } = change;
     const had = places.find((p) => p.propertyId === propertyId)!;
     const mine = links.filter((l) => l.propertyId === propertyId);
     const following = mine.some((l) => l.follows !== null);
@@ -104,20 +112,31 @@ export async function saveCharges(
       ...(discounts && { discounts: had.pricing.discounts }),
       ...(taxes && { taxes: had.taxes }),
       ...(airbnb !== undefined && { airbnb: following }),
+      ...(markupBps && { markupBps: had.pricing.markupBps }),
     });
-    if (fees || discounts)
+    if (fees || discounts || markupBps)
       await defaults.save(propertyId, {
         ...had.pricing,
         ...(fees && { fees }),
         ...(discounts && { discounts }),
+        ...(markupBps && { markupBps }),
       });
+    if (markupBps || tell)
+      for (const channel of await tellMarkups(
+        ctx,
+        channels.filter((l) => l.propertyId === propertyId),
+        had.pricing.markupBps,
+        markupBps ?? had.pricing.markupBps,
+        tell ?? [],
+      ))
+        told.add(channel);
     if (taxes) await engine.saveSettings(propertyId, { taxes });
     if (airbnb === false) await repoOf(ctx).leave(mine.map((l) => l.connectionId));
     // a place that follows is sent again with every change of what Airbnb is told
     else if (airbnb === true || (following && (fees ?? discounts)))
       toAirbnb += await askListingFees(c, ctx.tx, ctx.orgId, mine, ctx.userId);
   }
-  return { ok: true, places: ids.length, toAirbnb, before };
+  return { ok: true, places: ids.length, toAirbnb, told: [...told], before };
 }
 
 /** Every fee is one we can charge: a row the engine would drop is refused, not lost. */
@@ -149,11 +168,11 @@ export async function readAirbnb(at: { channelId: string; listingId: string }): 
   return listing ? { ok: true, listing } : { ok: false };
 }
 
-/** The stored settings with what a form does not show kept as it was. */
+/** How suggested prices are rounded, with everything else about the prices kept as it was. */
 export async function savePricingRules(
   ctx: Pick<ActorCtx, "tx">,
   propertyId: string,
-  next: { markupBps: unknown; rounding: unknown },
+  next: { rounding: unknown },
 ): Promise<void> {
   const repo = new DrizzlePricingDefaultsRepository(ctx.tx);
   await repo.save(propertyId, parsePricingDefaults({ ...(await repo.get(propertyId)), ...next }));

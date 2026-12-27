@@ -4,7 +4,8 @@ import { hydrated, samplePlaces, signUp } from "./sample";
 /**
  * Fees and discounts (spec 10 §10.2b) for the owner-operator who has the same cleaning fee typed
  * in three places: a listing brings its fees along from Airbnb, a change here is worked out on an
- * example, sent to Airbnb, copied to other places and taken back.
+ * example, sent to Airbnb, copied to other places and taken back. And what a channel adds to the
+ * price (spec 06 §6.6): asked for here, taken by Airbnb, then shown on the calendar's nights.
  */
 const place = (page: Page, name: string) => page.getByTestId("fee-place").filter({ hasText: name });
 const editor = (page: Page) => page.getByTestId("charges-editor");
@@ -103,4 +104,32 @@ test("one place for fees: brought from Airbnb, changed here, the same there, and
   await expect(editor(page).getByTestId("discount-weekly")).toHaveValue("7.5");
   await editor(page).getByTestId("save-charges").click();
   await expect(place(page, "Alfama Loft")).toContainText("7.5% off 7 nights or more");
+
+  // what Airbnb adds for its own guests: no guest pays it before Airbnb has it
+  await loft.click();
+  const airbnb = editor(page).locator('[data-testid="channel-adds"][data-channel="airbnb"]');
+  const pays = airbnb.getByTestId("markup-pays");
+  const plain = await pays.textContent();
+  await airbnb.getByTestId("markup").fill("150");
+  await editor(page).getByTestId("save-charges").click();
+  await expect(airbnb).toContainText("Enter a percentage from 0 to 100");
+  await airbnb.getByTestId("markup").fill("3.1");
+  await expect(pays).not.toHaveText(plain!);
+  await expect(airbnb).toContainText("Airbnb gets this when you save");
+  await editor(page).getByTestId("save-charges").click();
+  await expect(page.getByTestId("toast")).toContainText("On its way to Airbnb");
+  await expect(loft).toContainText("Airbnb +3.1%");
+  await expect(loft.getByTestId("markup-state")).toHaveAttribute("data-state", "sending");
+  await drain();
+  await expect(loft.getByTestId("markup-state")).toHaveCount(0, { timeout: 20_000 });
+  await loft.click();
+  await expect(airbnb.getByTestId("markup-standing")).toHaveAttribute("data-state", "same");
+  await page.keyboard.press("Escape");
+
+  await page.goto(`/calendar?view=strip&propertyId=${(await loft.getAttribute("data-place"))!}`);
+  await expect(page.locator("#main").getByTestId("grid-stats")).toContainText("loaded in", {
+    timeout: 60_000,
+  });
+  await page.locator("[data-cell]").nth(5).hover();
+  await expect(page.getByTestId("night-card")).toContainText("Airbnb · +3.1%");
 });

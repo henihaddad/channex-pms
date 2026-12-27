@@ -7,6 +7,7 @@ import {
   channelComparison,
   channelKey,
   parseSignedPercentBps,
+  breakEvenMarkup,
   guestPrice,
   parsePricingDefaults,
   parsePercentBps,
@@ -64,49 +65,63 @@ describe("pricing defaults (spec 06 §6.6)", () => {
     expect(channelKey("Agoda")).toBe("other");
   });
 
-  it("adds the markup and rounds up to the next whole unit", () => {
-    // €140 + 15.5 % = €161.70 → €162, as the design shows
-    expect(guestPrice(Money.of(14_000, "EUR"), 1550).minor).toBe(16_200);
-    expect(guestPrice(Money.of(14_000, "EUR"), 1550, "none").minor).toBe(16_170);
-    expect(guestPrice(Money.of(14_000, "EUR"), 1550, "five").minor).toBe(16_500);
+  it("adds the markup, exact to the smallest unit of the currency", () => {
+    expect(guestPrice(Money.of(14_000, "EUR"), 1550).minor).toBe(16_170);
     expect(guestPrice(Money.of(14_050, "EUR"), 0).minor).toBe(14_050);
-    // a zero-decimal currency rounds to whole yen
+    // a zero-decimal currency has no cents to be exact to
     expect(guestPrice(Money.of(10_001, "JPY"), 1000).minor).toBe(11_001);
   });
 
-  it("never shows a guest less than the local price, and stays within one rounding step", () => {
+  it("says what to add so that a channel's share leaves the whole price", () => {
+    expect(breakEvenMarkup(0)).toBe(0);
+    // 15 % of a price raised by 15 % is more than the raise: it takes 17.7 %
+    expect(breakEvenMarkup(1500)).toBe(1770);
+    expect(breakEvenMarkup(1550)).toBe(1840);
+    expect(breakEvenMarkup(300)).toBe(310);
+    expect(breakEvenMarkup(10_000)).toBeNull();
+    expect(breakEvenMarkup(6000)).toBeNull();
+  });
+
+  it("never leaves the host less than their price, nor a tenth of a percent more than needed", () => {
     fc.assert(
       fc.property(
-        fc.integer({ min: 0, max: 10_000_000 }),
-        fc.integer({ min: 0, max: MAX_MARKUP_BPS }),
-        fc.constantFrom("none" as const, "unit" as const, "five" as const),
-        (minor, markup, rounding) => {
-          const rate = Money.of(minor, "EUR");
-          const exact = rate.multiply(10_000 + markup, 10_000, "half-up").minor;
-          const shown = guestPrice(rate, markup, rounding).minor;
-          expect(Number.isSafeInteger(shown)).toBe(true);
-          expect(shown).toBeGreaterThanOrEqual(minor);
-          expect(shown).toBeGreaterThanOrEqual(markup === 0 ? minor : exact);
-          expect(shown - exact).toBeLessThan(rounding === "five" ? 500 : 100);
+        fc.integer({ min: 100_00, max: 1_000_000 }),
+        fc.integer({ min: 1, max: 4900 }),
+        (minor, kept) => {
+          const markup = breakEvenMarkup(kept)!;
+          const left = (bps: number) => (minor * (10_000 + bps) * (10_000 - kept)) / 1e8;
+          expect(left(markup)).toBeGreaterThanOrEqual(minor);
+          expect(left(markup - 10)).toBeLessThan(minor);
         },
       ),
     );
   });
 
-  it("compares with a channel the property is listed on, Airbnb first", () => {
+  it("never shows a guest less than the local price", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 10_000_000 }),
+        fc.integer({ min: 0, max: MAX_MARKUP_BPS }),
+        (minor, markup) => {
+          const shown = guestPrice(Money.of(minor, "EUR"), markup).minor;
+          expect(Number.isSafeInteger(shown)).toBe(true);
+          expect(shown).toBeGreaterThanOrEqual(minor);
+        },
+      ),
+    );
+  });
+
+  it("compares with what a live channel adds, Airbnb first", () => {
     const local = Money.of(11_000, "EUR");
-    const pricing = { markupBps: { airbnb: 1000, booking_com: 1500 }, rounding: "unit" as const };
-    expect(channelComparison(local, pricing, ["airbnb", "booking_com"])).toEqual({
+    expect(channelComparison(local, { airbnb: 1000, booking_com: 1500 })).toEqual({
       channel: "airbnb",
       price: Money.of(12_100, "EUR"),
     });
-    // not listed on Airbnb: the dearest listed channel
-    expect(channelComparison(local, pricing, ["booking_com", "direct"])?.channel).toBe(
-      "booking_com",
-    );
-    // a markup on a channel it is not listed on is no comparison at all
-    expect(channelComparison(local, pricing, ["vrbo"])).toBeNull();
-    expect(channelComparison(local, { markupBps: {}, rounding: "unit" }, ["airbnb"])).toBeNull();
+    // not live on Airbnb: the dearest of the others
+    expect(channelComparison(local, { booking_com: 1500, vrbo: 800 })?.channel).toBe("booking_com");
+    // nothing is said of a channel that adds nothing
+    expect(channelComparison(local, { airbnb: 0 })).toBeNull();
+    expect(channelComparison(local, {})).toBeNull();
   });
 
   it("never compares with a channel price below the direct price", () => {
@@ -115,11 +130,7 @@ describe("pricing defaults (spec 06 §6.6)", () => {
         fc.integer({ min: 0, max: 10_000_000 }),
         fc.integer({ min: 0, max: MAX_MARKUP_BPS }),
         (minor, markup) => {
-          const c = channelComparison(
-            Money.of(minor, "EUR"),
-            { markupBps: { booking_com: markup }, rounding: "five" },
-            ["booking_com"],
-          );
+          const c = channelComparison(Money.of(minor, "EUR"), { booking_com: markup });
           if (markup === 0) expect(c).toBeNull();
           else expect(c!.price.minor).toBeGreaterThanOrEqual(minor);
         },

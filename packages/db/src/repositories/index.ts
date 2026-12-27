@@ -132,6 +132,14 @@ export {
   type PlaceCharges,
 } from "./stay-charges.js";
 export {
+  DrizzleChannelMarkupRepository,
+  type MarkupAsked,
+  type MarkupLink,
+  type MarkupState,
+  type MarkupToSend,
+  type SoldListing,
+} from "./channel-markup.js";
+export {
   DrizzlePaymentScheduleRepository,
   duePayments,
   paymentByLink,

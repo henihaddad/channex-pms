@@ -1,7 +1,15 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PRICING, FEE_KINDS, FEE_UNITS_OF, type StayFee } from "@pms/core";
 import {
+  DEFAULT_PRICING,
+  FEE_KINDS,
+  FEE_UNITS_OF,
+  OTA_CHANNELS,
+  type OtaChannel,
+  type StayFee,
+} from "@pms/core";
+import {
+  changedMarkups,
   changedParts,
   draftOf,
   RANGES,
@@ -97,6 +105,42 @@ describe("fees as they are typed", () => {
         },
       ),
     );
+  });
+
+  it("shows each channel's markup and reads the same back", () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          airbnb: fc.integer({ min: 0, max: 10_000 }),
+          booking_com: fc.integer({ min: 0, max: 10_000 }),
+          vrbo: fc.integer({ min: 0, max: 10_000 }),
+          expedia: fc.integer({ min: 0, max: 10_000 }),
+        }),
+        fc.constantFrom("en", "fr", "ar"),
+        (set, locale) => {
+          const adds = OTA_CHANNELS.map((channel) => ({ channel, markupBps: set[channel] }));
+          const back = readDraft(draftOf({ ...none, adds }, "EUR", locale), "EUR");
+          expect([...back.troubles]).toEqual([]);
+          expect(changedMarkups(adds, back.markupBps)).toEqual([]);
+        },
+      ),
+    );
+  });
+
+  it("reads a markup as hosts write it and names the channels that change", () => {
+    const adds: Array<{ channel: OtaChannel; markupBps: number }> = [
+      { channel: "airbnb", markupBps: 310 },
+      { channel: "booking_com", markupBps: 1770 },
+    ];
+    const typed = readDraft(
+      draft({ markup: { airbnb: "3.10", booking_com: "+18,5 %", vrbo: "", expedia: "120" } }),
+      "EUR",
+    );
+    expect(typed.markupBps).toEqual({ airbnb: 310, booking_com: 1850 });
+    expect(Object.fromEntries(typed.troubles)).toEqual({ "markup-expedia": "markup" });
+    expect(changedMarkups(adds, typed.markupBps)).toEqual(["booking_com"]);
+    // emptied: the channel is to add nothing any more
+    expect(changedMarkups(adds, { booking_com: 1770 })).toEqual(["airbnb"]);
   });
 
   it("names what cannot be read and leaves it out of the example", () => {

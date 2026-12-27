@@ -1105,11 +1105,10 @@
       "title": "Prix et disponibilités",
       "nav": {
         "pricing": "Prix",
-        "markup": "Majoration par canal",
         "promotions": "Promotions",
         "availability": "Disponibilité",
         "trip": "Durée du séjour",
-        "fees": "Frais, remises et taxes",
+        "fees": "Frais, taxes et canaux",
         "sync": "Synchro"
       },
       "ratePlan": "Plan tarifaire",
@@ -1136,14 +1135,7 @@
       "derived": "Plans dérivés",
       "noDerived": "Aucun",
       "edit": "Modifier",
-      "markupLead": "Ajoutée à votre tarif local pour chaque canal, pour que la commission sorte de la majoration et non de votre prix. Le direct reste à votre prix.",
-      "connected": "connecté",
-      "notConnected": "non connecté",
-      "rounding": "Arrondir les prix affichés",
-      "roundUnit": "Au {symbol}1 supérieur",
-      "roundFive": "Aux {symbol}5 supérieurs",
-      "roundNone": "Ne pas arrondir",
-      "markupNote": "Le calendrier montre ce que voit chaque client avec ces majorations. L'envoi de la majoration au canal lui-même n'existe pas encore : d'ici là, réglez la même majoration dans l'extranet du canal.",
+      "rounding": "Arrondir les prix suggérés",
       "newPromotion": "Nouvelle promotion",
       "noPromotions": "Pas encore de promotions. Les codes promo de votre site de réservation s'affichent ici.",
       "promotion": "Promotion",
@@ -1158,16 +1150,6 @@
       "promoEnded": "Terminée",
       "promoRunning": "En cours",
       "promoRunningUses": "En cours · {n, plural, one {# réservation} other {# réservations}}",
-      "rule": {
-        "cut_off": "Délai de réservation",
-        "keep_back": "Retenu",
-        "release": "Libération"
-      },
-      "ruleHint": {
-        "cut_off": "Jusqu'à quand un client peut réserver",
-        "keep_back": "Unités retenues hors des canaux",
-        "release": "Quand les unités retenues reviennent en vente"
-      },
       "notSet": "Non défini",
       "window": "Fenêtre de disponibilité",
       "windowUntil": "Ouvert jusqu'au {date}",
@@ -1192,7 +1174,7 @@
       "lastPush": "dernier envoi {date}",
       "syncLink": "Voir l'état de la synchro",
       "back": "Retour au calendrier",
-      "saveNote": "Enregistrer garde majorations, arrondi, conseils de prix et limites de prix. Prix et limites de séjour s'appliquent avec leur propre aperçu ci-dessus.",
+      "saveNote": "Enregistrer garde l'arrondi, les suggestions et les limites de prix. Les prix et les durées de séjour s'appliquent avec leur propre aperçu ci-dessus.",
       "smart": "Prix intelligents",
       "smartHint": "Proposent un prix pour chaque nuit, avec ses raisons",
       "smartOpen": "Ouvrir les prix intelligents",
@@ -1203,7 +1185,9 @@
       },
       "feesChange": "Modifier",
       "none": "Aucun",
-      "taxSetHint": "Taxes envoyées aux canaux"
+      "taxSetHint": "Taxes envoyées aux canaux",
+      "roundingHint": "Pour les prix intelligents. Un prix que vous saisissez reste tel quel",
+      "roundTo": "À {price} près"
     },
     "seasonWorth": "Écart de prix",
     "seasonWorthAuto": "Appris",
@@ -5919,7 +5903,7 @@
   },
   "feesPage": {
     "title": "Frais, remises et taxes",
-    "lead": "Ce que paient vos clients en plus du prix des nuits quand ils réservent en direct : sur votre site, par téléphone ou avec Claude. Airbnb peut facturer la même chose. Booking.com et Vrbo gardent les frais que vous y avez réglés.",
+    "lead": "Ce que paient vos clients en plus du prix des nuits quand ils réservent en direct : sur votre site, par téléphone ou avec Claude. Airbnb peut facturer la même chose. Chaque canal peut aussi ajouter son pourcentage, pour que sa commission ne soit pas à votre charge.",
     "emptyTitle": "Aucun logement pour l'instant",
     "emptyBody": "Ajoutez un logement, puis réglez ici ses frais de ménage et ses remises.",
     "addPlace": "Ajouter un logement",
@@ -6020,7 +6004,8 @@
       "name": "Donnez un nom à ces frais.",
       "amount": "Saisissez un montant, par exemple 60.",
       "nights": "Indiquez les nuits, de 1 à 365, le plus petit nombre d'abord.",
-      "percent": "Saisissez un pourcentage, par exemple 10. Une remise va jusqu'à 90 %."
+      "percent": "Saisissez un pourcentage, par exemple 10. Une remise va jusqu'à 90 %.",
+      "markup": "Saisissez un pourcentage de 0 à 100, par exemple 17,7."
     },
     "airbnb": {
       "title": "Sur Airbnb",
@@ -6068,7 +6053,8 @@
         "fees": "Frais",
         "discounts": "Remises",
         "taxes": "Taxes",
-        "airbnb": "Pareil sur Airbnb, si l'annonce y est"
+        "airbnb": "Pareil sur Airbnb, si l'annonce y est",
+        "markup": "Prix sur chaque canal"
       },
       "where": "Quels logements",
       "all": "Tous ({count})",
@@ -6088,6 +6074,55 @@
     "undone": "Tout est revenu comme avant.",
     "undoneAirbnb": "Tout est revenu comme avant ici. Airbnb garde ce qui lui a déjà été envoyé.",
     "notSaved": "Vos changements pour {place} ne sont pas enregistrés.",
-    "reopen": "Y revenir"
+    "reopen": "Y revenir",
+    "adds": {
+      "title": "Prix sur chaque canal",
+      "hint": "Votre calendrier garde un seul prix par nuit. Chaque canal y ajoute son pourcentage pour ses propres clients : ce qu'il retient sort de leur prix, pas du vôtre.",
+      "none": "Ce logement n'est encore sur aucun canal.",
+      "of": "{channel} : pourcentage ajouté",
+      "keeps": "Retient {percent}",
+      "pays": "Le client paie <m>{guest}</m>",
+      "paysLeft": "Le client paie <m>{guest}</m>, il vous reste <b>{left}</b>",
+      "cover": "Compenser : +{percent}",
+      "coverOf": "Compenser ce que retient {channel} : +{percent}",
+      "ahead": "À régler avant de connecter :",
+      "note": "Pour une nuit à <m>{price}</m>.",
+      "noteKeeps": "Ce que retient un canal vient des commissions sur vos réservations des 12 derniers mois.",
+      "off": "{channel} n'est pas encore connecté ici. Ses premiers prix en tiendront compte.",
+      "later": "{channel} est désactivé ici. Ceci partira quand vous l'activerez.",
+      "onSave": "{channel} le reçoit à l'enregistrement.",
+      "own": "{channel} n'en a jamais été informé : ses clients paient encore le prix de votre calendrier.",
+      "ownTwice": "Si vous avez vous-même augmenté vos prix sur {channel}, remettez-les d'abord comme avant là-bas, sinon les clients paieront les deux.",
+      "stillAdds": "{channel} ajoute {percent} pour l'instant.",
+      "addsNothing": "{channel} n'ajoute rien pour l'instant.",
+      "refused": "{channel} ne l'a pas accepté. {why}",
+      "why": {
+        "not_linked": "Ce logement n'y est plus relié.",
+        "changed": "Autre chose que ce qui a été envoyé y est enregistré.",
+        "unreachable": "Impossible de le joindre pendant une demi-heure."
+      },
+      "send": "Envoyer maintenant",
+      "chip": {
+        "same": "En vigueur",
+        "sending": "Envoi en cours",
+        "refused": "Refusé",
+        "own": "Pas envoyé"
+      },
+      "list": {
+        "sending": "Envoi aux canaux",
+        "refused": "Refusé par un canal",
+        "own": "Pas envoyé aux canaux"
+      },
+      "told": "Envoi à {channels} en cours.",
+      "unsent": {
+        "title": "{count, plural, one {# logement a un pourcentage dont aucun canal n'est informé} other {# logements ont des pourcentages dont aucun canal n'est informé}}",
+        "body": "Ils étaient seulement affichés dans votre calendrier. Les clients de {channels} paient encore le prix du calendrier.",
+        "open": "Voir et envoyer…",
+        "dialog": "Les envoyer aux canaux",
+        "lead": "Cela change ce que paient les clients sur ces canaux, en quelques minutes.",
+        "twice": "Si vous avez vous-même augmenté vos prix sur un canal, remettez-les d'abord comme avant là-bas, sinon les clients paieront les deux.",
+        "send": "Envoyer pour {count, plural, one {# logement} other {# logements}}"
+      }
+    }
   }
 }

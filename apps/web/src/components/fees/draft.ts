@@ -3,15 +3,19 @@ import {
   FEE_UNITS_OF,
   freeFeeId,
   MAX_DISCOUNT_BPS,
+  MAX_MARKUP_BPS,
+  OTA_CHANNELS,
   stayFeeProblem,
   type FeeKind,
   type FeeProblem,
   type FeeUnit,
+  type Markups,
+  type OtaChannel,
   type StayFee,
 } from "@pms/core";
 import { latinDigits, parsePrice, priceInput } from "@/components/calendar-price";
 import { bpsToPercent, percentToBps } from "@/lib/amounts";
-import type { Charges } from "./types";
+import type { ChannelAdds, Charges } from "./types";
 
 /**
  * Fees, discounts and taxes while a host is typing them: figures stay the text that was typed
@@ -47,13 +51,16 @@ export interface Draft {
   vatIncluded: boolean;
   cityTax: string;
   cityNights: string;
+  /** What each channel adds, in percent. */
+  markup: Record<OtaChannel, string>;
 }
 
-export type Trouble = FeeProblem | "percent";
+export type Trouble = FeeProblem | "percent" | "markup";
 
 export interface ReadDraft {
   /** What can be read; a fee with a problem is left out, so an example still adds up. */
   charges: Charges;
+  markupBps: Markups;
   /** By field: `fee:<id>`, or the name of the field. */
   troubles: Map<string, Trouble>;
 }
@@ -61,7 +68,13 @@ export interface ReadDraft {
 const rangeOf = (f: Pick<StayFee, "minNights" | "maxNights">): Range =>
   f.minNights !== null ? (f.maxNights !== null ? "between" : "from") : f.maxNights ? "to" : "every";
 
-export function draftOf(c: Charges, currency: string, locale: string): Draft {
+export type SetHere = Pick<ChannelAdds, "channel" | "markupBps">;
+
+export function draftOf(
+  c: Charges & { adds?: readonly SetHere[] },
+  currency: string,
+  locale: string,
+): Draft {
   const amount = (minor: number) => (minor > 0 ? priceInput(minor, currency, locale) : "");
   const nights = (n: number | null) => (n === null ? "" : String(n));
   const d = c.discounts;
@@ -87,15 +100,26 @@ export function draftOf(c: Charges, currency: string, locale: string): Draft {
     vatIncluded: c.taxes.vatBps > 0 ? c.taxes.vatIncluded === true : true,
     cityTax: amount(c.taxes.cityTaxPerPersonNightMinor),
     cityNights: nights(c.taxes.cityTaxMaxNights),
+    markup: Object.fromEntries(
+      OTA_CHANNELS.map((ch) => [
+        ch,
+        bpsToPercent(c.adds?.find((a) => a.channel === ch)?.markupBps || null),
+      ]),
+    ) as Record<OtaChannel, string>,
   };
 }
 
 export function readDraft(d: Draft, currency: string): ReadDraft {
   const troubles = new Map<string, Trouble>();
   /** Null when left empty; a figure that cannot be read, or is too large, is trouble. */
-  const percent = (key: keyof Draft & string, max: number): number | null => {
-    const bps = percentToBps(latinDigits(String(d[key])));
-    if (bps === undefined || (bps ?? 0) > max) troubles.set(key, "percent");
+  const percent = (
+    key: string,
+    typed: string,
+    max: number,
+    trouble: Trouble = "percent",
+  ): number | null => {
+    const bps = percentToBps(latinDigits(typed));
+    if (bps === undefined || (bps ?? 0) > max) troubles.set(key, trouble);
     return bps === undefined || bps === 0 || (bps ?? 0) > max ? null : bps;
   };
   const nights = (key: string, text: string): number | null => {
@@ -130,18 +154,25 @@ export function readDraft(d: Draft, currency: string): ReadDraft {
     if (problem) troubles.set(key, problem);
     if (!troubles.has(key)) fees.push(fee);
   }
-  const vatBps = percent("vat", 10_000) ?? 0;
+  const vatBps = percent("vat", d.vat, 10_000) ?? 0;
+  const markupBps: Markups = {};
+  for (const ch of OTA_CHANNELS) {
+    // "+17.7" is how a markup is often written
+    const typed = d.markup[ch].replace(/^\s*\+/, "");
+    const bps = percent(`markup-${ch}`, typed, MAX_MARKUP_BPS, "markup");
+    if (bps !== null) markupBps[ch] = bps;
+  }
   const city = d.cityTax.trim() === "" ? 0 : parsePrice(d.cityTax, currency);
   if (city === null) troubles.set("cityTax", "amount");
   return {
     charges: {
       fees,
       discounts: {
-        weeklyBps: percent("weekly", MAX_DISCOUNT_BPS),
-        monthlyBps: percent("monthly", MAX_DISCOUNT_BPS),
-        earlyBirdBps: percent("early", MAX_DISCOUNT_BPS),
+        weeklyBps: percent("weekly", d.weekly, MAX_DISCOUNT_BPS),
+        monthlyBps: percent("monthly", d.monthly, MAX_DISCOUNT_BPS),
+        earlyBirdBps: percent("early", d.early, MAX_DISCOUNT_BPS),
         earlyBirdDays: d.earlyDays,
-        lastMinuteBps: percent("late", MAX_DISCOUNT_BPS),
+        lastMinuteBps: percent("late", d.late, MAX_DISCOUNT_BPS),
         lastMinuteDays: d.lateDays,
       },
       taxes: {
@@ -151,9 +182,14 @@ export function readDraft(d: Draft, currency: string): ReadDraft {
         cityTaxMaxNights: nights("cityNights", d.cityNights),
       },
     },
+    markupBps,
     troubles,
   };
 }
+
+/** The channels whose figure is not the one that is set now. */
+export const changedMarkups = (adds: readonly SetHere[], next: Markups): OtaChannel[] =>
+  adds.filter((a) => a.markupBps !== (next[a.channel] ?? 0)).map((a) => a.channel);
 
 /** The parts that differ, as a save sends them; the taxes compare as they are charged. */
 export function changedParts(before: Charges, after: Charges): Partial<Charges> {

@@ -269,6 +269,7 @@ export {
   sendListingFees,
   type ListingFeesDeps,
 } from "./listing-fees.js";
+export { askMarkup, sendMarkup, type MarkupDeps } from "./channel-markup.js";
 export {
   addExtra,
   bookedExtras,

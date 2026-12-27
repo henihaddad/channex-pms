@@ -7,6 +7,7 @@ const TRY_AGAIN = new Set([
   "guest.confirmation",
   "channel.report",
   "listing.fees",
+  "channel.markup",
 ]);
 
 /** Which queue an event type lands on. Unrouted events go to `system` so nothing is silently dropped. */

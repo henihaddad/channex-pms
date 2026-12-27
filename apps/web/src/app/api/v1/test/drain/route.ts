@@ -29,6 +29,7 @@ import {
   runDunning,
   runExports,
   markLiveIfSynced,
+  memoryLease,
   orgsWithAutomation,
   pollRequests,
   pollReviews,
@@ -44,6 +45,7 @@ import {
   runProvisioning,
   sendChannelReport,
   sendListingFees,
+  sendMarkup,
   sendConfirmation,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
@@ -217,10 +219,15 @@ export const POST = publicRoute("test_hook", async (req) => {
       }
       told++;
     }
-  // spec 10 §10.2b: the fees set here, on their way to Airbnb
+  // the fees set here on their way to Airbnb (spec 10 §10.2b), and each channel's markup (06 §6.6)
   for (const e of events)
     if (e.type === "listing.fees")
       await sendListingFees({ db: c.db.db, provider: c.provider, clock: c.clock, log }, e);
+    else if (e.type === "channel.markup")
+      await sendMarkup(
+        { db: c.db.db, provider: c.provider, clock: c.clock, log, lease: memoryLease() },
+        e,
+      );
   const collected = body.collectDue ? await collectDuePayments(engine) : null;
   let platform: Record<string, unknown> | null = null;
   if (body.platform && body.orgId) {

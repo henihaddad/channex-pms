@@ -189,6 +189,23 @@ export interface StayTaxes {
   cityTaxMaxNights: number | null;
 }
 
+export type SalesChannel = "airbnb" | "booking_com" | "vrbo" | "expedia";
+
+/** What a channel adds to the nightly prices for its own guests. */
+export interface ChannelMarkup {
+  channel: SalesChannel;
+  markupPercent: number;
+  /** `not_sent`: set here, but the channel was never told; `when_activated`: it goes along with the first prices. */
+  status: "not_connected" | "when_activated" | "not_sent" | "sending" | "in_force" | "refused";
+  error?: string;
+  /** What guests there pay on top now, while the channel goes by another figure. */
+  addsNowPercent?: number;
+  /** The share of its bookings the channel kept over the last 12 months, once there are a few. */
+  keepsPercent?: number;
+  /** The markup that leaves the host the calendar's whole price after that share. */
+  coveringPercent?: number;
+}
+
 /** What a direct stay costs besides its nights at one property. */
 export interface PlaceCharges {
   propertyId: string;
@@ -203,6 +220,7 @@ export interface PlaceCharges {
     charges: "own" | "sending" | "same" | "refused";
     error?: string;
   } | null;
+  channels: ChannelMarkup[];
 }
 
 /** A range of nights, both ends included (YYYY-MM-DD). */
@@ -712,6 +730,8 @@ export function createClient(opts: ClientOptions) {
         discounts?: Partial<StayDiscounts>;
         taxes?: Partial<StayTaxes>;
         sameOnAirbnb?: boolean;
+        /** A channel named here is told at once; `null` takes its markup away. */
+        channelMarkups?: Partial<Record<SalesChannel, number | null>>;
       }) => call<PlaceCharges & { before: PlaceCharges }>("PUT", "/api/v1/pricing/fees", input),
     },
     channels: {

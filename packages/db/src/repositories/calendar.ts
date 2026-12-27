@@ -1,14 +1,13 @@
 import { sql } from "drizzle-orm";
 import {
   channelKey,
-  parsePricingDefaults,
-  type PriceRounding,
-  type PricingDefaults,
+  type Markups,
   type PricingMode,
   type RestrictionValues,
   type SyncState,
 } from "@pms/core";
 import { rawRows, type Tx } from "../tenant.js";
+import { MARKUPS_IN_FORCE, markupsInForce } from "./channel-markup.js";
 
 /** Compact wire format for the grid (CAL-7): one array per cell. */
 export type RateCellWire = [
@@ -70,8 +69,8 @@ export interface GridProperty {
   country: string | null;
   /** Channels with an active connection (`airbnb`, `booking_com`...), so a night can say what each guest sees. */
   channels: string[];
-  /** Per-channel markup and rounding (spec 06 §6.6). */
-  pricing: { markupBps: PricingDefaults["markupBps"]; rounding: PriceRounding };
+  /** What each of them adds to the price it is sent, as it confirmed (spec 06 §6.6). */
+  markupBps: Markups;
   /** Private notes on nights in the range, keyed `${ratePlanId}|${date}`. */
   notes: Record<string, string>;
   /** Seasons and events that touch the range, this listing's and the shared ones. */
@@ -109,13 +108,13 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
     photo_url: string | null;
     city: string | null;
     country: string | null;
-    pricing: unknown;
+    markups: Record<string, number> | null;
     notes: Record<string, string> | null;
     channels: string[] | null;
   }>(
     tx,
     sql`select p.id, p.title, p.kind, p.currency, p.state,
-      nullif(p.address->>'city', '') as city, upper(nullif(p.address->>'country', '')) as country, p.settings->'pricing' as pricing,
+      nullif(p.address->>'city', '') as city, upper(nullif(p.address->>'country', '')) as country, ${MARKUPS_IN_FORCE} as markups,
       (select jsonb_object_agg(n.key, n.value) from jsonb_each_text(coalesce(p.settings->'nightNotes', '{}'::jsonb)) n
         where split_part(n.key, '|', 2) between ${q.dateFrom} and ${q.dateTo}) as notes,
       (select array_agg(distinct c.adapter_code) from channel_connection c where c.property_id = p.id and c.archived_at is null and c.is_active) as channels,
@@ -250,9 +249,7 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
     city: p.city,
     country: p.country,
     channels: [...new Set((p.channels ?? []).map((c) => channelKey(c)))].sort(),
-    pricing: (({ markupBps, rounding }) => ({ markupBps, rounding }))(
-      parsePricingDefaults(p.pricing),
-    ),
+    markupBps: markupsInForce(p.markups),
     notes: p.notes ?? {},
     seasons: seasons
       .filter((x) => x.propertyId === null || x.propertyId === p.id)

@@ -4,6 +4,7 @@ import {
   channelKey,
   parsePricingDefaults,
   type ChannelKey,
+  type Markups,
   type PricingDefaults,
   Id,
   type Crypto,
@@ -20,6 +21,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { MARKUPS_IN_FORCE, markupsInForce } from "./channel-markup.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
 
@@ -62,11 +64,10 @@ export interface StorefrontProperty {
   sleeps: number | null;
   /** Visible reviews: the count and the sum of their ratings out of ten (no float average stored). */
   reviews: { count: number; ratingSum: number };
-  /**
-   * Per-channel markup and rounding (spec 06 §6.6) for the "€122 on Airbnb" comparison, and the
-   * fees and discounts every direct price includes (spec 10 §10.2b).
-   */
+  /** The fees and discounts every direct price includes (spec 10 §10.2b). */
   pricing: PricingDefaults;
+  /** What each channel it is live on adds now, for the "€122 on Airbnb" comparison (§10.3). */
+  markupBps: Markups;
   /** The channels the property is live on, by channel key, direct excluded. */
   listedOn: ChannelKey[];
 }
@@ -220,6 +221,7 @@ export class DrizzleBookingEngineRepository {
       review_count: number;
       rating_sum: number;
       pricing: unknown;
+      markups: Record<string, number> | null;
       content_photos: unknown;
       channels: string[] | null;
     }>(
@@ -229,7 +231,7 @@ export class DrizzleBookingEngineRepository {
             (select max(rt.max_occupancy) from room_type rt where rt.property_id = p.id and rt.archived_at is null) as sleeps,
             (select count(*)::int from review rv where rv.property_id = p.id and not rv.hidden) as review_count,
             (select coalesce(sum(rv.rating), 0)::int from review rv where rv.property_id = p.id and not rv.hidden) as rating_sum,
-            p.settings -> 'pricing' as pricing,
+            p.settings -> 'pricing' as pricing, ${MARKUPS_IN_FORCE} as markups,
             p.settings #> '{content,photos}' as content_photos,
             (select array_agg(distinct cc.adapter_code) from channel_connection cc
               where cc.property_id = p.id and cc.archived_at is null and cc.adapter_code <> 'direct' and cc.state in ('active', 'mapped')) as channels
@@ -278,6 +280,7 @@ export class DrizzleBookingEngineRepository {
         sleeps: r.sleeps === null ? null : num(r.sleeps),
         reviews: { count: num(r.review_count), ratingSum: num(r.rating_sum) },
         pricing: parsePricingDefaults(r.pricing),
+        markupBps: markupsInForce(r.markups),
         listedOn: [...new Set((r.channels ?? []).map((c) => channelKey(c)))].filter(
           (c) => c !== "direct",
         ),

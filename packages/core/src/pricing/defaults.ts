@@ -1,9 +1,9 @@
-import { Money } from "../shared/money.js";
+import type { Money } from "../shared/money.js";
 import { parseStayFees, type StayFee } from "../booking-engine/stay-price.js";
 
 /**
  * Pricing defaults per property (spec 06 §6.6, "Pricing & availability"): what each OTA
- * adds on top of the local rate, how a sent price is rounded, and the length-of-stay and
+ * adds on top of the local rate, how a suggested price is rounded, and the length-of-stay and
  * booking-window discounts. Local state stays authoritative (rule 6): these are settings
  * kept with the property; nothing here talks to a channel.
  *
@@ -14,8 +14,12 @@ import { parseStayFees, type StayFee } from "../booking-engine/stay-price.js";
 export const OTA_CHANNELS = ["airbnb", "booking_com", "vrbo", "expedia"] as const;
 export type OtaChannel = (typeof OTA_CHANNELS)[number];
 export type ChannelKey = OtaChannel | "direct" | "other";
+export const isOta = (channel: ChannelKey): channel is OtaChannel =>
+  channel !== "direct" && channel !== "other";
+/** Basis points added per channel (1550 = +15.5 %). A missing channel adds nothing. */
+export type Markups = Partial<Record<OtaChannel, number>>;
 
-/** How a price with a markup is rounded before it is shown or sent. */
+/** How the prices smart pricing works out are rounded. */
 export const PRICE_ROUNDINGS = ["none", "unit", "five"] as const;
 export type PriceRounding = (typeof PRICE_ROUNDINGS)[number];
 
@@ -33,8 +37,8 @@ export interface PricingDiscounts {
 }
 
 export interface PricingDefaults {
-  /** Basis points added per OTA (1550 = +15.5 %). A missing channel adds nothing. */
-  markupBps: Partial<Record<OtaChannel, number>>;
+  /** What each channel is to add; what it does add is with its connection (`channel_markup`). */
+  markupBps: Markups;
   rounding: PriceRounding;
   /** Taken off direct stays; a stay gets one, the largest that applies (`earnedDiscount`). */
   discounts: PricingDiscounts;
@@ -72,7 +76,7 @@ const days = (v: unknown, fallback: number): number =>
 export function parsePricingDefaults(raw: unknown): PricingDefaults {
   const o = (raw ?? {}) as Record<string, unknown>;
   const m = (o.markupBps ?? {}) as Record<string, unknown>;
-  const markupBps: Partial<Record<OtaChannel, number>> = {};
+  const markupBps: Markups = {};
   for (const ch of OTA_CHANNELS) {
     const v = bps(m[ch], MAX_MARKUP_BPS);
     if (v !== null) markupBps[ch] = v;
@@ -130,38 +134,41 @@ export function channelKey(raw: string | null | undefined): ChannelKey {
 }
 
 /**
- * What the guest sees on a channel: the local rate plus that channel's markup, rounded
- * the way the property asked. Half-up, so a markup never rounds a price below the local
- * rate; rounding to whole units never goes below the exact marked-up amount either.
+ * What the guest sees on a channel: the local rate plus that channel's markup, exact to the
+ * currency's smallest unit. The provider adds a percentage and cannot round what comes out, so
+ * nothing here does either: the calendar shows what is sent.
  */
-export function guestPrice(
-  rate: Money,
-  markupBps: number,
-  rounding: PriceRounding = "unit",
-): Money {
-  const raised = rate.multiply(10_000 + markupBps, 10_000, "half-up");
-  if (rounding === "none" || markupBps === 0) return raised;
-  const unit = 10 ** Money.exponent(rate.currency) * (rounding === "five" ? 5 : 1);
-  const up = Math.ceil(raised.minor / unit) * unit;
-  return Money.of(up, rate.currency);
+export function guestPrice(rate: Money, markupBps: number): Money {
+  return rate.multiply(10_000 + markupBps, 10_000, "half-up");
 }
 
 /**
- * The booking site's "€122 on Airbnb" (spec 10 §10.3, persona: the guest comparing):
- * the price this stay shows on a channel the property is actually listed on, when that
- * channel carries a markup. Airbnb first, the guest's usual comparison; otherwise the
- * dearest listed channel. Null when no listed channel costs more than booking direct.
+ * The smallest markup, to a tenth of a percent, that leaves the host the whole local price once
+ * the channel has kept its share of what the guest paid. A channel keeping 15 % needs 17.7 % on
+ * top, not 15 %: the share is taken from the raised price. Null when that is more than a markup
+ * can be.
+ */
+export function breakEvenMarkup(keptBps: number): number | null {
+  if (keptBps <= 0) return 0;
+  if (keptBps >= 10_000) return null;
+  const bps = Math.ceil((keptBps * 10_000) / (10_000 - keptBps) / 10) * 10;
+  return bps > MAX_MARKUP_BPS ? null : bps;
+}
+
+/**
+ * The booking site's "€122 on Airbnb" (spec 10 §10.3, persona: the guest comparing): the price
+ * these nights show on a channel the property is live on, when that channel adds something to
+ * ours. Airbnb first, the guest's usual comparison; otherwise the dearest one. Null when no
+ * channel costs more than booking direct.
  */
 export function channelComparison(
   local: Money,
-  pricing: Pick<PricingDefaults, "markupBps" | "rounding">,
-  listedOn: readonly ChannelKey[],
+  /** What each live channel adds now, as it confirmed: a markup it never took is no comparison. */
+  adds: Markups,
 ): { channel: OtaChannel; price: Money } | null {
-  const candidates = OTA_CHANNELS.filter(
-    (ch) => listedOn.includes(ch) && (pricing.markupBps[ch] ?? 0) > 0,
-  ).map((channel) => ({
+  const candidates = OTA_CHANNELS.filter((ch) => (adds[ch] ?? 0) > 0).map((channel) => ({
     channel,
-    price: guestPrice(local, pricing.markupBps[channel] ?? 0, pricing.rounding),
+    price: guestPrice(local, adds[channel] ?? 0),
   }));
   if (candidates.length === 0) return null;
   const airbnb = candidates.find((c) => c.channel === "airbnb");

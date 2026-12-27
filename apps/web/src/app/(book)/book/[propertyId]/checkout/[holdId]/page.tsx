@@ -96,9 +96,7 @@ export default async function CheckoutPage({
     (q.dueNowMinor > 0 || keep) && !hosted ? t("paymentHint") : null,
   ].filter((x): x is string => x !== null);
   const there =
-    p && q.roomMinor > 0
-      ? channelComparison(Money.of(q.roomMinor, cur), p.pricing, p.listedOn)
-      : null;
+    p && q.roomMinor > 0 ? channelComparison(Money.of(q.roomMinor, cur), p.markupBps) : null;
   const saved = there ? there.price.minor - (q.roomMinor - q.discountMinor) : 0;
   const where = p ? [p.address.city, p.address.country].filter(Boolean).join(", ") : "";
   const guests = [

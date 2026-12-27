@@ -17,6 +17,7 @@ import {
   asSystem,
   drainOutbox,
   DrizzleBookingEngineRepository,
+  DrizzleChannelMarkupRepository,
   DrizzleChannelRepository,
   DrizzleGuideRepository,
   DrizzlePropertyRepository,
@@ -433,8 +434,15 @@ describe("storefront card (spec 10 §10.3)", () => {
         settings: {},
       });
       await channels.updateConnection(airbnb, { state: "active", isActive: true });
+      // set here, 15 %; Airbnb confirmed 10 % and that is what its guests pay
       await tx.execute(
-        sql`update property set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{pricing}', '{"markupBps":{"airbnb":1000},"rounding":"unit"}'::jsonb) where id = ${propertyId}`,
+        sql`update property set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{pricing}', '{"markupBps":{"airbnb":1500}}'::jsonb) where id = ${propertyId}`,
+      );
+      await new DrizzleChannelMarkupRepository(tx, ORG).took(
+        airbnb,
+        1000,
+        "test",
+        "2026-05-01T00:00:00Z",
       );
       for (const [i, rating, hidden] of [
         [1, 10, false],
@@ -455,7 +463,7 @@ describe("storefront card (spec 10 §10.3)", () => {
     });
     const after = await card();
     expect(after.listedOn).toEqual(["airbnb"]);
-    expect(after.pricing.markupBps).toEqual({ airbnb: 1000 });
+    expect(after.markupBps).toEqual({ airbnb: 1000 });
     // the hidden review (Airbnb holds it back until the host reviews) does not count
     expect(after.reviews).toEqual({ count: 2, ratingSum: 18 });
   });

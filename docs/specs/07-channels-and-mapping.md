@@ -93,7 +93,8 @@ channel's** rooms and rates (from `POST /channels/mapping_details`). A mapping r
 links one of ours to one of theirs.
 
 Per row: our rate plan · channel room code · channel rate code · occupancy ·
-rate type · optional `derived_option` (percent/amount, increase/decrease).
+rate type. The optional `derived_option` holds the channel's markup, which is set per property
+and channel and not per row (§7.4b).
 
 - **MAP-1** **Auto-suggest** with confidence scores from name similarity,
   occupancy match, price proximity and previously accepted mappings. Suggestions
@@ -141,6 +142,48 @@ Alert handling:
   and the next action. "Sync error 4092" alone is a bug in this spec.
 - **CH-8** Pausing a channel is one click, reversible, and clearly explains that
   inventory stops updating (not that it stops selling).
+
+## 7.4b What a channel charges on top of our prices
+
+**Personas:** the owner-operator who types the same cleaning fee into three sites, and the
+`revenue_manager` who wants every channel to bring in the same (spec 02).
+
+Two things go to a channel besides the nightly prices, each set on "Fees & discounts" and each
+sent by a job of its own, because a channel may be away or say no after the page has closed:
+
+| | Fees and stay discounts | Markup |
+|---|---|---|
+| For | Airbnb listings connected here, when the host switches "the same on Airbnb" on | every connected channel |
+| Written to | the mapping's pricing settings (`PUT /channels/{id}/mappings/{mapping_id}/pricing_settings`) | `derived_option.rate` in the settings of each mapping (`PUT /channels/{id}`) |
+| Port | `setListingPricing` | `setMarkup`; `createChannel` and `mapListing` carry it along |
+| Event and table | `listing.fees`, `listing_fees` | `channel.markup`, `channel_markup` |
+
+- **CH-9** *The same fees on Airbnb.* Cleaning fee (one more for stays of one or two nights),
+  extra guests, pets, linen, management and community fees, and the weekly, monthly, early-bird and
+  last-minute discounts. What Airbnb has no field for (a fee with a name of the host's own, a
+  fee per person) is named on the page as staying behind, and what the listing charges beyond
+  ours is kept. What Airbnb answers is compared with what was sent, so "the same" is what
+  Airbnb says and not what we hope. A listing imported from Airbnb brings its fees and
+  discounts along.
+- **CH-10** *The markup.* A rule belongs to a mapping and never to the connection as a whole,
+  because one Airbnb connection serves the listings of many properties. The channel applies it
+  when a mapping is created or updated, so it goes along when a listing is switched on or mapped
+  again: the first prices a channel shows already carry it.
+  - A change is one `PUT` of the whole mapping set, read a moment before and sent back as it was
+    but for the changed rules. Taking a mapping away and creating it again would leave a live
+    listing unmapped in between.
+  - `PUT` replaces the set as a whole, so a mapping that somebody adds between the read and the
+    write would be dropped. One change runs at a time per connection (a lease), every property
+    waiting on that connection goes in the same request, and after the write each listing we sell
+    is looked for: one that went missing is mapped again at once.
+  - A pause takes an Airbnb listing's mapping away; the markup returns with the mapping when the
+    listing is resumed.
+  - Refused by the channel (400, 404, 422): kept with the reason, never retried by itself. Out of
+    reach (429, 5xx): tried again for about half an hour, then reported.
+  - Updating a live connection makes Channex send that connection's whole calendar again by itself,
+    so no price push is queued for it.
+  - *Written from the vendored documentation and its examples and tested against the simulator;
+    not yet run against a live Airbnb or Booking.com connection.*
 
 ## 7.5 Multi-property channel operations
 

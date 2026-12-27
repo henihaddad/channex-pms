@@ -1,0 +1,79 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs.channex.io › Channel API › GET /channels/{id}: a connection of two properties; each mapping carries the adapter's own settings, and `derived_option` where a rule applies to its values."
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/channels/5b0f6c1e-7d2a-4f83-9c55-1e8a4d3b2f60"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "data": {
+        "type": "channel",
+        "id": "5b0f6c1e-7d2a-4f83-9c55-1e8a4d3b2f60",
+        "attributes": {
+          "id": "5b0f6c1e-7d2a-4f83-9c55-1e8a4d3b2f60",
+          "channel": "AirBNB",
+          "title": "Airbnb · Ribeira Loft",
+          "is_active": true,
+          "currency": "EUR",
+          "actions": [],
+          "expected_removal_date": null,
+          "properties": [
+            "716305c4-561a-4561-a187-7f5b8aeb5920",
+            "acb388d9-546b-42fc-9ae2-baf00e7f0d8c"
+          ],
+          "settings": {
+            "derived_option": {}
+          },
+          "rate_plans": [
+            {
+              "id": "8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+              "rate_plan_id": "a35f1fd4-63c6-4fbc-8fbe-359869bd9958",
+              "settings": {
+                "listing_id": "12345678",
+                "published": true,
+                "availability_rule": {
+                  "default_min_nights": 2
+                }
+              }
+            },
+            {
+              "id": "0f6fe97e-ab8b-4f0b-a1cd-dc3500f18295",
+              "rate_plan_id": "2a0c416b-d8e6-4950-b52e-e7821030fd9d",
+              "settings": {
+                "listing_id": 87654321,
+                "published": true,
+                "derived_option": {
+                  "rate": [["increase_by_percent", "15.00"]]
+                }
+              }
+            }
+          ]
+        },
+        "relationships": {
+          "group": {
+            "data": {
+              "id": "60674dd6-1aeb-4c41-9e0c-8ffb378a4570",
+              "type": "group"
+            }
+          },
+          "properties": {
+            "data": [
+              {
+                "id": "716305c4-561a-4561-a187-7f5b8aeb5920",
+                "type": "property"
+              },
+              {
+                "id": "acb388d9-546b-42fc-9ae2-baf00e7f0d8c",
+                "type": "property"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

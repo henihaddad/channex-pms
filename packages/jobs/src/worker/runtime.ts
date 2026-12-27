@@ -77,6 +77,7 @@ import { publishAri, type RealtimePublisher } from "../realtime.js";
 import { refundAsked } from "../refunds.js";
 import { sendChannelReport } from "../channel-reports.js";
 import { sendListingFees } from "../listing-fees.js";
+import { sendMarkup } from "../channel-markup.js";
 import { processAriPush, type AriPushJob, type JobControl } from "./ari-push.js";
 import { verifyAllAuditChains } from "./audit-verify.js";
 import { deriveAvailability } from "./availability-derive.js";
@@ -154,7 +155,7 @@ export function buildWorkerDeps(w: WorkerWiring) {
     },
     booking: { ...base, provider: w.provider, alerts },
     provisioning: { ...base, provider: w.provider, callbackBase: w.appUrl },
-    channel: { db: w.db, provider: w.provider, clock: w.clock, log: w.log },
+    channel: { db: w.db, provider: w.provider, clock: w.clock, log: w.log, lease: w.lease },
     // Lock providers (spec 08 §8.4): manual door codes and the fake smart lock until a vendor adapter lands.
     ops: { ...base, lock: w.lock },
     // spec 09: threads and reviews mirrored from the provider; direct threads go out over mail
@@ -524,6 +525,11 @@ export async function runSystemJob(
     case "channel.report": {
       const r = await sendChannelReport(d.channel, data as DomainEvent);
       log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "channel.report.run");
+      return;
+    }
+    case "channel.markup": {
+      const r = await sendMarkup(d.channel, data as DomainEvent);
+      log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "channel.markup.run");
       return;
     }
     case "listing.fees": {
