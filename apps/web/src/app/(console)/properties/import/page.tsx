@@ -110,16 +110,17 @@ export default async function ImportAirbnbPage({
       unread: t("results.unread"),
       later: t("results.later"),
     },
-    listed: t("listed"),
-    nights: t("nights"),
-    weekends: t("weekends"),
-    pricedNights: t("pricedNights"),
-    blocked: t("blocked"),
+    // filled in by the browser
+    listed: t("listed", { count: "{count}" }),
+    nights: t("nights", { count: "{count}" }),
+    weekends: t("weekends", { price: "{price}" }),
+    pricedNights: t("pricedNights", { count: "{count}" }),
+    blocked: t("blocked", { count: "{count}" }),
     onActivation: t("onActivation"),
     submit: t("submit"),
     download: t("download"),
     nothingYet: t("nothingYet"),
-    now: t("now"),
+    now: t("now", { value: "{value}" }),
   };
   return (
     <TabsOverride items={null}>
