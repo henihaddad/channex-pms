@@ -234,7 +234,10 @@ expense and payout that needs them, and every guest who still owes.
   "Refresh now" on the dashboard). Because the range is recomputed, a cancellation restates its
   original stay dates and a no-show stops counting as a sold night. Commission per night is
   allocated by amount; channels without a reported commission carry an estimate at the channel's
-  usual rate, flagged `commission_estimated` and labelled on every report.
+  usual rate, flagged `commission_estimated` and labelled on every report. Between two nights,
+  `rollups.changed` (hourly) refreshes the days touched by bookings that changed in the last 65
+  minutes, so a morning's bookings are in the reports before noon; `alerts.compute` runs five
+  minutes later on those numbers.
 - **Rooms available** = Σ `count_of_rooms` − maintenance/renovation blocks that reduce availability
   on that night (out of service is not deducted). Total revenue adds folio lines other than room,
   payment and deposit lines dated that day.

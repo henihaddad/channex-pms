@@ -503,6 +503,11 @@ export class DrizzleOperationsRepository {
     );
   }
   /** Blocking units per room type and date (for availability derivation, INV-2). */
+  /**
+   * Units of a room type that cannot be sold per night: blocks, and units out of order until
+   * someone clears them. A unit counts once however many reasons it has, so a repair block on
+   * a unit already out of order does not hide a second, sellable room.
+   */
   async blockedCount(
     propertyId: string,
     roomTypeId: string,
@@ -511,25 +516,16 @@ export class DrizzleOperationsRepository {
   ): Promise<Map<string, number>> {
     const rows = await rawRows<{ date: string; n: number }>(
       this.tx,
-      sql`select d::date::text as date, count(*)::int as n from unit_block b, generate_series(greatest(b.date_from, ${dateFrom}::date), least(b.date_to - 1, ${dateTo}::date), '1 day') d
-        where b.property_id = ${propertyId} and b.room_type_id = ${roomTypeId} and b.reduces_availability and b.cancelled_at is null and b.date_from <= ${dateTo} and b.date_to > ${dateFrom} group by 1`,
+      sql`select x.date::text as date, count(*)::int as n from (
+            select d::date as date, coalesce(b.unit_id, b.id) as taken
+              from unit_block b, generate_series(greatest(b.date_from, ${dateFrom}::date), least(b.date_to - 1, ${dateTo}::date), '1 day') d
+              where b.property_id = ${propertyId} and b.room_type_id = ${roomTypeId} and b.reduces_availability and b.cancelled_at is null and b.date_from <= ${dateTo} and b.date_to > ${dateFrom}
+            union
+            select d::date, u.id from unit u, generate_series(${dateFrom}::date, ${dateTo}::date, '1 day') d
+              where u.room_type_id = ${roomTypeId} and u.status = 'out_of_order' and u.archived_at is null
+          ) x group by 1 order by 1`,
     );
-    const ooo = await rawRows<{ n: number }>(
-      this.tx,
-      sql`select count(*)::int as n from unit where room_type_id = ${roomTypeId} and status = 'out_of_order' and archived_at is null`,
-    );
-    const out = new Map(rows.map((r) => [r.date, r.n]));
-    const oooN = ooo[0]?.n ?? 0;
-    if (oooN > 0)
-      for (
-        let d = new Date(`${dateFrom}T00:00:00Z`);
-        d.toISOString().slice(0, 10) <= dateTo;
-        d.setUTCDate(d.getUTCDate() + 1)
-      ) {
-        const k = d.toISOString().slice(0, 10);
-        out.set(k, (out.get(k) ?? 0) + oooN);
-      }
-    return out;
+    return new Map(rows.map((r) => [r.date, r.n]));
   }
 
   // ---- maintenance (spec 08 §8.8) ------------------------------------------------------

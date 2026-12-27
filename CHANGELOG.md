@@ -29,6 +29,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A new booking no longer reopens nights that were blocked (persona: the host with a unit under
+  repair, spec 02; spec 05 §5.4.2). The worker recomputed availability from bookings alone, so a
+  booking anywhere in the room type put a blocked unit back on sale on every channel. Staff blocks,
+  bookings, cancellations and inventory edits now go through one function, and overlapping blocks on
+  the same unit count once.
+
+- Alerts, analytics, statement checks and scheduled reports run on their own (spec 11 §11.7). Four
+  jobs existed but were on no schedule: the numbers only moved when somebody pressed "Refresh now",
+  and a scheduled report was never sent. A test now fails when a job has no schedule. Bookings of the
+  last hour reach the reports within the hour (`rollups.changed`).
+
+- An organization that leaves is really erased after 30 days (spec 12 §12.3, spec 13 §13.4). The
+  triggers that protect booking history also stopped the purge, so it failed for every organization
+  with at least one booking.
+
+- "Switch organization" switches organization. It led to a settings page with no way to do it; the
+  account menu now lists the organizations you belong to.
+
 - Console pages are faster (persona: the host working in the console, spec 02). Links no longer
   prefetch: under vinext every prefetch of a console page was a full server render that the click
   did not reuse, so one dashboard view rendered 21 other pages in the background (about 500

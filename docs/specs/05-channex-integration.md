@@ -156,6 +156,11 @@ Recomputation is triggered by every booking revision diff, room-status change,
 block, or inventory-count edit. `keep_back` guards against the classic overbooking
 scenario where two OTAs sell the last room within the same sync window.
 
+One function does it for every caller (`recomputeAvailability` in `packages/jobs`): a staff block, a
+new booking, a cancellation and an inventory edit all subtract the same three things. A unit
+counts once per night however many reasons take it out (overlapping blocks, or blocked and out of
+order), and archived room types are skipped.
+
 **Overbooking is allowed but never silent.** If the computed value goes negative
 we clamp the pushed value to 0, raise a P1 alert with the offending dates, and
 show the overbooked cells in red on the calendar with a resolution action.

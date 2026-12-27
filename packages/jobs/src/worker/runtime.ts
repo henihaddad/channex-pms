@@ -15,6 +15,7 @@ import { asSystem, DrizzlePropertyRepository, rawRows, sql, withoutTenant, type 
 import { QUEUES, type Logger, type QueueName } from "@pms/runtime";
 import type { CircuitBreaker, RateLimiter } from "@pms/sync";
 import {
+  changedRollups,
   computeAlertsForAll,
   nightlyRollups,
   reconcileStatements,
@@ -467,6 +468,12 @@ export async function runSystemJob(
       log.info(r, "rollups.nightly.run");
       return;
     }
+    case "rollups.changed": {
+      // between two nightly runs, only organizations whose bookings moved are restated
+      const r = await changedRollups(d.analytics, 65);
+      if (r.orgs > 0) log.info(r, "rollups.changed.run");
+      return;
+    }
     case "alerts.compute": {
       const r = await computeAlertsForAll(d.analytics);
       if (r.raised + r.resolved > 0) log.info(r, "alerts.compute.run");
@@ -615,6 +622,12 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "retention.purge", pattern: "40 4 * * *" },
   { name: "holds.expire", every: 60_000 },
   { name: "payments.collect", pattern: "0 6 * * *" },
+  // spec 11 §11.5: the numbers every report reads, then what they say, then who asked for them
+  { name: "rollups.nightly", pattern: "45 2 * * *" },
+  { name: "rollups.changed", pattern: "35 * * * *" },
+  { name: "alerts.compute", pattern: "40 * * * *" },
+  { name: "statements.reconcile", pattern: "50 4 * * *" },
+  { name: "reports.scheduled", pattern: "0 6 * * *" },
   { name: "usage.meter", pattern: "45 2 * * *" },
   { name: "billing.close", pattern: "0 5 * * *" },
   { name: "dunning.run", pattern: "30 5 * * *" },

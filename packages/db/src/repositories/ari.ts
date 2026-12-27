@@ -82,6 +82,37 @@ export class DrizzleAriStore implements AriCellStore {
         updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
   }
 
+  /**
+   * Many availability cells in one statement. `onlyChanged` leaves a cell whose value stays the
+   * same alone, for recomputations that reach further than what actually moved. Returns the
+   * cells written.
+   */
+  async setAvailabilityMany(
+    propertyId: string,
+    orgId: string,
+    cells: Array<{ roomTypeId: string; date: string; available: number }>,
+    updatedBy?: string,
+    onlyChanged = false,
+  ): Promise<number> {
+    let written = 0;
+    for (const chunk of chunks(cells)) {
+      const r = await rawRows<{ date: string }>(
+        this.tx,
+        sql`
+        insert into availability_day (org_id, property_id, room_type_id, date, available, sync_state, version, updated_by, updated_at)
+        select ${orgId}, ${propertyId}, v.room_type_id, v.date, v.available, 'pending', 1, ${updatedBy ?? null}, now()
+        from unnest(${ids(chunk.map((c) => c.roomTypeId))}::uuid[], ${dates(chunk)}::date[], ${list(chunk.map((c) => c.available))}::int[]) as v(room_type_id, date, available)
+        on conflict (room_type_id, date) do update set
+          available = excluded.available, sync_state = 'pending', version = availability_day.version + 1,
+          updated_by = excluded.updated_by, updated_at = now(), last_error = null
+        ${onlyChanged ? sql`where availability_day.available is distinct from excluded.available` : sql``}
+        returning date::text`,
+      );
+      written += r.length;
+    }
+    return written;
+  }
+
   async loadPending(propertyId: string): Promise<PendingAri> {
     const rate = await this.tx
       .select({

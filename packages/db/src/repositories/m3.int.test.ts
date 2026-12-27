@@ -261,18 +261,23 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
     await run((tx) =>
       new DrizzleOperationsRepository(tx, ORG).setUnitStatus(unitId, "out_of_order"),
     );
-    expect(
-      (
+    // the same unit blocked and out of order is still one unit; the night after the block it is
+    // out of order alone
+    expect([
+      ...(
         await run((tx) =>
           new DrizzleOperationsRepository(tx, ORG).blockedCount(
             propertyId,
             roomTypeId,
-            "2026-11-01",
-            "2026-11-01",
+            "2026-11-02",
+            "2026-11-03",
           ),
         )
-      ).get("2026-11-01"),
-    ).toBe(2);
+      ).entries(),
+    ]).toEqual([
+      ["2026-11-02", 1],
+      ["2026-11-03", 1],
+    ]);
     await run((tx) => new DrizzleOperationsRepository(tx, ORG).setUnitStatus(unitId, "clean"));
     await expect(
       run((tx) =>

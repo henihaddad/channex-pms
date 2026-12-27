@@ -92,6 +92,27 @@ export async function nightlyRollups(
   return { orgs: orgs.length, days };
 }
 
+/**
+ * The hourly restatement: the same rebuild, only for organizations with a booking that changed
+ * in the last `minutes`. A manager who opens Reports in the afternoon sees this morning's
+ * bookings in it, and an account created today has numbers before its first night.
+ */
+export async function changedRollups(
+  deps: AnalyticsDeps,
+  minutes: number,
+): Promise<{ orgs: number; days: number }> {
+  const since = deps.clock.now().subtract({ minutes }).toString();
+  const orgs = await withoutTenant(deps.db, (tx) =>
+    rawRows<{ id: string }>(
+      tx,
+      sql`select distinct org_id as id from booking where updated_at >= ${since}`,
+    ),
+  );
+  let days = 0;
+  for (const o of orgs) days += (await nightlyRollups(deps, o.id)).days;
+  return { orgs: orgs.length, days };
+}
+
 /** The SnapshotSource the nightly on-the-books job has been waiting for since M0 (RLS scopes the org). */
 export function snapshotSource(): {
   onTheBooks: (
