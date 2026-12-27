@@ -1,10 +1,12 @@
 import type { Id } from "@pms/core";
 import { computeAvailable, type DomainEvent, type RevisionDiff } from "@pms/core";
 import {
+  activeHoldCounts,
   asSystem,
   bookedNightsByRoomType,
   claimEvent,
   DrizzleAriStore,
+  DrizzleOperationsRepository,
   enqueueOutbox,
   rawRows,
   sql,
@@ -40,6 +42,24 @@ export async function deriveAvailability(
       sql`select id, count_of_rooms from room_type where property_id = ${payload.propertyId} and archived_at is null`,
     );
     const counts = new Map(roomTypes.map((r) => [r.id, r.count_of_rooms]));
+    // INV-2: rooms blocked by the host or held by a guest at the checkout stay off sale. Without
+    // them a booking (or its cancellation) would put an owner's own nights back on the channels.
+    const off = new Map<string, number>();
+    const ops = new DrizzleOperationsRepository(tx, event.orgId);
+    for (const id of new Set(touched.map((n) => n.roomTypeId!))) {
+      if (!counts.has(id)) continue;
+      const blocked = await ops.blockedCount(payload.propertyId, id, dateFrom, dateTo);
+      const held = await activeHoldCounts(
+        tx,
+        payload.propertyId,
+        id,
+        dateFrom,
+        dateTo,
+        new Date(nowMs).toISOString(),
+      );
+      for (const m of [blocked, held])
+        for (const [date, n] of m) off.set(`${id}|${date}`, (off.get(`${id}|${date}`) ?? 0) + n);
+    }
     const store = new DrizzleAriStore(tx);
     let cells = 0;
     let overbooked = 0;
@@ -54,7 +74,7 @@ export async function deriveAvailability(
         countOfRooms,
         booked: booked.get(k) ?? 0,
         outOfOrder: 0,
-        blocks: 0,
+        blocks: off.get(k) ?? 0,
         keepBack: 0,
       });
       if (overbookedBy > 0) {
