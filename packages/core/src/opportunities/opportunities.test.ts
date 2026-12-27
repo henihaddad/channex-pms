@@ -251,6 +251,13 @@ describe("late guests who stay shorter", () => {
     expect(found[0]!.nights).toEqual(dates(11));
     expect(found[0]!.changes[0]!.values).toEqual({ minStay: 2, minStayThrough: 2 });
   });
+  it("offers nothing when only a night further ahead stands in the way", () => {
+    // arrivals in the coming ten days cannot leave on the day; the long minimum starts after them
+    const coming = Array.from({ length: 11 }, () => n(9_000, { closedToDeparture: true }));
+    expect(nightOpportunities(room([...coming, n(9_000, { minStayThrough: 3 }), "x"]), e)).toEqual(
+      [],
+    );
+  });
   it("has nothing to say when such a stay already fits", () => {
     const nights = Array.from({ length: 30 }, (_, i) => n(10_000, { minStay: i === 4 ? 2 : 5 }));
     expect(nightOpportunities(room(nights), e)).toEqual([]);

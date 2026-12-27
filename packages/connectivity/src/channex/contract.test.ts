@@ -343,6 +343,38 @@ describe("ChannexProvider contract: provisioning and adoption", () => {
     ).toBe(true);
   });
 
+  it("creates a property with the whole address, postcode included: channels ask for it later", async () => {
+    const { p, http } = provider();
+    const ref = await p.ensureProperty(
+      {
+        title: "Chiado Loft",
+        currency: "EUR",
+        timezone: "Europe/Lisbon",
+        // the keys the property forms store
+        address: { street: "Rua do Duque 21", postcode: "1200-159", city: "Lisbon", country: "PT" },
+        settings: { state_length: 730 },
+      },
+      meta,
+    );
+    expect(ref).toEqual({ id: "5c4f0f2e-9d2b-4f0e-8f6b-0c1d2e3f4a5b" });
+    expect(http.calls.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/api/v1/properties",
+      body: {
+        property: {
+          title: "Chiado Loft",
+          currency: "EUR",
+          timezone: "Europe/Lisbon",
+          address: "Rua do Duque 21",
+          zip_code: "1200-159",
+          city: "Lisbon",
+          country: "PT",
+          settings: { state_length: 730 },
+        },
+      },
+    });
+  });
+
   it("creates a derived plan with every inherit flag off and matches an existing plan by any of its titles", async () => {
     const { p, http } = provider();
     // "Non Refundable" exists on the property under that very title: adopted, not created

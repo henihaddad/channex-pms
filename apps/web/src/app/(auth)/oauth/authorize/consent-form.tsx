@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect } from "react";
 import { useTranslations } from "next-intl";
-import { Alert, AnchorButton, Button, Select } from "@/components/ui";
+import { Alert, AnchorButton, Button, KeptForm, Select } from "@/components/ui";
 import { approveAuthorizationAction, type ConsentState } from "./authorize.actions";
 
 const LEVELS = ["full", "read_only", "messages", "prices"] as const;
@@ -34,7 +34,7 @@ export function ConsentForm({
   }, [state.redirectTo]);
   const busy = pending || Boolean(state.redirectTo);
   return (
-    <form action={action} className="flex flex-col gap-[18px]" data-testid="oauth-consent">
+    <KeptForm action={action} className="flex flex-col gap-[18px]" data-testid="oauth-consent">
       {state.error ? (
         <Alert>{state.error === "access" ? t("errorAccess") : t("errorRequest")}</Alert>
       ) : null}
@@ -87,6 +87,6 @@ export function ConsentForm({
           {t("deny")}
         </AnchorButton>
       </div>
-    </form>
+    </KeptForm>
   );
 }

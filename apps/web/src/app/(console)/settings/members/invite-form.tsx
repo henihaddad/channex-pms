@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { inviteMember } from "./members.actions";
-import { Alert, Button, Field, Select } from "@/components/ui";
+import { Alert, Button, Field, KeptForm, Select } from "@/components/ui";
 
 export function InviteForm({
   roles,
@@ -13,7 +13,11 @@ export function InviteForm({
 }) {
   const [state, action, pending] = useActionState(inviteMember, {});
   return (
-    <form action={action} className="flex flex-wrap items-end gap-3">
+    <KeptForm
+      action={action}
+      done={state.sent ? state : null}
+      className="flex flex-wrap items-end gap-3"
+    >
       {state.error ? <Alert>{state.error}</Alert> : null}
       {state.sent ? <Alert tone="success">{state.sent}</Alert> : null}
       <div className="min-w-64 flex-1">
@@ -39,6 +43,6 @@ export function InviteForm({
       <Button type="submit" disabled={pending} aria-busy={pending || undefined}>
         {pending ? labels.pending : labels.submit}
       </Button>
-    </form>
+    </KeptForm>
   );
 }

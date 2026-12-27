@@ -5,6 +5,7 @@ import { ValidationError } from "../connectivity/errors.js";
 import { ackSweep, ingestProperty } from "./ingest.js";
 import { MemoryBookingRepository } from "./memory-repo.js";
 import { diffProjection, projectRevision } from "./projection.js";
+import type { BookingProjection } from "./types.js";
 
 function rev(over: Partial<BookingRevisionPayload> = {}): BookingRevisionPayload {
   return {
@@ -230,6 +231,147 @@ describe("ingestProperty", () => {
     };
     expect(await ackSweep(failing, meta)).toEqual({ reacked: 0, alerted: 1, failed: 1 });
     expect(alerts.lagging).toEqual([repo.revisions.get("1001")!.revisionId]);
+  });
+});
+
+describe("nights booked and given back", () => {
+  it("counts rooms, not kinds of room: two doubles that become one give a room back", () => {
+    const [double] = rev().rooms;
+    const one = projectRevision(rev(), "b");
+    const two = projectRevision(rev({ rooms: [double!, double!] }), "b");
+    const nights = [
+      { roomTypeId: "rt", date: "2026-10-01" },
+      { roomTypeId: "rt", date: "2026-10-02" },
+    ];
+    expect(diffProjection(two, one)).toMatchObject({ nightsAdded: [], nightsRemoved: nights });
+    expect(diffProjection(one, two)).toMatchObject({ nightsAdded: nights, nightsRemoved: [] });
+    expect(diffProjection(two, two)).toMatchObject({ nightsAdded: [], nightsRemoved: [] });
+    expect(diffProjection(null, two).nightsAdded).toHaveLength(4);
+  });
+});
+
+describe("what people decided about a stay (BK-9)", () => {
+  const room = (over: Partial<BookingRevisionPayload["rooms"][number]> = {}) => ({
+    ...rev().rooms[0]!,
+    ...over,
+  });
+  /** The stored booking after somebody moved, mapped or checked in its rooms. */
+  const stored = (
+    r: BookingRevisionPayload,
+    change: Array<Partial<BookingProjection["rooms"][number]>>,
+    propertyId = "p",
+  ): BookingProjection => {
+    const p = projectRevision(r, "b");
+    return {
+      ...p,
+      propertyId,
+      rooms: p.rooms.map((x, i) => ({ ...x, id: `room-${String(i)}`, ...change[i] })),
+    };
+  };
+  const later = (over: Partial<BookingRevisionPayload>) =>
+    rev({ revisionId: "r2", systemId: "1002", status: "modified", ...over });
+
+  it("a stay moved to another listing stays there when the channel changes the dates", () => {
+    const moved = stored(rev(), [{ roomTypeId: "studio", ratePlanId: "studio-bar" }], "p2");
+    const next = projectRevision(
+      later({
+        departureDate: "2026-10-04",
+        rooms: [
+          room({
+            checkoutDate: "2026-10-04",
+            days: { "2026-10-01": 1, "2026-10-02": 1, "2026-10-03": 1 },
+          }),
+        ],
+      }),
+      "b",
+      moved,
+    );
+    expect(next).toMatchObject({ propertyId: "p2", mappingState: "mapped" });
+    expect(next.rooms[0]).toMatchObject({
+      id: "room-0",
+      roomTypeId: "studio",
+      ratePlanId: "studio-bar",
+      channelRoomTypeId: "rt",
+    });
+    // the night it gained is one of the place it was moved to
+    expect(diffProjection(moved, next)).toMatchObject({
+      nightsAdded: [{ roomTypeId: "studio", date: "2026-10-03" }],
+      nightsRemoved: [],
+    });
+    // and again, after the next change
+    expect(projectRevision(later({ systemId: "1003" }), "b", next)).toMatchObject({
+      propertyId: "p2",
+      rooms: [{ id: "room-0", roomTypeId: "studio" }],
+    });
+  });
+
+  it("the channel wins when it books another room itself", () => {
+    const moved = stored(rev(), [{ roomTypeId: "studio", ratePlanId: "studio-bar" }], "p2");
+    const next = projectRevision(
+      later({ rooms: [room({ roomTypeId: "suite", ratePlanId: "suite-bar" })] }),
+      "b",
+      moved,
+    );
+    expect(next).toMatchObject({
+      propertyId: "p",
+      rooms: [{ id: "room-0", roomTypeId: "suite", ratePlanId: "suite-bar" }],
+    });
+  });
+
+  it("a room mapped by hand stays mapped while the channel still does not know it", () => {
+    const unknown = room({ roomTypeId: null, ratePlanId: null });
+    expect(projectRevision(rev({ rooms: [unknown] }), "b").mappingState).toBe("unmapped_room");
+    const byHand = stored(rev({ rooms: [unknown] }), [{ roomTypeId: "rt", ratePlanId: "rp" }]);
+    expect(projectRevision(later({ rooms: [unknown] }), "b", byHand)).toMatchObject({
+      propertyId: "p",
+      mappingState: "mapped",
+      rooms: [{ roomTypeId: "rt", ratePlanId: "rp", channelRoomTypeId: null }],
+    });
+  });
+
+  it("each room of a booking keeps its own row, whatever order the channel sends them in", () => {
+    const a = room({ roomTypeId: "double" });
+    const b = room({ roomTypeId: "single" });
+    const c = room({ roomTypeId: "double", checkoutDate: "2026-10-05" });
+    const before = stored(rev({ rooms: [a, b, c] }), []);
+    const after = projectRevision(later({ rooms: [c, a, b] }), "b", before);
+    expect(after.rooms.map((r) => r.id)).toEqual(["room-2", "room-0", "room-1"]);
+    // one room less: the ones that are left keep theirs
+    expect(projectRevision(later({ rooms: [b, c] }), "b", before).rooms.map((r) => r.id)).toEqual([
+      "room-1",
+      "room-2",
+    ]);
+    // one more: it is new
+    expect(
+      projectRevision(later({ rooms: [a, a, b, c] }), "b", before).rooms.map((r) => r.id),
+    ).toEqual(["room-0", undefined, "room-1", "room-2"]);
+  });
+
+  it("a stay somebody moves while the channel's change is being read is read again", async () => {
+    const h = harness([[rev()], [later({ amount: 30000 })]]);
+    await ingestProperty(h.deps, "p", { dedupeKey: "1", requestId: "1" });
+    const load = h.repo.loadProjection.bind(h.repo);
+    let reads = 0;
+    h.repo.loadProjection = async (id) => {
+      const read = await load(id);
+      reads += 1;
+      if (reads === 1 && read)
+        h.repo.projections.set(id, {
+          ...read,
+          propertyId: "p2",
+          rooms: read.rooms.map((r) => ({ ...r, roomTypeId: "studio", channelRoomTypeId: "rt" })),
+          version: "moved",
+        });
+      return read;
+    };
+    await ingestProperty(h.deps, "p", { dedupeKey: "2", requestId: "2" });
+    expect(reads).toBe(2);
+    expect(h.repo.projections.get("b1")).toMatchObject({
+      propertyId: "p2",
+      totalAmountMinor: 30000,
+      rooms: [{ roomTypeId: "studio" }],
+    });
+    expect(h.repo.events.at(-1)?.payload).toMatchObject({ propertyId: "p2" });
   });
 });
 

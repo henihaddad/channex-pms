@@ -21,6 +21,8 @@ import { guard } from "@/server/guard";
 import { channelName } from "@/lib/channels";
 import { RequestCard } from "../reservations/requests/request-card";
 import { Composer } from "./composer";
+import { ShownBeside } from "./shown-beside";
+import { isWritten } from "./written";
 import {
   assignThreadAction,
   listInbox,
@@ -29,7 +31,7 @@ import {
   retryMessageAction,
   setThreadStateAction,
   snoozeThreadAction,
-  stayOnDraft,
+  writtenDraft,
   tagThreadAction,
 } from "./inbox.actions";
 
@@ -69,7 +71,7 @@ export default async function InboxPage({
   const tg = await getTranslations("guides");
   const locale = await getLocale();
   // three independent reads, three transactions: run them together, not one after the other
-  const [listing, open, gaps] = await Promise.all([
+  const [listing, chosen, gaps] = await Promise.all([
     guard(() =>
       listInbox({
         view: sp.view,
@@ -78,14 +80,22 @@ export default async function InboxPage({
         q: sp.q ?? null,
       }),
     ),
-    sp.thread ? guard(() => loadThread({ threadId: sp.thread! })) : Promise.resolve(null),
+    sp.thread
+      ? guard(() => loadThread({ threadId: sp.thread!, peek: sp.peek === "1" }))
+      : Promise.resolve(null),
     // CXMSG-1: a property whose channel manager has no Messages app is named here, never a silent empty inbox
     guard(() => messagingGaps()),
   ]);
-  const stayOn =
-    sp.write === "stay-on" && open?.detail.bookingId
+  // a screen with room for both shows the first conversation right away, and leaves it unread
+  const first = sp.thread ? undefined : listing.rows[0];
+  const open = first ? await guard(() => loadThread({ threadId: first.id, peek: true })) : chosen;
+  const peek = first !== undefined || sp.peek === "1";
+  const { write } = sp;
+  const written =
+    isWritten(write) && open?.detail.bookingId
       ? await guard(() =>
-          stayOnDraft({
+          writtenDraft({
+            write,
             bookingId: open.detail.bookingId!,
             propertyId: open.detail.propertyId,
             firstName: open.detail.guestName.split(" ")[0] ?? "",
@@ -196,20 +206,31 @@ export default async function InboxPage({
       </div>
     );
 
+  const reading = open !== null && !peek;
+
   return (
-    <div className="flex flex-col gap-5" data-own-keys="inbox">
+    <div
+      className="fills-screen flex min-h-0 flex-1 flex-col gap-5"
+      data-conversation={reading ? "" : undefined}
+      data-own-keys="inbox"
+    >
       <InboxKeys />
-      <PageHeader title={t("title")} description={t("lead")} titleOnPhone={false} />
-      {gaps.length > 0 ? (
-        <Alert tone="warning" data-testid="messages-app-missing">
-          {t("messagesAppMissing", { properties: gaps.map((g) => g.title).join(", ") })}
-        </Alert>
+      {first && open ? (
+        <ShownBeside href={`/inbox?view=${listing.view}&thread=${first.id}&peek=1${keep}`} />
       ) : null}
-      <div className="grid gap-5 lg:min-h-[720px] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className={cn("flex flex-col gap-5", reading && "hidden lg:flex")}>
+        <PageHeader title={t("title")} description={t("lead")} titleOnPhone={false} />
+        {gaps.length > 0 ? (
+          <Alert tone="warning" data-testid="messages-app-missing">
+            {t("messagesAppMissing", { properties: gaps.map((g) => g.title).join(", ") })}
+          </Alert>
+        ) : null}
+      </div>
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <section
           className={cn(
-            "flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface outline-none",
-            open ? "hidden lg:flex" : "",
+            "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface outline-none",
+            reading ? "hidden lg:flex" : "",
           )}
           aria-label={t("listRegion")}
           // clicking anywhere in the list focuses it, so the single-letter keys apply here only
@@ -281,7 +302,7 @@ export default async function InboxPage({
               placeholder={t("search")}
               aria-label={t("searchLabel")}
               variant="secondary"
-              className="h-8 min-w-0 flex-1 text-[13px]"
+              className="h-8 min-w-0 flex-1 basis-full text-[13px] sm:basis-0"
             />
             {listing.properties.length > 1 ? (
               <Select
@@ -289,7 +310,7 @@ export default async function InboxPage({
                 defaultValue={sp.property ?? ""}
                 aria-label={t("propertyFilter")}
                 size="sm"
-                className="w-40"
+                className="min-w-0 flex-1 sm:w-40 sm:flex-none"
               >
                 <option value="">{t("allProperties")}</option>
                 {listing.properties.map((p) => (
@@ -327,19 +348,24 @@ export default async function InboxPage({
               }
             />
           ) : null}
-          <ul className="flex flex-col overflow-y-auto">
+          <ul className="scrollbar relative flex min-h-0 flex-1 flex-col overflow-y-auto">
             {listing.rows.map((r) => {
               const youLast =
                 r.lastOutboundAt !== null &&
                 (r.lastInboundAt === null || r.lastOutboundAt >= r.lastInboundAt);
-              const selected = sp.thread === r.id;
+              const selected = open?.detail.id === r.id;
               return (
                 <li key={r.id}>
                   <Link
                     href={`/inbox?view=${listing.view}&thread=${r.id}${keep}`}
                     className={cn(
                       "block border-b border-default border-s-[3px] px-4 py-3.5 transition-colors hover:bg-surface-secondary",
-                      selected ? "border-s-accent bg-selected" : "border-s-transparent",
+                      // a phone shows the list alone: there nothing is chosen until it is opened
+                      !selected
+                        ? "border-s-transparent"
+                        : peek
+                          ? "border-s-transparent lg:border-s-accent lg:bg-selected"
+                          : "border-s-accent bg-selected",
                     )}
                     aria-current={selected ? "true" : undefined}
                     data-testid="thread-row"
@@ -422,7 +448,10 @@ export default async function InboxPage({
 
         {open ? (
           <section
-            className="flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface outline-none"
+            className={cn(
+              "min-h-0 min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface outline-none",
+              peek ? "hidden lg:flex" : "flex",
+            )}
             data-testid="conversation"
             aria-label={t("threadRegion", { name: open.detail.guestName })}
             tabIndex={-1}
@@ -603,118 +632,122 @@ export default async function InboxPage({
                 </form>
               </div>
             ) : null}
-            <div
-              className="scrollbar flex flex-1 flex-col gap-3.5 overflow-y-auto p-5 lg:max-h-[52vh]"
-              data-testid="messages"
-            >
-              {open.request ? (
-                <RequestCard r={open.request} compact timeZone={open.timeZone} />
-              ) : open.inquiry ? (
-                <div
-                  className="rounded-2xl bg-accent-soft px-3 py-2 text-xs text-accent-soft-foreground"
-                  data-testid="inquiry-card"
-                >
-                  <p className="font-semibold">{t(`inquiryKinds.${open.inquiry.kind}`)}</p>
-                  <p>
-                    {open.inquiry.checkIn ? dayMonth(open.inquiry.checkIn, locale) : "?"} →{" "}
-                    {open.inquiry.checkOut ? dayMonth(open.inquiry.checkOut, locale) : "?"} ·{" "}
-                    {t("guestsCount", { n: open.inquiry.guests ?? 0 })}
-                    {open.inquiry.priceText ? ` · ${open.inquiry.priceText}` : ""}
-                  </p>
-                  {open.inquiry.deadline ? (
-                    <p className="text-danger">
-                      {t("respondByAt", { when: zoned(open.inquiry.deadline, open.timeZone) })}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-              {open.detail.messages.map((m) => {
-                const out = m.direction === "outbound";
-                const note = m.kind === "note";
-                const author = note
-                  ? `${t("note")} · ${m.authorName ?? ""}`
-                  : m.authorType === "automation"
-                    ? `${t("automation")} · ${m.automationRuleName ?? ""}${m.automationRuleVersion ? ` v${m.automationRuleVersion}` : ""}`
-                    : m.authorType === "system"
-                      ? t("system")
-                      : m.authorType === "guest"
-                        ? (open.detail.guestName.split(" ")[0] ?? open.detail.guestName)
-                        : (m.authorName ?? t("row.you"));
-                return (
+            {/* turned over, so that it opens at the latest message without a script */}
+            <div className="scrollbar relative flex min-h-24 flex-1 flex-col-reverse overflow-y-auto">
+              <div className="flex flex-col gap-3.5 p-4 lg:p-5" data-testid="messages">
+                {open.request ? (
+                  <RequestCard r={open.request} compact timeZone={open.timeZone} />
+                ) : open.inquiry ? (
                   <div
-                    key={m.id}
-                    className={cn(
-                      "max-w-[78%] px-3.5 py-2.5 text-sm leading-normal",
-                      note
-                        ? "max-w-full self-stretch rounded-xl bg-warning-soft"
-                        : out
-                          ? "self-end rounded-2xl rounded-br-sm bg-accent text-white"
-                          : "self-start rounded-2xl rounded-bl-sm bg-background",
-                    )}
-                    data-testid="message"
-                    data-kind={m.kind}
-                    data-delivery={m.deliveryState ?? ""}
+                    className="rounded-2xl bg-accent-soft px-3 py-2 text-xs text-accent-soft-foreground"
+                    data-testid="inquiry-card"
                   >
-                    <p className="whitespace-pre-wrap">{m.body}</p>
-                    {m.attachments.map((a) => (
-                      <p key={a.id} className="text-xs underline">
-                        📎 {a.filename}
+                    <p className="font-semibold">{t(`inquiryKinds.${open.inquiry.kind}`)}</p>
+                    <p>
+                      {open.inquiry.checkIn ? dayMonth(open.inquiry.checkIn, locale) : "?"} →{" "}
+                      {open.inquiry.checkOut ? dayMonth(open.inquiry.checkOut, locale) : "?"} ·{" "}
+                      {t("guestsCount", { n: open.inquiry.guests ?? 0 })}
+                      {open.inquiry.priceText ? ` · ${open.inquiry.priceText}` : ""}
+                    </p>
+                    {open.inquiry.deadline ? (
+                      <p className="text-danger">
+                        {t("respondByAt", { when: zoned(open.inquiry.deadline, open.timeZone) })}
                       </p>
-                    ))}
-                    <span
-                      className={cn(
-                        "mt-1 block text-[11px]",
-                        out && !note ? "text-white/80" : "text-muted",
-                      )}
-                    >
-                      {author} · {when(m.sentAt)}
-                      {m.kind === "guest_message" && out && m.deliveryState !== "sent"
-                        ? ` · ${t(`delivery.${m.deliveryState ?? "queued"}`)}`
-                        : ""}
-                    </span>
-                    {m.deliveryState === "failed" ? (
-                      <form action={retryMessageAction} className="mt-1.5 flex items-center gap-2">
-                        {hidden(open.detail.id, open.detail.propertyId)}
-                        <input type="hidden" name="messageId" value={m.id} />
-                        <SubmitButton variant="secondary" size="sm">
-                          {t("retry")}
-                        </SubmitButton>
-                        {m.deliveryError ? (
-                          <span className="text-xs">{m.deliveryError}</span>
-                        ) : null}
-                      </form>
                     ) : null}
                   </div>
-                );
-              })}
-              {openRow?.sla.needsReply && lastInbound ? (
-                <span
-                  className={cn(
-                    "self-center rounded-full px-2.5 py-1 text-xs",
-                    openRow.sla.breached
-                      ? "bg-warning-soft text-warning-soft-foreground"
-                      : "bg-default text-muted",
-                  )}
-                >
-                  {t("repliedAgo", {
-                    ago: elapsed(lastInbound.sentAt, new Date(), locale),
-                    target: DEFAULT_SLA.firstResponseMinutes,
-                  })}
-                </span>
-              ) : null}
-              {open.detail.automationHandover ? (
-                <span
-                  className="self-center rounded-full bg-warning-soft px-2.5 py-1 text-xs text-warning-soft-foreground"
-                  data-testid="handover"
-                >
-                  {t("handover")}
-                </span>
-              ) : null}
+                ) : null}
+                {open.detail.messages.map((m) => {
+                  const out = m.direction === "outbound";
+                  const note = m.kind === "note";
+                  const author = note
+                    ? `${t("note")} · ${m.authorName ?? ""}`
+                    : m.authorType === "automation"
+                      ? `${t("automation")} · ${m.automationRuleName ?? ""}${m.automationRuleVersion ? ` v${m.automationRuleVersion}` : ""}`
+                      : m.authorType === "system"
+                        ? t("system")
+                        : m.authorType === "guest"
+                          ? (open.detail.guestName.split(" ")[0] ?? open.detail.guestName)
+                          : (m.authorName ?? t("row.you"));
+                  return (
+                    <div
+                      key={m.id}
+                      className={cn(
+                        "max-w-[78%] px-3.5 py-2.5 text-sm leading-normal",
+                        note
+                          ? "max-w-full self-stretch rounded-xl bg-warning-soft"
+                          : out
+                            ? "self-end rounded-2xl rounded-br-sm bg-accent text-white"
+                            : "self-start rounded-2xl rounded-bl-sm bg-background",
+                      )}
+                      data-testid="message"
+                      data-kind={m.kind}
+                      data-delivery={m.deliveryState ?? ""}
+                    >
+                      <p className="whitespace-pre-wrap">{m.body}</p>
+                      {m.attachments.map((a) => (
+                        <p key={a.id} className="text-xs underline">
+                          📎 {a.filename}
+                        </p>
+                      ))}
+                      <span
+                        className={cn(
+                          "mt-1 block text-[11px]",
+                          out && !note ? "text-white/80" : "text-muted",
+                        )}
+                      >
+                        {author} · {when(m.sentAt)}
+                        {m.kind === "guest_message" && out && m.deliveryState !== "sent"
+                          ? ` · ${t(`delivery.${m.deliveryState ?? "queued"}`)}`
+                          : ""}
+                      </span>
+                      {m.deliveryState === "failed" ? (
+                        <form
+                          action={retryMessageAction}
+                          className="mt-1.5 flex items-center gap-2"
+                        >
+                          {hidden(open.detail.id, open.detail.propertyId)}
+                          <input type="hidden" name="messageId" value={m.id} />
+                          <SubmitButton variant="secondary" size="sm">
+                            {t("retry")}
+                          </SubmitButton>
+                          {m.deliveryError ? (
+                            <span className="text-xs">{m.deliveryError}</span>
+                          ) : null}
+                        </form>
+                      ) : null}
+                    </div>
+                  );
+                })}
+                {openRow?.sla.needsReply && lastInbound ? (
+                  <span
+                    className={cn(
+                      "self-center rounded-full px-2.5 py-1 text-xs",
+                      openRow.sla.breached
+                        ? "bg-warning-soft text-warning-soft-foreground"
+                        : "bg-default text-muted",
+                    )}
+                  >
+                    {t("repliedAgo", {
+                      ago: elapsed(lastInbound.sentAt, new Date(), locale),
+                      target: DEFAULT_SLA.firstResponseMinutes,
+                    })}
+                  </span>
+                ) : null}
+                {open.detail.automationHandover ? (
+                  <span
+                    className="self-center rounded-xl bg-warning-soft px-2.5 py-1 text-xs text-warning-soft-foreground"
+                    data-testid="handover"
+                  >
+                    {t("handover")}
+                  </span>
+                ) : null}
+              </div>
             </div>
-            <div className="border-t border-default px-5 pt-3.5 pb-4.5">
+            <div className="scrollbar relative max-h-[70%] shrink-0 overflow-y-auto border-t border-default px-4 pt-3.5 pb-4 lg:px-5">
               <Composer
-                key={`${open.detail.id}:${stayOn ? "stay-on" : ""}`}
-                stayOn={stayOn}
+                key={`${open.detail.id}:${written ? write : ""}`}
+                written={written}
+                asksToStayOn={written !== null && write === "stay-on"}
                 threadId={open.detail.id}
                 propertyId={open.detail.propertyId}
                 bookingId={open.detail.bookingId}

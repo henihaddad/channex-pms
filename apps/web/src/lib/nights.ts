@@ -39,6 +39,11 @@ export function nightsWords(g: NightRange, locale: string): string {
   return words.replace(/\s/g, " ");
 }
 
-/** "Ana, Tom and Luis". */
+/**
+ * "Ana, Tom and Luis". In a language written from right to left every item keeps its own direction,
+ * so that Latin names stay in order around the word for "and".
+ */
 export const listWords = (items: readonly string[], locale: string): string =>
-  new Intl.ListFormat(tag(locale), { type: "conjunction" }).format(items);
+  new Intl.ListFormat(tag(locale), { type: "conjunction" }).format(
+    locale === "ar" ? items.map((x) => `\u2068${x}\u2069`) : items,
+  );

@@ -14,6 +14,7 @@ import * as s from "../schema/index.js";
 import type { YieldSummary } from "../schema/pricing.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { DrizzleAriStore } from "./ari.js";
+import { WHOLES } from "./inventory.js";
 
 export type { YieldSummary } from "../schema/pricing.js";
 
@@ -74,6 +75,10 @@ export interface RoomNight {
   date: string;
   sellable: number;
   booked: number;
+  /** Gone because the place was sold or closed another way (spec 06 §6.2a). */
+  taken: number;
+  /** Another way to sell rooms of the same property: no room of its own when a house is added up. */
+  isWhole: boolean;
   /** Null when the calendar has no such night yet. */
   available: number | null;
 }
@@ -100,9 +105,10 @@ const idList = (ids: readonly string[]) =>
 /**
  * Rooms and bookings per room type and night, for the listings `where` picks. A unit that is
  * blocked or out of order cannot be sold, whatever the number of reasons (same rule as
- * `blockedCount`).
+ * `inventoryUse`). One whose place was sold another way is as full as one that was booked: that is
+ * what a price rule wants to know.
  */
-const roomNights = (where: ReturnType<typeof sql>, from: string, to: string) => sql`
+const roomNights = (where: ReturnType<typeof sql>, from: string, to: string) => sql`${WHOLES},
   rt as (select r.id, r.property_id, r.count_of_rooms from room_type r join property p on p.id = r.property_id
     where r.archived_at is null and p.archived_at is null and p.state <> 'archived' and ${where}),
   d as (select generate_series(${from}::date, ${to}::date, interval '1 day')::date as date),
@@ -116,9 +122,11 @@ const roomNights = (where: ReturnType<typeof sql>, from: string, to: string) => 
       select u.room_type_id, d.date, u.id from unit u cross join d
         where u.room_type_id in (select id from rt) and u.status = 'out_of_order' and u.archived_at is null
     ) taken group by 1, 2),
-  nights as (select rt.property_id, rt.id as room_type_id, d.date,
-      greatest(rt.count_of_rooms - coalesce(bl.n, 0), 0)::int as sellable, coalesce(bk.n, 0)::int as booked
+  nights as (select rt.property_id, rt.id as room_type_id, d.date, rt.id in (select id from whole) as is_whole,
+      greatest(rt.count_of_rooms - coalesce(bl.n, 0), 0)::int as sellable, coalesce(bk.n, 0)::int as booked,
+      a.available, coalesce(a.taken, 0)::int as taken
     from rt cross join d
+    left join availability_day a on a.room_type_id = rt.id and a.date = d.date
     left join bk on bk.room_type_id = rt.id and bk.date = d.date
     left join bl on bl.room_type_id = rt.id and bl.date = d.date)`;
 
@@ -383,9 +391,8 @@ export class DrizzleYieldRepository {
     return rawRows<RoomNight>(
       this.tx,
       sql`with ${roomNights(sql`p.id in (${idList(propertyIds)})`, from, to)}
-        select n.property_id as "propertyId", n.room_type_id as "roomTypeId", n.date::text as date, n.sellable, n.booked, a.available
-        from nights n left join availability_day a on a.room_type_id = n.room_type_id and a.date = n.date
-        order by n.room_type_id, n.date`,
+        select n.property_id as "propertyId", n.room_type_id as "roomTypeId", n.date::text as date, n.sellable, n.booked, n.taken, n.is_whole as "isWhole", n.available
+        from nights n order by n.room_type_id, n.date`,
     );
   }
 
@@ -401,8 +408,8 @@ export class DrizzleYieldRepository {
     const rows = await rawRows<{ city: string; date: string; sellable: number; booked: number }>(
       this.tx,
       sql`with ${roomNights(sql`lower(btrim(p.address->>'city')) in (${idList(names)})`, from, to)}
-        select lower(btrim(p.address->>'city')) as city, n.date::text as date, sum(n.sellable)::int as sellable, sum(least(n.booked, n.sellable))::int as booked
-        from nights n join property p on p.id = n.property_id group by 1, 2`,
+        select lower(btrim(p.address->>'city')) as city, n.date::text as date, sum(n.sellable)::int as sellable, sum(least(n.booked + n.taken, n.sellable))::int as booked
+        from nights n join property p on p.id = n.property_id where not n.is_whole group by 1, 2`,
     );
     for (const r of rows)
       out.set(

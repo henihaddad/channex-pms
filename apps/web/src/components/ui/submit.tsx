@@ -1,9 +1,52 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import {
+  startTransition,
+  useEffect,
+  useId,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useFormStatus } from "react-dom";
 import { buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
 import { cn } from "./cn";
+
+/**
+ * A form that stays as it was filled in when the answer is an error. React empties a form after
+ * its action whatever the answer was: the role somebody picked is back to the first one, without a
+ * word, and a pasted list is gone. This one empties itself only when `done` is something new.
+ */
+export function KeptForm({
+  action,
+  done,
+  ...rest
+}: Omit<ComponentProps<"form">, "action" | "onSubmit" | "ref"> & {
+  action: (fd: FormData) => void;
+  done?: unknown;
+}) {
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (done) ref.current?.reset();
+  }, [done]);
+  return (
+    <form
+      ref={ref}
+      // still a plain form until the page is awake
+      action={action}
+      onSubmit={(e) => {
+        const { submitter } = e.nativeEvent as SubmitEvent;
+        // a button with an action of its own ("Save as template") does its own thing
+        if (submitter?.hasAttribute("formaction")) return;
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget, submitter);
+        startTransition(() => action(fd));
+      }}
+      {...rest}
+    />
+  );
+}
 
 /**
  * The submit button of a server-action form. While the action runs it is disabled (no double

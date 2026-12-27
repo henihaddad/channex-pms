@@ -146,7 +146,10 @@ export const turnoverTask = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
   },
   (t) => [
-    uniqueIndex("turnover_task_key_idx").on(t.unitId, t.date, t.type),
+    // a task that was called off does not keep the same clean from being planned again (OPS-3)
+    uniqueIndex("turnover_task_key_idx")
+      .on(t.unitId, t.date, t.type)
+      .where(sql`state <> 'cancelled'`),
     index("turnover_task_property_date_idx").on(t.propertyId, t.date),
     index("turnover_task_assignee_idx").on(t.assigneeId, t.date),
   ],
@@ -207,10 +210,17 @@ export const accessCredential = pgTable(
     deliveryState: text("delivery_state").notNull().default("pending"), // pending|scheduled|delivered
     issuedAt: ts("issued_at").notNull().default(now()),
     issuedBy: text("issued_by"),
+    /** Stops working then: a guest who changes flats has the day to fetch their things (INV-14). */
+    revokeAfter: ts("revoke_after"),
     revokedAt: ts("revoked_at"),
     revokeReason: text("revoke_reason"),
   },
-  (t) => [index("access_credential_booking_idx").on(t.bookingId)],
+  (t) => [
+    index("access_credential_booking_idx").on(t.bookingId),
+    index("access_credential_ending_idx")
+      .on(t.revokeAfter)
+      .where(sql`revoke_after is not null and revoked_at is null`),
+  ],
 );
 
 export const note = pgTable(

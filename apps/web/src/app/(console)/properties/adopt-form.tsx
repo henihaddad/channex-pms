@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import Link from "@/components/link";
 import { adoptPropertyAction } from "./properties.actions";
-import { Alert, Input, SubmitButton } from "@/components/ui";
+import { Alert, Input, KeptForm, SubmitButton } from "@/components/ui";
 
 export interface AdoptLabels {
   submit: string;
@@ -17,7 +17,7 @@ export interface AdoptLabels {
 export function AdoptForm({ labels: L }: { labels: AdoptLabels }) {
   const [state, action] = useActionState(adoptPropertyAction, {});
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <KeptForm action={action} done={state.createdId ? state : null} className="flex flex-col gap-2">
       <div className="flex gap-2">
         <Input
           name="channexPropertyId"
@@ -40,6 +40,6 @@ export function AdoptForm({ labels: L }: { labels: AdoptLabels }) {
           </Link>
         </Alert>
       ) : null}
-    </form>
+    </KeptForm>
   );
 }

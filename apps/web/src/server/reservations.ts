@@ -8,15 +8,15 @@ import {
   type BookingRevisionPayload,
 } from "@pms/core";
 import {
-  DrizzleAriStore,
   DrizzleBillingRepository,
   DrizzleOperationsRepository,
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
+  lockInventory,
   rawRows,
   sql,
 } from "@pms/db";
-import { applyDirectRevision } from "@pms/jobs";
+import { applyDirectRevision, freeNights } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -40,19 +40,16 @@ export async function staffCheck(
     i.arrivalDate,
     i.departureDate,
   );
-  const avail = await new DrizzleAriStore(ctx.tx).loadDesired(
-    i.propertyId,
-    i.arrivalDate,
-    i.departureDate,
-  );
   const check = checkSellable({
     arrivalDate: i.arrivalDate,
     departureDate: i.departureDate,
     rateCells,
-    availability: new Map(
-      avail.availability
-        .filter((a) => a.roomTypeId === i.roomTypeId)
-        .map((a) => [a.date, a.availability]),
+    availability: await freeNights(
+      ctx.tx,
+      i.roomTypeId,
+      i.arrivalDate,
+      i.departureDate,
+      (await container()).clock.now().toString(),
     ),
   });
   const [prop] = await rawRows<{ currency: string }>(
@@ -102,6 +99,8 @@ export async function createStaffBooking(
   input: StaffBookingInput,
 ): Promise<{ ok: true; bookingId: string } | { ok: false; error: string; reasons: string[] }> {
   const c = await container();
+  // the rooms are ours from the check until the booking is written: nobody else sells them meanwhile
+  await lockInventory(ctx.tx, [input.roomTypeId]);
   const { check, currency } = await staffCheck(ctx, input);
   const priced =
     input.totalMinor !== null && check.ok

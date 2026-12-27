@@ -44,6 +44,35 @@ export const roomType = pgTable(
   (t) => [index("room_type_property_idx").on(t.propertyId)],
 );
 
+/**
+ * What a room type is made of (spec 06 §6.2a): "Whole villa" takes one "Upstairs" and one "Garden
+ * flat", so selling either way closes the other. The parts may belong to other properties of the
+ * same organization, which is how two listings of one house are one house.
+ */
+export const roomTypePart = pgTable(
+  "room_type_part",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    wholeId: uuid("whole_id")
+      .notNull()
+      .references(() => roomType.id),
+    partId: uuid("part_id")
+      .notNull()
+      .references(() => roomType.id),
+    /** How many of that part one of the whole takes. */
+    units: integer("units").notNull().default(1),
+    createdBy: uuid("created_by"),
+    createdAt: ts("created_at").notNull().default(now()),
+  },
+  (t) => [
+    primaryKey({ columns: [t.wholeId, t.partId] }),
+    index("room_type_part_part_idx").on(t.partId),
+    index("room_type_part_org_idx").on(t.orgId),
+  ],
+);
+
 export const ratePlan = pgTable(
   "rate_plan",
   {
@@ -103,6 +132,13 @@ export const availabilityDay = pgTable(
       .references(() => roomType.id),
     date: date("date", { mode: "string" }).notNull(),
     available: integer("available").notNull(),
+    /**
+     * How many of it are gone because the place was sold, held or closed another way (spec 06
+     * §6.2a). They are not empty rooms, so occupancy, reports and price rules know better.
+     */
+    taken: integer("taken").notNull().default(0),
+    /** How many more were sold, held or closed than there are: a night somebody has to sort out. */
+    overbooked: integer("overbooked").notNull().default(0),
     syncedAvailable: integer("synced_available"),
     syncState: text("sync_state").notNull().default("pending"),
     attempts: integer("attempts").notNull().default(0),
@@ -115,6 +151,12 @@ export const availabilityDay = pgTable(
   (t) => [
     primaryKey({ columns: [t.roomTypeId, t.date] }),
     index("availability_day_pending_idx").on(t.propertyId, t.syncState),
+    index("availability_day_taken_idx")
+      .on(t.propertyId, t.date)
+      .where(sql`taken > 0`),
+    index("availability_day_overbooked_idx")
+      .on(t.orgId, t.date)
+      .where(sql`overbooked > 0`),
   ],
 );
 

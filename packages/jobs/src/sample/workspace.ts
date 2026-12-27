@@ -21,11 +21,13 @@ import {
   DrizzlePropertyRepository,
   schema,
   sql,
+  writeParts,
   type Db,
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { nightlyRollups, computeAlerts } from "../analytics.js";
+import { recountAhead } from "../availability.js";
 import { PLAN_WINDOW_DAYS } from "../operations.js";
 import { executePayout, generateStatement, initiatePayout, sendStatement } from "../owners.js";
 import { samplePayouts } from "./sandbox.js";
@@ -116,6 +118,13 @@ const CHANNELS = [
 ];
 
 const pick = <T>(xs: readonly T[], r: number): T => xs[Math.floor(r * xs.length) % xs.length]!;
+
+/** Two nights from a Friday, far enough ahead that most rooms are still free. */
+function partyWeekend(today: LocalDate): { arrival: LocalDate; departure: LocalDate } {
+  let arrival = today.plusDays(66);
+  while (arrival.dayOfWeek !== 5) arrival = arrival.plusDays(1);
+  return { arrival, departure: arrival.plusDays(2) };
+}
 
 async function chunked<T>(rows: T[], size: number, write: (part: T[]) => Promise<unknown>) {
   for (let i = 0; i < rows.length; i += size) await write(rows.slice(i, i + size));
@@ -215,6 +224,7 @@ export async function createSampleWorkspace(
         unitIds: string[];
         baseMinor: number;
         sleeps: number;
+        whole: boolean;
       }>;
     }> = [];
     for (const [i, l] of SAMPLE_LISTINGS.entries()) {
@@ -223,7 +233,7 @@ export async function createSampleWorkspace(
         kind: l.kind,
         currency: "EUR",
         timezone: "Europe/Lisbon",
-        address: { line1: l.address, city: l.city, zip: l.zip, country: l.country },
+        address: { street: l.address, postcode: l.zip, city: l.city, country: l.country },
         sleeps: l.sleeps,
         settings: {
           content: {
@@ -252,7 +262,7 @@ export async function createSampleWorkspace(
                 title: "Standard",
                 roomTypeTitle: r.title,
                 baseRateMinor: r.baseMinor,
-                minStay: 1,
+                minStay: r.whole ? 2 : 1,
               })),
             }
           : { ratePlans: [{ title: "Standard", baseRateMinor: l.baseMinor, minStay: 2 }] }),
@@ -292,14 +302,29 @@ export async function createSampleWorkspace(
         checkOutTime: "11:00",
         cancellation: { type: "flexible", freeUntilDaysBefore: 5, lateFeePercent: 100 },
       });
-      const rooms = c.roomTypes.map((rt) => ({
-        roomTypeId: rt.id,
-        ratePlanId: c.ratePlans.find((p) => p.roomTypeId === rt.id)!.id,
-        unitIds: c.units.filter((u) => u.roomTypeId === rt.id).map((u) => u.id as string),
-        baseMinor: l.roomTypes?.find((r) => r.title === rt.title)?.baseMinor ?? l.baseMinor,
-        sleeps: rt.occAdults,
-      }));
+      const rooms = c.roomTypes.map((rt) => {
+        const drawn = l.roomTypes?.find((r) => r.title === rt.title);
+        return {
+          roomTypeId: rt.id,
+          ratePlanId: c.ratePlans.find((p) => p.roomTypeId === rt.id)!.id,
+          unitIds: c.units.filter((u) => u.roomTypeId === rt.id).map((u) => u.id as string),
+          baseMinor: drawn?.baseMinor ?? l.baseMinor,
+          sleeps: rt.occAdults,
+          whole: drawn?.whole === true,
+        };
+      });
       made.push({ listing: l, propertyId: c.property.id, rooms });
+      const whole = rooms.find((r) => r.whole);
+      if (whole)
+        await writeParts(
+          tx,
+          orgId,
+          whole.roomTypeId,
+          rooms
+            .filter((r) => r !== whole)
+            .map((r) => ({ partId: r.roomTypeId, units: r.unitIds.length })),
+          input.userId,
+        );
       // every calendar night at its season's price; synced, because there is no channel to sync with
       for (const r of rooms) {
         const cells: Array<{ date: string; rate: number; minStay: number }> = [];
@@ -310,7 +335,7 @@ export async function createSampleWorkspace(
           cells.push({
             date: d.toString(),
             rate: ownPriceMinor(r.baseMinor, d, rand),
-            minStay: l.kind === "multi_unit" ? 1 : summer ? 4 : weekend ? 2 : 2,
+            minStay: r.whole ? 2 : l.kind === "multi_unit" ? 1 : summer ? 4 : weekend ? 2 : 2,
           });
         }
         await tx.execute(
@@ -435,10 +460,34 @@ export async function createSampleWorkspace(
 
     // ---- stays ---------------------------------------------------------------------------------
     const stays: Stay[] = [];
+    // a party has the whole guesthouse for a weekend: nobody else is there
+    const party = partyWeekend(today);
     for (const m of made) {
       const luck = 0.9 + rand() * 0.25;
+      const whole = m.rooms.find((r) => r.whole);
+      if (whole)
+        stays.push({
+          ...party,
+          propertyId: m.propertyId,
+          listing: m.listing,
+          roomTypeId: whole.roomTypeId,
+          ratePlanId: whole.ratePlanId,
+          unitId: whole.unitIds[0]!,
+          nightly: Object.fromEntries(
+            [0, 1].map((n) => {
+              const night = party.arrival.plusDays(n);
+              return [night.toString(), soldMinor(whole.baseMinor, night, rand)];
+            }),
+          ),
+          channel: CHANNELS.at(-1)!,
+          guest: SAMPLE_GUESTS.find((g) => g.surname === "Almeida")!,
+          bookedOn: today.minusDays(9),
+          cancelled: false,
+          adults: 12,
+          children: 2,
+        });
       for (const r of m.rooms)
-        for (const unitId of r.unitIds) {
+        for (const unitId of r.whole ? [] : r.unitIds) {
           let d = today.minusDays(history);
           const end = today.plusDays(future);
           while (d.isBefore(end)) {
@@ -452,7 +501,14 @@ export async function createSampleWorkspace(
             const nights = longStay
               ? 9 + Math.floor(rand() * 12)
               : 2 + Math.floor(rand() ** 1.6 * 5);
-            const departure = d.plusDays(nights);
+            let departure = d.plusDays(nights);
+            if (whole && d.isBefore(party.departure) && party.arrival.isBefore(departure)) {
+              if (!d.isBefore(party.arrival)) {
+                d = party.departure;
+                continue;
+              }
+              departure = party.arrival;
+            }
             const lead = Math.min(
               170,
               2 + Math.floor(rand() ** 2.2 * 95) + (ahead > 0 ? ahead : 0),
@@ -493,7 +549,10 @@ export async function createSampleWorkspace(
         }
       // two cancellations per listing, which hold no night
       for (let k = 0; k < 2; k++) {
-        const r = pick(m.rooms, rand());
+        const r = pick(
+          m.rooms.filter((x) => !x.whole),
+          rand(),
+        );
         const arrival = today.plusDays(Math.floor(rand() * 60) - 20);
         const nights = 2 + Math.floor(rand() * 4);
         const nightly: Record<string, number> = {};
@@ -541,6 +600,15 @@ export async function createSampleWorkspace(
       , (select a2.room_type_id, a2.date, (select count(*)::int from booking_room_day d where d.room_type_id = a2.room_type_id and d.date = a2.date and d.status = 'confirmed') as n
          from availability_day a2 where a2.org_id = ${orgId}) b
       where a.org_id = ${orgId} and rt.id = a.room_type_id and b.room_type_id = a.room_type_id and b.date = a.date`);
+
+    // a house that is sold whole and by the room counts both ways at once
+    for (const m of made)
+      for (const r of m.rooms.filter((x) => x.whole)) {
+        await recountAhead(tx, orgId, r.roomTypeId, today.toString(), nowMs);
+        await tx.execute(
+          sql`update availability_day set synced_available = available, sync_state = 'synced' where property_id = ${m.propertyId}`,
+        );
+      }
 
     const forgotten = made.find((m) => m.listing.title === NEGLECTED)!;
     await sampleOversights(tx, forgotten.rooms[0]!, today);

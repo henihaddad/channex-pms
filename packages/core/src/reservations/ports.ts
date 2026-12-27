@@ -12,8 +12,20 @@ export interface StoredRevisionRef {
 }
 
 /**
+ * The booking changed between reading and writing it: another revision was applied, or a person
+ * moved the stay. Read it again and project again; writing would undo what the other one did.
+ */
+export class ProjectionConflict extends Error {
+  constructor(channexBookingId: string) {
+    super(`booking ${channexBookingId} changed since it was read`);
+    this.name = "ProjectionConflict";
+  }
+}
+
+/**
  * Persistence for ingestion. `applyRevision` is one transaction: revision row,
- * projection upsert, room nights, guest, outbox events (spec 04 §4.4).
+ * projection upsert, room nights, guest, outbox events (spec 04 §4.4). It throws
+ * `ProjectionConflict` when the projection was made from something that is no longer there.
  */
 export interface BookingRepository {
   findRevisionBySystemId(systemId: string): Promise<StoredRevisionRef | null>;

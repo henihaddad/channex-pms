@@ -24,6 +24,7 @@ const loadCalendarContext = withPermission<
       Pick<AlertRow, "type" | "facts" | "title" | "detail" | "link"> & { propertyId: string }
     >;
     suggested: Array<{ propertyId: string; title: string; nights: number }>;
+    canMove: boolean;
   }
 >("ari:read", { scope: "organization", audit: false }, async (ctx) => ({
   properties: await rawRows<{ id: string; title: string }>(
@@ -41,6 +42,7 @@ const loadCalendarContext = withPermission<
       where y.mode = 'suggest' and (y.summary->>'nights')::int > 0
         and p.archived_at is null and p.state <> 'archived' order by nights desc, p.title`,
   ),
+  canMove: ctx.can("booking:modify"),
 }));
 
 /** One line for the price rules however many listings they have something to say about. */
@@ -164,6 +166,7 @@ export default async function CalendarPage({
           groups={groups}
           properties={ctx.properties}
           tips={tips}
+          canMove={ctx.canMove}
           phone={phone}
           labels={labels}
         />

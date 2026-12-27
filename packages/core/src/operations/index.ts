@@ -17,6 +17,7 @@ export {
 } from "./routing.js";
 export {
   credentialWindow,
+  endOfDay,
   credentialActionForDiff,
   FakeLockProvider,
   maskCredential,

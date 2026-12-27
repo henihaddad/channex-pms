@@ -100,7 +100,7 @@ async function sell(
         values (${ORG}, ${room}, ${l.id}, ${l.roomType}, ${from.plusDays(i).toString()}, ${price})`);
     const last = from.plusDays(nights - 1).toString();
     if (last >= "2026-09-01")
-      await recomputeAvailability(tx, ORG, l.id, l.roomType, arrival, last, Date.now(), "booking");
+      await recomputeAvailability(tx, ORG, l.roomType, arrival, last, Date.now(), "booking");
     return booking;
   });
 }

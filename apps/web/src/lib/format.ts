@@ -136,6 +136,28 @@ export function elapsed(fromIso: string, now: Date = new Date(), locale = "en"):
 }
 
 /**
+ * An instant as text, whoever wrote it: JSON ("…T15:00:00Z"), Postgres ("2026-12-27 15:00:00+00"),
+ * or the provider, who does not say that it means UTC ("…T15:00:00.000000").
+ */
+export function instant(value: string): Date {
+  const [date = "", time = ""] = value.trim().split(/[T ]/);
+  const [, clockTime = "", hours, minutes] =
+    /^([\d:.]*?)(?:Z|([+-]\d{2}):?(\d{2})?)?$/.exec(time) ?? [];
+  return new Date(
+    `${date}T${clockTime || "00:00:00"}${hours ? `${hours}:${minutes ?? "00"}` : "Z"}`,
+  );
+}
+
+/** The calendar day an instant falls on where the property is: "2026-12-27". */
+export const dayThere = (at: Date, timeZone: string): string =>
+  new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone,
+  }).format(at);
+
+/**
  * "15:00" from an "HH:MM[:SS]" time as written, or from an ISO instant in the given time zone (the
  * property's, spec 08): a deadline reads in the place it applies to, not in UTC.
  */
@@ -148,3 +170,9 @@ export function clock(value: string, timeZone = "UTC", locale = "en"): string {
     timeZone,
   }).format(new Date(value));
 }
+
+/** "14 Nov 15:00": a moment, on the clock of the place it is about. */
+export const moment = (value: string, timeZone: string, locale = "en"): string => {
+  const at = instant(value);
+  return `${dayMonth(dayThere(at, timeZone), locale)} ${clock(at.toISOString(), timeZone, locale)}`;
+};

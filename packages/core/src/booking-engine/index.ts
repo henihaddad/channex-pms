@@ -4,7 +4,6 @@ export {
   promoDiscount,
   quote,
   holdExpiry,
-  activeHoldsByDate,
   icsFor,
   accessRevealOpen,
   nightlyPrices,

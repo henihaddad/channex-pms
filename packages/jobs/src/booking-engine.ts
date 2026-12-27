@@ -41,6 +41,7 @@ import {
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
   DrizzleReservationRepository,
+  lockInventory,
   rawRows,
   sql,
   withoutTenant,
@@ -53,7 +54,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { queueAriPush } from "./ari-events.js";
-import { recomputeAvailability } from "./availability.js";
+import { freeNights, recomputeAvailability, recomputeNights } from "./availability.js";
 import type { TxRunner } from "./channels.js";
 import { issueCredential } from "./operations.js";
 import { paymentsFor } from "./sample/sandbox.js";
@@ -267,8 +268,18 @@ export async function createHold(
 ): Promise<HoldResult> {
   const repo = repoFor(deps, tx, orgId);
   const nowIso = deps.clock.now().toString();
+  // one guest at a time for the same rooms, counted now: the calendar may be a few seconds behind
+  await lockInventory(tx, [input.roomTypeId]);
   const { offer, quote, settings } = await priceHold(repo, input, nowIso);
-  if (offer.available < 1) throw new EngineError("not_available", "The last room was just taken");
+  const left = await freeNights(
+    tx,
+    input.roomTypeId,
+    input.arrivalDate,
+    input.departureDate,
+    nowIso,
+  );
+  if (Math.min(offer.available, ...left.values()) < 1)
+    throw new EngineError("not_available", "The last room was just taken");
   const expiresAt = holdExpiry(nowIso);
   const holdId = await repo.createHold({
     propertyId: input.propertyId,
@@ -288,7 +299,6 @@ export async function createHold(
   await recomputeAvailability(
     tx,
     orgId,
-    input.propertyId,
     input.roomTypeId,
     input.arrivalDate,
     lastNight(input.departureDate),
@@ -369,6 +379,10 @@ export async function expireHolds(deps: EngineDeps, orgId?: string): Promise<num
     released += await asSystem(deps.db, org, async (tx) => {
       const repo = repoFor(deps, tx, org);
       let n = 0;
+      await lockInventory(
+        tx,
+        expired.map((h) => h.roomTypeId),
+      );
       for (const h of expired) {
         const paid = outcomes.get(h.id);
         if (paid?.status === "succeeded") {
@@ -401,7 +415,6 @@ export async function expireHolds(deps: EngineDeps, orgId?: string): Promise<num
         await recomputeAvailability(
           tx,
           org,
-          h.propertyId,
           h.roomTypeId,
           h.arrivalDate,
           lastNight(h.departureDate),
@@ -637,7 +650,6 @@ async function finalize(
   await recomputeAvailability(
     tx,
     orgId,
-    hold.propertyId,
     hold.roomTypeId,
     hold.arrivalDate,
     lastNight(hold.departureDate),
@@ -810,8 +822,14 @@ export async function applyDirectRevision(
   source: string,
 ): Promise<string> {
   const bookings = new DrizzleBookingRepository(tx, orgId, deps.crypto);
-  const prev = await bookings.loadProjection(rev.bookingId);
-  const next = projectRevision(rev, prev?.bookingId ?? Id.next());
+  const before = await bookings.loadProjection(rev.bookingId);
+  // the rooms first, then the booking: everybody who changes both takes them in this order
+  const types = [...(before?.rooms ?? []), ...rev.rooms].flatMap((r) =>
+    r.roomTypeId ? [r.roomTypeId] : [],
+  );
+  await lockInventory(tx, types);
+  const prev = before && (await bookings.loadProjection(rev.bookingId, { forUpdate: true }));
+  const next = projectRevision(rev, prev?.bookingId ?? Id.next(), prev);
   const diff = diffProjection(prev, next);
   const now = deps.clock.now().toString();
   const event = {
@@ -819,7 +837,7 @@ export async function applyDirectRevision(
     orgId: orgId as IdT,
     aggregate: { kind: "booking", id: next.bookingId as IdT },
     payload: {
-      propertyId: rev.propertyId,
+      propertyId: next.propertyId,
       bookingId: next.bookingId,
       diff,
       revisionId: rev.revisionId,
@@ -828,19 +846,14 @@ export async function applyDirectRevision(
     dedupeKey: `booking.revision_applied:${rev.systemId}`,
   };
   await bookings.applyRevision({ revision: rev, projection: next, diff, events: [event], now });
-  const room = rev.rooms[0];
-  if (room?.roomTypeId)
-    await recomputeAvailability(
-      tx,
-      orgId,
-      rev.propertyId,
-      room.roomTypeId,
-      rev.arrivalDate,
-      lastNight(rev.departureDate),
-      Date.parse(now),
-      source,
-    );
-  await queueAriPush(tx, orgId, rev.propertyId, Date.parse(now), source);
+  await recomputeNights(
+    tx,
+    orgId,
+    [...diff.nightsAdded, ...diff.nightsRemoved],
+    Date.parse(now),
+    source,
+  );
+  await queueAriPush(tx, orgId, next.propertyId, Date.parse(now), source);
   return next.bookingId;
 }
 

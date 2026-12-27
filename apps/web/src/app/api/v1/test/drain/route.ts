@@ -39,7 +39,7 @@ import {
   runProvisioning,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
-import { container } from "@/server/container";
+import { container, opsDeps } from "@/server/container";
 import { notFound } from "@/server/errors";
 import { publicRoute } from "@/server/public";
 import { testHooksEnabled } from "@/server/test-hooks";
@@ -95,14 +95,14 @@ export const POST = publicRoute("test_hook", async (req) => {
       1000,
     ),
   );
-  const opsDeps = { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log };
+  const ops = await opsDeps(log);
   let replanned = 0;
   for (const e of events)
     if (e.type === "booking.revision_applied") {
-      await replanOperations(opsDeps, e);
+      await replanOperations(ops, e);
       replanned++;
     }
-  const escalations = await escalateTurnovers(opsDeps);
+  const escalations = await escalateTurnovers(ops);
   // spec 06 §6.5: listings whose bookings, prices or rules changed are priced again
   const repriced = await runDueYieldRules({ db: c.db.db, clock: c.clock, crypto: c.crypto, log });
   // spec 09: mirror threads and reviews, run automation, deliver what the console queued

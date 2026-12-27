@@ -158,6 +158,7 @@ export interface BookingSpec {
   days: Record<string, number>;
   currency?: string;
   adults?: number;
+  guest?: { name: string; surname: string };
   otaName?: string;
   paymentCollect?: "property" | "ota";
   paymentType?: "credit_card" | "bank_transfer";
@@ -717,6 +718,7 @@ export class FakeProvider implements ConnectivityProvider {
   emitBooking(spec: BookingSpec): BookingRevisionPayload {
     const unmapped = this.pick("booking.emit") === "unmapped_booking";
     const bookingId = Id.next();
+    const guest = spec.guest ?? { name: "Guest", surname: bookingId.slice(-4) };
     return this.emitRevision(
       {
         revisionId: Id.next(),
@@ -741,12 +743,11 @@ export class FakeProvider implements ConnectivityProvider {
             checkoutDate: spec.departureDate,
             days: spec.days,
             occupancy: { adults: spec.adults ?? 2, children: 0, infants: 0 },
-            guests: [{ name: "Guest", surname: bookingId.slice(-4) }],
+            guests: [guest],
           },
         ],
         customer: {
-          name: "Guest",
-          surname: bookingId.slice(-4),
+          ...guest,
           email: `guest-${bookingId.slice(-6)}@example.com`,
         },
         services: [],

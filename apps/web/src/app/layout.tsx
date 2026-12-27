@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
-import { RTL_LOCALES } from "@/i18n/request";
+import { isRtl } from "@/i18n/direction";
 import "./globals.css";
 
 // Self-hosted (BE-11: no third-party requests). Bricolage Grotesque for titles, Manrope for the interface.
@@ -42,7 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html
       lang={locale}
-      dir={RTL_LOCALES.has(locale) ? "rtl" : "ltr"}
+      dir={isRtl(locale) ? "rtl" : "ltr"}
       className={`light h-full antialiased ${display.variable} ${body.variable}`}
       data-theme="light"
     >

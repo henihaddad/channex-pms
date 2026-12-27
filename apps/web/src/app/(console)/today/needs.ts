@@ -54,6 +54,9 @@ export function needsOf(
       "/reservations/unmapped",
       true,
     );
+  const refused = q.failedCells + q.conflictedCells;
+  const alerts = alertNeeds(d.alerts, refused > 0, say, alertText, locale);
+  needs.push(...alerts.filter((n) => NO_BED.includes(n.key)));
   if (inbox.breaching > 0)
     add(
       "breaching",
@@ -79,7 +82,6 @@ export function needsOf(
       "/operations",
       true,
     );
-  const refused = q.failedCells + q.conflictedCells;
   if (refused > 0)
     add(
       "failedSync",
@@ -97,8 +99,7 @@ export function needsOf(
       true,
     );
 
-  const alerts = alertNeeds(d.alerts, refused > 0, say, alertText, locale);
-  needs.push(...alerts.filter((n) => n.urgent));
+  needs.push(...alerts.filter((n) => n.urgent && !NO_BED.includes(n.key)));
 
   if (q.unassignedArrivals > 0 && det.unassigned)
     add(
@@ -156,6 +157,9 @@ export function needsOf(
     add("disputes", say("need.disputes", { n: q.openDisputes }), "", "/owners/statements");
   return needs;
 }
+
+/** Somebody is on the way and has no bed: nothing else can wait less. */
+const NO_BED = ["alert-double_booking", "alert-booked_while_closed"];
 
 /** Alerts another row or card already stands for. */
 const SAID_ELSEWHERE = ["low_occupancy", "sla_breaches", "unacked_bookings"];

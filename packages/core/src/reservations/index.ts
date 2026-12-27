@@ -1,5 +1,10 @@
 export type { BookingProjection, RevisionDiff, MappingState } from "./types.js";
-export type { BookingRepository, StoredRevisionRef, IngestAlerts } from "./ports.js";
+export {
+  ProjectionConflict,
+  type BookingRepository,
+  type StoredRevisionRef,
+  type IngestAlerts,
+} from "./ports.js";
 export {
   isNewerThan,
   mappingStateOf,
@@ -32,3 +37,5 @@ export {
   type CheckinFormState,
   type RevisionEvent,
 } from "./front-office.js";
+export { rankPlaces, type FreePlace, type StayNeeds } from "./places.js";
+export { stayMovedMessage, type StayMoved } from "./moved-message.js";

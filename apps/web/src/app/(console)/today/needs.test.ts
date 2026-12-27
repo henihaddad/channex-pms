@@ -121,10 +121,12 @@ describe("what needs a person today", () => {
       alerts: [
         alert("review_score_drop", "Loft"),
         alert("zero_booking_channel", "Loft", { severity: "critical" }),
+        alert("double_booking", "Loft", { severity: "critical" }),
       ],
     });
     expect(rows.map((n) => n.key)).toEqual([
       "unmapped",
+      "alert-double_booking",
       "breaching",
       "changeover",
       "failedSync",

@@ -1,9 +1,10 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   Id,
   maskCredential,
   planTurnovers,
   reconcileTasks,
+  takenBy,
   transitionTask,
   type CredentialType,
   type CredentialWindow,
@@ -14,6 +15,8 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { loadSharing } from "./inventory.js";
+import { SPENT_ELSEWHERE } from "./moves.js";
 
 /** An issue as the operations board lists it: open ones first, then those closed this week. */
 export interface RecentIssue {
@@ -68,20 +71,52 @@ export class DrizzleOperationsRepository {
 
   // ---- planning (OPS-1, OPS-3) ---------------------------------------------------
 
-  /** Stays per unit for a property: assigned rooms, and the property's only unit for single_unit listings. */
+  /**
+   * The stays that make cleaning work for a property: its own, in the unit they are assigned to or
+   * the only one a single listing has, and as `elsewhere` those of other listings of the same rooms
+   * (spec 06 §6.2a), whose guests may walk in the day ours leave.
+   */
   async staysForProperty(propertyId: string, from: string, to: string): Promise<Stay[]> {
-    return rawRows<Stay>(
-      this.tx,
-      sql`select b.id as "bookingId", coalesce(br.assigned_unit_id, su.id) as "unitId", br.checkin_date::text as "arrivalDate", br.checkout_date::text as "checkoutDate", b.status
-        from booking b join booking_room br on br.booking_id = b.id
-        left join lateral (select u.id from unit u where u.property_id = b.property_id and u.is_system_managed and u.archived_at is null limit 1) su on true
-        where b.property_id = ${propertyId} and br.checkout_date >= ${from} and br.checkin_date <= ${to} and coalesce(br.assigned_unit_id, su.id) is not null`,
-    ).then((rows) =>
-      rows.map((r) => ({
-        ...r,
-        departureDate: (r as unknown as { checkoutDate: string }).checkoutDate,
-      })),
+    const shared = await loadSharing(this.tx, propertyId);
+    const properties = [
+      ...new Set([propertyId, ...(shared?.members ?? []).map((m) => m.propertyId)]),
+    ];
+    const near = sql.join(
+      properties.map((id) => sql`${id}`),
+      sql`, `,
     );
+    const rows = await rawRows<
+      Omit<Stay, "unitId"> & { unitId: string | null; propertyId: string; roomTypeId: string }
+    >(
+      this.tx,
+      sql`with stay as (
+          select b.id, br.assigned_unit_id as unit_id, coalesce(br.here_since, br.checkin_date) as "from", br.checkout_date as "to", b.status, b.property_id, br.room_type_id
+            from booking b join booking_room br on br.booking_id = b.id
+            where b.property_id in (${near}) and br.checkout_date >= ${from} and br.checkin_date <= ${to}
+          union all
+          -- a guest who was moved leaves here on the day of the move
+          select b.id, m.unit_id, e."from", e."to", b.status, e.property_id, e.room_type_id
+            from ${SPENT_ELSEWHERE} e join booking_room br on br.id = e.booking_room_id join booking b on b.id = br.booking_id
+              left join lateral (select x.from_unit_id as unit_id from stay_move x
+                where x.booking_room_id = br.id and x.from_room_type_id = e.room_type_id order by x.moved_at desc limit 1) m on true
+            where e.property_id in (${near}) and e."to" >= ${from})
+        select stay.id as "bookingId", coalesce(stay.unit_id, su.id) as "unitId", stay."from"::text as "arrivalDate", stay."to"::text as "departureDate", stay.status,
+          stay.property_id as "propertyId", stay.room_type_id as "roomTypeId"
+        from stay left join lateral (select u.id from unit u where u.property_id = stay.property_id and u.is_system_managed and u.archived_at is null limit 1) su on true`,
+    );
+    const counts = new Map((shared?.members ?? []).map((m) => [m.id, m.count]));
+    return rows.flatMap(({ propertyId: at, roomTypeId, unitId, ...stay }) => {
+      const takes = counts.has(roomTypeId) ? [...takenBy(shared!.parts, roomTypeId)] : [];
+      const rooms = takes.length
+        ? {
+            uses: takes.map(([type]) => type),
+            fills: takes.filter(([type, n]) => n >= (counts.get(type) ?? 0)).map(([type]) => type),
+          }
+        : {};
+      if (at !== propertyId)
+        return takes.length ? [{ ...stay, ...rooms, unitId: unitId ?? "", elsewhere: true }] : [];
+      return unitId ? [{ ...stay, ...rooms, unitId }] : [];
+    });
   }
 
   async existingTasks(propertyId: string, from: string, to: string): Promise<ExistingTask[]> {
@@ -502,32 +537,6 @@ export class DrizzleOperationsRepository {
       from unit_block b join property p on p.id = b.property_id left join unit u on u.id = b.unit_id where b.cancelled_at is null ${propertyId ? sql`and b.property_id = ${propertyId}` : sql``} and b.date_to >= current_date - 30 order by b.date_from`,
     );
   }
-  /** Blocking units per room type and date (for availability derivation, INV-2). */
-  /**
-   * Units of a room type that cannot be sold per night: blocks, and units out of order until
-   * someone clears them. A unit counts once however many reasons it has, so a repair block on
-   * a unit already out of order does not hide a second, sellable room.
-   */
-  async blockedCount(
-    propertyId: string,
-    roomTypeId: string,
-    dateFrom: string,
-    dateTo: string,
-  ): Promise<Map<string, number>> {
-    const rows = await rawRows<{ date: string; n: number }>(
-      this.tx,
-      sql`select x.date::text as date, count(*)::int as n from (
-            select d::date as date, coalesce(b.unit_id, b.id) as taken
-              from unit_block b, generate_series(greatest(b.date_from, ${dateFrom}::date), least(b.date_to - 1, ${dateTo}::date), '1 day') d
-              where b.property_id = ${propertyId} and b.room_type_id = ${roomTypeId} and b.reduces_availability and b.cancelled_at is null and b.date_from <= ${dateTo} and b.date_to > ${dateFrom}
-            union
-            select d::date, u.id from unit u, generate_series(${dateFrom}::date, ${dateTo}::date, '1 day') d
-              where u.room_type_id = ${roomTypeId} and u.status = 'out_of_order' and u.archived_at is null
-          ) x group by 1 order by 1`,
-    );
-    return new Map(rows.map((r) => [r.date, r.n]));
-  }
-
   // ---- maintenance (spec 08 §8.8) ------------------------------------------------------
 
   async insertIssue(i: {
@@ -660,29 +669,38 @@ export class DrizzleOperationsRepository {
   async activeCredentials(bookingId: string): Promise<
     Array<{
       id: string;
+      propertyId: string;
       unitId: string | null;
       type: CredentialType;
       providerRef: string | null;
       valueMasked: string;
       validFrom: string;
       validTo: string;
+      /** Set for the code of a place the guest is moving out of: it stops then. */
+      revokeAfter: string | null;
       deliveryState: string;
     }>
   > {
     const rows = await this.tx
       .select()
       .from(s.accessCredential)
-      .where(
-        and(eq(s.accessCredential.bookingId, bookingId), isNull(s.accessCredential.revokedAt)),
+      .where(and(eq(s.accessCredential.bookingId, bookingId), isNull(s.accessCredential.revokedAt)))
+      // the one that opens the guest's door now comes first
+      .orderBy(
+        sql`${s.accessCredential.revokeAfter} is not null`,
+        desc(s.accessCredential.issuedAt),
+        s.accessCredential.id,
       );
     return rows.map((r) => ({
       id: r.id,
+      propertyId: r.propertyId,
       unitId: r.unitId,
       type: r.type as CredentialType,
       providerRef: r.providerRef,
       valueMasked: r.valueMasked,
       validFrom: r.validFrom,
       validTo: r.validTo,
+      revokeAfter: r.revokeAfter,
       deliveryState: r.deliveryState,
     }));
   }
@@ -721,6 +739,22 @@ export class DrizzleOperationsRepository {
       .update(s.accessCredential)
       .set({ revokedAt: sql`now()`, revokeReason: reason })
       .where(eq(s.accessCredential.id, id));
+  }
+  /** The code goes on working until `at`, then `endingCredentials` hands it over to be revoked. */
+  async endCredentialAt(id: string, at: string, reason: string): Promise<void> {
+    await this.tx
+      .update(s.accessCredential)
+      .set({ revokeAfter: at, revokeReason: reason })
+      .where(eq(s.accessCredential.id, id));
+  }
+  async endingCredentials(
+    now: string,
+  ): Promise<Array<{ id: string; unitRef: string; providerRef: string | null; reason: string }>> {
+    return rawRows(
+      this.tx,
+      sql`select id, coalesce(unit_id, property_id) as "unitRef", provider_ref as "providerRef", coalesce(revoke_reason, 'over') as reason
+        from access_credential where revoked_at is null and revoke_after <= ${now} order by revoke_after for update skip locked`,
+    );
   }
   async credentialSecret(id: string): Promise<string | null> {
     const [r] = await this.tx

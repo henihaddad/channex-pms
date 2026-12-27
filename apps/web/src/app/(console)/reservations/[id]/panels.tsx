@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState, useTransition } from "react";
 import {
+  assignUnitAction,
   changeDatesAction,
   issueCredentialAction,
   openGuestPortalAction,
@@ -10,8 +11,16 @@ import {
   revealInstrument,
   type ChangeDatesState,
 } from "../reservations.actions";
-import { Alert, Button, DateInput, Select, SubmitButton } from "@/components/ui";
-import { money } from "@/lib/format";
+import {
+  Alert,
+  Button,
+  DateInput,
+  FieldError,
+  KeptForm,
+  Select,
+  SubmitButton,
+} from "@/components/ui";
+import { day, moment, money } from "@/lib/format";
 
 /** A small key hint next to a button ("C"). */
 export function Kbd({ children }: { children: string }) {
@@ -23,8 +32,8 @@ export function Kbd({ children }: { children: string }) {
 }
 
 /**
- * The page's single keys (Shortcuts board): C check in, D change dates, $ record a payment,
- * O open the guest portal. Each presses the visible control marked `data-hotkey`, so a key does
+ * The page's single keys (Shortcuts board): C check in, M move, D change dates, $ record a
+ * payment, O open the guest portal. Each presses the visible control marked `data-hotkey`, so a key does
  * exactly what the button does. Nothing fires while typing, with a modifier, or as the second
  * key of the console's "g" chord.
  */
@@ -48,7 +57,7 @@ export function ReservationHotkeys() {
         return;
       }
       if (Date.now() - lastG < 1200) return;
-      if (!["c", "d", "$", "o"].includes(k)) return;
+      if (!["c", "m", "d", "$", "o"].includes(k)) return;
       const target = document.querySelector<HTMLElement>(`[data-hotkey="${k}"]`);
       if (!target || target.getAttribute("aria-disabled") === "true") return;
       e.preventDefault();
@@ -61,10 +70,6 @@ export function ReservationHotkeys() {
 }
 
 const KINDS = ["door_code", "smart_lock", "lockbox", "key_handover"] as const;
-/** "14 Nov 15:00": the same reading as the server-rendered validity (UTC clock time). */
-const whenUtc = (iso: string, locale: string) =>
-  `${new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(iso))} ${iso.slice(11, 16)}`;
-
 /** The door code tile: masked until revealed (audited per view), or issued here. */
 export function DoorCodeTile({
   bookingId,
@@ -73,6 +78,7 @@ export function DoorCodeTile({
   status,
   labels,
   locale,
+  timeZone,
 }: {
   bookingId: string;
   propertyId: string;
@@ -90,6 +96,8 @@ export function DoorCodeTile({
     kinds: Record<string, string>;
   };
   locale: string;
+  /** The property's: a code opens its door by the clock on its wall. */
+  timeZone: string;
 }) {
   const [shown, setShown] = useState<string>("");
   const [issued, setIssued] = useState<{ value: string; validity: string } | null>(null);
@@ -156,8 +164,8 @@ export function DoorCodeTile({
                     setIssued({
                       value: r.value,
                       validity: labels.validity
-                        .replace("{from}", whenUtc(r.validFrom, locale))
-                        .replace("{to}", whenUtc(r.validTo, locale)),
+                        .replace("{from}", moment(r.validFrom, timeZone, locale))
+                        .replace("{to}", moment(r.validTo, timeZone, locale)),
                     });
                   })
                 }
@@ -324,7 +332,10 @@ export function InstrumentPanel({
             {i.vccBalanceMinor !== null
               ? ` · ${words.vcc
                   .replace("{amount}", money(i.vccBalanceMinor, currency, locale))
-                  .replace("{date}", i.vccEffectiveTo ?? "?")}`
+                  .replace(
+                    "{date}",
+                    i.vccEffectiveTo ? day(i.vccEffectiveTo.slice(0, 10), locale) : "?",
+                  )}`
               : ""}
           </p>
         ))
@@ -377,7 +388,7 @@ export function ChangeDatesForm({
     return d.toISOString().slice(0, 10);
   };
   return (
-    <form
+    <KeptForm
       action={action}
       className="mt-3 flex flex-col gap-2"
       onChange={(e) => {
@@ -413,6 +424,54 @@ export function ChangeDatesForm({
       <SubmitButton size="sm" pendingLabel={labels.saving} testId="save-dates">
         {labels.save}
       </SubmitButton>
+    </KeptForm>
+  );
+}
+
+/** Which unit of its type a room of the booking gets; one that somebody else has cannot be picked. */
+export function AssignUnit({
+  bookingId,
+  propertyId,
+  bookingRoomId,
+  unitId,
+  units,
+  labels,
+}: {
+  bookingId: string;
+  propertyId: string;
+  bookingRoomId: string;
+  unitId: string | null;
+  units: ReadonlyArray<{ id: string; label: string; free: boolean }>;
+  labels: { unit: string; none: string; go: string };
+}) {
+  const [state, action] = useActionState(assignUnitAction, {});
+  return (
+    <form action={action} className="flex flex-col gap-1.5">
+      <input type="hidden" name="bookingId" value={bookingId} />
+      <input type="hidden" name="propertyId" value={propertyId} />
+      <input type="hidden" name="bookingRoomId" value={bookingRoomId} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          // what was saved, also after the form resets itself
+          key={unitId}
+          name="unitId"
+          defaultValue={unitId ?? ""}
+          className="max-w-xs"
+          size="sm"
+          aria-label={labels.unit}
+        >
+          <option value="">{labels.none}</option>
+          {units.map((u) => (
+            <option key={u.id} value={u.id} disabled={!u.free && u.id !== unitId}>
+              {u.label}
+            </option>
+          ))}
+        </Select>
+        <SubmitButton variant="secondary" size="sm" testId="move-room">
+          {labels.go}
+        </SubmitButton>
+      </div>
+      {state.error ? <FieldError>{state.error}</FieldError> : null}
     </form>
   );
 }

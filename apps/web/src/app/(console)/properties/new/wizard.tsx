@@ -3,7 +3,17 @@
 import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPropertyAction, saveTemplateAction } from "../properties.actions";
-import { Alert, Button, Card, Field, Input, Label, LinkButton, Select } from "@/components/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  Field,
+  Input,
+  KeptForm,
+  Label,
+  LinkButton,
+  Select,
+} from "@/components/ui";
 
 type Kind = "single_unit" | "multi_unit" | "hotel";
 type Room = { title: string; units: number; sleeps: number; price: string; minStay: number };
@@ -196,7 +206,7 @@ export function PropertyWizard({
     setRooms(rooms.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const sym = SYMBOLS[currency] ?? currency;
   return (
-    <form action={action} className="flex flex-col gap-5" data-testid="property-wizard">
+    <KeptForm action={action} className="flex flex-col gap-5" data-testid="property-wizard">
       {state.error ? <Alert>{state.error}</Alert> : null}
 
       <Card id="basics" title={L.basics} className="grid gap-4 sm:grid-cols-2">
@@ -407,6 +417,6 @@ export function PropertyWizard({
         <span className="flex-1" />
         <span className="text-xs text-muted">{L.afterCreate}</span>
       </div>
-    </form>
+    </KeptForm>
   );
 }

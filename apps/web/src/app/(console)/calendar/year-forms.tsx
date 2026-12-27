@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CalendarLabels } from "@/components/calendar-labels";
+import { KeptForm } from "@/components/ui";
 import { addSeasonAction } from "./calendar.actions";
 
 const COLOURS = ["#94a3b8", "#5eead4", "#f59e0b", "#ef4444", "#3b82f6", "#a855f7"];
@@ -65,7 +66,7 @@ export function AddSeasonForm({
       </button>
     );
   return (
-    <form
+    <KeptForm
       action={action}
       className="flex flex-wrap items-end gap-2 text-xs"
       data-testid="season-form"
@@ -124,6 +125,6 @@ export function AddSeasonForm({
           {state.errors.join(" ")}
         </p>
       ) : null}
-    </form>
+    </KeptForm>
   );
 }

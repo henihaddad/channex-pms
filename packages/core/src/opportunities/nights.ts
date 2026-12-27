@@ -174,10 +174,12 @@ export function nightOpportunities(room: RoomNights, e: NightEvidence): Opportun
     r: Run,
     n: number,
     until = r.from + r.length,
-    seen: (v: RestrictionValues) => RestrictionValues = (v) => v,
+    seen: (v: RestrictionValues, i: number) => RestrictionValues = (v) => v,
   ) =>
     sold.some((plan) => {
-      const nights = plan.map((v, i) => (v && i >= r.from && i < r.from + r.length ? seen(v) : v));
+      const nights = plan.map((v, i) =>
+        v && i >= r.from && i < r.from + r.length ? seen(v, i) : v,
+      );
       for (let i = r.from; i < until && i + n <= r.from + r.length; i++)
         if (stayFits(nights, i, n)) return true;
       return false;
@@ -215,11 +217,14 @@ export function nightOpportunities(room: RoomNights, e: NightEvidence): Opportun
       if (r.from > LATE_DAYS || r.length < usual) continue;
       const nights = at(r).filter((i) => i <= LATE_DAYS && free("late_stay", i));
       if (nights.length === 0) continue;
-      const takes = (seen?: (v: RestrictionValues) => RestrictionValues) => {
+      const takes = (seen?: (v: RestrictionValues, i: number) => RestrictionValues) => {
         for (let n = 1; n <= usual; n++) if (accepts(r, n, LATE_DAYS + 1, seen)) return true;
         return false;
       };
-      if (takes() || !takes((v) => ({ ...v, ...shorterStay(v, usual) }))) continue;
+      // it has to help with the nights that change, not with one further ahead that does not
+      const changed = (v: RestrictionValues, i: number) =>
+        nights.includes(i) ? { ...v, ...shorterStay(v, usual) } : v;
+      if (takes() || !takes(changed)) continue;
       add(
         { kind: "late_stay", usual, minStay: minStay(nights) },
         nights,

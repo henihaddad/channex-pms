@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { useTranslations } from "next-intl";
-import { Input } from "@/components/ui";
+import { Input, KeptForm } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/submit";
 import { setLimitsAction } from "../../rules.actions";
 
@@ -30,7 +30,7 @@ export function LimitsForm({
   const t = useTranslations("priceRules.listing");
   const [state, action] = useActionState(setLimitsAction, { problem: null });
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <KeptForm action={action} className="flex flex-col gap-4">
       <input type="hidden" name="propertyId" value={propertyId} />
       <input type="hidden" name="currency" value={currency} />
       {plans.map((p) => {
@@ -99,6 +99,6 @@ export function LimitsForm({
           {t("limitsSave")}
         </SubmitButton>
       </div>
-    </form>
+    </KeptForm>
   );
 }

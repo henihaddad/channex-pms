@@ -54,7 +54,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tfin,
     tcal,
   ] = await Promise.all([
-    orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
+    orgId ? inboxBadge(orgId, session.userId) : { waiting: 0, breaching: 0, reviewsToAnswer: 0 },
     orgId ? reservationBadges(orgId) : { requests: 0, needsRoom: 0 },
     orgId ? consoleContext(orgId) : null,
     memberships(session.userId),
@@ -92,12 +92,12 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       item: {
         href: "/inbox",
         label: t("inbox"),
-        badge: badge.unread,
+        badge: badge.waiting,
         alert: badge.breaching > 0,
         badgeLabel:
           badge.breaching > 0
-            ? t("inboxBadgeLate", { unread: badge.unread, late: badge.breaching })
-            : t("inboxBadge", { unread: badge.unread }),
+            ? t("inboxBadgeLate", { waiting: badge.waiting, late: badge.breaching })
+            : t("inboxBadge", { waiting: badge.waiting }),
         testId: "nav-inbox",
       },
       firstTab: t("tabs.conversations"),
@@ -148,6 +148,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       item: { href: "/properties", label: t("properties") },
       tabs: [
         { href: "/properties/rooms", label: tprop("tabs.rooms") },
+        { href: "/properties/combined", label: tprop("tabs.combined") },
         { href: "/properties/rate-plans", label: tprop("tabs.plans") },
         { href: "/properties/amenities", label: tprop("tabs.amenities") },
       ],
@@ -232,7 +233,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           {initials}
         </span>
         <span className="min-w-0 flex-1 text-sm leading-tight font-medium">
-          <span className="block truncate">{shortName}</span>
+          <span className="block truncate">
+            <bdi>{shortName}</bdi>
+          </span>
           <span className="block truncate text-[11px] font-normal text-muted">
             {[roleLabel, org?.name].filter(Boolean).join(" · ")}
           </span>
@@ -523,7 +526,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         bell={bell}
         phoneTabs={[
           { href: "/", label: t("dashboard") },
-          { href: "/inbox", label: t("inbox"), badge: badge.unread },
+          { href: "/inbox", label: t("inbox"), badge: badge.waiting },
           { href: "/calendar", label: t("calendar") },
           { href: "/reservations", label: t("bookings") },
         ]}

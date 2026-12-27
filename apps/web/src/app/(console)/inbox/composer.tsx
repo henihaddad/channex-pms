@@ -25,8 +25,10 @@ interface Props {
   replyPhrases: ReplyPhrases;
   /** True when the thread has something from the guest to answer. */
   canSuggest: boolean;
-  /** The question to stay longer, already written; sending it is remembered (spec 11 §11.8). */
-  stayOn: string | null;
+  /** What the host came here to send, already written. */
+  written: string | null;
+  /** It is the question to stay longer: sending it is remembered (spec 11 §11.8). */
+  asksToStayOn: boolean;
   labels: {
     replyMode: string;
     noteMode: string;
@@ -73,7 +75,7 @@ const submitOnModEnter = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
  */
 export function Composer(p: Props) {
   const [mode, setMode] = useState<"guest" | "note">(p.canSend ? "guest" : "note");
-  const [text, setText] = useState(p.stayOn ?? "");
+  const [text, setText] = useState(p.written ?? "");
   const [templateId, setTemplateId] = useState("");
   const [missing, setMissing] = useState<string[]>([]);
   const [draft, setDraft] = useState<ReplyDraft | null>(null);
@@ -222,7 +224,7 @@ export function Composer(p: Props) {
           <input type="hidden" name="threadId" value={p.threadId} />
           <input type="hidden" name="propertyId" value={p.propertyId} />
           <input type="hidden" name="templateId" value={templateId} />
-          {p.stayOn && p.bookingId ? (
+          {p.asksToStayOn && p.bookingId ? (
             <input type="hidden" name="askedToStayOn" value={p.bookingId} />
           ) : null}
           {pending ? (
@@ -276,9 +278,11 @@ export function Composer(p: Props) {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={submitOnModEnter}
-            rows={p.stayOn ? 7 : 4}
+            rows={p.written ? 7 : 4}
+            // as tall as what is written, so a phone still shows the conversation above it
+            className="field-sizing-content max-h-64 min-h-[4.5rem] lg:min-h-28"
             // the host came here to send exactly this
-            autoFocus={p.stayOn !== null}
+            autoFocus={p.written !== null}
             required
             aria-label={p.labels.replyMode}
             data-testid="guest-body"

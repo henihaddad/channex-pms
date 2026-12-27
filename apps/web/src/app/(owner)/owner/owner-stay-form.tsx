@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Alert, DateInput, Field, Select, SubmitButton } from "@/components/ui";
+import { Alert, DateInput, Field, KeptForm, Select, SubmitButton } from "@/components/ui";
 import { ownerStayAction, type OwnerStayState } from "./portal.actions";
 
 /**
@@ -31,8 +31,9 @@ export function OwnerStayForm({
   const [state, action] = useActionState<OwnerStayState, FormData>(ownerStayAction, {});
   const v = state.values ?? {};
   return (
-    <form
+    <KeptForm
       action={action}
+      done={state.done ? state : null}
       className={withNote ? "grid grid-cols-2 gap-2 text-sm" : "flex flex-col gap-3 text-sm"}
       data-testid={withNote ? "owner-stay-form" : undefined}
     >
@@ -91,6 +92,6 @@ export function OwnerStayForm({
         </SubmitButton>
       </div>
       {hint ? <p className="text-xs text-muted">{hint}</p> : null}
-    </form>
+    </KeptForm>
   );
 }

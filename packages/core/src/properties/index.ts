@@ -1,5 +1,6 @@
 export type * from "./types.js";
 export type { PropertyRepository } from "./ports.js";
+export { addressLine, type PropertyAddress } from "./address.js";
 export {
   createProperty,
   fromTemplate,

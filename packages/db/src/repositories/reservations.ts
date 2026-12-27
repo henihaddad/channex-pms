@@ -87,6 +87,12 @@ const PAID = sql`coalesce((select sum(case when pm.state = 'captured' then pm.am
 /** What the guest of booking `b` owes the host. */
 export const BALANCE_DUE = sql`((case when b.payment_collect = 'ota' then 0 when b.status = 'cancelled' then ${ROOM_CHARGES} else greatest(b.total_amount_minor, ${ROOM_CHARGES}) end) + ${OTHER_CHARGES} - ${PAID})`;
 
+/**
+ * A virtual card `pi` with money left that nobody can charge after this week. The channel pays the
+ * host through it, so one that runs out uncharged is money lost.
+ */
+export const CARD_RUNS_OUT = sql`(coalesce(pi.vcc_balance_minor, 1) > 0 and pi.vcc_effective_to > now() and pi.vcc_effective_to <= now() + interval '7 days')`;
+
 export interface GuestShortName {
   first: string;
   short: string;
@@ -148,7 +154,7 @@ export class DrizzleReservationRepository {
       where.push(sql`b.status = 'modified' and b.updated_at >= ${shift(today, -1)}::date`);
     if (view.view === "payment_action_needed")
       where.push(
-        sql`exists (select 1 from payment_instrument pi where pi.booking_id = b.id and pi.vcc_effective_to is not null and pi.vcc_effective_to <= now() + interval '3 days') or (b.status <> 'cancelled' and b.departure_date < ${today} and (select coalesce(sum(l.amount_minor),0) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id) > (select coalesce(sum(pm.amount_minor),0) from payment pm join folio f on f.id = pm.folio_id where f.booking_id = b.id and pm.state = 'captured'))`,
+        sql`(exists (select 1 from payment_instrument pi where pi.booking_id = b.id and ${CARD_RUNS_OUT}) or (b.status <> 'cancelled' and b.departure_date < ${today} and (select coalesce(sum(l.amount_minor),0) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id) > (select coalesce(sum(pm.amount_minor),0) from payment pm join folio f on f.id = pm.folio_id where f.booking_id = b.id and pm.state = 'captured')))`,
       );
     if (view.view === "balance_due") where.push(sql`${BALANCE_DUE} > 0`);
     if (view.q)
@@ -679,16 +685,19 @@ export class DrizzleReservationRepository {
     }
     return out;
   }
-  async resolveMapping(bookingId: string, roomTypeId: string, ratePlanId: string): Promise<void> {
-    await this.tx
-      .update(s.bookingRoom)
-      .set({ roomTypeId, ratePlanId })
-      .where(
-        and(
-          eq(s.bookingRoom.bookingId, bookingId),
-          sql`(${s.bookingRoom.roomTypeId} is null or ${s.bookingRoom.ratePlanId} is null)`,
-        ),
-      );
+  /** A person says which room and rate an unmapped booking is about; it holds through later changes (BK-9). */
+  async resolveMapping(
+    bookingId: string,
+    roomTypeId: string,
+    ratePlanId: string,
+    by: string | null = null,
+  ): Promise<void> {
+    await this.tx.execute(sql`
+      update booking_room br set room_type_id = ${roomTypeId}, rate_plan_id = ${ratePlanId},
+        placement = case when br.room_type_id is null then jsonb_build_object(
+          'channelRoomTypeId', null, 'channelPropertyId', b.property_id, 'by', ${by}::text, 'at', now()) else br.placement end
+      from booking b where b.id = br.booking_id and br.booking_id = ${bookingId}
+        and (br.room_type_id is null or br.rate_plan_id is null)`);
     await this.tx.execute(
       sql`update booking_room_day d set room_type_id = ${roomTypeId} from booking_room br where br.id = d.booking_room_id and br.booking_id = ${bookingId} and d.room_type_id is null`,
     );

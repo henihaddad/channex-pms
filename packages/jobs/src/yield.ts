@@ -74,10 +74,11 @@ type Sum = { sellable: number; booked: number };
 const byDate = (nights: readonly RoomNight[]): Map<string, Sum> => {
   const out = new Map<string, Sum>();
   for (const n of nights) {
+    if (n.isWhole) continue; // its rooms are in the sum already
     const s = out.get(n.date) ?? { sellable: 0, booked: 0 };
     out.set(n.date, {
       sellable: s.sellable + n.sellable,
-      booked: s.booked + Math.min(n.booked, n.sellable),
+      booked: s.booked + Math.min(n.booked + n.taken, n.sellable),
     });
   }
   return out;
@@ -399,7 +400,9 @@ export async function simulateYield(
       rules,
       sold: await repo.soldNights(propertyId, roomTypeId, from.toString(), to.toString()),
       sellable: new Map(
-        rooms.filter((n) => n.roomTypeId === roomTypeId).map((n) => [n.date, n.sellable]),
+        rooms
+          .filter((n) => n.roomTypeId === roomTypeId)
+          .map((n) => [n.date, Math.max(0, n.sellable - n.taken)]),
       ),
       rails: railsOf(plan.id),
       roundTo: property.roundTo,

@@ -16,6 +16,26 @@ export {
   type ProvisioningJob,
 } from "./provisioning.js";
 export { extendHorizons } from "./horizon.js";
+export { recountAvailability } from "./recount.js";
+export {
+  combineListings,
+  previewCombine,
+  type CombineRequest,
+  type CombineResult,
+  type ListingChange,
+} from "./combine.js";
+export {
+  moveBack,
+  moveStay,
+  placesFor,
+  wayBackIsFree,
+  type MoveProblem,
+  type MoveRequest,
+  type MoveResult,
+  type NightsLeft,
+  type WhereTo,
+} from "./moves.js";
+export { watchDoubleBookings } from "./double-bookings.js";
 export {
   activateConnection,
   pauseConnection,
@@ -36,12 +56,21 @@ export {
   replanOperations,
   issueCredential,
   escalateTurnovers,
+  followStay,
+  replanAround,
+  replanNightly,
+  revokeEndedCredentials,
   runDailyCloses,
   purgeCardMetadata,
   PLAN_WINDOW_DAYS,
   type OpsDeps,
 } from "./operations.js";
-export { recomputeAvailability } from "./availability.js";
+export {
+  freeNights,
+  recomputeAhead,
+  recomputeAvailability,
+  recomputeNights,
+} from "./availability.js";
 export { undoBulkOperation, type UndoResult } from "./undo.js";
 export { findOpportunities, type OpportunityScan } from "./opportunities.js";
 export {

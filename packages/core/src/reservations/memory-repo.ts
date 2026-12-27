@@ -1,7 +1,7 @@
 import type { BookingRevisionPayload } from "../connectivity/port.js";
 import type { DomainEvent } from "../shared/domain-event.js";
 import { Id } from "../shared/id.js";
-import type { BookingRepository, StoredRevisionRef } from "./ports.js";
+import { ProjectionConflict, type BookingRepository, type StoredRevisionRef } from "./ports.js";
 import type { BookingProjection, RevisionDiff } from "./types.js";
 
 /** In-memory booking repository with the same contract as the Drizzle one. Tests and chaos runner only. */
@@ -31,6 +31,9 @@ export class MemoryBookingRepository implements BookingRepository {
     const rev = input.revision;
     if (this.revisions.has(rev.systemId))
       throw new Error(`duplicate system_id ${rev.systemId} (INV-4)`);
+    const p = input.projection;
+    if (p && p.version !== this.projections.get(rev.bookingId)?.version)
+      throw new ProjectionConflict(rev.bookingId);
     const id = Id.next();
     this.revisions.set(rev.systemId, {
       revisionId: id,
@@ -43,7 +46,7 @@ export class MemoryBookingRepository implements BookingRepository {
       revision: rev,
       diff: input.diff,
     });
-    if (input.projection) this.projections.set(rev.bookingId, input.projection);
+    if (p) this.projections.set(rev.bookingId, { ...p, version: rev.systemId });
     this.events.push(...input.events);
     return { revisionId: id };
   }

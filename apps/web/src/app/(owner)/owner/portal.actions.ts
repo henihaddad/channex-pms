@@ -6,6 +6,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Id, LocalDate } from "@pms/core";
 import {
   DrizzleOperationsRepository,
+  lockInventory,
   rawRows,
   sql,
   type ExpenseRow,
@@ -13,7 +14,8 @@ import {
   type StatementLineRow,
   type StatementRow,
 } from "@pms/db";
-import { queueAriPush, recomputeAvailability } from "@pms/jobs";
+import { freeNights, recomputeAvailability } from "@pms/jobs";
+import { container } from "@/server/container";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { HttpProblem } from "@/server/errors";
 import { dayMonth } from "@/lib/format";
@@ -139,22 +141,29 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
     if (!ISO_DATE.test(from) || !ISO_DATE.test(lastNight) || lastNight < from)
       return { error: t("stayDates"), values };
     const to = LocalDate.parse(lastNight).plusDays(1).toString();
-    const [rt] = await rawRows<{ id: string; unit_id: string | null }>(
+    const [rt] = await rawRows<{ id: string }>(
       ctx.tx,
-      sql`select rt.id, (select u.id from unit u where u.room_type_id = rt.id order by u.name limit 1) as unit_id from room_type rt where rt.property_id = ${propertyId} order by rt.created_at limit 1`,
+      sql`select id from room_type where property_id = ${propertyId} and archived_at is null order by created_at, id limit 1`,
     );
     if (!rt) return { error: t("stayNoRoom"), values };
-    const [clash] = await rawRows<{ n: number }>(
+    await lockInventory(ctx.tx, [rt.id]);
+    const nowIso = (await container()).clock.now().toString();
+    const free = await freeNights(ctx.tx, rt.id, from, to, nowIso);
+    if ([...free.values()].some((n) => n < 1)) return { error: t("stayOccupied"), values };
+    // the first unit nobody sleeps in
+    const [unit] = await rawRows<{ id: string }>(
       ctx.tx,
-      sql`select count(*)::int as n from booking b where b.property_id = ${propertyId} and b.status <> 'cancelled' and b.arrival_date < ${to} and b.departure_date > ${from}`,
+      sql`select u.id from unit u where u.room_type_id = ${rt.id} and u.archived_at is null
+        and not exists (select 1 from booking_room br join booking b on b.id = br.booking_id
+          where br.assigned_unit_id = u.id and b.status <> 'cancelled' and br.checkin_date < ${to} and br.checkout_date > ${from})
+        order by u.name limit 1`,
     );
-    if ((clash?.n ?? 0) > 0) return { error: t("stayOccupied"), values };
     const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
     await ops.insertBlock({
       id: Id.next(),
       propertyId,
       roomTypeId: rt.id,
-      unitId: rt.unit_id,
+      unitId: unit?.id ?? null,
       dateFrom: from,
       dateTo: to,
       reason: "owner_stay",
@@ -163,17 +172,7 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
       ownerId,
       createdBy: ctx.userId,
     });
-    await recomputeAvailability(
-      ctx.tx,
-      ctx.orgId,
-      propertyId,
-      rt.id,
-      from,
-      to,
-      Date.now(),
-      "owner_stay",
-    );
-    await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "owner_stay");
+    await recomputeAvailability(ctx.tx, ctx.orgId, rt.id, from, to, Date.now(), "owner_stay");
     await notifyManager(ctx, "owner_stay", `${ownerName} blocked ${from} → ${to}`, {
       propertyId,
       from,

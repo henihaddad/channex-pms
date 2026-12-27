@@ -24,7 +24,14 @@ export interface SampleListing {
   lat: string;
   lng: string;
   group: "Lisbon" | "Porto" | "Algarve" | "Évora";
-  roomTypes?: Array<{ title: string; units: string[]; sleeps: number; baseMinor: number }>;
+  roomTypes?: Array<{
+    title: string;
+    units: string[];
+    sleeps: number;
+    baseMinor: number;
+    /** All the others at once: whoever books it has the house to themselves (spec 06 §6.2a). */
+    whole?: boolean;
+  }>;
 }
 
 const COMMON = ["Wi-Fi", "Kitchen", "Washing machine", "Hair dryer", "Iron", "Heating"];
@@ -241,7 +248,8 @@ export const SAMPLE_LISTINGS: readonly SampleListing[] = [
     bathrooms: 7,
     baseMinor: 8_200,
     cleaningMinor: 2_500,
-    description: "Seven rooms around a courtyard inside the city walls. Breakfast until eleven.",
+    description:
+      "Seven rooms around a courtyard inside the city walls, or the whole house for your party. Breakfast until eleven.",
     amenities: ["Wi-Fi", "Breakfast", "Courtyard", "Air conditioning", "Free parking"],
     palette: ["#fff1c9", "#fffaf0", "#e9b44c", "#1b998b"],
     lat: "38.5703",
@@ -251,6 +259,7 @@ export const SAMPLE_LISTINGS: readonly SampleListing[] = [
       { title: "Double room", units: ["1", "2", "3", "4"], sleeps: 2, baseMinor: 8_200 },
       { title: "Twin room", units: ["5", "6"], sleeps: 2, baseMinor: 7_800 },
       { title: "Family suite", units: ["7"], sleeps: 4, baseMinor: 13_900 },
+      { title: "The whole house", units: ["House"], sleeps: 14, baseMinor: 58_000, whole: true },
     ],
   },
 ];

@@ -106,6 +106,7 @@ export function CalendarView({
   groups,
   properties,
   tips,
+  canMove,
   phone = false,
   labels: L,
 }: {
@@ -116,6 +117,8 @@ export function CalendarView({
   groups: Array<{ id: string; name: string }>;
   properties: Array<{ id: string; title: string }>;
   tips: Array<{ propertyId: string | null; title: string; link: string }>;
+  /** The person may move stays from one listing to another. */
+  canMove: boolean;
   /** What the request's user agent suggests, for the placeholder's shape only. */
   phone?: boolean;
   labels: CalendarLabels;
@@ -135,6 +138,7 @@ export function CalendarView({
         groups={groups}
         properties={properties}
         tips={tips}
+        canMove={canMove}
         viewSwitch={viewSwitch}
         labels={L}
       />

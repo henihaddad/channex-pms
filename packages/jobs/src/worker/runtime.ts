@@ -26,6 +26,7 @@ import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
 import { extendHorizons } from "../horizon.js";
+import { recountAvailability } from "../recount.js";
 import { runScheduledRateImports } from "../pricing.js";
 import {
   closeThreadRemote,
@@ -43,7 +44,9 @@ import {
 import {
   escalateTurnovers,
   purgeCardMetadata,
+  replanNightly,
   replanOperations,
+  revokeEndedCredentials,
   runDailyCloses,
 } from "../operations.js";
 import { autoSendStatements, generateDueStatements, pollPayouts } from "../owners.js";
@@ -435,6 +438,12 @@ export async function runSystemJob(
     case "horizon.extend":
       await extendHorizons({ db, clock: w.clock, log });
       return;
+    case "availability.recount":
+      await recountAvailability({ db, clock: w.clock, log });
+      return;
+    case "ops.replan":
+      await replanNightly(d.ops);
+      return;
     case "rates.import": {
       const runs = await runScheduledRateImports({
         db,
@@ -460,6 +469,7 @@ export async function runSystemJob(
       return;
     case "ops.escalate":
       await escalateTurnovers(d.ops);
+      await revokeEndedCredentials(d.ops);
       return;
     case "daily_close":
       await runDailyCloses({ db, clock: w.clock, log });
@@ -649,6 +659,10 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "heartbeat", every: 60_000 },
   { name: "provisioning.sweep", every: 30_000 },
   { name: "horizon.extend", pattern: "15 2 * * *" },
+  // spec 06 §6.2a: before the nightly comparison with the channels, so that compares the truth
+  { name: "availability.recount", pattern: "10 3 * * *" },
+  // spec 08 §8.6 (OPS-3): a clean that went missing is there again before the guest is
+  { name: "ops.replan", pattern: "20 3 * * *" },
   // after the horizon is extended, so an engine's prices land on nights that exist
   { name: "rates.import", pattern: "40 2 * * *" },
   // spec 06 §6.5 (YR-1): listings where a booking, a block or a price has changed since the last run

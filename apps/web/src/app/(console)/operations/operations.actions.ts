@@ -11,7 +11,7 @@ import {
   type RecentIssue,
   type TaskRow,
 } from "@pms/db";
-import { recomputeAvailability } from "@pms/jobs";
+import { recomputeAhead, recomputeAvailability } from "@pms/jobs";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
@@ -348,7 +348,6 @@ export const createBlockAction = withPermission<[FormData], void>(
       await recomputeAvailability(
         ctx.tx,
         ctx.orgId,
-        propertyId,
         roomTypeId,
         dateFrom,
         dateTo,
@@ -374,7 +373,6 @@ export const cancelBlockAction = withPermission<[FormData], void>(
       await recomputeAvailability(
         ctx.tx,
         ctx.orgId,
-        b.propertyId,
         b.roomTypeId,
         b.dateFrom,
         b.dateTo,
@@ -403,14 +401,11 @@ export const setUnitStatusAction = withPermission<[FormData], void>(
     );
     await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).setUnitStatus(unitId, status);
     if (u && (status === "out_of_order" || u.status === "out_of_order")) {
-      const today = c.clock.today(u.timezone);
-      await recomputeAvailability(
+      await recomputeAhead(
         ctx.tx,
         ctx.orgId,
-        u.property_id,
         u.room_type_id,
-        today.toString(),
-        today.plusDays(120).toString(),
+        c.clock.today(u.timezone).toString(),
         Date.now(),
         "unit_status",
       );
@@ -493,7 +488,6 @@ export const createIssueAction = withPermission<[FormData], void>(
         await recomputeAvailability(
           ctx.tx,
           ctx.orgId,
-          propertyId,
           u.room_type_id,
           today.toString(),
           today.plusDays(Number(fd.get("blockDays") || 3)).toString(),

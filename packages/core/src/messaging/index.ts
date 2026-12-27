@@ -20,3 +20,10 @@ export {
 } from "./automation.js";
 export { parseInquiry, type InquiryCard } from "./inquiry.js";
 export { channelCapabilities, providerCode } from "./capabilities.js";
+export {
+  GUEST_LANGUAGES,
+  guestDay,
+  guestLanguage,
+  helloTo,
+  type GuestLanguage,
+} from "./guest-words.js";

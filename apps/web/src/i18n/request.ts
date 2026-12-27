@@ -8,7 +8,6 @@ import { getRequestConfig } from "next-intl/server";
  */
 export const LOCALES = ["en", "fr", "ar"] as const;
 export type Locale = (typeof LOCALES)[number];
-export const RTL_LOCALES: ReadonlySet<string> = new Set(["ar"]);
 
 /** Per-user locale, independent of any property's locale (spec 13 §13.8): cookie, then Accept-Language, then en. */
 export async function resolveLocale(): Promise<Locale> {

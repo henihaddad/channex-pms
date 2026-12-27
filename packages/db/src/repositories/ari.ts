@@ -188,7 +188,13 @@ export class DrizzleAriStore implements AriCellStore {
   async setAvailabilityMany(
     propertyId: string,
     orgId: string,
-    cells: Array<{ roomTypeId: string; date: string; available: number }>,
+    cells: ReadonlyArray<{
+      roomTypeId: string;
+      date: string;
+      available: number;
+      taken?: number;
+      overbooked?: number;
+    }>,
     updatedBy?: string,
     onlyChanged = false,
   ): Promise<number> {
@@ -197,13 +203,13 @@ export class DrizzleAriStore implements AriCellStore {
       const r = await rawRows<{ date: string }>(
         this.tx,
         sql`
-        insert into availability_day (org_id, property_id, room_type_id, date, available, sync_state, version, updated_by, updated_at)
-        select ${orgId}, ${propertyId}, v.room_type_id, v.date, v.available, 'pending', 1, ${updatedBy ?? null}, now()
-        from unnest(${ids(chunk.map((c) => c.roomTypeId))}::uuid[], ${dates(chunk)}::date[], ${list(chunk.map((c) => c.available))}::int[]) as v(room_type_id, date, available)
+        insert into availability_day (org_id, property_id, room_type_id, date, available, taken, overbooked, sync_state, version, updated_by, updated_at)
+        select ${orgId}, ${propertyId}, v.room_type_id, v.date, v.available, v.taken, v.overbooked, 'pending', 1, ${updatedBy ?? null}, now()
+        from unnest(${ids(chunk.map((c) => c.roomTypeId))}::uuid[], ${dates(chunk)}::date[], ${list(chunk.map((c) => c.available))}::int[], ${list(chunk.map((c) => c.taken ?? 0))}::int[], ${list(chunk.map((c) => c.overbooked ?? 0))}::int[]) as v(room_type_id, date, available, taken, overbooked)
         on conflict (room_type_id, date) do update set
-          available = excluded.available, sync_state = 'pending', version = availability_day.version + 1,
-          updated_by = excluded.updated_by, updated_at = now(), last_error = null
-        ${onlyChanged ? sql`where availability_day.available is distinct from excluded.available` : sql``}
+          available = excluded.available, taken = excluded.taken, overbooked = excluded.overbooked, sync_state = 'pending',
+          version = availability_day.version + 1, updated_by = excluded.updated_by, updated_at = now(), last_error = null
+        ${onlyChanged ? sql`where (availability_day.available, availability_day.taken, availability_day.overbooked) is distinct from (excluded.available, excluded.taken, excluded.overbooked)` : sql``}
         returning date::text`,
       );
       written += r.length;

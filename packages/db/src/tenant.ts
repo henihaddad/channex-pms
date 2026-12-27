@@ -80,3 +80,12 @@ export async function rawRows<T = Record<string, unknown>>(
 ): Promise<T[]> {
   return rowsOf<T>(await executor.execute(query));
 }
+
+/** Ids as one array for `= any(...)`; none at all is an empty array, not a broken statement. */
+export const uuids = (ids: readonly string[]): SQL =>
+  ids.length === 0
+    ? sql`array[]::uuid[]`
+    : sql`array[${sql.join(
+        ids.map((id) => sql`${id}`),
+        sql`, `,
+      )}]::uuid[]`;

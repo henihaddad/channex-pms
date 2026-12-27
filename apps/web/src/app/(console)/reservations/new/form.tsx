@@ -17,6 +17,7 @@ import {
   Card,
   FieldError,
   Input,
+  KeptForm,
   Label,
   LinkButton,
   Select,
@@ -262,9 +263,9 @@ export function StaffBookingForm({
   );
 
   return (
-    <form
+    <KeptForm
       action={action}
-      className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]"
+      className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]"
       data-testid="staff-booking-form"
     >
       <div className="flex min-w-0 flex-col gap-5">
@@ -608,6 +609,6 @@ export function StaffBookingForm({
           <p className="text-xs text-muted">{tr("sideEffects")}</p>
         </div>
       </Card>
-    </form>
+    </KeptForm>
   );
 }

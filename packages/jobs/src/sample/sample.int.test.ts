@@ -127,15 +127,17 @@ describe("sample portfolio", () => {
       ),
     );
     expect(twice!.n).toBe(0);
+    // what is left is what nobody booked, less what the whole house and its rooms take from each other
     const [open] = await inOrg((tx) =>
-      rawRows<{ n: number }>(
+      rawRows<{ wrong: number; twice: number; taken: number }>(
         tx,
-        sql`select count(*)::int as n from availability_day a join room_type rt on rt.id = a.room_type_id
-            where a.available <> rt.count_of_rooms - (select count(*) from booking_room_day d
-              where d.room_type_id = a.room_type_id and d.date = a.date and d.status = 'confirmed')`,
+        sql`select count(*) filter (where a.available + a.taken <> rt.count_of_rooms - (select count(*) from booking_room_day d
+                where d.room_type_id = a.room_type_id and d.date = a.date and d.status = 'confirmed'))::int as wrong,
+              count(*) filter (where a.overbooked > 0)::int as twice, count(distinct a.room_type_id) filter (where a.taken > 0)::int as taken
+            from availability_day a join room_type rt on rt.id = a.room_type_id`,
       ),
     );
-    expect(open!.n).toBe(0);
+    expect(open).toEqual({ wrong: 0, twice: 0, taken: 4 });
   });
 
   it("prices Lisbon by rule, waits for a yes elsewhere, and says why", async () => {

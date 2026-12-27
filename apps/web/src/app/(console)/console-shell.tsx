@@ -197,7 +197,7 @@ export function ConsoleShell({
         </div>
       ) : null}
 
-      <div ref={page} className="flex min-w-0 flex-1 flex-col">
+      <div ref={page} className="console-page flex min-w-0 flex-1 flex-col">
         <div className="bridge-rail h-[3px] w-full" aria-hidden="true" />
         <header className="sticky top-0 z-30 border-b border-border bg-surface">
           <div className="flex items-center gap-3 px-4 py-2.5 lg:hidden">
@@ -239,7 +239,7 @@ export function ConsoleShell({
           className="console-main flex-1 outline-none px-4 pt-6 pb-24 lg:px-8 lg:pt-7 lg:pb-10"
         >
           <div className="flex w-full max-w-[1200px] flex-col gap-5">
-            {banners}
+            <div className="console-banners contents">{banners}</div>
             {tabsEl ? <div className="section-tabs-top">{tabsEl}</div> : null}
             <SectionTabsContext.Provider value={tabsEl}>{children}</SectionTabsContext.Provider>
           </div>

@@ -71,6 +71,47 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
       }),
     );
   });
+  it("knows a villa and its upstairs are the same rooms, whichever listing sold them", () => {
+    const villa = { uses: ["villa", "upstairs", "garden"], fills: ["villa", "upstairs", "garden"] };
+    const upstairs = { uses: ["upstairs"], fills: ["upstairs"] };
+    const garden = { uses: ["garden"], fills: ["garden"] };
+    const stay = (bookingId: string, unitId: string, from: number, to: number): Stay => ({
+      bookingId,
+      unitId,
+      arrivalDate: day(from),
+      departureDate: day(to),
+      status: "new",
+    });
+    // the villa leaves on the 6th and upstairs arrives that afternoon
+    const tasks = planTurnovers([
+      { ...stay("family", "villa-1", 3, 6), ...villa },
+      { ...stay("tom", "upstairs-1", 6, 8), ...upstairs, elsewhere: true },
+    ]);
+    expect(tasks).toMatchObject([
+      {
+        unitId: "villa-1",
+        date: day(6),
+        type: "changeover",
+        isSameDay: true,
+        departingBookingId: "family",
+        arrivingBookingId: "tom",
+      },
+    ]);
+    // two parts are not each other's rooms
+    expect(
+      planTurnovers([
+        { ...stay("eva", "garden-1", 3, 6), ...garden },
+        { ...stay("tom", "upstairs-1", 6, 8), ...upstairs },
+      ]).filter((t) => t.isSameDay),
+    ).toEqual([]);
+    // a suite made of two of a hotel's ten doubles: which two, nobody knows yet
+    expect(
+      planTurnovers([
+        { ...stay("a", "suite-1", 3, 6), uses: ["suite", "double"], fills: ["suite"] },
+        { ...stay("b", "double-7", 6, 8), uses: ["double"], fills: [] },
+      ]).filter((t) => t.isSameDay),
+    ).toEqual([]);
+  });
   it("same-day changeovers get a hard window before check-in and mid-stay cleans follow the cadence", () => {
     const stays: Stay[] = [
       {
@@ -140,9 +181,42 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
         status: "new",
       },
     ]);
-    const r2 = reconcileTasks(first, sameDay);
-    expect(r2.create.map((t) => t.type)).toEqual(["changeover", "departure"]);
-    expect(r2.cancel.map((t) => t.type)).toEqual(["departure"]);
+    // the same clean in less time: whoever has it keeps it and hears about it
+    const assigned: ExistingTask[] = first.map((t) => ({ ...t, state: "accepted" }));
+    const r2 = reconcileTasks(assigned, sameDay);
+    expect(r2.create.map((t) => [t.date, t.type])).toEqual([["2026-10-05", "departure"]]);
+    expect(r2.cancel).toEqual([]);
+    expect(r2.changed.map((c) => [c.task.id, c.next.type, c.next.arrivingBookingId])).toEqual([
+      [first[0]!.id, "changeover", "b"],
+    ]);
+    // cleaned already when the booking came or went: not twice
+    expect(reconcileTasks(done, sameDay).create.map((t) => t.date)).toEqual(["2026-10-05"]);
+  });
+  it("brings a clean back that was called off before", () => {
+    const planned = planTurnovers([
+      {
+        bookingId: "a",
+        unitId: "u",
+        arrivalDate: "2026-10-01",
+        departureDate: "2026-10-04",
+        status: "new",
+      },
+    ]);
+    const off: ExistingTask[] = planned.map((t) => ({
+      ...t,
+      id: "t1",
+      state: "cancelled",
+      assigneeId: null,
+    }));
+    expect(reconcileTasks(off, planned).create).toEqual(planned);
+    // two open tasks for one clean, as an earlier version could leave them: one stays
+    const twice: ExistingTask[] = [
+      { ...planned[0]!, id: "t2", state: "assigned", assigneeId: "w" },
+      { ...planned[0]!, id: "t3", type: "changeover", state: "planned", assigneeId: null },
+    ];
+    const r = reconcileTasks(twice, planned);
+    expect(r.unchanged.map((t) => t.id)).toEqual(["t2"]);
+    expect(r.cancel.map((t) => t.id)).toEqual(["t3"]);
   });
   it("task state machine and checklist enforcement", () => {
     expect(transitionTask("assigned", "accepted").ok).toBe(true);

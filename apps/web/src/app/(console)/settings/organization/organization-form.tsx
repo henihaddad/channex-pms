@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { updateOrganization, type OrgSettings } from "./organization.actions";
-import { Alert, Button, Field, Select } from "@/components/ui";
+import { Alert, Button, Field, KeptForm, Select } from "@/components/ui";
 
 export function OrganizationForm({
   org,
@@ -23,7 +23,7 @@ export function OrganizationForm({
 }) {
   const [state, action, pending] = useActionState(updateOrganization, {});
   return (
-    <form action={action} className="space-y-4">
+    <KeptForm action={action} className="space-y-4">
       {state.error ? <Alert>{state.error}</Alert> : null}
       {"saved" in state && state.saved ? <Alert tone="success">{labels.saved}</Alert> : null}
       <Field
@@ -51,6 +51,6 @@ export function OrganizationForm({
       <Button type="submit" disabled={pending} aria-busy={pending || undefined}>
         {pending ? labels.saving : labels.save}
       </Button>
-    </form>
+    </KeptForm>
   );
 }

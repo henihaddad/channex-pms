@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { day, elapsed, longDay, money, nightsBetween, percent, roughMoney, stay } from "./format";
+import {
+  clock,
+  day,
+  dayThere,
+  elapsed,
+  instant,
+  longDay,
+  moment,
+  money,
+  nightsBetween,
+  percent,
+  roughMoney,
+  stay,
+} from "./format";
 
 describe("format", () => {
   it("writes money as the design does", () => {
@@ -57,5 +70,53 @@ describe("format", () => {
 describe("money without a currency", () => {
   it("shows the number instead of throwing", () => {
     expect(money(8050, "", "en")).toBe("80.5");
+  });
+});
+
+describe("instant", () => {
+  const iso = (x: string) => instant(x).toISOString();
+
+  it("reads the same moment however it was written down", () => {
+    const at = "2026-12-27T15:00:00.000Z";
+    for (const written of [
+      "2026-12-27T15:00:00Z",
+      "2026-12-27T15:00:00.000Z",
+      "2026-12-27 15:00:00+00",
+      "2026-12-27 15:00:00.000000+00",
+      // the provider means UTC without saying so
+      "2026-12-27T15:00:00.000000",
+      "2026-12-27T16:00:00+01:00",
+      "2026-12-27 10:00:00-05",
+      "2026-12-27 20:30:00+05:30",
+      "2026-12-27T20:30:00+0530",
+    ])
+      expect(iso(written)).toBe(at);
+    expect(iso("2026-12-27")).toBe("2026-12-27T00:00:00.000Z");
+  });
+
+  it("tells the day and the time where the property is, not in UTC", () => {
+    const late = instant("2026-07-14 23:30:00+00");
+    expect(dayThere(late, "Europe/Lisbon")).toBe("2026-07-15");
+    expect(dayThere(late, "America/New_York")).toBe("2026-07-14");
+    expect(clock(late.toISOString(), "Europe/Lisbon")).toBe("00:30");
+    expect(moment("2026-07-14 23:30:00+00", "Europe/Lisbon")).toBe("15 Jul 00:30");
+  });
+
+  it("gives back every moment it is told in any of these ways", () => {
+    fc.assert(
+      fc.property(
+        fc.date({
+          min: new Date("2000-01-01T00:00:00Z"),
+          max: new Date("2100-01-01T00:00:00Z"),
+          noInvalidDate: true,
+        }),
+        (d) => {
+          const text = d.toISOString();
+          expect(iso(text)).toBe(text);
+          expect(iso(text.replace("T", " ").replace("Z", "+00"))).toBe(text);
+          expect(iso(text.replace("Z", ""))).toBe(text);
+        },
+      ),
+    );
   });
 });

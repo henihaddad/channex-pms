@@ -653,11 +653,11 @@ export function Breadcrumbs({
             ) : null}
             {it.href ? (
               <NextLink href={it.href} className="hover:text-foreground hover:underline">
-                {it.label}
+                <bdi>{it.label}</bdi>
               </NextLink>
             ) : (
               <span className="text-foreground" aria-current="page">
-                {it.label}
+                <bdi>{it.label}</bdi>
               </span>
             )}
           </li>
@@ -1046,5 +1046,12 @@ export { SectionTabs, SectionTabsContext, SectionTabsSlot, type SectionTab } fro
 import { SectionTabsSlot } from "./section-tabs";
 // ConsoleHotkeys is imported from "./hotkeys" directly: re-exported here, it put cmdk on every page
 export { OPEN_PALETTE_EVENT } from "./palette-event";
-export { announce, ConfirmDialog, ConfirmSubmit, SubmitButton, SwitchSubmit } from "./submit";
+export {
+  announce,
+  ConfirmDialog,
+  ConfirmSubmit,
+  KeptForm,
+  SubmitButton,
+  SwitchSubmit,
+} from "./submit";
 export type { PaletteItem, PaletteLabels } from "./command-palette";

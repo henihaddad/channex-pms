@@ -8,7 +8,44 @@ export {
   type OutboxPublisher,
 } from "./outbox.js";
 export { DrizzleAriStore } from "./ari.js";
-export { DrizzleBookingRepository, bookedNightsByRoomType } from "./bookings.js";
+export { DrizzleBookingRepository } from "./bookings.js";
+export {
+  combinables,
+  inventoryUse,
+  lastNightOf,
+  linkedProperties,
+  loadAllSharing,
+  loadDoubleBookings,
+  loadFamilies,
+  loadFamily,
+  loadSharing,
+  lockInventory,
+  nightsTaken,
+  openNights,
+  typesAhead,
+  typesOn,
+  writeParts,
+  type ClashingStay,
+  type Combinable,
+  type DoubleBookingRow,
+  type FamilyMember,
+  type InventoryFamily,
+  type UseWithout,
+} from "./inventory.js";
+export {
+  freeUnit,
+  movesOf,
+  toldSince,
+  placesOver,
+  stayToMove,
+  unitChoices,
+  writeMove,
+  type MovableStay,
+  type NewPlace,
+  type Place,
+  type StayMoveRow,
+  type UnitChoice,
+} from "./moves.js";
 export {
   storeInboundWebhook,
   readInboundWebhook,
@@ -37,13 +74,14 @@ export {
   checkCellVersions,
   cellStatesSince,
   medianRate,
-  applyCountChange,
   type GridProperty,
   type GridRoomType,
   type GridRatePlan,
   type GridQuery,
   type GridStay,
   type GridBlock,
+  type GridStays,
+  type GridTaken,
   type RateCellWire,
   type AvailCellWire,
   type CellEdit,
@@ -108,7 +146,6 @@ export {
   type EngineSettings,
   type StorefrontProperty,
   type HoldRow,
-  activeHoldCounts,
 } from "./booking-engine.js";
 export {
   DrizzlePlatformRepository,

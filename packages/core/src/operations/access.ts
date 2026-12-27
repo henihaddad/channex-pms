@@ -20,6 +20,10 @@ export function credentialWindow(input: {
   return { validFrom: new Date(from).toISOString(), validTo: new Date(to).toISOString() };
 }
 
+/** When `date` is over where the door is: the last moment a code for that day may work. */
+export const endOfDay = (date: string, timezone: string): string =>
+  new Date(localToInstant(date, "23:59", timezone)).toISOString();
+
 export type CredentialAction = "none" | "revoke" | "reissue";
 
 /**

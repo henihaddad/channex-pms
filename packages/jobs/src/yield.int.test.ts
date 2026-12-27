@@ -103,7 +103,7 @@ const block = (l: Listing, from: string, to: string) =>
   run(async (tx) => {
     await tx.execute(sql`insert into unit_block (id, org_id, property_id, room_type_id, unit_id, date_from, date_to, reason, reduces_availability)
       values (${Id.next()}, ${ORG}, ${l.id}, ${l.roomType}, ${l.units[0]!}, ${from}, ${to}, 'maintenance', true)`);
-    await recomputeAvailability(tx, ORG, l.id, l.roomType, from, to, Date.now(), "block");
+    await recomputeAvailability(tx, ORG, l.roomType, from, to, Date.now(), "block");
   });
 /** Take back the listing's newest operation, the way the calendar's "Undo" does. */
 const undoLast = (l: Listing) =>
@@ -328,7 +328,6 @@ describe("automatic", () => {
       await recomputeAvailability(
         tx,
         ORG,
-        flat.id,
         flat.roomType,
         "2026-09-17",
         "2026-09-20",
@@ -525,7 +524,6 @@ describe("limits and neighbours", () => {
       await recomputeAvailability(
         tx,
         ORG,
-        flat.id,
         flat.roomType,
         "2026-10-12",
         "2026-10-12",

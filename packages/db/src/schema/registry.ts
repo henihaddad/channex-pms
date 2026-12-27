@@ -25,6 +25,8 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   processed_event: "org",
   otb_snapshot: "org",
   room_type: "org",
+  room_type_part: "org",
+  stay_move: "org",
   rate_plan: "org",
   availability_day: "org",
   rate_day: "org",

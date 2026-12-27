@@ -37,9 +37,9 @@ export async function collectDuePayments(
     const booking = await asSystem(deps.db, item.orgId, (tx) =>
       rawRows<{ status: string; instrument: string | null }>(
         tx,
-        sql`select b.status, pi.provider_ref as instrument
-          from booking b left join payment_instrument pi on pi.booking_id = b.id
-          where b.id = ${item.bookingId} limit 1`,
+        sql`select b.status, (select pi.provider_token_ref from payment_instrument pi
+            where pi.booking_id = b.id and pi.provider_token_ref is not null order by pi.created_at desc limit 1) as instrument
+          from booking b where b.id = ${item.bookingId}`,
       ),
     );
     const row = booking[0];

@@ -2,6 +2,7 @@ import { and, eq, isNull, or, sql } from "drizzle-orm";
 import type { SeasonRange, YearNight } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { roomsPerNight } from "./inventory.js";
 
 export interface SeasonRow {
   id: string;
@@ -83,19 +84,16 @@ export async function loadYearNights(
     closed: boolean | null;
   }>(
     tx,
-    sql`with d as (select generate_series(${from}::date, ${to}::date, interval '1 day')::date as date),
-      rooms as (select coalesce(sum(count_of_rooms), 0)::int as n from room_type where property_id = ${propertyId} and archived_at is null),
-      bk as (select brd.date, count(*)::int as n, coalesce(sum(brd.amount_minor), 0)::bigint as amount
-        from booking_room_day brd join booking_room br on br.id = brd.booking_room_id join booking b on b.id = br.booking_id
+    sql`with ${roomsPerNight({ where: sql`p.id = ${propertyId}`, from, to, closed: "all" })},
+      bk as (select brd.date, sum(coalesce(w.rooms, 1))::int as n, coalesce(sum(brd.amount_minor), 0)::bigint as amount
+        from booking_room_day brd join booking_room br on br.id = brd.booking_room_id join booking b on b.id = br.booking_id left join whole w on w.id = brd.room_type_id
         where brd.property_id = ${propertyId} and b.status <> 'cancelled' and brd.date between ${from} and ${to} group by brd.date),
-      bl as (select d.date, count(*)::int as n from unit_block ub join d on d.date >= ub.date_from and d.date < ub.date_to
-        where ub.property_id = ${propertyId} and ub.cancelled_at is null and ub.reduces_availability group by d.date),
       rd as (select date, (values->>'rate')::bigint as rate, (values->>'minStay')::int as min_stay, coalesce((values->>'stopSell')::boolean, false) as closed
         from rate_day where rate_plan_id = ${plan?.id ?? null} and date between ${from} and ${to})
-      select d.date::text as date, greatest(rooms.n - coalesce(bl.n, 0), 0) as sellable, coalesce(bk.n, 0) as booked, coalesce(bk.amount, 0) as amount,
+      select r.date::text as date, r.available as sellable, coalesce(bk.n, 0) as booked, coalesce(bk.amount, 0) as amount,
         rd.rate, rd.min_stay, rd.closed
-      from d cross join rooms left join bk on bk.date = d.date left join bl on bl.date = d.date left join rd on rd.date = d.date
-      order by d.date`,
+      from rooms r left join bk on bk.date = r.date left join rd on rd.date = r.date
+      order by r.date`,
   );
   const blocked = await rawRows<{ reason: string; nights: number }>(
     tx,

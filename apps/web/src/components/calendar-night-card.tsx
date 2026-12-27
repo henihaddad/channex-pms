@@ -11,6 +11,7 @@ import {
   type SyncState,
 } from "@/components/calendar-shared";
 import { whyMinStay, WhyPriceRows } from "@/components/calendar-why";
+import { isRtl } from "@/i18n/direction";
 import { channelNameOf } from "@/lib/channels";
 import { day as dayLabel, money as moneyText, signedPercent } from "@/lib/format";
 
@@ -31,8 +32,8 @@ export function NightCard({
   L,
   row,
   date,
-  x,
-  y,
+  night,
+  inside,
   id,
   onPointerEnter,
   onPointerLeave,
@@ -40,9 +41,10 @@ export function NightCard({
   L: CalendarLabels;
   row: PlanRow;
   date: string;
-  /** The night's right edge and its top, in the window. */
-  x: number;
-  y: number;
+  /** Where the night is in the window. */
+  night: DOMRect;
+  /** The calendar around it: the card stays on it where it can, off the panel beside it. */
+  inside: DOMRect;
   /** Set when the card describes the focused night (it is then the cell's description). */
   id?: string;
   onPointerEnter: () => void;
@@ -55,7 +57,13 @@ export function NightCard({
   const note = row.property.notes[`${row.ratePlan.id}|${date}`];
   const otas = row.property.channels.filter((c) => c !== "direct" && c !== "other");
   const stayRule = v ? whyMinStay(v, cell![4], L, locale) : null;
+  const y = night.top;
   const upper = y < window.innerHeight / 2;
+  const right = night.right + 8;
+  const left = night.left - 8 - CARD_W;
+  const [after, before] = isRtl(locale) ? [left, right] : [right, left];
+  const on = (x: number) => x >= inside.left && x + CARD_W <= inside.right;
+  const x = !on(after) && on(before) ? before : after;
   return (
     <div
       id={id}
@@ -63,7 +71,7 @@ export function NightCard({
       className="fixed z-40 rounded-card border border-border bg-surface px-3.5 py-3 text-xs shadow-float"
       style={{
         width: CARD_W,
-        left: Math.min(x + 8, window.innerWidth - CARD_W - 12),
+        left: Math.max(12, Math.min(x, window.innerWidth - CARD_W - 12)),
         ...(upper
           ? { top: Math.max(8, y - 8) }
           : { bottom: Math.max(8, window.innerHeight - y - 62) }),

@@ -33,6 +33,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { watchDoubleBookings } from "./double-bookings.js";
 import { pdfDataUri, textPdf } from "./statement-pdf.js";
 
 export interface AnalyticsDeps {
@@ -243,7 +244,7 @@ export async function computeAlerts(
       const c = statementMismatch(r);
       if (c) candidates.push(c);
     }
-    const raised = await repo.raise(candidates, today);
+    let raised = await repo.raise(candidates, today);
     let resolved = 0;
     for (const type of [
       "low_occupancy",
@@ -259,6 +260,10 @@ export async function computeAlerts(
         type,
         candidates.filter((c) => c.type === type).map((c) => c.key),
       );
+    // raised with the booking that causes them; here because nights pass without anybody changing them
+    const doubles = await watchDoubleBookings(tx, orgId, deps.clock.now().epochMilliseconds, true);
+    raised += doubles.raised;
+    resolved += doubles.resolved;
     if (raised > 0) deps.log.info({ orgId, raised, resolved }, "alerts.computed");
     return { raised, resolved };
   });

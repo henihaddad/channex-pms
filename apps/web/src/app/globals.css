@@ -190,3 +190,36 @@
 .console-main:has(.section-tabs-slot) .section-tabs-top {
   display: none;
 }
+
+/*
+ * The inbox: the window stands still and its panes scroll, so the box to write in is always on the
+ * screen. On a phone only an open conversation does; its list scrolls like any other page.
+ */
+@media (width >= 64rem) {
+  .console-page:has(.fills-screen) {
+    height: 100dvh;
+    min-height: 38rem;
+  }
+  .console-page:has(.fills-screen) .console-main {
+    min-height: 0;
+    padding-bottom: 1.25rem;
+  }
+  .console-page:has(.fills-screen) .console-main > div {
+    height: 100%;
+  }
+}
+@media (width < 64rem) {
+  .console-page:has(.fills-screen[data-conversation]) {
+    height: 100dvh;
+  }
+  .console-page:has(.fills-screen[data-conversation]) .console-main {
+    min-height: 0;
+    padding: 0.75rem 0.75rem calc(4.25rem + env(safe-area-inset-bottom));
+  }
+  .console-page:has(.fills-screen[data-conversation]) .console-main > div {
+    height: 100%;
+  }
+  .console-page:has(.fills-screen[data-conversation]) .console-banners {
+    display: none;
+  }
+}

@@ -6,7 +6,7 @@ import type {
   CallMeta,
   ConnectivityProvider,
 } from "../connectivity/port.js";
-import type { BookingRepository, IngestAlerts } from "./ports.js";
+import { ProjectionConflict, type BookingRepository, type IngestAlerts } from "./ports.js";
 import { diffProjection, isNewerThan, projectRevision } from "./projection.js";
 
 export interface IngestDeps {
@@ -89,8 +89,26 @@ export async function ingestProperty(
 /** A backlog of a million revisions in one run is a bug, not a Tuesday. */
 const MAX_FEED_ROUNDS = 10_000;
 
+/** How often a revision is projected again because the booking changed under it. */
+const MAX_PROJECTIONS = 5;
+
 /** Apply a single revision (also used by the webhook-triggered path after a targeted pull). */
 export async function applyOne(
+  deps: IngestDeps,
+  rev: BookingRevisionPayload,
+  s: IngestSummary,
+): Promise<void> {
+  for (let attempt = 1; ; attempt += 1)
+    try {
+      await projectAndApply(deps, rev, s);
+      return;
+    } catch (e) {
+      // somebody moved the stay, or another revision landed, while we were looking at it
+      if (!(e instanceof ProjectionConflict) || attempt === MAX_PROJECTIONS) throw e;
+    }
+}
+
+async function projectAndApply(
   deps: IngestDeps,
   rev: BookingRevisionPayload,
   s: IngestSummary,
@@ -104,7 +122,7 @@ export async function applyOne(
     await deps.repo.applyRevision({ revision: rev, projection: null, diff: null, events: [], now });
     return;
   }
-  const next = projectRevision(rev, bookingId);
+  const next = projectRevision(rev, bookingId, prev);
   const diff = diffProjection(prev, next);
   const events: Array<Omit<DomainEvent, "id">> = [
     {
@@ -113,7 +131,7 @@ export async function applyOne(
       aggregate: { kind: "booking", id: bookingId as Id },
       payload: {
         bookingId,
-        propertyId: rev.propertyId,
+        propertyId: next.propertyId,
         revisionId: rev.revisionId,
         status: rev.status,
         diff,
@@ -127,13 +145,13 @@ export async function applyOne(
       type: "booking.unmapped",
       orgId: deps.orgId as Id,
       aggregate: { kind: "booking", id: bookingId as Id },
-      payload: { bookingId, propertyId: rev.propertyId, mappingState: diff.mappingState },
+      payload: { bookingId, propertyId: next.propertyId, mappingState: diff.mappingState },
       occurredAt: now,
       dedupeKey: `booking.unmapped:${rev.systemId}`,
     });
     await deps.alerts?.unmappedBooking({
       bookingId,
-      propertyId: rev.propertyId,
+      propertyId: next.propertyId,
       mappingState: diff.mappingState,
     });
   }

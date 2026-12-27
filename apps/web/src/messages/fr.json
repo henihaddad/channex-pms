@@ -97,7 +97,8 @@
       "toggleBody": "Les raccourcis sans ⌘ ni Ctrl réagissent à une seule touche. Désactivez-les si vous utilisez la saisie vocale ou appuyez sur des touches par accident. ⌘K continue de fonctionner.",
       "toggleLabel": "Utiliser les raccourcis à une touche sur cet appareil",
       "toggleOn": "Les raccourcis à une touche sont activés.",
-      "toggleOff": "Les raccourcis à une touche sont désactivés."
+      "toggleOff": "Les raccourcis à une touche sont désactivés.",
+      "moveStay": "Déplacer le séjour ailleurs"
     },
     "contactSupport": "Accès support et diagnostic",
     "account": "Compte",
@@ -179,8 +180,8 @@
     "skipToContent": "Aller au contenu",
     "languageMenu": "Langue : {name}",
     "dunning": "Votre dernier paiement a échoué. Nous réessaierons aux jours 3, 5 et 7 ; après 14 jours, la console est suspendue. Vos canaux continuent de se synchroniser.",
-    "inboxBadge": "{unread, plural, one {# conversation non lue} other {# conversations non lues}}",
-    "inboxBadgeLate": "{unread, plural, one {# conversation non lue} other {# conversations non lues}}, {late} en retard de réponse",
+    "inboxBadge": "{waiting, plural, =0 {personne n’attend de réponse} one {# conversation attend une réponse} other {# conversations attendent une réponse}}",
+    "inboxBadgeLate": "{waiting, plural, one {# conversation attend une réponse} other {# conversations attendent une réponse}}, {late} en retard de réponse",
     "searchHint": "⌘K",
     "languages": {
       "en": "English",
@@ -410,7 +411,9 @@
           "sync_degraded": "Les changements tardent à arriver sur les canaux pour {n} logements",
           "review_score_drop": "Les avis baissent dans {n} logements",
           "statement_mismatch": "{n} relevés de propriétaire diffèrent du rapport de revenus",
-          "rate_import_pending": "Prix importés à vérifier dans {n} logements"
+          "rate_import_pending": "Prix importés à vérifier dans {n} logements",
+          "double_booking": "{n} doubles réservations à résoudre",
+          "booked_while_closed": "{n} séjours sur des nuits fermées"
         }
       },
       "adults": "{n, plural, one {# adulte} other {# adultes}}",
@@ -781,7 +784,8 @@
       "roomsEmpty": "Aucun type de chambre. Ajoutez d'abord un logement.",
       "plansLead": "Chaque plan tarifaire avec le prix de ce soir, le séjour minimum et les canaux où il est vendu.",
       "plansEmpty": "Aucun plan tarifaire. Ajoutez d'abord un logement.",
-      "amenitiesLead": "Ce que chaque logement propose. Un import Airbnb le remplit ; modifiez-le ici, un par ligne."
+      "amenitiesLead": "Ce que chaque logement propose. Un import Airbnb le remplit ; modifiez-le ici, un par ligne.",
+      "combined": "Logements combinés"
     },
     "cols": {
       "property": "Logement",
@@ -987,6 +991,98 @@
       "submit": "Importer les logements",
       "submitting": "Import…",
       "done": "{created, plural, one {# logement créé} other {# logements créés}}{skipped, plural, =0 {.} one { ; # ligne ignorée.} other { ; # lignes ignorées.}}"
+    },
+    "combined": {
+      "title": "Logements combinés",
+      "lead": "Les mêmes pièces, vendues de plusieurs façons : la maison entière, ou chaque appartement séparément. Quand l’un est réservé, les autres se ferment tout seuls sur tous les canaux.",
+      "new": "Combiner des logements",
+      "empty": {
+        "title": "Vendez-vous une maison entière et aussi par parties ?",
+        "body": "Dites quels logements sont les mêmes pièces. Une réservation de la maison entière ferme ses appartements, et une réservation d’un appartement ferme la maison : personne n’arrive devant un lit déjà pris.",
+        "few": "Il vous faut au moins deux logements pour cela.",
+        "whole": "Maison entière",
+        "up": "À l’étage",
+        "down": "Rez-de-jardin"
+      },
+      "card": {
+        "takes": "{units} sur {count}",
+        "sleeps": "{n} personnes",
+        "closed": "{n, plural, one {# nuit fermée} other {# nuits fermées}} par les autres",
+        "ahead": "Sur les {days} prochains jours.",
+        "change": "Modifier",
+        "readOnly": "Vous pouvez regarder, mais certains de ces logements ne sont pas à vous de modifier."
+      },
+      "same": {
+        "title": "Même adresse, pas combinés",
+        "lead": "Si les voyageurs de l’un croisaient ceux de l’autre dans les mêmes pièces, combinez-les. Des appartements séparés dans un même immeuble vont très bien ainsi.",
+        "go": "Combiner",
+        "goLabel": "Combiner {names}"
+      },
+      "clash": {
+        "title": "{n, plural, one {Une double réservation parmi ces logements} other {# doubles réservations parmi ces logements}}",
+        "row": "{names} : {nights}",
+        "go": "Régler"
+      },
+      "form": {
+        "new": "Combiner des logements",
+        "edit": "Ce qui compose {place}",
+        "whole": "Le lieu entier",
+        "wholeHint": "Le logement qui utilise toutes les pièces.",
+        "choose": "Choisir un logement",
+        "parts": "Se compose de",
+        "partsHint": "Tout ce où un voyageur du lieu entier trouverait déjà quelqu’un, si c’était vendu aussi.",
+        "search": "Chercher par nom ou ville",
+        "nothing": "Rien ne s’appelle « {query} ».",
+        "units": "Combien de {place} il en faut",
+        "ofCount": "sur {count}",
+        "sameAddress": "Même adresse",
+        "sameProperty": "Même bien",
+        "isWhole": "Lui-même composé d’autres",
+        "effects": "Ce qui se passe",
+        "pick": "Choisissez le lieu entier et au moins une partie pour voir ce qui change.",
+        "counting": "Calcul des nuits…",
+        "save": "Combiner",
+        "saveChange": "Enregistrer",
+        "saving": "Enregistrement…",
+        "cancel": "Annuler",
+        "apart": "Les vendre à nouveau séparément",
+        "apartTitle": "Vendre {place} et ses parties séparément ?",
+        "apartBody": "Les nuits fermées à cause des autres se rouvrent sur tous les canaux. Ne le faites que si ce sont vraiment des pièces différentes.",
+        "apartGo": "Vendre séparément"
+      },
+      "effects": {
+        "one": "Une réservation de {whole} ferme {parts}, et une réservation de {parts} ferme {whole}.",
+        "several": "Une réservation de {whole} ferme {parts}. Une réservation de l’un d’eux ferme {whole}.",
+        "counted": "Chaque {whole} utilise {parts}. On peut le réserver tant que tout cela est libre.",
+        "countedPart": "{units} sur {count} {place}",
+        "everywhere": "Sur tous les canaux, sur votre propre site et pour les réservations que vous saisissez.",
+        "closes": "{place} se ferme {nights} : les pièces sont réservées via un autre logement.",
+        "opens": "{place} se rouvre {nights}.",
+        "fewer": "{place} en a moins à vendre {nights}.",
+        "more": "{place} en a plus à vendre {nights}.",
+        "andMore": "{nights} et {n, plural, one {# autre nuit} other {# autres nuits}}",
+        "quiet": "Aucune nuit ne s’ouvre ni ne se ferme.",
+        "clashTitle": "{n, plural, one {Une double réservation apparaît} other {# doubles réservations apparaissent}}",
+        "clashAfter": "Enregistrez, puis {n, plural, one {réglez-la} other {réglez-les}} depuis la liste.",
+        "clashMore": "{n, plural, one {et une autre} other {et # autres}}",
+        "doubt": "C’est beaucoup pour une seule maison. S’agit-il vraiment des mêmes pièces ?"
+      },
+      "problem": {
+        "itself": "{place} ne peut pas être une partie de lui-même.",
+        "already": "{place} est deux fois dans la liste.",
+        "circle": "{place} se compose déjà de {whole} : il ne peut pas en être une partie.",
+        "never": "{whole} aurait besoin de plus de {place} qu’il n’y en a : on ne pourrait jamais le réserver.",
+        "unknown": "L’un de ces logements n’existe plus, ou n’est pas à vous de modifier. Rechargez la page.",
+        "none": "Choisissez au moins une partie."
+      },
+      "onProperty": {
+        "title": "Mêmes pièces, autres logements",
+        "partOf": "Fait partie de {place} : quand il est réservé, celui-ci se ferme, et inversement.",
+        "madeOf": "Composé de {places} : une réservation {n, plural, one {de celui-ci} other {de l’un d’eux}} ferme celui-ci, et inversement.",
+        "none": "Vendez-vous aussi ces pièces dans un lieu plus grand, ou par parties ?",
+        "go": "Combiner",
+        "change": "Modifier"
+      }
     }
   },
   "calendar": {
@@ -1006,7 +1102,7 @@
     "open": "Ouvert",
     "blocked": "Bloqué",
     "booked": "Réservé",
-    "left": "{n} restant",
+    "left": "reste {n}",
     "minStay": "Séjour minimum",
     "nightsUnit": "nuits",
     "advanced": "Plus de réglages",
@@ -1293,7 +1389,20 @@
     "tipRulesMany": "Vos règles de prix proposent {n, plural, one {# changement} other {# changements}} sur {listings, plural, one {# logement} other {# logements}}",
     "tipsSetRules": "Créer des règles de prix",
     "guestsSee": "Les clients voient",
-    "advancedHint": "Autres logements, jours d'arrivée, variation en %"
+    "advancedHint": "Autres logements, jours d'arrivée, variation en %",
+    "doubleBooking": "Double réservation",
+    "gap": "Trou",
+    "gapNote": "{n, plural, one {Une nuit libre} other {# nuits libres}} que personne ne peut réserver : aucun séjour aussi court ne respecte vos règles. Un séjour minimum plus court {n, plural, one {la} other {les}} vendrait.",
+    "legendTaken": "Vendu via un logement combiné",
+    "moveHint": "Déposez-le sur un autre logement pour déplacer le séjour.",
+    "moveNotFree": "{place} n’est pas libre ces nuits-là.",
+    "moveStay": "Déplacer le séjour",
+    "moveTo": "Déplacer vers {place}",
+    "openStay": "Ouvrir la réservation",
+    "takenBy": "{place} · {who}",
+    "takenMany": "{n, plural, one {# séjour} other {# séjours}} · {place}",
+    "roomType": "Type de chambre",
+    "guestsOnNights": "Voyageurs ces nuits-là"
   },
   "channels": {
     "title": "Canaux",
@@ -1770,7 +1879,10 @@
         "pending": "pas encore envoyé",
         "scheduled": "programmé",
         "delivered": "envoyé"
-      }
+      },
+      "endsTonight": "l’ancien, valable jusqu’à {time}",
+      "unitTaken": "Ce logement n’est pas libre pour ces nuits. Choisissez-en un autre.",
+      "taken": "occupé"
     },
     "guestCard": {
       "nthStay": "{n, selectordinal, one {#er} other {#e}} séjour",
@@ -1795,14 +1907,15 @@
       "title": "Actions",
       "checkIn": "Enregistrer l’arrivée",
       "checkOut": "Enregistrer le départ",
-      "move": "Changer de logement",
+      "move": "Déplacer ailleurs",
       "changeDates": "Modifier les dates",
       "cancel": "Annuler la réservation",
       "saveDates": "Enregistrer les dates",
       "savingDates": "Enregistrement des dates…",
       "changeDatesHint": "Les nouvelles nuits sont tarifées selon le plan tarifaire et fermées sur tous les canaux ; les nuits retirées sont libérées.",
-      "otaNote": "Les modifications d’une réservation {channel} se demandent sur {channel}. OTAbridge conserve la réservation jusqu’à la confirmation du canal.",
-      "cancelledNote": "Cette réservation est annulée."
+      "otaNote": "{channel} a vendu ce séjour : les dates et le prix se changent là-bas. OTAbridge suit dès que le canal confirme.",
+      "cancelledNote": "Cette réservation est annulée.",
+      "otaCancel": "Annulez-la sur {channel} ; la réservation suit ici."
     },
     "tl": {
       "booked": "Réservée",
@@ -1823,7 +1936,8 @@
       "messageSentNamed": "{name} envoyé",
       "automation": "Automatisation",
       "guest": "Voyageur",
-      "staff": "Équipe"
+      "staff": "Équipe",
+      "moved": "Déplacé vers {place}"
     },
     "turnover": {
       "title": "Ménage",
@@ -2051,6 +2165,95 @@
         "lead": "Les voyageurs venus par Airbnb ou Booking.com qui ont accepté les nouvelles peuvent recevoir un e-mail après leur départ avec une offre de réservation directe. À configurer dans Automatisation ; cette page montre seulement qui serait concerné.",
         "open": "Ouvrir Automatisation",
         "audience": "{n, plural, =0 {Personne à joindre pour l’instant} one {# voyageur concerné} other {# voyageurs concernés}}"
+      }
+    },
+    "move": {
+      "title": "Déplacer le séjour de {name}",
+      "staying": "{name} a déjà passé {slept, plural, one {# nuit} other {# nuits}} ici. {left, plural, one {La nuit restante est déplacée} other {Les # nuits restantes sont déplacées}}.",
+      "whichRoom": "Quelle chambre ?",
+      "readOnly": "Vous pouvez regarder, mais vous ne pouvez pas modifier les réservations de {place}.",
+      "clash": {
+        "stays": "{by, plural, one {Une réservation de trop} other {# réservations de trop}} : {nights}",
+        "staysLead": "Déplacez-en une et tout le monde a un lit.",
+        "closed": "Réservé alors que c’était fermé : {nights}",
+        "closedLead": "Le voyageur vient quand même. Déplacez le séjour, ou rouvrez les nuits dans le calendrier.",
+        "openCalendar": "Ouvrir le calendrier",
+        "first": "Réservé en premier, {when}",
+        "last": "Réservé en dernier, {when}",
+        "booked": "Réservé {when}",
+        "thisOne": "C’est celle que vous déplacez",
+        "instead": "Déplacer plutôt {name}",
+        "notEnough": "Déplacer {name} ne suffit pas.",
+        "accept": "C’est voulu, laisser ainsi",
+        "acceptHint": "Par exemple deux familles qui partagent une maison. Vous n’en entendrez reparler que si les séjours changent.",
+        "accepted": "Votre équipe a indiqué que c’est voulu.",
+        "bannerStays": "{place} est réservé deux fois : {names}, {nights}",
+        "bannerClosed": "{place} est fermé ({nights}), mais a été réservé",
+        "bannerGo": "Résoudre",
+        "bannerAlone": "{place} : plus de chambres réservées qu’il n’y en a, {nights}"
+      },
+      "where": {
+        "title": "Vers où ?",
+        "lead": "Libre {n, plural, one {la nuit du {nights}} other {les # nuits, {nights}}}. Le meilleur choix en premier.",
+        "search": "Chercher par nom ou ville",
+        "nothing": "Rien de libre ne s’appelle « {query} ».",
+        "best": "Meilleur choix",
+        "same": "Même établissement",
+        "sleeps": "{n, plural, one {# personne} other {# personnes}}",
+        "left": "{n} libres",
+        "small": "Trop petit pour {n, plural, one {# voyageur} other {# voyageurs}}",
+        "asks": "{amount} pour ces nuits",
+        "even": "ce que paie {name}",
+        "more": "{amount} de plus que ce que paie {name}",
+        "less": "{amount} de moins que ce que paie {name}",
+        "noPrice": "Pas de prix pour ces nuits"
+      },
+      "effects": {
+        "title": "Ce qui se passe",
+        "pick": "Choisissez un lieu dans la liste pour voir ce qui change.",
+        "closes": "{place} se ferme sur tous les canaux pour ces nuits.",
+        "oneLess": "{place} en a un de moins à vendre sur tous les canaux pour ces nuits.",
+        "free": "{from} est remis en vente.",
+        "kept": "{from} reste fermé sur tous les canaux.",
+        "other": "{from} reste à {names}.",
+        "pays": "{name} garde les dates et paie le même prix : {amount}.",
+        "follows": "Le ménage, le code d’entrée, la facture et la conversation suivent.",
+        "oldKey": "L’ancien code d’entrée marche jusqu’à minuit, le temps de faire les valises.",
+        "tellOta": "{channel} affiche toujours {from}. Ensuite, prévenez {name} : le message est déjà écrit.",
+        "tell": "{name} ne le sait pas encore. Écrivez-lui ensuite : le message est prêt."
+      },
+      "keepClosed": "Garder {from} fermé pour ces nuits",
+      "keepClosedHint": "Si quelque chose y est cassé. Vous le rouvrez dans Opérations, Blocages.",
+      "go": "Déplacer vers {place}",
+      "goNone": "Choisissez d’abord un lieu",
+      "going": "Déplacement…",
+      "back": "Retour à la réservation",
+      "none": {
+        "title": "Aucun autre lieu n’est libre {n, plural, one {cette nuit-là} other {les # nuits}}",
+        "hint": "Libérez-en un en déplaçant quelqu’un d’autre, ou convenez d’une autre solution avec {name}.",
+        "calendar": "Voir qui est où"
+      },
+      "problem": {
+        "unknown_stay": "Ce séjour a changé entre-temps. Rouvrez la réservation.",
+        "cancelled": "Cette réservation est annulée, il n’y a rien à déplacer.",
+        "over": "Le voyageur est parti, il n’y a rien à déplacer.",
+        "unmapped": "Le canal a vendu une chambre que nous ne connaissons pas. Indiquez d’abord laquelle.",
+        "unknown_place": "Vous ne pouvez pas y placer de voyageur. Choisissez un autre lieu.",
+        "same_place": "Le voyageur y est déjà.",
+        "other_rooms": "Cette réservation a plusieurs chambres. Elles ne peuvent pas être réparties entre plusieurs établissements.",
+        "not_free": "Quelqu’un d’autre l’a pris entre-temps : {nights}. Choisissez un autre lieu."
+      },
+      "moved": {
+        "title": "Déplacé ici depuis {from}",
+        "by": "Par {name}, {when}.",
+        "channel": "{channel} affiche toujours {from}.",
+        "tell": "Prévenir {name}",
+        "told": "Vous avez écrit à {name} {when}.",
+        "back": "Remettre en place",
+        "backTitle": "Remettre {name} à {place} ?",
+        "backBody": "{here} est remis en vente. Le ménage et le code d’entrée suivent de nouveau.",
+        "backKeep": "Laisser ainsi",
+        "noWayBack": "Pas de retour possible : quelqu’un d’autre a {place} ces nuits-là."
       }
     }
   },
@@ -3264,7 +3467,9 @@
       "sla_breaches": "Réponses aux voyageurs en retard",
       "review_score_drop": "Note des avis en baisse",
       "statement_mismatch": "Relevé différent des revenus",
-      "rate_import_pending": "Import de prix à vérifier"
+      "rate_import_pending": "Import de prix à vérifier",
+      "double_booking": "Double réservation",
+      "booked_while_closed": "Réservé alors que fermé"
     },
     "actionedOf": "traitées",
     "text": {
@@ -3303,6 +3508,14 @@
       "rate_import_pending": {
         "title": "{changes, plural, one {# changement de prix} other {# changements de prix}} de {from} à vérifier",
         "detail": "Refusés par vos limites : {refused}. Gardés car fixés à la main : {held}."
+      },
+      "double_booking": {
+        "title": "Réservé deux fois : {nights}",
+        "detail": "{stays, plural, one {Une réservation demande plus de chambres qu’il n’y en a.} other {# réservations veulent les mêmes chambres.}} Déplacez-en une avant l’arrivée des voyageurs."
+      },
+      "booked_while_closed": {
+        "title": "Réservé alors que fermé : {nights}",
+        "detail": "Le voyageur vient quand même. Déplacez le séjour, ou rouvrez les nuits."
       }
     }
   },

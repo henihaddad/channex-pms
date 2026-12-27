@@ -573,14 +573,6 @@
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
-    "export": "stayOnDraft",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "message:send",
-    "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "suggestReplyAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -613,6 +605,14 @@
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "writeToGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "writtenDraft",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "message:send",
@@ -1095,6 +1095,38 @@
     "scope": "property"
   },
   {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "combineAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:update",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "loadCombined",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "property:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "loadCombineForm",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "property:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "previewCombineAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:update",
+    "scope": "property"
+  },
+  {
     "file": "src/app/(console)/properties/import/airbnb.actions.ts",
     "export": "loadAirbnbImport",
     "kind": "action",
@@ -1289,6 +1321,38 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/reservations/[id]/move/move.actions.ts",
+    "export": "acceptClashAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/move/move.actions.ts",
+    "export": "loadMove",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/move/move.actions.ts",
+    "export": "moveBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/move/move.actions.ts",
+    "export": "moveStayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "property"
+  },
+  {
     "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
     "export": "loadCheckinBoard",
     "kind": "action",
@@ -1363,7 +1427,8 @@
     "export": "assignUnitAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "booking:assign_unit"
+    "permission": "booking:assign_unit",
+    "scope": "property"
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",

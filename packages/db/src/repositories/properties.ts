@@ -1021,14 +1021,6 @@ export class DrizzlePropertyRepository implements PropertyRepository {
         where rp.archived_at is null and p.archived_at is null and p.state in ('syncing','live')`,
     );
   }
-  async roomTypeCount(roomTypeId: string): Promise<number> {
-    const [r] = await this.tx
-      .select({ n: s.roomType.countOfRooms })
-      .from(s.roomType)
-      .where(eq(s.roomType.id, roomTypeId))
-      .limit(1);
-    return r?.n ?? 0;
-  }
 
   // ---- policies -------------------------------------------------------------------
 

@@ -35,6 +35,8 @@ export const factRoomNight = pgTable(
       .references(() => booking.id),
     date: date("date", { mode: "string" }).notNull(),
     roomTypeId: uuid("room_type_id"),
+    /** How many rooms the booking slept in: a villa sold whole is the rooms it is made of. */
+    rooms: integer("rooms").notNull().default(1),
     channel: text("channel").notNull(),
     status: text("status").notNull(), // confirmed|cancelled|no_show
     roomRevenueMinor: bigint("room_revenue_minor", { mode: "number" }).notNull(),

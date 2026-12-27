@@ -14,7 +14,8 @@ import { sql } from "drizzle-orm";
 import { withoutTenant, withTenant } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzleAriStore } from "./ari.js";
-import { bookedNightsByRoomType, DrizzleBookingRepository } from "./bookings.js";
+import { DrizzleBookingRepository } from "./bookings.js";
+import { inventoryUse, loadFamily } from "./inventory.js";
 import { storeInboundWebhook, resolveWebhookToken } from "./webhooks.js";
 
 let handle: DbHandle;
@@ -187,8 +188,17 @@ describe("DrizzleBookingRepository", () => {
         customer: { name: "Ana", surname: "Silva" },
       });
       expect(p?.rooms[0]?.days).toEqual({ "2026-10-01": 10000, "2026-10-02": 10000 });
-      const nights = await bookedNightsByRoomType(tx, PROP, "2026-10-01", "2026-10-05");
-      expect(nights.get(`${RT}|2026-10-01`)).toBe(1);
+      const nights = await inventoryUse(
+        tx,
+        await loadFamily(tx, RT),
+        "2026-10-01",
+        "2026-10-05",
+        clock.now().toString(),
+      );
+      expect([...nights].sort()).toEqual([
+        [`${RT}|2026-10-01`, 1],
+        [`${RT}|2026-10-02`, 1],
+      ]);
       const [g] = await tx.select().from(s.guest);
       expect(g?.nameEnc).toBe("sealed:Ana");
       expect(g?.emailEnc).toBe("sealed:ana@example.com");
@@ -224,7 +234,9 @@ describe("DrizzleBookingRepository", () => {
       ),
     );
     await withTenant(handle.db, { orgId: ORG, actor }, async (tx) => {
-      expect((await bookedNightsByRoomType(tx, PROP, "2026-10-01", "2026-10-05")).size).toBe(0);
+      const family = await loadFamily(tx, RT);
+      const now = clock.now().toString();
+      expect((await inventoryUse(tx, family, "2026-10-01", "2026-10-05", now)).size).toBe(0);
       const revisions = await tx.select().from(s.bookingRevision);
       expect(revisions).toHaveLength(2);
       await expect(

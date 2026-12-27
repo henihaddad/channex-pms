@@ -77,7 +77,10 @@ export async function statementInput(
   const uniqueExpenses = expenses.filter((e, i) => expenses.findIndex((x) => x.id === e.id) === i);
   const ownerStays = await repo.ownerStayNightsFor(latest, period);
   const billed = await repo.billedNights(agreementKey);
-  const current = await repo.currentNightStates([...new Set(billed.map((b) => b.bookingId))]);
+  const current = await repo.currentNightStates(
+    [...new Set(billed.map((b) => b.bookingId))],
+    latest.propertyId,
+  );
   const already = await repo.billedAdjustmentIds(agreementKey, currentDraftId);
   const adjustments = restatementAdjustments(billed, current, asOf).filter(
     (a) => !already.has(a.id),

@@ -16,6 +16,7 @@ import { withoutTenant, withTenant, type Tx } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzlePropertyRepository } from "./properties.js";
 import { DrizzleBookingRepository } from "./bookings.js";
+import { inventoryUse, loadFamily } from "./inventory.js";
 import { DrizzleOperationsRepository } from "./operations.js";
 import { DrizzleBillingRepository } from "./billing.js";
 import { DrizzleReservationRepository } from "./reservations.js";
@@ -88,7 +89,7 @@ async function apply(rev: BookingRevisionPayload): Promise<void> {
   await run(async (tx) => {
     const repo = new DrizzleBookingRepository(tx, ORG, crypto);
     const prev = await repo.loadProjection(rev.bookingId);
-    const next = projectRevision(rev, prev?.bookingId ?? Id.next());
+    const next = projectRevision(rev, prev?.bookingId ?? Id.next(), prev);
     const diff = diffProjection(prev, next);
     await repo.applyRevision({
       revision: rev,
@@ -246,15 +247,13 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
         reducesAvailability: true,
       }),
     );
-    const counts = await run((tx) =>
-      new DrizzleOperationsRepository(tx, ORG).blockedCount(
-        propertyId,
-        roomTypeId,
-        "2026-10-31",
-        "2026-11-03",
-      ),
-    );
-    expect([...counts.entries()]).toEqual([
+    const closed = (from: string, to: string) =>
+      run(async (tx) => {
+        const family = await loadFamily(tx, roomTypeId);
+        const use = await inventoryUse(tx, family, from, to, "2026-10-01T00:00:00Z");
+        return [...use].map(([key, n]) => [key.split("|")[1], n]).sort();
+      });
+    expect(await closed("2026-10-31", "2026-11-03")).toEqual([
       ["2026-11-01", 1],
       ["2026-11-02", 1],
     ]);
@@ -263,18 +262,7 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
     );
     // the same unit blocked and out of order is still one unit; the night after the block it is
     // out of order alone
-    expect([
-      ...(
-        await run((tx) =>
-          new DrizzleOperationsRepository(tx, ORG).blockedCount(
-            propertyId,
-            roomTypeId,
-            "2026-11-02",
-            "2026-11-03",
-          ),
-        )
-      ).entries(),
-    ]).toEqual([
+    expect(await closed("2026-11-02", "2026-11-03")).toEqual([
       ["2026-11-02", 1],
       ["2026-11-03", 1],
     ]);

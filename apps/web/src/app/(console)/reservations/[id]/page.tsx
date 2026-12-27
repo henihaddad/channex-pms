@@ -16,20 +16,30 @@ import {
   ConfirmSubmit,
   Description,
   Input,
+  LinkButton,
   PageHeader,
-  Select,
   SubmitButton,
   cn,
   buttonClasses,
 } from "@/components/ui";
-import { day, dayMonth, money, nightsBetween, stay } from "@/lib/format";
+import {
+  clock,
+  day,
+  dayMonth,
+  dayThere,
+  instant,
+  moment,
+  money,
+  nightsBetween,
+  stay,
+} from "@/lib/format";
 import { channelName } from "@/lib/channels";
 import { guard } from "@/server/guard";
+import { DIRECT_SOURCES } from "@/server/reservations";
 import { sendReplyAction, writeToGuestAction } from "../../inbox/inbox.actions";
 import {
   acknowledgeAction,
   addNoteAction,
-  assignUnitAction,
   autoAssignAction,
   cancelDirectBookingAction,
   loadBookingConversation,
@@ -40,7 +50,10 @@ import {
 } from "../reservations.actions";
 import { BalanceChip, StatusChip, partyWords } from "../words";
 import { FolioOperations } from "./folio";
+import { ClashNote, MovedNoteCard } from "./move/notes";
+import { placeName } from "@/lib/place-name";
 import {
+  AssignUnit,
   ChangeDatesForm,
   DoorCodeTile,
   GuestContact,
@@ -49,8 +62,6 @@ import {
   OpenPortalButton,
   ReservationHotkeys,
 } from "./panels";
-
-const DIRECT = ["direct", "staff", "phone", "walk_in"];
 
 /** One load per request: the title and the page read the same reservation (and one audit row). */
 const reservation = cache((id: string) => guard(() => loadReservation(id)));
@@ -80,8 +91,9 @@ function range(a: string, d: string, locale: string): string {
 export default async function ReservationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // the reservation and its conversation are separate reads: fetch them together
-  const [t, locale, v, convo] = await Promise.all([
+  const [t, tm, locale, v, convo] = await Promise.all([
     getTranslations("reservations"),
+    getTranslations("reservations.move"),
     getLocale(),
     reservation(id),
     // no `message:read` (or an impersonating operator): the card is left out, the page still works
@@ -90,8 +102,9 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     >,
   ]);
   const d = v.detail;
+  const { moves, moved, clash } = v.whereabouts;
   const channel = channelName(d.otaName);
-  const direct = DIRECT.includes(d.otaName ?? "");
+  const direct = DIRECT_SOURCES.includes(d.otaName ?? "");
   const lead = d.rooms[0]?.guestNames[0];
   const guestName = lead ? `${lead.name} ${lead.surname}`.trim() : (d.otaReservationCode ?? "—");
   const firstName = lead?.name ?? guestName;
@@ -127,9 +140,12 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       })
     : checkinFormState({ completedAt: null, guestsListed: 0, guestsExpected: adults + children });
   const cur = (m: number) => money(m, d.currency, locale);
+  // moments happen on the property's clock; a plain date stays the day it is
   const when = (iso: string) => {
-    const date = iso.slice(0, 10);
-    const time = iso.length > 10 ? iso.slice(11, 16) : "";
+    const at = instant(iso);
+    const timed = iso.length > 10;
+    const date = timed ? dayThere(at, d.timezone) : iso;
+    const time = timed ? clock(at.toISOString(), d.timezone, locale) : "";
     const diff = Math.round(
       (Date.parse(`${v.today}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000,
     );
@@ -191,7 +207,15 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       sub: `${e.kind === "message_sent" ? t("tl.automation") : e.kind === "form_done" ? t("tl.guest") : t("tl.staff")} · ${when(e.at)}`,
       accent: false,
     })),
-  ].sort((a, b) => (a.at < b.at ? 1 : -1));
+    ...moves.map((m) => ({
+      at: m.at,
+      title: t("tl.moved", { place: m.to.title }),
+      sub: [m.byName ?? t("tl.byYou"), when(m.at), t("tl.was", { value: m.from.title })].join(
+        " · ",
+      ),
+      accent: true,
+    })),
+  ].sort((a, b) => instant(b.at).getTime() - instant(a.at).getTime());
 
   const latest = revEvents[revEvents.length - 1];
   const datesChange =
@@ -222,6 +246,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     </>
   );
   const disabledBtn = buttonClasses("secondary", "md", "cursor-not-allowed opacity-50", true);
+  const over = d.departureDate <= v.today;
+  const canGo = d.status !== "cancelled" && !over;
   const tile = (label: string, value: string, sub: string) => (
     <div className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-4">
       <span className="text-xs font-semibold text-muted">{label}</span>
@@ -229,7 +255,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         title={value}
         className={cn(
           "font-display font-bold tracking-tight",
-          value.length > 12 ? "line-clamp-2 text-lg leading-tight" : "truncate text-2xl",
+          // "Thu 14" fits on one line at full size; Arabic writes the weekday out
+          value.length > 8 ? "line-clamp-2 text-lg leading-tight" : "truncate text-2xl",
         )}
       >
         {value}
@@ -250,6 +277,37 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           { label: ref },
         ]}
       />
+      {clash ? (
+        <ClashNote
+          clash={clash}
+          bookingId={d.id}
+          guestFallback={t("guest")}
+          open={canGo}
+          t={tm}
+          locale={locale}
+        />
+      ) : null}
+      {moved && d.status !== "cancelled" ? (
+        <MovedNoteCard
+          moved={moved}
+          bookingId={d.id}
+          propertyId={d.propertyId}
+          here={
+            firstRoom
+              ? placeName({
+                  propertyTitle: d.propertyTitle,
+                  roomTypeTitle: firstRoom.roomTypeTitle ?? "",
+                })
+              : d.propertyTitle
+          }
+          otaName={d.otaName}
+          direct={direct}
+          name={firstName}
+          canMoveBack={canGo && v.canMove}
+          when={when}
+          t={tm}
+        />
+      ) : null}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]">
         {/* ------------------------------------------------ main column */}
         <div className="flex min-w-0 flex-col gap-5">
@@ -316,8 +374,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                           id: cred.id,
                           valueMasked: cred.valueMasked,
                           validity: t("tiles.validity", {
-                            from: `${dayMonth(cred.validFrom, locale)} ${cred.validFrom.slice(11, 16)}`,
-                            to: `${dayMonth(cred.validTo, locale)} ${cred.validTo.slice(11, 16)}`,
+                            from: moment(cred.validFrom, d.timezone, locale),
+                            to: moment(cred.validTo, d.timezone, locale),
                           }),
                         }
                       : null
@@ -337,6 +395,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     },
                   }}
                   locale={locale}
+                  timeZone={d.timezone}
                 />
               </div>
             </div>
@@ -588,28 +647,22 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                       .join(" · ")}
                   </p>
                   {!isSingle ? (
-                    <form action={assignUnitAction} className="flex flex-wrap items-center gap-2">
-                      {hidden({ bookingRoomId: r.id })}
-                      <Select
-                        name="unitId"
-                        defaultValue={r.assignedUnitId ?? ""}
-                        className="max-w-xs"
-                        size="sm"
-                        aria-label={t("rooms.unit")}
-                      >
-                        <option value="">{t("rooms.noUnit")}</option>
-                        {v.units
-                          .filter((u) => u.roomTypeId === r.roomTypeId)
-                          .map((u) => (
-                            <option key={u.id} value={u.id}>
-                              {u.name}
-                            </option>
-                          ))}
-                      </Select>
-                      <SubmitButton variant="secondary" size="sm" testId="move-room">
-                        {r.assignedUnitId ? t("rooms.move") : t("assign")}
-                      </SubmitButton>
-                    </form>
+                    <AssignUnit
+                      bookingId={d.id}
+                      propertyId={d.propertyId}
+                      bookingRoomId={r.id}
+                      unitId={r.assignedUnitId}
+                      units={(v.units.get(r.id) ?? []).map((u) => ({
+                        id: u.id,
+                        free: u.free,
+                        label: u.free ? u.name : `${u.name} · ${u.guest ?? t("rooms.taken")}`,
+                      }))}
+                      labels={{
+                        unit: t("rooms.unit"),
+                        none: t("rooms.noUnit"),
+                        go: r.assignedUnitId ? t("rooms.move") : t("assign"),
+                      }}
+                    />
                   ) : (
                     <p className="text-xs text-muted">{t("singleUnitNoAssign")}</p>
                   )}
@@ -647,11 +700,14 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     <li key={c.id} className="flex flex-wrap items-center gap-2">
                       <span className="font-mono">{c.valueMasked}</span> ·{" "}
                       {t(`rooms.credential.${c.type}`)} ·{" "}
-                      {t("tiles.validity", {
-                        from: `${dayMonth(c.validFrom, locale)} ${c.validFrom.slice(11, 16)}`,
-                        to: `${dayMonth(c.validTo, locale)} ${c.validTo.slice(11, 16)}`,
-                      })}{" "}
-                      · {t(`rooms.delivery.${c.deliveryState}`)}
+                      {c.revokeAfter
+                        ? t("rooms.endsTonight", {
+                            time: moment(c.revokeAfter, d.timezone, locale),
+                          })
+                        : `${t("tiles.validity", {
+                            from: moment(c.validFrom, d.timezone, locale),
+                            to: moment(c.validTo, d.timezone, locale),
+                          })} · ${t(`rooms.delivery.${c.deliveryState}`)}`}
                       <form action={revokeCredentialAction}>
                         {hidden({ credentialId: c.id })}
                         <ConfirmSubmit
@@ -747,7 +803,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     onFile: t("guestCard.onFile"),
                     none: "—",
                     reveal: t("guestCard.show"),
-                    revealedFor: t("guestCard.revealedFor"),
+                    revealedFor: t.raw("guestCard.revealedFor") as string,
                   }}
                 />
               ) : null}
@@ -793,22 +849,28 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   </Button>
                 </form>
               ) : null}
-              {isSingle || d.status === "cancelled" ? (
+              {canGo ? (
+                <LinkButton
+                  href={`/reservations/${d.id}/move`}
+                  fullWidth
+                  data-testid="move-stay"
+                  data-hotkey="m"
+                >
+                  {t("actions.move")}
+                  <Kbd>M</Kbd>
+                </LinkButton>
+              ) : (
                 <div className="flex flex-col gap-1">
                   <span className={disabledBtn} aria-disabled="true" aria-describedby="move-why">
                     {t("actions.move")}
                   </span>
                   {/* why it is off, in words on the page, not only in a hover title */}
                   <Description id="move-why">
-                    {d.status === "cancelled"
-                      ? t("actions.cancelledNote")
-                      : t("singleUnitNoAssign")}
+                    {tm(d.status === "cancelled" ? "problem.cancelled" : "problem.over", {
+                      nights: "",
+                    })}
                   </Description>
                 </div>
-              ) : (
-                <a href="#rooms" className={buttonClasses("secondary", "md", undefined, true)}>
-                  {t("actions.move")}
-                </a>
               )}
               {direct && d.status !== "cancelled" ? (
                 <details className="group">
@@ -880,7 +942,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               ) : null}
               {d.status !== "cancelled" ? (
                 <Description id="cancel-effects">
-                  {direct ? t("cancelSideEffects") : t("actions.otaNote", { channel })}
+                  {direct ? t("cancelSideEffects") : t("actions.otaCancel", { channel })}
                 </Description>
               ) : null}
             </div>

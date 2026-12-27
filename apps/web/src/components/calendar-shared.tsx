@@ -46,6 +46,7 @@ export interface GridProperty {
 }
 export interface Stay {
   bookingId: string;
+  bookingRoomId: string;
   propertyId: string;
   roomTypeId: string | null;
   from: string;
@@ -60,6 +61,28 @@ export interface Block {
   to: string;
   reason: string;
 }
+/** Nights others took: the same rooms, sold or closed under another name (spec 06 §6.2a). */
+export interface Taken {
+  propertyId: string;
+  roomTypeId: string;
+  from: string;
+  to: string;
+  places: Array<{ propertyTitle: string; roomTypeTitle: string; nextDoor: boolean }>;
+  count: number;
+  /** The stay or block it is, when it is only one. */
+  only: {
+    bookingId: string | null;
+    bookingRoomId: string | null;
+    guest: string;
+    reason: string | null;
+  } | null;
+}
+export interface OnTheBooks {
+  stays: Stay[];
+  blocks: Block[];
+  taken: Taken[];
+}
+export const NOTHING_BOOKED: OnTheBooks = { stays: [], blocks: [], taken: [] };
 
 export const fmt = (s: string, vars: Record<string, string | number>): string =>
   s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
@@ -94,8 +117,7 @@ export function plural(message: string, vars: Record<string, string | number>, l
 }
 
 /** "Airbnb, Booking.com and Vrbo". */
-export const listOf = (items: readonly string[], locale: string): string =>
-  new Intl.ListFormat(locale === "en" ? "en-GB" : locale, { type: "conjunction" }).format(items);
+export { listWords as listOf } from "@/lib/nights";
 
 /** One cell lookup per night: each cells array is indexed once and kept while it lives. */
 const byDate = new WeakMap<readonly unknown[], Map<string, unknown>>();

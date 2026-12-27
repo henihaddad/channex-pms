@@ -6,13 +6,7 @@ import { withoutTenant, withTenant } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzlePropertyRepository } from "./properties.js";
 import { DrizzleChannelRepository } from "./channels.js";
-import {
-  applyCountChange,
-  checkCellVersions,
-  cellStatesSince,
-  loadGrid,
-  medianRate,
-} from "./calendar.js";
+import { checkCellVersions, cellStatesSince, loadGrid, medianRate } from "./calendar.js";
 
 let handle: DbHandle;
 const ORG = Id.next();
@@ -172,15 +166,6 @@ describe("properties repository", () => {
       ),
     ).toBe(true);
     expect(await run((tx) => medianRate(tx, propertyId, "2026-09-10"))).toBe(12000);
-  });
-
-  it("capacity changes flow into availability from a date (availability is derived)", async () => {
-    const n = await run((tx) => applyCountChange(tx, roomTypeId, 1, "2026-09-20"));
-    expect(n).toBe(21);
-    const grid = await run((tx) =>
-      loadGrid(tx, { dateFrom: "2026-09-19", dateTo: "2026-09-20", propertyIds: [propertyId] }),
-    );
-    expect(grid[0]?.roomTypes[0]?.cells.map((c) => c[1])).toEqual([1, 2]);
   });
 
   it("provisioning state and remote ids persist; id map reflects them (PROV-1, PROV-2)", async () => {
