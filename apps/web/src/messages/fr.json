@@ -1352,7 +1352,8 @@
       "anySite": "Tout autre site",
       "anySiteBody": "Pas de connexion pour lui ? Liez son calendrier : les nuits réservées là-bas se ferment ici, et inversement.",
       "linkCalendar": "Lier un calendrier",
-      "calendarLinks": "{n, plural, one {# calendrier lié} other {# calendriers liés}}"
+      "calendarLinks": "{n, plural, one {# calendrier lié} other {# calendriers liés}}",
+      "blurbConnected": "Les prix et les nuits libres partent, les réservations arrivent."
     },
     "wizard": {
       "channel": "Canal",

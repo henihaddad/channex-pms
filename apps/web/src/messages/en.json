@@ -1352,7 +1352,8 @@
       "anySite": "Any other site",
       "anySiteBody": "No connection for it? Link its calendar: nights booked there close here, and nights booked here close there.",
       "linkCalendar": "Link a calendar",
-      "calendarLinks": "{n, plural, one {# calendar link} other {# calendar links}}"
+      "calendarLinks": "{n, plural, one {# calendar link} other {# calendar links}}",
+      "blurbConnected": "Prices and free nights go out, bookings come in."
     },
     "wizard": {
       "channel": "Channel",

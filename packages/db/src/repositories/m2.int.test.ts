@@ -301,5 +301,22 @@ describe("channels repository", () => {
       ready: false,
     });
     expect(health[0]!.pendingCells).toBeGreaterThan(0);
+
+    // the booking site is a connection too, but no channel that could be late or miss a room
+    await run((tx) =>
+      new DrizzleChannelRepository(tx, ORG).insertConnection({
+        id: Id.next(),
+        propertyId,
+        adapterCode: "direct",
+        settings: { kind: "booking_engine" },
+      }),
+    );
+    const again = await run(async (tx) => {
+      const ch = new DrizzleChannelRepository(tx, ORG);
+      return { health: await ch.health(), rooms: await ch.roomsPerChannel() };
+    });
+    expect(again.health.map((c) => c.adapterCode)).toEqual(["BookingCom"]);
+    const mine = again.rooms.filter((r) => r.propertyId === propertyId);
+    expect(new Set(mine.map((r) => r.adapterCode))).toEqual(new Set(["BookingCom"]));
   });
 });

@@ -336,7 +336,6 @@ export class DrizzleChannelRepository {
       .where(eq(s.channelEvent.id, id));
   }
 
-  /** One row per connection with the numbers the health board sorts on. */
   /**
    * "Which room is which, per channel" (design canvas Channels board): every room type with, for
    * each connected channel on its property, the channel's room code it is assigned to (or none),
@@ -380,7 +379,7 @@ export class DrizzleChannelRepository {
                    and lower(b.ota_name) = lower(c.adapter_code) and b.mapping_state <> 'mapped' and b.status <> 'cancelled') as waiting
             from room_type rt
             join property p on p.id = rt.property_id
-            left join channel_connection c on c.property_id = p.id and c.archived_at is null
+            left join channel_connection c on c.property_id = p.id and c.archived_at is null and c.adapter_code <> 'direct'
            where p.org_id = ${this.orgId} and p.archived_at is null
            order by p.title, rt.title, c.adapter_code`,
     );
@@ -398,6 +397,10 @@ export class DrizzleChannelRepository {
     }));
   }
 
+  /**
+   * One row per connection with the numbers the health board sorts on. The booking site is not one
+   * of them: nothing of ours is late, refused or waiting for a room there.
+   */
   async health(): Promise<
     Array<
       ConnectionHealth &
@@ -414,7 +417,7 @@ export class DrizzleChannelRepository {
         (select count(*)::int from booking b where b.property_id = c.property_id and lower(b.ota_name) = lower(c.adapter_code) and b.created_at > now() - interval '7 days') as "bookings7d",
         (select count(*)::int from booking b where b.property_id = c.property_id and lower(b.ota_name) = lower(c.adapter_code) and b.created_at > now() - interval '30 days') as "bookings30d",
         (select count(*)::int from booking b where b.property_id = c.property_id and lower(b.ota_name) = lower(c.adapter_code) and b.mapping_state <> 'mapped') as "unmappedBookings"
-        ${this.connectionFrom()} where c.archived_at is null`,
+        ${this.connectionFrom()} where c.archived_at is null and c.adapter_code <> 'direct'`,
     );
   }
 }

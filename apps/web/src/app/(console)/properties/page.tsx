@@ -284,7 +284,10 @@ function syncChip(p: PortfolioRow, t: T, locale: string) {
 function PropertyCard({ p, t, locale }: { p: PortfolioRow; t: T; locale: string }) {
   const where = [p.city, p.country].filter(Boolean).join(", ");
   const unitWord = p.kind === "hotel" ? "rooms" : "units";
-  const channels = [...p.channels, ...(p.vitals.directEnabled ? ["direct"] : [])];
+  const channels = [
+    ...p.channels.filter((c) => c !== "direct"),
+    ...(p.vitals.directEnabled ? ["direct"] : []),
+  ];
   const occ = p.occupancyBps;
   return (
     <Link

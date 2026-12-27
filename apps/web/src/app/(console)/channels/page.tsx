@@ -158,9 +158,15 @@ export default async function ChannelsPage({
               ? tb("notAssigned", {
                   rooms: missing.map((r) => `${r.propertyTitle} · ${r.roomTitle}`).join(", "),
                 })
-              : tb(`blurb.${key}`);
+              : mine.length > 0 && (key === "expedia" || key === "vrbo")
+                ? tb("blurbConnected")
+                : tb(`blurb.${key}`);
           return (
-            <Card key={key} className={cn("gap-2", trouble && "border-warning/60")}>
+            <Card
+              key={key}
+              className={cn("flex flex-col gap-2", trouble && "border-warning/60")}
+              data-testid={`channel-${key}`}
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-base font-bold">
                   <span

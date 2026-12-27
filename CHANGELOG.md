@@ -60,6 +60,10 @@ All notable changes to this project are documented here. The format follows
 - A card added on the payment processor's own page was not saved: going back to the billing page undid
   it (persona: the owner-operator, spec 02).
 
+- Channels showed the booking site as a broken channel, "Other · Needs attention · Assign rooms", and
+  counted its rooms as not assigned; a property listed "Direct" twice (persona: the property manager,
+  spec 02). A connected Expedia or Vrbo says what it does instead of how to connect it.
+
 - Availability is worked out in one place now. Until December 2026 a cancelled booking could open a
   night the owner stays in, or one that was closed for maintenance, on every channel (persona: the
   owner-operator, spec 02).
