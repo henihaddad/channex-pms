@@ -1,6 +1,12 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { guestPrice, Money, OTA_CHANNELS, type PricingDefaults } from "@pms/core";
+import {
+  guestPrice,
+  Money,
+  OTA_CHANNELS,
+  type DerivedOption,
+  type PricingDefaults,
+} from "@pms/core";
 import {
   DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
@@ -28,6 +34,7 @@ import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { channelName, channelNameOf } from "@/lib/channels";
 import { money } from "@/lib/format";
+import { derivedChange } from "../../properties/derived-label";
 import { savePricingDefaultsAction } from "../calendar.actions";
 import { FutureNights } from "./future-nights";
 import { NavSelect } from "./nav-select";
@@ -49,7 +56,7 @@ const loadSettings = withPermission<
     data: {
       derived: Array<{
         title: string;
-        option: { kind: string; direction: string; value: number } | null;
+        option: DerivedOption | null;
       }>;
       stats: {
         weekday: number | null;
@@ -384,7 +391,7 @@ export default async function PricingSettingsPage({
                   : d.derived
                       .map((x) =>
                         x.option
-                          ? `${x.title} = ${plan.title} ${x.option.direction === "decrease" ? "−" : "+"}${x.option.kind === "percent" ? `${String(x.option.value)}%` : money(x.option.value, cur, locale)}`
+                          ? `${x.title} = ${plan.title} ${derivedChange(x.option, cur, locale)}`
                           : x.title,
                       )
                       .join(" · ")}{" "}

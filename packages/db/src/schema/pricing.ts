@@ -85,9 +85,11 @@ export const yieldRule = pgTable(
   ],
 );
 
-/** What the last run found, so a list of listings can say it without running the rules again. */
+/**
+ * What the last run found, so a list of listings can say it without running the rules again. As
+ * kept with a listing it counts what is still waiting for a person: nothing, once it is applied.
+ */
 export interface YieldSummary {
-  /** Nights the run changed, or would change while the property only asks for suggestions. */
   nights: number;
   raised: number;
   lowered: number;

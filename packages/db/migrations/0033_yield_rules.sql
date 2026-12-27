@@ -38,6 +38,7 @@ ALTER TABLE "yield_settings" ADD CONSTRAINT "yield_settings_org_id_organization_
 CREATE INDEX "yield_rule_org_idx" ON "yield_rule" USING btree ("org_id","position") WHERE "yield_rule"."archived_at" is null;--> statement-breakpoint
 CREATE INDEX "yield_settings_run_idx" ON "yield_settings" USING btree ("last_run_at") WHERE "yield_settings"."mode" <> 'off';--> statement-breakpoint
 CREATE INDEX "yield_settings_org_idx" ON "yield_settings" USING btree ("org_id");--> statement-breakpoint
+CREATE INDEX "bulk_operation_rules_idx" ON "bulk_operation" USING btree ("org_id","created_at") WHERE "bulk_operation"."input"->>'kind' = 'yield_rule';--> statement-breakpoint
 CREATE INDEX "rate_day_rules_idx" ON "rate_day" USING btree ("property_id","date") WHERE "rate_day"."rules" is not null;
 --> statement-breakpoint
 ALTER TABLE "yield_rule" ENABLE ROW LEVEL SECURITY;

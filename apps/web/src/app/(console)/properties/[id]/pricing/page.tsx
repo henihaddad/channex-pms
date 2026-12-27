@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { AUTOMATED_RATE_SOURCES } from "@pms/core";
+import { AUTOMATED_RATE_SOURCES, type DerivedOption } from "@pms/core";
 import { DrizzleRateImportRepository, rawRows, sql, type RateImportSettings } from "@pms/db";
 import {
   Alert,
@@ -20,9 +20,11 @@ import {
   THead,
   Tr,
 } from "@/components/ui";
+import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { clock, day, elapsed, money } from "@/lib/format";
 import { minorToDecimal } from "@/lib/amounts";
+import { derivedChange } from "../../derived-label";
 import { ImportForm } from "./import-form";
 import { saveRateImportAction } from "./pricing.actions";
 
@@ -30,7 +32,10 @@ type PlanRow = {
   id: string;
   title: string;
   parentTitle: string | null;
-  derivedOption: { kind: string; direction: string; value: number } | null;
+  derivedOption: DerivedOption | null;
+  /** Its own limits, or the listing's (YR-2). */
+  floor: number | null;
+  ceiling: number | null;
   todayRate: number | null;
   todaySource: string | null;
 };
@@ -46,7 +51,7 @@ const loadPricing = withPermission<
     plans: PlanRow[];
     lastImport: { at: string; cellCount: number } | null;
     byHand: number;
-    outside: Array<{ date: string; plan: string; rate: number }>;
+    outside: Array<{ date: string; plan: string; rate: number; limit: number; low: boolean }>;
   } | null
 >(
   "yield_rule:read",
@@ -66,9 +71,12 @@ const loadPricing = withPermission<
       AUTOMATED_RATE_SOURCES.map((s) => sql`${s}`),
       sql`, `,
     );
+    const floor = sql`coalesce(rp.floor_minor, ${settings.guardRails.floorMinor ?? null}::bigint)`;
+    const ceiling = sql`coalesce(rp.ceiling_minor, ${settings.guardRails.ceilingMinor ?? null}::bigint)`;
     const plans = await rawRows<PlanRow>(
       ctx.tx,
       sql`select rp.id, rp.title, parent.title as "parentTitle", rp.derived_option as "derivedOption",
+          ${floor} as floor, ${ceiling} as ceiling,
           (rd.values->>'rate')::bigint as "todayRate", rd.source as "todaySource"
         from rate_plan rp left join rate_plan parent on parent.id = rp.parent_rate_plan_id
         left join rate_day rd on rd.rate_plan_id = rp.id and rd.date = ${today}
@@ -87,20 +95,22 @@ const loadPricing = withPermission<
         where rd.property_id = ${propertyId} and rp.parent_rate_plan_id is null and rd.date >= ${today}
           and rd.source not in (${automated})`,
     );
-    const floor = settings.guardRails.floorMinor ?? null;
-    const ceiling = settings.guardRails.ceilingMinor ?? null;
-    const outside =
-      floor === null && ceiling === null
-        ? []
-        : await rawRows<{ date: string; plan: string; rate: number }>(
-            ctx.tx,
-            sql`select rd.date::text as date, rp.title as plan, (rd.values->>'rate')::bigint as rate
-              from rate_day rd join rate_plan rp on rp.id = rd.rate_plan_id
-              where rd.property_id = ${propertyId} and rp.parent_rate_plan_id is null and rd.date >= ${today} and rd.values ? 'rate'
-                and ((${floor}::bigint is not null and (rd.values->>'rate')::bigint < ${floor}::bigint)
-                  or (${ceiling}::bigint is not null and (rd.values->>'rate')::bigint > ${ceiling}::bigint))
-              order by rd.date limit 12`,
-          );
+    const outside = await rawRows<{
+      date: string;
+      plan: string;
+      rate: number;
+      floor: number | null;
+      ceiling: number | null;
+    }>(
+      ctx.tx,
+      sql`select rd.date::text as date, rp.title as plan, (rd.values->>'rate')::bigint as rate,
+          ${floor} as floor, ${ceiling} as ceiling
+        from rate_day rd join rate_plan rp on rp.id = rd.rate_plan_id
+        where rd.property_id = ${propertyId} and rp.parent_rate_plan_id is null
+          and rd.date >= ${today} and rd.values ? 'rate'
+          and ((rd.values->>'rate')::bigint < ${floor} or (rd.values->>'rate')::bigint > ${ceiling})
+        order by rd.date limit 12`,
+    );
     return {
       title: p.title,
       currency: p.currency,
@@ -111,14 +121,23 @@ const loadPricing = withPermission<
         .map((x) => ({ id: x.id, title: x.title })),
       plans: plans.map((x) => ({
         ...x,
-        todayRate: x.todayRate === null ? null : Number(x.todayRate),
+        todayRate: minor(x.todayRate),
+        floor: minor(x.floor),
+        ceiling: minor(x.ceiling),
       })),
       lastImport: last ?? null,
       byHand: hand?.n ?? 0,
-      outside: outside.map((o) => ({ ...o, rate: Number(o.rate) })),
+      outside: outside.map((o) => {
+        const rate = Number(o.rate);
+        const low = o.floor !== null && rate < Number(o.floor);
+        return { date: o.date, plan: o.plan, rate, low, limit: Number(low ? o.floor : o.ceiling) };
+      }),
     };
   },
 );
+
+/** The driver hands a bigint back as text. */
+const minor = (x: number | null): number | null => (x === null ? null : Number(x));
 
 const PROVIDER: Record<string, string> = {
   csv: "CSV",
@@ -131,7 +150,7 @@ const PULL_AT = "02:40";
 const today = () => new Date().toISOString().slice(0, 10);
 /** One load per request, shared by the title and the page. */
 const load = cache((propertyId: string, night: string) =>
-  loadPricing({ propertyId, today: night }),
+  guard(() => loadPricing({ propertyId, today: night })),
 );
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -184,9 +203,11 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
         ? provider
         : src === "derived"
           ? t("sourceDerived")
-          : (AUTOMATED_RATE_SOURCES as readonly string[]).includes(src)
-            ? t("sourceDefault")
-            : t("sourceHand");
+          : src === "yield_rule"
+            ? t("sourceRules")
+            : (AUTOMATED_RATE_SOURCES as readonly string[]).includes(src)
+              ? t("sourceDefault")
+              : t("sourceHand");
 
   return (
     <div className="space-y-5">
@@ -261,8 +282,8 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
                   const outside =
                     !derived &&
                     p.todayRate !== null &&
-                    ((floor !== null && p.todayRate < floor) ||
-                      (ceiling !== null && p.todayRate > ceiling));
+                    ((p.floor !== null && p.todayRate < p.floor) ||
+                      (p.ceiling !== null && p.todayRate > p.ceiling));
                   return (
                     <Tr key={p.id} data-testid="rails-row">
                       <Td>
@@ -270,13 +291,13 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
                         {derived && p.derivedOption ? (
                           <span className="block text-xs text-muted">
                             {t("derivedFrom", {
-                              change: `${p.derivedOption.direction === "decrease" ? "−" : "+"}${p.derivedOption.kind === "percent" ? `${String(p.derivedOption.value)}%` : money(p.derivedOption.value, d.currency, locale)}`,
+                              change: derivedChange(p.derivedOption, d.currency, locale),
                             })}
                           </span>
                         ) : null}
                       </Td>
-                      <Td>{derived ? "—" : money(floor, d.currency, locale)}</Td>
-                      <Td>{derived ? "—" : money(ceiling, d.currency, locale)}</Td>
+                      <Td>{derived ? "—" : money(p.floor, d.currency, locale)}</Td>
+                      <Td>{derived ? "—" : money(p.ceiling, d.currency, locale)}</Td>
                       <Td>{money(p.todayRate, d.currency, locale)}</Td>
                       <Td>{sourceName(p.todaySource)}</Td>
                       <Td>
@@ -291,7 +312,7 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
                           <Chip size="sm" color="warning">
                             {t("statusOutside")}
                           </Chip>
-                        ) : floor === null && ceiling === null ? (
+                        ) : p.floor === null && p.ceiling === null ? (
                           <Chip size="sm">{t("statusNoRails")}</Chip>
                         ) : (
                           <Chip size="sm" color="success">
@@ -307,7 +328,7 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
           </Card>
 
           <Card title={t("outsideTitle")}>
-            {floor === null && ceiling === null ? (
+            {d.plans.every((p) => p.floor === null && p.ceiling === null) ? (
               <p className="text-sm text-muted">{t("outsideNoRails")}</p>
             ) : d.outside.length === 0 ? (
               <p className="text-sm text-muted">{t("outsideNone")}</p>
@@ -322,22 +343,19 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
                   </Tr>
                 </THead>
                 <TBody>
-                  {d.outside.map((o) => {
-                    const low = floor !== null && o.rate < floor;
-                    return (
-                      <Tr key={`${o.plan}-${o.date}`}>
-                        <Td>
-                          {day(o.date, locale)}
-                          {d.ratePlans.length > 1 ? (
-                            <span className="block text-xs text-muted">{o.plan}</span>
-                          ) : null}
-                        </Td>
-                        <Td>{money(o.rate, d.currency, locale)}</Td>
-                        <Td>{money(low ? floor : ceiling, d.currency, locale)}</Td>
-                        <Td>{low ? t("belowFloor") : t("aboveCeiling")}</Td>
-                      </Tr>
-                    );
-                  })}
+                  {d.outside.map((o) => (
+                    <Tr key={`${o.plan}-${o.date}`}>
+                      <Td>
+                        {day(o.date, locale)}
+                        {d.ratePlans.length > 1 ? (
+                          <span className="block text-xs text-muted">{o.plan}</span>
+                        ) : null}
+                      </Td>
+                      <Td>{money(o.rate, d.currency, locale)}</Td>
+                      <Td>{money(o.limit, d.currency, locale)}</Td>
+                      <Td>{o.low ? t("belowFloor") : t("aboveCeiling")}</Td>
+                    </Tr>
+                  ))}
                 </TBody>
               </Table>
             )}

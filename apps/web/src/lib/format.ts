@@ -48,6 +48,17 @@ export function percent(
   return new Intl.NumberFormat(dateLocale(locale), { style: "percent" }).format(whole / 100);
 }
 
+/** "+12%", "−7.5%": a signed percentage from basis points, with a real minus as amounts have. */
+export function signedPercent(bps: number, locale: string): string {
+  return new Intl.NumberFormat(dateLocale(locale), {
+    style: "percent",
+    signDisplay: "exceptZero",
+    maximumFractionDigits: 1,
+  })
+    .format(bps / 10_000)
+    .replace("-", "−");
+}
+
 const parse = (iso: string): Date => new Date(`${iso.slice(0, 10)}T00:00:00Z`);
 
 /** "Fri 14 Nov" */

@@ -30,6 +30,7 @@ import { PLAN_WINDOW_DAYS } from "../operations.js";
 import { executePayout, generateStatement, initiatePayout, sendStatement } from "../owners.js";
 import { samplePayouts } from "./sandbox.js";
 import { samplePhotos } from "./cover.js";
+import { samplePriceRules } from "./price-rules.js";
 import {
   SAMPLE_CHECKLIST,
   SAMPLE_CONVERSATIONS,
@@ -83,15 +84,20 @@ function pace(daysAhead: number): number {
   return 0.12;
 }
 
-/** Price of one night: season, weekend and a little noise, whole euros, integer cents. */
-function nightlyMinor(baseMinor: number, d: LocalDate, rand: () => number): number {
+/** Price of one night: season and a little noise, whole euros, integer cents. */
+function ownPriceMinor(baseMinor: number, d: LocalDate, rand: () => number): number {
   const seasonBps = [
     7_800, 8_000, 8_900, 10_200, 10_900, 12_300, 13_800, 14_600, 12_100, 10_300, 8_400, 9_200,
   ][d.month - 1]!;
-  const weekendBps = d.dayOfWeek === 5 || d.dayOfWeek === 6 ? 11_800 : 10_000;
   const noiseBps = 9_700 + Math.floor(rand() * 600);
-  const minor = Math.round((((baseMinor * seasonBps) / 10_000) * weekendBps) / 10_000);
+  const minor = Math.round((baseMinor * seasonBps) / 10_000);
   return Math.round((minor * noiseBps) / 1_000_000) * 100;
+}
+
+/** What a guest paid for it: the weekend rule was already there when they booked. */
+function soldMinor(baseMinor: number, d: LocalDate, rand: () => number): number {
+  const own = ownPriceMinor(baseMinor, d, rand);
+  return d.dayOfWeek === 5 || d.dayOfWeek === 6 ? Math.round((own * 112) / 10_000) * 100 : own;
 }
 
 const CHANNELS = [
@@ -160,6 +166,7 @@ export async function createSampleWorkspace(
   const today = deps.clock.today("Europe/Lisbon");
   const hoursAgo = (h: number): string => new Date(nowMs - h * 3_600_000).toISOString();
 
+  const listings: Array<{ propertyId: string; group: SampleListing["group"] }> = [];
   const counts = await asSystem(deps.db, orgId, async (tx) => {
     const identity = new DrizzleIdentityRepository(tx);
     await identity.createOrganization({
@@ -301,7 +308,7 @@ export async function createSampleWorkspace(
           const summer = d.month >= 7 && d.month <= 8;
           cells.push({
             date: d.toString(),
-            rate: nightlyMinor(r.baseMinor, d, rand),
+            rate: ownPriceMinor(r.baseMinor, d, rand),
             minStay: l.kind === "multi_unit" ? 1 : summer ? 4 : weekend ? 2 : 2,
           });
         }
@@ -452,7 +459,7 @@ export async function createSampleWorkspace(
             const nightly: Record<string, number> = {};
             for (let n = d; n.isBefore(departure); n = n.plusDays(1))
               nightly[n.toString()] = Math.round(
-                (nightlyMinor(r.baseMinor, n, rand) * (10_000 + channel.markupBps)) / 10_000,
+                (soldMinor(r.baseMinor, n, rand) * (10_000 + channel.markupBps)) / 10_000,
               );
             stays.push({
               propertyId: m.propertyId,
@@ -482,7 +489,7 @@ export async function createSampleWorkspace(
         const nights = 2 + Math.floor(rand() * 4);
         const nightly: Record<string, number> = {};
         for (let n = 0; n < nights; n++)
-          nightly[arrival.plusDays(n).toString()] = nightlyMinor(
+          nightly[arrival.plusDays(n).toString()] = soldMinor(
             r.baseMinor,
             arrival.plusDays(n),
             rand,
@@ -716,8 +723,10 @@ export async function createSampleWorkspace(
         nowIso,
       );
     }
+    for (const m of made) listings.push({ propertyId: m.propertyId, group: m.listing.group });
     return { properties: made.length, bookings: bookings.length, threads };
   });
+  await samplePriceRules(deps, orgId, listings, input.userId);
 
   // the dashboards read rollups, exactly as they do for a real portfolio
   await nightlyRollups(deps, orgId, { pastDays: history + 5, futureDays: future + 5 });

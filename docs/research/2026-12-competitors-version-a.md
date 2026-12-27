@@ -109,10 +109,11 @@ products have that we could not show at all.
 
 <!-- version-a:status -->
 
-| Built                                            | Answers                                                                      | Where it goes further                                                                                             |
-| ------------------------------------------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **Explore with sample data** (spec 12 §12.3b)    | The empty first day; "book a demo" everywhere else                           | A complete working business in one click, on the real product, with walls so nothing reaches a channel or a guest |
-| **Bugs that cost money, found while testing it** | A blocked flat could go back on sale; alerts and scheduled reports never ran | Fixed with tests that would have caught them                                                                      |
+| Built                                            | Answers                                                                                  | Where it goes further                                                                                                                                                                                      |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Explore with sample data** (spec 12 §12.3b)    | The empty first day; "book a demo" everywhere else                                       | A complete working business in one click, on the real product, with walls so nothing reaches a channel or a guest                                                                                          |
+| **Price rules** (spec 06 §6.5)                   | Hostaway, Beds24, Lodgify and Hostex have rules; reviewers cannot tell why a price moved | Every night on the calendar reads its sum aloud. Suggestions before automatic, a year-long preview while the rule is written, a look back over real sales, one key to keep a price, and Undo for every run |
+| **Bugs that cost money, found while testing it** | A blocked flat could go back on sale; alerts and scheduled reports never ran             | Fixed with tests that would have caught them                                                                                                                                                               |
 
 <!-- /version-a:status -->
 

@@ -147,6 +147,7 @@ export {
   type YieldCell,
   type YieldPlan,
   type YieldProperty,
+  type YieldRunRecord,
   type YieldSettings,
   type YieldSummary,
 } from "./yield.js";

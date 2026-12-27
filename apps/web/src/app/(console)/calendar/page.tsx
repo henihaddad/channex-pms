@@ -9,23 +9,61 @@ import { CalendarView, type CalendarMode } from "@/components/calendar-view";
 import { CALENDAR_LABEL_KEYS, type CalendarLabels } from "@/components/calendar-labels";
 import { YearView } from "./year-view";
 
-/** The listings the switchers offer, and the pricing engine's open proposals (the price tips). */
+type Tip = { propertyId: string | null; title: string; link: string };
+
+/**
+ * The listings the switchers offer, and what waits for a yes: the pricing engine's proposals and
+ * the price rules' suggestions (the price tips).
+ */
 const loadCalendarContext = withPermission<
   [],
   {
     properties: Array<{ id: string; title: string }>;
-    tips: Array<{ propertyId: string | null; title: string; link: string }>;
+    tips: Tip[];
+    suggested: Array<{ propertyId: string; title: string; nights: number }>;
   }
 >("ari:read", { scope: "organization", audit: false }, async (ctx) => ({
   properties: await rawRows<{ id: string; title: string }>(
     ctx.tx,
     sql`select id, title from property where archived_at is null and state <> 'archived' order by title, id`,
   ),
-  tips: await rawRows<{ propertyId: string | null; title: string; link: string }>(
+  tips: await rawRows<Tip>(
     ctx.tx,
     sql`select property_id as "propertyId", title, link from alert where type = 'rate_import_pending' and state = 'open' order by created_at desc limit 20`,
   ),
+  suggested: await rawRows<{ propertyId: string; title: string; nights: number }>(
+    ctx.tx,
+    sql`select p.id as "propertyId", p.title, (y.summary->>'nights')::int as nights
+      from yield_settings y join property p on p.id = y.property_id
+      where y.mode = 'suggest' and (y.summary->>'nights')::int > 0
+        and p.archived_at is null and p.state <> 'archived' order by nights desc, p.title`,
+  ),
 }));
+
+/** One line for the price rules however many listings they have something to say about. */
+function ruleTips(
+  suggested: ReadonlyArray<{ propertyId: string; title: string; nights: number }>,
+  t: Awaited<ReturnType<typeof getTranslations<"calendar">>>,
+): Tip[] {
+  const [only, ...others] = suggested;
+  if (!only) return [];
+  if (others.length === 0)
+    return [
+      {
+        propertyId: only.propertyId,
+        title: t("tipRules", { name: only.title, n: only.nights }),
+        link: `/calendar/rules/listing/${only.propertyId}`,
+      },
+    ];
+  const nights = suggested.reduce((n, s) => n + s.nights, 0);
+  return [
+    {
+      propertyId: null,
+      title: t("tipRulesMany", { n: nights, listings: suggested.length }),
+      link: "/calendar/rules",
+    },
+  ];
+}
 
 export async function generateMetadata() {
   const t = await getTranslations("calendar");
@@ -65,6 +103,7 @@ export default async function CalendarPage({
   const labels = Object.fromEntries(
     CALENDAR_LABEL_KEYS.map((k) => [k, t.raw(k) as string]),
   ) as CalendarLabels;
+  const tips = [...ruleTips(ctx.suggested, t), ...ctx.tips];
   const propertyId = sp.propertyId ?? sp.property;
   const fromParam = sp.from ?? sp.date;
   const from = fromParam && ISO.test(fromParam) ? fromParam : today;
@@ -101,7 +140,7 @@ export default async function CalendarPage({
           }
           properties={ctx.properties}
           from={sp.from && ISO.test(sp.from) ? sp.from : today}
-          tipsCount={ctx.tips.length}
+          tipsCount={tips.length}
           labels={labels}
         />
       ) : (
@@ -112,7 +151,7 @@ export default async function CalendarPage({
           propertyId={propertyId}
           groups={groups}
           properties={ctx.properties}
-          tips={ctx.tips}
+          tips={tips}
           phone={phone}
           labels={labels}
         />

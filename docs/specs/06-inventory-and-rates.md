@@ -1,6 +1,6 @@
 # 06 — Inventory, Rates & the Calendar
 
-**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). Not yet built: presence avatars (CAL-6), history popover UI (the audit-backed endpoint exists), yield rules (§6.5) and promotions (§6.6), which M6/M7 pick up. The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
+**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). Price rules with a live preview and "why this price" on every night shipped in December 2026 (§6.5). Not yet built: presence avatars (CAL-6), history popover UI (the audit-backed endpoint exists) and promotions sent to the channels (§6.6). The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
 
 **Primary personas:** `revenue_manager`, `property_manager`, `portfolio_manager`.
 
@@ -78,31 +78,35 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   and paste blocks, `Cmd/Ctrl+Z` to undo. A revenue manager should never need the
   mouse.
 - **CAL-2** Click a night or drag across nights (Shift-click extends, ⌘/Ctrl-click adds
-  another range, even on another listing) → a panel under the strip for the selection,
-  named after the listing and the nights it will change ("Alfama Loft · 16–18 Nov, 3 nights ·
-  Mon, Tue, Wed"): price per night with what the old price was and what each connected OTA
-  shows after its markup, Open/Block, the channels the nights are open on, minimum and maximum
-  nights, the weekdays a guest may check in on (an unticked weekday writes `closedToArrival`
-  on those nights), a private note, and where to apply it (the selection, every base plan of
-  these listings, or every listing on screen). One "Save N nights" press writes only what was
-  touched, as one undo entry; "More settings" keeps check-out closure and a percentage change
-  that previews before it applies (BULK-1). No dialogs. A right-click on a night opens the same
-  verbs as a menu (set price, block, open, minimum stay, private note, new reservation on
-  these dates, copy price, paste to selection), and one key each does the same: `P`, `B`, `O`,
-  `M`, `N`, `R`, `⌘C`, `⌘V`; `T` jumps to tonight; with no night focused `←`/`→` move the
+  another range, even on another listing) → a panel beside the strip for the selection, always
+  in view with the nights it changes and named after them ("Alfama Loft · 16–18 Nov, 3 nights ·
+  Mon, Tue, Wed"). It opens when the mouse lets go, so no night moves under a drag, and the
+  strip scrolls to keep the selection visible. In sight: price per night with what the old
+  price was and what each connected OTA shows after its markup, why the price rules set it and
+  "Keep my price" (§6.5), Open/Block, minimum and maximum nights and a private note. Under
+  "More settings": where to apply it (the selection, every base plan of these listings, or
+  every listing on screen), the weekdays a guest may check in on (an unticked weekday writes
+  `closedToArrival` on those nights), check-out closure and a percentage change that previews
+  before it applies (BULK-1). One "Save N nights" press, always in reach at the foot of the
+  panel, writes only what was touched, as one undo entry. No dialogs. On a phone the panel is a
+  sheet. A right-click on a night opens the same verbs as a menu (set price, block, open,
+  minimum stay, keep this price, private note, new reservation on these dates, copy price,
+  paste to selection), and one key each does the same: `P`, `B`, `O`, `M`, `K`, `N`, `R`,
+  `⌘C`, `⌘V`; `T` jumps to tonight; with no night focused `←`/`→` move the
   strip a week, `1`–`4` pick 14/30/60/90 nights and `Y` opens the year. These keys act only
   while the strip has focus, never from the window (WCAG 2.1.4); `↓` enters the strip on
   tonight, `Shift+F10` or the menu key opens the menu with its first verb focused, and a click
   on a day header selects that night on every listing. The strip is an ARIA grid: each night is
-  named in full ("Sea View · Standard · Tue 24 Dec · €120 · Sent · Note: …") and its sync state
-  is a shape as well as a colour. The night card also shows beside the night the keyboard is
-  on, and stays while the pointer is over it (WCAG 1.4.13). Hovering a night shows
-  a card: your price, what the guest sees on each connected OTA (markup and rounding from
-  §6.6), the direct price, the minimum stay, any closure, the sync state and the private
-  note. The toolbar carries Strip/Month/Year, the range, a property and group filter, Today,
-  the price tips, the gear to Pricing & availability and `?`; a "Tricks that save you clicks"
-  card lists every one of these, and a toast after each save names the nights and the
-  channels told, with Undo and ⌘Z.
+  named in full ("Sea View · Standard · Tue 24 Dec · €120 · raised by price rules · Sent ·
+  Note: …") and its sync state is a shape as well as a colour. The night card also shows beside
+  the night the keyboard is on, and stays while the pointer is over it (WCAG 1.4.13). Hovering
+  a night shows a card: your price and, when the price rules had a say, the price before them
+  and what each rule did; what guests see on each connected OTA (markup and rounding from §6.6)
+  and direct; the minimum stay and the rule behind it, any closure, the sync state and the
+  private note. The toolbar carries Timeline/Month/Year, the range, a property and group
+  filter, Today, the price tips, the gear to Pricing & availability and `?`; a "Tricks that
+  save you clicks" card lists every one of these, and a toast after each save names the nights
+  and the channels told, with Undo and ⌘Z. Undo is offered only for what it can take back.
 - **CAL-2a** Rows follow the portfolio shape: a listing with one room type and one base
   plan is one row carrying its cover photo (first library photo, else the photo an import
   brought), its title and a subtitle (city · plan · rooms); its derived plans fold under a
@@ -142,9 +146,10 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   average price; nights in a season carry the season's colour. Tiles for occupancy over the
   next twelve months, revenue on the books, nights blocked by reason, seasons and price tips;
   a month opens the strip at that month.
-- **CAL-11** Price tips are what a pricing engine proposes and has not applied (open
+- **CAL-11** Price tips are what is proposed and not applied: the changes the price rules
+  suggest on listings that only take suggestions (§6.5) and what a pricing engine sent (open
   `rate_import_pending` alerts from §6.5b). The calendar counts them and links to the review;
-  with none it says so and says where they would come from. There is no tip engine of our own.
+  with none it says so and links to the page where price rules are set up.
 
 ## 6.3 Bulk update
 
@@ -183,40 +188,78 @@ cut-off days, release windows. Each rule has a plain-language summary
 ("Hold 1 room back per type inside 3 days of arrival") because opaque rules are
 how properties end up with mystery inventory.
 
-## 6.5 Yield rules (rule-based revenue management)
+## 6.5 Price rules (yield rules)
 
-Deterministic and inspectable — not a black box.
+**Personas:** the owner-operator who prices by hand today, and the `revenue_manager` of
+[spec 02](./02-personas-and-rbac.md). Called "Price rules" on screen, `yield_rule` in the code,
+the permissions and the audit log.
 
-```yaml
-name: "Weekend crunch"
-priority: 10
-scope: { room_types: [double, twin], rate_plans: [flexible] }
-window: { days_ahead: 0..21 }
-when:
-  all:
-    - occupancy_pct: { gte: 80 }
-    - day_of_week: [fr, sa]
-then:
-  - adjust_rate: { percent: +15 }
-  - set_restriction: { min_stay: 2 }
-guard_rails: { rate_floor: 90.00, rate_ceiling: 400.00, max_daily_change_pct: 25 }
-```
+Deterministic and inspectable, not a black box. Every tool that raises and lowers prices gets the
+same complaint: a price changed and nobody can say why
+([research](../research/2026-12-competitors-version-a.md) §4). So a rule is one sentence, a price
+is a sum anybody can check, and a person's price is never quietly replaced.
 
-- **YR-1** Rules evaluate on a schedule and on relevant events (booking,
-  cancellation, availability change); the winning rule per cell is decided by
-  priority, and the calendar shows *which* rule set a value.
-- **YR-2** Guard rails are absolute — a rule may never breach floor, ceiling or
-  max daily change. Breaches are logged and alerted, not clamped silently.
-- **YR-3** **Simulation mode**: run against the last 90 days and report what would
-  have changed and the estimated revenue delta. Nobody should enable automation
-  blind.
-- **YR-4** **Shadow mode**: compute and record recommendations without pushing,
-  with a one-click "apply".
-- **YR-5** Manual edits win for a configurable "hold" period (default 48 h) so
-  automation does not fight a human mid-decision.
-- **YR-6** A single global kill switch stops all automation per property, instantly.
-- **YR-7** Every automated change is audited with the rule id and version, and
-  appears in the cell history as an `automation` actor.
+**A rule** is a name, one condition, one action and the listings it applies to (all of them, or
+chosen ones):
+
+| Condition | Says | Ready-made rule |
+|---|---|---|
+| `dates` | nights from one date to another, every year or once | High season: +25%, at least 3 nights |
+| `weekday` | certain nights of the week | Weekends: Friday and Saturday +12% |
+| `lead_time` | nights at least or at most N days away | Last minute: −15% within 5 days, 1 night accepted. Far ahead: +8% from 120 days |
+| `occupancy` | how full: this property that night, this property the week around it, or every listing in the same city | Filling up: +10% from 75%. Quiet weeks: −10% under 30% |
+| `gap` | free nights stuck between two bookings, at most N | Gaps between bookings: −5%, any stay that fits the gap |
+
+Every condition but `dates` can be limited to a stretch of the year. The action is a percentage
+(−90% to +300%), and optionally a minimum stay: at least N nights, or down to N nights.
+
+**One rule of each kind counts on a night, the most precise one.** A rule for chosen listings
+wins over one for all of them; then the narrower condition wins ("within 3 days" over "within 14
+days", two weeks of August over the summer). There are no priority numbers to keep in order.
+Different kinds add up in one fixed order: dates, weekday, lead time, occupancy, gap.
+
+**A price is always computed from the night's own price**, never from the price a rule set
+before, so running the rules twice changes nothing. `rate_day.rules` keeps the night's own price
+and minimum stay, one step per rule, and the limit that stopped them. The editor says when another
+rule counts instead of the one being written.
+
+- **YR-1** The rules run on their own: `yield.evaluate` looks every five minutes for listings
+  where something they read has changed (a booking, a cancellation, a block, a price, a rule) and
+  once for every listing when its day turns. A listing whose neighbours in the same city fill up
+  is due as well when a rule looks at the city. Saving a rule, a mode or a limit runs them at once.
+- **YR-2** Limits are absolute: a lowest and a highest price per rate plan, and the largest
+  change from the night's own price that the listing allows. A rule stops there and the night says
+  so. A limit stops a move, it never causes one: a night already below the lowest price is not
+  raised by a discount.
+- **YR-3** **Looking back.** A listing's page prices its last 90 days as the rules would have,
+  each sold night with what was known when it was booked, and shows the difference in money. It
+  assumes the same guests would have booked and says so; empty nights are counted, never priced.
+- **YR-4** **Suggestions first.** Each listing is Off, Suggest or Automatic. Suggest is where the
+  switch starts: the rules work out every change and write none. The listing's page sums them up
+  per reason ("Weekends +12% · 44 nights · €130 to €152"), with a chart of the year, and one button
+  puts them on sale; "Keep mine" takes a stretch of nights out. The rule editor draws the same
+  chart while the rule is being written, on a listing of the host's choice.
+- **YR-5** **A person's price wins.** A price set by hand becomes the night's own price and is left
+  alone for the hold (48 hours by default, a setting; never changed is an option). "Keep my price"
+  on the calendar, in the panel, the menu or with `K`, keeps it for good, from the rules and from
+  an imported price list, until somebody lets the rules back in.
+- **YR-6** The switch: a listing set to Off can get every night's own price back in one press, or
+  keep the prices on sale as its own.
+- **YR-7** Every run is one reversible operation through the ordinary path (local cells, derived
+  plans, push, inverse) and an audit entry naming the rules and their versions, with an
+  `automation` actor when nobody pressed the button. The page lists the latest runs, each with
+  Undo; undoing a run puts that listing on Suggest, or the next run would only do it again.
+
+**On the calendar** every night the rules changed carries an arrow up or down, every kept night a
+lock, and the night card reads the sum aloud: "Your price €136. Before price rules €121. Weekends
++12%." Permissions: `yield_rule:read|create|update|delete` for the rules and the limits,
+`yield_rule:execute` to switch a listing, put suggestions on sale or undo a run, and
+`ari:update_rate` to keep a price.
+
+Acceptance: a rule from a ready-made card to a live preview takes one press and to a saved rule two;
+a booking that leaves two free nights between stays lowers them within five minutes and accepts two
+nights; a price typed by hand is still there after the next run; undoing a run restores every night
+exactly, derived plans included.
 
 ## 6.5b Rate import (an external pricing engine)
 

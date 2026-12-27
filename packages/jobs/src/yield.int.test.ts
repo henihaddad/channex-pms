@@ -222,6 +222,8 @@ describe("suggestions (YR-4)", () => {
       return runYield(tx, ORG, view!, rules, clock, { ...by, user: { id: user } }, true);
     });
     expect(r).toMatchObject({ applied: true });
+    // nothing is waiting for a decision any more
+    expect((await due(flat)).summary).toMatchObject({ nights: 0, upliftMinor: 0 });
     const friday = await cell(flat.plan, "2026-09-04");
     expect(friday.values.rate).toBe(11_200);
     expect(friday).toMatchObject({ source: "yield_rule", sync_state: "pending" });

@@ -76,6 +76,19 @@ export interface RoomNight {
   available: number | null;
 }
 
+/** One time the rules wrote prices on a listing. */
+export interface YieldRunRecord {
+  id: string;
+  propertyId: string;
+  title: string;
+  nights: number;
+  state: string;
+  at: string;
+  rules: Array<{ id: string; version: number; name: string }>;
+  /** A person pressed "apply"; otherwise the schedule ran it. */
+  byPerson: boolean;
+}
+
 const idList = (ids: readonly string[]) =>
   sql.join(
     ids.map((i) => sql`${i}`),
@@ -245,6 +258,13 @@ export class DrizzleYieldRepository {
     );
   }
 
+  async markDue(propertyIds: readonly string[]): Promise<void> {
+    if (propertyIds.length === 0) return;
+    await this.tx.execute(
+      sql`update yield_settings set due_at = clock_timestamp() where mode <> 'off' and property_id in (${idList(propertyIds)})`,
+    );
+  }
+
   async setPriceLimits(
     ratePlanId: string,
     limits: { floorMinor: number | null; ceilingMinor: number | null },
@@ -294,8 +314,9 @@ export class DrizzleYieldRepository {
 
   // ---- what a run reads ------------------------------------------------------------------------
 
-  async properties(propertyIds: readonly string[]): Promise<YieldProperty[]> {
-    if (propertyIds.length === 0) return [];
+  /** The given listings, or every active one of the organization. */
+  async properties(propertyIds?: readonly string[]): Promise<YieldProperty[]> {
+    if (propertyIds?.length === 0) return [];
     const rows = await rawRows<{
       id: string;
       title: string;
@@ -311,7 +332,7 @@ export class DrizzleYieldRepository {
       sql`select p.id, p.title, p.currency, p.timezone, nullif(lower(btrim(p.address->>'city')), '') as city, p.settings->'pricing' as pricing,
           i.floor_minor as floor, i.ceiling_minor as ceiling, i.max_change_bps as max_change
         from property p left join rate_import_settings i on i.property_id = p.id
-        where p.id in (${idList(propertyIds)}) and p.archived_at is null and p.state <> 'archived' order by p.title, p.id`,
+        where ${propertyIds ? sql`p.id in (${idList(propertyIds)}) and` : sql``} p.archived_at is null and p.state <> 'archived' order by p.title, p.id`,
     );
     return rows.map((r) => ({
       id: r.id,
@@ -432,6 +453,31 @@ export class DrizzleYieldRepository {
         r.property_id,
         { nights: r.nights, differenceMinor: Number(r.difference ?? 0), pinned: r.pinned },
       ]),
+    );
+  }
+
+  /** Nights each rule has a part in now, by rule id: "what is this rule doing?" in one number. */
+  async nightsPerRule(from: string): Promise<Map<string, number>> {
+    const rows = await rawRows<{ id: string; nights: number }>(
+      this.tx,
+      sql`select step->>'ruleId' as id, count(*)::int as nights
+        from rate_day r join rate_plan rp on rp.id = r.rate_plan_id and rp.archived_at is null
+          join availability_day a on a.room_type_id = rp.room_type_id and a.date = r.date and a.available > 0
+          cross join lateral jsonb_array_elements(r.rules->'steps') step
+        where r.rules is not null and r.date >= ${from} group by 1`,
+    );
+    return new Map(rows.map((r) => [r.id, r.nights]));
+  }
+
+  /** The latest times the rules wrote prices, newest first, each one reversible. */
+  async runs(limit: number, propertyId?: string): Promise<YieldRunRecord[]> {
+    return rawRows<YieldRunRecord>(
+      this.tx,
+      sql`select b.id, b.property_id as "propertyId", p.title, b.cell_count as nights, b.state, b.created_at::text as at,
+          b.input->'rules' as rules, b.created_by is not null as "byPerson"
+        from bulk_operation b join property p on p.id = b.property_id
+        where b.input->>'kind' = 'yield_rule' ${propertyId ? sql`and b.property_id = ${propertyId}` : sql``}
+        order by b.created_at desc limit ${limit}`,
     );
   }
 

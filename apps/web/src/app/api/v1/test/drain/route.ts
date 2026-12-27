@@ -35,6 +35,7 @@ import {
   propertiesToProvision,
   replanOperations,
   runDailyCloses,
+  runDueYieldRules,
   runProvisioning,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
@@ -102,6 +103,8 @@ export const POST = publicRoute("test_hook", async (req) => {
       replanned++;
     }
   const escalations = await escalateTurnovers(opsDeps);
+  // spec 06 §6.5: listings whose bookings, prices or rules changed are priced again
+  const repriced = await runDueYieldRules({ db: c.db.db, clock: c.clock, crypto: c.crypto, log });
   // spec 09: mirror threads and reviews, run automation, deliver what the console queued
   const messagingDeps = {
     db: c.db.db,
@@ -240,6 +243,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     health,
     replanned,
     escalations,
+    repriced: repriced.map((r) => ({ ...r.summary, propertyId: r.propertyId, applied: r.applied })),
     closes,
     messages,
     reviews,

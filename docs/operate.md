@@ -27,6 +27,7 @@ What to watch, what runs when, and where to look when something is off.
 | `reconcile.nightly`                                            | 03:30        | Read every cell back and repair drift                      |
 | `tenants.purge`                                                | 03:15        | Purge tenants 30 days into offboarding                     |
 | `rollups.nightly`                                              | 02:45        | Rebuild the analytics facts (45 days back, 400 ahead)      |
+| `yield.evaluate`                                               | 5 min        | Price rules on the listings where something changed        |
 | `rollups.changed`                                              | hourly, :35  | Refresh the days touched by bookings since the last hour   |
 | `alerts.compute`                                               | hourly, :40  | Raise and close alerts from the fresh numbers              |
 | `statements.sweep`, `statements.autosend`, `retention.purge`   | 04:00–04:40  | Owner statements, retention                                |

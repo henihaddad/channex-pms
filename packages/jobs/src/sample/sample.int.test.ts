@@ -136,6 +136,26 @@ describe("sample portfolio", () => {
     expect(open!.n).toBe(0);
   });
 
+  it("prices Lisbon by rule, waits for a yes elsewhere, and says why", async () => {
+    const rows = await inOrg((tx) =>
+      rawRows<{ mode: string; listings: number; waiting: number; ruled: number }>(
+        tx,
+        sql`select coalesce(y.mode, 'off') as mode, count(*)::int as listings,
+              coalesce(sum((y.summary->>'nights')::int), 0)::int as waiting, sum(d.ruled)::int as ruled
+            from property p left join yield_settings y on y.property_id = p.id
+            cross join lateral (select count(*) as ruled from rate_day r
+              where r.property_id = p.id and jsonb_array_length(r.rules->'steps') > 0) d
+            group by 1 order by 1`,
+      ),
+    );
+    const by = Object.fromEntries(rows.map((r) => [r.mode, r]));
+    expect(by.auto).toMatchObject({ listings: 5, waiting: 0 });
+    expect(by.auto!.ruled).toBeGreaterThan(100);
+    expect(by.suggest).toMatchObject({ listings: 5, ruled: 0 });
+    expect(by.suggest!.waiting).toBeGreaterThan(100);
+    expect(by.off!.listings).toBe(1);
+  });
+
   it("every address in it is reserved, so no mail can leave", async () => {
     const rows = await inOrg((tx) =>
       rawRows<{ e: string }>(

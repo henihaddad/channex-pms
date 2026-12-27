@@ -91,6 +91,8 @@ export async function loadYieldViews(
   clock: Clock,
   rules: readonly PricingRule[],
   days = HORIZON_DAYS,
+  /** Adding a city up is the one costly question, so it is asked only when a rule needs it. */
+  withCity = usesCity(rules),
 ): Promise<YieldView[]> {
   const repo = new DrizzleYieldRepository(tx, orgId);
   const properties = await repo.properties(propertyIds);
@@ -111,7 +113,7 @@ export async function loadYieldViews(
     LocalDate.parse(from).minusDays(AROUND_DAYS).toString(),
     LocalDate.parse(to).plusDays(AROUND_DAYS).toString(),
   );
-  const cities = usesCity(rules)
+  const cities = withCity
     ? await repo.cityNights(
         properties.flatMap((p) => (p.city ? [p.city] : [])),
         from,
@@ -242,7 +244,8 @@ export async function runYield(
   }
   const operationId = await writeChanges(tx, orgId, view, plan.changes, clock, by);
   const summary = summarise(plan, plan.changes.length);
-  await record(summary);
+  // what is kept with the listing is what is still waiting, and nothing is
+  await record({ ...summary, nights: 0, raised: 0, lowered: 0, minStay: 0, upliftMinor: 0 });
   return { propertyId, applied: true, summary, operationId };
 }
 

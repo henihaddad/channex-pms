@@ -252,8 +252,8 @@ expense and payout that needs them, and every guest who still owes.
   MTD vs budget, action queue, sync strip. Revenue: 90-day occupancy strip, pickup, pace, low and
   high demand dates, booking window. Reservations and guest relations: queues. Finance: revenue,
   commission, withheld taxes, disputes, expiring cards. Viewer: KPIs vs last year, no PII.
-  Widget rearrangement, the rate-parity table, yield rule activity and the competitor plugin are
-  deferred.
+  Widget rearrangement, the rate-parity table and the competitor plugin are deferred; what the
+  price rules do has a page of its own ([06 §6.5](./06-inventory-and-rates.md)).
 - **Today (design canvas, November 2026).** The console's front page keeps to the day: the four
   numbers each carry the line behind them (arrivals with the check-in form done, same-day
   changeovers, units sold tonight, revenue against the same weekday last week); "Needs you" is

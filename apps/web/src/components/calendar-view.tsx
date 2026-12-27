@@ -143,12 +143,14 @@ export function CalendarView({
     <div className="space-y-3">
       <div className="hidden lg:flex">{viewSwitch}</div>
       <div className="flex items-center justify-end gap-2 lg:hidden">
-        <Link
-          href="/calendar?view=strip"
-          className={`inline-flex h-[34px] items-center rounded-full border px-3 text-[13px] font-semibold ${tips.length > 0 ? "border-amber-300 bg-amber-50 text-warning-soft-foreground" : "border-border bg-surface"}`}
-        >
-          {tips.length > 0 ? plural(L.tipsShort, { n: tips.length }, locale) : L.priceTips}
-        </Link>
+        {tips.length > 0 ? (
+          <Link
+            href={tips[0]!.link}
+            className="inline-flex h-[34px] items-center rounded-full border border-amber-300 bg-amber-50 px-3 text-[13px] font-semibold text-warning-soft-foreground"
+          >
+            {plural(L.tipsShort, { n: tips.length }, locale)}
+          </Link>
+        ) : null}
         <Link
           href={yearHref}
           className="inline-flex h-[34px] items-center rounded-full border border-border bg-surface px-3 text-[13px] font-semibold"

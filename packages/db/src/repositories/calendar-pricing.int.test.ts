@@ -5,21 +5,28 @@ import {
   diffProjection,
   FakeClock,
   Id,
+  nightRules,
   projectRevision,
+  rulesAfterEdit,
   DEFAULT_PRICING,
   type BookingRevisionPayload,
   type Crypto,
   type Id as IdT,
+  type RestrictionValues,
+  type RuleBasis,
 } from "@pms/core";
 import { createTestDb } from "../testing/index.js";
 import type { DbHandle } from "../client.js";
-import { withoutTenant, withTenant, type Tx } from "../tenant.js";
+import { rawRows, withoutTenant, withTenant, type Tx } from "../tenant.js";
 import * as s from "../schema/index.js";
+import { sql } from "drizzle-orm";
+import { DrizzleAriStore } from "./ari.js";
 import { DrizzlePropertyRepository } from "./properties.js";
 import { DrizzleBookingRepository } from "./bookings.js";
-import { loadGrid, loadStays, saveNightNotes } from "./calendar.js";
+import { cellStatesSince, loadGrid, loadStays, saveNightNotes } from "./calendar.js";
 import { DrizzlePricingDefaultsRepository } from "./pricing.js";
 import { DrizzleSeasonRepository, loadYearNights } from "./seasons.js";
+import { DrizzleYieldRepository } from "./yield.js";
 
 /**
  * The calendar's bars, notes, pricing defaults, seasons and year (spec 06 §6.2, §6.6)
@@ -218,5 +225,78 @@ describe("pricing defaults and seasons (spec 06 §6.6)", () => {
     expect(y.nights.find((n) => n.date === "2026-11-08")!.booked).toBe(0);
     expect(y.revenueMinor).toBe(36_000);
     expect(y.ratePlanTitle).not.toBeNull();
+  });
+});
+
+describe("why a night costs what it costs (spec 06 §6.5)", () => {
+  const basis: RuleBasis = {
+    base: { rate: 10_000, rates: { "2": 10_000 }, minStay: 3 },
+    steps: [
+      {
+        ruleId: Id.next(),
+        version: 2,
+        name: "Weekends",
+        kind: "weekday",
+        adjustBps: 1200,
+        minStay: 2,
+      },
+    ],
+    stopped: "ceiling",
+  };
+  const night = "2026-11-21";
+  const grid = () =>
+    run(async (tx) => {
+      const [p] = await loadGrid(tx, {
+        dateFrom: "2026-11-20",
+        dateTo: "2026-11-22",
+        propertyIds: [propertyId],
+      });
+      const plan = p!.roomTypes[0]!.ratePlans.find((x) => x.id === ratePlanId)!;
+      return { smart: p!.smartPricing, why: plan.cells.map((c) => [c[0], c[4]] as const) };
+    });
+
+  it("travels with the night, on the grid and on the live updates, and only there", async () => {
+    expect((await grid()).smart).toEqual({ mode: "off", holdHours: null });
+    const before = new Date(Date.now() - 1000).toISOString();
+    await run(async (tx) => {
+      await new DrizzleAriStore(tx).relabelRates([{ ratePlanId, date: night, basis }]);
+      const repo = new DrizzleYieldRepository(tx, ORG);
+      await repo.setMode([propertyId], "auto");
+      await repo.setHoldHours([propertyId], 24);
+      await repo.pin(propertyId, [{ ratePlanId, date: night }], true);
+    });
+    const after = await grid();
+    expect(after.smart).toEqual({ mode: "auto", holdHours: 24 });
+    expect(after.why).toEqual([
+      ["2026-11-20", undefined],
+      [night, { ...nightRules(basis), pinned: true }],
+      ["2026-11-22", undefined],
+    ]);
+    const live = await run((tx) => cellStatesSince(tx, [propertyId], before));
+    expect(live.filter((c) => c.kind === "rate" && c.rules).map((c) => [c.date, c.rules])).toEqual([
+      [night, { ...nightRules(basis), pinned: true }],
+    ]);
+  });
+
+  it("says the same after an edit on screen as in the database", async () => {
+    const edits: RestrictionValues[] = [
+      { rate: 9_000 },
+      { rates: { 2: 9_000 } },
+      { minStay: 1 },
+      { rate: 9_000, minStay: 1 },
+      { stopSell: true },
+    ];
+    for (const b of [basis, { ...basis, pinned: true }, { ...basis, base: { minStay: 3 } }])
+      for (const edit of edits) {
+        const [row] = await run((tx) =>
+          rawRows<{ left: RuleBasis | null }>(
+            tx,
+            sql`select rate_rules_after_edit(${JSON.stringify(b)}::jsonb, ${JSON.stringify(edit)}::jsonb) as "left"`,
+          ),
+        );
+        expect(rulesAfterEdit(nightRules(b), edit), JSON.stringify([b.base, edit])).toEqual(
+          nightRules(row!.left),
+        );
+      }
   });
 });

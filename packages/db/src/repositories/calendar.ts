@@ -1,10 +1,14 @@
 import { sql } from "drizzle-orm";
 import {
   channelKey,
+  nightRules,
   parsePricingDefaults,
+  type NightRules,
   type PriceRounding,
   type PricingDefaults,
   type RestrictionValues,
+  type RuleBasis,
+  type SmartPricingMode,
   type SyncState,
 } from "@pms/core";
 import { rawRows, type Tx } from "../tenant.js";
@@ -15,6 +19,8 @@ export type RateCellWire = [
   values: RestrictionValues,
   state: SyncState,
   version: number,
+  /** Only on a night the price rules changed or a person keeps: why it costs what it costs. */
+  rules?: NightRules,
 ];
 export type AvailCellWire = [date: string, available: number, state: SyncState, version: number];
 
@@ -47,6 +53,8 @@ export interface GridProperty {
   channels: string[];
   /** Per-channel markup and rounding (spec 06 §6.6). */
   pricing: { markupBps: PricingDefaults["markupBps"]; rounding: PriceRounding };
+  /** Smart pricing on this listing (spec 06 §6.5): off, only suggesting, or pricing by itself. */
+  smartPricing: { mode: SmartPricingMode; holdHours: number | null };
   /** Private notes on nights in the range, keyed `${ratePlanId}|${date}`. */
   notes: Record<string, string>;
   roomTypes: GridRoomType[];
@@ -84,6 +92,8 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
     pricing: unknown;
     notes: Record<string, string> | null;
     channels: string[] | null;
+    smart_mode: SmartPricingMode | null;
+    hold_hours: number | null;
   }>(
     tx,
     sql`select p.id, p.title, p.kind, p.currency, p.state,
@@ -95,8 +105,8 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
       coalesce(
         (select ph.storage_key from photo ph where ph.property_id = p.id order by ph.position, ph.id limit 1),
         p.settings #>> '{content,photos,0}'
-      ) as photo_url
-      from property p where p.archived_at is null and p.state <> 'archived' ${filter} order by p.title, p.id`,
+      ) as photo_url, y.mode as smart_mode, y.hold_hours
+      from property p left join yield_settings y on y.property_id = p.id where p.archived_at is null and p.state <> 'archived' ${filter} order by p.title, p.id`,
   );
   if (props.length === 0) return [];
   const ids = sql.join(
@@ -128,9 +138,10 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
     values: RestrictionValues;
     sync_state: SyncState;
     version: number;
+    rules: RuleBasis | null;
   }>(
     tx,
-    sql`select rate_plan_id, date::text, values, sync_state, version from rate_day where property_id in (${ids}) and date between ${q.dateFrom} and ${q.dateTo} order by rate_plan_id, date`,
+    sql`select rate_plan_id, date::text, values, sync_state, version, rules from rate_day where property_id in (${ids}) and date between ${q.dateFrom} and ${q.dateTo} order by rate_plan_id, date`,
   );
   const availCells = await rawRows<{
     room_type_id: string;
@@ -143,11 +154,15 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
     sql`select room_type_id, date::text, available, sync_state, version from availability_day where property_id in (${ids}) and date between ${q.dateFrom} and ${q.dateTo} order by room_type_id, date`,
   );
   const rateByPlan = new Map<string, RateCellWire[]>();
-  for (const c of rateCells)
-    rateByPlan.set(c.rate_plan_id, [
-      ...(rateByPlan.get(c.rate_plan_id) ?? []),
-      [c.date, c.values, c.sync_state, c.version],
-    ]);
+  for (const c of rateCells) {
+    const why = nightRules(c.rules);
+    const cell: RateCellWire = why
+      ? [c.date, c.values, c.sync_state, c.version, why]
+      : [c.date, c.values, c.sync_state, c.version];
+    const cells = rateByPlan.get(c.rate_plan_id);
+    if (cells) cells.push(cell);
+    else rateByPlan.set(c.rate_plan_id, [cell]);
+  }
   const availByRt = new Map<string, AvailCellWire[]>();
   for (const c of availCells)
     availByRt.set(c.room_type_id, [
@@ -191,6 +206,7 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
     pricing: (({ markupBps, rounding }) => ({ markupBps, rounding }))(
       parsePricingDefaults(p.pricing),
     ),
+    smartPricing: { mode: p.smart_mode ?? "off", holdHours: p.smart_mode ? p.hold_hours : null },
     notes: p.notes ?? {},
     roomTypes: rtByProp.get(p.id) ?? [],
   }));
@@ -347,6 +363,8 @@ export async function cellStatesSince(
     state: SyncState;
     version: number;
     value: unknown;
+    /** Why a rate costs what it costs, when the price rules or a person had a say (spec 06 §6.5). */
+    rules?: NightRules;
     updatedAt: string;
   }>
 > {
@@ -361,11 +379,12 @@ export async function cellStatesSince(
     state: SyncState;
     version: number;
     value: unknown;
+    rules: RuleBasis | null;
     updated_at: string;
   }>(
     tx,
-    sql`select rate_plan_id as id, date::text, sync_state as state, version, values as value, greatest(updated_at, coalesce(synced_at, updated_at)) as updated_at
-      from rate_day where property_id in (${ids}) and greatest(updated_at, coalesce(synced_at, updated_at)) > ${since} order by 6 limit 5000`,
+    sql`select rate_plan_id as id, date::text, sync_state as state, version, values as value, rules, greatest(updated_at, coalesce(synced_at, updated_at)) as updated_at
+      from rate_day where property_id in (${ids}) and greatest(updated_at, coalesce(synced_at, updated_at)) > ${since} order by updated_at limit 5000`,
   );
   const avail = await rawRows<{
     id: string;
@@ -377,18 +396,22 @@ export async function cellStatesSince(
   }>(
     tx,
     sql`select room_type_id as id, date::text, sync_state as state, version, available as value, greatest(updated_at, coalesce(synced_at, updated_at)) as updated_at
-      from availability_day where property_id in (${ids}) and greatest(updated_at, coalesce(synced_at, updated_at)) > ${since} order by 6 limit 5000`,
+      from availability_day where property_id in (${ids}) and greatest(updated_at, coalesce(synced_at, updated_at)) > ${since} order by updated_at limit 5000`,
   );
   return [
-    ...rate.map((r) => ({
-      kind: "rate" as const,
-      id: r.id,
-      date: r.date,
-      state: r.state,
-      version: r.version,
-      value: r.value,
-      updatedAt: r.updated_at,
-    })),
+    ...rate.map((r) => {
+      const rules = nightRules(r.rules);
+      return {
+        kind: "rate" as const,
+        id: r.id,
+        date: r.date,
+        state: r.state,
+        version: r.version,
+        value: r.value,
+        ...(rules ? { rules } : {}),
+        updatedAt: r.updated_at,
+      };
+    }),
     ...avail.map((r) => ({
       kind: "availability" as const,
       id: r.id,

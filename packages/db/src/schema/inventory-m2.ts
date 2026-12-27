@@ -168,5 +168,11 @@ export const bulkOperation = pgTable(
     createdAt: ts("created_at").notNull().default(now()),
     undoneAt: ts("undone_at"),
   },
-  (t) => [index("bulk_operation_property_idx").on(t.propertyId, t.createdAt)],
+  (t) => [
+    index("bulk_operation_property_idx").on(t.propertyId, t.createdAt),
+    // the runs of the pricing rules across every listing (spec 06 §6.5)
+    index("bulk_operation_rules_idx")
+      .on(t.orgId, t.createdAt)
+      .where(sql`${t.input}->>'kind' = 'yield_rule'`),
+  ],
 );

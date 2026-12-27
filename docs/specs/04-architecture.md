@@ -213,7 +213,7 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | `booking.process` | medium | Revision application + ack. |
 | `booking.ack_sweep` | 1 | Safety net: re-ack anything unacked after 5 min. |
 | `messages.sync` | medium | Thread/message pull, send retries. |
-| `automation.run` | medium | Scheduled guest messaging, yield rules. |
+| `automation.run` | medium | Scheduled guest messaging. Price rules run on the `system` queue (`yield.evaluate`, [06 §6.5](./06-inventory-and-rates.md)). |
 | `reconcile.ari` | low | Nightly drift detection per property. |
 | `reports.build` | low | Aggregate rollups, scheduled exports. |
 | `notify.deliver` | high | Email/push/webhook fan-out. |

@@ -6,7 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Price rules (personas: the owner-operator who prices by hand and the revenue manager, spec 02;
+  spec 06 §6.5). Weekends, last minute, seasons, busy and quiet weeks and gaps between bookings,
+  each a sentence you can read, with a year-long preview on your own listing while you write it.
+  Every listing is off, only gets suggestions, or prices itself every five minutes within your
+  lowest and highest price. Every night on the calendar says why it costs what it costs, a price
+  you set by hand is left alone, `K` keeps it for good, and every run can be undone.
+- Explore with sample data (persona: the host deciding whether to move, spec 02). One press opens a
+  separate workspace with eleven listings, their bookings, messages, owners and cleanings, where
+  nothing reaches a channel, a guest or a bank.
+
 ### Changed
+
+- The calendar's editing panel opens beside the nights it changes instead of far below them, keeps
+  them in view and keeps Save in reach. The night card shows what each guest sees in one list, and
+  Undo is offered only for what it can take back (spec 06, CAL-2).
 
 - The hosted database moved to Neon in Frankfurt (AWS eu-central-1) with all its data, and both
   Workers (`otabridge-app` and `otabridge-jobs`) are placed there (`placement.region` =
@@ -28,6 +44,10 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+
+- A card saved on the payment provider's page is kept. Coming back from it undid the save,
+  so Billing kept asking for a card. A build check now refuses the mistake behind it (`goTo` in
+  `with-permission.ts`; persona: the host paying for OTAbridge, spec 02).
 
 - A new booking no longer reopens nights that were blocked (persona: the host with a unit under
   repair, spec 02; spec 05 §5.4.2). The worker recomputed availability from bookings alone, so a

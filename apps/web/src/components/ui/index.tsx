@@ -18,6 +18,7 @@ import { DateInput as DateInputField } from "./date-input";
 export { cn };
 export { buttonClasses };
 export { DateInput } from "./date-input";
+export { Segments } from "./segments";
 
 // ---------------------------------------------------------------- buttons
 
@@ -549,8 +550,14 @@ export function Card({
   return (
     <section className={cn("flex flex-col gap-4 rounded-card p-5", frame, own.join(" "))} {...rest}>
       {title || actions ? (
-        <header className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
+        // with a sentence under the title, the actions move below it when there is no room beside it
+        <header
+          className={cn(
+            "flex items-start justify-between gap-x-4 gap-y-3",
+            description && "flex-wrap",
+          )}
+        >
+          <div className={cn("min-w-0", description && "flex-[1_1_16rem]")}>
             {title ? (
               <h2 className="font-sans text-base font-bold text-foreground">{title}</h2>
             ) : null}
@@ -559,9 +566,11 @@ export function Card({
           {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
         </header>
       ) : null}
-      <div className={cn(inner.length ? inner.join(" ") : "block", contentClassName)}>
-        {children}
-      </div>
+      {children === null || children === undefined || children === false ? null : (
+        <div className={cn(inner.length ? inner.join(" ") : "block", contentClassName)}>
+          {children}
+        </div>
+      )}
     </section>
   );
 }
@@ -1037,5 +1046,5 @@ export { SectionTabs, SectionTabsContext, SectionTabsSlot, type SectionTab } fro
 import { SectionTabsSlot } from "./section-tabs";
 // ConsoleHotkeys is imported from "./hotkeys" directly: re-exported here, it put cmdk on every page
 export { OPEN_PALETTE_EVENT } from "./palette-event";
-export { announce, ConfirmSubmit, SubmitButton } from "./submit";
+export { announce, ConfirmDialog, ConfirmSubmit, SubmitButton, SwitchSubmit } from "./submit";
 export type { PaletteItem, PaletteLabels } from "./command-palette";

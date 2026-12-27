@@ -107,6 +107,57 @@ export interface RuleBasis {
 }
 
 /**
+ * The basis without its references: what a screen needs to say why a night costs what it costs.
+ * It travels with every rule-priced night of the calendar, so it carries nothing else.
+ */
+export interface NightRules {
+  base: { rate?: number; minStay?: number };
+  steps: ReadonlyArray<Pick<RuleStep, "name" | "kind" | "adjustBps" | "minStay">>;
+  stopped?: RailStop;
+  pinned?: boolean;
+}
+
+export function nightRules(basis: RuleBasis | null | undefined): NightRules | undefined {
+  if (!basis) return undefined;
+  const { rate, minStay } = basis.base;
+  return {
+    base: {
+      ...(rate !== undefined ? { rate } : {}),
+      ...(minStay !== undefined ? { minStay } : {}),
+    },
+    steps: basis.steps.map((s) => ({
+      name: s.name,
+      kind: s.kind,
+      adjustBps: s.adjustBps,
+      ...(s.minStay !== undefined ? { minStay: s.minStay } : {}),
+    })),
+    ...(basis.stopped ? { stopped: basis.stopped } : {}),
+    ...(basis.pinned ? { pinned: true } : {}),
+  };
+}
+
+/**
+ * What is left of it once somebody else writes the night: a price typed by hand becomes the
+ * night's own price, a minimum stay the rules set stays theirs, and the reverse. The calendar
+ * shows it at once; the database does the same (`rate_rules_after_edit`).
+ */
+export function rulesAfterEdit(
+  rules: NightRules | undefined,
+  edited: RestrictionValues,
+): NightRules | undefined {
+  if (!rules) return undefined;
+  const priced = edited.rate !== undefined || edited.rates !== undefined;
+  const { rate, minStay } = rules.base;
+  const base = {
+    ...(rate !== undefined && !priced ? { rate } : {}),
+    ...(minStay !== undefined && edited.minStay === undefined ? { minStay } : {}),
+  };
+  if (Object.keys(base).length === 0 && !rules.pinned) return undefined;
+  const { stopped, ...rest } = rules;
+  return { ...rest, base, ...(stopped && !priced ? { stopped } : {}) };
+}
+
+/**
  * A cell on its way to the calendar with the rule basis it brings along: a run of the rules, or
  * an undo that puts a night back exactly as it was. Without `basis` the writer is somebody else,
  * and the values it writes become the night's own.
@@ -464,7 +515,7 @@ export interface PriceExplanation {
 /** "Why this price": null when the rules did not set it. */
 export function explainPrice(
   values: RestrictionValues,
-  basis: RuleBasis | null | undefined,
+  basis: NightRules | null | undefined,
 ): PriceExplanation | null {
   const base = basis?.base.rate;
   if (!basis || base === undefined || values.rate == null) return null;
@@ -485,7 +536,7 @@ export function explainPrice(
 /** "Why this minimum stay": null when the rules did not set it. */
 export function explainMinStay(
   values: RestrictionValues,
-  basis: RuleBasis | null | undefined,
+  basis: NightRules | null | undefined,
 ): { base: number; final: number; by: string | null } | null {
   const base = basis?.base.minStay;
   if (!basis || base === undefined) return null;
@@ -557,12 +608,8 @@ function canonical(b: RuleBasis | null): string {
   ]);
 }
 
-/**
- * What the rules would do to a property's future nights (YR-2, YR-4, YR-5). Pure: the same
- * function is the preview, the suggestion and the run. Nights with nothing left to sell are not
- * touched; a night somebody priced by hand inside the hold, or pinned, is left alone.
- */
-export function planRules(input: {
+/** What a run, a suggestion and a preview read about a property's future nights. */
+export interface RuleInput {
   propertyId: string;
   rules: readonly PricingRule[];
   cells: readonly RuleCell[];
@@ -575,7 +622,22 @@ export function planRules(input: {
   /** Null: a price set by hand is never touched. */
   holdHours: number | null;
   nowIso: string;
-}): RulePlan {
+}
+
+/** A price somebody set by hand inside the hold window (YR-5). */
+function isHeld(input: RuleInput, key: string): boolean {
+  const editedAt = input.manualEditedAt?.get(key);
+  if (!editedAt) return false;
+  const holdMs = input.holdHours === null ? Infinity : input.holdHours * 3_600_000;
+  return Date.parse(input.nowIso) - Date.parse(editedAt) < holdMs;
+}
+
+/**
+ * What the rules would do to a property's future nights (YR-2, YR-4, YR-5). Pure: the same
+ * function is the preview, the suggestion and the run. Nights with nothing left to sell are not
+ * touched; a night somebody priced by hand inside the hold, or pinned, is left alone.
+ */
+export function planRules(input: RuleInput): RulePlan {
   const plan: RulePlan = {
     changes: [],
     relabels: [],
@@ -587,8 +649,6 @@ export function planRules(input: {
     priced: 0,
     upliftMinor: 0,
   };
-  const holdMs = input.holdHours === null ? Infinity : input.holdHours * 3_600_000;
-  const now = Date.parse(input.nowIso);
   for (const cell of input.cells) {
     const key = `${cell.ratePlanId}|${cell.date}`;
     const facts = input.facts.get(key);
@@ -635,8 +695,7 @@ export function planRules(input: {
     }
     if (night.minStay !== before.minStay) values.minStay = night.minStay;
     const moves = Object.keys(values).length > 0;
-    const editedAt = input.manualEditedAt?.get(key);
-    if ((moves || basis) && editedAt && now - Date.parse(editedAt) < holdMs) {
+    if ((moves || basis) && isHeld(input, key)) {
       plan.held += 1;
       continue;
     }
@@ -662,6 +721,62 @@ export function planRules(input: {
     });
   }
   return plan;
+}
+
+/** One night as a chart or a table draws it: its own price, and the price with the rules. */
+export interface CurveNight {
+  date: string;
+  own: number | null;
+  rate: number | null;
+  ownMinStay: number;
+  minStay: number;
+  steps: RuleStep[];
+  stopped: RailStop | null;
+  /** Why the rules leave the night alone: nothing left to sell, or a price a person chose. */
+  kept: "closed" | "manual" | null;
+}
+
+/** The nights of one rate plan as the rules would have them, in date order (YR-4). */
+export function priceCurve(input: RuleInput, ratePlanId: string): CurveNight[] {
+  return input.cells
+    .filter((c) => c.ratePlanId === ratePlanId)
+    .sort((a, b) => (a.date < b.date ? -1 : 1))
+    .map((cell): CurveNight => {
+      const key = `${cell.ratePlanId}|${cell.date}`;
+      const facts = input.facts.get(key);
+      const base = baseOf(cell);
+      const asIs = (kept: CurveNight["kept"]): CurveNight => ({
+        date: cell.date,
+        own: base.rate,
+        rate: cell.values.rate ?? base.rate,
+        ownMinStay: base.minStay,
+        minStay: cell.values.minStay ?? 1,
+        steps: [],
+        stopped: null,
+        kept,
+      });
+      if (!facts || base.rate === null || cell.values.stopSell) return asIs("closed");
+      if (cell.basis?.pinned) return asIs("manual");
+      const night = priceNight(
+        { rate: base.rate, minStay: base.minStay },
+        facts,
+        input.rules,
+        input.propertyId,
+        { rails: input.railsFor(ratePlanId), roundTo: input.roundTo },
+      );
+      const moves = night.rate !== base.rate || night.minStay !== base.minStay;
+      if (moves && isHeld(input, key)) return asIs("manual");
+      return {
+        date: cell.date,
+        own: base.rate,
+        rate: night.rate,
+        ownMinStay: base.minStay,
+        minStay: night.minStay,
+        steps: moves ? night.steps : [],
+        stopped: night.stopped,
+        kept: null,
+      };
+    });
 }
 
 /** Prices per number of guests move with the night's price, in proportion. */

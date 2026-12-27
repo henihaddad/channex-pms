@@ -14,12 +14,18 @@ import {
   mondayIndex,
   plural,
   type GridProperty,
+  type RateCell,
   type Stay,
   type Values,
 } from "@/components/calendar-shared";
 import { parsePrice, priceInput } from "@/components/calendar-price";
+import { KeepPrice, RuleMark, ruleMove, ruleMoveWords, WhyPanel } from "@/components/calendar-why";
 import { day, money } from "@/lib/format";
-import { loadStaysAction, saveNightNotesAction } from "@/app/(console)/calendar/calendar.actions";
+import {
+  keepNightPricesAction,
+  loadStaysAction,
+  saveNightNotesAction,
+} from "@/app/(console)/calendar/calendar.actions";
 
 const monthStart = (iso: string): string => `${iso.slice(0, 7)}-01`;
 const monthEnd = (first: string): string => {
@@ -156,7 +162,7 @@ export function CalendarMonth({
     return body.undoId ?? null;
   };
 
-  const save = async (s: { rate?: number; values: Values; note: string | null }) => {
+  const save = async (s: SheetSave) => {
     if (!plan) return;
     const ids: string[] = [];
     const rate = s.rate;
@@ -180,6 +186,12 @@ export function CalendarMonth({
       await saveNightNotesAction({
         propertyId: pid,
         notes: picked.map((date) => ({ ratePlanId: plan.id, date, body: s.note! })),
+      });
+    if (s.keep !== null)
+      await keepNightPricesAction({
+        propertyId: pid,
+        nights: picked.map((date) => ({ ratePlanId: plan.id, date })),
+        keep: s.keep,
       });
     setUndoIds(ids);
     setMessage(plural(L.savedNights, { n: picked.length }, locale));
@@ -282,6 +294,7 @@ export function CalendarMonth({
             const booked = !!stay || soldOut(d);
             const blocked = cell?.[1].stopSell === true;
             const isSel = lo !== null && hi !== null && d >= lo && d <= hi;
+            const ruled = cell && !booked && !blocked ? ruleMove(cell[1], cell[4]) : null;
             const tone = isSel
               ? "bg-accent text-accent-foreground border-accent"
               : booked
@@ -294,12 +307,15 @@ export function CalendarMonth({
                 >
                   {Number(d.slice(8))}
                 </span>
-                <span className="text-[9px] opacity-80">
-                  {booked && !isSel
-                    ? ""
-                    : blocked
-                      ? L.blocked
-                      : money(cell?.[1].rate, currency, locale)}
+                <span className="flex items-center gap-0.5 text-[9px]">
+                  <span className="opacity-80">
+                    {booked && !isSel
+                      ? ""
+                      : blocked
+                        ? L.blocked
+                        : money(cell?.[1].rate, currency, locale)}
+                  </span>
+                  {ruled && !isSel ? <RuleMark move={ruled} /> : null}
                 </span>
               </>
             );
@@ -312,7 +328,10 @@ export function CalendarMonth({
                 : blocked
                   ? L.blocked
                   : money(cell?.[1].rate, currency, locale),
-            ].join(" · ");
+              ruleMoveWords(ruled, L),
+            ]
+              .filter(Boolean)
+              .join(" · ");
             return booked && stay && !isSel ? (
               <Link
                 key={d}
@@ -360,7 +379,7 @@ export function CalendarMonth({
           planId={plan.id}
           dates={picked}
           currency={currency}
-          cells={picked.map((d) => cellOf(d)?.[1] ?? {})}
+          cells={picked.map((d) => cellOf(d) ?? [d, {}, "synced", 0])}
           onClose={() => setSel(null)}
           onSave={save}
         />
@@ -404,6 +423,14 @@ export function CalendarMonth({
   );
 }
 
+type SheetSave = {
+  rate?: number;
+  values: Values;
+  note: string | null;
+  /** "Keep my price": out of the price rules' reach, back to them, or null to leave it. */
+  keep: boolean | null;
+};
+
 /** The bottom sheet (design): dates and nights, price, open or block, minimum stay and note, save. */
 function MonthSheet({
   L,
@@ -411,7 +438,7 @@ function MonthSheet({
   planId,
   dates,
   currency,
-  cells,
+  cells: nights,
   onClose,
   onSave,
 }: {
@@ -420,11 +447,12 @@ function MonthSheet({
   planId: string;
   dates: string[];
   currency: string;
-  cells: Values[];
+  cells: RateCell[];
   onClose: () => void;
-  onSave: (s: { rate?: number; values: Values; note: string | null }) => Promise<void>;
+  onSave: (s: SheetSave) => Promise<void>;
 }) {
   const locale = useLocale();
+  const cells = nights.map((c) => c[1]);
   const same = <K extends keyof Values>(k: K) =>
     cells.every((c) => c[k] === cells[0]?.[k]) ? cells[0]?.[k] : undefined;
   const rate0 = same("rate");
@@ -437,6 +465,9 @@ function MonthSheet({
   const [more, setMore] = useState(false);
   const [min, setMin] = useState(min0 !== undefined ? String(min0) : "");
   const [note, setNote] = useState(note0);
+  const rulesReach = property.smartPricing.mode !== "off" || nights.some((c) => c[4] !== undefined);
+  const keep0 = nights.every((c) => c[4]?.pinned === true);
+  const [keep, setKeep] = useState(keep0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const symbol = money(0, currency, locale).replace(/[\d.,\s−-]/g, "") || currency;
@@ -471,13 +502,14 @@ function MonthSheet({
       rate: r !== undefined && r !== rate0 ? r : undefined,
       values,
       note: note !== note0 ? note : null,
+      keep: keep !== keep0 ? keep : null,
     });
     setBusy(false);
   };
 
   return (
     <section
-      className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2.5 rounded-t-[20px] bg-surface px-4 pt-2.5 pb-7 shadow-[0_-12px_32px_rgba(20,23,22,.12)] lg:static lg:rounded-card lg:border lg:border-border lg:pb-5 lg:shadow-none"
+      className="fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col gap-2.5 overflow-y-auto rounded-t-[20px] bg-surface px-4 pt-2.5 pb-[calc(env(safe-area-inset-bottom)+4.25rem)] shadow-[0_-12px_32px_rgba(20,23,22,.12)] lg:static lg:max-h-none lg:rounded-card lg:border lg:border-border lg:pb-5 lg:shadow-none"
       data-testid="month-sheet"
       aria-label={range}
     >
@@ -508,6 +540,22 @@ function MonthSheet({
           }}
         />
       </label>
+      <WhyPanel
+        nights={nights.map((c) => ({ values: c[1], rules: c[4] }))}
+        currency={currency}
+        href={`/calendar/rules/listing/${property.id}`}
+        L={L}
+        locale={locale}
+      />
+      {rulesReach ? (
+        <KeepPrice
+          checked={keep}
+          onChange={setKeep}
+          holdHours={property.smartPricing.holdHours}
+          L={L}
+          locale={locale}
+        />
+      ) : null}
       <div className="flex gap-1.5">
         <button
           type="button"

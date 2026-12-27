@@ -52,6 +52,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tch,
     tprop,
     tfin,
+    tcal,
   ] = await Promise.all([
     orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
     orgId ? reservationBadges(orgId) : { requests: 0, needsRoom: 0 },
@@ -71,6 +72,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("channels"),
     getTranslations("properties"),
     getTranslations("financials"),
+    getTranslations("calendar"),
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
   // the role in the org from the cookie came with the rest; only a fallback org needs its own read
@@ -103,7 +105,14 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         { href: "/inbox/kpi", label: ti("kpi") },
       ],
     },
-    { item: { href: "/calendar", label: t("calendar") }, tabs: [] },
+    {
+      item: { href: "/calendar", label: t("calendar") },
+      firstTab: t("tabs.calendar"),
+      tabs: [
+        { href: "/calendar/rules", label: t("tabs.priceRules") },
+        { href: "/calendar/settings", label: tcal("settings.title") },
+      ],
+    },
     {
       item: { href: "/reservations", label: t("reservations") },
       firstTab: t("tabs.all"),
@@ -449,32 +458,34 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     s: "/settings",
   };
   const tp = await getTranslations("nav.palette");
+  // raw: the palette puts in the name or the day itself, while somebody types
+  const word = (key: Parameters<typeof tp.raw>[0]) => tp.raw(key) as string;
   const paletteLabels = {
-    placeholder: tp("placeholder"),
-    empty: tp("empty"),
-    reservations: tp("reservations"),
-    properties: tp("properties"),
-    pages: tp("pages"),
-    actions: tp("actions"),
-    footer: tp("footer"),
-    keys: tp("keys"),
-    replyTo: tp("replyTo"),
-    replySub: tp("replySub"),
-    newFor: tp("newFor"),
-    newForSub: tp("newForSub"),
-    block: tp("block"),
-    blockSub: tp("blockSub"),
-    calendarOf: tp("calendarOf"),
-    calendarOfSub: tp("calendarOfSub"),
-    try: tp("try"),
-    blockCmd: tp("blockCmd"),
-    blockCmdSub: tp("blockCmdSub"),
-    fromDay: tp("fromDay"),
-    priceCmd: tp("priceCmd"),
-    priceCmdSub: tp("priceCmdSub"),
-    switchCmd: tp("switchCmd"),
-    switchCmdSub: tp("switchCmdSub"),
-    examples: [tp("example1"), tp("example2"), tp("example3")],
+    placeholder: word("placeholder"),
+    empty: word("empty"),
+    reservations: word("reservations"),
+    properties: word("properties"),
+    pages: word("pages"),
+    actions: word("actions"),
+    footer: word("footer"),
+    keys: word("keys"),
+    replyTo: word("replyTo"),
+    replySub: word("replySub"),
+    newFor: word("newFor"),
+    newForSub: word("newForSub"),
+    block: word("block"),
+    blockSub: word("blockSub"),
+    calendarOf: word("calendarOf"),
+    calendarOfSub: word("calendarOfSub"),
+    try: word("try"),
+    blockCmd: word("blockCmd"),
+    blockCmdSub: word("blockCmdSub"),
+    fromDay: word("fromDay"),
+    priceCmd: word("priceCmd"),
+    priceCmdSub: word("priceCmdSub"),
+    switchCmd: word("switchCmd"),
+    switchCmdSub: word("switchCmdSub"),
+    examples: [word("example1"), word("example2"), word("example3")],
     languages: Object.fromEntries(LOCALES.map((l) => [l, t(`languages.${l}`)])),
   };
 

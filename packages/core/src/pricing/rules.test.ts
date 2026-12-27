@@ -9,7 +9,9 @@ import {
   gapsOf,
   inSpan,
   nightFacts,
+  nightRules,
   planRules,
+  priceCurve,
   priceNight,
   restoreCells,
   restoredBasis,
@@ -17,6 +19,7 @@ import {
   ruleMatches,
   ruleProblems,
   ruleTemplate,
+  rulesAfterEdit,
   simulateRules,
   winningRules,
   type NightFacts,
@@ -570,6 +573,37 @@ describe("running the rules", () => {
     });
   });
 
+  it("the preview draws exactly what a run then writes", () => {
+    fc.assert(
+      fc.property(calendarArb, fc.array(ruleArb, { maxLength: 8 }), railsArb, (n, rules, rails) => {
+        const w = world(n);
+        const input = {
+          propertyId: P,
+          rules,
+          cells: w.cells,
+          facts: w.facts,
+          railsFor: () => rails,
+          roundTo: 100,
+          manualEditedAt: new Map([[`rp|${TODAY}`, NOW]]),
+          holdHours: 48,
+          nowIso: NOW,
+        };
+        const curve = priceCurve(input, "rp");
+        const written = applyPlan(w.cells, planRules(input));
+        expect(curve.map((c) => [c.date, c.rate, c.minStay])).toEqual(
+          written.map((c) => [c.date, c.values.rate, c.values.minStay ?? 1]),
+        );
+        for (const c of curve) {
+          // a night left alone, or moved by nothing, has nothing to explain
+          if (c.kept || (c.rate === c.own && c.minStay === c.ownMinStay))
+            expect(c.steps).toEqual([]);
+          if (c.kept === "closed") expect(w.facts.has(`rp|${c.date}`)).toBe(false);
+        }
+        expect(priceCurve(input, "another plan")).toEqual([]);
+      }),
+    );
+  });
+
   it("reads the price under the rules from the night itself", () => {
     expect(
       baseOf({
@@ -614,6 +648,53 @@ describe("why this price", () => {
     // the minimum stay is still a rule's, the price was typed since
     expect(explainPrice(values, { base: { minStay: 3 }, steps: [] })).toBeNull();
     expect(explainMinStay(values, { base: { rate: 1 }, steps: [] })).toBeNull();
+  });
+});
+
+describe("what the calendar carries with a night", () => {
+  const basis = {
+    base: { rate: 10_000, rates: { "2": 10_000 }, minStay: 3 },
+    steps: [
+      {
+        ruleId: "a",
+        version: 4,
+        name: "Late",
+        kind: "lead_time" as const,
+        adjustBps: -1000,
+        minStay: 1,
+      },
+    ],
+    stopped: "floor" as const,
+  };
+
+  it("keeps the reasons and leaves the references behind", () => {
+    const carried = nightRules(basis);
+    expect(carried).toEqual({
+      base: { rate: 10_000, minStay: 3 },
+      steps: [{ name: "Late", kind: "lead_time", adjustBps: -1000, minStay: 1 }],
+      stopped: "floor",
+    });
+    expect(nightRules(null)).toBeUndefined();
+    // both explain a night the same way
+    const values = { rate: 9_000, minStay: 1 };
+    expect(explainPrice(values, carried)).toEqual(explainPrice(values, basis));
+    expect(explainMinStay(values, carried)).toEqual(explainMinStay(values, basis));
+  });
+
+  it("forgets the reason for whatever a person writes, and only that", () => {
+    const carried = nightRules(basis);
+    expect(rulesAfterEdit(carried, { rate: 8_000 })).toEqual({
+      base: { minStay: 3 },
+      steps: carried!.steps,
+    });
+    expect(rulesAfterEdit(carried, { minStay: 2 })).toEqual({ ...carried, base: { rate: 10_000 } });
+    expect(rulesAfterEdit(carried, { stopSell: true })).toEqual(carried);
+    expect(rulesAfterEdit(carried, { rate: 8_000, minStay: 2 })).toBeUndefined();
+    expect(rulesAfterEdit({ ...carried!, pinned: true }, { rate: 1, minStay: 2 })).toEqual({
+      base: {},
+      steps: carried!.steps,
+      pinned: true,
+    });
   });
 });
 

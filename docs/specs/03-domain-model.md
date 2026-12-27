@@ -152,7 +152,8 @@ erDiagram
   RATE_PLAN }o--|| RATE_PLAN : "derived from (parent)"
   RATE_PLAN }o--o| TAX_SET : taxed_by
   RATE_PLAN }o--o| POLICY : governed_by
-  YIELD_RULE }o--|| PROPERTY : applies_to
+  YIELD_RULE }o--o{ PROPERTY : applies_to
+  PROPERTY ||--o| YIELD_SETTINGS : priced_by_rules
   AVAILABILITY_RULE }o--|| ROOM_TYPE : constrains
 ```
 
@@ -160,12 +161,13 @@ erDiagram
 |---|---|---|
 | `RoomType` | `channex_room_type_id`, `title`, `count_of_rooms`, `occ_adults/children/infants`, `max_occupancy`, `default_occupancy`, `facilities[]`, `content`, `is_system_managed` | The sellable bucket. `is_system_managed` is true for `single_unit` properties. |
 | `Unit` | `room_type_id`, `name`, `floor`, `attributes` (accessible, connecting, pets, view, wifi_name), `access` (lockbox/smart-lock ref), `status`, `owner_agreement_id?` | **Native.** Drives turnover, access codes, and owner attribution. For STR this is where the apartment's real-world detail lives. |
-| `RatePlan` | `channex_rate_plan_id`, `room_type_id`, `title`, `currency`, `sell_mode` (`per_room`\|`per_person`), `parent_rate_plan_id`, `derived_option`, `meal_plan`, `tax_set_id`, `policy_id` | Derived plans store their modifier and are *computed*, never hand-edited. |
+| `RatePlan` | `channex_rate_plan_id`, `room_type_id`, `title`, `currency`, `sell_mode` (`per_room`\|`per_person`), `parent_rate_plan_id`, `derived_option`, `meal_plan`, `tax_set_id`, `policy_id`, `floor`, `ceiling` | Derived plans store their modifier and are *computed*, never hand-edited. `floor` and `ceiling` are the lowest and highest price a rule or an import may reach. |
 | `OccupancyPrice` | `rate_plan_id`, `occupancy`, `base_offset` | Supports Channex's multi-occupancy `rates[]` payload. |
 | `AvailabilityDay` | `property_id`, `room_type_id`, `date`, `available`, `synced_available`, `sync_state`, `updated_by`, `updated_at` | One row per room type per date. `available` is desired; `synced_available` is what Channex confirmed. |
-| `RateDay` | `rate_plan_id`, `date`, `rate`, `rates_by_occupancy`, `min_stay`, `min_stay_arrival`, `min_stay_through`, `max_stay`, `closed_to_arrival`, `closed_to_departure`, `stop_sell`, `synced_*`, `sync_state`, `source` | One row per rate plan per date. `source`: `manual`\|`yield_rule`\|`derived`\|`import`\|`api`. |
+| `RateDay` | `rate_plan_id`, `date`, `rate`, `rates_by_occupancy`, `min_stay`, `min_stay_arrival`, `min_stay_through`, `max_stay`, `closed_to_arrival`, `closed_to_departure`, `stop_sell`, `synced_*`, `sync_state`, `source`, `rules` | One row per rate plan per date. `source`: `manual`\|`yield_rule`\|`derived`\|`import`\|`api`. `rules` is the night's own price and one step per price rule, or a person keeping the price; empty when neither has a say. |
 | `AvailabilityRule` | `room_type_id`, `type`, `params`, `date_range` | Mirrors the Channex Availability Rules collection: keep-back, cut-off, release. |
-| `YieldRule` | `scope`, `priority`, `trigger`, `action`, `guard_rails`, `enabled` | Deterministic, auditable, dry-runnable ([06](./06-inventory-and-rates.md)). |
+| `YieldRule` | `name`, `condition`, `action`, `property_ids?`, `position`, `enabled`, `version` | One sentence each: when, and what it does to the price and the minimum stay ([06 §6.5](./06-inventory-and-rates.md)). A change raises `version`, which prices and the audit log name. |
+| `YieldSettings` | `property_id`, `mode` (`off`\|`suggest`\|`auto`), `hold_hours`, `due_at`, `last_run_at`, `summary` | How far the price rules may go on a listing, when they are due, and what is waiting for a yes. |
 | `Season` | `name`, `date_ranges[]`, `colour` | Calendar readability and bulk-edit targeting. |
 | `TaxSet` / `Tax` | `logic`, `rate`, `applies_to`, `is_inclusive` | Mirrors Channex taxes and tax sets. Tourist tax per jurisdiction lives here. |
 | `Policy` | `cancellation_policy`, `deposit`, `check_in/out_times`, `internal_code` | Mirrors the Channex hotel-policy collection. |

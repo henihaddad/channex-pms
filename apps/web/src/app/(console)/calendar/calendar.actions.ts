@@ -20,6 +20,7 @@ import {
   type GridBlock,
   type GridStay,
 } from "@pms/db";
+import { keepPrices } from "@/server/smart-pricing";
 import { withPermission } from "@/server/with-permission";
 
 const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -53,6 +54,24 @@ export const saveNightNotesAction = withPermission<[z.infer<typeof notesInput>],
     resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
   },
   async (ctx, i) => saveNightNotes(ctx.tx, i.propertyId, i.notes),
+);
+
+const keepInput = z.object({
+  propertyId: z.uuid(),
+  nights: z.array(z.object({ ratePlanId: z.uuid(), date: iso })).max(5000),
+  keep: z.boolean(),
+});
+/** "Keep this price" on the selected nights, or hand them back to the price rules (YR-5). */
+export const keepNightPricesAction = withPermission<[z.infer<typeof keepInput>], void>(
+  "ari:update_rate",
+  {
+    scope: "property",
+    schema: keepInput,
+    resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
+  },
+  async (ctx, i) => {
+    await keepPrices(ctx, i.propertyId, i.nights, i.keep);
+  },
 );
 
 const propertyScope = {

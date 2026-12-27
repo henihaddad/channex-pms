@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { useFormStatus } from "react-dom";
 import { buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
 import { cn } from "./cn";
@@ -37,8 +37,10 @@ export function SubmitButton({
   testId?: string;
   "aria-label"?: string;
 }) {
-  const { pending } = useFormStatus();
-  const label = pending
+  const { pending, data } = useFormStatus();
+  // one of several buttons in a form: only the one pressed says it is working
+  const pressed = pending && (name === undefined || data.get(name) === value);
+  const label = pressed
     ? (pendingLabel ?? (typeof children === "string" ? `${children}…` : children))
     : children;
   return (
@@ -48,12 +50,60 @@ export function SubmitButton({
       value={value}
       formAction={formAction}
       disabled={disabled || pending}
-      aria-busy={pending || undefined}
+      aria-busy={pressed || undefined}
       aria-label={ariaLabel}
       data-testid={testId}
       className={buttonClasses(variant, size, className, fullWidth)}
     >
       {label}
+    </button>
+  );
+}
+
+/**
+ * An on/off switch that submits its form at once: `name` carries the state it asks for, "1" or
+ * "0". It shows that state while the action runs, so a click is answered before the server is.
+ */
+export function SwitchSubmit({
+  on,
+  name,
+  label,
+  testId,
+}: {
+  on: boolean;
+  name: string;
+  /** What the switch controls; the state itself is announced by the role. */
+  label: string;
+  testId?: string;
+}) {
+  const { pending } = useFormStatus();
+  const shown = pending ? !on : on;
+  return (
+    <button
+      type="submit"
+      role="switch"
+      aria-checked={shown}
+      aria-label={label}
+      name={name}
+      value={on ? "0" : "1"}
+      disabled={pending}
+      data-testid={testId}
+      // 24px tall with room around it: the target is larger than the drawing (WCAG 2.5.8)
+      className="group -m-1.5 inline-flex shrink-0 rounded-full p-1.5 disabled:opacity-70"
+    >
+      <span
+        className={cn(
+          "relative h-6 w-10.5 rounded-full border transition-colors",
+          shown ? "border-accent bg-accent" : "border-border-control bg-default",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-1/2 size-4.5 -translate-y-1/2 rounded-full bg-white shadow-surface transition-[inset-inline-start]",
+            shown ? "start-5" : "start-0.5 border border-border-control",
+          )}
+        />
+      </span>
     </button>
   );
 }
@@ -95,13 +145,7 @@ export function ConfirmSubmit({
   "aria-label"?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const bodyId = useId();
   const { pending } = useFormStatus();
-  useEffect(() => {
-    if (!pending) return;
-    ref.current?.close();
-  }, [pending]);
   return (
     <>
       <button
@@ -116,45 +160,91 @@ export function ConfirmSubmit({
       >
         {pending && pendingLabel ? pendingLabel : children}
       </button>
-      <dialog
+      <ConfirmDialog
         ref={ref}
-        aria-labelledby={titleId}
-        aria-describedby={body ? bodyId : undefined}
-        className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-card border border-border bg-surface p-5 text-foreground shadow-float backdrop:bg-foreground/40"
-      >
-        <p id={titleId} className="font-display text-lg font-bold">
-          {title}
-        </p>
-        {body ? (
-          <div id={bodyId} className="mt-2 text-sm leading-relaxed text-muted">
-            {body}
-          </div>
-        ) : null}
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            autoFocus
-            onClick={() => ref.current?.close()}
-            className={buttonClasses("secondary", "md")}
-          >
-            {cancelLabel}
-          </button>
-          <button
-            type="submit"
-            name={name}
-            value={value}
-            data-testid={testId ? `${testId}-confirm` : undefined}
-            className={buttonClasses(
-              variant === "danger" ? "primary" : variant,
-              "md",
-              cn(variant === "danger" && "bg-danger hover:bg-danger/90"),
-            )}
-          >
-            {confirmLabel}
-          </button>
-        </div>
-      </dialog>
+        title={title}
+        body={body}
+        confirmLabel={confirmLabel}
+        cancelLabel={cancelLabel}
+        variant={variant}
+        {...(testId ? { testId: `${testId}-confirm` } : {})}
+        {...(name ? { name } : {})}
+        {...(value === undefined ? {} : { value })}
+      />
     </>
+  );
+}
+
+/**
+ * The question itself, for a trigger that is not a plain button: call `showModal()` on the ref.
+ * It sits inside the action's <form>, and closes once the form is on its way.
+ */
+export function ConfirmDialog({
+  ref,
+  title,
+  body,
+  confirmLabel,
+  cancelLabel,
+  variant = "danger",
+  name,
+  value,
+  testId,
+}: {
+  ref: RefObject<HTMLDialogElement | null>;
+  title: ReactNode;
+  body?: ReactNode;
+  confirmLabel: ReactNode;
+  cancelLabel: ReactNode;
+  variant?: ButtonVariant;
+  name?: string;
+  value?: string;
+  testId?: string;
+}) {
+  const titleId = useId();
+  const bodyId = useId();
+  const { pending } = useFormStatus();
+  useEffect(() => {
+    if (pending) ref.current?.close();
+  }, [pending, ref]);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      aria-describedby={body ? bodyId : undefined}
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-card border border-border bg-surface p-5 text-start whitespace-normal text-foreground shadow-float backdrop:bg-foreground/40"
+    >
+      <p id={titleId} className="font-display text-lg font-bold">
+        {title}
+      </p>
+      {body ? (
+        <div id={bodyId} className="mt-2 text-sm leading-relaxed text-muted">
+          {body}
+        </div>
+      ) : null}
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <button
+          type="button"
+          autoFocus
+          onClick={() => ref.current?.close()}
+          className={buttonClasses("secondary", "md")}
+        >
+          {cancelLabel}
+        </button>
+        <button
+          type="submit"
+          name={name}
+          value={value}
+          data-testid={testId}
+          className={buttonClasses(
+            variant === "danger" ? "primary" : variant,
+            "md",
+            cn(variant === "danger" && "bg-danger hover:bg-danger/90"),
+          )}
+        >
+          {confirmLabel}
+        </button>
+      </div>
+    </dialog>
   );
 }
 
