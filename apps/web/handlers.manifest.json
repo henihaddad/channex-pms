@@ -339,6 +339,30 @@
     "permission": "channel:create"
   },
   {
+    "file": "src/app/(console)/channels/prices/prices.actions.ts",
+    "export": "loadChannelPrices",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/channels/prices/prices.actions.ts",
+    "export": "retryChannelPriceAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/channels/prices/prices.actions.ts",
+    "export": "saveChannelPricesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/financials/financials.actions.ts",
     "export": "loadFinancialOverview",
     "kind": "action",
@@ -2482,6 +2506,20 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "report:read"
+  },
+  {
+    "file": "src/app/api/v1/pricing/channels/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:read"
+  },
+  {
+    "file": "src/app/api/v1/pricing/channels/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:update"
   },
   {
     "file": "src/app/api/v1/pricing/explain/route.ts",

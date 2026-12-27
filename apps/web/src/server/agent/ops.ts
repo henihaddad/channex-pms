@@ -27,6 +27,7 @@ import {
   pauseChannel,
   resumeChannel,
 } from "./channel-ops";
+import { getChannelPrices, setChannelMarkup } from "./channel-price-ops";
 import {
   applyPriceSuggestions,
   explainPrice,
@@ -839,6 +840,8 @@ export const OPS: readonly Op[] = [
   explainPrice,
   applyPriceSuggestions,
   setSmartPricing,
+  getChannelPrices,
+  setChannelMarkup,
   listOpportunities,
   applyOpportunitiesOp,
   dismissOpportunities,

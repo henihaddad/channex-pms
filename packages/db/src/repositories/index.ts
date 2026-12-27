@@ -59,6 +59,12 @@ export {
   type RateImportSettings,
 } from "./pricing.js";
 export {
+  DrizzleChannelPriceRepository,
+  type ChannelPriceConnection,
+  type ChannelPriceListing,
+  type MeasuredChannelFee,
+} from "./channel-prices.js";
+export {
   DrizzleSmartPricingRepository,
   type SmartNight,
   type SmartPricingPlan,

@@ -285,6 +285,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/pricing/explain?propertyId&ratePlanId&night` (the sum behind one price, [06 §6.5](./06-inventory-and-rates.md)) | `yield_rule:read` | `explain_price` |
   | `POST /api/v1/pricing/suggestions/apply` | `ari:bulk_execute` | `apply_price_suggestions` |
   | `PUT /api/v1/pricing/smart` (mode, base, limits, goal) | `yield_rule:update` | `set_smart_pricing` |
+  | `GET /api/v1/pricing/channels?propertyId` (what a channel keeps, what is added there, what is left, [06 §6.6a](./06-inventory-and-rates.md#66a-prices-on-each-channel)) | `yield_rule:read` | `get_channel_prices` |
+  | `PUT /api/v1/pricing/channels` | `yield_rule:update` | `set_channel_markup` |
   | `GET /api/v1/opportunities?propertyId&kind&limit` (what to fix and what it is worth, [11 §11.8](./11-dashboards-and-analytics.md#118-opportunities)) | `report:read` | `list_opportunities` |
   | `POST /api/v1/opportunities/apply` | `ari:bulk_execute` | `apply_opportunities` |
   | `POST /api/v1/opportunities/dismiss` (a week, or for good) | `ari:bulk_execute` | `dismiss_opportunities` |

@@ -99,6 +99,28 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("reads the price on each channel and sets what is added on one", async () => {
+    const calls: Array<[string, string, unknown]> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push([
+        init?.method ?? "GET",
+        input instanceof Request ? input.url : input.toString(),
+        init?.body ? JSON.parse(init.body as string) : undefined,
+      ]);
+      return new Response(JSON.stringify({ channels: [], listings: [] }), { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", token: "t", fetch: fake });
+    await c.pricing.channels();
+    await c.pricing.channels({ propertyId: "p" });
+    await c.pricing.setChannelMarkup({ propertyId: "p", channel: "airbnb", markupPercent: 18.35 });
+    const url = "https://pms.example/api/v1/pricing/channels";
+    expect(calls).toEqual([
+      ["GET", url, undefined],
+      ["GET", `${url}?propertyId=p`, undefined],
+      ["PUT", url, { propertyId: "p", channel: "airbnb", markupPercent: 18.35 }],
+    ]);
+  });
+
   it("reads the inbox autopilot and sets it for all listings or for one", async () => {
     const calls: Array<[string, string, unknown]> = [];
     const fake: typeof fetch = async (input, init) => {

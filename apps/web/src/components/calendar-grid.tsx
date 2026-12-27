@@ -1910,11 +1910,7 @@ function HoverCard({
           {v?.rate !== undefined
             ? otas.map((ch) => {
                 const bps = row.property.pricing.markupBps[ch] ?? 0;
-                const shown = guestPrice(
-                  Money.of(v.rate!, cur),
-                  bps,
-                  row.property.pricing.rounding,
-                );
+                const shown = guestPrice(Money.of(v.rate!, cur), bps);
                 return (
                   <tr key={ch} className="text-muted">
                     <td className="py-[3px]">
@@ -2180,7 +2176,6 @@ function SelectionPanel({
                   const shown = guestPrice(
                     Money.of(priceMinor, currency),
                     p0.pricing.markupBps[ch] ?? 0,
-                    p0.pricing.rounding,
                   );
                   return (
                     <span

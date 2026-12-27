@@ -5,6 +5,7 @@ import {
   listingImportPreview,
   importPriceSummary,
   usualMinStay,
+  withoutMarkup,
   type ImportNight,
   type ListingSnapshot,
   type LocalSnapshot,
@@ -111,6 +112,22 @@ describe("listingImportPreview", () => {
       after: null,
     });
     expect(fieldsToApply(p, new Set(["summary", "bedrooms"])).size).toBe(0);
+  });
+
+  it("reads raised Airbnb prices back without the markup the property adds there", () => {
+    // the listing shows €140 and €118 with 18 % on top: the calendar holds €118.64 and €100
+    const p = listingImportPreview(remote, local, 1800);
+    const prices = p.rows.find((r) => r.key === "prices")!;
+    expect(prices.airbnb).toMatchObject({ medianMinor: 14000 });
+    expect(prices.after).toMatchObject({ medianMinor: 11864, weekendMinor: 11864 });
+    expect(withoutMarkup(nights, "EUR", 1800).map((n) => n.priceMinor)).toEqual([
+      10000,
+      11864,
+      11864,
+      10000,
+      null,
+    ]);
+    expect(withoutMarkup(nights, "EUR", 0)).toBe(nights);
   });
 
   it("only ever applies ticked or required rows that change or add something", () => {

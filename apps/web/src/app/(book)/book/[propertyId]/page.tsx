@@ -10,6 +10,7 @@ import { dayMonth, money } from "@/lib/format";
 import { Eyebrow, Photo, SiteMain } from "@/components/site";
 import { cn } from "@/components/ui";
 import { BookFooter, BookHeader } from "../chrome";
+import { attributeLabel, discountLabel } from "../labels";
 import type { SearchParams } from "../search-form";
 import { BookingPanel, type PanelOffer } from "./booking-panel";
 import { EmbedResizer } from "./embed-resizer";
@@ -78,8 +79,8 @@ export default async function PropertyBookingPage({
   const embed = Boolean(sp.embed);
   const cur = p.currency;
   const policy = parsePolicy(p.policy?.cancellation ?? null);
-  const compareLabel = (perNight: number) => {
-    const cmp = channelComparison(Money.of(perNight, cur), p.pricing, p.listedOn);
+  const compareLabel = (perNight: number, nights = 1) => {
+    const cmp = channelComparison(Money.of(perNight, cur), p.pricing, p.listedOn, nights);
     return cmp
       ? {
           minor: cmp.price.minor,
@@ -90,6 +91,7 @@ export default async function PropertyBookingPage({
         }
       : null;
   };
+  const dearerElsewhere = compareLabel(10_000) !== null;
   const terms =
     policy.type === "non_refundable"
       ? t("termsNonRefundable")
@@ -106,7 +108,7 @@ export default async function PropertyBookingPage({
   const offers: PanelOffer[] | null = search
     ? search.offers.map((offer) => ({
         offer,
-        compare: compareLabel(Math.round(offer.roomMinor / offer.nights)),
+        compare: compareLabel(Math.round(offer.roomMinor / offer.nights), offer.nights),
         terms,
       }))
     : null;
@@ -231,7 +233,7 @@ export default async function PropertyBookingPage({
                   {p.settings.attributes.map((a) => (
                     <li key={a} className="flex items-center gap-2 text-sm">
                       <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
-                      {a}
+                      <bdi>{attributeLabel(a)}</bdi>
                     </li>
                   ))}
                 </ul>
@@ -262,7 +264,7 @@ export default async function PropertyBookingPage({
                 </span>
               </div>
               <p className="mt-1 text-[13px] text-muted">
-                {p.listedOn.length > 0 ? t("nightlyHintListed") : t("nightlyHint")}
+                {dearerElsewhere ? t("nightlyHintListed") : t("nightlyHint")}
               </p>
               <div
                 className="mt-3 grid grid-cols-7 gap-1 rounded-2xl border border-border bg-surface p-3.5"
@@ -344,6 +346,7 @@ export default async function PropertyBookingPage({
             taxes={p.settings.taxes}
             guarantee={p.settings.guarantee}
             promo={search?.promo ?? null}
+            direct={search?.direct ?? null}
             nowIso={`${today}T00:00:00Z`}
             fromMinor={p.minRateMinor}
             fromCompare={p.minRateMinor !== null ? compareLabel(p.minRateMinor) : null}
@@ -383,7 +386,14 @@ export default async function PropertyBookingPage({
               per_night: t("night"),
               per_person: t("perPerson"),
               nightsTimes: t("nightsTimes", { nights: stayNights, price: "{price}" }),
-              discount: t("discount"),
+              off: discountLabel(t, search?.direct, locale),
+              offCode: search?.promo
+                ? discountLabel(t, { kind: "promo", bps: null }, locale, search.promo.code)
+                : t("discount"),
+              codeBeaten: search?.promo
+                ? t("codeBeaten", { code: search.promo.code })
+                : t("discount"),
+              insteadOf: t("insteadOf"),
               vat: t("vat"),
               cityTax: t("cityTax"),
               total: t("total"),

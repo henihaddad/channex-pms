@@ -76,10 +76,10 @@ Requirements:
   "Filters" disclosure), one card per place (photo or tint, a badge — direct-only
   rate, rooms left on a multi-unit, or the first attribute — visible review rating,
   city, who it sleeps, the average nightly price for the dates) and a "why book
-  direct" band. When the place is live on an OTA whose per-channel markup (spec 06
-  §6.6) makes it dearer there, the card strikes through that price and the property
-  page and checkout say "€122 on Airbnb" / "You save €37 vs Airbnb"; no listed
-  channel with a markup, no comparison. The property page shows a month of nightly
+  direct" band. When the place is live on an OTA that has our markup ([06 §6.6a](./06-inventory-and-rates.md#66a-prices-on-each-channel);
+  what was sent there, not what is planned), the card, the property page and checkout say
+  "€122 on Airbnb" / "You save €37 vs Airbnb"; no markup on the channel, no comparison, and
+  none for a week or more, where the channel may give a discount we cannot see. The property page shows a month of nightly
   prices read from our own ARI (taken or stop-sold nights greyed, a night links to a
   stay starting there), "good to know" from the policy and taxes, and a booking card
   whose price breakdown is the same `quote` the hold uses.
@@ -145,6 +145,14 @@ what the rules would ask for, not a recomputation that happened.
 
 - **Promo codes** — percentage or amount, date and stay constraints, usage caps,
   single-use codes.
+- **Direct discounts** (BE-12; persona: the owner-operator, and the guest who stays longer) — a week
+  or more (7 nights), a month or more (28), early bird and last minute, set per listing under
+  *Pricing & availability → Discounts*. A stay gets the largest one it earns, and discounts never
+  add up: neither with each other nor with a promo code, where the larger of the two counts. The
+  card, the booking panel, checkout and the confirmation name it ("10% off for a week or more"),
+  show the price before it, and say so when a code was worth less; a code that was beaten is not
+  used up. `bestDirectDiscount` decides, `quote` counts it, and the hold keeps the quote, so the
+  price a guest sees is the price they pay.
 - **Direct-only rate plans** — mapped to the direct channel and nowhere else, which
   is the entire point of parity-compliant direct discounting.
 - **Upsells and extras** — breakfast, parking, transfers, early/late checkout,

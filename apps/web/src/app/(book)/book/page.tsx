@@ -1,13 +1,13 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { channelComparison, Money } from "@pms/core";
+import { channelComparison, directDiscountMinor, Money } from "@pms/core";
 import { asSystem, rawRows, sql, withoutTenant } from "@pms/db";
 import { searchPortfolio, type StorefrontResult } from "@pms/jobs";
 import { container } from "@/server/container";
 import { money, nightsBetween } from "@/lib/format";
 import { Eyebrow, Photo, tint } from "@/components/site";
 import { BookFooter, BookHeader } from "./chrome";
-import { searchLabels, stayRange } from "./labels";
+import { attributeLabel, discountLabel, searchLabels, stayRange } from "./labels";
 import { SearchForm, type SearchParams } from "./search-form";
 
 export async function generateMetadata() {
@@ -189,17 +189,28 @@ function PlaceCard({
   priority?: boolean;
 }) {
   const p = r.property;
-  const perNight = r.from ? Math.round(r.from.roomMinor / r.from.nights) : p.minRateMinor;
+  // what a night costs before the discount is what the channels start from as well
+  const listNight = r.from ? Math.round(r.from.roomMinor / r.from.nights) : p.minRateMinor;
+  const perNight = r.from
+    ? Math.round(
+        (r.from.roomMinor - directDiscountMinor(r.from.roomMinor, r.direct)) / r.from.nights,
+      )
+    : listNight;
   const compare =
-    perNight !== null
-      ? channelComparison(Money.of(perNight, p.currency), p.pricing, p.listedOn)
+    listNight !== null
+      ? channelComparison(
+          Money.of(listNight, p.currency),
+          p.pricing,
+          p.listedOn,
+          r.from?.nights ?? 1,
+        )
       : null;
   const badge = r.from?.directOnly
     ? { text: t("directOnly"), cls: "bg-accent text-white" }
     : r.from && p.kind === "multi_unit" && r.from.available <= 2
       ? { text: t("roomsLeft", { count: r.from.available }), cls: "bg-surface text-foreground" }
       : p.settings.attributes[0]
-        ? { text: p.settings.attributes[0], cls: "bg-foreground text-white" }
+        ? { text: attributeLabel(p.settings.attributes[0]), cls: "bg-foreground text-white" }
         : null;
   const where = [p.address.city, p.address.country].filter(Boolean).join(", ");
   const facts = [where, p.sleeps ? t("sleeps", { count: p.sleeps }) : null].filter(Boolean);
@@ -244,20 +255,26 @@ function PlaceCard({
                 {money(perNight, p.currency, locale)}
               </strong>{" "}
               <span className="text-muted">/ {t("night")}</span>
-              {compare ? (
-                <span
-                  className="ms-1.5 text-[13px] text-muted line-through"
-                  title={t("onChannel", {
-                    price: money(compare.price.minor, p.currency, locale),
-                    channel: t(`channel.${compare.channel}`),
-                  })}
-                >
-                  {money(compare.price.minor, p.currency, locale)}
-                </span>
-              ) : null}
             </>
           )}
         </p>
+        {r.direct || compare ? (
+          <p className="flex flex-wrap gap-x-2.5 gap-y-1 text-[13px]">
+            {r.direct ? (
+              <span className="font-semibold text-accent" data-testid="card-discount">
+                {discountLabel(t, r.direct, locale)}
+              </span>
+            ) : null}
+            {compare ? (
+              <span className="text-muted" data-testid="card-compare">
+                {t("onChannel", {
+                  price: money(compare.price.minor, p.currency, locale),
+                  channel: t(`channel.${compare.channel}`),
+                })}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
       </div>
     </Link>
   );

@@ -605,6 +605,37 @@ export interface SmartPricingInput {
   maxMinor?: number;
   goal?: "fill" | "balanced" | "rate";
 }
+export type PricedChannel = "airbnb" | "booking_com" | "vrbo" | "expedia";
+export interface PriceOnChannel {
+  channel: PricedChannel;
+  markupPercent: number;
+  /** For a typical night; missing while the channel's fee is not known. */
+  guestPaysMinor?: number;
+  channelKeepsMinor?: number;
+  hostKeepsMinor?: number;
+  /** `unconfirmed` was typed before prices could be sent: it is not sent until it is set again. */
+  status: "none" | "on" | "sending" | "refused" | "waits" | "unconfirmed";
+  since?: string;
+  problem?: string;
+}
+export interface ChannelPrices {
+  channels: Array<{
+    channel: PricedChannel;
+    name: string;
+    listings: number;
+    keepsPercent: number | null;
+    source: string;
+    /** The fee is taken from the raised price, so this is more than the fee. */
+    markupThatCoversIt: number | null;
+  }>;
+  listings: Array<{
+    propertyId: string;
+    listing: string;
+    currency: string;
+    typicalNightMinor: number | null;
+    channels: PriceOnChannel[];
+  }>;
+}
 export interface Today {
   today: string;
   arrivals: Array<{
@@ -833,6 +864,24 @@ export function createClient(opts: ClientOptions) {
             }
           >;
         }>("PUT", "/api/v1/pricing/smart", input),
+      /** What each channel keeps, what is added there, and what is left of a typical night. */
+      channels: (q: { propertyId?: string } = {}) =>
+        call<ChannelPrices>("GET", "/api/v1/pricing/channels", undefined, strings(q)),
+      /** Percent added to every price of one listing on one channel; 0 adds nothing. */
+      setChannelMarkup: (input: {
+        propertyId: string;
+        channel: PricedChannel;
+        markupPercent: number;
+      }) =>
+        call<
+          PriceOnChannel & {
+            propertyId: string;
+            listing: string;
+            currency: string;
+            typicalNightMinor: number | null;
+            note: string;
+          }
+        >("PUT", "/api/v1/pricing/channels", input),
     },
     /** What is worth fixing today, with what each thing is worth, and the fix itself. */
     opportunities: {

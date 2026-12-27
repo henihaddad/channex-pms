@@ -37,6 +37,8 @@ describe("agent operations", () => {
         "explain_price",
         "apply_price_suggestions",
         "set_smart_pricing",
+        "get_channel_prices",
+        "set_channel_markup",
         "list_opportunities",
         "apply_opportunities",
         "dismiss_opportunities",

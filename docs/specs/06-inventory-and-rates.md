@@ -1,6 +1,6 @@
 # 06 — Inventory, Rates & the Calendar
 
-**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). Smart pricing (§6.5) shipped in December 2026. Not yet built: presence avatars (CAL-6), history popover UI (the audit-backed endpoint exists) and the rest of the promotions (§6.6). The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
+**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). Smart pricing (§6.5) and prices on each channel (§6.6a) shipped in December 2026. Not yet built: presence avatars (CAL-6), history popover UI (the audit-backed endpoint exists) and the rest of the promotions (§6.6). The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
 
 **Primary personas:** `revenue_manager`, `property_manager`, `portfolio_manager`.
 
@@ -97,8 +97,8 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   named in full ("Sea View · Standard · Tue 24 Dec · €120 · Sent · Note: …") and its sync state
   is a shape as well as a colour. The night card also shows beside the night the keyboard is
   on, and stays while the pointer is over it (WCAG 1.4.13). Hovering a night shows
-  a card: your price, what the guest sees on each connected OTA (markup and rounding from
-  §6.6), the direct price, the minimum stay, any closure, the sync state and the private
+  a card: your price, what the guest sees on each connected OTA (with the markup that was
+  sent there, §6.6a), the direct price, the minimum stay, any closure, the sync state and the private
   note. The toolbar carries Strip/Month/Year, the range, a property and group filter, Today,
   the price tips, the gear to Pricing & availability and `?`; a "Tricks that save you clicks"
   card lists every one of these, and a toast after each save names the nights and the
@@ -326,20 +326,65 @@ there after the morning pull.
   (suggest / apply within the rails / off) and the floor and ceiling, which are the rate
   import's own settings (§6.5b); derived plans; check-in and check-out days and the
   availability rules read from the nights; taxes; channel connections; promo codes.
-- **Channel markup and rounding** — basis points per OTA (Airbnb, Booking.com, Vrbo,
-  Expedia), kept in `property.settings.pricing`, and how a marked-up price is rounded (up to
-  the next unit, the next five, or not at all; up so a guest never sees less than the local
-  price). The calendar shows what each guest sees. Pushing the markup to the channel as the
-  mapping's `derived_option` is not built yet; the page says so.
-- **Length-of-stay and early-bird / last-minute discounts** — stored with the property in
-  basis points. Sending them as each channel's own discount type, or as derived plans, is not
-  built yet; today they change no price, and the page says so.
+- **Channel markup** — what is added on one channel so that its fee does not come out of the
+  host's price. §6.6a.
+- **Length-of-stay and early-bird / last-minute discounts** — kept with the property in basis
+  points and counted on the host's own booking site ([10 BE-12](./10-booking-engine.md#105-direct-only-commercial-tools)).
+  Channels have discounts of their own, with rules of their own; those stay on the channel, and
+  the page says so.
 - **Rate templates** — saved value patterns ("Summer weekday", "Christmas") that
   can be applied to any range. Not built.
 - **Rate parity view** — a per-channel table of the effective price after
   connection-level and mapping-level `derived_option` modifiers, so a manager can
   see what each OTA will actually display. Parity mistakes are expensive; they
-  deserve a screen. The night card (CAL-2) is its first piece.
+  deserve a screen. The night card (CAL-2) and the table of §6.6a, which shows a typical
+  night per listing and channel, are its first pieces; a table by date is not built.
+
+## 6.6a Prices on each channel
+
+**Personas:** the owner-operator who wants the same money for a night wherever it is booked, and
+the `revenue_manager` who has to explain the numbers (spec 02).
+
+A channel keeps a part of what the guest pays. *Channels → Prices* (`/channels/prices`) shows for
+every connected channel what it keeps, what the host adds there, and for one typical night who gets
+which part; below it a table with every listing, its own percentage per channel, what its guest
+pays and what is left.
+
+- **The fee is a part of the raised price.** Adding 15.5 % does not cover a fee of 15.5 %: the
+  channel takes it from the raised price. `markupToKeep(fee)` = fee ÷ (1 − fee), rounded up, so
+  15.5 % needs 18.35 %. The page says it in one sentence and offers it as one button, "Add 18.35 %
+  and keep your price".
+- **What a channel keeps is measured**, on the commissions of the account's own bookings of the
+  last 180 days, with the number of bookings beside it. Without any the host types it; a typed fee
+  counts instead of the measured one and can be taken back (`organization.settings.channel_fee_bps`).
+- **What stands on the channel is what was sent, never the wish.** `property.settings.pricing.markupBps`
+  is what the host wants; `channel_connection.sent_markup_bps` is what the provider confirmed. The
+  two are a desired/synced pair like an ARI cell (rule 6). Every place that shows "what the guest
+  sees on Airbnb" (the night card, the night panel, the booking site's comparison) reads what was
+  sent. A cell reads *On Airbnb since 18 Dec*, *Sending*, *Refused by Airbnb: <its words>* with
+  *Try again*, *Sent once the listing sells there*, or *Saved, never sent*.
+- **Sending.** `channel.prices` in the outbox and a sweep every ten minutes run
+  `pushChannelPrices`: the provider's channel is read, only the `derived_option.rate` rule of our
+  own mappings is changed, and the whole `rate_plans` set goes back in one update, because Channex
+  replaces it as a whole. One account channel (Airbnb) that serves several listings gets one update.
+  A mapping the channel does not hold is not counted as sent. A refusal is kept with the
+  channel's words and is not repeated until the number changes or the host asks; an outage is
+  retried by the sweep. A refusal also opens the P2 event `markup_refused` on the health board.
+  Channex applies the rule itself with the exact percentage, so the prices shown here are to the
+  cent, without any rounding of our own. Activating, resuming and re-mapping a connection carry the
+  markup in the same call. The request follows the vendored Channex pages and is held by contract
+  tests; it has not run against a live Channex account yet.
+- **A number saved before this existed is never sent by itself.** Until December 2026 the page
+  asked hosts to type the same markup into the channel's extranet. `sent_markup_bps = null` marks
+  such a connection; sending its number would add the fee twice, so it stands as *Saved, never sent*
+  with a note above the page, until the host saves or confirms it.
+- **Bookings already made keep their price**, and so do the calendar and the host's own site. Prices
+  read back from Airbnb by the import are written without the markup the property adds there.
+- **For the assistant and scripts:** `get_channel_prices`, `set_channel_markup`
+  ([04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)).
+
+Not built: another markup per season or weekday, a fixed amount instead of a percentage, and
+changing the discounts a channel gives itself.
 
 ## 6.7 Import, export and the rolling horizon
 

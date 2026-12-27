@@ -260,6 +260,13 @@
       "when": 1798389887534,
       "tag": "0036_online_check_in",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798398764915,
+      "tag": "0037_channel_markups",
+      "breakpoints": true
     }
   ]
 }

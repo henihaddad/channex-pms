@@ -1,8 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   channelKey,
-  parsePricingDefaults,
-  type PriceRounding,
+  markupsOnChannels,
   type PricingDefaults,
   type RestrictionValues,
   type SyncState,
@@ -45,8 +44,8 @@ export interface GridProperty {
   city: string | null;
   /** Channels with an active connection (`airbnb`, `booking_com`...), so a night can say what each guest sees. */
   channels: string[];
-  /** Per-channel markup and rounding (spec 06 §6.6). */
-  pricing: { markupBps: PricingDefaults["markupBps"]; rounding: PriceRounding };
+  /** What each channel adds to the price now, as it was sent there (spec 06 §6.6a). */
+  pricing: { markupBps: PricingDefaults["markupBps"] };
   /** Private notes on nights in the range, keyed `${ratePlanId}|${date}`. */
   notes: Record<string, string>;
   roomTypes: GridRoomType[];
@@ -81,13 +80,14 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
     groups: string[] | null;
     photo_url: string | null;
     city: string | null;
-    pricing: unknown;
+    markups: Record<string, number | null> | null;
     notes: Record<string, string> | null;
     channels: string[] | null;
   }>(
     tx,
     sql`select p.id, p.title, p.kind, p.currency, p.state,
-      nullif(p.address->>'city', '') as city, p.settings->'pricing' as pricing,
+      nullif(p.address->>'city', '') as city,
+      (select jsonb_object_agg(c.adapter_code, c.sent_markup_bps) from channel_connection c where c.property_id = p.id and c.archived_at is null and c.is_active) as markups,
       (select jsonb_object_agg(n.key, n.value) from jsonb_each_text(coalesce(p.settings->'nightNotes', '{}'::jsonb)) n
         where split_part(n.key, '|', 2) between ${q.dateFrom} and ${q.dateTo}) as notes,
       (select array_agg(distinct c.adapter_code) from channel_connection c where c.property_id = p.id and c.archived_at is null and c.is_active) as channels,
@@ -188,9 +188,7 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
     photoUrl: p.photo_url,
     city: p.city,
     channels: [...new Set((p.channels ?? []).map((c) => channelKey(c)))].sort(),
-    pricing: (({ markupBps, rounding }) => ({ markupBps, rounding }))(
-      parsePricingDefaults(p.pricing),
-    ),
+    pricing: { markupBps: markupsOnChannels(p.markups) },
     notes: p.notes ?? {},
     roomTypes: rtByProp.get(p.id) ?? [],
   }));

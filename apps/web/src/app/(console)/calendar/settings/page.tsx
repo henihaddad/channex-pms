@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { guestPrice, Money, OTA_CHANNELS, type PricingDefaults } from "@pms/core";
+import { guestPrice, Money, type PricingDefaults } from "@pms/core";
 import {
   DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
@@ -26,8 +26,9 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
+import { listingChannelPrices } from "@/server/channel-prices";
 import { channelName, channelNameOf } from "@/lib/channels";
-import { money } from "@/lib/format";
+import { money, percentBps } from "@/lib/format";
 import { savePricingDefaultsAction } from "../calendar.actions";
 import { FutureNights } from "./future-nights";
 import { NavSelect } from "./nav-select";
@@ -80,6 +81,7 @@ const loadSettings = withPermission<
         taxes: Array<{ name: string; rate: number; logic: string; isInclusive: boolean }>;
       }>;
       connections: Array<{ adapterCode: string; state: string; lastPushAt: string | null }>;
+      channelPrices: Awaited<ReturnType<typeof listingChannelPrices>>;
     } | null;
   }
 >("yield_rule:read", { scope: "organization", audit: false }, async (ctx, q) => {
@@ -157,6 +159,7 @@ const loadSettings = withPermission<
         ctx.tx,
         sql`select adapter_code as "adapterCode", state, last_push_at::text as "lastPushAt" from channel_connection where property_id = ${pid} and archived_at is null order by adapter_code`,
       ),
+      channelPrices: await listingChannelPrices(ctx, pid),
     },
   };
 });
@@ -175,8 +178,9 @@ const NAV = [
 /**
  * Pricing & availability (spec 06 §6.6), reached from the calendar's gear: what every
  * night of one rate plan starts from. Prices and stay limits apply to future nights
- * through a dry run and an undo; markup, rounding and discounts are kept with the property;
- * the price-tips mode, floor and ceiling are the rate import's own settings.
+ * through a dry run and an undo; discounts are kept with the property; the price-tips mode,
+ * floor and ceiling are the rate import's own settings. What each channel adds is shown
+ * here and set for the whole portfolio on its own page (§6.6a).
  */
 export async function generateMetadata() {
   const t = await getTranslations("calendar.settings");
@@ -189,10 +193,11 @@ export default async function PricingSettingsPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const [t, tc, tsp, locale] = await Promise.all([
+  const [t, tc, tsp, tcp, locale] = await Promise.all([
     getTranslations("calendar.settings"),
     getTranslations("calendar"),
     getTranslations("smartPricing"),
+    getTranslations("channelPrices"),
     getLocale(),
   ]);
   const today = new Date().toISOString().slice(0, 10);
@@ -230,7 +235,6 @@ export default async function PricingSettingsPage({
     minor == null ? "" : priceInput(minor, cur, locale);
   const pct = (bps: number | null | undefined) => (bps == null ? "" : `${String(bps / 100)}%`);
   const tipsMode = !d.imports.enabled ? "off" : d.imports.autoApply ? "auto" : "suggest";
-  const connected = new Set(d.connections.map((c) => channelName(c.adapterCode)));
   const example = d.stats.weekend ?? d.stats.weekday;
   const fullDays = tc("weekdayNames").split(",");
   const isoName = (iso: number) => fullDays[iso - 1]!;
@@ -402,45 +406,55 @@ export default async function PricingSettingsPage({
             description={t("markupLead")}
             id="markup"
             className="scroll-mt-4"
+            actions={
+              d.channelPrices.length > 0 ? (
+                <LinkButton href="/channels/prices" variant="secondary" size="sm">
+                  {t("markupOpen")}
+                </LinkButton>
+              ) : null
+            }
           >
-            {OTA_CHANNELS.map((ch) => {
-              const bps = d.defaults.markupBps[ch];
-              const shown =
-                example != null && bps
-                  ? `${money(example, cur, locale)} → ${money(guestPrice(Money.of(example, cur), bps, d.defaults.rounding).minor, cur, locale)}`
-                  : null;
-              return (
-                <div key={ch} className={row}>
-                  {label(channelNameOf(ch))}
-                  <span className="flex flex-wrap items-center gap-2">
-                    <input
-                      name={`markup.${ch}`}
-                      aria-label={channelNameOf(ch)}
-                      className={input}
-                      placeholder="+0%"
-                      defaultValue={bps == null ? "" : `+${pct(bps)}`}
-                    />
-                    <span className="text-xs text-muted">
-                      {[
-                        connected.has(channelNameOf(ch)) ? t("connected") : t("notConnected"),
-                        shown,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+            {d.channelPrices.length === 0 ? (
+              <p className="text-sm text-muted">{t("noChannels")}</p>
+            ) : (
+              <ul className="divide-y divide-default">
+                {d.channelPrices.map(({ channel, cell }) => (
+                  <li
+                    key={channel}
+                    className="grid gap-x-2 gap-y-0.5 py-3 text-sm first:pt-0 sm:grid-cols-[236px_minmax(0,1fr)]"
+                  >
+                    <bdi className="font-semibold">{channelNameOf(channel)}</bdi>
+                    <span className="text-muted">
+                      {cell.standing === "none" ? (
+                        t("markupNothing")
+                      ) : (
+                        <>
+                          <strong className="text-foreground">
+                            +{percentBps(cell.wantedBps, locale)}
+                          </strong>
+                          {" · "}
+                          {[
+                            example != null
+                              ? t("markupGuest", {
+                                  shown: money(
+                                    guestPrice(Money.of(example, cur), cell.wantedBps).minor,
+                                    cur,
+                                    locale,
+                                  ),
+                                  price: money(example, cur, locale),
+                                })
+                              : null,
+                            tcp(`short.${cell.standing}`),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </>
+                      )}
                     </span>
-                  </span>
-                </div>
-              );
-            })}
-            <div className={row}>
-              {label(t("rounding"))}
-              <select name="rounding" defaultValue={d.defaults.rounding} className={select}>
-                <option value="unit">{t("roundUnit", { symbol })}</option>
-                <option value="five">{t("roundFive", { symbol })}</option>
-                <option value="none">{t("roundNone")}</option>
-              </select>
-            </div>
-            <p className="mt-3 text-xs text-muted">{t("markupNote")}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
 
           <Card title={t("nav.discounts")} id="discounts" className="scroll-mt-4">

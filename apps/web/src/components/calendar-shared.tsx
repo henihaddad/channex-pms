@@ -37,7 +37,8 @@ export interface GridProperty {
   photoUrl: string | null;
   city: string | null;
   channels: string[];
-  pricing: { markupBps: Record<string, number | undefined>; rounding: "none" | "unit" | "five" };
+  /** What each channel adds, as it was sent there (spec 06 §6.6a). */
+  pricing: { markupBps: Record<string, number | undefined> };
   notes: Record<string, string>;
   roomTypes: GridRoomType[];
 }

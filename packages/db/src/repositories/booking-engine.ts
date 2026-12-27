@@ -2,6 +2,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import {
   activeHoldsByDate,
   channelKey,
+  markupsOnChannels,
   parsePricingDefaults,
   type ChannelKey,
   type PricingDefaults,
@@ -60,8 +61,8 @@ export interface StorefrontProperty {
   sleeps: number | null;
   /** Visible reviews: the count and the sum of their ratings out of ten (no float average stored). */
   reviews: { count: number; ratingSum: number };
-  /** Per-channel markup and rounding (spec 06 §6.6), for the "€122 on Airbnb" comparison. */
-  pricing: Pick<PricingDefaults, "markupBps" | "rounding">;
+  /** What each channel adds now, for the "€122 on Airbnb" comparison, and what booking direct takes off. */
+  pricing: Pick<PricingDefaults, "markupBps" | "discounts">;
   /** The channels the property is live on, by channel key, direct excluded. */
   listedOn: ChannelKey[];
 }
@@ -212,6 +213,7 @@ export class DrizzleBookingEngineRepository {
       review_count: number;
       rating_sum: number;
       pricing: unknown;
+      markups: Record<string, number | null> | null;
       content_photos: unknown;
       channels: string[] | null;
     }>(
@@ -222,6 +224,8 @@ export class DrizzleBookingEngineRepository {
             (select count(*)::int from review rv where rv.property_id = p.id and not rv.hidden) as review_count,
             (select coalesce(sum(rv.rating), 0)::int from review rv where rv.property_id = p.id and not rv.hidden) as rating_sum,
             p.settings -> 'pricing' as pricing,
+            (select jsonb_object_agg(cc.adapter_code, cc.sent_markup_bps) from channel_connection cc
+              where cc.property_id = p.id and cc.archived_at is null and cc.state = 'active') as markups,
             p.settings #> '{content,photos}' as content_photos,
             (select array_agg(distinct cc.adapter_code) from channel_connection cc
               where cc.property_id = p.id and cc.archived_at is null and cc.adapter_code <> 'direct' and cc.state in ('active', 'mapped')) as channels
@@ -269,9 +273,10 @@ export class DrizzleBookingEngineRepository {
         kind: r.kind,
         sleeps: r.sleeps === null ? null : num(r.sleeps),
         reviews: { count: num(r.review_count), ratingSum: num(r.rating_sum) },
-        pricing: (({ markupBps, rounding }) => ({ markupBps, rounding }))(
-          parsePricingDefaults(r.pricing),
-        ),
+        pricing: {
+          markupBps: markupsOnChannels(r.markups),
+          discounts: parsePricingDefaults(r.pricing).discounts,
+        },
         listedOn: [...new Set((r.channels ?? []).map((c) => channelKey(c)))].filter(
           (c) => c !== "direct",
         ),
@@ -288,6 +293,20 @@ export class DrizzleBookingEngineRepository {
       });
     }
     return out;
+  }
+
+  /** What booking this listing direct takes off, and the calendar its days are counted in. */
+  async directPricing(
+    propertyId: string,
+  ): Promise<{ discounts: PricingDefaults["discounts"]; timezone: string }> {
+    const [r] = await rawRows<{ pricing: unknown; timezone: string }>(
+      this.tx,
+      sql`select settings -> 'pricing' as pricing, timezone from property where id = ${propertyId}`,
+    );
+    return {
+      discounts: parsePricingDefaults(r?.pricing).discounts,
+      timezone: r?.timezone ?? "UTC",
+    };
   }
 
   /** The names a guest sees for a held room and rate, for the checkout summary. */

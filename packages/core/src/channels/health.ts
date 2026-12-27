@@ -67,6 +67,16 @@ export function describeChannelEvent(type: string, ctx: EventContext): Alert {
           "The channel refused a rate; the affected dates keep their previous price there.",
         action: "Fix the rate (often below the channel minimum) and it re-syncs automatically.",
       };
+    case "markup_refused":
+      return {
+        severity: "p2",
+        title: `${where}: the price change was refused`,
+        consequence:
+          "The channel keeps the price it had, so you may receive less per night there than you planned.",
+        action: ctx.detail
+          ? `The channel's answer: ${ctx.detail}. Check it under Channels, Prices, and try again.`
+          : "Check it under Channels, Prices, and try again.",
+      };
     case "messages_app_missing":
       // CXMSG-1: a silent empty inbox is a support ticket, so the gap is named with its remedy
       return {

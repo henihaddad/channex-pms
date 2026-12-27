@@ -55,6 +55,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     topp,
     tcal,
     tauto,
+    tcp,
   ] = await Promise.all([
     orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
     orgId ? reservationBadges(orgId) : { requests: 0, needsRoom: 0, extras: 0 },
@@ -78,6 +79,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("opportunities"),
     getTranslations("calendar"),
     getTranslations("autopilot"),
+    getTranslations("channelPrices"),
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
   // the role in the org from the cookie came with the rest; only a fallback org needs its own read
@@ -166,6 +168,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       item: { href: "/channels", label: t("channels") },
       firstTab: t("tabs.connections"),
       tabs: [
+        { href: "/channels/prices", label: tcp("tab") },
         { href: "/channels/rooms", label: tch("board.roomsTab") },
         { href: "/booking-engine", label: t("bookingEngine") },
         { href: "/sync-health", label: t("syncHealth") },

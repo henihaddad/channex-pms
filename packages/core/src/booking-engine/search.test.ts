@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
+  accessRevealOpen,
   activeHoldsByDate,
+  countedDiscount,
+  directDiscountMinor,
   holdExpiry,
   icsFor,
+  nightlyPrices,
   promoDiscount,
   quote,
   searchOffers,
-  accessRevealOpen,
-  nightlyPrices,
 } from "./search.js";
 import type { Offer, PromoCode, SearchableRoomType } from "./types.js";
 
@@ -282,6 +284,61 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
         departureDate: "2026-06-04",
       }).dueNowMinor,
     ).toBe(0);
+  });
+
+  it("a code and a direct discount never add up: the larger one counts and is named (BE-12)", () => {
+    const code = (value: number, kind: "percent" | "amount" = "percent"): PromoCode => ({
+      code: "SUMMER",
+      kind,
+      value,
+      validFrom: null,
+      validTo: null,
+      stayFrom: null,
+      stayTo: null,
+      minNights: null,
+      maxUses: null,
+      uses: 0,
+      singleUse: true,
+      active: true,
+      propertyId: null,
+    });
+    const weekly = { kind: "weekly" as const, bps: 800, threshold: 7 };
+    // the stay's own discount is larger: the code stays unused and the guest is told
+    expect(countedDiscount(50_000, { code: code(5), minor: 2_500 }, weekly)).toEqual({
+      minor: 4_000,
+      discount: { kind: "weekly", bps: 800, threshold: 7 },
+      promoCode: null,
+      promoBeaten: true,
+    });
+    // the code is larger
+    expect(countedDiscount(50_000, { code: code(10), minor: 5_000 }, weekly)).toEqual({
+      minor: 5_000,
+      discount: { kind: "promo", bps: 1000, threshold: null },
+      promoCode: "SUMMER",
+      promoBeaten: false,
+    });
+    expect(
+      countedDiscount(50_000, { code: code(6_000, "amount"), minor: 6_000 }, null).discount,
+    ).toEqual({ kind: "promo", bps: null, threshold: null });
+    // a draw keeps a single-use code for another stay
+    expect(countedDiscount(50_000, { code: code(8), minor: 4_000 }, weekly).promoCode).toBeNull();
+    // a code that does not apply to the stay is not "beaten"
+    expect(countedDiscount(50_000, { code: code(10), minor: 0 }, weekly).promoBeaten).toBe(false);
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 5_000_000 }),
+        fc.integer({ min: 0, max: 100 }),
+        fc.integer({ min: 0, max: 9_000 }),
+        (room, percent, bps) => {
+          const minor = Math.round((room * percent) / 100);
+          const own = directDiscountMinor(room, { bps });
+          const r = countedDiscount(room, { code: code(percent), minor }, { ...weekly, bps });
+          expect(r.minor).toBe(Math.max(minor, own));
+          expect(r.minor).toBeLessThanOrEqual(room);
+          expect(r.discount === null).toBe(r.minor === 0);
+        },
+      ),
+    );
   });
 
   it("holds expire after 15 minutes; the access code reveals inside its window; the .ics is well-formed", () => {

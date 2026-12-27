@@ -26,6 +26,8 @@ export {
   type ChannelDeps,
   type TxRunner,
 } from "./channels.js";
+export { pushChannelPrices, queueChannelPrices, type ChannelPriceDeps } from "./channel-prices.js";
+export { takesPrices } from "./channel-markup.js";
 export {
   realtimeChannel,
   publishAri,

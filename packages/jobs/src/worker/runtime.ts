@@ -26,6 +26,7 @@ import { forgetAnswers } from "../check-in.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
+import { pushChannelPrices } from "../channel-prices.js";
 import { extendHorizons } from "../horizon.js";
 import { runScheduledRateImports } from "../pricing.js";
 import { runAllSmartPricing, runSmartPricing } from "../smart-pricing.js";
@@ -145,7 +146,7 @@ export function buildWorkerDeps(w: WorkerWiring) {
     },
     booking: { ...base, provider: w.provider, alerts },
     provisioning: { ...base, provider: w.provider, callbackBase: w.appUrl },
-    channel: { db: w.db, provider: w.provider, clock: w.clock, log: w.log },
+    channel: { db: w.db, provider: w.provider, clock: w.clock, log: w.log, lease: w.lease },
     // Lock providers (spec 08 §8.4): manual door codes and the fake smart lock until a vendor adapter lands.
     ops: { ...base, lock: w.lock },
     // spec 09: threads and reviews mirrored from the provider; direct threads go out over mail
@@ -454,6 +455,10 @@ export async function runSystemJob(
     case "channel.health_poll":
       await pollChannelHealth(d.channel);
       return;
+    case "channel.prices":
+      // spec 06 §6.6a: after a change (the event names the organization) and on the sweep (all of them)
+      await pushChannelPrices(d.channel, (data as Partial<DomainEvent>).orgId);
+      return;
     case "ops.escalate":
       await escalateTurnovers(d.ops);
       return;
@@ -649,6 +654,7 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   // a new day moves every last-minute price, so this runs whether or not anything was booked
   { name: "smart_pricing.nightly", pattern: "50 2 * * *" },
   { name: "channel.health_poll", every: 300_000 },
+  { name: "channel.prices", every: 600_000 },
   { name: "ops.escalate", every: 60_000 },
   { name: "messages.poll", every: 120_000 },
   { name: "requests.poll", every: 120_000 },

@@ -3,6 +3,8 @@ export {
   extraAmount,
   searchOffers,
   promoDiscount,
+  directDiscountMinor,
+  countedDiscount,
   quote,
   holdExpiry,
   activeHoldsByDate,

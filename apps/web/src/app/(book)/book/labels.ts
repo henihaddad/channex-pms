@@ -1,5 +1,6 @@
 import type { getTranslations } from "next-intl/server";
-import { Money } from "@pms/core";
+import { Money, type QuoteDiscount } from "@pms/core";
+import { percentBps } from "@/lib/format";
 
 type BookT = Awaited<ReturnType<typeof getTranslations<"book">>>;
 
@@ -19,6 +20,18 @@ export function searchLabels(t: BookT) {
     adultCount: (n: number) => t("adultCount", { count: n }),
     childCount: (n: number) => t("childCount", { count: n }),
   };
+}
+
+/** "10% off for a week or more", "Code SUMMER": why the price is lower, in the guest's words (BE-12). */
+export function discountLabel(
+  t: BookT,
+  d: Pick<QuoteDiscount, "kind" | "bps"> | null | undefined,
+  locale: string,
+  code: string | null = null,
+): string {
+  if (d?.kind === "promo") return code ? t("off.code", { code }) : t("discount");
+  if (!d || d.bps === null) return t("discount");
+  return t(`off.${d.kind}`, { percent: percentBps(d.bps, locale) });
 }
 
 /** "14–17 November", "28 November – 2 December": a stay as a heading reads it. */
@@ -48,4 +61,11 @@ export function money2(minor: number, currency: string, locale: string): string 
     maximumFractionDigits: exp,
   }).format(Math.abs(minor) / 10 ** exp);
   return minor < 0 ? `−${n}` : n;
+}
+
+/** A host's own word for what a place has, tidied for a guest: "air_conditioning" as "Air conditioning". */
+export function attributeLabel(raw: string): string {
+  if (/^wi-?fi$/i.test(raw.trim())) return "Wi-Fi";
+  const words = raw.replace(/_/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

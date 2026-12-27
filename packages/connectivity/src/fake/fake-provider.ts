@@ -14,6 +14,7 @@ import {
   type BookingRevisionPayload,
   type CallMeta,
   type ChannelSpec,
+  type ChannelMarkup,
   type ChannelUpdate,
   type RemoteChannel,
   type AirbnbConnectionLinkSpec,
@@ -99,6 +100,7 @@ export interface Ledger {
   propertySettings: Array<{ propertyId: string; settings: Record<string, unknown> }>;
   /** PUT /channels/{id} calls: the mapping or settings sets we replaced on the provider. */
   channelUpdates: Array<{ channelId: string; changes: ChannelUpdate }>;
+  channelMarkups: Array<{ channelId: string; markups: ChannelMarkup[] }>;
   /** DELETE /channels/{id} calls. */
   channelDeletes: string[];
   calls: Array<{ op: string; dedupeKey: string; outcome: "ok" | FaultKind }>;
@@ -182,6 +184,7 @@ export class FakeProvider implements ConnectivityProvider {
     requestResolutions: [],
     propertySettings: [],
     channelUpdates: [],
+    channelMarkups: [],
     channelDeletes: [],
     calls: [],
   };
@@ -199,7 +202,7 @@ export class FakeProvider implements ConnectivityProvider {
   private readonly liveFeed = new Map<string, LiveFeedEvent & { propertyId: string }>();
   private readonly listingMappings = new Map<
     string,
-    Array<{ id: string; ratePlanId: string; listingId: string }>
+    Array<{ id: string; ratePlanId: string; listingId: string; markupBps?: number }>
   >();
   private readonly pendingWebhooks: WebhookPayload[] = [];
   private readonly threads = new Map<string, FakeThread>();
@@ -502,6 +505,49 @@ export class FakeProvider implements ConnectivityProvider {
       break;
     }
   }
+  async setChannelMarkups(
+    ref: ProviderRef,
+    markups: readonly ChannelMarkup[],
+    meta: CallMeta,
+  ): Promise<{ missing: string[] }> {
+    this.guard("channels.markup", meta);
+    if (this.deletedChannels.has(ref.id))
+      throw new ValidationError("channels.get: Resource Not Found", {
+        op: "channels.get",
+        status: 404,
+      });
+    this.ledger.channelMarkups.push({ channelId: ref.id, markups: [...markups] });
+    const wanted = new Map(markups.map((m) => [m.ratePlanId, m.markupBps]));
+    const held = new Set<string>();
+    const put = <M extends { ratePlanId: string; markupBps?: number }>(m: M): M => {
+      held.add(m.ratePlanId);
+      const bps = wanted.get(m.ratePlanId);
+      return bps === undefined ? m : { ...m, markupBps: bps };
+    };
+    for (const [key, id] of this.created.entries()) {
+      if (id !== ref.id || !key.startsWith("channel:")) continue;
+      const spec = JSON.parse(key.slice("channel:".length)) as ChannelSpec;
+      this.created.delete(key);
+      this.created.set(
+        `channel:${JSON.stringify({ ...spec, mappings: spec.mappings.map(put) })}`,
+        id,
+      );
+      break;
+    }
+    this.listingMappings.set(ref.id, (this.listingMappings.get(ref.id) ?? []).map(put));
+    return { missing: [...wanted.keys()].filter((id) => !held.has(id)) };
+  }
+  /** What a connection adds per rate plan now, as the provider holds it (test read-back). */
+  markupsOf(channelId: string): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [key, id] of this.created.entries()) {
+      if (id !== channelId || !key.startsWith("channel:")) continue;
+      const spec = JSON.parse(key.slice("channel:".length)) as ChannelSpec;
+      for (const m of spec.mappings) out[m.ratePlanId] = m.markupBps ?? 0;
+    }
+    for (const m of this.listingMappings.get(channelId) ?? []) out[m.ratePlanId] = m.markupBps ?? 0;
+    return out;
+  }
   async checkReadiness(ref: ProviderRef, meta: CallMeta): Promise<Readiness> {
     this.guard("channels.readiness", meta);
     if (this.deletedChannels.has(ref.id))
@@ -684,7 +730,7 @@ export class FakeProvider implements ConnectivityProvider {
   }
   async mapListing(
     ref: ProviderRef,
-    mapping: { ratePlanId: string; listingId: string },
+    mapping: { ratePlanId: string; listingId: string; markupBps?: number },
     meta: CallMeta,
   ): Promise<ProviderRef> {
     this.guard("airbnb.mapping.create", meta);

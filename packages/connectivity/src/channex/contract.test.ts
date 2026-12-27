@@ -515,6 +515,114 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
     expect(http.calls[1]).toMatchObject({ method: "DELETE", path: `/api/v1/channels/${CH}` });
   });
 
+  it("puts a markup on one mapping with PUT /channels/{id} and sends every other mapping back as it was", async () => {
+    const { p, http } = provider();
+    const CH = "7c0e2b1a-0000-4000-8000-0000000000a1";
+    const RATED = "a35f1fd4-63c6-4fbc-8fbe-359869bd9958";
+    const first = {
+      room_type_code: "586818903",
+      rate_plan_code: "16385046",
+      occupancy: 2,
+      pricing_type: "Standard",
+      primary_occ: true,
+      readonly: false,
+    };
+    const r = await p.setChannelMarkups(
+      { id: CH },
+      [
+        { ratePlanId: RATED, markupBps: 1835 },
+        { ratePlanId: "rp-not-mapped", markupBps: 1835 },
+      ],
+      meta,
+    );
+    expect(r).toEqual({ missing: ["rp-not-mapped"] });
+    expect(http.calls.map((c) => [c.method, c.path])).toEqual([
+      ["GET", `/api/v1/channels/${CH}`],
+      ["PUT", `/api/v1/channels/${CH}`],
+    ]);
+    // the documented shape: steps of [rule, decimal string] under the restriction's name
+    expect(http.calls[1]?.body).toEqual({
+      channel: {
+        channel: "BookingCom",
+        rate_plans: [
+          {
+            rate_plan_id: RATED,
+            settings: { ...first, derived_option: { rate: [["increase_by_percent", "18.35"]] } },
+          },
+          {
+            rate_plan_id: "b46f2fe5-63c6-4fbc-8fbe-359869bd9959",
+            settings: { ...first, room_type_code: "586818904", derived_option: {} },
+          },
+        ],
+      },
+    });
+  });
+
+  it("writes nothing when the channel already has the markup, and says so when mappings were lost", async () => {
+    const { p, http } = provider();
+    const CH = "7c0e2b1a-0000-4000-8000-0000000000a1";
+    // 0 on a mapping without a rule: nothing to change, so no full synchronisation is caused
+    await p.setChannelMarkups(
+      { id: CH },
+      [{ ratePlanId: "b46f2fe5-63c6-4fbc-8fbe-359869bd9959", markupBps: 0 }],
+      meta,
+    );
+    expect(http.calls.map((c) => c.method)).toEqual(["GET"]);
+    // the answer carries another percentage than the one sent: never taken for done
+    await expect(
+      p.setChannelMarkups(
+        { id: CH },
+        [{ ratePlanId: "a35f1fd4-63c6-4fbc-8fbe-359869bd9958", markupBps: 1000 }],
+        meta,
+      ),
+    ).rejects.toThrow(/did not keep/);
+  });
+
+  it("creates mappings with their markup from the start, on a hotel and on an Airbnb listing", async () => {
+    const { p, http } = provider();
+    await p.updateChannel(
+      { id: "7c0e2b1a-0000-4000-8000-000000000001" },
+      {
+        adapterCode: "BookingCom",
+        mappings: [
+          { ratePlanId: "rp1", roomCode: "R1", rateCode: "RP1", markupBps: 1765 },
+          { ratePlanId: "rp2", roomCode: "R2", rateCode: "RP1", markupBps: 0 },
+        ],
+      },
+      meta,
+    );
+    expect(http.calls[0]?.body).toEqual({
+      channel: {
+        channel: "BookingCom",
+        rate_plans: [
+          {
+            rate_plan_id: "rp1",
+            settings: {
+              room_type_code: "R1",
+              rate_plan_code: "RP1",
+              derived_option: { rate: [["increase_by_percent", "17.65"]] },
+            },
+          },
+          { rate_plan_id: "rp2", settings: { room_type_code: "R2", rate_plan_code: "RP1" } },
+        ],
+      },
+    });
+    await p.mapListing(
+      { id: "3d5a8f2e-1c4b-4a0e-9f7d-2b6c8e1a5d90" },
+      { ratePlanId: "rp-remote-1", listingId: "12345678", markupBps: 1805 },
+      meta,
+    );
+    expect(http.calls[1]?.body).toEqual({
+      mapping: {
+        rate_plan_id: "rp-remote-1",
+        settings: {
+          listing_id: "12345678",
+          derived_option: { rate: [["increase_by_percent", "18.05"]] },
+        },
+      },
+    });
+  });
+
   it("updates a property's settings with PUT /properties/{id} (state_length to our horizon)", async () => {
     const { p, http } = provider();
     await p.updatePropertySettings({ id: PROPERTY }, { state_length: 730 }, meta);

@@ -149,7 +149,7 @@ describe("the calendar's bars and notes (CAL-2a)", () => {
       loadGrid(tx, { dateFrom: "2026-11-01", dateTo: "2026-11-30", propertyIds: [propertyId] }),
     );
     expect(p!.notes).toEqual({ [`${ratePlanId}|2026-11-10`]: "Owner's cousin may ask" });
-    expect(p!.pricing).toEqual({ markupBps: {}, rounding: "unit" });
+    expect(p!.pricing).toEqual({ markupBps: {} });
     const [narrow] = await run((tx) =>
       loadGrid(tx, { dateFrom: "2026-11-12", dateTo: "2026-11-30", propertyIds: [propertyId] }),
     );
@@ -158,23 +158,22 @@ describe("the calendar's bars and notes (CAL-2a)", () => {
 });
 
 describe("pricing defaults and seasons (spec 06 §6.6)", () => {
-  it("stores markup, rounding and discounts with the property and reads them back clean", async () => {
+  it("stores markups and discounts with the property and reads them back clean", async () => {
     await run((tx) =>
       new DrizzlePricingDefaultsRepository(tx).save(propertyId, {
         ...DEFAULT_PRICING,
         markupBps: { airbnb: 1550, booking_com: 0 },
-        rounding: "five",
         discounts: { ...DEFAULT_PRICING.discounts, weeklyBps: 800 },
       }),
     );
     const back = await run((tx) => new DrizzlePricingDefaultsRepository(tx).get(propertyId));
     expect(back.markupBps).toEqual({ airbnb: 1550, booking_com: 0 });
-    expect(back.rounding).toBe("five");
     expect(back.discounts.weeklyBps).toBe(800);
     const [p] = await run((tx) =>
       loadGrid(tx, { dateFrom: "2026-11-01", dateTo: "2026-11-02", propertyIds: [propertyId] }),
     );
-    expect(p!.pricing.markupBps.airbnb).toBe(1550);
+    // the calendar shows what guests see, and nothing was sent to a channel
+    expect(p!.pricing.markupBps).toEqual({});
   });
 
   it("lists a property's seasons with the organization's, in date order, and removes its own", async () => {

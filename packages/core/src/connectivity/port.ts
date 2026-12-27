@@ -277,7 +277,15 @@ export interface ChannelSpec extends ConnectionSettings {
     /** Exactly one mapping per room + rate pair sends availability and restrictions. */
     primaryOcc?: boolean;
     readonly?: boolean;
+    /** Added to every rate the channel is sent, in basis points (spec 06 §6.6a); absent or 0 adds nothing. */
+    markupBps?: number;
   }>;
+}
+
+/** What one rate plan costs more on one connection, in basis points; 0 takes the rule away. */
+export interface ChannelMarkup {
+  ratePlanId: string;
+  markupBps: number;
 }
 
 /** Changes to an existing connection (docs: Channel API › PUT /channels/{id}). */
@@ -602,9 +610,18 @@ export interface ConnectivityProvider {
   /** Map one listing to one rate plan on an Airbnb connection (asynchronous on the provider side). */
   mapListing(
     ref: ProviderRef,
-    mapping: { ratePlanId: string; listingId: string },
+    mapping: { ratePlanId: string; listingId: string; markupBps?: number },
     meta: CallMeta,
   ): Promise<ProviderRef>;
+  /**
+   * Put a markup on some rate plans of a connection and leave every other mapping as it is
+   * (spec 06 §6.6a). Answers the rate plans the connection does not map.
+   */
+  setChannelMarkups(
+    ref: ProviderRef,
+    markups: readonly ChannelMarkup[],
+    meta: CallMeta,
+  ): Promise<{ missing: string[] }>;
   /** Remove one rate plan mapping from a connection (Airbnb: un-map a listing). */
   removeMapping(ref: ProviderRef, mappingId: string, meta: CallMeta): Promise<void>;
   /**

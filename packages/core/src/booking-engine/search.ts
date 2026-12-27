@@ -1,11 +1,13 @@
 import { LocalDate } from "../shared/local-date.js";
 import { checkSellable } from "../operations/staff-booking.js";
+import type { DirectDiscount } from "../pricing/direct-discounts.js";
 import type {
   Extra,
   GuaranteePolicy,
   Offer,
   PromoCode,
   Quote,
+  QuoteDiscount,
   SearchQuery,
   SearchableRoomType,
   TaxRules,
@@ -101,6 +103,51 @@ export function promoDiscount(
   return { discountMinor: discount, reason: null };
 }
 
+/** What a direct discount takes off a room price, in minor units. */
+export function directDiscountMinor(
+  roomMinor: number,
+  d: Pick<DirectDiscount, "bps"> | null,
+): number {
+  return d ? Math.round((roomMinor * d.bps) / 10_000) : 0;
+}
+
+/**
+ * BE-12: a code and a direct discount never add up. The one that takes more off counts; when
+ * they are equal the code stays unused, so a guest keeps a single-use code for another stay.
+ */
+export function countedDiscount(
+  roomMinor: number,
+  promo: { code: PromoCode | null; minor: number },
+  direct: DirectDiscount | null,
+): {
+  minor: number;
+  discount: QuoteDiscount | null;
+  promoCode: string | null;
+  promoBeaten: boolean;
+} {
+  const own = directDiscountMinor(roomMinor, direct);
+  if (promo.code && promo.minor > own)
+    return {
+      minor: promo.minor,
+      discount: {
+        kind: "promo",
+        bps: promo.code.kind === "percent" ? promo.code.value * 100 : null,
+        threshold: null,
+      },
+      promoCode: promo.code.code,
+      promoBeaten: false,
+    };
+  return {
+    minor: own,
+    discount:
+      own > 0 && direct
+        ? { kind: direct.kind, bps: direct.bps, threshold: direct.threshold }
+        : null,
+    promoCode: null,
+    promoBeaten: promo.code !== null && promo.minor > 0 && own > 0,
+  };
+}
+
 /** What an extra costs for a stay: once, for each night, or for each guest. */
 export function extraAmount(
   extra: Pick<Extra, "per" | "priceMinor">,
@@ -118,6 +165,8 @@ export function quote(input: {
   children: number;
   extras: Array<{ extra: Extra; quantity: number }>;
   promo: PromoCode | null;
+  /** The discount this stay earns by being booked direct, if any (spec 10 §10.5a). */
+  direct?: DirectDiscount | null;
   taxes: TaxRules;
   guarantee: GuaranteePolicy;
   nowIso: string;
@@ -132,7 +181,15 @@ export function quote(input: {
     amountMinor: extraAmount(extra, { nights: input.offer.nights, persons }, quantity),
   }));
   const extrasMinor = extras.reduce((a, e) => a + e.amountMinor, 0);
-  const { discountMinor } = promoDiscount(input.promo, input.offer, input, input.nowIso);
+  const counted = countedDiscount(
+    input.offer.roomMinor,
+    {
+      code: input.promo,
+      minor: promoDiscount(input.promo, input.offer, input, input.nowIso).discountMinor,
+    },
+    input.direct ?? null,
+  );
+  const discountMinor = counted.minor;
   const taxable = input.offer.roomMinor - discountMinor + extrasMinor;
   const vatMinor = Math.round((taxable * input.taxes.vatBps) / 10_000);
   const taxedNights =
@@ -165,7 +222,9 @@ export function quote(input: {
     extrasMinor,
     extras,
     discountMinor,
-    promoCode: discountMinor > 0 && input.promo ? input.promo.code : null,
+    promoCode: counted.promoCode,
+    discount: counted.discount,
+    promoBeaten: counted.promoBeaten,
     vatMinor,
     cityTaxMinor,
     totalMinor,

@@ -1,5 +1,6 @@
 import type React from "react";
 import { Checkbox, DateInput, cn } from "@/components/ui";
+import { attributeLabel } from "./labels";
 
 export interface SearchParams {
   arrival?: string;
@@ -181,7 +182,7 @@ export function SearchForm({
             <legend className="sr-only">{labels.attributes}</legend>
             {attributes.map((a) => (
               <Checkbox key={a} name="attributes" value={a} defaultChecked={picked.includes(a)}>
-                {a}
+                {attributeLabel(a)}
               </Checkbox>
             ))}
           </fieldset>

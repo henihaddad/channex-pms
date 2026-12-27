@@ -11,6 +11,7 @@ import type {
   RestrictionBatch,
   RemoteChannel,
   AirbnbConnectionLinkSpec,
+  ChannelMarkup,
   ChannelUpdate,
 } from "@pms/core";
 
@@ -116,10 +117,22 @@ export function withIdMap(inner: ConnectivityProvider, map: IdMap): Connectivity
     },
     mapListing(
       ref: ProviderRef,
-      mapping: { ratePlanId: string; listingId: string },
+      mapping: { ratePlanId: string; listingId: string; markupBps?: number },
       meta: CallMeta,
     ): Promise<ProviderRef> {
       return inner.mapListing(ref, { ...mapping, ratePlanId: out(mapping.ratePlanId) }, meta);
+    },
+    async setChannelMarkups(
+      ref: ProviderRef,
+      markups: readonly ChannelMarkup[],
+      meta: CallMeta,
+    ): Promise<{ missing: string[] }> {
+      const r = await inner.setChannelMarkups(
+        ref,
+        markups.map((m) => ({ ...m, ratePlanId: out(m.ratePlanId) })),
+        meta,
+      );
+      return { missing: r.missing.map(back) };
     },
     async listChannels(propertyId: string, meta: CallMeta): Promise<RemoteChannel[]> {
       const rows = await inner.listChannels(out(propertyId), meta);

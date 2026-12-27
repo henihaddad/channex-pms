@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import {
   Button,
   Card,
@@ -10,6 +10,7 @@ import {
   Select,
   Stat,
 } from "@/components/ui";
+import { percentBps } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { TabsOverride } from "../tabs-override";
 import { loadAirbnbImport } from "./airbnb.actions";
@@ -50,6 +51,7 @@ export default async function ImportAirbnbPage({
   const sp = await searchParams;
   const t = await getTranslations("properties.airbnbImport");
   const tp = await getTranslations("properties");
+  const locale = await getLocale();
   const v = await guard(() =>
     loadAirbnbImport({
       ...(sp.connection ? { connectionId: sp.connection } : {}),
@@ -100,7 +102,11 @@ export default async function ImportAirbnbPage({
         ["amenities", "prices", "minStay", "ratePlan", "bookings", "sleeps"].includes(k),
       ).map((k) => [
         k,
-        k === "ratePlan" && v.propertyId ? t("notes.ratePlanExisting") : t(`notes.${k}`),
+        k === "ratePlan" && v.propertyId
+          ? t("notes.ratePlanExisting")
+          : k === "prices" && v.markupBps > 0
+            ? t("notes.pricesMarkup", { percent: percentBps(v.markupBps, locale) })
+            : t(`notes.${k}`),
       ]),
     ),
     results: {

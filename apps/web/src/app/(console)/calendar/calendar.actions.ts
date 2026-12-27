@@ -5,11 +5,11 @@ import { z } from "zod";
 import {
   Id,
   Money,
-  OTA_CHANNELS,
   parseMinor,
   parsePercentBps,
   parsePricingDefaults,
   validateSeason,
+  type PricingDefaults,
 } from "@pms/core";
 import {
   DrizzlePricingDefaultsRepository,
@@ -61,11 +61,10 @@ const propertyScope = {
 };
 const pct = (fd: FormData, k: string): number | null => parsePercentBps(String(fd.get(k) ?? ""));
 
-/** The form of the Pricing & availability page, read into stored settings. */
-function pricingFromForm(fd: FormData) {
+/** The form of the Pricing & availability page; what each channel adds is kept as it stands. */
+function pricingFromForm(fd: FormData, stored: PricingDefaults) {
   return parsePricingDefaults({
-    markupBps: Object.fromEntries(OTA_CHANNELS.map((c) => [c, pct(fd, `markup.${c}`)])),
-    rounding: fd.get("rounding"),
+    markupBps: stored.markupBps,
     discounts: {
       weeklyBps: pct(fd, "weekly"),
       monthlyBps: pct(fd, "monthly"),
@@ -81,15 +80,16 @@ const minorOrNull = (fd: FormData, k: string): number | null =>
   parseMinor(String(fd.get(k) ?? ""), Money.exponent(String(fd.get("currency") ?? "EUR")));
 
 /**
- * "Pricing & availability" (spec 06 §6.6): channel markup, rounding and discounts, plus the
- * price-tips mode and the floor and ceiling, which are the rate import's own settings.
+ * "Pricing & availability" (spec 06 §6.6): the discounts of the host's own booking site, plus
+ * the price-tips mode and the floor and ceiling, which are the rate import's own settings.
  */
 export const savePricingDefaultsAction = withPermission<[FormData], void>(
   "yield_rule:update",
   propertyScope,
   async (ctx, fd) => {
     const propertyId = String(fd.get("propertyId"));
-    await new DrizzlePricingDefaultsRepository(ctx.tx).save(propertyId, pricingFromForm(fd));
+    const pricing = new DrizzlePricingDefaultsRepository(ctx.tx);
+    await pricing.save(propertyId, pricingFromForm(fd, await pricing.get(propertyId)));
     const imports = new DrizzleRateImportRepository(ctx.tx, ctx.orgId);
     const stored = await imports.get(propertyId);
     const mode = String(fd.get("tips") ?? "suggest");

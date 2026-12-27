@@ -15,8 +15,10 @@ import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   DrizzleBookingEngineRepository,
+  DrizzleChannelPriceRepository,
   DrizzleChannelRepository,
   DrizzleGuideRepository,
+  DrizzlePricingDefaultsRepository,
   DrizzlePropertyRepository,
   rawRows,
   schema,
@@ -35,6 +37,7 @@ import {
   guestMessage,
   guestPortal,
   saveHoldGuest,
+  searchPortfolio,
   searchProperty,
   sendAbandonmentMails,
   type EngineDeps,
@@ -425,9 +428,9 @@ describe("storefront card (spec 10 §10.3)", () => {
         settings: {},
       });
       await channels.updateConnection(airbnb, { state: "active", isActive: true });
-      await tx.execute(
-        sql`update property set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{pricing}', '{"markupBps":{"airbnb":1000},"rounding":"unit"}'::jsonb) where id = ${propertyId}`,
-      );
+      await new DrizzleChannelPriceRepository(tx, ORG).setMarkups([
+        { propertyId, channel: "airbnb", bps: 1_000 },
+      ]);
       for (const [i, rating, hidden] of [
         [1, 10, false],
         [2, 8, false],
@@ -447,9 +450,113 @@ describe("storefront card (spec 10 §10.3)", () => {
     });
     const after = await card();
     expect(after.listedOn).toEqual(["airbnb"]);
-    expect(after.pricing.markupBps).toEqual({ airbnb: 1000 });
+    // asked for is not yet on Airbnb: the price shown there is still the direct one
+    expect(after.pricing.markupBps).toEqual({});
+    await run((tx) =>
+      new DrizzleChannelPriceRepository(tx, ORG).markSent([airbnb], 1_000, "2026-05-03T09:00:00Z"),
+    );
+    expect((await card()).pricing.markupBps).toEqual({ airbnb: 1_000 });
     // the hidden review (Airbnb holds it back until the host reviews) does not count
     expect(after.reviews).toEqual({ count: 2, ratingSum: 18 });
+  });
+});
+
+describe("what a direct stay gets off (BE-12)", () => {
+  const week = { arrivalDate: "2026-06-03", departureDate: "2026-06-10", adults: 2, children: 0 };
+  const search = (q: { arrivalDate: string; departureDate: string }) =>
+    run((tx) => searchProperty(deps, tx, ORG, propertyId, { ...week, ...q }));
+  const promo = (code: string, value: number) =>
+    run((tx) =>
+      new DrizzleBookingEngineRepository(tx, ORG, crypto).savePromo({
+        propertyId: null,
+        code,
+        kind: "percent",
+        value,
+        validFrom: null,
+        validTo: null,
+        stayFrom: null,
+        stayTo: null,
+        minNights: null,
+        maxUses: null,
+        singleUse: false,
+        active: true,
+        createdBy: Id.next(),
+      }),
+    );
+
+  beforeAll(() =>
+    run(async (tx) => {
+      const pricing = new DrizzlePricingDefaultsRepository(tx);
+      const now = await pricing.get(propertyId);
+      await pricing.save(propertyId, {
+        ...now,
+        discounts: {
+          ...now.discounts,
+          weeklyBps: 1_000,
+          lastMinuteBps: 1_500,
+          lastMinuteDays: 5,
+        },
+      });
+    }),
+  );
+
+  it("counts the largest one a stay earns, by the listing's own calendar", async () => {
+    expect((await search({ arrivalDate: "2026-06-03", departureDate: "2026-06-06" })).direct).toBe(
+      null,
+    );
+    expect((await search(week)).direct).toEqual({ kind: "weekly", bps: 1_000, threshold: 7 });
+    // a week from the day after tomorrow earns both
+    expect(
+      (await search({ arrivalDate: "2026-05-05", departureDate: "2026-05-12" })).direct,
+    ).toEqual({ kind: "last_minute", bps: 1_500, threshold: 5 });
+    const cards = await run((tx) => searchPortfolio(deps, tx, ORG, week));
+    expect(cards.map((c) => c.direct?.kind)).toEqual(["weekly"]);
+    // without dates nothing is earned yet
+    const browsing = await run((tx) => searchPortfolio(deps, tx, ORG, null));
+    expect(browsing.map((c) => c.direct)).toEqual([null]);
+  });
+
+  it("is in the hold's price, and the larger of a code and a discount counts", async () => {
+    await promo("SMALL5", 5);
+    await promo("BIG20", 20);
+    const hold = async (code: string | null) => {
+      const h = await run((tx) =>
+        createHold(deps, tx, ORG, {
+          ...holdInput(week.arrivalDate, week.departureDate),
+          promoCode: code,
+        }),
+      );
+      clock.advance({ minutes: 16 });
+      await expireHolds(deps);
+      const [row] = await run((tx) =>
+        rawRows<{ promo_code: string | null }>(
+          tx,
+          sql`select promo_code from booking_hold where id = ${h.holdId}`,
+        ),
+      );
+      return { quote: h.quote, room: h.offer.roomMinor, kept: row!.promo_code };
+    };
+    const plain = await hold(null);
+    expect(plain.quote.discount).toEqual({ kind: "weekly", bps: 1_000, threshold: 7 });
+    expect(plain.quote.discountMinor).toBe(plain.room / 10);
+    expect(plain.quote.totalMinor).toBe(
+      plain.room - plain.room / 10 + plain.quote.vatMinor + plain.quote.cityTaxMinor,
+    );
+    // the smaller code changes nothing and is not used up
+    const beaten = await hold("SMALL5");
+    expect(beaten.quote).toMatchObject({
+      discountMinor: plain.quote.discountMinor,
+      promoCode: null,
+      promoBeaten: true,
+    });
+    expect(beaten.kept).toBeNull();
+    const larger = await hold("BIG20");
+    expect(larger.quote).toMatchObject({
+      discountMinor: larger.room / 5,
+      discount: { kind: "promo" },
+      promoCode: "BIG20",
+    });
+    expect(larger.kept).toBe("BIG20");
   });
 });
 

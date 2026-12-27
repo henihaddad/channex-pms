@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { boolean, date, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type { MarkupProblem } from "@pms/core";
 import { organization, property } from "./identity.js";
 import { ratePlan } from "./inventory.js";
 
@@ -47,6 +58,13 @@ export const channelConnection = pgTable(
     isActive: boolean("is_active").notNull().default(false),
     /** Channex deletes an inactive connection 30 days after deactivation; the date it will. */
     expectedRemovalDate: date("expected_removal_date", { mode: "string" }),
+    /**
+     * What the provider adds to our rates on this connection, in basis points (spec 06 §6.6a);
+     * null when nothing was ever sent. What the host wants is `property.settings.pricing`.
+     */
+    sentMarkupBps: integer("sent_markup_bps"),
+    markupSentAt: ts("markup_sent_at"),
+    markupProblem: jsonb("markup_problem").$type<MarkupProblem>(),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),

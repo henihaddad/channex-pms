@@ -8,7 +8,7 @@ import { orgBrand, orgForHold } from "@/server/booking-engine";
 import { clock, day, dayMonth, money } from "@/lib/format";
 import { Photo, SiteMain } from "@/components/site";
 import { BookFooter, BookHeader } from "../../../chrome";
-import { money2 } from "../../../labels";
+import { discountLabel, money2 } from "../../../labels";
 import { CheckoutForm } from "./checkout-form";
 import { EmbedResizer } from "../../embed-resizer";
 
@@ -82,7 +82,9 @@ export default async function CheckoutPage({
       e.quantity > 1 ? `${e.name} × ${String(e.quantity)}` : e.name,
       e.amountMinor,
     ]),
-    ...(q.discountMinor > 0 ? [[t("discount"), -q.discountMinor] as [string, number]] : []),
+    ...(q.discountMinor > 0
+      ? [[discountLabel(t, q.discount, locale, q.promoCode), -q.discountMinor] as [string, number]]
+      : []),
     ...(q.vatMinor > 0 ? [[t("vat"), q.vatMinor] as [string, number]] : []),
     ...(q.cityTaxMinor > 0 ? [[t("cityTax"), q.cityTaxMinor] as [string, number]] : []),
   ];
@@ -97,9 +99,10 @@ export default async function CheckoutPage({
             rest: money2(restMinor, cur, locale),
           })
         : t("payLineFull", { due: money2(q.dueNowMinor, cur, locale) });
+  const roomPaid = q.roomMinor - q.discountMinor;
   const savings =
     p && q.roomMinor > 0
-      ? channelComparison(Money.of(q.roomMinor, cur), p.pricing, p.listedOn)
+      ? channelComparison(Money.of(q.roomMinor, cur), p.pricing, p.listedOn, q.nights)
       : null;
   const where = p ? [p.address.city, p.address.country].filter(Boolean).join(", ") : "";
   const guests = [
@@ -218,11 +221,11 @@ export default async function CheckoutPage({
               </tbody>
             </table>
             <p className="text-xs text-muted">{t("chargeCurrency", { currency: cur })}</p>
-            {savings && savings.price.minor > q.roomMinor ? (
+            {savings && savings.price.minor > roomPaid ? (
               <p>
                 <span className="inline-flex rounded-full bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent-soft-foreground">
                   {t("youSave", {
-                    amount: money(savings.price.minor - q.roomMinor, cur, locale),
+                    amount: money(savings.price.minor - roomPaid, cur, locale),
                     channel: t(`channel.${savings.channel}`),
                   })}
                 </span>

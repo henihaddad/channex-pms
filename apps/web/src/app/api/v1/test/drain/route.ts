@@ -35,6 +35,7 @@ import {
   runAutomation,
   runAutopilot,
   pollChannelHealth,
+  pushChannelPrices,
   propertiesToProvision,
   replanForExtra,
   replanOperations,
@@ -245,12 +246,10 @@ export const POST = publicRoute("test_hook", async (req) => {
     if (!summary.skipped) pushed++;
     if (await markLiveIfSynced(c.db.db, t.org_id, t.id)) live++;
   }
-  const health = await pollChannelHealth({
-    db: c.db.db,
-    provider: c.provider,
-    clock: c.clock,
-    log,
-  });
+  const channelDeps = { db: c.db.db, provider: c.provider, clock: c.clock, log };
+  // spec 06 §6.6a: markups the host changed reach the channels
+  const channelPrices = await pushChannelPrices(channelDeps, body.orgId);
+  const health = await pollChannelHealth(channelDeps);
   return Response.json({
     provisioned,
     published,
@@ -274,5 +273,6 @@ export const POST = publicRoute("test_hook", async (req) => {
     holds,
     platform,
     smartPricing,
+    channelPrices,
   });
 });

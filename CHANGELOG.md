@@ -43,6 +43,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The booking site compared itself with channel prices that were only planned. It now compares with
+  what the channel was really sent, says so in words instead of a struck price, and claims nothing
+  for a week or more, where a channel may give a discount of its own (persona: the guest, spec 02).
+
 - French texts no longer break a line before a colon, a question mark or a closing guillemet
   (persona: every console user, spec 02).
 
@@ -99,6 +103,21 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- **Prices on each channel** (spec 06 §6.6a; personas: the owner-operator and the revenue manager).
+  *Channels → Prices* shows what every channel keeps, measured on the account's own bookings, what
+  is added there, and who gets which part of a typical night. One button adds exactly enough to
+  keep the host's price: 15.5 % of a raised price takes 18.35 %, not 15.5 %. The percentage is now
+  really sent to the channel; the page says "On Airbnb since 18 Dec" only once the channel has it,
+  shows a refusal in the channel's own words, and has an undo. A markup typed before it could be
+  sent is never sent by itself, because it may already stand in the channel's extranet. New API
+  operations and MCP tools: `get_channel_prices`, `set_channel_markup`.
+
+- **Discounts for guests who book direct** (spec 10 BE-12; personas: the owner-operator and the
+  guest). A week or more, a month or more, early bird and last minute count on the booking site now;
+  they used to be saved and change nothing. A stay gets the largest one it earns, never the sum, and
+  a promo code worth less is not used up. The card, the booking panel, checkout and the
+  confirmation name the discount and show the price before it.
 
 - **Online check-in** (spec 10 §10.6a; personas: the owner-operator who does the paperwork, the
   reservations agent and the guest). Guests say when they arrive, who comes and what the country of

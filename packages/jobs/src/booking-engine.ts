@@ -1,9 +1,11 @@
 import {
   addressLine,
+  bestDirectDiscount,
   bookingReference,
   accessRevealOpen,
   cancellationFee,
   channelTitle,
+  dayIn,
   diffProjection,
   directBookingChange,
   directBookingRevision,
@@ -18,6 +20,7 @@ import {
   type CancellationPolicy,
   type Clock,
   type Crypto,
+  type DirectDiscount,
   type Extra,
   type Id as IdT,
   type LockProvider,
@@ -25,6 +28,7 @@ import {
   type Offer,
   type PaymentIntent,
   type PaymentProvider,
+  type PricingDiscounts,
   type PromoCode,
   type Quote,
   type SearchQuery,
@@ -133,11 +137,29 @@ export interface PropertySearch {
   offers: Offer[];
   promo: PromoCode | null;
   promoProblem: string | null;
+  /** What this stay gets off for being booked direct (BE-12); the same for every offer. */
+  direct: DirectDiscount | null;
+}
+
+/** The discount a stay earns, its days counted in the listing's own calendar. */
+function directDiscountFor(
+  pricing: { discounts: PricingDiscounts; timezone: string },
+  stay: { arrivalDate: string; departureDate: string },
+  nowIso: string,
+): DirectDiscount | null {
+  const arrival = LocalDate.parse(stay.arrivalDate);
+  return bestDirectDiscount(
+    {
+      nights: arrival.daysUntil(LocalDate.parse(stay.departureDate)),
+      daysAhead: LocalDate.parse(dayIn(nowIso, pricing.timezone)).daysUntil(arrival),
+    },
+    pricing.discounts,
+  );
 }
 
 /** Local search over our own ARI: no provider round trip, every restriction honoured. */
 export async function searchProperty(
-  deps: { crypto: Crypto },
+  deps: { crypto: Crypto; clock: Clock },
   tx: Tx,
   orgId: string,
   propertyId: string,
@@ -147,7 +169,12 @@ export async function searchProperty(
   const roomTypes = await repo.searchable(propertyId, q.arrivalDate, q.departureDate);
   const offers = searchOffers(propertyId, roomTypes, q);
   const { promo, promoProblem } = await resolvePromo(repo, q, propertyId);
-  return { offers, promo, promoProblem };
+  const direct = directDiscountFor(
+    await repo.directPricing(propertyId),
+    q,
+    deps.clock.now().toString(),
+  );
+  return { offers, promo, promoProblem, direct };
 }
 
 async function resolvePromo(
@@ -168,11 +195,13 @@ export interface StorefrontResult {
   property: StorefrontProperty;
   /** Cheapest offer for the query, or null when nothing is sellable for these dates. */
   from: Offer | null;
+  /** What these dates get off for being booked direct, or null. */
+  direct: DirectDiscount | null;
 }
 
 /** Portfolio-first storefront (spec 10 §10.3): every enabled property with its best price for the dates. */
 export async function searchPortfolio(
-  deps: { crypto: Crypto },
+  deps: { crypto: Crypto; clock: Clock },
   tx: Tx,
   orgId: string,
   q: SearchQuery | null,
@@ -181,8 +210,10 @@ export async function searchPortfolio(
   const repo = repoFor(deps, tx, orgId);
   const properties = await repo.storefront(filter);
   const out: StorefrontResult[] = [];
+  const nowIso = deps.clock.now().toString();
   for (const property of properties) {
     let from: Offer | null = null;
+    let direct: DirectDiscount | null = null;
     if (q) {
       const roomTypes = await repo.searchable(property.id, q.arrivalDate, q.departureDate);
       const offers = searchOffers(property.id, roomTypes, q);
@@ -191,8 +222,13 @@ export async function searchPortfolio(
         null,
       );
       if (!from) continue;
+      direct = directDiscountFor(
+        { discounts: property.pricing.discounts, timezone: property.timezone },
+        q,
+        nowIso,
+      );
     }
-    out.push({ property, from });
+    out.push({ property, from, direct });
   }
   return out;
 }
@@ -256,6 +292,7 @@ async function priceHold(
     children: input.children,
     extras,
     promo,
+    direct: directDiscountFor(await repo.directPricing(input.propertyId), input, nowIso),
     taxes: settings.taxes,
     guarantee: settings.guarantee,
     nowIso,

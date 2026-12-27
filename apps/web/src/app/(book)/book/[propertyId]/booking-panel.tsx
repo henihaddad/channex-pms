@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useLocale } from "next-intl";
 import {
   quote as buildQuote,
+  type DirectDiscount,
   type Extra,
   type GuaranteePolicy,
   type Offer,
@@ -41,6 +42,7 @@ export function BookingPanel({
   taxes,
   guarantee,
   promo,
+  direct,
   nowIso,
   fromMinor,
   fromCompare,
@@ -64,6 +66,8 @@ export function BookingPanel({
   taxes: TaxRules;
   guarantee: GuaranteePolicy;
   promo: PromoCode | null;
+  /** What these dates get off for being booked direct (BE-12); the server worked it out. */
+  direct: DirectDiscount | null;
   nowIso: string;
   fromMinor: number | null;
   fromCompare: { minor: number; label: string } | null;
@@ -78,23 +82,30 @@ export function BookingPanel({
   const [chosen, setChosen] = useState<string[]>([]);
   const searchRef = useRef<HTMLFormElement>(null);
   const current = offers?.[picked] ?? null;
-  const q = current
-    ? buildQuote({
-        offer: current.offer,
-        adults: sp.adults,
-        children: sp.children,
-        extras: extras
-          .filter((e) => chosen.includes(e.id))
-          .map((extra) => ({ extra, quantity: 1 })),
-        promo,
-        taxes,
-        guarantee,
-        nowIso,
-        arrivalDate: sp.arrival ?? "",
-        departureDate: sp.departure ?? "",
-      })
-    : null;
-  const perNight = current ? Math.round(current.offer.roomMinor / current.offer.nights) : fromMinor;
+  const price = (offer: Offer, extraIds: readonly string[]) =>
+    buildQuote({
+      offer,
+      adults: sp.adults,
+      children: sp.children,
+      extras: extras
+        .filter((e) => extraIds.includes(e.id))
+        .map((extra) => ({ extra, quantity: 1 })),
+      promo,
+      direct,
+      taxes,
+      guarantee,
+      nowIso,
+      arrivalDate: sp.arrival ?? "",
+      departureDate: sp.departure ?? "",
+    });
+  const q = current ? price(current.offer, chosen) : null;
+  const listNight = current
+    ? Math.round(current.offer.roomMinor / current.offer.nights)
+    : fromMinor;
+  const perNight =
+    current && q
+      ? Math.round((current.offer.roomMinor - q.discountMinor) / current.offer.nights)
+      : fromMinor;
   const compare = current ? current.compare : fromCompare;
   const resubmit = () => {
     const f = searchRef.current;
@@ -117,6 +128,9 @@ export function BookingPanel({
             <strong className="font-display text-[28px] font-bold">
               {money(perNight, currency, locale)}
             </strong>
+            {listNight !== null && listNight > perNight ? (
+              <Before amount={money(listNight, currency, locale)} label={labels.insteadOf!} />
+            ) : null}
             <span className="text-sm text-muted">/ {labels.night}</span>
           </>
         )}
@@ -230,46 +244,60 @@ export function BookingPanel({
           {sp.embed ? <input type="hidden" name="embed" value="1" /> : null}
           <fieldset className="flex flex-col gap-2" data-testid="offers">
             <legend className="sr-only">{labels.rate}</legend>
-            {offers.map((o, i) => (
-              <label
-                key={`${o.offer.roomTypeId}:${o.offer.ratePlanId}`}
-                className={cn(
-                  "flex cursor-pointer gap-2.5 rounded-xl px-3 py-2.5 text-[13px]",
-                  i === picked ? "border-2 border-accent" : "border border-[#d5d9d7]",
-                )}
-                data-testid="offer"
-              >
-                <input
-                  type="radio"
-                  name="offer"
-                  value={`${o.offer.roomTypeId}:${o.offer.ratePlanId}`}
-                  checked={i === picked}
-                  onChange={() => setPicked(i)}
-                  className="mt-0.5 accent-accent"
-                />
-                <span className="min-w-0">
-                  <strong>
-                    {offers.some((x) => x.offer.roomTypeId !== o.offer.roomTypeId)
-                      ? `${o.offer.roomTypeTitle} · `
-                      : ""}
-                    {o.offer.ratePlanTitle} ·{" "}
-                    <span data-testid="offer-total">
-                      {money(o.offer.roomMinor, currency, locale)}
+            {offers.map((o, i) => {
+              const off = price(o.offer, []).discountMinor;
+              return (
+                <label
+                  key={`${o.offer.roomTypeId}:${o.offer.ratePlanId}`}
+                  className={cn(
+                    "flex cursor-pointer gap-2.5 rounded-xl px-3 py-2.5 text-[13px]",
+                    i === picked ? "border-2 border-accent" : "border border-[#d5d9d7]",
+                  )}
+                  data-testid="offer"
+                >
+                  <input
+                    type="radio"
+                    name="offer"
+                    value={`${o.offer.roomTypeId}:${o.offer.ratePlanId}`}
+                    checked={i === picked}
+                    onChange={() => setPicked(i)}
+                    className="mt-0.5 accent-accent"
+                  />
+                  <span className="min-w-0">
+                    <strong>
+                      {offers.some((x) => x.offer.roomTypeId !== o.offer.roomTypeId)
+                        ? `${o.offer.roomTypeTitle} · `
+                        : ""}
+                      {o.offer.ratePlanTitle} ·{" "}
+                      <span data-testid="offer-total">
+                        {money(o.offer.roomMinor - off, currency, locale)}
+                      </span>
+                    </strong>
+                    {off > 0 ? (
+                      <>
+                        {" "}
+                        <Before
+                          amount={money(o.offer.roomMinor, currency, locale)}
+                          label={labels.insteadOf!}
+                        />
+                      </>
+                    ) : null}
+                    <span className="block text-xs text-muted">
+                      {[
+                        o.terms,
+                        o.offer.directOnly ? labels.directOnly : null,
+                        o.offer.mealPlan,
+                        scarce && o.offer.available <= 2
+                          ? labels[`left${o.offer.available}`]
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
-                  </strong>
-                  <span className="block text-xs text-muted">
-                    {[
-                      o.terms,
-                      o.offer.directOnly ? labels.directOnly : null,
-                      o.offer.mealPlan,
-                      scarce && o.offer.available <= 2 ? labels[`left${o.offer.available}`] : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
                   </span>
-                </span>
-              </label>
-            ))}
+                </label>
+              );
+            })}
           </fieldset>
           {extras.length > 0 ? (
             <fieldset className="flex flex-col gap-1.5">
@@ -296,20 +324,18 @@ export function BookingPanel({
           ) : null}
           <dl className="flex flex-col gap-1.5 text-sm" data-testid="panel-quote">
             <Line
-              label={fill(labels.nightsTimes!, {
-                price: money(
-                  Math.round(current.offer.roomMinor / current.offer.nights),
-                  currency,
-                  locale,
-                ),
-              })}
+              label={fill(labels.nightsTimes!, { price: money(listNight ?? 0, currency, locale) })}
               value={money2(q.roomMinor, currency, locale)}
             />
             {q.extras.map((e) => (
               <Line key={e.id} label={e.name} value={money2(e.amountMinor, currency, locale)} />
             ))}
             {q.discountMinor > 0 ? (
-              <Line label={labels.discount!} value={money2(-q.discountMinor, currency, locale)} />
+              <Line
+                label={q.discount?.kind === "promo" ? labels.offCode! : labels.off!}
+                value={money2(-q.discountMinor, currency, locale)}
+                testId="quote-discount"
+              />
             ) : null}
             {q.vatMinor > 0 ? (
               <Line label={labels.vat!} value={money2(q.vatMinor, currency, locale)} />
@@ -322,6 +348,14 @@ export function BookingPanel({
               <dd>{money2(q.totalMinor, currency, locale)}</dd>
             </div>
           </dl>
+          {q.promoBeaten ? (
+            <p
+              className="rounded-xl bg-default px-3 py-2 text-[13px] text-muted"
+              data-testid="code-beaten"
+            >
+              {labels.codeBeaten}
+            </p>
+          ) : null}
           <button
             type="submit"
             className="inline-flex h-12 items-center justify-center rounded-full bg-accent text-[15px] font-bold text-accent-foreground hover:bg-accent/90"
@@ -344,9 +378,19 @@ function fill(template: string, vars: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
 }
 
-function Line({ label, value }: { label: string; value: string }) {
+/** The price before the discount, struck through for the eye and said for the ear. */
+function Before({ amount, label }: { amount: string; label: string }) {
   return (
-    <div className="flex justify-between gap-3">
+    <span className="text-sm text-muted">
+      <span className="sr-only">{label} </span>
+      <s>{amount}</s>
+    </span>
+  );
+}
+
+function Line({ label, value, testId }: { label: string; value: string; testId?: string }) {
+  return (
+    <div className="flex justify-between gap-3" data-testid={testId}>
       <dt className="text-foreground">{label}</dt>
       <dd className="tabular-nums">{value}</dd>
     </div>

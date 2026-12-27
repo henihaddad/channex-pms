@@ -48,6 +48,14 @@ export function percent(
   return new Intl.NumberFormat(dateLocale(locale), { style: "percent" }).format(whole / 100);
 }
 
+/** Basis points with the decimals they carry: 1835 is "18.35%", 1000 is "10%". */
+export function percentBps(bps: number, locale = "en"): string {
+  return new Intl.NumberFormat(dateLocale(locale), {
+    style: "percent",
+    maximumFractionDigits: 2,
+  }).format(bps / 10_000);
+}
+
 const parse = (iso: string): Date => new Date(`${iso.slice(0, 10)}T00:00:00Z`);
 
 /** "Fri 14 Nov" */

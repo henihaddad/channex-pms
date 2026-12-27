@@ -893,7 +893,8 @@
         "ratePlan": "Standard, refundable. Non-refundable can be derived later.",
         "ratePlanExisting": "The property's base plan receives the prices.",
         "bookings": "Come in when you activate the connection (step 4), never twice.",
-        "sleeps": "How many guests the listing takes."
+        "sleeps": "How many guests the listing takes.",
+        "pricesMarkup": "Written without the {percent} you add on Airbnb. Once connected it goes on top again, so guests there keep paying the same."
       },
       "results": {
         "same": "Same",
@@ -1118,7 +1119,7 @@
       "title": "Pricing & availability",
       "nav": {
         "pricing": "Pricing",
-        "markup": "Channel markup",
+        "markup": "Prices on each channel",
         "discounts": "Discounts",
         "promotions": "Promotions",
         "availability": "Availability",
@@ -1150,14 +1151,7 @@
       "derived": "Derived rates",
       "noDerived": "None",
       "edit": "Edit",
-      "markupLead": "Added on top of your local rate for each channel, so the channel's fee comes out of the markup and not your price. Direct stays at your price.",
-      "connected": "connected",
-      "notConnected": "not connected",
-      "rounding": "Round shown prices",
-      "roundUnit": "Up to the next {symbol}1",
-      "roundFive": "Up to the next {symbol}5",
-      "roundNone": "Don't round",
-      "markupNote": "The calendar shows what each guest sees with these markups. Sending the markup to the channel itself is not built yet: until then, set the same markup in the channel's own extranet.",
+      "markupLead": "What is added on a channel so that its fee does not come out of your price.",
       "weekly": "Weekly (7+ nights)",
       "monthly": "Monthly (28+ nights)",
       "earlyBird": "Early bird",
@@ -1166,7 +1160,7 @@
       "within": "within",
       "monthsAhead": "{n, plural, one {# month or more ahead} other {# months or more ahead}}",
       "days": "{n, plural, one {# day} other {# days}}",
-      "discountsNote": "Saved with the property. Sending them to each channel as its own discount type is not built yet, so today they change no price.",
+      "discountsNote": "Counted when a guest books on your own site. A stay gets the largest discount it earns, and discounts never add up. Airbnb, Booking.com and the others have discounts of their own: set those there.",
       "newPromotion": "New promotion",
       "noPromotions": "No promotions yet. Promo codes for your booking site show here.",
       "promotion": "Promotion",
@@ -1217,7 +1211,10 @@
       "lastPush": "last sent {date}",
       "syncLink": "See sync health",
       "back": "Back to calendar",
-      "saveNote": "Save keeps markup, rounding, discounts, price tips and price limits. Prices and stay limits apply with their own preview above."
+      "saveNote": "Save keeps discounts, price tips and price limits. Prices and stay limits apply with their own preview above.",
+      "markupNothing": "nothing added",
+      "markupGuest": "guests pay {shown} for a night at {price}",
+      "markupOpen": "Change"
     },
     "whyPrice": "Why this price?",
     "suggestPrice": "Suggest a price",
@@ -3238,7 +3235,7 @@
     "noPlaces": "No places are open for direct booking yet.",
     "whyLead": "Booking platforms take 15 to 20% of what you pay. Here that stays with the people who run the place.",
     "why1Title": "Best price, every night",
-    "why1Body": "The rate you see is the rate on every channel, with nothing added.",
+    "why1Body": "You pay the host's own price, without a booking platform's fee on top.",
     "why2Title": "The host on the other end",
     "why2Body": "Messages go to the people who hand you the keys, not a call centre.",
     "why3Title": "Door code before you arrive",
@@ -3320,7 +3317,16 @@
     "hostedPaymentHint": "You pay on Whop's secure page and come straight back here to your confirmation.",
     "continueToPayment": "Continue to payment",
     "checkingPayment": "Checking your payment…",
-    "paymentNotFinished": "Your payment isn't finished yet. Your room is still held while you complete it."
+    "paymentNotFinished": "Your payment isn't finished yet. Your room is still held while you complete it.",
+    "off": {
+      "weekly": "{percent} off for a week or more",
+      "monthly": "{percent} off for four weeks or more",
+      "early_bird": "{percent} off for booking early",
+      "last_minute": "{percent} off last minute",
+      "code": "Code {code}"
+    },
+    "insteadOf": "instead of",
+    "codeBeaten": "Your stay already gets at least as much off as {code} gives, so the code stays unused."
   },
   "guest": {
     "title": "Your stay",
@@ -6093,5 +6099,92 @@
       "copied": "Copied"
     },
     "comma": ", "
+  },
+  "channelPrices": {
+    "tab": "Prices",
+    "title": "Prices on each channel",
+    "lead": "Each channel keeps a part of what the guest pays. Add that part to your price there, and you keep the same amount wherever the guest books.",
+    "none": {
+      "title": "No channel is connected yet",
+      "body": "Connect Airbnb, Booking.com, Vrbo or Expedia, then set here what is added to your price on each of them.",
+      "connect": "Connect a channel"
+    },
+    "card": {
+      "listings": "{n, plural, one {# listing} other {# listings}}",
+      "keeps": "{channel} keeps",
+      "measured": "Measured on {n, plural, one {# booking} other {# bookings}} made since {date}.",
+      "yours": "Your own figure.",
+      "yoursMeasured": "Your own figure. Your bookings since {date} say {percent}.",
+      "useMeasured": "Go by the bookings",
+      "noFee": "None of your bookings shows a fee yet. Type what {channel} keeps, as your last payout shows it.",
+      "add": "You add",
+      "addAll": "You add, on every listing",
+      "differs": "From {from} to {to}, depending on the listing.",
+      "covered": "Just enough to keep your price.",
+      "why": "{fee} is taken from the raised price, so it takes {markup} to make up for it.",
+      "needFee": "Fill in what {channel} keeps to see how much makes up for it.",
+      "keepPrice": "Add {percent} and keep your price",
+      "example": "<listing></listing>, a night at {price}",
+      "guestPays": "The guest pays",
+      "youKeep": "You keep",
+      "exact": "That is your price.",
+      "less": "{amount} less than your price.",
+      "more": "{amount} more than your price."
+    },
+    "unconfirmed": {
+      "title": "{n, plural, one {# price was saved but never sent} other {# prices were saved but never sent}}",
+      "body": "They were saved before they could be sent from here, so nothing has changed on your channels. If you have typed the same percentage into a channel's own extranet, take it out there first. Otherwise the fee is added twice.",
+      "send": "Send them now"
+    },
+    "list": {
+      "title": "Each listing",
+      "sub": "What is added for one listing, what its guest pays for a typical night, and what is left for you.",
+      "listing": "Listing",
+      "price": "A typical night costs {price}",
+      "noPrice": "No prices in the calendar yet",
+      "notConnected": "Not connected",
+      "addFor": "added in percent for {listing}",
+      "guest": "Guest pays {amount}",
+      "guestYou": "Guest pays {guest}, you keep {you}"
+    },
+    "state": {
+      "changed": "Was {percent}",
+      "on": "On {channel} since {date}",
+      "onPlain": "On {channel}",
+      "sending": "On its way to {channel}",
+      "unreachable": "{channel} did not answer. It is tried again by itself.",
+      "notMapped": "{channel} has not confirmed this listing yet. It is tried again by itself.",
+      "refused": "Refused by {channel}:",
+      "retry": "Try again",
+      "waits": "{channel} gets it once the connection sells.",
+      "open": "Open the connection",
+      "unconfirmed": "Saved, never sent"
+    },
+    "short": {
+      "on": "on the channel",
+      "sending": "on its way",
+      "refused": "refused by the channel",
+      "waits": "sent once the connection sells",
+      "unconfirmed": "saved, never sent"
+    },
+    "notes": {
+      "own": "Discounts and promotions you set on a channel itself come off this price.",
+      "direct": "Guests who book on your own site pay your price, less the discount their stay earns.",
+      "directLink": "Direct discounts"
+    },
+    "save": {
+      "changes": "{n, plural, one {# change} other {# changes}}",
+      "hint": "Bookings already made keep their price.",
+      "fix": "Correct the marked numbers. A percentage has two decimals at most.",
+      "send": "Save and send",
+      "keep": "Save",
+      "saving": "Saving…",
+      "discard": "Discard",
+      "saved": "Saved. The channels get the new prices within a few minutes, and you can leave this page.",
+      "savedFee": "Saved.",
+      "undo": "Undo",
+      "undone": "The earlier numbers are back and on their way to the channels.",
+      "failed": "That did not work, and nothing was changed. Please try again."
+    }
   }
 }

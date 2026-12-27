@@ -1,5 +1,6 @@
 import {
   bookingReference,
+  channelKey,
   FakeClock,
   Id,
   IdentityService,
@@ -9,6 +10,7 @@ import {
   type BookingRevisionPayload,
   type GuideSection,
   type GuideSectionKind,
+  type OtaChannel,
 } from "@pms/core";
 import {
   asSystem,
@@ -179,6 +181,13 @@ const CHANNEL_WEIGHT: Record<string, number> = {
   BookingCom: 30,
   Expedia: 9,
   direct: 13,
+};
+/** The usual mistake: a little less than each channel keeps, so the host pays part of the fee. */
+const MARKUP_BPS: Partial<Record<OtaChannel, number>> = {
+  airbnb: 1500,
+  booking_com: 1200,
+  vrbo: 1000,
+  expedia: 1000,
 };
 const COMMISSION_BPS: Record<string, number> = {
   AirBNB: 1550,
@@ -446,8 +455,7 @@ async function createListing(
         phone: "+351 210 000 000",
       },
       pricing: {
-        markupBps: { airbnb: 1500, booking_com: 1200, vrbo: 1000, expedia: 1000 },
-        rounding: "unit",
+        markupBps: MARKUP_BPS,
         discounts: {
           weeklyBps: 1000,
           monthlyBps: 2000,
@@ -542,6 +550,9 @@ async function createListing(
       settings: code === "BookingCom" ? { hotel_id: "1000000" } : {},
       state: "active",
       isActive: true,
+      // on the channels already: the calendar shows what guests pay there
+      sentMarkupBps: MARKUP_BPS[channelKey(code) as OtaChannel] ?? 0,
+      markupSentAt: nowIso,
       readiness: { ready: true, issues: [] },
       lastPushAt: nowIso,
     });
