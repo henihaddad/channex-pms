@@ -70,6 +70,13 @@ pnpm check           # lint, typecheck, test, build, what CI runs
 pnpm format          # Prettier
 ```
 
+To work on a screen with something in it, fill the local database with an invented portfolio
+(eight listings, a year of prices, months of bookings, conversations, reviews and owners):
+
+```sh
+pnpm --filter @pms/testkit showcase     # prints the sign-in; add a number for another account
+```
+
 `packages/core` is framework-free by lint rule; the worker is a separate process; every Server
 Action and route handler will be permission-wrapped (see [spec 14 §14.3](./docs/specs/14-tech-stack.md)
 and [CLAUDE.md](./CLAUDE.md) for the rules agents and humans both follow).
