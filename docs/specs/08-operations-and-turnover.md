@@ -168,9 +168,14 @@ reservation lists (Arrivals, Departures) rather than on this board.
   cleaner's day by geography and deadline (simple greedy + travel estimates in v1 —
   no route-optimisation research project).
 - **OPS-3** A booking modification or cancellation **re-plans affected tasks and
-  notifies the assignee** of exactly what changed.
+  notifies the assignee** of exactly what changed, by mail in their language, for jobs from
+  today on ([09 §9.12](./09-messaging-and-inbox.md#912-team-notices-and-emails)).
 - **OPS-4** Unassigned same-day changeovers within N hours escalate: push to the
   coordinator, then to the property manager.
+- **OPS-4b** When the guests have gone, the clean can start before its window does: a departure
+  that was checked out, or a guest who wrote "we just left"
+  ([09 §9.11](./09-messaging-and-inbox.md#911-inbox-autopilot), AP-9), shows as *Guests left* with
+  the time on the turnover board and in the cleaner's app. A message never checks anybody out.
 - **OPS-5** Crews (external cleaning companies) receive tasks under their own
   grants; their members see only their own assignments (`turnover:read_own`).
 

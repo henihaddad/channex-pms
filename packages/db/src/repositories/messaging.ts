@@ -429,7 +429,7 @@ export class DrizzleMessagingRepository {
             t.guest_name_enc, t.guest_language, t.unread_count, t.last_message_at::text, t.last_inbound_at::text, t.last_outbound_at::text,
             t.first_response_due_at::text, t.assignee_id, u.name as assignee_name, t.snoozed_until::text, t.tags, t.automation_handover,
             t.booking_id, b.arrival_date::text, b.departure_date::text, b.status as booking_status, b.ops_state,
-            (select m.body_enc from message m where m.thread_id = t.id and m.kind = 'guest_message' order by m.sent_at desc limit 1) as preview_enc
+            (select m.body_enc from message m where m.thread_id = t.id and m.kind = 'guest_message' and not m.is_holding order by m.sent_at desc limit 1) as preview_enc
           from message_thread t
           join property p on p.id = t.property_id
           left join "user" u on u.id = t.assignee_id

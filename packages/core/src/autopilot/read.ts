@@ -1,5 +1,6 @@
 import {
   ARRIVING,
+  AT_HOME,
   BY_CAR,
   CLOCK_WORDS,
   CODE,
@@ -184,13 +185,15 @@ function readClause(clause: Clause, context: Context): Reading[] {
   // "Do you have an emergency number?" is a question; "it's an emergency" is not
   const emergencyContact = TOPICS[0]![1].matches(words, languages);
   const left = !clause.question && LEFT.matches(words, languages);
+  const here = AT_HOME.strip(words, languages);
   const trouble = PERSON.find(
     ([topic, l]) =>
       !(topic === "emergency" && emergencyContact) &&
       !(left && ["service", "lost_item", "late_check_out"].includes(topic)) &&
-      l.matches(words, languages),
+      l.matches(topic === "emergency" ? here : words, languages),
   );
   if (trouble) return [{ text, kind: "person", topic: trouble[0] }];
+  if (here !== words) return [{ text, kind: "person", topic: "change" }];
 
   const bare = LACKING.strip(words, languages);
   // "we haven't received the code" is asking for it

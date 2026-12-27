@@ -188,7 +188,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             ? t("tl.messageSentNamed", { name: e.detail })
             : t("tl.messageSent")
           : t(`tl.${e.kind}`),
-      sub: `${e.kind === "message_sent" ? t("tl.automation") : e.kind === "form_done" ? t("tl.guest") : t("tl.staff")} · ${when(e.at)}`,
+      sub: `${e.kind === "message_sent" ? t("tl.automation") : e.kind === "form_done" || e.kind === "guest_left" ? t("tl.guest") : t("tl.staff")} · ${when(e.at)}`,
       accent: false,
     })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -738,7 +738,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     onFile: t("guestCard.onFile"),
                     none: "—",
                     reveal: t("guestCard.show"),
-                    revealedFor: t("guestCard.revealedFor"),
+                    revealedFor: t("guestCard.revealedFor", { name: "{name}" }),
                   }}
                 />
               ) : null}

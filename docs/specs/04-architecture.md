@@ -296,6 +296,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
   | `POST /api/v1/conversations/{id}/messages` | `message:send` | `send_message` |
   | `POST /api/v1/conversations/{id}/notes` | `message:send` | `add_note` |
+  | `GET /api/v1/autopilot?messages` (audited; what it did and why, [09 §9.11](./09-messaging-and-inbox.md#911-inbox-autopilot)) | `message:read` | `get_autopilot` |
+  | `PUT /api/v1/autopilot` (organization scope: all listings, or one) | `automation:manage` | `set_autopilot` |
   | `GET /api/v1/reviews?filter=needs_reply\|all` | `review:read` | `list_reviews` |
   | `POST /api/v1/reviews/{id}/reply` | `review:respond` | `reply_to_review` |
   | `GET /api/v1/channels` | `channel:read` | `list_channels` |
@@ -314,8 +316,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   needs `channel_account:manage`. `list_airbnb_listings` shows every listing on the account,
   which property links it and with what connection state, and the closest property by name.
   `import_airbnb_listing` is the console's match-or-create import (shared code,
-  `server/airbnb.ts`) for one listing, and the only write landing on the organization rather
-  than one property (`orgWide`); a new property is provisioned by the worker, so
+  `server/airbnb.ts`) for one listing. It lands on the organization rather than one property
+  (`orgWide`), as only `set_autopilot` does besides it; a new property is provisioned by the worker, so
   `activate_channel` answers "still being set up, try again in a minute" until the property
   and its plans exist on the channel manager. The connection tools take `propertyId` with the
   connection id, and refuse a connection of another property, so a key scoped to one property
@@ -330,7 +332,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   same queue as the console's composer (the channel, or email for a direct booking); an
   internal note needs `message:send` here (the console's note composer sits under
   `message:read`) so a read-only key never writes. Reading a conversation does not mark it
-  read for the team. Searching reservations by `q` also matches the lead guest's decrypted
+  read for the team; its `autopilot` field carries the draft in the host's own words, or the
+  reason there is none, so an assistant repeats the guide instead of inventing an answer. Searching reservations by `q` also matches the lead guest's decrypted
   name on a bounded page, since names are sealed in SQL. The existing per-cell routes
   (`PATCH /api/v1/ari/rates`, `/restrictions`, `POST /api/v1/ari/bulk`, `GET
   /api/v1/ari/grid`, `GET|POST /api/v1/properties`) stay as they were. The OpenAPI document

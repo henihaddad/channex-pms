@@ -54,6 +54,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tsp,
     topp,
     tcal,
+    tauto,
   ] = await Promise.all([
     orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
     orgId ? reservationBadges(orgId) : { requests: 0, needsRoom: 0 },
@@ -76,6 +77,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("smartPricing"),
     getTranslations("opportunities"),
     getTranslations("calendar"),
+    getTranslations("autopilot"),
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
   // the role in the org from the cookie came with the rest; only a fallback org needs its own read
@@ -105,6 +107,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       },
       firstTab: t("tabs.conversations"),
       tabs: [
+        { href: "/inbox/autopilot", label: tauto("title") },
         { href: "/inbox/automation", label: ti("automation") },
         { href: "/inbox/templates", label: ti("templates") },
         { href: "/reviews", label: t("reviews"), count: badge.reviewsToAnswer },
@@ -234,7 +237,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           {initials}
         </span>
         <span className="min-w-0 flex-1 text-sm leading-tight font-medium">
-          <span className="block truncate">{shortName}</span>
+          <span className="block truncate">
+            <bdi>{shortName}</bdi>
+          </span>
           <span className="block truncate text-[11px] font-normal text-muted">
             {[roleLabel, org?.name].filter(Boolean).join(" · ")}
           </span>

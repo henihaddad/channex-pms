@@ -230,6 +230,12 @@ Can you confirm our reservation please?
     sent   Confirmed: 2026-07-13 to 2026-07-17, 4 nights.
 Can we cancel our booking?
     held   a person: cancellation
+We may have to cancel because of a family emergency
+    held   a person: cancellation
+We have a family emergency at home
+    held   a person: change
+There is a fire and it is a family emergency!
+    held   a person: emergency
 We would like a refund
     held   a person: refund
 Can we change the dates?
@@ -551,6 +557,8 @@ Où jeter les poubelles ?
     held   guide not in fr
 Nous souhaitons annuler
     held   a person: cancellation
+Nous devons annuler à cause d'une urgence familiale
+    held   a person: cancellation
 Pouvons-nous avoir une facture ?
     held   a person: payment
 Peut-on laisser nos valises après le départ ?
@@ -679,6 +687,8 @@ No hay agua caliente
     held   a person: luggage
 Queremos cancelar la reserva
     held   a person: cancellation
+Tenemos que cancelar por una emergencia familiar
+    held   a person: cancellation
 ¿Me puede hacer una factura?
     held   a person: payment
 ¡Muchas gracias!
@@ -767,6 +777,8 @@ Podemos deixar as malas?
     held   a person: luggage
 Queremos cancelar
     held   a person: cancellation
+Temos de cancelar por causa de uma emergência familiar
+    held   a person: cancellation
 Muito obrigada!
     closed
 Tudo bem, obrigado. Até amanhã!
@@ -820,6 +832,8 @@ Podem guardar as nossas malas até às 16h?
 لا يوجد ماء ساخن
     held   a person: broken
 نريد الغاء الحجز
+    held   a person: cancellation
+نريد الغاء الحجز بسبب ظرف عائلي طارئ
     held   a person: cancellation
 شكرا جزيلا
     closed

@@ -140,6 +140,11 @@ the guest guide ([10 §10.6b](./10-booking-engine.md)) is the answer. What is le
 is which concrete adapter ships as the reference plugin, and whether review responses and
 pricing suggestions go the same way.
 
+**Extended** (2026-12-27): "human always sends" holds for text a model wrote. The inbox autopilot
+([09 §9.11](./09-messaging-and-inbox.md#911-inbox-autopilot)) may send the host's own words by
+itself, once the host has switched that on; it understands a message only when every word in it is
+accounted for, and uses no model.
+
 ### Q13 — Mobile
 
 PWA-only for v1 (assumed), including the cleaner app. Native shells post-v1 if

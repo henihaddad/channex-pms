@@ -18,6 +18,7 @@ import {
   DrizzlePropertyRepository,
   rawRows,
   sql,
+  type AutopilotState,
   type BookingRequestRow,
   type RuleRow,
   type ReviewRow,
@@ -31,6 +32,7 @@ import {
   type FirstResponseKpi,
 } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { autopilot, threadAutopilot, type ThreadAutopilot } from "@/server/autopilot";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import {
@@ -75,6 +77,8 @@ export interface InboxListing {
   };
   properties: Array<{ id: string; title: string }>;
   view: InboxView;
+  /** Conversations whose answer waits to go out, or whose draft is ready to be read. */
+  autopilot: Record<string, AutopilotState>;
 }
 
 /** CXMSG-1: the properties whose channel manager has no Messages application, so the inbox can say so. */
@@ -116,6 +120,7 @@ export const listInbox = withPermission<
     counts: await repo.counts(ctx.userId, nowIso),
     properties: await repo.propertyIds(),
     view,
+    autopilot: Object.fromEntries(await (await autopilot(ctx)).openStates(rows.map((r) => r.id))),
   };
 });
 
@@ -129,17 +134,24 @@ export interface ThreadView {
   request: BookingRequestRow | null;
   /** The property's time zone: deadlines and snooze times read in it. */
   timeZone: string;
+  /** What the autopilot makes of the guest's last message, and what it sent here itself. */
+  autopilot: ThreadAutopilot;
+  /** The clock the autopilot's times are measured with. */
+  nowIso: string;
 }
 
-/** Opening a thread marks it read; bodies are opened under `message:read` and audited. */
-export const loadThread = withPermission<[{ threadId: string }], ThreadView | null>(
+/**
+ * Opening a thread marks it read; bodies are opened under `message:read` and audited. A `peek`
+ * is the page showing the first conversation before anybody has picked one: it stays unread.
+ */
+export const loadThread = withPermission<[{ threadId: string; peek?: boolean }], ThreadView | null>(
   "message:read",
   { scope: "organization", subject: (i) => ({ kind: "message_thread", id: i.threadId }) },
-  async (ctx, { threadId }) => {
+  async (ctx, { threadId, peek }) => {
     const repo = await messaging(ctx);
     const detail = await repo.detail(threadId, new Date().toISOString());
     if (!detail) return null;
-    if (detail.unreadCount > 0) await repo.markRead(threadId);
+    if (detail.unreadCount > 0 && !peek) await repo.markRead(threadId);
     const system = detail.messages.find((m) => m.authorType === "system");
     const [zone] = await rawRows<{ timezone: string }>(
       ctx.tx,
@@ -152,6 +164,8 @@ export const loadThread = withPermission<[{ threadId: string }], ThreadView | nu
       templates: await repo.listTemplates(),
       users: await repo.users(),
       request: await repo.requestForThread(threadId),
+      autopilot: await threadAutopilot(ctx, threadId, detail.propertyId),
+      nowIso: (await container()).clock.now().toString(),
       inquiry:
         detail.kind === "inquiry" && system ? parseInquiry(system.body, system.sentAt) : null,
     };
@@ -180,6 +194,8 @@ async function queueReply(ctx: ActorCtx, fd: FormData): Promise<ComposerState> {
     body,
     sentAt: new Date().toISOString(),
     templateId,
+    // the autopilot's draft was in the box: its log says whether it was changed
+    draftOf: String(fd.get("draftOf") ?? "") || null,
   });
   await queueDelivery(ctx, id);
   revalidatePath("/inbox");

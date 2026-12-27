@@ -400,6 +400,7 @@ describe("what the host can check beforehand", () => {
     });
     expect(issue("The wifi doesn't work")).toMatchObject({ category: "internet" });
     expect(issue("I can smell gas in the kitchen")).toMatchObject({ severity: "urgent" });
+    expect(issue("We have a family emergency at home")).toBeNull();
     expect(issue("What time is check-in?")).toBeNull();
   });
 });

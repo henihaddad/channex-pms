@@ -1,6 +1,6 @@
 # 09 — Messaging & the Unified Inbox
 
-**Status:** `accepted` — implemented in M4 (v0.3, 2026-09-02); see §9.10 for what shipped and what is deferred. Revised 2026-08-21: templates and automation are org-scoped; access-code delivery is a core automation.
+**Status:** `accepted` — implemented in M4 (v0.3, 2026-09-02); see §9.10 for what shipped and what is deferred. Revised 2026-08-21: templates and automation are org-scoped; access-code delivery is a core automation. Revised 2026-12-27: the inbox autopilot (§9.11) and team notices (§9.12).
 
 **Primary personas:** `guest_relations`, `reservations_agent`, `property_manager`.
 
@@ -17,7 +17,7 @@ expire within hours. So the inbox is not a nice-to-have — it is revenue.
 Two panes (design canvas, November 2026): the **thread list** with four views in
 front as chips (Needs reply · n, Past target · n, Arriving, All; the other views
 behind "⋯"), a search box and the property filter above the list, and the
-**conversation** beside it. A row shows the guest, how long they have waited (a chip in
+**conversation** beside it; the first conversation opens by itself without being marked as read. A row shows the guest, how long they have waited (a chip in
 words, "Overdue" or "20 min left", amber past the target), property ·
 channel · where they are in the stay, and the last line ("You: …" when we wrote
 last). The conversation header carries the booking in one line (property, dates,
@@ -126,7 +126,8 @@ internal note to a guest.** Therefore:
 - **AI-assisted drafts** — **optional, opt-in, off by default**, implemented as a
   plugin behind the `LlmProvider` port so a self-hoster can point it at a local
   model or nothing at all. A generated draft is always clearly labelled and always
-  requires a human to press send. No guest PII leaves the deployment unless the
+  requires a human to press send (the autopilot of §9.11 sends the host's own words, never a
+  model's). No guest PII leaves the deployment unless the
   operator explicitly configures an external provider and accepts it in writing: the port's
   input type carries the question, the guide text and dateless stay facts, and has no field
   for a name, a contact or the thread's history, so this holds by construction. With no
@@ -325,3 +326,105 @@ Deferred beyond v0.3: translation, presence and unsent-draft
 collision warnings, rule-based assignment, attachment upload from the console and malware
 scanning, retention purge and the per-guest transcript export. Airbnb requests (inquiries, reservation and
 alteration requests) shipped after v1.0 through the Channex live feed, see above.
+
+## 9.11 Inbox autopilot
+
+*Personas: `guest_relations` with a hundred messages a day, the `property_manager` who sets the
+rules, and the owner-operator who is asleep when the Wi-Fi question comes in.*
+
+Half of what guests ask is written in the guest guide already: the Wi-Fi password, where to park,
+when check-in starts, how to get in. The autopilot (*Inbox → Autopilot*) answers those messages from
+the host's own words, leaves everything else to a person, and says in one sentence why it did one or
+the other. It needs no language model and no external service; guest text never leaves the
+deployment.
+
+- **AP-1 Only the host's words, and only when it is sure.** A message is read sentence by
+  sentence in English, French, Spanish, Portuguese and Arabic. A sentence counts as understood
+  only when **every word** in it is an ordinary word, a word of the topic it was matched to, or a
+  word the host used in the text that would answer it. One other word, and the message goes to a
+  person with that word named. "Is the parking free?" is answered with the parking section; "can I
+  park my camper van?" is not, unless the host wrote about camper vans. It answers 15 topics:
+  check-in and check-out times, getting in and the door code, the address, parking, Wi-Fi,
+  amenities, heating, house rules, local tips, what to do before leaving, the arrival time, whom to
+  call, the dates of the stay, and a greeting. It never answers 17 others, whatever is written
+  about them: an emergency, being locked out, something broken, a complaint, a refund, a
+  cancellation, luggage, early check-in, late check-out, a change of dates or guests, a lost item,
+  extra services, availability, payments, prices, or a wish to talk. Text from a language model
+  (§9.3) is never sent on its own; the autopilot does not use one.
+- **AP-2 A ladder with three steps.** *Off* (the default), *Writes drafts*, *Answers on its own*,
+  for all listings and, where one needs to go slower or faster, for a single listing. Moving to the
+  last step asks once and says what will happen. When people send its drafts unchanged (at least
+  eight in ten), the page says so with the numbers and offers the next step.
+- **AP-3 Proof before trust.** The page answers the guests' real messages of the last 30 days
+  again, with the guide and the rules as they are today: how many it would have answered, how long
+  those guests really waited, what it would have left and why. *Try it* takes a sentence the host
+  makes up and shows how each part was read. Both run the same pure function as the worker.
+- **AP-4 The host's rules.** Which topics it may answer; at any time or only between two times of
+  day, in the property's time zone; how long an answer waits before it goes out (2 minutes unless
+  changed, at most 60); whether it says that a problem was passed on; whether it opens a
+  maintenance issue; whether it may answer in the guide's language when the guest writes in
+  another; a last line of the host's own. Independent of the rules it gives at most six answers to
+  a guest in a day, answers a repeated question only once, keeps door codes to the window of
+  GUIDE-2, and reads nothing older than 24 hours.
+- **AP-5 In the conversation.** An answer that waits stands where it will be sent, with its time
+  running down and three buttons: *Send now*, *Change it*, *Don't send*. A ready draft fills the
+  empty reply box, never one somebody typed in. A message it left alone says why above the box, and
+  offers the part it could have answered. Just before sending, it decides again with the facts of
+  that minute: a guide section corrected meanwhile goes out corrected, and an answer that may no
+  longer go out by itself (the booking was cancelled, the hours are over, the rule was switched
+  off) stays as a draft.
+- **AP-6 It steps back.** As soon as anyone of the team writes, the waiting answer is dropped, and
+  for two hours the conversation is theirs. "That was wrong" under one of its answers records the
+  objection, links to the section it came from, and keeps it out of that conversation for 14 days.
+  It can be paused in one conversation for a day or a week, and the listing's kill switch (AUTO-6)
+  stops it too.
+- **AP-7 Something is broken.** A guest who reports a leak, a dead router or a cold radiator gets a
+  person, and the work starts before that person looks: one maintenance issue per kind of problem
+  and conversation, with the guest's sentence as its description, and a mail to the colleague
+  closest to the property (§9.12). Copying that sentence is deliberate and is the one place where a
+  guest's words leave the sealed conversation: whoever repairs the shower has to read it, and it is
+  cut at 500 characters. A family emergency is not an emergency in the building.
+- **AP-8 "We have passed this on."** For a problem, the guest hears at once that people know, with
+  the emergency number when it is urgent. This holding message answers nothing: the conversation
+  stays in *Needs reply* and the response clock keeps running.
+- **AP-9 Coming and going.** "We land at nine tonight" fills in the arrival time. "We just left, the
+  keys are in the box" tells the assigned cleaner that the home is free and shows *Guests left* with
+  the time on the turnover board, in the cleaner's app and in the reservation's timeline; nobody is
+  checked out by it. "Thank you!" closes the conversation without an answer.
+
+Every message it reads leaves one row in the log with what became of it, the reasons and the
+sources (`autopilot_decision`, sealed like the conversation). Questions with no answer in the guide
+are counted per listing under *Asked, but written nowhere*, each with a link to the section to
+write. API and MCP tools: `get_autopilot`, `set_autopilot`, and the `autopilot` field of
+`read_conversation` ([04 §4.7a](./04-architecture.md)).
+
+**Where it runs.** `packages/core/src/autopilot` holds the word lists, the reader and
+`decide(facts, settings, phrases)`, all pure; a corpus of guest sentences with the expected reading,
+and a reviewed file with every answer they get, guard changes to the word lists. `runAutopilot` in
+`packages/jobs` runs with the automation tick: it records one decision per message, then sends what
+is due through the ordinary delivery queue.
+
+*Not in this version:* photos (a message with a file always goes to a person), answers in a language
+nobody wrote a guide in, and learning from what people change in its drafts.
+
+## 9.12 Team notices and emails
+
+*Personas: `cleaner`, `ops_coordinator`, `property_manager`, `finance`.*
+
+Whatever the worker wants a colleague to know goes through one function, `notifyTeam`, as an outbox
+event `notify.<kind>` in the same transaction as the thing it tells about; the worker mails it
+(`deliverNotice`). The kinds are a problem a guest reported, guests who left, a cleaning job that
+moved or was cancelled (OPS-3), a changeover without a cleaner (OPS-4), an owner's stay, an issue an
+owner reported and a disputed statement (PORT-2).
+
+- A notice goes to the person it names (the assigned cleaner), or to the people closest to the
+  property: its own managers and coordinators first, then portfolio managers, and the owner of the
+  account only when there is nobody else. One leak does not wake ten people.
+- Each person gets it once, in the language of their account (English, French, Arabic), with a
+  button to the place in the console where they can act. A notice carries property names, dates and
+  times, and the guest's sentence for a reported problem; never a guest's contact details.
+- **Mails to guests** (confirmations, automations and replies on direct bookings) are written in the
+  guest's language (English, French, Spanish, Portuguese, Arabic) under the property's name, with a
+  link to their own page, and an answer goes to the property's address
+  (`settings.content.email`). Every mail has a plain-text version, and an idempotency key so that a
+  retry does not send it twice.

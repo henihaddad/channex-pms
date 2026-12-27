@@ -363,6 +363,80 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "holdDraftAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "loadAutopilot",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "loadLookBack",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "pauseAutopilotAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "saveRulesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "sendDraftAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "setListingModeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "setPortfolioModeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "tryAutopilotAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:read"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "wrongAnswerAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
+  },
+  {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "addNoteAction",
     "kind": "action",
@@ -2036,6 +2110,20 @@
     "kind": "route",
     "wrapper": "publicRoute",
     "publicReason": "catalogue"
+  },
+  {
+    "file": "src/app/api/v1/autopilot/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "message:read"
+  },
+  {
+    "file": "src/app/api/v1/autopilot/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "automation:manage"
   },
   {
     "file": "src/app/api/v1/billing/card-setup/route.ts",

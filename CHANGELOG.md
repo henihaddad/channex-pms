@@ -29,6 +29,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Inbox (persona: guest relations, spec 02): a conversation marked "no reply needed" opens again
+  when the guest writes; our own messages no longer appear twice when the channel sends them back;
+  photos and files a guest attached are listed with the message; the note that the automation
+  stepped aside appears only when there was an automatic message; the first conversation opens by
+  itself on a computer; in Arabic, a guest's English sentence reads in its own direction.
+
+- Messages that the console recorded for a colleague (a changed cleaning job, a disputed
+  statement, an owner's stay) were written to a queue nobody read. They are delivered now.
+
+- The set-up card on the front page, the Airbnb import page and the note about who has seen a
+  guest's contact details showed the name of a label instead of its text ("onboarding.progress"). A test
+  now fails when a label that needs a number is read without one, or is missing in French or Arabic
+  (persona: every console user, spec 02).
+
 - The front page no longer says the same thing twice (persona: every console user, spec 02): low
   occupancy alerts that Opportunities covers, and alerts about a row already under "Needs you",
   are left out, and Activity lists bookings and changes only. Channels read "Airbnb" and
@@ -53,6 +67,26 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- **Inbox autopilot** (spec 09 §9.11; personas: guest relations, the property manager, and the
+  owner-operator who is asleep). It answers what the guest guide already answers (Wi-Fi, parking,
+  times, the way in, house rules and ten more topics, in English, French, Spanish, Portuguese and
+  Arabic), only when it understands every word of the message, and leaves the rest to the team with
+  the reason in one sentence. Three steps: off, writes drafts, answers on its own. *Inbox →
+  Autopilot* shows what it would have done with last month's real messages, reads any sentence the
+  host tries, and lists what guests asked that is written nowhere. In a conversation, an answer
+  waits a few minutes with *Send now*, *Change it* and *Don't send*; "That was wrong" keeps it out.
+  A reported problem opens a maintenance issue and tells the guest at once; "we just left" shows
+  *Guests left* on the turnover board and in the cleaner's app. No language model is involved. New
+  API operations and MCP tools: `get_autopilot`, `set_autopilot`; `read_conversation` returns its
+  draft or its reason.
+
+- **Notices to the team by mail** (spec 09 §9.12; personas: the cleaner, the operations coordinator,
+  the property manager, finance). A changed or cancelled cleaning job, a changeover without a
+  cleaner, guests who left, a problem a guest or an owner reported, an owner's stay and a disputed
+  statement reach the one person concerned, in their language, with a link to the right page.
+  Mails are designed now, in the guest's language with the property's name on them, with a link to
+  the guest's page and the calendar file attached.
 
 - **Opportunities** (spec 11 §11.8; personas: the owner-operator with ten minutes a day, the
   revenue manager and the portfolio manager). One list of what is worth fixing today, the

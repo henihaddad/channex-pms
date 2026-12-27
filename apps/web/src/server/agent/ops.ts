@@ -14,6 +14,7 @@ import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { applyCellEdits } from "../ari";
+import { autopilot } from "../autopilot";
 import { assertThreadInProperty, messaging, providerLabel, queueDelivery } from "../inbox";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
 import { op, type Op } from "./op";
@@ -32,6 +33,7 @@ import {
   setSmartPricing,
 } from "./pricing-ops";
 import { applyOpportunitiesOp, dismissOpportunities, listOpportunities } from "./opportunity-ops";
+import { conversationAutopilot, getAutopilot, setAutopilot } from "./autopilot-ops";
 
 // ---- shared bits -------------------------------------------------------------------------
 
@@ -493,9 +495,8 @@ export const listConversations = op({
   rest: { method: "GET", path: "/api/v1/conversations" },
   run: async (ctx, i) => {
     const nowIso = new Date().toISOString();
-    const rows = await (
-      await messaging(ctx)
-    ).list({
+    const repo = await messaging(ctx);
+    const rows = await repo.list({
       view: i.filter,
       userId: ctx.userId,
       nowIso,
@@ -503,6 +504,7 @@ export const listConversations = op({
       propertyId: i.propertyId ?? null,
       search: i.q ?? null,
     });
+    const auto = await (await autopilot(ctx)).openStates(rows.slice(0, i.limit).map((r) => r.id));
     return {
       filter: i.filter,
       total: rows.length,
@@ -519,6 +521,8 @@ export const listConversations = op({
         lastMessage: t.preview,
         lastMessageAt: t.lastMessageAt,
         replyDueAt: t.firstResponseDueAt,
+        // waiting: an answer goes out by itself; ready: a draft waits for a person
+        ...(auto.has(t.id) ? { autopilot: auto.get(t.id) } : {}),
         reservationId: t.bookingId,
         arrival: t.arrivalDate,
         departure: t.departureDate,
@@ -531,7 +535,7 @@ export const readConversation = op({
   name: "read_conversation",
   title: "Read a conversation",
   description:
-    "Read a guest conversation: every message in order (guest, host, automation, internal notes), plus the reservation it belongs to. Reading here does not mark it read for the team.",
+    "Read a guest conversation: every message in order (guest, host, automation, internal notes), plus the reservation it belongs to. When a message still waits for an answer, autopilot says what the inbox autopilot made of it: an answer that goes out by itself at sendsAt, a draft in the host's own words to send with send_message, or why it was left to the team. Reading here does not mark it read for the team.",
   permission: "message:read",
   scope: "organization",
   write: false,
@@ -550,6 +554,7 @@ export const readConversation = op({
       language: d.guestLanguage,
       state: d.state,
       reservation: d.booking,
+      autopilot: await conversationAutopilot(ctx, d.id, d.propertyId),
       messages: d.messages.slice(-i.limit).map((m) => ({
         id: m.id,
         at: m.sentAt,
@@ -831,6 +836,8 @@ export const OPS: readonly Op[] = [
   readConversation,
   sendMessage,
   addNote,
+  getAutopilot,
+  setAutopilot,
   listReviews,
   replyToReview,
   listChannels,

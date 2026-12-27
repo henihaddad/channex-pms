@@ -78,9 +78,11 @@ export interface AutopilotDecisionDetail extends AutopilotDecisionRow {
   draft: string | null;
 }
 
-export interface AutopilotLogRow extends AutopilotDecisionRow {
+export interface AutopilotLogRow extends AutopilotDecisionDetail {
   propertyTitle: string;
   guestName: string | null;
+  /** What the guest wrote; empty when it was only a picture. */
+  message: string;
 }
 
 export interface AutopilotStats {
@@ -532,9 +534,11 @@ export class DrizzleAutopilotRepository {
       edited?: boolean | null;
     },
   ): Promise<boolean> {
+    // a draft that waits for a person is not settled yet
+    const settled = OPEN_STATES.includes(to) ? null : more.nowIso;
     const rows = await rawRows<{ id: string }>(
       this.tx,
-      sql`update autopilot_decision set state = ${to}, settled_at = ${more.nowIso}, settled_by = ${more.by ?? null},
+      sql`update autopilot_decision set state = ${to}, settled_at = ${settled}, settled_by = ${more.by ?? null},
             sent_message_id = coalesce(${more.sentMessageId ?? null}::uuid, sent_message_id), edited = coalesce(${more.edited ?? null}::boolean, edited)
           where id = ${id} and org_id = ${this.orgId} and state in (${sql.join(
             from.map((f) => sql`${f}`),
@@ -648,19 +652,21 @@ export class DrizzleAutopilotRepository {
 
   async log(f: { sinceIso: string; limit?: number }): Promise<AutopilotLogRow[]> {
     const rows = await rawRows<
-      DecisionRaw & { property_title: string; guest_name_enc: string | null }
+      DecisionRaw & { property_title: string; guest_name_enc: string | null; body_enc: string }
     >(
       this.tx,
-      sql`select ${DECISION}, p.title as property_title, t.guest_name_enc
+      sql`select ${DECISION}, p.title as property_title, t.guest_name_enc, m.body_enc
           from autopilot_decision d join property p on p.id = d.property_id join message_thread t on t.id = d.thread_id
+            join message m on m.id = d.message_id
           where d.org_id = ${this.orgId} and d.created_at >= ${f.sinceIso} order by d.created_at desc limit ${f.limit ?? 50}`,
     );
     const out = [];
     for (const r of rows) {
       out.push({
-        ...decisionRow(r),
+        ...(await this.openDecision(r)),
         propertyTitle: r.property_title,
         guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : null,
+        message: await this.crypto.open(r.body_enc),
       });
     }
     return out;

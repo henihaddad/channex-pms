@@ -278,6 +278,8 @@ export interface ConversationSummary {
   lastMessage: string;
   lastMessageAt: string | null;
   replyDueAt: string | null;
+  /** The inbox autopilot: an answer goes out by itself, or a draft waits for a person. */
+  autopilot?: "waiting" | "ready";
   reservationId: string | null;
   arrival: string | null;
   departure: string | null;
@@ -291,6 +293,21 @@ export interface Conversation {
   language: string | null;
   state: string;
   reservation: Record<string, unknown> | null;
+  /** What the inbox autopilot made of the message that waits for an answer. */
+  autopilot:
+    | {
+        outcome: string;
+        /** When its answer goes out by itself; `null` when it does not. */
+        sendsAt: string | null;
+        because: string[];
+        /** In the host's own words. */
+        draft: string | null;
+        draftCoversEverything: boolean;
+        draftFrom: string | null;
+        pausedUntil?: string;
+      }
+    | { pausedUntil: string }
+    | null;
   messages: Array<{
     id: string;
     at: string;
@@ -298,6 +315,52 @@ export interface Conversation {
     author: string | null;
     text: string;
     delivery?: string;
+  }>;
+}
+/** off; draft: a person sends what it wrote; send: it answers on its own. */
+export type AutopilotMode = "off" | "draft" | "send";
+export interface AutopilotListing {
+  propertyId: string;
+  listing: string;
+  mode: AutopilotMode;
+  /** Set for this listing alone; otherwise it follows the mode for all. */
+  ownMode: boolean;
+}
+export interface Autopilot {
+  mode: AutopilotMode;
+  waitMinutes: number;
+  hours: { from: string; to: string } | null;
+  /** What the host's rules keep for people. */
+  leftToTheTeam: string[];
+  days: number;
+  counts: {
+    answeredOnItsOwn: number;
+    draftsTheTeamSent: number;
+    leftToTheTeam: number;
+    onlyThanks: number;
+    markedWrong: number;
+  };
+  lastDrafts: { sent: number; withoutChanges: number };
+  /** Asked by guests, answered nowhere in the guide. */
+  writtenNowhere: Array<{
+    about: string;
+    asked: number;
+    listings: Array<{ propertyId: string; listing: string; page: string }>;
+  }>;
+  listings: Array<
+    AutopilotListing & { stopped: boolean; guideLanguages: string[]; cannotAnswer: string[] }
+  >;
+  messages: Array<{
+    conversationId: string;
+    propertyId: string;
+    listing: string;
+    guest: string | null;
+    at: string;
+    message: string;
+    outcome: string;
+    because: string[];
+    answeredFrom: string | null;
+    markedWrong?: boolean;
   }>;
 }
 export interface Review {
@@ -494,6 +557,18 @@ export function createClient(opts: ClientOptions) {
         ),
       note: (id: string, propertyId: string, text: string) =>
         call<{ noteId: string }>("POST", `/api/v1/conversations/${id}/notes`, { propertyId, text }),
+    },
+    /** The inbox autopilot: answers guests from the host's own guide, and says why when it does not. */
+    autopilot: {
+      get: (q: { messages?: number } = {}) =>
+        call<Autopilot>("GET", "/api/v1/autopilot", undefined, strings(q)),
+      /** Every listing without a mode of its own, or one listing; `same` follows the others again. */
+      set: (input: { mode: AutopilotMode | "same"; propertyId?: string }) =>
+        call<{ mode: AutopilotMode; waitMinutes: number; listings: AutopilotListing[] }>(
+          "PUT",
+          "/api/v1/autopilot",
+          input,
+        ),
     },
     reviews: {
       list: (q: { filter?: "all" | "needs_reply"; propertyId?: string; maxRating?: number } = {}) =>

@@ -48,6 +48,8 @@ export interface TaskRow {
   departingBookingId: string | null;
   arrivingBookingId: string | null;
   arrivalTime: string | null;
+  /** When the departing guests were checked out, or wrote that they had gone (spec 09 §9.11). */
+  guestsLeftAt: string | null;
   escalatedLevel: string | null;
   lastChange: string | null;
   progress: Array<{ key: string; done: boolean; photoRef?: string }>;
@@ -205,6 +207,9 @@ export class DrizzleOperationsRepository {
     return sql`select t.id, t.property_id as "propertyId", p.title as "propertyTitle", p.timezone, t.unit_id as "unitId", u.name as "unitName", t.date::text, t.type, t.window_from as "windowFrom", t.window_to as "windowTo",
       t.is_same_day as "isSameDay", t.state, t.assignee_id as "assigneeId", usr.name as "assigneeName", t.crew_id as "crewId", t.sequence, t.departing_booking_id as "departingBookingId", t.arriving_booking_id as "arrivingBookingId",
       (select coalesce(pol.check_in_time, '15:00') from policy pol where pol.property_id = t.property_id limit 1) as "arrivalTime",
+      (select to_char(max(coalesce(ss.checked_out_at, ss.guest_left_at)) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+        from booking_room br join stay_state ss on ss.booking_room_id = br.id
+        where br.booking_id = t.departing_booking_id and (br.assigned_unit_id = t.unit_id or (br.assigned_unit_id is null and u.is_system_managed))) as "guestsLeftAt",
       t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, t.checklist_id as "checklistId", p.address, (u.attributes->>'lat') as lat, (u.attributes->>'lng') as lng
       from turnover_task t join property p on p.id = t.property_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id`;
   }

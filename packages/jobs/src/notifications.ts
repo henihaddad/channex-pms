@@ -10,7 +10,7 @@ export interface NoticeDeps {
   appUrl?: string;
 }
 
-/** Something one person of the team should hear about now (spec 09 §9.10). */
+/** Something one person of the team should hear about now (spec 09 §9.12). */
 export interface TeamNotice {
   /** Has a wording in every console language (`packages/runtime/src/mail/copy.ts`). */
   kind: string;
@@ -115,7 +115,7 @@ async function recipients(
 }
 
 /**
- * Consumer of `notify.*` (OPS-3, OPS-4, PORT-2, AP-7): one mail per person, in their
+ * Consumer of `notify.*` (spec 09 §9.12: OPS-3, OPS-4, PORT-2, AP-7): one mail per person, in their
  * language. A failed send is retried by the queue, and nobody who already got it gets it
  * again: the claim is per person, and the mail carries its own key.
  */

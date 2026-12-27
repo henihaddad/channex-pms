@@ -1324,6 +1324,15 @@ export const LEAVING = new Lexeme({
   ar: "نغادر, نخرج, المغادرة, الخروج, سنغادر, نبقى",
 });
 
+/** "A family emergency" is about somebody at home: the stay has to change, nobody has to run. */
+export const AT_HOME = new Lexeme({
+  en: "(family|personal) (medical )?emergenc*, (medical )?emergency (at home|back home|in (the|my|our) family)",
+  fr: "urgence* (medicale* )?(familiale*|personnelle*), urgence (a la maison|dans (la|ma|notre) famille)",
+  es: "(emergencia*|urgencia*) (medica* )?(familiar*|personal*), (emergencia|urgencia) (en casa|en (la|mi|nuestra) familia)",
+  pt: "(emergencia*|urgencia*) (medica* )?(familiar*|pessoa*), (emergencia|urgencia) (em casa|na familia)",
+  ar: "(ظرف|ظروف|حالة) (عائلي|عائلية) (طارئ|طارئة), (طارئ|ظرف|ظروف|حالة) (طارئ |طارئة )?(عائلي|عائلية), (طارئ|حالة طارئة) في العائلة, (ظرف|ظروف) (طارئ|طارئة)",
+});
+
 /** What is left to a person, in the order of `PERSON_TOPICS`. */
 export const PERSON: ReadonlyArray<readonly [PersonTopic, Lexeme]> = [
   [

@@ -259,6 +259,7 @@ export class DrizzleReservationRepository {
           union all select 'code_revoked', c.revoked_at::text, c.type from access_credential c where c.booking_id = ${id} and c.revoked_at is not null
           union all select 'checked_in', ss.checked_in_at::text, null from stay_state ss where ss.booking_id = ${id} and ss.checked_in_at is not null
           union all select 'checked_out', ss.checked_out_at::text, null from stay_state ss where ss.booking_id = ${id} and ss.checked_out_at is not null
+          union all select 'guest_left', ss.guest_left_at::text, null from stay_state ss where ss.booking_id = ${id} and ss.guest_left_at is not null
           union all select 'message_sent', ar.executed_at::text, coalesce(r.name, '') from automation_run ar left join automation_rule r on r.id = ar.rule_id where ar.booking_id = ${id} and ar.state = 'sent'
         ) e order by at desc`,
     );
@@ -839,7 +840,13 @@ export interface ReservationDetail {
   /** Local events on the stay, newest first: form done, code issued or revoked, check-in/out, messages sent. */
   events: Array<{
     kind:
-      "form_done" | "code_issued" | "code_revoked" | "checked_in" | "checked_out" | "message_sent";
+      | "form_done"
+      | "code_issued"
+      | "code_revoked"
+      | "checked_in"
+      | "checked_out"
+      | "guest_left"
+      | "message_sent";
     at: string;
     detail: string | null;
   }>;

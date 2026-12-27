@@ -99,6 +99,28 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("reads the inbox autopilot and sets it for all listings or for one", async () => {
+    const calls: Array<[string, string, unknown]> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push([
+        init?.method ?? "GET",
+        input instanceof Request ? input.url : input.toString(),
+        init?.body ? JSON.parse(init.body as string) : undefined,
+      ]);
+      return new Response(JSON.stringify({ mode: "draft", listings: [] }), { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", token: "t", fetch: fake });
+    await c.autopilot.get({ messages: 5 });
+    await c.autopilot.set({ mode: "draft" });
+    await c.autopilot.set({ mode: "same", propertyId: "p" });
+    const url = "https://pms.example/api/v1/autopilot";
+    expect(calls).toEqual([
+      ["GET", `${url}?messages=5`, undefined],
+      ["PUT", url, { mode: "draft" }],
+      ["PUT", url, { mode: "same", propertyId: "p" }],
+    ]);
+  });
+
   it("lists opportunities, applies the ones the host said yes to and puts one aside", async () => {
     const calls: Array<[string, string, unknown]> = [];
     const fake: typeof fetch = async (input, init) => {

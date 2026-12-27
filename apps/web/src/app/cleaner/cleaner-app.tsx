@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
-import { day } from "@/lib/format";
+import { clock, day } from "@/lib/format";
 
 type Progress = { key: string; done: boolean; photoRef?: string };
 interface Task {
@@ -16,6 +16,9 @@ interface Task {
   windowTo: string;
   isSameDay: boolean;
   state: string;
+  timezone: string;
+  /** The guests have gone: checked out, or they wrote so. */
+  guestsLeftAt: string | null;
   address: Record<string, string>;
   arrivalTime: string | null;
   notes: string | null;
@@ -358,6 +361,14 @@ export function CleanerApp({ today }: { today: string }) {
                 <span className="rounded-full bg-info-soft px-2 py-0.5 text-xs font-medium text-info-soft-foreground">
                   {stateLabel(task.state)}
                 </span>
+                {task.guestsLeftAt && !["done", "inspected"].includes(task.state) ? (
+                  <span
+                    className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-soft-foreground"
+                    data-testid="guests-left"
+                  >
+                    {t("guestsLeft", { time: clock(task.guestsLeftAt, task.timezone, locale) })}
+                  </span>
+                ) : null}
                 {task.address.city ? (
                   <a
                     className={cn(

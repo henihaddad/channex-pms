@@ -48,6 +48,8 @@ describe("agent operations", () => {
         "read_conversation",
         "send_message",
         "add_note",
+        "get_autopilot",
+        "set_autopilot",
         "list_reviews",
         "reply_to_review",
         "list_channels",

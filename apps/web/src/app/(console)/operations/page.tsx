@@ -15,7 +15,7 @@ import {
 import { OperationsPreview } from "@/components/previews";
 import { guard } from "@/server/guard";
 import { currentSession } from "@/server/session";
-import { day } from "@/lib/format";
+import { clock, day } from "@/lib/format";
 import {
   assignTaskAction,
   loadWeekBoard,
@@ -83,6 +83,11 @@ export default async function OperationsPage({
     `${tb(`type.${x.type}`)} · ${x.windowFrom}${x.isSameDay ? ` → ${x.windowTo}` : ""}${
       x.type === "inspection" && x.arrivalTime ? ` ${tb("arrival", { time: x.arrivalTime })}` : ""
     }`;
+  // the home is free: the clean can start before its window does
+  const left = (x: TaskRow) =>
+    x.guestsLeftAt && !["done", "inspected"].includes(x.state)
+      ? tb("guestsLeft", { time: clock(x.guestsLeftAt, x.timezone, locale) })
+      : null;
   const href = (p: Record<string, string>) => {
     const q = new URLSearchParams({
       ...(qd ? { date: qd } : {}),
@@ -148,6 +153,11 @@ export default async function OperationsPage({
           </Chip>
         </div>
         <p className="mt-1 text-sm text-muted">{what(x)}</p>
+        {left(x) ? (
+          <Chip size="sm" color="success" className="mt-1.5" data-testid="guests-left">
+            {left(x)}
+          </Chip>
+        ) : null}
         <p className="mt-1 text-sm">{x.assigneeName ?? t("unassigned")}</p>
         {x.progress.some((p) => p.key.startsWith("restock:") && p.done) ? (
           <p className="mt-1 text-xs text-muted">
@@ -360,7 +370,10 @@ export default async function OperationsPage({
                     >
                       <td className="py-2 pe-3 whitespace-nowrap">{day(x.date, locale)}</td>
                       <td className="py-2 pe-3 font-medium">{title(x)}</td>
-                      <td className="py-2 pe-3 text-muted">{what(x)}</td>
+                      <td className="py-2 pe-3 text-muted">
+                        {what(x)}
+                        {left(x) ? ` · ${left(x)}` : ""}
+                      </td>
                       <td className="py-2 pe-3">{x.assigneeName ?? t("unassigned")}</td>
                       <td className="py-2">
                         <Chip size="sm" color={s.tone}>
@@ -399,6 +412,7 @@ export default async function OperationsPage({
                           <span className="font-medium">{title(x)}</span>
                           <span className="block text-xs text-muted">
                             {day(x.date, locale)} · {what(x)}
+                            {left(x) ? ` · ${left(x)}` : ""}
                           </span>
                         </span>
                         <Chip size="sm" color={s.tone} className="shrink-0">
