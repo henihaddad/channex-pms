@@ -25,6 +25,8 @@ export {
   splitFullName,
   revisionEvent,
   spreadTotal,
+  DIRECT_SOURCES,
+  soldHere,
   type BalanceState,
   type BalanceInput,
   type StayStatus,

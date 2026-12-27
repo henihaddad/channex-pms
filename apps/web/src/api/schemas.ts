@@ -39,6 +39,12 @@ export const gridQuerySchema = z.object({
   groupId: z.string().optional(),
 });
 
+/** One night of one rate plan: the calendar's night card. */
+export const nightQuerySchema = z.object({
+  ratePlanId: z.string().uuid(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
 export const rateEditSchema = z.object({
   propertyId: z.string(),
   edits: z

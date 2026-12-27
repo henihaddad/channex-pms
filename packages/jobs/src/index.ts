@@ -34,6 +34,8 @@ export {
 } from "./realtime.js";
 export {
   replanOperations,
+  followRoomChange,
+  type RoomChange,
   issueCredential,
   escalateTurnovers,
   runDailyCloses,

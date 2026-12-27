@@ -19,6 +19,7 @@ import { DrizzleBookingRepository } from "./bookings.js";
 import { DrizzleOperationsRepository } from "./operations.js";
 import { DrizzleBillingRepository } from "./billing.js";
 import { DrizzleReservationRepository } from "./reservations.js";
+import { DrizzleRoomsRepository } from "./rooms.js";
 
 let handle: DbHandle;
 const causeChain = (e: unknown): string => {
@@ -548,7 +549,7 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       new DrizzleReservationRepository(tx, ORG, crypto).detail(bookingId),
     ))!;
     await run((tx) =>
-      new DrizzleReservationRepository(tx, ORG, crypto).assignUnit(d.rooms[0]!.id, unitId),
+      new DrizzleRoomsRepository(tx).place([{ bookingRoomId: d.rooms[0]!.id, unitId }]),
     );
     await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).setStayState(

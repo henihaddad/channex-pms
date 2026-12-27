@@ -236,7 +236,7 @@ export function ConsoleShell({
         <main
           id="main"
           tabIndex={-1}
-          className="console-main flex-1 outline-none px-4 pt-6 pb-24 lg:px-8 lg:pt-7 lg:pb-10"
+          className="console-main flex-1 outline-none px-4 pt-4 pb-24 lg:px-8 lg:pt-7 lg:pb-10"
         >
           <div className="flex w-full max-w-[1200px] flex-col gap-5">
             {banners}

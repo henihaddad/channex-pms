@@ -1,16 +1,19 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
-  changeDatesAction,
   issueCredentialAction,
   openGuestPortalAction,
   revealCredential,
   revealGuestPii,
   revealInstrument,
-  type ChangeDatesState,
 } from "../reservations.actions";
-import { Alert, Button, DateInput, Select, SubmitButton } from "@/components/ui";
+import { moveRoomsAction, undoStayAction } from "../../calendar/rooms.actions";
+import { RoomPicker } from "@/components/calendar/room-picker";
+import { StayDates } from "@/components/calendar/stay-dates";
+import { Button, Select, useToast } from "@/components/ui";
 import { money } from "@/lib/format";
 
 /** A small key hint next to a button ("C"). */
@@ -165,7 +168,7 @@ export function DoorCodeTile({
                 {labels.issue}
               </Button>
               <details className="text-xs text-muted">
-                <summary className="cursor-pointer hover:text-foreground">
+                <summary className="cursor-pointer list-none hover:text-foreground [&::-webkit-details-marker]:hidden">
                   {labels.kinds[type] ?? type} <span aria-hidden="true">▾</span>
                 </summary>
                 <Select
@@ -352,67 +355,79 @@ export function InstrumentPanel({
 }
 
 /**
- * Change the dates of a direct booking. The answer comes back on the form: a stay that cannot
- * be sold says why, in words, next to the button (no error page), and the dates the host typed
- * stay where they are.
+ * Change the dates of a stay sold here, with the form the calendar's drag opens: the new price
+ * next to the agreed one, the rules it breaks and what happens to the room, before it is saved.
  */
-export function ChangeDatesForm({
-  bookingId,
+export function ChangeDates({
   propertyId,
-  arrivalDate,
-  departureDate,
-  labels,
+  bookingRoomId,
+  now,
 }: {
-  bookingId: string;
   propertyId: string;
-  arrivalDate: string;
-  departureDate: string;
-  labels: { checkIn: string; checkOut: string; hint: string; save: string; saving: string };
+  bookingRoomId: string;
+  now: { from: string; to: string };
 }) {
-  const [state, action] = useActionState<ChangeDatesState, FormData>(changeDatesAction, {});
-  const [arrival, setArrival] = useState(arrivalDate);
-  const nextDay = (iso: string) => {
-    const d = new Date(`${iso}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + 1);
-    return d.toISOString().slice(0, 10);
-  };
+  const t = useTranslations("stays");
+  const router = useRouter();
+  const [toast, show] = useToast();
   return (
-    <form
-      action={action}
-      className="mt-3 flex flex-col gap-2"
-      onChange={(e) => {
-        const el = e.target as unknown as HTMLInputElement;
-        if (el.name === "arrivalDate" && el.value) setArrival(el.value);
-      }}
-    >
-      <input type="hidden" name="bookingId" value={bookingId} />
-      <input type="hidden" name="propertyId" value={propertyId} />
-      <div className="grid grid-cols-2 gap-2">
-        <DateInput name="arrivalDate" defaultValue={arrivalDate} label={labels.checkIn} required />
-        <DateInput
-          name="departureDate"
-          defaultValue={departureDate}
-          min={nextDay(arrival)}
-          label={labels.checkOut}
-          required
-        />
-      </div>
-      <p className="text-xs text-muted">{labels.hint}</p>
-      {state.error ? (
-        <Alert data-testid="change-dates-error">
-          {state.error}
-          {state.reasons?.length ? (
-            <ul className="mt-1 list-disc ps-4">
-              {state.reasons.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
-          ) : null}
-        </Alert>
-      ) : null}
-      <SubmitButton size="sm" pendingLabel={labels.saving} testId="save-dates">
-        {labels.save}
-      </SubmitButton>
-    </form>
+    <div className="mt-3 rounded-card border border-border p-4">
+      <StayDates
+        key={`${now.from}|${now.to}`}
+        propertyId={propertyId}
+        bookingRoomId={bookingRoomId}
+        now={now}
+        onDone={({ undo, message }) => {
+          router.refresh();
+          show({
+            text: message,
+            action: {
+              label: t("undo"),
+              run: async () => {
+                const r = await undoStayAction(undo).catch(() => null);
+                router.refresh();
+                show(r?.ok ? { text: t("undone") } : { text: t("undoLost"), error: true });
+              },
+            },
+          });
+        }}
+      />
+      {toast}
+    </div>
+  );
+}
+
+/** The room of one stay on the reservation's own page: move it, keep it, take it out. */
+export function StayRoom(
+  props: Omit<Parameters<typeof RoomPicker>[0], "onMoved" | "onLocked" | "roomTypeTitle">,
+) {
+  const t = useTranslations("stays");
+  const router = useRouter();
+  const [toast, show] = useToast();
+  return (
+    <div className="max-w-sm">
+      <RoomPicker
+        {...props}
+        roomTypeTitle={null}
+        onMoved={(undo, message) => {
+          router.refresh();
+          show({
+            text: message,
+            action: {
+              label: t("undo"),
+              run: async () => {
+                const r = await moveRoomsAction({
+                  propertyId: props.propertyId,
+                  moves: undo,
+                }).catch(() => null);
+                router.refresh();
+                show(r?.ok ? { text: t("undone") } : { text: t("undoLost"), error: true });
+              },
+            },
+          });
+        }}
+      />
+      {toast}
+    </div>
   );
 }

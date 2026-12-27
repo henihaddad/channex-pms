@@ -62,3 +62,4 @@ export {
   type MonthSummary,
 } from "./seasons.js";
 export { closedRanges, icalFeed } from "./ical.js";
+export { gapMinStay, unsellableGaps, type GapNight, type UnsellableGap } from "./gaps.js";

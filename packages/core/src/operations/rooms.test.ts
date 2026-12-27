@@ -5,6 +5,7 @@ import {
   continueRooms,
   dropOnRoom,
   packLanes,
+  roomsForNew,
   type RoomPlan,
   type RoomStay,
 } from "./rooms.js";
@@ -183,5 +184,45 @@ describe("a changed booking keeps its rooms", () => {
         { roomTypeId: "twin", from: "2027-01-05", to: "2027-01-08" },
       ]),
     ).toEqual(["b", null, null]);
+  });
+});
+
+describe("roomsForNew", () => {
+  const plan: RoomPlan = {
+    units: [
+      { id: "u1", roomTypeId: "double", status: "clean" },
+      { id: "u2", roomTypeId: "double", status: "dirty" },
+      { id: "u3", roomTypeId: "double", status: "out_of_order" },
+      { id: "u4", roomTypeId: "double", status: "clean" },
+      { id: "u5", roomTypeId: "twin", status: "clean" },
+    ],
+    stays: [
+      {
+        bookingRoomId: "br1",
+        bookingId: "b1",
+        roomTypeId: "double",
+        unitId: "u1",
+        from: "2027-01-04",
+        to: "2027-01-06",
+        state: "expected",
+        locked: false,
+      },
+    ],
+    blocks: [{ unitId: "u4", from: "2027-01-07", to: "2027-01-08" }],
+  };
+  it("lists the rooms of the type and says which are free on every night", () => {
+    expect(
+      roomsForNew({ roomTypeId: "double", from: "2027-01-05", to: "2027-01-08" }, plan),
+    ).toEqual([
+      { unitId: "u1", free: false }, // someone sleeps in it on the first night
+      { unitId: "u2", free: true },
+      { unitId: "u3", free: false }, // out of order
+      { unitId: "u4", free: false }, // blocked on the last night
+    ]);
+  });
+  it("counts a room as free from the morning its guest leaves", () => {
+    expect(
+      roomsForNew({ roomTypeId: "double", from: "2027-01-06", to: "2027-01-07" }, plan)[0],
+    ).toEqual({ unitId: "u1", free: true });
   });
 });

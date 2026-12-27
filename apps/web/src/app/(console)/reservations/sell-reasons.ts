@@ -14,6 +14,8 @@ export type SellReasonKind =
   | "no_rate"
   | "stop_sell"
   | "no_availability"
+  /** The very room asked for has another guest: `room` is its name. */
+  | "room_taken"
   | "other";
 
 export interface SellReason {
@@ -22,6 +24,7 @@ export interface SellReason {
   dates: string[];
   /** The stay length named by a minimum or maximum stay. */
   n: number | null;
+  room?: string;
   /** The original text, for a reason this parser does not know. */
   raw: string;
 }
@@ -42,6 +45,11 @@ const PATTERNS: Array<[RegExp, SellReasonKind]> = [
 export function groupSellReasons(reasons: readonly string[]): SellReason[] {
   const out: SellReason[] = [];
   for (const raw of reasons) {
+    const room = /^room_taken:(.+)$/.exec(raw)?.[1];
+    if (room) {
+      out.push({ kind: "room_taken", dates: [], n: null, room, raw });
+      continue;
+    }
     let hit: SellReason = { kind: "other", dates: [], n: null, raw };
     for (const [re, kind] of PATTERNS) {
       const m = re.exec(raw.trim());

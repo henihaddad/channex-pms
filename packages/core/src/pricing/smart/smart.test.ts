@@ -15,6 +15,7 @@ import {
   planSmartPricing,
   priceNight,
   publicHolidays,
+  sharedHolidays,
   replay,
   smartPricingProblems,
   type DemandNight,
@@ -572,5 +573,17 @@ describe("replay and earnings", () => {
       belowMinor: 2_000,
       netMinor: 2_000,
     });
+  });
+});
+
+describe("sharedHolidays", () => {
+  it("names a holiday once with every country that keeps it", () => {
+    const xmas = sharedHolidays(["PT", "FR", "PT", null, "ZZ"], "2026-12-24", "2026-12-26");
+    expect(xmas).toEqual([{ date: "2026-12-25", code: "christmas", countries: ["FR", "PT"] }]);
+    const april = sharedHolidays(["PT", "FR"], "2027-04-20", "2027-04-30");
+    expect(april).toEqual([expect.objectContaining({ date: "2027-04-25", countries: ["PT"] })]);
+  });
+  it("is empty without a country we know", () => {
+    expect(sharedHolidays([null, "ZZ"], "2026-01-01", "2026-12-31")).toEqual([]);
   });
 });

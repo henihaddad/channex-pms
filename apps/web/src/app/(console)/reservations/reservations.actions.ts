@@ -3,26 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
+import { cancellationFee, Id, Money, planPayments, splitFullName, spreadTotal } from "@pms/core";
 import {
-  autoAssign,
-  cancellationFee,
-  checkSellable,
-  directBookingChange,
-  Id,
-  Money,
-  planPayments,
-  splitFullName,
-  spreadTotal,
-  type BookingRevisionPayload,
-} from "@pms/core";
-import {
-  DrizzleAriStore,
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
   DrizzlePaymentRuleRepository,
-  DrizzlePropertyRepository,
   DrizzleReservationRepository,
   type FolioView,
   type ListPill,
@@ -35,17 +22,11 @@ import {
 } from "@pms/db";
 import { issueCredential, recomputeAvailability } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
-import {
-  applyDirect,
-  cancelDirectBooking,
-  createStaffBooking,
-  DIRECT_SOURCES,
-  staffCheck,
-} from "@/server/reservations";
+import { cancelDirectBooking, createStaffBooking, staffCheck } from "@/server/reservations";
+import { assignWaiting, replanProperty, roomChoices, type RoomChoice } from "@/server/rooms";
+import { sellReasonWords } from "@/server/stays";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
-import { dayMonth } from "@/lib/format";
-import { groupSellReasons } from "./sell-reasons";
 
 /** Property scope comes from the form (no database round trip before the transaction); the handler verifies the booking belongs to it. */
 const bookingScope = {
@@ -64,20 +45,6 @@ async function assertBookingInProperty(ctx: ActorCtx, fd: FormData): Promise<str
 }
 const reservations = (ctx: ActorCtx, c: Awaited<ReturnType<typeof container>>) =>
   new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto);
-
-/** The sellability check's reasons in the host's language, one sentence per kind. */
-async function sellReasonWords(ctx: ActorCtx, reasons: readonly string[]): Promise<string[]> {
-  if (reasons.length === 0) return [];
-  const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.sellReasons" });
-  return groupSellReasons(reasons).map((r) =>
-    r.kind === "other"
-      ? r.raw
-      : t(r.kind, {
-          dates: r.dates.map((d) => dayMonth(d, ctx.locale)).join(", "),
-          n: r.n ?? 0,
-        }),
-  );
-}
 
 /** "375", "375.5", "375,50" in the currency's own decimals → minor units, exactly; null if not an amount. */
 function parseAmount(text: string, currency: string): number | null {
@@ -313,87 +280,16 @@ export const addNoteAction = withPermission<[FormData], void>(
   },
 );
 
-/** Assign or move a unit; tasks re-plan for the property (spec 08 §8.4). */
-export const assignUnitAction = withPermission<[FormData], void>(
-  "booking:assign_unit",
-  {
-    ...bookingScope,
-    subject: (fd) => ({ kind: "booking_room", id: String(fd.get("bookingRoomId")) }),
-  },
-  async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
-    const c = await container();
-    const bookingId = String(fd.get("bookingId"));
-    const unitId = String(fd.get("unitId") || "") || null;
-    await reservations(ctx, c).assignUnit(String(fd.get("bookingRoomId")), unitId);
-    await replanFor(ctx, bookingId);
-    revalidatePath(`/reservations/${bookingId}`);
-  },
-);
-
+/** A room for every room of this booking that waits for one. */
 export const autoAssignAction = withPermission<[FormData], void>(
   "booking:assign_unit",
   { ...bookingScope, subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }) },
   async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
-    const c = await container();
-    const bookingId = String(fd.get("bookingId"));
-    const d = (await reservations(ctx, c).detail(bookingId))!;
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const units = await ops.unitIds(d.propertyId);
-    const busy = await rawRows<{ unit_id: string; from: string; to: string; booking_id: string }>(
-      ctx.tx,
-      sql`select br.assigned_unit_id as unit_id, br.checkin_date::text as "from", br.checkout_date::text as "to", br.booking_id from booking_room br join booking b on b.id = br.booking_id where b.property_id = ${d.propertyId} and b.status <> 'cancelled' and br.assigned_unit_id is not null`,
-    );
-    const suggestions = autoAssign(
-      d.rooms
-        .filter((r) => r.roomTypeId)
-        .map((r) => ({
-          bookingId,
-          bookingRoomId: r.id,
-          roomTypeId: r.roomTypeId!,
-          checkinDate: r.checkinDate,
-          checkoutDate: r.checkoutDate,
-          currentUnitId: r.assignedUnitId,
-        })),
-      units.map((u) => ({
-        id: u.id,
-        roomTypeId: u.roomTypeId,
-        attributes: u.attributes,
-        status: u.status,
-        busy: busy
-          .filter((b) => b.unit_id === u.id)
-          .map((b) => ({ from: b.from, to: b.to, bookingId: b.booking_id })),
-      })),
-    );
-    for (const s of suggestions)
-      if (s.unitId) await reservations(ctx, c).assignUnit(s.bookingRoomId, s.unitId);
-    for (const w of suggestions.flatMap((s) => s.warnings))
-      await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addNote({
-        subjectType: "booking",
-        subjectId: bookingId,
-        body: `Auto-assign: ${w}`,
-        authorId: ctx.userId,
-      });
-    await replanFor(ctx, bookingId);
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    await assignWaiting(ctx, String(fd.get("propertyId")), bookingId);
     revalidatePath(`/reservations/${bookingId}`);
   },
 );
-
-async function replanFor(ctx: ActorCtx, bookingId: string): Promise<void> {
-  const c = await container();
-  const [b] = await rawRows<{ property_id: string; timezone: string }>(
-    ctx.tx,
-    sql`select b.property_id, p.timezone from booking b join property p on p.id = b.property_id where b.id = ${bookingId}`,
-  );
-  if (!b) return;
-  const today = c.clock.today(b.timezone);
-  await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).replan(
-    b.property_id,
-    today.minusDays(1).toString(),
-    today.plusDays(400).toString(),
-  );
-}
 
 export const issueCredentialAction = withPermission<
   [FormData],
@@ -671,7 +567,7 @@ export const resolveUnmappedAction = withPermission<[FormData], void>(
       Date.now(),
       "unmapped_resolved",
     );
-    await replanFor(ctx, bookingId);
+    await replanProperty(ctx, d.propertyId);
     revalidatePath("/reservations/unmapped");
   },
 );
@@ -681,6 +577,11 @@ export const resolveUnmappedAction = withPermission<[FormData], void>(
 const staffSchema = z.object({
   propertyId: z.string(),
   roomTypeId: z.string(),
+  /** The room promised to the guest; empty means "choose later". */
+  unitId: z
+    .string()
+    .optional()
+    .transform((x) => x || undefined),
   ratePlanId: z.string(),
   arrivalDate: z.string(),
   departureDate: z.string(),
@@ -718,6 +619,8 @@ export interface StaffQuote {
   nightly: Array<{ date: string; amountMinor: number }>;
   /** The longest minimum stay that applies on arrival, when one does. */
   minStay: number | null;
+  /** Where the room type has several rooms: each one, and whether it is free throughout. */
+  rooms: RoomChoice[];
   /** What the payment rules ask for at booking (spec 10 §10.4), when they ask for anything. */
   dueNow: { name: string; amountMinor: number } | null;
 }
@@ -769,6 +672,7 @@ export const quoteStaffBookingAction = withPermission<
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([date, amountMinor]) => ({ date, amountMinor })),
       minStay,
+      rooms: await roomChoices(ctx, i),
       dueNow:
         due.length > 0
           ? {
@@ -854,90 +758,6 @@ export const findReturningGuestsAction = withPermission<[{ q: string }], Returni
   async (ctx, { q }) => {
     const c = await container();
     return new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).findGuests(q, 6);
-  },
-);
-
-/**
- * Change the dates of a direct booking (spec 08 §8.4 Modify): the nights it already holds count
- * as free for itself, new nights are priced from the rate plan, kept nights keep their price.
- * OTA bookings are modified at the OTA.
- */
-export interface ChangeDatesState {
-  ok?: boolean;
-  error?: string;
-  reasons?: string[];
-}
-
-export const changeDatesAction = withPermission<[ChangeDatesState, FormData], ChangeDatesState>(
-  "booking:modify",
-  {
-    scope: "property",
-    resolveScope: (_p, fd) => bookingScope.resolveScope(fd),
-    subject: (_p, fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
-    auditInput: (_p, fd) => ({
-      bookingId: fd.get("bookingId"),
-      arrivalDate: fd.get("arrivalDate"),
-      departureDate: fd.get("departureDate"),
-    }),
-  },
-  async (ctx, _prev, fd) => {
-    const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });
-    const bookingId = await assertBookingInProperty(ctx, fd);
-    const c = await container();
-    const d = (await reservations(ctx, c).detail(bookingId))!;
-    if (!DIRECT_SOURCES.includes(d.otaName ?? "")) return { error: t("channelBooking") };
-    const arrivalDate = String(fd.get("arrivalDate"));
-    const departureDate = String(fd.get("departureDate"));
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(arrivalDate) || !/^\d{4}-\d{2}-\d{2}$/.test(departureDate))
-      return { error: t("fields.arrivalDate") };
-    if (arrivalDate >= departureDate) return { error: t("fields.departureDate") };
-    const room = d.rooms[0];
-    if (!room?.roomTypeId || !room.ratePlanId) return { error: t("needsRoom") };
-    const held = new Set(room.days.map((x) => x.date));
-    const avail = await new DrizzleAriStore(ctx.tx).loadDesired(
-      d.propertyId,
-      arrivalDate,
-      departureDate,
-    );
-    const check = checkSellable({
-      arrivalDate,
-      departureDate,
-      rateCells: await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).rateCells(
-        room.ratePlanId,
-        arrivalDate,
-        departureDate,
-      ),
-      availability: new Map(
-        avail.availability
-          .filter((a) => a.roomTypeId === room.roomTypeId)
-          .map((a) => [a.date, a.availability + (held.has(a.date) ? 1 : 0)]),
-      ),
-    });
-    if (!check.ok)
-      return { error: t("datesNotAvailable"), reasons: await sellReasonWords(ctx, check.reasons) };
-    const kept = Object.fromEntries(
-      room.days.filter((x) => x.date in check.nightly).map((x) => [x.date, Number(x.amountMinor)]),
-    );
-    const last = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
-      ctx.tx,
-      sql`select normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n from booking_revision where booking_id = ${bookingId} order by inserted_at desc limit 1`,
-    );
-    await applyDirect(
-      ctx,
-      directBookingChange(
-        { ...last[0]!.normalised, raw: {} },
-        {
-          status: "modified",
-          arrivalDate,
-          departureDate,
-          nightly: { ...check.nightly, ...kept },
-          nowIso: c.clock.now().toString(),
-          sequence: last[0]!.n + 1,
-        },
-      ),
-    );
-    revalidatePath(`/reservations/${bookingId}`);
-    return { ok: true };
   },
 );
 

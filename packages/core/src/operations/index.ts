@@ -43,6 +43,7 @@ export {
   continueRooms,
   dropOnRoom,
   packLanes,
+  roomsForNew,
   type RoomBlock,
   type RoomDrop,
   type RoomMove,
@@ -51,6 +52,7 @@ export {
   type RoomStay,
   type RoomUnit,
 } from "./rooms.js";
+export { priceStayChange, stayFixed, type StayFixed, type StayPrice } from "./stay-change.js";
 export {
   checkSellable,
   directBookingRevision,

@@ -4,6 +4,7 @@ import {
   directBookingChange,
   directBookingRevision,
   Id,
+  soldHere,
   spreadTotal,
   type BookingRevisionPayload,
 } from "@pms/core";
@@ -13,6 +14,7 @@ import {
   DrizzleOperationsRepository,
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
+  DrizzleRoomsRepository,
   rawRows,
   sql,
 } from "@pms/db";
@@ -20,9 +22,7 @@ import { applyDirectRevision } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
-
-/** Bookings this system owns end to end; OTA bookings are modified at the OTA (spec 08 §8.4). */
-export const DIRECT_SOURCES = ["direct", "staff", "phone", "walk_in"];
+import { moveRooms, roomChoices } from "./rooms";
 
 /** The sellability check and price the staff form shows before saving; the same check the create runs. */
 export async function staffCheck(
@@ -75,6 +75,8 @@ export interface StaffBookingInput {
   propertyId: string;
   roomTypeId: string;
   ratePlanId: string;
+  /** The very room the guest was promised, where the type has several; otherwise given later. */
+  unitId?: string | undefined;
   /** First night and check-out day: a half-open stay (rule 5). */
   arrivalDate: string;
   departureDate: string;
@@ -103,6 +105,17 @@ export async function createStaffBooking(
 ): Promise<{ ok: true; bookingId: string } | { ok: false; error: string; reasons: string[] }> {
   const c = await container();
   const { check, currency } = await staffCheck(ctx, input);
+  if (input.unitId) {
+    // held until the booking is written, so nobody else can be given the room in between
+    await new DrizzleRoomsRepository(ctx.tx).lockProperty(input.propertyId);
+    const room = (await roomChoices(ctx, input)).find((r) => r.id === input.unitId);
+    if (room && !room.free)
+      return {
+        ok: false,
+        error: `Room ${room.name} is taken`,
+        reasons: [`room_taken:${room.name}`],
+      };
+  }
   const priced =
     input.totalMinor !== null && check.ok
       ? {
@@ -134,6 +147,7 @@ export async function createStaffBooking(
   );
   if (!rev.ok) return { ok: false, error: rev.error.message, reasons: check.reasons };
   const id = await applyDirect(ctx, rev.value);
+  if (input.unitId) await giveRoom(ctx, input.propertyId, id, input.unitId);
   if (input.payment !== "later") {
     const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
     await billing.addPayment(
@@ -152,6 +166,20 @@ export async function createStaffBooking(
   return { ok: true, bookingId: id };
 }
 
+/** Put a booking's only room where the host asked. */
+async function giveRoom(
+  ctx: ActorCtx,
+  propertyId: string,
+  bookingId: string,
+  unitId: string,
+): Promise<void> {
+  const [r] = await rawRows<{ id: string }>(
+    ctx.tx,
+    sql`select id from booking_room where booking_id = ${bookingId} order by id limit 1`,
+  );
+  if (r) await moveRooms(ctx, propertyId, [{ bookingRoomId: r.id, unitId }]);
+}
+
 /** A direct booking cancels here with the policy fee; an OTA booking is cancelled at the OTA. */
 export async function cancelDirectBooking(
   ctx: ActorCtx,
@@ -162,7 +190,7 @@ export async function cancelDirectBooking(
   const d = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).detail(bookingId);
   if (!d || d.propertyId !== propertyId)
     throw new HttpProblem(404, "not_found", "Reservation not found in this property");
-  if (!DIRECT_SOURCES.includes(d.otaName ?? ""))
+  if (!soldHere(d.otaName))
     throw new HttpProblem(
       409,
       "ota_booking",

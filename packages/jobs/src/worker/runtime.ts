@@ -43,6 +43,7 @@ import {
 import {
   escalateTurnovers,
   purgeCardMetadata,
+  followRoomChange,
   replanOperations,
   runDailyCloses,
 } from "../operations.js";
@@ -241,6 +242,8 @@ export async function handleQueueJob(
                 delayMs: 60_000,
               },
             );
+        } else if (ev.type === "booking.room_changed") {
+          await followRoomChange(d.ops, ev);
         } else if (ev.type === "booking.pull") {
           const pull = ev.payload as BookingProcessJob;
           await processBookings(

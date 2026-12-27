@@ -116,8 +116,15 @@ export async function replanOperations(
             tx,
             sql`select arrival_date::text, departure_date::text from booking where id = ${bookingId}`,
           );
+          // a stay that lost its room to the new dates gets its code with its next room
+          const held = await rawRows<{ unit: string | null; only: boolean }>(
+            tx,
+            sql`select br.assigned_unit_id as unit, coalesce(rt.count_of_rooms, 1) <= 1 as only from booking_room br left join room_type rt on rt.id = br.room_type_id where br.booking_id = ${bookingId}`,
+          );
+          const keeps = (unitId: string | null): boolean =>
+            unitId === null || held.some((h) => h.only || h.unit === unitId);
           if (b)
-            for (const c of active)
+            for (const c of active.filter((x) => keeps(x.unitId)))
               await issueCredential(deps, tx, event.orgId, {
                 propertyId: payload.propertyId,
                 bookingId,
@@ -143,6 +150,72 @@ export async function replanOperations(
       "ops.replan.done",
     );
     return { created: r.created, cancelled: r.cancelled, changed: r.changed.length, credentials };
+  });
+}
+
+/** A stay moved to another room, or out of its room (to null). */
+export interface RoomChange {
+  bookingId: string;
+  from: string | null;
+  to: string | null;
+}
+
+/** Why a code was taken back when its stay left the room; the next room brings a new one. */
+const ROOM_CHANGED = "room changed";
+
+/**
+ * Consumer of booking.room_changed (CAL-12, INV-14): the code of the old room stops working and
+ * the stay gets one for its new room. A stay taken out of its room gets the code with the next
+ * room it is given. Bookings that never had a code are left alone.
+ */
+export async function followRoomChange(
+  deps: OpsDeps,
+  event: DomainEvent,
+): Promise<{ revoked: number; issued: number }> {
+  const { propertyId, changes } = event.payload as { propertyId: string; changes: RoomChange[] };
+  return asSystem(deps.db, event.orgId, async (tx) => {
+    const done = { revoked: 0, issued: 0 };
+    if (!(await claimEvent(tx, event.orgId, "ops.room_changed", event.dedupeKey))) return done;
+    const ops = new DrizzleOperationsRepository(tx, event.orgId);
+    for (const ch of changes) {
+      const [b] = await rawRows<{ arrival: string; departure: string; timezone: string }>(
+        tx,
+        sql`select b.arrival_date::text as arrival, b.departure_date::text as departure, p.timezone from booking b join property p on p.id = b.property_id where b.id = ${ch.bookingId} and b.property_id = ${propertyId} and b.status <> 'cancelled'`,
+      );
+      if (!b) continue;
+      const active = await ops.activeCredentials(ch.bookingId);
+      const types = new Set<(typeof active)[number]["type"]>();
+      for (const c of active) {
+        if (c.unitId === null || c.unitId !== ch.from) continue;
+        await deps.lock.revoke({ unitRef: c.unitId, providerRef: c.providerRef });
+        await ops.revokeCredential(c.id, ROOM_CHANGED);
+        types.add(c.type);
+        done.revoked++;
+      }
+      if (ch.to === null) continue;
+      if (types.size === 0 && active.length === 0) {
+        const [last] = await rawRows<{ type: (typeof active)[number]["type"]; reason: string }>(
+          tx,
+          sql`select type, revoke_reason as reason from access_credential where booking_id = ${ch.bookingId} order by issued_at desc, id desc limit 1`,
+        );
+        if (last && [ROOM_CHANGED, "dates changed"].includes(last.reason)) types.add(last.type);
+      }
+      for (const type of types) {
+        await issueCredential(deps, tx, event.orgId, {
+          propertyId,
+          bookingId: ch.bookingId,
+          unitId: ch.to,
+          type,
+          timezone: b.timezone,
+          arrivalDate: b.arrival,
+          departureDate: b.departure,
+          issuedBy: "system:inv-14",
+        });
+        done.issued++;
+      }
+    }
+    deps.log.info({ orgId: event.orgId, propertyId, ...done }, "ops.room_changed.done");
+    return done;
   });
 }
 

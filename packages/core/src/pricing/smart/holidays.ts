@@ -523,3 +523,30 @@ export function holidayNights(
   }
   return out;
 }
+
+/** A public holiday with the countries, among those asked for, that keep it on that day. */
+export interface SharedHoliday extends Holiday {
+  countries: string[];
+}
+
+/** The holidays above a calendar that shows places in several countries, in date order. */
+export function sharedHolidays(
+  countries: readonly (string | null)[],
+  from: string,
+  to: string,
+): SharedHoliday[] {
+  const known = [
+    ...new Set(countries.map((c) => holidayCountry(c)).filter((c): c is string => c !== null)),
+  ].sort();
+  const out = new Map<string, SharedHoliday>();
+  for (const country of known)
+    for (const h of publicHolidays(country, from, to)) {
+      const key = `${h.date}|${h.code}`;
+      const had = out.get(key);
+      if (had) had.countries.push(country);
+      else out.set(key, { ...h, countries: [country] });
+    }
+  return [...out.values()].sort(
+    (a, b) => a.date.localeCompare(b.date) || b.countries.length - a.countries.length,
+  );
+}

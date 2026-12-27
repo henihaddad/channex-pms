@@ -8,6 +8,8 @@ export interface ReservationFilters {
   dateType?: "arrival" | "departure" | "stay" | "booked";
   from?: string;
   to?: string;
+  /** One booking, in the shape of the list. */
+  bookingId?: string;
   propertyId?: string;
   groupId?: string;
   channel?: string;
@@ -106,6 +108,7 @@ export class DrizzleReservationRepository {
           ? sql`b.created_at::date`
           : sql`b.arrival_date`;
     const where = [sql`true`];
+    if (view.bookingId) where.push(sql`b.id = ${view.bookingId}`);
     if (view.propertyId) where.push(sql`b.property_id = ${view.propertyId}`);
     if (view.groupId)
       where.push(
@@ -221,7 +224,7 @@ export class DrizzleReservationRepository {
       .limit(1);
     const rooms = await rawRows<ReservationDetail["rooms"][number]>(
       this.tx,
-      sql`select br.id, br.room_type_id as "roomTypeId", rt.title as "roomTypeTitle", br.rate_plan_id as "ratePlanId", rp.title as "ratePlanTitle", br.checkin_date::text as "checkinDate", br.checkout_date::text as "checkoutDate", br.occupancy, br.guest_names as "guestNames", br.amount_minor as "amountMinor", br.assigned_unit_id as "assignedUnitId", u.name as "unitName",
+      sql`select br.id, br.room_type_id as "roomTypeId", rt.title as "roomTypeTitle", br.rate_plan_id as "ratePlanId", rp.title as "ratePlanTitle", br.checkin_date::text as "checkinDate", br.checkout_date::text as "checkoutDate", br.occupancy, br.guest_names as "guestNames", br.amount_minor as "amountMinor", br.assigned_unit_id as "assignedUnitId", br.room_locked as "roomLocked", u.name as "unitName",
         coalesce(ss.state, 'expected') as "stayState", rt.max_occupancy as "maxOccupancy",
         (select json_agg(json_build_object('date', d.date, 'amountMinor', d.amount_minor) order by d.date) from booking_room_day d where d.booking_room_id = br.id) as days
         from booking_room br left join room_type rt on rt.id = br.room_type_id left join rate_plan rp on rp.id = br.rate_plan_id left join unit u on u.id = br.assigned_unit_id left join stay_state ss on ss.booking_room_id = br.id
@@ -535,12 +538,6 @@ export class DrizzleReservationRepository {
       .values({ orgId: this.orgId, bookingId, revisionId, acknowledgedBy: userId })
       .onConflictDoNothing();
   }
-  async assignUnit(bookingRoomId: string, unitId: string | null): Promise<void> {
-    await this.tx
-      .update(s.bookingRoom)
-      .set({ assignedUnitId: unitId })
-      .where(eq(s.bookingRoom.id, bookingRoomId));
-  }
   async setStayState(
     bookingRoomId: string,
     state: "expected" | "checked_in" | "checked_out" | "no_show",
@@ -816,6 +813,8 @@ export interface ReservationDetail {
     guestNames: Array<{ name: string; surname: string }>;
     amountMinor: number;
     assignedUnitId: string | null;
+    /** Kept in its room: nothing moves it (spec 08 §8.4). */
+    roomLocked: boolean;
     unitName: string | null;
     stayState: string;
     maxOccupancy: number | null;

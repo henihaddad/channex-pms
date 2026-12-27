@@ -1,11 +1,13 @@
 export {
   publicHolidays,
   holidayNights,
+  sharedHolidays,
   holidayCountry,
   easterSunday,
   orthodoxEaster,
   type Holiday,
   type HolidayNight,
+  type SharedHoliday,
 } from "./holidays.js";
 export {
   learnDemand,

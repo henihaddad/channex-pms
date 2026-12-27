@@ -832,15 +832,22 @@ export async function applyDirectRevision(
     dedupeKey: `booking.revision_applied:${rev.systemId}`,
   };
   await bookings.applyRevision({ revision: rev, projection: next, diff, events: [event], now });
-  const room = rev.rooms[0];
-  if (room?.roomTypeId)
+  // the nights it takes and the nights it gives back: a stay moved to May frees April at once
+  const ranges = new Map(
+    [...(prev?.rooms ?? []), ...next.rooms].flatMap((r) =>
+      r.roomTypeId
+        ? [[`${r.roomTypeId}|${r.checkinDate}|${r.checkoutDate}`, { ...r, id: r.roomTypeId }]]
+        : [],
+    ),
+  );
+  for (const r of ranges.values())
     await recomputeAvailability(
       tx,
       orgId,
       rev.propertyId,
-      room.roomTypeId,
-      rev.arrivalDate,
-      lastNight(rev.departureDate),
+      r.id,
+      r.checkinDate,
+      lastNight(r.checkoutDate),
       Date.parse(now),
       source,
     );

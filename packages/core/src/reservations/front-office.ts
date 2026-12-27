@@ -184,3 +184,8 @@ export function spreadTotal(
   });
   return out;
 }
+
+/** Bookings this system sold itself; a channel's booking is changed on the channel (spec 08 §8.4). */
+export const DIRECT_SOURCES: readonly string[] = ["direct", "staff", "phone", "walk_in"];
+export const soldHere = (otaName: string | null | undefined): boolean =>
+  DIRECT_SOURCES.includes(otaName ?? "");

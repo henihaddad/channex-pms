@@ -78,7 +78,14 @@ export function StaffBookingForm({
 }: {
   properties: Array<{ id: string; title: string }>;
   /** The calendar's "new reservation here" and the palette's "for <guest>" arrive prefilled. */
-  initial?: { propertyId?: string; arrivalDate?: string; departureDate?: string; guest?: string };
+  initial?: {
+    propertyId?: string;
+    roomTypeId?: string;
+    unitId?: string;
+    arrivalDate?: string;
+    departureDate?: string;
+    guest?: string;
+  };
   /** The first property's rooms and rate plans, already loaded by the page. */
   initialInventory: Inventory;
   /** The `reservations.new` messages, ICU as written: plurals are formatted here. */
@@ -97,12 +104,18 @@ export function StaffBookingForm({
   );
   const firstProperty =
     properties.find((p) => p.id === initial.propertyId)?.id ?? properties[0]?.id ?? "";
-  const firstRoom = initialInventory.roomTypes[0]?.id ?? "";
+  const firstRoom =
+    initialInventory.roomTypes.find((r) => r.id === initial.roomTypeId)?.id ??
+    initialInventory.roomTypes[0]?.id ??
+    "";
   const [propertyId, setPropertyId] = useState(firstProperty);
   const [inventory, setInventory] = useState<Inventory>(initialInventory);
   const [roomTypeId, setRoomTypeId] = useState(firstRoom);
   const [ratePlanId, setRatePlanId] = useState(
     initialInventory.ratePlans.find((r) => r.roomTypeId === firstRoom)?.id ?? "",
+  );
+  const [unitId, setUnitId] = useState(
+    firstRoom === initial.roomTypeId ? (initial.unitId ?? "") : "",
   );
   const [arrival, setArrival] = useState(initial.arrivalDate ?? "");
   const [departure, setDeparture] = useState(initial.departureDate ?? "");
@@ -132,6 +145,7 @@ export function StaffBookingForm({
       setInventory({ roomTypes: d.roomTypes, ratePlans: d.ratePlans });
       const rt = d.roomTypes[0]?.id ?? "";
       setRoomTypeId(rt);
+      setUnitId("");
       setRatePlanId(d.ratePlans.find((r) => r.roomTypeId === rt)?.id ?? "");
     });
   }, [propertyId]);
@@ -206,6 +220,8 @@ export function StaffBookingForm({
 
   const property = properties.find((p) => p.id === propertyId);
   const roomType = inventory.roomTypes.find((r) => r.id === roomTypeId);
+  const rooms = quote?.ok ? quote.rooms : [];
+  const room = rooms.find((r) => r.id === unitId);
   const currency = quote?.currency ?? "EUR";
   const cur = (m: number) => money(m, currency, locale);
   const uniform =
@@ -289,6 +305,7 @@ export function StaffBookingForm({
                 value={roomTypeId}
                 onChange={(v) => {
                   setRoomTypeId(v);
+                  setUnitId("");
                   setRatePlanId(inventory.ratePlans.find((r) => r.roomTypeId === v)?.id ?? "");
                 }}
               >
@@ -308,6 +325,24 @@ export function StaffBookingForm({
               )}
               {numberInput("adults", tr("adults"), adults, setAdults)}
               {numberInput("children", tr("children"), children, setChildren)}
+              {/* a type with several rooms: the guest can be promised one of them now */}
+              {rooms.length > 0 ? (
+                <Select
+                  label={tr("roomNumber")}
+                  name="unitId"
+                  value={unitId}
+                  onChange={(v) => setUnitId(v)}
+                  description={tr("roomHint", { n: rooms.filter((r) => r.free).length })}
+                  data-testid="new-room-number"
+                >
+                  <option value="">{tr("roomLater")}</option>
+                  {rooms.map((r) => (
+                    <option key={r.id} value={r.id} disabled={!r.free && r.id !== unitId}>
+                      {r.free ? r.name : tr("roomTaken", { room: r.name })}
+                    </option>
+                  ))}
+                </Select>
+              ) : null}
             </div>
             {/* the availability answer is announced as it changes (WCAG 4.1.3) */}
             <div aria-live="polite" aria-atomic="true">
@@ -542,6 +577,7 @@ export function StaffBookingForm({
             <strong className="block">
               {property?.title}
               {roomType ? ` · ${roomType.title}` : ""}
+              {room ? ` · ${room.name}` : ""}
             </strong>
             {arrival && departure && arrival < departure ? (
               <span className="text-xs text-muted">

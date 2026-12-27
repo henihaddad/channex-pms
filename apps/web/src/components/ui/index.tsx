@@ -603,7 +603,13 @@ export function PageHeader({
   return (
     <div className="flex flex-col gap-5">
       {crumb ? <Breadcrumbs items={crumb} className="-mb-2 text-[13px]" /> : null}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div
+        className={cn(
+          "flex flex-wrap items-end justify-between gap-4",
+          // nothing to see in this row on a phone: it gives back the gap below it
+          !titleOnPhone && !actions && "max-lg:-mb-5",
+        )}
+      >
         <div className="flex min-w-0 flex-col gap-1.5">
           <PageTitle className={titleOnPhone ? undefined : "sr-only lg:not-sr-only"}>
             {title}

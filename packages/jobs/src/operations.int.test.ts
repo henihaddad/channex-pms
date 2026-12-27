@@ -17,6 +17,7 @@ import {
   DrizzleBillingRepository,
   DrizzleOperationsRepository,
   DrizzlePropertyRepository,
+  DrizzleRoomsRepository,
   drainOutbox,
   rawRows,
   schema,
@@ -30,6 +31,7 @@ import {
   escalateTurnovers,
   issueCredential,
   purgeCardMetadata,
+  followRoomChange,
   replanOperations,
   runDailyCloses,
 } from "./operations.js";
@@ -313,5 +315,130 @@ describe("a simulated week of operations", () => {
     });
     expect(f[0]?.lines.map((l) => l.amountMinor)).toEqual([9000]);
     expect(await purgeCardMetadata({ db: handle.db, clock, log }, 30)).toEqual({ purged: 0 });
+  });
+});
+
+describe("the door code follows the room (CAL-12, INV-14)", () => {
+  let hotel: { id: string; units: string[]; roomTypeId: string; ratePlanId: string };
+  let bookingId: string;
+  let bookingRoomId: string;
+  let n = 0;
+  const codes = () =>
+    asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ unit: string; reason: string | null; type: string }>(
+        tx,
+        sql`select unit_id as unit, revoke_reason as reason, type from access_credential where booking_id = ${bookingId} order by issued_at, id`,
+      ),
+    );
+  const moved = async (from: string | null, to: string | null, key = String(++n)) => {
+    await asSystem(handle.db, ORG, (tx) =>
+      new DrizzleRoomsRepository(tx).place([{ bookingRoomId, unitId: to }]),
+    );
+    const ev: DomainEvent = {
+      id: Id.next(),
+      type: "booking.room_changed",
+      orgId: ORG,
+      aggregate: { kind: "property", id: hotel.id as Id },
+      payload: { propertyId: hotel.id, changes: [{ bookingId, from, to }] },
+      occurredAt: clock.now().toString(),
+      dedupeKey: `room:${key}`,
+    };
+    return followRoomChange({ db: handle.db, ...deps }, ev);
+  };
+
+  beforeAll(async () => {
+    const made = await withTenant(
+      handle.db,
+      { orgId: ORG, actor: { type: "system", id: "t" } },
+      (tx) =>
+        createProperty(
+          {
+            repo: new DrizzlePropertyRepository(tx, ORG),
+            clock,
+            orgId: ORG,
+            horizonDays: 60,
+            webhookCredentials: async () => ({ token: "tok-hotel", secretSealed: "s:x" }),
+          },
+          {
+            title: "Casa do Largo",
+            kind: "multi_unit",
+            currency: "EUR",
+            timezone: "Europe/Lisbon",
+            roomTypes: [{ title: "Double", countOfRooms: 3, occAdults: 2, occChildren: 0 }],
+          },
+        ),
+    );
+    if (!made.ok) throw made.error;
+    hotel = {
+      id: made.value.property.id,
+      units: made.value.units.map((u) => u.id),
+      roomTypeId: made.value.roomTypes[0]!.id,
+      ratePlanId: made.value.ratePlans[0]!.id,
+    };
+    fake.emitBooking({
+      propertyId: hotel.id,
+      roomTypeId: hotel.roomTypeId,
+      ratePlanId: hotel.ratePlanId,
+      arrivalDate: "2026-10-20",
+      departureDate: "2026-10-22",
+      days: { "2026-10-20": 9000, "2026-10-21": 9000 },
+    });
+    const repo = new BookingRepositoryPerCall(handle.db, ORG, crypto);
+    await ingestProperty({ provider: fake, repo, clock, orgId: ORG, log }, hotel.id, {
+      dedupeKey: "hotel:1",
+      requestId: "t",
+    });
+    const [r] = await asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ id: string; booking: string }>(
+        tx,
+        sql`select br.id, b.id as booking from booking_room br join booking b on b.id = br.booking_id where b.property_id = ${hotel.id}`,
+      ),
+    );
+    bookingId = r!.booking;
+    bookingRoomId = r!.id;
+  });
+
+  it("does nothing for a booking that never had a code", async () => {
+    expect(await moved(null, hotel.units[0]!)).toEqual({ revoked: 0, issued: 0 });
+  });
+
+  it("takes the old room's code back and issues one for the new room, once", async () => {
+    await asSystem(handle.db, ORG, (tx) =>
+      issueCredential({ db: handle.db, ...deps }, tx, ORG, {
+        propertyId: hotel.id,
+        bookingId,
+        unitId: hotel.units[0]!,
+        type: "smart_lock",
+        timezone: "Europe/Lisbon",
+        arrivalDate: "2026-10-20",
+        departureDate: "2026-10-22",
+        issuedBy: "test",
+      }),
+    );
+    expect(await moved(hotel.units[0]!, hotel.units[2]!, "same")).toEqual({
+      revoked: 1,
+      issued: 1,
+    });
+    // the queue delivers twice: the second time changes nothing
+    expect(await moved(hotel.units[0]!, hotel.units[2]!, "same")).toEqual({
+      revoked: 0,
+      issued: 0,
+    });
+    expect(await codes()).toEqual([
+      { unit: hotel.units[0], reason: "room changed", type: "smart_lock" },
+      { unit: hotel.units[2], reason: null, type: "smart_lock" },
+    ]);
+    expect(lock.revoked.at(-1)?.unitRef).toBe(hotel.units[0]);
+  });
+
+  it("leaves no working code while the stay waits for a room, and issues one with the next room", async () => {
+    expect(await moved(hotel.units[2]!, null)).toEqual({ revoked: 1, issued: 0 });
+    expect((await codes()).every((c) => c.reason !== null)).toBe(true);
+    expect(await moved(null, hotel.units[1]!)).toEqual({ revoked: 0, issued: 1 });
+    expect((await codes()).at(-1)).toEqual({
+      unit: hotel.units[1],
+      reason: null,
+      type: "smart_lock",
+    });
   });
 });

@@ -10,17 +10,16 @@ import {
   type ReactNode,
 } from "react";
 import Link from "@/components/link";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import { useRouter } from "next/navigation";
-import { useLocale } from "next-intl";
-import { guestPrice, Money } from "@pms/core";
+import { useLocale, useTranslations } from "next-intl";
+import type { RoomMove } from "@pms/core";
 import { type CalendarLabels } from "@/components/calendar-labels";
 import {
   addDays,
   cellOn,
   covers,
   fmt,
-  heroPlan,
   HATCH,
   Kbd,
   ListingThumb,
@@ -31,45 +30,73 @@ import {
   SyncMark,
   syncWord,
   type Block,
+  type GridHoliday,
   type GridProperty,
   type GridRatePlan,
-  type GridRoomType,
   type RateCell,
   type Stay,
   type SyncState,
   type Values,
 } from "@/components/calendar-shared";
 import { parsePrice, priceFigure, priceInput, priceText } from "@/components/calendar-price";
-import { channelColour, channelInk, channelName, channelNameOf } from "@/lib/channels";
-import { day as dayLabel, money as moneyText } from "@/lib/format";
+import { Dock, DOCK_W, liftAboveDock } from "@/components/calendar/dock";
+import { evaluateDrop, draggedDates } from "@/components/calendar/drop";
+import { CalendarHints } from "@/components/calendar/hints";
+import {
+  gapFix,
+  gapsOf,
+  hasRooms,
+  roomPlanOf,
+  seasonOf,
+  tipOn,
+  type GridGap,
+} from "@/components/calendar/model";
+import { NightCard } from "@/components/calendar/night-card";
+import { useRemembered } from "@/components/calendar/remember";
+import { BlockCard, RoomPanel, type OpenBlock } from "@/components/calendar/room-panel";
+import {
+  buildRows,
+  HEADER_H,
+  LABEL_W,
+  MIN_COL_W,
+  rowHeight,
+  rowName as nameOfRow,
+  staysOnRow,
+  type PlanRow,
+  type Row,
+  type UnitRow,
+} from "@/components/calendar/rows";
+import { SelectionPanel } from "@/components/calendar/selection-panel";
+import { BlockBar, barSpan, StayBar, type BarSpan } from "@/components/calendar/stay-bar";
+import { StayCard } from "@/components/calendar/stay-card";
+import type { DatesChanged } from "@/components/calendar/stay-dates";
+import { useStayDrag, type StayDrag } from "@/components/calendar/use-stay-drag";
+import { channelName, channelNameOf } from "@/lib/channels";
+import { day as dayLabel, dayMonth, money as moneyText } from "@/lib/format";
 import { loadStaysAction, saveNightNotesAction } from "@/app/(console)/calendar/calendar.actions";
+import {
+  applyTipsAction,
+  dismissTipsAction,
+} from "@/app/(console)/calendar/pricing/pricing.actions";
+import {
+  assignWaitingAction,
+  blockRoomAction,
+  moveRoomsAction,
+  undoStayAction,
+  unblockRoomAction,
+} from "@/app/(console)/calendar/rooms.actions";
 
-type Row =
-  | { kind: "property"; key: string; property: GridProperty }
-  | { kind: "room_type"; key: string; property: GridProperty; roomType: GridRoomType }
-  | {
-      kind: "rate_plan";
-      key: string;
-      property: GridProperty;
-      roomType: GridRoomType;
-      ratePlan: GridRatePlan;
-      derived: boolean;
-      /** A listing with one room type and one base plan is one row: the plan row carries the listing. */
-      hero: boolean;
-    };
-type PlanRow = Extract<Row, { kind: "rate_plan" }>;
 type Rect = { r1: number; r2: number; c1: number; c2: number };
 type Target = { property: GridProperty; ratePlan: GridRatePlan; cell: RateCell };
+/** Takes one step back; false when something else changed in between and it no longer can. */
+type Undo = () => Promise<boolean>;
 
-const HEADER_H = 50;
-const LABEL_W = 260;
-const MIN_COL_W = 64;
-const ROW_H: Record<Row["kind"], number> = { property: 52, room_type: 34, rate_plan: 44 };
-const rowHeight = (row: Row | undefined): number =>
-  row?.kind === "rate_plan" && row.hero ? 54 : ROW_H[row?.kind ?? "rate_plan"];
 /** The id a focused cell answers to, for `aria-activedescendant` (only rendered cells have one). */
 const cellId = (r: number, c: number): string => `c-${String(r)}-${String(c)}`;
 const isWeekend = (iso: string): boolean => mondayIndex(iso) >= 4 && mondayIndex(iso) <= 5;
+
+/** Someone asked their system for less movement. */
+const calm = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** A field has the keyboard: the calendar's letter keys stay out of its way. */
 const typing = (e: KeyboardEvent | React.KeyboardEvent): boolean => {
@@ -81,9 +108,12 @@ const typing = (e: KeyboardEvent | React.KeyboardEvent): boolean => {
  * Portfolio calendar, strip view (spec 06 §6.2): listings down, nights across, bookings as
  * bars in their channel's colour. Click a night or drag across nights (⌘-click adds another
  * range) and the panel under the strip edits price, open or blocked, stay limits, check-in
- * days and a private note, saved in one press. Keyboard-first (CAL-1), optimistic with a
- * sync dot per night (CAL-3), server-backed undo (CAL-4), conflicts show both values (CAL-5),
- * states resolve over SSE.
+ * days and a private note, saved in one press. A room type with several rooms has a row per
+ * room (CAL-12): press a booking for its card, carry it to another room, or pull its end to
+ * change its dates. Better prices, holidays, seasons and gaps nobody can book are marked on the
+ * nights themselves (CAL-11, CAL-13). Keyboard-first (CAL-1), optimistic with a sync dot per
+ * night (CAL-3), server-backed undo (CAL-4), conflicts show both values (CAL-5), states resolve
+ * over SSE.
  */
 export function CalendarGrid({
   start: initialStart,
@@ -91,7 +121,7 @@ export function CalendarGrid({
   propertyId,
   groups,
   properties: allProperties,
-  tips,
+  tips: imports,
   viewSwitch,
   labels: L,
 }: {
@@ -100,16 +130,22 @@ export function CalendarGrid({
   propertyId?: string;
   groups: Array<{ id: string; name: string }>;
   properties: Array<{ id: string; title: string }>;
+  /** Proposals waiting in Pricing import; smart prices come with the nights. */
   tips: Array<{ propertyId: string | null; title: string; link: string }>;
   viewSwitch: ReactNode;
   labels: CalendarLabels;
 }) {
   const locale = useLocale();
+  const t = useTranslations("stays");
+  const tn = useTranslations("nightCard");
+  const th = useTranslations("holidays");
+  const rtl = locale === "ar";
   const dateLocale = locale === "en" ? "en-GB" : locale;
   const [start, setStart] = useState(initialStart);
   const [days, setDays] = useState(initialDays);
   const [groupId, setGroupId] = useState<string>("");
   const [data, setData] = useState<GridProperty[]>([]);
+  const [holidays, setHolidays] = useState<GridHoliday[]>([]);
   const [stays, setStays] = useState<{ stays: Stay[]; blocks: Block[] }>({ stays: [], blocks: [] });
   const [loadMs, setLoadMs] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -131,7 +167,19 @@ export function CalendarGrid({
     theirs: Values;
     version: number;
   } | null>(null);
-  const [undoStack, setUndoStack] = useState<Array<Array<{ id: string; propertyId: string }>>>([]);
+  const [undoStack, setUndoStack] = useState<Undo[]>([]);
+  const pushUndo = (u: Undo) => setUndoStack((s) => [...s, u]);
+  /** A row for every room of the types that have several; remembered in this browser. */
+  const [showRooms, setShowRooms] = useRemembered("pms.calendar.rooms", true);
+  /** The stay whose card is open, and the dates a drag proposed for it. */
+  const [openStay, setOpenStay] = useState<{
+    stay: Stay;
+    dates?: { from: string; to: string; unitId?: string | undefined };
+  } | null>(null);
+  const [openBlock, setOpenBlock] = useState<OpenBlock | null>(null);
+  /** Counts what changed the selected nights from outside the panel, so it starts from them. */
+  const [panelRev, setPanelRev] = useState(0);
+  const [working, setWorking] = useState(false);
   const [bulk, setBulk] = useState<{
     preview?: { cellCount: number; warnings: string[]; blocked: string[] };
     /** The operation the preview was computed for; Apply re-runs exactly it (BULK-1). */
@@ -139,6 +187,9 @@ export function CalendarGrid({
   }>({});
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   /** The night card: under the pointer after a pause, or beside the cell the keyboard is on. */
+  /** The grid was reached with the keyboard, not the pointer: only then is its focus ring drawn. */
+  const [keyed, setKeyed] = useState(false);
+  const byPointer = useRef(false);
   const [hover, setHover] = useState<{
     r: number;
     c: number;
@@ -146,11 +197,16 @@ export function CalendarGrid({
     y: number;
     keyboard?: boolean;
   } | null>(null);
-  const [tipsOpen, setTipsOpen] = useState(tips.length > 0);
+  /** The strip of suggestions: open while there are some, until it is closed. */
+  const [hintsOpen, setHintsOpen] = useState<boolean | null>(null);
   const [clip, setClip] = useState<number | null>(null);
   const [width, setWidth] = useState(1100);
   const [maxH, setMaxH] = useState(640);
+  /** The panel floats beside the grid from here up; below, it comes from the bottom. */
+  const [wide, setWide] = useState(true);
   const dragging = useRef(false);
+  /** A selection is still being drawn: the panel waits, or it would cover the nights ahead. */
+  const [drawing, setDrawing] = useState(false);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const parentRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -159,11 +215,19 @@ export function CalendarGrid({
     () => Array.from({ length: days }, (_, i) => addDays(start, i)),
     [start, days],
   );
+  const dateIndex = useMemo(() => new Map(dates.map((d, i) => [d, i])), [dates]);
+  const holidayOn = useMemo(
+    () => new Map(holidays.map((h) => [h.date, th.has(h.code) ? th(h.code) : h.code])),
+    [holidays, th],
+  );
   /** "Tue 24 Dec" per column, for the header's and the cells' accessible names. */
   const dayNames = useMemo(() => dates.map((d) => dayLabel(d, locale)), [dates, locale]);
   const end = dates[dates.length - 1] ?? start;
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
-  const colW = Math.max(MIN_COL_W, Math.floor((width - LABEL_W - 2) / days));
+  // in a hand, the names give way to the nights
+  const narrow = width < 600;
+  const labelW = narrow ? 118 : LABEL_W;
+  const colW = Math.max(MIN_COL_W, Math.floor((width - labelW - 2) / days));
 
   // the strip fills the width it is given; the page never scrolls sideways on 14 nights
   useLayoutEffect(() => {
@@ -172,6 +236,7 @@ export function CalendarGrid({
     const measure = () => {
       setWidth(el.clientWidth);
       setMaxH(Math.max(320, Math.round(window.innerHeight * 0.72)));
+      setWide(window.innerWidth >= 1024);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -179,6 +244,14 @@ export function CalendarGrid({
     return () => ro.disconnect();
   }, []);
 
+  const loadStays = useCallback(
+    // the bars need booking:read; without it the strip still shows prices and availability
+    (propertyIds: string[]) =>
+      loadStaysAction({ from: start, to: end, propertyIds })
+        .then(setStays)
+        .catch(() => setStays({ stays: [], blocks: [] })),
+    [start, end],
+  );
   const load = useCallback(async () => {
     const t0 = performance.now();
     const q = new URLSearchParams({ from: start, to: end });
@@ -191,14 +264,12 @@ export function CalendarGrid({
       setMessage(L.loadFailed, true);
       return;
     }
-    const body = (await res.json()) as { properties: GridProperty[] };
+    const body = (await res.json()) as { properties: GridProperty[]; holidays?: GridHoliday[] };
     setData(body.properties);
+    setHolidays(body.holidays ?? []);
     setLoadMs(Math.round(performance.now() - t0));
-    // the bars need booking:read; without it the strip still shows prices and availability
-    loadStaysAction({ from: start, to: end, propertyIds: body.properties.map((p) => p.id) })
-      .then(setStays)
-      .catch(() => setStays({ stays: [], blocks: [] }));
-  }, [start, end, propertyId, groupId, L.loadFailed, setMessage]);
+    await loadStays(body.properties.map((p) => p.id));
+  }, [start, end, propertyId, groupId, L.loadFailed, setMessage, loadStays]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -207,6 +278,7 @@ export function CalendarGrid({
   useEffect(() => {
     const up = () => {
       dragging.current = false;
+      setDrawing(false);
     };
     window.addEventListener("mouseup", up);
     return () => window.removeEventListener("mouseup", up);
@@ -244,6 +316,7 @@ export function CalendarGrid({
     const q = new URLSearchParams();
     for (const id of streamIds.split(",")) q.append("propertyId", id);
     const es = new EventSource(`/api/v1/ari/events?${q.toString()}`);
+    let soon: ReturnType<typeof setTimeout> | undefined;
     es.addEventListener("cells", (ev) => {
       const changes = JSON.parse((ev as MessageEvent<string>).data) as Array<{
         kind: "rate" | "availability";
@@ -253,6 +326,11 @@ export function CalendarGrid({
         version: number;
         value: unknown;
       }>;
+      // free rooms change because a stay or a block did: its bar appears without a reload
+      if (changes.some((c) => c.kind === "availability")) {
+        clearTimeout(soon);
+        soon = setTimeout(() => void loadStays(streamIds.split(",")), 600);
+      }
       // by row id, then night: one lookup per cell, and untouched rows keep their identity
       const byRow = new Map<string, Map<string, (typeof changes)[number]>>();
       for (const ch of changes) {
@@ -289,74 +367,39 @@ export function CalendarGrid({
         }),
       );
     });
-    return () => es.close();
-  }, [streamIds]);
+    return () => {
+      clearTimeout(soon);
+      es.close();
+    };
+  }, [streamIds, loadStays]);
 
-  const rows = useMemo<Row[]>(() => {
-    const out: Row[] = [];
-    for (const p of data) {
-      const hero = heroPlan(p);
-      if (hero) {
-        out.push({
-          kind: "rate_plan",
-          key: hero.plan.id,
-          property: p,
-          roomType: hero.rt,
-          ratePlan: hero.plan,
-          derived: false,
-          hero: true,
-        });
-        if (expanded.has(p.id))
-          for (const rp of hero.rt.ratePlans)
-            if (rp.parentRatePlanId !== null)
-              out.push({
-                kind: "rate_plan",
-                key: rp.id,
-                property: p,
-                roomType: hero.rt,
-                ratePlan: rp,
-                derived: true,
-                hero: false,
-              });
-        continue;
-      }
-      out.push({ kind: "property", key: p.id, property: p });
-      if (collapsed.has(p.id)) continue;
-      for (const rt of p.roomTypes) {
-        out.push({ kind: "room_type", key: rt.id, property: p, roomType: rt });
-        if (collapsed.has(rt.id)) continue;
-        for (const rp of rt.ratePlans)
-          out.push({
-            kind: "rate_plan",
-            key: rp.id,
-            property: p,
-            roomType: rt,
-            ratePlan: rp,
-            derived: rp.parentRatePlanId !== null,
-            hero: false,
-          });
+  const rows = useMemo(
+    () => buildRows(data, stays.stays, { collapsed, expanded, rooms: showRooms }),
+    [data, stays.stays, collapsed, expanded, showRooms],
+  );
+  // rows come and go (a room opens, a stay gets its room): the selection stays on the listings
+  // it was made on, or ends with them
+  const [rowsSeen, setRowsSeen] = useState(rows);
+  if (rowsSeen !== rows) {
+    setRowsSeen(rows);
+    if (focus && rowsSeen.some((r, i) => r.key !== rows[i]?.key)) {
+      const at = new Map(rows.map((r, i) => [r.key, i]));
+      const to = (r: number) => at.get(rowsSeen[r]?.key ?? "") ?? -1;
+      const nextFocus = { r: to(focus.r), c: focus.c };
+      const nextAnchor = anchor && { r: to(anchor.r), c: anchor.c };
+      const nextExtra = extra.map((x) => ({ ...x, r1: to(x.r1), r2: to(x.r2) }));
+      const lost = [nextFocus.r, nextAnchor?.r ?? 0, ...nextExtra.flatMap((x) => [x.r1, x.r2])];
+      if (lost.includes(-1)) {
+        setFocus(null);
+        setAnchor(null);
+        setExtra([]);
+      } else {
+        setFocus(nextFocus);
+        setAnchor(nextAnchor);
+        setExtra(nextExtra);
       }
     }
-    return out;
-  }, [data, collapsed, expanded]);
-
-  const rowVirtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: (i) => rowHeight(rows[i]),
-    getItemKey: (i) => rows[i]?.key ?? i,
-    overscan: 8,
-  });
-  const colVirtualizer = useVirtualizer({
-    horizontal: true,
-    count: dates.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: () => colW,
-    overscan: 4,
-  });
-  useEffect(() => {
-    colVirtualizer.measure();
-  }, [colW, colVirtualizer]);
+  }
 
   const cellAt = (row: Row, c: number): RateCell | undefined =>
     row.kind === "rate_plan" && dates[c] ? cellOn(row.ratePlan.cells, dates[c]) : undefined;
@@ -408,6 +451,55 @@ export function CalendarGrid({
       return false;
     });
   }, [rects, selected.length, rows]);
+
+  /** Rooms picked on their own rows: they are booked or blocked, not priced. */
+  const selectedRooms = useMemo(() => {
+    if (selected.length > 0) return [];
+    const out = new Map<string, UnitRow>();
+    for (const sel of rects)
+      for (let r = sel.r1; r <= sel.r2; r++) {
+        const row = rows[r];
+        if (row?.kind === "unit") out.set(row.unit.id, row);
+      }
+    return [...out.values()];
+  }, [rects, rows, selected.length]);
+
+  const panelOpen =
+    rects.length > 0 && (selected.length > 0 || derivedOnly || selectedRooms.length > 0);
+  const docked = panelOpen && !drawing;
+  const dockRoom = docked && wide ? DOCK_W : 0;
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: (i) => rowHeight(rows[i]),
+    getItemKey: (i) => rows[i]?.key ?? i,
+    overscan: 8,
+  });
+  const colVirtualizer = useVirtualizer({
+    horizontal: true,
+    count: dates.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => colW,
+    overscan: 4,
+    isRtl: rtl,
+    // the library reads a right-to-left scroll with its sign turned round, but writes it as it is
+    scrollToFn: (offset, options, instance) =>
+      elementScroll(rtl ? -offset : offset, options, instance),
+    // nights under the row labels at one end, or under the panel at the other, are not "in view"
+    scrollPaddingEnd: labelW + dockRoom,
+  });
+  useEffect(() => {
+    colVirtualizer.measure();
+  }, [colW, colVirtualizer]);
+  // the panel comes up over the end of the grid: bring the nights it is about out from under it
+  const lastPicked = current?.c2;
+  const lastRow = current?.r2;
+  useEffect(() => {
+    if (!docked || lastPicked === undefined || lastRow === undefined) return;
+    const behavior = calm() ? "auto" : "smooth";
+    colVirtualizer.scrollToIndex(lastPicked, { behavior });
+    liftAboveDock(document.getElementById(cellId(lastRow, lastPicked)));
+  }, [docked, lastPicked, lastRow, colVirtualizer]);
 
   const staysByRoomType = useMemo(() => {
     const m = new Map<string, Stay[]>();
@@ -542,9 +634,23 @@ export function CalendarGrid({
       if (id === false) return false;
       if (id) ids.push({ id, propertyId: pid });
     }
-    if (ids.length > 0) setUndoStack((s) => [...s, ids]);
+    if (ids.length > 0) pushUndo(undoPrices(ids));
     return true;
   };
+  /** Prices go back through the server, newest write first (CAL-4). */
+  const undoPrices =
+    (ids: ReadonlyArray<{ id: string; propertyId: string }>): Undo =>
+    async () => {
+      for (const u of [...ids].reverse()) {
+        const res = await fetch(
+          `/api/v1/ari/bulk/${u.id}/undo?propertyId=${encodeURIComponent(u.propertyId)}`,
+          { method: "POST" },
+        );
+        if (!res.ok) return false;
+      }
+      await load();
+      return true;
+    };
 
   /** Write the same values to every selected night (keys, menu, paste). */
   const writeSelection = async (kind: "rates" | "restrictions", values: Values) => {
@@ -589,21 +695,16 @@ export function CalendarGrid({
   };
 
   const undo = async () => {
-    const last = undoStack[undoStack.length - 1];
-    if (!last) return;
-    for (const u of [...last].reverse()) {
-      const res = await fetch(
-        `/api/v1/ari/bulk/${u.id}/undo?propertyId=${encodeURIComponent(u.propertyId)}`,
-        { method: "POST" },
-      );
-      if (!res.ok) {
-        setMessage(L.editFailed, true);
-        return;
-      }
-    }
+    const last = undoStack.at(-1);
+    if (!last || working) return;
+    setWorking(true);
+    const done = await last().catch(() => null);
+    setWorking(false);
+    // no answer: the step is still there to try again; refused: it can never be taken back
+    if (done === null) return setMessage(L.editFailed, true);
     setUndoStack((s) => s.slice(0, -1));
-    setMessage(L.undone);
-    await load();
+    setPanelRev((n) => n + 1);
+    setMessage(done ? L.undone : t("undoLost"), !done);
   };
 
   /** A percentage change goes through the bulk operation: preview first (BULK-1), then apply. */
@@ -638,11 +739,174 @@ export function CalendarGrid({
     if (dryRun || !r.applied) setBulk({ preview: r, ops });
     else {
       setBulk({});
-      if (r.id) setUndoStack((s) => [...s, [{ id: r.id!, propertyId: pid }]]);
+      if (r.id) pushUndo(undoPrices([{ id: r.id, propertyId: pid }]));
       setMessage(plural(L.applied, { n: r.cellCount }, locale));
       await load();
     }
   };
+
+  // ---- better prices and gaps ------------------------------------------------------------
+  const planIds = data.flatMap((p) => p.roomTypes.flatMap((rt) => rt.ratePlans.map((rp) => rp.id)));
+  const { tipCount, gains, smartOff } = useMemo(() => {
+    let n = 0;
+    let on = false;
+    const byCurrency = new Map<string, number>();
+    for (const p of data)
+      for (const rt of p.roomTypes)
+        for (const rp of rt.ratePlans) {
+          on ||= rp.smart !== "off";
+          for (const [date, price] of rp.tips) {
+            n += 1;
+            const now = cellOn(rp.cells, date)?.[1].rate ?? price;
+            byCurrency.set(p.currency, (byCurrency.get(p.currency) ?? 0) + price - now);
+          }
+        }
+    return {
+      tipCount: n,
+      gains: [...byCurrency].map(([currency, minor]) => ({ currency, minor })),
+      smartOff: !on,
+    };
+  }, [data]);
+  const gaps = useMemo<GridGap[]>(
+    () =>
+      data.flatMap((p) =>
+        p.roomTypes.flatMap((rt) =>
+          rt.ratePlans.flatMap((plan) => gapsOf(p, rt, plan, stays.blocks, dates, today)),
+        ),
+      ),
+    [data, stays.blocks, dates, today],
+  );
+  const gapOn = (plan: GridRatePlan, date: string): GridGap | undefined =>
+    gaps.find((g) => g.ratePlan.id === plan.id && g.from <= date && date <= g.to);
+
+  /** Take better prices: every one on screen, or those of some nights (CAL-11). */
+  const takeTips = async (only?: { ratePlanIds: string[]; dates: string[] }) => {
+    if (working) return;
+    setWorking(true);
+    const r = await applyTipsAction(only ?? { ratePlanIds: planIds, from: start, to: end }).catch(
+      () => null,
+    );
+    setWorking(false);
+    if (!r) return setMessage(L.editFailed, true);
+    if (r.undo.length > 0) pushUndo(undoPrices(r.undo));
+    await load();
+    setPanelRev((n) => n + 1);
+    setMessage(tn("tips.applied", { n: r.nights }));
+  };
+  /** The selected nights that have a better price waiting, by rate plan. */
+  const selectedTips = selected.filter((x) => tipOn(x.row.ratePlan, x.cell[0]));
+  const takeSelectedTips = async () => {
+    if (selectedTips.length === 0) return;
+    await takeTips({
+      ratePlanIds: [...new Set(selectedTips.map((x) => x.row.ratePlan.id))],
+      dates: [...new Set(selectedTips.map((x) => x.cell[0]))],
+    });
+  };
+  const dismissSelectedTips = async () => {
+    const byPlan = new Map<string, string[]>();
+    for (const x of selectedTips)
+      byPlan.set(x.row.ratePlan.id, [...(byPlan.get(x.row.ratePlan.id) ?? []), x.cell[0]]);
+    const ok = await Promise.all(
+      [...byPlan].map(([ratePlanId, ds]) => dismissTipsAction({ ratePlanId, dates: ds })),
+    )
+      .then(() => true)
+      .catch(() => false);
+    if (!ok) return setMessage(L.editFailed, true);
+    await load();
+    setPanelRev((n) => n + 1);
+    setMessage(tn("tips.dismissed"));
+  };
+  /** Bring the minimum stay of every gap on screen down to what fits it (CAL-13). */
+  const openGaps = async () => {
+    setWorking(true);
+    const ok = await writeTargets(
+      gaps.flatMap((g) =>
+        gapFix(g).map(({ cell, minStay }) => ({
+          t: { property: g.property, ratePlan: g.ratePlan, cell },
+          kind: "restrictions" as const,
+          values: { minStay },
+        })),
+      ),
+    );
+    setWorking(false);
+    if (ok) setMessage(tn("gapFixed", { n: gaps.length }));
+  };
+
+  // ---- stays, rooms and blocks -----------------------------------------------------------
+  const reloadStays = () => loadStays(data.map((p) => p.id));
+  const undoMoves =
+    (pid: string, moves: RoomMove[]): Undo =>
+    async () => {
+      const r = await moveRoomsAction({ propertyId: pid, moves });
+      if (r.ok) await reloadStays();
+      return r.ok;
+    };
+  /** Move stays between rooms: on screen at once, and back if the server says no. */
+  const moveStays = async (pid: string, moves: RoomMove[], done: string) => {
+    const to = new Map(moves.map((m) => [m.bookingRoomId, m.unitId]));
+    setStays((prev) => ({
+      ...prev,
+      stays: prev.stays.map((s) =>
+        to.has(s.bookingRoomId) ? { ...s, unitId: to.get(s.bookingRoomId)! } : s,
+      ),
+    }));
+    const r = await moveRoomsAction({ propertyId: pid, moves }).catch(() => null);
+    if (!r?.ok) {
+      setMessage(r ? t("refused.unknown") : t("failed"), true);
+      await reloadStays();
+      return;
+    }
+    pushUndo(undoMoves(pid, r.undo));
+    setMessage(done);
+  };
+  const datesChanged = async (r: DatesChanged) => {
+    setOpenStay(null);
+    pushUndo(async () => {
+      const back = await undoStayAction(r.undo);
+      if (back.ok) await load();
+      return back.ok;
+    });
+    setMessage(r.message);
+    await load();
+  };
+  const giveRooms = async (pid: string) => {
+    setWorking(true);
+    const r = await assignWaitingAction({ propertyId: pid }).catch(() => null);
+    setWorking(false);
+    if (!r) return setMessage(t("failed"), true);
+    if (r.undo.length > 0) pushUndo(undoMoves(pid, r.undo));
+    await reloadStays();
+    setMessage(
+      [t("assigned", { n: r.assigned }), r.left > 0 ? t("assignedLeft", { n: r.left }) : ""]
+        .filter(Boolean)
+        .join(" "),
+    );
+  };
+  const plans = useMemo(
+    () => new Map(data.map((p) => [p.id, roomPlanOf(p, stays.stays, stays.blocks)])),
+    [data, stays],
+  );
+  const dropOf = (d: StayDrag<Stay>) =>
+    evaluateDrop(d, rows[d.row], plans.get(d.item.propertyId)!, t as never, locale);
+  const stayDrag = useStayDrag<Stay>({
+    scroller: parentRef,
+    rowAt: (y) =>
+      rowVirtualizer.getVirtualItemForOffset(Math.max(0, y - HEADER_H))?.index ?? rows.length - 1,
+    colW,
+    rtl,
+    onDrop: (d) => {
+      const drop = dropOf(d);
+      if (drop.kind === "refused") setMessage(drop.label, true);
+      else if (drop.kind === "rooms") void moveStays(d.item.propertyId, drop.moves, drop.done);
+      else if (drop.kind === "dates")
+        setOpenStay({
+          stay: d.item,
+          dates: { from: drop.from, to: drop.to, unitId: drop.unitId },
+        });
+    },
+  });
+  const carried = stayDrag.drag;
+  const drop = carried ? dropOf(carried) : null;
 
   const clearSelection = () => {
     setFocus(null);
@@ -686,6 +950,10 @@ export function CalendarGrid({
       departureDate: addDays(dates[current.c2]!, 1),
     });
     if (property) q.set("propertyId", property.id);
+    if (selectedRooms.length === 1) {
+      q.set("roomTypeId", selectedRooms[0]!.roomType.id);
+      q.set("unitId", selectedRooms[0]!.unit.id);
+    }
     router.push(`/reservations/new?${q.toString()}`);
   };
   const focusPanel = (id: string) => {
@@ -724,7 +992,7 @@ export function CalendarGrid({
     setIsEditing(false);
     setHover(null);
     setMenu({
-      x: rect ? rect.left + rect.width / 2 : (box?.left ?? 0) + LABEL_W,
+      x: rect ? rect.left + rect.width / 2 : (box?.left ?? 0) + labelW,
       y: rect ? rect.bottom : (box?.top ?? 0) + HEADER_H,
     });
   };
@@ -768,7 +1036,8 @@ export function CalendarGrid({
     }
     requestAnimationFrame(() => {
       const rect = document.getElementById(cellId(r, c))?.getBoundingClientRect();
-      if (rect) setHover({ r, c, x: rect.right, y: rect.top, keyboard: true });
+      if (rect)
+        setHover({ r, c, x: rtl ? rect.left - 266 : rect.right, y: rect.top, keyboard: true });
     });
   };
   /** The card stays while the pointer is on it (WCAG 1.4.13); leaving both closes it. */
@@ -827,7 +1096,7 @@ export function CalendarGrid({
         setDays([14, 30, 60, 90][Number(e.key) - 1]!);
       } else if (plain && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         handled();
-        shiftWeek(e.key === "ArrowLeft" ? -1 : 1);
+        shiftWeek((e.key === "ArrowLeft") === rtl ? 1 : -1);
       } else if (plain && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home")) {
         // the keyboard's way in: the first listing's night, tonight when it is in view
         const r = rows.findIndex((x) => x.kind === "rate_plan");
@@ -864,9 +1133,10 @@ export function CalendarGrid({
       e.stopPropagation();
       return;
     }
+    // left and right follow the eye: in Arabic the nights run from right to left
     const arrows: Record<string, [number, number]> = {
-      ArrowRight: [0, 1],
-      ArrowLeft: [0, -1],
+      ArrowRight: [0, rtl ? -1 : 1],
+      ArrowLeft: [0, rtl ? 1 : -1],
       ArrowDown: [1, 0],
       ArrowUp: [-1, 0],
     };
@@ -890,6 +1160,9 @@ export function CalendarGrid({
     } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") {
       handled();
       pastePrice();
+    } else if (plain && e.key.toLowerCase() === "a") {
+      handled();
+      await takeSelectedTips();
     } else if (plain && /^[bomrpn]$/i.test(e.key)) {
       // the same verbs as the right-click menu, one letter each
       const k = e.key.toLowerCase();
@@ -904,7 +1177,16 @@ export function CalendarGrid({
       }
     } else if (/^[0-9]$/.test(e.key) || e.key === "Enter") {
       const row = rows[focus.r];
-      if (row?.kind === "rate_plan" && !row.derived) {
+      // Enter on a booked night opens the stay; a digit still sets the night's price
+      const stay =
+        e.key === "Enter" && row
+          ? staysOnRow(row, staysByRoomType).find((x) => covers(x, dates[focus.c]!))
+          : undefined;
+      if (stay) {
+        handled();
+        setHover(null);
+        setOpenStay({ stay });
+      } else if (row?.kind === "rate_plan" && !row.derived) {
         handled();
         const cell = cellAt(row, focus.c);
         setEditing(
@@ -919,7 +1201,6 @@ export function CalendarGrid({
   };
 
   const nightsCount = selectedDates.length;
-  const panelOpen = rects.length > 0 && (selected.length > 0 || derivedOnly);
   const monthLabel = new Intl.DateTimeFormat(dateLocale, {
     month: "long",
     year: "numeric",
@@ -949,6 +1230,36 @@ export function CalendarGrid({
       ? cellId(focus.r, focus.c)
       : undefined;
   const cardId = hover?.keyboard ? "night-card" : undefined;
+  const hoverDate = hover ? dates[hover.c] : undefined;
+  const hints = tipCount + gaps.length + imports.length;
+  const showHints = hintsOpen ?? hints > 0;
+  const anyRooms = data.some((p) => p.roomTypes.some(hasRooms));
+  const holidaysInView = dates.flatMap((d) => {
+    const name = holidayOn.get(d);
+    return name ? [{ date: d, name }] : [];
+  });
+  const seasonsInView = [
+    ...new Map(
+      data.flatMap((p) =>
+        p.seasons
+          .filter((x) => x.ranges.some((r) => r.from <= end && r.to >= start))
+          .map((x) => [x.name, x.colour] as const),
+      ),
+    ),
+  ];
+  /** Where a carried stay would land: its row, its first column and its nights. */
+  const ghost = (() => {
+    if (!carried) return null;
+    const { from, to } = draggedDates(carried);
+    const day = (iso: string) =>
+      Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000);
+    const [a, b] = [Math.max(0, day(from)), Math.min(dates.length, day(to))];
+    const at = drop?.kind === "none" ? carried.fromRow : carried.row;
+    const top = rowVirtualizer.measurementsCache[at]?.start;
+    return b > a && top !== undefined
+      ? { top: top + HEADER_H, height: rowHeight(rows[at]), col: a, nights: b - a }
+      : null;
+  })();
   const filterValue = propertyId ? `p:${propertyId}` : groupId ? `g:${groupId}` : "";
   const settingsHref = `/calendar/settings${focusProperty() ? `?propertyId=${focusProperty()!}` : ""}`;
 
@@ -982,7 +1293,7 @@ export function CalendarGrid({
         </div>
         <select
           aria-label={L.allProperties}
-          className="h-[34px] rounded-full border border-border bg-surface px-3 font-semibold text-muted"
+          className="h-[34px] max-w-[200px] rounded-full border border-border bg-surface px-3 font-semibold text-muted"
           value={filterValue}
           onChange={(e) => {
             const v = e.target.value;
@@ -1024,23 +1335,36 @@ export function CalendarGrid({
           {L.today}
         </button>
         <span className="flex-1" />
+        {anyRooms ? (
+          <button
+            type="button"
+            aria-pressed={showRooms}
+            onClick={() => setShowRooms(!showRooms)}
+            title={t("roomsHint")}
+            className={`h-[34px] rounded-full border px-3 font-semibold ${showRooms ? "border-accent bg-accent-soft text-accent-soft-foreground" : "border-border bg-surface text-muted hover:text-foreground"}`}
+            data-testid="show-rooms"
+          >
+            {t("rooms")}
+          </button>
+        ) : null}
         <button
           type="button"
-          onClick={() => setTipsOpen((v) => !v)}
-          aria-expanded={tipsOpen}
-          className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 font-semibold ${tips.length > 0 ? "border-amber-300 bg-amber-50 text-warning-soft-foreground" : "border-border bg-surface text-muted hover:text-foreground"}`}
+          onClick={() => setHintsOpen(!showHints)}
+          aria-expanded={showHints}
+          className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 font-semibold ${hints > 0 ? "border-amber-300 bg-amber-50 text-warning-soft-foreground dark:bg-warning-soft" : "border-border bg-surface text-muted hover:text-foreground"}`}
           data-testid="price-tips"
         >
           <span aria-hidden="true">✦</span>
-          {tips.length > 0 ? plural(L.priceTipsCount, { n: tips.length }, locale) : L.priceTips}
+          {tipCount > 0 ? tn("tips.button", { n: tipCount }) : L.priceTips}
         </button>
         <Link
           href={settingsHref}
-          className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-border bg-surface px-3 font-semibold hover:bg-default"
+          aria-label={L.pricingSettings}
+          title={L.pricingSettings}
+          className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-border bg-surface font-semibold hover:bg-default"
           data-testid="pricing-settings"
         >
           <span aria-hidden="true">⚙</span>
-          {L.pricingSettings}
         </Link>
         <a
           href="#shortcuts"
@@ -1057,37 +1381,20 @@ export function CalendarGrid({
         </span>
       </div>
 
-      {tipsOpen ? (
-        <div
-          className="flex flex-wrap items-center gap-3 rounded-card border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] dark:bg-warning-soft"
-          data-testid="price-tips-banner"
-        >
-          <strong>{L.priceTips}</strong>
-          {tips.length > 0 ? (
-            <>
-              <span className="text-muted">{tips.map((t) => t.title).join(" · ")}</span>
-              <span className="flex-1" />
-              <Link
-                href={tips[0]!.link}
-                className="inline-flex h-8 items-center rounded-full bg-accent px-3 font-bold text-accent-foreground"
-              >
-                {L.tipsReview}
-              </Link>
-            </>
-          ) : (
-            <>
-              <span className="text-muted">{L.tipsNone}</span>
-              <span className="flex-1" />
-              <button
-                type="button"
-                className="h-8 rounded-full border border-border bg-surface px-3 font-semibold"
-                onClick={() => setTipsOpen(false)}
-              >
-                {L.close}
-              </button>
-            </>
-          )}
-        </div>
+      {showHints ? (
+        <CalendarHints
+          tips={{ n: tipCount, gains }}
+          gaps={gaps.length}
+          imports={imports}
+          smartOff={smartOff}
+          pricingHref="/calendar/pricing"
+          busy={working}
+          onUseTips={() => void takeTips()}
+          onOpenGaps={() => void openGaps()}
+          onClose={() => setHintsOpen(false)}
+          closeLabel={L.dismiss}
+          reviewLabel={L.tipsReview}
+        />
       ) : null}
 
       {conflict ? (
@@ -1137,315 +1444,493 @@ export function CalendarGrid({
 
       {/* the ARIA grid pattern: one tab stop, arrows move, the focused night is the active
           descendant; rows and columns not rendered (virtualised) still count in rowcount/colcount */}
-      <div
-        ref={parentRef}
-        role="grid"
-        aria-label={fmt(L.gridLabel, { from: dayNames[0] ?? "", to: dayNames.at(-1) ?? "" })}
-        aria-rowcount={rows.length + 1}
-        aria-colcount={dates.length + 1}
-        aria-multiselectable="true"
-        aria-activedescendant={activeId}
-        className="relative overflow-auto rounded-card border border-border bg-surface text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
-        style={{ height: gridHeight }}
-        tabIndex={0}
-        onKeyDown={(e) => void onKeyDown(e)}
-        onMouseLeave={dropCardSoon}
-        onBlur={(e) => {
-          // the keyboard's card goes with the keyboard
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null))
-            setHover((h) => (h?.keyboard ? null : h));
-        }}
-        data-testid="grid-scroller"
-      >
+      <div className="relative">
         <div
-          role="presentation"
-          style={{
-            height: rowVirtualizer.getTotalSize() + HEADER_H,
-            width: colVirtualizer.getTotalSize() + LABEL_W,
-            position: "relative",
+          ref={parentRef}
+          role="grid"
+          aria-label={fmt(L.gridLabel, { from: dayNames[0] ?? "", to: dayNames.at(-1) ?? "" })}
+          aria-rowcount={rows.length + 1}
+          aria-colcount={dates.length + 1}
+          aria-multiselectable="true"
+          aria-activedescendant={activeId}
+          className="relative overflow-auto rounded-card border border-border bg-surface text-xs outline-none select-none"
+          style={{ height: gridHeight }}
+          tabIndex={0}
+          onKeyDown={(e) => void onKeyDown(e)}
+          // a press focuses the grid, and a browser scrolls what it focuses into view: on a grid
+          // taller than the window the night would slide away from under the pointer
+          onMouseDownCapture={() => {
+            byPointer.current = true;
+            parentRef.current?.focus({ preventScroll: true });
+            setKeyed(false);
           }}
+          onFocus={(e) => {
+            if (e.target === e.currentTarget) setKeyed(!byPointer.current);
+          }}
+          onMouseLeave={dropCardSoon}
+          onBlur={(e) => {
+            // the keyboard's card goes with the keyboard
+            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+            setHover((h) => (h?.keyboard ? null : h));
+            setKeyed(false);
+            byPointer.current = false;
+          }}
+          data-testid="grid-scroller"
         >
           <div
-            role="row"
-            aria-rowindex={1}
-            className="sticky top-0 z-20 flex bg-surface-secondary"
-            style={{ height: HEADER_H }}
+            role="presentation"
+            style={{
+              height: rowVirtualizer.getTotalSize() + HEADER_H,
+              width: colVirtualizer.getTotalSize() + labelW + dockRoom,
+              position: "relative",
+            }}
           >
             <div
-              role="columnheader"
-              aria-colindex={1}
-              className="sticky start-0 z-30 flex items-center border-b border-border bg-surface-secondary px-3.5 text-xs font-semibold text-muted"
-              style={{ width: LABEL_W }}
+              role="row"
+              aria-rowindex={1}
+              className="sticky top-0 z-20 flex bg-surface-secondary"
+              style={{ height: HEADER_H }}
             >
-              {monthLabel}
+              <div
+                role="columnheader"
+                aria-colindex={1}
+                className="sticky start-0 z-30 flex items-center border-b border-border bg-surface-secondary px-3.5 text-xs font-semibold text-muted"
+                style={{ width: labelW }}
+              >
+                {monthLabel}
+              </div>
+              {virtualCols.map((col) => {
+                const d = dates[col.index]!;
+                const isToday = d === today;
+                const holiday = holidayOn.get(d);
+                return (
+                  <div
+                    key={col.key}
+                    role="columnheader"
+                    aria-colindex={col.index + 2}
+                    className="absolute top-0"
+                    style={{
+                      insetInlineStart: labelW + col.start,
+                      width: colW,
+                      height: HEADER_H,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => selectColumn(col.index)}
+                      title={holiday ?? L.selectNightEverywhere}
+                      aria-label={[dayNames[col.index], holiday].filter(Boolean).join(" · ")}
+                      aria-current={isToday ? "date" : undefined}
+                      className={`relative flex size-full flex-col items-center justify-center border-b leading-tight hover:bg-default ${isToday ? "border-b-2 border-accent font-bold text-accent" : "border-border font-medium text-muted"} ${isWeekend(d) && !isToday ? "bg-default" : ""}`}
+                    >
+                      <span className="text-[10px]">
+                        {L.weekdayNames.split(",")[mondayIndex(d)]}
+                      </span>
+                      <span className="text-xs">{Number(d.slice(8))}</span>
+                      {holiday ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-1 size-1.5 rounded-full bg-amber-500"
+                          data-testid="holiday-mark"
+                        />
+                      ) : null}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
-            {virtualCols.map((col) => {
-              const d = dates[col.index]!;
-              const isToday = d === today;
+            {virtualRows.map((vr) => {
+              const row = rows[vr.index]!;
+              const h = rowHeight(row);
+              const r = vr.index;
+              const rt = row.kind === "property" ? undefined : row.roomType;
+              const rowStays = staysOnRow(row, staysByRoomType);
+              const rowBlocks = (rt ? (blocksByRoomType.get(rt.id) ?? []) : []).filter((b) =>
+                // a room's own row shows what keeps that room free; a type with several rooms is not
+                // off sale because one of them is
+                row.kind === "unit"
+                  ? b.unitId === row.unit.id
+                  : row.kind !== "waiting" && (b.unitId === null || rt!.countOfRooms === 1),
+              );
+              /** Which row this is, for every cell's name: listing, then room type and plan. */
+              const rowName = nameOfRow(row, t("waiting"));
+              // a bar sits in the first rendered night it covers, so it is in a cell
+              const firstCol = virtualCols[0]?.index ?? 0;
+              const barsAt = new Map<number, ReactNode[]>();
+              const place = (
+                x: { from: string; to: string },
+                draw: (at: { left: number; width: number; span: BarSpan }) => ReactNode,
+              ) => {
+                const span = barSpan(x, dates, dateIndex);
+                if (!span || span.col + span.nights <= firstCol) return;
+                const at = Math.max(span.col, firstCol);
+                const node = draw({
+                  left: (span.col - at) * colW + 4,
+                  width: span.nights * colW - 8,
+                  span,
+                });
+                barsAt.set(at, [...(barsAt.get(at) ?? []), node]);
+              };
+              for (const s of rowStays)
+                place(s, (at) => (
+                  <StayBar
+                    key={s.bookingRoomId}
+                    stay={s}
+                    {...at}
+                    dimmed={carried?.item.bookingRoomId === s.bookingRoomId}
+                    onOpen={(x) => {
+                      setHover(null);
+                      setOpenStay({ stay: x });
+                    }}
+                    onPick={(e, x, mode) => stayDrag.start(e, x, mode, r)}
+                    justDragged={stayDrag.justDragged}
+                    onHover={() => setHover(null)}
+                  />
+                ));
+              if (row.kind === "unit")
+                for (const b of rowBlocks)
+                  place(b, (at) => (
+                    <BlockBar
+                      key={b.id}
+                      {...at}
+                      label={L[`block_${b.reason}` as keyof CalendarLabels] ?? L.blocked}
+                      onOpen={() =>
+                        setOpenBlock({
+                          propertyId: b.propertyId,
+                          blockId: b.id,
+                          unitId: b.unitId,
+                          room: row.unit.name,
+                          from: b.from,
+                          to: b.to,
+                          reason: b.reason,
+                          note: b.note,
+                        })
+                      }
+                    />
+                  ));
+              const bars = (c: number): ReactNode => barsAt.get(c);
               return (
                 <div
-                  key={col.key}
-                  role="columnheader"
-                  aria-colindex={col.index + 2}
-                  className="absolute top-0"
-                  style={{ left: LABEL_W + col.start, width: colW, height: HEADER_H }}
+                  key={vr.key}
+                  role="row"
+                  aria-rowindex={r + 2}
+                  className="absolute start-0 flex"
+                  style={{ top: vr.start + HEADER_H, height: h, width: "100%" }}
+                  data-row-kind={row.kind}
                 >
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    onClick={() => selectColumn(col.index)}
-                    title={L.selectNightEverywhere}
-                    aria-label={dayNames[col.index]}
-                    aria-current={isToday ? "date" : undefined}
-                    className={`flex size-full flex-col items-center justify-center border-b leading-tight hover:bg-default ${isToday ? "border-b-2 border-accent font-bold text-accent" : "border-border font-medium text-muted"} ${isWeekend(d) && !isToday ? "bg-default" : ""}`}
+                  <div
+                    role="rowheader"
+                    aria-colindex={1}
+                    className={`sticky start-0 z-10 flex items-center gap-2.5 border-b border-default bg-surface ${narrow ? "px-2.5" : "px-3.5"} ${row.kind === "room_type" ? (narrow ? "" : "ps-6") : (row.kind === "rate_plan" && !row.hero) || row.kind === "unit" || row.kind === "waiting" ? `${narrow ? "ps-4" : "ps-10"} text-muted` : ""}`}
+                    style={{ width: labelW }}
                   >
-                    <span className="text-[10px]">{L.weekdayNames.split(",")[mondayIndex(d)]}</span>
-                    <span className="text-xs">{Number(d.slice(8))}</span>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-          {virtualRows.map((vr) => {
-            const row = rows[vr.index]!;
-            const h = rowHeight(row);
-            const r = vr.index;
-            const rt = row.kind === "property" ? undefined : row.roomType;
-            const single =
-              rt !== undefined &&
-              rt.countOfRooms === 1 &&
-              (row.kind === "room_type" || (row.kind === "rate_plan" && row.hero));
-            const rowStays = single ? (staysByRoomType.get(rt.id) ?? []) : [];
-            const rowBlocks = rt ? (blocksByRoomType.get(rt.id) ?? []) : [];
-            /** Which row this is, for every cell's name: listing, then room type and plan. */
-            const rowName =
-              row.kind === "property"
-                ? row.property.title
-                : row.kind === "room_type"
-                  ? `${row.property.title} · ${row.roomType.title}`
-                  : row.hero
-                    ? `${row.property.title} · ${row.ratePlan.title}`
-                    : `${row.property.title} · ${row.roomType.title} · ${row.ratePlan.title}`;
-            // a booking bar sits in the first rendered night it covers, so it is in a cell
-            const firstCol = virtualCols[0]?.index ?? 0;
-            const barsAt = new Map<number, Stay[]>();
-            for (const s of rowStays) {
-              const a = Math.max(0, dates.indexOf(s.from < start ? start : s.from));
-              const lastNight = addDays(s.to, -1);
-              const bEnd = lastNight > end ? dates.length - 1 : dates.indexOf(lastNight);
-              if (bEnd < 0 || s.from > end || bEnd < firstCol) continue;
-              const at = Math.max(a, firstCol);
-              barsAt.set(at, [...(barsAt.get(at) ?? []), s]);
-            }
-            const bars = (c: number): ReactNode =>
-              (barsAt.get(c) ?? []).map((s) => {
-                const a = Math.max(0, dates.indexOf(s.from < start ? start : s.from));
-                const lastNight = addDays(s.to, -1);
-                const bEnd = lastNight > end ? dates.length - 1 : dates.indexOf(lastNight);
-                const ch = channelName(s.otaName);
-                return (
-                  <Link
-                    key={s.bookingId}
-                    href={`/reservations/${s.bookingId}`}
-                    className="absolute top-1/2 z-[5] -translate-y-1/2 truncate rounded-full px-2.5 py-[5px] text-start text-[11px] font-semibold whitespace-nowrap shadow-sm hover:brightness-110"
-                    style={{
-                      left: (a - c) * colW + 4,
-                      width: (bEnd - a + 1) * colW - 8,
-                      background: channelColour(s.otaName),
-                      color: channelInk(s.otaName),
-                    }}
-                    title={`${s.guest || L.guest} · ${ch}`}
-                    data-testid="booking-bar"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onContextMenu={(e) => e.stopPropagation()}
-                    onMouseEnter={() => setHover(null)}
-                  >
-                    {s.guest || L.guest} · {ch}
-                  </Link>
-                );
-              });
-            return (
-              <div
-                key={vr.key}
-                role="row"
-                aria-rowindex={r + 2}
-                className="absolute left-0 flex"
-                style={{ top: vr.start + HEADER_H, height: h, width: "100%" }}
-                data-row-kind={row.kind}
-              >
-                <div
-                  role="rowheader"
-                  aria-colindex={1}
-                  className={`sticky start-0 z-10 flex items-center gap-2.5 border-b border-default bg-surface px-3.5 ${row.kind === "room_type" ? "ps-6" : row.kind === "rate_plan" && !row.hero ? "ps-10 text-muted" : ""}`}
-                  style={{ width: LABEL_W }}
-                >
-                  {row.kind === "property" ? (
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-center gap-2.5 text-start"
-                      onClick={() =>
-                        setCollapsed((s) => {
-                          const n = new Set(s);
-                          if (n.has(row.property.id)) n.delete(row.property.id);
-                          else n.add(row.property.id);
-                          return n;
-                        })
-                      }
-                      aria-expanded={!collapsed.has(row.property.id)}
-                    >
-                      <ListingLabel
-                        property={row.property}
-                        subtitle={[
-                          row.property.city,
-                          plural(L.roomTypes, { n: row.property.roomTypes.length }, locale),
-                        ]}
-                      />
-                    </button>
-                  ) : row.kind === "room_type" ? (
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-center gap-1 text-start"
-                      onClick={() =>
-                        setCollapsed((s) => {
-                          const n = new Set(s);
-                          if (n.has(row.roomType.id)) n.delete(row.roomType.id);
-                          else n.add(row.roomType.id);
-                          return n;
-                        })
-                      }
-                      aria-expanded={!collapsed.has(row.roomType.id)}
-                    >
-                      <span className="truncate font-semibold">{row.roomType.title}</span>
-                      <span className="text-[11px] text-muted">
-                        · {plural(L.rooms, { n: row.roomType.countOfRooms }, locale)}
-                      </span>
-                    </button>
-                  ) : row.hero ? (
-                    <>
+                    {row.kind === "property" ? (
                       <button
                         type="button"
                         className="flex min-w-0 flex-1 items-center gap-2.5 text-start"
-                        onClick={() => selectRow(r)}
-                        title={L.selectWholeRow}
+                        onClick={() =>
+                          setCollapsed((s) => {
+                            const n = new Set(s);
+                            if (n.has(row.property.id)) n.delete(row.property.id);
+                            else n.add(row.property.id);
+                            return n;
+                          })
+                        }
+                        aria-expanded={!collapsed.has(row.property.id)}
                       >
                         <ListingLabel
+                          narrow={narrow}
                           property={row.property}
                           subtitle={[
                             row.property.city,
-                            row.ratePlan.title,
-                            row.roomType.countOfRooms > 1
-                              ? plural(L.rooms, { n: row.roomType.countOfRooms }, locale)
-                              : null,
+                            plural(L.roomTypes, { n: row.property.roomTypes.length }, locale),
                           ]}
                         />
                       </button>
-                      {row.roomType.ratePlans.length > 1 ? (
+                    ) : row.kind === "room_type" ? (
+                      <button
+                        type="button"
+                        className="flex min-w-0 flex-1 items-center gap-1 text-start"
+                        onClick={() =>
+                          setCollapsed((s) => {
+                            const n = new Set(s);
+                            if (n.has(row.roomType.id)) n.delete(row.roomType.id);
+                            else n.add(row.roomType.id);
+                            return n;
+                          })
+                        }
+                        aria-expanded={!collapsed.has(row.roomType.id)}
+                      >
+                        <span className="truncate font-semibold">{row.roomType.title}</span>
+                        <span className="text-[11px] text-muted">
+                          · {plural(L.rooms, { n: row.roomType.countOfRooms }, locale)}
+                        </span>
+                      </button>
+                    ) : row.kind === "unit" ? (
+                      <button
+                        type="button"
+                        className="flex min-w-0 flex-1 items-center gap-2 text-start"
+                        onClick={() => selectRow(r)}
+                        title={L.selectWholeRow}
+                      >
+                        <span className="truncate font-medium text-foreground">
+                          {row.unit.name}
+                        </span>
+                        {row.unit.status === "clean" || row.unit.status === "inspected" ? null : (
+                          <span
+                            className={`shrink-0 rounded-full px-1.5 text-[10px] font-semibold ${row.unit.status === "dirty" ? "bg-warning-soft text-warning-soft-foreground" : "bg-danger-soft text-danger-soft-foreground"}`}
+                          >
+                            {t.has(`unit.${row.unit.status}`)
+                              ? t(`unit.${row.unit.status}`)
+                              : row.unit.status}
+                          </span>
+                        )}
+                      </button>
+                    ) : row.kind === "waiting" ? (
+                      row.first ? (
+                        <>
+                          <span className="min-w-0 flex-1 truncate font-semibold text-warning-soft-foreground">
+                            {t("waitingRow", { n: row.count })}
+                          </span>
+                          <button
+                            type="button"
+                            className="inline-flex min-h-6 shrink-0 items-center rounded-full bg-accent px-2.5 text-[11px] font-bold text-accent-foreground disabled:opacity-60"
+                            disabled={working}
+                            onClick={() => void giveRooms(row.property.id)}
+                            aria-label={`${t("assignAll")} · ${row.property.title}`}
+                            title={t("assignAll")}
+                            data-testid="assign-all"
+                          >
+                            {t("assign")}
+                          </button>
+                        </>
+                      ) : null
+                    ) : row.hero ? (
+                      <>
                         <button
                           type="button"
-                          className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-full border border-border-control px-1.5 text-[10px] font-semibold text-muted hover:text-foreground"
-                          aria-expanded={expanded.has(row.property.id)}
-                          onClick={() =>
-                            setExpanded((s) => {
-                              const n = new Set(s);
-                              if (n.has(row.property.id)) n.delete(row.property.id);
-                              else n.add(row.property.id);
-                              return n;
-                            })
-                          }
-                          aria-label={plural(
-                            L.showDerived,
-                            { n: row.roomType.ratePlans.length - 1 },
-                            locale,
-                          )}
-                          title={plural(
-                            L.showDerived,
-                            { n: row.roomType.ratePlans.length - 1 },
-                            locale,
-                          )}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 text-start"
+                          onClick={() => selectRow(r)}
+                          title={L.selectWholeRow}
                         >
-                          +{row.roomType.ratePlans.length - 1}
+                          <ListingLabel
+                            narrow={narrow}
+                            property={row.property}
+                            subtitle={[
+                              row.property.city,
+                              row.ratePlan.title,
+                              row.roomType.countOfRooms > 1
+                                ? plural(L.rooms, { n: row.roomType.countOfRooms }, locale)
+                                : null,
+                            ]}
+                          />
                         </button>
-                      ) : null}
-                    </>
-                  ) : (
-                    <>
-                      <span className="truncate">{row.ratePlan.title}</span>
-                      {row.derived ? (
-                        <span className="rounded-full bg-default px-1.5 text-[10px]">
-                          {L.derived}
-                        </span>
-                      ) : null}
-                    </>
-                  )}
-                </div>
-                {virtualCols.map((col) => {
-                  const date = dates[col.index]!;
-                  const c = col.index;
-                  const inSelection = inRects(r, c);
-                  const focused = focus?.r === r && focus.c === c;
-                  const block = rowBlocks.find((b) => covers(b, date));
-                  const common = `absolute border-b border-default text-center ${isWeekend(date) ? "bg-default/70" : ""} ${inSelection ? "!bg-accent-soft/60 outline-2 -outline-offset-2 outline-accent" : ""} ${focused ? "ring-2 ring-inset ring-accent" : ""}`;
-                  const style = { left: LABEL_W + col.start, width: colW, height: h };
-                  const aria = {
-                    role: "gridcell",
-                    id: cellId(r, c),
-                    "aria-colindex": c + 2,
-                    "aria-selected": inSelection,
-                  } as const;
-                  const down = (e: React.MouseEvent) => {
-                    if (e.button !== 0) return;
-                    e.preventDefault();
-                    dragging.current = true;
-                    if (e.metaKey || e.ctrlKey) setExtra((x) => (current ? [...x, current] : x));
-                    else if (!e.shiftKey) setExtra([]);
-                    setFocus({ r, c });
-                    setAnchor(e.shiftKey ? (anchor ?? focus) : { r, c });
-                    setIsEditing(false);
-                    setBulk({});
-                    setHover(null);
-                    parentRef.current?.focus();
-                  };
-                  const enter = (e: React.MouseEvent) => {
-                    if (dragging.current) {
+                        {row.roomType.ratePlans.length > 1 ? (
+                          <button
+                            type="button"
+                            className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-full border border-border-control px-1.5 text-[10px] font-semibold text-muted hover:text-foreground"
+                            aria-expanded={expanded.has(row.property.id)}
+                            onClick={() =>
+                              setExpanded((s) => {
+                                const n = new Set(s);
+                                if (n.has(row.property.id)) n.delete(row.property.id);
+                                else n.add(row.property.id);
+                                return n;
+                              })
+                            }
+                            aria-label={plural(
+                              L.showDerived,
+                              { n: row.roomType.ratePlans.length - 1 },
+                              locale,
+                            )}
+                            title={plural(
+                              L.showDerived,
+                              { n: row.roomType.ratePlans.length - 1 },
+                              locale,
+                            )}
+                          >
+                            +{row.roomType.ratePlans.length - 1}
+                          </button>
+                        ) : null}
+                      </>
+                    ) : (
+                      <>
+                        <span className="truncate">{row.ratePlan.title}</span>
+                        {row.derived ? (
+                          <span className="rounded-full bg-default px-1.5 text-[10px]">
+                            {L.derived}
+                          </span>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
+                  {virtualCols.map((col) => {
+                    const date = dates[col.index]!;
+                    const c = col.index;
+                    const inSelection = inRects(r, c);
+                    const focused = focus?.r === r && focus.c === c;
+                    const block = rowBlocks.find((b) => covers(b, date));
+                    const common = `absolute border-b border-default text-center ${isWeekend(date) ? "bg-default/70" : ""} ${inSelection ? "!bg-accent-soft/60 outline-2 -outline-offset-2 outline-accent" : ""} ${focused ? "ring-2 ring-inset ring-accent" : ""}`;
+                    const style = { insetInlineStart: labelW + col.start, width: colW, height: h };
+                    const aria = {
+                      role: "gridcell",
+                      id: cellId(r, c),
+                      "aria-colindex": c + 2,
+                      "aria-selected": inSelection,
+                    } as const;
+                    const down = (e: React.MouseEvent) => {
+                      if (e.button !== 0) return;
+                      e.preventDefault();
+                      dragging.current = true;
+                      if (!panelOpen) setDrawing(true);
+                      if (e.metaKey || e.ctrlKey) setExtra((x) => (current ? [...x, current] : x));
+                      else if (!e.shiftKey) setExtra([]);
                       setFocus({ r, c });
-                      return;
+                      setAnchor(e.shiftKey ? (anchor ?? focus) : { r, c });
+                      setIsEditing(false);
+                      setBulk({});
+                      if (hoverTimer.current) clearTimeout(hoverTimer.current);
+                      setHover(null);
+                    };
+                    const enter = (e: React.MouseEvent) => {
+                      if (dragging.current) {
+                        setDrawing(true);
+                        setFocus({ r, c });
+                        return;
+                      }
+                      if (hoverTimer.current) clearTimeout(hoverTimer.current);
+                      if (row.kind !== "rate_plan" || menu) return;
+                      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                      hoverTimer.current = setTimeout(
+                        () =>
+                          setHover({ r, c, x: rtl ? rect.left - 266 : rect.right, y: rect.top }),
+                        450,
+                      );
+                    };
+                    const stayHere = rowStays.find((st) => covers(st, date));
+                    const stayName = stayHere
+                      ? `${stayHere.guest || L.guest} · ${channelName(stayHere.otaName)}`
+                      : null;
+                    if (row.kind === "property") {
+                      // the whole place: how many rooms are still free, whatever their type
+                      const free = row.property.roomTypes.reduce(
+                        (n, x) => n + Math.max(0, cellOn(x.cells, date)?.[1] ?? 0),
+                        0,
+                      );
+                      const words = t("freeOf", { n: free });
+                      return (
+                        <div
+                          key={col.key}
+                          {...aria}
+                          aria-label={`${rowName} · ${dayNames[c]!} · ${words}`}
+                          className={`${common} flex items-center justify-center text-[11px] ${free === 0 ? "font-semibold text-danger" : "text-muted"}`}
+                          style={style}
+                          onMouseDown={down}
+                          onMouseEnter={enter}
+                          onContextMenu={(e) => openMenu(e, r, c)}
+                        >
+                          {words}
+                        </div>
+                      );
                     }
-                    if (hoverTimer.current) clearTimeout(hoverTimer.current);
-                    if (row.kind !== "rate_plan" || menu) return;
-                    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                    hoverTimer.current = setTimeout(
-                      () => setHover({ r, c, x: rect.right, y: rect.top }),
-                      450,
-                    );
-                  };
-                  const stayHere = rowStays.find((st) => covers(st, date));
-                  const stayName = stayHere
-                    ? `${stayHere.guest || L.guest} · ${channelName(stayHere.otaName)}`
-                    : null;
-                  if (row.kind === "property") {
-                    return (
-                      <div
-                        key={col.key}
-                        {...aria}
-                        aria-label={`${rowName} · ${dayNames[c]!}`}
-                        className={common}
-                        style={style}
-                        onMouseDown={down}
-                        onMouseEnter={enter}
-                        onContextMenu={(e) => openMenu(e, r, c)}
-                      />
-                    );
-                  }
-                  if (row.kind === "room_type") {
-                    const av = cellOn(row.roomType.cells, date);
+                    if (row.kind === "unit" || row.kind === "waiting") {
+                      const label = [
+                        rowName,
+                        dayNames[c],
+                        stayName,
+                        block
+                          ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
+                          : null,
+                        inSelection ? L.selected : null,
+                      ];
+                      return (
+                        <div
+                          key={col.key}
+                          {...aria}
+                          aria-label={label.filter(Boolean).join(" · ")}
+                          className={common}
+                          style={style}
+                          onMouseDown={down}
+                          onMouseEnter={enter}
+                          onContextMenu={(e) => openMenu(e, r, c)}
+                          data-testid={focused ? "focused-cell" : undefined}
+                          data-room-night={
+                            row.kind === "unit" ? `${row.unit.id}:${date}` : undefined
+                          }
+                        >
+                          {bars(c)}
+                        </div>
+                      );
+                    }
+                    if (row.kind === "room_type") {
+                      const av = cellOn(row.roomType.cells, date);
+                      const label = [
+                        rowName,
+                        dayNames[c],
+                        av ? fmt(L.left, { n: av[1] }) : null,
+                        block
+                          ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
+                          : null,
+                        stayName,
+                        inSelection ? L.selected : null,
+                      ];
+                      return (
+                        <div
+                          key={col.key}
+                          {...aria}
+                          aria-label={label.filter(Boolean).join(" · ")}
+                          className={`${common} flex flex-col items-center justify-center text-[11px] ${av && av[1] < 0 ? "bg-danger-soft text-danger" : ""}`}
+                          style={{ ...style, ...(block ? { backgroundImage: HATCH } : {}) }}
+                          onMouseDown={down}
+                          onMouseEnter={enter}
+                          onContextMenu={(e) => openMenu(e, r, c)}
+                        >
+                          {av ? (
+                            <span
+                              className={av[1] <= 0 ? "font-semibold text-danger" : "text-muted"}
+                            >
+                              {fmt(L.left, { n: av[1] })}
+                            </span>
+                          ) : null}
+                          {bars(c)}
+                        </div>
+                      );
+                    }
+                    const cell = cellOn(row.ratePlan.cells, date);
+                    const ed = focused && isEditing;
+                    const v = cell?.[1];
+                    const av = row.hero ? cellOn(row.roomType.cells, date) : undefined;
+                    const multi = row.hero && row.roomType.countOfRooms > 1;
+                    const blocked = v?.stopSell === true;
+                    const hatched = !multi && (blocked || block !== undefined);
+                    const note = row.property.notes[`${row.ratePlan.id}|${date}`];
+                    const booked = !multi && av !== undefined && av[1] <= 0 && !block;
+                    const underBar = stayHere !== undefined;
+                    const sellable = !row.derived && !underBar && !hatched && !booked;
+                    const tip = sellable ? tipOn(row.ratePlan, date) : undefined;
+                    const gap = sellable ? gapOn(row.ratePlan, date) : undefined;
+                    const season = row.derived ? undefined : seasonOf(row.property, date);
+                    const blockWord = block
+                      ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
+                      : L.blocked;
+                    // "Sea View · Standard · Tue 24 Dec · €120 · Sent · Note: owner's cousin"
                     const label = [
                       rowName,
                       dayNames[c],
-                      av ? fmt(L.left, { n: av[1] }) : null,
-                      block
-                        ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
-                        : null,
+                      hatched
+                        ? blockWord
+                        : v?.rate === undefined
+                          ? null
+                          : moneyText(v.rate, row.property.currency, locale),
+                      multi && av ? fmt(L.left, { n: av[1] }) : booked ? L.booked : null,
                       stayName,
+                      tip
+                        ? `${tn("smart")}: ${moneyText(tip[1], row.property.currency, locale)}`
+                        : null,
+                      gap ? tn("legendGap") : null,
+                      cell ? syncWord(cell[2], L) : null,
+                      note ? fmt(L.noteLabel, { note }) : null,
                       inSelection ? L.selected : null,
                     ];
                     return (
@@ -1453,133 +1938,146 @@ export function CalendarGrid({
                         key={col.key}
                         {...aria}
                         aria-label={label.filter(Boolean).join(" · ")}
-                        className={`${common} flex flex-col items-center justify-center text-[11px] ${av && av[1] < 0 ? "bg-danger-soft text-danger" : ""}`}
-                        style={{ ...style, ...(block ? { backgroundImage: HATCH } : {}) }}
+                        aria-readonly={row.derived || undefined}
+                        aria-describedby={focused && cardId ? cardId : undefined}
+                        className={`${common} flex flex-col items-center justify-center gap-0.5 px-1 ${row.derived ? "text-muted" : ""}`}
+                        style={{ ...style, ...(hatched ? { backgroundImage: HATCH } : {}) }}
                         onMouseDown={down}
                         onMouseEnter={enter}
                         onContextMenu={(e) => openMenu(e, r, c)}
+                        onDoubleClick={() => {
+                          if (!row.derived) {
+                            setEditing(
+                              priceInput(cell?.[1].rate ?? 0, row.property.currency, locale),
+                            );
+                            setIsEditing(true);
+                          }
+                        }}
+                        data-testid={focused ? "focused-cell" : undefined}
+                        data-state={cell?.[2]}
+                        data-cell={`${row.ratePlan.id}:${date}`}
+                        title={note}
                       >
-                        {av ? (
-                          <span className={av[1] <= 0 ? "font-semibold text-danger" : "text-muted"}>
-                            {fmt(L.left, { n: av[1] })}
-                          </span>
+                        {season ? (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-x-0 top-0 h-[3px]"
+                            style={{ background: season.colour }}
+                          />
                         ) : null}
+                        {ed ? (
+                          <input
+                            autoFocus
+                            aria-label={`${L.pricePerNight} · ${rowName} · ${dayNames[c]!}`}
+                            inputMode="decimal"
+                            className="w-full border-0 bg-surface p-0 text-center text-[13px] font-semibold outline-none"
+                            value={editing}
+                            onChange={(e) => setEditing(e.target.value)}
+                            onBlur={() => void commitEdit()}
+                            data-testid="cell-editor"
+                          />
+                        ) : underBar ? null : hatched ? (
+                          <>
+                            <span className="font-semibold text-muted">—</span>
+                            <span className="text-[10px] text-muted">{blockWord}</span>
+                          </>
+                        ) : (
+                          <>
+                            <span
+                              className={`font-semibold tabular-nums ${inSelection ? "text-accent" : ""}`}
+                            >
+                              {v?.rate === undefined
+                                ? "—"
+                                : priceFigure(v.rate, row.property.currency, locale)}
+                            </span>
+                            {multi && av ? (
+                              <span
+                                className={`text-[10px] ${av[1] <= 0 ? "font-semibold text-danger" : "text-muted"}`}
+                              >
+                                {fmt(L.left, { n: av[1] })}
+                              </span>
+                            ) : booked ? (
+                              <span className="text-[10px] text-muted">{L.booked}</span>
+                            ) : null}
+                            {booked || !cell ? null : (
+                              <span className="flex items-center gap-1 text-[10px] leading-none font-bold text-warning-soft-foreground tabular-nums">
+                                {gap ? (
+                                  <span data-testid="gap-mark">
+                                    {tn("gapMark", { n: v?.minStay ?? 1 })}
+                                  </span>
+                                ) : tip ? (
+                                  <span data-testid="tip-mark">
+                                    <span aria-hidden="true">✦</span>
+                                    {priceFigure(tip[1], row.property.currency, locale)}
+                                  </span>
+                                ) : null}
+                                {/* sent is the quiet state: it gives way to something to read */}
+                                {(gap || tip || multi) && cell[2] === "synced" ? null : (
+                                  <SyncMark state={cell[2]} />
+                                )}
+                                {note ? <NoteMark /> : null}
+                              </span>
+                            )}
+                          </>
+                        )}
                         {bars(c)}
                       </div>
                     );
-                  }
-                  const cell = cellOn(row.ratePlan.cells, date);
-                  const ed = focused && isEditing;
-                  const v = cell?.[1];
-                  const av = row.hero ? cellOn(row.roomType.cells, date) : undefined;
-                  const multi = row.hero && row.roomType.countOfRooms > 1;
-                  const blocked = v?.stopSell === true;
-                  const hatched = !multi && (blocked || block !== undefined);
-                  const note = row.property.notes[`${row.ratePlan.id}|${date}`];
-                  const booked = !multi && av !== undefined && av[1] <= 0 && !block;
-                  const underBar = stayHere !== undefined;
-                  const blockWord = block
-                    ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
-                    : L.blocked;
-                  // "Sea View · Standard · Tue 24 Dec · €120 · Sent · Note: owner's cousin"
-                  const label = [
-                    rowName,
-                    dayNames[c],
-                    hatched
-                      ? blockWord
-                      : v?.rate === undefined
-                        ? null
-                        : moneyText(v.rate, row.property.currency, locale),
-                    multi && av ? fmt(L.left, { n: av[1] }) : booked ? L.booked : null,
-                    stayName,
-                    cell ? syncWord(cell[2], L) : null,
-                    note ? fmt(L.noteLabel, { note }) : null,
-                    inSelection ? L.selected : null,
-                  ];
-                  return (
-                    <div
-                      key={col.key}
-                      {...aria}
-                      aria-label={label.filter(Boolean).join(" · ")}
-                      aria-readonly={row.derived || undefined}
-                      aria-describedby={focused && cardId ? cardId : undefined}
-                      className={`${common} flex flex-col items-center justify-center gap-0.5 px-1 ${row.derived ? "text-muted" : ""}`}
-                      style={{ ...style, ...(hatched ? { backgroundImage: HATCH } : {}) }}
-                      onMouseDown={down}
-                      onMouseEnter={enter}
-                      onContextMenu={(e) => openMenu(e, r, c)}
-                      onDoubleClick={() => {
-                        if (!row.derived) {
-                          setEditing(
-                            priceInput(cell?.[1].rate ?? 0, row.property.currency, locale),
-                          );
-                          setIsEditing(true);
-                        }
-                      }}
-                      data-testid={focused ? "focused-cell" : undefined}
-                      data-state={cell?.[2]}
-                      data-cell={`${row.ratePlan.id}:${date}`}
-                      title={note}
-                    >
-                      {ed ? (
-                        <input
-                          autoFocus
-                          aria-label={`${L.pricePerNight} · ${rowName} · ${dayNames[c]!}`}
-                          inputMode="decimal"
-                          className="w-full border-0 bg-surface p-0 text-center text-[13px] font-semibold outline-none"
-                          value={editing}
-                          onChange={(e) => setEditing(e.target.value)}
-                          onBlur={() => void commitEdit()}
-                          data-testid="cell-editor"
-                        />
-                      ) : underBar ? null : hatched ? (
-                        <>
-                          <span className="font-semibold text-muted">—</span>
-                          <span className="text-[10px] text-muted">{blockWord}</span>
-                        </>
-                      ) : (
-                        <>
-                          <span
-                            className={`font-semibold tabular-nums ${inSelection ? "text-accent" : ""}`}
-                          >
-                            {v?.rate === undefined
-                              ? "—"
-                              : priceFigure(v.rate, row.property.currency, locale)}
-                          </span>
-                          {multi && av ? (
-                            <span
-                              className={`text-[10px] ${av[1] <= 0 ? "font-semibold text-danger" : "text-muted"}`}
-                            >
-                              {fmt(L.left, { n: av[1] })}
-                            </span>
-                          ) : booked ? (
-                            <span className="text-[10px] text-muted">{L.booked}</span>
-                          ) : cell ? (
-                            <span className="flex items-center gap-1">
-                              <SyncMark state={cell[2]} />
-                              {note ? <NoteMark /> : null}
-                            </span>
-                          ) : null}
-                        </>
-                      )}
-                      {bars(c)}
-                    </div>
-                  );
-                })}
+                  })}
+                </div>
+              );
+            })}
+            {ghost && drop ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute z-[8] flex items-center"
+                style={{
+                  top: ghost.top,
+                  height: ghost.height,
+                  insetInlineStart: labelW + ghost.col * colW + 3,
+                  width: ghost.nights * colW - 6,
+                }}
+                data-testid="drop-target"
+                data-drop={drop.kind}
+              >
+                <span
+                  className={`h-[27px] w-full rounded-full border-2 border-dashed ${drop.kind === "refused" ? "border-danger bg-danger-soft/70" : drop.kind === "none" ? "border-border-control bg-default/50" : "border-accent bg-accent-soft/70"}`}
+                />
               </div>
-            );
-          })}
+            ) : null}
+          </div>
         </div>
+        {/* drawn over the grid: its own sticky header and labels would hide a ring on the box */}
+        {keyed ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-40 rounded-card ring-2 ring-accent ring-inset"
+          />
+        ) : null}
       </div>
 
-      {hover && hoverRow?.kind === "rate_plan" && !menu && !isEditing ? (
-        <HoverCard
+      {carried && drop && drop.kind !== "none" ? (
+        <div
+          ref={stayDrag.label}
+          role="status"
+          className={`pointer-events-none fixed top-0 left-0 z-50 max-w-[280px] rounded-xl px-3 py-2 text-xs font-semibold shadow-float ${drop.kind === "refused" ? "bg-danger text-white" : "bg-foreground text-background"}`}
+          data-testid="drag-label"
+        >
+          {drop.label}
+        </div>
+      ) : null}
+
+      {hover && hoverDate && !carried && hoverRow?.kind === "rate_plan" && !menu && !isEditing ? (
+        <NightCard
           L={L}
           row={hoverRow}
-          date={dates[hover.c]!}
+          date={hoverDate}
           x={hover.x}
           y={hover.y}
           id={cardId}
+          season={seasonOf(hoverRow.property, hoverDate)}
+          holiday={holidayOn.get(hoverDate)}
+          gap={gapOn(hoverRow.ratePlan, hoverDate)}
           onPointerEnter={holdCard}
           onPointerLeave={() => setHover(null)}
         />
@@ -1650,9 +2148,7 @@ export function CalendarGrid({
         </div>
       ) : null}
 
-      <div
-        className={`grid items-start gap-5 ${panelOpen ? "lg:grid-cols-[minmax(0,1fr)_340px]" : ""}`}
-      >
+      <div className={docked ? "max-lg:pb-[56dvh]" : ""}>
         <div className="flex min-w-0 flex-col gap-3">
           <ul className="flex flex-wrap gap-4 px-0.5 py-1 text-xs text-muted" aria-label={L.legend}>
             {(["synced", "pending", "in_flight", "failed", "conflicted"] as const).map((s) => (
@@ -1673,7 +2169,46 @@ export function CalendarGrid({
               <NoteMark />
               {L.privateNote}
             </li>
+            {tipCount > 0 ? (
+              <li className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="font-bold text-warning-soft-foreground">
+                  ✦
+                </span>
+                {tn("legendTip")}
+              </li>
+            ) : null}
+            {gaps.length > 0 ? (
+              <li className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="text-[10px] font-bold text-warning-soft-foreground"
+                >
+                  {tn("gapMark", { n: 3 })}
+                </span>
+                {tn("legendGap")}
+              </li>
+            ) : null}
+            {seasonsInView.map(([name, colour]) => (
+              <li key={name} className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-1 w-3.5 rounded-full"
+                  style={{ background: colour }}
+                />
+                {name}
+              </li>
+            ))}
           </ul>
+          {holidaysInView.length > 0 ? (
+            <p className="px-0.5 text-xs text-muted" data-testid="holidays-in-view">
+              <span
+                aria-hidden="true"
+                className="me-1.5 inline-block size-1.5 rounded-full bg-amber-500 align-middle"
+              />
+              <strong className="font-semibold text-foreground">{tn("holidaysInView")}</strong>{" "}
+              {holidaysInView.map((h) => `${dayMonth(h.date, locale)} ${h.name}`).join(" · ")}
+            </p>
+          ) : null}
           <section
             id="shortcuts"
             tabIndex={-1}
@@ -1683,91 +2218,171 @@ export function CalendarGrid({
           >
             <h2 className="font-sans text-sm font-bold">{L.tipsTitle}</h2>
             <ul className="mt-2.5 grid gap-x-5 gap-y-2 text-[13px] sm:grid-cols-2">
-              {[L.trickDrag, L.trickType, L.trickMenu, L.trickHeader, L.trickKeys, L.trickCopy].map(
-                (t) => (
-                  <li key={t}>{rich(t)}</li>
-                ),
-              )}
+              {[
+                L.trickDrag,
+                L.trickType,
+                t("drag.trick"),
+                tn("tips.trick"),
+                L.trickMenu,
+                L.trickHeader,
+                L.trickKeys,
+                L.trickCopy,
+              ].map((x) => (
+                <li key={x}>{rich(x)}</li>
+              ))}
             </ul>
           </section>
         </div>
-        {panelOpen && current ? (
-          <SelectionPanel
-            key={rects
-              .map((s) => `${String(s.r1)}-${String(s.r2)}-${String(s.c1)}-${String(s.c2)}`)
-              .join("|")}
-            L={L}
-            nights={nightsCount}
-            dates={selectedDates}
-            rangeLabel={rangeLabel(selectedDates[0]!, selectedDates.at(-1)!)}
-            plans={selectedPlans}
-            cells={selected}
-            data={data}
-            derivedOnly={derivedOnly}
-            bulk={bulk}
-            onClose={clearSelection}
-            onSave={async (s) => {
-              const targets: Target[] = [];
-              const plansFor = (p: GridProperty) =>
-                p.roomTypes.flatMap((rt) =>
-                  rt.ratePlans.filter((rp) => rp.parentRatePlanId === null),
+        {docked && selectedRooms.length > 0 ? (
+          <Dock>
+            <RoomPanel
+              key={`${selectedRooms.map((r) => r.unit.id).join()}|${selectedDates.join()}`}
+              L={L}
+              rows={selectedRooms}
+              from={selectedDates[0]!}
+              lastNight={selectedDates.at(-1)!}
+              rangeLabel={rangeLabel(selectedDates[0]!, selectedDates.at(-1)!)}
+              nights={
+                // one block runs from the first night picked to the last
+                dates.indexOf(selectedDates.at(-1)!) - dates.indexOf(selectedDates[0]!) + 1
+              }
+              onClose={clearSelection}
+              onBlocked={(placed, message) => {
+                pushUndo(async () => {
+                  for (const p of placed) await unblockRoomAction(p);
+                  await load();
+                  return true;
+                });
+                clearSelection();
+                setMessage(message);
+                void load();
+              }}
+            />
+          </Dock>
+        ) : docked && current ? (
+          <Dock>
+            <SelectionPanel
+              key={`${rects
+                .map((s) => `${String(s.r1)}-${String(s.r2)}-${String(s.c1)}-${String(s.c2)}`)
+                .join("|")}#${String(panelRev)}`}
+              L={L}
+              nights={nightsCount}
+              dates={selectedDates}
+              rangeLabel={rangeLabel(selectedDates[0]!, selectedDates.at(-1)!)}
+              plans={selectedPlans}
+              cells={selected}
+              data={data}
+              derivedOnly={derivedOnly}
+              bulk={bulk}
+              onClose={clearSelection}
+              onSave={async (s) => {
+                const targets: Target[] = [];
+                const plansFor = (p: GridProperty) =>
+                  p.roomTypes.flatMap((rt) =>
+                    rt.ratePlans.filter((rp) => rp.parentRatePlanId === null),
+                  );
+                if (s.scope === "selection")
+                  for (const t of selected)
+                    targets.push({
+                      property: t.row.property,
+                      ratePlan: t.row.ratePlan,
+                      cell: t.cell,
+                    });
+                else {
+                  const props =
+                    s.scope === "all" ? data : [...new Set(selectedPlans.map((p) => p.property))];
+                  for (const p of props)
+                    for (const rp of plansFor(p))
+                      for (const d of selectedDates) {
+                        const cell = cellOn(rp.cells, d);
+                        if (cell) targets.push({ property: p, ratePlan: rp, cell });
+                      }
+                }
+                const list: Array<{ t: Target; kind: "rates" | "restrictions"; values: Values }> =
+                  [];
+                for (const t of targets) {
+                  if (s.rate !== undefined && t.cell[1].rate !== s.rate)
+                    list.push({ t, kind: "rates", values: { rate: s.rate } });
+                  const rv = s.restrictions(t.cell[0], t.cell[1]);
+                  if (rv) list.push({ t, kind: "restrictions", values: rv });
+                }
+                const ok = list.length === 0 ? true : await writeTargets(list);
+                if (!ok) return;
+                if (s.note !== null) {
+                  const byProp = new Map<
+                    string,
+                    Array<{ ratePlanId: string; date: string; body: string }>
+                  >();
+                  for (const t of targets)
+                    byProp.set(t.property.id, [
+                      ...(byProp.get(t.property.id) ?? []),
+                      { ratePlanId: t.ratePlan.id, date: t.cell[0], body: s.note },
+                    ]);
+                  for (const [pid, notes] of byProp)
+                    await saveNightNotesAction({ propertyId: pid, notes });
+                  await load();
+                }
+                setMessage(
+                  savedMessage(new Set(targets.map((t) => t.cell[0])).size, [
+                    ...new Set(targets.map((t) => t.property)),
+                  ]),
                 );
-              if (s.scope === "selection")
-                for (const t of selected)
-                  targets.push({
-                    property: t.row.property,
-                    ratePlan: t.row.ratePlan,
-                    cell: t.cell,
-                  });
-              else {
-                const props =
-                  s.scope === "all" ? data : [...new Set(selectedPlans.map((p) => p.property))];
-                for (const p of props)
-                  for (const rp of plansFor(p))
-                    for (const d of selectedDates) {
-                      const cell = cellOn(rp.cells, d);
-                      if (cell) targets.push({ property: p, ratePlan: rp, cell });
-                    }
+              }}
+              onPreviewPercent={(pct) =>
+                void runBulk(true, [
+                  { op: "adjust_rate_percent", basisPoints: Math.round(pct * 100) },
+                ])
               }
-              const list: Array<{ t: Target; kind: "rates" | "restrictions"; values: Values }> = [];
-              for (const t of targets) {
-                if (s.rate !== undefined && t.cell[1].rate !== s.rate)
-                  list.push({ t, kind: "rates", values: { rate: s.rate } });
-                const rv = s.restrictions(t.cell[0], t.cell[1]);
-                if (rv) list.push({ t, kind: "restrictions", values: rv });
-              }
-              const ok = list.length === 0 ? true : await writeTargets(list);
-              if (!ok) return;
-              if (s.note !== null) {
-                const byProp = new Map<
-                  string,
-                  Array<{ ratePlanId: string; date: string; body: string }>
-                >();
-                for (const t of targets)
-                  byProp.set(t.property.id, [
-                    ...(byProp.get(t.property.id) ?? []),
-                    { ratePlanId: t.ratePlan.id, date: t.cell[0], body: s.note },
-                  ]);
-                for (const [pid, notes] of byProp)
-                  await saveNightNotesAction({ propertyId: pid, notes });
-                await load();
-              }
-              setMessage(
-                savedMessage(new Set(targets.map((t) => t.cell[0])).size, [
-                  ...new Set(targets.map((t) => t.property)),
-                ]),
-              );
-            }}
-            onPreviewPercent={(pct) =>
-              void runBulk(true, [
-                { op: "adjust_rate_percent", basisPoints: Math.round(pct * 100) },
-              ])
-            }
-            onApply={() => void runBulk(false, bulk.ops ?? [])}
-            onCancelPreview={() => setBulk({})}
-          />
+              onApply={() => void runBulk(false, bulk.ops ?? [])}
+              onCancelPreview={() => setBulk({})}
+              onUseTips={takeSelectedTips}
+              onDismissTips={dismissSelectedTips}
+            />
+          </Dock>
         ) : null}
       </div>
+
+      <StayCard
+        stay={openStay?.stay ?? null}
+        dates={openStay?.dates ?? null}
+        onClose={() => {
+          setOpenStay(null);
+          parentRef.current?.focus({ preventScroll: true });
+        }}
+        onMoved={(moves, message, pid) => {
+          pushUndo(undoMoves(pid, moves));
+          setMessage(message);
+          void reloadStays();
+        }}
+        onDates={(r) => void datesChanged(r)}
+        onChanged={() => void reloadStays()}
+      />
+      <BlockCard
+        L={L}
+        block={openBlock}
+        rangeLabel={openBlock ? rangeLabel(openBlock.from, addDays(openBlock.to, -1)) : ""}
+        onClose={() => setOpenBlock(null)}
+        onFreed={(b, message) => {
+          setOpenBlock(null);
+          if (b.unitId) {
+            const unitId = b.unitId;
+            pushUndo(async () => {
+              const r = await blockRoomAction({
+                propertyId: b.propertyId,
+                unitId,
+                from: b.from,
+                lastNight: addDays(b.to, -1),
+                reason: b.reason as "maintenance",
+                note: b.note ?? undefined,
+              });
+              if (r.ok) await load();
+              return r.ok;
+            });
+          }
+          setMessage(message);
+          void load();
+        }}
+      />
 
       {/* both live regions stay mounted and only their text changes, so a screen reader
           hears every toast; an error interrupts (alert), the rest waits its turn (status) */}
@@ -1775,7 +2390,7 @@ export function CalendarGrid({
         <div
           key={role}
           role={role}
-          className="fixed bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] left-1/2 z-40 max-w-[calc(100vw-32px)] -translate-x-1/2 lg:bottom-6 lg:left-[268px] lg:translate-x-0"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] left-1/2 z-50 max-w-[calc(100vw-32px)] -translate-x-1/2 lg:bottom-6"
         >
           {toast && toast.error === (role === "alert") ? (
             <div
@@ -1828,10 +2443,15 @@ function describe(v: Values, data: GridProperty[], L: CalendarLabels, locale: st
 function ListingLabel({
   property,
   subtitle,
+  narrow,
 }: {
   property: GridProperty;
   subtitle: Array<string | null | undefined>;
+  /** No room for a photo: the name takes two lines instead. */
+  narrow: boolean;
 }) {
+  if (narrow)
+    return <strong className="line-clamp-2 min-w-0 text-xs leading-tight">{property.title}</strong>;
   return (
     <>
       <ListingThumb property={property} />
@@ -1842,564 +2462,5 @@ function ListingLabel({
         </span>
       </span>
     </>
-  );
-}
-
-/** What one night costs and shows, everywhere, on hover (design: the night card). */
-function HoverCard({
-  L,
-  row,
-  date,
-  x,
-  y,
-  id,
-  onPointerEnter,
-  onPointerLeave,
-}: {
-  L: CalendarLabels;
-  row: PlanRow;
-  date: string;
-  x: number;
-  y: number;
-  /** Set when the card describes the focused night (it is then the cell's description). */
-  id?: string;
-  onPointerEnter: () => void;
-  onPointerLeave: () => void;
-}) {
-  const locale = useLocale();
-  const cell = cellOn(row.ratePlan.cells, date);
-  const v = cell?.[1];
-  const cur = row.property.currency;
-  const label = dayLabel(date, locale);
-  const note = row.property.notes[`${row.ratePlan.id}|${date}`];
-  const otas = row.property.channels.filter((c) => c !== "direct" && c !== "other");
-  const tone: Record<SyncState, string> = {
-    synced: "text-success-soft-foreground",
-    pending: "text-muted",
-    in_flight: "text-info",
-    failed: "text-danger",
-    conflicted: "text-warning-soft-foreground",
-  };
-  const left = Math.min(x + 8, (typeof window === "undefined" ? 1440 : window.innerWidth) - 262);
-  return (
-    <div
-      id={id}
-      role={id ? "tooltip" : undefined}
-      className="fixed z-40 w-[250px] rounded-card border border-border bg-surface px-3.5 py-3 text-xs shadow-float"
-      style={{ left, top: Math.max(8, y - 8) }}
-      onPointerEnter={onPointerEnter}
-      onPointerLeave={onPointerLeave}
-      data-testid="night-card"
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <strong className="truncate text-[13px]">
-          {label} · {row.property.title}
-        </strong>
-        {isWeekend(date) ? <span className="text-muted">{L.weekend}</span> : null}
-      </div>
-      <table className="mt-2 w-full border-collapse">
-        <tbody>
-          <tr>
-            <td className="py-[3px]">{L.yourPrice}</td>
-            <td className="py-[3px] text-end font-bold">{moneyText(v?.rate, cur, locale)}</td>
-          </tr>
-          {v?.rate !== undefined
-            ? otas.map((ch) => {
-                const bps = row.property.pricing.markupBps[ch] ?? 0;
-                const shown = guestPrice(
-                  Money.of(v.rate!, cur),
-                  bps,
-                  row.property.pricing.rounding,
-                );
-                return (
-                  <tr key={ch} className="text-muted">
-                    <td className="py-[3px]">
-                      {channelNameOf(ch as "airbnb")} · +{bps / 100}%
-                    </td>
-                    <td className="py-[3px] text-end">
-                      {fmt(L.guestSees, { price: moneyText(shown.minor, cur, locale) })}
-                    </td>
-                  </tr>
-                );
-              })
-            : null}
-          {v?.rate !== undefined ? (
-            <tr className="text-muted">
-              <td className="py-[3px]">{channelNameOf("direct")}</td>
-              <td className="py-[3px] text-end">
-                {fmt(L.bestPrice, { price: moneyText(v.rate, cur, locale) })}
-              </td>
-            </tr>
-          ) : null}
-          <tr className="text-muted">
-            <td className="py-[3px]">{L.minStayShort}</td>
-            <td className="py-[3px] text-end">
-              {plural(L.nights, { n: v?.minStay ?? 1 }, locale)}
-            </td>
-          </tr>
-          {v?.stopSell || v?.closedToArrival ? (
-            <tr className="text-muted">
-              <td className="py-[3px]">{L.status}</td>
-              <td className="py-[3px] text-end">{v.stopSell ? L.blocked : L.closedToArrival}</td>
-            </tr>
-          ) : null}
-          {cell ? (
-            <tr>
-              <td className="py-[3px] text-muted">{L.sync}</td>
-              <td className={`py-[3px] text-end ${tone[cell[2]]}`}>
-                <span className="inline-flex items-center gap-1">
-                  <SyncMark state={cell[2]} />
-                  {syncWord(cell[2], L)}
-                </span>
-              </td>
-            </tr>
-          ) : null}
-        </tbody>
-      </table>
-      {note ? (
-        <p className="mt-2 rounded-lg bg-warning-soft px-2 py-1 text-warning-soft-foreground">
-          {note}
-        </p>
-      ) : null}
-      <p className="mt-2 text-muted">{L.hoverHint}</p>
-    </div>
-  );
-}
-
-type SaveSpec = {
-  scope: "selection" | "plans" | "all";
-  rate?: number;
-  /** Restriction values for one night, or null to leave it as it is. */
-  restrictions: (date: string, current: Values) => Values | null;
-  /** The note for every night, or null to leave notes alone. */
-  note: string | null;
-};
-
-/** The editor for the selected nights (design: the side panel), saved with one press. */
-function SelectionPanel({
-  L,
-  nights,
-  dates,
-  rangeLabel,
-  plans,
-  cells,
-  data,
-  derivedOnly,
-  bulk,
-  onClose,
-  onSave,
-  onPreviewPercent,
-  onApply,
-  onCancelPreview,
-}: {
-  L: CalendarLabels;
-  nights: number;
-  dates: string[];
-  rangeLabel: string;
-  plans: PlanRow[];
-  cells: Array<{ row: PlanRow; cell: RateCell }>;
-  data: GridProperty[];
-  derivedOnly: boolean;
-  bulk: { preview?: { cellCount: number; warnings: string[]; blocked: string[] }; ops?: unknown[] };
-  onClose: () => void;
-  onSave: (s: SaveSpec) => Promise<void>;
-  onPreviewPercent: (pct: number) => void;
-  onApply: () => void;
-  onCancelPreview: () => void;
-}) {
-  const locale = useLocale();
-  const first = cells[0]?.cell[1];
-  const currency = plans[0]?.property.currency ?? "EUR";
-  const symbol = moneyText(0, currency, locale).replace(/[\d.,\s−-]/g, "") || currency;
-  const uniform = <K extends keyof Values>(k: K): Values[K] | undefined => {
-    const v = first?.[k];
-    return cells.every((c) => c.cell[1][k] === v) ? v : undefined;
-  };
-  const listing = plans.length === 1 ? plans[0]! : null;
-  const props = [...new Set(plans.map((p) => p.property))];
-  const initialRate = uniform("rate");
-  const initialBlocked = uniform("stopSell") === true;
-  const initialMin = uniform("minStay");
-  const initialMax = uniform("maxStay");
-  const weekdays = L.weekdayShort.split(",");
-  const initialCheckIn = weekdays.map((_, wd) => {
-    const ofDay = cells.filter((c) => mondayIndex(c.cell[0]) === wd);
-    return ofDay.length === 0 || !ofDay.every((c) => c.cell[1].closedToArrival === true);
-  });
-  const notes = cells.map((c) => c.row.property.notes[`${c.row.ratePlan.id}|${c.cell[0]}`] ?? "");
-  const initialNote = notes.every((n) => n === notes[0]) ? (notes[0] ?? "") : "";
-
-  const [price, setPrice] = useState(priceInput(initialRate, currency, locale));
-  const [blocked, setBlocked] = useState(initialBlocked);
-  const initialMinText =
-    initialMin !== undefined ? String(initialMin) : cells.length > 1 ? "" : "1";
-  const initialMaxText = initialMax !== undefined ? String(initialMax) : "";
-  const [minStay, setMinStay] = useState(initialMinText);
-  const [maxStay, setMaxStay] = useState(initialMaxText);
-  const [checkIn, setCheckIn] = useState(initialCheckIn);
-  const [note, setNote] = useState(initialNote);
-  const [scope, setScope] = useState<SaveSpec["scope"]>("selection");
-  const [pct, setPct] = useState("10");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [more, setMore] = useState(false);
-  const ctd = uniform("closedToDeparture") === true;
-
-  // null: typed but not a price; undefined: left empty
-  const priceMinor = price.trim() === "" ? undefined : parsePrice(price, currency);
-  const otas = [...new Set(props.flatMap((p) => p.channels))].filter(
-    (c) => c !== "direct" && c !== "other",
-  );
-  const chanNames = otas.map((c) => channelNameOf(c as "airbnb"));
-  const weekdayList =
-    nights <= 7 ? dates.map((d) => L.weekdayNames.split(",")[mondayIndex(d)]).join(", ") : "";
-  const title = listing
-    ? `${listing.property.title} · ${rangeLabel}`
-    : props.length === 1
-      ? `${props[0]!.title} · ${rangeLabel}`
-      : `${plural(L.listingsCount, { n: props.length }, locale)} · ${rangeLabel}`;
-
-  const save = async () => {
-    if (priceMinor === null) {
-      setError(L.priceUnreadable);
-      return;
-    }
-    const min = Number(minStay);
-    const max = maxStay.trim() === "" || maxStay.trim() === "—" ? undefined : Number(maxStay);
-    if (
-      (minStay !== initialMinText && (!Number.isInteger(min) || min < 1)) ||
-      (max !== undefined && (!Number.isInteger(max) || max < Math.max(1, min || 1)))
-    ) {
-      setError(L.invalidStay);
-      return;
-    }
-    setError("");
-    setBusy(true);
-    await onSave({
-      scope,
-      rate: typeof priceMinor === "number" && priceMinor !== initialRate ? priceMinor : undefined,
-      // only what the manager touched is written; a field left alone keeps each night's own value
-      restrictions: (date, cur) => {
-        const out: Values = {};
-        if (blocked !== initialBlocked && (cur.stopSell === true) !== blocked)
-          out.stopSell = blocked;
-        if (minStay !== initialMinText && (cur.minStay ?? 1) !== min) out.minStay = min;
-        if (maxStay !== initialMaxText && max !== undefined && cur.maxStay !== max)
-          out.maxStay = max;
-        const wd = mondayIndex(date);
-        if (checkIn[wd] !== initialCheckIn[wd] && (cur.closedToArrival === true) === checkIn[wd])
-          out.closedToArrival = !checkIn[wd];
-        return Object.keys(out).length > 0 ? out : null;
-      },
-      note: note !== initialNote ? note : null,
-    });
-    setBusy(false);
-  };
-
-  return (
-    <aside
-      className="flex flex-col gap-3 rounded-card border border-border bg-surface px-5 py-[18px] text-xs lg:sticky lg:top-4"
-      data-testid="selection-panel"
-      aria-label={title}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="truncate font-sans text-[15px] font-bold">{title}</h2>
-          <p className="mt-0.5 text-xs text-muted">
-            {plural(L.nights, { n: nights }, locale)}
-            {weekdayList ? ` · ${weekdayList}` : ""}
-          </p>
-        </div>
-        {/* the name is the visible word; the key is a hint beside it (WCAG 2.5.3) */}
-        <button
-          type="button"
-          className="inline-flex min-h-6 shrink-0 items-center gap-1.5 rounded-full px-1.5 text-xs font-semibold text-muted hover:bg-default hover:text-foreground pointer-coarse:min-h-11"
-          onClick={onClose}
-          aria-keyshortcuts="Escape"
-          data-testid="panel-close"
-        >
-          {L.close}
-          <span aria-hidden="true" className="hidden lg:inline-flex">
-            <Kbd>Esc</Kbd>
-          </span>
-        </button>
-      </div>
-
-      {derivedOnly ? (
-        <p className="rounded-xl bg-default p-3 text-muted">{L.derivedNote}</p>
-      ) : (
-        <>
-          <label className="flex flex-col gap-1.5 font-semibold" htmlFor="panel-price">
-            {L.pricePerNight}
-            <span className="flex items-center overflow-hidden rounded-[10px] border border-border focus-within:ring-2 focus-within:ring-accent">
-              <span className="px-3 font-medium text-muted">{symbol}</span>
-              <input
-                id="panel-price"
-                data-testid="panel-price"
-                inputMode="decimal"
-                className="h-[42px] min-w-0 flex-1 bg-transparent text-lg font-bold outline-none"
-                value={price}
-                placeholder={initialRate === undefined && cells.length > 1 ? L.mixed : ""}
-                onChange={(e) => setPrice(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void save();
-                }}
-              />
-              <button
-                type="button"
-                className="flex h-[42px] items-center border-s border-border px-3 font-semibold text-accent"
-                onClick={() => {
-                  setMore(true);
-                  requestAnimationFrame(() => document.getElementById("panel-pct")?.focus());
-                }}
-              >
-                ±%
-              </button>
-            </span>
-          </label>
-          <div className="flex flex-wrap gap-1.5">
-            {initialRate !== undefined &&
-            typeof priceMinor === "number" &&
-            priceMinor !== initialRate ? (
-              <span className="rounded-full bg-default px-2.5 py-[3px] font-semibold text-muted">
-                {fmt(L.was, { price: moneyText(initialRate, currency, locale) })}
-              </span>
-            ) : null}
-            {typeof priceMinor === "number"
-              ? otas.slice(0, 2).map((ch) => {
-                  const p0 = props[0]!;
-                  const shown = guestPrice(
-                    Money.of(priceMinor, currency),
-                    p0.pricing.markupBps[ch] ?? 0,
-                    p0.pricing.rounding,
-                  );
-                  return (
-                    <span
-                      key={ch}
-                      className="rounded-full bg-default px-2.5 py-[3px] font-semibold text-muted"
-                    >
-                      {fmt(L.channelShows, {
-                        channel: channelNameOf(ch as "airbnb"),
-                        price: moneyText(shown.minor, currency, locale),
-                      })}
-                    </span>
-                  );
-                })
-              : null}
-          </div>
-          <div className="flex gap-1.5" role="group">
-            <button
-              type="button"
-              aria-pressed={!blocked}
-              data-testid="panel-open"
-              onClick={() => setBlocked(false)}
-              className={`flex-1 rounded-[10px] p-[9px] text-[13px] font-semibold ${!blocked ? "bg-foreground text-background" : "border border-border text-muted"}`}
-            >
-              {L.open}
-            </button>
-            <button
-              type="button"
-              aria-pressed={blocked}
-              data-testid="panel-block"
-              onClick={() => setBlocked(true)}
-              className={`flex-1 rounded-[10px] p-[9px] text-[13px] font-semibold ${blocked ? "bg-foreground text-background" : "border border-border text-muted"}`}
-            >
-              {L.block}
-            </button>
-          </div>
-          <div className="font-semibold">
-            {L.openOn}
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {[...otas, "direct"].map((ch) => (
-                <span
-                  key={ch}
-                  className={`rounded-full px-2.5 py-[5px] text-[11px] font-semibold ${blocked ? "border border-border text-muted" : "bg-foreground text-background"}`}
-                >
-                  {channelNameOf(ch as "airbnb")}
-                </span>
-              ))}
-            </div>
-            <span className="mt-1 block text-[11px] font-normal text-muted">{L.openOnNote}</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1 font-semibold" htmlFor="panel-min-stay">
-              {L.minNights}
-              <input
-                id="panel-min-stay"
-                inputMode="numeric"
-                className="h-9 rounded-[10px] border border-border bg-surface text-center font-semibold outline-none focus:ring-2 focus:ring-accent"
-                value={minStay}
-                onChange={(e) => setMinStay(e.target.value)}
-              />
-            </label>
-            <label className="flex flex-col gap-1 font-semibold" htmlFor="panel-max-stay">
-              {L.maxNights}
-              <input
-                id="panel-max-stay"
-                inputMode="numeric"
-                placeholder="—"
-                className="h-9 rounded-[10px] border border-border bg-surface text-center font-semibold outline-none focus:ring-2 focus:ring-accent"
-                value={maxStay}
-                onChange={(e) => setMaxStay(e.target.value)}
-              />
-            </label>
-          </div>
-          <div className="font-semibold">
-            {L.checkInAllowed}
-            <div className="mt-1.5 flex gap-1" role="group" aria-label={L.checkInAllowed}>
-              {weekdays.map((d, i) => (
-                <button
-                  key={d}
-                  type="button"
-                  aria-pressed={checkIn[i]}
-                  onClick={() => setCheckIn((x) => x.map((v, j) => (j === i ? !v : v)))}
-                  className={`flex-1 rounded-lg py-1.5 text-[11px] font-semibold ${checkIn[i] ? "bg-foreground text-background" : "border border-border text-muted"}`}
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className="flex flex-col gap-1 font-semibold" htmlFor="panel-note">
-            {L.privateNote}
-            <input
-              id="panel-note"
-              placeholder={L.privateNotePlaceholder}
-              className="h-9 rounded-[10px] border border-border bg-surface px-2.5 text-[13px] font-normal outline-none focus:ring-2 focus:ring-accent"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              maxLength={500}
-            />
-          </label>
-          <label className="flex flex-col gap-1 font-semibold" htmlFor="panel-scope">
-            {L.applyTo}
-            <select
-              id="panel-scope"
-              className="h-9 rounded-[10px] border border-border bg-surface px-2.5 text-[13px] font-normal"
-              value={scope}
-              onChange={(e) => setScope(e.target.value as SaveSpec["scope"])}
-            >
-              <option value="selection">
-                {listing
-                  ? fmt(L.applySelection, {
-                      plan: `${listing.property.title} · ${listing.ratePlan.title}`,
-                    })
-                  : L.applySelected}
-              </option>
-              <option value="plans">{L.applyAllPlans}</option>
-              {data.length > 1 ? <option value="all">{L.applyAll}</option> : null}
-            </select>
-          </label>
-          {error ? <p className="text-danger">{error}</p> : null}
-          <button
-            type="button"
-            className="flex h-11 items-center justify-center gap-2.5 rounded-[10px] bg-accent text-sm font-bold text-accent-foreground disabled:opacity-60"
-            onClick={() => void save()}
-            disabled={busy}
-            data-testid="panel-save-price"
-          >
-            {plural(L.saveNights, { n: nights }, locale)}
-            <Kbd>↵</Kbd>
-          </button>
-          <p className="text-[11px] text-muted">
-            {chanNames.length > 0
-              ? fmt(L.panelReaches, { channels: chanNames.join(` ${L.andWord} `) })
-              : L.panelReachesNone}{" "}
-            <Kbd>⌘Z</Kbd> {L.undoesHint}
-          </p>
-          <details
-            className="rounded-xl border border-border"
-            open={more}
-            onToggle={(e) => setMore((e.target as HTMLDetailsElement).open)}
-          >
-            <summary className="cursor-pointer px-3 py-2 font-semibold text-muted select-none">
-              {L.advanced}
-            </summary>
-            <div className="space-y-3 border-t border-border p-3">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={ctd}
-                  onChange={(e) =>
-                    void onSave({
-                      scope: "selection",
-                      restrictions: () => ({ closedToDeparture: e.target.checked }),
-                      note: null,
-                    })
-                  }
-                />
-                {L.closedToDeparture}
-              </label>
-              <div className="space-y-1.5">
-                <label className="font-semibold text-muted" htmlFor="panel-pct">
-                  {L.adjustPercent}
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="panel-pct"
-                    data-testid="panel-pct"
-                    type="number"
-                    className="h-9 w-20 rounded-[10px] border border-border bg-surface px-3 outline-none focus:ring-2 focus:ring-accent"
-                    value={pct}
-                    onChange={(e) => setPct(e.target.value)}
-                  />
-                  <span className="text-muted">%</span>
-                  <button
-                    type="button"
-                    className="ms-auto h-9 rounded-full border border-border px-3 font-semibold"
-                    data-testid="panel-preview-pct"
-                    onClick={() => {
-                      const n = Number(pct);
-                      if (Number.isFinite(n) && n !== 0) onPreviewPercent(n);
-                    }}
-                  >
-                    {L.preview}
-                  </button>
-                </div>
-              </div>
-              {bulk.preview ? (
-                <div className="space-y-2 rounded-xl bg-default p-3" data-testid="bulk-preview">
-                  <p className="font-medium">
-                    {plural(L.wouldChange, { n: bulk.preview.cellCount }, locale)}{" "}
-                    {L.nothingChanged}
-                  </p>
-                  {bulk.preview.warnings.map((w) => (
-                    <p key={w} className="text-warning-soft-foreground">
-                      {w}
-                    </p>
-                  ))}
-                  {bulk.preview.blocked.map((w) => (
-                    <p key={w} className="text-danger">
-                      {w}
-                    </p>
-                  ))}
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      className="h-8 rounded-full bg-accent px-3 font-semibold text-accent-foreground disabled:opacity-50"
-                      data-testid="bulk-apply"
-                      disabled={bulk.preview.blocked.length > 0 || !bulk.ops}
-                      onClick={onApply}
-                    >
-                      {plural(L.apply, { n: bulk.preview.cellCount }, locale)}
-                    </button>
-                    <button
-                      type="button"
-                      className="h-8 rounded-full border border-border px-3 font-semibold"
-                      onClick={onCancelPreview}
-                    >
-                      {L.cancel}
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          </details>
-        </>
-      )}
-    </aside>
   );
 }

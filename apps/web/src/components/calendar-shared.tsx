@@ -13,17 +13,40 @@ export type Values = {
 export type SyncState = "pending" | "in_flight" | "synced" | "failed" | "conflicted";
 export type RateCell = [string, Values, SyncState, number];
 export type AvailCell = [string, number, SyncState, number];
+/** A better price waiting for a yes: the night, the price, and a new minimum stay if it has one. */
+export type Tip = [date: string, priceMinor: number, minStay: number | null];
 export interface GridRatePlan {
   id: string;
   title: string;
   parentRatePlanId: string | null;
+  smart: "off" | "suggest" | "autopilot";
+  tips: Tip[];
   cells: RateCell[];
+}
+/** One physical room of a type that has several. */
+export interface GridUnit {
+  id: string;
+  name: string;
+  floor: string | null;
+  status: string;
+}
+export interface GridSeason {
+  name: string;
+  colour: string;
+  upliftBps: number | null;
+  ranges: Array<{ from: string; to: string }>;
+}
+export interface GridHoliday {
+  date: string;
+  code: string;
+  countries: string[];
 }
 export interface GridRoomType {
   id: string;
   title: string;
   countOfRooms: number;
   isSystemManaged: boolean;
+  units: GridUnit[];
   cells: AvailCell[];
   ratePlans: GridRatePlan[];
 }
@@ -36,26 +59,37 @@ export interface GridProperty {
   groups: string[];
   photoUrl: string | null;
   city: string | null;
+  country: string | null;
   channels: string[];
   pricing: { markupBps: Record<string, number | undefined>; rounding: "none" | "unit" | "five" };
   notes: Record<string, string>;
+  seasons: GridSeason[];
   roomTypes: GridRoomType[];
 }
 export interface Stay {
   bookingId: string;
+  /** One bar per room: a booking of two rooms is two stays. */
+  bookingRoomId: string;
   propertyId: string;
   roomTypeId: string | null;
+  /** Null while the stay waits for a room. */
+  unitId: string | null;
+  state: "expected" | "checked_in" | "checked_out" | "no_show";
+  locked: boolean;
   from: string;
   to: string;
   guest: string;
   otaName: string | null;
 }
 export interface Block {
+  id: string;
   propertyId: string;
   roomTypeId: string;
+  unitId: string | null;
   from: string;
   to: string;
   reason: string;
+  note: string | null;
 }
 
 export const fmt = (s: string, vars: Record<string, string | number>): string =>

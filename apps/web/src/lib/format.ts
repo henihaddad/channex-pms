@@ -120,6 +120,17 @@ export function clock(value: string, timeZone = "UTC", locale = "en"): string {
   }).format(new Date(value));
 }
 
+/** "27 Dec, 14:05": when something happened, in the reader's own time zone (browser only). */
+export function moment(iso: string, locale = "en"): string {
+  return new Intl.DateTimeFormat(dateLocale(locale), {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
+}
+
 /** Our own sources (staff, phone, walk-in, the booking site) read as "Direct", as the design writes it. */
 export function channelLabel(ota: string | null | undefined, direct = "Direct"): string {
   if (!ota) return direct;

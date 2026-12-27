@@ -14,12 +14,14 @@ import {
   deliverRequestDecision,
   computeAlerts,
   deliverOutbound,
+  deriveAvailability,
   executePayout,
   nightlyRollups,
   generateDueStatements,
   pollPayouts,
   escalateTurnovers,
   expireHolds,
+  followRoomChange,
   closeBillingPeriods,
   deliverPluginEvents,
   meterUsage,
@@ -96,11 +98,13 @@ export const POST = publicRoute("test_hook", async (req) => {
   );
   const opsDeps = { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log };
   let replanned = 0;
+  // the same consumers, in the same order, as the worker (packages/jobs worker/runtime.ts)
   for (const e of events)
     if (e.type === "booking.revision_applied") {
+      await deriveAvailability(c.db.db, e, log, Date.now());
       await replanOperations(opsDeps, e);
       replanned++;
-    }
+    } else if (e.type === "booking.room_changed") await followRoomChange(opsDeps, e);
   const escalations = await escalateTurnovers(opsDeps);
   // spec 09: mirror threads and reviews, run automation, deliver what the console queued
   const messagingDeps = {

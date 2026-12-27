@@ -289,6 +289,7 @@ export interface GridBlock {
   /** Exclusive. */
   to: string;
   reason: string;
+  note: string | null;
 }
 
 /**
@@ -318,7 +319,7 @@ export async function loadStays(
   );
   const blocks = await rawRows<GridBlock>(
     tx,
-    sql`select id, property_id as "propertyId", room_type_id as "roomTypeId", unit_id as "unitId", date_from::text as "from", date_to::text as "to", reason
+    sql`select id, property_id as "propertyId", room_type_id as "roomTypeId", unit_id as "unitId", date_from::text as "from", date_to::text as "to", reason, note
       from unit_block where property_id in (${ids}) and cancelled_at is null
         and date_to > ${q.dateFrom} and date_from <= ${q.dateTo}
       order by date_from`,

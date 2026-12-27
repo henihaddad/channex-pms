@@ -97,6 +97,27 @@ export function checkRoomMoves(moves: readonly RoomMove[], plan: RoomPlan): Room
   return out;
 }
 
+/** The rooms of a type for a stay that does not exist yet, and whether each is free throughout. */
+export function roomsForNew(
+  stay: { roomTypeId: string; from: string; to: string },
+  plan: RoomPlan,
+): Array<{ unitId: string; free: boolean }> {
+  const bookingRoomId = "new";
+  const withIt: RoomPlan = {
+    ...plan,
+    stays: [
+      ...plan.stays,
+      { ...stay, bookingRoomId, bookingId: "new", unitId: null, state: "expected", locked: false },
+    ],
+  };
+  return plan.units
+    .filter((u) => u.roomTypeId === stay.roomTypeId)
+    .map((u) => ({
+      unitId: u.id,
+      free: checkRoomMoves([{ bookingRoomId, unitId: u.id }], withIt).length === 0,
+    }));
+}
+
 /**
  * What dropping a stay on a room should do: move it, trade rooms with the one stay in the way
  * when both then fit, or nothing, with the reason.
