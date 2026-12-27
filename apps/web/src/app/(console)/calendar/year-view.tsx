@@ -10,7 +10,7 @@ import type { CalendarLabels } from "@/components/calendar-labels";
 import { addDays, fmt, HATCH, mondayIndex } from "@/components/calendar-shared";
 import { money, percent } from "@/lib/format";
 import { removeSeasonAction } from "./calendar.actions";
-import { AddSeasonForm, PropertySelect } from "./year-forms";
+import { PropertySelect, SeasonsHeader } from "./year-forms";
 
 const monthFirst = (iso: string, plus = 0): string => {
   const d = new Date(`${iso.slice(0, 7)}-01T00:00:00Z`);
@@ -199,10 +199,13 @@ export async function YearView({
         })}
       </div>
 
-      <Card
-        title={fmt(L.seasonsOf, { property: d.title })}
-        actions={<AddSeasonForm propertyId={propertyId} labels={L} from={from} />}
-      >
+      <Card>
+        <SeasonsHeader
+          title={fmt(L.seasonsOf, { property: d.title })}
+          propertyId={propertyId}
+          labels={L}
+          from={from}
+        />
         {d.seasons.length === 0 ? (
           <p className="text-sm text-muted">{L.seasonsEmpty}</p>
         ) : (
@@ -231,6 +234,12 @@ export async function YearView({
                           style={{ background: s.colour }}
                         />
                         {s.name}
+                        {s.upliftBps !== null ? (
+                          <bdi dir="ltr" className="text-xs font-normal text-muted">
+                            {s.upliftBps < 0 ? "−" : "+"}
+                            {percent(Math.abs(s.upliftBps) / 10_000, { locale })}
+                          </bdi>
+                        ) : null}
                       </span>
                     </Td>
                     <Td>

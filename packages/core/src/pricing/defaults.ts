@@ -101,6 +101,12 @@ export function parsePercentBps(text: string | null | undefined): number | null 
   return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : null;
 }
 
+/** "−15%", "+20", "20" → −1500, 2000, 2000: a change either way, where the sign is the point. */
+export function parseSignedPercentBps(text: string | null | undefined): number | null {
+  const bps = parsePercentBps(text);
+  return bps !== null && /^\s*[-−]/.test(text ?? "") ? -bps : bps;
+}
+
 /**
  * Which channel a booking or connection belongs to, from whatever name the OTA or the
  * adapter uses ("Booking.com", "BookingCom", "AirBNB", "Offline"...). Staff, website and

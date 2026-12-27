@@ -29,6 +29,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A booking changed on a channel keeps its room, its lock and its check-in (RES-9). Every
+  revision used to rebuild the stay without them, so a guest who added a night lost the room
+  they were promised and showed as not arrived. Door codes now follow a guest who changes rooms.
+
+- Availability after a booking or a cancellation again counts blocked, out-of-order and held
+  rooms (rule 6). The recalculation that follows a booking ignored them, so a room under repair
+  could go back on sale on every channel.
+
+- Moving a direct booking reopens the nights it left at once, not when the worker next runs.
+  Assigning a room on the reservation page checks that the room is free.
+
+- In Arabic the calendar strip starts on today and scrolls the right way. Pressing a night no
+  longer scrolls the page under the pointer. The reservation page no longer fails to format the
+  "revealed for" line.
+
 - Console pages are faster (persona: the host working in the console, spec 02). Links no longer
   prefetch: under vinext every prefetch of a console page was a full server render that the click
   did not reuse, so one dashboard view rendered 21 other pages in the background (about 500
@@ -47,6 +62,32 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- Smart pricing (spec 06 §6.5c, personas `property_manager` and `revenue_manager`, spec 02): a
+  price for every future night worked out from the host's own bookings, built in and free. Every
+  price explains itself, reason by reason and to the cent (season, weekday, public holiday, pace,
+  rooms left, time to arrival, a gap between two stays, the host's own limits). Suggest or
+  autopilot, three strategies, a lowest and highest price, a daily limit; hand-set prices are left
+  alone; a replay of the last six months as an honest range before anyone switches it on; what it
+  earned, counted from bookings; one press to use, one to undo. `/calendar/pricing`.
+
+- The calendar shows what to do (CAL-11 to CAL-14, persona: the host pricing by hand): waiting
+  smart prices, public holidays of each listing's country, and nights nobody can book because the
+  minimum stay is longer than the gap, each fixed in one press. A night's card lists every price
+  it ever had, who set it and when.
+
+- Rooms on the calendar (CAL-12, persona `front_desk`): a row per room, stays that wait for one,
+  "Assign" for all of them, drag a guest to a free room or onto another guest to trade, drag an
+  end to change the dates of a stay sold here with the old and the new price side by side, keep a
+  room off sale with a reason, book straight into a room, lock a room for a guest who asked for
+  it. Each with an undo and a reason when it is refused. The month on a phone shows guests, prices
+  and tips, for every room type.
+
+- Six more tools for Claude and the API (spec 04 §4.7a): `get_price_suggestions`,
+  `explain_price`, `apply_price_suggestions`, `set_smart_pricing`, `move_reservation` and
+  `change_reservation_dates`, which quotes first and changes only with `confirm`.
+
+- A season can say what it is worth ("+35 %"), and smart pricing uses it at once.
 
 - Claude can run the Airbnb account end to end (spec 04 §4.7a, spec 07 CH-5, persona "the host
   who runs the business through Claude", spec 02). New tools and API routes:

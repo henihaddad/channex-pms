@@ -1139,7 +1139,7 @@
       "nothing": "Rien à changer : les nuits futures ont déjà ces valeurs.",
       "invalid": "Saisissez un prix, ou un nombre entier de nuits.",
       "failed": "Impossible de prévisualiser ce changement.",
-      "tips": "Conseils de prix",
+      "tips": "Outil de prix externe",
       "tipsHint": "Ce que propose votre moteur de prix, depuis Import des prix",
       "tipsSuggest": "Suggérer, j'applique",
       "tipsAuto": "Appliquer automatiquement dans mes limites de prix",
@@ -1219,8 +1219,19 @@
       "lastPush": "dernier envoi {date}",
       "syncLink": "Voir l'état de la synchro",
       "back": "Retour au calendrier",
-      "saveNote": "Enregistrer garde majorations, arrondi, remises, conseils de prix et limites de prix. Prix et limites de séjour s'appliquent avec leur propre aperçu ci-dessus."
-    }
+      "saveNote": "Enregistrer garde majorations, arrondi, remises, conseils de prix et limites de prix. Prix et limites de séjour s'appliquent avec leur propre aperçu ci-dessus.",
+      "smart": "Prix intelligents",
+      "smartHint": "Proposent un prix pour chaque nuit, avec ses raisons",
+      "smartOpen": "Ouvrir les prix intelligents",
+      "smartMode": {
+        "off": "Désactivé",
+        "suggest": "Suggérer",
+        "autopilot": "Automatique"
+      }
+    },
+    "seasonWorth": "Écart de prix",
+    "seasonWorthAuto": "Appris",
+    "seasonWorthHint": "Les prix intelligents ajoutent ou retirent cet écart sur les nuits de la saison. Laissez vide pour qu'ils s'appuient sur vos réservations."
   },
   "channels": {
     "title": "Canaux",
@@ -4550,7 +4561,8 @@
       "base_below_min": "La nuit moyenne est en dessous de votre minimum.",
       "base_above_max": "La nuit moyenne est au-dessus de votre maximum.",
       "autopilot_needs_min": "Le mode automatique a besoin d'un prix minimum, pour qu'aucune nuit ne soit vendue trop bas.",
-      "not_a_price": "Ce n'est pas un prix."
+      "not_a_price": "Ce n'est pas un prix.",
+      "outside_engine": "Un autre outil fixe déjà les prix ici tout seul. Dans Prix et disponibilités, laissez-le seulement proposer, puis passez en mode automatique."
     },
     "chartTitle": "Les mois à venir",
     "chartHint": "Survolez une nuit pour comparer, cliquez pour savoir pourquoi.",

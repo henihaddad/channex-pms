@@ -78,7 +78,8 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   and paste blocks, `Cmd/Ctrl+Z` to undo. A revenue manager should never need the
   mouse.
 - **CAL-2** Click a night or drag across nights (Shift-click extends, ⌘/Ctrl-click adds
-  another range, even on another listing) → a panel under the strip for the selection,
+  another range, even on another listing) → a panel docked beside the strip (a sheet on a
+  narrow screen; the strip scrolls so the chosen nights stay in sight) for the selection,
   named after the listing and the nights it will change ("Alfama Loft · 16–18 Nov, 3 nights ·
   Mon, Tue, Wed"): price per night with what the old price was and what each connected OTA
   shows after its markup, Open/Block, the channels the nights are open on, minimum and maximum
@@ -110,7 +111,8 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   across their nights, coloured by channel (Airbnb, Booking.com, Vrbo, Expedia, Direct) and
   labelled with the guest and the channel; a bar opens the reservation. Owner and maintenance
   blocks and stop-sold nights are hatched with the reason. Hotels keep property → room type →
-  rate plan rows. Bars need `booking:read`; without it the strip still shows prices.
+  rate plan rows, and under them a row per room (CAL-12). Bars need `booking:read`; without it
+  the strip still shows prices.
 - **CAL-2b** Private notes on nights are kept with the property, keyed by plan and night,
   seen by the team and never sent to a channel; an empty note removes it.
 - **CAL-3** Optimistic rendering: edits appear immediately, marked `pending`, with
@@ -124,13 +126,18 @@ grouped by `PropertyGroup`, filterable, and virtualised.
 - **CAL-7** Performance targets: first paint < 1 s for 30 days × 40 rows;
   scroll and edit at 60 fps; virtualised rows and columns; the 90-day, 200-listing
   portfolio view must not exceed a 2 s load.
-- **CAL-8** Every cell exposes a history popover: value, actor, surface, timestamp,
-  and the sync result — sourced from the audit log.
+- **CAL-8** Every night remembers its prices. The card of a night lists what it cost, when it
+  changed, who or what changed it (a person by name, smart pricing, an imported price, the
+  assistant's key, an undo) and from which screen, newest first, read from the bulk operations
+  that carry every ARI write and their undo records. `GET /api/v1/ari/night` returns the same.
 - **CAL-9** Mobile: a phone opens one listing's month, not the strip: a tile per night with
   its price ("€80"), booked nights dark, the selection teal. Tap a night and tap or swipe to
   another to select the nights between; a bottom sheet sets price, Open/Block, minimum stay
   and a note and saves them in one press through the same ARI path, undo and push. A booked
-  night opens its reservation. The single-day close-out list (every listing's price, rooms
+  night opens the stay's card. Guests are bars with their names, a tile carries its price, a
+  mark when a smart price waits, a dot on a public holiday and "3 free" where a type has
+  several rooms; a listing with several room types picks one above the month. Whole-month
+  verbs sit under it: use the smart prices, open the gaps. The single-day close-out list (every listing's price, rooms
   left, minimum stay and sync state for one night, and "close this night" through the bulk
   path, confirmed in a dialog that names the night) stays one link away, and on a desktop the
   month is the "Month" view. Enter or Space on a night does what a tap does. With no view in
@@ -142,9 +149,28 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   average price; nights in a season carry the season's colour. Tiles for occupancy over the
   next twelve months, revenue on the books, nights blocked by reason, seasons and price tips;
   a month opens the strip at that month.
-- **CAL-11** Price tips are what a pricing engine proposes and has not applied (open
-  `rate_import_pending` alerts from §6.5b). The calendar counts them and links to the review;
-  with none it says so and says where they would come from. There is no tip engine of our own.
+- **CAL-11** Price tips come from our own smart pricing (§6.5c) or from a pricing engine the
+  host already pays for (§6.5b), never both on one listing. A night whose smart price waits
+  carries a mark; its card says the price, every reason with its effect, and offers to use or
+  dismiss it; "Use all" above the strip takes every tip on screen, as one undoable step. An
+  engine's proposals that wait for a yes are counted and linked to their review.
+- **CAL-12** Rooms (persona: the `front_desk` of a small hotel or guesthouse). A type with
+  several rooms unfolds into a row per room, with the stays that have no room yet above them
+  and "Assign" to place them all. A stay is dragged to another room: a free one takes it, a
+  stay that fills the same nights trades places with it, and anything else says why not
+  before the button is let go (a guest in house, a locked room, a blocked room, two guests in
+  the way). Dragging an end changes the dates of a stay sold here, after a dialog with the old
+  and new price; a channel's booking says that its dates are changed on the channel. Dragging
+  over free nights of a room offers a new reservation in that room, or keeps it off sale with
+  a reason and a note. A press on a bar opens the stay's card (dates, guests, money, room,
+  lock, door code, conversation). Every change has an undo, and the rules are the server's
+  ([08 §8.4](./08-operations-and-turnover.md)); the screen only repeats them. The same is
+  done without a mouse from the card.
+- **CAL-13** Nights nobody can book. Free nights between two stays that are fewer than the
+  minimum stay are marked on the strip and the month, counted above them, and "Open them" sets
+  the minimum to the length of the gap, as one undoable step.
+- **CAL-14** Public holidays of the listings' countries stand above the days, computed, never
+  fetched (§6.5c), with the countries that keep them when the listings are in several.
 
 ## 6.3 Bulk update
 
@@ -264,6 +290,52 @@ Acceptance: a PriceLabs CSV moves 90 nights in one dry run and one apply; a pric
 floor is named and refused rather than sold; last night's hand-typed New Year price is still
 there after the morning pull.
 
+## 6.5c Smart pricing
+
+**Persona:** the owner-operator who prices by hand and has no time for it; the
+`revenue_manager` who wants to see the reasoning ([spec 02](./02-personas-and-rbac.md)).
+
+The price of every future night, worked out from the host's own bookings, free and built in.
+Not a black box: a chain of named steps from the price of an average night to tonight's, each
+with its effect, and the final number is exactly their product.
+
+- **SP-1 Reasons.** Season (a named season's own percentage, else what the month sold for in
+  the past), weekday, public holidays and the nights they stretch, pace (how full the host's
+  places are around the night against how full they usually are by now), rooms left in the
+  type, time to arrival, and one to three nights stuck between two stays. Each can be switched
+  off. All arithmetic is integer minor units moved by basis points.
+- **SP-2 It learns from the host.** Demand by month, weekday and lead time is learned from the
+  type's own stays, then from the host's other places in the same city (or everywhere, when a
+  city has fewer than three), and from modest defaults until there is a history. The screen
+  says which it used. No market data is bought and none is claimed.
+- **SP-3 Limits are absolute (YR-2).** A lowest and a highest price, and the largest move in a
+  day under autopilot. A limit that holds a price back is a step of its own ("your lowest price
+  keeps it at €90"), never a silent clamp. Autopilot needs a lowest price; the screen offers one.
+- **SP-4 Modes.** *Off*, *Suggest* (tips on the calendar, one press to use, dismissible per
+  night) and *Autopilot* (applied by the worker after every booking, cancellation or
+  availability change and once a night). Three strategies lean the same reasons differently:
+  fill nights, balanced, earn more per night.
+- **SP-5 Hand prices win (YR-5).** A night a person priced is left alone, for good unless the
+  host chooses a time, and can be handed back in one press. A move under 2 % is not worth a
+  push to every channel and is not proposed.
+- **SP-6 Nobody switches it on blind (YR-3).** The page replays the last 180 nights with only
+  what was known when each was booked and answers with a range and its assumptions: careful
+  (a price 10 % higher loses 10 % of the bookings) to hopeful (every guest still books).
+- **SP-7 What it earned.** Counted from nights that sold at a smart price, against the price
+  they replaced; nothing is estimated.
+- **SP-8 Everything can be undone.** Applying is one bulk operation with its inverse, pushed by
+  the ordinary ARI queue with `rate_day.source = smart_pricing`. Switching off asks whether to
+  keep the prices or put back the ones from before.
+- **SP-9 One driver per listing.** Autopilot is refused on a property whose outside engine
+  applies its prices without review (§6.5b), and says which one to switch off.
+- **SP-10** Settings are copied from one place to others; prices never are.
+
+Holidays are computed for the countries we hold (fixed dates, Western and Orthodox Easter,
+"first Monday of", and the Islamic feasts by the Umm al-Qura calendar, which a local moon
+sighting can move by a day). `packages/core/src/pricing/smart` is pure; the job reads and
+writes. Tables: `smart_pricing` (what the host decided) and `price_suggestion` (what each night
+should cost and why), migration 0032.
+
 ## 6.6 Promotions and pricing tools
 
 **Persona:** the `revenue_manager` and the owner-operator who prices by hand (spec 02).
@@ -272,12 +344,14 @@ there after the morning pull.
   season) on a listing or the whole organization. **Shipped:** added and removed from the
   year view, which outlines their nights and shows what each actually charges, read from the
   nights themselves: the median weeknight and Friday–Saturday price and the most common
-  minimum stay. Not stored next to the season, so they never disagree with the calendar.
+  minimum stay. Not stored next to the season, so they never disagree with the calendar. A
+  season may carry what the host says it is worth ("+35 %"); smart pricing then uses that
+  instead of what it learned, and prices the listing again at once.
 - **Pricing & availability** (the calendar's gear) — one page per base rate plan:
   base and weekend price, minimum and maximum nights, each applied to every future night
-  through a dry run, as one reversible bulk operation (BULK-1/2); the price-tips mode
-  (suggest / apply within the rails / off) and the floor and ceiling, which are the rate
-  import's own settings (§6.5b); derived plans; check-in and check-out days and the
+  through a dry run, as one reversible bulk operation (BULK-1/2); whether smart pricing is
+  off, suggesting or on autopilot, with the way there (§6.5c), and where an outside engine is
+  connected its own mode, floor and ceiling (§6.5b); derived plans; check-in and check-out days and the
   availability rules read from the nights; taxes; channel connections; promo codes.
 - **Channel markup and rounding** — basis points per OTA (Airbnb, Booking.com, Vrbo,
   Expedia), kept in `property.settings.pricing`, and how a marked-up price is rounded (up to

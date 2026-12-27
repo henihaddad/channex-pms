@@ -597,6 +597,24 @@ export class DrizzleSmartPricingRepository {
     });
   }
 
+  /** The outside engine that applies its own prices on this property, if one does (SP-9). */
+  async outsideDriver(propertyId: string): Promise<string | null> {
+    const [r] = await rawRows<{ provider: string }>(
+      this.tx,
+      sql`select provider from rate_import_settings where property_id = ${propertyId} and enabled and auto_apply`,
+    );
+    return r?.provider ?? null;
+  }
+
+  /** Whether smart pricing sets prices by itself anywhere on this property (SP-9). */
+  async onAutopilot(propertyId: string): Promise<boolean> {
+    const rows = await rawRows<{ one: number }>(
+      this.tx,
+      sql`select 1 as one from smart_pricing where property_id = ${propertyId} and mode = 'autopilot' limit 1`,
+    );
+    return rows.length > 0;
+  }
+
   /** Forget what was suggested and applied from a night on (after a restore, or when switched off). */
   async forget(ratePlanId: string, from: string): Promise<void> {
     await this.tx.execute(

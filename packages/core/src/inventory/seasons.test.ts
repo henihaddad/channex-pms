@@ -9,6 +9,17 @@ import {
   validateSeason,
 } from "./seasons.js";
 
+describe("what a season is worth", () => {
+  const season = { name: "Summer", ranges: [{ from: "2027-06-15", to: "2027-09-15" }] };
+  it("takes a change either way and refuses a wild one", () => {
+    expect(validateSeason({ ...season, upliftBps: 2_500 })).toEqual([]);
+    expect(validateSeason({ ...season, upliftBps: -2_000 })).toEqual([]);
+    expect(validateSeason({ ...season, upliftBps: null })).toEqual([]);
+    expect(validateSeason({ ...season, upliftBps: 60_000 })).toHaveLength(1);
+    expect(validateSeason({ ...season, upliftBps: -9_500 })).toHaveLength(1);
+  });
+});
+
 describe("seasons (spec 06 §6.6)", () => {
   it("accepts a named season of non-overlapping ranges", () => {
     expect(

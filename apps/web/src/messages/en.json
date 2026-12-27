@@ -1139,7 +1139,7 @@
       "nothing": "Nothing to change: future nights already have these values.",
       "invalid": "Enter a price, or a whole number of nights.",
       "failed": "Could not preview that change.",
-      "tips": "Price tips",
+      "tips": "Outside pricing engine",
       "tipsHint": "What your pricing engine proposes, from Pricing import",
       "tipsSuggest": "Suggest, I apply",
       "tipsAuto": "Apply automatically within my price limits",
@@ -1219,8 +1219,19 @@
       "lastPush": "last sent {date}",
       "syncLink": "See sync health",
       "back": "Back to calendar",
-      "saveNote": "Save keeps markup, rounding, discounts, price tips and price limits. Prices and stay limits apply with their own preview above."
-    }
+      "saveNote": "Save keeps markup, rounding, discounts, price tips and price limits. Prices and stay limits apply with their own preview above.",
+      "smart": "Smart pricing",
+      "smartHint": "Suggests a price for every night, with its reasons",
+      "smartOpen": "Open smart pricing",
+      "smartMode": {
+        "off": "Off",
+        "suggest": "Suggest",
+        "autopilot": "Autopilot"
+      }
+    },
+    "seasonWorth": "Price change",
+    "seasonWorthAuto": "Learned",
+    "seasonWorthHint": "Smart pricing adds or takes this off on the season's nights. Leave it empty and it uses what your bookings show."
   },
   "channels": {
     "title": "Channels",
@@ -4550,7 +4561,8 @@
       "base_below_min": "The average night is below your minimum.",
       "base_above_max": "The average night is above your maximum.",
       "autopilot_needs_min": "Autopilot needs a minimum price, so no night is ever sold too cheap.",
-      "not_a_price": "That is not a price."
+      "not_a_price": "That is not a price.",
+      "outside_engine": "Another pricing engine already sets prices here by itself. In Pricing & availability, let it only suggest, then switch autopilot on."
     },
     "chartTitle": "The months ahead",
     "chartHint": "Point at a night to compare, click it to see why.",

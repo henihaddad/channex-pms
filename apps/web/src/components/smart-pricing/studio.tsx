@@ -87,11 +87,14 @@ export function PricingStudio({ detail }: { detail: PricingDetail }) {
   const [shownDetail, setShownDetail] = useState(detail);
   if (shownDetail !== detail) {
     setShownDetail(detail);
-    setSaved(place.settings);
-    setDraft(place.settings);
-    setAmounts(text(place.settings));
-    setPreview(detail.preview);
-    setReplay(detail.replay);
+    // what the host is still choosing outlives them; only settings saved meanwhile replace it
+    if (!dirty || JSON.stringify(place.settings) !== JSON.stringify(saved)) {
+      setSaved(place.settings);
+      setDraft(place.settings);
+      setAmounts(text(place.settings));
+      setPreview(detail.preview);
+      setReplay(detail.replay);
+    }
   }
 
   // a change shows its effect on the months ahead before anything is saved

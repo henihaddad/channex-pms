@@ -25,6 +25,8 @@ import {
   pauseChannel,
   resumeChannel,
 } from "./channel-ops";
+import { PRICING_OPS } from "./pricing-ops";
+import { STAY_OPS } from "./stay-ops";
 
 // ---- shared bits -------------------------------------------------------------------------
 
@@ -809,9 +811,11 @@ export const OPS: readonly Op[] = [
   setPrices,
   setAvailability,
   setMinStay,
+  ...PRICING_OPS,
   listReservations,
   getReservation,
   createReservation,
+  ...STAY_OPS,
   cancelReservation,
   listConversations,
   readConversation,

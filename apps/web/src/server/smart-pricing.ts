@@ -172,6 +172,8 @@ export async function savePricing(
   const plan = await planOf(ctx, ratePlanId);
   const next = parseSmartPricing(raw);
   const problems = smartPricingProblems(next);
+  if (next.mode === "autopilot" && (await repoOf(ctx).outsideDriver(plan.propertyId)) !== null)
+    problems.push("outside_engine");
   if (problems.length > 0) return { problems, applied: 0, suggested: 0 };
   const { clock } = await container();
   await repoOf(ctx).save(plan, next, ctx.userId, clock.now().toString());
@@ -184,6 +186,11 @@ export async function savePricing(
     propertyId: plan.propertyId,
   });
   return { problems: [], applied: run?.applied ?? 0, suggested: run?.suggested ?? 0 };
+}
+
+/** Price a property again because something the host decides there changed (a season). */
+export async function repriceProperty(ctx: ActorCtx, propertyId: string): Promise<void> {
+  await refreshPlans(ctx.tx, ctx.orgId, (await container()).clock, { propertyId });
 }
 
 /** Turn suggestions on for many places at once; ones already on keep their own settings. */

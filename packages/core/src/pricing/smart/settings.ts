@@ -95,7 +95,9 @@ export type SettingsProblem =
   | "base_below_min"
   | "base_above_max"
   /** Autopilot without a floor could sell a night for next to nothing; it needs one. */
-  | "autopilot_needs_min";
+  | "autopilot_needs_min"
+  /** An outside engine already sets prices here by itself: two of them would fight (SP-9). */
+  | "outside_engine";
 
 /** What is wrong with these settings before they are saved, or nothing. */
 export function smartPricingProblems(s: SmartPricingSettings): SettingsProblem[] {

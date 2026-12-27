@@ -5,6 +5,7 @@ import {
   DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
   DrizzleSeasonRepository,
+  DrizzleSmartPricingRepository,
   rawRows,
   sql,
   type RateImportSettings,
@@ -62,6 +63,7 @@ const loadSettings = withPermission<
       };
       defaults: PricingDefaults;
       imports: RateImportSettings;
+      smart: "off" | "suggest" | "autopilot";
       seasons: SeasonRow[];
       promos: Array<{
         code: string;
@@ -139,6 +141,10 @@ const loadSettings = withPermission<
       },
       defaults: await new DrizzlePricingDefaultsRepository(ctx.tx).get(pid),
       imports: await new DrizzleRateImportRepository(ctx.tx, ctx.orgId).get(pid),
+      smart:
+        (
+          await new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).plans({ ratePlanId: plan.id })
+        )[0]?.settings.mode ?? "off",
       seasons: await new DrizzleSeasonRepository(ctx.tx, ctx.orgId).list(pid),
       promos: await rawRows(
         ctx.tx,
@@ -176,7 +182,7 @@ const NAV = [
  * Pricing & availability (spec 06 §6.6), reached from the calendar's gear: what every
  * night of one rate plan starts from. Prices and stay limits apply to future nights
  * through a dry run and an undo; markup, rounding and discounts are kept with the property;
- * the price-tips mode, floor and ceiling are the rate import's own settings.
+ * who proposes prices is smart pricing (§6.5c), or an outside engine where one is connected.
  */
 export async function generateMetadata() {
   const t = await getTranslations("calendar.settings");
@@ -228,6 +234,8 @@ export default async function PricingSettingsPage({
   const major = (minor: number | null | undefined) =>
     minor == null ? "" : priceInput(minor, cur, locale);
   const pct = (bps: number | null | undefined) => (bps == null ? "" : `${String(bps / 100)}%`);
+  // the import's own switches show only where an outside engine is connected
+  const engine = d.imports.enabled && d.imports.providerRef !== null;
   const tipsMode = !d.imports.enabled ? "off" : d.imports.autoApply ? "auto" : "suggest";
   const connected = new Set(d.connections.map((c) => channelName(c.adapterCode)));
   const example = d.stats.weekend ?? d.stats.weekday;
@@ -341,41 +349,65 @@ export default async function PricingSettingsPage({
               ]}
             />
             <div className={row}>
-              {label(t("tips"), t("tipsHint"))}
-              <select name="tips" defaultValue={tipsMode} className={select}>
-                <option value="suggest">{t("tipsSuggest")}</option>
-                <option value="auto">{t("tipsAuto")}</option>
-                <option value="off">{t("tipsOff")}</option>
-              </select>
-            </div>
-            <div className={row}>
-              {label(t("rails"), t("railsHint"))}
-              <span className="flex items-center gap-2">
-                <input
-                  name="floor"
-                  aria-label={t("floor")}
-                  className={input}
-                  placeholder="—"
-                  defaultValue={
-                    d.imports.guardRails.floorMinor == null
-                      ? ""
-                      : `${symbol}${major(d.imports.guardRails.floorMinor)}`
+              {label(t("smart"), t("smartHint"))}
+              <span className="flex flex-wrap items-center gap-3 text-sm">
+                <Chip
+                  size="sm"
+                  color={
+                    d.smart === "autopilot"
+                      ? "success"
+                      : d.smart === "suggest"
+                        ? "accent"
+                        : "default"
                   }
-                />
-                <span className="text-muted">{t("to")}</span>
-                <input
-                  name="ceiling"
-                  aria-label={t("ceiling")}
-                  className={input}
-                  placeholder="—"
-                  defaultValue={
-                    d.imports.guardRails.ceilingMinor == null
-                      ? ""
-                      : `${symbol}${major(d.imports.guardRails.ceilingMinor)}`
-                  }
-                />
+                >
+                  {t(`smartMode.${d.smart}`)}
+                </Chip>
+                <Link href={`/calendar/pricing/${plan.id}`} className="font-semibold">
+                  {t("smartOpen")}
+                </Link>
               </span>
             </div>
+            {engine ? (
+              <>
+                <div className={row}>
+                  {label(t("tips"), t("tipsHint"))}
+                  <select name="tips" defaultValue={tipsMode} className={select}>
+                    <option value="suggest">{t("tipsSuggest")}</option>
+                    <option value="auto">{t("tipsAuto")}</option>
+                    <option value="off">{t("tipsOff")}</option>
+                  </select>
+                </div>
+                <div className={row}>
+                  {label(t("rails"), t("railsHint"))}
+                  <span className="flex items-center gap-2">
+                    <input
+                      name="floor"
+                      aria-label={t("floor")}
+                      className={input}
+                      placeholder="—"
+                      defaultValue={
+                        d.imports.guardRails.floorMinor == null
+                          ? ""
+                          : `${symbol}${major(d.imports.guardRails.floorMinor)}`
+                      }
+                    />
+                    <span className="text-muted">{t("to")}</span>
+                    <input
+                      name="ceiling"
+                      aria-label={t("ceiling")}
+                      className={input}
+                      placeholder="—"
+                      defaultValue={
+                        d.imports.guardRails.ceilingMinor == null
+                          ? ""
+                          : `${symbol}${major(d.imports.guardRails.ceilingMinor)}`
+                      }
+                    />
+                  </span>
+                </div>
+              </>
+            ) : null}
             <div className={row}>
               {label(t("derived"))}
               <span className="text-sm">

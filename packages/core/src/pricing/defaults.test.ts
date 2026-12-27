@@ -6,10 +6,22 @@ import {
   MAX_MARKUP_BPS,
   channelComparison,
   channelKey,
+  parseSignedPercentBps,
   guestPrice,
   parsePricingDefaults,
   parsePercentBps,
 } from "./defaults.js";
+
+describe("a signed percentage", () => {
+  it("keeps the sign the host typed", () => {
+    expect(parseSignedPercentBps("−15%")).toBe(-1500);
+    expect(parseSignedPercentBps("-7,5")).toBe(-750);
+    expect(parseSignedPercentBps("+20")).toBe(2000);
+    expect(parseSignedPercentBps("20 %")).toBe(2000);
+    expect(parseSignedPercentBps("")).toBeNull();
+    expect(parseSignedPercentBps("a lot")).toBeNull();
+  });
+});
 
 describe("pricing defaults (spec 06 §6.6)", () => {
   it("reads what was stored and drops what makes no sense", () => {

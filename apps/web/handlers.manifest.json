@@ -139,6 +139,149 @@
     "permission": "yield_rule:update"
   },
   {
+    "file": "src/app/(console)/calendar/pricing/pricing.actions.ts",
+    "export": "applyTipsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:update_rate",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/pricing/pricing.actions.ts",
+    "export": "copyPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/pricing/pricing.actions.ts",
+    "export": "dismissTipsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:update_rate",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/pricing/pricing.actions.ts",
+    "export": "loadPricingDetail",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/pricing/pricing.actions.ts",
+    "export": "loadPricingOverview",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/pricing/pricing.actions.ts",
+    "export": "previewPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/pricing/pricing.actions.ts",
+    "export": "releaseNightsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:update_rate",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/pricing/pricing.actions.ts",
+    "export": "savePricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/pricing/pricing.actions.ts",
+    "export": "stopPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/pricing/pricing.actions.ts",
+    "export": "suggestForAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/rooms.actions.ts",
+    "export": "assignWaitingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:assign_unit"
+  },
+  {
+    "file": "src/app/(console)/calendar/rooms.actions.ts",
+    "export": "blockRoomAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "block:manage"
+  },
+  {
+    "file": "src/app/(console)/calendar/rooms.actions.ts",
+    "export": "changeStayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/calendar/rooms.actions.ts",
+    "export": "lockRoomAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:assign_unit"
+  },
+  {
+    "file": "src/app/(console)/calendar/rooms.actions.ts",
+    "export": "moveRoomsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:assign_unit"
+  },
+  {
+    "file": "src/app/(console)/calendar/rooms.actions.ts",
+    "export": "quoteStayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/calendar/rooms.actions.ts",
+    "export": "stayCardAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read"
+  },
+  {
+    "file": "src/app/(console)/calendar/rooms.actions.ts",
+    "export": "unblockRoomAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "block:manage"
+  },
+  {
+    "file": "src/app/(console)/calendar/rooms.actions.ts",
+    "export": "undoStayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
     "file": "src/app/(console)/channels/channels.actions.ts",
     "export": "acknowledgeEventAction",
     "kind": "action",
@@ -1216,13 +1359,6 @@
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
-    "export": "assignUnitAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "booking:assign_unit"
-  },
-  {
-    "file": "src/app/(console)/reservations/reservations.actions.ts",
     "export": "autoAssignAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1234,14 +1370,6 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "booking:cancel"
-  },
-  {
-    "file": "src/app/(console)/reservations/reservations.actions.ts",
-    "export": "changeDatesAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "booking:modify",
-    "scope": "property"
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
@@ -1855,6 +1983,14 @@
     "permission": "ari:update_restriction"
   },
   {
+    "file": "src/app/api/v1/ari/night/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:read",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/api/v1/ari/prices/route.ts",
     "export": "PUT",
     "kind": "route",
@@ -2088,6 +2224,34 @@
     "publicReason": "catalogue"
   },
   {
+    "file": "src/app/api/v1/pricing/apply/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:update_rate"
+  },
+  {
+    "file": "src/app/api/v1/pricing/explain/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:read"
+  },
+  {
+    "file": "src/app/api/v1/pricing/settings/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:update"
+  },
+  {
+    "file": "src/app/api/v1/pricing/suggestions/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:read"
+  },
+  {
     "file": "src/app/api/v1/properties/inventory/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2124,6 +2288,20 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "booking:cancel"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/dates/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/room/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:assign_unit"
   },
   {
     "file": "src/app/api/v1/reservations/[id]/route.ts",
@@ -2291,6 +2469,20 @@
   },
   {
     "file": "src/app/api/v1/test/seed-portfolio/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "test_hook"
+  },
+  {
+    "file": "src/app/api/v1/test/showcase/photo/[name]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "test_hook"
+  },
+  {
+    "file": "src/app/api/v1/test/showcase/route.ts",
     "export": "POST",
     "kind": "route",
     "wrapper": "publicRoute",

@@ -11,6 +11,7 @@ export {
   MAX_DISCOUNT_BPS,
   parsePricingDefaults,
   parsePercentBps,
+  parseSignedPercentBps,
   channelKey,
   guestPrice,
   channelComparison,

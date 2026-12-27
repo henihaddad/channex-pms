@@ -114,12 +114,13 @@ names the consequence; an action that is off says why under it, not only in a ho
 
 | Action | Notes |
 |---|---|
-| Assign / move unit | Availability-aware; warns on attribute mismatch and on moving an in-stay guest. `single_unit` properties skip this entirely. |
-| Auto-assign | For `multi_unit`/`hotel`: keeps stays contiguous, minimises moves; previewable. |
+| Assign / move unit | On the reservation, its card, and by dragging on the calendar (CAL-12). One rule for all of them, checked by the server under a lock on the property (RES-7). `single_unit` properties skip this entirely. |
+| Lock a room | "She asked for 201": the stay keeps its room until someone unlocks it; auto-assign and drags leave it alone. |
+| Auto-assign | For `multi_unit`/`hotel`: gives a room to every stay that waits for one, back to back so long free stretches survive; nobody who has a room is moved; undoable. |
 | Issue / rotate / revoke access | Generates a `AccessCredential` via the `LockProvider` port or manual code entry; schedules delivery by automation. |
 | Check in / out | `hotel` kind: full desk flow. STR kinds: an arrival/departure confirmation that flips unit state and starts the turnover clock. |
 | No-show | Applies policy fee, releases the unit, records the reason. |
-| Modify (direct bookings) | Dates, occupancy, rate plan, extras — reprices and recalculates availability. **OTA bookings are modified at the OTA**; we say so plainly. |
+| Modify (direct bookings) | Dates: built (RES-8). Occupancy, rate plan and extras: cancel and book again for now. **OTA bookings are modified at the OTA**; we say so plainly. |
 | Cancel | Policy-driven fees, releases availability, notifies guest, revokes access, cancels turnover tasks. |
 | Add charge / payment, split folio | See §8.8. |
 | Resolve unmapped | See §8.5. |
@@ -127,6 +128,21 @@ names the consequence; an action that is off says why under it, not only in a ho
 - **RES-5** Every action states its side effects before committing ("releases 2
   nights on Alfama 2B, revokes the door code, cancels Thursday's clean").
 - **RES-6** Permission-blocked actions are visible but disabled with the reason.
+- **RES-7** A stay moves to a room of its own type that is in service, not blocked and free on
+  every one of its nights, unless its room is locked or the guest has left. Two stays may trade
+  rooms in one step. A refusal names the guest or the block in the way. The turnover, its
+  same-day window and the door code follow the guest: the code of the old room is revoked and
+  the new one issued (INV-14), and the timeline says so.
+- **RES-8** New dates for a stay sold here are quoted first: nights the guest already had keep
+  their agreed price, new nights take today's; the host sees both totals, chooses the new
+  price, the old one or another, and is told which rules of the rate plan the dates break and
+  whether the room changes. Saving writes a revision like any booking change, so availability,
+  turnovers, door codes and every channel follow. Refused when the type is full on a night.
+  Undo puts dates, price and room back unless the booking changed again or a night was sold.
+- **RES-9** A revision from a channel keeps what belongs to the property: the room, its lock
+  and the check-in state stay with each stay as long as its dates and room type still allow it.
+  A stay whose new dates clash with the next guest gives up its room and waits for one, in
+  sight, instead of overlapping silently.
 
 ## 8.5 Mapping resolution queue
 
@@ -240,8 +256,8 @@ Native to us; Channex has no billing concept.
 Everything above applies; additionally, `hotel` properties get:
 
 - **Today board**: arrivals, departures, in-house, with one-click check-in/out.
-- **Room rack**: rooms × 14 days, occupied/arriving/departing/blocked/dirty, with
-  drag-and-drop moves.
+- **Room rack**: rooms × 14 days, occupied/arriving/departing/blocked/dirty. Moving a guest is
+  done on the calendar, which has the same rows with prices above them (CAL-12).
 - Registration cards, walk-in creation at the desk, shift handover notes with
   acknowledgement.
 - Housekeeping runs on the same `TurnoverTask` model with corridor-style boards
@@ -266,8 +282,10 @@ create runs ("Available. 3 nights · minimum stay 2 · …" or the reasons it is
 name looks up returning guests (sealed names, so `booking:read_pii`, audited) and picking one
 fills the contact and language (an ARIA combobox: Up/Down, Enter, Esc). Create is off while
 the check says the stay cannot be sold; a failed create says why next to the button, field by
-field, in the host's language. The form is prefilled from `propertyId`, `arrivalDate`,
-`departureDate` and `guest` in the URL (the calendar and the command palette), and a `guest`
+field, in the host's language. Where the type has several rooms, **Room number** lists them, free ones first, with "Choose
+later"; a room that is taken is refused before anything is written, by name. The form is
+prefilled from `propertyId`, `roomTypeId`, `unitId`, `arrivalDate`, `departureDate` and `guest`
+in the URL (the calendar, a room on it, and the command palette), and a `guest`
 that matches exactly one returning guest selects them. Persona: `reservations_agent`.
 
 **Owner stays** are created as `UnitBlock`s of reason `owner_stay` (by staff or by
