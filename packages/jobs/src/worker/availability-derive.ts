@@ -1,20 +1,12 @@
-import type { Id } from "@pms/core";
-import { computeAvailable, type DomainEvent, type RevisionDiff } from "@pms/core";
-import {
-  asSystem,
-  bookedNightsByRoomType,
-  claimEvent,
-  DrizzleAriStore,
-  enqueueOutbox,
-  rawRows,
-  sql,
-  type Db,
-} from "@pms/db";
+import type { DomainEvent, RevisionDiff } from "@pms/core";
+import { asSystem, claimEvent, type Db } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { recomputeAvailability } from "../availability.js";
 
 /**
- * Consumer of booking.revision_applied: recompute availability for the room
- * types and dates the diff touched (spec 05 §5.4.2) and queue an ARI push.
+ * Consumer of booking.revision_applied: works out availability again for the room types and
+ * nights the diff touched (spec 05 §5.4.2) and queues an ARI push. Closed nights and holds
+ * count as everywhere else: a cancelled booking does not open a night the owner stays.
  * Idempotent through processed_event; coalesced through the ari.changed dedupe key.
  */
 export async function deriveAvailability(
@@ -24,66 +16,39 @@ export async function deriveAvailability(
   nowMs: number,
 ): Promise<{ cells: number; overbooked: number }> {
   const payload = event.payload as { propertyId: string; diff: RevisionDiff };
-  const touched = [...payload.diff.nightsAdded, ...payload.diff.nightsRemoved].filter(
-    (n) => n.roomTypeId !== null,
-  );
-  if (touched.length === 0) return { cells: 0, overbooked: 0 };
+  /** Room type to the first and last night touched. */
+  const ranges = new Map<string, { from: string; to: string }>();
+  for (const n of [...payload.diff.nightsAdded, ...payload.diff.nightsRemoved]) {
+    if (n.roomTypeId === null) continue; // not mapped yet: nothing to work out
+    const r = ranges.get(n.roomTypeId);
+    if (!r) ranges.set(n.roomTypeId, { from: n.date, to: n.date });
+    else if (n.date < r.from) r.from = n.date;
+    else if (n.date > r.to) r.to = n.date;
+  }
+  if (ranges.size === 0) return { cells: 0, overbooked: 0 };
   return asSystem(db, event.orgId, async (tx) => {
     if (!(await claimEvent(tx, event.orgId, "availability.derive", event.dedupeKey)))
       return { cells: 0, overbooked: 0 };
-    const dates = touched.map((n) => n.date).sort();
-    const dateFrom = dates[0]!;
-    const dateTo = dates.at(-1)!;
-    const booked = await bookedNightsByRoomType(tx, payload.propertyId, dateFrom, dateTo);
-    const roomTypes = await rawRows<{ id: string; count_of_rooms: number }>(
-      tx,
-      sql`select id, count_of_rooms from room_type where property_id = ${payload.propertyId} and archived_at is null`,
-    );
-    const counts = new Map(roomTypes.map((r) => [r.id, r.count_of_rooms]));
-    const store = new DrizzleAriStore(tx);
-    let cells = 0;
-    let overbooked = 0;
-    const seen = new Set<string>();
-    for (const n of touched) {
-      const k = `${n.roomTypeId!}|${n.date}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      const countOfRooms = counts.get(n.roomTypeId!);
-      if (countOfRooms === undefined) continue; // unmapped or unknown room type: nothing to derive
-      const { available, overbookedBy } = computeAvailable({
-        countOfRooms,
-        booked: booked.get(k) ?? 0,
-        outOfOrder: 0,
-        blocks: 0,
-        keepBack: 0,
-      });
-      if (overbookedBy > 0) {
-        overbooked += 1;
-        log.error(
-          { propertyId: payload.propertyId, roomTypeId: n.roomTypeId, date: n.date, overbookedBy },
-          "availability.overbooked",
-        );
-      }
-      await store.setAvailability(
-        payload.propertyId,
+    const total = { cells: 0, overbooked: 0 };
+    for (const [roomTypeId, { from, to }] of ranges) {
+      const r = await recomputeAvailability(
+        tx,
         event.orgId,
-        n.roomTypeId!,
-        n.date,
-        available,
+        payload.propertyId,
+        roomTypeId,
+        from,
+        to,
+        nowMs,
         "booking",
       );
-      cells += 1;
+      total.cells += r.cells;
+      total.overbooked += r.overbooked;
+      if (r.overbooked > 0)
+        log.error(
+          { propertyId: payload.propertyId, roomTypeId, from, to, nights: r.overbooked },
+          "availability.overbooked",
+        );
     }
-    if (cells > 0) {
-      await enqueueOutbox(tx, {
-        type: "ari.changed",
-        orgId: event.orgId,
-        aggregate: { kind: "property", id: payload.propertyId as Id },
-        payload: { propertyId: payload.propertyId, source: "booking" },
-        occurredAt: new Date(nowMs).toISOString(),
-        dedupeKey: `ari.changed:${payload.propertyId}:${String(Math.floor(nowMs / 3000))}`,
-      });
-    }
-    return { cells, overbooked };
+    return total;
   });
 }

@@ -493,7 +493,8 @@ language, and a runbook entry. "Sync failed" with no explanation is a bug.
   Expedia, Vrbo, Direct, and "Other" for anything else Channex carries): its status, how many
   properties and rooms use it, which rooms are not assigned yet, and the one action the card
   needs (connect, assign rooms, manage). "Rooms per channel" lists every room with the
-  channel room it maps to. For channels we do not connect, each property publishes a
-  read-only iCal feed of its closed nights at an unguessable address derived from the
-  property's webhook token (persona: the independent host who also lists on a site Channex
-  does not cover).
+  channel room it maps to. For sites Channex does not cover, the page leads to the calendar
+  links of [06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection),
+  which read that site's calendar and give it ours. Each property also publishes a read-only
+  iCal feed of its closed nights at an unguessable address derived from the property's webhook
+  token, for an owner or a cleaner who follows one place in a calendar of their own.

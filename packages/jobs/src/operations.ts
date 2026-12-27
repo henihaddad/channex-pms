@@ -21,8 +21,10 @@ import {
   DrizzleStayExtraRepository,
   rawRows,
   sql,
+  tiedProperties,
   withoutTenant,
   type Db,
+  type Replanned,
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
@@ -131,9 +133,27 @@ export async function replanOperations(
 
 /**
  * Plans the property's cleaning tasks again and tells the people assigned what changed. Used
- * when a booking changed and when hours were agreed with a guest (spec 10 §10.5a).
+ * when a booking changed, when hours were agreed with a guest (spec 10 §10.5a) and when another
+ * site's calendar brought or lost a guest (spec 06 §6.7a). Where the house is also sold whole or
+ * by the floor (spec 06 §6.7b), a guest here is an arrival there: those are planned again too.
  */
-async function replanProperty(deps: OpsDeps, tx: Tx, orgId: string, propertyId: string) {
+export async function replanProperty(
+  deps: OpsDeps,
+  tx: Tx,
+  orgId: string,
+  propertyId: string,
+): Promise<Replanned> {
+  const r = await replanOne(deps, tx, orgId, propertyId);
+  for (const id of await tiedProperties(tx, propertyId)) await replanOne(deps, tx, orgId, id);
+  return r;
+}
+
+async function replanOne(
+  deps: OpsDeps,
+  tx: Tx,
+  orgId: string,
+  propertyId: string,
+): Promise<Replanned> {
   const ops = new DrizzleOperationsRepository(tx, orgId);
   const house = await houseTimes(tx, propertyId);
   const today = deps.clock.today(house.timezone);

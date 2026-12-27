@@ -33,6 +33,7 @@ describe("format", () => {
     expect(day("2026-11-14")).toBe("Sat 14 Nov");
     expect(stay("2026-11-14", "2026-11-17")).toMatch(/14 → .* 17 Nov$/);
     expect(stay("2026-11-30", "2026-12-02")).toMatch(/30 Nov → .* 2 Dec$/);
+    expect(stay("2026-11-14", "2026-11-17", "ar")).toMatch(/14 ← /);
     expect(nightsBetween("2026-11-14", "2026-11-17")).toBe(3);
   });
   it("writes elapsed time", () => {

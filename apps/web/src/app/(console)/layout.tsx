@@ -56,9 +56,10 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tcal,
     tauto,
     tcp,
+    tdb,
   ] = await Promise.all([
     orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
-    orgId ? reservationBadges(orgId) : { requests: 0, needsRoom: 0, extras: 0 },
+    reservationBadges(orgId),
     orgId ? consoleContext(orgId) : null,
     memberships(session.userId),
     currentUserProfile(session.userId),
@@ -80,6 +81,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("calendar"),
     getTranslations("autopilot"),
     getTranslations("channelPrices"),
+    getTranslations("doubleBookings"),
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
   // the role in the org from the cookie came with the rest; only a fallback org needs its own read
@@ -124,10 +126,31 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       ],
     },
     {
-      item: { href: "/reservations", label: t("reservations") },
+      item: {
+        href: "/reservations",
+        label: t("reservations"),
+        // somebody stands without a bed: the one thing about reservations that cannot wait
+        ...(resBadges.booked2 > 0
+          ? {
+              badge: resBadges.booked2,
+              alert: true,
+              badgeLabel: tdb("badge", { n: resBadges.booked2 }),
+            }
+          : {}),
+      },
       firstTab: t("tabs.all"),
       // Front desk (hotel-kind only, spec 08 §8.10) is reached from Check-in, not a tab of its own.
       tabs: [
+        // only there while there is one: it is a page nobody should need
+        ...(resBadges.hasDoubles
+          ? [
+              {
+                href: "/reservations/double-bookings",
+                label: tdb("title"),
+                count: resBadges.booked2 || undefined,
+              },
+            ]
+          : []),
         { href: "/reservations/check-in", label: t2("tabs.checkIn") },
         { href: "/reservations/guests", label: t2("tabs.guests") },
         {
@@ -162,6 +185,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         { href: "/properties/rooms", label: tprop("tabs.rooms") },
         { href: "/properties/rate-plans", label: tprop("tabs.plans") },
         { href: "/properties/amenities", label: tprop("tabs.amenities") },
+        { href: "/properties/combined", label: t("tabs.combined") },
       ],
     },
     {
@@ -170,6 +194,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       tabs: [
         { href: "/channels/prices", label: tcp("tab") },
         { href: "/channels/rooms", label: tch("board.roomsTab") },
+        { href: "/channels/calendars", label: t("tabs.calendarLinks") },
         { href: "/booking-engine", label: t("bookingEngine") },
         { href: "/sync-health", label: t("syncHealth") },
       ],

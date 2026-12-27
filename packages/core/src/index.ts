@@ -19,6 +19,7 @@ export * from "./connectivity/index.js";
 export * from "./reservations/index.js";
 export * from "./properties/index.js";
 export * from "./channels/index.js";
+export * from "./calendar-links/index.js";
 export * from "./operations/index.js";
 export * from "./messaging/index.js";
 export * from "./guides/index.js";

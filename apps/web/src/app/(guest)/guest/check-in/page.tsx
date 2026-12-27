@@ -412,7 +412,9 @@ async function Guests({ p, host, sp }: { p: Portal; host: string; sp: Query }) {
                 className="flex min-h-14 items-center justify-between gap-3 px-4 py-2.5 hover:bg-surface-secondary"
               >
                 <span className="min-w-0">
-                  <bdi className="block truncate text-sm font-semibold">{nameOf(i)}</bdi>
+                  <span className="block truncate text-sm font-semibold">
+                    <bdi>{nameOf(i)}</bdi>
+                  </span>
                   <span
                     className={cn(
                       "flex items-center gap-1 text-[13px]",

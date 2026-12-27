@@ -905,7 +905,12 @@ export class DrizzleAnalyticsRepository {
   // ---- alerts -------------------------------------------------------------------------------------------
 
   async raise(candidates: readonly AlertCandidate[], today: string): Promise<number> {
-    let raised = 0;
+    return (await this.raiseNew(candidates, today)).length;
+  }
+
+  /** The same, for callers that tell somebody: only the keys nobody has heard of yet. */
+  async raiseNew(candidates: readonly AlertCandidate[], today: string): Promise<string[]> {
+    const raised: string[] = [];
     for (const c of candidates) {
       const [open] = await rawRows<{ id: string }>(
         this.tx,
@@ -930,9 +935,17 @@ export class DrizzleAnalyticsRepository {
           target: [s.alert.orgId, s.alert.type, s.alert.key, s.alert.raisedOn],
         })
         .returning({ id: s.alert.id });
-      raised += rows.length;
+      if (rows.length > 0) raised.push(c.key);
     }
     return raised;
+  }
+
+  /** The condition behind one alert is over. */
+  async resolveAlert(type: string, key: string): Promise<void> {
+    await this.tx.execute(
+      sql`update alert set state = 'resolved', resolved_at = now()
+        where org_id = ${this.orgId} and type = ${type} and key = ${key} and state in ('open', 'acknowledged')`,
+    );
   }
 
   async alerts(state: string | null = null, limit = 100): Promise<AlertRow[]> {

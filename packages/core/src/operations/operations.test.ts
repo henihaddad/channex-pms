@@ -290,6 +290,57 @@ describe("hours agreed with a guest (OPS-1a, UP-5)", () => {
   });
 });
 
+describe("a house that is also sold in parts (COMB-4)", () => {
+  // the family has the whole villa; the couple then arrives in a flat that is one of its floors
+  const family: Stay = {
+    bookingId: "family",
+    unitId: "villa",
+    arrivalDate: day(4),
+    departureDate: day(6),
+    status: "new",
+  };
+  const couple: Stay = {
+    bookingId: "couple",
+    unitId: "villa",
+    arrivalDate: day(6),
+    departureDate: day(8),
+    status: "new",
+    elsewhere: true,
+  };
+  const house = { checkInTime: "16:00", checkOutTime: "11:00", cleanMinutes: 120 };
+
+  it("has to be clean for whoever arrives in any of its rooms", () => {
+    expect(planTurnovers([family, couple], house)).toMatchObject([
+      {
+        date: day(6),
+        type: "changeover",
+        isSameDay: true,
+        windowTo: "15:30",
+        arrivingBookingId: "couple",
+      },
+      // and nothing on the 8th: the clean after the couple belongs to the flat
+    ]);
+    expect(planTurnovers([couple], house)).toEqual([]);
+  });
+
+  it("names the guest of the listing itself when two arrive on the same day", () => {
+    const next: Stay = { ...family, bookingId: "next", arrivalDate: day(6), departureDate: day(9) };
+    for (const stays of [
+      [family, couple, next],
+      [next, couple, family],
+    ])
+      expect(planTurnovers(stays, house)[0]).toMatchObject({ arrivingBookingId: "next" });
+  });
+
+  it("says when promised hours leave no time before they come, and only about its own guests", () => {
+    expect(turnoverClashes([{ ...family, checkOut: "15:00" }, couple], house)).toMatchObject([
+      { departingBookingId: "family", arrivingBookingId: "couple", leaves: "15:00" },
+    ]);
+    const next: Stay = { ...family, bookingId: "next", arrivalDate: day(8), departureDate: day(9) };
+    expect(turnoverClashes([{ ...couple, checkOut: "15:00" }, next], house)).toEqual([]);
+  });
+});
+
 describe("access credentials (INV-14)", () => {
   it("window brackets the stay in the property zone; cancellation revokes, moved dates reissue", async () => {
     const w = credentialWindow({

@@ -16,9 +16,11 @@ import {
   computeAlerts,
   deliverNotice,
   deliverOutbound,
+  deriveAvailability,
   executePayout,
   nightlyRollups,
   generateDueStatements,
+  judgeCalendarsAgain,
   pollPayouts,
   escalateTurnovers,
   expireHolds,
@@ -37,11 +39,13 @@ import {
   pollChannelHealth,
   pushChannelPrices,
   propertiesToProvision,
+  readDueCalendars,
   replanForExtra,
   replanOperations,
   runDailyCloses,
   runProvisioning,
   runSmartPricing,
+  watchDoubleBookings,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
 import { container } from "@/server/container";
@@ -73,6 +77,8 @@ export const POST = publicRoute("test_hook", async (req) => {
     rollups?: boolean;
     /** Test-only: expire every live hold now instead of in 15 minutes (BE-5 without waiting). */
     expireHoldsNow?: boolean;
+    /** Test-only: read every linked calendar now instead of within ten minutes (LINK-1). */
+    calendarsNow?: boolean;
     /** spec 12: metering, billing close, dunning, plugin deliveries and exports for the org. */
     platform?: boolean;
   };
@@ -100,12 +106,24 @@ export const POST = publicRoute("test_hook", async (req) => {
   const events = await drained(c.db.db);
   const published = events.length;
   const opsDeps = { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log };
+  const calendarDeps = { ...opsDeps, calendars: c.calendars };
   let replanned = 0;
   for (const e of events)
     if (e.type === "booking.revision_applied") {
+      await deriveAvailability(c.db.db, e, log, Date.now());
       await replanOperations(opsDeps, e);
+      await judgeCalendarsAgain(calendarDeps, e);
       replanned++;
     } else if (e.type === "booking.extra_agreed") await replanForExtra(opsDeps, e);
+  // spec 06 §6.7a, spec 08 §8.11a: the calendars of other sites, and who is booked twice
+  if (body.calendarsNow && body.orgId)
+    await asSystem(c.db.db, body.orgId, (tx) =>
+      tx.execute(
+        sql`update calendar_link set next_read_at = now() - interval '1 second' where state = 'active'`,
+      ),
+    );
+  const calendars = await readDueCalendars(calendarDeps);
+  const doubleBookings = body.orgId ? await watchDoubleBookings(opsDeps, body.orgId) : null;
   // spec 06 §6.5: automatic listings are priced again, as they are after every booking
   const smartPricing = body.orgId
     ? await runSmartPricing({ db: c.db.db, clock: c.clock, crypto: c.crypto, log }, body.orgId)
@@ -274,5 +292,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     platform,
     smartPricing,
     channelPrices,
+    calendars,
+    doubleBookings,
   });
 });

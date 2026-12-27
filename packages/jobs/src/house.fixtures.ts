@@ -30,6 +30,9 @@ import {
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import { applyDirectRevision } from "./booking-engine.js";
+import { judgeCalendarsAgain } from "./calendar-links.js";
+import { watchDoubleBookings } from "./double-bookings.js";
+import { deriveAvailability } from "./worker/availability-derive.js";
 import { syncThreads } from "./messaging.js";
 import { issueCredential, replanForExtra, replanOperations } from "./operations.js";
 
@@ -104,7 +107,12 @@ export async function openTestHouse(slug: string) {
       events.push(...batch);
       for (const e of batch) {
         const d = { db: handle.db, clock, crypto, lock, log };
-        if (e.type === "booking.revision_applied") await replanOperations(d, e);
+        if (e.type === "booking.revision_applied") {
+          await deriveAvailability(handle.db, e, log, clock.now().epochMilliseconds);
+          await replanOperations(d, e);
+          await judgeCalendarsAgain(d, e);
+          await watchDoubleBookings(d, ORG);
+        }
         if (e.type === "booking.extra_agreed") await replanForExtra(d, e);
       }
     }
@@ -360,6 +368,10 @@ export async function openTestHouse(slug: string) {
     },
     get at() {
       return at;
+    },
+    /** Which of several listings the helpers book in from now on. */
+    use: (l: Listing) => {
+      at = l;
     },
     run,
     query,

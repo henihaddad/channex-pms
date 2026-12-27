@@ -17,6 +17,11 @@ capabilities (rates, availability, restrictions, content, messaging, reviews,
 virtual cards), what credentials are needed, expected setup time, and a link to
 the channel-specific guide. Filter by "already connected", region, or capability.
 
+A site that is in no catalogue but shares a calendar is linked instead of connected
+([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection)):
+nights only, no prices and no guests. Where a channel can be connected for real, the page of the
+link says so.
+
 ## 7.2 Connection wizard
 
 Mirrors the documented Channex connection flow, one screen per step, resumable,

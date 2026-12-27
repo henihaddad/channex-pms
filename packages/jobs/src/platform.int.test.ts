@@ -342,6 +342,7 @@ describe("metering and plans (§12.5)", () => {
     const usage = await run((tx) => integrationUsage(tx));
     expect(usage).toEqual({
       channelConnections: expect.any(Number),
+      calendarLinks: expect.any(Number),
       bookingSites: expect.any(Number),
       rateImports: expect.any(Number),
       plugins: expect.any(Number),

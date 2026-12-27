@@ -82,6 +82,28 @@ export class DrizzleAriStore implements AriCellStore {
         updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
   }
 
+  /** The same for many nights at once: a stay of a year is one statement, not 365. */
+  async setAvailabilities(
+    orgId: string,
+    cells: ReadonlyArray<{
+      propertyId: string;
+      roomTypeId: string;
+      date: string;
+      available: number;
+    }>,
+    updatedBy?: string,
+  ): Promise<void> {
+    for (const chunk of chunks([...cells]))
+      await this.tx.execute(sql`
+        insert into availability_day (org_id, property_id, room_type_id, date, available, sync_state, version, updated_by, updated_at)
+        select ${orgId}::uuid, v.property_id, v.room_type_id, v.date, v.available, 'pending', 1, ${updatedBy ?? null}, now()
+        from unnest(${ids(chunk.map((c) => c.propertyId))}::uuid[], ${ids(chunk.map((c) => c.roomTypeId))}::uuid[], ${dates(chunk)}::date[], ${list(chunk.map((c) => c.available))}::int[])
+          as v(property_id, room_type_id, date, available)
+        on conflict (room_type_id, date) do update set
+          available = excluded.available, sync_state = 'pending', version = availability_day.version + 1,
+          updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+  }
+
   async loadPending(propertyId: string): Promise<PendingAri> {
     const rate = await this.tx
       .select({

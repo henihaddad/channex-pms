@@ -174,7 +174,9 @@
       "all": "All",
       "turnovers": "Turnovers",
       "connections": "Connections",
-      "overview": "Overview"
+      "overview": "Overview",
+      "calendarLinks": "Calendar links",
+      "combined": "Combined listings"
     },
     "switchOrg": "Switch organization",
     "bookings": "Reservations",
@@ -385,8 +387,17 @@
           "unacked": "See changes",
           "disputes": "Review",
           "expiringCards": "See cards",
-          "alert": "Open alert"
-        }
+          "alert": "Open alert",
+          "doubleBooking": "Find a way out",
+          "calendarUnreadable": "Check the link"
+        },
+        "doubleBooking": "{property} is booked twice",
+        "doubleBookingSub": "From {day} · somebody needs another bed",
+        "doubleBookingMore": "{n} double bookings",
+        "doubleBookingMoreSub": "The first is at {property}, from {day}",
+        "calendarUnreadable": "The calendar from {site} can’t be read",
+        "calendarUnreadableMore": "{n} calendars from other sites can’t be read",
+        "calendarUnreadableSub": "{property} · new bookings there don’t close your nights"
       },
       "adults": "{n, plural, one {# adult} other {# adults}}",
       "from": "from {time}",
@@ -1218,7 +1229,11 @@
     },
     "whyPrice": "Why this price?",
     "suggestPrice": "Suggest a price",
-    "block_guest_extra": "Agreed with a guest"
+    "block_guest_extra": "Agreed with a guest",
+    "block_calendar_link": "Taken on another site",
+    "block_rebooking": "Kept for a guest",
+    "takenOn": "Taken on {site}",
+    "takenWith": "{site} is taken"
   },
   "channels": {
     "title": "Channels",
@@ -1316,7 +1331,7 @@
       "bookingSite": "Booking site",
       "connect": "Connect",
       "turnOn": "Turn on",
-      "ical": "iCal export for any other calendar",
+      "ical": "To follow a property in a calendar of your own:",
       "icalCopy": "Copy link",
       "icalPick": "Choose a property",
       "tableTitle": "Which room is which, per channel",
@@ -1333,7 +1348,11 @@
       "direct": "Direct",
       "otherName": "Other",
       "sevWarning": "Warning",
-      "sevInfo": "Info"
+      "sevInfo": "Info",
+      "anySite": "Any other site",
+      "anySiteBody": "No connection for it? Link its calendar: nights booked there close here, and nights booked here close there.",
+      "linkCalendar": "Link a calendar",
+      "calendarLinks": "{n, plural, one {# calendar link} other {# calendar links}}"
     },
     "wizard": {
       "channel": "Channel",
@@ -1823,7 +1842,10 @@
       "creating": "Creating…",
       "pickOtherDates": "Pick other dates or another room to create it.",
       "cancel": "Cancel",
-      "sideEffects": "Saving closes these nights on every channel within a minute, plans the turnover and puts the stay on the calendar."
+      "sideEffects": "Saving closes these nights on every channel within a minute, plans the turnover and puts the stay on the calendar.",
+      "keptTitle": "This home is kept free for this stay",
+      "keptBody": "The nights open the moment you create the reservation, so nobody else can take them in between.",
+      "keptTotal": "The price they already have · edit to change it"
     },
     "errors": {
       "checkFields": "Check the fields marked below.",
@@ -1948,7 +1970,9 @@
       "maintenance": "Maintenance",
       "staff": "Staff use",
       "renovation": "Renovation",
-      "guest_extra": "Agreed with a guest"
+      "guest_extra": "Agreed with a guest",
+      "calendar_link": "Taken on another site",
+      "rebooking": "Kept for a guest who was booked twice"
     },
     "nights": "Nights",
     "blockNights": "{from} to {to}",
@@ -2119,7 +2143,9 @@
       "noCrews": "Add a crew with at least one cleaner under Crews & checklists before suggesting routes.",
       "notMember": "Invite this person under Team & roles first, then add them to the crew.",
       "taskGone": "This task no longer exists. Reload the page."
-    }
+    },
+    "fromCalendars": "{n, plural, one {One more closing comes} other {# more closings come}} from the calendars of other sites.",
+    "seeCalendars": "See the calendars"
   },
   "cleaner": {
     "title": "My day",
@@ -3150,7 +3176,9 @@
       "sla_breaches": "Guest replies running late",
       "review_score_drop": "Review score dropped",
       "statement_mismatch": "Statement does not match revenue",
-      "rate_import_pending": "Price import needs a look"
+      "rate_import_pending": "Price import needs a look",
+      "double_booking": "Double booking",
+      "calendar_unreadable": "Linked calendar cannot be read"
     },
     "actionedOf": "actioned"
   },
@@ -6185,6 +6213,373 @@
       "undo": "Undo",
       "undone": "The earlier numbers are back and on their way to the channels.",
       "failed": "That did not work, and nothing was changed. Please try again."
+    }
+  },
+  "calendarLinks": {
+    "title": "Calendar links",
+    "lead": "For sites without a connection. Nights booked there close here, and nights booked here close there.",
+    "add": "Link a calendar",
+    "every": "Calendars are read every {n} minutes. After every reading and every booking we check that nothing is sold twice.",
+    "otherSite": "The other site",
+    "justNow": "just now",
+    "ago": "{time} ago",
+    "double": {
+      "title": "{n, plural, one {One double booking to solve} other {# double bookings to solve}}",
+      "body": "Two stays want the same bed. See who came last and where else they could sleep.",
+      "open": "Solve it"
+    },
+    "none": {
+      "title": "No calendars are linked",
+      "body": "Link one for each listing that is also sold on a site without a connection, or for a calendar of your own. Airbnb, Booking.com, Vrbo and Expedia are better connected for real: a connection also sends your prices, and a booking closes the nights everywhere at once.",
+      "connect": "Connect a channel"
+    },
+    "columns": {
+      "listing": "Listing",
+      "from": "Their nights, here",
+      "to": "Your nights, there"
+    },
+    "standing": {
+      "fine": "Working",
+      "paused": "Paused",
+      "failing": "Can’t be read",
+      "empty": "Suddenly empty"
+    },
+    "read": "Read {ago}",
+    "neverRead": "Not read yet",
+    "stays": "{n, plural, =0 {No stays ahead} one {# stay ahead} other {# stays ahead}}",
+    "closed": "{n, plural, one {# closed range} other {# closed ranges}}",
+    "clashes": "{n, plural, one {# double booking} other {# double bookings}}",
+    "fetched": {
+      "fine": "{site} read them {ago}",
+      "late": "{site} last read them {ago}",
+      "never": "{site} hasn’t read them yet"
+    },
+    "finish": "Finish the link",
+    "check": "Check now",
+    "checking": "Checking…",
+    "failing": {
+      "title": "The {site} calendar can’t be read",
+      "worked": "It last worked {ago}.",
+      "body": "The nights we know of stay closed. New stays on {site} don’t close nights here until it can be read again. We keep trying.",
+      "address": "Give it a new address"
+    },
+    "empty": {
+      "title": "The {site} calendar is suddenly empty",
+      "body": "There were stays in it before. In case that is a mistake on {site}, their nights stay closed for an hour. If it is still empty then, they open by themselves.",
+      "believe": "That’s right, open the nights",
+      "believing": "Opening…"
+    },
+    "paused": {
+      "title": "Reading is paused",
+      "body": "The nights we know of stay closed, but new stays on {site} don’t close nights here. {site} can still read yours."
+    },
+    "clash": {
+      "title": "{n, plural, one {A guest on {site} wants nights that are taken here} other {# guests on {site} want nights that are taken here}}",
+      "open": "See the double bookings"
+    },
+    "connected": {
+      "title": "This listing is also connected to {site}",
+      "body": "The connection already closes the nights on both sides, and faster. This link isn’t needed as well."
+    },
+    "from": {
+      "title": "From {site} to here",
+      "every": "Read every {n} minutes. Last time {ago}.",
+      "takeClosed": "Also close nights that are closed on {site} without a guest",
+      "takeClosedHint": "These are nights you closed there yourself.",
+      "sameWords": "{site} uses the same words for a guest and for nights you closed, so both close here.",
+      "saved": "Saved",
+      "notSaved": "That didn’t work. Try again.",
+      "pause": "Pause",
+      "resume": "Read it again",
+      "changeAddress": "Change the address"
+    },
+    "leftOut": {
+      "title": "Not taken over:",
+      "ours": "{n, plural, one {# entry: one of your own stays coming back} other {# entries: your own stays coming back}}",
+      "repeating": "{n, plural, one {# entry that repeats: only its first time counts} other {# entries that repeat: only their first time counts}}",
+      "withoutNight": "{n, plural, one {# entry without a night in it} other {# entries without a night in them}}",
+      "unreadable": "{n, plural, one {# entry whose dates make no sense} other {# entries whose dates make no sense}}",
+      "tooMany": "{n, plural, one {# entry beyond the 2,000 that are read} other {# entries beyond the 2,000 that are read}}"
+    },
+    "to": {
+      "title": "From here to {site}",
+      "fine": "{site} read your calendar {ago}.",
+      "late": "{site} last read your calendar {ago}. Check that it is still linked there.",
+      "never": "{site} hasn’t read your calendar yet. Until it does, nights that are taken here can still be sold there.",
+      "address": "Your calendar, for {site}",
+      "copy": "Copy",
+      "copied": "Copied",
+      "where": "Where to paste it",
+      "private": "Only give this address to {site}. Nights that come from {site} are left out of it, so nothing goes round in circles.",
+      "notReady": "This listing is still being set up. The address of its calendar appears here when that is done."
+    },
+    "saved": {
+      "title": "The nights from {site} are closed here now",
+      "body": "One more step: give {site} your calendar. It is under “From here to {site}”."
+    },
+    "guide": {
+      "other": "Another site",
+      "get": {
+        "airbnb": "Open Calendar, pick the listing and go to Availability.\nUnder “Connect calendars”, choose “Connect to another website”.\nCopy the link to the Airbnb calendar.",
+        "booking_com": "In the extranet, open Rates & Availability, then Calendar.\nPress “Sync calendars”.\nUnder “Export options”, choose booked dates only, so that every entry is a guest. Then press “Copy link”.",
+        "vrbo": "Open Calendar, then Settings and the Availability tab.\nUnder Calendar sync, press “Connect calendars”, then “Export calendar”.\nPress “Copy URL”.",
+        "google": "On a computer, open Settings. Under “Settings for my calendars”, pick the calendar.\nOpen “Integrate calendar”.\nCopy the “Secret address in iCal format”.",
+        "other": "Look there for “Export calendar”, “iCal” or “Sync calendars”.\nCopy the address. It usually ends with .ics."
+      },
+      "give": {
+        "airbnb": "Open Calendar, pick the listing and go to Availability.\nUnder “Connect calendars”, choose “Connect to another website”.\nPaste the address, give it a name and press “Add calendar”.",
+        "booking_com": "In the extranet, open Rates & Availability, then Calendar, and press “Sync calendars”.\nPress “Add calendar connection” and paste the address.\nGive it a name, then press “Next step” and “Done”.",
+        "vrbo": "Open Calendar, then Settings and the Availability tab.\nUnder Calendar sync, press “Connect calendars”.\nPaste the address as the calendar link, give it a name and press “Save”.",
+        "google": "On a computer, add another calendar and choose “From URL”.\nPaste the address.",
+        "other": "Look there for “Import calendar”, “iCal” or “Sync calendars”.\nPaste the address and save."
+      },
+      "rhythm": {
+        "airbnb": "Airbnb reads linked calendars every 3 hours. “Refresh” there does it at once.",
+        "booking_com": "Booking.com reads linked calendars every couple of hours. “Import now” there does it at once.",
+        "vrbo": "Vrbo reads linked calendars about every half hour.",
+        "google": "Every site reads linked calendars in its own time, often only every few hours.",
+        "other": "Every site reads linked calendars in its own time, often only every few hours."
+      }
+    },
+    "nights": {
+      "title": "What is in it",
+      "none": "Nothing is ahead in this calendar.",
+      "noneHint": "That’s fine if nobody has booked on {site} yet.",
+      "when": "Nights",
+      "there": "On {site}",
+      "here": "Here",
+      "count": "{n, plural, one {# night} other {# nights}}",
+      "someGuest": "a guest",
+      "more": "{n, plural, one {Show # more} other {Show # more}}",
+      "kind": {
+        "stay": "Stay",
+        "closed": "Closed",
+        "taken": "Taken"
+      },
+      "does": {
+        "addsStay": "Closed for this stay",
+        "adds": "Closed here too",
+        "same": "Was closed here already",
+        "sameAs": "The same stay as {guest}’s",
+        "clash": "{guest} has these nights here",
+        "left": "Stays open here"
+      }
+    },
+    "remove": {
+      "title": "Remove this link",
+      "body": "For when the listing isn’t sold on {site} any more, or is connected for real.",
+      "button": "Remove the link",
+      "ask": "Remove the link to {site}?",
+      "askBody": "The nights it closed here open again at once, unless somebody else has them. Your calendar address for {site} stops working, so take it out there too.",
+      "confirm": "Remove it",
+      "cancel": "Keep it"
+    },
+    "form": {
+      "title": "Link a calendar",
+      "moveTitle": "A new address for the {site} calendar",
+      "lead": "Paste the address of the calendar and see what it would do here. Nothing is saved until you say so.",
+      "noListings": "There is no listing yet",
+      "noListingsHint": "Add a listing first, then link the calendars it has on other sites.",
+      "addListing": "Add a listing",
+      "listing": "Listing",
+      "pickListing": "Choose a listing",
+      "address": "Address of the calendar",
+      "addressHint": "It starts with https:// and usually ends with .ics.",
+      "find": "Where do I find it?",
+      "look": "See what’s in it",
+      "looking": "Reading the calendar…",
+      "change": "Change the address",
+      "found": "{site}, as it is right now",
+      "for": "For {listing}",
+      "sums": {
+        "stays": "{n, plural, one {# stay: its nights close here} other {# stays: their nights close here}}",
+        "taken": "{n, plural, one {# taken range closes here} other {# taken ranges close here}}",
+        "closed": "{n, plural, one {# range closed there without a guest closes here too} other {# ranges closed there without a guest close here too}}",
+        "open": "{n, plural, one {# range closed there without a guest stays open here} other {# ranges closed there without a guest stay open here}}",
+        "same": "{n, plural, one {# is on your calendar already} other {# are on your calendar already}}",
+        "clash": "{n, plural, one {# wants nights that are taken here} other {# want nights that are taken here}}"
+      },
+      "clashHint": "Both stays count until you decide. Once linked, they are under Double bookings, with other homes that are free on those nights.",
+      "name": "What you call it",
+      "nameHint": "On your calendar and in messages to your team.",
+      "save": "Link this calendar",
+      "saveMove": "Use this address",
+      "saving": "Linking…",
+      "failed": "That didn’t work. Try again."
+    },
+    "problems": {
+      "empty": "Paste the address of the calendar first.",
+      "not_address": "This isn’t a web address. It starts with https:// and usually ends with .ics.",
+      "private": "This address isn’t on the public internet, so the calendar can’t be read from here.",
+      "private_address": "This address isn’t on the public internet, so the calendar can’t be read from here.",
+      "credentials": "There is a password in this address. Use the one the site gives out for sharing.",
+      "guest_page": "This is a listing’s page on {site}, not its calendar. Look for the calendar’s own address there.",
+      "not_found": "{site} has no calendar at this address. Copy it again, it may have changed.",
+      "refused": "{site} doesn’t let anybody read this address. Copy it again, it may have changed.",
+      "busy": "{site} is too busy to answer. Try again in a few minutes.",
+      "unreachable": "{site} doesn’t answer at this address.",
+      "timeout": "{site} took too long to answer.",
+      "too_big": "The file at this address is too big for a calendar.",
+      "not_calendar": "There is something at this address, but it isn’t a calendar. The right address usually ends with .ics.",
+      "cut_off": "The calendar arrived incomplete.",
+      "own_address": "This is a calendar from here. Paste the address that the other site gives you.",
+      "already_linked": "This listing already reads this calendar."
+    }
+  },
+  "doubleBookings": {
+    "title": "Double bookings",
+    "lead": "Stays that want the same bed, wherever they were booked. We look for them after every booking and every reading of a calendar.",
+    "justNow": "just now",
+    "ago": "{time} ago",
+    "aGuest": "this guest",
+    "guestFrom": "the guest from {site}",
+    "missing": "{n, plural, one {One room too few} other {# rooms too few}}",
+    "nights": "{n, plural, one {# night} other {# nights}}",
+    "guests": "{n, plural, one {# guest} other {# guests}}",
+    "none": {
+      "title": "Nobody is booked twice",
+      "body": "We look again after every booking and every reading of a calendar, and once an hour. If it ever happens, your team hears of it at once, and the way out is here.",
+      "links": "Calendar links"
+    },
+    "party": {
+      "cameLast": "Came last",
+      "bookedAgo": "Booked {ago}",
+      "bookedOn": "Booked on {date}",
+      "seenAgo": "First seen {ago}",
+      "seenOn": "First seen on {date}",
+      "closedAgo": "Closed {ago}",
+      "closedOn": "Closed on {date}",
+      "calendar": "In {site}’s calendar",
+      "closed": "Nights closed here",
+      "instead": "Move this stay instead",
+      "others": "{n, plural, one {# other stay came before them} other {# other stays came before them}}"
+    },
+    "way": {
+      "title": "Another bed for {guest}",
+      "intro": "Free on all of their nights. Keep one of them free first, so that nobody books it while you write.",
+      "none": "No other home of yours is free on all of these nights.",
+      "sameHouse": "In the same house",
+      "sameTown": "Also in {city}",
+      "in": "In {city}",
+      "sleeps": "Sleeps {n}",
+      "price": "{price} on your calendar",
+      "more": "{diff} more than they paid",
+      "less": "{diff} less than they paid",
+      "samePrice": "What they paid",
+      "keep": "Keep it free",
+      "keeping": "Closing the nights…",
+      "keptTitle": "{title} is kept free for {guest}",
+      "keptBody": "{stay}. Nobody else can book it until you put it back on sale.",
+      "write": "Write to {guest}",
+      "writeDates": "Write to {guest} about other dates",
+      "writeHint": "This opens the conversation with a letter in their language. Nothing is sent before you press Send.",
+      "book": "Make the booking there",
+      "letGo": "Put it back on sale",
+      "channel": "Once they agree, {channel} has to move or cancel the stay. This page clears itself as soon as {channel} tells us.",
+      "ours": "Once they agree, make the booking there. Then cancel the stay here.",
+      "movedTitle": "{guest} now has {title} for these nights",
+      "movedOurs": "The stay here is still on the calendar.",
+      "end": "Cancel the stay here",
+      "endAsk": "Cancel {guest}’s stay at {title}?",
+      "endBody": "Without a fee, because the mistake was not theirs. The other stay keeps its nights.",
+      "endConfirm": "Cancel it, no fee",
+      "endKeep": "Keep it",
+      "ending": "Cancelling…",
+      "letterTitle": "Only {site} can reach this guest",
+      "letterBody": "Write to them there. You could start with this:",
+      "copy": "Copy the letter",
+      "copied": "Copied",
+      "smaller": "Sleeps {n}, and they booked a place for {booked}",
+      "letterBodyKeep": "Write to them there. This letter asks about other dates. Keep a home free above, and it offers that home instead:",
+      "noneFor": "{n, plural, one {No other home of yours is free on all of these nights.} other {No other home of yours is free on all of these nights and big enough for # guests.}}"
+    },
+    "same": {
+      "button": "It’s the same guest",
+      "hint": "If {guest} and the stay in {site}’s calendar are one and the same, nobody is booked twice."
+    },
+    "leave": {
+      "button": "Leave it as it is",
+      "hint": "No more reminders. It stays on this page until one of the stays is gone.",
+      "done": "Left as it is"
+    },
+    "still": {
+      "title": "Still kept free",
+      "body": "These homes were kept for a double booking that is solved. Nobody can book them until you put them back on sale.",
+      "for": "For {guest}"
+    },
+    "errors": {
+      "solved": "This double booking is already solved.",
+      "not_free": "Somebody has just taken a night there. Pick another home.",
+      "not_found": "It isn’t there any more.",
+      "already_cancelled": "This stay is already cancelled.",
+      "other": "That didn’t work. Try again."
+    },
+    "badge": "{n, plural, one {# double booking} other {# double bookings}}",
+    "letterNote": "This letter offers {title}. Read it, change what you like, then send it.",
+    "letterNoteDates": "This letter asks about other dates. Read it, change what you like, then send it."
+  },
+  "combined": {
+    "title": "Combined listings",
+    "lead": "One house, sold in more than one way: whole, and by the floor or the room. A stay in one closes the same nights in the others, on every channel.",
+    "add": "Combine listings",
+    "none": {
+      "title": "Nothing is combined yet",
+      "body": "Do you rent out a whole house, and its floors as well? Or a family suite that is made of two rooms? Combine them, and nobody can book the same bed twice."
+    },
+    "sleeps": "Sleeps {n}",
+    "takes": "{n} of {rooms} rooms",
+    "change": "Change",
+    "crumb": {
+      "new": "New",
+      "change": "Change"
+    },
+    "newTitle": "Combine listings",
+    "rule": "A stay in {whole} closes {parts}. A stay in any of them closes {whole}.",
+    "ruleOne": "A stay in one of the two closes the other.",
+    "whole": "The whole place",
+    "wholeHint": "The listing a guest books to have everything.",
+    "pick": "Choose a listing",
+    "parts": "What it is made of",
+    "partsHint": "Every listing that a guest of the whole place has for themselves.",
+    "sameHouse": "Same property",
+    "sameAddress": "Same address",
+    "search": "Find a listing",
+    "noMatch": "No listing is called that.",
+    "noOthers": "There is no other listing yet. Add the floors or rooms as listings of their own first.",
+    "rooms": "Rooms of {title} that it takes",
+    "of": "of {rooms} rooms",
+    "preview": {
+      "title": "What changes on the calendar",
+      "start": "Choose the whole place and what it is made of, and you see here what would change.",
+      "looking": "Looking at the calendar…",
+      "nothing": "Nothing changes today. From now on, a stay in one closes the others.",
+      "closes": "{title}: {n, plural, one {# night closes} other {# nights close}}",
+      "opens": "{title}: {n, plural, one {# night opens again} other {# nights open again}}",
+      "more": "and {n} more",
+      "clashes": "{n, plural, one {One double booking comes to light} other {# double bookings come to light}}",
+      "clash": "{title}, {stay}: {n} stays want these nights",
+      "clashesHint": "They are on the calendar already; nobody could see them. After saving you get to the page that finds another bed for somebody.",
+      "prices": "Prices stay as they are: each listing keeps its own."
+    },
+    "problems": {
+      "itself": "A listing can’t be a part of itself.",
+      "nested": "One of these is a combination already, or belongs to one that has this place as a part. One level is as deep as it goes.",
+      "too_many": "One of these doesn’t have that many rooms.",
+      "twice": "One listing is there twice.",
+      "nothing": "Choose what the place is made of."
+    },
+    "save": "Combine them",
+    "saveChange": "Save the change",
+    "saveClashes": "Save and sort it out",
+    "saving": "Closing the nights…",
+    "failed": "That didn’t work. Try again.",
+    "apart": {
+      "button": "Stop combining",
+      "ask": "Stop combining {title}?",
+      "body": "Each listing is sold on its own again. Nights that are closed only because of another listing open on every channel.",
+      "yes": "Stop combining",
+      "no": "Keep it",
+      "doing": "Opening the nights…"
     }
   }
 }

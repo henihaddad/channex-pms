@@ -121,6 +121,50 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("links calendars, combines listings and lists who is booked twice", async () => {
+    const calls: Array<[string, string, unknown]> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push([
+        init?.method ?? "GET",
+        input instanceof Request ? input.url : input.toString(),
+        init?.body ? JSON.parse(init.body as string) : undefined,
+      ]);
+      return new Response(JSON.stringify({ links: [], combined: [], doubleBookings: [] }), {
+        status: 200,
+      });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", token: "t", fetch: fake });
+    await c.channels.calendars({ propertyId: "p" });
+    await c.channels.linkCalendar({ propertyId: "p", address: "https://www.vrbo.com/a.ics" });
+    await c.properties.combined();
+    await c.properties.combine({
+      listingId: "villa",
+      parts: [{ listingId: "floor" }, { listingId: "studio", rooms: 2 }],
+      previewOnly: true,
+    });
+    await c.reservations.doubleBookings();
+    const api = "https://pms.example/api/v1";
+    expect(calls).toEqual([
+      ["GET", `${api}/channels/calendars?propertyId=p`, undefined],
+      [
+        "POST",
+        `${api}/channels/calendars`,
+        { propertyId: "p", address: "https://www.vrbo.com/a.ics" },
+      ],
+      ["GET", `${api}/properties/combined`, undefined],
+      [
+        "PUT",
+        `${api}/properties/combined`,
+        {
+          listingId: "villa",
+          parts: [{ listingId: "floor" }, { listingId: "studio", rooms: 2 }],
+          previewOnly: true,
+        },
+      ],
+      ["GET", `${api}/reservations/double-bookings`, undefined],
+    ]);
+  });
+
   it("reads the inbox autopilot and sets it for all listings or for one", async () => {
     const calls: Array<[string, string, unknown]> = [];
     const fake: typeof fetch = async (input, init) => {

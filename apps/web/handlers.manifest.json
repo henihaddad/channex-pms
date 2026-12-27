@@ -199,6 +199,72 @@
     "permission": "ari:bulk_execute"
   },
   {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "checkCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:update_settings"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "linkCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:create"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "loadCalendarLink",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "loadCalendarLinks",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "loadLinkForm",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:create",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "pauseCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:update_settings"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "previewCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:create"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "removeCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:delete"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "takeClosedAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:update_settings"
+  },
+  {
     "file": "src/app/(console)/channels/channels.actions.ts",
     "export": "acknowledgeEventAction",
     "kind": "action",
@@ -1153,6 +1219,34 @@
     "scope": "property"
   },
   {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "loadCombinedListings",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:read"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "previewCombinedAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:update"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "saveCombinedAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:update"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "takeApartAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:update"
+  },
+  {
     "file": "src/app/(console)/properties/import/airbnb.actions.ts",
     "export": "loadAirbnbImport",
     "kind": "action",
@@ -1435,6 +1529,72 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "endHereAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:cancel"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "keepFreeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "block:manage"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "leaveAsIsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "letGoAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "block:manage"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "loadDoubleBookings",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "loadNightsAtRisk",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "loadRebookingDraft",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "sameGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "writeToGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
   },
   {
     "file": "src/app/(console)/reservations/extras/extras.actions.ts",
@@ -2369,6 +2529,20 @@
     "permission": "channel:read"
   },
   {
+    "file": "src/app/api/v1/channels/calendars/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "channel:read"
+  },
+  {
+    "file": "src/app/api/v1/channels/calendars/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "channel:create"
+  },
+  {
     "file": "src/app/api/v1/channels/oauth/airbnb/callback/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2550,6 +2724,20 @@
     "permission": "yield_rule:read"
   },
   {
+    "file": "src/app/api/v1/properties/combined/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "room_type:read"
+  },
+  {
+    "file": "src/app/api/v1/properties/combined/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "room_type:update"
+  },
+  {
     "file": "src/app/api/v1/properties/inventory/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2652,6 +2840,13 @@
     "permission": "booking:read"
   },
   {
+    "file": "src/app/api/v1/reservations/double-bookings/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
+  },
+  {
     "file": "src/app/api/v1/reservations/export/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2709,6 +2904,13 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "ari:read"
+  },
+  {
+    "file": "src/app/api/v1/test/calendar/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "test_hook"
   },
   {
     "file": "src/app/api/v1/test/channex-screen/route.ts",

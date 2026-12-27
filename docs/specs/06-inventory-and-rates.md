@@ -1,6 +1,6 @@
 # 06 — Inventory, Rates & the Calendar
 
-**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). Smart pricing (§6.5) and prices on each channel (§6.6a) shipped in December 2026. Not yet built: presence avatars (CAL-6), history popover UI (the audit-backed endpoint exists) and the rest of the promotions (§6.6). The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
+**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). Smart pricing (§6.5), prices on each channel (§6.6a), calendar links (§6.7a) and combined listings (§6.7b) shipped in December 2026. Not yet built: presence avatars (CAL-6), history popover UI (the audit-backed endpoint exists) and the rest of the promotions (§6.6). The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
 
 **Primary personas:** `revenue_manager`, `property_manager`, `portfolio_manager`.
 
@@ -392,10 +392,125 @@ changing the discounts a channel gives itself.
   and dry run before commit. Realistically, most properties arrive with a
   spreadsheet. **Shipped for rates in §6.5b**; restrictions beyond minimum stay, and XLSX,
   are still to come.
-- Export of any calendar view, plus an iCal feed per room type for owners.
+- Export of any calendar view, plus an iCal feed of the closed nights of each property. Reading other
+  sites' calendars, and the address each of them gets, are §6.7a.
 - **Rolling horizon job** extends the seeded date range daily so the far edge never
   runs out; new dates inherit from the same weekday pattern of the prior year, or a
   configured default, and are pushed like any other change.
+
+## 6.7a Calendar links with sites that have no connection
+
+*Personas: the owner-operator who also sells on a site Channex does not cover, or who keeps a
+family calendar in Google, and the `reservations_agent` who answers for every double booking
+([02 §2.2](./02-personas-and-rbac.md#22-personas-and-system-roles)). Status: shipped, 2026-12.*
+
+Many sites share a calendar and nothing else. *Channels → Calendar links* (`/channels/calendars`)
+reads theirs and gives them ours. A calendar is a slow and wordless thing: it says which nights are
+gone, sometimes who has them, and never when that happened. So a link is judged, not copied, and
+the page says what each entry means here.
+
+**What one range of nights means** (pure, `planCalendar` in `core/calendar-links`):
+
+| Outcome | When | What happens |
+|---|---|---|
+| *adds* | Nobody had these nights here. | They close here: a `UnitBlock` with the reason `calendar_link`, pushed to every channel like any other closed night. |
+| *same* | It is the stay we already have: one the host typed in by hand, one that came through the channel's own connection, or our own closed nights coming back. | Nothing to open or close. |
+| *clash* | A guest there and a guest here want the same nights. | Both count, and the alarm of [08 §8.11a](./08-operations-and-turnover.md#811a-double-bookings-and-the-way-out) goes off. |
+| *left* | Nights the host closed on the site, when the host chose not to take those over. | They stay open here. |
+
+- **LINK-1 Every ten minutes, and one direction at a time.** Each calendar is asked every ten
+  minutes (`calendar.sweep` every two, for whoever's turn it is), with `ETag` and
+  `If-Modified-Since`, so a site that has nothing new answers in a few bytes. Nights close as soon
+  as they show up and open when the site's calendar no longer has them. Nobody opens them by hand
+  here: they would close again ten minutes later. The *Blocks* page leaves them out and says where
+  they come from.
+- **LINK-2 The address is typed by a person and fetched by our server**, so it is checked twice:
+  for what it says (http or https on the public internet, no user name or password, no port, no
+  private name, not the page guests see), and for where every connection really leads, redirects
+  included (`isPublicAddress`). Ten seconds, two megabytes, four redirects. Whoever has the address
+  can read the stays, so it is sealed; only its host is shown.
+- **LINK-3 Never open a night in silence.** Only whole calendars count: a file that stops in the
+  middle, an error page or a sign-in page changes nothing. A calendar that had stays and suddenly
+  has none is far more often a site with a problem than a host whose guests all cancelled in the
+  same ten minutes, so its nights stay closed for an hour; the page says so and offers *That's
+  right, open the nights*. When the address changes, the known nights stay closed until the new
+  one has been read. What a reading leaves out (an entry without a night in it, dates that make no
+  sense, a repeating entry) is counted on the page.
+- **LINK-4 Judged again when a stay here changes.** The same entry can add nights today and be the
+  same stay tomorrow, once the host has typed it in. Every `booking.revision_applied` judges the
+  listing's calendars again without asking the site.
+- **LINK-5 Nothing goes round in circles.** Each linked site gets an address of its own for our
+  calendar, and the nights that site has taken itself are left out of it. Events we wrote are
+  recognised by their id and ignored. A site that writes our closed nights into its own calendar
+  shows them for hours after a cancellation here, so for 48 hours such a range closes nothing; only
+  then does it count as closed for a reason of its own.
+- **LINK-6 A calendar that cannot be read is a danger, not a detail.** The nights we know of stay
+  closed. The page says what is wrong in words (*Vrbo has no calendar at this address. Copy it
+  again, it may have changed*), the site is asked less and less often (every 10 minutes for an
+  hour, every 30 for a day, then every two hours), and the team gets one notice: after an hour when
+  the problem will not go away by itself, after three otherwise.
+- **LINK-7 Say what the site does not say.** Airbnb and Vrbo have one word for a guest and another
+  for a night the host closed; there the host can choose whether closed nights are taken over.
+  Booking.com uses the same words for both, and most calendars say only *busy*. Such a range is
+  called *taken*, never a guest, and it is held against the stays here by its dates and by when it
+  first showed up.
+- **LINK-8 A link has two directions and both are shown.** The page of a link says when we last
+  read their calendar and when the site last fetched ours. *Vrbo hasn't read your calendar yet.
+  Until it does, nights that are taken here can still be sold there.* Where to find and where to
+  paste the addresses is written for Airbnb, Booking.com, Vrbo and Google in their own words, with
+  how often each of them reads (every 3 hours at Airbnb, about every half hour at Vrbo, every
+  couple of hours at Booking.com, by their help pages in December 2026).
+- **LINK-9 Somebody sleeps there.** A guest from a linked calendar leaves a flat to clean, is on the
+  portfolio calendar with the site's name and colour, and closes the hours around the stay for
+  other guests' extras ([10 §10.5a](./10-booking-engine.md#105a-extras-around-a-stay)). What the site
+  wrote may be a guest's name, so it is sealed, kept out of events and notices, and deleted 90 days
+  after the stay, or after it disappeared from the calendar.
+
+**Seen before it is saved.** *See what's in it* reads the calendar and says what would happen with
+the same rules the reading runs: how many stays close their nights, how many are on the calendar
+already, and which guests want nights that are taken here. Nothing is stored until the host saves.
+A listing that is connected to the same channel for real is told that it needs no link.
+
+**For the assistant and scripts:** `list_calendar_links`, `add_calendar_link`
+([04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)).
+
+*Admitted:* a calendar carries no price, no contact and no number of guests, so these nights count
+as closed and not as sold in the reports ([11](./11-dashboards-and-analytics.md)). A listing with
+several rooms can link a calendar per room type, not per room. Other sites read our calendar in
+their own time, so a link makes double bookings rare and never impossible: that is what the alarm
+is for.
+
+## 6.7b Combined listings
+
+*Personas: the owner-operator who rents out a whole house and its floors, and the
+`property_manager` of a guesthouse with a family suite made of two rooms. Status: shipped, 2026-12.*
+
+One house can be sold in more than one way. *Properties → Combined listings*
+(`/properties/combined`) says which listing is the whole place and what it is made of
+(`room_type_part`), and from then on no bed can be sold twice through two of them.
+
+- **COMB-1** A stay in the whole takes its parts, and a stay in any part takes the whole. A part
+  with several rooms gives as many as the whole needs. This is INV-2 with more to count
+  (`availableOn`, pure, property-tested); it runs in the one function that writes availability, so a
+  booking, a closed night, a hold at the checkout and a calendar link all behave the same, on every
+  channel.
+- **COMB-2** One level only: a listing that has parts cannot be a part. Two wholes can share a part.
+- **COMB-3 Seen before it is saved.** The page says which nights close, which open again, and which
+  double bookings come to light: two stays that were on the calendar all along, where nobody could
+  see that they want the same bed. Saving with one of those leads straight to the way out
+  ([08 §8.11a](./08-operations-and-turnover.md#811a-double-bookings-and-the-way-out)). Prices stay as
+  they are; each listing keeps its own.
+- **COMB-4** The calendar says why a night is closed (*Cliff Villa, Ground Floor is taken*) instead
+  of leaving a gap, and the clean after a stay is planned to be ready for whoever comes next under
+  any listing of the same house.
+- **COMB-5** Taking a combination apart opens the nights that were closed because of the other
+  listings, and no others.
+
+**For the assistant and scripts:** `list_combined_listings`, `set_combined_listing` (it can be asked
+what would change without changing it).
+
+*Admitted:* the reports count every listing as a room of its own, so the occupancy of a house that is
+sold both ways reads lower than it is, and the price of the whole is not worked out from its parts.
 
 ## 6.8 Acceptance criteria
 
@@ -406,3 +521,6 @@ changing the discounts a channel gives itself.
 - A derived plan can never be edited directly, and always reflects its parent.
 - Every cell can answer "who set this, when, and is it live?" without leaving the
   calendar.
+- A night booked on a site that only shares a calendar is closed on every channel within ten
+  minutes, and a site that answers with an error never opens one.
+- A house sold whole and by the floor cannot be booked twice through two of its listings.

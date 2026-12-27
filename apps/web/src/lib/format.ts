@@ -102,9 +102,11 @@ export function stay(arrival: string, departure: string, locale = "en"): string 
   const mon = (x: Date) =>
     new Intl.DateTimeFormat(dateLocale(locale), { month: "short", timeZone: "UTC" }).format(x);
   const sameMonth = a.getUTCMonth() === d.getUTCMonth();
+  // an arrow does not turn around with the text: from right to left it has to point left
+  const to = locale.startsWith("ar") ? "←" : "→";
   return sameMonth
-    ? `${wd(a)} ${a.getUTCDate()} → ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
-    : `${wd(a)} ${a.getUTCDate()} ${mon(a)} → ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
+    ? `${wd(a)} ${a.getUTCDate()} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
+    : `${wd(a)} ${a.getUTCDate()} ${mon(a)} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
 }
 
 /** Whole nights between two dates. */

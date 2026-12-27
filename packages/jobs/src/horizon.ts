@@ -9,6 +9,7 @@ import {
 import { asSystem, DrizzlePropertyRepository, withoutTenant, type Db } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { orgsWithProperties, queueAriPush } from "./ari-events.js";
+import { recomputeAvailability } from "./availability.js";
 
 /**
  * Rolling horizon (spec 06 §6.7, PROV-5): every live rate plan always has
@@ -66,6 +67,17 @@ export async function extendHorizons(deps: {
           newCells[0]!.date,
           newCells.length,
           count,
+        );
+        // an owner's stay or a guest on another site can reach past the end of the calendar
+        await recomputeAvailability(
+          tx,
+          orgId,
+          e.propertyId,
+          e.roomTypeId,
+          newCells[0]!.date,
+          newCells.at(-1)!.date,
+          deps.clock.now().epochMilliseconds,
+          "horizon",
         );
         return newCells.length;
       });

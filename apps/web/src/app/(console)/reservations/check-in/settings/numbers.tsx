@@ -135,7 +135,9 @@ function Listing({
   return (
     <details open={open || undefined} className="py-1" data-testid="numbers-listing">
       <summary className="flex cursor-pointer items-center gap-3 py-2.5 text-sm">
-        <bdi className="min-w-0 flex-1 truncate font-semibold">{l.title}</bdi>
+        <span className="min-w-0 flex-1 truncate font-semibold">
+          <bdi>{l.title}</bdi>
+        </span>
         <span className="text-xs text-muted">{AUTHORITY_NAMES[authority]}</span>
         <Chip size="sm" color={complete ? "success" : "warning"}>
           {t(complete ? "entered" : "missing")}

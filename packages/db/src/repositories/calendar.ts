@@ -7,6 +7,7 @@ import {
   type SyncState,
 } from "@pms/core";
 import { rawRows, type Tx } from "../tenant.js";
+import { TIED_LISTINGS } from "./availability.js";
 
 /** Compact wire format for the grid (CAL-7): one array per cell. */
 export type RateCellWire = [
@@ -196,7 +197,10 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
 
 /** A stay drawn as a bar across its nights (CAL-2a), and a block drawn as hatched nights. */
 export interface GridStay {
-  bookingId: string;
+  /** Null for a guest another site's calendar told us about (spec 06 §6.7a): there is no booking to open. */
+  bookingId: string | null;
+  /** The calendar link that brought such a guest. */
+  linkId: string | null;
   propertyId: string;
   roomTypeId: string | null;
   /** First night. */
@@ -212,7 +216,10 @@ export interface GridBlock {
   from: string;
   /** Exclusive. */
   to: string;
+  /** The reason of a block, or `combined`: taken because a listing it is combined with is. */
   reason: string;
+  /** The site whose calendar closed the nights; for `combined`, that other listing. */
+  site?: string;
 }
 
 /**
@@ -231,22 +238,83 @@ export async function loadStays(
   );
   const stays = await rawRows<GridStay>(
     tx,
-    sql`select b.id as "bookingId", b.property_id as "propertyId", br.room_type_id as "roomTypeId",
+    sql`select b.id as "bookingId", null::uuid as "linkId", b.property_id as "propertyId", br.room_type_id as "roomTypeId",
         br.checkin_date::text as "from", br.checkout_date::text as "to", b.ota_name as "otaName",
         trim(coalesce(br.guest_names->0->>'name', '') || ' ' || coalesce(br.guest_names->0->>'surname', '')) as guest
       from booking_room br join booking b on b.id = br.booking_id
       where b.property_id in (${ids}) and b.status <> 'cancelled'
         and br.checkout_date > ${q.dateFrom} and br.checkin_date <= ${q.dateTo}
-      order by br.checkin_date, b.id`,
+      union all
+      select null, l.id, l.property_id, l.room_type_id, e.date_from::text, e.date_to::text, l.name, ''
+      from calendar_link_entry e join calendar_link l on l.id = e.link_id
+      where l.property_id in (${ids}) and l.state <> 'removed' and e.gone_at is null
+        and e.kind = 'stay' and e.outcome in ('adds', 'clash')
+        and e.date_to > ${q.dateFrom} and e.date_from <= ${q.dateTo}
+      order by "from", "bookingId", "linkId"`,
   );
-  const blocks = await rawRows<GridBlock>(
+  // nights a guest elsewhere takes are drawn as their stay, not as closed nights on top of it
+  const blocks = await rawRows<Omit<GridBlock, "site"> & { site: string | null }>(
     tx,
-    sql`select property_id as "propertyId", room_type_id as "roomTypeId", date_from::text as "from", date_to::text as "to", reason
-      from unit_block where property_id in (${ids}) and cancelled_at is null
-        and date_to > ${q.dateFrom} and date_from <= ${q.dateTo}
-      order by date_from`,
+    sql`select u.property_id as "propertyId", u.room_type_id as "roomTypeId", u.date_from::text as "from", u.date_to::text as "to",
+        u.reason, l.name as site
+      from unit_block u left join calendar_link l on l.id = u.calendar_link_id
+      where u.property_id in (${ids}) and u.cancelled_at is null
+        and u.date_to > ${q.dateFrom} and u.date_from <= ${q.dateTo}
+        and not exists (select 1 from calendar_link_entry e where e.block_id = u.id and e.kind = 'stay' and e.gone_at is null)
+      order by u.date_from`,
   );
-  return { stays, blocks };
+  return {
+    stays,
+    blocks: [
+      ...blocks.map(({ site, ...b }) => (site === null ? b : { ...b, site })),
+      ...(await takenWithOthers(tx, q)),
+    ],
+  };
+}
+
+/**
+ * Combined listings (spec 06 §6.7b): nights that are full because the whole house is booked, or
+ * one of its floors. The listing itself has nothing on them, so the calendar says who has.
+ * Only where one stay is enough to fill it; a night with rooms left needs no explaining.
+ */
+async function takenWithOthers(
+  tx: Tx,
+  q: { dateFrom: string; dateTo: string; propertyIds: readonly string[] },
+): Promise<GridBlock[]> {
+  const ids = sql.join(
+    q.propertyIds.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  const nights = await rawRows<Required<GridBlock>>(
+    tx,
+    sql`select t.property_id as "propertyId", t.id as "roomTypeId", x.a::text as "from", x.b::text as "to", 'combined' as reason,
+        case when s.property_id = t.property_id then s.title
+          when (select count(*) from room_type k where k.property_id = s.property_id and k.archived_at is null) > 1
+            then sp.title || ', ' || s.title
+          else sp.title end as site
+      from ${TIED_LISTINGS} d
+        join room_type t on t.id = d.target and t.property_id in (${ids}) and t.archived_at is null
+        join room_type s on s.id = d.source and s.archived_at is null
+        join property sp on sp.id = s.property_id
+        join lateral (
+          select br.checkin_date as a, br.checkout_date as b from booking bk join booking_room br on br.booking_id = bk.id
+            where bk.property_id = s.property_id and bk.status <> 'cancelled' and br.room_type_id = s.id
+              and br.checkout_date > ${q.dateFrom}::date and br.checkin_date <= ${q.dateTo}::date
+          union
+          select u.date_from, u.date_to from unit_block u
+            where u.property_id = s.property_id and u.room_type_id = s.id and u.cancelled_at is null and u.reduces_availability
+              and u.date_to > ${q.dateFrom}::date and u.date_from <= ${q.dateTo}::date
+        ) x on true
+      order by x.a, x.b, t.id, s.id`,
+  );
+  // stays that follow each other in the same house read as one closed stretch
+  const stretches: Array<Required<GridBlock>> = [];
+  for (const n of nights) {
+    const last = stretches.findLast((s) => s.roomTypeId === n.roomTypeId && s.site === n.site);
+    if (last && n.from <= last.to) last.to = n.to > last.to ? n.to : last.to;
+    else stretches.push({ ...n });
+  }
+  return stretches;
 }
 
 /**

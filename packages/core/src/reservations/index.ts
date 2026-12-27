@@ -30,3 +30,10 @@ export {
   type StayPhase,
   type RevisionEvent,
 } from "./front-office.js";
+export {
+  doubleBookings,
+  rankOtherListings,
+  type Claim,
+  type DoubleBooking,
+  type OtherListing,
+} from "./double-bookings.js";

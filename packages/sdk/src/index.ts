@@ -636,6 +636,98 @@ export interface ChannelPrices {
     channels: PriceOnChannel[];
   }>;
 }
+/** The iCal calendar of a site that has no connection, read every ten minutes. */
+export interface CalendarLink {
+  id: string;
+  propertyId: string;
+  roomTypeId: string;
+  listing: string;
+  site: string;
+  status: string;
+  problem?: string;
+  /** When their bookings last closed nights here. */
+  weLastReadTheirs: string | null;
+  /** Null until `ourAddress` is pasted on that site: it cannot know about bookings from here. */
+  theyLastReadOurs: string | null;
+  staysAhead: number;
+  closedAhead: number;
+  doubleBooked: number;
+  ourAddress: string | null;
+  /** The site has a real connection for this listing: the link adds nothing. */
+  alsoConnectedAsChannel?: true;
+}
+export interface CalendarLinkInput {
+  propertyId: string;
+  /** Needed when the property has more than one listing. */
+  roomTypeId?: string;
+  address: string;
+  name?: string;
+  /** Also close nights the host closed there. Default true. */
+  takeClosed?: boolean;
+}
+/** Nights in a row, both ends included. */
+export interface NightSpan {
+  from: string;
+  to: string;
+}
+export interface CombinedListings {
+  combined: Array<{
+    listingId: string;
+    listing: string;
+    parts: Array<{ listingId: string; listing: string; rooms: number; ofRooms: number }>;
+  }>;
+  listings: Array<{
+    listingId: string;
+    propertyId: string;
+    listing: string;
+    address: string;
+    sleeps: number;
+    rooms: number;
+  }>;
+}
+export interface CombinedChange {
+  saved: boolean;
+  closes: Array<{ listing: string; nights: NightSpan[] }>;
+  opens: Array<{ listing: string; nights: NightSpan[] }>;
+  /** Stays that already want the same beds. */
+  doubleBookings: Array<{ title: string; from: string; to: string; stays: number }>;
+}
+export interface DoubleBookings {
+  doubleBookings: Array<{
+    listing: string;
+    propertyId: string;
+    from: string;
+    to: string;
+    roomsMissing: number;
+    leftAsItIs: boolean;
+    stays: Array<{
+      kind: "reservation" | "other site" | "closed nights";
+      reservationId?: string;
+      guest?: string;
+      bookedOn?: string | null;
+      paidMinor?: number | null;
+      currency?: string;
+      says?: string;
+      reason?: string;
+      listing: string;
+      arrival: string;
+      departure: string;
+      since: string;
+      cameLast: boolean;
+    }>;
+    /** The host's other homes that are free for whoever came last. */
+    freeInstead: Array<{
+      listing: string;
+      propertyId: string;
+      roomTypeId: string;
+      city: string | null;
+      sleeps: number;
+      priceMinor: number | null;
+      currency: string;
+    }>;
+    keptFree: Array<{ listing: string; from: string; to: string }>;
+  }>;
+}
 export interface Today {
   today: string;
   arrivals: Array<{
@@ -699,6 +791,14 @@ export function createClient(opts: ClientOptions) {
       create: (input: PropertyInput) => call<PropertySummary>("POST", "/api/v1/properties", input),
       /** Every property with its room types and rate plans: the ids the other calls take. */
       inventory: () => call<InventoryProperty[]>("GET", "/api/v1/properties/inventory"),
+      /** Listings that are the same rooms, sold whole and in parts. */
+      combined: () => call<CombinedListings>("GET", "/api/v1/properties/combined"),
+      /** `parts` replaces what was there; with `previewOnly` nothing is saved. */
+      combine: (input: {
+        listingId: string;
+        parts: Array<{ listingId: string; rooms?: number }>;
+        previewOnly?: boolean;
+      }) => call<CombinedChange>("PUT", "/api/v1/properties/combined", input),
     },
     today: () => call<Today>("GET", "/api/v1/today"),
     reservations: {
@@ -718,6 +818,8 @@ export function createClient(opts: ClientOptions) {
           `/api/v1/reservations/${id}/cancel`,
           { propertyId },
         ),
+      /** Stays that want the same bed right now, and where whoever came last could sleep. */
+      doubleBookings: () => call<DoubleBookings>("GET", "/api/v1/reservations/double-bookings"),
       /** Earlier hours, later hours, extra nights: what is possible and its price, or why not. */
       extras: (id: string) => call<StayExtras>("GET", `/api/v1/reservations/${id}/extras`),
       /** Moves the clean, the door code and the bill, and tells the guest. */
@@ -797,7 +899,19 @@ export function createClient(opts: ClientOptions) {
           text,
         }),
     },
-    channels: { list: () => call<Array<Record<string, unknown>>>("GET", "/api/v1/channels") },
+    channels: {
+      list: () => call<Array<Record<string, unknown>>>("GET", "/api/v1/channels"),
+      /** Sites without a connection, linked by their iCal calendar. */
+      calendars: (q: { propertyId?: string } = {}) =>
+        call<{
+          everyMinutes: number;
+          links: CalendarLink[];
+          listings: Array<{ propertyId: string; roomTypeId: string; listing: string }>;
+        }>("GET", "/api/v1/channels/calendars", undefined, strings(q)),
+      /** Reads the calendar at once; the answer has the address to paste on the other site. */
+      linkCalendar: (input: CalendarLinkInput) =>
+        call<CalendarLink & { note: string }>("POST", "/api/v1/channels/calendars", input),
+    },
     syncHealth: () => call<Record<string, unknown>>("GET", "/api/v1/sync-health"),
     ari: {
       /** Night by night, both ends included, at most 62 nights. */

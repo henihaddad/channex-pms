@@ -133,6 +133,9 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   stay_person: "org",
   stay_agreement: "org",
   registration_filing: "org",
+  calendar_link: "org",
+  calendar_link_entry: "org",
+  room_type_part: "org",
   // MCP sign-in (spec 04 §4.7b): clients, codes and refresh tokens are found before a tenant exists
   oauth_client: "global",
   oauth_grant: "org",

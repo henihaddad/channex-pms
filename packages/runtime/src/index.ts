@@ -11,3 +11,4 @@ export { createTokenService, type TokenService, type AccessClaims } from "./toke
 export { consoleMailer, fromLine, memoryMailer, resendMailer, selectMailer } from "./mailer.js";
 export { renderMail, type RenderedMail } from "./mail/compose.js";
 export { QUEUES, PRIORITY, type QueueName, type JobEnvelope } from "./queues.js";
+export { fetchCalendarReader, nodeCalendarReader } from "./calendar-reader.js";

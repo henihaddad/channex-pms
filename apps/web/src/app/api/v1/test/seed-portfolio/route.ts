@@ -41,6 +41,8 @@ export const POST = publicRoute("test_hook", async (req) => {
         currency: "EUR",
         timezone: "UTC",
         state: "live",
+        // what provisioning hands out: the address of the property's calendar comes from it
+        webhookToken: c.crypto.randomToken(32),
         ...(body.photos && body.photos.length > 0
           ? { settings: { content: { photos: [body.photos[i % body.photos.length]] } } }
           : {}),

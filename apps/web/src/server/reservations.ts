@@ -5,6 +5,7 @@ import {
   directBookingChange,
   directBookingRevision,
   Id,
+  LocalDate,
   spreadTotal,
   type BookingRevisionPayload,
 } from "@pms/core";
@@ -17,7 +18,7 @@ import {
   rawRows,
   sql,
 } from "@pms/db";
-import { applyDirectRevision } from "@pms/jobs";
+import { applyDirectRevision, recomputeAvailability } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -34,6 +35,8 @@ export async function staffCheck(
     ratePlanId: string;
     arrivalDate: string;
     departureDate: string;
+    /** Nights that are kept free for this very guest (spec 08 §8.11a). */
+    kept?: string | undefined;
   },
 ) {
   const rateCells = await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).rateCells(
@@ -46,6 +49,7 @@ export async function staffCheck(
     i.arrivalDate,
     i.departureDate,
   );
+  const held = i.kept ? await keptNights(ctx, i.kept, i) : null;
   const check = checkSellable({
     arrivalDate: i.arrivalDate,
     departureDate: i.departureDate,
@@ -53,7 +57,10 @@ export async function staffCheck(
     availability: new Map(
       avail.availability
         .filter((a) => a.roomTypeId === i.roomTypeId)
-        .map((a) => [a.date, a.availability]),
+        .map((a) => [
+          a.date,
+          a.availability + (held && a.date >= held.from && a.date < held.to ? 1 : 0),
+        ]),
     ),
   });
   const [prop] = await rawRows<{ currency: string }>(
@@ -64,6 +71,21 @@ export async function staffCheck(
   const longest = Math.max(first?.minStayArrival ?? 0, first?.minStay ?? 0);
   const minStay = longest > 1 ? longest : null;
   return { check, currency: prop?.currency ?? "EUR", minStay };
+}
+
+/** The nights somebody kept free in this listing, while they are. */
+async function keptNights(
+  ctx: ActorCtx,
+  blockId: string,
+  at: { propertyId: string; roomTypeId: string },
+): Promise<{ from: string; to: string } | null> {
+  if (!/^[0-9a-f-]{36}$/.test(blockId)) return null;
+  const [b] = await rawRows<{ from: string; to: string }>(
+    ctx.tx,
+    sql`select date_from::text as "from", date_to::text as "to" from unit_block where id = ${blockId}
+          and property_id = ${at.propertyId} and room_type_id = ${at.roomTypeId} and reason = 'rebooking' and cancelled_at is null`,
+  );
+  return b ?? null;
 }
 
 /** One apply path for staff, phone, walk-in and direct bookings (spec 08 §8.11); the engine uses the same function. */
@@ -91,6 +113,8 @@ export interface StaffBookingInput {
   payment: "later" | "card" | "cash" | "bank_transfer";
   note?: string | undefined;
   source: "staff" | "phone" | "walk_in" | "direct";
+  /** The closed nights that were kept free for this guest: they open with the booking. */
+  kept?: string | undefined;
 }
 
 /**
@@ -134,6 +158,7 @@ export async function createStaffBooking(
     priced,
   );
   if (!rev.ok) return { ok: false, error: rev.error.message, reasons: check.reasons };
+  if (input.kept) await openKept(ctx, input.kept, input);
   const id = await applyDirect(ctx, rev.value);
   if (input.payment !== "later") {
     const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
@@ -153,11 +178,35 @@ export async function createStaffBooking(
   return { ok: true, bookingId: id };
 }
 
+/** In the same transaction as the booking that takes the nights, so nobody can get in between. */
+async function openKept(
+  ctx: ActorCtx,
+  blockId: string,
+  at: { propertyId: string; roomTypeId: string },
+): Promise<void> {
+  const nights = await keptNights(ctx, blockId, at);
+  if (!nights) return;
+  const c = await container();
+  await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).cancelBlock(blockId);
+  await recomputeAvailability(
+    ctx.tx,
+    ctx.orgId,
+    at.propertyId,
+    at.roomTypeId,
+    nights.from,
+    LocalDate.parse(nights.to).minusDays(1).toString(),
+    c.clock.now().epochMilliseconds,
+    "rebooking",
+  );
+}
+
 /** A direct booking cancels here with the policy fee; an OTA booking is cancelled at the OTA. */
 export async function cancelDirectBooking(
   ctx: ActorCtx,
   bookingId: string,
   propertyId: string,
+  /** `fee: false`: it is not the guest who is cancelling. */
+  opts: { fee?: boolean } = {},
 ): Promise<{ cancellationFeeMinor: number; currency: string }> {
   const c = await container();
   const d = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).detail(bookingId);
@@ -183,15 +232,18 @@ export async function cancelDirectBooking(
   );
   await applyDirect(ctx, cancel);
   const today = c.clock.today(d.timezone).toString();
-  const fee = cancellationFee(
-    { type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 100 },
-    {
-      arrivalDate: d.arrivalDate,
-      totalMinor: d.totalAmountMinor,
-      firstNightMinor: d.rooms[0]?.days[0]?.amountMinor ?? 0,
-    },
-    today,
-  );
+  const fee =
+    opts.fee === false
+      ? 0
+      : cancellationFee(
+          { type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 100 },
+          {
+            arrivalDate: d.arrivalDate,
+            totalMinor: d.totalAmountMinor,
+            firstNightMinor: d.rooms[0]?.days[0]?.amountMinor ?? 0,
+          },
+          today,
+        );
   const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
   if (fee > 0)
     await billing.addLine(

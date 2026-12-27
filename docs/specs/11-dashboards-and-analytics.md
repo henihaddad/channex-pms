@@ -266,7 +266,9 @@ expense and payout that needs them, and every guest who still owes.
   every export is audited under `export:execute`.
 - **Alerts.** Hourly rules (low occupancy within 7 days, zero-booking channel after 14 quiet days,
   cancellation spike, sync degradation, unacked revisions, SLA breaches, review-score drop,
-  statement mismatch) raise one live alert per condition, resolve automatically when the condition
+  statement mismatch), and the watches that run after every booking and calendar reading (a double
+  booking, [08 §8.11a](./08-operations-and-turnover.md#811a-double-bookings-and-the-way-out), and a linked calendar that
+  cannot be read), raise one live alert per condition, resolve automatically when the condition
   clears, and track the action rate per type; types under 20 % are flagged noisy (ALRT-1).
   Delivery is in-app; email, push and Slack channels come with the notification transport.
 - **Reconciliation.** `statements.reconcile` (daily) compares each sent statement's booking-revenue

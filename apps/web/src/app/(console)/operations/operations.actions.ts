@@ -369,6 +369,7 @@ export const cancelBlockAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     const b = await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).cancelBlock(
       String(fd.get("blockId")),
+      { byHand: true },
     );
     if (b)
       await recomputeAvailability(

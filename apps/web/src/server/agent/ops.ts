@@ -44,6 +44,13 @@ import {
   sendCheckInLink,
 } from "./check-in-ops";
 import { addStayExtra, answerExtraRequest, getStayExtras, listExtraRequests } from "./extras-ops";
+import {
+  addCalendarLink,
+  listCalendarLinks,
+  listCombinedListings,
+  listDoubleBookings,
+  setCombinedListing,
+} from "./sold-once-ops";
 
 // ---- shared bits -------------------------------------------------------------------------
 
@@ -845,10 +852,13 @@ export const OPS: readonly Op[] = [
   listOpportunities,
   applyOpportunitiesOp,
   dismissOpportunities,
+  listCombinedListings,
+  setCombinedListing,
   listReservations,
   getReservation,
   createReservation,
   cancelReservation,
+  listDoubleBookings,
   getStayExtras,
   addStayExtra,
   listExtraRequests,
@@ -867,6 +877,8 @@ export const OPS: readonly Op[] = [
   listReviews,
   replyToReview,
   listChannels,
+  listCalendarLinks,
+  addCalendarLink,
   getSyncHealth,
   connectAirbnb,
   listAirbnbListings,

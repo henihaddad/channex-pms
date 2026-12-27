@@ -210,6 +210,9 @@ settings hold for all listings, or for one that needs its own.
 - **UP-6 What no longer fits falls away.** Hours belong to a day. When the stay moves or is
   cancelled, what was agreed for the old day lapses, its charge comes off the bill, and an open
   request closes.
+- **UP-6a Every neighbour counts.** Nights taken on a site that only shares a calendar, and nights
+  taken through another listing of the same house, close an offer like any other booking
+  ([06 §6.7a and §6.7b](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection)).
 - **UP-7 A channel's dates are changed on the channel.** Extra nights of a booking from Airbnb or
   Booking.com can only be asked for. The host's yes holds the nights, the page lists *Agreed here,
   still to change on the channel* until the longer booking comes in, and the money is the channel's.

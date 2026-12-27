@@ -38,6 +38,7 @@ export {
   followStay,
   replanForExtra,
   replanOperations,
+  replanProperty,
   issueCredential,
   escalateTurnovers,
   runDailyCloses,
@@ -290,3 +291,30 @@ export {
 export { askForCheckIn, askText, notAsked, type NotAsked } from "./check-in-ask.js";
 export { CHECK_IN_MESSAGES, checkInMessage, type CheckInMessage } from "./check-in-text.js";
 export { guestMoney } from "./guest-format.js";
+export { fullNights, ifCombined, type NightChanges } from "./availability.js";
+export {
+  applyCalendar,
+  CALENDARS_PATH,
+  closeCalendarLink,
+  fetchCalendar,
+  linkContext,
+  moveCalendarLink,
+  openCalendarLink,
+  READ_EVERY_MINUTES,
+  readCalendarLink,
+  readCalendarNow,
+  readDueCalendars,
+  judgeCalendarsAgain,
+  type CalendarDeps,
+  type Fetched,
+  type LinkReading,
+  type Reading,
+} from "./calendar-links.js";
+export { rebookingText, type RebookingFacts } from "./rebooking-text.js";
+export {
+  DOUBLE_BOOKINGS_PATH,
+  findDoubleBookings,
+  listingNames,
+  watchDoubleBookings,
+  watchDoubleBookingsIn,
+} from "./double-bookings.js";

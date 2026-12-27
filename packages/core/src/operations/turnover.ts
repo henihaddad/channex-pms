@@ -43,8 +43,9 @@ export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}
   for (const s of active) byUnit.set(s.unitId, [...(byUnit.get(s.unitId) ?? []), s]);
   const out = new Map<string, PlannedTask>();
   for (const [unitId, list] of byUnit) {
-    const arrivals = new Map(list.map((s) => [s.arrivalDate, s]));
+    const arrivals = arrivalsBy(list, (s) => s.arrivalDate);
     for (const s of list) {
+      if (s.elsewhere) continue;
       const arriving = arrivals.get(s.departureDate);
       const sameDay = arriving !== undefined && arriving.bookingId !== s.bookingId;
       // OPS-1a: a late check-out or an early check-in agreed with the guest moves the window
@@ -96,6 +97,14 @@ export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}
   );
 }
 
+/** Who arrives when. A guest of the listing itself goes before one of a listing it is combined with. */
+const arrivalsBy = (stays: readonly Stay[], key: (s: Stay) => string): Map<string, Stay> =>
+  new Map(
+    [...stays]
+      .sort((a, b) => Number(b.elsewhere ?? false) - Number(a.elsewhere ?? false))
+      .map((s) => [key(s), s]),
+  );
+
 export interface TurnoverClash {
   unitId: string;
   date: string;
@@ -116,9 +125,10 @@ export function turnoverClashes(
 ): TurnoverClash[] {
   const o = { ...DEFAULTS, ...opts };
   const active = stays.filter((s) => s.status !== "cancelled" && s.arrivalDate < s.departureDate);
-  const arrivals = new Map(active.map((s) => [`${s.unitId}|${s.arrivalDate}`, s]));
+  const arrivals = arrivalsBy(active, (s) => `${s.unitId}|${s.arrivalDate}`);
   const out: TurnoverClash[] = [];
   for (const s of active) {
+    if (s.elsewhere) continue;
     const next = arrivals.get(`${s.unitId}|${s.departureDate}`);
     if (!next || next.bookingId === s.bookingId || (!s.checkOut && !next.checkIn)) continue;
     const leaves = s.checkOut ?? o.checkOutTime;

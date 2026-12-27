@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Closed nights on the calendar say why, once per stretch instead of in every night, and nights
+  closed by a block are hatched in the month view instead of looking booked (persona: every console
+  user, spec 02). The list of blocks fits on a phone. The Channels page leads to calendar links for
+  every site it cannot connect.
+
 - Messages to guests write "Monday 12 October at 14:00", "€412.50" and a postal address, in the
   language of the template, where they used to show `2026-10-12T14:00:00Z`, `412.5` and a list of
   words (personas: the guest, and guest relations who wrote the template). A reply that still holds
@@ -42,6 +47,13 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+
+- Availability is worked out in one place now. Until December 2026 a cancelled booking could open a
+  night the owner stays in, or one that was closed for maintenance, on every channel (persona: the
+  owner-operator, spec 02).
+
+- Dates in Arabic read "from ← to" in the direction of the text, and names in Latin letters no
+  longer jump to the other side of a line (persona: every console user, spec 02).
 
 - The booking site compared itself with channel prices that were only planned. It now compares with
   what the channel was really sent, says so in words instead of a struck price, and claims nothing
@@ -103,6 +115,31 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- **Calendar links** (spec 06 §6.7a; personas: the owner-operator who also sells on a site without
+  a connection, and the reservations agent). *Channels → Calendar links* reads the calendar of any
+  site that shares one, every ten minutes, and gives that site a calendar of ours without its own
+  nights in it. Before anything is saved the page says what would happen: how many stays close
+  their nights, how many are on the calendar already, and who wants nights that are taken. A
+  calendar that cannot be read, arrives incomplete or is suddenly empty never opens a night; the
+  team hears of it, and the page says what is wrong and what to do on that site. Guests who booked
+  there are on the portfolio calendar and leave a flat to clean. New API operations and MCP tools:
+  `list_calendar_links`, `add_calendar_link`.
+
+- **Combined listings** (spec 06 §6.7b; personas: the owner-operator who rents out a house whole and
+  by the floor, and the property manager of a guesthouse with a family suite). A stay in the whole
+  closes its parts and a stay in any part closes the whole, on every channel. The page says which
+  nights would close, and which double bookings nobody could see until now, before it is saved.
+  New API operations and MCP tools: `list_combined_listings`, `set_combined_listing`.
+
+- **Double bookings and a way out** (spec 08 §8.11a; personas: the owner-operator on the worst
+  morning of their year, and the reservations agent). Two stays in one bed are looked for after
+  every booking and every calendar reading, across channels, linked calendars, closed nights and
+  combined listings, and the team hears of each once. *Reservations → Double bookings* says who came
+  last and which of the host's other homes are free on all of their nights, keeps one free while
+  they decide, opens the conversation with a letter in the guest's language, makes the booking there
+  at the price they agreed to, and ends the stay here without a fee. Nothing is sent by itself. New
+  API operation and MCP tool: `list_double_bookings`.
 
 - **Prices on each channel** (spec 06 §6.6a; personas: the owner-operator and the revenue manager).
   *Channels → Prices* shows what every channel keeps, measured on the account's own bookings, what

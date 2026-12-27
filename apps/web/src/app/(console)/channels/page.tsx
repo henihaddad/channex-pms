@@ -28,7 +28,7 @@ const STATES = ["draft", "testing", "mapped", "active", "paused", "error", "remo
 
 /**
  * Channels (design canvas board): what is connected and whether every room is assigned, one card
- * per channel with the one action it needs, the iCal export for anything else, and which room is
+ * per channel with the one action it needs, calendar links for anything else, and which room is
  * which on each channel. Each connection keeps its own element (data-state) inside its card.
  */
 export default async function ChannelsPage({
@@ -244,20 +244,33 @@ export default async function ChannelsPage({
             </Card>
           );
         })}
-        <div className="flex flex-col items-center justify-center gap-3 rounded-card border border-dashed border-border p-5 text-center text-sm text-muted md:col-span-2 xl:col-span-1">
-          <span>{tb("ical")}</span>
-          {o.ical.length ? (
-            <IcalCopy
-              feeds={o.ical.map((f) => ({
-                propertyId: f.propertyId,
-                title: f.title,
-                url: `${appUrl}${f.path}`,
-              }))}
-              labels={{ copy: tb("icalCopy"), copied: tb("copied"), pick: tb("icalPick") }}
-            />
-          ) : (
-            <span>—</span>
-          )}
+        <div className="flex flex-col gap-2 rounded-card border border-dashed border-border p-5 text-sm md:col-span-2 xl:col-span-1">
+          <h2 className="text-base font-bold">{tb("anySite")}</h2>
+          <p className="text-muted">{tb("anySiteBody")}</p>
+          <div className="mt-1">
+            <LinkButton
+              href={o.calendarLinks > 0 ? "/channels/calendars" : "/channels/calendars/new"}
+              size="sm"
+              data-testid="any-site"
+            >
+              {o.calendarLinks > 0
+                ? tb("calendarLinks", { n: o.calendarLinks })
+                : tb("linkCalendar")}
+            </LinkButton>
+          </div>
+          {o.ical.length > 0 ? (
+            <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-xs text-muted">
+              <span>{tb("ical")}</span>
+              <IcalCopy
+                feeds={o.ical.map((f) => ({
+                  propertyId: f.propertyId,
+                  title: f.title,
+                  url: `${appUrl}${f.path}`,
+                }))}
+                labels={{ copy: tb("icalCopy"), copied: tb("copied"), pick: tb("icalPick") }}
+              />
+            </div>
+          ) : null}
         </div>
       </section>
 

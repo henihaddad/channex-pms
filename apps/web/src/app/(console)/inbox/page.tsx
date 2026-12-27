@@ -27,6 +27,7 @@ import { Requests } from "@/components/stay-extras-requests";
 import { guard, partOf } from "@/server/guard";
 import { providerLabel } from "@/server/inbox";
 import { loadCheckInPanel } from "../reservations/check-in/check-in.actions";
+import { loadRebookingDraft } from "../reservations/double-bookings/double-bookings.actions";
 import { loadStayExtras } from "../reservations/extras/extras.actions";
 import { RequestCard } from "../reservations/requests/request-card";
 import { PauseAutopilot, ResumeAutopilot, SentAnswer, WaitingAnswer } from "./autopilot-answer";
@@ -79,6 +80,7 @@ export default async function InboxPage({
   const ta = await getTranslations("autopilot");
   const te = await getTranslations("stayExtras");
   const tc = await getTranslations("checkInDesk");
+  const tdb = await getTranslations("doubleBookings");
   const locale = await getLocale();
   const messages = await getMessages();
   // three independent reads, three transactions: run them together, not one after the other
@@ -188,6 +190,17 @@ export default async function InboxPage({
     ? await Promise.all([partOf(() => loadStayExtras(stay)), partOf(() => loadCheckInPanel(stay))])
     : [null, null];
   const asked = checkIn && checkIn.steps.length > 0 && !checkIn.forgotten ? checkIn : null;
+  // "Write to Rafael" on the page about a double booking: the letter waits in the box
+  const letter =
+    picked && booking && /^(none|[0-9a-f-]{36})$/.test(sp.offer ?? "")
+      ? await partOf(() =>
+          loadRebookingDraft({
+            threadId: picked.detail.id,
+            propertyId: picked.detail.propertyId,
+            offer: sp.offer === "none" ? null : sp.offer!,
+          }),
+        )
+      : null;
   const lastInbound = open
     ? [...open.detail.messages]
         .reverse()
@@ -930,6 +943,14 @@ export default async function InboxPage({
                   templates={open.templates}
                   canSend={open.capabilities.messaging && open.detail.state !== "closed"}
                   autopilot={offer}
+                  letter={
+                    letter && {
+                      text: letter.text,
+                      note: letter.offers
+                        ? tdb("letterNote", { title: letter.offers })
+                        : tdb("letterNoteDates"),
+                    }
+                  }
                   canSuggest={open.detail.messages.some(
                     (m) => m.kind === "guest_message" && m.direction === "inbound",
                   )}

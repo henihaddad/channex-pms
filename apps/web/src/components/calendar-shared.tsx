@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { createTranslator } from "next-intl";
+import type { CalendarLabels } from "@/components/calendar-labels";
 
 /** The wire shapes of `/api/v1/ari/grid` and the stays action, shared by every calendar view. */
 export type Values = {
@@ -43,7 +44,9 @@ export interface GridProperty {
   roomTypes: GridRoomType[];
 }
 export interface Stay {
-  bookingId: string;
+  /** Null for a guest another site's calendar told us about (spec 06 §6.7a). */
+  bookingId: string | null;
+  linkId: string | null;
   propertyId: string;
   roomTypeId: string | null;
   from: string;
@@ -57,10 +60,22 @@ export interface Block {
   from: string;
   to: string;
   reason: string;
+  /** The site whose calendar closed the nights; for `combined`, the listing that takes them. */
+  site?: string;
 }
+
+/** Where a stay on the calendar leads: its reservation, or the calendar it was read from. */
+export const stayHref = (s: Stay): string =>
+  s.bookingId ? `/reservations/${s.bookingId}` : `/channels/calendars/${s.linkId ?? ""}`;
 
 export const fmt = (s: string, vars: Record<string, string | number>): string =>
   s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
+
+/** Why nights are closed: the site or the listing that takes them, or the reason somebody gave. */
+export const blockWords = (b: Block, L: CalendarLabels): string =>
+  b.site
+    ? fmt(b.reason === "combined" ? L.takenWith : L.takenOn, { site: b.site })
+    : (L[`block_${b.reason}` as keyof CalendarLabels] ?? L.blocked);
 
 type Translate = (key: string, vars: Record<string, string | number>) => string;
 const translators = new Map<string, Translate>();

@@ -15,6 +15,14 @@ export {
   type BatchLimits,
 } from "./ari.js";
 export {
+  availableOn,
+  combineProblem,
+  connectedListings,
+  type CombineProblem,
+  type OwnTaken,
+  type Part,
+} from "./combined.js";
+export {
   cellKey,
   type AriCellStore,
   type CellOutcome,

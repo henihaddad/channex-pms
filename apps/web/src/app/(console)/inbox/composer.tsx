@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useId, useState, useTransition } from "react";
+import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import type { MessageTemplate, ReplyDraft, ReplyPhrases } from "@pms/core";
 import { AutopilotIcon } from "@/components/autopilot-bubbles";
 import Link from "@/components/link";
@@ -29,6 +29,8 @@ interface Props {
   canSuggest: boolean;
   /** What the autopilot left for a person (spec 09 §9.11, AP-5): a draft, a part of one, or a reason. */
   autopilot: AutopilotOffer | null;
+  /** A letter another page prepared (spec 08 §8.11a): in the box, for a person to read and send. */
+  letter: { text: string; note: string } | null;
   labels: {
     replyMode: string;
     noteMode: string;
@@ -98,13 +100,16 @@ export function Composer(p: Props) {
   /** The autopilot's draft in the box, and the last one offered: each fills the box once. */
   const [draftOf, setDraftOf] = useState("");
   const [offered, setOffered] = useState("");
+  const [lettered, setLettered] = useState("");
+  const [isLetter, setIsLetter] = useState(false);
   const [pending, start] = useTransition();
   const [suggesting, startSuggest] = useTransition();
   const [sent, sendAction] = useActionState(sendReplyFormAction, initial);
   const [noted, noteAction] = useActionState(addNoteAction, initial);
   const noteHintId = useId();
 
-  const offer = p.autopilot;
+  // somebody came here to send this letter; the autopilot's draft can wait for the next look
+  const offer = p.letter ? null : p.autopilot;
   const useOffer = () => {
     if (!offer?.body) return;
     setText(offer.body);
@@ -114,6 +119,19 @@ export function Composer(p: Props) {
     setWaits(false);
     setDraft(null);
   };
+  if (p.letter && lettered !== p.letter.text) {
+    setLettered(p.letter.text);
+    if (text === "") {
+      setText(p.letter.text);
+      setIsLetter(true);
+    }
+  }
+  // they came here for the letter, and the box is at the foot of the conversation
+  const box = useRef<HTMLFormElement>(null);
+  const hasLetter = p.letter !== null;
+  useEffect(() => {
+    if (hasLetter) box.current?.scrollIntoView({ block: "center" });
+  }, [hasLetter]);
   // never over something a person has typed
   if (offer?.body && offer.useLabel === null && offered !== offer.decisionId) {
     setOffered(offer.decisionId);
@@ -133,6 +151,13 @@ export function Composer(p: Props) {
       setWaits(false);
       setDraft(null);
       setDraftOf("");
+      setIsLetter(false);
+      // sent once: loading the page again does not put the letter back into the box
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("offer")) {
+        url.searchParams.delete("offer");
+        window.history.replaceState(null, "", url);
+      }
     }, 0);
     return () => clearTimeout(h);
   }, [sent]);
@@ -266,11 +291,24 @@ export function Composer(p: Props) {
         ) : null}
       </div>
       {mode === "guest" ? (
-        <form action={sendAction} className="flex flex-col gap-2.5" data-testid="guest-composer">
+        <form
+          ref={box}
+          action={sendAction}
+          className="flex flex-col gap-2.5"
+          data-testid="guest-composer"
+        >
           <input type="hidden" name="threadId" value={p.threadId} />
           <input type="hidden" name="propertyId" value={p.propertyId} />
           <input type="hidden" name="templateId" value={templateId} />
           <input type="hidden" name="draftOf" value={draftOf} />
+          {isLetter && p.letter && text.trim() !== "" ? (
+            <p
+              className="rounded-xl border border-accent/30 bg-selected px-3 py-2.5 text-[13px]"
+              data-testid="letter-note"
+            >
+              {p.letter.note}
+            </p>
+          ) : null}
           {offer && !draft ? (
             <OfferNote offer={offer} inBox={draftOf === offer.decisionId} onUse={useOffer} />
           ) : null}
@@ -336,7 +374,7 @@ export function Composer(p: Props) {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={submitOnModEnter}
-            rows={4}
+            rows={isLetter ? 9 : 4}
             required
             aria-label={p.labels.replyMode}
             data-testid="guest-body"

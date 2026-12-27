@@ -17,6 +17,7 @@ import { guestPrice, Money } from "@pms/core";
 import { type CalendarLabels } from "@/components/calendar-labels";
 import {
   addDays,
+  blockWords,
   cellOn,
   covers,
   fmt,
@@ -38,6 +39,7 @@ import {
   type Stay,
   type SyncState,
   type Values,
+  stayHref,
 } from "@/components/calendar-shared";
 import { parsePrice, priceFigure, priceInput, priceText } from "@/components/calendar-price";
 import { channelColour, channelInk, channelName, channelNameOf } from "@/lib/channels";
@@ -1229,31 +1231,55 @@ export function CalendarGrid({
                   : row.hero
                     ? `${row.property.title} · ${row.ratePlan.title}`
                     : `${row.property.title} · ${row.roomType.title} · ${row.ratePlan.title}`;
-            // a booking bar sits in the first rendered night it covers, so it is in a cell
+            // a bar sits in the first rendered night it covers, so it is in a cell
             const firstCol = virtualCols[0]?.index ?? 0;
-            const barsAt = new Map<number, Stay[]>();
-            for (const s of rowStays) {
-              const a = Math.max(0, dates.indexOf(s.from < start ? start : s.from));
-              const lastNight = addDays(s.to, -1);
-              const bEnd = lastNight > end ? dates.length - 1 : dates.indexOf(lastNight);
-              if (bEnd < 0 || s.from > end || bEnd < firstCol) continue;
-              const at = Math.max(a, firstCol);
-              barsAt.set(at, [...(barsAt.get(at) ?? []), s]);
-            }
+            /** First and last column of a stay or a block, as far as they are on the page. */
+            const columns = (x: { from: string; to: string }): [number, number] => {
+              const lastNight = addDays(x.to, -1);
+              return [
+                Math.max(0, dates.indexOf(x.from < start ? start : x.from)),
+                lastNight > end ? dates.length - 1 : dates.indexOf(lastNight),
+              ];
+            };
+            const byColumn = <T extends { from: string; to: string }>(items: readonly T[]) => {
+              const at = new Map<number, T[]>();
+              for (const x of items) {
+                const [a, b] = columns(x);
+                if (b < 0 || x.from > end || b < firstCol) continue;
+                const c = Math.max(a, firstCol);
+                at.set(c, [...(at.get(c) ?? []), x]);
+              }
+              return at;
+            };
+            const barsAt = byColumn(rowStays);
+            // closed nights say why once, across all of them; the night itself stays clickable
+            const reasonsAt = byColumn(single ? rowBlocks : []);
+            const place = (x: { from: string; to: string }, c: number) => {
+              const [a, b] = columns(x);
+              return { left: (a - c) * colW + 4, width: (b - a + 1) * colW - 8 };
+            };
+            const reasons = (c: number): ReactNode =>
+              (reasonsAt.get(c) ?? []).map((b) => (
+                <span
+                  key={`${b.reason}-${b.site ?? ""}-${b.from}`}
+                  className="pointer-events-none absolute top-1/2 z-[4] -translate-y-1/2 truncate rounded-full border border-dashed border-border-control/60 bg-surface px-2.5 py-1 text-start text-[11px] whitespace-nowrap text-muted"
+                  style={place(b, c)}
+                  aria-hidden
+                  data-testid="closed-bar"
+                >
+                  {blockWords(b, L)}
+                </span>
+              ));
             const bars = (c: number): ReactNode =>
               (barsAt.get(c) ?? []).map((s) => {
-                const a = Math.max(0, dates.indexOf(s.from < start ? start : s.from));
-                const lastNight = addDays(s.to, -1);
-                const bEnd = lastNight > end ? dates.length - 1 : dates.indexOf(lastNight);
                 const ch = channelName(s.otaName);
                 return (
                   <Link
-                    key={s.bookingId}
-                    href={`/reservations/${s.bookingId}`}
+                    key={`${s.bookingId ?? s.linkId ?? ""}-${s.from}`}
+                    href={stayHref(s)}
                     className="absolute top-1/2 z-[5] -translate-y-1/2 truncate rounded-full px-2.5 py-[5px] text-start text-[11px] font-semibold whitespace-nowrap shadow-sm hover:brightness-110"
                     style={{
-                      left: (a - c) * colW + 4,
-                      width: (bEnd - a + 1) * colW - 8,
+                      ...place(s, c),
                       background: channelColour(s.otaName),
                       color: channelInk(s.otaName),
                     }}
@@ -1445,9 +1471,7 @@ export function CalendarGrid({
                       rowName,
                       dayNames[c],
                       av ? fmt(L.left, { n: av[1] }) : null,
-                      block
-                        ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
-                        : null,
+                      block ? blockWords(block, L) : null,
                       stayName,
                       inSelection ? L.selected : null,
                     ];
@@ -1467,6 +1491,7 @@ export function CalendarGrid({
                             {fmt(L.left, { n: av[1] })}
                           </span>
                         ) : null}
+                        {reasons(c)}
                         {bars(c)}
                       </div>
                     );
@@ -1477,13 +1502,13 @@ export function CalendarGrid({
                   const av = row.hero ? cellOn(row.roomType.cells, date) : undefined;
                   const multi = row.hero && row.roomType.countOfRooms > 1;
                   const blocked = v?.stopSell === true;
-                  const hatched = !multi && (blocked || block !== undefined);
+                  // one of several rooms is closed: the others still sell at this price
+                  const closed = block !== undefined && row.roomType.countOfRooms === 1;
+                  const hatched = blocked || closed;
                   const note = row.property.notes[`${row.ratePlan.id}|${date}`];
                   const booked = !multi && av !== undefined && av[1] <= 0 && !block;
                   const underBar = stayHere !== undefined;
-                  const blockWord = block
-                    ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
-                    : L.blocked;
+                  const blockWord = closed ? blockWords(block, L) : L.blocked;
                   // "Sea View · Standard · Tue 24 Dec · €120 · Sent · Note: owner's cousin"
                   const label = [
                     rowName,
@@ -1538,7 +1563,9 @@ export function CalendarGrid({
                       ) : underBar ? null : hatched ? (
                         <>
                           <span className="font-semibold text-muted">—</span>
-                          <span className="text-[10px] text-muted">{blockWord}</span>
+                          {closed ? null : (
+                            <span className="text-[10px] text-muted">{L.blocked}</span>
+                          )}
                         </>
                       ) : (
                         <>
@@ -1565,6 +1592,7 @@ export function CalendarGrid({
                           ) : null}
                         </>
                       )}
+                      {reasons(c)}
                       {bars(c)}
                     </div>
                   );

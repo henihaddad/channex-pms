@@ -6,7 +6,9 @@ import {
   createCrypto,
   createLogger,
   createTokenService,
+  fetchCalendarReader,
   loadConfig,
+  nodeCalendarReader,
   selectMailer,
   totpVerifier,
   DEV_MASTER_KEY,
@@ -16,9 +18,11 @@ import {
   type TokenService,
 } from "@pms/runtime";
 import {
+  FakeCalendarReader,
   FakeLockProvider,
   NoLlmProvider,
   type BillingProvider,
+  type CalendarReader,
   type PaymentProvider,
   type PayoutProvider,
   type ConnectivityProvider,
@@ -65,6 +69,10 @@ export interface WebContainer {
    * Nothing here ever sends; a human presses send.
    */
   llm: LlmProvider;
+  /** Reads the calendars of sites without a connection (spec 06 §6.7a). */
+  calendars: CalendarReader;
+  /** The same reader when it is the one in memory, for the test hook that fills it. */
+  fakeCalendars?: FakeCalendarReader;
   /** Hosted mode has plans and quotas; self-hosted has neither (parity guarantee). */
   hosted: boolean;
 }
@@ -110,6 +118,7 @@ async function build(): Promise<WebContainer> {
     ? new Redis(process.env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 })
     : null;
   redis?.on("error", (e: Error) => log.warn({ err: e.message }, "redis.error"));
+  const fakeCalendars = testHooksEnabled() ? new FakeCalendarReader() : null;
   return {
     config,
     log,
@@ -123,6 +132,8 @@ async function build(): Promise<WebContainer> {
     payments: money.payments,
     billing: money.billing,
     llm: new NoLlmProvider(),
+    calendars: fakeCalendars ?? (cfContext() ? fetchCalendarReader() : nodeCalendarReader()),
+    ...(fakeCalendars ? { fakeCalendars } : {}),
     hosted: process.env.PMS_MODE === "hosted" || testHooksEnabled(),
     crypto: createCrypto(config.PMS_MASTER_KEY ?? DEV_MASTER_KEY),
     hasher: argon2Hasher,

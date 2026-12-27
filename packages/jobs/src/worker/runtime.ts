@@ -1,5 +1,6 @@
 import type {
   BillingProvider,
+  CalendarReader,
   Clock,
   ConnectivityProvider,
   Crypto,
@@ -27,6 +28,12 @@ import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
 import { pushChannelPrices } from "../channel-prices.js";
+import {
+  forgetOldCalendarEntries,
+  judgeCalendarsAgain,
+  readDueCalendars,
+} from "../calendar-links.js";
+import { watchAllDoubleBookings, watchDoubleBookings } from "../double-bookings.js";
 import { extendHorizons } from "../horizon.js";
 import { runScheduledRateImports } from "../pricing.js";
 import { runAllSmartPricing, runSmartPricing } from "../smart-pricing.js";
@@ -95,6 +102,8 @@ export interface WorkerWiring {
   payments: PaymentProvider;
   payouts: PayoutProvider;
   billing: BillingProvider;
+  /** Reads the calendars of sites without a connection (spec 06 §6.7a). */
+  calendars: CalendarReader;
   limiter: RateLimiter;
   breaker: CircuitBreaker;
   lease: Lease;
@@ -149,6 +158,7 @@ export function buildWorkerDeps(w: WorkerWiring) {
     channel: { db: w.db, provider: w.provider, clock: w.clock, log: w.log, lease: w.lease },
     // Lock providers (spec 08 §8.4): manual door codes and the fake smart lock until a vendor adapter lands.
     ops: { ...base, lock: w.lock },
+    calendars: { ...base, lock: w.lock, calendars: w.calendars },
     // spec 09: threads and reviews mirrored from the provider; direct threads go out over mail
     messaging: { ...base, provider: w.provider, mailer: w.mailer, appUrl: w.appUrl },
     // the team hears about it by mail, in their own language
@@ -235,6 +245,10 @@ export async function handleQueueJob(
           log.debug({ ...r, dedupeKey: ev.dedupeKey }, "availability.derived");
           // RES-4, OPS-1, OPS-3, INV-14: turnover tasks and access credentials follow the revision
           await replanOperations(d.ops, ev);
+          // LINK-4, DBL-1: what other sites' calendars say about these nights may mean
+          // something else now, and two guests for one bed are told about at once
+          await judgeCalendarsAgain(d.calendars, ev);
+          await watchDoubleBookings(d.ops, ev.orgId);
           // YR-1: a booking or a cancellation changes demand and opens or closes gaps
           const { propertyId } = ev.payload as { propertyId?: string };
           if (propertyId)
@@ -452,6 +466,21 @@ export async function runSystemJob(
       await runSmartPricing({ db, clock: w.clock, crypto: w.crypto, log }, p.orgId, p.propertyId);
       return;
     }
+    case "calendar.sweep": {
+      const r = await readDueCalendars(d.calendars);
+      for (const { orgId, propertyId } of r.changed)
+        await enqueue(
+          QUEUES.system,
+          "smart_pricing.property",
+          { orgId, propertyId },
+          { jobId: `smart_pricing:${propertyId}:${String(Math.floor(Date.now() / 60_000))}` },
+        );
+      if (r.read > 0) log.debug({ read: r.read, changed: r.changed.length }, "calendar.swept");
+      return;
+    }
+    case "double_booking.watch":
+      await watchAllDoubleBookings(d.ops);
+      return;
     case "channel.health_poll":
       await pollChannelHealth(d.channel);
       return;
@@ -631,7 +660,8 @@ export async function runSystemJob(
     case "retention.purge": {
       const r = await purgeCardMetadata({ db, clock: w.clock, log });
       const answers = await forgetAnswers({ db, clock: w.clock, crypto: w.crypto, log });
-      log.info({ ...r, ...answers }, "retention.purge.run");
+      const calendarEntries = await forgetOldCalendarEntries(d.calendars);
+      log.info({ ...r, ...answers, calendarEntries }, "retention.purge.run");
       return;
     }
     case "audit.verify": {
@@ -655,6 +685,9 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "smart_pricing.nightly", pattern: "50 2 * * *" },
   { name: "channel.health_poll", every: 300_000 },
   { name: "channel.prices", every: 600_000 },
+  // LINK-1: each calendar every ten minutes; the sweep only looks whose turn it is
+  { name: "calendar.sweep", every: 120_000 },
+  { name: "double_booking.watch", pattern: "35 * * * *" },
   { name: "ops.escalate", every: 60_000 },
   { name: "messages.poll", every: 120_000 },
   { name: "requests.poll", every: 120_000 },

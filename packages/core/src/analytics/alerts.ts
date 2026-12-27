@@ -12,7 +12,11 @@ export type AlertType =
   | "review_score_drop"
   | "statement_mismatch"
   /** A scheduled rate import has something for a human to look at (spec 06 §6.5b, YR-4). */
-  | "rate_import_pending";
+  | "rate_import_pending"
+  /** Two parties want the same bed (spec 08 §8.11a). */
+  | "double_booking"
+  /** A site's calendar could not be read for hours (spec 06 §6.7a, LINK-6). */
+  | "calendar_unreadable";
 
 export interface AlertCandidate {
   type: AlertType;

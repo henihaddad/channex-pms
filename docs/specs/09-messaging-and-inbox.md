@@ -458,7 +458,9 @@ Whatever the worker wants a colleague to know goes through one function, `notify
 event `notify.<kind>` in the same transaction as the thing it tells about; the worker mails it
 (`deliverNotice`). The kinds are a problem a guest reported, guests who left, a cleaning job that
 moved or was cancelled (OPS-3), a changeover without a cleaner (OPS-4), an owner's stay, an issue an
-owner reported and a disputed statement (PORT-2).
+owner reported, a disputed statement (PORT-2), two stays in one bed
+([08 §8.11a](./08-operations-and-turnover.md#811a-double-bookings-and-the-way-out), DBL-1) and a linked calendar that cannot
+be read ([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection), LINK-6).
 
 - A notice goes to the person it names (the assigned cleaner), or to the people closest to the
   property: its own managers and coordinators first, then portfolio managers, and the owner of the

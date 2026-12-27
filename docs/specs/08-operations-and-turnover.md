@@ -174,6 +174,11 @@ reservation lists (Arrivals, Departures) rather than on this board.
   are the clean's hours: a later check-out opens its window later, an earlier check-in closes it
   earlier, and the assignee is told like for any other change (OPS-3). When two promises leave less
   than the clean needs, the window keeps its full length and the team gets a notice (UP-5).
+- **OPS-1b** Guests who booked on a site that only shares a calendar
+  ([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection)) leave a
+  flat to clean like anybody else, and a house that is sold in more than one way
+  ([06 §6.7b](./06-inventory-and-rates.md#67b-combined-listings)) is ready for whoever comes next under any
+  of its listings.
 - **OPS-2** Assignment: manual drag, or **suggested routing** that orders each
   cleaner's day by geography and deadline (simple greedy + travel estimates in v1 —
   no route-optimisation research project).
@@ -289,6 +294,56 @@ that matches exactly one returning guest selects them. Persona: `reservations_ag
 the owner from their portal, subject to agreement terms), reduce availability, and
 appear on the statement per the agreement (free, at cost, or at a configured rate).
 
+## 8.11a Double bookings and the way out
+
+*Personas: the owner-operator on the worst morning of their year, and the `reservations_agent` who
+has to make the call ([02 §2.2](./02-personas-and-rbac.md#22-personas-and-system-roles)). Status:
+shipped, 2026-12.*
+
+Whatever closes the calendar in time, a booking can slip through: two channels sell the last night
+in the same minute, a site that only shares a calendar tells us an hour late
+([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection)), an
+owner blocks nights somebody just booked. How bad it gets is decided by how soon the host knows and
+by how quickly somebody has another bed. *Reservations → Double bookings*
+(`/reservations/double-bookings`) appears in the menu only when there is one.
+
+- **DBL-1 Looked for in one place, whatever it came from.** After every booking, every calendar
+  reading that changed something, every combination of listings and once an hour, one pure function
+  (`doubleBookings`, property-tested) counts who wants which bed: bookings, stays in linked
+  calendars and closed nights, across combined listings. Each is told once, as a critical alert, at
+  the top of the front page and in a notice to the team ([09 §9.12](./09-messaging-and-inbox.md#912-team-notices-and-emails)),
+  and the alarm goes away by itself when one of the stays has gone somewhere else. Nights the host
+  closed after a stay was booked are the host's own doing, not a second guest.
+- **DBL-2 Everybody is shown, with who came last.** Each party has its dates, its channel, when it
+  booked or was first seen, and what it paid. The proposal is to move whoever came last; any other
+  can be picked with *Move this stay instead*, and whoever somebody has begun to move stays the one
+  until another is picked.
+- **DBL-3 Another bed, best first.** Up to five of the host's own homes that are free on all of the
+  guest's nights and big enough: the same house, then the same town, then elsewhere; a price near
+  what they paid, and rather a bit more than less. When nobody said how many they are, homes as big
+  as the one they booked come first and a smaller one says so. *Keep it free* closes those nights
+  (a `UnitBlock` with the reason `rebooking`) before anybody writes to the guest.
+- **DBL-4 The letter is a draft.** *Write to them* opens the conversation with a letter in the
+  guest's language: that they were booked twice, that the mistake is the host's, what is offered,
+  and that they can cancel at no cost. It says *I am keeping X free for you* only while X really is
+  kept free; without a home it asks about other dates. A person reads it, changes it and sends it.
+  For a guest only another site can reach, the page gives the text to copy.
+- **DBL-5 One step to the other home.** *Make the booking there* opens the form with the guest, the
+  dates and the price they agreed to; saving it opens the nights that were kept for them in the
+  same transaction, so nobody can slip in between. A booking that came through a channel is moved
+  or cancelled by that channel: the page says so and clears itself when the channel does.
+- **DBL-6 No fee for the host's mistake.** A direct stay is ended here without the cancellation fee
+  the policy would ask for.
+- **DBL-7 It may be the same guest.** A stay in a site's calendar and one the host typed in with
+  slightly different dates can be one person: *It's the same guest* settles it for good. *Leave it
+  as it is* ends the reminders and keeps the case on the page.
+- **DBL-8 Nothing is forgotten.** Homes kept for a double booking that is solved are listed as
+  *Still kept free* until somebody puts them back on sale.
+
+**For the assistant and scripts:** `list_double_bookings` reads who wants the same bed, who came last
+and which homes are free ([04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)).
+Moving a guest is left to people.
+
 ## 8.12 Acceptance criteria
 
 - An OTA booking is visible within 30 seconds, with turnover tasks generated and
@@ -299,3 +354,5 @@ appear on the statement per the agreement (free, at cost, or at a configured rat
 - A date modification regenerates tasks and rotates the door code without human
   intervention, and the timeline shows it did.
 - A hotel-kind property can run a real front desk; an STR portfolio never sees one.
+- Two stays in one bed are known within an hour whatever let them in, and in most cases within
+  seconds; from the alarm to a home kept free and a letter to read takes three clicks.

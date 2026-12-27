@@ -8,6 +8,14 @@ export {
   type OutboxPublisher,
 } from "./outbox.js";
 export { DrizzleAriStore } from "./ari.js";
+export {
+  combinedParts,
+  listingRooms,
+  saveCombinedParts,
+  takenByNight,
+  tiedProperties,
+  type ListingRooms,
+} from "./availability.js";
 export { DrizzleBookingRepository, bookedNightsByRoomType } from "./bookings.js";
 export {
   storeInboundWebhook,
@@ -50,7 +58,12 @@ export {
   type CellEditOutcome,
 } from "./calendar.js";
 export { DrizzleSeasonRepository, loadYearNights, type SeasonRow } from "./seasons.js";
-export { DrizzleOperationsRepository, type RecentIssue, type TaskRow } from "./operations.js";
+export {
+  DrizzleOperationsRepository,
+  type RecentIssue,
+  type Replanned,
+  type TaskRow,
+} from "./operations.js";
 export { DrizzleGuideRepository } from "./guides.js";
 export {
   DrizzleRateImportRepository,
@@ -181,3 +194,16 @@ export {
   type OAuthRefreshRow,
   type ConnectedAppRow,
 } from "./oauth.js";
+export {
+  DrizzleCalendarLinkRepository,
+  type CalendarEntryRow,
+  type CalendarLinkRow,
+} from "./calendar-links.js";
+export {
+  DrizzleDoubleBookingRepository,
+  type BlockParty,
+  type BookingParty,
+  type CalendarParty,
+  type FreeListing,
+  type KeptPlace,
+} from "./double-bookings.js";

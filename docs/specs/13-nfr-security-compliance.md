@@ -19,6 +19,7 @@ permanently, so this spec is a gate, not a wish list.
 | Availability integrity | Overbooking via race conditions | Per-property serialised pushes, keep-back buffers, holds during checkout, overbooking alerts |
 | Audit log | Tampering to hide an action | Append-only, per-org hash chain, no update/delete grants |
 | Webhook endpoint | Forged bookings, replay, DoS | Path token + secret header, IP allowlist, size limits, pull-authoritative-state, dedupe |
+| Addresses a host types (calendars of other sites) | Our server made to fetch from a private network, or an answer without an end | Checked for what the address says and for where every connection leads, redirects included; ten seconds, two megabytes; sealed ([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection), LINK-2) |
 | Tenant isolation | One customer reading another's data | RLS + tenant-scoped repositories + CI cross-tenant tests + prefixed storage keys |
 | Availability of service | DoS, provider outage, queue saturation | Rate limits, circuit breakers, priority lanes, graceful degradation |
 

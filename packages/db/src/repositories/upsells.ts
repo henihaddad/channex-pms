@@ -14,6 +14,7 @@ import {
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { takenWithAnother } from "./availability.js";
 
 export interface StayOfferScope {
   /** What applies to every listing without a row of its own. */
@@ -370,7 +371,7 @@ export class DrizzleStayExtraRepository {
       select 1 from unit_block k
       where k.property_id = st.property_id and k.room_type_id = st.room_type_id and k.cancelled_at is null
         and k.reason <> 'guest_extra' and k.date_from <= ${day} and k.date_to > ${day}
-        and (st.units = 1 or k.unit_id = st.assigned_unit_id))`;
+        and (st.units = 1 or k.unit_id = st.assigned_unit_id)) or ${takenWithAnother(sql`st.room_type_id`, day)}`;
     const rows = await rawRows<RoomRaw>(
       this.tx,
       sql`with st as (
@@ -402,8 +403,8 @@ export class DrizzleStayExtraRepository {
           st.said_left, st.check_in, st.check_out,
           prev.available as prev_free, next.available as next_free,
           lv.same as leave_same, lv.other as leave_other, cm.same as come_same, cm.other as come_other,
-          ${covered(sql`st.arrival_date - 1`)} as blocked_before,
-          ${covered(sql`st.departure_date`)} as blocked_after,
+          (${covered(sql`st.arrival_date - 1`)}) as blocked_before,
+          (${covered(sql`st.departure_date`)}) as blocked_after,
           ${nightList(sql`st.arrival_date - i`, sql`r.values ->> 'closedToArrival'`)} as nights_before,
           ${nightList(sql`st.departure_date + (i - 1)`, sql`r.values ->> 'closedToDeparture'`)} as nights_after
         from st

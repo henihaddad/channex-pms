@@ -277,6 +277,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   |---|---|---|
   | `GET /api/v1/today` | `booking:read` | `get_today` |
   | `GET /api/v1/properties/inventory` | `property:read` | `list_properties` |
+  | `GET /api/v1/properties/combined` (which listings are the same rooms, [06 §6.7b](./06-inventory-and-rates.md#67b-combined-listings)) | `room_type:read` | `list_combined_listings` |
+  | `PUT /api/v1/properties/combined` (organization scope; `previewOnly` says what would close and saves nothing) | `room_type:update` | `set_combined_listing` |
   | `GET /api/v1/ari/calendar?firstNight&lastNight&propertyId` (≤ 62 nights) | `ari:read` | `get_calendar` |
   | `PUT /api/v1/ari/prices` | `ari:update_rate` | `set_prices` |
   | `PUT /api/v1/ari/availability` (open/close = stop-sell) | `ari:update_restriction` | `set_availability` |
@@ -294,6 +296,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
   | `POST /api/v1/reservations` (direct booking) | `booking:create` | `create_reservation` |
   | `POST /api/v1/reservations/{id}/cancel` (direct only) | `booking:cancel` | `cancel_reservation` |
+  | `GET /api/v1/reservations/double-bookings` (audited; who wants the same bed, who came last, which homes are free, [08 §8.11a](./08-operations-and-turnover.md#811a-double-bookings-and-the-way-out)) | `booking:read` | `list_double_bookings` |
   | `GET /api/v1/reservations/{id}/extras` (what the calendar allows for this stay, with prices, or why not, [10 §10.5a](./10-booking-engine.md#105a-extras-around-a-stay)) | `booking:read` | `get_stay_extras` |
   | `POST /api/v1/reservations/{id}/extras` | `booking:modify` | `add_stay_extra` |
   | `GET /api/v1/extras` (what guests asked for, checked against the calendar) | `booking:read` | `list_extra_requests` |
@@ -312,6 +315,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/reviews?filter=needs_reply\|all` | `review:read` | `list_reviews` |
   | `POST /api/v1/reviews/{id}/reply` | `review:respond` | `reply_to_review` |
   | `GET /api/v1/channels` | `channel:read` | `list_channels` |
+  | `GET /api/v1/channels/calendars?propertyId` (calendars of sites without a connection, both directions, [06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection)) | `channel:read` | `list_calendar_links` |
+  | `POST /api/v1/channels/calendars` (reads the address at once; the address is kept out of the audit log) | `channel:create` | `add_calendar_link` |
   | `GET /api/v1/sync-health` | `ari:read` | `get_sync_health` |
   | `GET /api/v1/channels/airbnb/connect-link?propertyId` | `channel:read` | `connect_airbnb` |
   | `GET /api/v1/channels/airbnb/listings?connectionId` (reads Airbnb live) | `channel:read` | `list_airbnb_listings` |
@@ -328,7 +333,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   which property links it and with what connection state, and the closest property by name.
   `import_airbnb_listing` is the console's match-or-create import (shared code,
   `server/airbnb.ts`) for one listing. It lands on the organization rather than one property
-  (`orgWide`), as only `set_autopilot` does besides it; a new property is provisioned by the worker, so
+  (`orgWide`), as only `set_autopilot` and `set_combined_listing` do besides it; a new property is provisioned by the worker, so
   `activate_channel` answers "still being set up, try again in a minute" until the property
   and its plans exist on the channel manager. The connection tools take `propertyId` with the
   connection id, and refuse a connection of another property, so a key scoped to one property

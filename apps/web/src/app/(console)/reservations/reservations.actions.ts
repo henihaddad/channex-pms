@@ -693,6 +693,8 @@ const staffSchema = z.object({
   payment: z.enum(["later", "card", "cash", "bank_transfer"]).default("later"),
   note: z.string().optional(),
   source: z.enum(["staff", "phone", "walk_in", "direct"]).default("staff"),
+  /** The closed nights that are kept free for this guest: they open with the booking. */
+  kept: z.string().optional(),
 });
 
 export interface StaffBookingState {
@@ -725,6 +727,7 @@ export const quoteStaffBookingAction = withPermission<
       arrivalDate: string;
       departureDate: string;
       totalMinor?: number;
+      kept?: string;
     },
   ],
   StaffQuote

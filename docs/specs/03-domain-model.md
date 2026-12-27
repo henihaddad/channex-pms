@@ -154,6 +154,7 @@ erDiagram
   RATE_PLAN }o--o| POLICY : governed_by
   YIELD_RULE }o--|| PROPERTY : applies_to
   AVAILABILITY_RULE }o--|| ROOM_TYPE : constrains
+  ROOM_TYPE ||--o{ ROOM_TYPE_PART : "made of"
 ```
 
 | Entity | Key fields | Notes |
@@ -164,6 +165,7 @@ erDiagram
 | `OccupancyPrice` | `rate_plan_id`, `occupancy`, `base_offset` | Supports Channex's multi-occupancy `rates[]` payload. |
 | `AvailabilityDay` | `property_id`, `room_type_id`, `date`, `available`, `synced_available`, `sync_state`, `updated_by`, `updated_at` | One row per room type per date. `available` is desired; `synced_available` is what Channex confirmed. |
 | `RateDay` | `rate_plan_id`, `date`, `rate`, `rates_by_occupancy`, `min_stay`, `min_stay_arrival`, `min_stay_through`, `max_stay`, `closed_to_arrival`, `closed_to_departure`, `stop_sell`, `synced_*`, `sync_state`, `source` | One row per rate plan per date. `source`: `manual`\|`yield_rule`\|`derived`\|`import`\|`api`. |
+| `RoomTypePart` | `whole_id`, `part_id`, `needs` | A listing made of other listings: the whole house and its floors ([06 §6.7b](./06-inventory-and-rates.md#67b-combined-listings)). One level only; `needs` is how many rooms of the part one stay in the whole takes. |
 | `AvailabilityRule` | `room_type_id`, `type`, `params`, `date_range` | Mirrors the Channex Availability Rules collection: keep-back, cut-off, release. |
 | `YieldRule` | `scope`, `priority`, `trigger`, `action`, `guard_rails`, `enabled` | Deterministic, auditable, dry-runnable ([06](./06-inventory-and-rates.md)). |
 | `Season` | `name`, `date_ranges[]`, `colour` | Calendar readability and bulk-edit targeting. |
@@ -198,6 +200,8 @@ erDiagram
   CHANNEL_ACCOUNT ||--o{ CHANNEL_CONNECTION : "shared credentials"
   PROPERTY ||--o{ SYNC_OPERATION : queues
   PROPERTY ||--o{ INBOUND_WEBHOOK : receives
+  ROOM_TYPE ||--o{ CALENDAR_LINK : "shares a calendar"
+  CALENDAR_LINK ||--o{ CALENDAR_LINK_ENTRY : "read from"
 ```
 
 | Entity | Key fields | Notes |
@@ -205,6 +209,8 @@ erDiagram
 | `ChannelAccount` | `org_id`, `adapter_code`, `credentials` (encrypted), `oauth_tokens`, `state` | **New for STR.** An Airbnb or Booking.com account spanning many properties. Connecting 200 listings must not mean entering credentials 200 times. |
 | `ChannelConnection` | `property_id`, `channel_account_id?`, `channex_channel_id`, `adapter_code`, `settings`, `state`, `readiness`, `last_error`, `derived_option`, `is_active`, `sent_markup_bps?`, `markup_sent_at?`, `markup_problem?` | `state`: `draft` → `testing` → `mapped` → `active` → `paused` → `error` → `removed`. `sent_markup_bps` is the markup the channel confirmed, `null` while its price rule was never ours ([06 §6.6a](./06-inventory-and-rates.md#66a-prices-on-each-channel)). |
 | `ChannelMapping` | `connection_id`, `rate_plan_id`, `ota_room_code`, `ota_rate_code`, `occupancy`, `rate_type`, `derived_option`, `status` | One row per mapped pair, mirroring the Channex mapping item. |
+| `CalendarLink` | `room_type_id`, `site`, `name`, `url` (sealed), `take_closed`, `state` (`active`\|`paused`\|`removed`), `read_at`, `failing_since?`, `problem?`, `empty_since?`, `fetched_at?` | A site without a connection whose calendar we read and which reads ours ([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection)). `read_at` is their calendar read by us, `fetched_at` ours fetched by them. |
+| `CalendarLinkEntry` | `link_id`, `date_from/to`, `kind` (`stay`\|`closed`\|`taken`), `summary` (sealed), `outcome` (`adds`\|`same`\|`clash`\|`left`), `booking_id?`, `block_id?`, `first_seen_at`, `gone_at?` | One range of nights in such a calendar and what it means here. Recognised by its nights, because some sites make up new ids for every reading. |
 | `ChannelEvent` | `connection_id`, `type`, `severity`, `payload`, `acknowledged_at` | Feeds the health board from `sync_error`, `rate_error`, `disconnect_channel`, etc. |
 | `SyncOperation` | `property_id`, `kind`, `payload_hash`, `date_range`, `state`, `attempts`, `dedupe_key` | The outbound ARI unit of work, coalescable. |
 | `InboundWebhook` | `event`, `channex_property_id`, `payload`, `received_at`, `processed_at`, `dedupe_key`, `state` | Persist first, process second. Always. |
@@ -263,7 +269,7 @@ review and a refund.
 | `Crew` | `org_id`, `name`, `members[]`, `service_area`, `skills` | Cleaners and companies serving many properties. |
 | `TaskAssignment` | `task_id`, `assignee_id`, `sequence`, `travel_minutes_estimate`, `accepted_at` | Ordered day route per cleaner — units are spread across a city, not a corridor. |
 | `MaintenanceIssue` | `unit_id`, `reported_by`, `severity`, `category`, `description`, `photos[]`, `state`, `blocks_availability`, `vendor_id?`, `cost` | Raised from a turnover; may create a `UnitBlock` and become an owner-billable expense. |
-| `UnitBlock` | `unit_id`\|`room_type_id`, `date_range`, `reason` (`maintenance`\|`owner_stay`\|`staff`\|`renovation`), `reduces_availability` | Owner stays are a defining STR case and feed the statement. |
+| `UnitBlock` | `unit_id`\|`room_type_id`, `date_range`, `reason` (`maintenance`\|`owner_stay`\|`staff`\|`renovation`\|`guest_extra`\|`calendar_link`\|`rebooking`), `reduces_availability`, `calendar_link_id?`, `kept_for?` | Owner stays are a defining STR case and feed the statement. A block of a calendar link opens only when that calendar says so; `kept_for` names the stay a home is kept free for ([08 §8.11a](./08-operations-and-turnover.md#811a-double-bookings-and-the-way-out)). |
 | `Checklist` | `org_id`, `name`, `items[]`, `requires_photo[]` | Per property type; completion is evidence for owners and for disputes. |
 | `SupplyItem` / `SupplyCount` | `unit_id`, `item`, `par_level`, `counted` | Linen and consumables. v2. |
 | `Note` | `subject_type/id`, `body`, `pinned`, `visibility` | Attachable to booking, guest, unit, property or owner. |
@@ -343,7 +349,8 @@ Each gets a database constraint where possible, and an integration test always.
 - **INV-1** Every `Property` belongs to exactly one `Organization` and at least one
   `PropertyGroup` (Channex requires group membership).
 - **INV-2** `AvailabilityDay.available` ≥ 0 and ≤ `RoomType.count_of_rooms` minus
-  blocking `UnitBlock`s for that date.
+  blocking `UnitBlock`s for that date. In a combined listing, what is taken in its parts or in a
+  whole it belongs to counts too ([06 §6.7b](./06-inventory-and-rates.md#67b-combined-listings)).
 - **INV-3** Unique `(room_type_id, date)` on `AvailabilityDay`; unique
   `(rate_plan_id, date)` on `RateDay`.
 - **INV-4** `BookingRevision.system_id` is globally unique — the duplicate-delivery

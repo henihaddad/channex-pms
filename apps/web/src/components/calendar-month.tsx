@@ -7,16 +7,21 @@ import { useLocale } from "next-intl";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import {
   addDays,
+  blockWords,
   cellOn,
   covers,
   heroPlan,
   HATCH,
   mondayIndex,
   plural,
+  type Block,
   type GridProperty,
   type Stay,
   type Values,
+  stayHref,
 } from "@/components/calendar-shared";
+import { channelName } from "@/lib/channels";
+import { nightRange } from "@/components/opportunity-text";
 import { parsePrice, priceInput } from "@/components/calendar-price";
 import { day, money } from "@/lib/format";
 import { loadStaysAction, saveNightNotesAction } from "@/app/(console)/calendar/calendar.actions";
@@ -59,7 +64,10 @@ export function CalendarMonth({
   const [pid, setPid] = useState(initialProperty ?? properties[0]?.id ?? "");
   const [first, setFirst] = useState(monthStart(start));
   const [property, setProperty] = useState<GridProperty | null>(null);
-  const [stays, setStays] = useState<Stay[]>([]);
+  const [{ stays, blocks }, setStays] = useState<{ stays: Stay[]; blocks: Block[] }>({
+    stays: [],
+    blocks: [],
+  });
   const [sel, setSel] = useState<{ a: string; b: string; open: boolean } | null>(null);
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
   const setMessage = useCallback((text: string, error = false) => {
@@ -82,8 +90,8 @@ export function CalendarMonth({
         const body = (await res.json()) as { properties: GridProperty[] };
         setProperty(body.properties[0] ?? null);
         loadStaysAction({ from: first, to: last, propertyIds: [pid] })
-          .then((r) => setStays(r.stays))
-          .catch(() => setStays([]));
+          .then(setStays)
+          .catch(() => setStays({ stays: [], blocks: [] }));
       })
       .catch(() => setMessage(L.loadFailed, true));
   }, [pid, first, last, L.loadFailed, setMessage]);
@@ -112,6 +120,10 @@ export function CalendarMonth({
     const av = rt ? cellOn(rt.cells, d) : undefined;
     return av !== undefined && av[1] <= 0;
   };
+  const here = blocks.filter((b) => !rt || b.roomTypeId === rt.id);
+  /** What closes a night that nobody has booked here: an owner, a repair, the rest of the house. */
+  const shutBy = (d: string) =>
+    soldOut(d) && !stayOn(d) ? here.find((b) => covers(b, d)) : undefined;
 
   const tileAt = (x: number, y: number): string | null =>
     (document.elementFromPoint(x, y)?.closest("[data-day]") as HTMLElement | null)?.dataset.day ??
@@ -279,7 +291,8 @@ export function CalendarMonth({
           {dates.map((d) => {
             const cell = cellOf(d);
             const stay = stayOn(d);
-            const booked = !!stay || soldOut(d);
+            const shut = shutBy(d);
+            const booked = !!stay || (soldOut(d) && !shut);
             const blocked = cell?.[1].stopSell === true;
             const isSel = lo !== null && hi !== null && d >= lo && d <= hi;
             const tone = isSel
@@ -295,7 +308,7 @@ export function CalendarMonth({
                   {Number(d.slice(8))}
                 </span>
                 <span className="text-[9px] opacity-80">
-                  {booked && !isSel
+                  {(booked || shut) && !isSel
                     ? ""
                     : blocked
                       ? L.blocked
@@ -308,18 +321,22 @@ export function CalendarMonth({
             const name = [
               day(d, locale),
               booked
-                ? [L.booked, stay?.guest].filter(Boolean).join(" · ")
-                : blocked
-                  ? L.blocked
-                  : money(cell?.[1].rate, currency, locale),
+                ? [L.booked, stay && (stay.guest || channelName(stay.otaName))]
+                    .filter(Boolean)
+                    .join(" · ")
+                : shut
+                  ? blockWords(shut, L)
+                  : blocked
+                    ? L.blocked
+                    : money(cell?.[1].rate, currency, locale),
             ].join(" · ");
             return booked && stay && !isSel ? (
               <Link
                 key={d}
-                href={`/reservations/${stay.bookingId}`}
+                href={stayHref(stay)}
                 className={cls}
                 data-day={d}
-                title={stay.guest}
+                title={stay.guest || channelName(stay.otaName)}
                 aria-label={name}
               >
                 {inner}
@@ -329,7 +346,8 @@ export function CalendarMonth({
                 key={d}
                 type="button"
                 className={cls}
-                style={blocked && !isSel ? { backgroundImage: HATCH } : undefined}
+                style={(blocked || shut) && !isSel ? { backgroundImage: HATCH } : undefined}
+                title={shut ? blockWords(shut, L) : undefined}
                 data-day={d}
                 aria-pressed={isSel}
                 aria-label={name}
@@ -344,6 +362,31 @@ export function CalendarMonth({
             );
           })}
         </div>
+        {dates.some((d) => shutBy(d)) ? (
+          <ul className="flex flex-col gap-1 text-xs" data-testid="closed-nights">
+            {here
+              .filter((b) => dates.some((d) => shutBy(d) === b))
+              .map((b) => (
+                <li key={`${b.reason}-${b.site ?? ""}-${b.from}`} className="flex gap-2">
+                  <span
+                    className="mt-0.5 size-3 shrink-0 rounded-[3px] border border-default"
+                    style={{ backgroundImage: HATCH }}
+                    aria-hidden
+                  />
+                  <span>
+                    <bdi className="font-semibold">
+                      {nightRange(
+                        b.from < first ? first : b.from,
+                        addDays(b.to, -1) > last ? last : addDays(b.to, -1),
+                        locale,
+                      )}
+                    </bdi>{" "}
+                    <bdi className="text-muted">{blockWords(b, L)}</bdi>
+                  </span>
+                </li>
+              ))}
+          </ul>
+        ) : null}
         <p className="text-xs text-muted">{L.monthHint}</p>
         <Link
           href="/calendar?view=day"

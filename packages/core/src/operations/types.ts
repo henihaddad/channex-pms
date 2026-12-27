@@ -14,6 +14,11 @@ export interface Stay {
   /** Agreed for this stay instead of the house times (spec 10 §10.5a). */
   checkIn?: string | null;
   checkOut?: string | null;
+  /**
+   * Arrives in these rooms under another listing (spec 06 §6.7b: a floor of a house that is also
+   * sold whole). The clean has to be ready for them; the one after they leave is planned there.
+   */
+  elsewhere?: boolean;
 }
 
 /** What planning produces: one task per (unit, date, type) (spec 03 §3.6 TurnoverTask). */

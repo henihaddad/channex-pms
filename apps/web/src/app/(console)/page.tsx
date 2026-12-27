@@ -22,6 +22,7 @@ import { FirstRun } from "./first-run";
 import { startLabels } from "./start-labels";
 import { OpportunityCards } from "./opportunities/opportunity-cards";
 import { loadDashboard } from "./reports/reports.actions";
+import { loadNightsAtRisk } from "./reservations/double-bookings/double-bookings.actions";
 import { listReservations } from "./reservations/reservations.actions";
 
 const channelName = (c: string | null | undefined): string => channelLabel(c);
@@ -165,7 +166,8 @@ export default async function TodayPage({
 
   const arrivals = await guard(() => listReservations({ view: "arrivals_today", limit: 8 }));
   const since = shiftDays(d.today, -1);
-  const [booked, modified, worth, messages, topp] = await Promise.all([
+  const [atRisk, booked, modified, worth, messages, topp] = await Promise.all([
+    guard(() => loadNightsAtRisk()),
     guard(() => listReservations({ dateType: "booked", from: since, limit: 12 })),
     guard(() => listReservations({ view: "modified_since_yesterday", limit: 12 })),
     guard(() => loadWorthDoing()),
@@ -205,6 +207,22 @@ export default async function TodayPage({
   };
   const needs: Need[] = [];
   const q = d.queue;
+  // before anything else: two guests, one bed (spec 08 §8.11a)
+  const [double] = atRisk.doubles;
+  if (double)
+    needs.push({
+      key: "doubleBooking",
+      title:
+        atRisk.doubles.length === 1
+          ? tt("need.doubleBooking", { property: double.property })
+          : tt("need.doubleBookingMore", { n: atRisk.doubles.length }),
+      sub: tt(atRisk.doubles.length === 1 ? "need.doubleBookingSub" : "need.doubleBookingMoreSub", {
+        property: double.property,
+        day: dayMonth(double.from, locale),
+      }),
+      href: "/reservations/double-bookings",
+      cta: tt("need.cta.doubleBooking"),
+    });
   if (q.unmapped > 0 && det.unmapped)
     needs.push({
       key: "unmapped",
@@ -313,6 +331,21 @@ export default async function TodayPage({
       href: "/sync-health",
       cta: tt("need.cta.failedSync"),
     });
+  const [unreadable] = atRisk.unreadable;
+  if (unreadable)
+    needs.push({
+      key: "calendarUnreadable",
+      title:
+        atRisk.unreadable.length === 1
+          ? tt("need.calendarUnreadable", { site: unreadable.name })
+          : tt("need.calendarUnreadableMore", { n: atRisk.unreadable.length }),
+      sub: tt("need.calendarUnreadableSub", { property: unreadable.property }),
+      href:
+        atRisk.unreadable.length === 1
+          ? `/channels/calendars/${unreadable.linkId}`
+          : "/channels/calendars",
+      cta: tt("need.cta.calendarUnreadable"),
+    });
   if (q.unackedRevisions > 0)
     needs.push({
       key: "unacked",
@@ -344,6 +377,8 @@ export default async function TodayPage({
     ...(d.inbox.breaching > 0 ? ["sla_breaches"] : []),
     ...(syncIssues > 0 ? ["sync_degraded"] : []),
     ...(q.unackedRevisions > 0 ? ["unacked_bookings"] : []),
+    "double_booking",
+    "calendar_unreadable",
   ]);
   const open = d.alerts.filter((a) => !said.has(a.type));
   const alerts = open.slice(0, Math.max(0, 8 - needs.length));

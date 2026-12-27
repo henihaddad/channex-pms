@@ -258,6 +258,16 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "One guest was told they can stay until {leaves}, and the next one expects to come in at {arrives}. Talk to one of them.",
         button: "See the day",
       },
+      double_booking: {
+        subject: "{property}: booked twice from {from} to {to}",
+        text: "Two stays want the same nights. The sooner one of them hears about it, the easier it is to put right: the page shows who booked last and which of your other homes are free.",
+        button: "See who and what is free",
+      },
+      calendar_unreadable: {
+        subject: "{property}: the {site} calendar cannot be read",
+        text: "The nights we know of stay closed. New bookings on {site} do not close nights here until its calendar can be read again.",
+        button: "See the calendar",
+      },
       guest_reported_problem: {
         subject: "{property}: a guest reports a problem",
         text: "They wrote: “{what}”\nIt is on your maintenance list too, so it will not be forgotten.",
@@ -367,6 +377,16 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "Un voyageur peut rester jusqu’à {leaves}, et le suivant compte entrer à {arrives}. Parlez à l’un des deux.",
         button: "Voir la journée",
       },
+      double_booking: {
+        subject: "{property} : réservé deux fois du {from} au {to}",
+        text: "Deux séjours veulent les mêmes nuits. Plus tôt l’un des deux est prévenu, plus c’est facile à régler : la page montre qui a réservé en dernier et lesquels de vos autres logements sont libres.",
+        button: "Voir qui, et ce qui est libre",
+      },
+      calendar_unreadable: {
+        subject: "{property} : le calendrier {site} est illisible",
+        text: "Les nuits que nous connaissons restent fermées. Les nouvelles réservations sur {site} ne ferment plus de nuits ici tant que son calendrier est illisible.",
+        button: "Voir le calendrier",
+      },
       guest_reported_problem: {
         subject: "{property} : un voyageur signale un problème",
         text: "Il a écrit : « {what} »\nC’est aussi dans votre liste de maintenance, rien ne sera oublié.",
@@ -473,6 +493,16 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         subject: "{property}: لا وقت للتنظيف يوم {date}",
         text: "قيل لضيف إنه يستطيع البقاء حتى {leaves}، والضيف التالي ينتظر الدخول عند {arrives}. تحدثوا مع أحدهما.",
         button: "عرض اليوم",
+      },
+      double_booking: {
+        subject: "{property}: حجزان لنفس الليالي من {from} إلى {to}",
+        text: "إقامتان تريدان الليالي نفسها. كلما عرف أحد الضيفين مبكرًا كان الحل أسهل: تعرض الصفحة من حجز أخيرًا وأي من وحداتكم الأخرى متاح.",
+        button: "عرض الحجزين والوحدات المتاحة",
+      },
+      calendar_unreadable: {
+        subject: "{property}: تعذّرت قراءة تقويم {site}",
+        text: "تبقى الليالي التي نعرفها مغلقة. لن تُغلق الحجوزات الجديدة على {site} أي ليالٍ هنا إلى أن يمكن قراءة تقويمه من جديد.",
+        button: "عرض التقويم",
       },
       guest_reported_problem: {
         subject: "{property}: ضيف يبلّغ عن مشكلة",

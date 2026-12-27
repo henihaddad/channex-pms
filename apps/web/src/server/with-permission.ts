@@ -67,6 +67,8 @@ export interface ActorCtx {
   requestId: string;
   locale: string;
   log: Logger;
+  /** Where the browser goes once the change is saved: a redirect thrown earlier would undo it. */
+  goTo: (path: string) => void;
 }
 
 export interface PermissionOptions<A extends unknown[]> {
@@ -171,6 +173,7 @@ export function withPermission<A extends unknown[], O>(
       );
     }
 
+    let next: string | null = null;
     try {
       const result = await withTenant(c.db.db, { orgId, actor, requestId: rid }, async (tx) => {
         const repo = new DrizzleIdentityRepository(tx);
@@ -274,11 +277,15 @@ export function withPermission<A extends unknown[], O>(
           requestId: rid,
           locale,
           log: c.log.child({ requestId: rid, orgId }),
+          goTo: (path) => {
+            next = path;
+          },
         };
         if (decision.rowFilter) ctx.rowFilter = decision.rowFilter;
         return handler(ctx, ...args);
       });
       await kickOutbox();
+      if (next !== null) redirect(next);
       return result;
     } catch (e) {
       // a form action that needs step-up sends the browser to re-authenticate and back (spec 02 §2.6)

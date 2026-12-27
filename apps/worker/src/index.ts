@@ -1,5 +1,5 @@
 import { Worker, type Job } from "bullmq";
-import { QUEUES, selectMailer, type QueueName } from "@pms/runtime";
+import { nodeCalendarReader, QUEUES, selectMailer, type QueueName } from "@pms/runtime";
 import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
 import {
   FakeBillingProvider,
@@ -54,6 +54,7 @@ const wiring: WorkerWiring = {
   billing: stripeKey
     ? new StripeBillingProvider(stripeTransport(), stripeKey)
     : new FakeBillingProvider(),
+  calendars: nodeCalendarReader(),
   // Channex: 10 restriction and 10 availability calls a minute per property (docs: Rate Limits)
   limiter: new TokenBucket(c.clock, { baseRatePerSecond: 10 / 60, burst: 10 }),
   breaker: new MemoryCircuitBreaker(c.clock, { failureThreshold: 5, cooldownMs: 60_000 }),
