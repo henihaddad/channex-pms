@@ -92,6 +92,9 @@ export const booking = pgTable(
     guestId: uuid("guest_id").references(() => guest.id),
     mappingState: text("mapping_state").notNull().default("mapped"), // mapped|unmapped_room|unmapped_rate
     opsState: text("ops_state").notNull().default("expected"),
+    /** "HH:MM" agreed with this guest instead of the house times: the plan, the codes and the portal follow. */
+    agreedCheckin: text("agreed_checkin"),
+    agreedCheckout: text("agreed_checkout"),
     lastRevisionId: uuid("last_revision_id"),
     lastRevisionInsertedAt: text("last_revision_inserted_at"),
     lastSystemId: text("last_system_id"),

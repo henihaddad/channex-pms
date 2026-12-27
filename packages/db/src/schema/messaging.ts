@@ -1,10 +1,12 @@
 import { sql } from "drizzle-orm";
+import type { MessageAssist, StoredTriage } from "@pms/core";
 import {
   boolean,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -49,6 +51,10 @@ export const messageThread = pgTable(
     tags: jsonb("tags").notNull().default([]).$type<string[]>(),
     /** AUTO-3: a guest replied after the last automated message; cleared when a human answers or closes. */
     automationHandover: boolean("automation_handover").notNull().default(false),
+    /** What the guest's unanswered messages ask for (spec 09 §9.2a): kinds and times, never their words. */
+    triage: jsonb("triage").$type<StoredTriage | null>(),
+    /** False when the guest only said thank you: the thread is open and nobody owes it an answer. */
+    answerNeeded: boolean("answer_needed").notNull().default(true),
     providerUpdatedAt: ts("provider_updated_at"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
@@ -81,13 +87,22 @@ export const message = pgTable(
     authorId: uuid("author_id"),
     bodyEnc: text("body_enc").notNull(),
     providerMessageId: text("provider_message_id"),
-    deliveryState: text("delivery_state"), // queued|sent|failed|received (guest messages only)
+    /** queued|sent|failed|received, scheduled (waits for `scheduled_for`), held (the guest wrote first) */
+    deliveryState: text("delivery_state"),
     deliveryError: text("delivery_error"),
     attempts: integer("attempts").notNull().default(0),
     templateId: uuid("template_id"),
     automationRuleId: uuid("automation_rule_id"),
     automationRuleVersion: integer("automation_rule_version"),
     automationRuleName: text("automation_rule_name"),
+    /** Send later (spec 09 §9.3): the worker queues the message once this has passed. */
+    scheduledFor: ts("scheduled_for"),
+    /** Keep a scheduled message back when the guest writes before it goes. */
+    holdIfReply: boolean("hold_if_reply").notNull().default(false),
+    /** How the words came about: from the guide, a rule, a model or a translation. */
+    assist: jsonb("assist").$type<MessageAssist | null>(),
+    /** What the sender typed, sealed, when the guest got a translation of it. */
+    originalEnc: text("original_enc"),
     sentAt: ts("sent_at").notNull(),
     createdAt: ts("created_at").notNull().default(now()),
   },
@@ -95,7 +110,29 @@ export const message = pgTable(
     uniqueIndex("message_provider_idx").on(t.threadId, t.providerMessageId),
     index("message_thread_time_idx").on(t.threadId, t.sentAt),
     index("message_delivery_idx").on(t.orgId, t.deliveryState),
+    index("message_scheduled_idx")
+      .on(t.scheduledFor)
+      .where(sql`delivery_state = 'scheduled'`),
   ],
+);
+
+/** What someone has typed and not sent, sealed: it survives a closed tab and warns colleagues. */
+export const messageDraft = pgTable(
+  "message_draft",
+  {
+    threadId: uuid("thread_id")
+      .notNull()
+      .references(() => messageThread.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bodyEnc: text("body_enc").notNull(),
+    updatedAt: ts("updated_at").notNull().default(now()),
+  },
+  (t) => [primaryKey({ columns: [t.threadId, t.userId] })],
 );
 
 export const attachment = pgTable(

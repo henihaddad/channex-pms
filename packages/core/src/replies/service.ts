@@ -31,7 +31,7 @@ const field = (key: string, phrases: ReplyPhrases): string =>
   phrases.fieldLabels?.[key] ?? key.replace(/^[a-z_]+?_/, "").replace(/_/g, " ");
 
 /** One section as the guest would read it: its fields as labelled lines, then its prose. */
-function sectionText(section: GuideSection, phrases: ReplyPhrases): string {
+export function sectionText(section: GuideSection, phrases: ReplyPhrases): string {
   const lines: string[] = [];
   for (const [name, value] of Object.entries(section.fields ?? {})) {
     if (value.trim()) lines.push(`${field(`${section.kind}_${name}`, phrases)}: ${value.trim()}`);

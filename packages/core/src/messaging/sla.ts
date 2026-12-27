@@ -36,12 +36,17 @@ export interface SlaState {
   breached: boolean;
 }
 
-/** Needs reply = open, last message inbound, no staff reply since (spec 09 §9.1). */
+/**
+ * Needs reply = open, the guest wrote last, what they wrote wants an answer, and no answer is
+ * written and waiting for its time (spec 09 §9.1, §9.2a).
+ */
 export function slaState(t: Thread, nowIso: string): SlaState {
   const needsReply =
     t.state === "open" &&
     t.lastInboundAt !== null &&
-    (t.lastOutboundAt === null || t.lastOutboundAt < t.lastInboundAt);
+    (t.lastOutboundAt === null || t.lastOutboundAt < t.lastInboundAt) &&
+    t.answerNeeded !== false &&
+    !t.scheduledReplyAt;
   if (!needsReply || !t.firstResponseDueAt)
     return { needsReply, dueAt: null, remainingMinutes: null, breached: false };
   const remaining = Math.round((Date.parse(t.firstResponseDueAt) - Date.parse(nowIso)) / 60_000);

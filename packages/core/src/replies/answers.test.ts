@@ -1,0 +1,226 @@
+import { describe, expect, it } from "vitest";
+import fc from "fast-check";
+import { triage } from "../triage/index.js";
+import type { PropertyGuide } from "../guides/types.js";
+import { answerAsks, composeAnswers, mayAnswerAlone, type StayFacts } from "./answers.js";
+
+const stay: StayFacts = {
+  arrivalDate: "2027-01-04",
+  departureDate: "2027-01-07",
+  checkIn: "15:00",
+  checkOut: "11:00",
+  house: { checkIn: "15:00", checkOut: "11:00" },
+  before: { state: "free" },
+  after: { state: "free" },
+  extraNight: { free: true, priceMinor: 8500 },
+  guests: 2,
+  sleeps: 4,
+  phase: "ahead",
+  channel: "Booking.com",
+};
+const guide: PropertyGuide = {
+  propertyId: "p",
+  locale: "en",
+  published: true,
+  updatedAt: null,
+  sections: [
+    { kind: "parking", body: "Space 4, under the block.", fields: {} },
+    { kind: "wifi", body: "", fields: { name: "Loft", password: "azulejo" } },
+  ],
+};
+const ask = (text: string, facts: Partial<StayFacts> = {}, more: { open?: boolean } = {}) => {
+  const t = triage([text]);
+  const cards = answerAsks({
+    asks: t.asks,
+    stay: { ...stay, ...facts },
+    guide,
+    accessOpen: more.open ?? false,
+    house: { pets: "no" },
+    phrases: { greeting: "", closing: "", fieldLabels: { wifi_name: "Network" } },
+  });
+  return { t, cards, alone: mayAnswerAlone(cards, t) };
+};
+const chosen = (r: ReturnType<typeof ask>) => r.cards[0]!.options.find((o) => o.recommended);
+
+describe("answers to what a guest asks (spec 09 §9.2a)", () => {
+  it("an earlier arrival: yes when the room is empty the night before", () => {
+    const r = ask("Can we check in early, at 1pm?");
+    expect(r.cards[0]).toMatchObject({ state: "choose", fact: "room_free_before" });
+    expect(chosen(r)).toMatchObject({
+      key: "yes",
+      phrase: "early_yes",
+      params: { time: "13:00" },
+      agree: { checkIn: "13:00" },
+    });
+    expect(r.alone).toBe(false); // a promise is a person's to make
+  });
+
+  it("offers noon when no hour was named, and the first hour that works after another guest", () => {
+    expect(chosen(ask("Could we check in a bit early?"))).toMatchObject({
+      params: { time: "12:00" },
+    });
+    const tight = ask("Can we check in at 12:00?", {
+      before: { state: "leaving", leavesAt: "11:00" },
+    });
+    expect(tight.cards[0]!.fact).toBe("leaving_that_morning");
+    expect(chosen(tight)).toMatchObject({ key: "earliest", agree: { checkIn: "13:30" } });
+    // clean and drive leave no time before the house hour: say no, and leave the yes to a person
+    const late = ask("Can we check in at 12:00?", {
+      before: { state: "leaving", leavesAt: "13:00" },
+    });
+    expect(chosen(late)).toMatchObject({
+      key: "no",
+      phrase: "early_no",
+      params: { time: "15:00" },
+    });
+    expect(late.cards[0]!.options.map((o) => o.key)).toEqual(["no", "yes"]);
+  });
+
+  it("an arrival inside the house hours is a plain yes that may go out alone", () => {
+    const r = ask("We will arrive around 18:30.");
+    expect(r.cards[0]).toMatchObject({ state: "ready", fact: "within_hours", automatic: true });
+    expect(r.alone).toBe(true);
+  });
+
+  it("a later departure depends on who arrives that day", () => {
+    expect(chosen(ask("Can we do a late check out at 2pm?"))).toMatchObject({
+      key: "yes",
+      agree: { checkOut: "14:00" },
+    });
+    const next = { after: { state: "arriving", arrivesAt: "15:00" } } as const;
+    expect(chosen(ask("Can we do a late check out at 2pm?", next))).toMatchObject({
+      key: "no",
+      phrase: "late_no_arrival",
+      params: { time: "11:00" },
+    });
+    expect(chosen(ask("Can we do a late check out at 12:00?", next))).toMatchObject({
+      key: "yes",
+      agree: { checkOut: "12:00" },
+    });
+  });
+
+  it("one more night: free with its price on a direct booking, on the channel for the others", () => {
+    expect(chosen(ask("Can we stay one more night?", { channel: null }))).toMatchObject({
+      phrase: "night_yes_direct",
+      params: { date: "2027-01-07", priceMinor: 8500 },
+    });
+    expect(chosen(ask("Can we stay one more night?"))).toMatchObject({
+      phrase: "night_yes_channel",
+      params: { channel: "Booking.com" },
+    });
+    const taken = ask("Can we stay one more night?", {
+      extraNight: { free: false, priceMinor: null, reason: "taken" },
+    });
+    expect(taken.cards[0]!.options.map((o) => o.key)).toEqual(["no"]);
+  });
+
+  it("one price is enough: the night's answer carries it", () => {
+    const r = ask("How much more would that be? And can we stay one more night?");
+    expect(r.t.asks.map((a) => a.kind)).toEqual(["price", "extra_night"]);
+    expect(r.cards.map((c) => c.ask.kind)).toEqual(["extra_night"]);
+    // no price known: the question about it stays, for a person
+    const unknown = ask("How much more would that be? And can we stay one more night?", {
+      extraNight: { free: true, priceMinor: null },
+    });
+    expect(unknown.cards.map((c) => c.ask.kind)).toEqual(["price", "extra_night"]);
+  });
+
+  it("a blocked room is no promise either way", () => {
+    const early = ask("Could we check in at 12:00?", { before: { state: "blocked" } });
+    expect(early.cards[0]).toMatchObject({ fact: "blocked_before" });
+    expect(chosen(early)).toBeUndefined();
+    const late = ask("Can we check out late, at 14:00?", { after: { state: "blocked" } });
+    expect(late.cards[0]).toMatchObject({ fact: "blocked_after" });
+    expect(chosen(late)).toBeUndefined();
+  });
+
+  it("one more guest: within what the room sleeps, or not", () => {
+    expect(chosen(ask("Can we bring one more person?"))).toMatchObject({ key: "yes" });
+    expect(chosen(ask("Can we bring one more person?", { guests: 4 }))).toMatchObject({
+      key: "no",
+      params: { n: 4 },
+    });
+  });
+
+  it("quotes the guide, holds the Wi-Fi password back until the door code is out, and says what is missing", () => {
+    const parking = ask("Is there parking nearby?");
+    expect(parking.cards[0]).toMatchObject({ state: "ready", fact: "in_guide", automatic: true });
+    expect(chosen(parking)).toMatchObject({ text: "Space 4, under the block." });
+    expect(parking.alone).toBe(true);
+    const early = ask("What is the wifi password?");
+    expect(early.cards[0]!.fact).toBe("in_guide_locked");
+    expect(chosen(early)).toBeUndefined();
+    expect(early.alone).toBe(false);
+    expect(chosen(ask("What is the wifi password?", {}, { open: true }))!.text).toBe(
+      "Network: Loft\npassword: azulejo",
+    );
+    expect(ask("Where are the towels?").cards[0]).toMatchObject({
+      state: "look",
+      fact: "not_in_guide",
+    });
+  });
+
+  it("remembers the answers that hold for every guest", () => {
+    const pets = ask("Can we bring our dog?");
+    expect(pets.cards[0]).toMatchObject({ state: "ready", fact: "house_answer" });
+    expect(chosen(pets)).toMatchObject({ key: "no", phrase: "pets_no" });
+    expect(pets.alone).toBe(true);
+    const cot = ask("Do you have a cot?");
+    expect(cot.cards[0]!.state).toBe("choose");
+    expect(cot.cards[0]!.options[0]!.remember).toEqual({ ask: "children", answer: "yes" });
+    expect(cot.alone).toBe(false);
+  });
+
+  it("money, complaints and broken things always wait for a person", () => {
+    for (const text of [
+      "The heating does not work. Where can we park?",
+      "I want a refund",
+      "Can I cancel my booking?",
+      "Would you do a discount?",
+      "This is unacceptable. Is there parking?",
+      "Is the area noisy at night?",
+    ])
+      expect(ask(text).alone, text).toBe(false);
+  });
+
+  it("never promises an hour that leaves no time to clean, whatever the hours are", () => {
+    const hour = fc.integer({ min: 6, max: 20 }).map((h) => `${String(h).padStart(2, "0")}:00`);
+    fc.assert(
+      fc.property(hour, hour, hour, (wanted, leavesAt, checkIn) => {
+        const facts = { ...stay, checkIn, house: { checkIn, checkOut: "11:00" } };
+        const [early] = answerAsks({
+          asks: [{ kind: "early_checkin", quote: "", time: wanted }],
+          stay: { ...facts, before: { state: "leaving", leavesAt } },
+          guide: null,
+          accessOpen: false,
+          house: {},
+          phrases: { greeting: "", closing: "" },
+        });
+        const yes = early!.options.find((o) => o.recommended && o.agree);
+        if (yes) {
+          const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+          expect(m(yes.agree!.checkIn!) - m(leavesAt)).toBeGreaterThanOrEqual(150);
+          expect(m(yes.agree!.checkIn!)).toBeLessThan(m(checkIn));
+        }
+        expect(early!.options.filter((o) => o.recommended).length).toBe(1);
+      }),
+    );
+  });
+});
+
+describe("the reply made of the chosen answers", () => {
+  const glue = { greeting: "Hi Ana,", closing: "Anything else?!" };
+  it("greets, says each thing once and closes", () => {
+    expect(composeAnswers(["Yes.", " Space 4. ", "Yes."], { ...glue, closing: "Bye." })).toBe(
+      "Hi Ana,\n\nYes.\n\nSpace 4.\n\nBye.",
+    );
+    expect(composeAnswers(["", " "], glue)).toBe("");
+  });
+  it("does not close after a question or bad news", () => {
+    expect(composeAnswers(["Which dates suit you?"], glue)).toBe(
+      "Hi Ana,\n\nWhich dates suit you?",
+    );
+    expect(composeAnswers(["ما التواريخ؟"], glue)).toBe("Hi Ana,\n\nما التواريخ؟");
+    expect(composeAnswers(["I am on it."], glue, { problem: true })).toBe("Hi Ana,\n\nI am on it.");
+  });
+});

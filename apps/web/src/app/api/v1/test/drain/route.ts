@@ -33,6 +33,7 @@ import {
   pollReviews,
   pollThreads,
   runAutomation,
+  runInbox,
   pollChannelHealth,
   propertiesToProvision,
   replanOperations,
@@ -139,6 +140,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     automation.skipped += r.skipped;
     automation.failed += r.failed;
   }
+  const inbox = body.orgId ? await runInbox(messagingDeps, body.orgId) : null;
   const delivered = body.orgId ? await deliverOutbound(messagingDeps, body.orgId) : null;
   // spec 17: payouts queued by the console run here in tests; statements sweep on request
   const ownerDeps = {
@@ -249,6 +251,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     reviews,
     requests,
     automation,
+    inbox,
     delivered,
     payouts,
     payoutPoll,

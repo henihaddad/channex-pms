@@ -4,9 +4,13 @@ import {
   guestGuideVariables,
   Id,
   matchesView,
+  HOUSE_ASKS,
   normaliseSections,
   providerCode,
   slaState,
+  storedTriage,
+  triage,
+  TRIAGE_VERSION,
   type AutomationRule,
   type AutomationTrigger,
   type BookingForAutomation,
@@ -18,12 +22,17 @@ import {
   type Thread,
   type GuestReview,
   type GuideSection,
+  type HouseAnswers,
+  type HouseAsk,
   type LiveFeedEvent,
+  type MessageAssist,
   type PropertyGuide,
+  type StoredTriage,
   type ThreadPage,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { HOUSE_TIMES } from "./operations.js";
 
 export interface ThreadRow {
   id: string;
@@ -52,7 +61,29 @@ export interface ThreadRow {
   departureDate: string | null;
   bookingStatus: string | null;
   opsState: string | null;
+  /** What the guest's waiting messages ask for, how urgent it is and in which language (§9.2a). */
+  triage: StoredTriage | null;
+  /** False when nobody owes this conversation an answer: the guest said thank you. */
+  answerNeeded: boolean;
+  /** Who wrote the last line, so the list can say "You:". */
+  previewBy: "guest" | "staff" | "automation" | null;
+  /** When a reply that is already written goes out. */
+  scheduledReplyAt: string | null;
+  /** Colleagues with something typed and not sent here, newest first (spec 09 §9.4). */
+  drafts: Array<{ userId: string; name: string; at: string }>;
   sla: SlaState;
+}
+
+/** Minutes an automatic answer waits, so a person who is there can answer first. */
+export const AUTO_ANSWER_MINUTES = 5;
+const autoAnswerMinutes = (v: unknown): number => {
+  const n = typeof v === "number" || typeof v === "string" ? Math.round(Number(v)) : NaN;
+  return Number.isFinite(n) ? Math.min(120, Math.max(1, n)) : AUTO_ANSWER_MINUTES;
+};
+
+export interface InboxSettings {
+  houseAnswers: HouseAnswers;
+  autoAnswer: { on: boolean; minutes: number };
 }
 
 export interface MessageRow {
@@ -70,6 +101,12 @@ export interface MessageRow {
   automationRuleName: string | null;
   automationRuleVersion: number | null;
   templateId: string | null;
+  /** A reply waiting for its time, or kept back because the guest wrote first. */
+  scheduledFor: string | null;
+  holdIfReply: boolean;
+  /** How the words came about, and what the sender typed when the guest got a translation. */
+  assist: MessageAssist | null;
+  original: string | null;
   attachments: Array<{ id: string; filename: string; contentType: string; storageRef: string }>;
 }
 
@@ -198,6 +235,13 @@ export interface ReviewRow {
   guestReview: (GuestReview & { deliveryState: string; reviewedAt: string | null }) | null;
 }
 
+/**
+ * A rule's own message (alias `m`): "thank you for booking", "we got your message". It is not an
+ * answer to what the guest asked. An automatic answer from the guide is (`assist.automatic`).
+ */
+const NOTICE = sql`(m.author_type = 'automation' and coalesce((m.assist->>'automatic')::boolean, false) = false)`;
+const NOTICE_O = sql`(o.author_type = 'automation' and coalesce((o.assist->>'automatic')::boolean, false) = false)`;
+
 const later = (a: string | undefined, b: string): string => (a !== undefined && a > b ? a : b);
 const preview = (body: string): string => (body.length > 90 ? `${body.slice(0, 90)}…` : body);
 
@@ -275,13 +319,14 @@ export class DrizzleMessagingRepository {
         providerUpdatedAt: t.updatedAt ?? nowIso,
       });
     }
-    const known = new Set(
+    // an automatic "we got your message" comes back from the provider too, and answers nobody
+    const known = new Map(
       (
-        await rawRows<{ pid: string }>(
+        await rawRows<{ pid: string; notice: boolean }>(
           this.tx,
-          sql`select provider_message_id as pid from message where thread_id = ${threadId} and provider_message_id is not null`,
+          sql`select provider_message_id as pid, ${NOTICE} as notice from message m where m.thread_id = ${threadId} and m.provider_message_id is not null`,
         )
-      ).map((r) => r.pid),
+      ).map((r) => [r.pid, r.notice]),
     );
     let newInbound = 0;
     let lastInbound: string | undefined;
@@ -290,20 +335,25 @@ export class DrizzleMessagingRepository {
     for (const m of t.messages) {
       // every outbound message the provider shows us, stored already or not: a thread whose
       // reply we recorded before we tracked this still heals itself on the next poll
-      if (m.direction === "outbound") lastOutbound = later(lastOutbound, m.sentAt);
-      if (known.has(m.id)) continue;
+      if (known.has(m.id)) {
+        if (m.direction === "outbound" && !known.get(m.id))
+          lastOutbound = later(lastOutbound, m.sentAt);
+        continue;
+      }
       if (m.direction === "outbound") {
         // one of ours? match the oldest queued/sent message without a provider id and the same body
-        const [ours] = await rawRows<{ id: string }>(
+        const [ours] = await rawRows<{ id: string; notice: boolean }>(
           this.tx,
-          sql`select m.id from message m where m.thread_id = ${threadId} and m.kind = 'guest_message' and m.direction = 'outbound'
+          sql`select m.id, ${NOTICE} as notice from message m where m.thread_id = ${threadId} and m.kind = 'guest_message' and m.direction = 'outbound'
+              and m.delivery_state not in ('scheduled', 'held')
               and m.provider_message_id is null and m.body_enc = ${await this.crypto.seal(m.body)} order by m.sent_at asc limit 1`,
         );
+        if (!ours?.notice) lastOutbound = later(lastOutbound, m.sentAt);
         if (ours) {
           await this.tx.execute(
             sql`update message set provider_message_id = ${m.id}, delivery_state = 'sent' where id = ${ours.id}`,
           );
-          known.add(m.id);
+          known.set(m.id, ours.notice);
           continue;
         }
       }
@@ -320,7 +370,7 @@ export class DrizzleMessagingRepository {
         deliveryState: m.direction === "inbound" ? "received" : "sent",
         sentAt: m.sentAt || nowIso,
       });
-      known.add(m.id);
+      known.set(m.id, false);
       for (const a of m.attachments ?? [])
         await this.tx.insert(s.attachment).values({
           id: Id.next(),
@@ -346,9 +396,10 @@ export class DrizzleMessagingRepository {
           last_message_at = greatest(coalesce(last_message_at, ${lastInbound}), ${lastInbound}),
           first_response_due_at = case when last_outbound_at is null or last_outbound_at < ${lastInbound} then ${due} else first_response_due_at end,
           first_response_at = case when last_outbound_at is null or last_outbound_at < ${lastInbound} then null else first_response_at end,
-          automation_handover = true, state = case when state = 'closed' then 'open' else state end,
+          state = case when state = 'closed' then 'open' else state end,
           snoozed_until = null, updated_at = now()
         where id = ${threadId}`);
+      await this.readGuest(threadId);
     }
     // a reply sent on the OTA's own app comes back through the pull: it answers the guest,
     // so the thread is neither unanswered nor breaching (MSG-1)
@@ -405,17 +456,27 @@ export class DrizzleMessagingRepository {
       booking_status: string | null;
       ops_state: string | null;
       preview_enc: string | null;
+      preview_by: string | null;
+      triage: StoredTriage | null;
+      answer_needed: boolean;
+      scheduled_reply_at: string | null;
+      drafts: Array<{ userId: string; name: string; at: string }> | null;
     }>(
       this.tx,
       sql`select t.id, t.property_id, p.title as property_title, p.timezone, t.provider, t.provider_thread_id, t.kind, t.state,
             t.guest_name_enc, t.guest_language, t.unread_count, t.last_message_at::text, t.last_inbound_at::text, t.last_outbound_at::text,
             t.first_response_due_at::text, t.assignee_id, u.name as assignee_name, t.snoozed_until::text, t.tags, t.automation_handover,
             t.booking_id, b.arrival_date::text, b.departure_date::text, b.status as booking_status, b.ops_state,
-            (select m.body_enc from message m where m.thread_id = t.id and m.kind = 'guest_message' order by m.sent_at desc limit 1) as preview_enc
+            t.triage, t.answer_needed, last.body_enc as preview_enc, last.author_type as preview_by,
+            (select min(m.scheduled_for)::text from message m where m.thread_id = t.id and m.delivery_state = 'scheduled') as scheduled_reply_at,
+            (select jsonb_agg(jsonb_build_object('userId', d.user_id, 'name', du.name, 'at', d.updated_at) order by d.updated_at desc)
+               from message_draft d join "user" du on du.id = d.user_id where d.thread_id = t.id) as drafts
           from message_thread t
           join property p on p.id = t.property_id
           left join "user" u on u.id = t.assignee_id
           left join booking b on b.id = t.booking_id
+          left join lateral (select m.body_enc, m.author_type from message m where m.thread_id = t.id and m.kind = 'guest_message'
+            and m.delivery_state not in ('scheduled', 'held') order by m.sent_at desc, m.created_at desc limit 1) last on true
           where ${where}
           order by coalesce(t.last_inbound_at, t.last_message_at, t.created_at) desc
           limit 500`,
@@ -449,6 +510,11 @@ export class DrizzleMessagingRepository {
         departureDate: r.departure_date,
         bookingStatus: r.booking_status,
         opsState: r.ops_state,
+        triage: r.triage,
+        answerNeeded: r.answer_needed,
+        previewBy: r.preview_by as ThreadRow["previewBy"],
+        scheduledReplyAt: r.scheduled_reply_at,
+        drafts: r.drafts ?? [],
       };
       out.push({ ...base, sla: slaState(toThread(base), nowIso) });
     }
@@ -535,11 +601,17 @@ export class DrizzleMessagingRepository {
       automation_rule_name: string | null;
       automation_rule_version: number | null;
       template_id: string | null;
+      scheduled_for: string | null;
+      hold_if_reply: boolean;
+      assist: MessageAssist | null;
+      original_enc: string | null;
     }>(
       this.tx,
       sql`select m.id, m.kind, m.direction, m.author_type, m.author_id, u.name as author_name, m.body_enc, m.delivery_state, m.delivery_error,
-            m.provider_message_id, m.sent_at::text, m.automation_rule_name, m.automation_rule_version, m.template_id
-          from message m left join "user" u on u.id = m.author_id where m.thread_id = ${threadId} order by m.sent_at asc, m.created_at asc`,
+            m.provider_message_id, m.sent_at::text, m.automation_rule_name, m.automation_rule_version, m.template_id,
+            m.scheduled_for::text, m.hold_if_reply, m.assist, m.original_enc
+          from message m left join "user" u on u.id = m.author_id where m.thread_id = ${threadId}
+          order by coalesce(m.delivery_state, '') in ('scheduled', 'held') asc, m.sent_at asc, m.created_at asc`,
     );
     const atts = await rawRows<{
       id: string;
@@ -568,6 +640,10 @@ export class DrizzleMessagingRepository {
         automationRuleName: m.automation_rule_name,
         automationRuleVersion: m.automation_rule_version,
         templateId: m.template_id,
+        scheduledFor: m.scheduled_for,
+        holdIfReply: m.hold_if_reply,
+        assist: m.assist,
+        original: m.original_enc ? await this.crypto.open(m.original_enc) : null,
         attachments: atts
           .filter((a) => a.message_id === m.id)
           .map((a) => ({
@@ -647,7 +723,6 @@ export class DrizzleMessagingRepository {
     return id;
   }
 
-  /** An outbound guest message, queued for `message.deliver`. Staff replies stop the SLA clock and end the automation handover. */
   /** Spec 10 §10.6: a message typed in the guest portal lands as an inbound message on the direct thread. */
   async addInboundGuestMessage(
     threadId: string,
@@ -675,12 +750,220 @@ export class DrizzleMessagingRepository {
         last_message_at = greatest(coalesce(last_message_at, ${sentAt}), ${sentAt}),
         first_response_due_at = case when last_outbound_at is null or last_outbound_at < ${sentAt} then ${due} else first_response_due_at end,
         first_response_at = case when last_outbound_at is null or last_outbound_at < ${sentAt} then null else first_response_at end,
-        automation_handover = true, state = case when state = 'closed' then 'open' else state end,
+        state = case when state = 'closed' then 'open' else state end,
         snoozed_until = null, updated_at = now()
       where id = ${threadId}`);
+    await this.readGuest(threadId);
     return id;
   }
 
+  /**
+   * Read everything the guest has written since our last answer (spec 09 §9.2a): what they ask for,
+   * how urgent it is, whether it wants an answer at all. AUTO-3 follows from it: a guest who writes
+   * back pauses the automatic messages, a guest who only says thank you does not. A reply waiting
+   * for its time is held back when its sender asked for that.
+   */
+  private async readGuest(threadId: string): Promise<void> {
+    const bodies = await this.unansweredBodies(threadId);
+    const read = triage(bodies);
+    await this.tx.execute(sql`
+      update message_thread t set triage = ${JSON.stringify(storedTriage(read))}::jsonb, answer_needed = ${read.answerNeeded},
+        automation_handover = automation_handover or (${read.answerNeeded} and exists (
+          select 1 from message m where m.thread_id = t.id and m.author_type = 'automation' and m.kind = 'guest_message'))
+      where t.id = ${threadId}`);
+    await this.tx.execute(sql`
+      update message set delivery_state = 'held' where thread_id = ${threadId} and delivery_state = 'scheduled' and hold_if_reply`);
+  }
+
+  /** The guest's own words since the last answer, oldest first; the last twenty are plenty. */
+  private async unansweredBodies(threadId: string): Promise<string[]> {
+    const rows = await rawRows<{ body_enc: string }>(
+      this.tx,
+      sql`select x.body_enc from (
+            select m.body_enc, m.sent_at, m.created_at from message m
+            where m.thread_id = ${threadId} and m.kind = 'guest_message' and m.direction = 'inbound' and m.author_type = 'guest'
+              and m.sent_at > coalesce((select max(o.sent_at) from message o where o.thread_id = ${threadId} and o.kind = 'guest_message' and o.direction = 'outbound'
+                and o.delivery_state not in ('scheduled', 'held') and not ${NOTICE_O}), '-infinity'::timestamptz)
+            order by m.sent_at desc, m.created_at desc limit 20) x
+          order by x.sent_at asc, x.created_at asc`,
+    );
+    const out: string[] = [];
+    for (const r of rows) out.push(await this.crypto.open(r.body_enc));
+    return out;
+  }
+
+  /** Waiting threads read with an older word list, or never: the worker brings them up to date. */
+  async refreshTriage(limit = 200): Promise<number> {
+    const rows = await rawRows<{ id: string }>(
+      this.tx,
+      sql`select id from message_thread where org_id = ${this.orgId} and state = 'open' and last_inbound_at is not null
+            and (last_outbound_at is null or last_outbound_at < last_inbound_at)
+            and coalesce((triage->>'v')::int, 0) < ${TRIAGE_VERSION}
+          order by last_inbound_at desc limit ${limit}`,
+    );
+    for (const r of rows) {
+      const read = triage(await this.unansweredBodies(r.id));
+      await this.tx.execute(sql`
+        update message_thread set triage = ${JSON.stringify(storedTriage(read))}::jsonb, answer_needed = ${read.answerNeeded} where id = ${r.id}`);
+    }
+    return rows.length;
+  }
+
+  /** How this property answers by itself: the house answers it gave once, and automatic answers (§9.2a). */
+  async inboxSettings(propertyId: string): Promise<InboxSettings> {
+    const [r] = await rawRows<{
+      house: Record<string, unknown> | null;
+      auto: { on?: unknown; minutes?: unknown } | null;
+    }>(
+      this.tx,
+      sql`select settings -> 'house_answers' as house, settings -> 'auto_answer' as auto from property where id = ${propertyId}`,
+    );
+    return {
+      houseAnswers: Object.fromEntries(
+        HOUSE_ASKS.flatMap((k) => {
+          const v = r?.house?.[k];
+          return v === "yes" || v === "no" ? [[k, v] as const] : [];
+        }),
+      ),
+      autoAnswer: {
+        on: r?.auto?.on === true,
+        minutes: autoAnswerMinutes(r?.auto?.minutes),
+      },
+    };
+  }
+
+  /** "Pets: no", once for every guest of the property; `null` forgets it. */
+  async setHouseAnswer(
+    propertyId: string,
+    ask: HouseAsk,
+    answer: "yes" | "no" | null,
+  ): Promise<void> {
+    await this.tx.execute(sql`
+      update property set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{house_answers}',
+        ${
+          answer === null
+            ? sql`coalesce(settings -> 'house_answers', '{}'::jsonb) - ${ask}::text`
+            : sql`coalesce(settings -> 'house_answers', '{}'::jsonb) || jsonb_build_object(${ask}::text, ${answer}::text)`
+        }, true), updated_at = now()
+      where id = ${propertyId}`);
+  }
+
+  async setAutoAnswer(propertyId: string, v: { on: boolean; minutes: number }): Promise<void> {
+    await this.tx.execute(sql`
+      update property set settings = coalesce(settings, '{}'::jsonb)
+        || jsonb_build_object('auto_answer', jsonb_build_object('on', ${v.on}::boolean, 'minutes', ${autoAnswerMinutes(v.minutes)}::int)), updated_at = now()
+      where id = ${propertyId}`);
+  }
+
+  /**
+   * Conversations an automatic answer may look at now: the property allows it, the guest has waited
+   * the agreed minutes and not half a day, nobody is writing, nothing is scheduled, and it has not
+   * already answered twice today. Whether the question is one it may answer comes after.
+   */
+  async threadsForAutoAnswer(nowIso: string): Promise<Array<{ id: string; propertyId: string }>> {
+    return rawRows<{ id: string; propertyId: string }>(
+      this.tx,
+      sql`select t.id, t.property_id as "propertyId" from message_thread t join property p on p.id = t.property_id
+        where t.org_id = ${this.orgId} and p.archived_at is null and t.state = 'open' and t.answer_needed
+          and (p.settings -> 'auto_answer' ->> 'on')::boolean is true
+          and coalesce((p.settings ->> 'automation_kill_switch')::boolean, false) = false
+          and (t.last_outbound_at is null or t.last_outbound_at < t.last_inbound_at)
+          and t.last_inbound_at <= ${nowIso}::timestamptz - make_interval(mins => least(120, greatest(1, coalesce((p.settings -> 'auto_answer' ->> 'minutes')::int, ${AUTO_ANSWER_MINUTES}))))
+          and t.last_inbound_at > ${nowIso}::timestamptz - interval '12 hours'
+          and not exists (select 1 from message_draft d where d.thread_id = t.id and d.updated_at > ${nowIso}::timestamptz - interval '15 minutes')
+          and not exists (select 1 from message m where m.thread_id = t.id and m.delivery_state in ('scheduled', 'held'))
+          and (select count(*) from message m where m.thread_id = t.id and (m.assist ->> 'automatic')::boolean is true
+                and m.sent_at > ${nowIso}::timestamptz - interval '24 hours') < 2
+        order by t.last_inbound_at limit 100`,
+    );
+  }
+
+  /** A person knows better than the word list, in both directions. */
+  async setAnswerNeeded(threadId: string, needed: boolean): Promise<void> {
+    await this.tx.execute(
+      sql`update message_thread set answer_needed = ${needed}, updated_at = now() where id = ${threadId}`,
+    );
+  }
+
+  // ---- drafts and presence (spec 09 §9.4) -----------------------------------------------------
+
+  /** Keep what someone has typed; an empty text forgets it. */
+  async saveDraft(threadId: string, userId: string, body: string): Promise<void> {
+    if (body.trim() === "") {
+      await this.tx.execute(
+        sql`delete from message_draft where thread_id = ${threadId} and user_id = ${userId}`,
+      );
+      return;
+    }
+    const sealed = await this.crypto.seal(body);
+    await this.tx
+      .insert(s.messageDraft)
+      .values({ threadId, userId, orgId: this.orgId, bodyEnc: sealed })
+      .onConflictDoUpdate({
+        target: [s.messageDraft.threadId, s.messageDraft.userId],
+        set: { bodyEnc: sealed, updatedAt: sql`now()` },
+      });
+  }
+
+  async draftOf(threadId: string, userId: string): Promise<string | null> {
+    const [r] = await rawRows<{ body_enc: string }>(
+      this.tx,
+      sql`select body_enc from message_draft where thread_id = ${threadId} and user_id = ${userId}`,
+    );
+    return r ? this.crypto.open(r.body_enc) : null;
+  }
+
+  // ---- replies that wait for their time (spec 09 §9.3) ------------------------------------------
+
+  /** Replies whose time has come, over every thread of the organization: queued, with today's time. */
+  async releaseScheduled(nowIso: string): Promise<number> {
+    const rows = await rawRows<{ id: string; thread_id: string }>(
+      this.tx,
+      sql`update message set delivery_state = 'queued', sent_at = ${nowIso} where org_id = ${this.orgId} and delivery_state = 'scheduled' and scheduled_for <= ${nowIso} returning id, thread_id`,
+    );
+    for (const r of rows) await this.answered(r.thread_id, nowIso);
+    return rows.length;
+  }
+
+  /** Send a waiting or held reply now, with the words it has or new ones. */
+  async sendScheduledNow(messageId: string, nowIso: string): Promise<boolean> {
+    const [r] = await rawRows<{ thread_id: string }>(
+      this.tx,
+      sql`update message set delivery_state = 'queued', sent_at = ${nowIso} where id = ${messageId} and delivery_state in ('scheduled', 'held') returning thread_id`,
+    );
+    if (!r) return false;
+    await this.answered(r.thread_id, nowIso);
+    return true;
+  }
+
+  /** Take a waiting or held reply back. Its words are returned, so the composer can keep them. */
+  async withdrawScheduled(
+    messageId: string,
+  ): Promise<{ threadId: string; body: string; scheduledFor: string } | null> {
+    const [r] = await rawRows<{ thread_id: string; body_enc: string; at: string }>(
+      this.tx,
+      sql`delete from message where id = ${messageId} and delivery_state in ('scheduled', 'held') returning thread_id, coalesce(original_enc, body_enc) as body_enc, scheduled_for::text as at`,
+    );
+    return r
+      ? { threadId: r.thread_id, body: await this.crypto.open(r.body_enc), scheduledFor: r.at }
+      : null;
+  }
+
+  /** The guest has an answer: the clock stops, and a person's answer ends the hand-over. */
+  private async answered(threadId: string, at: string, byStaff = true): Promise<void> {
+    await this.tx.execute(sql`
+      update message_thread set last_outbound_at = ${at}, last_message_at = greatest(coalesce(last_message_at, ${at}), ${at}),
+        first_response_at = case when first_response_at is null and last_inbound_at is not null then ${at} else first_response_at end,
+        automation_handover = case when ${byStaff} then false else automation_handover end,
+        updated_at = now()
+      where id = ${threadId}`);
+  }
+
+  /**
+   * An outbound guest message, queued for `message.deliver` or kept until `scheduledFor`. A reply
+   * by a person, or an automatic one that answers the question, stops the clock; a rule's message
+   * ("we got your message") does not, or the guest would drop out of the queue unanswered.
+   */
   async queueGuestMessage(
     threadId: string,
     m: {
@@ -690,9 +973,15 @@ export class DrizzleMessagingRepository {
       sentAt: string;
       templateId?: string | null;
       automation?: { ruleId: string; version: number; name: string };
+      scheduledFor?: string | null;
+      holdIfReply?: boolean;
+      assist?: MessageAssist | null;
+      /** What the sender typed, when `body` is its translation. */
+      original?: string | null;
     },
   ): Promise<string> {
     const id = Id.next();
+    const later = m.scheduledFor ? m.scheduledFor : null;
     await this.tx.insert(s.message).values({
       id,
       orgId: this.orgId,
@@ -702,19 +991,24 @@ export class DrizzleMessagingRepository {
       authorType: m.authorType,
       authorId: m.authorId,
       bodyEnc: await this.crypto.seal(m.body),
-      deliveryState: "queued",
+      deliveryState: later ? "scheduled" : "queued",
+      scheduledFor: later,
+      holdIfReply: later !== null && (m.holdIfReply ?? true),
+      assist: m.assist ?? null,
+      originalEnc: m.original ? await this.crypto.seal(m.original) : null,
       templateId: m.templateId ?? null,
       automationRuleId: m.automation?.ruleId ?? null,
       automationRuleVersion: m.automation?.version ?? null,
       automationRuleName: m.automation?.name ?? null,
       sentAt: m.sentAt,
     });
-    await this.tx.execute(sql`
-      update message_thread set last_outbound_at = ${m.sentAt}, last_message_at = greatest(coalesce(last_message_at, ${m.sentAt}), ${m.sentAt}),
-        first_response_at = case when first_response_at is null and last_inbound_at is not null then ${m.sentAt} else first_response_at end,
-        automation_handover = case when ${m.authorType === "staff"} then false else automation_handover end,
-        updated_at = now()
-      where id = ${threadId}`);
+    if (later) return id;
+    if (m.authorType === "staff" || m.assist?.automatic)
+      await this.answered(threadId, m.sentAt, m.authorType === "staff");
+    else
+      await this.tx.execute(sql`
+        update message_thread set last_message_at = greatest(coalesce(last_message_at, ${m.sentAt}), ${m.sentAt}), updated_at = now()
+        where id = ${threadId}`);
     return id;
   }
 
@@ -1148,7 +1442,8 @@ export class DrizzleMessagingRepository {
     const [r] = await rawRows<{ today: number; stay: number }>(
       this.tx,
       sql`select count(*) filter (where (sent_at at time zone ${timezone})::date = ${localDate}::date)::int as today, count(*)::int as stay
-          from message where thread_id = ${threadId} and author_type = 'automation' and kind = 'guest_message' and delivery_state <> 'failed'`,
+          from message where thread_id = ${threadId} and author_type = 'automation' and kind = 'guest_message' and delivery_state <> 'failed'
+            and automation_rule_id is not null`,
     );
     return { today: r?.today ?? 0, stay: r?.stay ?? 0 };
   }
@@ -1219,7 +1514,7 @@ export class DrizzleMessagingRepository {
       this.tx,
       sql`select t.id, t.property_id, p.title as property_title, p.timezone, t.provider, t.kind, t.booking_id, t.guest_name_enc, t.guest_language, t.last_inbound_at::text
           from message_thread t join property p on p.id = t.property_id
-          where t.state = 'open' and t.last_inbound_at >= ${since} and (t.last_outbound_at is null or t.last_outbound_at < t.last_inbound_at)`,
+          where t.state = 'open' and t.answer_needed and t.last_inbound_at >= ${since} and (t.last_outbound_at is null or t.last_outbound_at < t.last_inbound_at)`,
     );
     const out = [];
     for (const r of rows)
@@ -1364,9 +1659,13 @@ export class DrizzleMessagingRepository {
       code_enc: string | null;
       valid_from: string | null;
       valid_to: string | null;
+      check_in: string;
+      check_out: string;
     }>(
       this.tx,
-      sql`select b.arrival_date::text, b.departure_date::text, b.total_amount_minor, b.currency, b.ota_reservation_code, b.channex_booking_id,
+      sql`select coalesce(b.agreed_checkin, (select check_in_time from policy where property_id = p.id order by id limit 1), ${HOUSE_TIMES.checkIn}) as check_in,
+            coalesce(b.agreed_checkout, (select check_out_time from policy where property_id = p.id order by id limit 1), ${HOUSE_TIMES.checkOut}) as check_out,
+            b.arrival_date::text, b.departure_date::text, b.total_amount_minor, b.currency, b.ota_reservation_code, b.channex_booking_id,
             p.id as property_id, g.name_enc, g.surname_enc, g.language, p.title as property_title, p.address, p.settings,
             u.name as unit_name, u.access as unit_access, u.attributes as unit_attributes,
             ac.value_enc as code_enc, ac.valid_from::text, ac.valid_to::text
@@ -1425,12 +1724,9 @@ export class DrizzleMessagingRepository {
       property: {
         name: b.property_title,
         address: Object.values(b.address).filter(Boolean).join(", "),
-        ...(typeof settings.check_in_time === "string"
-          ? { check_in_time: settings.check_in_time }
-          : {}),
-        ...(typeof settings.check_out_time === "string"
-          ? { check_out_time: settings.check_out_time }
-          : {}),
+        // this guest's own hours when others were agreed, else the property's
+        check_in_time: b.check_in.slice(0, 5),
+        check_out_time: b.check_out.slice(0, 5),
         ...(typeof settings.contact_phone === "string"
           ? { contact_phone: settings.contact_phone }
           : {}),
@@ -1993,5 +2289,7 @@ function toThread(r: Omit<ThreadRow, "sla">): Thread {
     snoozedUntil: r.snoozedUntil,
     tags: r.tags,
     guestLanguage: r.guestLanguage,
+    answerNeeded: r.answerNeeded,
+    scheduledReplyAt: r.scheduledReplyAt,
   };
 }

@@ -20,6 +20,10 @@ export interface Thread {
   snoozedUntil: string | null;
   tags: string[];
   guestLanguage: string | null;
+  /** False when the guest only said thank you (spec 09 §9.2a); left out means an answer is due. */
+  answerNeeded?: boolean;
+  /** A reply is written and waits for its time to go out. */
+  scheduledReplyAt?: string | null;
 }
 
 /**
@@ -36,7 +40,7 @@ export interface GuestMessage {
   body: string;
   sentAt: string;
   providerMessageId: string | null;
-  deliveryState: "queued" | "sent" | "failed" | "received";
+  deliveryState: "queued" | "sent" | "failed" | "received" | "scheduled" | "held";
   templateId?: string | null;
   automationRuleId?: string | null;
 }

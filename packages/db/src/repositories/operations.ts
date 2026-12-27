@@ -59,6 +59,17 @@ export interface TaskRow {
   lng: string | null;
 }
 
+/** When a stay starts and ends on its days, "HH:MM": the house times unless the guest agreed others. */
+export interface StayTimes {
+  checkIn: string;
+  checkOut: string;
+  house: { checkIn: string; checkOut: string };
+  agreed: { checkIn: string | null; checkOut: string | null };
+}
+
+/** The house times of a property without a policy yet, the same as the policy table's defaults. */
+export const HOUSE_TIMES = { checkIn: "15:00", checkOut: "11:00" } as const;
+
 /** Turnover, crews, blocks, maintenance, notes and access credentials (spec 08 §8.4, §8.6–8.8). */
 export class DrizzleOperationsRepository {
   constructor(
@@ -66,13 +77,64 @@ export class DrizzleOperationsRepository {
     private readonly orgId: string,
   ) {}
 
+  // ---- hours of a stay ---------------------------------------------------------------
+
+  /** The property's own check-in and check-out times, and those agreed with the guest of a booking. */
+  async stayTimes(propertyId: string, bookingId?: string | null): Promise<StayTimes> {
+    const [r] = await rawRows<{
+      house_in: string | null;
+      house_out: string | null;
+      agreed_in: string | null;
+      agreed_out: string | null;
+    }>(
+      this.tx,
+      sql`select pol.check_in_time as house_in, pol.check_out_time as house_out, b.agreed_checkin as agreed_in, b.agreed_checkout as agreed_out
+        from property p
+        left join lateral (select check_in_time, check_out_time from policy where property_id = p.id order by id limit 1) pol on true
+        left join booking b on b.id = ${bookingId ?? null}::uuid and b.property_id = p.id
+        where p.id = ${propertyId}`,
+    );
+    const house = {
+      checkIn: (r?.house_in ?? HOUSE_TIMES.checkIn).slice(0, 5),
+      checkOut: (r?.house_out ?? HOUSE_TIMES.checkOut).slice(0, 5),
+    };
+    return {
+      checkIn: r?.agreed_in ?? house.checkIn,
+      checkOut: r?.agreed_out ?? house.checkOut,
+      house,
+      agreed: { checkIn: r?.agreed_in ?? null, checkOut: r?.agreed_out ?? null },
+    };
+  }
+
+  /**
+   * Agree an hour with one guest (spec 09 §9.2a). `null` goes back to the house time, a value left
+   * out stays as it is. Returns what was agreed before, for the undo and the audit log.
+   */
+  async setAgreedTimes(
+    bookingId: string,
+    t: { checkIn?: string | null | undefined; checkOut?: string | null | undefined },
+  ): Promise<{ checkIn: string | null; checkOut: string | null }> {
+    const [was] = await rawRows<{ i: string | null; o: string | null }>(
+      this.tx,
+      sql`select agreed_checkin as i, agreed_checkout as o from booking where id = ${bookingId} for update`,
+    );
+    await this.tx.execute(sql`
+      update booking set
+        agreed_checkin = ${t.checkIn === undefined ? sql`agreed_checkin` : sql`${t.checkIn}::text`},
+        agreed_checkout = ${t.checkOut === undefined ? sql`agreed_checkout` : sql`${t.checkOut}::text`},
+        updated_at = now()
+      where id = ${bookingId}`);
+    return { checkIn: was?.i ?? null, checkOut: was?.o ?? null };
+  }
+
   // ---- planning (OPS-1, OPS-3) ---------------------------------------------------
 
   /** Stays per unit for a property: assigned rooms, and the property's only unit for single_unit listings. */
   async staysForProperty(propertyId: string, from: string, to: string): Promise<Stay[]> {
     return rawRows<Stay>(
       this.tx,
-      sql`select b.id as "bookingId", coalesce(br.assigned_unit_id, su.id) as "unitId", br.checkin_date::text as "arrivalDate", br.checkout_date::text as "checkoutDate", b.status
+      sql`select b.id as "bookingId", coalesce(br.assigned_unit_id, su.id) as "unitId", br.checkin_date::text as "arrivalDate", br.checkout_date::text as "checkoutDate", b.status,
+          case when br.checkin_date = b.arrival_date then b.agreed_checkin end as "checkInTime", case when br.checkout_date = b.departure_date then b.agreed_checkout end as "checkOutTime"
         from booking b join booking_room br on br.booking_id = b.id
         left join lateral (select u.id from unit u where u.property_id = b.property_id and u.is_system_managed and u.archived_at is null limit 1) su on true
         where b.property_id = ${propertyId} and br.checkout_date >= ${from} and br.checkin_date <= ${to} and coalesce(br.assigned_unit_id, su.id) is not null`,
@@ -109,7 +171,10 @@ export class DrizzleOperationsRepository {
     }));
   }
 
-  /** Plan and reconcile the property's tasks over a window; returns what changed for notifications. */
+  /**
+   * Plan and reconcile the property's tasks over a window, around the property's own hours;
+   * returns what changed for notifications.
+   */
   async replan(
     propertyId: string,
     from: string,
@@ -121,7 +186,12 @@ export class DrizzleOperationsRepository {
     changed: Array<{ id: string; assigneeId: string | null; change: string }>;
   }> {
     const stays = await this.staysForProperty(propertyId, from, to);
-    const planned = planTurnovers(stays, opts).filter((t) => t.date >= from && t.date <= to);
+    const { house } = await this.stayTimes(propertyId);
+    const planned = planTurnovers(stays, {
+      checkInTime: house.checkIn,
+      checkOutTime: house.checkOut,
+      ...opts,
+    }).filter((t) => t.date >= from && t.date <= to);
     const existing = await this.existingTasks(propertyId, from, to);
     const r = reconcileTasks(existing, planned);
     for (const t of r.create) await this.insertTask(propertyId, t);
@@ -180,7 +250,7 @@ export class DrizzleOperationsRepository {
   private taskSelect() {
     return sql`select t.id, t.property_id as "propertyId", p.title as "propertyTitle", p.timezone, t.unit_id as "unitId", u.name as "unitName", t.date::text, t.type, t.window_from as "windowFrom", t.window_to as "windowTo",
       t.is_same_day as "isSameDay", t.state, t.assignee_id as "assigneeId", usr.name as "assigneeName", t.crew_id as "crewId", t.sequence, t.departing_booking_id as "departingBookingId", t.arriving_booking_id as "arrivingBookingId",
-      (select coalesce(pol.check_in_time, '15:00') from policy pol where pol.property_id = t.property_id limit 1) as "arrivalTime",
+      coalesce((select ab.agreed_checkin from booking ab where ab.id = t.arriving_booking_id), (select pol.check_in_time from policy pol where pol.property_id = t.property_id limit 1), ${HOUSE_TIMES.checkIn}) as "arrivalTime",
       t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, t.checklist_id as "checklistId", p.address, (u.attributes->>'lat') as lat, (u.attributes->>'lng') as lng
       from turnover_task t join property p on p.id = t.property_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id`;
   }
@@ -546,6 +616,10 @@ export class DrizzleOperationsRepository {
     description: string;
     photos?: string[];
     blocksAvailability?: boolean;
+    /** The stay and the message it was reported in (spec 09 §9.2a). */
+    bookingId?: string | null;
+    threadId?: string | null;
+    messageId?: string | null;
   }): Promise<void> {
     await this.tx.insert(s.maintenanceIssue).values({
       id: i.id,
@@ -560,7 +634,30 @@ export class DrizzleOperationsRepository {
       description: i.description,
       photos: i.photos ?? [],
       blocksAvailability: i.blocksAvailability ?? false,
+      bookingId: i.bookingId ?? null,
+      threadId: i.threadId ?? null,
+      messageId: i.messageId ?? null,
     });
+  }
+  /** Issues guests reported in one conversation, the newest first (spec 09 §9.2a). */
+  async issuesForThread(threadId: string): Promise<
+    Array<{
+      id: string;
+      messageId: string | null;
+      category: string;
+      severity: string;
+      description: string;
+      state: string;
+      assigneeName: string | null;
+      createdAt: string;
+      closedAt: string | null;
+    }>
+  > {
+    return rawRows(
+      this.tx,
+      sql`select i.id, i.message_id as "messageId", i.category, i.severity, i.description, i.state, u.name as "assigneeName", i.created_at::text as "createdAt", i.closed_at::text as "closedAt"
+        from maintenance_issue i left join "user" u on u.id = i.assignee_id where i.thread_id = ${threadId} order by i.created_at desc`,
+    );
   }
   async updateIssue(
     id: string,
@@ -719,6 +816,13 @@ export class DrizzleOperationsRepository {
       providerRef: c.providerRef,
       issuedBy: c.issuedBy,
     });
+  }
+  /** The same code, valid at other hours: the guest keeps what they were sent. */
+  async moveCredentialWindow(id: string, window: CredentialWindow): Promise<void> {
+    await this.tx
+      .update(s.accessCredential)
+      .set({ validFrom: window.validFrom, validTo: window.validTo })
+      .where(eq(s.accessCredential.id, id));
   }
   async revokeCredential(id: string, reason: string): Promise<void> {
     await this.tx

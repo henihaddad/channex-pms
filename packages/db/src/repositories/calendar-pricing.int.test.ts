@@ -187,6 +187,7 @@ describe("pricing defaults and seasons (spec 06 §6.6)", () => {
         name: "High",
         ranges: [{ from: "2027-06-15", to: "2027-09-15" }],
         colour: "#f59e0b",
+        upliftBps: null,
       }),
     );
     await run((tx) =>
@@ -196,6 +197,7 @@ describe("pricing defaults and seasons (spec 06 §6.6)", () => {
         name: "Peak",
         ranges: [{ from: "2026-12-21", to: "2027-01-05" }],
         colour: "#ef4444",
+        upliftBps: null,
       }),
     );
     expect((await run((tx) => repo(tx).list(propertyId))).map((x) => x.name)).toEqual([

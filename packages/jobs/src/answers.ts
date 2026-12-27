@@ -1,0 +1,426 @@
+import {
+  accessRevealOpen,
+  answerAsks,
+  composeAnswers,
+  LocalDate,
+  mayAnswerAlone,
+  pickGuide,
+  soldHere,
+  triage,
+  type AnswerCard,
+  type AnswerOption,
+  type Clock,
+  type Crypto,
+  type StayFacts,
+  type Triage,
+} from "@pms/core";
+import {
+  asSystem,
+  DrizzleAriStore,
+  DrizzleGuideRepository,
+  DrizzleMessagingRepository,
+  DrizzleOperationsRepository,
+  DrizzlePropertyRepository,
+  DrizzleRoomsRepository,
+  rawRows,
+  sql,
+  withoutTenant,
+  type Db,
+  type MessageRow,
+  type PropertyRoomPlan,
+  type ThreadDetail,
+  type Tx,
+} from "@pms/db";
+import { deliverOutbound, type MessagingDeps } from "./messaging.js";
+import { replyGlue, replyLanguage, sayToGuest, type ReplyLanguage } from "./reply-phrases.js";
+
+/**
+ * The facts behind an answer, gathered for one conversation (spec 09 §9.2a): the guest's hours,
+ * who sleeps in the room before and after, whether one more night is free and what it costs, how
+ * many people fit, the guide in the guest's language and the answers the house always gives.
+ * The rules are in `@pms/core` (`answerAsks`); this reads the database for them.
+ */
+
+const day = (iso: string, plus: number): string => LocalDate.parse(iso).plusDays(plus).toString();
+const nights = (from: string, to: string): number =>
+  LocalDate.parse(from).daysUntil(LocalDate.parse(to));
+
+/** Rule messages ("we got your message") answer nobody; an automatic answer from the guide does. */
+const answersGuest = (m: MessageRow): boolean =>
+  m.kind === "guest_message" &&
+  m.direction === "outbound" &&
+  m.deliveryState !== "scheduled" &&
+  m.deliveryState !== "held" &&
+  (m.authorType !== "automation" || m.assist?.automatic === true);
+
+/** What the guest has written since our last answer, oldest first. */
+export function waitingMessages(messages: readonly MessageRow[]): MessageRow[] {
+  let from = 0;
+  messages.forEach((m, i) => {
+    if (answersGuest(m)) from = i + 1;
+  });
+  return messages
+    .slice(from)
+    .filter(
+      (m) => m.kind === "guest_message" && m.direction === "inbound" && m.authorType === "guest",
+    )
+    .slice(-20);
+}
+
+interface RoomRow {
+  roomTypeId: string | null;
+  ratePlanId: string | null;
+  from: string;
+  to: string;
+  occupancy: { adults?: number; children?: number } | null;
+  amountMinor: number;
+  sleeps: number | null;
+}
+
+/** A stay's room: its unit, or the room type itself when it has one room and nobody numbers it. */
+const roomKey = (
+  s: { unitId: string | null; roomTypeId: string | null },
+  oneRoom: ReadonlySet<string>,
+): string | null => (s.roomTypeId && oneRoom.has(s.roomTypeId) ? s.roomTypeId : s.unitId);
+
+const channelNames: Record<string, string> = {
+  bookingcom: "Booking.com",
+  "booking.com": "Booking.com",
+  booking_com: "Booking.com",
+};
+
+async function stayFacts(
+  tx: Tx,
+  orgId: string,
+  detail: ThreadDetail,
+  clock: Clock,
+): Promise<StayFacts | null> {
+  const booking = detail.booking;
+  if (!booking) return null;
+  const ops = new DrizzleOperationsRepository(tx, orgId);
+  const times = await ops.stayTimes(detail.propertyId, booking.id);
+  const rooms = await rawRows<RoomRow>(
+    tx,
+    sql`select br.room_type_id as "roomTypeId", br.rate_plan_id as "ratePlanId", br.checkin_date::text as "from", br.checkout_date::text as "to",
+        br.occupancy, br.amount_minor::float8 as "amountMinor", rt.max_occupancy as sleeps
+      from booking_room br left join room_type rt on rt.id = br.room_type_id where br.booking_id = ${booking.id} order by br.id`,
+  );
+  const [b] = await rawRows<{ otaName: string | null }>(
+    tx,
+    sql`select ota_name as "otaName" from booking where id = ${booking.id}`,
+  );
+  const oneRoom = new Set(
+    (
+      await rawRows<{ id: string }>(
+        tx,
+        sql`select id from room_type where property_id = ${detail.propertyId} and count_of_rooms = 1`,
+      )
+    ).map((r) => r.id),
+  );
+  const plan = await new DrizzleRoomsRepository(tx).plan(
+    detail.propertyId,
+    day(booking.arrivalDate, -1),
+    day(booking.departureDate, 1),
+  );
+  const mine = plan.stays.filter((s) => s.bookingId === booking.id);
+  const hoursOf = async (bookingId: string) => ops.stayTimes(detail.propertyId, bookingId);
+  const today = clock.today(detail.timezone).toString();
+  const otaName = b?.otaName ?? null;
+  return {
+    arrivalDate: booking.arrivalDate,
+    departureDate: booking.departureDate,
+    checkIn: times.checkIn,
+    checkOut: times.checkOut,
+    house: times.house,
+    before: await beside(plan, mine, oneRoom, booking.arrivalDate, "before", hoursOf),
+    after: await beside(plan, mine, oneRoom, booking.departureDate, "after", hoursOf),
+    extraNight: await extraNight(tx, orgId, detail, rooms),
+    guests: rooms.reduce(
+      (n, r) => n + (r.occupancy?.adults ?? 0) + (r.occupancy?.children ?? 0),
+      0,
+    ),
+    sleeps:
+      rooms.length > 0 && rooms.every((r) => r.sleeps !== null)
+        ? rooms.reduce((n, r) => n + (r.sleeps ?? 0), 0)
+        : null,
+    phase:
+      booking.status === "cancelled"
+        ? "cancelled"
+        : booking.opsState === "checked_out" ||
+            booking.opsState === "no_show" ||
+            today > booking.departureDate
+          ? "over"
+          : booking.opsState === "checked_in" || today > booking.arrivalDate
+            ? "in_house"
+            : today === booking.arrivalDate
+              ? "today"
+              : "ahead",
+    channel: soldHere(otaName) ? null : (channelNames[(otaName ?? "").toLowerCase()] ?? otaName),
+  };
+}
+
+/** Who is in the guest's rooms the night before they arrive, or arrives the day they leave. */
+async function beside<S extends "before" | "after">(
+  plan: PropertyRoomPlan,
+  mine: PropertyRoomPlan["stays"],
+  oneRoom: ReadonlySet<string>,
+  date: string,
+  side: S,
+  hoursOf: (bookingId: string) => Promise<{ checkIn: string; checkOut: string }>,
+): Promise<StayFacts[S]> {
+  type Side = { state: string; leavesAt?: string; arrivesAt?: string };
+  const touching = mine.filter((s) => (side === "before" ? s.from : s.to) === date);
+  if (touching.length === 0) return { state: "unknown" } as StayFacts[S];
+  let out: Side = { state: "free" };
+  for (const s of touching) {
+    const key = roomKey(s, oneRoom);
+    if (key === null) return { state: "unknown" } as StayFacts[S];
+    const other = plan.stays.find(
+      (o) =>
+        o.bookingId !== s.bookingId &&
+        roomKey(o, oneRoom) === key &&
+        (side === "before" ? o.to : o.from) === date,
+    );
+    if (other) {
+      const hours = await hoursOf(other.bookingId);
+      const at = side === "before" ? hours.checkOut : hours.checkIn;
+      // several rooms: the promise holds for all of them, so the tightest one counts
+      if (side === "before")
+        out = {
+          state: "leaving",
+          leavesAt: out.leavesAt && out.leavesAt > at ? out.leavesAt : at,
+        };
+      else
+        out = {
+          state: "arriving",
+          arrivesAt: out.arrivesAt && out.arrivesAt < at ? out.arrivesAt : at,
+        };
+      continue;
+    }
+    const night = side === "before" ? day(date, -1) : date;
+    if (
+      out.state === "free" &&
+      s.unitId !== null &&
+      plan.blocks.some((x) => x.unitId === s.unitId && x.from <= night && x.to > night)
+    )
+      out = { state: "blocked" };
+  }
+  return out as StayFacts[S];
+}
+
+/** The night after the last one, in every room that leaves then: free on the calendar, and its price. */
+async function extraNight(
+  tx: Tx,
+  orgId: string,
+  detail: ThreadDetail,
+  rooms: readonly RoomRow[],
+): Promise<StayFacts["extraNight"]> {
+  const night = detail.booking!.departureDate;
+  const leaving = rooms.filter((r) => r.to === night);
+  if (leaving.length === 0 || leaving.some((r) => r.roomTypeId === null)) return null;
+  const { availability } = await new DrizzleAriStore(tx).loadDesired(
+    detail.propertyId,
+    night,
+    night,
+  );
+  const properties = new DrizzlePropertyRepository(tx, orgId);
+  let priceMinor: number | null = 0;
+  let closed = false;
+  for (const typeId of new Set(leaving.map((r) => r.roomTypeId!))) {
+    const free = availability.find((a) => a.roomTypeId === typeId && a.date === night);
+    // the calendar says nothing about that night: neither do we
+    if (!free) return null;
+    if (free.availability < leaving.filter((r) => r.roomTypeId === typeId).length)
+      return { free: false, priceMinor: null, reason: "taken" };
+  }
+  for (const r of leaving) {
+    const [cell] = r.ratePlanId ? await properties.rateCells(r.ratePlanId, night, night) : [];
+    if (cell?.values.stopSell) closed = true;
+    const average = Math.round(Number(r.amountMinor) / Math.max(1, nights(r.from, r.to)));
+    const price = cell?.values.rate ?? (average > 0 ? average : null);
+    priceMinor = priceMinor === null || price === null ? null : priceMinor + price;
+  }
+  return closed ? { free: false, priceMinor, reason: "closed" } : { free: true, priceMinor };
+}
+
+export interface AnswerChoice extends AnswerOption {
+  /** The paragraph the guest would read, in `ThreadAnswers.language`. */
+  text: string;
+}
+export interface ThreadAnswers {
+  read: Triage;
+  /** The language the reply is written in. */
+  language: ReplyLanguage;
+  /** What the guest writes in, when we have no sentences for it and answer in `language` instead. */
+  unwritten: string | null;
+  /** The guide that was quoted is in another language than the reply. */
+  guideLocale: string | null;
+  currency: string;
+  greeting: string;
+  closing: string;
+  cards: Array<Omit<AnswerCard, "options"> & { options: AnswerChoice[] }>;
+  /** The reply made of the recommended answers; empty when a person has to decide first. */
+  draft: string;
+  /** Everything asked has an answer nobody needs to decide. */
+  alone: boolean;
+}
+
+/** Everything a guest is waiting to hear, answered as far as we know it (spec 09 §9.2a). */
+export async function answersFor(
+  deps: { tx: Tx; orgId: string; crypto: Crypto; clock: Clock },
+  detail: ThreadDetail,
+): Promise<ThreadAnswers> {
+  const { tx, orgId, crypto, clock } = deps;
+  const read = triage(waitingMessages(detail.messages).map((m) => m.body));
+  const guest = read.language ?? detail.guestLanguage;
+  const language = replyLanguage(read.language, detail.guestLanguage);
+  const repo = new DrizzleMessagingRepository(tx, orgId, crypto);
+  const first = detail.guestName.trim().split(/\s+/)[0] ?? "";
+  // "Guest" and a phone number are not names anybody wants to be greeted by
+  const glue = replyGlue(
+    language,
+    /^\p{L}[\p{L}'’-]*$/u.test(first) && first !== "Guest" ? first : null,
+  );
+  const empty: ThreadAnswers = {
+    read,
+    language,
+    unwritten: guest && guest.slice(0, 2).toLowerCase() !== language ? guest : null,
+    guideLocale: null,
+    currency: detail.booking?.currency ?? "EUR",
+    greeting: glue.greeting,
+    closing: glue.closing,
+    cards: [],
+    draft: "",
+    alone: false,
+  };
+  if (read.asks.length === 0) return empty;
+  // GUIDE-1: a guide still being written is quoted to nobody
+  const guides = (
+    await new DrizzleGuideRepository(tx, orgId).forProperty(detail.propertyId)
+  ).filter((g) => g.published);
+  const guide = pickGuide(guides, language);
+  const { houseAnswers } = await repo.inboxSettings(detail.propertyId);
+  const cards = answerAsks({
+    asks: read.asks,
+    stay: await stayFacts(tx, orgId, detail, clock),
+    guide,
+    accessOpen: await accessOpen(tx, repo, detail, clock.now().toString()),
+    house: houseAnswers,
+    phrases: glue,
+  }).map((c) => ({
+    ...c,
+    options: c.options.map((o) => ({
+      ...o,
+      text:
+        o.text ??
+        (o.phrase
+          ? sayToGuest(o.phrase, o.params ?? {}, { language, currency: empty.currency })
+          : ""),
+    })),
+  }));
+  const quoted = cards.some((c) => c.options.some((o) => o.key === "guide"));
+  const foreign = quoted && guide !== null && guide.locale.slice(0, 2) !== language;
+  return {
+    ...empty,
+    guideLocale: foreign ? guide.locale : null,
+    cards,
+    draft: composeAnswers(
+      cards.flatMap((c) => c.options.filter((o) => o.recommended).map((o) => o.text)),
+      glue,
+      { problem: cards.some((c) => c.fact === "problem") },
+    ),
+    alone: !foreign && empty.unwritten === null && mayAnswerAlone(cards, read),
+  };
+}
+
+/** GUIDE-2: the Wi-Fi password and the way in are told in the same window the guest portal uses. */
+async function accessOpen(
+  tx: Tx,
+  repo: DrizzleMessagingRepository,
+  detail: ThreadDetail,
+  nowIso: string,
+): Promise<boolean> {
+  const ctx = detail.booking ? await repo.templateContext(detail.booking.id) : null;
+  const [settings] = await rawRows<{ hours: number }>(
+    tx,
+    sql`select access_reveal_hours as hours from booking_engine_settings where property_id = ${detail.propertyId}`,
+  );
+  return accessRevealOpen(
+    nowIso,
+    ctx?.access?.valid_from ?? null,
+    ctx?.access?.valid_to ?? null,
+    Number(settings?.hours ?? 24),
+  );
+}
+
+/** Organizations with a reply due or a property that answers by itself, for the minute tick. */
+export async function orgsWithInboxWork(db: Db, nowIso: string): Promise<string[]> {
+  const rows = await withoutTenant(db, (tx) =>
+    rawRows<{ org_id: string }>(
+      tx,
+      sql`select org_id from message where delivery_state = 'scheduled' and scheduled_for <= ${nowIso}
+        union select org_id from property where archived_at is null and (settings -> 'auto_answer' ->> 'on')::boolean is true`,
+    ),
+  );
+  return rows.map((r) => r.org_id);
+}
+
+/**
+ * The inbox's own minute (spec 09 §9.2a, §9.3): replies whose time has come go out, and questions
+ * the guide or the house answers settle get their answer when nobody has replied in the minutes
+ * the property chose. Anything with a decision, a problem or an upset guest waits for a person.
+ */
+export async function runInbox(
+  deps: MessagingDeps,
+  orgId: string,
+): Promise<{ released: number; answered: number }> {
+  const nowIso = deps.clock.now().toString();
+  const out = await asSystem(deps.db, orgId, async (tx) => {
+    const repo = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
+    const released = await repo.releaseScheduled(nowIso);
+    let answered = 0;
+    for (const t of await repo.threadsForAutoAnswer(nowIso)) {
+      const detail = await repo.detail(t.id, nowIso);
+      if (!detail) continue;
+      const a = await answersFor({ tx, orgId, crypto: deps.crypto, clock: deps.clock }, detail);
+      if (!a.alone || a.draft === "") continue;
+      const kinds: string[] = a.cards.map((c) => c.ask.kind);
+      // asked again after an automatic answer: it did not help, so a person takes it
+      const again = detail.messages.some(
+        (m) => m.assist?.automatic && (m.assist.asks ?? []).some((k) => kinds.includes(k)),
+      );
+      if (again) continue;
+      await repo.queueGuestMessage(t.id, {
+        authorType: "automation",
+        authorId: null,
+        body: `${a.draft}\n\n${sayToGuest("automatic_note", {}, { language: a.language, currency: a.currency })}`,
+        sentAt: nowIso,
+        assist: { by: "guide", asks: kinds, automatic: true },
+      });
+      answered++;
+    }
+    return { released, answered };
+  });
+  if (out.released + out.answered > 0) await deliverOutbound(deps, orgId);
+  return out;
+}
+
+/** After an update of the word lists: conversations still waiting are read again. */
+export async function refreshInboxReading(
+  deps: Pick<MessagingDeps, "db" | "crypto">,
+  version: number,
+): Promise<number> {
+  const orgs = await withoutTenant(deps.db, (tx) =>
+    rawRows<{ org_id: string }>(
+      tx,
+      sql`select distinct org_id from message_thread where state = 'open' and last_inbound_at is not null
+        and (last_outbound_at is null or last_outbound_at < last_inbound_at) and coalesce((triage ->> 'v')::int, 0) < ${version}`,
+    ),
+  );
+  let n = 0;
+  for (const o of orgs)
+    n += await asSystem(deps.db, o.org_id, (tx) =>
+      new DrizzleMessagingRepository(tx, o.org_id, deps.crypto).refreshTriage(),
+    );
+  return n;
+}

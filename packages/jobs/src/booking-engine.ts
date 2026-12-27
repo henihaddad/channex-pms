@@ -931,15 +931,14 @@ export async function guestPortal(
   const settings = await repo.settings(detail.propertyId);
   const [prop] = await rawRows<{
     address: Record<string, string>;
-    check_in: string | null;
-    check_out: string | null;
     cancellation: Record<string, unknown> | null;
   }>(
     tx,
-    sql`select p.address, pol.check_in_time as check_in, pol.check_out_time as check_out, pol.cancellation
+    sql`select p.address, pol.cancellation
         from property p left join policy pol on pol.property_id = p.id where p.id = ${detail.propertyId} limit 1`,
   );
   const ops = new DrizzleOperationsRepository(tx, orgId);
+  const times = await ops.stayTimes(detail.propertyId, bookingId);
   const cred = (await ops.activeCredentials(bookingId))[0] ?? null;
   let access: GuestPortal["access"] = { state: "none" };
   if (cred) {
@@ -1026,8 +1025,8 @@ export async function guestPortal(
       title: detail.propertyTitle,
       address: prop?.address ?? {},
       timezone: detail.timezone,
-      checkInTime: prop?.check_in ?? "15:00",
-      checkOutTime: prop?.check_out ?? "11:00",
+      checkInTime: times.checkIn,
+      checkOutTime: times.checkOut,
       houseManual: settings.houseManual,
     },
     arrivalDate: detail.arrivalDate,

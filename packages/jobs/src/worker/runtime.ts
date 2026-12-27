@@ -1,14 +1,15 @@
-import type {
-  BillingProvider,
-  Clock,
-  ConnectivityProvider,
-  Crypto,
-  DomainEvent,
-  LockProvider,
-  Mailer,
-  PaymentProvider,
-  PayoutProvider,
-  RateImportProvider,
+import {
+  TRIAGE_VERSION,
+  type BillingProvider,
+  type Clock,
+  type ConnectivityProvider,
+  type Crypto,
+  type DomainEvent,
+  type LockProvider,
+  type Mailer,
+  type PaymentProvider,
+  type PayoutProvider,
+  type RateImportProvider,
 } from "@pms/core";
 import { withIdMap } from "@pms/connectivity";
 import { asSystem, DrizzlePropertyRepository, rawRows, sql, withoutTenant, type Db } from "@pms/db";
@@ -21,6 +22,7 @@ import {
   sendScheduledReports,
   snapshotSource,
 } from "../analytics.js";
+import { orgsWithInboxWork, refreshInboxReading, runInbox } from "../answers.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
@@ -43,6 +45,7 @@ import {
 import {
   escalateTurnovers,
   purgeCardMetadata,
+  followAgreedTimes,
   followRoomChange,
   replanOperations,
   runDailyCloses,
@@ -244,6 +247,8 @@ export async function handleQueueJob(
             );
         } else if (ev.type === "booking.room_changed") {
           await followRoomChange(d.ops, ev);
+        } else if (ev.type === "booking.times_agreed") {
+          await followAgreedTimes(d.ops, ev);
         } else if (ev.type === "booking.pull") {
           const pull = ev.payload as BookingProcessJob;
           await processBookings(
@@ -340,6 +345,8 @@ export async function handleQueueJob(
       const orgId = (data as { orgId: string }).orgId;
       const r = await runAutomation(d.messaging, orgId);
       if (r.sent + r.skipped + r.failed > 0) log.info({ orgId, ...r }, "automation.run.done");
+      const inbox = await runInbox(d.messaging, orgId);
+      if (inbox.released + inbox.answered > 0) log.info({ orgId, ...inbox }, "inbox.run.done");
       return;
     }
     case QUEUES.system:
@@ -450,11 +457,16 @@ export async function runSystemJob(
     case "messages.poll": {
       const r = await pollThreads(d.messaging);
       if (r.newInbound > 0) log.info(r, "messages.poll.run");
+      const read = await refreshInboxReading(d.messaging, TRIAGE_VERSION);
+      if (read > 0) log.info({ read }, "messages.reread.run");
       await deliverOutbox(w, d);
       return;
     }
     case "automation.tick": {
-      for (const orgId of await orgsWithAutomation(db))
+      for (const orgId of new Set([
+        ...(await orgsWithAutomation(db)),
+        ...(await orgsWithInboxWork(db, w.clock.now().toString())),
+      ]))
         await enqueue(
           QUEUES.automationRun,
           "automation.run",

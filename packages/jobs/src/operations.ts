@@ -71,20 +71,15 @@ export async function replanOperations(
     if (!(await claimEvent(tx, event.orgId, "ops.replan", event.dedupeKey)))
       return { created: 0, cancelled: 0, changed: 0, credentials: "skipped" };
     const ops = new DrizzleOperationsRepository(tx, event.orgId);
-    const [prop] = await rawRows<{
-      timezone: string;
-      check_in: string | null;
-      check_out: string | null;
-    }>(
+    const [prop] = await rawRows<{ timezone: string }>(
       tx,
-      sql`select p.timezone, (select check_in_time from policy where property_id = p.id limit 1) as check_in, (select check_out_time from policy where property_id = p.id limit 1) as check_out from property p where p.id = ${payload.propertyId}`,
+      sql`select timezone from property where id = ${payload.propertyId}`,
     );
     const today = deps.clock.today(prop?.timezone ?? "UTC");
     const r = await ops.replan(
       payload.propertyId,
       today.minusDays(1).toString(),
       today.plusDays(PLAN_WINDOW_DAYS).toString(),
-      { checkInTime: prop?.check_in ?? "15:00", checkOutTime: prop?.check_out ?? "10:00" },
     );
     for (const c of r.changed)
       if (c.assigneeId)
@@ -219,6 +214,66 @@ export async function followRoomChange(
   });
 }
 
+/**
+ * Consumer of booking.times_agreed (spec 09 §9.2a): the code opens when the guest was told it
+ * would. A code nobody programmed into a lock only has its window moved, so the guest keeps the
+ * code they were sent; a lock that can move a window is asked to; any other gets a new code.
+ */
+export async function followAgreedTimes(
+  deps: OpsDeps,
+  event: DomainEvent,
+): Promise<{ moved: number; issued: number }> {
+  const { propertyId, bookingId } = event.payload as { propertyId: string; bookingId: string };
+  return asSystem(deps.db, event.orgId, async (tx) => {
+    const done = { moved: 0, issued: 0 };
+    if (!(await claimEvent(tx, event.orgId, "ops.times_agreed", event.dedupeKey))) return done;
+    const ops = new DrizzleOperationsRepository(tx, event.orgId);
+    const [b] = await rawRows<{ arrival: string; departure: string; timezone: string }>(
+      tx,
+      sql`select b.arrival_date::text as arrival, b.departure_date::text as departure, p.timezone from booking b join property p on p.id = b.property_id where b.id = ${bookingId} and b.property_id = ${propertyId} and b.status <> 'cancelled'`,
+    );
+    if (!b) return done;
+    const times = await ops.stayTimes(propertyId, bookingId);
+    const window = credentialWindow({
+      arrivalDate: b.arrival,
+      departureDate: b.departure,
+      timezone: b.timezone,
+      checkInTime: times.checkIn,
+      checkOutTime: times.checkOut,
+    });
+    for (const c of await ops.activeCredentials(bookingId)) {
+      if (
+        Date.parse(c.validFrom) === Date.parse(window.validFrom) &&
+        Date.parse(c.validTo) === Date.parse(window.validTo)
+      )
+        continue;
+      const unitRef = c.unitId ?? propertyId;
+      if (c.providerRef === null || deps.lock.extend) {
+        if (c.providerRef !== null)
+          await deps.lock.extend!({ unitRef, providerRef: c.providerRef, window });
+        await ops.moveCredentialWindow(c.id, window);
+        done.moved++;
+        continue;
+      }
+      await deps.lock.revoke({ unitRef, providerRef: c.providerRef });
+      await ops.revokeCredential(c.id, "times changed");
+      await issueCredential(deps, tx, event.orgId, {
+        propertyId,
+        bookingId,
+        unitId: c.unitId,
+        type: c.type,
+        timezone: b.timezone,
+        arrivalDate: b.arrival,
+        departureDate: b.departure,
+        issuedBy: "system:inv-14",
+      });
+      done.issued++;
+    }
+    deps.log.info({ orgId: event.orgId, propertyId, ...done }, "ops.times_agreed.done");
+    return done;
+  });
+}
+
 async function bookingIdFromEvent(tx: Tx, event: DomainEvent): Promise<string | null> {
   if (event.aggregate.kind === "booking") {
     const [b] = await rawRows<{ id: string }>(
@@ -246,10 +301,17 @@ export async function issueCredential(
     issuedBy: string;
   },
 ): Promise<{ id: string; value: string; validFrom: string; validTo: string }> {
+  // the code opens and closes with this guest's own hours, not with a fixed 15:00 and 10:00
+  const times = await new DrizzleOperationsRepository(tx, orgId).stayTimes(
+    input.propertyId,
+    input.bookingId,
+  );
   const window = credentialWindow({
     arrivalDate: input.arrivalDate,
     departureDate: input.departureDate,
     timezone: input.timezone,
+    checkInTime: times.checkIn,
+    checkOutTime: times.checkOut,
   });
   const issued = await deps.lock.issue({
     unitRef: input.unitId ?? input.propertyId,

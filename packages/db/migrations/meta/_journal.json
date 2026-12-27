@@ -239,6 +239,13 @@
       "when": 1798372988207,
       "tag": "0033_calendar_rooms",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798378383928,
+      "tag": "0034_inbox_copilot",
+      "breakpoints": true
     }
   ]
 }

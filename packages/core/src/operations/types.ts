@@ -11,6 +11,9 @@ export interface Stay {
   arrivalDate: string;
   departureDate: string;
   status: "new" | "modified" | "cancelled";
+  /** "HH:MM" agreed with this guest; the house times apply where there is none. */
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
 }
 
 /** What planning produces: one task per (unit, date, type) (spec 03 §3.6 TurnoverTask). */
@@ -105,6 +108,11 @@ export interface LockProvider {
     type: CredentialType;
   }): Promise<{ value: string; providerRef: string | null }>;
   revoke(input: { unitRef: string; providerRef: string | null }): Promise<void>;
+  /**
+   * Move an issued code's window without changing the code, for a guest who agreed another hour.
+   * A lock that cannot do it leaves this out, and the code is replaced instead.
+   */
+  extend?(input: { unitRef: string; providerRef: string; window: CredentialWindow }): Promise<void>;
 }
 
 export type FolioLineKind =

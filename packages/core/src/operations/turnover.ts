@@ -47,19 +47,19 @@ export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}
     for (const s of list) {
       const arriving = arrivals.get(s.departureDate);
       const sameDay = arriving !== undefined && arriving.bookingId !== s.bookingId;
+      // a late departure or an early arrival agreed with the guest squeezes the clean: the plan
+      // has to know, or the cleaner stands in front of a sleeping guest
+      const leaves = s.checkOutTime ?? o.checkOutTime;
+      const enters = arriving?.checkInTime ?? o.checkInTime;
       const windowTo = sameDay
-        ? hhmm(minutes(o.checkInTime) - o.cleanMinutes - o.travelMinutes + o.cleanMinutes)
+        ? hhmm(minutes(enters) - o.cleanMinutes - o.travelMinutes + o.cleanMinutes)
         : "23:59";
       const task: PlannedTask = {
         unitId,
         date: s.departureDate,
         type: sameDay ? "changeover" : "departure",
-        windowFrom: o.checkOutTime,
-        windowTo: sameDay
-          ? minutes(windowTo) > minutes(o.checkOutTime)
-            ? windowTo
-            : o.checkInTime
-          : windowTo,
+        windowFrom: leaves,
+        windowTo: sameDay ? (minutes(windowTo) > minutes(leaves) ? windowTo : enters) : windowTo,
         isSameDay: sameDay,
         departingBookingId: s.bookingId,
         arrivingBookingId: arriving?.bookingId ?? null,

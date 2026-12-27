@@ -177,10 +177,17 @@ export const maintenanceIssue = pgTable(
     costMinor: bigint("cost_minor", { mode: "number" }),
     rebillToOwner: boolean("rebill_to_owner").notNull().default(false),
     ownerExpenseId: uuid("owner_expense_id"),
+    /** The stay and the conversation it was reported in, so the guest hears when it is fixed. */
+    bookingId: uuid("booking_id").references(() => booking.id),
+    threadId: uuid("thread_id"),
+    messageId: uuid("message_id"),
     createdAt: ts("created_at").notNull().default(now()),
     closedAt: ts("closed_at"),
   },
-  (t) => [index("maintenance_issue_property_idx").on(t.propertyId, t.state)],
+  (t) => [
+    index("maintenance_issue_property_idx").on(t.propertyId, t.state),
+    index("maintenance_issue_thread_idx").on(t.threadId),
+  ],
 );
 
 /** Time-boxed, sealed, never logged; revoked on cancellation or moved dates within a minute (INV-14, INV-7). */

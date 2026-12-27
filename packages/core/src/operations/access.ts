@@ -47,6 +47,7 @@ export function credentialActionForDiff(
 export class FakeLockProvider implements LockProvider {
   readonly issued: Array<{ unitRef: string; bookingId: string; value: string }> = [];
   readonly revoked: Array<{ unitRef: string; providerRef: string | null }> = [];
+  readonly extended: Array<{ unitRef: string; providerRef: string; window: CredentialWindow }> = [];
   constructor(private readonly random: () => number = Math.random) {}
   async issue(input: {
     unitRef: string;
@@ -66,6 +67,13 @@ export class FakeLockProvider implements LockProvider {
   }
   async revoke(input: { unitRef: string; providerRef: string | null }): Promise<void> {
     this.revoked.push(input);
+  }
+  async extend(input: {
+    unitRef: string;
+    providerRef: string;
+    window: CredentialWindow;
+  }): Promise<void> {
+    this.extended.push(input);
   }
 }
 

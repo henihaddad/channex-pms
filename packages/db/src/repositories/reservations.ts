@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { BookingRevisionPayload, Crypto, RevisionDiff } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { HOUSE_TIMES } from "./operations.js";
 
 export interface ReservationFilters {
   view?: string;
@@ -267,12 +268,15 @@ export class DrizzleReservationRepository {
     const [extra] = await rawRows<{
       checkInTime: string | null;
       checkOutTime: string | null;
+      agreedCheckIn: string | null;
+      agreedCheckOut: string | null;
       guestStays: number;
       preCheckin: ReservationDetail["preCheckin"];
     }>(
       this.tx,
       sql`select (select check_in_time from policy where property_id = ${b.propertyId} limit 1) as "checkInTime",
           (select check_out_time from policy where property_id = ${b.propertyId} limit 1) as "checkOutTime",
+          (select agreed_checkin from booking where id = ${id}) as "agreedCheckIn", (select agreed_checkout from booking where id = ${id}) as "agreedCheckOut",
           (select count(*)::int from booking b2 where ${b.guestId}::uuid is not null and b2.guest_id = ${b.guestId} and b2.status <> 'cancelled' and b2.arrival_date <= ${b.arrivalDate}) as "guestStays",
           (select json_build_object('completedAt', pc.completed_at, 'arrivalTime', pc.arrival_time, 'guests', jsonb_array_length(pc.guests), 'idOnFile', pc.id_document_ref is not null) from pre_checkin pc where pc.booking_id = ${id}) as "preCheckin"`,
     );
@@ -312,8 +316,16 @@ export class DrizzleReservationRepository {
         timelineText: describeDiff(r.diff, r.revisionType, b.currency),
       })),
       events,
-      checkInTime: extra?.checkInTime ?? "15:00",
-      checkOutTime: extra?.checkOutTime ?? "11:00",
+      checkInTime: extra?.agreedCheckIn ?? extra?.checkInTime ?? HOUSE_TIMES.checkIn,
+      checkOutTime: extra?.agreedCheckOut ?? extra?.checkOutTime ?? HOUSE_TIMES.checkOut,
+      houseTimes: {
+        checkIn: extra?.checkInTime ?? HOUSE_TIMES.checkIn,
+        checkOut: extra?.checkOutTime ?? HOUSE_TIMES.checkOut,
+      },
+      agreedTimes: {
+        checkIn: extra?.agreedCheckIn ?? null,
+        checkOut: extra?.agreedCheckOut ?? null,
+      },
       guestStays: extra?.guestStays ?? 0,
       preCheckin: extra?.preCheckin ?? null,
       guest: guest
@@ -841,8 +853,11 @@ export interface ReservationDetail {
     at: string;
     detail: string | null;
   }>;
+  /** When this guest may come in and has to be out: agreed with them, or the house times. */
   checkInTime: string;
   checkOutTime: string;
+  houseTimes: { checkIn: string; checkOut: string };
+  agreedTimes: { checkIn: string | null; checkOut: string | null };
   /** This guest's stays up to and including this one ("2nd stay"). */
   guestStays: number;
   preCheckin: {
