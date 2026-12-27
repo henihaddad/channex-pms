@@ -15,9 +15,11 @@ import {
   maskCredential,
 } from "./access.js";
 import {
+  cancelBill,
   cancellationFee,
   folioBalance,
   invoiceNumber,
+  noShowFee,
   planDailyClose,
   settleDeposit,
   touristTax,
@@ -326,6 +328,123 @@ describe("folios, tax, deposits, daily close (spec 08 §8.9)", () => {
     expect(cancellationFee({ type: "first_night" }, stay, "2026-09-01")).toBe(10000);
     expect(invoiceNumber("ALF", 2026, 7)).toBe("ALF-2026-000007");
   });
+  it("a guest who never came owes what the policy says once the arrival has passed", () => {
+    const room = { arrivalDate: "2026-10-10", nightsMinor: [10_000, 12_000, 8_000] };
+    expect(noShowFee({ type: "first_night" }, room)).toMatchObject({
+      feeMinor: 10_000,
+      notChargedMinor: 20_000,
+    });
+    expect(noShowFee({ type: "non_refundable" }, room)).toMatchObject({
+      feeMinor: 30_000,
+      notChargedMinor: 0,
+    });
+    // free until the day itself is still not free for somebody who never cancelled
+    expect(
+      noShowFee({ type: "flexible", freeUntilDaysBefore: 0, lateFeePercent: 50 }, room),
+    ).toMatchObject({ feeMinor: 15_000, notChargedMinor: 15_000 });
+    // a percentage over a hundred never charges more than the nights
+    expect(
+      noShowFee({ type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 150 }, room),
+    ).toEqual({ feeMinor: 30_000, notChargedMinor: 0, goneMinor: 0 });
+    // €40 were taken off the price before: the policy's half is half of what was left to pay
+    expect(
+      noShowFee({ type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 50 }, room, {
+        chargedMinor: 0,
+        reducedMinor: 4_000,
+      }),
+    ).toEqual({ feeMinor: 13_000, notChargedMinor: 13_000, goneMinor: 4_000 });
+  });
+
+  describe("what a cancellation leaves owed", () => {
+    const bill = {
+      arrivalDate: "2026-10-10",
+      nightsMinor: 30_000,
+      firstNightMinor: 10_000,
+      sleptMinor: 0,
+      chargedMinor: 0,
+      reducedMinor: 0,
+    };
+    const half = { type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 50 } as const;
+
+    it("a reduction goes with the nights it was for", () => {
+      // cancelled in time: nothing is owed, and nobody is owed the reduction on top
+      expect(cancelBill(half, { ...bill, reducedMinor: 4_000 }, "2026-10-01")).toEqual({
+        feeMinor: 0,
+        usedMinor: 0,
+        goneMinor: 4_000,
+      });
+      // too late: half of what the guest was still to pay
+      expect(cancelBill(half, { ...bill, reducedMinor: 4_000 }, "2026-10-09")).toEqual({
+        feeMinor: 13_000,
+        usedMinor: 0,
+        goneMinor: 4_000,
+      });
+    });
+
+    it("a reduction counts first against what was used", () => {
+      // two nights slept, €40 off for a cold shower: that stays off what they slept
+      expect(
+        cancelBill(half, { ...bill, sleptMinor: 20_000, reducedMinor: 4_000 }, "2026-10-12"),
+      ).toEqual({ feeMinor: 5_000, usedMinor: 16_000, goneMinor: 0 });
+      // €30 for the airport run, €40 off: €10 of it was for the nights
+      expect(
+        cancelBill(half, { ...bill, chargedMinor: 3_000, reducedMinor: 4_000 }, "2026-10-01"),
+      ).toEqual({ feeMinor: 0, usedMinor: 0, goneMinor: 1_000 });
+    });
+
+    it("a night already slept is not charged a second time as a fee", () => {
+      const midway = { ...bill, sleptMinor: 20_000 };
+      expect(cancelBill({ type: "non_refundable" }, midway, "2026-10-12").feeMinor).toBe(10_000);
+      expect(cancelBill({ type: "first_night" }, midway, "2026-10-12").feeMinor).toBe(0);
+    });
+
+    it("never costs more than the stay did, nor less than nothing", () => {
+      const minor = fc.integer({ min: 0, max: 1_000_000 });
+      fc.assert(
+        fc.property(
+          fc.record({
+            nights: fc.array(minor, { minLength: 1, maxLength: 7 }),
+            slept: fc.nat(7),
+            chargedMinor: minor,
+            reducedMinor: minor,
+          }),
+          fc.constantFrom(
+            { type: "non_refundable" } as const,
+            { type: "first_night" } as const,
+            half,
+            { type: "flexible", freeUntilDaysBefore: 0, lateFeePercent: 150 } as const,
+          ),
+          fc.integer({ min: 1, max: 20 }),
+          ({ nights, slept, chargedMinor, reducedMinor }, policy, on) => {
+            const sum = (n: number[]) => n.reduce((a, b) => a + b, 0);
+            const nightsMinor = sum(nights);
+            const r = cancelBill(
+              policy,
+              {
+                arrivalDate: "2026-10-10",
+                nightsMinor,
+                firstNightMinor: nights[0]!,
+                sleptMinor: sum(nights.slice(0, slept)),
+                chargedMinor,
+                reducedMinor,
+              },
+              day(on),
+            );
+            const owed = r.usedMinor + r.feeMinor;
+            expect(r.feeMinor).toBeGreaterThanOrEqual(0);
+            expect(r.usedMinor).toBeGreaterThanOrEqual(0);
+            expect(owed).toBeLessThanOrEqual(
+              Math.max(0, nightsMinor + chargedMinor - reducedMinor),
+            );
+            // what is on the bill afterwards adds up to exactly that
+            expect(
+              sum(nights.slice(0, slept)) + chargedMinor - reducedMinor + r.goneMinor + r.feeMinor,
+            ).toBe(owed);
+          },
+        ),
+      );
+    });
+  });
   it("daily close posts each night once and flags unbalanced departed folios", () => {
     const nights = [
       {
@@ -589,6 +708,14 @@ describe("staff booking on the single creation path (spec 08 §8.11, BE-2)", () 
       status: "cancelled",
       amount: 0,
     });
+    // every room of a party goes with the booking, and stays on it
+    const party = { ...r.value, rooms: [...r.value.rooms, ...r.value.rooms] };
+    const none = directBookingChange(party, {
+      status: "cancelled",
+      nowIso: "2026-09-03T10:00:00Z",
+      sequence: 2,
+    });
+    expect(none.rooms.map((x) => x.days)).toEqual([{}, {}]);
     expect(
       directBookingRevision(
         {

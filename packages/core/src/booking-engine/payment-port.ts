@@ -42,6 +42,8 @@ export interface PaymentProvider {
    */
   confirmIntent(intentId: string): Promise<PaymentIntent>;
   capture(intentId: string, amountMinor?: number): Promise<PaymentIntent>;
+  /** Let go of an amount that is only held, so it never leaves the guest's card. */
+  release?(intentId: string): Promise<{ released: boolean }>;
   refund(
     intentId: string,
     amountMinor: number,
@@ -131,6 +133,12 @@ export class FakePaymentProvider implements PaymentProvider {
     if (!i) return { intentId, status: "failed", failureReason: "unknown intent" };
     if (i.status === "requires_capture") i.status = "succeeded";
     return strip(i);
+  }
+  async release(intentId: string): Promise<{ released: boolean }> {
+    const i = this.intents.get(intentId);
+    if (i?.status !== "requires_capture") return { released: false };
+    this.intents.delete(intentId);
+    return { released: true };
   }
   async refund(
     intentId: string,

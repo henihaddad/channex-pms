@@ -131,6 +131,7 @@ export {
   guestCancel,
   cancelFeeNow,
   cancelStay,
+  cancellationPolicy,
   applyDiscount,
   priceSheet,
   quoteOffer,
@@ -138,6 +139,7 @@ export {
   sendQuietly,
   parsePolicy,
   EngineError,
+  type CancelCost,
   type PriceSheet,
   type EngineDeps,
   type HoldInput,
@@ -246,10 +248,21 @@ export {
   askRefund,
   giveBack,
   refundAsked,
+  settleHeld,
   type GiveBack,
   type GivenBack,
   type RefundDeps,
+  type SettleHeld,
 } from "./refunds.js";
+export {
+  markNoShow,
+  noShowCost,
+  undoNoShow,
+  type NoShow,
+  type NoShowCost,
+  type NoShowDeps,
+} from "./no-show.js";
+export { sendChannelReport, tellChannel, type ReportDeps } from "./channel-reports.js";
 export {
   addExtra,
   bookedExtras,

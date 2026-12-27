@@ -23,7 +23,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
-import { followPayments } from "./booking-money.js";
+import { followMoney } from "./booking-money.js";
 
 export interface OpsDeps {
   db: Db;
@@ -94,8 +94,9 @@ export async function replanOperations(
     let credentials = "none";
     const bookingId = payload.bookingId ?? (await bookingIdFromEvent(tx, event));
     if (bookingId) {
-      // PAY-6: so do the amounts still to be paid here, for a booking a channel changed
-      await followPayments(deps, tx, event.orgId, bookingId);
+      // PAY-6: so does the money, for a booking a channel changed: what a no-show it cancelled
+      // still owes, and the amounts still to be paid here
+      await followMoney(deps, tx, event.orgId, bookingId);
       const active = await ops.activeCredentials(bookingId);
       const action = credentialActionForDiff(payload.diff, active.length > 0);
       if (action !== "none") {

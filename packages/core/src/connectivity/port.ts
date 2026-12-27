@@ -539,6 +539,12 @@ export interface ReviewPage {
   }>;
 }
 
+/** What a property may tell the OTA about a booking (docs: Reporting API; Booking.com only). */
+export type BookingReport =
+  | { kind: "no_show"; waivedFees: boolean }
+  | { kind: "invalid_card" }
+  | { kind: "cancel_invalid_card" };
+
 /**
  * The connectivity port (spec 04 §4.3). Channex is the reference provider;
  * FakeProvider simulates it, including the failures that matter (CX-1..CX-8).
@@ -632,6 +638,8 @@ export interface ConnectivityProvider {
   getBooking(ref: ProviderRef, meta: CallMeta): Promise<BookingRevisionPayload>;
   /** One revision by its own id, the pull a booking webhook asks for (docs: Get Booking Revision by ID). */
   getBookingRevision(ref: ProviderRef, meta: CallMeta): Promise<BookingRevisionPayload>;
+  /** Tell the OTA that a guest did not come or that their card does not work (docs: Reporting API). */
+  reportBooking(ref: ProviderRef, report: BookingReport, meta: CallMeta): Promise<void>;
   // messaging + reviews
   listThreads(q: ThreadQuery, meta: CallMeta): Promise<ThreadPage>;
   sendMessage(m: OutboundMessage, meta: CallMeta): Promise<ProviderRef>;

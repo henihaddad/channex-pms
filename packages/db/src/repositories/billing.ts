@@ -178,6 +178,18 @@ export class DrizzleBillingRepository {
     return rows.map((r) => ({ ...r, amountMinor: Number(r.amountMinor) }));
   }
 
+  /** What people put on a booking's bill themselves, and what they took off it, as a positive amount. */
+  async byHand(bookingId: string): Promise<{ chargedMinor: number; reducedMinor: number }> {
+    const [r] = await rawRows<{ charged: string; reduced: string }>(
+      this.tx,
+      sql`select coalesce(sum(l.amount_minor) filter (where l.amount_minor > 0), 0) as charged,
+            coalesce(-sum(l.amount_minor) filter (where l.amount_minor < 0), 0) as reduced
+          from folio_line l join folio f on f.id = l.folio_id
+          where f.booking_id = ${bookingId} and l.kind <> 'room' and (l.posting_key is null or l.posting_key not like ${`${stayPrefix(bookingId)}%`})`,
+    );
+    return { chargedMinor: Number(r?.charged ?? 0), reducedMinor: Number(r?.reduced ?? 0) };
+  }
+
   /** Write what `followLines` found: new charges, changed ones, and those the stay no longer owes. */
   async writeStayCharges(bookingId: string, changes: LineChanges, date: string): Promise<void> {
     for (const id of changes.remove)
@@ -199,6 +211,17 @@ export class DrizzleBillingRepository {
       });
   }
 
+  /** Take a charge off again: one somebody typed, while it is on no invoice. */
+  async removeLine(bookingId: string, lineId: string): Promise<boolean> {
+    const gone = await rawRows<{ id: string }>(
+      this.tx,
+      sql`delete from folio_line l using folio f
+        where l.id = ${lineId} and f.id = l.folio_id and f.booking_id = ${bookingId} and l.invoice_id is null and l.posting_key is null
+        returning l.id`,
+    );
+    return gone.length > 0;
+  }
+
   async transferLine(lineId: string, toFolioId: string): Promise<void> {
     await this.tx.update(s.folioLine).set({ folioId: toFolioId }).where(eq(s.folioLine.id, lineId));
   }
@@ -212,6 +235,8 @@ export class DrizzleBillingRepository {
       providerRef?: string;
       /** The payment this gives back; the amount is then negative. */
       refundOf?: string;
+      /** When it came in, for a transfer written down later; now when left out. */
+      receivedAt?: string;
     },
     createdBy?: string,
   ): Promise<string> {
@@ -227,11 +252,33 @@ export class DrizzleBillingRepository {
       providerRef: p.providerRef ?? null,
       refundOf: p.refundOf ?? null,
       createdBy: createdBy ?? null,
+      ...(p.receivedAt ? { receivedAt: p.receivedAt } : {}),
     });
     return id;
   }
   async setPaymentState(id: string, state: Payment["state"], reason: string): Promise<void> {
     await this.tx.update(s.payment).set({ state, reason }).where(eq(s.payment.id, id));
+  }
+
+  /** A deposit that is still held, locked so that it is taken or let go once. */
+  async held(
+    bookingId: string,
+    paymentId: string,
+  ): Promise<{ amountMinor: number; providerRef: string | null } | null> {
+    const [r] = await rawRows<{ amountMinor: number; providerRef: string | null }>(
+      this.tx,
+      sql`select p.amount_minor::int as "amountMinor", p.provider_ref as "providerRef" from payment p join folio f on f.id = p.folio_id
+        where p.id = ${paymentId} and f.booking_id = ${bookingId} and p.state = 'held' for update of p`,
+    );
+    return r ?? null;
+  }
+
+  /** Take a held deposit, all of it or a part: what was not needed was never taken. */
+  async takeHeld(paymentId: string, amountMinor: number, reason: string): Promise<void> {
+    await this.tx
+      .update(s.payment)
+      .set({ state: "captured", amountMinor, reason })
+      .where(eq(s.payment.id, paymentId));
   }
 
   /** Gapless numbering: lock the sequence row for the property and year, then stamp the lines (spec 08 §8.9). */

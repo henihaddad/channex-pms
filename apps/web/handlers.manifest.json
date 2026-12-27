@@ -8,6 +8,13 @@
   },
   {
     "file": "src/app/(auth)/auth.actions.ts",
+    "export": "confirmPasswordAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "auth"
+  },
+  {
+    "file": "src/app/(auth)/auth.actions.ts",
     "export": "loginAction",
     "kind": "action",
     "wrapper": "publicAction",
@@ -1392,6 +1399,90 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "addChargeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "charge:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "askPaymentAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "folio:update"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "askWhenDueAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "folio:update"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "chargeCardAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "payment:capture"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "dropPaymentAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "folio:update"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "emailPaymentAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "folio:update"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "giveBackAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "payment:refund"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "paymentLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "folio:update"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "recordPaymentAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "folio:update"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "removeChargeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "folio:update"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "sendConfirmationAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/reservations/money.actions.ts",
+    "export": "settleHeldAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "payment:refund"
+  },
+  {
     "file": "src/app/(console)/reservations/requests/requests.actions.ts",
     "export": "listRequests",
     "kind": "action",
@@ -1417,25 +1508,11 @@
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
-    "export": "addChargeAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "charge:create"
-  },
-  {
-    "file": "src/app/(console)/reservations/reservations.actions.ts",
     "export": "addNoteAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "note:create",
     "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/reservations/reservations.actions.ts",
-    "export": "addPaymentAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "payment:capture"
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
@@ -1447,6 +1524,13 @@
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
     "export": "cancelDirectBookingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:cancel"
+  },
+  {
+    "file": "src/app/(console)/reservations/reservations.actions.ts",
+    "export": "cancelForCardAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "booking:cancel"
@@ -1515,6 +1599,13 @@
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
+    "export": "noShowAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:check_in_out"
+  },
+  {
+    "file": "src/app/(console)/reservations/reservations.actions.ts",
     "export": "openGuestPortalAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1528,6 +1619,13 @@
     "wrapper": "withPermission",
     "permission": "booking:create",
     "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/reservations.actions.ts",
+    "export": "reportCardAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
@@ -1577,13 +1675,6 @@
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
-    "export": "settlePaymentAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "payment:refund"
-  },
-  {
-    "file": "src/app/(console)/reservations/reservations.actions.ts",
     "export": "splitFolioAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1592,6 +1683,20 @@
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
     "export": "stayStateAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:check_in_out"
+  },
+  {
+    "file": "src/app/(console)/reservations/reservations.actions.ts",
+    "export": "tellNoShowAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:check_in_out"
+  },
+  {
+    "file": "src/app/(console)/reservations/reservations.actions.ts",
+    "export": "undoNoShowAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "booking:check_in_out"
@@ -2616,6 +2721,13 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "ari:read"
+  },
+  {
+    "file": "src/app/api/v1/test/booking/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "test_hook"
   },
   {
     "file": "src/app/api/v1/test/channex-screen/route.ts",

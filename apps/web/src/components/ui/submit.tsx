@@ -72,6 +72,7 @@ export function ConfirmSubmit({
   cancelLabel,
   pendingLabel,
   variant = "danger",
+  tone = variant === "danger" ? "danger" : "primary",
   size = "sm",
   className,
   testId,
@@ -86,7 +87,10 @@ export function ConfirmSubmit({
   confirmLabel: ReactNode;
   cancelLabel: ReactNode;
   pendingLabel?: ReactNode;
+  /** How the trigger looks; a quiet one still gets a solid confirm button. */
   variant?: ButtonVariant;
+  /** Whether confirming takes something away. */
+  tone?: "primary" | "danger";
   size?: ButtonSize;
   className?: string;
   testId?: string;
@@ -145,9 +149,9 @@ export function ConfirmSubmit({
             value={value}
             data-testid={testId ? `${testId}-confirm` : undefined}
             className={buttonClasses(
-              variant === "danger" ? "primary" : variant,
+              "primary",
               "md",
-              cn(variant === "danger" && "bg-danger hover:bg-danger/90"),
+              cn(tone === "danger" && "bg-danger hover:bg-danger/90"),
             )}
           >
             {confirmLabel}

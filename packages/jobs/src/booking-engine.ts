@@ -1,7 +1,7 @@
 import {
   bookingReference,
   accessRevealOpen,
-  cancellationFee,
+  cancelBill,
   chargeExtra,
   diffProjection,
   directBookingChange,
@@ -12,6 +12,7 @@ import {
   moneyIn,
   projectRevision,
   quote as buildQuote,
+  REDUCTION_ENDED,
   searchOffers,
   type BookingRevisionPayload,
   type CancellationPolicy,
@@ -1220,6 +1221,15 @@ export function parsePolicy(raw: Record<string, unknown> | null): CancellationPo
   };
 }
 
+/** What cancelling, or never coming, costs at this property. */
+export async function cancellationPolicy(tx: Tx, propertyId: string): Promise<CancellationPolicy> {
+  const [pol] = await rawRows<{ cancellation: Record<string, unknown> | null }>(
+    tx,
+    sql`select cancellation from policy where property_id = ${propertyId} order by id limit 1`,
+  );
+  return parsePolicy(pol?.cancellation ?? null);
+}
+
 /** A guest message from the portal is an inbound message on the direct thread; the inbox sees it like any other. */
 export async function guestMessage(
   deps: { crypto: Crypto; clock: Clock },
@@ -1282,6 +1292,8 @@ export interface CancelCost {
   policy: CancellationPolicy;
   /** By the property's own policy, on the property's own day. */
   feeMinor: number;
+  /** What was taken off the price of nights that are now cancelled, and goes with them. */
+  goneMinor: number;
   today: string;
   /** What goes back to the guest with that fee kept, and with nothing kept. */
   backMinor: number;
@@ -1298,32 +1310,40 @@ export async function cancelFeeNow(
 ): Promise<CancelCost | null> {
   const d =
     known ?? (await new DrizzleReservationRepository(tx, orgId, deps.crypto).detail(bookingId));
-  if (!d) return null;
-  const [pol] = await rawRows<{ cancellation: Record<string, unknown> | null }>(
-    tx,
-    sql`select cancellation from policy where property_id = ${d.propertyId} order by id limit 1`,
-  );
-  const policy = parsePolicy(pol?.cancellation ?? null);
+  const terms = new DrizzleTermsRepository(tx, orgId);
+  const stay = await terms.stay(bookingId);
+  if (!d || !stay) return null;
+  const policy = await cancellationPolicy(tx, d.propertyId);
   const today = deps.clock.today(d.timezone).toString();
-  const feeMinor = cancellationFee(
+  // a room nobody came to has had its fee already; the policy is about the rest of the party
+  const absent = await terms.absentRooms(stay);
+  const theirs = (k: "nightsMinor" | "postedMinor" | "feeMinor"): number =>
+    absent.reduce((n, r) => n + r[k], 0);
+  // the stay's own fees, extras and taxes come off with it; what was charged by hand stays owed
+  const byHand = await new DrizzleBillingRepository(tx, orgId).byHand(bookingId);
+  const { feeMinor, usedMinor, goneMinor } = cancelBill(
     policy,
     {
       arrivalDate: d.arrivalDate,
-      totalMinor: d.totalAmountMinor,
-      firstNightMinor: d.rooms[0]?.days[0]?.amountMinor ?? 0,
+      nightsMinor: stay.nightsMinor - theirs("nightsMinor"),
+      firstNightMinor: d.rooms
+        .filter((r) => !absent.some((a) => a.bookingRoomId === r.id))
+        .reduce((n, r) => n + Number(r.days[0]?.amountMinor ?? 0), 0),
+      sleptMinor: stay.roomChargesMinor - theirs("postedMinor"),
+      chargedMinor: byHand.chargedMinor + theirs("feeMinor"),
+      reducedMinor: byHand.reducedMinor,
     },
     today,
   );
-  const stay = await new DrizzleTermsRepository(tx, orgId).stay(bookingId);
-  // the stay's own fees, extras and taxes come off with it; what was charged by hand stays owed
-  const its = (await new DrizzleBillingRepository(tx, orgId).stayCharges(bookingId)).reduce(
-    (n, l) => n + l.amountMinor,
-    0,
-  );
-  const byHand = (stay?.otherChargesMinor ?? 0) - its;
-  const back = (kept: number): number =>
-    Math.max(0, (stay?.receivedMinor ?? 0) - Math.max(0, byHand + kept));
-  return { policy, feeMinor, today, backMinor: back(feeMinor), backWaivedMinor: back(0) };
+  const back = (kept: number): number => Math.max(0, stay.receivedMinor - usedMinor - kept);
+  return {
+    policy,
+    feeMinor,
+    goneMinor,
+    today,
+    backMinor: back(feeMinor),
+    backWaivedMinor: back(0),
+  };
 }
 
 /**
@@ -1336,7 +1356,7 @@ export async function cancelStay(
   tx: Tx,
   orgId: string,
   bookingId: string,
-  c: { feeMinor: number; today: string; reason: string; createdBy?: string },
+  c: Pick<CancelCost, "feeMinor" | "goneMinor" | "today"> & { reason: string; createdBy?: string },
 ): Promise<{ backMinor: number }> {
   const [last] = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
     tx,
@@ -1354,19 +1374,17 @@ export async function cancelStay(
     ),
     "direct_cancel",
   );
-  if (c.feeMinor > 0) {
-    const billing = new DrizzleBillingRepository(tx, orgId);
-    await billing.addLine(
-      await billing.ensureFolio(bookingId),
-      {
-        kind: "cancellation_fee",
-        description: "Cancellation fee",
-        date: c.today,
-        amountMinor: c.feeMinor,
-      },
-      c.createdBy,
-    );
-  }
+  const billing = new DrizzleBillingRepository(tx, orgId);
+  for (const l of [
+    { kind: "cancellation_fee", description: "Cancellation fee", amountMinor: c.feeMinor },
+    { kind: "adjustment", description: REDUCTION_ENDED, amountMinor: c.goneMinor },
+  ] as const)
+    if (l.amountMinor > 0)
+      await billing.addLine(
+        await billing.ensureFolio(bookingId),
+        { ...l, date: c.today },
+        c.createdBy,
+      );
   const stay = await new DrizzleTermsRepository(tx, orgId).stay(bookingId);
   const backMinor = stay ? Math.max(0, stay.receivedMinor - stayCost(stay)) : 0;
   await askRefund(deps, tx, orgId, {
@@ -1389,10 +1407,10 @@ export async function guestCancel(
   if (!portal) throw new EngineError("not_found", "Booking not found");
   if (!portal.cancellation.allowed)
     throw new EngineError("not_cancellable", "This booking can no longer be cancelled online");
-  const feeMinor = portal.cancellation.feeNowMinor;
+  const cost = (await cancelFeeNow(deps, tx, orgId, bookingId))!;
+  const { feeMinor } = cost;
   const { backMinor } = await cancelStay(deps, tx, orgId, bookingId, {
-    feeMinor,
-    today: deps.clock.today(portal.property.timezone).toString(),
+    ...cost,
     reason: "Cancelled by the guest",
   });
   await audit(

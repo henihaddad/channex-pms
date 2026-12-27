@@ -135,8 +135,18 @@ export function directBookingChange(
   },
 ): BookingRevisionPayload {
   const systemId = `${previous.bookingId}:${String(change.sequence)}`;
-  const room = previous.rooms[0];
-  const days = change.status === "cancelled" ? {} : (change.nightly ?? room?.days ?? {});
+  const cancelled = change.status === "cancelled";
+  // cancelled, no room of the party has any nights left; new dates are those of the first one
+  const rooms = previous.rooms.map((room, i) => {
+    if (cancelled) return { ...room, days: {} };
+    if (i > 0) return room;
+    return {
+      ...room,
+      checkinDate: change.arrivalDate ?? room.checkinDate,
+      checkoutDate: change.departureDate ?? room.checkoutDate,
+      days: change.nightly ?? room.days,
+    };
+  });
   return {
     ...previous,
     revisionId: Id.next(),
@@ -144,17 +154,11 @@ export function directBookingChange(
     status: change.status,
     arrivalDate: change.arrivalDate ?? previous.arrivalDate,
     departureDate: change.departureDate ?? previous.departureDate,
-    amount: Object.values(days).reduce((a, b) => a + b, 0),
+    amount: rooms.reduce(
+      (n, r) => Object.values(r.days).reduce((a: number, b: number) => a + b, n),
+      0,
+    ),
     insertedAt: change.nowIso,
-    rooms: room
-      ? [
-          {
-            ...room,
-            checkinDate: change.arrivalDate ?? room.checkinDate,
-            checkoutDate: change.departureDate ?? room.checkoutDate,
-            days,
-          },
-        ]
-      : [],
+    rooms,
   };
 }

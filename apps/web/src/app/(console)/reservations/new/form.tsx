@@ -3,7 +3,6 @@
 import { useActionState, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { createTranslator } from "next-intl";
-import { Money } from "@pms/core";
 import {
   createStaffBookingAction,
   findReturningGuestsAction,
@@ -26,6 +25,7 @@ import {
   cn,
 } from "@/components/ui";
 import { controlClasses } from "@/components/ui/controls";
+import { parsePrice, priceText } from "@/components/calendar-price";
 import { day, exactMoney, stay } from "@/lib/format";
 import { placeName } from "@/lib/place";
 
@@ -46,24 +46,6 @@ const nextDay = (iso: string) => {
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 };
-/** "375", "375.5", "375,50" → minor units in the currency's own decimals; undefined if not an amount. */
-const toMinor = (text: string, currency: string): number | undefined => {
-  const clean = text.trim().replace(/\s/g, "").replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(clean)) return undefined;
-  try {
-    return Money.parse(clean, currency).minor;
-  } catch {
-    return undefined;
-  }
-};
-/** Minor units → "375.00" for the total box's placeholder, without a float. */
-const toMajor = (minor: number, currency: string): string => {
-  const exp = Money.exponent(currency);
-  if (exp === 0) return String(minor);
-  const s = String(Math.abs(minor)).padStart(exp + 1, "0");
-  return `${s.slice(0, -exp)}.${s.slice(-exp)}`;
-};
-
 const LANGUAGES = ["en", "pt", "fr", "es", "de", "it", "nl", "ar"] as const;
 
 /** A count as typed, or the least it can be while the box is empty. */
@@ -199,7 +181,7 @@ export function StaffBookingForm({
       const h = setTimeout(() => show(null), 0);
       return () => clearTimeout(h);
     }
-    const typed = total.trim() ? toMinor(total, quote?.currency ?? "EUR") : undefined;
+    const typed = total.trim() ? parsePrice(total, quote?.currency ?? "EUR") : null;
     const h = setTimeout(() => {
       void quoteStaffBookingAction({
         propertyId,
@@ -211,7 +193,7 @@ export function StaffBookingForm({
         children: count(children, 0),
         pets: count(pets, 0),
         waived: leftOff ? leftOff.split(" ") : [],
-        totalMinor: typed ?? null,
+        totalMinor: typed,
       })
         .then(show)
         .catch(() => show(null));
@@ -612,9 +594,9 @@ export function StaffBookingForm({
                   autoComplete="off"
                   placeholder={
                     quote?.totalMinor != null && !total.trim()
-                      ? toMajor(quote.totalMinor, quote.currency)
+                      ? priceText(quote.totalMinor, quote.currency)
                       : quote?.listMinor != null
-                        ? toMajor(quote.listMinor, quote.currency)
+                        ? priceText(quote.listMinor, quote.currency)
                         : ""
                   }
                   value={total}

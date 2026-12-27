@@ -1,4 +1,5 @@
 import {
+  REDUCTION_ENDED,
   standardLine,
   type ChargedExtra,
   type ChargedFee,
@@ -137,10 +138,32 @@ const LINE_WORDS: Record<string, string> = {
   no_show_fee: "noShowFee",
 };
 
-/** A line of the bill in the reader's language, or in the words of whoever wrote it. */
-export function chargeLabel(line: { kind: string; description: string }, t: PriceWords): string {
+/**
+ * A line of the bill in the reader's language, or in the words of whoever wrote it. One that
+ * counts says what each costs: "Extra guests (9 × €12)".
+ */
+export function chargeLabel(
+  line: { kind: string; description: string; amountMinor: number },
+  currency: string,
+  t: PriceWords,
+  locale: string,
+): string {
   const count = standardLine(line.kind, line.description);
-  const word = LINE_WORDS[line.kind];
+  const word =
+    line.kind !== "adjustment"
+      ? LINE_WORDS[line.kind]
+      : line.description === REDUCTION_ENDED
+        ? "reductionEnded"
+        : line.amountMinor < 0
+          ? "nightsNotCharged"
+          : "nightsChargedAgain";
   if (count === null || !word) return line.description;
-  return count > 1 ? `${t(word)} × ${String(count)}` : t(word);
+  if (count === 1) return t(word);
+  return line.amountMinor % count === 0
+    ? t("times", {
+        name: t(word),
+        count,
+        price: money(line.amountMinor / count, currency, locale),
+      })
+    : `${t(word)} × ${String(count)}`;
 }

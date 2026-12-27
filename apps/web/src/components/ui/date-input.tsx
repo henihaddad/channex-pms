@@ -1,5 +1,5 @@
 import { cn } from "./cn";
-import { controlClasses } from "./controls";
+import { controlClasses, controlHeight } from "./controls";
 
 /**
  * A date field that submits an ISO date (YYYY-MM-DD) under `name`. The native
@@ -42,7 +42,12 @@ export function DateInput({
       disabled={disabled}
       aria-label={label ? undefined : (ariaLabel ?? name)}
       data-testid={testId ?? id}
-      className={cn(controlClasses, "tabular-nums", !label && className)}
+      className={cn(
+        controlClasses,
+        controlHeight.md,
+        "font-normal tabular-nums",
+        !label && className,
+      )}
     />
   );
   if (!label) return input;

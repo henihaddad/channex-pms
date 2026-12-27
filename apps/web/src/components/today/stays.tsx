@@ -170,7 +170,7 @@ function StayLine({
           <Dotted
             parts={[
               [s.place, ...units.filter((u) => u !== s.place)].join(" · "),
-              channelLabel(s.channel),
+              channelLabel(s.channel, t("direct")),
               t("stays.people", { adults: s.adults, children: s.children }),
               tab === "staying"
                 ? t("stays.until", { day: day(s.departureDate, locale) })

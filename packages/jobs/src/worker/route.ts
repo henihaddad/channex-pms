@@ -1,7 +1,12 @@
 import { PRIORITY, QUEUES, type QueueName } from "@pms/runtime";
 
-/** Calls to a processor, a bank or a mail server that somebody is waiting for: tried again when it cannot be reached. */
-const TRY_AGAIN = new Set(["payment.refund", "payout.execute", "guest.confirmation"]);
+/** Calls to a processor, a bank, a mail server or a channel that somebody is waiting for: tried again when it cannot be reached. */
+const TRY_AGAIN = new Set([
+  "payment.refund",
+  "payout.execute",
+  "guest.confirmation",
+  "channel.report",
+]);
 
 /** Which queue an event type lands on. Unrouted events go to `system` so nothing is silently dropped. */
 export function routeEvent(type: string): {

@@ -43,6 +43,7 @@ import {
   type RemoteListing,
   type RemoteListingCalendar,
   type RemoteListingDetails,
+  type BookingReport,
   type GuestReview,
   type LiveFeedEvent,
   type LiveFeedPage,
@@ -1053,6 +1054,35 @@ export class ChannexProvider implements ConnectivityProvider {
       meta,
     );
     return parseRevision(obj(obj(body).data));
+  }
+
+  async reportBooking(ref: ProviderRef, report: BookingReport, meta: CallMeta): Promise<void> {
+    const at = `/api/v1/bookings/${ref.id}`;
+    if (report.kind === "no_show")
+      await this.call(
+        "bookings.no_show",
+        // docs: bookings-collection (Reporting API › No Show Report API)
+        {
+          method: "POST",
+          path: `${at}/no_show`,
+          body: { no_show_report: { waived_fees: report.waivedFees } },
+        },
+        meta,
+      );
+    else if (report.kind === "invalid_card")
+      // docs: bookings-collection (Reporting API › Invalid Card Report API), payload empty
+      await this.call(
+        "bookings.invalid_card",
+        { method: "POST", path: `${at}/invalid_card` },
+        meta,
+      );
+    // docs: bookings-collection (Reporting API › Cancel Due Invalid Card Report API), payload empty
+    else
+      await this.call(
+        "bookings.cancel_due_invalid_card",
+        { method: "POST", path: `${at}/cancel_due_invalid_card` },
+        meta,
+      );
   }
 
   // ---- messaging + reviews -----------------------------------------------------------

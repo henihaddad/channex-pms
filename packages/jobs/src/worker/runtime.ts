@@ -75,6 +75,7 @@ import {
 } from "../provisioning.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
 import { refundAsked } from "../refunds.js";
+import { sendChannelReport } from "../channel-reports.js";
 import { processAriPush, type AriPushJob, type JobControl } from "./ari-push.js";
 import { verifyAllAuditChains } from "./audit-verify.js";
 import { deriveAvailability } from "./availability-derive.js";
@@ -519,6 +520,11 @@ export async function runSystemJob(
     case "guest.confirmation":
       await sendConfirmation(d.engine, data as DomainEvent);
       return;
+    case "channel.report": {
+      const r = await sendChannelReport(d.channel, data as DomainEvent);
+      log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "channel.report.run");
+      return;
+    }
     case "payouts.poll": {
       const r = await pollPayouts(d.owner);
       if (r.paid + r.failed > 0) log.info(r, "payouts.poll.run");

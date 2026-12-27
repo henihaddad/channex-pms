@@ -1,0 +1,278 @@
+import {
+  bookingBalance,
+  moneyMoves,
+  owedMinor,
+  soldHere,
+  stayCharges,
+  unplannedMinor,
+  type BalanceState,
+  type MoneyMove,
+  type PaymentMethod,
+  type StayDiscount,
+} from "@pms/core";
+import {
+  DrizzleBillingRepository,
+  DrizzlePaymentScheduleRepository,
+  DrizzleTermsRepository,
+  type FolioView,
+  type ReservationDetail,
+} from "@pms/db";
+import {
+  cancelFeeNow,
+  followPayments,
+  noShowCost,
+  paymentLink,
+  requestPayment,
+  takesPayments,
+  type CancelCost,
+  type NoShowCost,
+} from "@pms/jobs";
+import { container } from "./container";
+import { HttpProblem } from "./errors";
+import { rightsOf } from "./rights";
+import type { ActorCtx } from "./with-permission";
+
+/**
+ * Everything about one booking's money (spec 08 §8.2, §8.9): what it costs and why, what was
+ * paid, what is still to come, and what this person may do about it. The page only words it.
+ */
+export interface BookingMoney {
+  currency: string;
+  /** The property's day. */
+  today: string;
+  /** Sold here: the price is ours to explain. A channel's booking keeps the channel's figures. */
+  direct: boolean;
+  /** The nights with any discount already off; for a cancelled stay only those already charged. */
+  nightsMinor: number;
+  discount: StayDiscount | null;
+  /** Everything beside the nights, in the order it was charged. */
+  lines: BillLine[];
+  vat: { minor: number; included: boolean } | null;
+  costMinor: number;
+  balance: BalanceState;
+  moves: MoneyMove[];
+  /** Owed, and in no plan. */
+  unplannedMinor: number;
+  cardKept: boolean;
+  /** A payment processor is connected, so a guest can be sent a link. */
+  online: boolean;
+  /** Whether the guest is mailed a link when an amount falls due; null where that never happens. */
+  askGuest: boolean | null;
+  /** The bills, for a booking split between several payers. */
+  bills: Array<{ id: string; label: string }>;
+  cancel: CancelCost | null;
+  /** By room. */
+  noShow: Record<string, NoShowCost>;
+  can: MoneyRights;
+}
+export interface BillLine {
+  id: string;
+  kind: string;
+  description: string;
+  amountMinor: number;
+  /** Somebody typed it, and it is on no invoice yet: it can be taken off again. */
+  removable: boolean;
+}
+export interface MoneyRights {
+  /** Put something on the bill. */
+  charge: boolean;
+  /** Take it off, write down a payment, ask the guest for one. */
+  bill: boolean;
+  /** Charge the card the guest left. */
+  take: boolean;
+  giveBack: boolean;
+}
+
+export async function bookingMoney(
+  ctx: ActorCtx,
+  d: ReservationDetail,
+  folios: readonly FolioView[],
+): Promise<BookingMoney> {
+  const c = await container();
+  const terms = new DrizzleTermsRepository(ctx.tx, ctx.orgId);
+  const schedule = new DrizzlePaymentScheduleRepository(ctx.tx, ctx.orgId);
+  const stay = (await terms.stay(d.id))!;
+  const sold = await terms.get(d.id);
+  const direct = soldHere(d.otaName);
+  const live = d.status !== "cancelled";
+  const today = c.clock.today(d.timezone).toString();
+  const payments = folios.flatMap((f) => f.payments);
+  const moves = moneyMoves(payments, await schedule.list(d.id), today);
+  const owed = {
+    status: d.status,
+    paymentCollect: d.paymentCollect,
+    totalMinor: stay.nightsMinor,
+    roomChargesMinor: stay.roomChargesMinor,
+    otherChargesMinor: stay.otherChargesMinor,
+  };
+  const costMinor = owedMinor(owed);
+  const noShow: Record<string, NoShowCost> = {};
+  if (live)
+    for (const r of d.rooms) {
+      const cost =
+        r.stayState === "expected" && d.arrivalDate <= today
+          ? await noShowCost(ctx.tx, ctx.orgId, d, r.id)
+          : null;
+      if (cost) noShow[r.id] = cost;
+    }
+  const can = await rightsOf(ctx);
+  const charges =
+    sold && live
+      ? stayCharges({
+          currency: d.currency,
+          nightsMinor: stay.nightsMinor,
+          nights: stay.nights,
+          party: { adults: stay.adults, children: stay.children, pets: sold.pets },
+          fees: sold.fees,
+          waived: sold.waived,
+          extras: sold.extras,
+          taxes: sold.taxes,
+        })
+      : null;
+  return {
+    currency: d.currency,
+    today,
+    direct,
+    nightsMinor: live ? stay.nightsMinor : stay.roomChargesMinor,
+    discount: live ? (sold?.discount ?? null) : null,
+    lines: folios.flatMap((f) =>
+      f.lines
+        .filter((l) => l.kind !== "room")
+        .map((l) => ({
+          id: l.id,
+          kind: l.kind,
+          description: l.description,
+          amountMinor: l.amountMinor,
+          removable: !l.postingKey && !l.invoiceId,
+        })),
+    ),
+    vat: charges ? { minor: charges.vatMinor, included: charges.vatIncluded } : null,
+    costMinor,
+    balance: bookingBalance({ ...owed, paidMinor: stay.receivedMinor }),
+    moves,
+    unplannedMinor: unplannedMinor(costMinor - stay.receivedMinor, moves),
+    cardKept: (await schedule.savedCard(d.id)) !== null,
+    online: takesPayments(c.payments),
+    askGuest: direct && sold && live ? sold.askGuest : null,
+    bills: folios.map((f) => ({ id: f.id, label: f.label })),
+    cancel: direct && live ? await cancelFeeNow(c, ctx.tx, ctx.orgId, d.id, d) : null,
+    noShow,
+    can: {
+      charge: can("charge:create"),
+      take: can("payment:capture"),
+      giveBack: can("payment:refund"),
+      bill: can("folio:update"),
+    },
+  };
+}
+
+// ---- what somebody does about it --------------------------------------------------------------------
+
+/** One of the booking's own bills, or its main one. */
+async function billOf(ctx: ActorCtx, bookingId: string, wanted: string | null): Promise<string> {
+  const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
+  if (!wanted) return billing.ensureFolio(bookingId);
+  if ((await billing.folio(wanted))?.bookingId !== bookingId)
+    throw new HttpProblem(404, "not_found", "This bill belongs to another reservation");
+  return wanted;
+}
+
+export interface NewCharge {
+  bookingId: string;
+  billId: string | null;
+  kind: "extra" | "cleaning_fee" | "tourist_tax" | "damage" | "adjustment";
+  description: string;
+  date: string;
+  /** Negative for something taken off the bill. */
+  amountMinor: number;
+}
+
+/** A charge written by hand; what is still to be paid follows it at once (PAY-6). */
+export async function addCharge(ctx: ActorCtx, l: NewCharge): Promise<void> {
+  const c = await container();
+  await new DrizzleBillingRepository(ctx.tx, ctx.orgId).addLine(
+    await billOf(ctx, l.bookingId, l.billId),
+    { kind: l.kind, description: l.description, date: l.date, amountMinor: l.amountMinor },
+    ctx.userId,
+  );
+  await followPayments(c, ctx.tx, ctx.orgId, l.bookingId);
+}
+
+export async function removeCharge(
+  ctx: ActorCtx,
+  bookingId: string,
+  lineId: string,
+): Promise<boolean> {
+  const c = await container();
+  const gone = await new DrizzleBillingRepository(ctx.tx, ctx.orgId).removeLine(bookingId, lineId);
+  if (gone) await followPayments(c, ctx.tx, ctx.orgId, bookingId);
+  return gone;
+}
+
+export interface NewPayment {
+  bookingId: string;
+  billId: string | null;
+  method: PaymentMethod;
+  amountMinor: number;
+  /** Noon of the day it came in, or null for now. */
+  receivedAt: string | null;
+  /** A deposit that is only held. */
+  hold: boolean;
+}
+
+/** Money that came in outside the processor: cash, a transfer, a card terminal. */
+export async function recordPayment(ctx: ActorCtx, p: NewPayment): Promise<void> {
+  const c = await container();
+  await new DrizzleBillingRepository(ctx.tx, ctx.orgId).addPayment(
+    await billOf(ctx, p.bookingId, p.billId),
+    {
+      method: p.method,
+      amountMinor: p.amountMinor,
+      state: p.hold ? "held" : "captured",
+      ...(p.receivedAt ? { receivedAt: p.receivedAt } : {}),
+    },
+    ctx.userId,
+  );
+  await followPayments(c, ctx.tx, ctx.orgId, p.bookingId);
+}
+
+/** An amount this guest is asked for, and the address of the page they pay it on (PAY-7). */
+export async function newRequest(
+  ctx: ActorCtx,
+  r: { bookingId: string; currency: string; amountMinor: number; dueOn: string; note: string },
+): Promise<{ id: string; url: string }> {
+  const c = await container();
+  const id = await requestPayment(c, ctx.tx, ctx.orgId, {
+    ...r,
+    note: r.note || null,
+    requestedBy: ctx.userId,
+  });
+  return { id, url: await linkTo(ctx, r.bookingId, id) };
+}
+
+/** The payment page of one amount of this booking. */
+export async function linkTo(ctx: ActorCtx, bookingId: string, id: string): Promise<string> {
+  const c = await container();
+  await plannedOf(ctx, bookingId, id);
+  return paymentLink(
+    { crypto: c.crypto, appUrl: c.config.NEXT_PUBLIC_APP_URL },
+    ctx.tx,
+    ctx.orgId,
+    id,
+  );
+}
+
+/** An amount still to come, of this booking and no other. */
+export async function plannedOf(ctx: ActorCtx, bookingId: string, id: string) {
+  const p = await new DrizzlePaymentScheduleRepository(ctx.tx, ctx.orgId).get(id);
+  if (!p || p.bookingId !== bookingId)
+    throw new HttpProblem(404, "not_found", "This payment belongs to another reservation");
+  return p;
+}
+
+/** Whether the guest is mailed a link on the day each amount is due. */
+export async function askWhenDue(ctx: ActorCtx, bookingId: string, ask: boolean): Promise<void> {
+  const repo = new DrizzleTermsRepository(ctx.tx, ctx.orgId);
+  const terms = await repo.get(bookingId, true);
+  if (terms) await repo.save(bookingId, { ...terms, askGuest: ask });
+}

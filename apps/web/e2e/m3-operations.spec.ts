@@ -135,12 +135,14 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await page.getByTestId("reveal-pii").click();
   await expect(page.getByTestId("guest-pii")).toContainText("Ana Silva");
   // room revenue posts at daily close; a charge added now can be invoiced immediately, gaplessly numbered
-  // folio operations sit behind "Record payment" on the Money card
-  await page.getByTestId("record-payment").click();
+  await page.getByTestId("add-charge").click();
+  const dialog = page.getByTestId("money-dialog");
+  await dialog.locator("input[name=description]").fill("Late check-out");
+  await dialog.getByTestId("money-amount").fill("30");
+  await dialog.getByTestId("money-submit").click();
+  await expect(page.getByTestId("money")).toContainText("Late check-out");
+  await page.locator("#folio > summary").click();
   const folio = page.getByTestId("folio").first();
-  await folio.locator("input[name=description]").fill("Late check-out");
-  await folio.locator("input[name=amount]").first().fill("30");
-  await folio.getByRole("button", { name: "Add charge" }).click();
   await expect(folio).toContainText("Late check-out");
   await folio.getByTestId("issue-invoice").click();
   await expect(page.getByTestId("folio").first()).toContainText("INV-");

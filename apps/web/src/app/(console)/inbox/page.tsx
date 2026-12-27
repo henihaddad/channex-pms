@@ -230,7 +230,7 @@ async function OpenThread({
     guestName: detail.guestName,
     guestLanguage: detail.triage?.language ?? detail.guestLanguage,
     previousStays: booking?.previousStays ?? 0,
-    channel: channelLabel(providerLabel(detail.provider)),
+    channel: channelLabel(providerLabel(detail.provider), t("direct")),
   };
   const newest = [...detail.messages].reverse()[0];
   return (

@@ -124,6 +124,7 @@ export {
   activeHoldCounts,
 } from "./booking-engine.js";
 export { DrizzleTermsRepository, type StayMoney } from "./terms.js";
+export { DrizzleChannelReportRepository, type ChannelReport } from "./channel-reports.js";
 export {
   DrizzlePaymentScheduleRepository,
   duePayments,

@@ -113,11 +113,18 @@ export async function cancelDirectBooking(
     );
   if (d.status === "cancelled")
     throw new HttpProblem(409, "already_cancelled", "This reservation is already cancelled");
-  const fee = (await cancelFeeNow(c, ctx.tx, ctx.orgId, bookingId))!;
-  const feeMinor = opts.waiveFee ? 0 : fee.feeMinor;
+  if (d.rooms.some((r) => r.stayState === "checked_in" || r.stayState === "checked_out"))
+    throw new HttpProblem(
+      409,
+      "already_arrived",
+      "The guest has already arrived",
+      "Change the departure date if they leave early, or check them out",
+    );
+  const cost = (await cancelFeeNow(c, ctx.tx, ctx.orgId, bookingId, d))!;
+  const feeMinor = opts.waiveFee ? 0 : cost.feeMinor;
   const { backMinor } = await cancelStay(c, ctx.tx, ctx.orgId, bookingId, {
+    ...cost,
     feeMinor,
-    today: fee.today,
     reason: "Cancelled by the host",
     createdBy: ctx.userId,
   });

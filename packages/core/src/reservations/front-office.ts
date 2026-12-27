@@ -62,7 +62,8 @@ export type StayStatus =
 
 /**
  * One word for the list. A booking that needs a room says so before anything else, and a
- * change nobody acknowledged stays visible until someone does (RES-3).
+ * change nobody acknowledged stays visible until someone does (RES-3). A no-show stays one when
+ * the channel cancels the booking because of it.
  */
 export function stayStatus(i: {
   status: string;
@@ -72,11 +73,12 @@ export function stayStatus(i: {
   /** Per room: expected | checked_in | checked_out | no_show. */
   stayStates: readonly string[];
 }): StayStatus {
-  if (i.status === "cancelled") return "cancelled";
+  const s = i.stayStates;
+  const nobodyCame = s.length > 0 && s.every((x) => x === "no_show");
+  if (i.status === "cancelled") return nobodyCame ? "no_show" : "cancelled";
   if (i.mappingState !== "mapped" || i.unassignedRooms > 0) return "needs_room";
   if (i.unacknowledged) return "changed";
-  const s = i.stayStates;
-  if (s.length > 0 && s.every((x) => x === "no_show")) return "no_show";
+  if (nobodyCame) return "no_show";
   if (s.length > 0 && s.every((x) => x === "checked_out")) return "checked_out";
   if (s.some((x) => x === "checked_in")) return "checked_in";
   return "confirmed";

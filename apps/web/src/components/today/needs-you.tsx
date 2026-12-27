@@ -165,7 +165,7 @@ export function NeedsYou({
         key={key}
         id="unmapped"
         tone="danger"
-        title={t("unmapped.title", { channel: channelLabel(b.channel) })}
+        title={t("unmapped.title", { channel: channelLabel(b.channel, t("direct")) })}
         sub={t("unmapped.sub", {
           place: b.place,
           day: day(b.arrivalDate, locale),

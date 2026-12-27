@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import type { BookingRevisionPayload, Crypto, RevisionDiff } from "@pms/core";
+import type { BookingRevisionPayload, ChannelReportKind, Crypto, RevisionDiff } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { moneyInSql } from "./money.js";
@@ -277,6 +277,8 @@ export class DrizzleReservationRepository {
           union all select 'code_revoked', c.revoked_at::text, c.type from access_credential c where c.booking_id = ${id} and c.revoked_at is not null
           union all select 'checked_in', ss.checked_in_at::text, null from stay_state ss where ss.booking_id = ${id} and ss.checked_in_at is not null
           union all select 'checked_out', ss.checked_out_at::text, null from stay_state ss where ss.booking_id = ${id} and ss.checked_out_at is not null
+          union all select 'no_show', ss.updated_at::text, ss.no_show_reason from stay_state ss where ss.booking_id = ${id} and ss.state = 'no_show'
+          union all select 'told_' || r.kind, r.reported_at::text, r.state from channel_report r where r.booking_id = ${id}
           union all select 'message_sent', ar.executed_at::text, coalesce(r.name, '') from automation_run ar left join automation_rule r on r.id = ar.rule_id where ar.booking_id = ${id} and ar.state = 'sent'
         ) e order by at desc`,
     );
@@ -565,11 +567,15 @@ export class DrizzleReservationRepository {
       .values({ orgId: this.orgId, bookingId, revisionId, acknowledgedBy: userId })
       .onConflictDoNothing();
   }
+  /**
+   * Where a room's stay stands. Going back takes the time back too: a check-in that is undone
+   * never happened, while the check-in under an undone check-out keeps its hour.
+   */
   async setStayState(
     bookingRoomId: string,
     state: "expected" | "checked_in" | "checked_out" | "no_show",
     by: string,
-    reason?: string,
+    noShow: { reason?: string | undefined; feeMinor?: number | null } = {},
   ): Promise<void> {
     const [br] = await this.tx
       .select({ bookingId: s.bookingRoom.bookingId })
@@ -577,27 +583,34 @@ export class DrizzleReservationRepository {
       .where(eq(s.bookingRoom.id, bookingRoomId))
       .limit(1);
     if (!br) throw new RangeError("room not found");
+    const came = state === "checked_in" || state === "checked_out";
+    const always = {
+      state,
+      updatedBy: by,
+      noShowReason: state === "no_show" ? (noShow.reason ?? null) : null,
+      noShowFeeMinor: state === "no_show" ? (noShow.feeMinor ?? null) : null,
+    };
     await this.tx
       .insert(s.stayState)
       .values({
         orgId: this.orgId,
         bookingRoomId,
         bookingId: br.bookingId,
-        state,
-        updatedBy: by,
-        ...(state === "checked_in" ? { checkedInAt: sql`now()` } : {}),
-        ...(state === "checked_out" ? { checkedOutAt: sql`now()` } : {}),
-        ...(reason ? { noShowReason: reason } : {}),
+        ...always,
+        checkedInAt: state === "checked_in" ? sql`now()` : null,
+        checkedOutAt: state === "checked_out" ? sql`now()` : null,
       })
       .onConflictDoUpdate({
         target: s.stayState.bookingRoomId,
         set: {
-          state,
-          updatedBy: by,
+          ...always,
           updatedAt: sql`now()`,
-          ...(state === "checked_in" ? { checkedInAt: sql`now()` } : {}),
-          ...(state === "checked_out" ? { checkedOutAt: sql`now()` } : {}),
-          ...(reason ? { noShowReason: reason } : {}),
+          checkedInAt: !came
+            ? null
+            : state === "checked_in"
+              ? sql`coalesce(stay_state.checked_in_at, now())`
+              : sql`stay_state.checked_in_at`,
+          checkedOutAt: state === "checked_out" ? sql`now()` : null,
         },
       });
   }
@@ -861,10 +874,20 @@ export interface ReservationDetail {
     amountMinor: number;
     guests: number;
   }>;
-  /** Local events on the stay, newest first: form done, code issued or revoked, check-in/out, messages sent. */
+  /**
+   * Local events on the stay, newest first: form done, code issued or revoked, check-in/out, a
+   * no-show, what the channel was told (its answer is the detail), messages sent.
+   */
   events: Array<{
     kind:
-      "form_done" | "code_issued" | "code_revoked" | "checked_in" | "checked_out" | "message_sent";
+      | "form_done"
+      | "code_issued"
+      | "code_revoked"
+      | "checked_in"
+      | "checked_out"
+      | "no_show"
+      | `told_${ChannelReportKind}`
+      | "message_sent";
     at: string;
     detail: string | null;
   }>;

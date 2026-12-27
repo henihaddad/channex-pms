@@ -66,6 +66,7 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   saved_view: "org",
   booking_acknowledgement: "org",
   stay_state: "org",
+  channel_report: "org",
   message_thread: "org",
   message: "org",
   message_draft: "org",

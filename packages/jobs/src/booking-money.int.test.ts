@@ -20,10 +20,12 @@ import {
   drainOutbox,
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
+  DrizzleOperationsRepository,
   DrizzlePaymentRuleRepository,
   DrizzlePaymentScheduleRepository,
   DrizzlePricingDefaultsRepository,
   DrizzlePropertyRepository,
+  DrizzleReservationRepository,
   DrizzleTermsRepository,
   rawRows,
   schema,
@@ -36,6 +38,7 @@ import {
 import { createLogger } from "@pms/runtime";
 import {
   applyDirectRevision,
+  cancelFeeNow,
   cancelStay,
   confirmBooking,
   createHold,
@@ -57,7 +60,8 @@ import {
   payScheduled,
   requestPayment,
 } from "./payments.js";
-import { giveBack, refundAsked } from "./refunds.js";
+import { markNoShow, noShowCost, undoNoShow } from "./no-show.js";
+import { giveBack, refundAsked, settleHeld } from "./refunds.js";
 import { sendConfirmation } from "./guest-mail.js";
 import {
   bookStaffStay,
@@ -662,6 +666,96 @@ describe("cancelling and giving money back (PAY-9)", () => {
   });
 });
 
+describe("a reduction on a stay that is cancelled (spec 08 §8.4)", () => {
+  const sorry = (bookingId: string, amountMinor: number) =>
+    giveBack(
+      deps,
+      ORG,
+      { bookingId, amountMinor, reason: "The shower was cold", offThePrice: true },
+      run,
+    );
+  const adjustments = async (bookingId: string) =>
+    (await lines(bookingId)).filter(([kind]) => kind === "adjustment").map(([, minor]) => minor);
+
+  it("goes with the nights it was for: nobody gets back more than they paid", async () => {
+    const id = await book("2027-03-10", "2027-03-12");
+    const deposit = await paid(id);
+    await sorry(id, 2_000);
+    expect(await run((tx) => guestCancel(deps, tx, ORG, id))).toEqual({
+      feeMinor: 0,
+      backMinor: deposit - 2_000,
+    });
+    for (const e of await refundEvents()) await refundAsked(deps, e);
+    const s = await stay(id);
+    expect([stayCost(s), s.receivedMinor]).toEqual([0, 0]);
+    // both stay on the bill: what was said to the guest is not rewritten
+    expect(await adjustments(id)).toEqual([-2_000, 2_000]);
+  });
+
+  it("lowers the fee of a late cancellation, which is part of what was left to pay", async () => {
+    const id = await book("2026-03-04", "2026-03-06");
+    expect(await paid(id)).toBe(20_800);
+    await sorry(id, 2_000);
+    const cost = await run((tx) => cancelFeeNow(deps, tx, ORG, id));
+    expect(cost).toMatchObject({
+      feeMinor: 18_000,
+      goneMinor: 2_000,
+      backMinor: 800,
+      backWaivedMinor: 18_800,
+    });
+    // as a favour, without the fee: everything goes back that has not gone back yet
+    const { backMinor } = await run((tx) =>
+      cancelStay(deps, tx, ORG, id, { ...cost!, feeMinor: 0, reason: "Cancelled by the host" }),
+    );
+    expect(backMinor).toBe(18_800);
+    for (const e of await refundEvents()) await refundAsked(deps, e);
+    const s = await stay(id);
+    expect([stayCost(s), s.receivedMinor]).toEqual([0, 0]);
+  });
+
+  it("asks a fee for the rooms that came, once a room of the party did not", async () => {
+    const id = await book("2026-03-04", "2026-03-06");
+    const second = Id.next();
+    await run(async (tx) => {
+      await tx.execute(sql`insert into booking_room (id, org_id, booking_id, room_type_id, rate_plan_id, checkin_date, checkout_date, occupancy, guest_names, amount_minor)
+        select ${second}, org_id, booking_id, room_type_id, rate_plan_id, checkin_date, checkout_date, occupancy, guest_names, 14000 from booking_room where booking_id = ${id}`);
+      await tx.execute(sql`insert into booking_room_day (org_id, booking_room_id, property_id, room_type_id, date, amount_minor)
+        select d.org_id, ${second}, d.property_id, d.room_type_id, d.date, 7000 from booking_room_day d join booking_room r on r.id = d.booking_room_id where r.booking_id = ${id} and r.id <> ${second}`);
+      await tx.execute(
+        sql`update booking set total_amount_minor = total_amount_minor + 14000 where id = ${id}`,
+      );
+      // the cancellation is written from what the last revision says of the party
+      await tx.execute(
+        sql`update booking_revision set normalised = jsonb_set(normalised, '{rooms}', (normalised->'rooms') || (normalised->'rooms')) where booking_id = ${id}`,
+      );
+      await followMoney(deps, tx, ORG, id);
+    });
+    // half the price once it is late: €100 for the first room, €70 for the second
+    const policy = Id.next();
+    await run((tx) =>
+      tx.insert(schema.policy).values({
+        id: policy,
+        orgId: ORG,
+        propertyId,
+        title: "Half",
+        cancellation: { type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 50 },
+      }),
+    );
+    const fee = () => run((tx) => cancelFeeNow(deps, tx, ORG, id)).then((c) => c!.feeMinor);
+    expect(await fee()).toBe(17_000);
+    await run((tx) =>
+      markNoShow(deps, tx, ORG, { bookingId: id, bookingRoomId: second, by: "u:1" }),
+    );
+    // the second room owes its €70 already
+    expect(await fee()).toBe(10_000);
+    await run((tx) => tx.execute(sql`delete from policy where id = ${policy}`));
+    await run((tx) => guestCancel(deps, tx, ORG, id));
+    const s = await stay(id);
+    // everything for the room that would have come, the no-show's half for the other
+    expect(stayCost(s)).toBe(20_000 + 7_000);
+  });
+});
+
 describe("a booking is made once and never lost", () => {
   const hold = async (arrival: string, departure: string): Promise<string> => {
     const h = await run((tx) =>
@@ -792,7 +886,12 @@ describe("a booking the host takes on the phone (spec 08 §8.11)", () => {
   /** The nights go back on sale for the next test. */
   const free = (id: string) =>
     run((tx) =>
-      cancelStay(deps, tx, ORG, id, { feeMinor: 0, today: "2026-03-02", reason: "test" }),
+      cancelStay(deps, tx, ORG, id, {
+        feeMinor: 0,
+        goneMinor: 0,
+        today: "2026-03-02",
+        reason: "test",
+      }),
     );
   const stayFor = (o: Partial<StaffStay> = {}): StaffStay => ({
     propertyId,
@@ -986,5 +1085,192 @@ describe("a booking the host takes on the phone (spec 08 §8.11)", () => {
     await free(id);
     // a booking cancelled in the meantime is not confirmed to anybody
     expect(await sendConfirmation(deps, e!)).toBe(false);
+  });
+});
+
+describe("a guest who never came (spec 08 §8.4)", () => {
+  const free = (from: string, to: string) =>
+    run((tx) =>
+      rawRows<{ date: string; available: number }>(
+        tx,
+        sql`select date::text, available from availability_day where room_type_id = ${roomTypeId} and date >= ${from} and date < ${to} order by date`,
+      ),
+    ).then((rows) => rows.map((r) => r.available));
+  const room = (bookingId: string) =>
+    run((tx) => new DrizzleReservationRepository(tx, ORG, crypto).detail(bookingId)).then(
+      (d) => d!.rooms[0]!,
+    );
+
+  it("owes what the policy says, not the nights and a fee; the nights left are sold again", async () => {
+    await run((tx) =>
+      tx.insert(schema.policy).values({
+        id: Id.next(),
+        orgId: ORG,
+        propertyId,
+        title: "Standard",
+        cancellation: { type: "first_night" },
+      }),
+    );
+    const id = await book("2026-10-02", "2026-10-05");
+    // nights 300, cleaning 60, city tax 2 × 2 × 3 = 12
+    expect(stayCost(await stay(id))).toBe(37_200);
+    const { id: bookingRoomId } = await room(id);
+    clock.set("2026-10-03T09:00:00Z");
+    const cost = await run(async (tx) =>
+      noShowCost(
+        tx,
+        ORG,
+        (await new DrizzleReservationRepository(tx, ORG, crypto).detail(id))!,
+        bookingRoomId,
+      ),
+    );
+    expect(cost).toMatchObject({ feeMinor: 10_000, notChargedMinor: 20_000, channelPays: false });
+    expect(await free("2026-10-02", "2026-10-05")).toEqual([0, 0, 0]);
+    await run((tx) => markNoShow(deps, tx, ORG, { bookingId: id, bookingRoomId, by: "u:1" }));
+    const s = await stay(id);
+    expect(s.absent).toBe(true);
+    expect(stayCost(s)).toBe(10_000);
+    // last night is gone, the two to come are free again
+    expect(await free("2026-10-02", "2026-10-05")).toEqual([0, 1, 1]);
+    // nobody cleans up after somebody who never came
+    const stays = await run((tx) =>
+      new DrizzleOperationsRepository(tx, ORG).staysForProperty(
+        propertyId,
+        "2026-10-02",
+        "2026-10-05",
+      ),
+    );
+    expect(stays.some((x) => x.bookingId === id)).toBe(false);
+
+    // they stand at the door after all
+    const back = await run((tx) =>
+      undoNoShow(deps, tx, ORG, { bookingId: id, bookingRoomId, by: "u:1" }),
+    );
+    expect(back).toEqual({ overbooked: false, lostRoom: false });
+    expect(stayCost(await stay(id))).toBe(37_200);
+    expect(await free("2026-10-02", "2026-10-05")).toEqual([0, 0, 0]);
+    // once more, and this time as a favour
+    await run((tx) =>
+      markNoShow(deps, tx, ORG, { bookingId: id, bookingRoomId, by: "u:1", waiveFee: true }),
+    );
+    expect(stayCost(await stay(id))).toBe(0);
+    await run((tx) => undoNoShow(deps, tx, ORG, { bookingId: id, bookingRoomId, by: "u:1" }));
+  });
+
+  it("follows a stay whose dates the channel moves, and corrects what is on an invoice", async () => {
+    const id = await book("2026-10-16", "2026-10-18");
+    const { id: bookingRoomId } = await room(id);
+    await run((tx) => markNoShow(deps, tx, ORG, { bookingId: id, bookingRoomId, by: "u:1" }));
+    expect(stayCost(await stay(id))).toBe(10_000);
+    // a night more is not the guest's to pay either
+    await move(id, "2026-10-16", "2026-10-19");
+    expect(stayCost(await stay(id))).toBe(10_000);
+    const folio = await run((tx) => new DrizzleBillingRepository(tx, ORG).ensureFolio(id));
+    await run((tx) =>
+      new DrizzleBillingRepository(tx, ORG).issueInvoice(folio, {
+        year: 2026,
+        issuedBy: "u:1",
+        kind: "invoice",
+      }),
+    );
+    await run((tx) => undoNoShow(deps, tx, ORG, { bookingId: id, bookingRoomId, by: "u:1" }));
+    // nights 300, cleaning 60, city tax 12: the invoiced line stands, its opposite is beside it
+    expect(stayCost(await stay(id))).toBe(37_200);
+    expect((await lines(id)).filter(([kind]) => kind === "adjustment")).toEqual([
+      ["adjustment", -20_000, "2026-10-16"],
+      ["adjustment", 20_000, "2026-10-16"],
+    ]);
+  });
+
+  it("a reduction given before counts towards what they owe", async () => {
+    const id = await book("2026-10-25", "2026-10-28");
+    const { id: bookingRoomId } = await room(id);
+    await giveBack(
+      deps,
+      ORG,
+      { bookingId: id, amountMinor: 4_000, reason: "No parking", offThePrice: true },
+      run,
+    );
+    const mark = (waiveFee: boolean) =>
+      run((tx) => markNoShow(deps, tx, ORG, { bookingId: id, bookingRoomId, by: "u:1", waiveFee }));
+    // the first night, not the first night less €40 they were let off for a stay they never had
+    expect(await mark(false)).toEqual({ feeMinor: 10_000 });
+    expect(stayCost(await stay(id))).toBe(10_000);
+    await run((tx) => undoNoShow(deps, tx, ORG, { bookingId: id, bookingRoomId, by: "u:1" }));
+    expect(stayCost(await stay(id))).toBe(37_200 - 4_000);
+    await mark(true);
+    expect(stayCost(await stay(id))).toBe(0);
+  });
+
+  it("charges nothing here when the guest paid the channel", async () => {
+    const id = await book("2026-10-14", "2026-10-16");
+    await run((tx) => tx.execute(sql`update booking set payment_collect = 'ota' where id = ${id}`));
+    const { id: bookingRoomId } = await room(id);
+    const r = await run((tx) =>
+      markNoShow(deps, tx, ORG, { bookingId: id, bookingRoomId, by: "u:1" }),
+    );
+    expect(r).toEqual({ feeMinor: 0 });
+    expect(stayCost(await stay(id))).toBe(0);
+  });
+});
+
+describe("a deposit held on a card (spec 08 §8.9)", () => {
+  const held = async (bookingId: string, amountMinor: number, providerRef?: string) =>
+    run(async (tx) => {
+      const billing = new DrizzleBillingRepository(tx, ORG);
+      return billing.addPayment(await billing.ensureFolio(bookingId), {
+        method: "card",
+        amountMinor,
+        state: "held",
+        ...(providerRef ? { providerRef } : {}),
+      });
+    });
+
+  it("is taken in part or let go at the processor, once", async () => {
+    const id = await book("2026-10-21", "2026-10-23");
+    const before = await paid(id);
+    const intent = await payments.createIntent({
+      amountMinor: 20_000,
+      currency: "EUR",
+      paymentMethodToken: "tok_visa",
+      capture: "manual",
+      description: "Deposit",
+      idempotencyKey: "deposit:1",
+      metadata: {},
+    });
+    const first = await held(id, 20_000, intent.intentId);
+    // a hold is not money in hand
+    expect(await paid(id)).toBe(before);
+    const take = {
+      bookingId: id,
+      paymentId: first,
+      action: "take" as const,
+      amountMinor: 5_000,
+      reason: "Broken lamp",
+    };
+    expect(await settleHeld(deps, ORG, take, run)).toEqual({ ok: true });
+    expect(await paid(id)).toBe(before + 5_000);
+    expect(await settleHeld(deps, ORG, take, run)).toEqual({ ok: false, reason: "not held" });
+
+    const second = await held(id, 8_000, "pi_unknown");
+    expect(
+      await settleHeld(
+        deps,
+        ORG,
+        { bookingId: id, paymentId: second, action: "let_go", reason: "All fine" },
+        run,
+      ),
+    ).toEqual({ ok: false, reason: "not released" });
+    // one from a terminal is only written down here
+    const third = await held(id, 8_000);
+    expect(
+      await settleHeld(
+        deps,
+        ORG,
+        { bookingId: id, paymentId: third, action: "let_go", reason: "All fine" },
+        run,
+      ),
+    ).toEqual({ ok: true });
+    expect(await paid(id)).toBe(before + 5_000);
   });
 });

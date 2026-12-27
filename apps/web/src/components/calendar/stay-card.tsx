@@ -135,7 +135,11 @@ export function StayCard({
                       ? t("balance.due", {
                           amount: money(card.balance.dueMinor, card.currency, locale),
                         })
-                      : t(`balance.${card.balance.kind}`)}
+                      : card.balance.kind === "credit"
+                        ? t("balance.credit", {
+                            amount: money(card.balance.creditMinor, card.currency, locale),
+                          })
+                        : t(`balance.${card.balance.kind}`)}
                   </span>
                 </dd>
               </div>

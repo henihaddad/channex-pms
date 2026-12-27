@@ -124,6 +124,9 @@ describe("stayStatus", () => {
     expect(stayStatus({ ...s, stayStates: ["checked_in"] })).toBe("checked_in");
     expect(stayStatus({ ...s, stayStates: ["checked_out", "checked_out"] })).toBe("checked_out");
     expect(stayStatus({ ...s, stayStates: ["no_show"] })).toBe("no_show");
+    // Booking.com cancels a no-show it is told about: it is still the reason
+    expect(stayStatus({ ...s, status: "cancelled", stayStates: ["no_show"] })).toBe("no_show");
+    expect(stayStatus({ ...s, status: "cancelled" })).toBe("cancelled");
     expect(stayStatus({ ...s, unacknowledged: true, stayStates: ["checked_in"] })).toBe("changed");
     expect(stayStatus({ ...s, unassignedRooms: 1, unacknowledged: true })).toBe("needs_room");
     expect(stayStatus({ ...s, mappingState: "unmapped_room" })).toBe("needs_room");

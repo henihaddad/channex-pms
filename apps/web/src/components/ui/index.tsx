@@ -473,6 +473,7 @@ export function SelectField(props: ComponentProps<typeof Select> & { label: Reac
 
 export function Checkbox({
   children,
+  description,
   name,
   value,
   defaultChecked,
@@ -483,6 +484,8 @@ export function Checkbox({
   testId,
 }: {
   children?: ReactNode;
+  /** What ticking it does, under the label. */
+  description?: ReactNode;
   name?: string;
   value?: string;
   defaultChecked?: boolean;
@@ -496,7 +499,8 @@ export function Checkbox({
   return (
     <label
       className={cn(
-        "inline-flex items-center gap-2.5 text-sm text-foreground",
+        "inline-flex gap-2.5 text-sm text-foreground",
+        description ? "items-start" : "items-center",
         disabled && "opacity-60",
         className,
       )}
@@ -512,7 +516,14 @@ export function Checkbox({
         data-testid={testId}
         className="h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
       />
-      {children}
+      {description ? (
+        <span className="min-w-0">
+          {children}
+          <span className="block text-xs text-muted">{description}</span>
+        </span>
+      ) : (
+        children
+      )}
     </label>
   );
 }

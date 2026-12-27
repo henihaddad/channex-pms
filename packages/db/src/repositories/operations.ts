@@ -130,6 +130,7 @@ export class DrizzleOperationsRepository {
   // ---- planning (OPS-1, OPS-3) ---------------------------------------------------
 
   /** Stays per unit for a property: assigned rooms, and the property's only unit for single_unit listings. */
+  /** The stays a room is used for: not one whose guest never came, which leaves nothing to clean. */
   async staysForProperty(propertyId: string, from: string, to: string): Promise<Stay[]> {
     return rawRows<Stay>(
       this.tx,
@@ -137,7 +138,8 @@ export class DrizzleOperationsRepository {
           case when br.checkin_date = b.arrival_date then b.agreed_checkin end as "checkInTime", case when br.checkout_date = b.departure_date then b.agreed_checkout end as "checkOutTime"
         from booking b join booking_room br on br.booking_id = b.id
         left join lateral (select u.id from unit u where u.property_id = b.property_id and u.is_system_managed and u.archived_at is null limit 1) su on true
-        where b.property_id = ${propertyId} and br.checkout_date >= ${from} and br.checkin_date <= ${to} and coalesce(br.assigned_unit_id, su.id) is not null`,
+        where b.property_id = ${propertyId} and br.checkout_date >= ${from} and br.checkin_date <= ${to} and coalesce(br.assigned_unit_id, su.id) is not null
+          and not exists (select 1 from stay_state ss where ss.booking_room_id = br.id and ss.state = 'no_show')`,
     ).then((rows) =>
       rows.map((r) => ({
         ...r,

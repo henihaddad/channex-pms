@@ -159,9 +159,10 @@ export function clock(value: string, timeZone = "UTC", locale = "en"): string {
   }).format(new Date(value));
 }
 
-/** "27 Dec, 14:05": when something happened, in the reader's own time zone (browser only). */
-export function moment(iso: string, locale = "en"): string {
+/** "27 Dec, 14:05" in the time zone given, or in the reader's own (browser only). */
+export function moment(iso: string, locale = "en", timeZone?: string): string {
   return new Intl.DateTimeFormat(dateLocale(locale), {
+    ...(timeZone ? { timeZone } : {}),
     day: "numeric",
     month: "short",
     hour: "2-digit",

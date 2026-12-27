@@ -217,3 +217,49 @@ export async function refundAsked(
     deps.log.warn({ orgId: event.orgId, bookingId: asked.bookingId, ...r }, "payment.refund.left");
   return r;
 }
+
+// ---- deposits ------------------------------------------------------------------------------------------
+
+export interface SettleHeld {
+  bookingId: string;
+  paymentId: string;
+  /** Take it, all or a part, or let it go. */
+  action: "take" | "let_go";
+  /** For a part; all of it when left out. */
+  amountMinor?: number;
+  reason: string;
+}
+
+/**
+ * A deposit held on a card is taken or let go once (spec 08 §8.9). One the processor holds is
+ * settled there first; one written down by hand, from a terminal, only here.
+ */
+export async function settleHeld(
+  deps: RefundDeps,
+  orgId: string,
+  h: SettleHeld,
+  run: TxRunner,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const held = await run((tx) =>
+    new DrizzleBillingRepository(tx, orgId).held(h.bookingId, h.paymentId),
+  );
+  if (!held) return { ok: false, reason: "not held" };
+  const amountMinor = Math.min(h.amountMinor ?? held.amountMinor, held.amountMinor);
+  if (held.providerRef) {
+    if (h.action === "take") {
+      const r = await deps.payments.capture(held.providerRef, amountMinor);
+      if (r.status !== "succeeded") return { ok: false, reason: r.failureReason ?? r.status };
+    } else {
+      const r = await deps.payments.release?.(held.providerRef);
+      if (!r?.released) return { ok: false, reason: "not released" };
+    }
+  }
+  await run(async (tx) => {
+    const billing = new DrizzleBillingRepository(tx, orgId);
+    if (!(await billing.held(h.bookingId, h.paymentId))) return;
+    if (h.action === "take") await billing.takeHeld(h.paymentId, amountMinor, h.reason);
+    else await billing.setPaymentState(h.paymentId, "released", h.reason);
+    await followPayments(deps, tx, orgId, h.bookingId);
+  });
+  return { ok: true };
+}

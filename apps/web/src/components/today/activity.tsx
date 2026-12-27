@@ -65,7 +65,7 @@ export async function Activity({
                           : stay(r.arrivalDate, r.departureDate, locale),
                         r.what === "new" ? money(r.totalMinor, r.currency, locale) : null,
                         r.place,
-                        channelLabel(r.channel),
+                        channelLabel(r.channel, t("direct")),
                         r.needsRoom ? t("needsRoom") : null,
                       ]}
                     />

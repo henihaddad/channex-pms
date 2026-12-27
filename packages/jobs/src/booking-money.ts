@@ -3,6 +3,7 @@ import {
   chargeLines,
   followLines,
   followPlan,
+  noShowLines,
   owedMinor,
   soldHere,
   stayCharges,
@@ -59,15 +60,20 @@ export function directRules(rules: readonly PaymentRule[], propertyId: string): 
   );
 }
 
-/** Put the stay's own charges on its folio and take off what no longer applies (BE-11). */
+/**
+ * Put the stay's own charges on its folio and take off what no longer applies (BE-11): what its
+ * terms say, for a booking that has any, and what a room nobody came to comes down to.
+ */
 export async function writeCharges(tx: Tx, orgId: string, bookingId: string): Promise<void> {
   const repo = new DrizzleTermsRepository(tx, orgId);
+  const stay = await repo.stay(bookingId);
+  if (!stay) return;
   const terms = await repo.get(bookingId);
-  const stay = terms ? await repo.stay(bookingId) : null;
-  // a channel's booking, or one made before terms were kept, says nothing about its own charges
-  if (!terms || !stay) return;
-  const wanted =
-    stay.status === "cancelled"
+  const cancelled = stay.status === "cancelled";
+  // a channel's booking, or one made before terms were kept, says nothing about its own charges;
+  // and nobody sleeps, cleans up after or pays a city tax for a stay cancelled or not used
+  const own =
+    !terms || cancelled || stay.absent
       ? []
       : chargeLines(
           stayCharges({
@@ -82,6 +88,7 @@ export async function writeCharges(tx: Tx, orgId: string, bookingId: string): Pr
           }),
           terms.extras,
         );
+  const wanted = [...own, ...noShowLines(await repo.absentRooms(stay), cancelled)];
   const billing = new DrizzleBillingRepository(tx, orgId);
   const changes = followLines(wanted, await billing.stayCharges(bookingId), stay.arrivalDate);
   if (changes.add.length + changes.update.length + changes.remove.length > 0)

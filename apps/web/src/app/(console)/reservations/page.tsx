@@ -21,10 +21,9 @@ import {
   Tr,
   cn,
 } from "@/components/ui";
-import { money, nightsBetween, stay } from "@/lib/format";
+import { channelLabel, money, nightsBetween, stay } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { listReservations, saveViewAction } from "./reservations.actions";
-import { channelLook } from "@/lib/channel";
 import { BalanceWords, ChannelDot, StatusChip, partyWords, phaseWords } from "./words";
 
 const PAGE = 50;
@@ -207,7 +206,7 @@ export default async function ReservationsPage({
                   <option key={c} value={c}>
                     {DIRECT_WORDS[c.toLowerCase()]
                       ? t(DIRECT_WORDS[c.toLowerCase()]!)
-                      : channelLook(c).label}
+                      : channelLabel(c, t("direct"))}
                   </option>
                 ))}
               </Select>
@@ -433,7 +432,9 @@ export default async function ReservationsPage({
                     </span>
                   </Td>
                   <Td>
-                    <ChannelDot otaName={r.otaName} />
+                    <ChannelDot otaName={r.otaName}>
+                      {channelLabel(r.otaName, t("direct"))}
+                    </ChannelDot>
                   </Td>
                   <Td>
                     <StatusChip status={status} t={t} />

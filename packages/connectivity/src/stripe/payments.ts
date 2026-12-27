@@ -160,6 +160,21 @@ export class StripePaymentProvider implements PaymentProvider {
     return toIntent(res.status, res.body);
   }
 
+  /** Cancelling an intent that waits for its capture lets go of the hold on the guest's card. */
+  async release(intentId: string): Promise<{ released: boolean }> {
+    const res = await this.http.request({
+      method: "POST",
+      path: `/v1/payment_intents/${intentId}/cancel`,
+      headers: {
+        authorization: `Bearer ${this.secretKey}`,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: "",
+    });
+    const o = (res.body ?? {}) as StripeIntent;
+    return { released: res.status < 400 && o.status === "canceled" };
+  }
+
   async refund(
     intentId: string,
     amountMinor: number,

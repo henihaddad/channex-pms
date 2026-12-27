@@ -38,6 +38,7 @@ import {
   type TestResult,
   type ThreadPage,
   type ThreadQuery,
+  type BookingReport,
   type GuestReview,
   type LiveFeedEvent,
   type LiveFeedPage,
@@ -93,6 +94,7 @@ export interface Ledger {
   /** Every guest-facing message the fake accepted (MSG-6 oracle: notes never appear here). */
   messagesSent: Array<{ threadId: string; id: string; body: string; dedupeKey: string }>;
   reviewResponses: Array<{ reviewId: string; body: string }>;
+  bookingReports: Array<{ bookingId: string } & BookingReport>;
   guestReviews: Array<{ reviewId: string; review: GuestReview }>;
   /** Every booking-request decision that reached the OTA. */
   requestResolutions: Array<{ eventId: string; resolution: LiveFeedResolution }>;
@@ -170,6 +172,8 @@ export interface BookingSpec {
   /** Fees and taxes the channel reports beside the nights. */
   services?: BookingRevisionPayload["services"];
   taxes?: BookingRevisionPayload["taxes"];
+  /** The card the channel passes on for the property to charge. */
+  guarantee?: BookingRevisionPayload["guarantee"];
 }
 
 /**
@@ -187,6 +191,7 @@ export class FakeProvider implements ConnectivityProvider {
     webhooksDropped: 0,
     messagesSent: [],
     reviewResponses: [],
+    bookingReports: [],
     guestReviews: [],
     requestResolutions: [],
     propertySettings: [],
@@ -775,6 +780,7 @@ export class FakeProvider implements ConnectivityProvider {
         },
         services: spec.services ?? [],
         taxes: spec.taxes ?? [],
+        ...(spec.guarantee ? { guarantee: spec.guarantee } : {}),
         raw: { fake: true },
       },
       "booking_new",
@@ -817,6 +823,17 @@ export class FakeProvider implements ConnectivityProvider {
       },
       "booking_cancellation",
     );
+  }
+
+  /** Booking.com cancels a stay it is told nobody came to, or whose card never worked. */
+  async reportBooking(ref: ProviderRef, report: BookingReport, meta: CallMeta): Promise<void> {
+    this.guard(`bookings.${report.kind}`, meta);
+    const b = this.bookings.get(ref.id);
+    if (!b) throw new ValidationError("resource_not_found", { id: ref.id });
+    if (!/^booking/i.test(b.otaName) || b.status === "cancelled")
+      throw new ValidationError("method_not_supported", { id: ref.id });
+    this.ledger.bookingReports.push({ bookingId: ref.id, ...report });
+    if (report.kind !== "invalid_card") this.cancelBooking(ref.id);
   }
 
   private emitRevision(rev: BookingRevisionPayload, event: string): BookingRevisionPayload {

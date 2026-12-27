@@ -10,16 +10,18 @@ import {
   revealGuestPii,
   revealInstrument,
 } from "../reservations.actions";
+import { sendConfirmationAction } from "../money.actions";
 import { moveRoomsAction, undoStayAction } from "../../calendar/rooms.actions";
 import { RoomPicker } from "@/components/calendar/room-picker";
 import { StayDates } from "@/components/calendar/stay-dates";
+import { usePasswordAgain } from "@/components/password-again";
 import { Button, Select, useToast } from "@/components/ui";
 import { money } from "@/lib/format";
 
-/** A small key hint next to a button ("C"). */
+/** A small key hint next to a button ("C"); not on a phone, which has no keys to press. */
 export function Kbd({ children }: { children: string }) {
   return (
-    <kbd className="ms-1 rounded-md border border-current/25 px-1.5 py-px font-sans text-[11px] font-semibold opacity-70">
+    <kbd className="ms-1 rounded-md border border-current/25 px-1.5 py-px font-sans text-[11px] font-semibold opacity-70 pointer-coarse:hidden">
       {children}
     </kbd>
   );
@@ -45,6 +47,8 @@ export function ReservationHotkeys() {
       )
         return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // a dialog is a question of its own: no key acts on the page behind it
+      if (document.querySelector("dialog[open]")) return;
       const k = e.key === "$" ? "$" : e.key.toLowerCase();
       if (k === "g") {
         lastG = Date.now();
@@ -73,14 +77,15 @@ export function DoorCodeTile({
   bookingId,
   propertyId,
   credential,
-  status,
+  closed,
   labels,
   locale,
 }: {
   bookingId: string;
   propertyId: string;
   credential: { id: string; valueMasked: string; validity: string } | null;
-  status: string;
+  /** Cancelled, or nobody came: there is no door to open for anybody. */
+  closed: boolean;
   labels: {
     title: string;
     issue: string;
@@ -143,7 +148,7 @@ export function DoorCodeTile({
       ) : (
         <>
           <strong className="font-display text-lg font-bold text-muted">{labels.notIssued}</strong>
-          {status !== "cancelled" ? (
+          {closed ? null : (
             <div className="mt-1 flex flex-col items-start gap-1.5">
               <Button
                 size="sm"
@@ -186,7 +191,7 @@ export function DoorCodeTile({
                 </Select>
               </details>
             </div>
-          ) : null}
+          )}
         </>
       )}
     </div>
@@ -291,6 +296,7 @@ export function OpenPortalButton({ bookingId, label }: { bookingId: string; labe
   );
 }
 
+/** The card the channel passed on: shown after the password, each look on the record (PCI-5). */
 export function InstrumentPanel({
   bookingId,
   count,
@@ -316,6 +322,7 @@ export function InstrumentPanel({
     vccEffectiveTo: string | null;
   }> | null>(null);
   const [error, setError] = useState("");
+  const [password, withPassword] = usePasswordAgain();
   const [pending, start] = useTransition();
   if (count === 0) return null;
   return (
@@ -334,21 +341,24 @@ export function InstrumentPanel({
       ) : (
         <Button
           size="sm"
-          variant="ghost"
+          variant="secondary"
           disabled={pending}
+          data-testid="reveal-card"
           onClick={() =>
             start(async () => {
               try {
-                setRows(await revealInstrument({ bookingId }));
+                const r = await withPassword(() => revealInstrument({ bookingId }));
+                if (r.cards) setRows(r.cards);
               } catch (e) {
                 setError(e instanceof Error ? e.message : String(e));
               }
             })
           }
         >
-          {label} ({count})
+          {label}
         </Button>
       )}
+      {password}
       {error ? <p className="text-xs text-danger">{error}</p> : null}
     </div>
   );
@@ -429,5 +439,59 @@ export function StayRoom(
       />
       {toast}
     </div>
+  );
+}
+
+/** While an answer is on its way: look again every few seconds, for a minute. */
+export function Refreshing({ active }: { active: boolean }) {
+  const router = useRouter();
+  useEffect(() => {
+    if (!active) return;
+    let left = 12;
+    const timer = setInterval(() => {
+      if (left-- > 0) router.refresh();
+      else clearInterval(timer);
+    }, 5_000);
+    return () => clearInterval(timer);
+  }, [active, router]);
+  return null;
+}
+
+/** The guest's confirmation once more, for the one who deleted it or wrote a wrong address first. */
+export function SendConfirmation({
+  bookingId,
+  propertyId,
+  name,
+}: {
+  bookingId: string;
+  propertyId: string;
+  name: string;
+}) {
+  const t = useTranslations("reservations");
+  const [toast, show] = useToast();
+  const [pending, start] = useTransition();
+  return (
+    <>
+      <Button
+        variant="secondary"
+        fullWidth
+        disabled={pending}
+        data-testid="send-confirmation"
+        onClick={() =>
+          start(async () => {
+            const fd = new FormData();
+            fd.set("bookingId", bookingId);
+            fd.set("propertyId", propertyId);
+            await sendConfirmationAction(fd).then(
+              () => show({ text: t("actions.confirmationSent", { name }) }),
+              () => show({ text: t("pay.failed"), error: true }),
+            );
+          })
+        }
+      >
+        {t("actions.confirmation")}
+      </Button>
+      {toast}
+    </>
   );
 }

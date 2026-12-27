@@ -361,9 +361,10 @@ export async function bookedNightsByRoomType(
   const rows = await rawRows<{ room_type_id: string; date: string; n: number }>(
     tx,
     sql`
-    select room_type_id, date::text, count(*)::int as n from booking_room_day
-    where property_id = ${propertyId} and status = 'confirmed' and room_type_id is not null and date between ${dateFrom} and ${dateTo}
-    group by room_type_id, date`,
+    select d.room_type_id, d.date::text, count(*)::int as n from booking_room_day d
+    where d.property_id = ${propertyId} and d.status = 'confirmed' and d.room_type_id is not null and d.date between ${dateFrom} and ${dateTo}
+      and not exists (select 1 from stay_state ss where ss.booking_room_id = d.booking_room_id and ss.state = 'no_show')
+    group by d.room_type_id, d.date`,
   );
   return new Map(rows.map((r) => [`${r.room_type_id}|${r.date}`, r.n]));
 }

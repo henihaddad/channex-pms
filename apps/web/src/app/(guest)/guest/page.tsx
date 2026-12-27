@@ -360,7 +360,7 @@ export default async function GuestPortalPage({
                   ) : null}
                   {p.folio.lines.map((l, i) => (
                     <tr key={i} data-kind={l.kind}>
-                      <td className="py-1.5">{chargeLabel(l, words)}</td>
+                      <td className="py-1.5">{chargeLabel(l, cur, words, locale)}</td>
                       <td className="py-1.5 text-end tabular-nums">
                         {exactMoney(l.amountMinor, cur, locale)}
                       </td>

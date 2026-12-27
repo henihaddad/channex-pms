@@ -82,8 +82,13 @@ export function checkRoomMoves(moves: readonly RoomMove[], plan: RoomPlan): Room
     if (unit.status === "out_of_order") out.push({ kind: "out_of_order", bookingRoomId });
     const block = plan.blocks.find((b) => b.unitId === unitId && overlaps(b, was));
     if (block) out.push({ kind: "blocked", bookingRoomId, from: block.from, to: block.to });
+    // a guest who never came is not in the way: their nights are back on sale
     const other = after.find(
-      (s) => s.unitId === unitId && s.bookingRoomId !== bookingRoomId && overlaps(s, was),
+      (s) =>
+        s.unitId === unitId &&
+        s.bookingRoomId !== bookingRoomId &&
+        s.state !== "no_show" &&
+        overlaps(s, was),
     );
     if (other)
       out.push({
@@ -137,7 +142,11 @@ export function dropOnRoom(bookingRoomId: string, unitId: string | null, plan: R
   const refuse = { do: "refuse" as const, problem: problems[0]! };
   if (stay.unitId === null || problems.some((p) => p.kind !== "taken")) return refuse;
   const inTheWay = plan.stays.filter(
-    (s) => s.unitId === unitId && s.bookingRoomId !== bookingRoomId && overlaps(s, stay),
+    (s) =>
+      s.unitId === unitId &&
+      s.bookingRoomId !== bookingRoomId &&
+      s.state !== "no_show" &&
+      overlaps(s, stay),
   );
   if (inTheWay.length !== 1) return refuse;
   const moves = [move, { bookingRoomId: inTheWay[0]!.bookingRoomId, unitId: stay.unitId }];

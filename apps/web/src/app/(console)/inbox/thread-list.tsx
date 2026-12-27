@@ -282,7 +282,7 @@ export async function ThreadList({
                   <Dotted
                     parts={[
                       r.propertyTitle,
-                      channelLabel(providerLabel(r.provider)),
+                      channelLabel(providerLabel(r.provider), t("direct")),
                       words.stay(r.arrivalDate, r.departureDate),
                       r.assigneeName,
                       r.state !== "open" ? t(`states.${r.state}`) : null,

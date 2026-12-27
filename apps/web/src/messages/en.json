@@ -1441,21 +1441,19 @@
     "unassigned": "unassigned",
     "acknowledgeChange": "Acknowledge change",
     "cancel": "Cancel reservation",
-    "cancelSideEffects": "Reopens the nights on every channel, stops the door code and cancels the turnover.",
     "cancelConfirmTitle": "Cancel this reservation?",
-    "cancelConfirmBody": "The nights reopen on every channel and the door code stops working. A cancellation fee from your policy, if any, is added to the folio.",
+    "cancelConfirmBody": "The nights go back on sale on every channel. The clean is called off and the door code stops working.",
     "keepReservation": "Keep reservation",
     "cancelling": "Cancelling…",
     "cancelNamed": "Cancel the reservation for {name}",
     "modifiedAtOta": "Changed on {channel}",
     "stay": "Stay",
     "assign": "Assign",
-    "singleUnitNoAssign": "Single-unit listing: no assignment needed.",
     "checkIn": "Check in",
     "checkOut": "Check out",
     "noShow": "No-show",
     "noShowTitle": "Mark {name} as a no-show?",
-    "noShowBody": "The remaining nights are released and the no-show fee from your policy is added to the folio.",
+    "noShowBody": "The nights from today on go back on sale. The clean is called off and the door code stops working.",
     "noShowConfirm": "Mark as no-show",
     "autoAssign": "Auto-assign units",
     "access": "Access",
@@ -1475,11 +1473,8 @@
     "withheldTaxes": "Taxes withheld by {channel}",
     "otaCommission": "Channel commission",
     "expectedPayout": "Expected payout",
-    "revealInstrument": "Show payment instrument (step-up)",
+    "revealInstrument": "{n, plural, one {Show the guest's card} other {Show the guest's {n} cards}} (asks for your password)",
     "folios": "Folios",
-    "addCharge": "Add charge",
-    "addPayment": "Add payment",
-    "issueInvoice": "Issue invoice",
     "split": "Split",
     "operations": "Operations",
     "timeline": "Timeline",
@@ -1558,7 +1553,8 @@
     "balanceWords": {
       "ota": "Paid by {ota}",
       "paid": "Paid",
-      "due": "{amount} due"
+      "due": "{amount} due",
+      "credit": "{amount} to give back"
     },
     "phase": {
       "arrivesToday": "arrives today",
@@ -1600,35 +1596,31 @@
     },
     "money": {
       "title": "Money",
-      "nightsTimes": "{n, plural, one {# night} other {# nights}} × {price}",
       "commission": "{channel} commission",
       "total": "Total",
       "collected": "Collected so far: {paid}.",
-      "chargedHere": "Charged here: {list}.",
       "datesChanged": "Dates changed {when} ({from} → {to}).",
-      "totalWent": "Total went from {from} to {to}.",
       "otaPaysDifference": "{channel} pays the difference in the same payout; nothing is charged twice.",
-      "balanceRecomputed": "The balance was recomputed; nothing is charged twice.",
-      "recordPayment": "Record payment"
+      "nightsUsed": "Nights already slept",
+      "nightsCancelled": "Nights, cancelled",
+      "youKeep": "What you keep",
+      "here": "What the guest pays you",
+      "theStay": "The stay",
+      "paysYou": "The guest pays you, not {channel}",
+      "nightsWent": "The nights went from {from} to {to}.",
+      "restFollows": "Fees, taxes and what is still to be paid followed."
     },
     "folio": {
       "title": "Folio · {label}",
       "held": "held {amount}",
       "invoiced": "invoiced",
       "reason": "Reason",
-      "capture": "Capture",
       "release": "Release",
       "refund": "Refund",
-      "refundTitle": "Refund {amount}?",
-      "refundBody": "{amount} goes back to the guest ({method}). This cannot be undone.",
-      "refundConfirm": "Refund {amount}",
-      "keepPayment": "Keep payment",
-      "refundNamed": "Refund {amount}",
       "method": "Method",
       "amount": "Amount",
       "amountIn": "Amount ({currency})",
       "date": "Date",
-      "depositHold": "Deposit hold",
       "kind": "Kind",
       "description": "Description",
       "splitLabel": "Split label",
@@ -1689,7 +1681,8 @@
         "pending": "not sent yet",
         "scheduled": "scheduled",
         "delivered": "sent"
-      }
+      },
+      "nightPrices": "Price of each night"
     },
     "guestCard": {
       "nthStay": "{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} stay",
@@ -1717,8 +1710,10 @@
       "move": "Move to another room",
       "changeDates": "Change dates",
       "cancel": "Cancel reservation",
-      "otaNote": "Changes to a {channel} booking are requested through {channel}. OTAbridge keeps the booking until the channel confirms.",
-      "cancelledNote": "This reservation is cancelled."
+      "otaNote": "Change the dates or cancel this booking on {channel}. It follows here by itself.",
+      "cancelledNote": "This reservation is cancelled.",
+      "confirmation": "Send the confirmation again",
+      "confirmationSent": "Confirmation on its way to {name}"
     },
     "tl": {
       "booked": "Booked",
@@ -1739,7 +1734,11 @@
       "messageSentNamed": "{name} sent",
       "automation": "Automation",
       "guest": "Guest",
-      "staff": "Staff"
+      "staff": "Staff",
+      "no_show": "Did not come",
+      "told_no_show": "{channel} told about the no-show",
+      "told_invalid_card": "{channel} told that the card does not work",
+      "told_cancel_invalid_card": "{channel} asked to cancel because of the card"
     },
     "turnover": {
       "title": "Turnover",
@@ -1763,7 +1762,8 @@
         "done": "Done",
         "inspected": "Inspected",
         "cancelled": "Cancelled"
-      }
+      },
+      "nobodyCame": "Nobody came, so there is nothing to clean."
     },
     "new": {
       "crumb": "New",
@@ -1989,7 +1989,186 @@
         "open": "Open Automation",
         "audience": "{n, plural, =0 {Nobody to reach yet} one {# guest it would reach} other {# guests it would reach}}"
       }
-    }
+    },
+    "pay": {
+      "title": "Payments",
+      "tooMuch": "{name} has paid {amount} too much.",
+      "onItsWay": "It goes back to the card by itself, usually within minutes. If this still shows later, give it back here.",
+      "giveAmountBack": "Give back {amount}",
+      "nothing": "Nothing paid yet, and nothing is asked for.",
+      "giveBack": "Give back",
+      "giveBackOf": "Give back a part or all of {amount}",
+      "take": "Take it",
+      "letGo": "Let it go",
+      "emailLink": "Email the link",
+      "emailAgain": "Email it again",
+      "chargeCard": "Charge the card",
+      "copyLink": "Copy the link",
+      "drop": "Remove",
+      "atProperty": "To pay at the property",
+      "stillOpen": "Still to pay",
+      "notAsked": "nobody has been asked for this yet",
+      "record": "Record a payment",
+      "ask": "Ask for a payment",
+      "charge": "Change the bill",
+      "failed": "That did not work. Try again.",
+      "copied": "Link copied",
+      "sentTo": "Sent to {name}",
+      "given": "Given back",
+      "toCard": "to the card",
+      "requested": "Payment you asked for",
+      "held": "Deposit, held",
+      "heldHint": "not taken",
+      "partBack": "{amount} of it went back",
+      "refused": "the card was refused: {reason}",
+      "askedOn": "{n, plural, one {asked on {date}} =2 {asked twice, last on {date}} other {asked # times, last on {date}}}",
+      "willCharge": "the card on file is charged that day",
+      "willAsk": "{name} gets the link by email that day",
+      "nobodyAsks": "nobody is asked automatically",
+      "wasDue": "was due {date}",
+      "due": "due {date}",
+      "askWhenDue": "Email {name} when a payment is due",
+      "askWhenDueHint": "A link to pay online, on the day. Two emails at most.",
+      "askTitle": "Ask {name} for a payment",
+      "chargeTitle": "Change the bill",
+      "backTitle": "Give money back",
+      "takeTitle": "Take the deposit",
+      "letGoTitle": "Let {amount} go?",
+      "cardTitle": "Charge {amount} to the card on file?",
+      "linkTitle": "The payment link",
+      "backCard": "It goes to the card it was paid with. Banks usually show it within 5 to 10 working days.",
+      "backByHand": "This payment did not go through the payment processor. Hand the money over or send it yourself: this writes it down.",
+      "takeHint": "Take all of it or a part. The guest gets the rest back.",
+      "letGoHint": "The guest gets all of it back. You cannot take it afterwards.",
+      "cardHint": "{name} left this card for the payments of this stay, and gets a receipt by email.",
+      "linkSent": "{name} has it by email. You can also paste it in a message.",
+      "linkHint": "Paste it in a message to the guest. They pay by card, without signing in.",
+      "refusedTo": {
+        "no_email": "There is no email address for this guest. Send the link in a message instead.",
+        "closed": "This amount is paid already, or no longer asked for.",
+        "not_sent": "The email could not be sent. Send the link in a message instead."
+      },
+      "close": "Close",
+      "working": "One moment…",
+      "amountIn": "Amount ({currency})",
+      "atMost": "{amount} at most",
+      "whichBill": "On which bill",
+      "mainBill": "Main bill",
+      "recordSave": "Save the payment",
+      "recorded": "Payment saved",
+      "cameOn": "Received on",
+      "cardByHand": "Card, on your own terminal",
+      "hold": "It is a deposit I give back later",
+      "askSave": "Ask for it",
+      "payBy": "To pay by",
+      "whatFor": "What for",
+      "whatForHint": "{name} reads this, for example “Late check-out”",
+      "emailNow": "Email {name} the link now",
+      "noEmailYet": "There is no email address for {name}. You get a link to send in a message.",
+      "chargeSave": "Add to the bill",
+      "takeOffSave": "Take off the bill",
+      "charged": "Bill updated",
+      "direction": "Add or take off",
+      "addTo": "Add",
+      "takeOff": "Take off",
+      "wording": "What it says on the bill",
+      "wordingHint": "The guest reads this too",
+      "backSave": "Give it back",
+      "backDone": "Money given back",
+      "why": "Reason",
+      "whyHint": "For your own records",
+      "andThen": "And the price of the stay?",
+      "then": {
+        "less": "It goes down by as much",
+        "owed": "It stays the same, and the guest owes this again"
+      },
+      "thenHint": {
+        "less": "A broken boiler, a gesture, an extra you could not deliver",
+        "owed": "To pay another way, for example"
+      },
+      "taken": "Deposit taken",
+      "letGone": "Deposit let go",
+      "allFine": "Everything was in order",
+      "cardCharged": "Card charged",
+      "badAmount": "Enter an amount, such as 30 or 30.50.",
+      "sayWhat": "Write what it is for.",
+      "sayWhy": "Write a reason first.",
+      "cardRefused": "The card was refused: {reason}",
+      "notReturned": "Nothing could be given back. This payment may have gone back already, or the bank refused.",
+      "notSettled": "The bank did not accept this. The hold on the card may have run out.",
+      "removeTitle": "Take “{name}” off the bill?",
+      "removeBody": "The total changes by {amount}, and what is still to be paid follows.",
+      "remove": "Remove",
+      "removeNamed": "Remove {name}",
+      "keep": "Keep it",
+      "noLines": "Nothing on this bill yet. Each night is added on the day it is slept.",
+      "invoiceFor": "Issue an invoice for {amount}",
+      "splitTitle": "Split between two payers",
+      "splitHint": "Tick what somebody else pays. It gets a bill and an invoice of its own.",
+      "bills": "Bill by day, and invoices",
+      "dueToday": "due today",
+      "willChargeToday": "the card on file is charged today",
+      "willAskToday": "{name} gets the link by email today",
+      "nextIs": "What is due next: {amount}",
+      "allOfIt": "Everything that is left: {amount}"
+    },
+    "absent": {
+      "owes": "By your policy {name} owes {fee}. The other {off} is not charged.",
+      "owesAll": "By your policy {name} owes every night: {fee}.",
+      "owesNothing": "By your policy {name} owes nothing.",
+      "channel": "{channel} collected this stay, so any fee is settled there.",
+      "waive": "Charge nothing",
+      "undo": "They came after all"
+    },
+    "cancelMoney": {
+      "free": "By your policy, cancelling today is free.",
+      "keep": "By your policy you keep {fee}.",
+      "owes": "By your policy {name} owes {fee}. Nothing is paid yet.",
+      "rest": "By your policy the fee is {fee}. You keep the {paid} already paid, and {name} owes {rest} more.",
+      "back": "{name} gets {back} back.",
+      "waive": "Charge nothing for it",
+      "waiveBack": "{name} then gets {back} back."
+    },
+    "told": {
+      "too": "Tell {channel} too",
+      "tooHint": "It cancels the booking there and takes its commission on the fee only, or none if you charge nothing.",
+      "waive": "Ask for no fee",
+      "tell": "Tell {channel}",
+      "notNow": "Not now",
+      "noShow": {
+        "title": "Tell {channel} that {name} did not come?",
+        "body": "{channel} cancels the booking and takes its commission on the fee only, or none if you charge nothing. This cannot be undone.",
+        "sending": "{channel} is being told that {name} did not come.",
+        "accepted": "{channel} knows that {name} did not come, and cancels the booking. If {name} turns up after all, make a new booking."
+      },
+      "card": {
+        "action": "The card does not work",
+        "title": "Tell {channel} that the card does not work?",
+        "body": "{channel} asks {name} for another card. They have 24 hours, less for a last-minute booking. If none comes, you can cancel the booking here.",
+        "sending": "{channel} is being told that the card does not work.",
+        "accepted": "{channel} has asked {name} for another card. If none comes, you can cancel from {when}.",
+        "open": "{channel} asked {name} for another card on {when}. If none came, you can cancel now."
+      },
+      "cancel": {
+        "action": "Cancel because of the card",
+        "title": "Cancel {name}'s booking because of the card?",
+        "body": "{channel} cancels the booking and tells {name}. The nights go back on sale.",
+        "sending": "{channel} is being asked to cancel the booking.",
+        "accepted": "{channel} is cancelling the booking."
+      },
+      "refused": "{channel} did not take it: {why}",
+      "why": {
+        "not_supported": "it does not accept this for this booking.",
+        "not_found": "it does not know this booking.",
+        "unreachable": "it could not be reached. Try again."
+      },
+      "state": {
+        "sending": "on its way",
+        "accepted": "accepted",
+        "refused": "not accepted"
+      }
+    },
+    "direct": "Direct"
   },
   "operations": {
     "title": "Turnover board",
@@ -2164,9 +2343,7 @@
         "task": "Property",
         "what": "Task",
         "status": "Status",
-        "issue": "Issue",
         "property": "Property",
-        "reported": "Reported",
         "assigned": "Assigned"
       },
       "via": {
@@ -2617,7 +2794,8 @@
       "reviewGuest": "Review the guest",
       "yesterday": "yesterday",
       "daysAgo": "{n} days ago"
-    }
+    },
+    "direct": "Direct"
   },
   "owners": {
     "title": "Owners",
@@ -3328,7 +3506,6 @@
     "childCount": "{count, plural, =0 {no children} one {# child} other {# children}}",
     "places": "{count, plural, one {# place} other {# places}}",
     "placesFor": "{count, plural, one {# place} other {# places}} for {range}",
-    "perNightFor": "Prices per night · {nights, plural, one {# night} other {# nights}} · {party}",
     "perNightFrom": "Prices per night, from",
     "noPlaces": "No places are open for direct booking yet.",
     "whyLead": "Booking platforms take 15 to 20% of what you pay. Here that stays with the people who run the place.",
@@ -3380,13 +3557,10 @@
     "rate": "Rate",
     "perStayShort": "stay",
     "perPerson": "person",
-    "nightsTimes": "{nights, plural, one {# night} other {# nights}} × {price}",
     "bookTotal": "Book · {total}",
     "instant": "Instant confirmation",
     "noFee": "no booking fee",
-    "payPercent": "pay {percent}% now",
     "payNow": "pay {amount} now",
-    "cardHeld": "card held, nothing charged now",
     "payAtProperty": "pay at the property",
     "errors": {
       "generic": "We couldn't complete your booking and you haven't been charged. Try again.",
@@ -3400,9 +3574,6 @@
     "emailHint": "Confirmation and your stay portal go here",
     "requestsPlaceholder": "Arrival time, allergies, a cot…",
     "paymentTitle": "2 · Payment",
-    "payLinePart": "{due} now ({label}). The rest, {rest}, is paid later under the booking terms. Cards are processed by the payment provider; we never see the number.",
-    "payLineFull": "{due} now, the full stay. Cards are processed by the payment provider; we never see the number.",
-    "payLineNothing": "Nothing is charged now: {label}.",
     "acceptTerms": "I accept the {rate} rate's cancellation policy: {policy}",
     "policyFlexible": "free until {date}, then {fee} is kept.",
     "feeAll": "the full stay",
@@ -4528,7 +4699,15 @@
     "notFoundBody": "The link may be old, or you may not have access to what it points to.",
     "forbiddenTitle": "You don't have access to this page",
     "forbiddenBody": "Your role doesn't include what this page needs. Ask an admin of your organization to give you access.",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "password": {
+      "title": "Confirm it is you",
+      "hint": "This is sensitive, so type your password again. You will not be asked for the next five minutes.",
+      "label": "Password",
+      "confirm": "Confirm",
+      "cancel": "Not now",
+      "failed": "That did not work. Try again."
+    }
   },
   "smartPricing": {
     "title": "Smart pricing",
@@ -4811,7 +4990,8 @@
       "due": "{amount} to collect",
       "paid": "Paid",
       "ota": "Paid to the channel",
-      "none": "Nothing to collect"
+      "none": "Nothing to collect",
+      "credit": "{amount} to give back"
     },
     "state": {
       "expected": "Expected",
@@ -5637,8 +5817,10 @@
       "changed": "changed the booking",
       "was": "{now}, was {was}",
       "needsRoom": "needs a room",
-      "yesterday": "yesterday"
-    }
+      "yesterday": "yesterday",
+      "direct": "Direct"
+    },
+    "direct": "Direct"
   },
   "stayPrice": {
     "nights": "{nights, plural, one {# night} other {# nights}} × {price}",
@@ -5679,7 +5861,10 @@
       "stay_too_early": "This code is for stays from {date}.",
       "stay_too_late": "This code is for stays that end by {date}.",
       "too_short": "This code needs a stay of at least {count, plural, one {# night} other {# nights}}."
-    }
+    },
+    "nightsNotCharged": "Did not come: nights not charged",
+    "nightsChargedAgain": "Came after all: nights charged again",
+    "reductionEnded": "Reduction ended with the stay"
   },
   "fees": {
     "say": {

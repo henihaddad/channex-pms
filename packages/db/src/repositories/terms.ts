@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { readTerms, type StayTerms } from "@pms/core";
+import { readTerms, type AbsentRoom, type StayTerms } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { moneyInSql } from "./money.js";
@@ -29,6 +29,8 @@ export interface StayMoney {
   otherChargesMinor: number;
   /** Money in hand: taken, less what went back. */
   receivedMinor: number;
+  /** Nobody of the party came: every room is marked as a no-show. */
+  absent: boolean;
 }
 
 /** The terms a booking was sold on, and the figures its charges and instalments are worked out from. */
@@ -70,6 +72,33 @@ export class DrizzleTermsRepository {
       });
   }
 
+  /**
+   * The rooms nobody came to whose guest pays the property, with the fee they were told about.
+   * When nobody of the party came, whatever the channel put on top of the nights goes with them.
+   */
+  async absentRooms(
+    stay: Pick<StayMoney, "bookingId" | "nightsMinor" | "absent">,
+  ): Promise<AbsentRoom[]> {
+    const rows = await rawRows<{ [k in keyof AbsentRoom]: string }>(
+      this.tx,
+      sql`select br.id as "bookingRoomId", ss.no_show_fee_minor as "feeMinor",
+            coalesce((select sum(d.amount_minor) from booking_room_day d where d.booking_room_id = br.id), 0) as "nightsMinor",
+            coalesce((select sum(l.amount_minor) from folio_line l join folio f on f.id = l.folio_id
+              where f.booking_id = br.booking_id and l.posting_key like 'room:' || br.id || ':%'), 0) as "postedMinor"
+          from booking_room br join stay_state ss on ss.booking_room_id = br.id
+          where br.booking_id = ${stay.bookingId} and ss.state = 'no_show' and ss.no_show_fee_minor is not null order by br.id`,
+    );
+    const rooms = rows.map((r) => ({
+      bookingRoomId: r.bookingRoomId,
+      nightsMinor: Number(r.nightsMinor),
+      postedMinor: Number(r.postedMinor),
+      feeMinor: Number(r.feeMinor),
+    }));
+    if (stay.absent && rooms[0])
+      rooms[0].nightsMinor += stay.nightsMinor - rooms.reduce((n, r) => n + r.nightsMinor, 0);
+    return rooms;
+  }
+
   async stay(bookingId: string): Promise<StayMoney | null> {
     const [r] = await rawRows<StayMoney>(
       this.tx,
@@ -79,7 +108,9 @@ export class DrizzleTermsRepository {
             (coalesce((select nullif(min(r.inserted_at), '')::timestamp at time zone 'UTC' from booking_revision r where r.booking_id = b.id), b.created_at)
               at time zone p.timezone)::date::text as "bookedOn",
             coalesce(party.adults, 0)::int as adults, coalesce(party.children, 0)::int as children,
-            coalesce(f.room, 0) as "roomChargesMinor", coalesce(f.other, 0) as "otherChargesMinor", coalesce(pay.received, 0) as "receivedMinor"
+            coalesce(f.room, 0) as "roomChargesMinor", coalesce(f.other, 0) as "otherChargesMinor", coalesce(pay.received, 0) as "receivedMinor",
+            coalesce((select bool_and(coalesce(ss.state, 'expected') = 'no_show') from booking_room br left join stay_state ss on ss.booking_room_id = br.id
+              where br.booking_id = b.id), false) as absent
           from booking b join property p on p.id = b.property_id
           left join lateral (select sum((br.occupancy->>'adults')::int) as adults, sum(coalesce((br.occupancy->>'children')::int, 0)) as children
             from booking_room br where br.booking_id = b.id) party on true

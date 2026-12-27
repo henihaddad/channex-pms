@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
-import { AuthError, ThrottleError, TransientError } from "@pms/core";
+import { AuthError, ThrottleError, TransientError, ValidationError } from "@pms/core";
 import { ChannexProvider, maskPan, parseTestResult, pushResult } from "./provider.js";
 import { loadFixtures, ReplayTransport } from "../transport/fixtures.js";
 
@@ -279,6 +279,28 @@ describe("ChannexProvider contract (fixtures)", () => {
       systemId: "12331233123",
       propertyId: PROPERTY,
     });
+  });
+
+  it("tells Booking.com about a no-show and a dead card the way the Reporting API describes", async () => {
+    const { p, http } = provider();
+    const ref = { id: "0e3a1c5f-6b1d-4a56-9d0e-6a1f4a0c7b11" };
+    await p.reportBooking(ref, { kind: "no_show", waivedFees: true }, meta);
+    await p.reportBooking(ref, { kind: "invalid_card" }, meta);
+    await p.reportBooking(ref, { kind: "cancel_invalid_card" }, meta);
+    expect(http.calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      ["POST", `/api/v1/bookings/${ref.id}/no_show`, { no_show_report: { waived_fees: true } }],
+      // "Payload should be empty."
+      ["POST", `/api/v1/bookings/${ref.id}/invalid_card`, undefined],
+      ["POST", `/api/v1/bookings/${ref.id}/cancel_due_invalid_card`, undefined],
+    ]);
+    // a booking of another channel is refused, which is no reason to try again
+    await expect(
+      p.reportBooking(
+        { id: "7d0c2b9a-52f4-4f0e-8a53-0a8c1f0f7e22" },
+        { kind: "no_show", waivedFees: false },
+        meta,
+      ),
+    ).rejects.toThrow(ValidationError);
   });
 
   it("classifies errors per spec 05 §5.10", async () => {

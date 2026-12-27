@@ -1441,21 +1441,19 @@
     "unassigned": "non attribuée",
     "acknowledgeChange": "Prendre acte du changement",
     "cancel": "Annuler la réservation",
-    "cancelSideEffects": "Rouvre les nuits sur tous les canaux, désactive le code d’accès et annule le ménage prévu.",
     "cancelConfirmTitle": "Annuler cette réservation ?",
-    "cancelConfirmBody": "Les nuits se rouvrent sur tous les canaux et le code d’accès cesse de fonctionner. Les frais d’annulation prévus par votre politique, s’il y en a, sont ajoutés au folio.",
+    "cancelConfirmBody": "Les nuits sont remises en vente sur tous les canaux. Le ménage est annulé et le code d’accès ne marche plus.",
     "keepReservation": "Garder la réservation",
     "cancelling": "Annulation…",
     "cancelNamed": "Annuler la réservation de {name}",
     "modifiedAtOta": "Modifiée sur {channel}",
     "stay": "Séjour",
     "assign": "Attribuer",
-    "singleUnitNoAssign": "Annonce à unité unique : aucune attribution nécessaire.",
     "checkIn": "Arrivée",
     "checkOut": "Départ",
     "noShow": "Non-présentation",
     "noShowTitle": "Marquer {name} comme non présenté ?",
-    "noShowBody": "Les nuits restantes sont libérées et les frais de non-présentation de votre politique sont ajoutés au folio.",
+    "noShowBody": "Les nuits à partir d’aujourd’hui sont remises en vente. Le ménage est annulé et le code d’accès ne marche plus.",
     "noShowConfirm": "Marquer non présenté",
     "autoAssign": "Attribution automatique",
     "access": "Accès",
@@ -1475,11 +1473,8 @@
     "withheldTaxes": "Taxes retenues par {channel}",
     "otaCommission": "Commission du canal",
     "expectedPayout": "Versement attendu",
-    "revealInstrument": "Afficher le moyen de paiement (réauthentification)",
+    "revealInstrument": "{n, plural, one {Afficher la carte du client} other {Afficher les {n} cartes du client}} (mot de passe demandé)",
     "folios": "Folios",
-    "addCharge": "Ajouter un frais",
-    "addPayment": "Ajouter un paiement",
-    "issueInvoice": "Émettre une facture",
     "split": "Scinder",
     "operations": "Opérations",
     "timeline": "Historique",
@@ -1558,7 +1553,8 @@
     "balanceWords": {
       "ota": "Payé via {ota}",
       "paid": "Payé",
-      "due": "{amount} dû"
+      "due": "{amount} dû",
+      "credit": "{amount} à rendre"
     },
     "phase": {
       "arrivesToday": "arrive aujourd’hui",
@@ -1600,35 +1596,31 @@
     },
     "money": {
       "title": "Argent",
-      "nightsTimes": "{n, plural, one {# nuit} other {# nuits}} × {price}",
       "commission": "Commission {channel}",
       "total": "Total",
       "collected": "Encaissé à ce jour : {paid}.",
-      "chargedHere": "Facturé ici : {list}.",
       "datesChanged": "Dates modifiées {when} ({from} → {to}).",
-      "totalWent": "Le total est passé de {from} à {to}.",
       "otaPaysDifference": "{channel} verse la différence dans le même virement ; rien n’est facturé deux fois.",
-      "balanceRecomputed": "Le solde a été recalculé ; rien n’est facturé deux fois.",
-      "recordPayment": "Enregistrer un paiement"
+      "nightsUsed": "Nuits déjà passées",
+      "nightsCancelled": "Nuits, annulées",
+      "youKeep": "Ce qui vous reste",
+      "here": "Ce que le client vous paie",
+      "theStay": "Le séjour",
+      "paysYou": "Le client vous paie directement, pas via {channel}",
+      "nightsWent": "Les nuits sont passées de {from} à {to}.",
+      "restFollows": "Les frais, les taxes et le reste à payer ont suivi."
     },
     "folio": {
       "title": "Folio · {label}",
       "held": "bloqué {amount}",
       "invoiced": "facturé",
       "reason": "Motif",
-      "capture": "Encaisser",
       "release": "Libérer",
       "refund": "Rembourser",
-      "refundTitle": "Rembourser {amount} ?",
-      "refundBody": "{amount} est rendu au client ({method}). C’est irréversible.",
-      "refundConfirm": "Rembourser {amount}",
-      "keepPayment": "Garder le paiement",
-      "refundNamed": "Rembourser {amount}",
       "method": "Moyen",
       "amount": "Montant",
       "amountIn": "Montant ({currency})",
       "date": "Date",
-      "depositHold": "Caution",
       "kind": "Type",
       "description": "Description",
       "splitLabel": "Nom du folio",
@@ -1689,7 +1681,8 @@
         "pending": "pas encore envoyé",
         "scheduled": "programmé",
         "delivered": "envoyé"
-      }
+      },
+      "nightPrices": "Prix de chaque nuit"
     },
     "guestCard": {
       "nthStay": "{n, selectordinal, one {#er} other {#e}} séjour",
@@ -1717,8 +1710,10 @@
       "move": "Changer de logement",
       "changeDates": "Modifier les dates",
       "cancel": "Annuler la réservation",
-      "otaNote": "Les modifications d’une réservation {channel} se demandent sur {channel}. OTAbridge conserve la réservation jusqu’à la confirmation du canal.",
-      "cancelledNote": "Cette réservation est annulée."
+      "otaNote": "Changez les dates ou annulez cette réservation sur {channel}. Tout suit ici automatiquement.",
+      "cancelledNote": "Cette réservation est annulée.",
+      "confirmation": "Renvoyer la confirmation",
+      "confirmationSent": "Confirmation envoyée à {name}"
     },
     "tl": {
       "booked": "Réservée",
@@ -1739,7 +1734,11 @@
       "messageSentNamed": "{name} envoyé",
       "automation": "Automatisation",
       "guest": "Voyageur",
-      "staff": "Équipe"
+      "staff": "Équipe",
+      "no_show": "Absence du client",
+      "told_no_show": "{channel} prévenu de l'absence",
+      "told_invalid_card": "{channel} prévenu que la carte ne fonctionne pas",
+      "told_cancel_invalid_card": "Annulation demandée à {channel} à cause de la carte"
     },
     "turnover": {
       "title": "Ménage",
@@ -1763,7 +1762,8 @@
         "done": "Fait",
         "inspected": "Inspecté",
         "cancelled": "Annulé"
-      }
+      },
+      "nobodyCame": "Personne n'est venu : il n'y a rien à nettoyer."
     },
     "new": {
       "crumb": "Nouvelle",
@@ -1989,7 +1989,186 @@
         "open": "Ouvrir Automatisation",
         "audience": "{n, plural, =0 {Personne à joindre pour l’instant} one {# voyageur concerné} other {# voyageurs concernés}}"
       }
-    }
+    },
+    "pay": {
+      "title": "Paiements",
+      "tooMuch": "{name} a payé {amount} en trop.",
+      "onItsWay": "Le remboursement part tout seul vers la carte, en général en quelques minutes. S’il est encore affiché plus tard, remboursez-le ici.",
+      "giveAmountBack": "Rendre {amount}",
+      "nothing": "Rien n’est encore payé, et rien n’est demandé.",
+      "giveBack": "Rembourser",
+      "giveBackOf": "Rembourser tout ou partie de {amount}",
+      "take": "Encaisser",
+      "letGo": "Libérer",
+      "emailLink": "Envoyer le lien par e-mail",
+      "emailAgain": "Renvoyer par e-mail",
+      "chargeCard": "Débiter la carte",
+      "copyLink": "Copier le lien",
+      "drop": "Retirer",
+      "atProperty": "À payer sur place",
+      "stillOpen": "Reste à payer",
+      "notAsked": "pas encore demandé",
+      "record": "Enregistrer un paiement",
+      "ask": "Demander un paiement",
+      "charge": "Modifier la note",
+      "failed": "Cela n’a pas marché. Réessayez.",
+      "copied": "Lien copié",
+      "sentTo": "Envoyé à {name}",
+      "given": "Remboursé",
+      "toCard": "sur la carte",
+      "requested": "Paiement demandé",
+      "held": "Caution, bloquée",
+      "heldHint": "non encaissée",
+      "partBack": "dont {amount} remboursés",
+      "refused": "carte refusée : {reason}",
+      "askedOn": "{n, plural, one {demandé le {date}} other {demandé # fois, la dernière le {date}}}",
+      "willCharge": "la carte enregistrée sera débitée ce jour-là",
+      "willAsk": "{name} recevra le lien par e-mail ce jour-là",
+      "nobodyAsks": "aucune demande automatique",
+      "wasDue": "à payer depuis le {date}",
+      "due": "à payer le {date}",
+      "askWhenDue": "Écrire à {name} quand un paiement est dû",
+      "askWhenDueHint": "Un lien pour payer en ligne, le jour même. Deux e-mails au plus.",
+      "askTitle": "Demander un paiement à {name}",
+      "chargeTitle": "Modifier la note",
+      "backTitle": "Rembourser",
+      "takeTitle": "Encaisser la caution",
+      "letGoTitle": "Libérer {amount} ?",
+      "cardTitle": "Débiter {amount} de la carte enregistrée ?",
+      "linkTitle": "Le lien de paiement",
+      "backCard": "L’argent repart sur la carte utilisée. Les banques l’affichent en général sous 5 à 10 jours ouvrés.",
+      "backByHand": "Ce paiement n’est pas passé par le prestataire de paiement. Rendez l’argent vous-même : ceci en garde la trace.",
+      "takeHint": "Encaissez tout ou partie. Le client récupère le reste.",
+      "letGoHint": "Le client récupère tout. Vous ne pourrez plus l’encaisser ensuite.",
+      "cardHint": "{name} a laissé cette carte pour les paiements de ce séjour et recevra un reçu par e-mail.",
+      "linkSent": "{name} l’a reçu par e-mail. Vous pouvez aussi le coller dans un message.",
+      "linkHint": "Collez-le dans un message au client. Il paie par carte, sans se connecter.",
+      "refusedTo": {
+        "no_email": "Ce client n’a pas d’adresse e-mail. Envoyez plutôt le lien dans un message.",
+        "closed": "Ce montant est déjà payé ou n’est plus demandé.",
+        "not_sent": "L’e-mail n’a pas pu partir. Envoyez plutôt le lien dans un message."
+      },
+      "close": "Fermer",
+      "working": "Un instant…",
+      "amountIn": "Montant ({currency})",
+      "atMost": "{amount} au plus",
+      "whichBill": "Sur quelle note",
+      "mainBill": "Note principale",
+      "recordSave": "Enregistrer",
+      "recorded": "Paiement enregistré",
+      "cameOn": "Reçu le",
+      "cardByHand": "Carte, sur votre terminal",
+      "hold": "C’est une caution que je rendrai",
+      "askSave": "Demander",
+      "payBy": "À payer au plus tard le",
+      "whatFor": "Pour quoi",
+      "whatForHint": "{name} le lira, par exemple « Départ tardif »",
+      "emailNow": "Envoyer le lien à {name} par e-mail maintenant",
+      "noEmailYet": "Pas d’adresse e-mail pour {name}. Vous aurez un lien à envoyer dans un message.",
+      "chargeSave": "Ajouter à la note",
+      "takeOffSave": "Déduire de la note",
+      "charged": "Note mise à jour",
+      "direction": "Ajouter ou déduire",
+      "addTo": "Ajouter",
+      "takeOff": "Déduire",
+      "wording": "Libellé sur la note",
+      "wordingHint": "Le client le lit aussi",
+      "backSave": "Rembourser",
+      "backDone": "Remboursement fait",
+      "why": "Motif",
+      "whyHint": "Pour vos archives",
+      "andThen": "Et le prix du séjour ?",
+      "then": {
+        "less": "Il baisse d’autant",
+        "owed": "Il ne change pas, et le client doit de nouveau cette somme"
+      },
+      "thenHint": {
+        "less": "Une panne, un geste commercial, un supplément non fourni",
+        "owed": "Pour payer autrement, par exemple"
+      },
+      "taken": "Caution encaissée",
+      "letGone": "Caution libérée",
+      "allFine": "Tout était en ordre",
+      "cardCharged": "Carte débitée",
+      "badAmount": "Saisissez un montant, comme 30 ou 30,50.",
+      "sayWhat": "Écrivez de quoi il s’agit.",
+      "sayWhy": "Écrivez d’abord un motif.",
+      "cardRefused": "La carte a été refusée : {reason}",
+      "notReturned": "Rien n’a pu être remboursé. Ce paiement l’est peut-être déjà, ou la banque a refusé.",
+      "notSettled": "La banque a refusé. Le blocage sur la carte a peut-être expiré.",
+      "removeTitle": "Retirer « {name} » de la note ?",
+      "removeBody": "Le total change de {amount}, et le reste à payer suit.",
+      "remove": "Retirer",
+      "removeNamed": "Retirer {name}",
+      "keep": "Garder",
+      "noLines": "Rien sur cette note pour l’instant. Chaque nuit s’ajoute le jour venu.",
+      "invoiceFor": "Émettre une facture de {amount}",
+      "splitTitle": "Partager entre deux payeurs",
+      "splitHint": "Cochez ce que quelqu’un d’autre paie. Cela aura sa propre note et sa propre facture.",
+      "bills": "Note jour par jour et factures",
+      "dueToday": "dû aujourd'hui",
+      "willChargeToday": "la carte enregistrée est débitée aujourd'hui",
+      "willAskToday": "{name} reçoit le lien par e-mail aujourd'hui",
+      "nextIs": "Prochaine échéance : {amount}",
+      "allOfIt": "Tout ce qui reste : {amount}"
+    },
+    "absent": {
+      "owes": "Selon votre politique, {name} doit {fee}. Le reste, {off}, n’est pas facturé.",
+      "owesAll": "Selon votre politique, {name} doit toutes les nuits : {fee}.",
+      "owesNothing": "Selon votre politique, {name} ne doit rien.",
+      "channel": "{channel} a encaissé ce séjour : les frais éventuels se règlent là-bas.",
+      "waive": "Ne rien facturer",
+      "undo": "Client finalement arrivé"
+    },
+    "cancelMoney": {
+      "free": "Selon votre politique, l’annulation est gratuite aujourd’hui.",
+      "keep": "Selon votre politique, vous gardez {fee}.",
+      "owes": "Selon votre politique, {name} doit {fee}. Rien n’est encore payé.",
+      "rest": "Selon votre politique, les frais sont de {fee}. Vous gardez les {paid} déjà payés, et {name} doit encore {rest}.",
+      "back": "{name} récupère {back}.",
+      "waive": "Ne rien facturer",
+      "waiveBack": "{name} récupère alors {back}."
+    },
+    "told": {
+      "too": "Prévenir aussi {channel}",
+      "tooHint": "La réservation y est annulée et la commission porte seulement sur les frais, ou rien si vous ne facturez rien.",
+      "waive": "Ne demander aucuns frais",
+      "tell": "Prévenir {channel}",
+      "notNow": "Pas maintenant",
+      "noShow": {
+        "title": "Signaler l'absence de {name} à {channel} ?",
+        "body": "{channel} annule la réservation et prend sa commission sur les frais seulement, ou rien si vous ne facturez rien. C'est définitif.",
+        "sending": "{channel} est en train d'être prévenu de l'absence de {name}.",
+        "accepted": "{channel} est au courant de l'absence de {name} et annule la réservation. Si {name} arrive tout de même, créez une nouvelle réservation."
+      },
+      "card": {
+        "action": "La carte ne fonctionne pas",
+        "title": "Dire à {channel} que la carte ne fonctionne pas ?",
+        "body": "{channel} demande une autre carte à {name}, qui a 24 heures pour la donner, moins pour une réservation de dernière minute. Si rien ne vient, vous pourrez annuler la réservation ici.",
+        "sending": "{channel} est en train d'être prévenu que la carte ne fonctionne pas.",
+        "accepted": "{channel} a demandé une autre carte à {name}. Si rien ne vient, vous pourrez annuler à partir du {when}.",
+        "open": "{channel} a demandé une autre carte à {name} le {when}. Si rien n'est venu, vous pouvez annuler maintenant."
+      },
+      "cancel": {
+        "action": "Annuler à cause de la carte",
+        "title": "Annuler la réservation de {name} à cause de la carte ?",
+        "body": "{channel} annule la réservation et prévient {name}. Les nuits sont remises en vente.",
+        "sending": "L'annulation est en train d'être demandée à {channel}.",
+        "accepted": "{channel} annule la réservation."
+      },
+      "refused": "{channel} ne l'a pas accepté : {why}",
+      "why": {
+        "not_supported": "ce n'est pas possible pour cette réservation.",
+        "not_found": "cette réservation y est inconnue.",
+        "unreachable": "le service est resté injoignable. Réessayez."
+      },
+      "state": {
+        "sending": "en cours d'envoi",
+        "accepted": "accepté",
+        "refused": "refusé"
+      }
+    },
+    "direct": "Direct"
   },
   "operations": {
     "title": "Tableau des rotations",
@@ -2164,9 +2343,7 @@
         "task": "Logement",
         "what": "Tâche",
         "status": "Statut",
-        "issue": "Incident",
         "property": "Logement",
-        "reported": "Signalé",
         "assigned": "Attribué à"
       },
       "via": {
@@ -2617,7 +2794,8 @@
       "yesterday": "hier",
       "daysAgo": "il y a {n} jours"
     },
-    "guestReplied": "Le client a répondu {ago} · objectif {target} min"
+    "guestReplied": "Le client a répondu {ago} · objectif {target} min",
+    "direct": "Direct"
   },
   "owners": {
     "title": "Propriétaires",
@@ -3328,7 +3506,6 @@
     "childCount": "{count, plural, =0 {sans enfant} one {# enfant} other {# enfants}}",
     "places": "{count, plural, one {# logement} other {# logements}}",
     "placesFor": "{count, plural, one {# logement} other {# logements}} du {range}",
-    "perNightFor": "Prix par nuit · {nights, plural, one {# nuit} other {# nuits}} · {party}",
     "perNightFrom": "Prix par nuit, à partir de",
     "noPlaces": "Aucun logement n'est encore ouvert à la réservation directe.",
     "whyLead": "Les plateformes de réservation prennent 15 à 20 % de ce que vous payez. Ici, cela reste à ceux qui tiennent le lieu.",
@@ -3380,13 +3557,10 @@
     "rate": "Tarif",
     "perStayShort": "séjour",
     "perPerson": "personne",
-    "nightsTimes": "{nights, plural, one {# nuit} other {# nuits}} × {price}",
     "bookTotal": "Réserver · {total}",
     "instant": "Confirmation immédiate",
     "noFee": "sans frais de réservation",
-    "payPercent": "{percent} % payés maintenant",
     "payNow": "{amount} payés maintenant",
-    "cardHeld": "carte en garantie, rien n'est débité",
     "payAtProperty": "paiement sur place",
     "errors": {
       "generic": "Nous n'avons pas pu finaliser votre réservation et rien ne vous a été débité. Réessayez.",
@@ -3400,9 +3574,6 @@
     "emailHint": "La confirmation et votre espace séjour arrivent ici",
     "requestsPlaceholder": "Heure d'arrivée, allergies, un lit bébé…",
     "paymentTitle": "2 · Paiement",
-    "payLinePart": "{due} maintenant ({label}). Le reste, {rest}, est réglé plus tard selon les conditions de la réservation. Les cartes sont traitées par le prestataire de paiement ; nous ne voyons jamais le numéro.",
-    "payLineFull": "{due} maintenant, tout le séjour. Les cartes sont traitées par le prestataire de paiement ; nous ne voyons jamais le numéro.",
-    "payLineNothing": "Rien n'est débité maintenant : {label}.",
     "acceptTerms": "J'accepte les conditions d'annulation du tarif {rate} : {policy}",
     "policyFlexible": "gratuite jusqu'au {date}, puis {fee} reste dû.",
     "feeAll": "tout le séjour",
@@ -4528,7 +4699,15 @@
     "notFoundBody": "Le lien est peut-être ancien, ou vous n'avez pas accès à ce qu'il désigne.",
     "forbiddenTitle": "Vous n'avez pas accès à cette page",
     "forbiddenBody": "Votre rôle ne comprend pas ce dont cette page a besoin. Demandez l'accès à un administrateur de votre organisation.",
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "password": {
+      "title": "Confirmez votre identité",
+      "hint": "C'est une opération sensible : saisissez à nouveau votre mot de passe. Il ne sera plus demandé pendant cinq minutes.",
+      "label": "Mot de passe",
+      "confirm": "Confirmer",
+      "cancel": "Pas maintenant",
+      "failed": "Cela n'a pas fonctionné. Réessayez."
+    }
   },
   "smartPricing": {
     "title": "Prix intelligents",
@@ -4811,7 +4990,8 @@
       "due": "{amount} à encaisser",
       "paid": "Payé",
       "ota": "Payé au canal",
-      "none": "Rien à encaisser"
+      "none": "Rien à encaisser",
+      "credit": "{amount} à rendre"
     },
     "state": {
       "expected": "Attendu",
@@ -5637,8 +5817,10 @@
       "changed": "a modifié la réservation",
       "was": "{now}, au lieu de {was}",
       "needsRoom": "sans chambre",
-      "yesterday": "hier"
-    }
+      "yesterday": "hier",
+      "direct": "Direct"
+    },
+    "direct": "Direct"
   },
   "stayPrice": {
     "nights": "{nights, plural, one {# nuit} other {# nuits}} × {price}",
@@ -5679,7 +5861,10 @@
       "stay_too_early": "Ce code vaut pour les séjours à partir du {date}.",
       "stay_too_late": "Ce code vaut pour les séjours terminés au plus tard le {date}.",
       "too_short": "Ce code demande un séjour d'au moins {count, plural, one {# nuit} other {# nuits}}."
-    }
+    },
+    "nightsNotCharged": "Client non venu : nuits non facturées",
+    "nightsChargedAgain": "Client finalement venu : nuits facturées",
+    "reductionEnded": "Remise annulée avec le séjour"
   },
   "fees": {
     "say": {

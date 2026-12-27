@@ -36,11 +36,13 @@ import {
   runAutomation,
   runInbox,
   pollChannelHealth,
+  processBookings,
   propertiesToProvision,
   refundAsked,
   replanOperations,
   runDailyCloses,
   runProvisioning,
+  sendChannelReport,
   sendConfirmation,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
@@ -191,6 +193,29 @@ export const POST = publicRoute("test_hook", async (req) => {
   for (const e of events)
     if (e.type === "payment.refund") refundedMinor += (await refundAsked(engine, e)).refundedMinor;
     else if (e.type === "guest.confirmation") await sendConfirmation(engine, e);
+  // spec 08 §8.4: what a channel is told about a booking, and the cancellation that comes of it
+  let told = 0;
+  for (const e of events)
+    if (e.type === "channel.report") {
+      await sendChannelReport({ db: c.db.db, provider: c.provider, clock: c.clock, log }, e);
+      const [at] = await asSystem(c.db.db, e.orgId, (tx) =>
+        rawRows<{ propertyId: string }>(
+          tx,
+          sql`select property_id as "propertyId" from booking where id = ${e.aggregate.id}`,
+        ),
+      );
+      if (at) {
+        const idMap = await asSystem(c.db.db, e.orgId, (tx) =>
+          new DrizzlePropertyRepository(tx, e.orgId).idMap(at.propertyId),
+        );
+        await processBookings(
+          { ...opsDeps, provider: withIdMap(c.provider, idMap) },
+          { orgId: e.orgId, propertyId: at.propertyId, reason: "webhook" },
+          e.dedupeKey,
+        );
+      }
+      told++;
+    }
   const collected = body.collectDue ? await collectDuePayments(engine) : null;
   let platform: Record<string, unknown> | null = null;
   if (body.platform && body.orgId) {
@@ -269,6 +294,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     alerts,
     holds,
     refundedMinor,
+    told,
     collected,
     platform,
   });

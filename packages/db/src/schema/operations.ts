@@ -423,6 +423,41 @@ export const stayState = pgTable("stay_state", {
   checkedInAt: ts("checked_in_at"),
   checkedOutAt: ts("checked_out_at"),
   noShowReason: text("no_show_reason"),
+  /** What the guest was told they owe for not coming; null when the channel settles it. */
+  noShowFeeMinor: bigint("no_show_fee_minor", { mode: "number" }),
   updatedBy: text("updated_by"),
   updatedAt: ts("updated_at").notNull().default(now()),
 });
+
+/**
+ * What a channel was told about a booking (spec 08 §8.4): the guest never came, their card does
+ * not work, cancel it because of the card. Sent by the worker, which writes down the answer.
+ */
+export const channelReport = pgTable(
+  "channel_report",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => booking.id),
+    kind: text("kind").notNull(), // no_show|invalid_card|cancel_invalid_card
+    /** A no-show: whether the property charges the guest nothing for it. */
+    waivedFees: boolean("waived_fees").notNull().default(false),
+    state: text("state").notNull().default("sending"), // sending|accepted|refused
+    error: text("error"),
+    reportedBy: text("reported_by").notNull(),
+    reportedAt: ts("reported_at").notNull().default(now()),
+    settledAt: ts("settled_at"),
+  },
+  (t) => [
+    index("channel_report_booking_idx").on(t.bookingId),
+    index("channel_report_org_idx").on(t.orgId),
+    // one report of a kind at a time; a refused one may be sent again
+    uniqueIndex("channel_report_once_idx")
+      .on(t.bookingId, t.kind)
+      .where(sql`state <> 'refused'`),
+  ],
+);

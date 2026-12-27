@@ -88,6 +88,8 @@ export default async function ImportAirbnbPage({
     );
   const listing = v.listings.find((l) => l.code === v.listingId);
   const p = v.preview;
+  // the table puts the figures in, so these go over as they are written
+  const written = (key: string): string => String(t.raw(key));
   const labels: ImportTableLabels = {
     field: t("cols.field"),
     onAirbnb: t("cols.onAirbnb"),
@@ -110,16 +112,16 @@ export default async function ImportAirbnbPage({
       unread: t("results.unread"),
       later: t("results.later"),
     },
-    listed: t("listed"),
-    nights: t("nights"),
-    weekends: t("weekends"),
-    pricedNights: t("pricedNights"),
-    blocked: t("blocked"),
+    listed: written("listed"),
+    nights: written("nights"),
+    weekends: written("weekends"),
+    pricedNights: written("pricedNights"),
+    blocked: written("blocked"),
     onActivation: t("onActivation"),
     submit: t("submit"),
     download: t("download"),
     nothingYet: t("nothingYet"),
-    now: t("now"),
+    now: written("now"),
   };
   return (
     <TabsOverride items={null}>

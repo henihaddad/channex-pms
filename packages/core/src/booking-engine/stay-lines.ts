@@ -64,6 +64,11 @@ export interface StayLine {
 
 const times = (text: string, n: number): string => (n > 1 ? `${text} × ${String(n)}` : text);
 
+/** What comes off the bill of a guest who never came: the nights the policy does not charge. */
+const NIGHTS_NOT_CHARGED = "Did not come: nights not charged";
+/** What puts back a reduction whose nights were cancelled (`cancelBill`). */
+export const REDUCTION_ENDED = "Reduction ended with the stay";
+
 /** What the product itself writes on a line of each kind; anything else was typed by somebody. */
 const LINE_TITLES: Partial<Record<FolioLineKind, readonly string[]>> = {
   cleaning_fee: [FEE_TITLES.cleaning],
@@ -74,6 +79,7 @@ const LINE_TITLES: Partial<Record<FolioLineKind, readonly string[]>> = {
   tourist_tax: ["City tax", "Tourist tax"],
   cancellation_fee: ["Cancellation fee"],
   no_show_fee: ["No-show fee"],
+  adjustment: [NIGHTS_NOT_CHARGED, REDUCTION_ENDED],
 };
 
 /**
@@ -113,6 +119,33 @@ export function chargeLines(charges: StayCharges, extras: readonly BookedExtra[]
     amountMinor: charges.cityTaxMinor,
   });
   return lines.filter((l) => l.amountMinor !== 0);
+}
+
+/** A room nobody came to, and what its guest was told they owe for it (spec 08 §8.4). */
+export interface AbsentRoom {
+  bookingRoomId: string;
+  /** All its nights, and those the daily close has charged so far. */
+  nightsMinor: number;
+  postedMinor: number;
+  /** What the policy asked for when it was marked as a no-show; nothing when it was waived. */
+  feeMinor: number;
+}
+
+/**
+ * The line that makes such a room cost its fee and nothing else. While the booking stands its
+ * nights are owed, so what is not charged comes off them. Once the channel has cancelled it, as
+ * Booking.com does with a no-show it is told about, the nights are no longer owed and the fee is
+ * charged beside those already posted.
+ */
+export function noShowLines(rooms: readonly AbsentRoom[], cancelled: boolean): StayLine[] {
+  return rooms.flatMap((r): StayLine[] => {
+    const amountMinor = r.feeMinor - (cancelled ? r.postedMinor : r.nightsMinor);
+    if (amountMinor === 0) return [];
+    const key = `no_show:${r.bookingRoomId}`;
+    return amountMinor > 0
+      ? [{ key: `${key}:fee`, kind: "no_show_fee", description: "No-show fee", amountMinor }]
+      : [{ key, kind: "adjustment", description: NIGHTS_NOT_CHARGED, amountMinor }];
+  });
 }
 
 /** A line already on the booking's folios that these rules wrote. */

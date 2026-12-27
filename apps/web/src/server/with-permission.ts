@@ -96,6 +96,15 @@ export interface PermissionOptions<A extends unknown[]> {
   org?: (...args: A) => string | null | undefined;
 }
 
+interface InPlace<O> {
+  /**
+   * What to answer when the password must be typed again, for a page that asks for it over what
+   * the person is doing and then sends the same thing once more (`usePasswordAgain`). Without it
+   * the browser goes to the password page and back, and what was typed is lost.
+   */
+  passwordNeeded?: O;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const WRAPPED = Symbol.for("pms.wrapped");
@@ -121,7 +130,7 @@ async function scopeGraph(tx: Tx, orgId: Id): Promise<ScopeGraph> {
  */
 export function withPermission<A extends unknown[], O>(
   permission: Permission,
-  opts: PermissionOptions<A>,
+  opts: PermissionOptions<A> & InPlace<O>,
   handler: (ctx: ActorCtx, ...args: A) => Promise<O>,
 ): (...args: A) => Promise<O> {
   const wrapped = async (...rawArgs: A): Promise<O> => {
@@ -283,6 +292,7 @@ export function withPermission<A extends unknown[], O>(
     } catch (e) {
       // a form action that needs step-up sends the browser to re-authenticate and back (spec 02 §2.6)
       if (e instanceof HttpProblem && e.code === "step_up_required" && !opts.routeFlavour) {
+        if (opts.passwordNeeded !== undefined) return opts.passwordNeeded;
         const referer = (await headers()).get("referer");
         let next = "/";
         if (referer) {
@@ -353,13 +363,13 @@ export interface AfterCtx {
  */
 withPermission.outside = function outside<A extends unknown[], R, O>(
   permission: Permission,
-  opts: PermissionOptions<A>,
+  { passwordNeeded, ...opts }: PermissionOptions<A> & InPlace<O>,
   read: (ctx: ActorCtx, ...args: A) => Promise<R>,
   act: (found: R, after: AfterCtx, ...args: A) => Promise<O>,
 ): (...args: A) => Promise<O> {
-  const inner = withPermission<A, { found: R; after: AfterCtx; args: A }>(
+  const inner = withPermission<A, { found: R; after: AfterCtx; args: A } | null>(
     permission,
-    opts,
+    { ...opts, ...(passwordNeeded === undefined ? {} : { passwordNeeded: null }) },
     async (ctx, ...args) => {
       const { orgId, userId, actor, requestId: rid, locale, log } = ctx;
       const { db } = await container();
@@ -378,8 +388,9 @@ withPermission.outside = function outside<A extends unknown[], R, O>(
     },
   );
   const wrapped = async (...raw: A): Promise<O> => {
-    const { found, after, args } = await inner(...raw);
-    return act(found, after, ...args);
+    const allowed = await inner(...raw);
+    if (allowed === null) return passwordNeeded!;
+    return act(allowed.found, allowed.after, ...allowed.args);
   };
   return Object.assign(wrapped, { [WRAPPED]: permission });
 };

@@ -129,6 +129,19 @@ describe("StripePaymentProvider", () => {
     expect(http.requests[1]!.path).toBe("/v1/payment_intents/pi_1/capture");
   });
 
+  it("lets go of a held amount by cancelling its intent", async () => {
+    const http = new FakeStripe();
+    http.next = { status: 200, headers: {}, body: { id: "pi_1", status: "canceled" } };
+    const p = new StripePaymentProvider(http, "sk_test_x");
+    expect(await p.release("pi_1")).toEqual({ released: true });
+    expect(http.requests[0]).toMatchObject({
+      method: "POST",
+      path: "/v1/payment_intents/pi_1/cancel",
+    });
+    http.next = { status: 400, headers: {}, body: { error: { message: "already captured" } } };
+    expect(await p.release("pi_1")).toEqual({ released: false });
+  });
+
   it("keeps the card for later amounts: a customer first, then an intent set up for off-session use", async () => {
     const http = new FakeStripe();
     http.queue = [
