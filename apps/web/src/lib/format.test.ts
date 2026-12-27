@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { day, elapsed, money, nightsBetween, percent, stay } from "./format";
+import { channelLabel, day, elapsed, money, nightsBetween, percent, stay } from "./format";
 
 describe("format", () => {
   it("writes money as the design does", () => {
@@ -46,5 +46,15 @@ describe("format", () => {
 describe("money without a currency", () => {
   it("shows the number instead of throwing", () => {
     expect(money(8050, "", "en")).toBe("80.5");
+  });
+});
+
+describe("where a booking came from", () => {
+  it("is Direct for everything of our own, and a channel by its name", () => {
+    for (const own of [null, "", "direct", "staff", "phone", "walk_in", "booking_engine"])
+      expect(channelLabel(own, "Direct")).toBe("Direct");
+    expect(channelLabel("BookingCom")).toBe("Booking.com");
+    expect(channelLabel("AirBNB")).toBe("Airbnb");
+    expect(channelLabel("Agoda")).toBe("Agoda");
   });
 });

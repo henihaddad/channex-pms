@@ -31,6 +31,7 @@ import {
   listPriceSuggestions,
   setSmartPricing,
 } from "./pricing-ops";
+import { applyOpportunitiesOp, dismissOpportunities, listOpportunities } from "./opportunity-ops";
 
 // ---- shared bits -------------------------------------------------------------------------
 
@@ -819,6 +820,9 @@ export const OPS: readonly Op[] = [
   explainPrice,
   applyPriceSuggestions,
   setSmartPricing,
+  listOpportunities,
+  applyOpportunitiesOp,
+  dismissOpportunities,
   listReservations,
   getReservation,
   createReservation,

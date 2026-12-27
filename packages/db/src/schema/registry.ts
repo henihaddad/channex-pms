@@ -99,6 +99,7 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   rate_import_settings: "org",
   smart_pricing: "org",
   smart_price_night: "org",
+  opportunity_action: "org",
   guest_session: "org",
   pre_checkin: "org",
   user: "global",

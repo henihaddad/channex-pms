@@ -323,6 +323,33 @@ export interface PricedListing {
   currency: string;
   mode: PricingMode;
 }
+export type OpportunityKind =
+  | "blocked_nights"
+  | "closed_nights"
+  | "smart_prices"
+  | "behind_others"
+  | "balance_due"
+  | "no_price"
+  | "reviews"
+  | "missing_channel"
+  | "no_guide";
+export interface Opportunity {
+  /** Stays the same for as long as it is the same thing. */
+  key: string;
+  kind: OpportunityKind;
+  group: "nights" | "prices" | "money" | "listing";
+  propertyId: string;
+  listing: string;
+  summary: string;
+  nights?: string;
+  /** Never a forecast: what the nights ask, what is owed, or a difference between two figures. */
+  value: { minor: number; currency: string; meaning: string } | null;
+  /** The night, arrival or closing date it is about. */
+  before: string | null;
+  canApply: boolean;
+  /** Where a person decides, when there is no button for it. */
+  page?: string;
+}
 export interface PriceSuggestions {
   listings: Array<
     PricedListing & {
@@ -544,6 +571,30 @@ export function createClient(opts: ClientOptions) {
             }
           >;
         }>("PUT", "/api/v1/pricing/smart", input),
+    },
+    /** What is worth fixing today, with what each thing is worth, and the fix itself. */
+    opportunities: {
+      list: (q: { propertyId?: string; kind?: OpportunityKind; limit?: number } = {}) =>
+        call<{ total: number; opportunities: Opportunity[] }>(
+          "GET",
+          "/api/v1/opportunities",
+          undefined,
+          strings(q),
+        ),
+      /** For the ones with `canApply`; each `undoIds` entry goes to `ari.undo`. */
+      apply: (propertyId: string, keys: string[]) =>
+        call<{ fixed: number; nightsChanged: number; alreadyGone: number; undoIds: string[] }>(
+          "POST",
+          "/api/v1/opportunities/apply",
+          { propertyId, keys },
+        ),
+      /** Off the list for a week, or for good. Nothing in the calendar changes. */
+      dismiss: (propertyId: string, keys: string[], forGood = false) =>
+        call<{ aside: number }>("POST", "/api/v1/opportunities/dismiss", {
+          propertyId,
+          keys,
+          forGood,
+        }),
     },
     openapi: () => call<Record<string, unknown>>("GET", "/api/v1/openapi.json"),
   };

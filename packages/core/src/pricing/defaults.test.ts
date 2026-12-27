@@ -6,6 +6,7 @@ import {
   MAX_MARKUP_BPS,
   channelComparison,
   channelKey,
+  channelTitle,
   guestPrice,
   parsePricingDefaults,
   parsePercentBps,
@@ -50,6 +51,14 @@ describe("pricing defaults (spec 06 §6.6)", () => {
     expect(channelKey(null)).toBe("direct");
     expect(channelKey("Offline")).toBe("direct");
     expect(channelKey("Agoda")).toBe("other");
+  });
+
+  it("writes a channel's name the way the channel does, never its code", () => {
+    expect(
+      ["AirBNB", "BookingCom", "booking_com", "expedia", "HomeAway"].map(channelTitle),
+    ).toEqual(["Airbnb", "Booking.com", "Booking.com", "Expedia", "Vrbo"]);
+    expect(channelTitle("Agoda")).toBe("Agoda");
+    expect(channelTitle(null)).toBe("Direct");
   });
 
   it("adds the markup and rounds up to the next whole unit", () => {

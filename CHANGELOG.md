@@ -29,6 +29,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The front page no longer says the same thing twice (persona: every console user, spec 02): low
+  occupancy alerts that Opportunities covers, and alerts about a row already under "Needs you",
+  are left out, and Activity lists bookings and changes only. Channels read "Airbnb" and
+  "Booking.com" everywhere instead of the provider's codes. On a phone, a section's front page
+  has no empty strip above its tabs.
+
 - Console pages are faster (persona: the host working in the console, spec 02). Links no longer
   prefetch: under vinext every prefetch of a console page was a full server render that the click
   did not reuse, so one dashboard view rendered 21 other pages in the background (about 500
@@ -47,6 +53,17 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- **Opportunities** (spec 11 §11.8; personas: the owner-operator with ten minutes a day, the
+  revenue manager and the portfolio manager). One list of what is worth fixing today, the
+  biggest and most urgent first, each with what it is worth at the prices already in the
+  calendar: free nights between two stays that nobody can book, nights left closed, smart prices
+  waiting, listings behind the others, balances due before arrival, nights without a price,
+  reviews to answer, a missing channel, a missing guest guide. Calendar fixes take one button for
+  every listing at once, go out to the channels as an ordinary bulk change and can be undone;
+  "What you fixed" counts the bookings that came in afterwards on the nights it opened. The front
+  page shows the first three. New API operations and MCP tools: `list_opportunities`,
+  `apply_opportunities`, `dismiss_opportunities`.
 
 - **Smart pricing** (spec 06 §6.5; personas: the revenue manager and the owner-operator who
   prices by hand). A price for every open night, worked out from the account's own bookings,

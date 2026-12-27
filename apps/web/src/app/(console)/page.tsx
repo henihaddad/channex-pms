@@ -1,8 +1,11 @@
 import Link from "@/components/link";
-import { getLocale, getTranslations } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { Card, Chip, EmptyState, LinkButton, PageHeader, Stat } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { guard } from "@/server/guard";
+import { topOpportunities } from "@/server/opportunities";
+import { withPermission } from "@/server/with-permission";
 import { currentOrgId, currentSession } from "@/server/session";
 import { consoleContext } from "@/server/console-context";
 import { currentUserProfile, memberships } from "@/server/auth-flows";
@@ -17,10 +20,17 @@ import {
 } from "@/lib/format";
 import { FirstRun } from "./first-run";
 import { startLabels } from "./start-labels";
+import { OpportunityCards } from "./opportunities/opportunity-cards";
 import { loadDashboard } from "./reports/reports.actions";
 import { listReservations } from "./reservations/reservations.actions";
 
 const channelName = (c: string | null | undefined): string => channelLabel(c);
+
+const loadWorthDoing = withPermission(
+  "report:read",
+  { scope: "organization", audit: false },
+  (ctx) => topOpportunities(ctx, 3),
+);
 
 /**
  * Today (spec 11 §11.2, design canvas November 2026): the day's four numbers, then what needs a
@@ -155,9 +165,12 @@ export default async function TodayPage({
 
   const arrivals = await guard(() => listReservations({ view: "arrivals_today", limit: 8 }));
   const since = shiftDays(d.today, -1);
-  const [booked, modified] = await Promise.all([
+  const [booked, modified, worth, messages, topp] = await Promise.all([
     guard(() => listReservations({ dateType: "booked", from: since, limit: 12 })),
     guard(() => listReservations({ view: "modified_since_yesterday", limit: 12 })),
+    guard(() => loadWorthDoing()),
+    getMessages(),
+    getTranslations("opportunities"),
   ]);
   const recent = {
     rows: [...new Map([...booked.rows, ...modified.rows].map((r) => [r.id, r])).values()],
@@ -324,7 +337,16 @@ export default async function TodayPage({
       href: "/reservations?view=payment_action_needed",
       cta: tt("need.cta.expiringCards"),
     });
-  const alerts = d.alerts.slice(0, Math.max(0, 8 - needs.length));
+  // an alert that only repeats a row above is left to the bell; a slow week is an opportunity
+  // with a button below, not a row that opens a list of alerts
+  const said = new Set<string>([
+    "low_occupancy",
+    ...(d.inbox.breaching > 0 ? ["sla_breaches"] : []),
+    ...(syncIssues > 0 ? ["sync_degraded"] : []),
+    ...(q.unackedRevisions > 0 ? ["unacked_bookings"] : []),
+  ]);
+  const open = d.alerts.filter((a) => !said.has(a.type));
+  const alerts = open.slice(0, Math.max(0, 8 - needs.length));
   for (const a of alerts)
     needs.push({
       key: `alert-${a.id}`,
@@ -334,7 +356,7 @@ export default async function TodayPage({
       cta: tt("need.cta.alert"),
       alert: true,
     });
-  const moreAlerts = d.alerts.length - alerts.length;
+  const moreAlerts = open.length - alerts.length;
 
   // Activity: what changed since yesterday, newest first
   const yesterday = shiftDays(d.today, -1);
@@ -345,8 +367,8 @@ export default async function TodayPage({
     if (sameDay) return clock(at.toISOString(), "UTC", locale);
     return iso.slice(0, 10) === yesterday ? tt("act.yesterday") : dayMonth(iso, locale);
   };
-  const activity = [
-    ...recent.rows.map((r) => {
+  const activity = recent.rows
+    .map((r) => {
       const isNew = r.createdAt.slice(0, 10) >= shiftDays(d.today, -1) && r.status !== "cancelled";
       const range = `${dayMonth(r.arrivalDate, locale)}–${dayMonth(r.departureDate, locale)}`;
       const tags = [channelName(r.otaName), r.propertyTitle];
@@ -370,16 +392,7 @@ export default async function TodayPage({
         sub: tags.join(" · "),
         href: `/reservations/${r.id}`,
       };
-    }),
-    ...d.alerts.map((a) => ({
-      at: a.createdAt,
-      tone: a.severity === "critical" ? "danger" : "warning",
-      lead: "",
-      text: a.title,
-      sub: a.detail,
-      href: a.link,
-    })),
-  ]
+    })
     .sort((x, y) => (y.at > x.at ? 1 : -1))
     .slice(0, 7);
 
@@ -484,7 +497,7 @@ export default async function TodayPage({
                     <Link href={n.href} className="min-w-0 flex-1 text-sm lg:pointer-events-none">
                       <span className="block font-semibold">{n.title}</span>
                       {n.sub ? (
-                        <span className="block truncate text-xs text-muted">{n.sub}</span>
+                        <span className="line-clamp-2 text-xs text-muted">{n.sub}</span>
                       ) : null}
                     </Link>
                     <LinkButton href={n.href} size="sm" className="hidden shrink-0 lg:inline-flex">
@@ -506,6 +519,27 @@ export default async function TodayPage({
                   </li>
                 ) : null}
               </ul>
+            </Card>
+          ) : null}
+
+          {showOps && worth.cards.length > 0 ? (
+            <Card
+              title={topp("home")}
+              actions={
+                <Link
+                  href="/opportunities"
+                  className="text-xs font-semibold text-accent hover:underline"
+                >
+                  {topp("seeAll")}
+                </Link>
+              }
+            >
+              <NextIntlClientProvider
+                locale={locale}
+                messages={{ opportunities: messages.opportunities }}
+              >
+                <OpportunityCards cards={worth.cards} today={worth.today} compact />
+              </NextIntlClientProvider>
             </Card>
           ) : null}
 

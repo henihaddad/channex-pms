@@ -1,3 +1,5 @@
+import { channelTitle } from "../pricing/defaults.js";
+
 /** Spec 11 §11.4: threshold and anomaly rules, pure; the job supplies the numbers and applies ALRT-1 rate limits. */
 export type AlertType =
   | "low_occupancy"
@@ -118,7 +120,7 @@ export function zeroBookingChannel(i: {
     propertyId: i.propertyId,
     key: i.connectionId,
     severity: "critical",
-    title: `${i.propertyTitle}: no ${i.channel} booking for ${String(silentDays)} days`,
+    title: `${i.propertyTitle}: no ${i.channel === "direct" ? "direct" : channelTitle(i.channel)} booking for ${String(silentDays)} days`,
     detail:
       "This channel produced bookings before and has gone quiet: usually a silent mapping or connectivity failure.",
     link: `/channels/${i.connectionId}`,
@@ -141,7 +143,7 @@ export function cancellationSpike(i: {
     propertyId: i.propertyId,
     key: `${i.propertyId}:${i.channel}`,
     severity: "warning",
-    title: `${i.propertyTitle}: ${i.channel} cancellations at ${String(Math.round(i.recentRateBps / 100))}% (baseline ${String(Math.round(i.baselineRateBps / 100))}%)`,
+    title: `${i.propertyTitle}: ${channelTitle(i.channel)} cancellations at ${String(Math.round(i.recentRateBps / 100))}% (baseline ${String(Math.round(i.baselineRateBps / 100))}%)`,
     detail:
       "Cancellations over the last 30 days are at least twice the 12-month baseline. Check the non-refundable mix and rate parity.",
     link: `/reservations?view=cancelled_this_week`,

@@ -4723,5 +4723,135 @@
       "done": "{n, plural, one {# listing changed.} other {# listings changed.}}",
       "skipped": "{n, plural, one {# listing was skipped: it is not set up, or a rate import already sets its prices.} other {# listings were skipped: they are not set up, or a rate import already sets their prices.}}"
     }
+  },
+  "opportunities": {
+    "title": "Opportunities",
+    "lead": "What is worth fixing today, and what each thing is worth at the prices already in your calendar.",
+    "home": "Worth doing today",
+    "seeAll": "See all",
+    "cards": {
+      "blocked_nights": {
+        "title": "{n, plural, one {Open a night nobody can book} other {Open # nights nobody can book}}",
+        "why": "They are free, but shorter than the minimum stay, so no guest can reach them. This changes the stay rules on these nights only.",
+        "fix": "{n, plural, one {Open it} other {Open # nights}}",
+        "line": "{n, plural, one {# free night} other {# free nights}} in gaps shorter than the {rule}-night minimum",
+        "closed": "{n, plural, one {# free night} other {# free nights}}, but arrivals or departures are closed on the day that counts"
+      },
+      "closed_nights": {
+        "title": "{n, plural, one {Reopen a closed night with a free room} other {Reopen # closed nights with a free room}}",
+        "why": "Every rate plan is closed on these nights although a room is free. If that is on purpose, choose “Not now” and then “Never show it again”.",
+        "fix": "{n, plural, one {Reopen it} other {Reopen # nights}}",
+        "line": "{n, plural, one {# night closed} other {# nights closed}}"
+      },
+      "smart_prices": {
+        "title": "{n, plural, one {Use the smart prices waiting at one listing} other {Use the smart prices waiting at # listings}}",
+        "why": "Your pricing rules want other prices than the calendar has. Look at them listing by listing, or use them all.",
+        "fix": "{n, plural, one {Use them} other {Use them at # listings}}",
+        "line": "{n, plural, one {# night to review} other {# nights to review}}",
+        "average": "{now} → {smart} on average, next {n, plural, one {open night} other {# open nights}}",
+        "link": "Review"
+      },
+      "behind_others": {
+        "title": "{n, plural, one {Give a slow listing a push} other {Give # slow listings a push}}",
+        "why": "Your other listings sell far more of the next 30 nights. This takes {off}% off the nights that are still open, and never goes below your minimum price.",
+        "fix": "{n, plural, one {Take {off}% off} other {Take {off}% off at # listings}}",
+        "line": "{booked} of the next {nights} nights booked; your other listings have {usual}",
+        "link": "Set up smart pricing instead"
+      },
+      "balance_due": {
+        "title": "{n, plural, one {Collect an unpaid balance} other {Collect # unpaid balances}}",
+        "why": "These guests are staying now or arrive within a week, and have not paid in full.",
+        "soon": "{n, plural, one {Arrives {day}} other {# bookings, the first arrives {day}}}",
+        "here": "{n, plural, one {Here since {day}} other {# bookings, the first guest is here since {day}}}",
+        "link": "{n, plural, one {See the booking} other {See the bookings}}"
+      },
+      "no_price": {
+        "title": "{n, plural, one {Set a price for a night without one} other {Set a price for # nights without one}}",
+        "why": "A night without a price cannot be booked anywhere.",
+        "line": "{n, plural, one {# night, {day}} other {# nights, the first is {day}}}",
+        "link": "Set prices"
+      },
+      "reviews": {
+        "title": "{n, plural, one {Answer a review} other {Answer # reviews}}",
+        "why": "The next guests read your answers too.",
+        "line": "{n, plural, one {# review waiting, {score} out of 10} other {# reviews waiting, the lowest {score} out of 10}}",
+        "closes": "Answer by {day}",
+        "link": "Answer"
+      },
+      "missing_channel": {
+        "title": "{n, plural, one {Sell a listing on one more channel} other {Sell # listings on one more channel}}",
+        "why": "A channel that already works for your other listings is not connected here.",
+        "line": "{channel} brings {share}% of the bookings at {n, plural, one {your other listing} other {# of your other listings}}",
+        "link": "Connect {channel}"
+      },
+      "no_guide": {
+        "title": "{n, plural, one {Write a guest guide} other {Write # guest guides}}",
+        "why": "With a guide, guests find the Wi-Fi and the way in by themselves, and suggested replies can answer from it.",
+        "line": "No guest guide yet",
+        "link": "Write it"
+      }
+    },
+    "value": {
+      "asking": "at today’s prices",
+      "increase": "more, if those nights sell",
+      "behind": "behind your other listings",
+      "due": "to collect"
+    },
+    "moreListings": "{n, plural, one {Show one more listing} other {Show # more listings}}",
+    "fewerListings": "Show fewer",
+    "pickNight": "Leave {dates} as it is, or include it again",
+    "later": "Not now",
+    "laterFor": "Not now: {name}",
+    "never": "Never show it again",
+    "undo": "Undo",
+    "working": "One moment…",
+    "note": {
+      "blocked_nights": "{n, plural, one {# night can be booked now} other {# nights can be booked now}}, and it is on its way to your channels.",
+      "closed_nights": "{n, plural, one {# night is on sale again} other {# nights are on sale again}}, and it is on its way to your channels.",
+      "smart_prices": "{n, plural, one {# night has its smart price} other {# nights have their smart price}}, on the way to your channels.",
+      "behind_others": "{n, plural, one {# night costs less now} other {# nights cost less now}}, on the way to your channels.",
+      "gone": "{n, plural, one {One had already been booked or fixed.} other {# had already been booked or fixed.}}",
+      "nothing": "Nothing to change: somebody booked or fixed it in the meantime.",
+      "undone": "Everything is back the way it was.",
+      "later": "Put aside for a week.",
+      "never": "It will not come back.",
+      "back": "Back on the list.",
+      "failed": "That did not work, and nothing was changed. Your role may not allow it."
+    },
+    "done": {
+      "title": "What you fixed",
+      "lead": "Bookings are counted only on nights that could not be booked before, and only if they came in afterwards.",
+      "blocked_nights": "{n, plural, one {Opened # night} other {Opened # nights}}",
+      "closed_nights": "{n, plural, one {Reopened # night} other {Reopened # nights}}",
+      "smart_prices": "Used the smart prices",
+      "behind_others": "Took {off}% off the open nights",
+      "sold": "{n, plural, one {# night booked since} other {# nights booked since}}: {amount}",
+      "waiting": "Not booked yet",
+      "price": "A price change, so no result is claimed",
+      "undone": "Undone",
+      "by": "{name}, {day}",
+      "total": "{amount} booked on nights you opened"
+    },
+    "aside": {
+      "title": "Put aside",
+      "until": "Until {day}",
+      "forGood": "For good",
+      "back": "Show again"
+    },
+    "names": {
+      "blocked_nights": "Nights nobody can book",
+      "closed_nights": "Closed nights with a free room",
+      "smart_prices": "Smart prices waiting",
+      "behind_others": "Selling less than the others",
+      "balance_due": "Unpaid balance",
+      "no_price": "Nights without a price",
+      "reviews": "Reviews to answer",
+      "missing_channel": "Missing channel",
+      "no_guide": "No guest guide"
+    },
+    "empty": {
+      "title": "Nothing to fix",
+      "body": "Every free night can be booked and has a price, and nobody owes you money this week. This page looks again each time you open it."
+    }
   }
 }

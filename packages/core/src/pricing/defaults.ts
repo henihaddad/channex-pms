@@ -117,6 +117,20 @@ export function channelKey(raw: string | null | undefined): ChannelKey {
   return "other";
 }
 
+const CHANNEL_NAMES: Readonly<Record<Exclude<ChannelKey, "other">, string>> = {
+  airbnb: "Airbnb",
+  booking_com: "Booking.com",
+  vrbo: "Vrbo",
+  expedia: "Expedia",
+  direct: "Direct",
+};
+
+/** "Airbnb" for "AirBNB", "Booking.com" for "BookingCom"; a channel we do not know keeps its own name. */
+export function channelTitle(raw: string | null | undefined): string {
+  const key = channelKey(raw);
+  return key === "other" ? (raw ?? "Other") : CHANNEL_NAMES[key];
+}
+
 /**
  * What the guest sees on a channel: the local rate plus that channel's markup, rounded
  * the way the property asked. Half-up, so a markup never rounds a price below the local

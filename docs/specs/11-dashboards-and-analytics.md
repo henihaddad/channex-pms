@@ -277,3 +277,63 @@ expense and payout that needs them, and every guest who still owes.
   (`daily_kpi`, `room_night`, `booking` views) for Metabase or Superset.
 - **Perf.** The portfolio dashboard on the 200-listing seed loads under 2 s in the e2e budget.
   Materialised views are not needed at this size and are deferred.
+
+## 11.8 Opportunities
+
+*Personas: the owner-operator who has ten minutes a day, the `revenue_manager` and the
+`portfolio_manager` ([02 §2.2](./02-personas-and-rbac.md#22-personas-and-system-roles)). Status:
+shipped, 2026-12.*
+
+A report says what happened. This list says what to do about it, what it is worth, and does it.
+It is *Today → Opportunities*, the "Worth doing today" card on the front page (the first three),
+and `list_opportunities` for the host's assistant.
+
+**What it looks for** in the next 120 nights (`core/opportunities/find.ts`), for live properties
+and the plans that are sold:
+
+| Kind | When | Fix |
+|---|---|---|
+| `blocked_nights` | Free nights between two stays (1 to 13 of them) that no search can return, because of the minimum stay, an arrival or a departure rule, or a closed night. `bookableNights` applies the same rules as `checkSellable`; a property test holds the two equal. | The smallest rule change that lets the gap sell, on those nights only. |
+| `closed_nights` | A run of up to 30 closed nights with bookings or open nights on both sides, and no block on the unit. | Open them. |
+| `smart_prices` | Smart pricing in Suggest mode holds prices the calendar does not have ([06 §6.5](./06-inventory-and-rates.md)). | Write them, or review them first. |
+| `behind_others` | Occupancy of the next 30 nights is 25 points under the median of the account's other listings (at least three), with 5 or more open nights, and smart pricing is off. | 10 % off the open nights, in whole units, never below the property's minimum price. |
+| `balance_due` | A guest is in house or arrives within 7 days and still owes. | Open the booking. |
+| `no_price` | A sold plan has open nights without a price. | Open the calendar. |
+| `reviews` | Reviews that can still be answered and are not. | Open the reviews. |
+| `missing_channel` | A channel brings at least 15 % of the bookings (10 or more) of two other listings, and this one is not on it. | Start the connection. |
+| `no_guide` | Arrivals within 14 days and no published guest guide. | Write the guide. |
+
+**What each is worth is a fact, never a forecast.** `asking` is the sum of the prices already in
+the calendar for the nights a fix would open; `increase` is smart price less calendar price;
+`behind` is the median less this listing's booked nights at its own average price; `due` is
+money owed. The page says which of the four a number is. Reviews, a missing channel and a guide
+carry no number, because any number would be made up.
+
+**Order.** Value × urgency: ×3 when the first night, arrival or deadline is within 7 days, ×2
+within 14, ×1.5 within 45. Things without a number come last. One card per kind, one line per
+listing, currencies never added together.
+
+**Fixing.** The list is worked out again before anything is written, so a night that sold in the
+meantime is left alone and the answer says so. The change is an ordinary bulk operation with
+source `opportunity` ([06 §6.3](./06-inventory-and-rates.md)): pushed to every channel, in the
+history, undone in one step from the note, from "What you fixed" or from the calendar. A
+property's fix needs `ari:bulk_execute` on that property; reading needs `report:read`. "Not now"
+hides a line for 7 days, "Never show it again" for good, and both can be brought back.
+
+**What it brought.** "What you fixed" counts bookings made after the fix on the nights it freed,
+and nothing else: a cheaper price or a new price is listed without a claim, because nobody can
+know what the old one would have done.
+
+**Storage.** The list is computed, never stored: `DrizzleOpportunityRepository.facts` reads the
+portfolio in set-based queries (about 60 ms for the showcase's nine listings and 870 bookings).
+Table `opportunity_action` (migration `0033_opportunities`) keeps what a person did with a line:
+applied with its operation and the nights it freed, or put aside until a day. Undone is read from
+the operation, so an undo made anywhere counts.
+
+- **OPP-1** A night `checkSellable` would sell is never listed as blocked, and after a fix every
+  night of the gap can be booked.
+- **OPP-2** No price falls below the property's minimum price through this list.
+- **OPP-3** The same fix is offered in the console, over REST and as an MCP tool, with the same
+  permission, audit and undo.
+- **OPP-4** The front page repeats nothing: an alert whose subject is already a row above
+  is not listed a second time.

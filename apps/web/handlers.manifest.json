@@ -725,6 +725,50 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "applyOpportunitiesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "applyOpportunityAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "putAsideAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "restoreOpportunityAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "undoOpportunitiesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "undoOpportunityAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
     "file": "src/app/(console)/owners/owners.actions.ts",
     "export": "addDocumentAction",
     "kind": "action",
@@ -2146,6 +2190,27 @@
     "kind": "route",
     "wrapper": "publicRoute",
     "publicReason": "catalogue"
+  },
+  {
+    "file": "src/app/api/v1/opportunities/apply/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/api/v1/opportunities/dismiss/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/api/v1/opportunities/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "report:read"
   },
   {
     "file": "src/app/api/v1/pricing/explain/route.ts",

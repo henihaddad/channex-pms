@@ -232,6 +232,13 @@
       "when": 1798371053357,
       "tag": "0032_smart_pricing",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798373940403,
+      "tag": "0033_opportunities",
+      "breakpoints": true
     }
   ]
 }

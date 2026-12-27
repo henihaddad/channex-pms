@@ -22,6 +22,8 @@ export const AUTOMATED_RATE_SOURCES = [
   "horizon",
   "rate_import",
   "smart_pricing",
+  // a stay rule or a closed night put right from the opportunities list: nobody typed a price
+  "opportunity",
 ] as const;
 
 /** One recommendation: a price for one night on one of the engine's listings. */

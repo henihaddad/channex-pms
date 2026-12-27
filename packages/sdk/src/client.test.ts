@@ -98,4 +98,26 @@ describe("sdk client", () => {
       },
     ]);
   });
+
+  it("lists opportunities, applies the ones the host said yes to and puts one aside", async () => {
+    const calls: Array<[string, string, unknown]> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push([
+        init?.method ?? "GET",
+        input instanceof Request ? input.url : input.toString(),
+        init?.body ? JSON.parse(init.body as string) : undefined,
+      ]);
+      return new Response(JSON.stringify({ total: 0, opportunities: [] }), { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", token: "t", fetch: fake });
+    await c.opportunities.list({ kind: "blocked_nights", limit: 5 });
+    await c.opportunities.apply("p", ["blocked_nights:r:1"]);
+    await c.opportunities.dismiss("p", ["no_guide:p"], true);
+    const base = "https://pms.example/api/v1/opportunities";
+    expect(calls).toEqual([
+      ["GET", `${base}?kind=blocked_nights&limit=5`, undefined],
+      ["POST", `${base}/apply`, { propertyId: "p", keys: ["blocked_nights:r:1"] }],
+      ["POST", `${base}/dismiss`, { propertyId: "p", keys: ["no_guide:p"], forGood: true }],
+    ]);
+  });
 });

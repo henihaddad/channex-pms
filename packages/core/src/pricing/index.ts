@@ -12,6 +12,7 @@ export {
   parsePricingDefaults,
   parsePercentBps,
   channelKey,
+  channelTitle,
   guestPrice,
   channelComparison,
   type OtaChannel,

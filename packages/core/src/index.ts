@@ -24,6 +24,7 @@ export * from "./guides/index.js";
 export * from "./replies/index.js";
 export * from "./pricing/index.js";
 export * from "./smart-pricing/index.js";
+export * from "./opportunities/index.js";
 export * from "./owners/index.js";
 export * from "./analytics/index.js";
 export * from "./booking-engine/index.js";

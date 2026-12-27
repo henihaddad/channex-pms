@@ -4,7 +4,7 @@
  * place it becomes text. Pure, so server and client components share it.
  */
 
-import { Money } from "@pms/core";
+import { channelTitle, Money } from "@pms/core";
 
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
 const dateLocale = (locale: string): string => (locale === "en" ? "en-GB" : locale);
@@ -120,12 +120,12 @@ export function clock(value: string, timeZone = "UTC", locale = "en"): string {
   }).format(new Date(value));
 }
 
-/** Our own sources (staff, phone, walk-in, the booking site) read as "Direct", as the design writes it. */
+/** Our own sources (staff, phone, walk-in, the booking site) read as "Direct", a channel by its own name. */
 export function channelLabel(ota: string | null | undefined, direct = "Direct"): string {
   if (!ota) return direct;
   return ["direct", "staff", "phone", "walk_in", "walk-in", "booking_engine", "website"].includes(
     ota.toLowerCase(),
   )
     ? direct
-    : ota;
+    : channelTitle(ota);
 }

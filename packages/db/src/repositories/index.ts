@@ -64,6 +64,7 @@ export {
   type SmartPricingPlan,
   type SmartRunSummary,
 } from "./smart-pricing.js";
+export { DrizzleOpportunityRepository, type OpportunityActionRow } from "./opportunities.js";
 export { DrizzleBillingRepository, type FolioView } from "./billing.js";
 export {
   DrizzleReservationRepository,

@@ -4723,5 +4723,135 @@
       "done": "{n, plural, one {# logement modifié.} other {# logements modifiés.}}",
       "skipped": "{n, plural, one {# logement ignoré : il n'est pas configuré, ou un import fixe déjà ses prix.} other {# logements ignorés : ils ne sont pas configurés, ou un import fixe déjà leurs prix.}}"
     }
+  },
+  "opportunities": {
+    "title": "Opportunités",
+    "lead": "Ce qui vaut la peine d’être corrigé aujourd’hui, et ce que chaque chose vaut aux prix déjà dans votre calendrier.",
+    "home": "À faire aujourd’hui",
+    "seeAll": "Tout voir",
+    "cards": {
+      "blocked_nights": {
+        "title": "{n, plural, one {Ouvrir une nuit que personne ne peut réserver} other {Ouvrir # nuits que personne ne peut réserver}}",
+        "why": "Elles sont libres, mais plus courtes que le séjour minimum : aucun voyageur ne peut les réserver. Seules les règles de séjour de ces nuits changent.",
+        "fix": "{n, plural, one {L’ouvrir} other {Ouvrir # nuits}}",
+        "line": "{n, plural, one {# nuit libre, plus courte} other {# nuits libres, plus courtes}} que le minimum de {rule} nuits",
+        "closed": "{n, plural, one {# nuit libre} other {# nuits libres}}, mais l’arrivée ou le départ est fermé le jour qui compte"
+      },
+      "closed_nights": {
+        "title": "{n, plural, one {Rouvrir une nuit fermée alors qu’une chambre est libre} other {Rouvrir # nuits fermées alors qu’une chambre est libre}}",
+        "why": "Tous les plans tarifaires sont fermés ces nuits-là alors qu’une chambre est libre. Si c’est voulu, choisissez « Pas maintenant » puis « Ne plus jamais afficher ».",
+        "fix": "{n, plural, one {La rouvrir} other {Rouvrir # nuits}}",
+        "line": "{n, plural, one {# nuit fermée} other {# nuits fermées}}"
+      },
+      "smart_prices": {
+        "title": "{n, plural, one {Utiliser les prix intelligents en attente pour un logement} other {Utiliser les prix intelligents en attente pour # logements}}",
+        "why": "Vos règles veulent d’autres prix que ceux du calendrier. Regardez-les logement par logement, ou utilisez-les tous.",
+        "fix": "{n, plural, one {Les utiliser} other {Les utiliser pour # logements}}",
+        "line": "{n, plural, one {# nuit à vérifier} other {# nuits à vérifier}}",
+        "average": "{now} → {smart} en moyenne, {n, plural, one {prochaine nuit libre} other {# prochaines nuits libres}}",
+        "link": "Vérifier"
+      },
+      "behind_others": {
+        "title": "{n, plural, one {Donner un coup de pouce à un logement} other {Donner un coup de pouce à # logements}}",
+        "why": "Vos autres logements vendent bien plus de nuits sur les 30 prochaines. Ceci retire {off} % sur les nuits encore libres, sans jamais passer sous votre prix minimum.",
+        "fix": "{n, plural, one {Retirer {off} %} other {Retirer {off} % pour # logements}}",
+        "line": "{booked} des {nights} prochaines nuits réservées ; vos autres logements en ont {usual}",
+        "link": "Plutôt configurer les prix intelligents"
+      },
+      "balance_due": {
+        "title": "{n, plural, one {Encaisser un solde impayé} other {Encaisser # soldes impayés}}",
+        "why": "Ces voyageurs sont sur place ou arrivent dans la semaine, et n’ont pas tout payé.",
+        "soon": "{n, plural, one {Arrivée {day}} other {# réservations, première arrivée {day}}}",
+        "here": "{n, plural, one {Sur place depuis {day}} other {# réservations, le premier voyageur est sur place depuis {day}}}",
+        "link": "{n, plural, one {Voir la réservation} other {Voir les réservations}}"
+      },
+      "no_price": {
+        "title": "{n, plural, one {Fixer le prix d’une nuit qui n’en a pas} other {Fixer le prix de # nuits qui n’en ont pas}}",
+        "why": "Une nuit sans prix ne peut être réservée nulle part.",
+        "line": "{n, plural, one {# nuit, {day}} other {# nuits, la première {day}}}",
+        "link": "Fixer les prix"
+      },
+      "reviews": {
+        "title": "{n, plural, one {Répondre à un avis} other {Répondre à # avis}}",
+        "why": "Les prochains voyageurs lisent aussi vos réponses.",
+        "line": "{n, plural, one {# avis en attente, {score} sur 10} other {# avis en attente, le plus bas {score} sur 10}}",
+        "closes": "Répondre avant {day}",
+        "link": "Répondre"
+      },
+      "missing_channel": {
+        "title": "{n, plural, one {Vendre un logement sur un canal de plus} other {Vendre # logements sur un canal de plus}}",
+        "why": "Un canal qui marche déjà pour vos autres logements n’est pas connecté ici.",
+        "line": "{channel} apporte {share} % des réservations de {n, plural, one {votre autre logement} other {# de vos autres logements}}",
+        "link": "Connecter {channel}"
+      },
+      "no_guide": {
+        "title": "{n, plural, one {Écrire un guide du voyageur} other {Écrire # guides du voyageur}}",
+        "why": "Avec un guide, les voyageurs trouvent seuls le Wi-Fi et l’accès, et les réponses suggérées peuvent s’en servir.",
+        "line": "Pas encore de guide du voyageur",
+        "link": "L’écrire"
+      }
+    },
+    "value": {
+      "asking": "aux prix d’aujourd’hui",
+      "increase": "de plus, si ces nuits se vendent",
+      "behind": "de retard sur vos autres logements",
+      "due": "à encaisser"
+    },
+    "moreListings": "{n, plural, one {Afficher un logement de plus} other {Afficher # logements de plus}}",
+    "fewerListings": "Afficher moins",
+    "pickNight": "Laisser {dates} tel quel, ou l’inclure de nouveau",
+    "later": "Pas maintenant",
+    "laterFor": "Pas maintenant : {name}",
+    "never": "Ne plus jamais afficher",
+    "undo": "Annuler",
+    "working": "Un instant…",
+    "note": {
+      "blocked_nights": "{n, plural, one {# nuit peut maintenant être réservée} other {# nuits peuvent maintenant être réservées}} ; vos canaux sont en cours de mise à jour.",
+      "closed_nights": "{n, plural, one {# nuit est de nouveau en vente} other {# nuits sont de nouveau en vente}} ; vos canaux sont en cours de mise à jour.",
+      "smart_prices": "{n, plural, one {# nuit a son prix intelligent} other {# nuits ont leur prix intelligent}} ; vos canaux sont en cours de mise à jour.",
+      "behind_others": "{n, plural, one {# nuit coûte moins cher} other {# nuits coûtent moins cher}} ; vos canaux sont en cours de mise à jour.",
+      "gone": "{n, plural, one {Une était déjà réservée ou corrigée.} other {# étaient déjà réservées ou corrigées.}}",
+      "nothing": "Rien à changer : quelqu’un l’a réservée ou corrigée entre-temps.",
+      "undone": "Tout est revenu comme avant.",
+      "later": "Mis de côté pour une semaine.",
+      "never": "Cela ne reviendra pas.",
+      "back": "De retour dans la liste.",
+      "failed": "Cela n’a pas marché, et rien n’a été modifié. Votre rôle ne le permet peut-être pas."
+    },
+    "done": {
+      "title": "Ce que vous avez corrigé",
+      "lead": "Seules comptent les réservations arrivées ensuite, sur des nuits qui ne pouvaient pas être réservées avant.",
+      "blocked_nights": "{n, plural, one {# nuit ouverte} other {# nuits ouvertes}}",
+      "closed_nights": "{n, plural, one {# nuit rouverte} other {# nuits rouvertes}}",
+      "smart_prices": "Prix intelligents utilisés",
+      "behind_others": "{off} % retirés sur les nuits libres",
+      "sold": "{n, plural, one {# nuit réservée depuis} other {# nuits réservées depuis}} : {amount}",
+      "waiting": "Pas encore réservée",
+      "price": "Un changement de prix : aucun résultat n’est affirmé",
+      "undone": "Annulé",
+      "by": "{name}, {day}",
+      "total": "{amount} réservés sur des nuits que vous avez ouvertes"
+    },
+    "aside": {
+      "title": "Mis de côté",
+      "until": "Jusqu’au {day}",
+      "forGood": "Pour de bon",
+      "back": "Afficher de nouveau"
+    },
+    "names": {
+      "blocked_nights": "Nuits que personne ne peut réserver",
+      "closed_nights": "Nuits fermées avec une chambre libre",
+      "smart_prices": "Prix intelligents en attente",
+      "behind_others": "Se vend moins que les autres",
+      "balance_due": "Solde impayé",
+      "no_price": "Nuits sans prix",
+      "reviews": "Avis à traiter",
+      "missing_channel": "Canal manquant",
+      "no_guide": "Pas de guide du voyageur"
+    },
+    "empty": {
+      "title": "Rien à corriger",
+      "body": "Chaque nuit libre peut être réservée et a un prix, et personne ne vous doit d’argent cette semaine. Cette page vérifie de nouveau à chaque ouverture."
+    }
   }
 }
