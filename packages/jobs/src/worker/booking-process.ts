@@ -73,7 +73,10 @@ export async function livePropertyIds(
 ): Promise<Array<{ orgId: string; propertyId: string }>> {
   const rows = await rawRows<{ org_id: string; id: string }>(
     db,
-    sql`select org_id, id from property where state in ('syncing','live') and archived_at is null`,
+    // a sample portfolio has no channel to poll or compare with (spec 12 §12.3b)
+    sql`select p.org_id, p.id from property p join organization o on o.id = p.org_id
+        where p.state in ('syncing','live') and p.archived_at is null
+          and not coalesce((o.settings->>'sample')::boolean, false)`,
   );
   return rows.map((r) => ({ orgId: r.org_id, propertyId: r.id }));
 }

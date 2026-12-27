@@ -1,0 +1,355 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  FakeBillingProvider,
+  FakeClock,
+  FakeLockProvider,
+  FakePaymentProvider,
+  FakePayoutProvider,
+  Id,
+  type ConnectivityProvider,
+  type Crypto,
+} from "@pms/core";
+import { createTestDb } from "@pms/db/testing";
+import {
+  asSystem,
+  DrizzleIdentityRepository,
+  DrizzleMessagingRepository,
+  rawRows,
+  sql,
+  withoutTenant,
+  type DbHandle,
+  type Tx,
+} from "@pms/db";
+import { createLogger, QUEUES } from "@pms/runtime";
+import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
+import { queueAriPush } from "../ari-events.js";
+import { purgeOffboardedTenants, SAMPLE_KEPT_DAYS } from "../platform.js";
+import { livePropertyIds } from "../worker/booking-process.js";
+import { memoryLease } from "../worker/lease.js";
+import { buildWorkerDeps, handleQueueJob, type WorkerWiring } from "../worker/runtime.js";
+import { SAMPLE_REFUSAL } from "./provider.js";
+import { connectivityFor, isSampleOrg, paymentsFor, payoutsFor } from "./sandbox.js";
+import { createSampleWorkspace, type SampleWorkspace } from "./workspace.js";
+
+/**
+ * Spec 12 §12.3b: a sample portfolio behaves like a real one on every screen and lets nothing
+ * out. The "real" provider here fails the test on any call at all.
+ */
+let handle: DbHandle;
+let made: SampleWorkspace;
+const USER = Id.next();
+const clock = new FakeClock("2026-10-15T09:00:00Z");
+const log = createLogger({ level: "silent", service: "test" });
+const crypto: Crypto = {
+  randomToken: () => randomBytes(8).toString("hex"),
+  sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  seal: async (p) => `s:${p}`,
+  open: async (p) => p.slice(2),
+};
+const touched: string[] = [];
+const real = new Proxy({} as ConnectivityProvider, {
+  get: (_t, name) =>
+    name === "then"
+      ? undefined
+      : async () => {
+          touched.push(String(name));
+          throw new Error(`the sample reached the real provider: ${String(name)}`);
+        },
+});
+let w: WorkerWiring;
+const inOrg = <T>(fn: (tx: Tx) => Promise<T>) => asSystem(handle.db, made.orgId, fn);
+const ctl = { id: "t", delay: async () => {} };
+
+beforeAll(async () => {
+  handle = await createTestDb();
+  await withoutTenant(handle.db, async (tx) => {
+    await tx.execute(
+      sql`insert into "user" (id, email, name) values (${USER}, 'sofia@example.com', 'Sofia')`,
+    );
+  });
+  // a smaller portfolio in time, the same in shape
+  made = await createSampleWorkspace(
+    { db: handle.db, clock, crypto, log, mailer: { send: async () => {} } },
+    { userId: USER, historyDays: 100, futureDays: 40 },
+  );
+  w = {
+    db: handle.db,
+    provider: real,
+    clock,
+    crypto,
+    log,
+    mailer: { send: async () => {} },
+    lock: new FakeLockProvider(),
+    payments: new FakePaymentProvider(),
+    payouts: new FakePayoutProvider(),
+    billing: new FakeBillingProvider(),
+    limiter: new TokenBucket(clock, { baseRatePerSecond: 10, burst: 10 }),
+    breaker: new MemoryCircuitBreaker(clock),
+    lease: memoryLease(),
+    sha256Hex: (v) => crypto.sha256Hex(v),
+    appUrl: "http://localhost",
+    sellerCountry: "PT",
+    realtime: null,
+  };
+}, 120_000);
+afterAll(() => handle.close());
+
+describe("sample portfolio", () => {
+  it("fills every part of the product and never sells a unit twice", async () => {
+    expect(await isSampleOrg(handle.db, made.orgId)).toBe(true);
+    const [n] = await inOrg((tx) =>
+      rawRows<Record<string, number>>(
+        tx,
+        sql`select
+          (select count(*)::int from property where state = 'live') as properties,
+          (select count(*)::int from booking) as bookings,
+          (select count(*)::int from message_thread) as threads,
+          (select count(*)::int from review) as reviews,
+          (select count(*)::int from turnover_task) as tasks,
+          (select count(*)::int from maintenance_issue) as issues,
+          (select count(*)::int from owner_statement where state = 'paid') as paid_statements,
+          (select count(*)::int from owner_statement where state = 'draft') as draft_statements,
+          (select count(*)::int from payment) as payments,
+          (select count(*)::int from fact_room_night) as facts`,
+      ),
+    );
+    expect(n!.properties).toBe(11);
+    for (const [k, v] of Object.entries(n!)) expect(v, k).toBeGreaterThan(0);
+    const [twice] = await inOrg((tx) =>
+      rawRows<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from (
+              select r.assigned_unit_id, d.date from booking_room_day d join booking_room r on r.id = d.booking_room_id
+              where d.status = 'confirmed' and r.assigned_unit_id is not null group by 1, 2 having count(*) > 1) x`,
+      ),
+    );
+    expect(twice!.n).toBe(0);
+    const [open] = await inOrg((tx) =>
+      rawRows<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from availability_day a join room_type rt on rt.id = a.room_type_id
+            where a.available <> rt.count_of_rooms - (select count(*) from booking_room_day d
+              where d.room_type_id = a.room_type_id and d.date = a.date and d.status = 'confirmed')`,
+      ),
+    );
+    expect(open!.n).toBe(0);
+  });
+
+  it("every address in it is reserved, so no mail can leave", async () => {
+    const rows = await inOrg((tx) =>
+      rawRows<{ e: string }>(
+        tx,
+        sql`select email_enc as e from guest where email_enc is not null
+            union all select email from owner where email is not null`,
+      ),
+    );
+    expect(rows.length).toBeGreaterThan(10);
+    for (const r of rows) expect(r.e).toMatch(/\.example$/);
+  });
+
+  it("a price change is confirmed without a push", async () => {
+    const [cell] = await inOrg((tx) =>
+      rawRows<{ property_id: string; rate_plan_id: string; date: string }>(
+        tx,
+        sql`update rate_day set values = values || '{"rate": 12345}', sync_state = 'pending', version = version + 1
+            where (rate_plan_id, date) in (select rate_plan_id, date from rate_day order by date desc limit 1)
+            returning property_id, rate_plan_id, date::text as date`,
+      ),
+    );
+    await inOrg((tx) => queueAriPush(tx, made.orgId, cell!.property_id, Date.now(), "test"));
+    await handleQueueJob(
+      w,
+      buildWorkerDeps(w),
+      QUEUES.ariPush,
+      "ari.changed",
+      { orgId: made.orgId, propertyId: cell!.property_id },
+      ctl,
+      async () => {},
+    );
+    const [after] = await inOrg((tx) =>
+      rawRows<{ sync_state: string; rate: number }>(
+        tx,
+        sql`select sync_state, (synced_values->>'rate')::int as rate from rate_day
+            where rate_plan_id = ${cell!.rate_plan_id} and date = ${cell!.date}`,
+      ),
+    );
+    expect(after).toEqual({ sync_state: "synced", rate: 12345 });
+    expect(touched).toEqual([]);
+  });
+
+  it("a reply to a guest is delivered nowhere and shown as sent", async () => {
+    const threadId = await inOrg(async (tx) => {
+      const [t] = await rawRows<{ id: string }>(
+        tx,
+        sql`select id from message_thread where provider = 'airbnb' limit 1`,
+      );
+      await new DrizzleMessagingRepository(tx, made.orgId, crypto).queueGuestMessage(t!.id, {
+        body: "See you at three!",
+        authorType: "staff",
+        authorId: USER,
+        sentAt: clock.now().toString(),
+      });
+      return t!.id;
+    });
+    await handleQueueJob(
+      w,
+      buildWorkerDeps(w),
+      QUEUES.messagesSync,
+      "message.deliver",
+      { type: "message.deliver", orgId: made.orgId, payload: {} },
+      ctl,
+      async () => {},
+    );
+    const [m] = await inOrg((tx) =>
+      rawRows<{ delivery_state: string }>(
+        tx,
+        sql`select delivery_state from message where thread_id = ${threadId} order by sent_at desc limit 1`,
+      ),
+    );
+    expect(m!.delivery_state).toBe("sent");
+    expect(touched).toEqual([]);
+  });
+
+  it("is never polled, provisioned or verified against a channel", async () => {
+    const d = buildWorkerDeps(w);
+    expect((await livePropertyIds(handle.db)).filter((p) => p.orgId === made.orgId)).toEqual([]);
+    const [p] = await inOrg((tx) =>
+      rawRows<{ id: string }>(tx, sql`select id from property order by title limit 1`),
+    );
+    for (const [queue, name] of [
+      [QUEUES.system, "provisioning.run"],
+      [QUEUES.reconcileAri, "reconcile"],
+    ] as const)
+      await handleQueueJob(
+        w,
+        d,
+        queue,
+        name,
+        { orgId: made.orgId, propertyId: p!.id, timezone: "UTC" },
+        ctl,
+        async () => {},
+      );
+    expect(touched).toEqual([]);
+  });
+
+  it("refuses a channel with a sentence, and charges nobody", async () => {
+    const provider = await connectivityFor(handle.db, made.orgId, real);
+    await expect(
+      provider.createChannel(
+        { adapterCode: "AirBNB", propertyId: "p", settings: {}, mappings: [] },
+        {
+          dedupeKey: "k",
+          requestId: "r",
+        },
+      ),
+    ).rejects.toThrow(SAMPLE_REFUSAL);
+    const cards = new FakePaymentProvider();
+    const card = await (
+      await paymentsFor(handle.db, made.orgId, cards)
+    ).createIntent({
+      amountMinor: 10_000,
+      currency: "EUR",
+      paymentMethodToken: "tok",
+      capture: "automatic",
+      description: "Stay",
+      idempotencyKey: "i",
+      metadata: {},
+    });
+    expect(card.status).toBe("succeeded");
+    expect(cards.intents.size).toBe(0);
+    const banks = new FakePayoutProvider();
+    const paid = await (
+      await payoutsFor(handle.db, made.orgId, banks)
+    ).createTransfer({
+      payoutId: "p",
+      ownerId: "o",
+      destinationRef: "PT50",
+      amountMinor: 1,
+      currency: "EUR",
+      description: "",
+      idempotencyKey: "i",
+    });
+    expect(paid.state).toBe("paid");
+    expect(banks.transfers.size).toBe(0);
+    expect(touched).toEqual([]);
+  });
+
+  it("keeps its history from everybody but the purge", async () => {
+    const line = await inOrg(async (tx) => {
+      const [l] = await rawRows<{ id: string; folio_id: string }>(
+        tx,
+        sql`select l.id, l.folio_id from folio_line l limit 1`,
+      );
+      const invoice = Id.next();
+      await tx.execute(
+        sql`insert into invoice (id, org_id, property_id, folio_id, number, currency, total_minor)
+            select ${invoice}, f.org_id, f.property_id, f.id, 'S-1', f.currency, 100 from folio f where f.id = ${l!.folio_id}`,
+      );
+      await tx.execute(sql`update folio_line set invoice_id = ${invoice} where id = ${l!.id}`);
+      return l!.id;
+    });
+    // a tenant's own transaction cannot call itself a purge
+    for (const [statement, reason] of [
+      [sql`delete from booking_revision`, /append-only|permission denied/],
+      [sql`delete from folio_line where id = ${line}`, /credit note/],
+      [
+        sql`delete from owner_statement_line where statement_id in (select id from owner_statement where state in ('sent', 'paid'))`,
+        /immutable/,
+      ],
+    ] as const)
+      await expect(
+        inOrg(async (tx) => {
+          await tx.execute(sql`select set_config('app.purge_org', ${made.orgId}, true)`);
+          await tx.execute(statement);
+        }),
+      ).rejects.toMatchObject({ cause: { message: expect.stringMatching(reason) as string } });
+  });
+
+  it("comes after the person's own workspace, and deletes itself", async () => {
+    const own = Id.next();
+    await withoutTenant(handle.db, async (tx) => {
+      const identity = new DrizzleIdentityRepository(tx);
+      await identity.createOrganization({
+        id: own,
+        name: "Mine",
+        slug: "mine",
+        country: "PT",
+        defaultCurrency: "EUR",
+        locale: "en",
+        state: "active",
+      });
+    });
+    await asSystem(handle.db, own, (tx) =>
+      new DrizzleIdentityRepository(tx).createGrant({
+        id: Id.next(),
+        orgId: own,
+        subjectType: "user",
+        subjectId: USER,
+        roleKey: "org_owner",
+        customRoleId: null,
+        scopeType: "organization",
+        scopeId: own,
+        overrides: null,
+        expiresAt: null,
+        createdBy: USER,
+      }),
+    );
+    const list = () =>
+      withoutTenant(handle.db, (tx) => new DrizzleIdentityRepository(tx).listMemberships(USER));
+    expect((await list()).map((o) => [o.name, o.sample])).toEqual([
+      ["Mine", false],
+      ["Sample portfolio", true],
+    ]);
+    const deps = buildWorkerDeps(w).platform;
+    await purgeOffboardedTenants(deps);
+    expect((await list()).length).toBe(2);
+    clock.advance({ hours: 24 * (SAMPLE_KEPT_DAYS + 1) });
+    // the row's own clock is the database's: age it instead of waiting
+    await withoutTenant(handle.db, (tx) =>
+      tx.execute(sql`update organization set created_at = '2026-10-15' where id = ${made.orgId}`),
+    );
+    await purgeOffboardedTenants(deps);
+    expect((await list()).map((o) => o.name)).toEqual(["Mine"]);
+  });
+});

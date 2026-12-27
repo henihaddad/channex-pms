@@ -22,6 +22,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import type { TxRunner } from "./channels.js";
+import { payoutsFor } from "./sample/sandbox.js";
 import { pdfDataUri, textPdf } from "./statement-pdf.js";
 
 export interface OwnerDeps {
@@ -393,7 +394,8 @@ export async function executePayout(
     );
     return { state: "failed", providerRef: null };
   }
-  const outcome = await deps.payouts.createTransfer({
+  const payouts = await payoutsFor(deps.db, orgId, deps.payouts);
+  const outcome = await payouts.createTransfer({
     payoutId,
     ownerId: p.ownerId,
     destinationRef: p.destination,
@@ -427,7 +429,8 @@ export async function pollPayouts(
   );
   const out = { paid: 0, failed: 0 };
   for (const r of rows) {
-    const o = await deps.payouts.getTransfer(r.provider_ref);
+    const payouts = await payoutsFor(deps.db, r.org_id, deps.payouts);
+    const o = await payouts.getTransfer(r.provider_ref);
     if (o.state === "in_transit" || o.state === "pending") continue;
     await asSystem(deps.db, r.org_id, (tx) =>
       repoFor(deps, tx, r.org_id).updatePayout(r.id, {

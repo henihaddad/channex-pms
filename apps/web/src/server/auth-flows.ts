@@ -355,7 +355,7 @@ export const currentRoleKey = cache(currentRoleKeyUncached);
 
 async function membershipsUncached(
   userId: Id,
-): Promise<Array<{ orgId: Id; name: string; slug: string }>> {
+): Promise<Array<{ orgId: Id; name: string; slug: string; sample: boolean }>> {
   const c = await container();
   return withoutTenant(c.db.db, (tx) => new DrizzleIdentityRepository(tx).listMemberships(userId));
 }

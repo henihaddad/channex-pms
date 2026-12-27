@@ -33,7 +33,12 @@ export default async function StorefrontPage({
   const orgs = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ org_id: string; name: string }>(
       tx,
-      sql`select distinct s.org_id, o.name from booking_engine_settings s join organization o on o.id = s.org_id where s.enabled ${sp.org ? sql`and s.org_id = ${sp.org}` : sql``} order by o.name`,
+      sql`select distinct s.org_id, o.name from booking_engine_settings s join organization o on o.id = s.org_id where s.enabled ${
+        // a sample portfolio (spec 12 §12.3b) is only ever shown to whoever has its link
+        sp.org
+          ? sql`and s.org_id = ${sp.org}`
+          : sql`and not coalesce((o.settings->>'sample')::boolean, false)`
+      } order by o.name`,
     ),
   );
   const adults = Number(sp.adults ?? 2);

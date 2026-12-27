@@ -19,7 +19,10 @@ const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 export async function generateMetadata({ params }: { params: Promise<{ propertyId: string }> }) {
   const { propertyId } = await params;
   const [site, t] = await Promise.all([propertySite(propertyId), getTranslations("book")]);
-  return { title: site?.title ?? t("title") };
+  return {
+    title: site?.title ?? t("title"),
+    ...(site?.sample ? { robots: { index: false, follow: false } } : {}),
+  };
 }
 
 /**

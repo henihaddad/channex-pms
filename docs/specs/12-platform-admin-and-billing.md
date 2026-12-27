@@ -74,6 +74,31 @@ stateDiagram-v2
   certificate of deletion. **No hostage data, ever** — it is the reason to choose an
   open platform.
 
+  Erasure is complete: the triggers that keep booking revisions, invoiced folio lines and sent
+  statements immutable let the purge job, and only it, remove the rows of the one organization it
+  names (`app.purge_org`, set outside every tenant). The audit chain and a tombstone stay.
+
+## 12.3b Sample portfolio
+
+A new user judges a PMS by what it looks like with their business in it, and on the first day it is
+empty. "Explore with sample data" on the first-run screen (and in Settings › Organization) opens a
+complete, invented business in under ten seconds: 11 listings in Lisbon, Porto and the Algarve, a
+year of past bookings and the ones ahead, guest conversations, cleaning, owners with statements,
+money and reviews. Personas: the host deciding whether to move here, the manager training a new
+colleague (spec 02).
+
+- **It is an organization like any other**, flagged `settings.sample`. No screen has a special case,
+  so what a visitor tries is the product, not a demo. One per person; opening it again returns to it.
+- **Nothing leaves it** (`packages/jobs/src/sample/sandbox.ts`). Its connectivity, payment and payout
+  providers are sample ones: replies and prices are accepted and recorded, connecting a channel or a
+  bank is refused with a sentence that says why. Guests and owners have reserved `example` addresses,
+  which the mailer drops. The worker's polls skip it, and the public storefront does not list it.
+- **What only makes sense for a real business is refused** (`sample_portfolio`, 409): billing, API
+  keys, plugins, webhooks and transferring ownership.
+- **It ends.** A banner says where you are, with "Back to my workspace" and "Delete the sample".
+  A sample nobody deletes is purged after 60 days by `tenants.purge`.
+- The same builder seeds a local database: `pnpm --filter @pms/testkit seed:sample`.
+
 ## 12.4 Quotas and fair use (SaaS mode)
 
 Per plan: properties, rooms, users, API requests/minute, webhook endpoints,

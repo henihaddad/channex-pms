@@ -1636,6 +1636,34 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/workspace.actions.ts",
+    "export": "deleteSampleAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "auth"
+  },
+  {
+    "file": "src/app/(console)/workspace.actions.ts",
+    "export": "leaveSampleAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "auth"
+  },
+  {
+    "file": "src/app/(console)/workspace.actions.ts",
+    "export": "openSampleAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "auth"
+  },
+  {
+    "file": "src/app/(console)/workspace.actions.ts",
+    "export": "switchOrgAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "auth"
+  },
+  {
     "file": "src/app/(guest)/guest/guest.actions.ts",
     "export": "addExtraAction",
     "kind": "action",

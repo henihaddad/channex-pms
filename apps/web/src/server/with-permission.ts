@@ -54,6 +54,15 @@ const BILLING_ONLY_ALLOWED: ReadonlySet<string> = new Set([
   "export:execute",
 ]);
 
+/** Closed in a sample portfolio: what costs money, or opens it to the outside. */
+const SAMPLE_BLOCKED: ReadonlySet<string> = new Set([
+  "billing:manage",
+  "api_key:create",
+  "plugin:install",
+  "webhook:manage",
+  "org:transfer_ownership",
+]);
+
 /** What a permission-wrapped handler receives. Everything it needs; nothing it could misuse. */
 export interface ActorCtx {
   orgId: Id;
@@ -175,10 +184,17 @@ export function withPermission<A extends unknown[], O>(
       const result = await withTenant(c.db.db, { orgId, actor, requestId: rid }, async (tx) => {
         const repo = new DrizzleIdentityRepository(tx);
         // spec 12 §12.3: a suspended or expired tenant keeps syncing but the console closes, except billing
-        const [orgRow] = await rawRows<{ state: TenantState }>(
+        const [orgRow] = await rawRows<{ state: TenantState; sample: boolean }>(
           tx,
-          sql`select state from organization where id = ${orgId}`,
+          sql`select state, coalesce((settings->>'sample')::boolean, false) as sample from organization where id = ${orgId}`,
         );
+        // spec 12 §12.3b: a sample portfolio has no plan to buy and no key worth handing out
+        if (orgRow?.sample && SAMPLE_BLOCKED.has(permission))
+          throw new HttpProblem(
+            409,
+            "sample_portfolio",
+            "This is the sample portfolio: switch to your own workspace first",
+          );
         if (
           orgRow &&
           consoleAccess(orgRow.state) === "billing_only" &&

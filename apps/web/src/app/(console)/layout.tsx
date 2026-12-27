@@ -11,8 +11,9 @@ import { consoleContext } from "@/server/console-context";
 import { currentRoleKey, currentUserProfile, memberships } from "@/server/auth-flows";
 import { logoutAction } from "../(auth)/auth.actions";
 import { setLocaleAction } from "./shell.actions";
+import { deleteSampleAction, leaveSampleAction, switchOrgAction } from "./workspace.actions";
 import { Logo } from "@/components/logo";
-import { Alert, LinkButton, type PaletteItem } from "@/components/ui";
+import { Alert, ConfirmSubmit, LinkButton, SubmitButton, type PaletteItem } from "@/components/ui";
 import { ConsoleHotkeys } from "@/components/ui/hotkeys";
 import { paletteSearch } from "./palette.actions";
 import { ConsoleShell, type NavSectionDef } from "./console-shell";
@@ -236,12 +237,30 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           </Link>
         ) : null}
         {orgs.length > 1 ? (
-          <Link
-            href="/settings/organization"
-            className="rounded-lg px-3 py-2 text-foreground hover:bg-default"
-          >
-            {t("switchOrg")}
-          </Link>
+          <form action={switchOrgAction} className="flex flex-col border-b border-border pb-1">
+            <p className="px-3 pt-1.5 pb-1 text-[11px] font-bold tracking-wider text-muted uppercase">
+              {t("switchOrg")}
+            </p>
+            {orgs.map((o) => (
+              <button
+                key={o.orgId}
+                type="submit"
+                name="orgId"
+                value={o.orgId}
+                disabled={o.orgId === org?.orgId}
+                aria-current={o.orgId === org?.orgId ? "true" : undefined}
+                className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-start text-foreground hover:bg-default disabled:cursor-default disabled:hover:bg-transparent"
+                data-testid="switch-org"
+              >
+                <span className="truncate">{o.name}</span>
+                {o.orgId === org?.orgId ? (
+                  <span aria-hidden="true" className="text-accent">
+                    ✓
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </form>
         ) : null}
         <form action={logoutAction}>
           <button
@@ -336,6 +355,34 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
 
   const banners = (
     <>
+      {org?.sample ? (
+        <Alert tone="info" live={false} data-testid="sample-banner">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <span>
+              <strong className="font-semibold">{t("sample.title")}</strong> {t("sample.body")}
+            </span>
+            <span className="flex shrink-0 gap-2">
+              <form action={leaveSampleAction}>
+                <SubmitButton variant="secondary" size="sm" testId="sample-leave">
+                  {t("sample.leave")}
+                </SubmitButton>
+              </form>
+              <form action={deleteSampleAction}>
+                <ConfirmSubmit
+                  variant="ghost"
+                  title={t("sample.deleteTitle")}
+                  body={t("sample.deleteBody")}
+                  confirmLabel={t("sample.delete")}
+                  cancelLabel={t("sample.keep")}
+                  testId="sample-delete"
+                >
+                  {t("sample.delete")}
+                </ConfirmSubmit>
+              </form>
+            </span>
+          </div>
+        </Alert>
+      ) : null}
       {cx?.impersonation ? (
         <Alert tone="warning" live={false} data-testid="impersonation-banner">
           {to("banner", {

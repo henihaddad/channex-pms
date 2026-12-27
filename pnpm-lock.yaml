@@ -531,6 +531,9 @@ importers:
       '@pms/db':
         specifier: workspace:*
         version: link:../db
+      '@pms/jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@pms/runtime':
         specifier: workspace:*
         version: link:../runtime

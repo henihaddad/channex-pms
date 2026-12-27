@@ -41,6 +41,7 @@ import {
 import { CHANNEX_PRODUCTION, CHANNEX_STAGING, channexChannelScreenUrl } from "@pms/connectivity";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { orgProvider } from "@/server/org-provider";
 import { icalPath, icalToken } from "@/server/ical";
 import { HttpProblem } from "@/server/errors";
 import { airbnbAccount, importAirbnbListing } from "@/server/airbnb";
@@ -141,7 +142,7 @@ export const pauseAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     const c = await container();
     await pauseConnection(
-      { provider: c.provider, clock: c.clock, log: c.log },
+      { provider: await orgProvider(ctx), clock: c.clock, log: c.log },
       ctx.orgId,
       String(fd.get("connectionId")),
       true,
@@ -160,7 +161,7 @@ export const resumeAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     const c = await container();
     await pauseConnection(
-      { provider: c.provider, clock: c.clock, log: c.log },
+      { provider: await orgProvider(ctx), clock: c.clock, log: c.log },
       ctx.orgId,
       String(fd.get("connectionId")),
       false,
@@ -180,7 +181,7 @@ export const removeAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     const c = await container();
     await removeConnection(
-      { provider: c.provider, clock: c.clock, log: c.log },
+      { provider: await orgProvider(ctx), clock: c.clock, log: c.log },
       ctx.orgId,
       String(fd.get("connectionId")),
       (fn) => fn(ctx.tx),
@@ -196,7 +197,10 @@ export const getDescriptor = withPermission<[{ adapterCode: string }], AdapterDe
   { scope: "organization", audit: false },
   async (ctx, { adapterCode }) => {
     const c = await container();
-    return c.provider.getAdapterDescriptor(adapterCode, meta(ctx, "channel.descriptor"));
+    return (await orgProvider(ctx)).getAdapterDescriptor(
+      adapterCode,
+      meta(ctx, "channel.descriptor"),
+    );
   },
 );
 
@@ -223,7 +227,9 @@ export const testConnectionAction = withPermission<
   async (ctx, input) => {
     const c = await container();
     const idMap = await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).idMap(input.propertyId);
-    const r = await c.provider.testConnection(
+    const r = await (
+      await orgProvider(ctx)
+    ).testConnection(
       {
         adapterCode: input.adapterCode,
         propertyId: idMap.property.remote,
@@ -261,7 +267,9 @@ export const loadBothSides = withPermission<[WizardSettings], BothSides>(
     const d = await repo.get(input.propertyId);
     if (!d) throw new HttpProblem(404, "not_found", "Property not found");
     const idMap = await repo.idMap(input.propertyId);
-    const options = await c.provider.readChannelMappingOptions(
+    const options = await (
+      await orgProvider(ctx)
+    ).readChannelMappingOptions(
       {
         adapterCode: input.adapterCode,
         propertyId: idMap.property.remote,
@@ -334,7 +342,9 @@ export const createConnectionAction = withPermission<
     const d = await repo.get(input.propertyId);
     if (!d) throw new HttpProblem(404, "not_found", "Property not found");
     const idMap = await repo.idMap(input.propertyId);
-    const options = await c.provider.readChannelMappingOptions(
+    const options = await (
+      await orgProvider(ctx)
+    ).readChannelMappingOptions(
       {
         adapterCode: input.adapterCode,
         propertyId: idMap.property.remote,
@@ -392,7 +402,7 @@ export const activateAction = withPermission<
     const c = await container();
     try {
       const r = await activateConnection(
-        { provider: c.provider, clock: c.clock, log: c.log },
+        { provider: await orgProvider(ctx), clock: c.clock, log: c.log },
         ctx.orgId,
         connectionId,
         (fn) => fn(ctx.tx),
@@ -428,10 +438,9 @@ async function theirRooms(
     connection.settings.managedIn === "channex" &&
     connection.channexChannelId
   ) {
-    const listings = await c.provider.listChannelListings(
-      { id: connection.channexChannelId },
-      meta(ctx, "channel.listings"),
-    );
+    const listings = await (
+      await orgProvider(ctx)
+    ).listChannelListings({ id: connection.channexChannelId }, meta(ctx, "channel.listings"));
     return listings.map((l) => ({
       code: l.id,
       title: `${l.title}${l.city ? ` · ${l.city}` : ""}`,
@@ -444,7 +453,9 @@ async function theirRooms(
       ],
     }));
   }
-  const options = await c.provider.readChannelMappingOptions(
+  const options = await (
+    await orgProvider(ctx)
+  ).readChannelMappingOptions(
     { adapterCode: connection.adapterCode, propertyId: remotePropertyId, settings },
     meta(ctx, "channel.mapping_details"),
   );
@@ -541,7 +552,7 @@ export const saveMappingsAction = withPermission<
     await ch.replaceMappings(connectionId, mappings, () => Id.next());
     // the provider holds the mapping set too: replaced as a whole (docs: PUT /channels/{id})
     await syncMappings(
-      { provider: c.provider, clock: c.clock, log: c.log },
+      { provider: await orgProvider(ctx), clock: c.clock, log: c.log },
       ctx.orgId,
       connectionId,
       (fn) => fn(ctx.tx),
@@ -597,10 +608,9 @@ export const importListingsPreview = withPermission<[{ connectionId: string }], 
   async (ctx, { connectionId }) => {
     const c = await container();
     const { channelId, mapped } = await airbnbChannelOf(ctx, connectionId);
-    const listings = await c.provider.listChannelListings(
-      { id: channelId },
-      meta(ctx, "airbnb.listings"),
-    );
+    const listings = await (
+      await orgProvider(ctx)
+    ).listChannelListings({ id: channelId }, meta(ctx, "airbnb.listings"));
     const properties = await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).list();
     return listings
       .filter((l) => !mapped.has(l.id))
@@ -688,10 +698,9 @@ export const channexScreenAction = withPermission<[{ propertyId: string }], { ur
   async (ctx, input) => {
     const c = await container();
     const idMap = await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).idMap(input.propertyId);
-    const { token } = await c.provider.createChannelSession(
-      idMap.property.remote,
-      meta(ctx, "channel.session"),
-    );
+    const { token } = await (
+      await orgProvider(ctx)
+    ).createChannelSession(idMap.property.remote, meta(ctx, "channel.session"));
     if (!process.env.CHANNEX_API_KEY)
       return {
         url: `/api/v1/test/channex-screen?oauth_session_key=${token}&property_id=${idMap.property.remote}`,
@@ -718,7 +727,9 @@ export const syncConnectionsAction = withPermission<[FormData], void>(
     const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
     const idMap = await repo.idMap(propertyId);
     const toLocal = new Map(idMap.ratePlans.map((r) => [r.remote, r.local]));
-    const remote = await c.provider.listChannels(idMap.property.remote, meta(ctx, "channel.list"));
+    const remote = await (
+      await orgProvider(ctx)
+    ).listChannels(idMap.property.remote, meta(ctx, "channel.list"));
     const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);
     const existing = await ch.listConnections(propertyId);
     const t = await getTranslations({ locale: ctx.locale, namespace: "channels.detail" });

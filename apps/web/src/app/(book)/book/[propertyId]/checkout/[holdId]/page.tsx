@@ -5,6 +5,7 @@ import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
 import { parsePolicy } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand, orgForHold } from "@/server/booking-engine";
+import { orgPayments } from "@/server/org-provider";
 import { clock, day, dayMonth, money } from "@/lib/format";
 import { Photo, SiteMain } from "@/components/site";
 import { BookFooter, BookHeader } from "../../../chrome";
@@ -36,8 +37,8 @@ export default async function CheckoutPage({
   if (!orgId) notFound();
   const [t, locale] = await Promise.all([getTranslations("book"), getLocale()]);
   const c = await container();
-  // the brand is a separate read: alongside the hold, not after it
-  const [data, org] = await Promise.all([
+  // the brand and the card processor are separate reads: alongside the hold, not after it
+  const [data, org, payments] = await Promise.all([
     asSystem(c.db.db, orgId, async (tx) => {
       const repo = new DrizzleBookingEngineRepository(tx, orgId, c.crypto);
       const hold = await repo.hold(holdId);
@@ -47,6 +48,7 @@ export default async function CheckoutPage({
       return { hold, property, labels };
     }),
     orgBrand(orgId),
+    orgPayments(orgId),
   ]);
   if (!data) notFound();
   const { hold, property: p, labels } = data;
@@ -128,7 +130,7 @@ export default async function CheckoutPage({
                 needsPayment={q.dueNowMinor > 0}
                 guest={hold.guest ? { ...hold.guest, consent: hold.consentMarketing } : null}
                 publishableKey={process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null}
-                paymentMode={c.payments.checkout === "redirect" ? "redirect" : "fields"}
+                paymentMode={payments.checkout === "redirect" ? "redirect" : "fields"}
                 returning={sp.paid === "1" && q.dueNowMinor > 0}
                 paymentLine={paymentLine}
                 acceptLine={t("acceptTerms", {

@@ -56,6 +56,7 @@ import { queueAriPush } from "./ari-events.js";
 import { recomputeAvailability } from "./availability.js";
 import type { TxRunner } from "./channels.js";
 import { issueCredential } from "./operations.js";
+import { paymentsFor } from "./sample/sandbox.js";
 
 export interface EngineDeps {
   db: Db;
@@ -352,10 +353,11 @@ export async function expireHolds(deps: EngineDeps, orgId?: string): Promise<num
     // payment is read before the room is given back (never silently lose a booking). One still
     // being paid keeps its room for a grace period. The provider call runs outside a transaction.
     const outcomes = new Map<string, PaymentIntent>();
+    const payments = await paymentsFor(deps.db, org, deps.payments);
     for (const h of expired) {
       if (!h.paymentIntentId) continue;
       try {
-        outcomes.set(h.id, await deps.payments.confirmIntent(h.paymentIntentId));
+        outcomes.set(h.id, await payments.confirmIntent(h.paymentIntentId));
       } catch (e) {
         deps.log.warn(
           { holdId: h.id, err: e instanceof Error ? e.message : String(e) },
@@ -497,12 +499,13 @@ export async function confirmBooking(
   const dueNow = hold.quote.dueNowMinor;
   let intent: PaymentIntent | null = null;
   if (dueNow > 0) {
-    const redirect = deps.payments.checkout === "redirect";
-    if (hold.paymentIntentId) intent = await deps.payments.confirmIntent(hold.paymentIntentId);
+    const payments = await run((tx) => paymentsFor(tx, orgId, deps.payments));
+    const redirect = payments.checkout === "redirect";
+    if (hold.paymentIntentId) intent = await payments.confirmIntent(hold.paymentIntentId);
     else {
       if (!input.paymentMethodToken && !redirect)
         throw new EngineError("payment_required", "A payment method is required");
-      intent = await deps.payments.createIntent({
+      intent = await payments.createIntent({
         amountMinor: dueNow,
         currency: hold.quote.currency,
         paymentMethodToken: input.paymentMethodToken ?? "",
@@ -1174,7 +1177,8 @@ export async function guestCancel(
   const refundable = Math.max(0, r.paidMinor - r.fee);
   let refundedMinor = 0;
   if (refundable > 0 && r.paidRef) {
-    const refund = await deps.payments.refund(r.paidRef, refundable, `refund:${bookingId}`);
+    const payments = await run((tx) => paymentsFor(tx, orgId, deps.payments));
+    const refund = await payments.refund(r.paidRef, refundable, `refund:${bookingId}`);
     if (refund.status === "succeeded") {
       refundedMinor = refundable;
       await run((tx) =>

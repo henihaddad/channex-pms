@@ -66,6 +66,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Explore with sample data (spec 12 §12.3b; personas: the host deciding whether to move here and the
+  manager training a colleague, spec 02). One click on the first screen opens an invented business:
+  11 listings, a year of bookings, conversations, cleaning, owners, statements and money. Every
+  screen works, nothing in it reaches a channel, a guest or a bank, and it deletes itself after 60
+  days. `pnpm --filter @pms/testkit seed:sample` puts the same business in a local database.
+
 - Claude can run the Airbnb account end to end (spec 04 §4.7a, spec 07 CH-5, persona "the host
   who runs the business through Claude", spec 02). New tools and API routes:
   `connect_airbnb` (the link to approve OTAbridge on airbnb.com, the one step only the host

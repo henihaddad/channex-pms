@@ -1,0 +1,1043 @@
+import {
+  createProperty,
+  Id,
+  LocalDate,
+  projectRevision,
+  type BookingRevisionPayload,
+  type Clock,
+  type Crypto,
+  type Mailer,
+  type PropertyInput,
+} from "@pms/core";
+import { mulberry32 } from "@pms/connectivity";
+import {
+  asSystem,
+  DrizzleBookingEngineRepository,
+  DrizzleGuideRepository,
+  DrizzleIdentityRepository,
+  DrizzleMessagingRepository,
+  DrizzleOperationsRepository,
+  DrizzleOwnerRepository,
+  DrizzlePropertyRepository,
+  schema,
+  sql,
+  type Db,
+  type Tx,
+} from "@pms/db";
+import type { Logger } from "@pms/runtime";
+import { nightlyRollups, computeAlerts } from "../analytics.js";
+import { PLAN_WINDOW_DAYS } from "../operations.js";
+import { executePayout, generateStatement, initiatePayout, sendStatement } from "../owners.js";
+import { samplePayouts } from "./sandbox.js";
+import { samplePhotos } from "./cover.js";
+import {
+  SAMPLE_CHECKLIST,
+  SAMPLE_CONVERSATIONS,
+  SAMPLE_EXPENSES,
+  SAMPLE_GUESTS,
+  SAMPLE_ISSUES,
+  SAMPLE_LISTINGS,
+  SAMPLE_OWNERS,
+  SAMPLE_REVIEWS,
+  type SampleListing,
+} from "./data.js";
+
+/**
+ * The sample portfolio (spec 12 §12.3b): a workspace of its own, filled with a small
+ * manager's last year and next five months, so someone can judge the product before
+ * connecting anything. It is a separate organization flagged `settings.sample`, whose traffic
+ * never leaves the building (`sandbox.ts`).
+ *
+ * Persona: the owner-operator deciding whether to switch and the self-hosting developer
+ * trying the software (spec 02 §2.2).
+ */
+export interface SampleDeps {
+  db: Db;
+  clock: Clock;
+  crypto: Crypto;
+  log: Logger;
+  mailer: Mailer;
+}
+
+export interface SampleWorkspace {
+  orgId: string;
+  slug: string;
+  properties: number;
+  bookings: number;
+  threads: number;
+}
+
+const DAY = 86_400_000;
+/** A year back, so every report has last year's month to compare with. */
+const HISTORY_DAYS = 365;
+const FUTURE_DAYS = 160;
+const HORIZON_DAYS = 400;
+
+/** Share of nights sold by how far away they are, before the listing's own luck. */
+function pace(daysAhead: number): number {
+  if (daysAhead < 0) return 0.84;
+  if (daysAhead < 10) return 0.8;
+  if (daysAhead < 25) return 0.62;
+  if (daysAhead < 50) return 0.44;
+  if (daysAhead < 90) return 0.26;
+  return 0.12;
+}
+
+/** Price of one night: season, weekend and a little noise, whole euros, integer cents. */
+function nightlyMinor(baseMinor: number, d: LocalDate, rand: () => number): number {
+  const seasonBps = [
+    7_800, 8_000, 8_900, 10_200, 10_900, 12_300, 13_800, 14_600, 12_100, 10_300, 8_400, 9_200,
+  ][d.month - 1]!;
+  const weekendBps = d.dayOfWeek === 5 || d.dayOfWeek === 6 ? 11_800 : 10_000;
+  const noiseBps = 9_700 + Math.floor(rand() * 600);
+  const minor = Math.round((((baseMinor * seasonBps) / 10_000) * weekendBps) / 10_000);
+  return Math.round((minor * noiseBps) / 1_000_000) * 100;
+}
+
+const CHANNELS = [
+  { name: "Airbnb", share: 46, markupBps: 0, commissionBps: 1_550, collect: "ota" as const },
+  {
+    name: "Booking.com",
+    share: 30,
+    markupBps: 800,
+    commissionBps: 1_500,
+    collect: "property" as const,
+  },
+  { name: "Vrbo", share: 8, markupBps: 500, commissionBps: 800, collect: "ota" as const },
+  { name: "Expedia", share: 4, markupBps: 800, commissionBps: 1_800, collect: "ota" as const },
+  { name: "direct", share: 12, markupBps: 0, commissionBps: 0, collect: "property" as const },
+];
+
+const pick = <T>(xs: readonly T[], r: number): T => xs[Math.floor(r * xs.length) % xs.length]!;
+
+async function chunked<T>(rows: T[], size: number, write: (part: T[]) => Promise<unknown>) {
+  for (let i = 0; i < rows.length; i += size) await write(rows.slice(i, i + size));
+}
+
+interface Stay {
+  propertyId: string;
+  listing: SampleListing;
+  roomTypeId: string;
+  ratePlanId: string;
+  unitId: string;
+  arrival: LocalDate;
+  departure: LocalDate;
+  nightly: Record<string, number>;
+  channel: (typeof CHANNELS)[number];
+  guest: (typeof SAMPLE_GUESTS)[number];
+  bookedOn: LocalDate;
+  cancelled: boolean;
+  adults: number;
+  children: number;
+}
+
+interface SeededBooking {
+  id: string;
+  channexBookingId: string;
+  stay: Stay;
+  totalMinor: number;
+  bookedAt: string;
+}
+
+export async function createSampleWorkspace(
+  deps: SampleDeps,
+  input: {
+    userId: string;
+    seed?: number;
+    name?: string;
+    historyDays?: number;
+    futureDays?: number;
+  },
+): Promise<SampleWorkspace> {
+  const orgId = Id.next();
+  const slug = `sample-${orgId.slice(-8)}`;
+  const seed = input.seed ?? 20_261_227;
+  const rand = mulberry32(seed);
+  const history = input.historyDays ?? HISTORY_DAYS;
+  const future = input.futureDays ?? FUTURE_DAYS;
+  const nowMs = deps.clock.now().epochMilliseconds;
+  const nowIso = deps.clock.now().toString();
+  const today = deps.clock.today("Europe/Lisbon");
+  const hoursAgo = (h: number): string => new Date(nowMs - h * 3_600_000).toISOString();
+
+  const counts = await asSystem(deps.db, orgId, async (tx) => {
+    const identity = new DrizzleIdentityRepository(tx);
+    await identity.createOrganization({
+      id: orgId,
+      name: input.name ?? "Sample portfolio",
+      slug,
+      country: "PT",
+      defaultCurrency: "EUR",
+      locale: "en",
+      state: "active",
+    });
+    await tx.execute(
+      sql`update organization set settings = jsonb_build_object('sample', true, 'payout_four_eyes_minor', 100000000) where id = ${orgId}`,
+    );
+    await identity.createGrant({
+      id: Id.next(),
+      orgId,
+      subjectType: "user",
+      subjectId: input.userId as Id,
+      roleKey: "org_owner",
+      customRoleId: null,
+      scopeType: "organization",
+      scopeId: orgId,
+      overrides: null,
+      expiresAt: null,
+      createdBy: input.userId as Id,
+    });
+
+    // ---- groups and listings -----------------------------------------------------------------
+    const groups = new Map<string, string>();
+    for (const g of new Set(SAMPLE_LISTINGS.map((l) => l.group))) {
+      const id = Id.next();
+      groups.set(g, id);
+      await tx.insert(schema.propertyGroup).values({ id, orgId, name: g, kind: "city" });
+    }
+    const repo = new DrizzlePropertyRepository(tx, orgId);
+    const engine = new DrizzleBookingEngineRepository(tx, orgId, deps.crypto);
+    const guides = new DrizzleGuideRepository(tx, orgId);
+    const made: Array<{
+      listing: SampleListing;
+      propertyId: string;
+      rooms: Array<{
+        roomTypeId: string;
+        ratePlanId: string;
+        unitIds: string[];
+        baseMinor: number;
+        sleeps: number;
+      }>;
+    }> = [];
+    for (const [i, l] of SAMPLE_LISTINGS.entries()) {
+      const spec: PropertyInput = {
+        title: l.title,
+        kind: l.kind,
+        currency: "EUR",
+        timezone: "Europe/Lisbon",
+        address: { line1: l.address, city: l.city, zip: l.zip, country: l.country },
+        sleeps: l.sleeps,
+        settings: {
+          content: {
+            description: l.description,
+            amenities: l.amenities,
+            photos: samplePhotos(l.palette, i, i === 6 ? 2 : 5),
+            bedrooms: l.bedrooms,
+            bathrooms: l.bathrooms,
+          },
+          pricing: {
+            markupBps: { airbnb: 0, booking_com: 800, vrbo: 500, expedia: 800 },
+            rounding: "unit",
+            discounts: { weeklyBps: 800, monthlyBps: 2_000 },
+          },
+        },
+        ...(l.roomTypes
+          ? {
+              roomTypes: l.roomTypes.map((r) => ({
+                title: r.title,
+                countOfRooms: r.units.length,
+                occAdults: r.sleeps,
+                occChildren: 0,
+                unitNames: r.units,
+              })),
+              ratePlans: l.roomTypes.map((r) => ({
+                title: "Standard",
+                roomTypeTitle: r.title,
+                baseRateMinor: r.baseMinor,
+                minStay: 1,
+              })),
+            }
+          : { ratePlans: [{ title: "Standard", baseRateMinor: l.baseMinor, minStay: 2 }] }),
+      };
+      const created = await createProperty(
+        {
+          repo,
+          clock: deps.clock,
+          orgId,
+          horizonDays: HORIZON_DAYS,
+          webhookCredentials: async () => ({
+            token: deps.crypto.randomToken(24),
+            secretSealed: await deps.crypto.seal(deps.crypto.randomToken(24)),
+          }),
+        },
+        spec,
+      );
+      if (!created.ok) throw new Error(created.error.message);
+      const c = created.value;
+      await repo.setPropertyState(c.property.id, "live");
+      // setup is finished by definition: the provisioning sweep must never pick it up
+      await repo.saveProvisioning(c.property.id, {
+        step: "live",
+        refs: {},
+        attempts: 0,
+        lastError: null,
+      });
+      await tx.execute(
+        sql`update property set settings = settings || jsonb_build_object('lastVerifiedAt', ${hoursAgo(5)}::text, 'lastDrift', 0) where id = ${c.property.id}`,
+      );
+      await repo.addToGroups(c.property.id, [groups.get(l.group)! as Id]);
+      await repo.insertPolicy({
+        id: Id.next(),
+        propertyId: c.property.id,
+        title: "House policy",
+        checkInTime: "15:00",
+        checkOutTime: "11:00",
+        cancellation: { type: "flexible", freeUntilDaysBefore: 5, lateFeePercent: 100 },
+      });
+      const rooms = c.roomTypes.map((rt) => ({
+        roomTypeId: rt.id,
+        ratePlanId: c.ratePlans.find((p) => p.roomTypeId === rt.id)!.id,
+        unitIds: c.units.filter((u) => u.roomTypeId === rt.id).map((u) => u.id as string),
+        baseMinor: l.roomTypes?.find((r) => r.title === rt.title)?.baseMinor ?? l.baseMinor,
+        sleeps: rt.occAdults,
+      }));
+      made.push({ listing: l, propertyId: c.property.id, rooms });
+      // every calendar night at its season's price; synced, because there is no channel to sync with
+      for (const r of rooms) {
+        const cells: Array<{ date: string; rate: number; minStay: number }> = [];
+        for (let k = 0; k < HORIZON_DAYS; k++) {
+          const d = today.plusDays(k);
+          const weekend = d.dayOfWeek === 5 || d.dayOfWeek === 6;
+          const summer = d.month >= 7 && d.month <= 8;
+          cells.push({
+            date: d.toString(),
+            rate: nightlyMinor(r.baseMinor, d, rand),
+            minStay: l.kind === "multi_unit" ? 1 : summer ? 4 : weekend ? 2 : 2,
+          });
+        }
+        await tx.execute(
+          sql`update rate_day r set values = jsonb_build_object('rate', c.rate, 'minStay', c."minStay", 'stopSell', false, 'closedToArrival', false, 'closedToDeparture', false), sync_state = 'synced', synced_values = r.values
+              from jsonb_to_recordset(${JSON.stringify(cells)}::jsonb) as c(date date, rate int, "minStay" int)
+              where r.rate_plan_id = ${r.ratePlanId} and r.date = c.date`,
+        );
+        await tx.execute(
+          sql`update rate_day set synced_values = values where rate_plan_id = ${r.ratePlanId}`,
+        );
+      }
+      await engine.saveSettings(c.property.id, {
+        enabled: true,
+        description: l.description,
+        attributes: l.amenities,
+        lat: l.lat,
+        lng: l.lng,
+        guarantee: { kind: "deposit_percent", percentBps: 3_000 },
+        taxes: {
+          vatBps: 0,
+          cityTaxPerPersonNightMinor: l.city === "Lisbon" ? 400 : l.city === "Porto" ? 300 : 200,
+          cityTaxMaxNights: 7,
+        },
+        houseManual: "Quiet hours from 22:00. Please water the plants if it is hot.",
+      });
+      await engine.saveExtra({
+        propertyId: c.property.id,
+        name: "Late check-out until 14:00",
+        description: "If nobody arrives the same day",
+        priceMinor: 3_000,
+        per: "stay",
+        active: true,
+      });
+      await engine.saveExtra({
+        propertyId: c.property.id,
+        name: "Airport pick-up",
+        description: "Up to four people with luggage",
+        priceMinor: 3_500,
+        per: "stay",
+        active: true,
+      });
+      await guides.save(
+        c.property.id,
+        "en",
+        {
+          published: i !== 6,
+          sections: [
+            {
+              kind: "wifi",
+              body: "The router is behind the television.",
+              fields: { name: `${l.title.split(" ")[0]!}-guest`, password: "sardinha-2026" },
+              sensitive: true,
+            },
+            {
+              kind: "arrival",
+              body: `The lockbox is to the right of the door at ${l.address}. The key turns twice.`,
+              sensitive: true,
+            },
+            { kind: "departure", body: "Leave the keys in the lockbox and close the windows." },
+            ...(l.amenities.includes("Free parking")
+              ? [{ kind: "parking" as const, body: "One free space in front of the house." }]
+              : []),
+            {
+              kind: "house_rules",
+              body: "No smoking indoors, no parties, quiet from 22:00 to 8:00.",
+            },
+            {
+              kind: "local_tips",
+              body: "For breakfast, the bakery on the corner opens at 7:30. Ask for a pastel de nata still warm.",
+            },
+            { kind: "emergency", body: "112 for emergencies. Our phone is on the fridge." },
+          ],
+        },
+        input.userId,
+      );
+    }
+
+    // ---- channels ------------------------------------------------------------------------------
+    for (const m of made) {
+      const codes = ["AirBNB", "BookingCom", ...(m.listing.sleeps >= 4 ? ["VRBO"] : [])];
+      for (const code of codes) {
+        const connectionId = Id.next();
+        const broken = m.listing.title === "Tavira Old Town" && code === "BookingCom";
+        await tx.insert(schema.channelConnection).values({
+          id: connectionId,
+          orgId,
+          propertyId: m.propertyId,
+          adapterCode: code,
+          state: broken ? "error" : "active",
+          isActive: !broken,
+          readiness: {
+            ready: !broken,
+            issues: broken ? ["Booking.com asks you to sign in again"] : [],
+          },
+          lastError: broken ? "Booking.com asks you to sign in again" : null,
+          lastPushAt: hoursAgo(broken ? 31 : 0.2),
+        });
+        for (const [k, r] of m.rooms.entries())
+          await tx.insert(schema.channelMapping).values({
+            id: Id.next(),
+            orgId,
+            connectionId,
+            ratePlanId: r.ratePlanId,
+            otaRoomCode: String(48_000_000 + Math.floor(rand() * 900_000) + k),
+            otaRateCode: "standard",
+          });
+      }
+      await tx.insert(schema.channelConnection).values({
+        id: Id.next(),
+        orgId,
+        propertyId: m.propertyId,
+        adapterCode: "direct",
+        state: "active",
+        isActive: true,
+        readiness: { ready: true, issues: [] },
+      });
+    }
+
+    // ---- stays ---------------------------------------------------------------------------------
+    const stays: Stay[] = [];
+    for (const m of made) {
+      const luck = 0.9 + rand() * 0.25;
+      for (const r of m.rooms)
+        for (const unitId of r.unitIds) {
+          let d = today.minusDays(history);
+          const end = today.plusDays(future);
+          while (d.isBefore(end)) {
+            const ahead = today.daysUntil(d);
+            // walk forward: either the night starts a stay, or it stays empty
+            if (rand() > pace(ahead) * luck * 0.62) {
+              d = d.plusDays(1);
+              continue;
+            }
+            const longStay = rand() < 0.05;
+            const nights = longStay
+              ? 9 + Math.floor(rand() * 12)
+              : 2 + Math.floor(rand() ** 1.6 * 5);
+            const departure = d.plusDays(nights);
+            const lead = Math.min(
+              170,
+              2 + Math.floor(rand() ** 2.2 * 95) + (ahead > 0 ? ahead : 0),
+            );
+            const bookedOn = d.minusDays(lead);
+            const roll = rand() * 100;
+            let acc = 0;
+            const channel = CHANNELS.find((c) => (acc += c.share) > roll) ?? CHANNELS[0]!;
+            const nightly: Record<string, number> = {};
+            for (let n = d; n.isBefore(departure); n = n.plusDays(1))
+              nightly[n.toString()] = Math.round(
+                (nightlyMinor(r.baseMinor, n, rand) * (10_000 + channel.markupBps)) / 10_000,
+              );
+            stays.push({
+              propertyId: m.propertyId,
+              listing: m.listing,
+              roomTypeId: r.roomTypeId,
+              ratePlanId: r.ratePlanId,
+              unitId,
+              arrival: d,
+              departure,
+              nightly,
+              channel,
+              guest: pick(SAMPLE_GUESTS, rand()),
+              bookedOn: today.isBefore(bookedOn) ? today : bookedOn,
+              cancelled: false,
+              adults: Math.min(r.sleeps, 1 + Math.floor(rand() * r.sleeps)),
+              children: r.sleeps > 3 && rand() < 0.3 ? 1 + Math.floor(rand() * 2) : 0,
+            });
+            // most units turn over the same day or the next; a few leave a lone night behind
+            const gap = rand();
+            d = departure.plusDays(gap < 0.55 ? 0 : gap < 0.8 ? 1 : 2 + Math.floor(rand() * 3));
+          }
+        }
+      // two cancellations per listing, which hold no night
+      for (let k = 0; k < 2; k++) {
+        const r = pick(m.rooms, rand());
+        const arrival = today.plusDays(Math.floor(rand() * 60) - 20);
+        const nights = 2 + Math.floor(rand() * 4);
+        const nightly: Record<string, number> = {};
+        for (let n = 0; n < nights; n++)
+          nightly[arrival.plusDays(n).toString()] = nightlyMinor(
+            r.baseMinor,
+            arrival.plusDays(n),
+            rand,
+          );
+        stays.push({
+          propertyId: m.propertyId,
+          listing: m.listing,
+          roomTypeId: r.roomTypeId,
+          ratePlanId: r.ratePlanId,
+          unitId: r.unitIds[0]!,
+          arrival,
+          departure: arrival.plusDays(nights),
+          nightly,
+          channel: CHANNELS[k]!,
+          guest: pick(SAMPLE_GUESTS, rand()),
+          bookedOn: arrival.minusDays(30),
+          cancelled: true,
+          adults: 2,
+          children: 0,
+        });
+      }
+    }
+    const bookings = await insertStays(tx, deps, orgId, stays, today, nowMs, rand);
+    await insertMoney(tx, orgId, bookings, today, nowMs, rand);
+
+    // availability = rooms minus booked nights, computed once over the whole horizon
+    await tx.execute(sql`
+      update availability_day a set
+        available = greatest(0, rt.count_of_rooms - coalesce(b.n, 0)),
+        synced_available = greatest(0, rt.count_of_rooms - coalesce(b.n, 0)),
+        sync_state = 'synced', updated_by = 'sample'
+      from room_type rt
+      left join lateral (select 1) x on true
+      , (select a2.room_type_id, a2.date, (select count(*)::int from booking_room_day d where d.room_type_id = a2.room_type_id and d.date = a2.date and d.status = 'confirmed') as n
+         from availability_day a2 where a2.org_id = ${orgId}) b
+      where a.org_id = ${orgId} and rt.id = a.room_type_id and b.room_type_id = a.room_type_id and b.date = a.date`);
+
+    // ---- people who look after the places ------------------------------------------------------
+    const ops = new DrizzleOperationsRepository(tx, orgId);
+    const crewIds: Record<string, string> = {};
+    for (const [name, area] of [
+      ["Lisbon team", "Lisbon"],
+      ["Porto team", "Porto"],
+      ["Algarve team", "Algarve"],
+    ] as const) {
+      const id = Id.next();
+      crewIds[area] = id;
+      await ops.insertCrew({ id, name, serviceArea: area });
+      await ops.addCrewMember(id, input.userId, "lead");
+    }
+    await ops.insertChecklist({
+      id: Id.next(),
+      name: "Changeover",
+      taskType: "changeover",
+      items: [...SAMPLE_CHECKLIST],
+    });
+    for (const m of made)
+      await ops.replan(
+        m.propertyId,
+        today.minusDays(7).toString(),
+        today.plusDays(Math.min(PLAN_WINDOW_DAYS, future)).toString(),
+        { checkInTime: "15:00", checkOutTime: "11:00" },
+      );
+    await tx.execute(
+      sql`update turnover_task set state = 'done', assignee_id = ${input.userId}, done_at = date + time '13:20', started_at = date + time '11:15', duration_actual_minutes = 125 where org_id = ${orgId} and date < ${today.toString()}`,
+    );
+    await tx.execute(
+      sql`update turnover_task set state = 'assigned', assignee_id = ${input.userId} where org_id = ${orgId} and date >= ${today.toString()} and date <= ${today.plusDays(2).toString()} and abs(hashtext(id::text)) % 5 < 3`,
+    );
+    const byTitle = new Map(made.map((m) => [m.listing.title, m]));
+    for (const issue of SAMPLE_ISSUES) {
+      const m = byTitle.get(issue.listing)!;
+      const id = Id.next();
+      await ops.insertIssue({
+        id,
+        propertyId: m.propertyId,
+        unitId: m.rooms[0]!.unitIds[0]!,
+        reportedBy: input.userId,
+        reportedVia: issue.via,
+        severity: issue.severity,
+        category: issue.category,
+        description: issue.description,
+      });
+      await ops.updateIssue(id, {
+        state: issue.state,
+        ...(issue.vendor ? { vendor: issue.vendor } : {}),
+        ...(issue.costMinor ? { costMinor: issue.costMinor } : {}),
+      });
+    }
+
+    // ---- owners --------------------------------------------------------------------------------
+    const owners = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
+    for (const o of SAMPLE_OWNERS) {
+      const { id } = await owners.createOwner({
+        type: o.type,
+        name: o.name,
+        email: `${o.name
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[^a-z]+/g, ".")
+          .replace(/^\.|\.$/g, "")}@owners.example`,
+        phone: "+351 900 000 000",
+        address: { city: "Lisbon", country: "PT" },
+        taxId: null,
+        locale: o.locale,
+        notes: null,
+      });
+      await owners.setPayoutDetails(id, "PT50000201231234567890154");
+      for (const title of o.listings) {
+        const m = byTitle.get(title)!;
+        await owners.saveAgreement({
+          ownerId: id,
+          propertyId: m.propertyId,
+          unitIds: null,
+          model: { kind: "commission_pct", rateBps: o.rateBps },
+          commissionBasis: "net_of_ota_commission",
+          deductibles: { maintenance: { kind: "at_cost" }, linen: { kind: "at_cost" } },
+          cleaningFees: { kind: "kept" },
+          ownerStays: { kind: "free" },
+          ownerStayAllowanceNights: 21,
+          payout: { frequency: "monthly", dayOfMonth: 5, minimumMinor: 5_000, holdBackBps: 0 },
+          vat: { onFee: true, rateBps: 2_300 },
+          currency: "EUR",
+          effectiveFrom: today.minusDays(400).toString(),
+          effectiveTo: null,
+          createdBy: input.userId,
+        });
+      }
+    }
+    for (const e of SAMPLE_EXPENSES) {
+      const m = byTitle.get(e.listing)!;
+      const id = await owners.createExpense({
+        propertyId: m.propertyId,
+        unitId: null,
+        date: today.minusDays(e.daysAgo).toString(),
+        category: e.category,
+        vendor: e.vendor,
+        description: e.description,
+        amountMinor: e.amountMinor,
+        currency: "EUR",
+        receiptRef: null,
+        rebillable: true,
+        rebillReason: null,
+        submittedBy: input.userId,
+      });
+      if (e.approved)
+        await tx.execute(
+          sql`update owner_expense set state = 'approved', approved_by = ${input.userId}, approved_at = now() where id = ${id}`,
+        );
+    }
+
+    // ---- conversations and reviews -------------------------------------------------------------
+    const messaging = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
+    const live = bookings.filter((b) => !b.stay.cancelled);
+    const isDirect = (b: (typeof live)[number]) => b.stay.channel.name === "direct";
+    const used = new Set<string>();
+    const pools = {
+      in_house: live.filter(
+        (b) => !b.stay.arrival.isAfter(today) && b.stay.departure.isAfter(today),
+      ),
+      arrives_soon: live.filter((b) => {
+        const n = today.daysUntil(b.stay.arrival);
+        return n >= 1 && n <= 6;
+      }),
+      arrives_later: live.filter((b) => {
+        const n = today.daysUntil(b.stay.arrival);
+        return n >= 7 && n <= 60;
+      }),
+      departed: live.filter((b) => {
+        const n = b.stay.departure.daysUntil(today);
+        return n >= 0 && n <= 6;
+      }),
+      inquiry: [] as typeof live,
+    };
+    let threads = 0;
+    for (const [i, c] of SAMPLE_CONVERSATIONS.entries()) {
+      const want = c.provider === "direct";
+      const b =
+        pools[c.stay].find((x) => !used.has(x.id) && isDirect(x) === want) ??
+        pools[c.stay].find((x) => !used.has(x.id));
+      if (!b && c.stay !== "inquiry") continue;
+      if (b) used.add(b.id);
+      const provider = b
+        ? b.stay.channel.name === "direct"
+          ? "direct"
+          : b.stay.channel.name
+        : "Airbnb";
+      const { threadId } = await messaging.upsertFromProvider(
+        b?.stay.propertyId ?? made[i % made.length]!.propertyId,
+        {
+          id: `sample:${orgId.slice(-6)}:${String(i)}`,
+          provider,
+          ...(b ? { bookingId: b.channexBookingId } : {}),
+          kind: b ? "booking" : "inquiry",
+          state: "open",
+          guestName: b ? `${b.stay.guest.name} ${b.stay.guest.surname}` : "Rosa",
+          guestLanguage: b?.stay.guest.language ?? "en",
+          updatedAt: hoursAgo(c.turns.at(-1)!.hoursAgo),
+          messages: c.turns.map((t, k) => ({
+            id: `sample:${orgId.slice(-6)}:${String(i)}:${String(k)}`,
+            direction: t.from === "guest" ? "inbound" : "outbound",
+            authorType: t.from === "guest" ? "guest" : "staff",
+            body: t.body,
+            sentAt: hoursAgo(t.hoursAgo),
+          })),
+        },
+        nowIso,
+      );
+      if (c.turns.at(-1)!.from === "host") await messaging.markRead(threadId);
+      threads++;
+    }
+    const past = live.filter((b) => b.stay.departure.isBefore(today.minusDays(2)));
+    for (const [i, r] of SAMPLE_REVIEWS.entries()) {
+      const b = past.length > 0 ? past[(i * 7) % past.length]! : null;
+      if (!b) break;
+      const at = new Date(nowMs - (3 + i * 6) * DAY).toISOString();
+      await messaging.upsertReview(
+        b.stay.propertyId,
+        {
+          id: `sample-review:${orgId.slice(-6)}:${String(i)}`,
+          bookingId: b.channexBookingId,
+          rating: r.rating,
+          text: r.body,
+          ota: r.ota === "booking_com" ? "Booking.com" : r.ota === "vrbo" ? "Vrbo" : "Airbnb",
+          insertedAt: at,
+          receivedAt: at,
+          guestName: b.stay.guest.name,
+          canRespond: true,
+          ...(r.reply ? { response: r.reply } : {}),
+        },
+        nowIso,
+      );
+    }
+    return { properties: made.length, bookings: bookings.length, threads };
+  });
+
+  // the dashboards read rollups, exactly as they do for a real portfolio
+  await nightlyRollups(deps, orgId, { pastDays: history + 5, futureDays: future + 5 });
+  await computeAlerts(deps, orgId);
+  await insertStatements(deps, orgId, input.userId, today);
+  deps.log.info({ orgId, ...counts }, "sample.workspace.created");
+  return { orgId, slug, ...counts };
+}
+
+/**
+ * Three months of owner statements, made by the real generator: the two older ones were sent and
+ * paid, last month's waits as a draft, which is where a manager's month actually starts.
+ */
+async function insertStatements(
+  deps: SampleDeps,
+  orgId: string,
+  userId: string,
+  today: LocalDate,
+): Promise<void> {
+  const owner = { ...deps, mailer: { send: async () => {} }, payouts: samplePayouts, appUrl: "" };
+  const keys = await asSystem(deps.db, orgId, (tx) =>
+    new DrizzleOwnerRepository(tx, orgId, deps.crypto).agreementKeysActive({
+      from: today.minusDays(60).toString(),
+      to: today.toString(),
+    }),
+  );
+  const thisMonth = LocalDate.parse(`${today.toString().slice(0, 7)}-01`);
+  for (const back of [3, 2, 1]) {
+    let from = thisMonth;
+    for (let i = 0; i < back; i++) from = firstOfPreviousMonth(from);
+    const to = firstOfNextMonth(from);
+    for (const k of keys) {
+      const made = await generateStatement(owner, orgId, k.agreementKey, {
+        from: from.toString(),
+        to: to.toString(),
+      });
+      if (!made || back === 1) continue;
+      await asSystem(deps.db, orgId, (tx) =>
+        new DrizzleOwnerRepository(tx, orgId, deps.crypto).approve(made.id, userId),
+      );
+      await sendStatement(owner, orgId, made.id);
+      const payout = await asSystem(deps.db, orgId, (tx) =>
+        initiatePayout(tx, orgId, deps.crypto, {
+          statementId: made.id,
+          method: "manual",
+          initiatedBy: userId,
+          reference: `SEPA ${from.toString().slice(0, 7)}`,
+          providerKind: "sample",
+        }).catch(() => null),
+      );
+      if (payout) await executePayout(owner, orgId, payout.payoutId);
+    }
+  }
+}
+
+const firstOfPreviousMonth = (d: LocalDate): LocalDate =>
+  LocalDate.parse(`${d.minusDays(1).toString().slice(0, 7)}-01`);
+const firstOfNextMonth = (d: LocalDate): LocalDate =>
+  LocalDate.parse(`${d.plusDays(32).toString().slice(0, 7)}-01`);
+
+/** City tax per adult and night, the first seven nights (Lisbon 4, Porto 3, elsewhere 2 euros). */
+const cityTaxMinor = (s: Stay): number =>
+  (s.listing.city === "Lisbon" ? 400 : s.listing.city === "Porto" ? 300 : 200) *
+  s.adults *
+  Math.min(7, s.arrival.daysUntil(s.departure));
+
+/**
+ * What guests paid: stays that started are settled (two are not, as in real life), a direct
+ * booking left its deposit when it was made, and city tax was taken at the door.
+ */
+async function insertMoney(
+  tx: Tx,
+  orgId: string,
+  bookings: SeededBooking[],
+  today: LocalDate,
+  nowMs: number,
+  rand: () => number,
+): Promise<void> {
+  const folios: Array<typeof schema.folio.$inferInsert> = [];
+  const lines: Array<typeof schema.folioLine.$inferInsert> = [];
+  const payments: Array<typeof schema.payment.$inferInsert> = [];
+  let unpaid = 2;
+  for (const b of bookings) {
+    const s = b.stay;
+    if (s.cancelled) continue;
+    const started = !s.arrival.isAfter(today);
+    const direct = s.channel.name === "direct";
+    if (!started && !direct) continue;
+    const folioId = Id.next();
+    folios.push({
+      id: folioId,
+      orgId,
+      propertyId: s.propertyId,
+      bookingId: b.id,
+      currency: "EUR",
+      createdAt: b.bookedAt,
+    });
+    const tax = cityTaxMinor(s);
+    lines.push({
+      id: Id.next(),
+      orgId,
+      folioId,
+      kind: "tourist_tax",
+      description: "City tax",
+      date: s.arrival.toString(),
+      amountMinor: tax,
+    });
+    const owed = (s.channel.collect === "ota" ? 0 : b.totalMinor) + tax;
+    const deposit = direct ? Math.round((b.totalMinor * 3) / 10) : 0;
+    if (deposit > 0)
+      payments.push({
+        id: Id.next(),
+        orgId,
+        folioId,
+        method: "card",
+        amountMinor: deposit,
+        state: "captured",
+        receivedAt: b.bookedAt,
+      });
+    if (!started) continue;
+    // two guests in the house have not paid the rest yet: someone has to ask them
+    if (unpaid > 0 && s.departure.isAfter(today) && s.channel.collect === "property") {
+      unpaid--;
+      continue;
+    }
+    const at = Math.min(
+      nowMs - 60_000,
+      Date.parse(`${s.arrival.toString()}T15:00:00Z`) + Math.floor(rand() * 5 * 3_600_000),
+    );
+    payments.push({
+      id: Id.next(),
+      orgId,
+      folioId,
+      method: rand() < 0.8 ? "card" : "cash",
+      amountMinor: owed - deposit,
+      state: "captured",
+      receivedAt: new Date(at).toISOString(),
+    });
+  }
+  await chunked(folios, 300, (x) => tx.insert(schema.folio).values(x));
+  await chunked(lines, 300, (x) => tx.insert(schema.folioLine).values(x));
+  await chunked(payments, 300, (x) => tx.insert(schema.payment).values(x));
+}
+
+/** Bookings, their revision, room, nights and guest, in bulk: a few statements, not thousands. */
+async function insertStays(
+  tx: Tx,
+  deps: SampleDeps,
+  orgId: string,
+  stays: Stay[],
+  today: LocalDate,
+  nowMs: number,
+  rand: () => number,
+): Promise<SeededBooking[]> {
+  const guests: Array<typeof schema.guest.$inferInsert> = [];
+  const bookings: Array<typeof schema.booking.$inferInsert> = [];
+  const revisions: Array<typeof schema.bookingRevision.$inferInsert> = [];
+  const rooms: Array<typeof schema.bookingRoom.$inferInsert> = [];
+  const nights: Array<typeof schema.bookingRoomDay.$inferInsert> = [];
+  const out: SeededBooking[] = [];
+  const sealed = new Map<string, Promise<string>>();
+  /** The same forty guests come back: seal each name once. */
+  const seal = (v: string): Promise<string> => {
+    const hit = sealed.get(v) ?? deps.crypto.seal(v);
+    sealed.set(v, hit);
+    return hit;
+  };
+  for (const [i, s] of stays.entries()) {
+    const id = Id.next();
+    const guestId = Id.next();
+    const direct = s.channel.name === "direct";
+    const channexBookingId = direct ? `direct:${id}` : Id.next();
+    const total = Object.values(s.nightly).reduce((a, b) => a + b, 0) + s.listing.cleaningMinor;
+    const minute = Math.floor(rand() * 60 * 13) + 8 * 60;
+    let insertedMs = Date.parse(`${s.bookedOn.toString()}T00:00:00Z`) + minute * 60_000;
+    if (insertedMs > nowMs) insertedMs = nowMs - Math.floor(rand() * 5 * 3_600_000);
+    const insertedAt = new Date(insertedMs).toISOString();
+    const email = `${s.guest.name}.${s.guest.surname}.${String(i)}`
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9.]+/g, "");
+    const rev: BookingRevisionPayload = {
+      revisionId: Id.next(),
+      bookingId: channexBookingId,
+      systemId: `sample:${id}:1`,
+      propertyId: s.propertyId,
+      status: s.cancelled ? "cancelled" : "new",
+      arrivalDate: s.arrival.toString(),
+      departureDate: s.departure.toString(),
+      currency: "EUR",
+      amount: total,
+      otaName: s.channel.name,
+      otaReservationCode:
+        s.channel.name === "Airbnb"
+          ? `HM${id.slice(-8).toUpperCase()}`
+          : s.channel.name === "direct"
+            ? `OB-${id.slice(-6).toUpperCase()}`
+            : String(4_000_000_000 + Math.floor(rand() * 900_000_000)),
+      insertedAt,
+      rooms: [
+        {
+          roomTypeId: s.roomTypeId,
+          ratePlanId: s.ratePlanId,
+          checkinDate: s.arrival.toString(),
+          checkoutDate: s.departure.toString(),
+          days: s.nightly,
+          occupancy: { adults: s.adults, children: s.children, infants: 0 },
+          guests: [{ name: s.guest.name, surname: s.guest.surname }],
+        },
+      ],
+      customer: {
+        name: s.guest.name,
+        surname: s.guest.surname,
+        email: `${email}@guests.example`,
+        phone: `+${String(300 + (i % 90))} 555 01${String(i % 100).padStart(2, "0")}`,
+        country: s.guest.country,
+        language: s.guest.language,
+      },
+      services: [
+        {
+          name: "Cleaning fee",
+          amount: s.listing.cleaningMinor,
+          isInclusive: true,
+          type: "cleaning",
+        },
+      ],
+      taxes: [],
+      ...(s.channel.commissionBps > 0
+        ? { otaCommission: Math.round((total * s.channel.commissionBps) / 10_000) }
+        : {}),
+      paymentCollect: s.channel.collect,
+      paymentType: s.channel.collect === "ota" ? "bank_transfer" : "credit_card",
+      raw: { sample: true },
+    };
+    const p = projectRevision(rev, id);
+    guests.push({
+      id: guestId,
+      orgId,
+      propertyId: s.propertyId,
+      nameEnc: await seal(s.guest.name),
+      surnameEnc: await seal(s.guest.surname),
+      emailEnc: await deps.crypto.seal(rev.customer.email!),
+      phoneEnc: await deps.crypto.seal(rev.customer.phone!),
+      country: s.guest.country,
+      language: s.guest.language,
+      dedupeHash: deps.crypto.sha256Hex(`${email}|sample`),
+      createdAt: insertedAt,
+    });
+    bookings.push({
+      id,
+      orgId,
+      propertyId: s.propertyId,
+      channexBookingId,
+      otaReservationCode: p.otaReservationCode,
+      otaName: p.otaName,
+      status: p.status,
+      arrivalDate: p.arrivalDate,
+      departureDate: p.departureDate,
+      currency: "EUR",
+      totalAmountMinor: p.totalAmountMinor,
+      otaCommissionMinor: p.otaCommissionMinor,
+      paymentCollect: p.paymentCollect,
+      paymentType: p.paymentType,
+      guestId,
+      mappingState: "mapped",
+      opsState: s.departure.isAfter(today) ? "expected" : "checked_out",
+      lastRevisionId: rev.revisionId,
+      lastRevisionInsertedAt: insertedAt,
+      lastSystemId: rev.systemId,
+      ackedAt: insertedAt,
+      createdAt: insertedAt,
+      updatedAt: insertedAt,
+    });
+    revisions.push({
+      id: Id.next(),
+      orgId,
+      bookingId: id,
+      channexRevisionId: rev.revisionId,
+      systemId: rev.systemId,
+      revisionType: rev.status,
+      rawPayload: rev.raw,
+      normalised: { ...rev, raw: undefined },
+      diffFromPrevious: null,
+      insertedAt,
+      receivedAt: insertedAt,
+      appliedAt: insertedAt,
+      ackedAt: insertedAt,
+    });
+    const roomId = Id.next();
+    rooms.push({
+      id: roomId,
+      orgId,
+      bookingId: id,
+      roomTypeId: s.roomTypeId,
+      ratePlanId: s.ratePlanId,
+      checkinDate: p.arrivalDate,
+      checkoutDate: p.departureDate,
+      occupancy: { adults: s.adults, children: s.children, infants: 0 },
+      guestNames: [{ name: s.guest.name, surname: s.guest.surname }],
+      amountMinor: Object.values(s.nightly).reduce((a, b) => a + b, 0),
+      assignedUnitId: s.cancelled ? null : s.unitId,
+      createdAt: insertedAt,
+    });
+    for (const [date, amountMinor] of Object.entries(s.nightly))
+      nights.push({
+        orgId,
+        bookingRoomId: roomId,
+        propertyId: s.propertyId,
+        roomTypeId: s.roomTypeId,
+        date,
+        amountMinor,
+        status: s.cancelled ? "cancelled" : "confirmed",
+      });
+    out.push({ id, channexBookingId, stay: s, totalMinor: total, bookedAt: insertedAt });
+  }
+  await chunked(guests, 200, (x) => tx.insert(schema.guest).values(x));
+  await chunked(bookings, 200, (x) => tx.insert(schema.booking).values(x));
+  await chunked(revisions, 200, (x) => tx.insert(schema.bookingRevision).values(x));
+  await chunked(rooms, 200, (x) => tx.insert(schema.bookingRoom).values(x));
+  await chunked(nights, 1_000, (x) => tx.insert(schema.bookingRoomDay).values(x));
+  return out;
+}

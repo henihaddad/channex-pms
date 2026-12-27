@@ -261,17 +261,26 @@ export class DrizzleIdentityRepository implements IdentityRepository {
   }
 
   /** Organizations a user belongs to (global index, no tenant context needed). */
-  async listMemberships(userId: Id): Promise<Array<{ orgId: Id; name: string; slug: string }>> {
+  /**
+   * The organizations a person can open, their own first and a sample portfolio (spec 12 §12.3b)
+   * last, so nothing that falls back to "the first one" ever lands in made-up data.
+   */
+  async listMemberships(
+    userId: Id,
+  ): Promise<Array<{ orgId: Id; name: string; slug: string; sample: boolean }>> {
+    const sample = sql<boolean>`coalesce((${s.organization.settings}->>'sample')::boolean, false)`;
     const rows = await this.tx
       .select({
         orgId: s.orgMembership.orgId,
         name: s.organization.name,
         slug: s.organization.slug,
+        sample,
       })
       .from(s.orgMembership)
-      .leftJoin(s.organization, eq(s.organization.id, s.orgMembership.orgId))
-      .where(eq(s.orgMembership.userId, userId));
-    return rows.map((r) => ({ orgId: r.orgId as Id, name: r.name ?? "", slug: r.slug ?? "" }));
+      .innerJoin(s.organization, eq(s.organization.id, s.orgMembership.orgId))
+      .where(and(eq(s.orgMembership.userId, userId), isNull(s.organization.archivedAt)))
+      .orderBy(sample, s.organization.createdAt);
+    return rows.map((r) => ({ ...r, orgId: r.orgId as Id }));
   }
 }
 

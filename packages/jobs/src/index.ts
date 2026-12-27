@@ -195,3 +195,17 @@ export {
 } from "./financial-overview.js";
 export { integrationUsage, type IntegrationUsage } from "./integrations.js";
 export { reportsOverview, type ReportsOverview } from "./reports-overview.js";
+export {
+  createSampleWorkspace,
+  type SampleDeps,
+  type SampleWorkspace,
+} from "./sample/workspace.js";
+export {
+  connectivityFor,
+  isSampleOrg,
+  paymentsFor,
+  payoutsFor,
+  settleSampleAri,
+  settleSampleProperty,
+} from "./sample/sandbox.js";
+export { SAMPLE_REFUSAL, SampleProvider } from "./sample/provider.js";

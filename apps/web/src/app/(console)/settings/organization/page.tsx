@@ -1,6 +1,9 @@
 import { getTranslations } from "next-intl/server";
-import { Card, SectionTitle } from "@/components/ui";
+import { Card, ConfirmSubmit, SectionTitle, SubmitButton } from "@/components/ui";
+import { memberships } from "@/server/auth-flows";
 import { guard } from "@/server/guard";
+import { currentSession } from "@/server/session";
+import { deleteSampleAction, openSampleAction } from "../../workspace.actions";
 import { LOCALES } from "@/i18n/request";
 import { loadOrganization } from "./organization.actions";
 import { OrganizationForm } from "./organization-form";
@@ -21,6 +24,8 @@ export default async function OrganizationPage() {
   const t = await getTranslations("org");
   const org = await guard(() => loadOrganization());
   const languages = LOCALES.map((code) => ({ code, name: nativeName(code) }));
+  const session = await currentSession();
+  const sample = session ? (await memberships(session.userId)).find((o) => o.sample) : undefined;
   return (
     <div className="space-y-6">
       <SectionTitle>{t("title")}</SectionTitle>
@@ -40,6 +45,33 @@ export default async function OrganizationPage() {
         <p className="mt-4 text-xs text-muted">
           /{org.slug} · {org.country} · {org.defaultCurrency} · {org.state}
         </p>
+      </Card>
+      <Card title={t("sample.title")} data-testid="sample-settings">
+        <p className="max-w-prose text-sm leading-relaxed text-muted">{t("sample.body")}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <form action={openSampleAction}>
+            <SubmitButton
+              variant="secondary"
+              pendingLabel={sample ? undefined : t("sample.pending")}
+              testId="sample-open"
+            >
+              {sample ? t("sample.open") : t("sample.create")}
+            </SubmitButton>
+          </form>
+          {sample ? (
+            <form action={deleteSampleAction}>
+              <ConfirmSubmit
+                size="md"
+                title={t("sample.deleteTitle")}
+                body={t("sample.deleteBody")}
+                confirmLabel={t("sample.delete")}
+                cancelLabel={t("sample.keep")}
+              >
+                {t("sample.delete")}
+              </ConfirmSubmit>
+            </form>
+          ) : null}
+        </div>
       </Card>
     </div>
   );

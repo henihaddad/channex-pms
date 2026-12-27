@@ -168,7 +168,7 @@
       "connections": "Connexions",
       "overview": "Vue d'ensemble"
     },
-    "switchOrg": "Changer d'organisation",
+    "switchOrg": "Changer d’espace",
     "bookings": "Réservations",
     "upgrade": "Passer au plan supérieur",
     "trialLeft": "{n, plural, =0 {L’essai se termine aujourd’hui} one {# jour d’essai restant} other {# jours d’essai restants}}",
@@ -184,6 +184,15 @@
       "ar": "العربية",
       "es": "Español",
       "pt": "Português"
+    },
+    "sample": {
+      "title": "Portefeuille d’exemple.",
+      "body": "Modifiez tout ce que vous voulez : les logements et les voyageurs sont fictifs, et rien ne part vers un canal, un voyageur ou une banque.",
+      "leave": "Revenir à mon espace",
+      "delete": "Supprimer l’exemple",
+      "keep": "Le garder",
+      "deleteTitle": "Supprimer le portefeuille d’exemple ?",
+      "deleteBody": "Ses logements, ses réservations et tout ce que vous y avez modifié disparaissent. Votre propre espace n’est pas touché, et vous pouvez rouvrir un exemple neuf à tout moment."
     }
   },
   "auth": {
@@ -428,7 +437,11 @@
         "get3": "Relevés propriétaires et application ménage inclus",
         "get4": "Auto-hébergement gratuit si vous préférez",
         "byline": "Heni, fondateur · répond sous un jour ouvré",
-        "whatsapp": "WhatsApp"
+        "whatsapp": "WhatsApp",
+        "sampleTitle": "Vous voulez d’abord voir ?",
+        "sampleBody": "Ouvrez un portefeuille d’exemple : 11 logements à Lisbonne, Porto et en Algarve avec un an de réservations, des messages, le ménage, des propriétaires et leurs relevés. Essayez tout ; rien n’est connecté et rien n’est envoyé.",
+        "sampleCta": "Explorer avec des données d’exemple",
+        "samplePending": "Préparation de 11 logements et d’un an de réservations…"
       },
       "noChannel": "Aucun canal connecté pour l’instant"
     }
@@ -492,6 +505,17 @@
       "summary": "Rien n'a été enregistré. Corrigez le champ ci-dessous.",
       "name": "Saisissez un nom de 120 caractères au plus.",
       "locale": "Choisissez une langue dans la liste."
+    },
+    "sample": {
+      "title": "Portefeuille d’exemple",
+      "body": "Un espace séparé avec des logements fictifs, un an de réservations, des messages, des propriétaires et de l’argent. Servez-vous-en pour essayer une fonction ou former un collègue sans toucher à vos données. Rien n’y est connecté ni envoyé, et il se supprime seul après 60 jours.",
+      "create": "Créer le portefeuille d’exemple",
+      "open": "Ouvrir le portefeuille d’exemple",
+      "pending": "Préparation de 11 logements et d’un an de réservations…",
+      "delete": "Le supprimer",
+      "keep": "Le garder",
+      "deleteTitle": "Supprimer le portefeuille d’exemple ?",
+      "deleteBody": "Tout ce qu’il contient disparaît. Votre propre espace n’est pas touché."
     }
   },
   "audit": {

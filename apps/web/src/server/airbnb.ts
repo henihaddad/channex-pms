@@ -6,10 +6,12 @@ import {
   LocalDate,
   nameSimilarity,
   type ListingClaim,
+  type RemoteListingCalendar,
 } from "@pms/core";
 import { DrizzleAriStore, DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
+import { orgProvider } from "./org-provider";
 import { HttpProblem } from "./errors";
 
 /**
@@ -136,10 +138,9 @@ export async function airbnbListings(
 ): Promise<AirbnbListingView[]> {
   const c = await container();
   // docs: channel-api-examples/airbnb (4. Discover the listings), through the provider port
-  const listings = await c.provider.listChannelListings(
-    { id: account.channelId },
-    meta(ctx, "airbnb.listings"),
-  );
+  const listings = await (
+    await orgProvider(ctx)
+  ).listChannelListings({ id: account.channelId }, meta(ctx, "airbnb.listings"));
   const claims = await new DrizzleChannelRepository(ctx.tx, ctx.orgId).listingClaims(
     account.channelId,
   );
@@ -212,14 +213,18 @@ export async function importAirbnbListing(
   const today = LocalDate.today("UTC");
   const range = { from: today.toString(), to: today.plusDays(IMPORT_HORIZON_DAYS).toString() };
   let propertyId = input.propertyId;
-  let calendar: Awaited<ReturnType<typeof c.provider.getChannelListingCalendar>> | null = null;
+  let calendar: RemoteListingCalendar | null = null;
   if (!propertyId) {
-    const details = await c.provider.getChannelListingDetails(
+    const details = await (
+      await orgProvider(ctx)
+    ).getChannelListingDetails(
       { id: account.channelId },
       input.listingId,
       meta(ctx, `airbnb.listing:${input.listingId}`),
     );
-    calendar = await c.provider.getChannelListingCalendar(
+    calendar = await (
+      await orgProvider(ctx)
+    ).getChannelListingCalendar(
       { id: account.channelId },
       input.listingId,
       range,

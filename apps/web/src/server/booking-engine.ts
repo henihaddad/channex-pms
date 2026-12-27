@@ -39,19 +39,33 @@ export async function orgForProperty(propertyId: string): Promise<string | null>
 export const propertySite = cache(
   async (
     propertyId: string,
-  ): Promise<{ orgId: string; org: { id: string; name: string }; title: string } | null> => {
+  ): Promise<{
+    orgId: string;
+    org: { id: string; name: string };
+    title: string;
+    /** A sample portfolio's page (spec 12 §12.3b): opens from its link, never in a search engine. */
+    sample: boolean;
+  } | null> => {
     const c = await container();
     const [r] = await withoutTenant(c.db.db, (tx) =>
-      rawRows<{ org_id: string; org_name: string; title: string }>(
+      rawRows<{ org_id: string; org_name: string; title: string; sample: boolean }>(
         tx,
-        sql`select p.org_id, o.name as org_name, p.title
+        sql`select p.org_id, o.name as org_name, p.title,
+              coalesce((o.settings->>'sample')::boolean, false) as sample
             from property p
             join booking_engine_settings s on s.property_id = p.id
             join organization o on o.id = p.org_id
             where p.id = ${propertyId} and s.enabled and p.archived_at is null`,
       ),
     );
-    return r ? { orgId: r.org_id, org: { id: r.org_id, name: r.org_name }, title: r.title } : null;
+    return r
+      ? {
+          orgId: r.org_id,
+          org: { id: r.org_id, name: r.org_name },
+          title: r.title,
+          sample: r.sample,
+        }
+      : null;
   },
 );
 

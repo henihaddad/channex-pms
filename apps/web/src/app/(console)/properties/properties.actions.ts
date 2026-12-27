@@ -31,6 +31,7 @@ import { localRatePlanTitle } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { propertyInputSchema } from "@/api/schemas";
 import { container } from "@/server/container";
+import { orgProvider } from "@/server/org-provider";
 import { HttpProblem } from "@/server/errors";
 
 export const listProperties = withPermission<[], PropertySummary[]>(
@@ -348,7 +349,9 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
     const c = await container();
     const remoteId = String(fd.get("channexPropertyId") ?? "").trim();
     if (!remoteId) return { error: (await errorsT(ctx))("errors.adoptId") };
-    const imp = await c.provider.importProperty(
+    const imp = await (
+      await orgProvider(ctx)
+    ).importProperty(
       { id: remoteId },
       { dedupeKey: `adopt:${remoteId}`, requestId: ctx.requestId },
     );

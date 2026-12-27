@@ -99,15 +99,43 @@ export function resendMailer(opts: {
   };
 }
 
+/**
+ * An address no mail server will ever accept: the domains RFC 2606 and RFC 6761 reserve for
+ * documentation and tests. Every guest and owner of a sample portfolio (spec 12 §12.3b) has one.
+ */
+export function isReservedAddress(address: string): boolean {
+  const domain = address.trim().toLowerCase().split("@").at(-1)?.replace(/>$/, "") ?? "";
+  return (
+    /(^|\.)(example|test|invalid|localhost)$/.test(domain) ||
+    /(^|\.)example\.(com|net|org)$/.test(domain)
+  );
+}
+
+/** Mail to a reserved address is dropped here, so made-up people cost no bounce and no reputation. */
+export function skipReserved(mailer: Mailer, log: Logger): Mailer {
+  return {
+    send: async (mail) => {
+      if (isReservedAddress(mail.to)) {
+        log.info({ template: mail.template }, "mail.skipped.reserved_address");
+        return;
+      }
+      await mailer.send(mail);
+    },
+  };
+}
+
 /** The transport the configuration names; console unless a real one is fully configured. */
 export function selectMailer(config: Config, log: Logger): Mailer {
   if (config.MAIL_TRANSPORT === "resend" && config.RESEND_API_KEY)
-    return resendMailer({
-      apiKey: config.RESEND_API_KEY,
-      from: config.MAIL_FROM,
-      appUrl: config.NEXT_PUBLIC_APP_URL,
+    return skipReserved(
+      resendMailer({
+        apiKey: config.RESEND_API_KEY,
+        from: config.MAIL_FROM,
+        appUrl: config.NEXT_PUBLIC_APP_URL,
+        log,
+      }),
       log,
-    });
+    );
   if (config.MAIL_TRANSPORT !== "console")
     log.warn({ transport: config.MAIL_TRANSPORT }, "mail.transport.unconfigured: using console");
   return consoleMailer(log);

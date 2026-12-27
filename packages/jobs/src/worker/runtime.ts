@@ -64,6 +64,13 @@ import {
   type ProvisioningJob,
 } from "../provisioning.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
+import {
+  connectivityFor,
+  isSampleOrg,
+  settleSampleAri,
+  settleSampleProperty,
+  settleSampleVerification,
+} from "../sample/sandbox.js";
 import { processAriPush, type AriPushJob, type JobControl } from "./ari-push.js";
 import { verifyAllAuditChains } from "./audit-verify.js";
 import { deriveAvailability } from "./availability-derive.js";
@@ -166,13 +173,16 @@ export type WorkerDeps = ReturnType<typeof buildWorkerDeps>;
 
 /**
  * The provider addressed with this property's Channex ids (spec 07 mapping): every
- * per-property call goes out with remote ids and comes back with local ones.
+ * per-property call goes out with remote ids and comes back with local ones. A sample
+ * portfolio (spec 12 §12.3b) has no remote side: its provider keeps everything inside.
  */
 async function mappedProvider(
   w: WorkerWiring,
   orgId: string,
   propertyId: string,
 ): Promise<ConnectivityProvider> {
+  const provider = await connectivityFor(w.db, orgId, w.provider);
+  if (provider !== w.provider) return provider;
   const idMap = await asSystem(w.db, orgId, (tx) =>
     new DrizzlePropertyRepository(tx, orgId).idMap(propertyId),
   );
@@ -204,11 +214,13 @@ export async function handleQueueJob(
         log.error({ name, dedupeKey: ev.dedupeKey }, "ari.push.unaddressed");
         return;
       }
-      await processAriPush(
-        { ...d.ari, provider: await mappedProvider(w, orgId, propertyId) },
-        { orgId, propertyId },
-        ctl,
-      );
+      if (await isSampleOrg(w.db, orgId)) await settleSampleAri(w.db, orgId, propertyId);
+      else
+        await processAriPush(
+          { ...d.ari, provider: await mappedProvider(w, orgId, propertyId) },
+          { orgId, propertyId },
+          ctl,
+        );
       if (await markLiveIfSynced(w.db, orgId, propertyId))
         log.info({ orgId, propertyId }, "property.live");
       await publishAri(w.realtime, {
@@ -251,6 +263,15 @@ export async function handleQueueJob(
     case QUEUES.reconcileAri: {
       const ev = data as DomainEvent | { orgId: string; propertyId: string; timezone: string };
       const payload = "type" in ev ? (ev.payload as { orgId: string; propertyId: string }) : ev;
+      if (await isSampleOrg(w.db, payload.orgId)) {
+        await settleSampleVerification(
+          w.db,
+          payload.orgId,
+          payload.propertyId,
+          w.clock.now().toString(),
+        );
+        return;
+      }
       const [prop] = await rawRows<{ timezone: string }>(
         w.db,
         sql`select timezone from property where id = ${payload.propertyId}`,
@@ -296,7 +317,7 @@ export async function handleQueueJob(
             );
           break;
         case "message.deliver":
-          await deliverOutbound(d.messaging, e.orgId);
+          await deliverOutbound(await messagingFor(w, d, e.orgId), e.orgId);
           break;
         case "request.resolve":
           if (p.requestId)
@@ -309,7 +330,7 @@ export async function handleQueueJob(
         case "thread.close":
           if (p.threadId)
             await closeThreadRemote(
-              d.messaging,
+              await messagingFor(w, d, e.orgId),
               e.orgId,
               p.threadId,
               p.reason === "no_reply_needed" ? "no_reply_needed" : "resolved",
@@ -340,7 +361,12 @@ async function deliverOutbox(w: WorkerWiring, d: WorkerDeps): Promise<void> {
     w.db,
     sql`select distinct org_id from message where delivery_state = 'queued' union select distinct org_id from review_response where delivery_state = 'queued'`,
   );
-  for (const o of orgs) await deliverOutbound(d.messaging, o.org_id);
+  for (const o of orgs) await deliverOutbound(await messagingFor(w, d, o.org_id), o.org_id);
+}
+
+/** Messaging deps for one organization: a sample portfolio's replies are accepted and go nowhere. */
+async function messagingFor(w: WorkerWiring, d: WorkerDeps, orgId: string) {
+  return { ...d.messaging, provider: await connectivityFor(w.db, orgId, w.provider) };
 }
 
 /** The scheduled jobs of the `system` queue, by name. */
@@ -396,6 +422,11 @@ export async function runSystemJob(
       return;
     }
     case "provisioning.run": {
+      const job = data as ProvisioningJob;
+      if (await isSampleOrg(db, job.orgId)) {
+        await settleSampleProperty(db, job.orgId, job.propertyId);
+        return;
+      }
       const st = await runProvisioning(d.provisioning, data as ProvisioningJob);
       log.info({ ...(data as ProvisioningJob), step: st.step }, "provisioning.run.done");
       return;

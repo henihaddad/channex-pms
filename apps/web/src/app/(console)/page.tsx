@@ -1,6 +1,14 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { Card, Chip, EmptyState, LinkButton, PageHeader, Stat } from "@/components/ui";
+import {
+  Card,
+  Chip,
+  EmptyState,
+  LinkButton,
+  PageHeader,
+  Stat,
+  SubmitButton,
+} from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { guard } from "@/server/guard";
 import { currentOrgId, currentSession } from "@/server/session";
@@ -17,6 +25,7 @@ import {
 } from "@/lib/format";
 import { FirstRun } from "./first-run";
 import { startLabels } from "./start-labels";
+import { openSampleAction } from "./workspace.actions";
 import { loadDashboard } from "./reports/reports.actions";
 import { listReservations } from "./reservations/reservations.actions";
 
@@ -119,6 +128,18 @@ export default async function TodayPage({
             }}
           />
           <div className="flex flex-col gap-5">
+            <Card title={tt("first.sampleTitle")} data-testid="sample-card">
+              <p className="text-sm leading-relaxed text-muted">{tt("first.sampleBody")}</p>
+              <form action={openSampleAction} className="mt-3">
+                <SubmitButton
+                  fullWidth
+                  pendingLabel={tt("first.samplePending")}
+                  testId="sample-open"
+                >
+                  {tt("first.sampleCta")}
+                </SubmitButton>
+              </form>
+            </Card>
             <Card title={tt("first.getTitle")}>
               <ul className="flex flex-col gap-2 text-sm">
                 {(["get1", "get2", "get3", "get4"] as const).map((k) => (

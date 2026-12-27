@@ -176,7 +176,7 @@
       "connections": "Connections",
       "overview": "Overview"
     },
-    "switchOrg": "Switch organization",
+    "switchOrg": "Switch workspace",
     "bookings": "Reservations",
     "upgrade": "Upgrade",
     "trialLeft": "{n, plural, =0 {Trial ends today} one {# day left in trial} other {# days left in trial}}",
@@ -184,7 +184,16 @@
     "languageMenu": "Language: {name}",
     "dunning": "Your last payment failed. We'll retry on days 3, 5 and 7; after 14 days the console is suspended. Your channels keep syncing.",
     "inboxBadge": "{unread, plural, one {# unread conversation} other {# unread conversations}}",
-    "inboxBadgeLate": "{unread, plural, one {# unread conversation} other {# unread conversations}}, {late} past the reply target"
+    "inboxBadgeLate": "{unread, plural, one {# unread conversation} other {# unread conversations}}, {late} past the reply target",
+    "sample": {
+      "title": "Sample portfolio.",
+      "body": "Change anything you like: the listings and guests are made up, and nothing reaches a channel, a guest or a bank.",
+      "leave": "Back to my workspace",
+      "delete": "Delete the sample",
+      "keep": "Keep it",
+      "deleteTitle": "Delete the sample portfolio?",
+      "deleteBody": "Its listings, bookings and everything you changed in it go away. Your own workspace is not touched, and you can open a fresh sample at any time."
+    }
   },
   "auth": {
     "signIn": "Sign in",
@@ -428,7 +437,11 @@
         "get3": "Owner statements and a cleaner app included",
         "get4": "Self-host it for free if you prefer",
         "byline": "Heni, founder · replies within one working day",
-        "whatsapp": "WhatsApp"
+        "whatsapp": "WhatsApp",
+        "sampleTitle": "Just looking?",
+        "sampleBody": "Open a sample portfolio: 11 listings in Lisbon, Porto and the Algarve with a year of bookings, guest messages, cleaning, owners and statements. Try everything; nothing is connected and nothing is sent.",
+        "sampleCta": "Explore with sample data",
+        "samplePending": "Preparing 11 listings and a year of bookings…"
       },
       "noChannel": "No channel connected yet"
     }
@@ -492,6 +505,17 @@
       "summary": "Nothing was saved. Fix the field below.",
       "name": "Enter a name, up to 120 characters.",
       "locale": "Choose a language from the list."
+    },
+    "sample": {
+      "title": "Sample portfolio",
+      "body": "A separate workspace with made-up listings, a year of bookings, messages, owners and money. Use it to try a feature or train a new colleague without touching your own data. Nothing in it is connected or sent, and it deletes itself after 60 days.",
+      "create": "Create the sample portfolio",
+      "open": "Open the sample portfolio",
+      "pending": "Preparing 11 listings and a year of bookings…",
+      "delete": "Delete it",
+      "keep": "Keep it",
+      "deleteTitle": "Delete the sample portfolio?",
+      "deleteBody": "Everything in it goes away. Your own workspace is not touched."
     }
   },
   "audit": {

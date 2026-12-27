@@ -774,15 +774,20 @@ export async function runExports(deps: PlatformDeps, orgId?: string): Promise<nu
   return n;
 }
 
+/** How long a sample portfolio lives; the settings page says so. */
+export const SAMPLE_KEPT_DAYS = 60;
+
 /** Tenants offboarding for longer than the grace period are purged; the certificate is the audit row on the operator log. */
 export async function purgeOffboardedTenants(deps: PlatformDeps, graceDays = 30): Promise<number> {
-  const cutoff = new Date(
-    Date.parse(deps.clock.now().toString()) - graceDays * 86_400_000,
-  ).toISOString();
+  const before = (days: number): string =>
+    new Date(Date.parse(deps.clock.now().toString()) - days * 86_400_000).toISOString();
   const rows = await withoutTenant(deps.db, (tx) =>
     rawRows<{ id: string }>(
       tx,
-      sql`select id from organization where state = 'offboarding' and archived_at is null and updated_at <= ${cutoff}::timestamptz`,
+      // a sample portfolio is thrown away by itself (spec 12 §12.3b): made-up data, no grace needed
+      sql`select id from organization where archived_at is null and (
+            (state = 'offboarding' and updated_at <= ${before(graceDays)}::timestamptz)
+            or (coalesce((settings->>'sample')::boolean, false) and created_at <= ${before(SAMPLE_KEPT_DAYS)}::timestamptz))`,
     ),
   );
   let n = 0;

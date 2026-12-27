@@ -3,6 +3,7 @@ import { DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
 import { activateConnection, pauseConnection } from "@pms/jobs";
 import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
+import { orgProvider } from "../org-provider";
 import { HttpProblem } from "../errors";
 import { airbnbAccount, airbnbAccounts, airbnbListings, importAirbnbListing } from "../airbnb";
 import { op } from "./op";
@@ -29,9 +30,9 @@ async function connectionOf(ctx: ActorCtx, propertyId: string, connectionId: str
   return conn;
 }
 
-const deps = async () => {
+const deps = async (ctx: ActorCtx) => {
   const c = await container();
-  return { provider: c.provider, clock: c.clock, log: c.log };
+  return { provider: await orgProvider(ctx), clock: c.clock, log: c.log };
 };
 
 const connectionInput = {
@@ -183,7 +184,7 @@ export const activateChannel = op({
         ],
       };
     try {
-      const r = await activateConnection(await deps(), ctx.orgId, conn.id, (fn) => fn(ctx.tx));
+      const r = await activateConnection(await deps(ctx), ctx.orgId, conn.id, (fn) => fn(ctx.tx));
       return {
         activated: r.activated,
         state: r.activated ? "active" : conn.state,
@@ -215,7 +216,7 @@ export const pauseChannel = op({
   run: async (ctx, i) => {
     const conn = await connectionOf(ctx, i.propertyId, i.connectionId);
     try {
-      await pauseConnection(await deps(), ctx.orgId, conn.id, true, (fn) => fn(ctx.tx));
+      await pauseConnection(await deps(ctx), ctx.orgId, conn.id, true, (fn) => fn(ctx.tx));
     } catch (e) {
       throw new HttpProblem(409, "channel_refused", e instanceof Error ? e.message : String(e));
     }
@@ -238,7 +239,7 @@ export const resumeChannel = op({
   run: async (ctx, i) => {
     const conn = await connectionOf(ctx, i.propertyId, i.connectionId);
     try {
-      await pauseConnection(await deps(), ctx.orgId, conn.id, false, (fn) => fn(ctx.tx));
+      await pauseConnection(await deps(ctx), ctx.orgId, conn.id, false, (fn) => fn(ctx.tx));
     } catch (e) {
       throw new HttpProblem(409, "channel_refused", e instanceof Error ? e.message : String(e));
     }

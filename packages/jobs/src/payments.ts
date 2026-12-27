@@ -10,6 +10,7 @@ import {
   type Db,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { paymentsFor } from "./sample/sandbox.js";
 
 export interface PaymentsDeps {
   db: Db;
@@ -50,7 +51,8 @@ export async function collectDuePayments(
       continue;
     }
     try {
-      const intent = await deps.payments.createIntent({
+      const payments = await paymentsFor(deps.db, item.orgId, deps.payments);
+      const intent = await payments.createIntent({
         amountMinor: item.amountMinor,
         currency: item.currency,
         paymentMethodToken: row.instrument ?? "",
