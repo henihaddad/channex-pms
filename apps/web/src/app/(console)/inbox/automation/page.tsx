@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import type { AutomationTrigger } from "@pms/core";
 import {
   Button,
@@ -13,6 +13,7 @@ import {
   Textarea,
   cn,
 } from "@/components/ui";
+import { ClientMessages } from "@/components/client-messages";
 import { guard } from "@/server/guard";
 import { PROVIDER_LABELS, TRIGGERS } from "@/server/inbox";
 import { clock, dayMonth } from "@/lib/format";
@@ -23,6 +24,7 @@ import {
   testSendAction,
   toggleRuleAction,
 } from "../inbox.actions";
+import { AnswerSettings } from "./answer-settings";
 
 export async function generateMetadata() {
   const t = await getTranslations("inbox");
@@ -53,6 +55,7 @@ export default async function AutomationPage({
   const sp = await searchParams;
   const t = await getTranslations("inbox");
   const ta = await getTranslations("inbox.auto");
+  const locale = await getLocale();
   const view = await guard(() => loadAutomation());
   const preview = sp.test
     ? await guard(async () => {
@@ -65,6 +68,7 @@ export default async function AutomationPage({
     sp.rule === "new" ? null : (view.rules.find((r) => r.id === sp.rule) ?? view.rules[0] ?? null);
   const creating = sp.rule === "new" || view.rules.length === 0;
   const off = view.rules.filter((r) => !r.enabled).length;
+  const stopped = view.properties.filter((p) => p.killSwitch).length;
   const titleOf = (id: string) => view.properties.find((p) => p.id === id)?.title ?? "";
 
   const when = (r: { trigger: AutomationTrigger; offsetDays?: number; atLocalTime?: string }) => {
@@ -164,7 +168,7 @@ export default async function AutomationPage({
                         <li
                           key={r.id}
                           className={cn(
-                            "grid grid-cols-[150px_minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-default py-3 text-sm last:border-b-0",
+                            "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 border-b sm:grid-cols-[150px_minmax(0,1fr)_auto_auto] border-default py-3 text-sm last:border-b-0",
                             selected?.id === r.id && !creating
                               ? "-mx-2 rounded-lg bg-selected px-2"
                               : "",
@@ -172,7 +176,9 @@ export default async function AutomationPage({
                           data-testid="rule-row"
                           data-enabled={r.enabled ? "1" : "0"}
                         >
-                          <span className="text-xs font-semibold text-muted">{when(r)}</span>
+                          <span className="col-span-full text-xs font-semibold text-muted sm:col-span-1">
+                            {when(r)}
+                          </span>
                           <span className="min-w-0">
                             <strong className="block truncate font-semibold">{r.name}</strong>
                             <span className="block truncate text-xs text-muted">{detail(r)}</span>
@@ -196,15 +202,15 @@ export default async function AutomationPage({
                           </form>
                           <Link
                             href={`/inbox/automation?rule=${r.id}`}
-                            className="text-xs font-semibold text-accent hover:underline"
+                            className="inline-flex items-center text-xs font-semibold text-accent hover:underline pointer-coarse:min-h-11"
                           >
                             {ta("edit")}
                           </Link>
                         </li>
                       ))}
                       {guideRow ? (
-                        <li className="grid grid-cols-[150px_minmax(0,1fr)_auto_auto] items-center gap-3 py-3 text-sm">
-                          <span className="text-xs font-semibold text-muted">
+                        <li className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 py-3 text-sm sm:grid-cols-[150px_minmax(0,1fr)_auto_auto]">
+                          <span className="col-span-full text-xs font-semibold text-muted sm:col-span-1">
                             {ta("guideRowWhen")}
                           </span>
                           <span className="min-w-0">
@@ -212,18 +218,20 @@ export default async function AutomationPage({
                               {ta("guideRow")}
                             </strong>
                             <span className="block truncate text-xs text-muted">
-                              {ta("guideRowSub")}
+                              {ta("guideRowSub", {
+                                n: view.properties.filter((p) => p.autoAnswer.on).length,
+                              })}
                             </span>
                           </span>
                           <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success-soft-foreground">
                             {ta("on")}
                           </span>
-                          <Link
-                            href="/properties"
-                            className="text-xs font-semibold text-accent hover:underline"
+                          <a
+                            href="#answers"
+                            className="inline-flex items-center text-xs font-semibold text-accent hover:underline pointer-coarse:min-h-11"
                           >
                             {ta("edit")}
-                          </Link>
+                          </a>
                         </li>
                       ) : null}
                     </ul>
@@ -233,34 +241,43 @@ export default async function AutomationPage({
             </div>
           </Card>
 
-          <Card title={t("killSwitch")}>
-            {view.properties.map((p) => (
-              <form
-                key={p.id}
-                action={killSwitchAction}
-                className="flex items-center justify-between gap-3 border-b border-default py-2 text-sm last:border-b-0"
-                data-testid="kill-switch"
-                data-on={p.killSwitch ? "1" : "0"}
-              >
-                <span>
-                  {p.title}{" "}
-                  {p.killSwitch ? (
-                    <Chip color="danger" size="sm">
-                      {t("stopped")}
-                    </Chip>
-                  ) : null}
-                </span>
-                <input type="hidden" name="propertyId" value={p.id} />
-                <input type="hidden" name="on" value={p.killSwitch ? "0" : "1"} />
-                <Button type="submit" variant={p.killSwitch ? "secondary" : "ghost"} size="sm">
-                  {p.killSwitch ? t("resumeAutomation") : t("stopAutomation")}
-                </Button>
-              </form>
-            ))}
+          <ClientMessages namespaces={["replies"]}>
+            <AnswerSettings properties={view.properties} />
+          </ClientMessages>
+
+          <Card>
+            {/* rarely used, and it must be findable: folded, open while something is stopped */}
+            <details open={stopped > 0} data-testid="kill-switches">
+              <summary className="flex cursor-pointer items-center justify-between gap-3 pointer-coarse:min-h-11">
+                <span className="text-base font-bold">{t("killSwitch")}</span>
+                <Chip size="sm" color={stopped > 0 ? "danger" : "default"}>
+                  {ta("stoppedCount", { n: stopped })}
+                </Chip>
+              </summary>
+              <p className="mt-1 mb-2 text-sm text-muted">{ta("killLead")}</p>
+              {view.properties.map((p) => (
+                <form
+                  key={p.id}
+                  action={killSwitchAction}
+                  className="flex items-center justify-between gap-3 border-b border-default py-2 text-sm last:border-b-0"
+                  data-testid="kill-switch"
+                  data-on={p.killSwitch ? "1" : "0"}
+                >
+                  <span className="min-w-0 truncate" dir="auto">
+                    {p.title}
+                  </span>
+                  <input type="hidden" name="propertyId" value={p.id} />
+                  <input type="hidden" name="on" value={p.killSwitch ? "0" : "1"} />
+                  <Button type="submit" variant={p.killSwitch ? "secondary" : "ghost"} size="sm">
+                    {p.killSwitch ? t("resumeAutomation") : t("stopAutomation")}
+                  </Button>
+                </form>
+              ))}
+            </details>
           </Card>
 
           <Card title={t("recentRuns")}>
-            {view.runs.length === 0 ? <p className="text-sm text-muted">—</p> : null}
+            {view.runs.length === 0 ? <p className="text-sm text-muted">{ta("noRuns")}</p> : null}
             <ul className="flex flex-col">
               {view.runs.slice(0, 12).map((r) => (
                 <li
@@ -282,9 +299,9 @@ export default async function AutomationPage({
                         r.state === "sent" ? "success" : r.state === "failed" ? "danger" : "default"
                       }
                     >
-                      {r.state}
+                      {ta(`states.${r.state}`)}
                     </Chip>
-                    {dayMonth(r.executedAt)} {clock(r.executedAt)}
+                    {dayMonth(r.executedAt, locale)} {clock(r.executedAt)}
                   </span>
                 </li>
               ))}

@@ -25,6 +25,7 @@ import {
 import { day, dayMonth, money, nightsBetween, stay } from "@/lib/format";
 import { channelLook } from "@/lib/channel";
 import { ClientMessages } from "@/components/client-messages";
+import { StayHours } from "@/components/stay-hours";
 import { guard } from "@/server/guard";
 import { sendReplyAction } from "../../inbox/inbox.actions";
 import {
@@ -238,7 +239,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
   );
 
   return (
-    <ClientMessages namespaces={["stays"]}>
+    <ClientMessages namespaces={["stays", "replies.hours"]}>
       <div className="flex flex-col gap-5" data-testid="reservation-detail" data-status={d.status}>
         <ReservationHotkeys />
         <PageHeader
@@ -339,6 +340,17 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     locale={locale}
                   />
                 </div>
+                {/* agreed with this guest, or the house hours: the cleaning and the code follow */}
+                <StayHours
+                  key={`${d.checkInTime}-${d.checkOutTime}`}
+                  row
+                  propertyId={d.propertyId}
+                  bookingId={d.id}
+                  checkIn={d.checkInTime}
+                  checkOut={d.checkOutTime}
+                  house={d.houseTimes}
+                  readOnly={d.status === "cancelled"}
+                />
               </div>
             </Card>
 

@@ -140,3 +140,12 @@ export function channelLabel(ota: string | null | undefined, direct = "Direct"):
     ? direct
     : ota;
 }
+
+/** A language in the reader's own words: "French", "français", "الفرنسية". */
+export function languageName(code: string, locale: string): string {
+  try {
+    return new Intl.DisplayNames([locale], { type: "language" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}

@@ -12,8 +12,8 @@ const typing = (el: Element | null) =>
     (el as HTMLElement).isContentEditable);
 
 /**
- * The inbox's keys (shortcuts page): J / K next and previous conversation, R reply, S suggest a
- * reply from the guide, E close the conversation, A assign. ⌘↵ sends from the composer itself.
+ * The inbox's keys (shortcuts page): J / K next and previous conversation, R reply, S the
+ * suggested reply, E close the conversation, A assign. ⌘↵ sends from the composer itself.
  * Each one presses a button that is on the screen, so a key never does something a click cannot.
  * They apply only while focus is inside the list or the open conversation (WCAG 2.1.4: a
  * single-letter key elsewhere on the page, or while typing, does nothing), and E is undone by the
@@ -56,14 +56,18 @@ export function InboxKeys() {
         el.click();
         return true;
       };
-      if (k === "r") {
+      const write = () => {
         const box = document.querySelector<HTMLTextAreaElement>('[data-testid="guest-body"]');
         if (box) {
           e.preventDefault();
           box.focus();
         } else click('[data-testid="mode-guest"]');
-      } else if (k === "s") click('[data-testid="suggest-reply"]');
-      else if (k === "e") click('[data-testid="close-thread"]');
+      };
+      if (k === "r") write();
+      // the suggestion is usually in the reply box already: then S goes there, ready to send
+      else if (k === "s") {
+        if (!click('[data-testid="suggest-reply"]')) write();
+      } else if (k === "e") click('[data-testid="close-thread"]');
       else if (k === "a") {
         const d = document.querySelector<HTMLDetailsElement>("details[data-assign]");
         if (d) {

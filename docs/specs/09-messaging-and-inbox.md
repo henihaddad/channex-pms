@@ -14,16 +14,20 @@ expire within hours. So the inbox is not a nice-to-have — it is revenue.
 
 ## 9.1 Inbox layout
 
-Two panes (design canvas, November 2026): the **thread list** with four views in
-front as chips (Needs reply · n, Past target · n, Arriving, All; the other views
-behind "⋯"), a search box and the property filter above the list, and the
-**conversation** beside it. A row shows the guest, how long they have waited (a chip in
-words, "Overdue" or "20 min left", amber past the target), property ·
-channel · where they are in the stay, and the last line ("You: …" when we wrote
-last). The conversation header carries the booking in one line (property, dates,
-nights, channel) with Reservation and Assign; close, no-reply-needed, snooze and
-tags sit behind "⋯". Messages read as a chat, and a pill says how long ago the guest
-wrote against the reply target. Keys: J / K next and previous conversation, R reply,
+Three panes on a wide screen (design canvas November 2026, third pane December 2026): the
+**thread list** with four views in front as chips (Needs reply · n, Past target · n, Arriving,
+All; the other views behind "⋯"), a search box and the property filter above the list, the
+**conversation**, and the **stay** beside it (§9.2). Below 85rem the stay opens as a side sheet
+from "Stay" in the header. The list is in the order to work through it: problems and people
+locked out first, then who waited longest against the target. A row shows the guest, how long
+they have waited (a chip in words, "Overdue" or "20 min left", amber past the target), property ·
+channel · where they are in the stay, the last line ("You: …" when we wrote last), what they
+asked as chips (§9.2a), whose unsent draft is there, and the language they write in when it is
+not ours. Before a conversation is picked, the middle pane says how many guests wait and opens
+the first. The conversation header carries the booking in one line (property, dates,
+nights, channel) and Assign; close, no-reply-needed, snooze and
+tags sit behind "⋯". Messages read as a chat, opened at the guest's last message, and a pill says
+how long ago the guest wrote against the reply target, with "No answer needed" beside it. Keys: J / K next and previous conversation, R reply,
 S suggest a reply, E close, A assign, ⌘↵ send; the single letters work only while focus is in
 the list or the conversation and never while typing, and a closed conversation shows Reopen
 right under its header. The composer clears its text only once the send succeeded and is
@@ -61,10 +65,11 @@ OTA references.
 
 - Chronological messages with clear authorship: **guest**, **staff** (named),
   **system** (OTA notices), **automation** (rule name shown).
-- A **booking context sidebar**: dates, room, rate plan, total, balance, arrival
-  status, special requests, previous stays, and quick actions (assign room, add
-  note, view booking). Answering "can I check in early" should not require opening
-  another tab.
+- A **booking context sidebar**: dates, room, total and balance, arrival and departure hours
+  (agreed or the house's, editable in place), who leaves the room before and who comes after,
+  whether the night before and the night after are free, special requests, previous stays, open
+  repairs, and the link to the reservation. Answering "can I check in early" should not require
+  opening another tab.
 - **Airbnb request cards**: an inquiry, reservation request or alteration request rendered as a
   structured card (requested dates, guests, payout, the OTA's deadline) with the answers Airbnb
   accepts for that kind: pre-approve or send a special offer, accept or decline with a reason,
@@ -87,10 +92,53 @@ internal note to a guest.** Therefore:
   different background colour, different label, different button text.
 - **MSG-4** The guest composer always names the recipient and channel on the send
   button: "Send to Ana via Booking.com".
-- **MSG-5** Switching composer mode clears nothing but requires re-confirmation if
-  text is present.
+- **MSG-5** Switching composer mode clears nothing and carries nothing over: each composer keeps
+  its own words, so text written for a colleague cannot become text for a guest by a switch.
 - **MSG-6** Internal notes are never transmitted to any provider, enforced at the
   domain layer with a dedicated test, not merely by UI wiring.
+
+## 9.2a What the guest asked, and the answer
+
+Persona: `guest_relations`, and the host who answers from a phone (spec 02). Reading a message,
+finding the fact and writing it down again is the work; the product has all three already.
+
+- **MSG-7** Every guest message is **read on arrival**, by rules, with no model and nothing
+  leaving the deployment: what is asked (every section of the guide, plus an earlier or later hour, bags, breakfast, one
+  more night, one more guest, children, pets, other dates, availability, the price, a discount, a
+  refund, an invoice, a cancellation, a lost item), what is wrong (locked out, power, water, hot
+  water, heating, internet, pests, cleanliness, noise, something broken), the hour they named, the
+  mood, the urgency (`now` keeps someone outside or in the dark, `today` spoils the stay) and the language.
+  Eight languages: English, French, Spanish, Portuguese, Italian, German, Dutch and Arabic. Only
+  the reading is stored in the clear, never the guest's words.
+- **MSG-8** A message made only of manners ("Thanks, see you Friday!") does not wait for a reply.
+  The conversation says so and one press puts it back in the queue; the reverse, "No answer
+  needed", is one press too.
+- **MSG-9** Under the guest's last message, one line per thing they asked with **the fact that
+  decides it** and the possible answers as buttons: whether the room is free the night before
+  (an early arrival), who comes in that day (a late check-out), whether the next night is free and
+  what it costs, how many the place sleeps, what the guide says, what the manager answered before.
+  The recommended answers are already written in the reply box as one message, in the guest's
+  language, with a greeting; pressing another answer rewrites that paragraph only. Once a person
+  has typed, their words are never replaced: a chosen answer is added below them.
+- **MSG-10** What the product does not know it does not invent. A question the guide does not
+  answer links to the guide, because writing it once stops the question coming back; money,
+  discounts, other dates and cancellations are the manager's, with "I will get back to you" as the
+  only written answer. A stay sold on a channel is changed there: the answer says where.
+- **MSG-11** A **promise becomes a fact**. "Yes, 13:00 is fine" sent from a card sets the agreed
+  arrival on the booking, which moves the cleaning plan, the door code's hours and what the guest
+  page says ([08 §8.2](./08-operations-and-turnover.md)); the toast offers Undo. An answer that is true for
+  the house (pets, smoking, bags, a cot) can be kept as the property's standing answer.
+- **MSG-12** A problem offers the fix the guide has for it, and "Create a repair job" with the
+  title, category and urgency filled in. The conversation shows the job; when it is closed, it
+  offers to tell the guest it is fixed.
+- **MSG-13** **Automatic answers**, per property, off by default. When nobody has replied within
+  the chosen minutes (five to start), a message is answered only if every question in it
+  is covered in full by the published guide, the house hours or a standing answer. Never when the
+  guest is upset, something is broken or urgent, money or dates are involved, a section is still
+  held back (GUIDE-2), a colleague is writing, the same question was answered automatically
+  before, or two automatic answers went out that day. It is labelled in the thread with what it
+  answered from, tells the guest in one line that it was sent automatically, and stops with the
+  kill switch (AUTO-6). One property's settings can be copied to all.
 
 ## 9.3 Composing
 
@@ -111,18 +159,16 @@ internal note to a guest.** Therefore:
   `{{guide.wifi_name}}` (the guide editor shows the shorter form). A variable that does not
   resolve is left in the text as it was typed and reported as missing; braces around
   anything that is not `section.key` are left alone.
-- **Snippets** for `/`-triggered quick insertion.
+- **Insert** (`/` in an empty box, or the button): every section of the property's guide in the
+  guest's language, the arrival and departure hours, the guest page link, and the templates, found
+  by typing. What the portal still holds back says so before it is inserted.
 - **Translation** — inbound messages can be translated for staff and outbound
   drafts translated to the guest's language, always showing both versions before
   send. Never send a translation the sender has not seen.
-- **Suggested replies** — "Suggest a reply" drafts an answer to the last thing the guest
-  asked, from the property's guest guide ([10 §10.6b](./10-booking-engine.md)). Keywords in
-  the launch locales decide which sections were asked about; the draft is the manager's own
-  words, in the guest's language, and the composer labels what it used. Two things the
-  manager needs to know travel with it: that the draft quotes a section the portal is still
-  holding back (GUIDE-2), and that the guide does not answer a question we recognised — the
-  second links to the guide, because writing the section once stops the question coming back.
-  Nothing is sent: the draft fills the box and a human presses send.
+- **Suggested replies** — the reply is written before it is asked for (§9.2a). "Suggest a
+  reply" (S) brings it back after the box was emptied. Guide sections are the manager's own
+  words, in the guest's language; a draft that quotes a section the portal is still holding back
+  says so (GUIDE-2). Nothing is sent: a human presses send, except under MSG-13.
 - **AI-assisted drafts** — **optional, opt-in, off by default**, implemented as a
   plugin behind the `LlmProvider` port so a self-hoster can point it at a local
   model or nothing at all. A generated draft is always clearly labelled and always
@@ -131,14 +177,17 @@ internal note to a guest.** Therefore:
   input type carries the question, the guide text and dateless stay facts, and has no field
   for a name, a contact or the thread's history, so this holds by construction. With no
   provider configured the guide alone answers, which is the useful default.
-- **Scheduled send** with quiet hours (§9.5).
+- **Send later** — this evening, tomorrow morning, Monday, or a typed time, in the property's
+  time zone; at night the composer offers the morning. A waiting reply stands in the conversation
+  with its time, Edit (the words come back to the box), Send now and Take back. If the guest
+  writes first it is **held** and asks for a decision, unless the sender said to send it anyway.
 
 ## 9.4 Assignment, collision and SLA
 
 - Manual and rule-based assignment (by channel, language, property, round-robin).
-- **Collision detection**: presence indicators show who is viewing or typing in a
-  thread, plus a warning when someone else has an unsent draft. Two staff answering
-  the same guest is a visible embarrassment worth engineering against.
+- **Collision detection**: an unsent reply is saved per person as it is typed. The conversation
+  says who is writing now and whose unsent draft is there, and the list shows it on the row. Two
+  staff answering the same guest is a visible embarrassment worth engineering against.
 - **SLA timers** per channel with configurable targets (default: first response
   30 min, resolution 24 h), business hours awareness, escalation notifications, and
   a breach report.
@@ -180,12 +229,15 @@ Requirements:
 - **AUTO-2** Rate limits per guest (default max 1 automated message per day, 4 per
   stay) — automation must never feel like spam.
 - **AUTO-3** Automation pauses on a thread the moment a guest replies, handing over
-  to a human, until a human closes the loop.
+  to a human, until a human closes the loop. A rule's message ("we got your message") never takes
+  a conversation out of Needs reply: only an answer does. Automatic answers (MSG-13) are answers,
+  with their own limits.
 - **AUTO-4** Every automated message is labelled in the thread with its rule and
   version, and is fully audited.
 - **AUTO-5** Test-send to a staff address before enabling, plus a preview against a
   real upcoming booking.
-- **AUTO-6** A per-property kill switch stops all automated messaging instantly.
+- **AUTO-6** A per-property kill switch stops all automated messaging instantly, automatic
+  answers included.
 - **AUTO-7** **No marketing content through OTA channels.** OTA messaging is for
   the reservation; direct-marketing consent lives with the guest's own contact
   details and email channel, never inside a Booking.com thread. The template
@@ -312,16 +364,28 @@ What the code does, where it refines the text above:
   which the guest's review is shown as revealed. It goes out once; a transient failure stays
   queued for the next delivery pass.
 
-- **Suggested replies (§9.3).** `packages/core/src/replies` holds the keyword intents (English,
-  French, Arabic, Spanish and Portuguese, with accents and Arabic diacritics folded before
-  matching), the draft composition and the `LlmProvider` port with `NoLlmProvider` as the
-  default. `suggestThreadReply` in `packages/jobs` reads the thread's last inbound message, the
-  property's published guides and the same access window the portal uses, and returns text for
-  the composer. Glue phrases are passed in from the web layer's i18n, so core holds no copy.
-  *Deferred:* a concrete model adapter (it is a plugin, per the bullet above), ranking by past
-  replies, and drafting for a thread with no inbound message.
+- **Reading a message (MSG-7).** `packages/core/src/triage`: `detectLanguage` (common words,
+  letters and scripts of each language, contractions and elisions split), the phrase tables per
+  language with accents and Arabic diacritics folded, `triage(messages)` over everything the guest
+  wrote since our last answer. Stored on the thread as `triage` (kinds, hour, mood, urgency,
+  language, version) at ingestion; a message that does not say its language ("ok, 14:00") keeps
+  the one before. When the word lists change, `TRIAGE_VERSION` goes up and the worker reads the
+  waiting conversations again.
+- **Answers (MSG-9..12).** `answerAsks(asks, facts)` in `packages/core/src/replies/answers.ts` is
+  pure; `answersFor` in `packages/jobs/src/answers.ts` gathers the facts (calendar, booking, guide,
+  house hours, standing answers) and writes the phrases in the guest's language from
+  `reply-phrases.ts`. A language we do not write falls back to English, and the card says which one
+  the guest wrote in. A property the guide says nothing for gets no invented sentence.
+- **Automatic answers (MSG-13)** and waiting replies run in `runInbox`, once a minute in the
+  worker; `mayAnswerAlone` is the whole decision and one doubt is enough. Settings are in
+  `property.settings.auto_answer` and `property.settings.house_answers`.
+- **Waiting and held replies** are `message` rows with `delivery_state` `scheduled` or `held` and
+  `scheduled_for`; an inbound message turns the ones with `hold_if_reply` into `held` in the same
+  transaction. The delivery query selects `queued` only.
+- **Drafts and presence.** `message_draft (thread_id, user_id, body_enc)`, sealed like a message; the
+  open conversation asks every few seconds who else wrote in it during the last two minutes and
+  refreshes when anything in the inbox moved.
 
-Deferred beyond v0.3: translation, presence and unsent-draft
-collision warnings, rule-based assignment, attachment upload from the console and malware
+Deferred: rule-based assignment, attachment upload from the console and malware
 scanning, retention purge and the per-guest transcript export. Airbnb requests (inquiries, reservation and
 alteration requests) shipped after v1.0 through the Channex live feed, see above.

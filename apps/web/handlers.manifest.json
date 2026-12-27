@@ -455,6 +455,21 @@
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "agreeHoursAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "answerNeededAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:read"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "archiveTemplateAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -467,6 +482,38 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "message:read"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "autoAnswerAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "copyAnswersAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "houseAnswerAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:manage",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "inboxPulseAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:read",
+    "scope": "organization"
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
@@ -550,6 +597,13 @@
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "reportProblemAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:create"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "respondReviewAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -570,6 +624,13 @@
     "wrapper": "withPermission",
     "permission": "review:respond",
     "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "saveDraftAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
@@ -618,14 +679,6 @@
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
-    "export": "suggestReplyAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "message:send",
-    "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "tagThreadAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -646,6 +699,13 @@
     "wrapper": "withPermission",
     "permission": "automation:manage",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "waitingReplyAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",

@@ -1,0 +1,56 @@
+import { composeAnswers, type HouseAnswers, type HouseAsk } from "@pms/core";
+import type { ThreadAnswers } from "@pms/jobs";
+
+/** Which answer is chosen for each thing the guest asked, by position; null is none. */
+export type Choices = ReadonlyArray<string | null>;
+
+export const recommended = (a: ThreadAnswers): Choices =>
+  a.cards.map((c) => c.options.find((o) => o.recommended)?.key ?? null);
+
+const chosen = (a: ThreadAnswers, choices: Choices) =>
+  a.cards.flatMap((c, i) => c.options.filter((o) => o.key === choices[i]));
+
+/** The reply made of the chosen answers, in the guest's language. */
+export const composed = (a: ThreadAnswers, choices: Choices): string =>
+  composeAnswers(
+    chosen(a, choices).map((o) => o.text),
+    a,
+    { problem: a.cards.some((c, i) => c.ask.kind === "problem" && choices[i] !== null) },
+  );
+
+/**
+ * One answer changed in a text somebody has already edited: its paragraph is replaced where it
+ * stands, and only that. A paragraph the person rewrote is theirs, so the new one is added beside
+ * it, before the closing line when there is one.
+ */
+export function swapParagraph(text: string, was: string, next: string, closing: string): string {
+  const tidy = (s: string): string => s.replace(/\n{3,}/g, "\n\n").replace(/^\n+|\n+$/g, "");
+  if (was !== "" && text.includes(was)) return tidy(text.replace(was, () => next));
+  if (next === "" || text.includes(next)) return text;
+  const end = text.trimEnd();
+  if (closing !== "" && end.endsWith(closing))
+    return tidy(`${end.slice(0, end.length - closing.length)}${next}\n\n${closing}`);
+  return end === "" ? next : `${end}\n\n${next}`;
+}
+
+/** What the chosen answers promise, to be written down once the reply has left. */
+export interface Promises {
+  checkIn?: string;
+  checkOut?: string;
+  house: Array<{ ask: HouseAsk; answer: "yes" | "no" }>;
+}
+export function promises(a: ThreadAnswers, choices: Choices, known: HouseAnswers): Promises {
+  const out: Promises = { house: [] };
+  for (const o of chosen(a, choices)) {
+    if (o.agree?.checkIn && o.agree.checkIn !== a.stay?.checkIn) out.checkIn = o.agree.checkIn;
+    if (o.agree?.checkOut && o.agree.checkOut !== a.stay?.checkOut) out.checkOut = o.agree.checkOut;
+    if (o.remember && known[o.remember.ask] !== o.remember.answer) out.house.push(o.remember);
+  }
+  return out;
+}
+
+/** Changes whenever the guest's questions or the facts behind the answers do. */
+export const deskKey = (a: ThreadAnswers): string =>
+  JSON.stringify(
+    a.cards.map((c) => [c.ask.kind, c.ask.time, c.fact, c.options.map((o) => o.text)]),
+  );

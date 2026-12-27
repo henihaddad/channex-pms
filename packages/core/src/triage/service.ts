@@ -251,11 +251,14 @@ export function triage(messages: readonly string[]): Triage {
 /** Raised whenever the word lists change enough that waiting threads should be read again. */
 export const TRIAGE_VERSION = 1;
 
-/** The triage as it is stored: the guest's sentences stay in the sealed bodies. */
-export function storedTriage(t: Triage): StoredTriage {
+/**
+ * The triage as it is stored: the guest's sentences stay in the sealed bodies. A message that does
+ * not say its language ("ok, 14h") is in the one they wrote in before.
+ */
+export function storedTriage(t: Triage, before?: string | null): StoredTriage {
   return {
     v: TRIAGE_VERSION,
-    language: t.language,
+    language: t.language ?? before ?? null,
     asks: t.asks.map((a) => ({
       kind: a.kind,
       ...(a.time ? { time: a.time } : {}),

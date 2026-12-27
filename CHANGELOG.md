@@ -39,6 +39,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Door codes work during the hours the property really has. They were always valid from 15:00 to
+  11:00, whatever the check-in and check-out times said; so were the hours in message templates,
+  on the turnover board and in the same-day squeeze.
+
+- A thank-you no longer sits in "Needs reply", and an automatic "we got your message" no longer
+  takes a question out of it.
+
+- Dates and names typed into the new-reservation form while the page was still loading are kept.
+
 - A booking changed on a channel keeps its room, its lock and its check-in (RES-9). Every
   revision used to rebuild the stay without them, so a guest who added a night lost the room
   they were promised and showed as not arrived. Door codes now follow a guest who changes rooms.
@@ -72,6 +81,28 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- The inbox reads the message and writes the answer (spec 09 §9.2a, MSG-7 to MSG-13, persona
+  `guest_relations`, spec 02). Every guest message is read on arrival by rules in eight languages,
+  with no AI key and nothing leaving the deployment: what they ask, what is broken, how urgent it
+  is. Under it stands the fact that decides each question (is the room free the night before, who
+  arrives that day, what one more night costs, what the guide says) with the answers as buttons,
+  and the reply is already written in the guest's language. The most urgent conversation is first.
+
+- What is promised in a reply happens: "yes, 13:00 is fine" sets the hour on the booking, and the
+  cleaning plan, the door code and the guest page follow, with Undo. A reported problem becomes a
+  repair job in one press, and closing it offers to tell the guest.
+
+- Automatic answers per property, off by default: after the minutes you choose, only questions
+  your guide, your hours or your standing answers cover in full. Never money, dates, problems or
+  an unhappy guest, twice a day at most, labelled in the thread and stopped by the kill switch.
+
+- Send a reply later (this evening, tomorrow morning, Monday or any hour, in the property's time
+  zone); it is held back if the guest writes first. Insert any part of the guide with "/". Unsent
+  replies are saved as you type, and colleagues see who is writing.
+
+- The stay beside the conversation: hours, who leaves before and arrives after, whether the
+  nights around it are free, repairs. The reservation page shows and changes the agreed hours.
 
 - Smart pricing (spec 06 §6.5c, personas `property_manager` and `revenue_manager`, spec 02): a
   price for every future night worked out from the host's own bookings, built in and free. Every

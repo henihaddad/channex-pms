@@ -101,6 +101,16 @@ reasons in words, not as an error page. Cancel reservation, a refund (amount and
 reason typed in the dialog), a no-show and revoking a door code each ask first in a dialog that
 names the consequence; an action that is off says why under it, not only in a hover title.
 
+**Hours of a stay.** Under the tiles one line gives the arrival and departure hours: the house's
+(the property's policy) until something else is agreed with the guest, then the agreed hour with the
+house's beside it. "Change" sets either; a promise made in the inbox sets it too (MSG-11). There is
+one answer to "from when may they come in", `houseTimes` plus `booking.agreed_checkin` and
+`agreed_checkout`, and everything reads it: the turnover's window and same-day squeeze, the door
+code's validity (from the arrival hour, an hour's grace after the departure hour), the guest page,
+the templates (`{{property.check_in_time}}`, `{{property.check_out_time}}`), the room board and the
+API. A changed hour raises `booking.times_agreed`; the worker re-plans the turnover and moves the
+code's window. The hours stay with the booking when its dates change.
+
 ## 8.3 Revision timeline
 
 - One entry per revision, newest first: type, received timestamp, OTA `system_id`.
@@ -220,6 +230,8 @@ A PWA designed for a phone in a stairwell, in the cleaner's language.
 
 - Issues from cleaners, guests (via portal), owners (via portal) or staff, with
   severity, category, photos.
+- From a conversation (MSG-12): the job carries the thread and the booking, the conversation shows
+  its state, and closing it offers the guest a "it is fixed" in their language.
 - Triage on the coordinator's board: assign to `maintenance_tech` or vendor, block
   availability if needed (`UnitBlock`, pushed to channels), track cost.
 - Blocks are entered as first and last night (the block is stored half-open, ending the morning

@@ -52,7 +52,10 @@ export default async function ReservationsPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const sp = await searchParams;
+  const asked = await searchParams;
+  // a view from an old link or a typo shows every reservation, not an error
+  const sp: Record<string, string | undefined> = { ...asked };
+  if (sp.view && !(sp.view in SHIPPED_VIEWS)) delete sp.view;
   const t = await getTranslations("reservations");
   const locale = await getLocale();
   const limit = Math.min(Math.max(Number(sp.limit) || PAGE, PAGE), 1000);

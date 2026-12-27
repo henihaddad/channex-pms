@@ -86,6 +86,30 @@ export interface InboxSettings {
   autoAnswer: { on: boolean; minutes: number };
 }
 
+export interface PropertyAnswerSettings extends InboxSettings {
+  id: string;
+  title: string;
+  killSwitch: boolean;
+  /** A published guide: without one, nothing can be answered from it. */
+  guide: boolean;
+}
+
+/** What `property.settings` holds, read with care: it is JSON that older versions wrote too. */
+function readInboxSettings(
+  house: Record<string, unknown> | null | undefined,
+  auto: { on?: unknown; minutes?: unknown } | null | undefined,
+): InboxSettings {
+  return {
+    houseAnswers: Object.fromEntries(
+      HOUSE_ASKS.flatMap((k) => {
+        const v = house?.[k];
+        return v === "yes" || v === "no" ? [[k, v] as const] : [];
+      }),
+    ),
+    autoAnswer: { on: auto?.on === true, minutes: autoAnswerMinutes(auto?.minutes) },
+  };
+}
+
 export interface MessageRow {
   id: string;
   kind: "guest_message" | "note";
@@ -766,8 +790,12 @@ export class DrizzleMessagingRepository {
   private async readGuest(threadId: string): Promise<void> {
     const bodies = await this.unansweredBodies(threadId);
     const read = triage(bodies);
+    const [was] = await rawRows<{ language: string | null }>(
+      this.tx,
+      sql`select triage ->> 'language' as language from message_thread where id = ${threadId}`,
+    );
     await this.tx.execute(sql`
-      update message_thread t set triage = ${JSON.stringify(storedTriage(read))}::jsonb, answer_needed = ${read.answerNeeded},
+      update message_thread t set triage = ${JSON.stringify(storedTriage(read, was?.language))}::jsonb, answer_needed = ${read.answerNeeded},
         automation_handover = automation_handover or (${read.answerNeeded} and exists (
           select 1 from message m where m.thread_id = t.id and m.author_type = 'automation' and m.kind = 'guest_message'))
       where t.id = ${threadId}`);
@@ -794,9 +822,9 @@ export class DrizzleMessagingRepository {
 
   /** Waiting threads read with an older word list, or never: the worker brings them up to date. */
   async refreshTriage(limit = 200): Promise<number> {
-    const rows = await rawRows<{ id: string }>(
+    const rows = await rawRows<{ id: string; language: string | null }>(
       this.tx,
-      sql`select id from message_thread where org_id = ${this.orgId} and state = 'open' and last_inbound_at is not null
+      sql`select id, triage ->> 'language' as language from message_thread where org_id = ${this.orgId} and state = 'open' and last_inbound_at is not null
             and (last_outbound_at is null or last_outbound_at < last_inbound_at)
             and coalesce((triage->>'v')::int, 0) < ${TRIAGE_VERSION}
           order by last_inbound_at desc limit ${limit}`,
@@ -804,7 +832,7 @@ export class DrizzleMessagingRepository {
     for (const r of rows) {
       const read = triage(await this.unansweredBodies(r.id));
       await this.tx.execute(sql`
-        update message_thread set triage = ${JSON.stringify(storedTriage(read))}::jsonb, answer_needed = ${read.answerNeeded} where id = ${r.id}`);
+        update message_thread set triage = ${JSON.stringify(storedTriage(read, r.language))}::jsonb, answer_needed = ${read.answerNeeded} where id = ${r.id}`);
     }
     return rows.length;
   }
@@ -818,18 +846,46 @@ export class DrizzleMessagingRepository {
       this.tx,
       sql`select settings -> 'house_answers' as house, settings -> 'auto_answer' as auto from property where id = ${propertyId}`,
     );
-    return {
-      houseAnswers: Object.fromEntries(
-        HOUSE_ASKS.flatMap((k) => {
-          const v = r?.house?.[k];
-          return v === "yes" || v === "no" ? [[k, v] as const] : [];
-        }),
-      ),
-      autoAnswer: {
-        on: r?.auto?.on === true,
-        minutes: autoAnswerMinutes(r?.auto?.minutes),
-      },
-    };
+    return readInboxSettings(r?.house, r?.auto);
+  }
+
+  /** The same for every property at once, with what an answer needs: a published guide (§9.2a). */
+  async answerSettings(): Promise<PropertyAnswerSettings[]> {
+    const rows = await rawRows<{
+      id: string;
+      title: string;
+      kill: boolean | null;
+      house: Record<string, unknown> | null;
+      auto: { on?: unknown; minutes?: unknown } | null;
+      guide: boolean;
+    }>(
+      this.tx,
+      sql`select p.id, p.title, (p.settings ->> 'automation_kill_switch')::boolean as kill,
+            p.settings -> 'house_answers' as house, p.settings -> 'auto_answer' as auto,
+            exists (select 1 from property_guide g where g.property_id = p.id and g.published) as guide
+          from property p where p.org_id = ${this.orgId} and p.archived_at is null order by p.title, p.id`,
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      killSwitch: r.kill === true,
+      guide: r.guide,
+      ...readInboxSettings(r.house, r.auto),
+    }));
+  }
+
+  /** One property's answers and automatic answers, given to every other property of the organization. */
+  async copyAnswerSettings(fromPropertyId: string): Promise<number> {
+    const rows = await rawRows<{ id: string }>(
+      this.tx,
+      sql`update property p set settings = coalesce(p.settings, '{}'::jsonb) || jsonb_build_object(
+              'house_answers', coalesce(f.settings -> 'house_answers', '{}'::jsonb),
+              'auto_answer', coalesce(f.settings -> 'auto_answer', '{"on": false}'::jsonb)), updated_at = now()
+          from property f
+          where f.id = ${fromPropertyId} and f.org_id = ${this.orgId} and p.org_id = f.org_id and p.id <> f.id and p.archived_at is null
+          returning p.id`,
+    );
+    return rows.length;
   }
 
   /** "Pets: no", once for every guest of the property; `null` forgets it. */
@@ -911,6 +967,24 @@ export class DrizzleMessagingRepository {
       sql`select body_enc from message_draft where thread_id = ${threadId} and user_id = ${userId}`,
     );
     return r ? this.crypto.open(r.body_enc) : null;
+  }
+
+  /**
+   * What changed since the inbox was drawn, cheap enough to ask every few seconds: a stamp that
+   * moves with any conversation, and who else is typing in the open one (spec 09 §9.4).
+   */
+  async pulse(
+    userId: string,
+    threadId: string | null,
+    nowIso: string,
+  ): Promise<{ stamp: string; writing: string[] }> {
+    const [r] = await rawRows<{ stamp: string | null; writing: string[] | null }>(
+      this.tx,
+      sql`select (select max(updated_at)::text from message_thread where org_id = ${this.orgId}) as stamp,
+            (select json_agg(u.name order by d.updated_at desc) from message_draft d join "user" u on u.id = d.user_id
+              where d.thread_id = ${threadId}::uuid and d.user_id <> ${userId} and d.updated_at > ${nowIso}::timestamptz - interval '2 minutes') as writing`,
+    );
+    return { stamp: r?.stamp ?? "", writing: r?.writing ?? [] };
   }
 
   // ---- replies that wait for their time (spec 09 §9.3) ------------------------------------------

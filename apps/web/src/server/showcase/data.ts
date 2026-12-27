@@ -276,6 +276,8 @@ export interface ShowcaseThread {
   listing: string;
   /** Which stay the conversation is about, by where it falls relative to today. */
   stay: "in_house" | "next" | "later" | "past" | "inquiry";
+  /** What the guest writes in, so the conversation goes to somebody who speaks it. */
+  language: string;
   guest?: [string, string, string, string];
   /** Minutes before now, who, what. */
   messages: Array<[number, "guest" | "host", string]>;
@@ -285,6 +287,7 @@ export const THREADS: ShowcaseThread[] = [
   {
     listing: "alfama",
     stay: "in_house",
+    language: "en",
     messages: [
       [1500, "guest", "Hello, we have arrived, the loft is lovely!"],
       [1470, "host", "Welcome to Alfama! Let me know if you need anything at all."],
@@ -298,6 +301,7 @@ export const THREADS: ShowcaseThread[] = [
   {
     listing: "chiado",
     stay: "next",
+    language: "fr",
     messages: [
       [2900, "guest", "Bonjour, à quelle heure pouvons-nous arriver ? Notre vol atterrit à 11h."],
       [
@@ -315,6 +319,7 @@ export const THREADS: ShowcaseThread[] = [
   {
     listing: "belem",
     stay: "next",
+    language: "en",
     messages: [
       [
         400,
@@ -326,6 +331,7 @@ export const THREADS: ShowcaseThread[] = [
   {
     listing: "ribeira",
     stay: "in_house",
+    language: "it",
     messages: [
       [900, "guest", "Qual è la password del Wi-Fi? Non la trovo da nessuna parte."],
       [890, "host", "It is on the card by the router: RibeiraGuest / douro2026"],
@@ -335,6 +341,7 @@ export const THREADS: ShowcaseThread[] = [
   {
     listing: "cascais",
     stay: "later",
+    language: "en",
     messages: [
       [
         5000,
@@ -348,11 +355,13 @@ export const THREADS: ShowcaseThread[] = [
   {
     listing: "principe",
     stay: "next",
+    language: "en",
     messages: [[60, "guest", "I need an invoice with my company details, is that possible?"]],
   },
   {
     listing: "foz",
     stay: "past",
+    language: "en",
     messages: [
       [4300, "guest", "We left the keys in the box. Thank you, we had a wonderful stay!"],
       [4200, "host", "Thank you for looking after the flat so well. Come back soon!"],
@@ -362,6 +371,7 @@ export const THREADS: ShowcaseThread[] = [
   {
     listing: "largo",
     stay: "next",
+    language: "en",
     messages: [
       [
         75,
@@ -373,6 +383,7 @@ export const THREADS: ShowcaseThread[] = [
   {
     listing: "ericeira",
     stay: "inquiry",
+    language: "en",
     guest: ["Liam", "O’Connor", "IE", "en"],
     messages: [
       [
@@ -385,6 +396,7 @@ export const THREADS: ShowcaseThread[] = [
   {
     listing: "sintra",
     stay: "inquiry",
+    language: "pl",
     guest: ["Kasia", "Nowak", "PL", "pl"],
     messages: [
       [600, "guest", "Dzień dobry, czy domek jest przyjazny dla psów?"],

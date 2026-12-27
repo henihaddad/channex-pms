@@ -256,6 +256,8 @@ export interface ThreadAnswers {
   /** The guide that was quoted is in another language than the reply. */
   guideLocale: string | null;
   currency: string;
+  /** The stay as the calendar knows it, for the panel beside the conversation. */
+  stay: StayFacts | null;
   greeting: string;
   closing: string;
   cards: Array<Omit<AnswerCard, "options"> & { options: AnswerChoice[] }>;
@@ -272,8 +274,10 @@ export async function answersFor(
 ): Promise<ThreadAnswers> {
   const { tx, orgId, crypto, clock } = deps;
   const read = triage(waitingMessages(detail.messages).map((m) => m.body));
-  const guest = read.language ?? detail.guestLanguage;
-  const language = replyLanguage(read.language, detail.guestLanguage);
+  // "ok, 14h" says no language: then the one they wrote in before, then the booking's
+  const wrote = read.language ?? detail.triage?.language ?? null;
+  const guest = wrote ?? detail.guestLanguage;
+  const language = replyLanguage(wrote, detail.guestLanguage);
   const repo = new DrizzleMessagingRepository(tx, orgId, crypto);
   const first = detail.guestName.trim().split(/\s+/)[0] ?? "";
   // "Guest" and a phone number are not names anybody wants to be greeted by
@@ -287,6 +291,7 @@ export async function answersFor(
     unwritten: guest && guest.slice(0, 2).toLowerCase() !== language ? guest : null,
     guideLocale: null,
     currency: detail.booking?.currency ?? "EUR",
+    stay: await stayFacts(tx, orgId, detail, clock),
     greeting: glue.greeting,
     closing: glue.closing,
     cards: [],
@@ -302,7 +307,7 @@ export async function answersFor(
   const { houseAnswers } = await repo.inboxSettings(detail.propertyId);
   const cards = answerAsks({
     asks: read.asks,
-    stay: await stayFacts(tx, orgId, detail, clock),
+    stay: empty.stay,
     guide,
     accessOpen: await accessOpen(tx, repo, detail, clock.now().toString()),
     house: houseAnswers,
@@ -311,11 +316,13 @@ export async function answersFor(
     ...c,
     options: c.options.map((o) => ({
       ...o,
-      text:
-        o.text ??
-        (o.phrase
-          ? sayToGuest(o.phrase, o.params ?? {}, { language, currency: empty.currency })
-          : ""),
+      // the guide's own words, introduced by a sentence of ours when there is one
+      text: [
+        ...(o.phrase
+          ? [sayToGuest(o.phrase, o.params ?? {}, { language, currency: empty.currency })]
+          : []),
+        ...(o.text ? [o.text] : []),
+      ].join("\n\n"),
     })),
   }));
   const quoted = cards.some((c) => c.options.some((o) => o.key === "guide"));
@@ -327,7 +334,7 @@ export async function answersFor(
     draft: composeAnswers(
       cards.flatMap((c) => c.options.filter((o) => o.recommended).map((o) => o.text)),
       glue,
-      { problem: cards.some((c) => c.fact === "problem") },
+      { problem: cards.some((c) => c.ask.kind === "problem") },
     ),
     alone: !foreign && empty.unwritten === null && mayAnswerAlone(cards, read),
   };

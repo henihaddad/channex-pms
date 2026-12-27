@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import type { ThreadAnswers } from "@pms/jobs";
+import { composed, promises, recommended, swapParagraph } from "./reply-text";
+
+const answers = {
+  greeting: "Hi Ana,",
+  closing: "Let me know.",
+  stay: { checkIn: "15:00", checkOut: "11:00" },
+  cards: [
+    {
+      ask: { kind: "early_checkin", quote: "" },
+      fact: "room_free_before",
+      options: [
+        { key: "yes", recommended: true, text: "Yes, from 12:00.", agree: { checkIn: "12:00" } },
+        { key: "no", recommended: false, text: "Sorry, not that day." },
+      ],
+    },
+    {
+      ask: { kind: "pets", quote: "" },
+      fact: "house_unknown",
+      options: [
+        {
+          key: "yes",
+          recommended: false,
+          text: "Pets welcome.",
+          remember: { ask: "pets", answer: "yes" },
+        },
+        {
+          key: "no",
+          recommended: false,
+          text: "No pets.",
+          remember: { ask: "pets", answer: "no" },
+        },
+      ],
+    },
+  ],
+} as unknown as ThreadAnswers;
+
+describe("the reply box and the answers above it (spec 09 §9.2a)", () => {
+  it("starts from the recommended answers and follows the choices", () => {
+    expect(recommended(answers)).toEqual(["yes", null]);
+    expect(composed(answers, ["yes", null])).toBe("Hi Ana,\n\nYes, from 12:00.\n\nLet me know.");
+    expect(composed(answers, ["no", "no"])).toBe(
+      "Hi Ana,\n\nSorry, not that day.\n\nNo pets.\n\nLet me know.",
+    );
+    expect(composed(answers, [null, null])).toBe("");
+  });
+
+  it("changes one paragraph and leaves the person's own words alone", () => {
+    const mine = "Hi Ana,\n\nYes, from 12:00. My sister will meet you.\n\nLet me know.";
+    expect(swapParagraph(mine, "Yes, from 12:00.", "Sorry, not that day.", "Let me know.")).toBe(
+      "Hi Ana,\n\nSorry, not that day. My sister will meet you.\n\nLet me know.",
+    );
+    expect(swapParagraph(mine, "", "No pets.", "Let me know.")).toBe(
+      "Hi Ana,\n\nYes, from 12:00. My sister will meet you.\n\nNo pets.\n\nLet me know.",
+    );
+    // the paragraph was rewritten by hand: it stays, the new one is added
+    expect(swapParagraph("Come at noon!", "Yes, from 12:00.", "No pets.", "Let me know.")).toBe(
+      "Come at noon!\n\nNo pets.",
+    );
+    expect(
+      swapParagraph(
+        "Hi Ana,\n\nYes, from 12:00.\n\nLet me know.",
+        "Yes, from 12:00.",
+        "",
+        "Let me know.",
+      ),
+    ).toBe("Hi Ana,\n\nLet me know.");
+    expect(swapParagraph("", "", "No pets.", "")).toBe("No pets.");
+    // "$&" in a manager's text is text, not a replacement pattern
+    expect(swapParagraph("a X b", "X", "$& 5$", "")).toBe("a $& 5$ b");
+  });
+
+  it("writes down only what is new", () => {
+    expect(promises(answers, ["yes", "no"], {})).toEqual({
+      checkIn: "12:00",
+      house: [{ ask: "pets", answer: "no" }],
+    });
+    expect(promises(answers, ["no", "no"], { pets: "no" })).toEqual({ house: [] });
+  });
+});

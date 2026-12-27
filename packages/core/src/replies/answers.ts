@@ -1,5 +1,6 @@
 import { guideSectionSpec, sectionSensitive, sectionWritten } from "../guides/service.js";
 import type { GuideSection, GuideSectionKind, PropertyGuide } from "../guides/types.js";
+import type { ProblemKind } from "../triage/phrases.js";
 import type { Ask, AskKind, GuideAsk } from "../triage/types.js";
 import { sectionText } from "./service.js";
 import type { ReplyPhrases } from "./types.js";
@@ -74,6 +75,7 @@ export type AnswerPhrase =
   | "lost_look"
   | "problem_now"
   | "problem_seen"
+  | "problem_try"
   | "will_answer";
 
 export interface PhraseParams {
@@ -112,7 +114,8 @@ export type AnswerFact =
   | "changed_here"
   | "needs_you"
   | "needs_details"
-  | "problem";
+  | "problem"
+  | "problem_guide";
 
 export interface AnswerOption {
   key: "yes" | "earliest" | "no" | "guide" | "reply";
@@ -120,7 +123,7 @@ export interface AnswerOption {
   recommended: boolean;
   phrase?: AnswerPhrase;
   params?: PhraseParams;
-  /** The manager's own words from the guide. */
+  /** The manager's own words from the guide; a phrase beside them introduces them. */
   text?: string;
   /** Hours to put on the booking once the reply goes out. */
   agree?: { checkIn?: string; checkOut?: string };
@@ -389,6 +392,43 @@ function fromGuide(ask: Ask, kind: GuideAsk, input: AnswerInput): AnswerCard {
   );
 }
 
+/** The part of the guide that may already hold the fix for what a guest reports. */
+const SELF_HELP: Partial<Record<ProblemKind, GuideAsk>> = {
+  hot_water: "heating",
+  heating: "heating",
+  internet: "wifi",
+  locked_out: "arrival",
+};
+
+/**
+ * Something is wrong: say that somebody is coming, or first what the guide says to try. A boiler
+ * reset is worth a minute; a guest in front of a locked door hears from a person first.
+ */
+function somethingWrong(ask: Ask, input: AnswerInput): AnswerCard {
+  const outside = ask.problem === "locked_out";
+  const kind = ask.problem ? SELF_HELP[ask.problem] : undefined;
+  const section = (input.guide?.sections ?? []).find(
+    (s: GuideSection) => s.kind === kind && s.body.trim() !== "",
+  );
+  const help = section !== undefined && (!sectionSensitive(section) || input.accessOpen);
+  const come: AnswerOption = {
+    key: "reply",
+    recommended: !help || outside,
+    phrase:
+      outside || ask.problem === "power" || ask.problem === "water"
+        ? "problem_now"
+        : "problem_seen",
+  };
+  if (!help) return card(ask, "look", "problem", [come]);
+  const first: AnswerOption = {
+    key: "guide",
+    recommended: !outside,
+    phrase: "problem_try",
+    text: sectionText(section, input.phrases),
+  };
+  return card(ask, "look", "problem_guide", outside ? [come, first] : [first, come]);
+}
+
 const GUIDE_KINDS: ReadonlySet<AskKind> = new Set<AskKind>([
   "wifi",
   "arrival",
@@ -410,17 +450,7 @@ export function answerAsks(input: AnswerInput): AnswerCard[] {
   );
   return asks.map((ask): AnswerCard => {
     const kind = ask.kind;
-    if (kind === "problem")
-      return card(ask, "look", "problem", [
-        {
-          key: "reply",
-          recommended: true,
-          phrase:
-            ask.problem === "locked_out" || ask.problem === "power" || ask.problem === "water"
-              ? "problem_now"
-              : "problem_seen",
-        },
-      ]);
+    if (kind === "problem") return somethingWrong(ask, input);
     if (isHouseAsk(kind)) return houseAnswer(ask, kind, input.house);
     if (GUIDE_KINDS.has(kind)) return fromGuide(ask, kind as GuideAsk, input);
     if (kind === "invoice")

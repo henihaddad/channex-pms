@@ -95,6 +95,7 @@ export {
   type ReviewRow,
   type BookingRequestRow,
   type InboxSettings,
+  type PropertyAnswerSettings,
   AUTO_ANSWER_MINUTES,
 } from "./messaging.js";
 export {

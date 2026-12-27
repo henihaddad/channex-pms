@@ -71,6 +71,8 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "I'm sorry about this. I am on it right now and will write to you again in a few minutes.",
       problem_seen:
         "I'm sorry about this. I am sending someone to look at it and will let you know when.",
+      problem_try:
+        "I'm sorry about this. Please try this first, and tell me right away if it does not help:",
       will_answer: "I have seen your question and will get back to you shortly.",
       fixed: "Good news: it is fixed. Please tell me if anything is still not right.",
       automatic_note:
@@ -125,6 +127,8 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Je suis désolé pour ce problème. Je m'en occupe tout de suite et je vous réécris dans quelques minutes.",
       problem_seen:
         "Je suis désolé pour ce problème. J'envoie quelqu'un et je vous dis quand il passe.",
+      problem_try:
+        "Je suis désolé pour ce problème. Essayez d'abord ceci, et dites-moi tout de suite si cela ne suffit pas :",
       will_answer: "J'ai bien vu votre question et je vous réponds très vite.",
       fixed: "Bonne nouvelle : c'est réparé. Dites-moi si quelque chose ne va toujours pas.",
       automatic_note:
@@ -176,6 +180,8 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Siento mucho lo ocurrido. Me pongo con ello ahora mismo y le escribo de nuevo en unos minutos.",
       problem_seen:
         "Siento mucho lo ocurrido. Envío a alguien para que lo mire y le digo cuándo pasará.",
+      problem_try:
+        "Siento mucho lo ocurrido. Pruebe primero esto y dígame enseguida si no funciona:",
       will_answer: "He visto su pregunta y le respondo muy pronto.",
       fixed: "Buenas noticias: ya está arreglado. Dígame si algo sigue sin ir bien.",
       automatic_note:
@@ -225,6 +231,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       problem_now:
         "Lamento o sucedido. Estou a tratar disso agora mesmo e volto a escrever-lhe dentro de minutos.",
       problem_seen: "Lamento o sucedido. Vou enviar alguém para ver e digo-lhe quando passa.",
+      problem_try: "Lamento o sucedido. Experimente primeiro isto e diga-me logo se não resultar:",
       will_answer: "Vi a sua pergunta e respondo-lhe muito em breve.",
       fixed: "Boas notícias: já está arranjado. Diga-me se ainda houver alguma coisa.",
       automatic_note:
@@ -276,6 +283,8 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Mi dispiace per il problema. Me ne occupo subito e vi riscrivo tra pochi minuti.",
       problem_seen:
         "Mi dispiace per il problema. Mando qualcuno a controllare e vi dico quando passa.",
+      problem_try:
+        "Mi dispiace per il problema. Provate prima così e scrivetemi subito se non funziona:",
       will_answer: "Ho visto la vostra domanda e vi rispondo al più presto.",
       fixed: "Buone notizie: è sistemato. Ditemi se qualcosa ancora non va.",
       automatic_note:
@@ -328,6 +337,8 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       problem_now:
         "Das tut mir leid. Ich kümmere mich sofort darum und schreibe Ihnen in ein paar Minuten wieder.",
       problem_seen: "Das tut mir leid. Ich schicke jemanden vorbei und sage Ihnen, wann.",
+      problem_try:
+        "Das tut mir leid. Bitte versuchen Sie zuerst Folgendes und sagen Sie mir gleich, wenn es nicht hilft:",
       will_answer: "Ich habe Ihre Frage gesehen und melde mich in Kürze.",
       fixed:
         "Gute Nachricht: Es ist repariert. Sagen Sie mir bitte, falls noch etwas nicht stimmt.",
@@ -379,6 +390,8 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       problem_now:
         "Het spijt me. Ik ben er nu meteen mee bezig en schrijf u over een paar minuten weer.",
       problem_seen: "Het spijt me. Ik stuur iemand langs en laat u weten wanneer.",
+      problem_try:
+        "Het spijt me. Probeer eerst dit en laat het me meteen weten als het niet helpt:",
       will_answer: "Ik heb uw vraag gezien en kom er zo op terug.",
       fixed: "Goed nieuws: het is gemaakt. Laat het me weten als er nog iets niet goed is.",
       automatic_note:
@@ -421,6 +434,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       lost_look: "شكرًا لإخباري. سنبحث عنه وأخبركم.",
       problem_now: "نعتذر عن هذه المشكلة. أعمل على حلها الآن وسأكتب لكم مجددًا خلال دقائق.",
       problem_seen: "نعتذر عن هذه المشكلة. سأرسل شخصًا لفحصها وأخبركم بالموعد.",
+      problem_try: "نعتذر عن هذه المشكلة. جرّبوا هذا أولًا وأخبروني فورًا إن لم ينفع:",
       will_answer: "رأيت سؤالكم وسأرد عليكم قريبًا.",
       fixed: "خبر سار: تم الإصلاح. أخبروني إذا بقي أي شيء غير سليم.",
       automatic_note: "أُرسل هذا الرد تلقائيًا. إذا لم يفدكم فاكتبوا لنا وسيقرؤه أحدنا.",

@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 /** A new organization in Portugal, signed in. Returns its id. */
 export async function signUp(page: Page, name: string, slug: string): Promise<string> {
@@ -38,4 +38,11 @@ export function lisbonDay(plus = 0): string {
     day: "2-digit",
   }).format(new Date());
   return new Date(Date.parse(`${today}T12:00:00Z`) + plus * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** The element answers to clicks: React has taken over what the server drew. */
+export async function hydrated(el: Locator): Promise<void> {
+  await expect
+    .poll(() => el.evaluate((n) => Object.keys(n).some((k) => k.startsWith("__reactProps"))))
+    .toBe(true);
 }

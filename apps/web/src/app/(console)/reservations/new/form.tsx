@@ -132,9 +132,29 @@ export function StaffBookingForm({
   const [picked, setPicked] = useState<ReturningGuest | null>(null);
   const [state, action, pending] = useActionState(createStaffBookingAction, {});
   const lookedUpInitial = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const optionId = (i: number) => `${listId}-opt-${i}`;
+
+  // on a slow line people type before the page is ready: keep what is already in the fields
+  useEffect(() => {
+    const typed = new FormData(formRef.current ?? undefined);
+    const fields = {
+      arrivalDate: setArrival,
+      departureDate: setDeparture,
+      fullName: setFullName,
+      email: setEmail,
+      phone: setPhone,
+    };
+    const h = setTimeout(() => {
+      for (const [name, set] of Object.entries(fields)) {
+        const v = typed.get(name);
+        if (typeof v === "string" && v !== "") set(v);
+      }
+    }, 0);
+    return () => clearTimeout(h);
+  }, []);
 
   // a different property: load its rooms (the first property's came with the page)
   const loadedFor = useRef(firstProperty);
@@ -279,6 +299,7 @@ export function StaffBookingForm({
 
   return (
     <form
+      ref={formRef}
       action={action}
       className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]"
       data-testid="staff-booking-form"

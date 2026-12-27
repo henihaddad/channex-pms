@@ -291,7 +291,8 @@ export async function seedPeople(
               surname,
               country,
               language,
-              email: `${name}.${surname}`.toLowerCase().replace(/[^a-z.]/g, "") + "@example.com",
+              // one guest in fifteen has stayed before; the rest only share a name
+              email: `${`${name}.${surname}`.toLowerCase().replace(/[^a-z.]/g, "")}${r() < 0.07 ? "" : bookings}@example.com`,
             },
           });
           bookings += 1;
@@ -427,22 +428,27 @@ async function seedThreads(
     if (!p) continue;
     await asSystem(c.db.db, orgId, async (tx) => {
       const where = {
-        in_house: sql`arrival_date <= ${today} and departure_date > ${today} order by arrival_date desc`,
-        next: sql`arrival_date > ${today} order by arrival_date`,
-        later: sql`arrival_date > ${today}::date + 10 order by arrival_date`,
-        past: sql`departure_date < ${today} order by departure_date desc`,
+        in_house: sql`b.arrival_date <= ${today} and b.departure_date > ${today}`,
+        next: sql`b.arrival_date > ${today}`,
+        later: sql`b.arrival_date > ${today}::date + 10`,
+        past: sql`b.departure_date < ${today}`,
         inquiry: sql`false`,
       }[t.stay];
+      // somebody who speaks the language of the messages, among the stays nearest to today
       const [b] = await rawRows<{
         id: string;
         cid: string;
+        ota: string;
         name: string;
         surname: string;
         lang: string;
       }>(
         tx,
-        sql`select b.id, b.channex_booking_id as cid, g.name_enc as name, g.surname_enc as surname, g.language as lang
-            from (select * from booking where property_id = ${p.id} and status <> 'cancelled' and ${where} limit 1) b join guest g on g.id = b.guest_id`,
+        sql`select * from (
+              select b.id, b.channex_booking_id as cid, b.ota_name as ota, g.name_enc as name, g.surname_enc as surname, g.language as lang,
+                abs(b.arrival_date - ${today}::date) as far
+              from booking b join guest g on g.id = b.guest_id where b.property_id = ${p.id} and b.status <> 'cancelled' and ${where} order by far limit 6
+            ) near order by (lang = ${t.language}) desc, far limit 1`,
       );
       const guestName = b
         ? `${await c.crypto.open(b.name)} ${await c.crypto.open(b.surname)}`
@@ -457,12 +463,12 @@ async function seedThreads(
         {
           id: threadId,
           propertyId: p.id,
-          provider: t.listing === "largo" || t.listing === "principe" ? "Booking.com" : "AirBNB",
+          provider: b?.ota ?? "AirBNB",
           ...(b ? { bookingId: b.cid } : {}),
           kind: b ? "booking" : "inquiry",
           state: "open",
           guestName,
-          guestLanguage: b?.lang ?? t.guest?.[3] ?? "en",
+          guestLanguage: b?.lang ?? t.language,
           updatedAt: at(last[0]),
           messages: t.messages.map(([ago, who, body]) => ({
             id: Id.next(),

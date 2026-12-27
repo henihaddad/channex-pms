@@ -476,15 +476,22 @@ export function Checkbox({
   name,
   value,
   defaultChecked,
+  checked,
+  onChange,
   className,
   disabled,
+  testId,
 }: {
   children?: ReactNode;
   name?: string;
   value?: string;
   defaultChecked?: boolean;
+  /** Controlled, together with `onChange`. */
+  checked?: boolean;
+  onChange?: (checked: boolean) => void;
   className?: string;
   disabled?: boolean;
+  testId?: string;
 }) {
   return (
     <label
@@ -499,7 +506,10 @@ export function Checkbox({
         name={name}
         value={value}
         defaultChecked={defaultChecked}
+        checked={checked}
+        onChange={onChange ? (e) => onChange(e.target.checked) : undefined}
         disabled={disabled}
+        data-testid={testId}
         className="h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
       />
       {children}

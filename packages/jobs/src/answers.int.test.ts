@@ -380,3 +380,18 @@ describe("replies that wait for their time (§9.3)", () => {
     expect(await refreshInboxReading({ db: handle.db, crypto }, 1)).toBe(0);
   });
 });
+
+describe("the language of a conversation (§9.2a)", () => {
+  it("keeps answering in the language the guest wrote in, when a short message says none", async () => {
+    const b = await sell("2026-11-20", "2026-11-22");
+    const t = await guestWrites(b, "Bonjour, y a-t-il un parking près de l’appartement ?");
+    expect((await answers(t)).language).toBe("fr");
+    await reply(t, "Oui !");
+    clock.advance({ minutes: 1 });
+    await guestWrites(b, "ok, 14:00 ?");
+    const a = await answers(t);
+    expect(a.read.language).toBeNull();
+    expect(a.language).toBe("fr");
+    expect(a.greeting).toBe("Bonjour Ana,");
+  });
+});

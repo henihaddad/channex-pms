@@ -183,6 +183,46 @@ describe("answers to what a guest asks (spec 09 §9.2a)", () => {
       expect(ask(text).alone, text).toBe(false);
   });
 
+  it("a problem gets the fix the guide has, and still never goes out alone", () => {
+    const boiler: PropertyGuide = {
+      ...guide,
+      sections: [
+        ...guide.sections,
+        { kind: "heating", body: "Press the reset button on the boiler.", fields: {} },
+        { kind: "arrival", body: "The key box is left of the door.", fields: {}, sensitive: true },
+      ],
+    };
+    const told = (text: string, open = false) => {
+      const t = triage([text]);
+      const cards = answerAsks({
+        asks: t.asks,
+        stay: { ...stay, phase: "in_house" },
+        guide: boiler,
+        accessOpen: open,
+        house: {},
+        phrases: { greeting: "", closing: "", fieldLabels: {} },
+      });
+      return { card: cards[0]!, alone: mayAnswerAlone(cards, t) };
+    };
+    const water = told("The hot water stopped working");
+    expect(water.card).toMatchObject({ state: "look", fact: "problem_guide" });
+    expect(water.card.options.find((o) => o.recommended)).toMatchObject({
+      phrase: "problem_try",
+      text: "Press the reset button on the boiler.",
+    });
+    expect(water.card.options.map((o) => o.phrase)).toContain("problem_seen");
+    expect(water.alone).toBe(false);
+
+    // someone outside the door needs a person first; the way in comes second, and only once it is theirs to know
+    const locked = told("We are locked out, the code does not work", true);
+    expect(locked.card.options[0]).toMatchObject({ phrase: "problem_now", recommended: true });
+    expect(locked.card.options.map((o) => o.phrase)).toContain("problem_try");
+    expect(told("We are locked out, the code does not work").card.fact).toBe("problem");
+
+    // nothing in the guide about it: no invented fix
+    expect(told("There are cockroaches in the kitchen").card.fact).toBe("problem");
+  });
+
   it("never promises an hour that leaves no time to clean, whatever the hours are", () => {
     const hour = fc.integer({ min: 6, max: 20 }).map((h) => `${String(h).padStart(2, "0")}:00`);
     fc.assert(
