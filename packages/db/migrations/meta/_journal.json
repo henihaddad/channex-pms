@@ -225,6 +225,13 @@
       "when": 1794327447323,
       "tag": "0031_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798371282101,
+      "tag": "0032_smart_pricing",
+      "breakpoints": true
     }
   ]
 }

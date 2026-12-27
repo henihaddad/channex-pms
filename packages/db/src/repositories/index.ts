@@ -58,6 +58,13 @@ export {
   DEFAULT_RATE_IMPORT,
   type RateImportSettings,
 } from "./pricing.js";
+export {
+  DrizzleSmartPricingRepository,
+  type SmartPlanRow,
+  type SmartPlanTotals,
+  type SuggestionRow,
+  type SuggestionState,
+} from "./smart-pricing.js";
 export { DrizzleBillingRepository, type FolioView } from "./billing.js";
 export {
   DrizzleReservationRepository,

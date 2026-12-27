@@ -102,7 +102,14 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         { href: "/inbox/kpi", label: ti("kpi") },
       ],
     },
-    { item: { href: "/calendar", label: t("calendar") }, tabs: [] },
+    {
+      item: { href: "/calendar", label: t("calendar") },
+      firstTab: t("tabs.calendar"),
+      tabs: [
+        { href: "/calendar/pricing", label: t("tabs.smartPricing") },
+        { href: "/calendar/settings", label: t("tabs.pricingRules") },
+      ],
+    },
     {
       item: { href: "/reservations", label: t("reservations") },
       firstTab: t("tabs.all"),
@@ -402,6 +409,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     s: "/settings",
   };
   const tp = await getTranslations("nav.palette");
+  // filled in the browser with what the host types ("Reply to {name}"): sent as they are written
+  const raw = (key: string) => tp.raw(key) as string;
   const paletteLabels = {
     placeholder: tp("placeholder"),
     empty: tp("empty"),
@@ -411,22 +420,22 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     actions: tp("actions"),
     footer: tp("footer"),
     keys: tp("keys"),
-    replyTo: tp("replyTo"),
-    replySub: tp("replySub"),
-    newFor: tp("newFor"),
-    newForSub: tp("newForSub"),
-    block: tp("block"),
-    blockSub: tp("blockSub"),
-    calendarOf: tp("calendarOf"),
-    calendarOfSub: tp("calendarOfSub"),
+    replyTo: raw("replyTo"),
+    replySub: raw("replySub"),
+    newFor: raw("newFor"),
+    newForSub: raw("newForSub"),
+    block: raw("block"),
+    blockSub: raw("blockSub"),
+    calendarOf: raw("calendarOf"),
+    calendarOfSub: raw("calendarOfSub"),
     try: tp("try"),
-    blockCmd: tp("blockCmd"),
-    blockCmdSub: tp("blockCmdSub"),
-    fromDay: tp("fromDay"),
-    priceCmd: tp("priceCmd"),
-    priceCmdSub: tp("priceCmdSub"),
-    switchCmd: tp("switchCmd"),
-    switchCmdSub: tp("switchCmdSub"),
+    blockCmd: raw("blockCmd"),
+    blockCmdSub: raw("blockCmdSub"),
+    fromDay: raw("fromDay"),
+    priceCmd: raw("priceCmd"),
+    priceCmdSub: raw("priceCmdSub"),
+    switchCmd: raw("switchCmd"),
+    switchCmdSub: raw("switchCmdSub"),
     examples: [tp("example1"), tp("example2"), tp("example3")],
     languages: Object.fromEntries(LOCALES.map((l) => [l, t(`languages.${l}`)])),
   };

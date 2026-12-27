@@ -12,6 +12,7 @@ import { queueAriPush } from "@pms/jobs";
 import {
   checkCellVersions,
   DrizzlePropertyRepository,
+  DrizzleSmartPricingRepository,
   medianRate,
   rawRows,
   sql,
@@ -201,7 +202,20 @@ export async function undoOperation(
       Object.keys(c.values) as (keyof RestrictionValues)[],
     ),
   }));
-  await repo.applyRateCells(op.propertyId, op.inverse, "undo", ctx.userId);
+  // prices a person accepted from smart pricing go back to being suggestions; undoing what
+  // autopilot did on its own is the person's word on those nights, like a price set by hand
+  const accepted = isAcceptedPricing(op.input);
+  await repo.applyRateCells(
+    op.propertyId,
+    op.inverse,
+    accepted ? "smart_pricing_undo" : "undo",
+    ctx.userId,
+  );
+  if (accepted)
+    await new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).reopen(
+      accepted.ratePlanId,
+      op.inverse.map((c) => c.date),
+    );
   await repo.markBulkUndone(operationId);
   const redoId = Id.next();
   await repo.insertBulkOperation({
@@ -214,6 +228,13 @@ export async function undoOperation(
   });
   await queueAriPush(ctx.tx, ctx.orgId, op.propertyId, Date.now(), "undo");
   return { cellCount: op.inverse.length, redoId };
+}
+
+function isAcceptedPricing(input: unknown): { ratePlanId: string } | null {
+  const i = (input ?? {}) as { kind?: string; how?: string; ratePlanId?: string };
+  return i.kind === "smart_pricing" && i.how === "accepted" && i.ratePlanId
+    ? { ratePlanId: i.ratePlanId }
+    : null;
 }
 
 /**

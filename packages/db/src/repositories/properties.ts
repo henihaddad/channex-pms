@@ -914,40 +914,23 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     const store = new DrizzleAriStore(this.tx);
     const graph = await this.planGraph(propertyId);
     let derived = 0;
-    for (const c of cells)
-      await store.setRate(
-        propertyId,
-        this.orgId,
-        c.ratePlanId,
-        c.date,
-        c.values,
-        source,
-        updatedBy,
-      );
+    await store.setRates(propertyId, this.orgId, cells, source, updatedBy);
     const byPlan = new Map<string, RateCell[]>();
     for (const c of cells) byPlan.set(c.ratePlanId, [...(byPlan.get(c.ratePlanId) ?? []), c]);
     for (const [planId, planCells] of byPlan) {
       const dates = planCells.map((c) => c.date);
+      const touched = new Set(dates);
       const min = dates.reduce((a, b) => (a < b ? a : b));
       const max = dates.reduce((a, b) => (a > b ? a : b));
       for (const childId of descendants(planId, graph)) {
         const child = graph.get(childId)!;
         const parentCells = (await this.rateCells(child.parentRatePlanId!, min, max)).filter((c) =>
-          dates.includes(c.date),
+          touched.has(c.date),
         );
         const childCells = child.derivedOption
           ? deriveCells(parentCells, childId, child.derivedOption)
           : [];
-        for (const c of childCells)
-          await store.setRate(
-            propertyId,
-            this.orgId,
-            c.ratePlanId,
-            c.date,
-            c.values,
-            "derived",
-            updatedBy,
-          );
+        await store.setRates(propertyId, this.orgId, childCells, "derived", updatedBy);
         derived += childCells.length;
       }
     }

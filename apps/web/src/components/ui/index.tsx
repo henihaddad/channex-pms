@@ -1038,4 +1038,8 @@ import { SectionTabsSlot } from "./section-tabs";
 // ConsoleHotkeys is imported from "./hotkeys" directly: re-exported here, it put cmdk on every page
 export { OPEN_PALETTE_EVENT } from "./palette-event";
 export { announce, ConfirmSubmit, SubmitButton } from "./submit";
+export { Dialog } from "./dialog";
+export { Segmented } from "./segmented";
+export { Switch } from "./switch";
+export { useToast, type ToastMessage } from "./toast";
 export type { PaletteItem, PaletteLabels } from "./command-palette";

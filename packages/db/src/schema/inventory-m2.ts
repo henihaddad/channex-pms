@@ -82,6 +82,8 @@ export const season = pgTable("season", {
   name: text("name").notNull(),
   dateRanges: jsonb("date_ranges").notNull().$type<Array<{ from: string; to: string }>>(),
   colour: text("colour").notNull().default("#94a3b8"),
+  /** What smart pricing adds (or takes off) on these nights, basis points; null: only a label. */
+  upliftBps: integer("uplift_bps"),
 });
 
 export const policy = pgTable("policy", {

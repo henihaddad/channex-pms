@@ -10,7 +10,9 @@ export type AlertType =
   | "review_score_drop"
   | "statement_mismatch"
   /** A scheduled rate import has something for a human to look at (spec 06 §6.5b, YR-4). */
-  | "rate_import_pending";
+  | "rate_import_pending"
+  /** Smart pricing has prices waiting for a yes (spec 06 §6.5c). */
+  | "price_tips";
 
 export interface AlertCandidate {
   type: AlertType;

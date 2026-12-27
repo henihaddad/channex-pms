@@ -66,6 +66,33 @@ export class DrizzleAriStore implements AriCellStore {
         version = rate_day.version + 1, updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
   }
 
+  /**
+   * Many nights in one statement per thousand: a year of prices is one round trip, not 365.
+   * Two edits of the same night in one call are merged first, the later one winning.
+   */
+  async setRates(
+    propertyId: string,
+    orgId: string,
+    cells: readonly RateCell[],
+    source = "manual",
+    updatedBy?: string,
+  ): Promise<void> {
+    const merged = new Map<string, RateCell>();
+    for (const c of cells) {
+      const key = `${c.ratePlanId}|${c.date}`;
+      const had = merged.get(key);
+      merged.set(key, had ? { ...c, values: { ...had.values, ...c.values } } : c);
+    }
+    for (const part of chunks([...merged.values()]))
+      await this.tx.execute(sql`
+        insert into rate_day (org_id, property_id, rate_plan_id, date, values, sync_state, source, version, updated_by, updated_at)
+        select ${orgId}, ${propertyId}, x."ratePlanId", x.date, x.values, 'pending', ${source}, 1, ${updatedBy ?? null}, now()
+        from jsonb_to_recordset(${JSON.stringify(part)}::jsonb) as x("ratePlanId" uuid, date date, values jsonb)
+        on conflict (rate_plan_id, date) do update set
+          values = rate_day.values || excluded.values, sync_state = 'pending', source = excluded.source,
+          version = rate_day.version + 1, updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+  }
+
   async setAvailability(
     propertyId: string,
     orgId: string,

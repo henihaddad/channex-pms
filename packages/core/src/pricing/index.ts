@@ -20,3 +20,4 @@ export {
   type PricingDiscounts,
   type PricingDefaults,
 } from "./defaults.js";
+export * from "./smart/index.js";
