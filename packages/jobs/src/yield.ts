@@ -16,6 +16,7 @@ import {
   type RuleChange,
   type RulePlan,
   type RuleSimulation,
+  byText,
 } from "@pms/core";
 import {
   asSystem,
@@ -100,7 +101,7 @@ export async function loadYieldViews(
   if (properties.length === 0) return [];
   const ids = properties.map((p) => p.id);
   const todayOf = new Map(properties.map((p) => [p.id, clock.today(p.timezone).toString()]));
-  const from = [...todayOf.values()].sort()[0]!;
+  const from = [...todayOf.values()].sort(byText)[0]!;
   const to = LocalDate.parse(from).plusDays(days).toString();
   const settings = await repo.settings(ids);
   const plans = await repo.plans(ids);
@@ -263,14 +264,14 @@ async function writeChanges(
   by: YieldActor,
 ): Promise<string | null> {
   const propertyId = view.property.id;
-  const versions = new Map(view.cells.map((c) => [`${c.ratePlanId}|${c.date}`, c.version]));
+  const read = new Map(view.cells.map((c) => [`${c.ratePlanId}|${c.date}`, c]));
   const written = new Set(
     (
       await new DrizzleYieldRepository(tx, orgId).write(
         changes.map((c) => ({
           ratePlanId: c.ratePlanId,
           date: c.date,
-          version: versions.get(`${c.ratePlanId}|${c.date}`) ?? 0,
+          version: read.get(`${c.ratePlanId}|${c.date}`)?.version ?? 0,
           values: c.values,
           basis: c.basis,
         })),
@@ -295,12 +296,16 @@ async function writeChanges(
     propertyId,
     input: { kind: "yield_rule", rules: [...rules.values()] },
     cellCount: done.length,
-    inverse: done.map((c): BasedRateCell => ({
-      ratePlanId: c.ratePlanId,
-      date: c.date,
-      values: previous(c),
-      basis: c.before.basis,
-    })),
+    inverse: done.map((c): BasedRateCell => {
+      const source = read.get(`${c.ratePlanId}|${c.date}`)?.source;
+      return {
+        ratePlanId: c.ratePlanId,
+        date: c.date,
+        values: previous(c),
+        basis: c.before.basis,
+        ...(source && !isManualRateSource(source) ? { source } : {}),
+      };
+    }),
     ...(by.user ? { createdBy: by.user.id } : {}),
   });
   const now = clock.now();
@@ -348,7 +353,7 @@ export async function switchYieldOff(
 ): Promise<{ nights: number }> {
   const repo = new DrizzleYieldRepository(tx, orgId);
   let nights = 0;
-  for (const id of [...propertyIds].sort()) await repo.lock(id, true);
+  for (const id of [...propertyIds].sort(byText)) await repo.lock(id, true);
   await repo.setMode(propertyIds, "off");
   for (const view of await loadYieldViews(tx, orgId, propertyIds, clock, [])) {
     if (restore) {

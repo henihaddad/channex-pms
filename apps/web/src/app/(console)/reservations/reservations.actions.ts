@@ -9,6 +9,7 @@ import {
   directBookingChange,
   Id,
   ownBooking,
+  parseAmount,
   splitFullName,
   spreadTotal,
   type BookingRevisionPayload,
@@ -43,7 +44,6 @@ import {
   replanAround,
   type StaffMoneyView,
 } from "@pms/jobs";
-import { parsePrice } from "@/components/calendar-price";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { moneyOf } from "@/server/guest-money";
 import {
@@ -651,7 +651,7 @@ export const noShowAction = withPermission<[StayAnswer, FormData], StayAnswer>(
 function feeFrom(fd: FormData, currency: string, terms: StayEnding | null): number | null {
   const text = fd.get("fee");
   if (typeof text !== "string") return terms?.feeMinor ?? 0;
-  const typed = text.trim() ? parsePrice(text, currency) : 0;
+  const typed = text.trim() ? parseAmount(text, currency) : 0;
   return typed === null || typed > (terms?.mostMinor ?? 0) ? null : typed;
 }
 
@@ -667,7 +667,7 @@ export const addChargeAction = withPermission<[FormData], void>(
   { ...bookingScope, subject: (fd) => ({ kind: "folio", id: String(fd.get("folioId")) }) },
   async (ctx, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
-    const amount = parsePrice(
+    const amount = parseAmount(
       String(fd.get("amount") ?? ""),
       await bookingCurrency(ctx, bookingId),
     );
@@ -882,7 +882,7 @@ export const createStaffBookingAction = withPermission<
       sql`select currency from property where id = ${input.propertyId}`,
     );
     const amountOf = (text: string | undefined) =>
-      text?.trim() ? parsePrice(text, prop?.currency ?? "EUR") : undefined;
+      text?.trim() ? parseAmount(text, prop?.currency ?? "EUR") : undefined;
     const totalMinor = amountOf(input.total);
     if (totalMinor === null)
       return { error: t("checkFields"), fieldErrors: { total: t("fields.total") } };

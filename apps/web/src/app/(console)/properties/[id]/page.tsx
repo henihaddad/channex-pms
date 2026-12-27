@@ -879,10 +879,9 @@ function RoomsAndPlans({
           <div className="flex gap-2">
             <Input
               name="value"
-              type="number"
-              min={0}
-              step="0.01"
-              defaultValue={10}
+              inputMode="decimal"
+              required
+              defaultValue="10"
               aria-label={t("value")}
             />
             <SubmitButton pendingLabel={t("adding")}>{t("add")}</SubmitButton>

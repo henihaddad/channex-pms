@@ -43,3 +43,4 @@ export {
 } from "./front-office.js";
 export { rankPlaces, type FreePlace, type StayNeeds } from "./places.js";
 export { stayMovedMessage, type StayMoved } from "./moved-message.js";
+export { keptMinor, priceMakeup, type NamedAmount, type PriceMakeup } from "./price-makeup.js";

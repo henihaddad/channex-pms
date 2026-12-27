@@ -12,9 +12,10 @@ import {
   type TaskRow,
 } from "@pms/db";
 import { recomputeAhead, recomputeAvailability } from "@pms/jobs";
-import { withPermission } from "@/server/with-permission";
+import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+import { amountOf } from "@/server/fields";
 import { myDay, updateTask, type MyDay, type TaskUpdate } from "@/server/ops";
 import { checklistItemsFrom, parseUnitChoice } from "@/lib/checklist";
 
@@ -500,6 +501,17 @@ export const createIssueAction = withPermission<[FormData], void>(
   },
 );
 
+/** What a repair costs is in the currency of the property it was made in. */
+async function issueCurrency(ctx: ActorCtx, issueId: string): Promise<string> {
+  const [p] = await rawRows<{ currency: string }>(
+    ctx.tx,
+    sql`select p.currency from maintenance_issue i join property p on p.id = i.property_id
+        where i.id = ${issueId}`,
+  );
+  if (!p) throw new HttpProblem(404, "not_found", "Issue not found");
+  return p.currency;
+}
+
 export const updateIssueAction = withPermission<[FormData], void>(
   "maintenance:update",
   {
@@ -507,17 +519,15 @@ export const updateIssueAction = withPermission<[FormData], void>(
     subject: (fd) => ({ kind: "maintenance_issue", id: String(fd.get("issueId")) }),
   },
   async (ctx, fd) => {
-    const cost = fd.get("cost") ? Math.round(Number(fd.get("cost")) * 100) : null;
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).updateIssue(
-      String(fd.get("issueId")),
-      {
-        state: String(fd.get("state") || "open"),
-        vendor: String(fd.get("vendor") || "") || null,
-        costMinor: cost,
-        rebillToOwner: fd.get("rebillToOwner") === "on",
-        ...(fd.get("assigneeId") ? { assigneeId: String(fd.get("assigneeId")) } : {}),
-      },
-    );
+    const repo = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
+    const cost = amountOf(fd, "cost", await issueCurrency(ctx, String(fd.get("issueId"))));
+    await repo.updateIssue(String(fd.get("issueId")), {
+      state: String(fd.get("state") || "open"),
+      vendor: String(fd.get("vendor") || "") || null,
+      costMinor: cost,
+      rebillToOwner: fd.get("rebillToOwner") === "on",
+      ...(fd.get("assigneeId") ? { assigneeId: String(fd.get("assigneeId")) } : {}),
+    });
     revalidatePath("/maintenance");
   },
 );

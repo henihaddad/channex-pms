@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { Id, SMART_PRICING_MODES } from "@pms/core";
-import { parsePrice } from "@/components/calendar-price";
+import { Id, parseAmount, SMART_PRICING_MODES } from "@pms/core";
 import type { PreviewPlan } from "@/lib/smart-pricing";
 import { undoOperation } from "@/server/ari";
 import { priceRuleProblems, priceRuleSchema } from "@/server/price-rule-input";
@@ -47,10 +46,10 @@ function readLimits(fd: FormData) {
   for (const ratePlanId of fd.getAll("plan").map(String)) {
     const typed = [str(fd, `floor.${ratePlanId}`), str(fd, `ceiling.${ratePlanId}`)];
     const [floorMinor, ceilingMinor] = typed.map((x) =>
-      x === "" ? null : parsePrice(x, currency),
+      x === "" ? null : parseAmount(x, currency),
     );
     const problem = (kind: "number" | "order") => ({ problem: { ratePlanId, kind } });
-    if (typed.some((x) => x !== "" && !parsePrice(x, currency))) return problem("number");
+    if (typed.some((x) => x !== "" && !parseAmount(x, currency))) return problem("number");
     if (floorMinor != null && ceilingMinor != null && floorMinor > ceilingMinor)
       return problem("order");
     out.push({ ratePlanId, floorMinor: floorMinor ?? null, ceilingMinor: ceilingMinor ?? null });

@@ -15,6 +15,7 @@ import {
   icsFor,
   Id,
   LocalDate,
+  Money,
   ownBooking,
   projectRevision,
   promoDiscount,
@@ -98,8 +99,6 @@ const repoFor = (deps: { crypto: Crypto }, tx: Tx, orgId: string) =>
   new DrizzleBookingEngineRepository(tx, orgId, deps.crypto);
 const lastNight = (departureDate: string): string =>
   LocalDate.parse(departureDate).plusDays(-1).toString();
-const money = (minor: number, currency: string): string =>
-  `${(minor / 100).toFixed(2)} ${currency}`;
 
 // ---- the direct channel (spec 10 §10.1) --------------------------------------------------------------
 
@@ -911,8 +910,8 @@ async function finalize(
       arrival: hold.arrivalDate,
       departure: hold.departureDate,
       reference,
-      total: money(quoteNow.totalMinor, quoteNow.currency),
-      dueNow: money(quoteNow.dueNowMinor, quoteNow.currency),
+      total: Money.of(quoteNow.totalMinor, quoteNow.currency).toString(),
+      dueNow: Money.of(quoteNow.dueNowMinor, quoteNow.currency).toString(),
       portalUrl,
       ...confirmationMail({
         language: hold.locale,
@@ -1202,7 +1201,9 @@ export async function guestPortal(
   }
   const pre = await repo.preCheckin(bookingId);
   const folios = await new DrizzleBillingRepository(tx, orgId).foliosForBooking(bookingId);
-  const { services } = detail.financials;
+  const { makeup } = detail.financials;
+  // whatever the price holds beside the nights, by its own name
+  const services = [...makeup.services, ...makeup.taxes];
   const messaging = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
   const thread = await messaging.threadForBooking(bookingId);
   const td = thread ? await messaging.detail(thread.id, nowIso) : null;

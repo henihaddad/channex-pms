@@ -141,6 +141,43 @@ describe("properties repository", () => {
     ).rejects.toThrow(/INV-6/);
   });
 
+  it("a copy starts with the prices and minimum stays of the original, not with its closed nights", async () => {
+    const cells = await run(async (tx) => {
+      const repo = new DrizzlePropertyRepository(tx, ORG);
+      await repo.applyRateCells(
+        propertyId,
+        [
+          { ratePlanId: standardId, date: "2026-09-12", values: { rate: 31000, minStay: 5 } },
+          { ratePlanId: standardId, date: "2026-09-13", values: { stopSell: true } },
+        ],
+        "manual",
+        actor.id,
+      );
+      const copy = await createProperty(
+        {
+          repo,
+          clock,
+          orgId: ORG,
+          horizonDays: 40,
+          webhookCredentials: async () => ({ token: "tok-2", secretSealed: "sealed" }),
+        },
+        { title: "Twin", kind: "single_unit", currency: "JPY", timezone: "Asia/Tokyo" },
+      );
+      if (!copy.ok) throw copy.error;
+      const plan = copy.value.ratePlans[0]!.id;
+      const before = await repo.rateCells(plan, "2026-09-12", "2026-09-12");
+      // nobody gave a price yet: ten thousand yen, not a hundred
+      expect(before[0]?.values.rate).toBe(10_000);
+      await repo.copyPrices(standardId, plan);
+      return repo.rateCells(plan, "2026-09-12", "2026-09-14");
+    });
+    expect(cells.map((c) => [c.date, c.values.rate, c.values.minStay, c.values.stopSell])).toEqual([
+      ["2026-09-12", 31000, 5, false],
+      ["2026-09-13", 12000, 2, false],
+      ["2026-09-14", 12000, 2, false],
+    ]);
+  });
+
   it("expected_version mismatch reports both values (CAL-5) and the realtime feed sees the change (CAL-3)", async () => {
     const before = await run((tx) =>
       checkCellVersions(tx, [

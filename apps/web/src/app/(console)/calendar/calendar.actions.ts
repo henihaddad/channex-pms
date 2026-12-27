@@ -2,15 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import {
-  Id,
-  Money,
-  OTA_CHANNELS,
-  parseMinor,
-  parsePercentBps,
-  parsePricingDefaults,
-  validateSeason,
-} from "@pms/core";
+import { Id, OTA_CHANNELS, parsePercentBps, parsePricingDefaults, validateSeason } from "@pms/core";
 import {
   DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
@@ -19,6 +11,8 @@ import {
   saveNightNotes,
   type GridStays,
 } from "@pms/db";
+import { limitsOf } from "@/server/fields";
+import { propertyCurrency } from "@/server/property-currency";
 import { keepPrices } from "@/server/smart-pricing";
 import { withPermission } from "@/server/with-permission";
 
@@ -94,10 +88,6 @@ function pricingFromForm(fd: FormData) {
     },
   });
 }
-/** A price field in the form's currency, with that currency's exponent (yen have none). */
-const minorOrNull = (fd: FormData, k: string): number | null =>
-  parseMinor(String(fd.get(k) ?? ""), Money.exponent(String(fd.get("currency") ?? "EUR")));
-
 /**
  * "Pricing & availability" (spec 06 §6.6): channel markup, rounding and discounts, plus the
  * price-tips mode and the floor and ceiling, which are the rate import's own settings.
@@ -117,8 +107,7 @@ export const savePricingDefaultsAction = withPermission<[FormData], void>(
       autoApply: mode === "auto",
       guardRails: {
         ...stored.guardRails,
-        floorMinor: minorOrNull(fd, "floor"),
-        ceilingMinor: minorOrNull(fd, "ceiling"),
+        ...limitsOf(fd, await propertyCurrency(ctx, propertyId)),
       },
     });
     revalidatePath("/calendar/settings");

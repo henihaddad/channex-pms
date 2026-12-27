@@ -44,7 +44,7 @@ Runs automatically on each agreement's schedule; regenerable on demand while dra
 ```
 gross booking revenue (nights in period, per BookingRoomDay)
 − OTA commission                        (actual where reported, labelled-estimate otherwise)
-− OTA-withheld taxes                    (the `withheld_by_ota` flag from Channex)
+− OTA-withheld taxes                    (withheld by the OTA and inside the price, 05 BK-8)
 = revenue basis                         (per the agreement's commission_basis)
 − management fee                        (per model, per segment)
 − rebillable expenses                   (approved OwnerExpenses in period)
@@ -96,8 +96,12 @@ gross booking revenue (nights in period, per BookingRoomDay)
 
 - Captured in the field ([08 §8.8](./08-operations-and-turnover.md#88-maintenance))
   with photographed receipts, or entered by finance, or imported (CSV).
-- Categorised; `rebillable` flag per the agreement's deductible rules, suggested
-  automatically, overridable with a reason.
+- Categorised. **Who bears it** is a choice on the form: as the agreement says (its deductible
+  rule for that category, the default), the owner, or the manager. A choice that differs from the
+  agreement needs a reason, which is kept with the expense for whoever checks it.
+- The amount is typed in the property's currency, cents included. The list says in words what
+  waits for approval, what was approved or refused, who bears it, whether there is a receipt and
+  whether a statement already carries it.
 - **EXP-1** Approval (`expense:approve`) is required before an expense reaches a
   statement; the approver cannot be the submitter where the org enables four-eyes.
 - **EXP-2** Markup rules (e.g. maintenance at cost + 10%) come from the agreement
@@ -170,10 +174,12 @@ Deferred, but the statement data model already supports it.
 - **Nights.** Revenue is attributed from `booking_room_day` (STMT-3). A booking's OTA commission
   and OTA-withheld taxes are allocated over all its nights by amount, so a night's share is the
   same whichever period bills it; the cleaning fee (a service named "clean…") sits on the first
-  night. Commission is `actual` when the booking reports it; otherwise an `estimate` at the
+  night. Both are read from the booking's latest revision, in minor units of its currency. Commission is `actual` when the booking reports it; otherwise an `estimate` at the
   channel's usual rate (Booking.com 15 %, Airbnb 3 %, Expedia 18 %), labelled on the line and
   counted in the review flags.
-- **Basis.** `net_of_tax` uses the taxes the OTA withheld; inclusive taxes are not yet separated.
+- **Basis.** `net_of_tax` uses the taxes the OTA withheld out of the price; a tax the guest paid the
+  OTA on top of it was never part of the revenue and is not taken off. Inclusive taxes that nobody
+  withheld are not yet separated.
 - **Models.** `fixed_fee` and `guaranteed_rent` are prorated by the segment's share of the period's
   days; under guaranteed rent the fee line is whatever keeps the owner at the rent, positive when
   revenue falls short. `tiered` applies the band the basis falls in to the whole basis.

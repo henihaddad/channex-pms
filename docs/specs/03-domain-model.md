@@ -131,7 +131,10 @@ not asked for yet: the booking engine has no mandatory per-stay fee to carry it.
 
 Templates, the CSV import and adopting an existing Channex property stay on the Properties
 tab under "Other ways to add properties"; the CSV import lives at `/properties/import/csv`,
-and `/properties/import` is the Airbnb import.
+and `/properties/import` is the Airbnb import. A CSV file may separate its columns with commas,
+semicolons or tabs, and its prices are read in each row's own currency. Where no price is given, a
+new rate plan starts at a round one of its currency (`startingPrice`: 100, or 10,000 of a currency
+without decimals), never at nothing.
 
 ## 3.3 Inventory, rates and content
 

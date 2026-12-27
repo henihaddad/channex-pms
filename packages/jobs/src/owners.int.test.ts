@@ -15,6 +15,7 @@ import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   BookingRepositoryPerCall,
+  DrizzleAnalyticsRepository,
   DrizzleOperationsRepository,
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
@@ -705,5 +706,81 @@ describe("the statement schedule", () => {
       generateDueStatements({ db: handle.db, ...deps }, ORG, (fn) => fn(tx)),
     );
     expect(r).toEqual({ generated: expect.any(Number), refreshed: expect.any(Number) });
+  });
+});
+
+/** Channels list taxes and cleaning in the currency's smallest unit, whatever that is. */
+describe("a listing in Tunisian dinars", () => {
+  it("passes the cleaning fee on and takes the withheld tax off at what they really are", async () => {
+    const tnd = await withTenant(
+      handle.db,
+      { orgId: ORG, actor: { type: "system", id: "t" } },
+      (tx) =>
+        createProperty(
+          {
+            repo: new DrizzlePropertyRepository(tx, ORG),
+            clock,
+            orgId: ORG,
+            horizonDays: 60,
+            webhookCredentials: async () => ({ token: "tok-tnd", secretSealed: "s:x" }),
+          },
+          { title: "Dar Sidi", kind: "single_unit", currency: "TND", timezone: "Africa/Tunis" },
+        ),
+    );
+    if (!tnd.ok) throw tnd.error;
+    const place = tnd.value.property.id;
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(
+        sql`update property set state = 'live', channex_property_id = ${place} where id = ${place}`,
+      ),
+    );
+    const { agreementKey: key } = await repo((r) =>
+      r.saveAgreement(
+        terms({
+          propertyId: place,
+          currency: "TND",
+          commissionBasis: "net_of_tax",
+          cleaningFees: { kind: "passed" },
+        }),
+      ),
+    );
+    fake.emitBooking({
+      propertyId: place,
+      roomTypeId: tnd.value.roomTypes[0]!.id,
+      ratePlanId: tnd.value.ratePlans[0]!.id,
+      arrivalDate: "2026-04-06",
+      departureDate: "2026-04-08",
+      days: { "2026-04-06": 180_500, "2026-04-07": 180_500 },
+      currency: "TND",
+      services: [{ name: "Cleaning fee", amount: 55_250, isInclusive: false, type: "cleaning" }],
+      taxes: [
+        { name: "Sales tax", amount: 12_000, isInclusive: true, withheldByOta: true },
+        // taken from the guest on top of the price: nothing the owner ever had
+        { name: "City tax", amount: 6_000, isInclusive: false, withheldByOta: true },
+      ],
+    });
+    await ingestProperty(
+      {
+        provider: fake,
+        repo: new BookingRepositoryPerCall(handle.db, ORG, crypto),
+        clock,
+        orgId: ORG,
+        log,
+      },
+      place,
+      { dedupeKey: "t:tnd", requestId: "t" },
+    );
+    const made = await generateStatement({ db: handle.db, ...deps }, ORG, key, APRIL);
+    const { totals } = (await repo((r) => r.statement(made!.id)))!;
+    expect(totals).toMatchObject({ grossRevenue: 361_000, withheldTax: 12_000, cleaning: 55_250 });
+    // and the reports read the same tax from the same revision
+    const [fact] = await asSystem(handle.db, ORG, async (tx) => {
+      await new DrizzleAnalyticsRepository(tx, ORG).rebuild(APRIL.from, APRIL.to);
+      return rawRows<{ withheld: number }>(
+        tx,
+        sql`select sum(withheld_tax_minor)::int as withheld from fact_room_night where property_id = ${place}`,
+      );
+    });
+    expect(fact!.withheld).toBe(12_000);
   });
 });

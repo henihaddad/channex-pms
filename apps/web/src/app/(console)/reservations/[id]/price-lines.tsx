@@ -1,7 +1,8 @@
-import { chargesThatCount, type Charge } from "@pms/core";
+import { chargesThatCount, type Charge, type NamedAmount } from "@pms/core";
 import type { FolioView, ReservationDetail } from "@pms/db";
 import { cn } from "@/components/ui";
 import { exactMoney } from "@/lib/format";
+import { listWords } from "@/lib/nights";
 
 type T = (key: string, values?: Record<string, string | number>) => string;
 type Line = FolioView["lines"][number];
@@ -34,9 +35,16 @@ export function PriceLines({
   const price = nightly[0] ? Number(nightly[0].amountMinor) : null;
   const uniform = price !== null && nightly.every((x) => Number(x.amountMinor) === price);
   const charges = chargesThatCount(lines);
+  const m = f.makeup;
   const services = chargesThatCount(
-    f.services.map((x) => ({ kind: "service", description: x.name, amountMinor: x.amountMinor })),
+    m.services.map((x) => ({ kind: "service", description: x.name, amountMinor: x.amountMinor })),
   );
+  const keptMinor = m.kept.reduce((a, x) => a + x.amountMinor, 0);
+  const named = (xs: readonly NamedAmount[]) =>
+    listWords(
+      xs.map((x) => `${x.name} ${cash(x.amountMinor)}`),
+      locale,
+    );
   const words = (c: Charge) => (c.times > 1 ? `${c.description} × ${c.times}` : c.description);
   const gone = d.status === "cancelled";
   // a channel that collects keeps its part first; otherwise the guest pays all of it here
@@ -78,7 +86,10 @@ export function PriceLines({
         {services.map((x) =>
           row(`service ${x.description}`, words(x), x.amountMinor, undefined, gone),
         )}
-        {f.taxesMinor > 0 ? row("taxes", t("taxes"), f.taxesMinor, undefined, gone) : null}
+        {m.taxes.map((x) => row(`tax ${x.name}`, x.name, x.amountMinor, undefined, gone))}
+        {m.otherMinor !== 0 && !gone
+          ? row("other", t("money.unexplained", { channel }), m.otherMinor)
+          : null}
         {collected && f.otaCommissionMinor > 0
           ? row(
               "commission",
@@ -88,13 +99,13 @@ export function PriceLines({
               gone,
             )
           : null}
-        {f.withheldTaxesMinor > 0
-          ? row("withheld", t("withheldTaxes", { channel }), f.withheldTaxesMinor, "less", gone)
+        {keptMinor > 0
+          ? row("withheld", t("withheldTaxes", { channel }), keptMinor, "less", gone)
           : null}
         {row(
           "total",
           collected ? t("expectedPayout") : t("money.total"),
-          d.totalAmountMinor - f.withheldTaxesMinor - (collected ? f.otaCommissionMinor : 0),
+          d.totalAmountMinor - keptMinor - (collected ? f.otaCommissionMinor : 0),
           "sum",
           gone,
         )}
@@ -103,6 +114,17 @@ export function PriceLines({
           ? row("bill", t(collected ? "money.chargedHere" : "money.bill"), billMinor, "bill")
           : null}
       </dl>
+      {gone ? null : (
+        <TaxNotes
+          within={m.within.length ? t("money.within", { list: named(m.within) }) : null}
+          beside={m.beside.length ? t("money.beside", { list: named(m.beside), channel }) : null}
+          paidThere={
+            m.keptBeside.length
+              ? t("money.paidThere", { list: named(m.keptBeside), channel })
+              : null
+          }
+        />
+      )}
       {!collected && !gone && f.otaCommissionMinor > 0 ? (
         <p className="mt-1 text-xs text-muted" data-testid="commission">
           {t("money.commissionNote", {
@@ -113,5 +135,22 @@ export function PriceLines({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** What is said about taxes that no line of the sum shows. */
+function TaxNotes(notes: {
+  within: string | null;
+  beside: string | null;
+  paidThere: string | null;
+}) {
+  const said = Object.entries(notes).filter((x): x is [string, string] => x[1] !== null);
+  if (said.length === 0) return null;
+  return (
+    <ul className="mt-1 flex flex-col gap-1 text-xs text-muted" data-testid="tax-notes">
+      {said.map(([key, words]) => (
+        <li key={key}>{words}</li>
+      ))}
+    </ul>
   );
 }

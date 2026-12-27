@@ -3,6 +3,7 @@ import {
   checkPlan,
   DEPOSIT_DAYS,
   hasAmounts,
+  latinDigits,
   MAX_PARTS,
   type DepositTerms,
   type InstalmentTerms,
@@ -139,13 +140,8 @@ export function withOneMore(parts: readonly PartDraft[]): PartDraft[] {
   return [...parts.slice(0, rest), share, ...parts.slice(rest)];
 }
 
-/** Digits as an Arabic keyboard types them read as well. */
-const latin = (s: string): string =>
-  s
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/٫/g, ".")
-    .replace(/٬/g, "");
+/** Figures as an Arabic keyboard types them read as well. */
+const latin = (s: string): string => latinDigits(s).replaceAll("٫", ".").replaceAll("٬", "");
 /** A whole number of days, or -1 for anything else, which `checkPlan` refuses. */
 const days = (s: string): number => (/^\s*\d{1,4}\s*$/.test(latin(s)) ? Number(latin(s)) : -1);
 /** An amount in the currency's smallest unit, or 0 for anything else, which `checkPlan` refuses. */

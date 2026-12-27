@@ -403,7 +403,7 @@ export function computeStatement(input: StatementInput): StatementResult {
     totals.payable = 0;
     totals.carriedForward = totals.netDue;
     warnings.push(
-      `net due ${String(totals.netDue)} is below the minimum payout ${String(minimum)}; carried forward`,
+      `net due ${Money.of(totals.netDue, cur).toString()} is below the minimum payout ${Money.of(minimum, cur).toString()}; carried forward`,
     );
   } else {
     totals.payable = totals.netDue;

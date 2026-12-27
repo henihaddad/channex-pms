@@ -20,7 +20,9 @@ import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import { identity } from "@/server/auth-flows";
-import { EXPENSE_CATEGORIES, owners, propertyCurrency, termsFromForm } from "@/server/owners";
+import { amountIn, textOf } from "@/server/fields";
+import { EXPENSE_CATEGORIES, owners, termsFromForm } from "@/server/owners";
+import { propertyCurrency } from "@/server/property-currency";
 
 const org = { scope: "organization" as const };
 /** Driver errors wrap the database message in `cause`; read the whole chain. */
@@ -315,33 +317,33 @@ const expenseSchema = z.object({
   propertyId: z.string().min(1),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   category: z.enum(EXPENSE_CATEGORIES as [ExpenseCategory, ...ExpenseCategory[]]),
-  vendor: z.string().nullable(),
+  vendor: z.string(),
   description: z.string().min(1),
-  amount: z.coerce.number().positive(),
-  rebillable: z.boolean(),
-  rebillReason: z.string().nullable(),
+  /** Who bears it: as the agreement says, or somebody else for a reason that is written down. */
+  payer: z.enum(["agreement", "owner", "manager"]),
+  rebillReason: z.string(),
 });
+
+/** Spec 17 §17.3: who pays is the agreement's to say; a person may say otherwise, with the reason. */
 export const createExpenseAction = withPermission<[FormData], void>(
   "expense:create",
   propertyScope,
   async (ctx, fd) => {
-    const e = expenseSchema.parse({
-      propertyId: fd.get("propertyId"),
-      date: fd.get("date"),
-      category: fd.get("category"),
-      vendor: String(fd.get("vendor") ?? "").trim() || null,
-      description: fd.get("description"),
-      amount: fd.get("amount"),
-      rebillable: fd.get("rebillable") === "on",
-      rebillReason: String(fd.get("rebillReason") ?? "").trim() || null,
-    });
+    const { payer, vendor, rebillReason, ...e } = expenseSchema.parse(
+      Object.fromEntries(Object.keys(expenseSchema.shape).map((k) => [k, textOf(fd, k)])),
+    );
+    const currency = await propertyCurrency(ctx, e.propertyId);
+    const amountMinor = amountIn(fd, "amount", currency);
     const repo = await owners(ctx);
-    const suggested = await repo.suggestRebillable(e.propertyId, e.category, e.date);
-    if (e.rebillable !== suggested && !e.rebillReason)
+    const agreed = await repo.suggestRebillable(e.propertyId, e.category, e.date);
+    const rebillable = payer === "agreement" ? agreed : payer === "owner";
+    if (rebillable !== agreed && !rebillReason)
       throw new HttpProblem(
         422,
         "reason_required",
-        `The agreement suggests ${suggested ? "rebillable" : "absorbed"}; give a reason to override`,
+        `The agreement says ${agreed ? "the owner pays" : "you pay"}: write down why not`,
+        undefined,
+        { field: "rebillReason" },
       );
     const receipt = fd.get("receipt");
     const receiptRef =
@@ -350,9 +352,12 @@ export const createExpenseAction = withPermission<[FormData], void>(
         : null;
     await repo.createExpense({
       ...e,
+      vendor: vendor || null,
+      rebillable,
+      rebillReason: rebillReason || null,
       unitId: null,
-      amountMinor: Math.round(e.amount * 100),
-      currency: await propertyCurrency(ctx, e.propertyId),
+      amountMinor,
+      currency,
       receiptRef,
       submittedBy: ctx.userId,
     });

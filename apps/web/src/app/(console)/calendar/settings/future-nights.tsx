@@ -1,8 +1,8 @@
 "use client";
 
+import { parseAmount } from "@pms/core";
 import { useState } from "react";
 import { useLocale } from "next-intl";
-import { parsePrice } from "@/components/calendar-price";
 import { plural } from "@/components/calendar-shared";
 import { undoOperations } from "@/lib/undo";
 
@@ -75,7 +75,7 @@ export function FutureNights({
     const raw = values[f.name] ?? "";
     if (raw.trim() === f.value.trim()) return null;
     if (f.kind === "money") {
-      const v = parsePrice(raw, currency);
+      const v = parseAmount(raw, currency);
       return v === null ? "invalid" : [{ op: "set_rate", rateMinor: v }];
     }
     const n = raw.trim() === "" || raw.trim() === "—" ? null : Number(raw);

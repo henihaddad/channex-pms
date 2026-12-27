@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useId, useState, type ReactNode } from "react";
-import type { StayEnding } from "@pms/core";
+import { parseAmount, type StayEnding } from "@pms/core";
 import type { StayAnswer } from "../reservations.actions";
-import { parsePrice, priceInput } from "@/components/calendar-price";
+import { priceInput } from "@/components/calendar-price";
 import { ConfirmSubmit, FieldError, Input, KeptForm, announce } from "@/components/ui";
 import { exactMoney } from "@/lib/format";
 
@@ -76,7 +76,7 @@ export function EndStayForm({
   }, {});
   const [fee, setFee] = useState(ending ? priceInput(ending.feeMinor, money.currency, locale) : "");
   const cash = (minor: number) => exactMoney(minor, money.currency, locale);
-  const typed = fee.trim() ? parsePrice(fee, money.currency) : 0;
+  const typed = fee.trim() ? parseAmount(fee, money.currency) : 0;
   const bad = ending !== null && (typed === null || typed > ending.mostMinor);
   const back = ending ? money.paidMinor - ending.restMinor - (typed ?? 0) : 0;
   const card = Math.min(Math.max(0, back), money.cardMinor);

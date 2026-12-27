@@ -2,6 +2,7 @@ import {
   DEFAULT_HORIZON_DAYS,
   extendHorizon,
   LocalDate,
+  startingPrice,
   type Clock,
   type Id,
   type RestrictionValues,
@@ -46,7 +47,7 @@ export async function extendHorizons(deps: {
         const lookup = new Map(priorYear.map((c) => [c.date, c.values]));
         const [lastCell] = await repo.rateCells(e.ratePlanId, e.lastDate, e.lastDate);
         const defaults: RestrictionValues = lastCell?.values ?? {
-          rate: 10000,
+          rate: startingPrice(e.currency),
           minStay: 1,
           stopSell: false,
         };

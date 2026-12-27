@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { useTranslations } from "next-intl";
-import { Input, KeptForm } from "@/components/ui";
+import { Input, KeptForm, Unit } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/submit";
 import { setLimitsAction } from "../../rules.actions";
 
@@ -62,7 +62,7 @@ export function LimitsForm({
               ).map(([kind, label, full, value, placeholder]) => (
                 <label key={kind} className="flex flex-col gap-1.5 text-sm font-semibold">
                   {label}
-                  <span className="relative">
+                  <Unit unit={currency}>
                     <Input
                       name={`${kind}.${p.id}`}
                       inputMode="decimal"
@@ -75,10 +75,7 @@ export function LimitsForm({
                       className="pe-14 font-normal tabular-nums"
                       data-testid={`limit-${kind}`}
                     />
-                    <span className="pointer-events-none absolute inset-y-0 end-3.5 flex items-center text-xs font-normal text-muted">
-                      {currency}
-                    </span>
-                  </span>
+                  </Unit>
                 </label>
               ))}
             </div>

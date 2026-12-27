@@ -2,6 +2,8 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   firstResponseDue,
   guestGuideVariables,
+  guestLanguage,
+  guestMoney,
   Id,
   matchesView,
   normaliseSections,
@@ -1426,7 +1428,6 @@ export class DrizzleMessagingRepository {
     const nights = Math.round(
       (Date.parse(b.departure_date) - Date.parse(b.arrival_date)) / 86_400_000,
     );
-    const money = (minor: number) => `${(minor / 100).toFixed(2)} ${b.currency}`;
     const access = b.unit_access ?? {};
     const attrs = b.unit_attributes ?? {};
     const settings = b.settings;
@@ -1458,7 +1459,7 @@ export class DrizzleMessagingRepository {
         arrival: b.arrival_date,
         departure: b.departure_date,
         nights,
-        total: money(Number(b.total_amount_minor)),
+        total: guestMoney(guestLanguage(b.language), Number(b.total_amount_minor), b.currency),
         reference: b.ota_reservation_code ?? b.channex_booking_id,
       },
       unit: {

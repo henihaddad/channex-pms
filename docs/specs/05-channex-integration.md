@@ -376,7 +376,13 @@ flowchart TD
 - **BK-8** OTA commission (available for Booking.com and Airbnb) and *collected*
   taxes withheld by the OTA are stored distinctly from ordinary taxes — the payout
   reconciliation in [11](./11-dashboards-and-analytics.md) depends on that
-  distinction.
+  distinction. What a tax means for our money is read from its two flags, as Channex documents them
+  (Bookings Collection, Taxes): `is_inclusive` says whether it is inside the price of the room, and
+  a withheld one never reaches us. So only a tax that is withheld **and** inclusive comes off what we
+  get (`keptMinor`); a withheld one that is not was paid to the OTA on top of the price, and one that
+  is neither is ours to collect. `priceMakeup` in core splits a booking into nights, services, taxes
+  and a remainder; the reservation shows the remainder by name instead of hiding it, and nights,
+  services, taxes and remainder always add up to the total.
 - **BK-9 A change from the channel leaves alone what people decided.** Each room of a revision is
   matched to the room we already have (the same room type and dates first, then the same room type,
   then what is left in order), and that row is kept: with its assigned unit, its check-in, and where a person

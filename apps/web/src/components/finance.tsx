@@ -116,7 +116,15 @@ export function Columns({
       <div className="flex items-end gap-2" style={{ height }}>
         {columns.map((c, i) => (
           <div key={c.label} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1">
-            <span className="text-center text-[11px] text-muted tabular-nums">{c.caption}</span>
+            <span
+              className={cn(
+                "self-center text-[11px] whitespace-nowrap text-muted tabular-nums",
+                // thirteen figures do not fit side by side on a phone: every other one, and the last
+                (columns.length - 1 - i) % 2 === 1 && "max-sm:invisible",
+              )}
+            >
+              {c.caption}
+            </span>
             <div
               className="w-full rounded-t-[3px]"
               style={{

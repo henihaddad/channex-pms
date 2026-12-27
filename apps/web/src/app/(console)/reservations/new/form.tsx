@@ -1,5 +1,6 @@
 "use client";
 
+import { parseAmount } from "@pms/core";
 import { useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createTranslator } from "next-intl";
@@ -25,7 +26,6 @@ import {
   cn,
 } from "@/components/ui";
 import { controlClasses } from "@/components/ui/controls";
-import { parsePrice } from "@/components/calendar-price";
 import { minorToDecimal } from "@/lib/amounts";
 import { day, dayMonth, money, stay } from "@/lib/format";
 import { listWords } from "@/lib/nights";
@@ -50,7 +50,7 @@ const nextDay = (iso: string) => {
 };
 /** The price in the box, in the currency's own decimals; undefined when it is not an amount. */
 const toMinor = (text: string, currency: string): number | undefined =>
-  parsePrice(text, currency) ?? undefined;
+  parseAmount(text, currency) ?? undefined;
 
 const LANGUAGES = ["en", "pt", "fr", "es", "de", "it", "nl", "ar"] as const;
 

@@ -15,7 +15,7 @@ import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
 import { cn } from "@/components/ui";
-import { rulesAfterEdit, type NightRules } from "@pms/core";
+import { parseAmount, rulesAfterEdit, type NightRules } from "@pms/core";
 import { type CalendarLabels } from "@/components/calendar-labels";
 import {
   addDays,
@@ -49,7 +49,7 @@ import {
 import { inLanes, shutIn } from "@/components/calendar-bars";
 import { useStayDrag } from "@/components/calendar-drag";
 import { rowBars, takenWords } from "@/components/calendar-row-bars";
-import { parsePrice, priceFigure, priceInput, priceText } from "@/components/calendar-price";
+import { priceFigure, priceInput, priceText } from "@/components/calendar-price";
 import { NightCard } from "@/components/calendar-night-card";
 import { SelectionPanel } from "@/components/calendar-panel";
 import { RuleMark, ruleMove, ruleMoveWords } from "@/components/calendar-why";
@@ -733,7 +733,7 @@ export function CalendarGrid({
     setIsEditing(false);
     if (!row || row.kind !== "rate_plan" || !cell) return;
     // "120,50" is a price too: read in either decimal mark, with the currency's exponent
-    const n = parsePrice(editing, row.property.currency);
+    const n = parseAmount(editing, row.property.currency);
     if (n === null) {
       if (editing.trim() !== "") setMessage(L.priceUnreadable, true);
       return;

@@ -11,6 +11,7 @@ import { executePayout } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
+import { amountOf, percentOf, textOf } from "./fields";
 
 export async function owners(ctx: ActorCtx): Promise<DrizzleOwnerRepository> {
   const c = await container();
@@ -32,14 +33,17 @@ export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   "other",
 ];
 
-/** Agreement terms from the agreement form (spec 17 §17.1). Numbers arrive as decimals and become minor units or basis points here. */
+/**
+ * Agreement terms from the agreement form (spec 17 §17.1), amounts in the currency of the property.
+ * A field that does not read is refused by its name: "2O %" must not become no commission at all.
+ */
 export function termsFromForm(
   fd: FormData,
   currency: string,
 ): Omit<AgreementTerms, "id" | "version"> {
-  const str = (k: string) => String(fd.get(k) ?? "").trim();
-  const pctBps = (k: string) => Math.round(Number(str(k) || 0) * 100);
-  const minor = (k: string) => Math.round(Number(str(k) || 0) * 100);
+  const str = (k: string) => textOf(fd, k);
+  const bps = (k: string) => percentOf(fd, k) ?? 0;
+  const minor = (k: string) => amountOf(fd, k, currency) ?? 0;
   const modelKind = str("model");
   const model: AgreementTerms["model"] =
     modelKind === "fixed_fee"
@@ -50,11 +54,11 @@ export function termsFromForm(
           ? {
               kind: "tiered",
               tiers: [
-                { uptoMinor: minor("tier1Upto"), rateBps: pctBps("tier1Rate") },
-                { uptoMinor: null, rateBps: pctBps("tier2Rate") },
+                { uptoMinor: minor("tier1Upto"), rateBps: bps("tier1Rate") },
+                { uptoMinor: null, rateBps: bps("tier2Rate") },
               ],
             }
-          : { kind: "commission_pct", rateBps: pctBps("commissionPct") };
+          : { kind: "commission_pct", rateBps: bps("commissionPct") };
   const deductibles: AgreementTerms["deductibles"] = {};
   for (const cat of EXPENSE_CATEGORIES) {
     const rule = str(`deductible_${cat}`);
@@ -62,7 +66,7 @@ export function termsFromForm(
       rule === "absorbed"
         ? { kind: "absorbed" }
         : rule === "marked_up"
-          ? { kind: "marked_up", markupBps: pctBps(`markup_${cat}`) }
+          ? { kind: "marked_up", markupBps: bps(`markup_${cat}`) }
           : { kind: "at_cost" };
   }
   const cleaning = str("cleaningFees");
@@ -84,7 +88,7 @@ export function termsFromForm(
       cleaning === "passed"
         ? { kind: "passed" }
         : cleaning === "split"
-          ? { kind: "split", ownerBps: pctBps("cleaningOwnerPct") }
+          ? { kind: "split", ownerBps: bps("cleaningOwnerPct") }
           : { kind: "kept" },
     ownerStays:
       stays === "at_cost"
@@ -97,22 +101,13 @@ export function termsFromForm(
       frequency: str("payoutFrequency") === "fortnightly" ? "fortnightly" : "monthly",
       dayOfMonth: Number(str("payoutDay") || 5),
       minimumMinor: minor("payoutMinimum"),
-      holdBackBps: pctBps("holdBackPct"),
+      holdBackBps: bps("holdBackPct"),
     },
-    vat: { onFee: fd.get("vatOnFee") === "on", rateBps: pctBps("vatRate") },
+    vat: { onFee: fd.get("vatOnFee") === "on", rateBps: bps("vatRate") },
     currency,
     effectiveFrom: str("effectiveFrom"),
     effectiveTo: str("effectiveTo") || null,
   };
-}
-
-export async function propertyCurrency(ctx: ActorCtx, propertyId: string): Promise<string> {
-  const [p] = await rawRows<{ currency: string }>(
-    ctx.tx,
-    sql`select currency from property where id = ${propertyId}`,
-  );
-  if (!p) throw new HttpProblem(404, "not_found", "Property not found");
-  return p.currency;
 }
 
 /** PORT-2: owner actions notify the responsible manager through the outbox like any other actor's. */
@@ -131,9 +126,6 @@ export async function notifyManager(
     dedupeKey: `notify:${kind}:${JSON.stringify(ref)}:${String(Date.now())}`,
   });
 }
-
-export const money = (minor: number, currency: string): string =>
-  `${(minor / 100).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 
 /** Test hooks and the drain: run a queued payout now. */
 export async function runPayoutNow(orgId: string, payoutId: string): Promise<void> {

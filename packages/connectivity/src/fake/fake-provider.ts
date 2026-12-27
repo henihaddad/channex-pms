@@ -12,6 +12,8 @@ import {
   type AvailabilityBatch,
   type BookingRevisionPage,
   type BookingRevisionPayload,
+  type BookingServiceLine,
+  type BookingTaxLine,
   type CallMeta,
   type ChannelSpec,
   type ChannelUpdate,
@@ -162,6 +164,9 @@ export interface BookingSpec {
   otaName?: string;
   paymentCollect?: "property" | "ota";
   paymentType?: "credit_card" | "bank_transfer";
+  /** What the channel lists beside the nights, in minor units like them. */
+  services?: BookingServiceLine[];
+  taxes?: BookingTaxLine[];
 }
 
 /**
@@ -753,8 +758,8 @@ export class FakeProvider implements ConnectivityProvider {
           ...guest,
           email: `guest-${bookingId.slice(-6)}@example.com`,
         },
-        services: [],
-        taxes: [],
+        services: spec.services ?? [],
+        taxes: spec.taxes ?? [],
         raw: { fake: true },
       },
       "booking_new",

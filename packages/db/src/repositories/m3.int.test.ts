@@ -163,6 +163,7 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
       revision(2, {
         status: "modified",
         departureDate: "2026-10-08",
+        amount: 40000,
         rooms: [
           {
             ...revision(1).rooms[0]!,
@@ -447,10 +448,14 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       new DrizzleReservationRepository(tx, ORG, crypto).detail(bookingId),
     ))!;
     expect(d.revisions.map((r) => r.timelineText)).toEqual([
-      "Departure 2026-10-07 → 2026-10-08 · +1 nights · turnover tasks re-planned, access code rotated",
+      "Departure 2026-10-07 → 2026-10-08 · +1 nights · amount changed (EUR) · turnover tasks re-planned, access code rotated",
       "Booking received",
     ]);
-    expect(d.financials).toMatchObject({ roomRevenueMinor: 40000, withheldTaxesMinor: 600 });
+    // the channel took the city tax on top of the price: it was never in it
+    expect(d.financials).toMatchObject({
+      roomRevenueMinor: 40000,
+      makeup: { kept: [], keptBeside: [{ name: "City tax", amountMinor: 600 }], otherMinor: 0 },
+    });
     expect(d.unacknowledged).toBe(true);
     await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).acknowledge(

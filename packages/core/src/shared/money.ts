@@ -87,6 +87,16 @@ export class Money {
     return Money.of(sign ? -minor : minor, currency);
   }
 
+  /**
+   * From a decimal number, the way a channel's calendar gives a price (45.5 is 45.50 EUR and
+   * 45.500 TND). More decimals than the currency has are rounded to its smallest unit. For text,
+   * `parse`: a figure somebody typed must not be rounded without a word.
+   */
+  static fromUnits(amount: number, currency: string): Money {
+    if (!Number.isFinite(amount)) throw new TypeError(`Not an amount: ${String(amount)}`);
+    return Money.parse(amount.toFixed(Money.exponent(currency)), currency);
+  }
+
   isZero(): boolean {
     return this.minor === 0;
   }

@@ -1,4 +1,5 @@
 import {
+  latinDigits,
   ruleProblems,
   WEEKDAYS,
   type OccupancyMeasure,
@@ -100,11 +101,10 @@ export function draftOf(rule: RuleFields | null, today: string): RuleDraft {
   return draft;
 }
 
-/** Digits as an Arabic keyboard types them read as well. */
-const latin = (s: string): string =>
-  s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/٫/g, ".");
+/** Figures as an Arabic keyboard types them read as well. */
+const latin = (s: string): string => latinDigits(s).replaceAll("٫", ".");
 /** A whole number, or NaN for anything else: `ruleProblems` refuses it where it matters. */
-const int = (s: string): number => (/^\s*\d+\s*$/.test(latin(s)) ? Number(latin(s)) : NaN);
+const int = (s: string): number => (/^\s*\d+\s*$/.test(latin(s)) ? Number(latin(s)) : Number.NaN);
 
 function conditionOf(d: RuleDraft): RuleCondition {
   const during = d.during.on ? { from: d.during.from, to: d.during.to, yearly: true } : null;
@@ -137,7 +137,7 @@ export function readDraft(d: RuleDraft): {
   problems: Array<RuleProblem | "listings">;
 } {
   // raising or lowering by nothing is a field left open, not a wish
-  const bps = percentToBps(latin(d.price.percent)) || NaN;
+  const bps = percentToBps(latin(d.price.percent)) || Number.NaN;
   const rule: RuleFields = {
     name: d.name.trim(),
     condition: conditionOf(d),

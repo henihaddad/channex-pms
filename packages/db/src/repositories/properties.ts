@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import {
   AUTOMATED_RATE_SOURCES,
+  isManualRateSource,
   deriveCells,
   descendants,
   derivationChain,
@@ -17,6 +18,7 @@ import {
   type RoomTypeRecord,
   type RuleBasis,
   type UnitRecord,
+  byText,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
@@ -875,6 +877,17 @@ export class DrizzlePropertyRepository implements PropertyRepository {
   }
 
   /**
+   * A copied property starts with the nightly prices, minimum stays and arrival days of the
+   * original. Closed nights stay behind: they were about somebody's stay over there.
+   */
+  async copyPrices(fromPlanId: string, toPlanId: string): Promise<void> {
+    await this.tx
+      .execute(sql`update rate_day t set values = s.values || '{"stopSell": false}'::jsonb
+      from rate_day s
+      where s.rate_plan_id = ${fromPlanId} and t.rate_plan_id = ${toPlanId} and t.date = s.date`);
+  }
+
+  /**
    * What the given nights hold now in the fields an edit is about to write, with the rule basis
    * each has: the inverse of that edit, so undoing it also puts a night back under its pricing
    * rules (spec 06 §6.5). One read however many nights there are.
@@ -886,9 +899,10 @@ export class DrizzlePropertyRepository implements PropertyRepository {
       date: string;
       values: RestrictionValues;
       rules: RuleBasis | null;
+      source: string;
     }>(
       this.tx,
-      sql`select r.rate_plan_id as plan, r.date::text as date, r.values, r.rules from rate_day r
+      sql`select r.rate_plan_id as plan, r.date::text as date, r.values, r.rules, r.source from rate_day r
         join jsonb_to_recordset(${JSON.stringify(
           cells.map((c) => ({ p: c.ratePlanId, d: c.date })),
         )}::jsonb) as x(p uuid, d date) on r.rate_plan_id = x.p and r.date = x.d`,
@@ -904,6 +918,7 @@ export class DrizzlePropertyRepository implements PropertyRepository {
         date: c.date,
         values: values,
         ...(night?.rules ? { basis: night.rules } : {}),
+        ...(night && !isManualRateSource(night.source) ? { source: night.source } : {}),
       };
     });
   }
@@ -986,7 +1001,7 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     const graph = await this.planGraph(propertyId);
     let derived = 0;
     for (const [planId, dates] of nights) {
-      const sorted = [...dates].sort();
+      const sorted = [...dates].sort(byText);
       // parents before children: a grandchild reads what its parent was just given
       for (const childId of descendants(planId, graph)) {
         const child = graph.get(childId)!;
@@ -1010,12 +1025,13 @@ export class DrizzlePropertyRepository implements PropertyRepository {
       ratePlanId: string;
       roomTypeId: string;
       timezone: string;
+      currency: string;
       lastDate: string;
     }>
   > {
     return rawRows(
       this.tx,
-      sql`select rp.property_id as "propertyId", rp.id as "ratePlanId", rp.room_type_id as "roomTypeId", p.timezone,
+      sql`select rp.property_id as "propertyId", rp.id as "ratePlanId", rp.room_type_id as "roomTypeId", p.timezone, rp.currency,
         coalesce((select max(date)::text from rate_day rd where rd.rate_plan_id = rp.id), '1970-01-01') as "lastDate"
         from rate_plan rp join property p on p.id = rp.property_id
         where rp.archived_at is null and p.archived_at is null and p.state in ('syncing','live')`,

@@ -4,7 +4,9 @@ import {
   listingConflictMessage,
   listingConflicts,
   LocalDate,
+  Money,
   nameSimilarity,
+  startingPrice,
   type ListingClaim,
   type RemoteListingCalendar,
 } from "@pms/core";
@@ -60,6 +62,10 @@ export const TZ_BY_COUNTRY: Record<string, string> = {
   IN: "Asia/Kolkata",
   ZA: "Africa/Johannesburg",
 };
+
+/** The currency the listing's prices are in. */
+export const listingCurrency = (calendar: Pick<RemoteListingCalendar, "currency">): string =>
+  /^[A-Z]{3}$/.test(calendar.currency) ? calendar.currency : "EUR";
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -233,7 +239,7 @@ export async function importAirbnbListing(
     const prices = calendar.days
       .map((x) => x.price)
       .filter((p): p is number => p !== null && p > 0);
-    const currency = /^[A-Z]{3}$/.test(calendar.currency) ? calendar.currency : "EUR";
+    const currency = listingCurrency(calendar);
     const country = details.countryCode ?? "DE";
     const r = await createProperty(
       {
@@ -254,7 +260,10 @@ export async function importAirbnbListing(
         ratePlans: [
           {
             title: "Standard",
-            baseRateMinor: Math.round(median(prices) * 100) || 10000,
+            baseRateMinor:
+              prices.length > 0
+                ? Money.fromUnits(median(prices), currency).minor
+                : startingPrice(currency),
             minStay: mode(calendar.days.map((x) => x.minNights ?? 1)) ?? 1,
           },
         ],
@@ -284,6 +293,7 @@ export async function importAirbnbListing(
   const plan = detail?.ratePlans.find((p) => !p.parentRatePlanId) ?? detail?.ratePlans[0];
   let nights = 0;
   if (calendar && plan) {
+    const currency = listingCurrency(calendar);
     for (const day of calendar.days) {
       if (day.price === null || day.price <= 0) continue;
       await store.setRate(
@@ -292,7 +302,7 @@ export async function importAirbnbListing(
         plan.id,
         day.date,
         {
-          rate: Math.round(day.price * 100),
+          rate: Money.fromUnits(day.price, currency).minor,
           ...(day.minNights !== undefined ? { minStay: day.minNights } : {}),
           ...(day.maxNights !== undefined ? { maxStay: day.maxNights } : {}),
           ...(day.closedToArrival !== undefined ? { closedToArrival: day.closedToArrival } : {}),

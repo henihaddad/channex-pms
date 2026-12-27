@@ -8,8 +8,10 @@ import {
   Id,
   listingImportPreview,
   LocalDate,
+  Money,
   nameSimilarity,
   normaliseAmenities,
+  startingPrice,
   type ImportNight,
   type ImportPreview,
   type ListingSnapshot,
@@ -18,6 +20,7 @@ import {
 import { DrizzleAriStore, DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
 import { queueAriPush } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { listingCurrency } from "@/server/airbnb";
 import { container } from "@/server/container";
 import { orgProvider } from "@/server/org-provider";
 import { HttpProblem } from "@/server/errors";
@@ -78,7 +81,7 @@ async function readListing(ctx: ActorCtx, channelId: string, listingId: string, 
     { from: today.toString(), to: today.plusDays(HORIZON_DAYS).toString() },
     meta(ctx, `airbnb.calendar:${listingId}`),
   );
-  const currency = /^[A-Z]{3}$/.test(calendar.currency) ? calendar.currency : "EUR";
+  const currency = listingCurrency(calendar);
   const snapshot: ListingSnapshot = {
     title: details.title,
     ...(details.city ? { city: details.city } : {}),
@@ -92,7 +95,7 @@ async function readListing(ctx: ActorCtx, channelId: string, listingId: string, 
     nights: calendar.days.map((d) => ({
       date: d.date,
       available: d.available,
-      priceMinor: d.price === null ? null : Math.round(d.price * 100),
+      priceMinor: d.price === null ? null : Money.fromUnits(d.price, currency).minor,
       ...(d.minNights !== undefined ? { minNights: d.minNights } : {}),
     })),
   };
@@ -291,7 +294,9 @@ export const runAirbnbImportAction = withPermission<[RunImportState, FormData], 
             {
               title: "Standard",
               baseRateMinor:
-                apply.has("prices") && prices?.kind === "prices" ? prices.medianMinor : 10000,
+                apply.has("prices") && prices?.kind === "prices"
+                  ? prices.medianMinor
+                  : startingPrice(snapshot.currency),
               minStay: apply.has("minStay") && minStay?.kind === "nights" ? minStay.value : 1,
             },
           ],

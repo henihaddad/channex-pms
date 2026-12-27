@@ -85,6 +85,12 @@ export function percent(
   return new Intl.NumberFormat(dateLocale(locale), { style: "percent" }).format(whole / 100);
 }
 
+/** "12%", "30.4%": basis points with the decimals they have, where a rounded figure would mislead. */
+export const exactPercent = (bps: number, locale: string): string =>
+  new Intl.NumberFormat(dateLocale(locale), { style: "percent", maximumFractionDigits: 2 }).format(
+    bps / 10_000,
+  );
+
 /** "+12%", "−7.5%": a signed percentage from basis points, with a real minus as amounts have. */
 export function signedPercent(bps: number, locale: string): string {
   return new Intl.NumberFormat(dateLocale(locale), {

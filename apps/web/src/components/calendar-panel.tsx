@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocale } from "next-intl";
-import { guestPrice, Money } from "@pms/core";
+import { guestPrice, Money, parseAmount } from "@pms/core";
 import type { PlanRow } from "@/components/calendar-grid";
 import type { CalendarLabels } from "@/components/calendar-labels";
-import { parsePrice, priceInput } from "@/components/calendar-price";
+import { priceInput } from "@/components/calendar-price";
 import {
   fmt,
   Kbd,
@@ -29,6 +29,21 @@ export type SaveSpec = {
   /** "Keep my price": out of the price rules' reach, back to them, or null to leave it as it is. */
   keep: boolean | null;
 };
+
+/** Escape leaves the panel from any of its fields. It listens on the element: a region is no control. */
+function useEscape(leave: () => void) {
+  const ref = useRef<HTMLElement>(null);
+  const onEscape = useEffectEvent(leave);
+  useEffect(() => {
+    const el = ref.current;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onEscape();
+    };
+    el?.addEventListener("keydown", onKey);
+    return () => el?.removeEventListener("keydown", onKey);
+  }, []);
+  return ref;
+}
 
 const field =
   "h-9 rounded-[10px] border border-border-control bg-surface text-[13px] font-normal outline-none focus:ring-2 focus:ring-accent";
@@ -70,6 +85,7 @@ export function SelectionPanel({
   onCancelPreview: () => void;
 }) {
   const locale = useLocale();
+  const region = useEscape(onClose);
   const first = cells[0]?.cell[1];
   const currency = plans[0]?.property.currency ?? "EUR";
   const symbol = moneyText(0, currency, locale).replace(/[\d.,\s−-]/g, "") || currency;
@@ -113,7 +129,7 @@ export function SelectionPanel({
   const ctd = uniform("closedToDeparture") === true;
 
   // null: typed but not a price; undefined: left empty
-  const priceMinor = price.trim() === "" ? undefined : parsePrice(price, currency);
+  const priceMinor = price.trim() === "" ? undefined : parseAmount(price, currency);
   const otas = [...new Set(props.flatMap((p) => p.channels))].filter(
     (c) => c !== "direct" && c !== "other",
   );
@@ -166,12 +182,10 @@ export function SelectionPanel({
 
   return (
     <aside
+      ref={region}
       className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+3.5rem)] z-40 flex max-h-[70dvh] flex-col rounded-t-[20px] border border-border bg-surface text-xs shadow-float md:sticky md:inset-x-auto md:top-[78px] md:bottom-auto md:z-10 md:max-h-[calc(100dvh-6rem)] md:rounded-card md:shadow-none"
       data-testid="selection-panel"
       aria-label={title}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
     >
       <div className="flex shrink-0 items-start justify-between gap-2 px-5 pt-4 pb-3">
         <div className="min-w-0">

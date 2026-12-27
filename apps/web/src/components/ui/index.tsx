@@ -160,9 +160,36 @@ export function FieldError({
 }
 
 /** The ids a control's `aria-describedby` points at: its hint and its error, when shown. */
-function describedBy(id: string, hint: unknown, error: unknown): string | undefined {
+function describedBy(id: string, hint: unknown, error: unknown, unit?: unknown) {
   return (
-    [hint ? `${id}-hint` : null, error ? `${id}-err` : null].filter(Boolean).join(" ") || undefined
+    [unit ? `${id}-unit` : null, hint ? `${id}-hint` : null, error ? `${id}-err` : null]
+      .filter(Boolean)
+      .join(" ") || undefined
+  );
+}
+
+/** What the figure in a control counts, at the control's end: "EUR", "%". The control gets `pe-14`. */
+export function Unit({
+  unit,
+  id,
+  children,
+  className,
+}: {
+  unit: ReactNode;
+  id?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <span className={cn("relative block", className)}>
+      {children}
+      <span
+        id={id}
+        className="pointer-events-none absolute inset-y-0 end-3.5 flex items-center text-xs font-normal text-muted"
+      >
+        {unit}
+      </span>
+    </span>
   );
 }
 
@@ -196,6 +223,7 @@ export function Field({
   id: givenId,
   value,
   onChange,
+  unit,
 }: {
   label: string;
   name: string;
@@ -223,6 +251,8 @@ export function Field({
   /** With `onChange`: the form keeps the text itself, to answer while somebody types. */
   value?: string;
   onChange?: (value: string) => void;
+  /** What the figure counts, shown at the end of the field: "EUR", "%". */
+  unit?: ReactNode;
 }) {
   if (type === "date")
     return (
@@ -239,33 +269,43 @@ export function Field({
       />
     );
   const id = givenId ?? `field-${name}`;
+  const input = (
+    <Input
+      id={id}
+      name={name}
+      type={type}
+      required={required}
+      disabled={disabled}
+      readOnly={readOnly}
+      inputMode={inputMode ?? (unit ? "decimal" : undefined)}
+      pattern={pattern}
+      spellCheck={spellCheck}
+      maxLength={maxLength}
+      minLength={minLength}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={describedBy(id, description, error, unit)}
+      {...(onChange
+        ? { value, onChange: (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value) }
+        : { defaultValue: defaultValue == null ? undefined : String(defaultValue) })}
+      placeholder={placeholder}
+      autoComplete={autoComplete}
+      min={min}
+      max={max}
+      step={step}
+      className={unit ? "pe-14 tabular-nums" : undefined}
+      data-testid={testId}
+    />
+  );
   return (
     <div className={cn("flex w-full flex-col gap-1.5", className)}>
       <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        name={name}
-        type={type}
-        required={required}
-        disabled={disabled}
-        readOnly={readOnly}
-        inputMode={inputMode}
-        pattern={pattern}
-        spellCheck={spellCheck}
-        maxLength={maxLength}
-        minLength={minLength}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(id, description, error)}
-        {...(onChange
-          ? { value, onChange: (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value) }
-          : { defaultValue: defaultValue == null ? undefined : String(defaultValue) })}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        min={min}
-        max={max}
-        step={step}
-        data-testid={testId}
-      />
+      {unit ? (
+        <Unit unit={unit} id={`${id}-unit`}>
+          {input}
+        </Unit>
+      ) : (
+        input
+      )}
       {description ? <Description id={`${id}-hint`}>{description}</Description> : null}
       {error ? <FieldError id={`${id}-err`}>{error}</FieldError> : null}
     </div>

@@ -39,6 +39,8 @@ import {
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+import { amountOf, percentOf } from "@/server/fields";
+import { propertyCurrency } from "@/server/property-currency";
 
 const byProperty = {
   scope: "property" as const,
@@ -178,7 +180,6 @@ const derivedSchema = z.object({
   title: z.string().min(1),
   kind: z.enum(["percent", "amount"]),
   direction: z.enum(["increase", "decrease"]),
-  value: z.coerce.number().min(0),
 });
 
 /** Derived rate plan (spec 06 §6.1, INV-6): seeded from the parent for the whole horizon, then follows every parent edit. */
@@ -193,18 +194,19 @@ export const addDerivedPlanAction = withPermission<[FormData], void>(
     const p = derivedSchema.safeParse(Object.fromEntries(fd.entries()));
     if (!p.success)
       throw new HttpProblem(422, "invalid", p.error.issues.map((i) => i.message).join("; "));
+    const { kind, direction, propertyId } = p.data;
+    // a percentage in basis points, or an amount in minor units of the property's currency
+    const value =
+      kind === "percent"
+        ? percentOf(fd, "value")
+        : amountOf(fd, "value", await propertyCurrency(ctx, propertyId));
     try {
       await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).addDerivedRatePlan({
         id: Id.next(),
         propertyId: p.data.propertyId,
         parentRatePlanId: p.data.parentRatePlanId,
         title: p.data.title,
-        // typed as a percentage or an amount in the property's currency; stored in basis points or minor units
-        option: {
-          kind: p.data.kind,
-          direction: p.data.direction,
-          value: Math.round(p.data.value * 100),
-        },
+        option: { kind, direction, value: value ?? 0 },
       });
     } catch (e) {
       if (e instanceof RangeError) throw new HttpProblem(422, "derivation", e.message);

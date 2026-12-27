@@ -2,9 +2,11 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   balanceMinor,
   bookingBalance,
+  priceMakeup,
   shortName,
   type BookingRevisionPayload,
   type Crypto,
+  type PriceMakeup,
   type RevisionDiff,
 } from "@pms/core";
 import * as s from "../schema/index.js";
@@ -364,12 +366,8 @@ export class DrizzleReservationRepository {
           (select count(*)::int from booking b2 where ${b.guestId}::uuid is not null and b2.guest_id = ${b.guestId} and b2.status <> 'cancelled' and b2.arrival_date <= ${b.arrivalDate}) as "guestStays",
           (select json_build_object('completedAt', pc.completed_at, 'arrivalTime', pc.arrival_time, 'guests', jsonb_array_length(pc.guests), 'idOnFile', pc.id_document_ref is not null) from pre_checkin pc where pc.booking_id = ${id}) as "preCheckin"`,
     );
-    const taxes =
-      (revisions[0]?.normalised.taxes as
-        Array<{ name: string; amount: number; withheldByOta?: boolean }> | undefined) ?? [];
-    const services =
-      (revisions[0]?.normalised.services as Array<{ name: string; amount: number }> | undefined) ??
-      [];
+    const booked = revisions[0]?.normalised as Partial<BookingRevisionPayload> | undefined;
+    const roomRevenueMinor = rooms.reduce((a, r) => a + Number(r.amountMinor), 0);
     return {
       id: b.id,
       propertyId: b.propertyId,
@@ -423,10 +421,13 @@ export class DrizzleReservationRepository {
         vccEffectiveTo: i.vccEffectiveTo ?? null,
       })),
       financials: {
-        roomRevenueMinor: rooms.reduce((a, r) => a + Number(r.amountMinor), 0),
-        services: services.map((x) => ({ name: x.name, amountMinor: x.amount })),
-        taxesMinor: taxes.filter((t) => !t.withheldByOta).reduce((a, t) => a + t.amount, 0),
-        withheldTaxesMinor: taxes.filter((t) => t.withheldByOta).reduce((a, t) => a + t.amount, 0),
+        roomRevenueMinor,
+        makeup: priceMakeup({
+          totalMinor: b.totalAmountMinor,
+          nightsMinor: roomRevenueMinor,
+          services: booked?.services ?? [],
+          taxes: booked?.taxes ?? [],
+        }),
         otaCommissionMinor: b.otaCommissionMinor ?? 0,
       },
       unacknowledged:
@@ -984,10 +985,8 @@ export interface ReservationDetail {
   }>;
   financials: {
     roomRevenueMinor: number;
-    /** What was booked with the room, as the booking names it: cleaning, breakfast, a cot. */
-    services: Array<{ name: string; amountMinor: number }>;
-    taxesMinor: number;
-    withheldTaxesMinor: number;
+    /** What the total holds beside the nights, and what the channel says about taxes. */
+    makeup: PriceMakeup;
     otaCommissionMinor: number;
   };
   unacknowledged: boolean;

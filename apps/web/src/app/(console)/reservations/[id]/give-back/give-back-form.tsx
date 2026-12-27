@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { discountIn } from "@pms/core";
-import { parsePrice, priceInput } from "@/components/calendar-price";
+import { discountIn, parseAmount } from "@pms/core";
+import { priceInput } from "@/components/calendar-price";
 import { Button, Field, LinkButton, Segments, SubmitButton } from "@/components/ui";
 import { exactMoney } from "@/lib/format";
 import { giveBackAction } from "../money.actions";
@@ -42,7 +42,7 @@ export function GiveBackForm({
   const [amount, setAmount] = useState(overMinor > 0 ? input(Math.min(overMinor, most)) : "");
   const [price, setPrice] = useState<"lower" | "same">("lower");
 
-  const typed = parsePrice(amount, currency);
+  const typed = parseAmount(amount, currency);
   const minor = typed !== null && typed > 0 && typed <= most ? typed : 0;
   const card = Math.min(minor, cardMinor);
   const hand = minor - card;

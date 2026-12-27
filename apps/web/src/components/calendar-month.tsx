@@ -1,5 +1,6 @@
 "use client";
 
+import { parseAmount } from "@pms/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
@@ -20,7 +21,7 @@ import {
   type Values,
 } from "@/components/calendar-shared";
 import { takenWords } from "@/components/calendar-row-bars";
-import { parsePrice, priceInput } from "@/components/calendar-price";
+import { priceInput } from "@/components/calendar-price";
 import { KeepPrice, RuleMark, ruleMove, ruleMoveWords, WhyPanel } from "@/components/calendar-why";
 import { channelName } from "@/lib/channels";
 import { arrow, day, money, stay as stayDates } from "@/lib/format";
@@ -578,7 +579,7 @@ function MonthSheet({
   const n = dates.length;
 
   const save = async () => {
-    const r = price.trim() === "" ? undefined : parsePrice(price, currency);
+    const r = price.trim() === "" ? undefined : parseAmount(price, currency);
     if (r === null) {
       setError(L.priceUnreadable);
       return;

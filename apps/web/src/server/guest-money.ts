@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { cardRefusal } from "@pms/core";
+import { cardRefusal, parseAmount } from "@pms/core";
 import { DrizzleReservationRepository, rawRows, sql } from "@pms/db";
 import {
   GuestMoneyError,
@@ -9,7 +9,6 @@ import {
   type StaffMoneyView,
   type TxRunner,
 } from "@pms/jobs";
-import { parsePrice } from "@/components/calendar-price";
 import { engineDeps } from "./booking-engine";
 import { HttpProblem } from "./errors";
 import { outside, type Outside } from "./outside";
@@ -82,7 +81,7 @@ export const refusedBecause = (desk: Pick<StayMoneyDesk, "say">, reason: string)
 
 /** An amount above zero as typed in the form, in the stay's currency; null when it is not one. */
 export const amountIn = (fd: FormData, name: string, currency: string): number | null =>
-  parsePrice(String(fd.get(name) ?? ""), currency) || null;
+  parseAmount(String(fd.get(name) ?? ""), currency) || null;
 
 /** What a page about one stay's money opens with. */
 export interface MoneyPage {

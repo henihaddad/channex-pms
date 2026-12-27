@@ -9,8 +9,10 @@ import {
   PageHeader,
   Select,
   SubmitButton,
+  Unit,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
+import { minorToDecimal } from "@/lib/amounts";
 import { money } from "@/lib/format";
 import {
   createIssueAction,
@@ -151,16 +153,16 @@ export default async function MaintenancePage() {
                       className="w-36"
                       defaultValue={i.vendor ?? ""}
                     />
-                    <Input
-                      name="cost"
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      inputMode="decimal"
-                      placeholder={t("cost")}
-                      aria-label={cur ? t("costIn", { currency: cur }) : t("cost")}
-                      className="w-28"
-                    />
+                    <Unit unit={cur} className="w-32">
+                      <Input
+                        name="cost"
+                        inputMode="decimal"
+                        placeholder={t("cost")}
+                        aria-label={cur ? t("costIn", { currency: cur }) : t("cost")}
+                        defaultValue={cur ? minorToDecimal(i.costMinor, cur) : undefined}
+                        className="pe-14"
+                      />
+                    </Unit>
                     <Checkbox name="rebillToOwner" defaultChecked={i.rebillToOwner}>
                       {t("rebillOwner")}
                     </Checkbox>

@@ -7,6 +7,7 @@ import {
   type RuleChange,
   type RuleSimulation,
   type SmartPricingMode,
+  byText,
 } from "@pms/core";
 import {
   DEFAULT_YIELD,
@@ -283,7 +284,7 @@ export async function runNow(
   const due = [...(await repo.settings(propertyIds)).values()]
     .filter((s) => s.mode !== "off" && (apply || s.dueAt !== null))
     .map((s) => s.propertyId)
-    .sort();
+    .sort(byText);
   const out: RunNow = { changed: 0, suggested: 0, later: Math.max(0, due.length - RUN_NOW) };
   const rules = await repo.rules();
   const actor = await by(ctx);

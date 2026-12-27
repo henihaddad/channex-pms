@@ -20,8 +20,7 @@ import { CardField } from "@/components/card-field";
 import { container } from "@/server/container";
 import { CloseAccount, ClosingNotice } from "./closing";
 import { HostedCardButton, SaveHostedCard } from "./hosted-card";
-import { money } from "@/server/booking-engine";
-import { arrow, colon, percent } from "@/lib/format";
+import { arrow, colon, exactMoney, percent } from "@/lib/format";
 import {
   attachCardAction,
   cancelSubscriptionAction,
@@ -111,19 +110,20 @@ export default async function BillingPage({
                   />{" "}
                   <strong>{p.name}</strong>
                   <p className="text-xs text-muted">
-                    {money(p.tiers[0]!.unitMinor, p.currency)} {t("perUnit")}
+                    {exactMoney(p.tiers[0]!.unitMinor, p.currency, locale)} {t("perUnit")}
                   </p>
                   <ul className="mt-1 text-xs text-muted">
                     {p.tiers.map((tier) => (
                       <li key={tier.fromUnits}>
-                        {t("from", { n: tier.fromUnits })}: {money(tier.unitMinor, p.currency)}
+                        {t("from", { n: tier.fromUnits })}:{" "}
+                        {exactMoney(tier.unitMinor, p.currency, locale)}
                       </li>
                     ))}
                   </ul>
                   <p className="mt-1 text-xs text-muted">
                     {t("annual", { pct: off(p.annualDiscountBps) })} ·{" "}
                     {p.addOns
-                      .map((a) => `${a.name} ${money(a.monthlyMinor, p.currency)}`)
+                      .map((a) => `${a.name} ${exactMoney(a.monthlyMinor, p.currency, locale)}`)
                       .join(", ")}
                   </p>
                 </Label>
@@ -253,7 +253,7 @@ export default async function BillingPage({
                   <Td>
                     {i.periodFrom} {arrow(locale)} {i.periodTo}
                   </Td>
-                  <Td className="text-end">{money(i.totalMinor, i.currency)}</Td>
+                  <Td className="text-end">{exactMoney(i.totalMinor, i.currency, locale)}</Td>
                   <Td>{i.state}</Td>
                   <Td className="text-end">
                     <details>
@@ -278,12 +278,12 @@ export default async function BillingPage({
                           <li key={l.key}>
                             {l.description}
                             {colon(locale)}
-                            {money(l.amountMinor, i.currency)}
+                            {exactMoney(l.amountMinor, i.currency, locale)}
                           </li>
                         ))}
                         <li>
                           {(i.draft as { vat?: { note: string } }).vat?.note}:{" "}
-                          {money(i.vatMinor, i.currency)}
+                          {exactMoney(i.vatMinor, i.currency, locale)}
                         </li>
                       </ul>
                       {i.pdfUrl ? (

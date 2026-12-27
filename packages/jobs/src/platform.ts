@@ -9,6 +9,7 @@ import {
   trialEndsOn,
   DEFAULT_PLUGIN_POLICY,
   LocalDate,
+  Money,
   type BillingProvider,
   type CardSetup,
   type Clock,
@@ -484,7 +485,7 @@ export async function invoicePeriod(
           template: "billing_payment_failed",
           locale: "en",
           params: {
-            amount: String(built.draft.totalMinor / 100),
+            amount: Money.of(built.draft.totalMinor, built.draft.currency).toDecimalString(),
             currency: built.draft.currency,
             url: `${deps.appUrl ?? ""}/settings/billing`,
           },

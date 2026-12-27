@@ -58,6 +58,7 @@ export default async function NewPropertyPage() {
     sleeps: w("sleeps"),
     baseRate: w("baseRate"),
     baseRateHint: w("baseRateHint"),
+    notAPrice: w("notAPrice"),
     minStay: w("minStay"),
     addRoomType: w("addRoomType"),
     remove: w("remove"),

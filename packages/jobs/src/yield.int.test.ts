@@ -253,7 +253,7 @@ describe("suggestions (YR-4)", () => {
     expect(r).toMatchObject({ ok: true, paused: true });
     const friday = await cell(flat.plan, "2026-09-04");
     expect(friday.values.rate).toBe(10_000);
-    expect(friday).toMatchObject({ rules: null, source: "undo" });
+    expect(friday).toMatchObject({ rules: null, source: "seed" });
     expect((await cell(cheaper, "2026-09-04")).values.rate).toBe(9_000);
     // otherwise the next run would do it all again
     expect((await due(flat)).mode).toBe("suggest");

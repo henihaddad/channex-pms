@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { DepositHow } from "@pms/core";
-import { parsePrice } from "@/components/calendar-price";
+import { parseAmount, type DepositHow } from "@pms/core";
 import { Field, LinkButton, SubmitButton } from "@/components/ui";
 import { exactMoney } from "@/lib/format";
 import { settleDepositAction } from "../money.actions";
@@ -31,7 +30,7 @@ export function SettleForm({
   const { amountMinor, how } = deposit ?? { amountMinor: 0, how: "cash" };
   const [keep, setKeep] = useState<"none" | "some">("none");
   const [damage, setDamage] = useState("");
-  const damageMinor = keep === "some" ? (parsePrice(damage, currency) ?? 0) : 0;
+  const damageMinor = keep === "some" ? (parseAmount(damage, currency) ?? 0) : 0;
   const kept = Math.min(damageMinor, amountMinor);
   const back = amountMinor - kept;
   /** Something is to be kept, and nobody has said how much: there is nothing to announce yet. */

@@ -73,7 +73,7 @@ export class DrizzleAriStore implements AriCellStore {
    * Many rate cells in one statement per thousand; a cell given twice is merged, the last value
    * wins. A price somebody writes becomes the night's own, and whatever the pricing rules had
    * put on that field is forgotten; a cell that brings its `basis` (an undo) puts the night back
-   * under the rules exactly as it was (spec 06 §6.5).
+   * under the rules exactly as it was (spec 06 §6.5). A cell that brings its `source` keeps it.
    */
   async setRateMany(
     propertyId: string,
@@ -106,7 +106,7 @@ export class DrizzleAriStore implements AriCellStore {
               d: c.date,
               v: c.values,
               b: c.basis ?? null,
-              s: c.basis && !c.basis.pinned ? "yield_rule" : source,
+              s: c.basis && !c.basis.pinned ? "yield_rule" : (c.source ?? source),
             })),
           )}::jsonb) as x(p uuid, d date, v jsonb, b jsonb, s text)
           on conflict (rate_plan_id, date) do update set

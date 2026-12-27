@@ -70,11 +70,19 @@ export interface RateImportInput {
   nowIso: string;
   /** Explicit override of the guard rails, recorded in the audit log (BULK-4). */
   override?: boolean;
+  /** The person at the page said that these prices replace the ones set by hand (YR-5). */
+  replaceHeld?: boolean;
 }
+
+/** Which guard rail stops a price (YR-2), with the figure it stops at. */
+export type RailBreach =
+  | { kind: "negative" }
+  | { kind: "floor" | "ceiling"; limitMinor: number }
+  | { kind: "move"; moveBps: number; limitBps: number };
 
 export interface RefusedRow {
   row: RateImportRow;
-  reason: string;
+  reason: RailBreach;
 }
 
 export interface RateImportPlan {
@@ -84,10 +92,14 @@ export interface RateImportPlan {
   cellCount: number;
   /** Refused by a guard rail, with the reason (YR-2). */
   refused: readonly RefusedRow[];
+  /** Outside a guard rail and written all the same, because a person said so (BULK-4). */
+  overridden: readonly RefusedRow[];
   /** The engine priced a listing we have no rate plan for. */
   unmapped: readonly RateImportRow[];
   /** Held back because a human edited the cell inside the hold window (YR-5). */
   held: readonly RateImportRow[];
+  /** Set by hand inside the hold window and written all the same, because a person said so. */
+  replaced: readonly RateImportRow[];
   /** Beyond the seeded horizon, so there is no cell to write. */
   outsideHorizon: readonly RateImportRow[];
   samples: Array<{
@@ -96,7 +108,6 @@ export interface RateImportPlan {
     before: RestrictionValues;
     after: RestrictionValues;
   }>;
-  warnings: string[];
 }
 
 /**

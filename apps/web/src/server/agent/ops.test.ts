@@ -5,9 +5,11 @@ import { isPermission } from "@pms/authz";
 import { apiKeyPermissions, API_KEY_ACCESS_LEVELS } from "@pms/core";
 import { PERMISSIONS } from "@pms/authz";
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { restOptions } from "./op";
-import { OPS, undoChange } from "./ops";
+import { cancelReservation, createReservation, OPS, setPrices, undoChange } from "./ops";
 import { opPaths } from "../../api/openapi";
+import { propertyInputSchema } from "../../api/schemas";
 import { POST as bulk } from "../../app/api/v1/ari/bulk/route";
 import { HttpProblem } from "../errors";
 import { toolError } from "./mcp";
@@ -43,6 +45,50 @@ describe("the input of a REST door (spec 04 §4.7a)", () => {
         status: 400,
       });
     await expect(read("/x", { method: "POST" })).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("an amount nobody gave (spec 14 §14.8)", () => {
+  const nights = { propertyId: "p1", firstNight: "2027-01-01", lastNight: "2027-01-02" };
+  const price = (priceMinor: unknown) => setPrices.schema.safeParse({ ...nights, priceMinor });
+  it("is refused, never read as nothing", () => {
+    for (const nobody of [null, "", "  ", false, [], undefined, "a lot"])
+      expect(price(nobody).success, JSON.stringify(nobody)).toBe(false);
+    expect(price(12_000).data?.priceMinor).toBe(12_000);
+    expect(price("12000").data?.priceMinor).toBe(12_000);
+    expect(price(0).data?.priceMinor).toBe(0);
+
+    const stay = { reservationId: "b1", propertyId: "p1" };
+    expect(cancelReservation.schema.safeParse(stay).data).toEqual(stay);
+    expect(cancelReservation.schema.safeParse({ ...stay, feeMinor: null }).success).toBe(false);
+    expect(
+      createReservation.schema.safeParse({ totalMinor: null }).error?.issues.map((i) => i.path[0]),
+    ).toContain("totalMinor");
+
+    const property = (baseRateMinor: unknown) =>
+      propertyInputSchema.safeParse({
+        title: "Dar Zarrouk",
+        kind: "single_unit",
+        currency: "tnd",
+        timezone: "Africa/Tunis",
+        ratePlans: [{ title: "Standard", baseRateMinor }],
+      });
+    expect(property(null).success).toBe(false);
+    expect(property(180_500).data?.ratePlans?.[0]).toMatchObject({
+      baseRateMinor: 180_500,
+      minStay: 1,
+    });
+  });
+  it("is still described to an assistant as a whole number", () => {
+    const { properties, required } = z.toJSONSchema(setPrices.schema, { io: "input" });
+    expect(properties?.priceMinor).toMatchObject({ type: "integer", minimum: 0 });
+    expect((properties?.priceMinor as { description: string }).description).toContain(
+      "minor units",
+    );
+    expect(required).toContain("priceMinor");
+    const cancel = z.toJSONSchema(cancelReservation.schema, { io: "input" });
+    expect(cancel.properties?.feeMinor).toMatchObject({ type: "integer" });
+    expect(cancel.required).not.toContain("feeMinor");
   });
 });
 

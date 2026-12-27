@@ -6,6 +6,7 @@ export {
   fromTemplate,
   cloneInput,
   fromCsvRow,
+  startingPrice,
   type CreatePropertyDeps,
   type CreatedProperty,
 } from "./service.js";

@@ -22,7 +22,6 @@ import {
 import { arrow, capital, dayMonth, money as fmtMoney, nightsBetween, stay } from "@/lib/format";
 import { guard } from "@/server/guard";
 // the totals table matches the owner portal to the character (the portal prints the same figure)
-import { money } from "@/server/owners";
 import {
   approvePayoutAction,
   approveStatementAction,
@@ -466,10 +465,10 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                     <Tr key={k} className={k === "netDue" ? "font-semibold" : ""}>
                       <Td>{t(`totals.${k}`)}</Td>
                       <Td className="text-end tabular-nums" data-total={k}>
-                        {money(Number(st.totals[k] ?? 0), st.currency)}
+                        {fmt(Number(st.totals[k] ?? 0))}
                       </Td>
                       <Td className="text-end text-muted tabular-nums">
-                        {prev ? money(Number(prev.totals[k] ?? 0), st.currency) : ""}
+                        {prev ? fmt(Number(prev.totals[k] ?? 0)) : ""}
                       </Td>
                     </Tr>
                   ))}

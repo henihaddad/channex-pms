@@ -17,6 +17,7 @@ import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { applyCellEdits, undoOperation } from "../ari";
 import { channelName } from "@/lib/channels";
+import { whole } from "@/api/whole";
 import { assertThreadInProperty, messaging, queueDelivery } from "../inbox";
 import { whereabouts } from "../moves";
 import { askedToStayOn } from "../opportunities";
@@ -247,12 +248,9 @@ export const setPrices = op({
   subject: byProperty,
   schema: z.object({
     ...nightsInput,
-    priceMinor: z.coerce
-      .number()
-      .int()
-      .min(0)
-      .max(100_000_000)
-      .describe("Price per night in minor units (cents): 12000 = 120.00"),
+    priceMinor: whole(z.number().int().min(0).max(100_000_000)).describe(
+      "Price per night in minor units (cents): 12000 = 120.00",
+    ),
   }),
   rest: { method: "PUT", path: "/api/v1/ari/prices" },
   run: (ctx, i) => editNights(ctx, i, { rate: i.priceMinor }),
@@ -446,10 +444,7 @@ export const createReservation = op({
     email: z.string().email().optional(),
     phone: z.string().max(40).optional(),
     language: z.string().max(8).optional(),
-    totalMinor: z.coerce
-      .number()
-      .int()
-      .min(0)
+    totalMinor: whole(z.number().int().min(0))
       .optional()
       .describe("Total for the stay in minor units, overriding the rate plan's price"),
     note: z.string().max(2000).optional().describe("Internal note on the reservation"),
@@ -489,10 +484,7 @@ export const cancelReservation = op({
   schema: z.object({
     reservationId: id,
     propertyId: id,
-    feeMinor: z.coerce
-      .number()
-      .int()
-      .min(0)
+    feeMinor: whole(z.number().int().min(0))
       .optional()
       .describe("Cancellation fee in minor units instead of the policy's; 0 charges nothing"),
   }),

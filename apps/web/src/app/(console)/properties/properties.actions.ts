@@ -11,7 +11,9 @@ import {
   normaliseAmenities,
   occupancyBps,
   propertyAttention,
+  readCsv,
   sectionWritten,
+  startingPrice,
   type ContentCompleteness,
   type GuideSection,
   type Id as IdT,
@@ -229,22 +231,20 @@ export const importCsvAction = withPermission<[ImportState, FormData], ImportSta
     auditInput: (_p, fd) => ({ bytes: String(fd.get("csv") ?? "").length }),
   },
   async (ctx, _prev, fd) => {
-    const csv = String(fd.get("csv") ?? "").trim();
+    const [head, ...lines] = readCsv(String(fd.get("csv") ?? ""));
     const templateId = String(fd.get("templateId") ?? "");
     const [org] = await rawRows<{ default_currency: string }>(
       ctx.tx,
       sql`select default_currency from organization where id = ${ctx.orgId}`,
     );
-    const lines = csv.split(/\r?\n/).filter((l) => l.trim());
-    const header = (lines.shift() ?? "").split(",").map((h) => h.trim().toLowerCase());
+    const header = (head?.cells ?? []).map((h) => h.toLowerCase().replaceAll(" ", "_"));
     if (!header.includes("title")) return { error: (await errorsT(ctx))("errors.csvHeader") };
     const template = templateId
       ? await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).getTemplate(templateId)
       : null;
     const errors: string[] = [];
     let created = 0;
-    for (const [i, line] of lines.entries()) {
-      const cells = line.split(",").map((c) => c.trim());
+    for (const { line, cells } of lines) {
       const row = Object.fromEntries(header.map((h, j) => [h, cells[j] ?? ""]));
       const parsed = fromCsvRow(row, {
         currency: org?.default_currency ?? "EUR",
@@ -252,7 +252,7 @@ export const importCsvAction = withPermission<[ImportState, FormData], ImportSta
       });
       if (!parsed.ok) {
         errors.push(
-          (await errorsT(ctx))("errors.csvRow", { row: i + 2, message: parsed.error.message }),
+          (await errorsT(ctx))("errors.csvRow", { row: line, message: parsed.error.message }),
         );
         continue;
       }
@@ -327,9 +327,11 @@ export const clonePropertyAction = withPermission<[FormData], { createdId: strin
       ratePlans: base.map((r) => ({
         title: r.title,
         roomTypeTitle: src.roomTypes.find((t) => t.id === r.roomTypeId)?.title ?? "",
-        baseRateMinor: 10000,
+        baseRateMinor: startingPrice(src.property.currency),
       })),
     });
+    for (const [i, from] of base.entries())
+      await repo.copyPrices(from.id, created.ratePlans[i]!.id);
     revalidatePath("/properties");
     return { createdId: created.property.id };
   },
@@ -381,7 +383,7 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
           return {
             title: localRatePlanTitle(r.title, roomTypeTitle),
             roomTypeTitle,
-            baseRateMinor: 10000,
+            baseRateMinor: startingPrice(r.currency),
           };
         }),
     });

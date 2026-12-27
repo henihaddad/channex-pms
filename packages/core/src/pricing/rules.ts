@@ -1,4 +1,5 @@
 import { LocalDate } from "../shared/local-date.js";
+import { byText } from "../shared/sort.js";
 import { WEEKDAYS, type RateCell, type RestrictionValues, type Weekday } from "../inventory/ari.js";
 import type { PriceRounding } from "./defaults.js";
 import type { PricingGuardRails } from "./types.js";
@@ -164,6 +165,11 @@ export function rulesAfterEdit(
  */
 export interface BasedRateCell extends RateCell {
   basis?: RuleBasis | null;
+  /**
+   * What wrote the night before, when no person did. An undo gives that back too: otherwise the
+   * night counts as priced by hand, and the corrected file leaves it alone (YR-5).
+   */
+  source?: string;
 }
 
 /**
@@ -602,7 +608,7 @@ function canonical(b: RuleBasis | null): string {
   return JSON.stringify([
     b.base.rate ?? null,
     b.base.minStay ?? null,
-    b.base.rates ? Object.entries(b.base.rates).sort() : null,
+    b.base.rates ? Object.entries(b.base.rates).sort(([a], [b]) => byText(a, b)) : null,
     b.stopped ?? null,
     b.steps.map((s) => [s.ruleId, s.version, s.name, s.kind, s.adjustBps, s.minStay ?? null]),
   ]);

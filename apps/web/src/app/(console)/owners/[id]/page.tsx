@@ -12,7 +12,9 @@ import {
   PageHeader,
   Select,
   SubmitButton,
+  Unit,
 } from "@/components/ui";
+import { CurrencyUnit, PropertyCurrency } from "@/components/currency-unit";
 import { guard } from "@/server/guard";
 import { EXPENSE_CATEGORIES } from "@/server/owners";
 import { arrow, colon, dotted, money, percent } from "@/lib/format";
@@ -48,6 +50,7 @@ export default async function OwnerPage({ params }: { params: Promise<{ id: stri
   if (!v) notFound();
   const fmt = (minor: number, currency: string) => money(minor, currency, locale);
   const pct = (bps: number) => percent(bps / 10_000, { locale });
+  const currency = <CurrencyUnit />;
   const label = (group: string, k: string) =>
     t.has(`${group}.${k}`) ? t(`${group}.${k}`) : k.replace(/_/g, " ");
   const describeModel = (
@@ -223,174 +226,190 @@ export default async function OwnerPage({ params }: { params: Promise<{ id: stri
         </Card>
       </div>
       <Card title={t("newAgreement")}>
-        <form
-          action={saveAgreementAction}
-          className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3"
-          data-testid="agreement-form"
-        >
-          <input type="hidden" name="ownerId" value={v.owner.id} />
-          <Select label={t("property")} name="propertyId" required>
-            {v.properties.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title} ({p.currency})
-              </option>
-            ))}
-          </Select>
-          <Select label={t("newVersionOf")} name="agreementKey" defaultValue="">
-            <option value="">{t("newAgreementOption")}</option>
-            {[...new Map(v.agreements.map((a) => [a.agreementKey, a])).values()].map((a) => (
-              <option key={a.agreementKey} value={a.agreementKey}>
-                {a.propertyTitle} ({t("version", { n: a.version })})
-              </option>
-            ))}
-          </Select>
-          <Field label={t("effectiveFrom")} name="effectiveFrom" type="date" />
-          <Select label={t("model")} name="model" defaultValue="commission_pct">
-            {(["commission_pct", "fixed_fee", "tiered", "guaranteed_rent"] as const).map((k) => (
-              <option key={k} value={k}>
-                {label("modelKind", k)}
-              </option>
-            ))}
-          </Select>
-          <Field
-            label={t("commissionPct")}
-            name="commissionPct"
-            type="number"
-            inputMode="decimal"
-            defaultValue="20"
-            required={false}
-          />
-          <Select label={t("basis")} name="commissionBasis" defaultValue="net_of_ota_commission">
-            {(["gross", "net_of_ota_commission", "net_of_tax"] as const).map((k) => (
-              <option key={k} value={k}>
-                {label("basisLabel", k)}
-              </option>
-            ))}
-          </Select>
-          <Field label={t("fixedFee")} name="fixedFee" type="number" required={false} />
-          <Field label={t("guaranteedRent")} name="guaranteedRent" type="number" required={false} />
-          <Field label={t("tier1Upto")} name="tier1Upto" type="number" required={false} />
-          <Field label={t("tier1Rate")} name="tier1Rate" type="number" required={false} />
-          <Field label={t("tier2Rate")} name="tier2Rate" type="number" required={false} />
-          <fieldset className="grid grid-cols-2 gap-3 text-xs sm:col-span-2 sm:grid-cols-3 lg:col-span-3 lg:grid-cols-5">
-            <legend className="mb-1 font-medium">{t("deductibles")}</legend>
-            {EXPENSE_CATEGORIES.map((c) => {
-              const category = tf.has(`category.${c}`) ? tf(`category.${c}`) : c;
-              return (
-                <div key={c} className="flex flex-col gap-1.5">
-                  <Label htmlFor={`deductible_${c}`}>{category}</Label>
-                  <Select
-                    id={`deductible_${c}`}
-                    name={`deductible_${c}`}
-                    defaultValue={c === "consumables" ? "absorbed" : "at_cost"}
-                    size="sm"
-                  >
-                    {(["at_cost", "marked_up", "absorbed"] as const).map((k) => (
-                      <option key={k} value={k}>
-                        {label("passThrough", k)}
-                      </option>
-                    ))}
-                  </Select>
-                  <Input
-                    name={`markup_${c}`}
-                    type="number"
-                    inputMode="decimal"
-                    placeholder={t("markupPct")}
-                    aria-label={t("markupFor", { category })}
-                  />
-                </div>
-              );
-            })}
-          </fieldset>
-          <div className="flex flex-col gap-1.5">
-            <Select label={t("cleaning")} name="cleaningFees" defaultValue="kept">
-              {(["kept", "passed", "split"] as const).map((k) => (
-                <option key={k} value={k}>
-                  {label("cleaningKind", k)}
+        <PropertyCurrency properties={v.properties}>
+          <form
+            action={saveAgreementAction}
+            className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3"
+            data-testid="agreement-form"
+          >
+            <input type="hidden" name="ownerId" value={v.owner.id} />
+            <Select label={t("property")} name="propertyId" required>
+              {v.properties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title} ({p.currency})
                 </option>
               ))}
             </Select>
-            <Input
-              name="cleaningOwnerPct"
-              type="number"
-              inputMode="decimal"
-              placeholder={t("ownerPctPlaceholder")}
-              aria-label={t("cleaningOwnerPct")}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Select label={t("ownerStays")} name="ownerStays" defaultValue="free">
-              {(["free", "at_cost", "rate"] as const).map((k) => (
-                <option key={k} value={k}>
-                  {label("ownerStayKind", k)}
+            <Select label={t("newVersionOf")} name="agreementKey" defaultValue="">
+              <option value="">{t("newAgreementOption")}</option>
+              {[...new Map(v.agreements.map((a) => [a.agreementKey, a])).values()].map((a) => (
+                <option key={a.agreementKey} value={a.agreementKey}>
+                  {a.propertyTitle} ({t("version", { n: a.version })})
                 </option>
               ))}
             </Select>
-            <Input
-              name="ownerStayNightly"
-              type="number"
-              inputMode="decimal"
-              placeholder={t("perNight")}
-              aria-label={t("ownerStayNightly")}
+            <Field label={t("effectiveFrom")} name="effectiveFrom" type="date" />
+            <Select label={t("model")} name="model" defaultValue="commission_pct">
+              {(["commission_pct", "fixed_fee", "tiered", "guaranteed_rent"] as const).map((k) => (
+                <option key={k} value={k}>
+                  {label("modelKind", k)}
+                </option>
+              ))}
+            </Select>
+            <Field
+              label={t("commissionPct")}
+              name="commissionPct"
+              unit="%"
+              defaultValue="20"
+              required={false}
             />
-          </div>
-          <Field
-            label={t("allowance")}
-            name="ownerStayAllowanceNights"
-            type="number"
-            required={false}
-          />
-          <Select label={t("payoutSchedule")} name="payoutFrequency" defaultValue="monthly">
-            {(["monthly", "fortnightly"] as const).map((k) => (
-              <option key={k} value={k}>
-                {label("frequency", k)}
-              </option>
-            ))}
-          </Select>
-          <Field
-            label={t("payoutDay")}
-            name="payoutDay"
-            type="number"
-            defaultValue="5"
-            required={false}
-          />
-          <Field
-            label={t("payoutMinimum")}
-            name="payoutMinimum"
-            type="number"
-            defaultValue="0"
-            required={false}
-          />
-          <Field
-            label={t("holdBackPct")}
-            name="holdBackPct"
-            type="number"
-            defaultValue="0"
-            required={false}
-          />
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <Checkbox name="vatOnFee">{t("vatOnFee")}</Checkbox>
-            <Input
-              name="vatRate"
-              type="number"
-              inputMode="decimal"
-              placeholder={t("vatPct")}
-              aria-label={t("vatRate")}
-              className="w-24"
+            <Select label={t("basis")} name="commissionBasis" defaultValue="net_of_ota_commission">
+              {(["gross", "net_of_ota_commission", "net_of_tax"] as const).map((k) => (
+                <option key={k} value={k}>
+                  {label("basisLabel", k)}
+                </option>
+              ))}
+            </Select>
+            <Field label={t("fixedFee")} name="fixedFee" unit={currency} required={false} />
+            <Field
+              label={t("guaranteedRent")}
+              name="guaranteedRent"
+              unit={currency}
+              required={false}
             />
-          </div>
-          <fieldset className="flex flex-wrap gap-x-4 gap-y-2 text-xs sm:col-span-2 lg:col-span-3">
-            <legend className="mb-1 font-medium">{t("units")}</legend>
-            {v.units.map((u) => (
-              <Checkbox key={u.id} name="unitIds" value={u.id}>
-                {u.name}
-              </Checkbox>
-            ))}
-          </fieldset>
-          <div className="sm:col-span-2 lg:col-span-3">
-            <SubmitButton testId="save-agreement">{t("saveAgreement")}</SubmitButton>
-          </div>
-        </form>
+            <Field label={t("tier1Upto")} name="tier1Upto" unit={currency} required={false} />
+            <Field label={t("tier1Rate")} name="tier1Rate" unit="%" required={false} />
+            <Field label={t("tier2Rate")} name="tier2Rate" unit="%" required={false} />
+            <fieldset className="grid grid-cols-2 gap-3 text-xs sm:col-span-2 sm:grid-cols-3 lg:col-span-3 lg:grid-cols-5">
+              <legend className="mb-1 font-medium">{t("deductibles")}</legend>
+              {EXPENSE_CATEGORIES.map((c) => {
+                const category = tf.has(`category.${c}`) ? tf(`category.${c}`) : c;
+                return (
+                  <div key={c} className="flex flex-col gap-1.5">
+                    <Label htmlFor={`deductible_${c}`}>{category}</Label>
+                    <Select
+                      id={`deductible_${c}`}
+                      name={`deductible_${c}`}
+                      defaultValue={c === "consumables" ? "absorbed" : "at_cost"}
+                      size="sm"
+                    >
+                      {(["at_cost", "marked_up", "absorbed"] as const).map((k) => (
+                        <option key={k} value={k}>
+                          {label("passThrough", k)}
+                        </option>
+                      ))}
+                    </Select>
+                    <Unit unit="%">
+                      <Input
+                        name={`markup_${c}`}
+                        inputMode="decimal"
+                        placeholder={t("markupPct")}
+                        aria-label={t("markupFor", { category })}
+                        className="pe-9"
+                      />
+                    </Unit>
+                  </div>
+                );
+              })}
+            </fieldset>
+            <div className="flex flex-col gap-1.5">
+              <Select label={t("cleaning")} name="cleaningFees" defaultValue="kept">
+                {(["kept", "passed", "split"] as const).map((k) => (
+                  <option key={k} value={k}>
+                    {label("cleaningKind", k)}
+                  </option>
+                ))}
+              </Select>
+              <Unit unit="%">
+                <Input
+                  name="cleaningOwnerPct"
+                  inputMode="decimal"
+                  placeholder={t("ownerPctPlaceholder")}
+                  aria-label={t("cleaningOwnerPct")}
+                  className="pe-9"
+                />
+              </Unit>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Select label={t("ownerStays")} name="ownerStays" defaultValue="free">
+                {(["free", "at_cost", "rate"] as const).map((k) => (
+                  <option key={k} value={k}>
+                    {label("ownerStayKind", k)}
+                  </option>
+                ))}
+              </Select>
+              <Unit unit={currency}>
+                <Input
+                  name="ownerStayNightly"
+                  inputMode="decimal"
+                  placeholder={t("perNight")}
+                  aria-label={t("ownerStayNightly")}
+                  className="pe-14"
+                />
+              </Unit>
+            </div>
+            <Field
+              label={t("allowance")}
+              name="ownerStayAllowanceNights"
+              type="number"
+              min={0}
+              required={false}
+            />
+            <Select label={t("payoutSchedule")} name="payoutFrequency" defaultValue="monthly">
+              {(["monthly", "fortnightly"] as const).map((k) => (
+                <option key={k} value={k}>
+                  {label("frequency", k)}
+                </option>
+              ))}
+            </Select>
+            <Field
+              label={t("payoutDay")}
+              name="payoutDay"
+              type="number"
+              min={1}
+              max={28}
+              defaultValue="5"
+              required={false}
+            />
+            <Field
+              label={t("payoutMinimum")}
+              name="payoutMinimum"
+              unit={currency}
+              defaultValue="0"
+              required={false}
+            />
+            <Field
+              label={t("holdBackPct")}
+              name="holdBackPct"
+              unit="%"
+              defaultValue="0"
+              required={false}
+            />
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <Checkbox name="vatOnFee">{t("vatOnFee")}</Checkbox>
+              <Unit unit="%" className="w-28">
+                <Input
+                  name="vatRate"
+                  inputMode="decimal"
+                  placeholder={t("vatPct")}
+                  aria-label={t("vatRate")}
+                  className="pe-9"
+                />
+              </Unit>
+            </div>
+            <fieldset className="flex flex-wrap gap-x-4 gap-y-2 text-xs sm:col-span-2 lg:col-span-3">
+              <legend className="mb-1 font-medium">{t("units")}</legend>
+              {v.units.map((u) => (
+                <Checkbox key={u.id} name="unitIds" value={u.id}>
+                  {u.name}
+                </Checkbox>
+              ))}
+            </fieldset>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <SubmitButton testId="save-agreement">{t("saveAgreement")}</SubmitButton>
+            </div>
+          </form>
+        </PropertyCurrency>
       </Card>
     </div>
   );

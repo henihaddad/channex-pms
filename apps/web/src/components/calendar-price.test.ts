@@ -1,34 +1,35 @@
+import { parseAmount } from "@pms/core";
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { parsePrice, priceFigure, priceInput, priceText } from "./calendar-price";
+import { priceFigure, priceInput, priceText } from "./calendar-price";
 
-describe("parsePrice", () => {
+describe("parseAmount", () => {
   it("reads a price the way a host types it, in either decimal mark", () => {
-    expect(parsePrice("120", "EUR")).toBe(12000);
-    expect(parsePrice("120.50", "EUR")).toBe(12050);
-    expect(parsePrice("120,50", "EUR")).toBe(12050);
-    expect(parsePrice("120,5", "EUR")).toBe(12050);
-    expect(parsePrice("1 200,50", "EUR")).toBe(120050);
-    expect(parsePrice("1.200,50", "EUR")).toBe(120050);
-    expect(parsePrice("1,200.50", "USD")).toBe(120050);
-    expect(parsePrice("1,200", "USD")).toBe(120000);
-    expect(parsePrice("1.200", "EUR")).toBe(120000);
-    expect(parsePrice("€ 120", "EUR")).toBe(12000);
-    expect(parsePrice("120 €", "EUR")).toBe(12000);
-    expect(parsePrice("0", "EUR")).toBe(0);
-    expect(parsePrice("١٢٠٫٥٠", "EUR")).toBe(12050);
+    expect(parseAmount("120", "EUR")).toBe(12000);
+    expect(parseAmount("120.50", "EUR")).toBe(12050);
+    expect(parseAmount("120,50", "EUR")).toBe(12050);
+    expect(parseAmount("120,5", "EUR")).toBe(12050);
+    expect(parseAmount("1 200,50", "EUR")).toBe(120050);
+    expect(parseAmount("1.200,50", "EUR")).toBe(120050);
+    expect(parseAmount("1,200.50", "USD")).toBe(120050);
+    expect(parseAmount("1,200", "USD")).toBe(120000);
+    expect(parseAmount("1.200", "EUR")).toBe(120000);
+    expect(parseAmount("€ 120", "EUR")).toBe(12000);
+    expect(parseAmount("120 €", "EUR")).toBe(12000);
+    expect(parseAmount("0", "EUR")).toBe(0);
+    expect(parseAmount("١٢٠٫٥٠", "EUR")).toBe(12050);
   });
 
   it("uses the currency's exponent", () => {
-    expect(parsePrice("12000", "JPY")).toBe(12000);
-    expect(parsePrice("12,000", "JPY")).toBe(12000);
-    expect(parsePrice("120,5", "JPY")).toBeNull();
-    expect(parsePrice("1.250", "TND")).toBe(1250);
+    expect(parseAmount("12000", "JPY")).toBe(12000);
+    expect(parseAmount("12,000", "JPY")).toBe(12000);
+    expect(parseAmount("120,5", "JPY")).toBeNull();
+    expect(parseAmount("1.250", "TND")).toBe(1250);
   });
 
   it("refuses what is not a price of 0 or more", () => {
     for (const t of ["", " ", "abc", "-5", "12a3", "120.5055", "1..2", "1,2,3"])
-      expect(parsePrice(t, "EUR")).toBeNull();
+      expect(parseAmount(t, "EUR")).toBeNull();
   });
 
   it("round-trips what the field shows, in every locale", () => {
@@ -38,7 +39,7 @@ describe("parsePrice", () => {
         fc.constantFrom("en", "fr", "ar", "es", "pt"),
         fc.constantFrom("EUR", "USD", "JPY", "TND"),
         (minor, locale, currency) =>
-          parsePrice(priceInput(minor, currency, locale), currency) === minor,
+          parseAmount(priceInput(minor, currency, locale), currency) === minor,
       ),
     );
   });

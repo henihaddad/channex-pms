@@ -18,6 +18,8 @@ import {
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+import { amountIn, percentOf, textOf } from "@/server/fields";
+import { propertyCurrency } from "@/server/property-currency";
 import { analytics, dashboardRole, monthWindow, type DashboardRole } from "@/server/analytics";
 
 const org = { scope: "organization" as const, audit: false };
@@ -100,7 +102,7 @@ export const listReports = withPermission<
   {
     catalogue: ReportDefinition[];
     schedules: Awaited<ReturnType<ReturnType<typeof analytics>["schedules"]>>;
-    properties: Array<{ id: string; title: string }>;
+    properties: Array<{ id: string; title: string; currency: string }>;
   }
 >("report:read", org, async (ctx) => {
   const repo = analytics(ctx);
@@ -108,7 +110,7 @@ export const listReports = withPermission<
   return {
     catalogue: REPORT_CATALOGUE,
     schedules: await repo.schedules(),
-    properties: league.map((p) => ({ id: p.propertyId, title: p.title })),
+    properties: league.map((p) => ({ id: p.propertyId, title: p.title, currency: p.currency })),
   };
 });
 
@@ -206,11 +208,12 @@ export const saveBudgetAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     const month = String(fd.get("month") ?? "");
     if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpProblem(422, "month", "Pick a month");
+    const propertyId = textOf(fd, "propertyId");
     await analytics(ctx).upsertBudget({
-      propertyId: String(fd.get("propertyId")),
+      propertyId,
       month: `${month}-01`,
-      roomRevenueMinor: Math.round(Number(fd.get("roomRevenue") ?? 0) * 100),
-      occupancyBps: fd.get("occupancy") ? Math.round(Number(fd.get("occupancy")) * 100) : null,
+      roomRevenueMinor: amountIn(fd, "roomRevenue", await propertyCurrency(ctx, propertyId)),
+      occupancyBps: percentOf(fd, "occupancy"),
       createdBy: ctx.userId,
     });
     revalidatePath("/reports");

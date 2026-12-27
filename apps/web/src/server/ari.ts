@@ -1,11 +1,8 @@
 import {
   Id,
   planBulkUpdate,
-  planRateImport,
   type BulkInput,
-  type PricingGuardRails,
   type RateCell,
-  type RateImportRow,
   type RestrictionValues,
 } from "@pms/core";
 import { queueAriPush, undoBulkOperation } from "@pms/jobs";
@@ -36,7 +33,7 @@ export async function writeReversibly(
   propertyId: string,
   changes: readonly RateCell[],
   source: string,
-  input: unknown = { kind: source },
+  input?: unknown,
   touched: readonly RateCell[] = changes,
 ): Promise<string> {
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
@@ -46,7 +43,7 @@ export async function writeReversibly(
   await repo.insertBulkOperation({
     id,
     propertyId,
-    input,
+    input: input ?? { kind: source },
     cellCount: changes.length,
     inverse,
     createdBy: ctx.userId,
@@ -107,67 +104,8 @@ export async function runBulk(
   return { ...summary, applied: true, id };
 }
 
-/**
- * A rate import (spec 06 §6.5b): dry run or apply, through the same ARI path, undo record
- * and push queue as a bulk edit. Local state stays authoritative (rule 6) — the import is
- * a proposal, and the guard rails refuse rather than clamp.
- */
-export async function runRateImport(
-  ctx: ActorCtx,
-  propertyId: string,
-  args: {
-    rows: readonly RateImportRow[];
-    /** The engine's listing reference → one of this property's rate plans. */
-    mapping: ReadonlyMap<string, string>;
-    guardRails?: PricingGuardRails;
-    holdHours?: number;
-    override?: boolean;
-    nowIso: string;
-  },
-  dryRun: boolean,
-) {
-  const ratePlanIds = [...new Set(args.mapping.values())];
-  await assertPlansInProperty(ctx, propertyId, ratePlanIds);
-  const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const dates = args.rows.map((r) => r.date).sort();
-  const from = dates[0] ?? args.nowIso.slice(0, 10);
-  const to = dates.at(-1) ?? from;
-  const current = new Map<string, RestrictionValues>();
-  for (const id of ratePlanIds)
-    for (const c of await repo.rateCells(id, from, to)) current.set(`${id}|${c.date}`, c.values);
-  const plan = planRateImport(
-    {
-      ...args,
-      planLimits: await repo.priceLimits(propertyId),
-      horizonEnd: await horizonEnd(ctx, propertyId),
-      manualEditedAt: await repo.manualEditedAt(ratePlanIds, from, to),
-    },
-    current,
-  );
-  const summary = {
-    cellCount: plan.cellCount,
-    samples: plan.samples.slice(0, 5),
-    warnings: plan.warnings,
-    refused: plan.refused,
-    unmapped: plan.unmapped,
-    held: plan.held,
-    outsideHorizon: plan.outsideHorizon,
-  };
-  if (dryRun || plan.cellCount === 0) return { ...summary, applied: false, id: null };
-  const input = { kind: "rate_import", rows: plan.cellCount, guardRails: args.guardRails ?? {} };
-  const id = await writeReversibly(
-    ctx,
-    propertyId,
-    plan.changes,
-    "rate_import",
-    input,
-    plan.inverse,
-  );
-  return { ...summary, applied: true, id };
-}
-
 /** The furthest night the horizon job has seeded for this property. */
-async function horizonEnd(ctx: ActorCtx, propertyId: string): Promise<string> {
+export async function horizonEnd(ctx: ActorCtx, propertyId: string): Promise<string> {
   const [r] = await rawRows<{ horizon_end: string | null }>(
     ctx.tx,
     sql`select max(date)::text as horizon_end from availability_day where property_id = ${propertyId}`,

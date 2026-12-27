@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { channelBucket } from "@pms/core";
+import { channelBucket, channelName } from "@pms/core";
 import {
   AnchorButton,
   Card,
@@ -17,6 +17,7 @@ import {
   Stat,
   SubmitButton,
 } from "@/components/ui";
+import { CurrencyUnit, PropertyCurrency } from "@/components/currency-unit";
 import { BUCKET_COLOR, Columns, Donut } from "@/components/finance";
 import { QuerySelect } from "@/components/query-select";
 import { dayMonth, money } from "@/lib/format";
@@ -119,12 +120,6 @@ export default async function ReportsPage({
       : null;
   const channels = k.channels.filter((c) => c.revenueMinor > 0);
   const commission = k.channels.reduce((a, c) => a + c.commissionMinor, 0);
-  const label = (c: string) =>
-    channelBucket(c) === "direct"
-      ? t("direct")
-      : channelBucket(c) === "booking_com"
-        ? "Booking.com"
-        : c;
   const color = (c: string, i: number) => {
     const b = channelBucket(c);
     return b === "other" ? ["#94a3b8", "#c4ccc9", "#64748b"][i % 3]! : BUCKET_COLOR[b];
@@ -202,7 +197,7 @@ export default async function ReportsPage({
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
         <Card title={t("occupancyByWeek")}>
           {o.weeks.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted">{t("noRollups")}</p>
@@ -237,7 +232,7 @@ export default async function ReportsPage({
                         className="size-2 rounded-full"
                         style={{ background: color(c.channel, i) }}
                       />
-                      {label(c.channel)}
+                      {channelName(c.channel, t("direct"))}
                     </span>
                     <span className="font-semibold tabular-nums">
                       {pct(c.revenueShareBps)} · {fmt(c.revenueMinor)}
@@ -455,30 +450,37 @@ export default async function ReportsPage({
         </Card>
 
         <Card title={t("budgets")}>
-          <form action={saveBudgetAction}>
-            <FormRow>
-              <Select name="propertyId" label={t("property")} className="w-56">
-                {v.properties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </Select>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="bmonth">{t("month")}</Label>
-                <Input id="bmonth" type="month" name="month" className="w-44" />
-              </div>
-              <Field label={t("budgetRevenue")} name="roomRevenue" type="number" className="w-44" />
-              <Field
-                label={t("budgetOccupancy")}
-                name="occupancy"
-                type="number"
-                required={false}
-                className="w-44"
-              />
-              <SubmitButton variant="secondary">{t("saveBudget")}</SubmitButton>
-            </FormRow>
-          </form>
+          <PropertyCurrency properties={v.properties}>
+            <form action={saveBudgetAction}>
+              <FormRow>
+                <Select name="propertyId" label={t("property")} className="w-56">
+                  {v.properties.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </Select>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="bmonth">{t("month")}</Label>
+                  <Input id="bmonth" type="month" name="month" className="w-44" />
+                </div>
+                <Field
+                  label={t("budgetRevenue")}
+                  name="roomRevenue"
+                  unit={<CurrencyUnit />}
+                  className="w-44"
+                />
+                <Field
+                  label={t("budgetOccupancy")}
+                  name="occupancy"
+                  unit="%"
+                  required={false}
+                  className="w-44"
+                />
+                <SubmitButton variant="secondary">{t("saveBudget")}</SubmitButton>
+              </FormRow>
+            </form>
+          </PropertyCurrency>
         </Card>
       </div>
     </div>

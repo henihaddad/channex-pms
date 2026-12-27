@@ -2,8 +2,11 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   allocateOverNights,
   Id,
+  keptMinor,
   providerCode,
   type AgreementTerms,
+  type BookingServiceLine,
+  type BookingTaxLine,
   type Crypto,
   type OwnerStayNight,
   type StatementExpense,
@@ -630,8 +633,8 @@ export class DrizzleOwnerRepository {
       departure_date: string;
       guest_label: string;
       normalised: {
-        taxes?: Array<{ amount: number; withheldByOta?: boolean; name: string }>;
-        services?: Array<{ amount: number; name: string }>;
+        taxes?: BookingTaxLine[];
+        services?: BookingServiceLine[];
       } | null;
     }>(
       this.tx,
@@ -642,7 +645,7 @@ export class DrizzleOwnerRepository {
           from booking_room_day d
           join booking_room br on br.id = d.booking_room_id
           join booking b on b.id = br.booking_id
-          left join booking_revision r on r.id = b.last_revision_id
+          left join booking_revision r on r.booking_id = b.id and r.channex_revision_id = b.last_revision_id::text
           where b.id in (select r2.booking_id from booking_room_day x join booking_room r2 on r2.id = x.booking_room_id
               where x.property_id = ${terms.propertyId} and x.date >= ${period.from} and x.date < ${period.to})
             and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed'
@@ -681,12 +684,10 @@ export class DrizzleOwnerRepository {
           : kind === "estimate"
             ? Math.round((gross * estimateBps) / 10_000)
             : 0;
-      const withheld = (first.normalised?.taxes ?? [])
-        .filter((t) => t.withheldByOta)
-        .reduce((a, t) => a + Math.round(t.amount * 100), 0);
+      const withheld = keptMinor(first.normalised?.taxes ?? []);
       const cleaning = (first.normalised?.services ?? [])
         .filter((x) => /clean/i.test(x.name))
-        .reduce((a, x) => a + Math.round(x.amount * 100), 0);
+        .reduce((a, x) => a + x.amount, 0);
       const commissionShares = allocateOverNights(commission, amounts, terms.currency);
       const withheldShares = allocateOverNights(withheld, amounts, terms.currency);
       nights.forEach((n, i) => {

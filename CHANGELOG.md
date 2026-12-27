@@ -98,6 +98,16 @@ All notable changes to this project are documented here. The format follows
   itself with everything you typed. Asking a guest to pay, writing down cash, saving a payment plan
   and opening Payouts no longer ask, and neither does anything in the five minutes after you typed it
   to sign in (every persona who works in the console, finance most of all; spec 02 §2.6).
+- Prices from a file (personas: the revenue manager and the owner-operator, spec 02; spec 06 §6.5b).
+  Choose the file or paste it, see which columns were read, which lines were not and why, and what
+  every night costs now and next. Prices outside your limits and nights you priced yourself are named
+  and left alone, unless you say otherwise. A guesthouse's rate plans are told apart by their rooms,
+  a match is remembered without touching your other settings, and what was written can be undone
+  there. The settings show only what the chosen source needs, and say so when an engine has no
+  connection on this installation.
+- Expenses say in words what waits, who bears each and whether there is a receipt, and take cents
+  (personas: finance, the owner; spec 17 §17.3). "Who bears it" follows the agreement unless you
+  choose otherwise and say why.
 - When a trial is over or an account is suspended, every page leads to the one that opens it again,
   not to "You don't have access to this page" (persona: the owner-operator; spec 12 §12.3).
 - Forms keep what you filled in when something is wrong with it (every persona; spec 14 §14.4).
@@ -136,6 +146,32 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Amounts in currencies that do not have two decimals (personas: finance, the owner, the
+  owner-operator; spec 14 §14.8). Dinars came out wrong by a factor of ten and yen by a hundred in
+  price files, new properties, listings read from Airbnb, billing mails and the guest's portal.
+- Owner statements and reports carry the cleaning fee and the taxes the channel withheld again: both
+  looked for the booking's last change under the wrong number and found nothing. Only a tax that is
+  inside the price comes off the owner's revenue (personas: the owner, finance; spec 05 BK-8, spec 17
+  §17.2).
+- Fields for amounts take cents: expenses, agreements, repairs, monthly budgets, derived plans. An
+  amount or percentage nobody can read is refused by name; a price limit typed as "8o" used to remove
+  the limit (persona: the revenue manager; spec 14 §14.8).
+- A reservation names every service and tax the channel sent, and says so when the channel's figures
+  do not add up (persona: finance; spec 05 BK-8).
+- Taking a price import back is no longer counted as pricing by hand, so the corrected file is not
+  held up for two days (persona: the revenue manager; spec 06 RI-4).
+- Matching a listing of a price file no longer clears the price limits and the schedule, and saving
+  the state of a repair no longer clears its cost.
+- A price file from a spreadsheet that writes 210,50 is read right: such a file separates with
+  semicolons, and a comma in it is part of the number. "210,50;2" used to become a price of 210 with
+  a minimum stay of 50 nights. Days written 26/10/2026 are read once the file itself shows which
+  number is the day, and named instead of guessed when it does not (persona: the revenue manager;
+  spec 06 §6.7). Lists of properties are read by the same reader.
+- A new property is not created with a price nobody can read; the field says so. Over the API and for
+  assistants an amount left empty is refused: a price of `null` used to be a price of zero, and a
+  cancellation fee of `null` waived the fee (personas: the owner-operator, the developer; spec 14
+  §14.8).
+- Reports fit on a phone and name the channels as they are called.
 - An organization can be closed, also during the free trial, and kept after all for 30 days. The
   button in Settings › Billing never worked: the permission behind it was granted to nobody, and in a
   trial it did nothing without saying so (persona: the owner-operator; spec 12 §12.3).
