@@ -56,7 +56,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Retention | Enforced schedule (§13.4), automatic, auditable. |
 | Breach notification | Documented 72-hour process with templates and a decision tree (`runbooks/security-incident`). |
 | Data residency | Deployment-region configurable; EU-only deployment supported and documented. |
-| Sub-processors | Channex, the payment provider, email/SMS transport, object storage, and any operator-enabled LLM provider — listed, versioned, and change-notified. |
+| Sub-processors | Channex, the payment provider, email/SMS transport and object storage — listed, versioned, and change-notified. A model that an organization connects with its own key ([09 §9.3a](./09-messaging-and-inbox.md)) is that organization's processor, under its own contract; the settings page says so before it is connected. |
 | DPIA | A template covering guest messaging and any AI-assisted features. |
 
 - **PRIV-1** PII is encrypted at rest with per-tenant keys; keys are managed by a
@@ -65,8 +65,10 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
   payloads. A CI check greps log/telemetry calls for known-sensitive field names.
 - **PRIV-3** Non-production environments use synthetic data. Copying production
   data into staging is prohibited by policy and by tooling.
-- **PRIV-4** Any AI feature is opt-in per property, discloses where data is sent,
-  and defaults to off. A self-hoster can run it fully locally or not at all.
+- **PRIV-4** Any AI feature is opt-in per organization, discloses where data is sent before it is
+  switched on, and defaults to off. It runs only when a person asks, on the conversation in front of
+  them, and names, contacts and codes are replaced by placeholders first (MSG-14..16). A
+  self-hoster can run it fully locally or not at all.
 
 ## 13.4 Retention schedule
 

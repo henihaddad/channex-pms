@@ -4,7 +4,9 @@ import {
   createProperty,
   FakeClock,
   Id,
+  FakeAssistant,
   ingestProperty,
+  writeDraft,
   type Crypto,
   type GuideSection,
 } from "@pms/core";
@@ -25,6 +27,7 @@ import {
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import { answersFor, orgsWithInboxWork, refreshInboxReading, runInbox } from "./answers.js";
+import { draftMaterial } from "./assistant.js";
 import { recomputeAvailability } from "./availability.js";
 import { deliverOutbound, syncThreads } from "./messaging.js";
 
@@ -393,5 +396,76 @@ describe("the language of a conversation (§9.2a)", () => {
     expect(a.read.language).toBeNull();
     expect(a.language).toBe("fr");
     expect(a.greeting).toBe("Bonjour Ana,");
+
+    // whoever reads the inbox in English sees what the French sentences say
+    await guestWrites(b, "Et pourrions-nous arriver à 13h ?");
+    const read = await asSystem(handle.db, ORG, async (tx) => {
+      const detail = await new DrizzleMessagingRepository(tx, ORG, crypto).detail(t, now());
+      return answersFor({ tx, orgId: ORG, crypto, clock }, detail!, "en");
+    });
+    const options = read.cards.flatMap((c) => c.options).filter((o) => o.phrase);
+    expect(options.length).toBeGreaterThan(0);
+    for (const o of options) {
+      expect(o.meaning).toBeDefined();
+      expect(o.meaning).not.toBe(o.text);
+    }
+    const plain = (await answers(t)).cards.flatMap((c) => c.options);
+    expect(plain.every((o) => o.meaning === undefined)).toBe(true);
+  });
+});
+
+describe("what a model is given to write from (§9.3a)", () => {
+  const material = (threadId: string, decided: string[] = []) =>
+    asSystem(handle.db, ORG, async (tx) => {
+      const detail = await new DrizzleMessagingRepository(tx, ORG, crypto).detail(threadId, now());
+      return draftMaterial({ tx, orgId: ORG, crypto, clock }, detail!, decided);
+    });
+
+  it("is the question, the stay, the open guide and what was decided, in the guest's own language", async () => {
+    const b = await sell("2026-12-10", "2026-12-12");
+    const t = await guestWrites(
+      b,
+      "Cześć, czy możemy zaparkować samochód? Jestem Ana Guest, mój numer to +48 512 345 678.",
+    );
+    const m = await material(t, ["Parking is free.", "  "]);
+    expect(m.facts.guest).toHaveLength(1);
+    // we have no sentences in Polish; a model has
+    expect([m.language, m.sure]).toEqual(["pl", true]);
+    expect(m.facts.guestName).toBe("Ana");
+    expect(m.facts.decided).toEqual(["Parking is free."]);
+    expect(m.facts.propertyName).toBe("Alfama Loft");
+    expect(m.facts.stay.join("\n")).toContain("Stay: 2026-12-10 to 2026-12-12, 2 nights");
+    // GUIDE-2: the Wi-Fi waits for the access window, here as on the guest's own page
+    expect(m.facts.guide).toEqual([{ kind: "parking", text: "Garage under the house, space 4." }]);
+    expect(m.known.secrets).toContain("saudade");
+
+    const port = new FakeAssistant();
+    const w = await writeDraft(port, "m", m.facts, {
+      known: m.known,
+      language: m.language,
+      sure: m.sure,
+      staffLanguage: "en",
+      style: { tone: "friendly", instructions: null },
+    });
+    expect(w).toMatchObject({ ok: true, check: [] });
+    const sent = JSON.stringify(port.calls);
+    for (const secret of ["Ana", "512 345", "saudade"]) expect(sent).not.toContain(secret);
+    expect(sent).toContain("space 4");
+    expect(sent).toContain("Write in Polish.");
+  });
+
+  it("lets the model read the language when no word list of ours knows it", async () => {
+    const b = await sell("2026-12-14", "2026-12-15");
+    const m = await material(await guestWrites(b, "Moi, onko siellä pysäköintiä?", "Aino Guest"));
+    expect([m.language, m.sure]).toEqual(["en", false]);
+    const port = new FakeAssistant();
+    await writeDraft(port, "m", m.facts, {
+      ...m,
+      staffLanguage: "en",
+      style: { tone: "formal", instructions: null },
+    });
+    expect(port.calls[0]!.system).toContain(
+      "Write in English, or in the language of the guest's message if that is clearly another one.",
+    );
   });
 });

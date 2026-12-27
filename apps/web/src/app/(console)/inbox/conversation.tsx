@@ -25,6 +25,8 @@ import {
 import { languageName } from "@/lib/format";
 import type { ReplyDesk } from "@/server/replies";
 import { AnswerCards } from "./answer-cards";
+import { AssistantMenu } from "./assistant-menu";
+import { AssistantLine, AssistantNote, Meaning } from "./assistant-note";
 import {
   addNoteAction,
   agreeHoursAction,
@@ -38,6 +40,7 @@ import { InsertMenu } from "./insert-menu";
 import {
   composed,
   deskKey,
+  meant,
   promises,
   recommended,
   swapParagraph,
@@ -47,6 +50,7 @@ import { ReportDialog } from "./report-dialog";
 import { SendLater, type Leaving, type SendOption } from "./send-later";
 import { isNight } from "./send-time";
 import { ThreadScroll } from "./thread-scroll";
+import { useHelp } from "./use-help";
 import { WaitingReplies } from "./waiting-replies";
 
 interface Props {
@@ -147,9 +151,29 @@ export function Conversation(p: Props) {
     },
     [],
   );
+  const ai = useHelp({
+    at: { threadId: p.threadId, propertyId: p.propertyId },
+    assistant: p.desk.assistant,
+    answers,
+    text,
+    touched,
+    chosen: answers.cards.flatMap((c, i) =>
+      c.options.filter((o) => o.key === choices[i]).map((o) => o.text),
+    ),
+    box,
+    put: (body, mine) => {
+      setText(body);
+      setTouched(mine);
+      setTemplateId("");
+      setMissing([]);
+      if (mine) keep(body);
+      announce(t("draftReady"));
+    },
+  });
   const type = (body: string) => {
     setText(body);
     setTouched(body.trim() !== "");
+    if (body.trim() === "") ai.clear();
     keep(body);
   };
 
@@ -200,6 +224,7 @@ export function Conversation(p: Props) {
       setTemplateId("");
       setMissing([]);
       setLeaving(null);
+      ai.clear();
     }
   }
   const written = useRef(sent);
@@ -236,6 +261,7 @@ export function Conversation(p: Props) {
     const hadWords = touched && was.trim() !== "" && was !== body;
     setText(body);
     setTouched(false);
+    ai.clear();
     // the draft lands without moving focus; say so (WCAG 4.1.3)
     announce(said);
     if (hadWords)
@@ -370,7 +396,8 @@ export function Conversation(p: Props) {
         data-mode={mode}
       >
         {p.presence}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* the menus open above this row and never wider than it, so no edge of the pane cuts them */}
+        <div className="relative flex flex-wrap items-center gap-2">
           {p.canSend ? (
             <button
               type="button"
@@ -391,9 +418,20 @@ export function Conversation(p: Props) {
           >
             {t("noteMode")}
           </button>
-          <span className="flex-1" />
           {mode === "guest" ? (
             <>
+              <span className="basis-full sm:ms-auto sm:basis-auto" />
+              <AssistantMenu
+                assistant={p.desk.assistant}
+                hasText={text.trim() !== ""}
+                ownWords={touched && ai.made === null}
+                translateTo={ai.translateTo}
+                busy={ai.busy === "meaning" ? null : ai.busy}
+                open={ai.open}
+                onOpen={() => ai.setOpen(true)}
+                onClose={() => ai.setOpen(false)}
+                onHelp={ai.help}
+              />
               {p.desk.inserts.length > 0 ? (
                 <InsertMenu
                   items={p.desk.inserts}
@@ -412,7 +450,7 @@ export function Conversation(p: Props) {
                 onChange={(v) => pick(v)}
                 size="sm"
                 testId="template-select"
-                className="w-40 [&_select]:h-7 [&_select]:rounded-full [&_select]:text-xs"
+                className="min-w-0 flex-1 basis-24 sm:max-w-40 [&_select]:h-7 [&_select]:rounded-full [&_select]:text-xs pointer-coarse:[&_select]:min-h-11"
               >
                 <option value="">{t("template")}…</option>
                 {applicable.map((x) => (
@@ -449,6 +487,8 @@ export function Conversation(p: Props) {
                   : ""
               }
             />
+            <input type="hidden" name="by" value={ai.made?.by === "model" ? "model" : ""} />
+            <input type="hidden" name="original" value={ai.made?.original ?? ""} />
             {pending ? (
               <p className="text-xs text-muted" role="status">
                 {t("previewing")}
@@ -463,7 +503,8 @@ export function Conversation(p: Props) {
               ref={box}
               name="body"
               value={text}
-              dir="auto"
+              // empty: the placeholder is in the reader's language, so the page's direction holds
+              dir={text === "" ? undefined : "auto"}
               onChange={(e) => type(e.target.value)}
               onKeyDown={(e) => {
                 if (submitOnModEnter(e)) return;
@@ -485,6 +526,21 @@ export function Conversation(p: Props) {
               className="field-sizing-content max-h-72 min-h-26 lg:max-h-52"
               placeholder={t("writeTo", { name: p.guestFirstName })}
             />
+            {ai.line ? (
+              <AssistantLine {...ai.line} />
+            ) : ai.made && text.trim() !== "" ? (
+              <AssistantNote
+                made={ai.made}
+                text={text}
+                model={p.desk.assistant.name}
+                onBack={ai.back}
+              />
+            ) : null}
+            {drafted ? (
+              <Meaning text={meant(answers, choices)} onAsk={null} />
+            ) : ai.busy === null ? (
+              <Meaning text={ai.meaning} onAsk={ai.askMeaning} />
+            ) : null}
             {hasPromise && templateId === "" ? (
               <Checkbox
                 checked={write}
@@ -592,7 +648,7 @@ export function Conversation(p: Props) {
               onKeyDown={submitOnModEnter}
               rows={3}
               required
-              dir="auto"
+              dir={note === "" ? undefined : "auto"}
               aria-label={t("noteMode")}
               aria-describedby={noteHintId}
               data-testid="note-body"

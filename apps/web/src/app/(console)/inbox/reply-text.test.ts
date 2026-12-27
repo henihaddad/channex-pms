@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadAnswers } from "@pms/jobs";
-import { composed, promises, recommended, swapParagraph } from "./reply-text";
+import { doubts, type Made } from "./assistant-note";
+import { composed, meant, promises, recommended, swapParagraph } from "./reply-text";
 
 const answers = {
   greeting: "Hi Ana,",
@@ -77,5 +78,51 @@ describe("the reply box and the answers above it (spec 09 §9.2a)", () => {
       house: [{ ask: "pets", answer: "no" }],
     });
     expect(promises(answers, ["no", "no"], { pets: "no" })).toEqual({ house: [] });
+  });
+
+  it("says what a reply in the guest's language means, and nothing when the reader reads it", () => {
+    expect(meant(answers, ["yes", "no"])).toBeNull();
+    const french = {
+      ...answers,
+      cards: [
+        {
+          ...answers.cards[0]!,
+          options: [
+            { key: "yes", recommended: true, text: "Oui, dès 12:00.", meaning: "Yes, from 12:00." },
+          ],
+        },
+        // quoted from the guide as it stands: there is no second version of it
+        {
+          ...answers.cards[1]!,
+          options: [{ key: "yes", recommended: true, text: "Chiens : oui" }],
+        },
+      ],
+    } as unknown as ThreadAnswers;
+    expect(meant(french, ["yes", "yes"])).toBe("Yes, from 12:00.\nChiens : oui");
+    expect(meant(french, [null, "yes"])).toBeNull();
+  });
+});
+
+describe("what to look at in words a model wrote (spec 09 §9.3a)", () => {
+  const made: Made = {
+    how: "shorter",
+    by: "model",
+    was: "Space 4, 18 euros a night.",
+    wasTouched: true,
+    open: [],
+    check: ["18", "20"],
+    original: null,
+    to: null,
+  };
+  it("lists a number that came from nowhere, and one that went missing", () => {
+    expect(doubts(made, "Space 4, 20 euros a night.")).toEqual({ stray: ["20"], lost: ["18"] });
+  });
+  it("stops listing it once somebody has put it right", () => {
+    expect(doubts(made, "Space 4, 18 euros a night.")).toEqual({ stray: [], lost: [] });
+  });
+  it("sees a price that lost a digit", () => {
+    expect(doubts({ ...made, was: "It is 180 euros.", check: ["18", "180"] }, "18 euros.")).toEqual(
+      { stray: ["18"], lost: ["180"] },
+    );
   });
 });

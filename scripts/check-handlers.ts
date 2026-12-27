@@ -20,6 +20,7 @@ project.addSourceFilesAtPaths([resolve(webRoot, "src/**/*.ts"), resolve(webRoot,
 const ROUTE_WRAPPERS = new Set(["withPermission.route", "publicRoute", "withOperator.route"]);
 const ACTION_WRAPPERS = new Set([
   "withPermission",
+  "withPermission.outside",
   "publicAction",
   "withGuestSession",
   "withOperator",

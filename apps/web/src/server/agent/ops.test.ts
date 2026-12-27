@@ -46,6 +46,9 @@ describe("agent operations", () => {
         "list_conversations",
         "read_conversation",
         "send_message",
+        "cancel_message",
+        "agree_hours",
+        "report_problem",
         "add_note",
         "list_reviews",
         "reply_to_review",
@@ -96,6 +99,17 @@ describe("agent operations", () => {
         level,
       ).toBe(true);
     }
+  });
+
+  it("the SDK has a method for every operation", () => {
+    const sdk = readFileSync(resolve(web, "../../packages/sdk/src/index.ts"), "utf8");
+    // the SDK writes `/api/v1/reservations/${id}/room` where the operation says {id}
+    const reached = new Set(
+      [...sdk.matchAll(/["`](\/api\/v1\/[^"`]+)["`]/g)].map((m) =>
+        m[1]!.replace(/\$\{id\}/g, "{id}"),
+      ),
+    );
+    for (const o of OPS) expect(reached.has(o.rest.path), `${o.name}: ${o.rest.path}`).toBe(true);
   });
 
   it("the OpenAPI document lists every operation", () => {

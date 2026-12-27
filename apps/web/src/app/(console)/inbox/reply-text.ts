@@ -18,6 +18,14 @@ export const composed = (a: ThreadAnswers, choices: Choices): string =>
     { problem: a.cards.some((c, i) => c.ask.kind === "problem" && choices[i] !== null) },
   );
 
+/** The same reply in the reader's own language; null when they read the guest's, or it is all quoted. */
+export const meant = (a: ThreadAnswers, choices: Choices): string | null => {
+  const said = chosen(a, choices);
+  return said.some((o) => o.meaning !== undefined)
+    ? said.map((o) => o.meaning ?? o.text).join("\n")
+    : null;
+};
+
 /**
  * One answer changed in a text somebody has already edited: its paragraph is replaced where it
  * stands, and only that. A paragraph the person rewrote is theirs, so the new one is added beside

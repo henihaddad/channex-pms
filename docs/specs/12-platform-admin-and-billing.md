@@ -128,7 +128,7 @@ The pressure valve that keeps core small ([01 §1.4](./01-vision-and-scope.md#14
 
 - **Extension points:** domain event subscribers, scheduled jobs, custom dashboard
   widgets, report definitions, message-template functions, provider
-  implementations (payment, notification, LLM, connectivity), settings pages,
+  implementations (payment, notification, connectivity), settings pages,
   webhook transformers.
 - **Manifest** declares permissions requested, extension points used, config
   schema, and compatible core versions. Installation shows the permission grant
@@ -139,8 +139,7 @@ The pressure valve that keeps core small ([01 §1.4](./01-vision-and-scope.md#14
   booking ack.**
 - **Registry:** a signed, versioned index; self-hosters may point at their own.
 - Reference plugins we ship: accounting export (Xero/QuickBooks CSV), Slack
-  notifications, door-lock integration example, competitor rate shopper stub,
-  LLM reply assistant.
+  notifications, door-lock integration example, competitor rate shopper stub.
 - **The directory (§12.7b).** Every extension point and vendor we connect to, listed with
   how far it is built, so a prospect can tell what is real before they buy.
 
@@ -163,7 +162,8 @@ act on: **Connected** (built, keyed on this deployment and in use by this organi
 a channel connection made, a booking site switched on, a pricing import set up, a plugin
 installed), **Available** (can be set up today, including interfaces whose only adapter is
 the built-in stand-in) or **Planned**. `integrationState()` decides; filter chips count each.
-WhatsApp and Home Assistant are listed as planned; the iCal export (closed nights per property, CX-9) is listed as partly built, since importing from iCal is not.
+Claude in the inbox ([09 §9.3a](./09-messaging-and-inbox.md)) is listed as built and counts as
+connected once the organization has connected its key. WhatsApp and Home Assistant are listed as planned; the iCal export (closed nights per property, CX-9) is listed as partly built, since importing from iCal is not.
 
 ## 12.8 Upgrades and operations
 

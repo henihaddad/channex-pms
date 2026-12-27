@@ -246,6 +246,8 @@ async function extraNight(
 export interface AnswerChoice extends AnswerOption {
   /** The paragraph the guest would read, in `ThreadAnswers.language`. */
   text: string;
+  /** The same in the language of whoever reads the inbox, when that is another one we write. */
+  meaning?: string;
 }
 export interface ThreadAnswers {
   read: Triage;
@@ -271,6 +273,8 @@ export interface ThreadAnswers {
 export async function answersFor(
   deps: { tx: Tx; orgId: string; crypto: Crypto; clock: Clock },
   detail: ThreadDetail,
+  /** The language of the person reading along, so they know what they are about to send. */
+  reader?: string | null,
 ): Promise<ThreadAnswers> {
   const { tx, orgId, crypto, clock } = deps;
   const read = triage(waitingMessages(detail.messages).map((m) => m.body));
@@ -305,6 +309,15 @@ export async function answersFor(
   ).filter((g) => g.published);
   const guide = pickGuide(guides, language);
   const { houseAnswers } = await repo.inboxSettings(detail.propertyId);
+  const own = replyLanguage(reader, language);
+  const say = (o: AnswerOption, to: ReplyLanguage): string =>
+    [
+      // the guide's own words, introduced by a sentence of ours when there is one
+      ...(o.phrase
+        ? [sayToGuest(o.phrase, o.params ?? {}, { language: to, currency: empty.currency })]
+        : []),
+      ...(o.text ? [o.text] : []),
+    ].join("\n\n");
   const cards = answerAsks({
     asks: read.asks,
     stay: empty.stay,
@@ -316,13 +329,8 @@ export async function answersFor(
     ...c,
     options: c.options.map((o) => ({
       ...o,
-      // the guide's own words, introduced by a sentence of ours when there is one
-      text: [
-        ...(o.phrase
-          ? [sayToGuest(o.phrase, o.params ?? {}, { language, currency: empty.currency })]
-          : []),
-        ...(o.text ? [o.text] : []),
-      ].join("\n\n"),
+      text: say(o, language),
+      ...(own !== language && o.phrase ? { meaning: say(o, own) } : {}),
     })),
   }));
   const quoted = cards.some((c) => c.options.some((o) => o.key === "guide"));
@@ -341,7 +349,7 @@ export async function answersFor(
 }
 
 /** GUIDE-2: the Wi-Fi password and the way in are told in the same window the guest portal uses. */
-async function accessOpen(
+export async function accessOpen(
   tx: Tx,
   repo: DrizzleMessagingRepository,
   detail: ThreadDetail,

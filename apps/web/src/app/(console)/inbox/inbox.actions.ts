@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import {
+  detectLanguage,
   HOUSE_ASKS,
   interpolate,
   parseInquiry,
@@ -61,6 +62,9 @@ const threadScope = {
   subject: (fd: FormData) => ({ kind: "message_thread", id: String(fd.get("threadId")) }),
 };
 const todayIso = () => new Date().toISOString().slice(0, 10);
+/** What somebody typed. A form sends every line end as two characters; a text here has one. */
+const typed = (fd: FormData, name = "body"): string =>
+  String(fd.get(name) ?? "").replace(/\r\n?/g, "\n");
 
 export interface InboxListing {
   rows: ThreadRow[];
@@ -183,7 +187,7 @@ async function queueReply(ctx: ActorCtx, fd: FormData): Promise<ComposerState> {
   const t = await getTranslations({ locale: ctx.locale, namespace: "inbox" });
   const threadId = String(fd.get("threadId"));
   await assertThreadInProperty(ctx, threadId, String(fd.get("propertyId")));
-  const body = String(fd.get("body") ?? "").trim();
+  const body = typed(fd).trim();
   if (body === "") return { error: t("errors.emptyMessage") };
   const repo = await messaging(ctx);
   const now = new Date();
@@ -196,7 +200,8 @@ async function queueReply(ctx: ActorCtx, fd: FormData): Promise<ComposerState> {
   );
   if (wantsLater && scheduledFor === null) return { error: t("errors.sendTimePast") };
   const asks = field("asks").split(",").filter(Boolean);
-  const original = field("original").trim();
+  const original = typed(fd, "original").trim();
+  const byModel = field("by") === "model";
   const id = await repo.queueGuestMessage(threadId, {
     authorType: "staff",
     authorId: ctx.userId,
@@ -207,8 +212,12 @@ async function queueReply(ctx: ActorCtx, fd: FormData): Promise<ComposerState> {
     holdIfReply: field("hold") !== "0",
     original: original && original !== body ? original : null,
     assist:
-      asks.length > 0 || original
-        ? { by: "guide", asks, ...(original ? { translatedFrom: ctx.locale } : {}) }
+      asks.length > 0 || original || byModel
+        ? {
+            by: byModel ? "model" : "guide",
+            asks,
+            ...(original ? { translatedFrom: detectLanguage(original) ?? ctx.locale } : {}),
+          }
         : null,
   });
   await repo.saveDraft(threadId, ctx.userId, "");
@@ -251,7 +260,7 @@ export const addNoteAction = withPermission<[ComposerState, FormData], ComposerS
     const t = await getTranslations({ locale: ctx.locale, namespace: "inbox" });
     const threadId = String(fd.get("threadId"));
     await assertThreadInProperty(ctx, threadId, String(fd.get("propertyId")));
-    const body = String(fd.get("body") ?? "").trim();
+    const body = typed(fd).trim();
     if (body === "") return { error: t("errors.emptyNote") };
     await (await messaging(ctx)).addNote(threadId, ctx.userId, body, new Date().toISOString());
     revalidatePath("/inbox");
@@ -547,7 +556,7 @@ export const saveTemplateAction = withPermission<[FormData], void>(
       category: fd.get("category"),
       locale: fd.get("locale"),
       channelScope: scope.length ? scope : null,
-      body: fd.get("body"),
+      body: typed(fd),
     });
     await (
       await messaging(ctx)
@@ -646,7 +655,7 @@ export const saveRuleAction = withPermission<[FormData], void>(
     if (propertyIds.length) conditions.propertyIds = propertyIds;
     const repo = await messaging(ctx);
     // the board edits a rule and its message together: a changed body updates the rule's template
-    await saveTemplateBody(repo, r.templateId, fd.get("body"), ctx.userId);
+    await saveTemplateBody(repo, r.templateId, typed(fd), ctx.userId);
     await repo.saveRule({ ...r, id: r.id ?? null, conditions, createdBy: ctx.userId });
     revalidatePath("/inbox/automation");
   },
@@ -764,7 +773,7 @@ export const respondReviewAction = withPermission<[FormData], void>(
     if (!review) throw new HttpProblem(404, "not_found", "Review not found");
     if (!review.canRespond)
       throw new HttpProblem(422, "unsupported", "This channel does not accept responses");
-    const body = String(fd.get("body") ?? "").trim();
+    const body = typed(fd).trim();
     if (body === "") throw new HttpProblem(422, "empty", "Write something first");
     const id = await repo.queueReviewResponse(review.id, body, ctx.userId);
     await queueDelivery(ctx, `review:${id}`);

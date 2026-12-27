@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/components/ui";
+import { bringIntoSight } from "@/lib/in-sight";
 import type { ReplyInsert } from "@/server/replies";
 
 const GUIDE = new Set([
@@ -41,9 +42,11 @@ export function InsertMenu({
   const list = useId();
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     input.current?.focus({ preventScroll: true });
+    bringIntoSight(panel.current);
     const away = (e: PointerEvent) => {
       if (!box.current?.contains(e.target as Node)) onClose();
     };
@@ -62,7 +65,7 @@ export function InsertMenu({
     onPick(i.text);
   };
   return (
-    <div ref={box} className="relative">
+    <div ref={box}>
       <button
         type="button"
         onClick={open ? onClose : onOpen}
@@ -76,7 +79,8 @@ export function InsertMenu({
       </button>
       {open ? (
         <div
-          className="absolute end-0 bottom-full z-30 mb-1.5 flex w-[min(22rem,calc(100vw-3rem))] flex-col gap-1.5 rounded-2xl border border-border bg-surface p-2 shadow-float"
+          ref={panel}
+          className="absolute end-0 bottom-full z-30 mb-1.5 flex w-[min(22rem,100%)] flex-col gap-1.5 rounded-2xl border border-border bg-surface p-2 shadow-float"
           data-testid="insert-menu"
         >
           <input

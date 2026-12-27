@@ -1,4 +1,8 @@
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { fillDate, pickOption } from "./ui";
+
+/** The page itself, without the frame around it. */
+export const main = (page: Page): Locator => page.locator("#main");
 
 /** A new organization in Portugal, signed in. Returns its id. */
 export async function signUp(page: Page, name: string, slug: string): Promise<string> {
@@ -45,4 +49,59 @@ export async function hydrated(el: Locator): Promise<void> {
   await expect
     .poll(() => el.evaluate((n) => Object.keys(n).some((k) => k.startsWith("__reactProps"))))
     .toBe(true);
+}
+
+/** A direct booking at the sample's Alfama Loft. Returns its id. */
+export async function bookAlfama(
+  page: Page,
+  guest: string,
+  from: string,
+  to: string,
+): Promise<string> {
+  await page.goto("/reservations/new");
+  await pickOption(
+    page,
+    { locator: page.locator('select[name="propertyId"]') },
+    { label: "Alfama Loft" },
+  );
+  await expect(page.locator('select[name="ratePlanId"] option:not([value=""])')).not.toHaveCount(0);
+  await fillDate(page, "arrivalDate", from);
+  await fillDate(page, "departureDate", to);
+  await page.getByLabel("Full name").fill(guest);
+  await page.getByTestId("create-booking").click();
+  await expect(page.getByTestId("reservation-detail")).toBeVisible();
+  return page.url().split("/reservations/")[1]!.split(/[?#]/)[0]!;
+}
+
+/** A guest's message, as it arrives from the channel. */
+export async function writes(
+  request: APIRequestContext,
+  orgId: string,
+  m: {
+    propertyId: string;
+    localBookingId: string;
+    guestName: string;
+    body: string;
+    minutesAgo?: number;
+  },
+): Promise<void> {
+  const r = await request.post("/api/v1/test/message", { data: m });
+  expect(r.status()).toBe(201);
+  await request.post("/api/v1/test/drain", { data: { orgId } });
+}
+
+export async function openThread(page: Page, guest: string): Promise<void> {
+  await page.goto("/inbox?view=all");
+  await page.getByTestId("thread-row").filter({ hasText: guest }).click();
+  await page.waitForURL(/thread=/);
+  await expect(main(page).getByTestId("composer")).toBeVisible();
+  await hydrated(main(page).getByTestId("mode-note"));
+}
+
+export async function idOfAlfama(page: Page): Promise<string> {
+  await page.goto("/properties");
+  const link = main(page)
+    .getByRole("link", { name: /Alfama Loft/ })
+    .first();
+  return (await link.getAttribute("href"))!.split("/properties/")[1]!.split(/[?#/]/)[0]!;
 }

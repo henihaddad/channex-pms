@@ -1,4 +1,4 @@
-import { Id, pickGuide, sectionWritten } from "@pms/core";
+import { Id, pickGuide, sectionWritten, type AssistantFeature } from "@pms/core";
 import {
   DrizzleGuideRepository,
   DrizzleOperationsRepository,
@@ -12,6 +12,7 @@ import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { messaging } from "./inbox";
 import { stayCard, type StayCard } from "./stay-card";
+import { assistantRepo, mayDo } from "./assistant";
 
 /** Text the composer can drop in at the cursor: the guide, section by section. */
 export interface ReplyInsert {
@@ -51,6 +52,8 @@ export interface ReplyDesk {
   inserts: ReplyInsert[];
   stay: StayCard | null;
   settings: InboxSettings;
+  /** The organization's model as the reply box needs it: never its key (spec 09 §9.3a). */
+  assistant: { name: string | null; features: AssistantFeature[]; mayConnect: boolean };
   /** The property's wall clock now, "HH:MM", so nobody writes to a sleeping guest by accident. */
   localTime: string;
 }
@@ -61,7 +64,9 @@ export async function replyDesk(ctx: ActorCtx, detail: ThreadDetail): Promise<Re
   const answers = await answersFor(
     { tx: ctx.tx, orgId: ctx.orgId, crypto: c.crypto, clock: c.clock },
     detail,
+    ctx.locale,
   );
+  const model = await (await assistantRepo(ctx)).get();
   const issues = await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).issuesForThread(
     detail.id,
   );
@@ -100,6 +105,11 @@ export async function replyDesk(ctx: ActorCtx, detail: ThreadDetail): Promise<Re
     inserts: await inserts(ctx, detail.propertyId, answers),
     stay: room ? await stayCard(ctx, detail.propertyId, room.id) : null,
     settings: await repo.inboxSettings(detail.propertyId),
+    assistant: {
+      name: model?.modelName ?? null,
+      features: model?.features ?? [],
+      mayConnect: await mayDo(ctx, "org:update"),
+    },
     localTime: new Intl.DateTimeFormat("en-GB", {
       hour: "2-digit",
       minute: "2-digit",

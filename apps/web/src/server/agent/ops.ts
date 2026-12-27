@@ -25,6 +25,13 @@ import {
   pauseChannel,
   resumeChannel,
 } from "./channel-ops";
+import {
+  CONVERSATION_OPS,
+  deliverOrWait,
+  departure,
+  openQuestions,
+  readingOf,
+} from "./conversation-ops";
 import { PRICING_OPS } from "./pricing-ops";
 import { STAY_OPS } from "./stay-ops";
 
@@ -474,7 +481,7 @@ export const listConversations = op({
   name: "list_conversations",
   title: "List guest conversations",
   description:
-    "List guest conversations from every channel (Airbnb, Booking.com, direct email). filter=needs_reply (default) gives the ones waiting for the host, most urgent first; all gives every open one. Each has the last message preview and the reservation it belongs to.",
+    "List guest conversations from every channel (Airbnb, Booking.com, direct email). filter=needs_reply (default) gives the ones waiting for the host, most urgent first; all gives every open one. Each has the last message preview, what the guest asks for (asks), how urgent it is and the reservation it belongs to. needsAnswer false: the guest only said thank you.",
   permission: "message:read",
   scope: "organization",
   write: false,
@@ -507,12 +514,13 @@ export const listConversations = op({
         property: t.propertyTitle,
         channel: providerLabel(t.provider),
         guest: t.guestName,
-        language: t.guestLanguage,
+        language: t.triage?.language ?? t.guestLanguage,
         kind: t.kind,
         state: t.state,
         unread: t.unreadCount,
         lastMessage: t.preview,
         lastMessageAt: t.lastMessageAt,
+        ...readingOf(t),
         replyDueAt: t.firstResponseDueAt,
         reservationId: t.bookingId,
         arrival: t.arrivalDate,
@@ -526,7 +534,7 @@ export const readConversation = op({
   name: "read_conversation",
   title: "Read a conversation",
   description:
-    "Read a guest conversation: every message in order (guest, host, automation, internal notes), plus the reservation it belongs to. Reading here does not mark it read for the team.",
+    "Read a guest conversation: every message in order (guest, host, automation, internal notes), the reservation it belongs to, and open: what the guest is waiting to hear, the fact the calendar, the booking or the house guide gives for each question, the possible answers in the guest's language, and suggestedReply, the whole reply already written from those facts. Prefer those facts over guesses; where hostDecides is true, ask the host. Reading here does not mark it read for the team.",
   permission: "message:read",
   scope: "organization",
   write: false,
@@ -545,6 +553,8 @@ export const readConversation = op({
       language: d.guestLanguage,
       state: d.state,
       reservation: d.booking,
+      ...readingOf(d),
+      open: await openQuestions(ctx, d),
       messages: d.messages.slice(-i.limit).map((m) => ({
         id: m.id,
         at: m.sentAt,
@@ -552,6 +562,9 @@ export const readConversation = op({
         author: m.authorName,
         text: m.body,
         ...(m.deliveryState ? { delivery: m.deliveryState } : {}),
+        ...(m.scheduledFor && (m.deliveryState === "scheduled" || m.deliveryState === "held")
+          ? { sendAt: m.scheduledFor }
+          : {}),
       })),
     };
   },
@@ -573,25 +586,43 @@ export const sendMessage = op({
   name: "send_message",
   title: "Send a message to the guest",
   description:
-    "Send a reply to the guest in a conversation. It goes out through the channel the guest wrote on (Airbnb, Booking.com…) or by email for direct bookings, as the host. Sent immediately: write it as the final message, in the guest's language.",
+    "Send a reply to the guest in a conversation. It goes out through the channel the guest wrote on (Airbnb, Booking.com…) or by email for direct bookings, as the host. Sent immediately unless sendAt says when: write it as the final message, in the guest's language. If it promises an hour or a repair, also call agree_hours or report_problem.",
   permission: "message:send",
   ...threadWrite,
   write: true,
   destructive: true,
-  schema: z.object(threadInput),
+  schema: z.object({
+    ...threadInput,
+    sendAt: z.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe("When it should leave, 2026-12-28T09:00:00+01:00; omit to send now"),
+    holdIfGuestWrites: z
+      .boolean()
+      .default(true)
+      .describe("With sendAt: keep it back if the guest writes again before then"),
+  }),
   rest: { method: "POST", path: "/api/v1/conversations/{id}/messages", idKey: "conversationId" },
   run: async (ctx, i) => {
     const t = await assertThreadInProperty(ctx, i.conversationId, i.propertyId);
+    const now = new Date();
+    const scheduledFor = departure(i.sendAt, now);
     const messageId = await (
       await messaging(ctx)
     ).queueGuestMessage(i.conversationId, {
       authorType: "staff",
       authorId: ctx.userId,
       body: i.text,
-      sentAt: new Date().toISOString(),
+      sentAt: now.toISOString(),
+      scheduledFor,
+      holdIfReply: i.holdIfGuestWrites,
     });
-    await queueDelivery(ctx, messageId);
-    return { messageId, delivery: "queued", channel: providerLabel(t.provider) };
+    return {
+      messageId,
+      delivery: await deliverOrWait(ctx, messageId, scheduledFor),
+      ...(scheduledFor ? { sendAt: scheduledFor } : {}),
+      channel: providerLabel(t.provider),
+    };
   },
 });
 
@@ -820,6 +851,7 @@ export const OPS: readonly Op[] = [
   listConversations,
   readConversation,
   sendMessage,
+  ...CONVERSATION_OPS,
   addNote,
   listReviews,
   replyToReview,

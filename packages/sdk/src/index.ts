@@ -265,7 +265,7 @@ export interface DirectReservationInput {
   totalMinor?: number;
   note?: string;
 }
-export interface ConversationSummary {
+export interface ConversationSummary extends ConversationReading {
   id: string;
   propertyId: string;
   property: string;
@@ -282,7 +282,39 @@ export interface ConversationSummary {
   arrival: string | null;
   departure: string | null;
 }
-export interface Conversation {
+/** What reading the guest's messages says: `asks` names a request ("early_checkin") or a problem ("no_hot_water"). */
+export interface ConversationReading {
+  needsAnswer: boolean;
+  asks: string[];
+  urgency: "now" | "today" | "normal";
+  mood: "pleased" | "neutral" | "upset";
+  /** When a reply that is already written goes out. */
+  replyScheduledAt: string | null;
+}
+export interface OpenQuestions {
+  /** This guest's hours, "HH:MM": agreed with them, or the house times. */
+  hours: { checkIn: string; checkOut: string; house: { checkIn: string; checkOut: string } } | null;
+  asks: Array<{
+    kind: string;
+    quote: string;
+    time?: string;
+    problem?: string;
+    /** Why the answer is what it is: "nobody_arrives", "night_free", "in_guide"… */
+    fact: string;
+    details: { time?: string; date?: string; priceMinor?: number; n?: number; channel?: string };
+    hostDecides: boolean;
+    answers: Array<{
+      key: string;
+      recommended: boolean;
+      /** In the guest's language, ready to send. */
+      text: string;
+      /** Pass these to `reservations.agreeHours` when this answer is sent. */
+      agreeHours?: { checkIn?: string; checkOut?: string };
+    }>;
+  }>;
+  suggestedReply: { language: string; text: string } | null;
+}
+export interface Conversation extends ConversationReading {
   id: string;
   propertyId: string;
   property: string;
@@ -291,6 +323,7 @@ export interface Conversation {
   language: string | null;
   state: string;
   reservation: Record<string, unknown> | null;
+  open: OpenQuestions;
   messages: Array<{
     id: string;
     at: string;
@@ -298,7 +331,62 @@ export interface Conversation {
     author: string | null;
     text: string;
     delivery?: string;
+    /** For a reply that waits. */
+    sendAt?: string;
   }>;
+}
+/** One step of a suggested price: the reason and the money it moved. */
+export interface PriceReason {
+  reason: string;
+  fromMinor: number;
+  toMinor: number;
+  [detail: string]: unknown;
+}
+export interface PriceSuggestions {
+  places: Array<{
+    propertyId: string;
+    property: string;
+    roomType: string;
+    ratePlanId: string;
+    mode: "off" | "suggest" | "autopilot";
+    strategy: "fill" | "balanced" | "earn";
+    minMinor: number | null;
+    maxMinor: number | null;
+    currency: string;
+    nightsWaiting: number;
+  }>;
+  nights: Array<{
+    propertyId: string;
+    ratePlanId: string;
+    date: string;
+    currency?: string;
+    nowMinor: number;
+    suggestedMinor: number;
+    minStay?: number;
+    reasons: PriceReason[];
+  }>;
+  /** True when `limit` cut the list. */
+  more: boolean;
+}
+export interface SmartPricingInput {
+  propertyId: string;
+  ratePlanId: string;
+  mode?: "off" | "suggest" | "autopilot";
+  strategy?: "fill" | "balanced" | "earn";
+  /** Price of an average night; null learns it from the calendar. */
+  baseMinor?: number | null;
+  minMinor?: number | null;
+  maxMinor?: number | null;
+}
+export interface StayDatesInput {
+  propertyId: string;
+  arrivalDate: string;
+  departureDate: string;
+  room?: string;
+  /** The total agreed with the guest; omit for the quoted price. */
+  totalMinor?: number;
+  /** false (default) quotes and changes nothing. */
+  confirm?: boolean;
 }
 export interface Review {
   id: string;
@@ -361,7 +449,9 @@ export function createClient(opts: ClientOptions) {
     });
     const text = await res.text();
     const data = text ? (JSON.parse(text) as unknown) : null;
-    if (!res.ok && res.status !== 409)
+    // a 409 with outcomes is an edit's own report of the cells that moved; a refusal is a Problem
+    const refused = res.status !== 409 || (data as Problem | null)?.title !== undefined;
+    if (!res.ok && refused)
       throw new ApiError(res.status, (data as Problem | null) ?? { status: res.status });
     return data as T;
   }
@@ -392,6 +482,31 @@ export function createClient(opts: ClientOptions) {
           `/api/v1/reservations/${id}/cancel`,
           { propertyId },
         ),
+      /** Another room of the same type, by its name. */
+      move: (id: string, propertyId: string, room: string) =>
+        call<{ reservationId: string; room: string; moved: boolean }>(
+          "POST",
+          `/api/v1/reservations/${id}/room`,
+          { propertyId, room },
+        ),
+      /** Direct reservations only. Quotes the change; `confirm: true` makes it. */
+      changeDates: (id: string, input: StayDatesInput) =>
+        call<Record<string, unknown> & { changed: boolean; reservationId: string }>(
+          "POST",
+          `/api/v1/reservations/${id}/dates`,
+          input,
+        ),
+      /** "HH:MM"; null goes back to the house time, an hour left out stays as it is. */
+      agreeHours: (
+        id: string,
+        propertyId: string,
+        hours: { checkIn?: string | null; checkOut?: string | null },
+      ) =>
+        call<{ reservationId: string; checkIn: string | null; checkOut: string | null }>(
+          "POST",
+          `/api/v1/reservations/${id}/hours`,
+          { propertyId, ...hours },
+        ),
     },
     conversations: {
       list: (q: { filter?: string; propertyId?: string; q?: string; limit?: number } = {}) =>
@@ -404,12 +519,42 @@ export function createClient(opts: ClientOptions) {
           ),
         ),
       get: (id: string) => call<Conversation>("GET", `/api/v1/conversations/${id}`),
-      /** Sent to the guest through the channel they wrote on, or by email for a direct booking. */
-      send: (id: string, propertyId: string, text: string) =>
-        call<{ messageId: string; delivery: string }>(
+      /**
+       * Sent to the guest through the channel they wrote on, or by email for a direct booking; with
+       * `sendAt` at that moment, unless the guest writes first (`holdIfGuestWrites: false` sends anyway).
+       */
+      send: (
+        id: string,
+        propertyId: string,
+        text: string,
+        when: { sendAt?: string; holdIfGuestWrites?: boolean } = {},
+      ) =>
+        call<{ messageId: string; delivery: "queued" | "scheduled"; sendAt?: string }>(
           "POST",
           `/api/v1/conversations/${id}/messages`,
-          { propertyId, text },
+          { propertyId, text, ...when },
+        ),
+      /** Take back a reply that is still waiting for its time. */
+      cancelMessage: (id: string, conversationId: string, propertyId: string) =>
+        call<{ messageId: string; cancelled: boolean; text: string }>(
+          "POST",
+          `/api/v1/messages/${id}/cancel`,
+          { conversationId, propertyId },
+        ),
+      /** What a guest reported becomes a repair that knows the room, the stay and the conversation. */
+      reportProblem: (
+        id: string,
+        input: {
+          propertyId: string;
+          category: string;
+          description: string;
+          severity?: "low" | "normal" | "high" | "urgent";
+        },
+      ) =>
+        call<{ problemId: string; severity: string; state: string }>(
+          "POST",
+          `/api/v1/conversations/${id}/problems`,
+          input,
         ),
       note: (id: string, propertyId: string, text: string) =>
         call<{ noteId: string }>("POST", `/api/v1/conversations/${id}/notes`, { propertyId, text }),
@@ -430,7 +575,53 @@ export function createClient(opts: ClientOptions) {
           text,
         }),
     },
-    channels: { list: () => call<Array<Record<string, unknown>>>("GET", "/api/v1/channels") },
+    pricing: {
+      /** Nights whose price could be better, each with its reasons. */
+      suggestions: (
+        q: { propertyId?: string; firstNight?: string; lastNight?: string; limit?: number } = {},
+      ) =>
+        call<PriceSuggestions>("GET", "/api/v1/pricing/suggestions", undefined, {
+          ...q,
+          limit: q.limit === undefined ? undefined : String(q.limit),
+        }),
+      /** Why a night costs what it costs. */
+      explain: (q: { propertyId: string; ratePlanId: string; date: string }) =>
+        call<Record<string, unknown>>("GET", "/api/v1/pricing/explain", undefined, q),
+      apply: (input: {
+        propertyId: string;
+        ratePlanIds?: string[];
+        firstNight?: string;
+        lastNight?: string;
+        dates?: string[];
+      }) =>
+        call<{ nightsChanged: number; undoIds: string[] }>("POST", "/api/v1/pricing/apply", input),
+      configure: (input: SmartPricingInput) =>
+        call<Record<string, unknown>>("PUT", "/api/v1/pricing/settings", input),
+    },
+    channels: {
+      list: () => call<Array<Record<string, unknown>>>("GET", "/api/v1/channels"),
+      activate: (id: string, propertyId: string) =>
+        call<Record<string, unknown>>("POST", `/api/v1/channels/${id}/activate`, { propertyId }),
+      pause: (id: string, propertyId: string) =>
+        call<Record<string, unknown>>("POST", `/api/v1/channels/${id}/pause`, { propertyId }),
+      resume: (id: string, propertyId: string) =>
+        call<Record<string, unknown>>("POST", `/api/v1/channels/${id}/resume`, { propertyId }),
+      airbnb: {
+        /** A link the host opens to approve the connection on airbnb.com. */
+        connectLink: (q: { propertyId?: string } = {}) =>
+          call<Record<string, unknown>>(
+            "GET",
+            "/api/v1/channels/airbnb/connect-link",
+            undefined,
+            q,
+          ),
+        listings: (q: { connectionId?: string } = {}) =>
+          call<Record<string, unknown>>("GET", "/api/v1/channels/airbnb/listings", undefined, q),
+        /** Without `propertyId` the listing becomes a new property. */
+        importListing: (input: { listingId: string; propertyId?: string; connectionId?: string }) =>
+          call<Record<string, unknown>>("POST", "/api/v1/channels/airbnb/import", input),
+      },
+    },
     syncHealth: () => call<Record<string, unknown>>("GET", "/api/v1/sync-health"),
     ari: {
       /** Night by night, both ends included, at most 62 nights. */

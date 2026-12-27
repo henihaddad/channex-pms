@@ -59,4 +59,62 @@ describe("sdk client", () => {
     expect(calls[2]!.url).toBe("https://pms.example/api/v1/conversations/t1/messages");
     expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ propertyId: "p", text: "Hello" });
   });
+
+  it("asks for what a reply needs: a time, the hour it promised, the repair it opened", async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push({
+        url: input instanceof Request ? input.url : input.toString(),
+        body: JSON.parse((init?.body as string | undefined) ?? "null"),
+      });
+      return new Response("{}", { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", fetch: fake });
+    await c.conversations.send("t1", "p", "See you at noon", { sendAt: "2026-12-28T08:00:00Z" });
+    await c.reservations.agreeHours("r1", "p", { checkIn: "12:00" });
+    await c.conversations.reportProblem("t1", {
+      propertyId: "p",
+      category: "lock",
+      description: "The door does not close",
+    });
+    await c.conversations.cancelMessage("m1", "t1", "p");
+    await c.pricing.suggestions({ propertyId: "p", limit: 3 });
+    expect(calls).toEqual([
+      {
+        url: "https://pms.example/api/v1/conversations/t1/messages",
+        body: { propertyId: "p", text: "See you at noon", sendAt: "2026-12-28T08:00:00Z" },
+      },
+      {
+        url: "https://pms.example/api/v1/reservations/r1/hours",
+        body: { propertyId: "p", checkIn: "12:00" },
+      },
+      {
+        url: "https://pms.example/api/v1/conversations/t1/problems",
+        body: { propertyId: "p", category: "lock", description: "The door does not close" },
+      },
+      {
+        url: "https://pms.example/api/v1/messages/m1/cancel",
+        body: { conversationId: "t1", propertyId: "p" },
+      },
+      {
+        url: "https://pms.example/api/v1/pricing/suggestions?propertyId=p&limit=3",
+        body: null,
+      },
+    ]);
+  });
+
+  it("a 409 that reports moved cells is an answer, a 409 that refuses is an error", async () => {
+    const answer = (body: unknown) =>
+      createClient({
+        baseUrl: "https://pms.example",
+        fetch: async () => new Response(JSON.stringify(body), { status: 409 }),
+      });
+    const edit = { undoId: null, outcomes: [] };
+    await expect(answer(edit).ari.editRates({ propertyId: "p", edits: [] })).resolves.toEqual(edit);
+    const refusal = { title: "The guest cannot move there", status: 409, detail: "Taken" };
+    await expect(answer(refusal).reservations.move("r1", "p", "201")).rejects.toMatchObject({
+      status: 409,
+      message: "Taken",
+    });
+  });
 });

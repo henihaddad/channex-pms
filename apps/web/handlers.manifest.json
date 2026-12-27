@@ -446,6 +446,34 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/inbox/assistant.actions.ts",
+    "export": "draftReplyAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/inbox/assistant.actions.ts",
+    "export": "rewriteReplyAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/inbox/assistant.actions.ts",
+    "export": "translateMessageAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "message:read"
+  },
+  {
+    "file": "src/app/(console)/inbox/assistant.actions.ts",
+    "export": "translateReplyAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "message:send"
+  },
+  {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "addNoteAction",
     "kind": "action",
@@ -1617,6 +1645,56 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/settings/assistant/assistant.actions.ts",
+    "export": "assistantModelsAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "org:update"
+  },
+  {
+    "file": "src/app/(console)/settings/assistant/assistant.actions.ts",
+    "export": "checkAssistantAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "org:update"
+  },
+  {
+    "file": "src/app/(console)/settings/assistant/assistant.actions.ts",
+    "export": "connectAssistantAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "org:update"
+  },
+  {
+    "file": "src/app/(console)/settings/assistant/assistant.actions.ts",
+    "export": "disconnectAssistantAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "org:update"
+  },
+  {
+    "file": "src/app/(console)/settings/assistant/assistant.actions.ts",
+    "export": "loadAssistantAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "org:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/settings/assistant/assistant.actions.ts",
+    "export": "saveAssistantAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "org:update"
+  },
+  {
+    "file": "src/app/(console)/settings/assistant/assistant.actions.ts",
+    "export": "tryAssistantAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "org:update"
+  },
+  {
     "file": "src/app/(console)/settings/audit/audit.actions.ts",
     "export": "listAudit",
     "kind": "action",
@@ -2233,6 +2311,13 @@
     "permission": "message:send"
   },
   {
+    "file": "src/app/api/v1/conversations/[id]/problems/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "maintenance:create"
+  },
+  {
     "file": "src/app/api/v1/conversations/[id]/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2275,6 +2360,13 @@
     "kind": "route",
     "wrapper": "publicRoute",
     "publicReason": "calendar_export"
+  },
+  {
+    "file": "src/app/api/v1/messages/[id]/cancel/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "message:send"
   },
   {
     "file": "src/app/api/v1/openapi.json/route.ts",
@@ -2351,6 +2443,13 @@
   },
   {
     "file": "src/app/api/v1/reservations/[id]/dates/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/hours/route.ts",
     "export": "POST",
     "kind": "route",
     "wrapper": "withPermission.route",

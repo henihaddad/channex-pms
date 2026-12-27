@@ -31,7 +31,9 @@ export const TRIGGERS: AutomationTrigger[] = [
   "booking_cancelled",
 ];
 
-export async function messaging(ctx: ActorCtx): Promise<DrizzleMessagingRepository> {
+export async function messaging(
+  ctx: Pick<ActorCtx, "tx" | "orgId">,
+): Promise<DrizzleMessagingRepository> {
   const c = await container();
   return new DrizzleMessagingRepository(ctx.tx, ctx.orgId, c.crypto);
 }

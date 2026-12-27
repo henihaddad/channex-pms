@@ -69,6 +69,7 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   message_thread: "org",
   message: "org",
   message_draft: "org",
+  assistant_connection: "org",
   attachment: "org",
   message_template: "org",
   automation_rule: "org",

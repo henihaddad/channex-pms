@@ -131,6 +131,8 @@ export interface MessageRow {
   /** How the words came about, and what the sender typed when the guest got a translation. */
   assist: MessageAssist | null;
   original: string | null;
+  /** The message in a colleague's language, when a model translated it before. */
+  translation: { language: string; text: string } | null;
   attachments: Array<{ id: string; filename: string; contentType: string; storageRef: string }>;
 }
 
@@ -629,11 +631,14 @@ export class DrizzleMessagingRepository {
       hold_if_reply: boolean;
       assist: MessageAssist | null;
       original_enc: string | null;
+      translation_enc: string | null;
+      translation_lang: string | null;
     }>(
       this.tx,
       sql`select m.id, m.kind, m.direction, m.author_type, m.author_id, u.name as author_name, m.body_enc, m.delivery_state, m.delivery_error,
             m.provider_message_id, m.sent_at::text, m.automation_rule_name, m.automation_rule_version, m.template_id,
-            m.scheduled_for::text, m.hold_if_reply, m.assist, m.original_enc
+            m.scheduled_for::text, m.hold_if_reply, m.assist, m.original_enc,
+            m.translation_enc, m.translation_lang
           from message m left join "user" u on u.id = m.author_id where m.thread_id = ${threadId}
           order by coalesce(m.delivery_state, '') in ('scheduled', 'held') asc, m.sent_at asc, m.created_at asc`,
     );
@@ -668,6 +673,10 @@ export class DrizzleMessagingRepository {
         holdIfReply: m.hold_if_reply,
         assist: m.assist,
         original: m.original_enc ? await this.crypto.open(m.original_enc) : null,
+        translation:
+          m.translation_enc && m.translation_lang
+            ? { language: m.translation_lang, text: await this.crypto.open(m.translation_enc) }
+            : null,
         attachments: atts
           .filter((a) => a.message_id === m.id)
           .map((a) => ({
@@ -959,6 +968,27 @@ export class DrizzleMessagingRepository {
         target: [s.messageDraft.threadId, s.messageDraft.userId],
         set: { bodyEnc: sealed, updatedAt: sql`now()` },
       });
+  }
+
+  /** A guest's message as a model translated it, for everybody who reads the conversation. */
+  async saveTranslation(
+    threadId: string,
+    messageId: string,
+    translation: { language: string; text: string },
+  ): Promise<void> {
+    await this.tx
+      .update(s.message)
+      .set({
+        translationEnc: await this.crypto.seal(translation.text),
+        translationLang: translation.language,
+      })
+      .where(
+        and(
+          eq(s.message.id, messageId),
+          eq(s.message.threadId, threadId),
+          eq(s.message.direction, "inbound"),
+        ),
+      );
   }
 
   async draftOf(threadId: string, userId: string): Promise<string | null> {

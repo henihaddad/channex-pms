@@ -253,6 +253,13 @@
       "when": 1798381871641,
       "tag": "0035_remote_property_owner",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798383927023,
+      "tag": "0036_inbox_assistant",
+      "breakpoints": true
     }
   ]
 }

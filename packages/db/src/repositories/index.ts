@@ -1,3 +1,4 @@
+export { DrizzleAssistantRepository, type AssistantConnection } from "./assistant.js";
 export { DrizzleIdentityRepository } from "./identity.js";
 export { DrizzleAuditWriter } from "./audit.js";
 export {

@@ -146,16 +146,15 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     spec: "08 §8.4",
   },
   {
-    key: "llm",
+    key: "assistant",
     group: "guest_ops",
-    name: "Reply drafting (a model of your choice)",
+    name: "Claude in your inbox (your own key)",
     summary:
-      "Optional and off by default. The guest guide drafts replies without any model; point this at a local one if you want more.",
-    status: "port",
-    href: "/inbox",
-    port: "LlmProvider",
+      "Writes replies from your calendar, booking and guide, changes their tone and translates. Off until you connect it; names, codes and phone numbers never leave. A self-hosted install can use its own model instead.",
+    status: "built",
+    href: "/settings/assistant",
+    port: "AssistantPort",
     spec: "09 §9.3",
-    configurable: true,
   },
   {
     key: "plugins",

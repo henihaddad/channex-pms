@@ -58,7 +58,6 @@ export {
   runAutomation,
   orgsWithAutomation,
   messagingProperties,
-  suggestThreadReply,
   renderTemplate,
   firstResponseKpi,
   type MessagingDeps,
@@ -73,6 +72,7 @@ export {
   type AnswerChoice,
   type ThreadAnswers,
 } from "./answers.js";
+export { draftMaterial, type DraftMaterial } from "./assistant.js";
 export {
   isReplyLanguage,
   REPLY_LANGUAGES,

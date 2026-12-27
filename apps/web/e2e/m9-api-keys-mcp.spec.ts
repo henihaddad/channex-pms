@@ -138,7 +138,7 @@ test("API keys, the public API and the MCP server, permission-checked and audite
   const names = (listed.body.result.tools ?? []).map((t) => t.name);
   for (const n of ["get_today", "set_prices", "get_calendar", "send_message", "cancel_reservation"])
     expect(names).toContain(n);
-  expect(names).toHaveLength(24);
+  expect(names).toHaveLength(33);
 
   const firstNight = isoIn(40);
   const lastNight = isoIn(42);
@@ -208,12 +208,18 @@ test("API keys, the public API and the MCP server, permission-checked and audite
   const waiting = await callTool(request, full, "list_conversations", { filter: "needs_reply" });
   const convo = (
     JSON.parse(waiting.text) as {
-      conversations: Array<{ id: string; guest: string; propertyId: string }>;
+      conversations: Array<{ id: string; guest: string; propertyId: string; asks: string[] }>;
     }
   ).conversations.find((c) => c.guest === "Rui Costa")!;
   expect(convo.propertyId).toBe(propertyId);
+  expect(convo.asks).toEqual(["parking"]);
   const thread = await callTool(request, full, "read_conversation", { conversationId: convo.id });
   expect(thread.text).toContain("Is there parking?");
+  // no guide yet: the model is told so, and nobody invents a car park
+  const { open } = JSON.parse(thread.text) as {
+    open: { asks: Array<{ kind: string; fact: string; hostDecides: boolean }> };
+  };
+  expect(open.asks).toMatchObject([{ kind: "parking", fact: "not_in_guide" }]);
   const sent = await callTool(request, full, "send_message", {
     conversationId: convo.id,
     propertyId,
@@ -226,6 +232,55 @@ test("API keys, the public API and the MCP server, permission-checked and audite
     text: "Asked about parking (via Claude).",
   });
   expect(note.isError, note.text).toBe(false);
+
+  // a reply that waits, taken back before it leaves; an hour agreed; a repair opened
+  const waits = await callTool(request, full, "send_message", {
+    conversationId: convo.id,
+    propertyId,
+    text: "This one never leaves.",
+    sendAt: new Date(Date.now() + 86_400_000).toISOString(),
+  });
+  const waiting1 = JSON.parse(waits.text) as { messageId: string; delivery: string };
+  expect(waiting1.delivery).toBe("scheduled");
+  const past = await callTool(request, full, "send_message", {
+    conversationId: convo.id,
+    propertyId,
+    text: "Too late.",
+    sendAt: new Date(Date.now() - 86_400_000).toISOString(),
+  });
+  expect(past.isError).toBe(true);
+  expect(past.text).toContain("in the past");
+  const stopped = await callTool(request, full, "cancel_message", {
+    messageId: waiting1.messageId,
+    conversationId: convo.id,
+    propertyId,
+  });
+  expect(JSON.parse(stopped.text)).toMatchObject({
+    cancelled: true,
+    text: "This one never leaves.",
+  });
+  const again = await callTool(request, full, "cancel_message", {
+    messageId: waiting1.messageId,
+    conversationId: convo.id,
+    propertyId,
+  });
+  expect(again.isError).toBe(true);
+  const hours = await callTool(request, full, "agree_hours", {
+    reservationId,
+    propertyId,
+    checkIn: "12:30",
+  });
+  expect(JSON.parse(hours.text)).toMatchObject({ checkIn: "12:30", before: { checkIn: null } });
+  const repair = await callTool(request, full, "report_problem", {
+    conversationId: convo.id,
+    propertyId,
+    category: "lock",
+    severity: "high",
+    description: "The front door does not close.",
+  });
+  expect(JSON.parse(repair.text)).toMatchObject({ severity: "high", state: "open" });
+  const reread = await callTool(request, full, "read_conversation", { conversationId: convo.id });
+  expect(JSON.parse(reread.text)).toMatchObject({ open: { hours: { checkIn: "12:30" } } });
   await drain();
   const ledger = (await (await request.get("/api/v1/test/message")).json()) as {
     sent: Array<{ body: string }>;

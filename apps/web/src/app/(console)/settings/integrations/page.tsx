@@ -29,7 +29,6 @@ const loadIntegrations = withPermission<
       stripe_connect: Boolean(process.env.STRIPE_SECRET_KEY),
       stripe_billing: Boolean(process.env.STRIPE_SECRET_KEY) && c.hosted,
       mail: c.config.MAIL_TRANSPORT !== "console",
-      llm: c.llm.name !== "none",
     },
     usage: await integrationUsage(ctx.tx),
     channexEnv: process.env.CHANNEX_ENV === "production" ? "production" : "staging",
@@ -63,6 +62,7 @@ export default async function IntegrationsPage({
     booking_engine: usage.bookingSites > 0,
     pricing: usage.rateImports > 0,
     plugins: usage.plugins > 0,
+    assistant: usage.assistants > 0,
   };
   const stateOf = (i: IntegrationEntry): IntegrationState =>
     integrationState(i, { configured: configured[i.key], inUse: inUse[i.key] });

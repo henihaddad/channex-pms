@@ -336,6 +336,54 @@ withPermission.route = function route<I>(
   return Object.assign(routeFn, { [WRAPPED]: permission });
 };
 
+/** What an outside call may still do once the transaction that allowed it has ended. */
+export interface AfterCtx {
+  orgId: Id;
+  userId: Id;
+  locale: string;
+  log: Logger;
+  /** A short transaction of its own, in the same organization and as the same person. */
+  write: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
+}
+
+/**
+ * An action that asks somebody else's server (a model, spec 09 §9.3a). ADR-0007: nothing waits for a
+ * network inside a transaction. `read` runs behind the same chokepoint and gathers what the request
+ * needs; `act` runs once that transaction has committed and opens a short one only to write.
+ */
+withPermission.outside = function outside<A extends unknown[], R, O>(
+  permission: Permission,
+  opts: PermissionOptions<A>,
+  read: (ctx: ActorCtx, ...args: A) => Promise<R>,
+  act: (found: R, after: AfterCtx, ...args: A) => Promise<O>,
+): (...args: A) => Promise<O> {
+  const inner = withPermission<A, { found: R; after: AfterCtx; args: A }>(
+    permission,
+    opts,
+    async (ctx, ...args) => {
+      const { orgId, userId, actor, requestId: rid, locale, log } = ctx;
+      const { db } = await container();
+      return {
+        found: await read(ctx, ...args),
+        // the arguments as the schema left them, not as they arrived
+        args,
+        after: {
+          orgId,
+          userId,
+          locale,
+          log,
+          write: (fn) => withTenant(db.db, { orgId, actor, requestId: rid }, fn),
+        },
+      };
+    },
+  );
+  const wrapped = async (...raw: A): Promise<O> => {
+    const { found, after, args } = await inner(...raw);
+    return act(found, after, ...args);
+  };
+  return Object.assign(wrapped, { [WRAPPED]: permission });
+};
+
 export function problemResponse(e: unknown): Response {
   if (e instanceof HttpProblem) return e.toResponse();
   if (e instanceof Error && e.name === "DomainError") {

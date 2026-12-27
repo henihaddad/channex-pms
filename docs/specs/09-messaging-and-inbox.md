@@ -162,25 +162,53 @@ finding the fact and writing it down again is the work; the product has all thre
 - **Insert** (`/` in an empty box, or the button): every section of the property's guide in the
   guest's language, the arrival and departure hours, the guest page link, and the templates, found
   by typing. What the portal still holds back says so before it is inserted.
-- **Translation** — inbound messages can be translated for staff and outbound
-  drafts translated to the guest's language, always showing both versions before
-  send. Never send a translation the sender has not seen.
+- **Translation** — a guest's message in the reader's language and a reply in the guest's, always
+  with both versions in view (§9.3a). Never send a translation the sender has not seen.
 - **Suggested replies** — the reply is written before it is asked for (§9.2a). "Suggest a
   reply" (S) brings it back after the box was emptied. Guide sections are the manager's own
   words, in the guest's language; a draft that quotes a section the portal is still holding back
   says so (GUIDE-2). Nothing is sent: a human presses send, except under MSG-13.
-- **AI-assisted drafts** — **optional, opt-in, off by default**, implemented as a
-  plugin behind the `LlmProvider` port so a self-hoster can point it at a local
-  model or nothing at all. A generated draft is always clearly labelled and always
-  requires a human to press send. No guest PII leaves the deployment unless the
-  operator explicitly configures an external provider and accepts it in writing: the port's
-  input type carries the question, the guide text and dateless stay facts, and has no field
-  for a name, a contact or the thread's history, so this holds by construction. With no
-  provider configured the guide alone answers, which is the useful default.
 - **Send later** — this evening, tomorrow morning, Monday, or a typed time, in the property's
   time zone; at night the composer offers the morning. A waiting reply stands in the conversation
   with its time, Edit (the words come back to the box), Send now and Take back. If the guest
   writes first it is **held** and asks for a decision, unless the sender said to send it anyway.
+
+## 9.3a Help with the words
+
+Personas: `guest_relations`, who answers thirty people in five languages; `org_owner`, who decides
+whether a guest's words may go to a model and pays for it (spec 02). Everything in §9.2a works
+without any of this.
+
+- **MSG-14** **No model until somebody connects one.** Settings → AI writing takes the organization's
+  own key: the key is checked first, then the page lists what leaves and what never does, and a
+  person with `org:update` agrees to it. Their name and the date stay on the page. Claude is offered
+  everywhere. A self-hosted installation may name its own server instead, any that speaks the usual
+  chat interface (Ollama, LM Studio, vLLM); a server shared by many organizations may not, because
+  it would be asked to open whatever address a customer types. Models are listed from the key, never
+  hard-coded. "Hear how it sounds" writes to an invented guest about an invented place.
+- **MSG-15** **It works on request, and it cannot send.** The menu beside the reply box writes a
+  reply from the facts and the answers chosen above it, writes out somebody's notes, makes a text
+  friendlier, shorter or more formal, corrects it, or puts it into the guest's language. The result
+  lands in the box, "Back to my text" undoes it, and an answer that arrives while somebody types
+  waits beside their words. Nothing asks a model by itself: not the inbox, not automatic answers
+  (MSG-13), not the worker. Writing, changing and translating can each be switched off.
+- **MSG-16** **What leaves is a short list.** What the guest wrote since the last answer and that
+  answer; dates, hours, how many guests, whether one more night is free; the published guide as far
+  as this guest may see it; the notes and the chosen answers. Names, email addresses, phone numbers,
+  links, door codes, passwords, passport and booking numbers are replaced by placeholders before the
+  request and put back afterwards, here. Payments, attachments, other guests and other conversations
+  have no way in. The audit log keeps who asked for what in which conversation, never the text.
+- **MSG-17** **Doubt is shown, not hidden.** Under the box: a number that none of the facts say; a
+  number or a detail that a rewrite changed or lost, until it is right again; what the facts did not
+  settle, as a list of things to find out; the sender's own words beside their translation. A reply
+  in a language the reader does not read says what it means: from our own phrases without any model,
+  otherwise on request.
+- **MSG-18** **Translation starts at home.** Chrome and Edge on a computer can translate by
+  themselves; when the browser has the language, a guest's message is translated there and nothing
+  leaves. "Always translate for me" does it unasked, on that computer. Otherwise the connected model
+  translates it on a click, and the result is kept, sealed, with the message, for every colleague
+  who reads that language. A reply goes to the model first, because a guest will read it, and to the
+  browser when there is none. The thread keeps both versions of what was sent.
 
 ## 9.4 Assignment, collision and SLA
 
@@ -385,6 +413,17 @@ What the code does, where it refines the text above:
 - **Drafts and presence.** `message_draft (thread_id, user_id, body_enc)`, sealed like a message; the
   open conversation asks every few seconds who else wrote in it during the last two minutes and
   refreshes when anything in the inbox moved.
+
+- **Help with the words (MSG-14..18).** `packages/core/src/assistant` holds the requests, the
+  placeholders (`mask.ts`), the comparison of numbers (`figures.ts`) and the `AssistantPort`;
+  `packages/connectivity/src/assistant` the two adapters (Claude through the official SDK, and the
+  chat interface other servers share), loaded only when somebody asks. The connection is one row per
+  organization, `assistant_connection`, with the key sealed and only its last four characters in the
+  clear. What a request needs is read in the tenant transaction and the request runs after it
+  (`withPermission.outside`, [14 §14.3](./14-tech-stack.md)). A translation sits on its message
+  (`translation_enc`, `translation_lang`) and goes with it. A failure has a reason a person can act
+  on (key refused, no credit, model gone, busy, unreachable, declined), shown under the box with
+  "Try again" where that can help, and the last one stays on the settings page.
 
 Deferred: rule-based assignment, attachment upload from the console and malware
 scanning, retention purge and the per-guest transcript export. Airbnb requests (inquiries, reservation and

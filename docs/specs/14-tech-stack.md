@@ -82,6 +82,13 @@ handler and **fails the build** on any that is not wrapped — this is how
 [RBAC-1](./02-personas-and-rbac.md#29-requirements) ("a route with no declaration
 fails closed") is satisfied without a framework.
 
+An action that has to call somebody else's server (a model, today) must not hold a database
+transaction open while it waits ([ADR-0007](../adr/0007-single-connection-transactions.md)).
+`withPermission.outside(permission, opts, read, act)` splits it: `read` runs like any handler, in the
+transaction and with the audit entry; `act` runs after the commit, with what `read` returned and a
+`write` that opens a new short transaction for the result. The build check accepts it like
+`withPermission`.
+
 **C3 — The worker is a separate process from day one.**
 Next.js has no worker model, and this product is queue-shaped: per-property
 serialised ARI pushes, booking ack loops, reconciliation, automation, night audit,

@@ -1,8 +1,8 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { DEFAULT_SLA } from "@pms/core";
+import { DEFAULT_SLA, detectLanguage } from "@pms/core";
 import { Dotted } from "@/components/dotted";
 import { SubmitButton, cn } from "@/components/ui";
-import { dayMonth, elapsed } from "@/lib/format";
+import { dayMonth, elapsed, languageName } from "@/lib/format";
 import { RequestCard } from "../reservations/requests/request-card";
 import {
   answerNeededAction,
@@ -10,6 +10,7 @@ import {
   setThreadStateAction,
   type ThreadView,
 } from "./inbox.actions";
+import { MessageTranslation } from "./message-translation";
 import type { ThreadWords } from "./words";
 
 /**
@@ -36,6 +37,14 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
     .reverse()
     .find((m) => m.kind === "guest_message" && m.direction === "inbound");
   const theirs = last !== undefined && last === lastInbound && last.authorType === "guest";
+  const { assistant } = open.desk;
+  const model = assistant.features.includes("translate") ? assistant.name : null;
+  /** Worth translating: their words are in another language, or in one we cannot name. */
+  const foreign = (body: string): { language: string | null } | null => {
+    const language = detectLanguage(body);
+    if (language !== null) return language === locale ? null : { language };
+    return (body.match(/\p{L}{2,}/gu) ?? []).length >= 4 ? { language: null } : null;
+  };
   const override = (needed: "0" | "1", label: string, testId: string) => (
     <form action={answerNeededAction} className="inline">
       {ids}
@@ -84,6 +93,8 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
       {shown.map((m) => {
         const out = m.direction === "outbound";
         const note = m.kind === "note";
+        const theirWords =
+          m.direction === "inbound" && m.authorType === "guest" ? foreign(m.body) : null;
         const about = (m.assist?.asks ?? []).map((a) => tr(`asks.${a}`)).join(", ");
         const author = note
           ? `${t("note")} · ${m.authorName ?? ""}`
@@ -115,6 +126,30 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
             <p dir="auto" className="whitespace-pre-wrap">
               {m.body}
             </p>
+            {theirWords ? (
+              <MessageTranslation
+                threadId={detail.id}
+                propertyId={detail.propertyId}
+                messageId={m.id}
+                body={m.body}
+                language={theirWords.language}
+                stored={m.translation?.language === locale ? m.translation.text : null}
+                model={model}
+                mayConnect={assistant.mayConnect}
+              />
+            ) : null}
+            {m.original ? (
+              <details className="mt-1.5 text-xs" data-testid="what-was-written">
+                <summary className="cursor-pointer font-semibold">
+                  {tr("ai.originalOf", {
+                    language: languageName(m.assist?.translatedFrom ?? locale, locale),
+                  })}
+                </summary>
+                <p dir="auto" className="mt-1 whitespace-pre-wrap">
+                  {m.original}
+                </p>
+              </details>
+            ) : null}
             {m.attachments.map((a) => (
               <p key={a.id} className="text-xs underline">
                 📎 {a.filename}
@@ -129,6 +164,7 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
               <Dotted
                 parts={[
                   author,
+                  m.assist?.by === "model" ? tr("ai.helped") : null,
                   words.when(m.sentAt),
                   m.kind === "guest_message" && out && m.deliveryState !== "sent"
                     ? t(`delivery.${m.deliveryState ?? "queued"}`)

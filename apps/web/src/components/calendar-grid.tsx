@@ -52,7 +52,7 @@ import {
   type GridGap,
 } from "@/components/calendar/model";
 import { NightCard } from "@/components/calendar/night-card";
-import { useRemembered } from "@/components/calendar/remember";
+import { useRemembered } from "@/lib/use-remembered";
 import { BlockCard, RoomPanel, type OpenBlock } from "@/components/calendar/room-panel";
 import {
   buildRows,

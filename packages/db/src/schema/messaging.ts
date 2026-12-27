@@ -1,5 +1,11 @@
 import { sql } from "drizzle-orm";
-import type { MessageAssist, StoredTriage } from "@pms/core";
+import type {
+  AssistantFeature,
+  AssistantProvider,
+  AssistantTone,
+  MessageAssist,
+  StoredTriage,
+} from "@pms/core";
 import {
   boolean,
   index,
@@ -103,6 +109,9 @@ export const message = pgTable(
     assist: jsonb("assist").$type<MessageAssist | null>(),
     /** What the sender typed, sealed, when the guest got a translation of it. */
     originalEnc: text("original_enc"),
+    /** A guest's message in a colleague's language, sealed, so nobody has to ask a model twice. */
+    translationEnc: text("translation_enc"),
+    translationLang: text("translation_lang"),
     sentAt: ts("sent_at").notNull(),
     createdAt: ts("created_at").notNull().default(now()),
   },
@@ -115,6 +124,35 @@ export const message = pgTable(
       .where(sql`delivery_state = 'scheduled'`),
   ],
 );
+
+/**
+ * The model an organization connected for its inbox (spec 09 §9.3a): its own key, sealed, what it may
+ * be asked, and who accepted that guests' words go there. No row, no model.
+ */
+export const assistantConnection = pgTable("assistant_connection", {
+  orgId: uuid("org_id")
+    .primaryKey()
+    .references(() => organization.id),
+  provider: text("provider").notNull().$type<AssistantProvider>(), // claude|compatible
+  /** Where a model on the operator's own server answers; null for Claude. */
+  baseUrl: text("base_url"),
+  model: text("model").notNull(),
+  modelName: text("model_name").notNull(),
+  keyEnc: text("key_enc"),
+  /** Enough of the key to recognise it in a list: the last four characters. */
+  keyHint: text("key_hint"),
+  features: jsonb("features").notNull().default([]).$type<AssistantFeature[]>(),
+  tone: text("tone").notNull().default("friendly").$type<AssistantTone>(),
+  instructions: text("instructions"),
+  acceptedBy: uuid("accepted_by")
+    .notNull()
+    .references(() => user.id),
+  acceptedAt: ts("accepted_at").notNull(),
+  lastOkAt: ts("last_ok_at"),
+  lastError: text("last_error"),
+  lastErrorAt: ts("last_error_at"),
+  updatedAt: ts("updated_at").notNull().default(now()),
+});
 
 /** What someone has typed and not sent, sealed: it survives a closed tab and warns colleagues. */
 export const messageDraft = pgTable(

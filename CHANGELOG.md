@@ -101,6 +101,24 @@ All notable changes to this project are documented here. The format follows
   zone); it is held back if the guest writes first. Insert any part of the guide with "/". Unsent
   replies are saved as you type, and colleagues see who is writing.
 
+- Help with the words, with your own Claude key (spec 09 §9.3a, MSG-14 to MSG-18, personas
+  `guest_relations` and `org_owner`): in the reply box a model writes a reply from your calendar and
+  guide, writes out your notes, changes the tone or translates. It lands in the box with a way back
+  and marks every number your facts do not contain; it cannot send. Settings → AI writing checks the
+  key, says what leaves (never names, contacts, codes or payments) and records who agreed. A
+  self-hosted installation can use its own model server instead.
+
+- Guests' messages in your language, under the original (MSG-18): translated by Chrome or Edge on
+  your own computer when they can, so nothing leaves and no key is needed, otherwise by the
+  connected model on a click. A reply you had translated keeps your own words beside it, and a draft
+  in a language you do not read says what it means.
+
+- Claude and the API know what the inbox knows (spec 04 §4.7a): `read_conversation` gives each open
+  question with its fact, the possible answers and the reply already written; `send_message` takes
+  a time and is taken back with `cancel_message`; `agree_hours` and `report_problem` keep what a
+  reply promises. `@channex-pms/sdk` now has a method for every operation (15 were missing), and a
+  refusal (409) is thrown as an error instead of returned as data.
+
 - The stay beside the conversation: hours, who leaves before and arrives after, whether the
   nights around it are free, repairs. The reservation page shows and changes the agreed hours.
 
@@ -507,11 +525,7 @@ All notable changes to this project are documented here. The format follows
   labels what the draft used and warns on the two things worth knowing: that it quotes a section
   the guest portal is still holding back, and that the guide does not answer a question we
   recognised — the second links to the guide, because writing the section once stops the question
-  coming back. Nothing is sent: the draft fills the box and a human presses send. The
-  `LlmProvider` port is there for an operator who wants a model, off by default
-  (`NoLlmProvider`), and its input type carries the question, the guide text and dateless stay
-  facts with no field for a name, a contact or the thread's history — so "no guest PII leaves the
-  deployment" holds by construction rather than by review.
+  coming back. Nothing is sent: the draft fills the box and a human presses send.
 
 - Guest guide per property (spec 10 §10.6b, gap 4 of `docs/research/2026-09-competitors.md`):
   the eight questions every guest asks — the Wi-Fi, how to get in, parking, house rules, how

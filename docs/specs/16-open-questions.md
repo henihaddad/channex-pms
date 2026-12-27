@@ -130,15 +130,12 @@ A real portfolio on `v0.1` at M2 matters more than anything else on this page.
 
 ### Q12 — AI features
 
-Spec stance: opt-in reply drafting behind an `LlmProvider` port, human always
-sends, off by default, self-hostable models supported. Confirm or extend
-(review responses? pricing suggestions?).
-
-**Partly answered by shipping it** (2026-10-26): the port exists with
-`NoLlmProvider` as the default, and reply drafting works without any model at all because
-the guest guide ([10 §10.6b](./10-booking-engine.md)) is the answer. What is left to confirm
-is which concrete adapter ships as the reference plugin, and whether review responses and
-pricing suggestions go the same way.
+**Answered by shipping it** (2026-10-26, 2026-12-27). Replies are written without any model, from the
+calendar, the booking and the guide ([09 §9.2a](./09-messaging-and-inbox.md)). An organization may
+connect Claude with its own key, and a self-hosted one its own server, for writing, changing and
+translating replies (§9.3a): on request only, with placeholders for names, codes and contacts, and
+with no way to send. Pricing suggestions need no model either
+([06 §6.5c](./06-inventory-and-rates.md)). Review responses stay with templates for now.
 
 ### Q13 — Mobile
 

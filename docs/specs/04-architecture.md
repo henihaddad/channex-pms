@@ -290,10 +290,13 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/reservations` (direct booking) | `booking:create` | `create_reservation` |
   | `POST /api/v1/reservations/{id}/room` (a room by its name) | `booking:assign_unit` | `move_reservation` |
   | `POST /api/v1/reservations/{id}/dates` (direct only; quotes unless `confirm`) | `booking:modify` | `change_reservation_dates` |
+  | `POST /api/v1/reservations/{id}/hours` (an agreed arrival or departure hour) | `booking:modify` | `agree_hours` |
   | `POST /api/v1/reservations/{id}/cancel` (direct only) | `booking:cancel` | `cancel_reservation` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
-  | `POST /api/v1/conversations/{id}/messages` | `message:send` | `send_message` |
+  | `POST /api/v1/conversations/{id}/messages` (now, or at `sendAt`) | `message:send` | `send_message` |
+  | `POST /api/v1/messages/{id}/cancel` (a reply still waiting) | `message:send` | `cancel_message` |
+  | `POST /api/v1/conversations/{id}/problems` (opens a repair) | `maintenance:create` | `report_problem` |
   | `POST /api/v1/conversations/{id}/notes` | `message:send` | `add_note` |
   | `GET /api/v1/reviews?filter=needs_reply\|all` | `review:read` | `list_reviews` |
   | `POST /api/v1/reviews/{id}/reply` | `review:respond` | `reply_to_review` |
@@ -329,11 +332,18 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   same queue as the console's composer (the channel, or email for a direct booking); an
   internal note needs `message:send` here (the console's note composer sits under
   `message:read`) so a read-only key never writes. Reading a conversation does not mark it
-  read for the team. Searching reservations by `q` also matches the lead guest's decrypted
+  read for the team. It also says what the inbox knows (spec 09 §9.2a): under `open`, each
+  question with the guest's sentence, the fact from the calendar, the booking or the guide,
+  the possible answers in the guest's language, whether the host has to decide, and the whole
+  reply already written, so the assistant answers from facts and not from a guess. A promise
+  is its own call: `agree_hours` moves the cleaning and the door code, `report_problem` opens
+  the repair. `sendAt` keeps a reply until its moment, and holds it back when the guest writes
+  first unless `holdIfGuestWrites` is false. Searching reservations by `q` also matches the lead guest's decrypted
   name on a bounded page, since names are sealed in SQL. The existing per-cell routes
   (`PATCH /api/v1/ari/rates`, `/restrictions`, `POST /api/v1/ari/bulk`, `GET
   /api/v1/ari/grid`, `GET|POST /api/v1/properties`) stay as they were. The OpenAPI document
-  lists the operations from the same table; `@channex-pms/sdk` has a method for each.
+  lists the operations from the same table; `@channex-pms/sdk` has a method for each, which a
+  test checks against the table.
 - **Settings → Connect Claude & API** (`/settings/api`): create a key (name, access level,
   Read only preselected so a new key can change nothing until someone chooses more), shown once
   with a copy button; the list shows name, access, visible prefix, created, last used and
