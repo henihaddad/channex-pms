@@ -25,6 +25,12 @@ import {
   pauseChannel,
   resumeChannel,
 } from "./channel-ops";
+import {
+  applyPriceSuggestions,
+  explainPrice,
+  listPriceSuggestions,
+  setSmartPricing,
+} from "./pricing-ops";
 
 // ---- shared bits -------------------------------------------------------------------------
 
@@ -809,6 +815,10 @@ export const OPS: readonly Op[] = [
   setPrices,
   setAvailability,
   setMinStay,
+  listPriceSuggestions,
+  explainPrice,
+  applyPriceSuggestions,
+  setSmartPricing,
   listReservations,
   getReservation,
   createReservation,

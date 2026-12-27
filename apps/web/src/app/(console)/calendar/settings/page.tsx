@@ -189,9 +189,10 @@ export default async function PricingSettingsPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const [t, tc, locale] = await Promise.all([
+  const [t, tc, tsp, locale] = await Promise.all([
     getTranslations("calendar.settings"),
     getTranslations("calendar"),
+    getTranslations("smartPricing"),
     getLocale(),
   ]);
   const today = new Date().toISOString().slice(0, 10);
@@ -308,7 +309,10 @@ export default async function PricingSettingsPage({
                 href: `/calendar/settings?ratePlanId=${p.id}`,
               }))}
             />
-            <span className="text-xs text-muted">{t("lead")}</span>
+            <span className="min-w-0 flex-1 basis-60 text-xs text-muted">{t("lead")}</span>
+            <LinkButton href={`/calendar/smart-pricing/${plan.id}`} size="sm" variant="soft">
+              {tsp("title")}
+            </LinkButton>
           </div>
 
           <Card title={t("nav.pricing")} id="pricing" className="scroll-mt-4">

@@ -36,6 +36,7 @@ import {
   replanOperations,
   runDailyCloses,
   runProvisioning,
+  runSmartPricing,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
 import { container } from "@/server/container";
@@ -101,6 +102,10 @@ export const POST = publicRoute("test_hook", async (req) => {
       await replanOperations(opsDeps, e);
       replanned++;
     }
+  // spec 06 §6.5: automatic listings are priced again, as they are after every booking
+  const smartPricing = body.orgId
+    ? await runSmartPricing({ db: c.db.db, clock: c.clock, crypto: c.crypto, log }, body.orgId)
+    : [];
   const escalations = await escalateTurnovers(opsDeps);
   // spec 09: mirror threads and reviews, run automation, deliver what the console queued
   const messagingDeps = {
@@ -253,5 +258,6 @@ export const POST = publicRoute("test_hook", async (req) => {
     alerts,
     holds,
     platform,
+    smartPricing,
   });
 });

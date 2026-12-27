@@ -59,4 +59,43 @@ describe("sdk client", () => {
     expect(calls[2]!.url).toBe("https://pms.example/api/v1/conversations/t1/messages");
     expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ propertyId: "p", text: "Hello" });
   });
+
+  it("asks for smart prices, the sum behind one, and applies the nights the host picked", async () => {
+    const calls: Array<{ url: string; method: string; body: unknown }> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push({
+        url: input instanceof Request ? input.url : input.toString(),
+        method: init?.method ?? "GET",
+        body: init?.body ? JSON.parse(init.body as string) : undefined,
+      });
+      return new Response(JSON.stringify({ listings: [] }), { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", token: "t", fetch: fake });
+    await c.pricing.suggestions({ propertyId: "p", days: 30 });
+    await c.pricing.explain({ propertyId: "p", night: "2026-12-31" });
+    await c.pricing.apply({ propertyId: "p", nights: ["2026-12-31"] });
+    await c.pricing.set({ propertyId: "p", mode: "automatic", minMinor: 9000 });
+    expect(calls).toEqual([
+      {
+        url: "https://pms.example/api/v1/pricing/suggestions?propertyId=p&days=30",
+        method: "GET",
+        body: undefined,
+      },
+      {
+        url: "https://pms.example/api/v1/pricing/explain?propertyId=p&night=2026-12-31",
+        method: "GET",
+        body: undefined,
+      },
+      {
+        url: "https://pms.example/api/v1/pricing/suggestions/apply",
+        method: "POST",
+        body: { propertyId: "p", nights: ["2026-12-31"] },
+      },
+      {
+        url: "https://pms.example/api/v1/pricing/smart",
+        method: "PUT",
+        body: { propertyId: "p", mode: "automatic", minMinor: 9000 },
+      },
+    ]);
+  });
 });

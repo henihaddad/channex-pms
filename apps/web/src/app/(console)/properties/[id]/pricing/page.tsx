@@ -9,6 +9,7 @@ import {
   Chip,
   Field,
   Label,
+  LinkButton,
   PageHeader,
   Select,
   Stat,
@@ -150,9 +151,10 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
   const todayIso = today();
   const d = await load(id, todayIso);
   if (!d) notFound();
-  const [t, tp, locale] = await Promise.all([
+  const [t, tp, tsp, locale] = await Promise.all([
     getTranslations("pricing"),
     getTranslations("properties"),
+    getTranslations("smartPricing"),
     getLocale(),
   ]);
   const s = d.settings;
@@ -182,11 +184,13 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
       ? "—"
       : src === "rate_import"
         ? provider
-        : src === "derived"
-          ? t("sourceDerived")
-          : (AUTOMATED_RATE_SOURCES as readonly string[]).includes(src)
-            ? t("sourceDefault")
-            : t("sourceHand");
+        : src === "smart_pricing"
+          ? tsp("source")
+          : src === "derived"
+            ? t("sourceDerived")
+            : (AUTOMATED_RATE_SOURCES as readonly string[]).includes(src)
+              ? t("sourceDefault")
+              : t("sourceHand");
 
   return (
     <div className="space-y-5">
@@ -197,6 +201,13 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
           { label: t("tabPricing") },
         ]}
         title={t("tabPricing")}
+        actions={
+          d.ratePlans[0] ? (
+            <LinkButton href={`/calendar/smart-pricing/${d.ratePlans[0].id}`}>
+              {tsp("title")}
+            </LinkButton>
+          ) : null
+        }
       />
 
       {s.lastError ? (

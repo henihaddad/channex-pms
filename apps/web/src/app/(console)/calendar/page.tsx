@@ -7,20 +7,27 @@ import { withPermission } from "@/server/with-permission";
 import { listGroups } from "../properties/properties.actions";
 import { CalendarView, type CalendarMode } from "@/components/calendar-view";
 import { CALENDAR_LABEL_KEYS, type CalendarLabels } from "@/components/calendar-labels";
+import { smartSuggestions, type SmartSuggestion } from "@/server/smart-pricing";
 import { YearView } from "./year-view";
 
-/** The listings the switchers offer, and the pricing engine's open proposals (the price tips). */
+/**
+ * The listings the switchers offer, and the price tips: what a pricing engine proposes through
+ * the rate import, and what smart pricing suggests.
+ */
 const loadCalendarContext = withPermission<
   [],
   {
     properties: Array<{ id: string; title: string }>;
     tips: Array<{ propertyId: string | null; title: string; link: string }>;
+    smart: SmartSuggestion[];
+    smartPlanIds: string[];
   }
 >("ari:read", { scope: "organization", audit: false }, async (ctx) => ({
   properties: await rawRows<{ id: string; title: string }>(
     ctx.tx,
     sql`select id, title from property where archived_at is null and state <> 'archived' order by title, id`,
   ),
+  ...(await smartSuggestions(ctx)),
   tips: await rawRows<{ propertyId: string | null; title: string; link: string }>(
     ctx.tx,
     sql`select property_id as "propertyId", title, link from alert where type = 'rate_import_pending' and state = 'open' order by created_at desc limit 20`,
@@ -54,7 +61,10 @@ export default async function CalendarPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const t = await getTranslations("calendar");
+  const [t, tsp] = await Promise.all([
+    getTranslations("calendar"),
+    getTranslations("smartPricing"),
+  ]);
   const [groups, ctx, phone] = await Promise.all([
     guard(() => listGroups()),
     guard(() => loadCalendarContext()),
@@ -65,6 +75,14 @@ export default async function CalendarPage({
   const labels = Object.fromEntries(
     CALENDAR_LABEL_KEYS.map((k) => [k, t.raw(k) as string]),
   ) as CalendarLabels;
+  const tips = [
+    ...ctx.tips,
+    ...ctx.smart.map((s) => ({
+      propertyId: s.propertyId,
+      title: tsp("tip", { listing: s.name, n: s.nights }),
+      link: `/calendar/smart-pricing/${s.ratePlanId}#changes`,
+    })),
+  ];
   const propertyId = sp.propertyId ?? sp.property;
   const fromParam = sp.from ?? sp.date;
   const from = fromParam && ISO.test(fromParam) ? fromParam : today;
@@ -101,7 +119,7 @@ export default async function CalendarPage({
           }
           properties={ctx.properties}
           from={sp.from && ISO.test(sp.from) ? sp.from : today}
-          tipsCount={ctx.tips.length}
+          tipsCount={tips.length}
           labels={labels}
         />
       ) : (
@@ -112,7 +130,8 @@ export default async function CalendarPage({
           propertyId={propertyId}
           groups={groups}
           properties={ctx.properties}
-          tips={ctx.tips}
+          tips={tips}
+          smartPlanIds={ctx.smartPlanIds}
           phone={phone}
           labels={labels}
         />

@@ -16,7 +16,13 @@ import type { RateCell, RestrictionValues } from "../inventory/ari.js";
  * counts as a hand edit and holds the cell against an import for the hold window (YR-5),
  * so a new automated writer must be listed here or it will fight itself.
  */
-export const AUTOMATED_RATE_SOURCES = ["seed", "derived", "horizon", "rate_import"] as const;
+export const AUTOMATED_RATE_SOURCES = [
+  "seed",
+  "derived",
+  "horizon",
+  "rate_import",
+  "smart_pricing",
+] as const;
 
 /** One recommendation: a price for one night on one of the engine's listings. */
 export interface RateImportRow {

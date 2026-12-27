@@ -167,6 +167,8 @@ export const CALENDAR_LABEL_KEYS = [
   "weekdayShort",
   "weekend",
   "weekendPrice",
+  "whyPrice",
+  "suggestPrice",
   "wouldChange",
   "yearHint",
   "yourPrice",

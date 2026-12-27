@@ -181,6 +181,20 @@ export {
 } from "./worker/runtime.js";
 export { collectDuePayments, type PaymentsDeps } from "./payments.js";
 export { runScheduledRateImports, type RateImportDeps, type RateImportRun } from "./pricing.js";
+export {
+  applySmartPrices,
+  learnSmartPricing,
+  LOOK_BACK_DAYS,
+  proposeSmartPrices,
+  runAllSmartPricing,
+  runSmartPricing,
+  SMART_HORIZON_DAYS,
+  smartLookBack,
+  usualPace,
+  type SmartPricingDeps,
+  type SmartProposal,
+  type SmartRunResult,
+} from "./smart-pricing.js";
 export { moneyQueue, type MoneyQueue } from "./financials.js";
 export {
   financialOverview,

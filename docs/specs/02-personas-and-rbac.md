@@ -293,7 +293,7 @@ operators to authorise.
   | Full access | Every permission except the list below |
   | Read only | Every `:read`, `:read_pii`, `:read_financial` permission except the list below |
   | Messages only | Read properties and bookings (with guest names), read and send guest messages, close threads, read templates, read and answer reviews, read channels |
-  | Prices & availability only | Read properties, inventory, bookings and channels; read and change rates, availability and restrictions; bulk edits |
+  | Prices & availability only | Read properties, inventory, bookings and channels; read and change rates, availability and restrictions; bulk edits; smart pricing settings |
 
   **Never on a key**, whatever the level: `api_key:*`, `webhook:manage`, `member:invite`,
   `member:update_role`, `member:remove`, `role:manage_custom`, `org:update`, `org:delete`,

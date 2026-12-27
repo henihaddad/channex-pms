@@ -26,6 +26,7 @@ import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
 import { extendHorizons } from "../horizon.js";
 import { runScheduledRateImports } from "../pricing.js";
+import { runAllSmartPricing, runSmartPricing } from "../smart-pricing.js";
 import {
   closeThreadRemote,
   deliverOutbound,
@@ -227,6 +228,15 @@ export async function handleQueueJob(
           log.debug({ ...r, dedupeKey: ev.dedupeKey }, "availability.derived");
           // RES-4, OPS-1, OPS-3, INV-14: turnover tasks and access credentials follow the revision
           await replanOperations(d.ops, ev);
+          // YR-1: a booking or a cancellation changes demand and opens or closes gaps
+          const { propertyId } = ev.payload as { propertyId?: string };
+          if (propertyId)
+            await enqueue(
+              QUEUES.system,
+              "smart_pricing.property",
+              { orgId: ev.orgId, propertyId },
+              { jobId: `smart_pricing:${propertyId}:${String(Math.floor(Date.now() / 60_000))}` },
+            );
         } else if (ev.type === "booking.pull") {
           const pull = ev.payload as BookingProcessJob;
           await processBookings(
@@ -410,6 +420,20 @@ export async function runSystemJob(
         providers: w.rateImporters ?? {},
       });
       if (runs.length > 0) log.info({ runs: runs.length }, "rate_import.swept");
+      return;
+    }
+    case "smart_pricing.nightly": {
+      const runs = await runAllSmartPricing({ db, clock: w.clock, crypto: w.crypto, log });
+      if (runs.length > 0)
+        log.info(
+          { plans: runs.length, nights: runs.reduce((n, r) => n + r.changed, 0) },
+          "smart_pricing.swept",
+        );
+      return;
+    }
+    case "smart_pricing.property": {
+      const p = data as { orgId: string; propertyId: string };
+      await runSmartPricing({ db, clock: w.clock, crypto: w.crypto, log }, p.orgId, p.propertyId);
       return;
     }
     case "channel.health_poll":
@@ -602,6 +626,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "horizon.extend", pattern: "15 2 * * *" },
   // after the horizon is extended, so an engine's prices land on nights that exist
   { name: "rates.import", pattern: "40 2 * * *" },
+  // a new day moves every last-minute price, so this runs whether or not anything was booked
+  { name: "smart_pricing.nightly", pattern: "50 2 * * *" },
   { name: "channel.health_poll", every: 300_000 },
   { name: "ops.escalate", every: 60_000 },
   { name: "messages.poll", every: 120_000 },

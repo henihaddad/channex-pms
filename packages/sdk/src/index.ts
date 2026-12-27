@@ -315,6 +315,59 @@ export interface Review {
   reply: { body: string; deliveryState: string; sentAt: string | null } | null;
   reservationId: string | null;
 }
+export type PricingMode = "off" | "suggest" | "automatic";
+export interface PricedListing {
+  propertyId: string;
+  ratePlanId: string;
+  listing: string;
+  currency: string;
+  mode: PricingMode;
+}
+export interface PriceSuggestions {
+  listings: Array<
+    PricedListing & {
+      nightsToChange: number;
+      nights: Array<{
+        night: string;
+        priceNowMinor: number | null;
+        smartPriceMinor: number;
+        minStayNow?: number;
+        minStay?: number;
+        reason: string;
+      }>;
+    }
+  >;
+  /** Listings with suggestions that did not fit in this answer: ask per property. */
+  moreListings: number;
+  modes: Record<PricingMode, number>;
+}
+export interface PriceExplanation extends PricedListing {
+  night: string;
+  status: "open" | "booked" | "blocked" | "closed";
+  priceNowMinor: number | null;
+  smartPriceMinor: number;
+  keptAtHandTypedPrice: boolean;
+  minStayNow: number;
+  suggestedMinStay: number | null;
+  /** The amounts of the used steps add up to `smartPriceMinor`. */
+  sum: Array<{
+    step: string;
+    detail?: string;
+    percent: number;
+    amountMinor: number;
+    used: boolean;
+  }>;
+}
+export interface SmartPricingInput {
+  propertyId: string;
+  /** Omit for every base rate plan of the property. */
+  ratePlanId?: string;
+  mode?: PricingMode;
+  baseMinor?: number;
+  minMinor?: number;
+  maxMinor?: number;
+  goal?: "fill" | "balanced" | "rate";
+}
 export interface Today {
   today: string;
   arrivals: Array<{
@@ -335,6 +388,11 @@ export interface Today {
     nightsRefusedByChannel: number;
   };
 }
+
+const strings = (q: object): Record<string, string | undefined> =>
+  Object.fromEntries(
+    Object.entries(q).map(([k, v]) => [k, v === undefined ? undefined : String(v)]),
+  );
 
 export function createClient(opts: ClientOptions) {
   const f = opts.fetch ?? fetch;
@@ -379,9 +437,7 @@ export function createClient(opts: ClientOptions) {
           "GET",
           "/api/v1/reservations",
           undefined,
-          Object.fromEntries(
-            Object.entries(q).map(([k, v]) => [k, v === undefined ? undefined : String(v)]),
-          ),
+          strings(q),
         ),
       get: (id: string) => call<Record<string, unknown>>("GET", `/api/v1/reservations/${id}`),
       create: (input: DirectReservationInput) =>
@@ -399,9 +455,7 @@ export function createClient(opts: ClientOptions) {
           "GET",
           "/api/v1/conversations",
           undefined,
-          Object.fromEntries(
-            Object.entries(q).map(([k, v]) => [k, v === undefined ? undefined : String(v)]),
-          ),
+          strings(q),
         ),
       get: (id: string) => call<Conversation>("GET", `/api/v1/conversations/${id}`),
       /** Sent to the guest through the channel they wrote on, or by email for a direct booking. */
@@ -416,14 +470,7 @@ export function createClient(opts: ClientOptions) {
     },
     reviews: {
       list: (q: { filter?: "all" | "needs_reply"; propertyId?: string; maxRating?: number } = {}) =>
-        call<{ total: number; reviews: Review[] }>(
-          "GET",
-          "/api/v1/reviews",
-          undefined,
-          Object.fromEntries(
-            Object.entries(q).map(([k, v]) => [k, v === undefined ? undefined : String(v)]),
-          ),
-        ),
+        call<{ total: number; reviews: Review[] }>("GET", "/api/v1/reviews", undefined, strings(q)),
       reply: (id: string, propertyId: string, text: string) =>
         call<{ responseId: string; delivery: string }>("POST", `/api/v1/reviews/${id}/reply`, {
           propertyId,
@@ -465,6 +512,38 @@ export function createClient(opts: ClientOptions) {
           undefined,
           { propertyId },
         ),
+    },
+    /** Smart pricing: what it would change and why, applying it, and its main settings. */
+    pricing: {
+      suggestions: (q: { propertyId?: string; days?: number; limit?: number } = {}) =>
+        call<PriceSuggestions>("GET", "/api/v1/pricing/suggestions", undefined, strings(q)),
+      explain: (q: { propertyId: string; ratePlanId?: string; night: string }) =>
+        call<PriceExplanation>("GET", "/api/v1/pricing/explain", undefined, q),
+      /** Omit `nights` for every suggested night; `undoId` goes to `ari.undo`. */
+      apply: (input: { propertyId: string; ratePlanId?: string; nights?: string[] }) =>
+        call<{
+          listings: Array<
+            PricedListing & {
+              nightsChanged: number;
+              nightsKeptAtHandTypedPrice: number;
+              nightsHeldByPriceLimits: number;
+              undoId: string | null;
+            }
+          >;
+        }>("POST", "/api/v1/pricing/suggestions/apply", input),
+      set: (input: SmartPricingInput) =>
+        call<{
+          listings: Array<
+            PricedListing & {
+              baseMinor: number | null;
+              minMinor: number | null;
+              maxMinor: number | null;
+              nightsChanged: number;
+              nightsToReview: number;
+              undoId: string | null;
+            }
+          >;
+        }>("PUT", "/api/v1/pricing/smart", input),
     },
     openapi: () => call<Record<string, unknown>>("GET", "/api/v1/openapi.json"),
   };

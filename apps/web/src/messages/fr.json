@@ -1217,7 +1217,9 @@
       "syncLink": "Voir l'état de la synchro",
       "back": "Retour au calendrier",
       "saveNote": "Enregistrer garde majorations, arrondi, remises, conseils de prix et limites de prix. Prix et limites de séjour s'appliquent avec leur propre aperçu ci-dessus."
-    }
+    },
+    "whyPrice": "Pourquoi ce prix ?",
+    "suggestPrice": "Suggérer un prix"
   },
   "channels": {
     "title": "Canaux",
@@ -4432,5 +4434,294 @@
     "forbiddenTitle": "Vous n'avez pas accès à cette page",
     "forbiddenBody": "Votre rôle ne comprend pas ce dont cette page a besoin. Demandez l'accès à un administrateur de votre organisation.",
     "loading": "Chargement…"
+  },
+  "smartPricing": {
+    "title": "Prix intelligents",
+    "lead": "Un prix pour chaque nuit libre, calculé à partir de vos propres réservations. Chaque prix montre son calcul, et rien ne change sans votre accord.",
+    "listing": "Logement",
+    "cancel": "Annuler",
+    "undo": "Annuler ce changement",
+    "rules": "Vos règles",
+    "paused": "L'automatisation est en pause pour cette propriété : les prix intelligents ne s'appliquent pas tout seuls. Vous pouvez toujours les appliquer à la main.",
+    "importRuns": "Cette propriété reçoit déjà ses prix automatiquement d'un import. Passez l'import en suggestion avant de laisser les prix intelligents agir seuls.",
+    "status": {
+      "open": "Libre",
+      "booked": "Réservée",
+      "blocked": "Bloquée",
+      "closed": "Fermée"
+    },
+    "series": {
+      "now": "Calendrier actuel",
+      "smart": "Prix intelligent"
+    },
+    "mode": {
+      "title": "Fonctionnement",
+      "off": "Désactivé",
+      "offHint": "Les prix restent tels quels.",
+      "suggest": "Suggestions",
+      "suggestHint": "Vous voyez chaque changement avant de l'appliquer.",
+      "automatic": "Automatique",
+      "automaticHint": "Les prix sont mis à jour chaque nuit et après chaque réservation. Les prix que vous saisissez restent."
+    },
+    "lastRun": {
+      "automatic": "Dernière mise à jour il y a {when} : {n, plural, =0 {rien à changer} one {# nuit modifiée} other {# nuits modifiées}}.",
+      "suggest": "Dernier calcul il y a {when}.",
+      "undo": "Annuler cette mise à jour"
+    },
+    "firstNumbers": {
+      "title": "Nous avons rempli cette page avec vos propres prix",
+      "bookings": "Base, limites, mois et jours viennent de {n, plural, one {# nuit vendue} other {# nuits vendues}}. Vérifiez-les, puis enregistrez.",
+      "calendar": "Il y a encore peu de réservations : ces chiffres viennent de {n, plural, one {# nuit} other {# nuits}} déjà tarifées dans votre calendrier. Vérifiez-les, puis enregistrez."
+    },
+    "chart": {
+      "title": "Vos prix, actuels et intelligents",
+      "label": "Prix par nuit. Utilisez les flèches pour passer d'une nuit à l'autre.",
+      "summary": "{n, plural, one {Prochaine nuit libre} other {# prochaines nuits libres}} : {now} en moyenne aujourd'hui, {smart} avec ces règles ({change}).",
+      "noPrices": "Le calendrier n'a pas encore de prix.",
+      "range": "Nuits affichées",
+      "nights": "{n} nuits",
+      "min": "Minimum",
+      "max": "Maximum",
+      "notForSale": "Bloquée ou fermée",
+      "table": "Voir ces nuits dans un tableau"
+    },
+    "table": {
+      "night": "Nuit",
+      "status": "État",
+      "reason": "Raison principale"
+    },
+    "why": {
+      "total": "Prix intelligent",
+      "change": "Le calendrier demande {now}. Ces règles demandent {smart}.",
+      "same": "Le calendrier demande déjà {price}.",
+      "unpriced": "Le calendrier n'a pas encore de prix pour cette nuit.",
+      "booked": "Cette nuit est réservée : son prix ne change pas. Le calcul montre ce que les règles demanderaient.",
+      "blocked": "Cette nuit est bloquée : son prix ne change pas.",
+      "closed": "Cette nuit est fermée à la vente : son prix ne change pas.",
+      "none": "Choisissez une nuit pour voir le calcul de son prix.",
+      "skipped": "Non déduit en plus : {list}. Seule la plus forte remise compte.",
+      "refused": "Non appliqué : {reason}. Les limites de cette propriété sont dans l'onglet Import de prix.",
+      "kept": "Vous avez saisi {price} : les prix intelligents ne touchent pas à cette nuit.",
+      "handBack": "Reprendre le prix intelligent"
+    },
+    "stay": {
+      "gap": "Séjour minimum de {to, plural, one {# nuit} other {# nuits}} au lieu de {from}, pour que le trou puisse être réservé.",
+      "short_stay": "Séjour minimum de {to, plural, one {# nuit} other {# nuits}} au lieu de {from}, car l'arrivée est proche.",
+      "event": "Séjour minimum de {to, plural, one {# nuit} other {# nuits}} pour cet événement.",
+      "usual": "Séjour minimum de nouveau à {to, plural, one {# nuit} other {# nuits}}."
+    },
+    "factor": {
+      "base": "Prix de base",
+      "weekday": "Nuit du {day}",
+      "demandUp": "Se vend plus vite que d'habitude",
+      "demandDown": "Se vend moins vite que d'habitude",
+      "demandHint": "{booked} nuits sur {sellable} autour sont réservées ; {usual} % est habituel à cette distance",
+      "farOut": "Lointaine",
+      "lastMinute": "Dernière minute",
+      "leadHint": "{n, plural, one {dans # jour} other {dans # jours}}",
+      "today": "Ce soir",
+      "gap": "Trou {n, plural, one {d'une nuit} other {de # nuits}} entre deux réservations",
+      "rounding": "Arrondi",
+      "floor": "Relevé à votre minimum",
+      "ceiling": "Plafonné à votre maximum",
+      "limitHint": "Votre limite est {price}"
+    },
+    "own": {
+      "open": "Fixer mon prix",
+      "label": "Votre prix pour cette nuit",
+      "save": "Utiliser ce prix",
+      "keeps": "Les prix intelligents ne toucheront plus à cette nuit tant que vous ne la leur rendez pas."
+    },
+    "changes": {
+      "title": "{n, plural, =0 {Aucun changement en attente} one {# nuit à changer} other {# nuits à changer}}",
+      "none": "Chaque nuit libre a déjà son prix intelligent.",
+      "lead": "Cochez les nuits voulues, ou appliquez tout. Vous pourrez annuler ensuite.",
+      "automatic": "Elles changeront à l'enregistrement.",
+      "pick": "Choisir",
+      "applyAll": "Appliquer {n, plural, one {# nuit} other {les # nuits}}",
+      "applySome": "Appliquer {n, plural, one {# nuit} other {# nuits}}",
+      "more": "Voir les {n} nuits",
+      "fewer": "Réduire",
+      "base": "Votre prix de base",
+      "stay": "séjour minimum {n, plural, one {# nuit} other {# nuits}}",
+      "kept": "{n, plural, one {# nuit garde} other {# nuits gardent}} le prix que vous avez saisi.",
+      "refused": "{n, plural, one {# nuit est retenue} other {# nuits sont retenues}} par les limites de prix de la propriété."
+    },
+    "back": {
+      "title": "Vos {n} dernières nuits avec ces règles",
+      "lead": "Ce qui s'est vendu et ce qui est resté vide est réel. Le prix des règles est celui qu'elles auraient demandé.",
+      "sold": "{n, plural, one {# nuit vendue} other {# nuits vendues}}",
+      "empty": "{n, plural, one {# nuit restée vide} other {# nuits restées vides}}",
+      "paid": "Payé par les voyageurs, en moyenne",
+      "asked": "Demandé par vous, en moyenne",
+      "rules": "Ces règles auraient demandé",
+      "quarter": "{n, plural, one {# d'entre elles aurait coûté} other {# d'entre elles auraient coûté}} moins cher. Si une sur quatre s'était vendue à ce prix : {sum}."
+    },
+    "prices": {
+      "title": "Vos prix",
+      "lead": "Chaque prix part de la base et ne sort jamais des limites.",
+      "min": "Minimum",
+      "minHint": "Jamais en dessous",
+      "base": "Prix de base",
+      "baseHint": "Une nuit de semaine normale",
+      "max": "Maximum",
+      "maxHint": "Jamais au-dessus",
+      "learned": {
+        "bookings": "D'après {n, plural, one {# nuit vendue} other {# nuits vendues}} : minimum {min}, base {base}, maximum {max}.",
+        "calendar": "D'après {n, plural, one {# nuit} other {# nuits}} de votre calendrier : minimum {min}, base {base}, maximum {max}."
+      },
+      "useLearned": "Utiliser ces chiffres"
+    },
+    "goal": {
+      "title": "Ce qui compte le plus",
+      "lead": "Règle les remises et les hausses d'un coup. Affinez-les plus bas.",
+      "fill": "Remplir plus de nuits",
+      "balanced": "Équilibré",
+      "rate": "Défendre mon prix",
+      "numbers": "Jusqu'à {off} % de moins les {days} derniers jours, {gap} % de moins sur les petits trous, jusqu'à {up} % de plus quand les nuits partent vite, jusqu'à {down} % de moins sinon.",
+      "own": "Vous utilisez vos propres chiffres."
+    },
+    "shape": {
+      "title": "Saisons et jours de la semaine",
+      "lead": "Ce que vaut chaque mois et chaque nuit de la semaine par rapport à la base. Faites glisser une barre ou utilisez les flèches.",
+      "startFrom": "Partir de",
+      "learned": "Vos réservations",
+      "flat": "Pareil toute l'année",
+      "beach": "Plage",
+      "city": "Ville",
+      "ski": "Ski",
+      "week": "Nuits de la semaine"
+    },
+    "events": {
+      "title": "Événements et jours fériés",
+      "lead": "Des nuits nommées, avec leur propre variation de prix et leur séjour minimum.",
+      "none": "Aucun événement. Ajoutez un festival ou un long week-end et ses nuits changent aussitôt.",
+      "add": "Ajouter un événement",
+      "remove": "Retirer",
+      "removeNamed": "Retirer {name}",
+      "name": "Nom",
+      "namePlaceholder": "Festival d'été",
+      "from": "Première nuit",
+      "to": "Dernière nuit",
+      "change": "Variation, %",
+      "minStay": "Séjour minimum",
+      "minStayShort": "min. {n, plural, one {# nuit} other {# nuits}}",
+      "problem": {
+        "name": "Donnez un nom à l'événement.",
+        "dates": "Choisissez de vraies dates.",
+        "order": "La dernière nuit est avant la première.",
+        "long": "Un événement dure moins de quatre mois.",
+        "change": "Indiquez une variation de prix ou un séjour minimum."
+      }
+    },
+    "fine": {
+      "title": "Réglages fins",
+      "lead": "Les chiffres derrière votre objectif. De toutes les remises, seule la plus forte est déduite.",
+      "percentOff": "Pourcentage de remise",
+      "percentUp": "Pourcentage de hausse",
+      "days": "Jours",
+      "nights": "Nuits",
+      "lastMinute": "Baisser jusqu'à <off></off> % les <days></days> derniers jours avant une nuit, un peu plus chaque jour.",
+      "gap": "Baisser de <off></off> % les trous de <nights></nights> nuits au plus entre deux réservations.",
+      "gapStay": "Laisser réserver tout le trou : raccourcir le séjour minimum pour qu'il tienne.",
+      "demand": "Monter jusqu'à <up></up> % quand les nuits partent plus vite que d'habitude, et baisser jusqu'à <down></down> % quand elles partent moins vite.",
+      "farOut": "Ajouter <up></up> % aux nuits à plus de <days></days> jours.",
+      "shortStay": "Les <days></days> derniers jours, accepter des séjours de <nights></nights> nuits. Zéro jour laisse les séjours minimums tels quels.",
+      "rounding": "Arrondir les prix",
+      "round": {
+        "none": "Ne pas arrondir",
+        "unit": "Au montant entier",
+        "five": "Au multiple de 5",
+        "nine": "Pour finir par 9"
+      }
+    },
+    "copy": {
+      "title": "Utiliser ces règles sur d'autres logements",
+      "lead": "Saisons, événements et remises sont copiés. Chaque logement garde ses prix, ses limites et son mode.",
+      "do": "Copier les règles"
+    },
+    "basis": {
+      "property": "« D'habitude » : l'avance avec laquelle ce logement s'est vendu sur un an.",
+      "account": "Ce logement est trop récent pour avoir ses habitudes : « d'habitude » est l'avance avec laquelle tous vos logements se sont vendus sur un an.",
+      "none": "Trop peu de nuits passées pour dire ce qui est habituel : la demande ne fait pas encore bouger les prix.",
+      "market": "Ces prix utilisent vos réservations et votre calendrier. Ils n'utilisent ni données de marché ni prix d'autres hôtes."
+    },
+    "save": {
+      "title": "Changements non enregistrés",
+      "waiting": "Des changements ne sont pas enregistrés. Les prix du calendrier restent tels quels.",
+      "automatic": "Enregistrer change {n, plural, =0 {aucun prix maintenant} one {# prix maintenant} other {# prix maintenant}}, sur tous les canaux. Vous pourrez annuler.",
+      "discard": "Abandonner",
+      "do": "Enregistrer",
+      "saving": "Enregistrement…"
+    },
+    "done": {
+      "saved": {
+        "off": "Enregistré. Les prix intelligents sont désactivés et les prix restent tels quels.",
+        "suggest": "Enregistré. Rien n'a changé dans le calendrier ; les suggestions sont ci-dessous.",
+        "automatic": "Enregistré. Les prix sont déjà là où ces règles les veulent."
+      },
+      "automatic": "Les prix intelligents sont actifs. {n, plural, one {# nuit modifiée, en route} other {# nuits modifiées, en route}} vers vos canaux.",
+      "applied": "{n, plural, =0 {Rien à changer.} one {# nuit modifiée, en route vers vos canaux.} other {# nuits modifiées, en route vers vos canaux.}}",
+      "undone": "{n, plural, one {# nuit a repris} other {# nuits ont repris}} leur prix d'avant.",
+      "own": "{night} : le prix est maintenant {price}.",
+      "copied": "{n, plural, =0 {Aucun logement n'a pu prendre ces règles : ils n'ont pas encore de prix.} one {Copié sur # logement.} other {Copié sur # logements.}}"
+    },
+    "failed": {
+      "rate_import": "Cette propriété reçoit déjà ses prix automatiquement d'un import. Passez-le d'abord en suggestion.",
+      "already_undone": "Cette mise à jour a déjà été annulée.",
+      "forbidden": "Votre rôle ne permet pas de changer les prix.",
+      "other": "Cela n'a pas fonctionné. Rien n'a été modifié ; réessayez."
+    },
+    "problem": {
+      "base_missing": "Saisissez un prix de base pour voir les prix intelligents.",
+      "min_missing": "Saisissez un prix minimum pour voir les prix intelligents.",
+      "max_missing": "Saisissez un prix maximum pour voir les prix intelligents.",
+      "min_above_base": "Le minimum est au-dessus du prix de base.",
+      "max_below_base": "Le maximum est en dessous du prix de base."
+    },
+    "overview": {
+      "listing": "Logement",
+      "mode": "Mode",
+      "limits": "Minimum · base · maximum",
+      "next30": "30 prochaines nuits libres",
+      "toReview": "À revoir",
+      "nights": "{n, plural, one {# nuit} other {# nuits}}",
+      "byItself": "Fonctionne seul",
+      "notSetUp": "Non configuré",
+      "automatic": "Automatique",
+      "suggesting": "En suggestion",
+      "waiting": "Nuits à revoir",
+      "waitingHint": "Rien ne change avant que vous appliquiez",
+      "kept": "Gardées à votre prix",
+      "keptHint": "Nuits tarifées à la main",
+      "setUp": "{n, plural, one {Configurer # logement} other {Configurer # logements}}",
+      "settingUp": "Lecture de vos prix…",
+      "startTitle": "Partez des prix que vous utilisez déjà",
+      "startBody": "OTAbridge lit les nuits vendues et les prix de votre calendrier, puis remplit un prix de base, des limites, des saisons et des jours pour chaque logement. Ce ne sont que des suggestions : le calendrier reste tel quel tant que vous n'appliquez rien.",
+      "steps": {
+        "learn": "Il lit vos propres prix",
+        "learnHint": "Ce qui s'est vendu, quand et combien. Aucun tableur à remplir.",
+        "review": "Vous voyez chaque changement et son calcul",
+        "reviewHint": "Base, mois, jour, demande, trous : chaque étape en chiffres simples.",
+        "relax": "Passez en Automatique quand vous avez confiance",
+        "relaxHint": "Les limites tiennent toujours, vos prix saisis restent, et tout peut être annulé."
+      },
+      "emptyTitle": "Ajoutez d'abord un logement",
+      "emptyBody": "Les prix intelligents calculent un prix pour chaque nuit libre d'un logement.",
+      "addProperty": "Ajouter une propriété"
+    },
+    "tip": "{listing} : {n, plural, one {# prix à revoir} other {# prix à revoir}}",
+    "whyLink": "Pourquoi ce prix ?",
+    "source": "Prix intelligents",
+    "bulk": {
+      "all": "Choisir tous les logements",
+      "title": "{n, plural, one {# logement choisi} other {# logements choisis}}",
+      "apply": "Appliquer leurs prix",
+      "automatic": "Passer en automatique",
+      "suggest": "Suggérer seulement",
+      "off": "Désactiver",
+      "done": "{n, plural, one {# logement modifié.} other {# logements modifiés.}}",
+      "skipped": "{n, plural, one {# logement ignoré : il n'est pas configuré, ou un import fixe déjà ses prix.} other {# logements ignorés : ils ne sont pas configurés, ou un import fixe déjà leurs prix.}}"
+    }
   }
 }

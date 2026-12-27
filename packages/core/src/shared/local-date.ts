@@ -77,3 +77,12 @@ export class LocalDate {
     return this.toString();
   }
 }
+
+/**
+ * Whole days since 1 January 1970 for an ISO date. Loops over thousands of nights compare and
+ * index by this integer; anything else uses `LocalDate`. No time zone is involved: the text is
+ * a calendar date and UTC is only the ruler it is measured with.
+ */
+export function dayNumber(iso: string): number {
+  return Math.round(Date.parse(`${iso}T00:00:00Z`) / 86_400_000);
+}

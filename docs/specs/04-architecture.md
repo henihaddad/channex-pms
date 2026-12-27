@@ -281,6 +281,10 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `PUT /api/v1/ari/prices` | `ari:update_rate` | `set_prices` |
   | `PUT /api/v1/ari/availability` (open/close = stop-sell) | `ari:update_restriction` | `set_availability` |
   | `PUT /api/v1/ari/min-stay` | `ari:update_restriction` | `set_min_stay` |
+  | `GET /api/v1/pricing/suggestions?propertyId&days&limit` | `yield_rule:read` | `list_price_suggestions` |
+  | `GET /api/v1/pricing/explain?propertyId&ratePlanId&night` (the sum behind one price, [06 §6.5](./06-inventory-and-rates.md)) | `yield_rule:read` | `explain_price` |
+  | `POST /api/v1/pricing/suggestions/apply` | `ari:bulk_execute` | `apply_price_suggestions` |
+  | `PUT /api/v1/pricing/smart` (mode, base, limits, goal) | `yield_rule:update` | `set_smart_pricing` |
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
   | `POST /api/v1/reservations` (direct booking) | `booking:create` | `create_reservation` |

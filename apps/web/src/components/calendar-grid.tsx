@@ -92,6 +92,7 @@ export function CalendarGrid({
   groups,
   properties: allProperties,
   tips,
+  smartPlanIds,
   viewSwitch,
   labels: L,
 }: {
@@ -101,6 +102,8 @@ export function CalendarGrid({
   groups: Array<{ id: string; name: string }>;
   properties: Array<{ id: string; title: string }>;
   tips: Array<{ propertyId: string | null; title: string; link: string }>;
+  /** Rate plans with smart pricing on: their nights can say why they cost what they cost. */
+  smartPlanIds: string[];
   viewSwitch: ReactNode;
   labels: CalendarLabels;
 }) {
@@ -1704,6 +1707,7 @@ export function CalendarGrid({
             cells={selected}
             data={data}
             derivedOnly={derivedOnly}
+            smartPlanIds={smartPlanIds}
             bulk={bulk}
             onClose={clearSelection}
             onSave={async (s) => {
@@ -1985,6 +1989,7 @@ function SelectionPanel({
   cells,
   data,
   derivedOnly,
+  smartPlanIds,
   bulk,
   onClose,
   onSave,
@@ -2000,6 +2005,7 @@ function SelectionPanel({
   cells: Array<{ row: PlanRow; cell: RateCell }>;
   data: GridProperty[];
   derivedOnly: boolean;
+  smartPlanIds: string[];
   bulk: { preview?: { cellCount: number; warnings: string[]; blocked: string[] }; ops?: unknown[] };
   onClose: () => void;
   onSave: (s: SaveSpec) => Promise<void>;
@@ -2190,6 +2196,15 @@ function SelectionPanel({
                 })
               : null}
           </div>
+          {listing && listing.ratePlan.parentRatePlanId === null ? (
+            <Link
+              href={`/calendar/smart-pricing/${listing.ratePlan.id}?night=${dates[0]!}`}
+              className="self-start font-semibold text-accent hover:underline"
+              data-testid="panel-why-price"
+            >
+              {smartPlanIds.includes(listing.ratePlan.id) ? L.whyPrice : L.suggestPrice}
+            </Link>
+          ) : null}
           <div className="flex gap-1.5" role="group">
             <button
               type="button"

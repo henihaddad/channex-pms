@@ -139,6 +139,66 @@
     "permission": "yield_rule:update"
   },
   {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "applyAllSmartPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "applySmartPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "copySmartPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "saveSmartPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "setNightPriceAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:update_rate"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "setSmartPricingModeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "setUpSmartPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "undoSmartPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
     "file": "src/app/(console)/channels/channels.actions.ts",
     "export": "acknowledgeEventAction",
     "kind": "action",
@@ -2086,6 +2146,34 @@
     "kind": "route",
     "wrapper": "publicRoute",
     "publicReason": "catalogue"
+  },
+  {
+    "file": "src/app/api/v1/pricing/explain/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:read"
+  },
+  {
+    "file": "src/app/api/v1/pricing/smart/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:update"
+  },
+  {
+    "file": "src/app/api/v1/pricing/suggestions/apply/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/api/v1/pricing/suggestions/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:read"
   },
   {
     "file": "src/app/api/v1/properties/inventory/route.ts",

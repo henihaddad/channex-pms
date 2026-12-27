@@ -1217,7 +1217,9 @@
       "syncLink": "See sync health",
       "back": "Back to calendar",
       "saveNote": "Save keeps markup, rounding, discounts, price tips and price limits. Prices and stay limits apply with their own preview above."
-    }
+    },
+    "whyPrice": "Why this price?",
+    "suggestPrice": "Suggest a price"
   },
   "channels": {
     "title": "Channels",
@@ -4432,5 +4434,294 @@
     "forbiddenTitle": "You don't have access to this page",
     "forbiddenBody": "Your role doesn't include what this page needs. Ask an admin of your organization to give you access.",
     "loading": "Loading…"
+  },
+  "smartPricing": {
+    "title": "Smart pricing",
+    "lead": "A price for every open night, worked out from your own bookings. Every price shows its sum, and nothing changes until you say so.",
+    "listing": "Listing",
+    "cancel": "Cancel",
+    "undo": "Undo",
+    "rules": "Your rules",
+    "paused": "Automation is paused for this property, so smart pricing does not run by itself. You can still apply prices by hand.",
+    "importRuns": "This property already takes prices automatically from a rate import. Set the import to suggest before smart pricing can run by itself.",
+    "status": {
+      "open": "Open",
+      "booked": "Booked",
+      "blocked": "Blocked",
+      "closed": "Closed"
+    },
+    "series": {
+      "now": "Calendar now",
+      "smart": "Smart price"
+    },
+    "mode": {
+      "title": "How it runs",
+      "off": "Off",
+      "offHint": "Prices stay as they are.",
+      "suggest": "Suggest",
+      "suggestHint": "You see every change first and apply the ones you like.",
+      "automatic": "Automatic",
+      "automaticHint": "Prices update every night and after each booking. Prices you type yourself stay."
+    },
+    "lastRun": {
+      "automatic": "Last run {when} ago: {n, plural, =0 {nothing to change} one {# night changed} other {# nights changed}}.",
+      "suggest": "Last checked {when} ago.",
+      "undo": "Undo that run"
+    },
+    "firstNumbers": {
+      "title": "We filled this in from your own prices",
+      "bookings": "Base, limits, months and weekdays come from {n, plural, one {# night you sold} other {# nights you sold}}. Check them, then save.",
+      "calendar": "There are few bookings to learn from yet, so these come from {n, plural, one {# night} other {# nights}} already priced in your calendar. Check them, then save."
+    },
+    "chart": {
+      "title": "Your prices, now and smart",
+      "label": "Prices by night. Use the arrow keys to move between nights.",
+      "summary": "Next {n, plural, one {open night} other {# open nights}}: {now} on average now, {smart} with these rules ({change}).",
+      "noPrices": "The calendar has no prices yet.",
+      "range": "Nights shown",
+      "nights": "{n} nights",
+      "min": "Minimum",
+      "max": "Maximum",
+      "notForSale": "Blocked or closed",
+      "table": "Show these nights as a table"
+    },
+    "table": {
+      "night": "Night",
+      "status": "Status",
+      "reason": "Main reason"
+    },
+    "why": {
+      "total": "Smart price",
+      "change": "The calendar asks {now}. These rules ask {smart}.",
+      "same": "The calendar already asks {price}.",
+      "unpriced": "The calendar has no price for this night yet.",
+      "booked": "This night is booked, so its price stays as it is. The sum shows what the rules would ask.",
+      "blocked": "This night is blocked, so its price stays as it is.",
+      "closed": "This night is closed for sale, so its price stays as it is.",
+      "none": "Pick a night to see how its price is worked out.",
+      "skipped": "Not taken off as well: {list}. Only the largest discount counts.",
+      "refused": "Not applied: {reason}. The limits for this property are on the Pricing import tab.",
+      "kept": "You set {price} by hand, so smart pricing leaves this night alone.",
+      "handBack": "Use the smart price again"
+    },
+    "stay": {
+      "gap": "Minimum stay {to, plural, one {# night} other {# nights}} instead of {from}, so the gap can be booked.",
+      "short_stay": "Minimum stay {to, plural, one {# night} other {# nights}} instead of {from}, because arrival is close.",
+      "event": "Minimum stay {to, plural, one {# night} other {# nights}} for this event.",
+      "usual": "Minimum stay back to {to, plural, one {# night} other {# nights}}."
+    },
+    "factor": {
+      "base": "Base price",
+      "weekday": "{day} night",
+      "demandUp": "Selling faster than usual",
+      "demandDown": "Selling slower than usual",
+      "demandHint": "{booked} of {sellable} nights around it are booked; {usual}% is usual this far ahead",
+      "farOut": "Far ahead",
+      "lastMinute": "Last minute",
+      "leadHint": "{n, plural, one {# day to go} other {# days to go}}",
+      "today": "Tonight",
+      "gap": "{n, plural, one {One-night gap} other {#-night gap}} between bookings",
+      "rounding": "Rounded",
+      "floor": "Raised to your minimum",
+      "ceiling": "Held at your maximum",
+      "limitHint": "Your limit is {price}"
+    },
+    "own": {
+      "open": "Set my own price",
+      "label": "Your price for this night",
+      "save": "Use this price",
+      "keeps": "Smart pricing will leave this night alone until you hand it back."
+    },
+    "changes": {
+      "title": "{n, plural, =0 {No changes waiting} one {# night to change} other {# nights to change}}",
+      "none": "Every open night already has its smart price.",
+      "lead": "Tick the nights you want, or apply them all. You can undo it afterwards.",
+      "automatic": "These change when you save.",
+      "pick": "Choose",
+      "applyAll": "Apply {n, plural, one {# night} other {all # nights}}",
+      "applySome": "Apply {n, plural, one {# night} other {# nights}}",
+      "more": "Show all {n} nights",
+      "fewer": "Show fewer",
+      "base": "Your base price",
+      "stay": "minimum stay {n, plural, one {# night} other {# nights}}",
+      "kept": "{n, plural, one {# night keeps} other {# nights keep}} the price you typed.",
+      "refused": "{n, plural, one {# night is} other {# nights are}} held back by the price limits of the property."
+    },
+    "back": {
+      "title": "Your last {n} nights with these rules",
+      "lead": "What sold and what stayed empty is what happened. The rules' price is what they would have asked.",
+      "sold": "{n, plural, one {# night sold} other {# nights sold}}",
+      "empty": "{n, plural, one {# night stayed empty} other {# nights stayed empty}}",
+      "paid": "Guests paid, on average",
+      "asked": "You asked, on average",
+      "rules": "These rules would have asked",
+      "quarter": "{n, plural, one {# of them} other {# of them}} would have cost less. If one in four had sold at that price: {sum}."
+    },
+    "prices": {
+      "title": "Your prices",
+      "lead": "Every price starts at the base and never leaves the limits.",
+      "min": "Minimum",
+      "minHint": "Never below this",
+      "base": "Base price",
+      "baseHint": "A normal weeknight",
+      "max": "Maximum",
+      "maxHint": "Never above this",
+      "learned": {
+        "bookings": "From {n, plural, one {# night you sold} other {# nights you sold}}: minimum {min}, base {base}, maximum {max}.",
+        "calendar": "From {n, plural, one {# night} other {# nights}} in your calendar: minimum {min}, base {base}, maximum {max}."
+      },
+      "useLearned": "Use these numbers"
+    },
+    "goal": {
+      "title": "What matters most",
+      "lead": "Sets the discounts and increases in one step. Fine-tune them below.",
+      "fill": "Fill more nights",
+      "balanced": "Balanced",
+      "rate": "Hold my price",
+      "numbers": "Up to {off}% off in the last {days} days, {gap}% off short gaps, up to {up}% more when nights sell fast, up to {down}% less when they don't.",
+      "own": "You are using your own numbers."
+    },
+    "shape": {
+      "title": "Seasons and weekdays",
+      "lead": "How much more or less than the base each month and night of the week is worth. Drag a bar, or use the arrow keys.",
+      "startFrom": "Start from",
+      "learned": "Your bookings",
+      "flat": "Same all year",
+      "beach": "Beach",
+      "city": "City",
+      "ski": "Ski",
+      "week": "Nights of the week"
+    },
+    "events": {
+      "title": "Events and holidays",
+      "lead": "Named nights with their own price change and minimum stay.",
+      "none": "No events yet. Add a festival or a long weekend and its nights change at once.",
+      "add": "Add event",
+      "remove": "Remove",
+      "removeNamed": "Remove {name}",
+      "name": "Name",
+      "namePlaceholder": "Summer festival",
+      "from": "First night",
+      "to": "Last night",
+      "change": "Change, %",
+      "minStay": "Minimum stay",
+      "minStayShort": "min. {n, plural, one {# night} other {# nights}}",
+      "problem": {
+        "name": "Give the event a name.",
+        "dates": "Choose real dates.",
+        "order": "The last night is before the first.",
+        "long": "Keep an event under four months.",
+        "change": "Set a price change or a minimum stay."
+      }
+    },
+    "fine": {
+      "title": "Fine-tuning",
+      "lead": "The numbers behind your goal. Of all discounts, only the largest is taken off.",
+      "percentOff": "Percent off",
+      "percentUp": "Percent more",
+      "days": "Days",
+      "nights": "Nights",
+      "lastMinute": "Take up to <off></off>% off in the last <days></days> days before a night, a little more each day.",
+      "gap": "Take <off></off>% off gaps of up to <nights></nights> nights between two bookings.",
+      "gapStay": "Let guests book the whole gap: shorten the minimum stay to fit.",
+      "demand": "Go up to <up></up>% higher when nights sell faster than usual, and up to <down></down>% lower when they sell slower.",
+      "farOut": "Add <up></up>% to nights more than <days></days> days away.",
+      "shortStay": "In the last <days></days> days, accept stays of <nights></nights> nights. Zero days leaves minimum stays alone.",
+      "rounding": "Round prices",
+      "round": {
+        "none": "Don't round",
+        "unit": "To whole amounts",
+        "five": "To the nearest 5",
+        "nine": "To end in 9"
+      }
+    },
+    "copy": {
+      "title": "Use these rules on other listings",
+      "lead": "Seasons, events and discounts are copied. Each listing keeps its own prices, limits and mode.",
+      "do": "Copy the rules"
+    },
+    "basis": {
+      "property": "“Usual” is how early this listing sold over the last year.",
+      "account": "This listing is too new to have a pattern, so “usual” is how early your whole portfolio sold over the last year.",
+      "none": "There are too few past nights to say what is usual, so demand does not move prices yet.",
+      "market": "These prices use your own bookings and calendar. They do not use market data or other hosts' prices."
+    },
+    "save": {
+      "title": "Unsaved changes",
+      "waiting": "You have changes that are not saved. Prices in the calendar stay as they are.",
+      "automatic": "Saving changes {n, plural, =0 {no prices now} one {# price now} other {# prices now}}, on every channel. You can undo it.",
+      "discard": "Discard",
+      "do": "Save",
+      "saving": "Saving…"
+    },
+    "done": {
+      "saved": {
+        "off": "Saved. Smart pricing is off and prices stay as they are.",
+        "suggest": "Saved. Nothing in the calendar changed; the suggestions are below.",
+        "automatic": "Saved. Prices are already where these rules want them."
+      },
+      "automatic": "Smart pricing is running. {n, plural, one {# night changed} other {# nights changed}} and on the way to your channels.",
+      "applied": "{n, plural, =0 {Nothing to change.} one {# night changed and on the way to your channels.} other {# nights changed and on the way to your channels.}}",
+      "undone": "{n, plural, one {# night is} other {# nights are}} back to the price before.",
+      "own": "{night} is now {price}.",
+      "copied": "{n, plural, =0 {No listing could take the rules: they have no prices yet.} one {Copied to # listing.} other {Copied to # listings.}}"
+    },
+    "failed": {
+      "rate_import": "This property already takes prices automatically from a rate import. Set that to suggest first.",
+      "already_undone": "That run was already undone.",
+      "forbidden": "Your role cannot change prices.",
+      "other": "That did not work. Nothing was changed; please try again."
+    },
+    "problem": {
+      "base_missing": "Enter a base price to see smart prices.",
+      "min_missing": "Enter a minimum price to see smart prices.",
+      "max_missing": "Enter a maximum price to see smart prices.",
+      "min_above_base": "The minimum is above the base price.",
+      "max_below_base": "The maximum is below the base price."
+    },
+    "overview": {
+      "listing": "Listing",
+      "mode": "Mode",
+      "limits": "Minimum · base · maximum",
+      "next30": "Next 30 open nights",
+      "toReview": "To review",
+      "nights": "{n, plural, one {# night} other {# nights}}",
+      "byItself": "Runs by itself",
+      "notSetUp": "Not set up",
+      "automatic": "Automatic",
+      "suggesting": "Suggesting",
+      "waiting": "Nights to review",
+      "waitingHint": "Nothing changes until you apply them",
+      "kept": "Kept at your price",
+      "keptHint": "Nights you priced by hand",
+      "setUp": "{n, plural, one {Set up # listing} other {Set up # listings}}",
+      "settingUp": "Reading your prices…",
+      "startTitle": "Start from the prices you already use",
+      "startBody": "OTAbridge reads the nights you sold and the prices in your calendar, and fills in a base price, limits, seasons and weekdays for each listing. It only suggests: your calendar stays as it is until you apply a price.",
+      "steps": {
+        "learn": "It reads your own prices",
+        "learnHint": "What sold, when, and for how much. No spreadsheet to fill in.",
+        "review": "You see every change and its sum",
+        "reviewHint": "Base, month, weekday, demand, gaps: each step in plain numbers.",
+        "relax": "Turn on Automatic when you trust it",
+        "relaxHint": "Limits always hold, prices you type stay, and every run can be undone."
+      },
+      "emptyTitle": "Add a listing first",
+      "emptyBody": "Smart pricing works out a price for every open night of a listing.",
+      "addProperty": "Add a property"
+    },
+    "tip": "{listing}: {n, plural, one {# price to review} other {# prices to review}}",
+    "whyLink": "Why this price?",
+    "source": "Smart pricing",
+    "bulk": {
+      "all": "Choose every listing",
+      "title": "{n, plural, one {# listing chosen} other {# listings chosen}}",
+      "apply": "Apply their prices",
+      "automatic": "Run automatically",
+      "suggest": "Suggest only",
+      "off": "Turn off",
+      "done": "{n, plural, one {# listing changed.} other {# listings changed.}}",
+      "skipped": "{n, plural, one {# listing was skipped: it is not set up, or a rate import already sets its prices.} other {# listings were skipped: they are not set up, or a rate import already sets their prices.}}"
+    }
   }
 }

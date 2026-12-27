@@ -106,6 +106,7 @@ export function CalendarView({
   groups,
   properties,
   tips,
+  smartPlanIds,
   phone = false,
   labels: L,
 }: {
@@ -116,6 +117,8 @@ export function CalendarView({
   groups: Array<{ id: string; name: string }>;
   properties: Array<{ id: string; title: string }>;
   tips: Array<{ propertyId: string | null; title: string; link: string }>;
+  /** Rate plans with smart pricing on: their nights can say why they cost what they cost. */
+  smartPlanIds: string[];
   /** What the request's user agent suggests, for the placeholder's shape only. */
   phone?: boolean;
   labels: CalendarLabels;
@@ -135,6 +138,7 @@ export function CalendarView({
         groups={groups}
         properties={properties}
         tips={tips}
+        smartPlanIds={smartPlanIds}
         viewSwitch={viewSwitch}
         labels={L}
       />

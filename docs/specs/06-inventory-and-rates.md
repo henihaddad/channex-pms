@@ -1,6 +1,6 @@
 # 06 — Inventory, Rates & the Calendar
 
-**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). Not yet built: presence avatars (CAL-6), history popover UI (the audit-backed endpoint exists), yield rules (§6.5) and promotions (§6.6), which M6/M7 pick up. The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
+**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). Smart pricing (§6.5) shipped in December 2026. Not yet built: presence avatars (CAL-6), history popover UI (the audit-backed endpoint exists) and the rest of the promotions (§6.6). The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
 
 **Primary personas:** `revenue_manager`, `property_manager`, `portfolio_manager`.
 
@@ -142,9 +142,10 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   average price; nights in a season carry the season's colour. Tiles for occupancy over the
   next twelve months, revenue on the books, nights blocked by reason, seasons and price tips;
   a month opens the strip at that month.
-- **CAL-11** Price tips are what a pricing engine proposes and has not applied (open
+- **CAL-11** Price tips are price changes waiting for a yes: the suggestions of smart pricing
+  (§6.5) and what a pricing engine proposed through the rate import (open
   `rate_import_pending` alerts from §6.5b). The calendar counts them and links to the review;
-  with none it says so and says where they would come from. There is no tip engine of our own.
+  with none it says so and says where they would come from.
 
 ## 6.3 Bulk update
 
@@ -183,40 +184,86 @@ cut-off days, release windows. Each rule has a plain-language summary
 ("Hold 1 room back per type inside 3 days of arrival") because opaque rules are
 how properties end up with mystery inventory.
 
-## 6.5 Yield rules (rule-based revenue management)
+## 6.5 Smart pricing (rule-based revenue management)
 
-Deterministic and inspectable — not a black box.
+**Personas:** the `revenue_manager` of [spec 02](./02-personas-and-rbac.md), and the
+owner-operator who prices by hand.
 
-```yaml
-name: "Weekend crunch"
-priority: 10
-scope: { room_types: [double, twin], rate_plans: [flexible] }
-window: { days_ahead: 0..21 }
-when:
-  all:
-    - occupancy_pct: { gte: 80 }
-    - day_of_week: [fr, sa]
-then:
-  - adjust_rate: { percent: +15 }
-  - set_restriction: { min_stay: 2 }
-guard_rails: { rate_floor: 90.00, rate_ceiling: 400.00, max_daily_change_pct: 25 }
-```
+Deterministic and inspectable, not a black box. A price is a sum the manager can read: the
+base price, then a short list of steps, each with its percentage and its amount, and the
+amounts always add up to the price. The established tools keep their working in a tooltip,
+and overlapping rules are what their users call confusing
+([research](../research/2026-12-competitor-landscape.md)); here the sum is the page.
 
-- **YR-1** Rules evaluate on a schedule and on relevant events (booking,
-  cancellation, availability change); the winning rule per cell is decided by
-  priority, and the calendar shows *which* rule set a value.
-- **YR-2** Guard rails are absolute — a rule may never breach floor, ceiling or
-  max daily change. Breaches are logged and alerted, not clamped silently.
-- **YR-3** **Simulation mode**: run against the last 90 days and report what would
-  have changed and the estimated revenue delta. Nobody should enable automation
-  blind.
-- **YR-4** **Shadow mode**: compute and record recommendations without pushing,
-  with a one-click "apply".
-- **YR-5** Manual edits win for a configurable "hold" period (default 48 h) so
-  automation does not fight a human mid-decision.
-- **YR-6** A single global kill switch stops all automation per property, instantly.
-- **YR-7** Every automated change is audited with the rule id and version, and
-  appears in the cell history as an `automation` actor.
+It uses the account's own bookings and calendar. It has no market data and never says it
+does; an engine that has some comes in through the rate import (§6.5b).
+
+**The sum**, in this order (`packages/core/src/smart-pricing`):
+
+| Step | What it does | Default ("balanced") |
+|---|---|---|
+| Base | The price of a normal weeknight | read from the listing's own bookings |
+| Month, weekday | How much more or less than the base | read from the listing's own bookings |
+| Event | A named range of nights (a festival, a long weekend), with its own minimum stay | none |
+| Demand | Nights around this one are booked more or less than usual this far ahead | up to +25 % / −12 % |
+| Far out | Nights far away hold a little extra | +5 % after 180 days |
+| Last minute | Comes down a little more each day | up to −25 % in the last 14 days |
+| Gap | A short hole between two bookings (only where the room type has one room) | −15 %, up to 2 nights |
+| Rounding | Whole units, fives, or a price ending in 9 | whole units |
+| Minimum / maximum | The price never leaves the limits, and says so when a limit decided it | read from bookings |
+
+- Premiums add up. Of the discounts (last minute, gap, slow demand) **only the largest is
+  taken**, the convention PriceLabs users already know; the others are listed as not used.
+- "Usual" is this listing's own booking pace: the share of rooms booked at each lead time over
+  the last year. Under 60 past nights it is the account's, and with less than that the demand
+  step is left out rather than guessed.
+- A gap shorter than the minimum stay can never be booked, so the minimum stay is shortened to
+  fit it. The engine remembers the usual one and puts it back when the gap is gone.
+- A goal (fill more nights, balanced, hold my price) fills in the numbers in one step; every
+  number stays visible and can be changed.
+
+**Modes.** *Off* leaves the calendar alone. *Suggest* (the default) lists every change and
+writes nothing. *Automatic* writes them at once, every night at 02:50 UTC, and after every
+booking, change or cancellation.
+
+- **YR-1** Prices are worked out on a schedule and after every booking revision
+  (`smart_pricing.nightly`, `smart_pricing.property`), for the next 365 nights. The calendar's
+  night panel links to the sum ("Why this price?"), and the sum used for a written price is
+  kept (`smart_price_night`).
+- **YR-2** Guard rails are absolute. The listing's own minimum and maximum are part of the sum.
+  The property's price limits (§6.5b RI-3) are a second fence: a price outside them is refused
+  with its reason, never bent.
+- **YR-3** **Looking back**: the last 90 nights next to what these rules would have asked. What
+  sold and what stayed empty is what happened; the rules' price is what they would have asked.
+  The page never turns this into a revenue promise.
+- **YR-4** **Suggest first**: suggestions are applied one by one, by ticked nights, or all at
+  once, for one listing or many.
+- **YR-5** A price typed by hand after automatic took over is kept until it is handed back
+  ("Use the smart price again"). So is a night put back by an undo.
+- **YR-6** The property's automation switch stops it. It also stands down while the property's
+  rate import applies by itself: two engines on the same nights undo each other.
+- **YR-7** Every automatic run is one reversible bulk operation (BULK-1/2) and one audit entry
+  by the actor `automation: smart_pricing` with the version of the settings it used.
+
+**Pages.** *Calendar → Smart pricing* lists every listing with its mode, limits, the next 30
+nights now and with the rules, and the nights waiting for a yes; ticked listings are applied or
+switched together, and "Set up" reads first numbers for every listing from its own prices, as
+suggestions. The *studio* of a listing recalculates in the browser while a number moves: the
+chart of the calendar's price against the smart one, the sum for the selected night, the
+changes, the look back, and the rules as sentences with the numbers in them. Rules can be
+copied to other listings; prices, limits and the mode stay each one's own.
+
+**API and assistant.** `list_price_suggestions`, `explain_price`, `apply_price_suggestions`
+and `set_smart_pricing` ([04 §4.7a](./04-architecture.md)) return the same sentences as the
+console, so an assistant repeats the reasons instead of inventing some.
+
+Acceptance: a listing with a year of bookings is set up in one step without typing a number;
+the lines of any price add up to it exactly; applying and undoing 300 nights leaves the
+calendar as it was; a hand-typed New Year price is still there after the nightly run; a night
+between two bookings can be booked without anybody touching the minimum stay.
+
+Not built: conditions a manager writes themselves ("if occupancy is over 80 % and it is a
+Friday"), and occupancy targets per month.
 
 ## 6.5b Rate import (an external pricing engine)
 

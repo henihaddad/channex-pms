@@ -48,6 +48,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Smart pricing** (spec 06 §6.5; personas: the revenue manager and the owner-operator who
+  prices by hand). A price for every open night, worked out from the account's own bookings,
+  with the working shown: base price, month, weekday, event, demand, lead time and gap, each
+  with its amount, and the amounts add up to the price. *Calendar → Smart pricing* sets up every
+  listing in one step, as suggestions; the studio recalculates the year while a number moves,
+  looks back over the last 90 nights, and applies or undoes the changes. Automatic mode runs
+  every night and after every booking, keeps prices typed by hand, shortens the minimum stay
+  when a gap could not be booked otherwise, and never crosses the property's price limits. The
+  calendar's night panel answers "Why this price?". New API operations and MCP tools:
+  `list_price_suggestions`, `explain_price`, `apply_price_suggestions`, `set_smart_pricing`; a
+  "Prices & availability" key can now change smart pricing settings.
+
 - Claude can run the Airbnb account end to end (spec 04 §4.7a, spec 07 CH-5, persona "the host
   who runs the business through Claude", spec 02). New tools and API routes:
   `connect_airbnb` (the link to approve OTAbridge on airbnb.com, the one step only the host

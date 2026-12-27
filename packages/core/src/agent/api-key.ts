@@ -111,6 +111,7 @@ const PRICES = [
   "ari:update_restriction",
   "ari:bulk_execute",
   "yield_rule:read",
+  "yield_rule:update",
 ];
 
 /**
