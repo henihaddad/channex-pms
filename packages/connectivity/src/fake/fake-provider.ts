@@ -161,6 +161,12 @@ export interface BookingSpec {
   otaName?: string;
   paymentCollect?: "property" | "ota";
   paymentType?: "credit_card" | "bank_transfer";
+  children?: number;
+  /** The guest; without one the booking is "Guest <suffix>". */
+  customer?: BookingRevisionPayload["customer"];
+  otaReservationCode?: string;
+  /** What the channel says it keeps, minor units. */
+  otaCommission?: number;
 }
 
 /**
@@ -731,7 +737,8 @@ export class FakeProvider implements ConnectivityProvider {
         otaName: spec.otaName ?? "Booking.com",
         ...(spec.paymentCollect ? { paymentCollect: spec.paymentCollect } : {}),
         ...(spec.paymentType ? { paymentType: spec.paymentType } : {}),
-        otaReservationCode: `OTA-${bookingId.slice(-8)}`,
+        otaReservationCode: spec.otaReservationCode ?? `OTA-${bookingId.slice(-8)}`,
+        ...(spec.otaCommission !== undefined ? { otaCommission: spec.otaCommission } : {}),
         insertedAt: this.now(),
         rooms: [
           {
@@ -740,11 +747,15 @@ export class FakeProvider implements ConnectivityProvider {
             checkinDate: spec.arrivalDate,
             checkoutDate: spec.departureDate,
             days: spec.days,
-            occupancy: { adults: spec.adults ?? 2, children: 0, infants: 0 },
-            guests: [{ name: "Guest", surname: bookingId.slice(-4) }],
+            occupancy: { adults: spec.adults ?? 2, children: spec.children ?? 0, infants: 0 },
+            guests: [
+              spec.customer
+                ? { name: spec.customer.name, surname: spec.customer.surname }
+                : { name: "Guest", surname: bookingId.slice(-4) },
+            ],
           },
         ],
-        customer: {
+        customer: spec.customer ?? {
           name: "Guest",
           surname: bookingId.slice(-4),
           email: `guest-${bookingId.slice(-6)}@example.com`,
