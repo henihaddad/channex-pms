@@ -42,6 +42,19 @@ export {
   type OpsDeps,
 } from "./operations.js";
 export { recomputeAvailability } from "./availability.js";
+export { undoBulkOperation, type UndoResult } from "./undo.js";
+export {
+  loadYieldViews,
+  planRails,
+  planYield,
+  runDueYieldRules,
+  runYield,
+  simulateYield,
+  switchYieldOff,
+  type YieldActor,
+  type YieldRun,
+  type YieldView,
+} from "./yield.js";
 export {
   syncThreads,
   pollThreads,

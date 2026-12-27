@@ -1,7 +1,11 @@
 import type { Id } from "@pms/core";
-import { enqueueOutbox, rawRows, sql, type Tx } from "@pms/db";
+import { enqueueOutbox, markYieldDue, rawRows, sql, type Tx } from "@pms/db";
 
-/** Queue a coalesced push for a property (3 s bucket, spec 05 §5.4.4). Same key as the availability deriver. */
+/**
+ * Queue a coalesced push for a property (3 s bucket, spec 05 §5.4.4). Same key as the availability
+ * deriver. Whatever changed what is on sale may change what the pricing rules say about it, so the
+ * same call puts the listing up for its next run (YR-1); the rules' own writes do not.
+ */
 export async function queueAriPush(
   tx: Tx,
   orgId: string,
@@ -17,6 +21,7 @@ export async function queueAriPush(
     occurredAt: new Date(nowMs).toISOString(),
     dedupeKey: `ari.changed:${propertyId}:${String(Math.floor(nowMs / 3000))}`,
   });
+  if (source !== "yield_rule") await markYieldDue(tx, propertyId);
 }
 
 /**

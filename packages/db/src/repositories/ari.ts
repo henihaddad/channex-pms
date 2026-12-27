@@ -2,11 +2,13 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type {
   AriCellStore,
   AvailabilityCell,
+  BasedRateCell,
   CellOutcome,
   CellRef,
   PendingAri,
   RateCell,
   RestrictionValues,
+  RuleBasis,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
@@ -23,7 +25,7 @@ type RateOutcome = Extract<CellOutcome, { kind: "rate" }>;
 type AvailOutcome = Extract<CellOutcome, { kind: "availability" }>;
 
 const CHUNK = 1000;
-function chunks<T>(list: T[]): T[][] {
+function chunks<T>(list: readonly T[]): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < list.length; i += CHUNK) out.push(list.slice(i, i + CHUNK));
   return out;
@@ -62,8 +64,104 @@ export class DrizzleAriStore implements AriCellStore {
       insert into rate_day (org_id, property_id, rate_plan_id, date, values, sync_state, source, version, updated_by, updated_at)
       values (${orgId}, ${propertyId}, ${ratePlanId}, ${date}, ${JSON.stringify(values)}::jsonb, 'pending', ${source}, 1, ${updatedBy ?? null}, now())
       on conflict (rate_plan_id, date) do update set
-        values = rate_day.values || excluded.values, sync_state = 'pending', source = excluded.source,
+        values = rate_day.values || excluded.values, rules = rate_rules_after_edit(rate_day.rules, excluded.values),
+        sync_state = 'pending', source = excluded.source,
         version = rate_day.version + 1, updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+  }
+
+  /**
+   * Many rate cells in one statement per thousand; a cell given twice is merged, the last value
+   * wins. A price somebody writes becomes the night's own, and whatever the pricing rules had
+   * put on that field is forgotten; a cell that brings its `basis` (an undo) puts the night back
+   * under the rules exactly as it was (spec 06 §6.5).
+   */
+  async setRateMany(
+    propertyId: string,
+    orgId: string,
+    cells: readonly BasedRateCell[],
+    source: string,
+    updatedBy?: string,
+  ): Promise<void> {
+    const merged = new Map<string, BasedRateCell>();
+    for (const c of cells) {
+      const key = `${c.ratePlanId}|${c.date}`;
+      const before = merged.get(key);
+      merged.set(key, before ? { ...before, ...c, values: { ...before.values, ...c.values } } : c);
+    }
+    const all = [...merged.values()];
+    for (const [given, rules] of [
+      [
+        all.filter((c) => c.basis === undefined),
+        sql`rate_rules_after_edit(rate_day.rules, excluded.values)`,
+      ],
+      [all.filter((c) => c.basis !== undefined), sql`excluded.rules`],
+    ] as const)
+      for (const chunk of chunks(given))
+        await this.tx.execute(sql`
+          insert into rate_day (org_id, property_id, rate_plan_id, date, values, rules, sync_state, source, version, updated_by, updated_at)
+          select ${orgId}, ${propertyId}, x.p, x.d, x.v, x.b, 'pending', x.s, 1, ${updatedBy ?? null}, now()
+          from jsonb_to_recordset(${JSON.stringify(
+            chunk.map((c) => ({
+              p: c.ratePlanId,
+              d: c.date,
+              v: c.values,
+              b: c.basis ?? null,
+              s: c.basis && !c.basis.pinned ? "yield_rule" : source,
+            })),
+          )}::jsonb) as x(p uuid, d date, v jsonb, b jsonb, s text)
+          on conflict (rate_plan_id, date) do update set
+            values = rate_day.values || excluded.values, rules = ${rules}, sync_state = 'pending',
+            source = excluded.source, version = rate_day.version + 1, updated_by = excluded.updated_by,
+            updated_at = now(), last_error = null`);
+  }
+
+  /**
+   * A run of the pricing rules writes only nights that are still as the run read them: a person
+   * editing the calendar at the same moment keeps their price. Returns the nights written.
+   */
+  async setRuledRates(
+    cells: ReadonlyArray<{
+      ratePlanId: string;
+      date: string;
+      version: number;
+      values: RestrictionValues;
+      basis: RuleBasis | null;
+    }>,
+  ): Promise<Array<{ ratePlanId: string; date: string }>> {
+    const written: Array<{ ratePlanId: string; date: string }> = [];
+    for (const chunk of chunks(cells))
+      written.push(
+        ...(await rawRows<{ ratePlanId: string; date: string }>(
+          this.tx,
+          sql`update rate_day r set values = r.values || x.v, rules = x.b, source = 'yield_rule',
+              sync_state = 'pending', version = r.version + 1, updated_by = null, updated_at = now(), last_error = null
+            from jsonb_to_recordset(${JSON.stringify(
+              chunk.map((c) => ({
+                p: c.ratePlanId,
+                d: c.date,
+                n: c.version,
+                v: c.values,
+                b: c.basis,
+              })),
+            )}::jsonb) as x(p uuid, d date, n int, v jsonb, b jsonb)
+            where r.rate_plan_id = x.p and r.date = x.d and r.version = x.n
+            returning r.rate_plan_id as "ratePlanId", r.date::text as date`,
+        )),
+      );
+    return written;
+  }
+
+  /** The explanation of a night changed and its price did not: nothing to push, no new version. */
+  async relabelRates(
+    cells: ReadonlyArray<{ ratePlanId: string; date: string; basis: RuleBasis | null }>,
+  ): Promise<void> {
+    for (const chunk of chunks(cells))
+      await this.tx.execute(sql`
+        update rate_day r set rules = x.b
+        from jsonb_to_recordset(${JSON.stringify(
+          chunk.map((c) => ({ p: c.ratePlanId, d: c.date, b: c.basis })),
+        )}::jsonb) as x(p uuid, d date, b jsonb)
+        where r.rate_plan_id = x.p and r.date = x.d`);
   }
 
   async setAvailability(

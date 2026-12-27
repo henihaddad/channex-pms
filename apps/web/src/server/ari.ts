@@ -4,11 +4,10 @@ import {
   planRateImport,
   type BulkInput,
   type PricingGuardRails,
-  type RateCell,
   type RateImportRow,
   type RestrictionValues,
 } from "@pms/core";
-import { queueAriPush } from "@pms/jobs";
+import { queueAriPush, undoBulkOperation } from "@pms/jobs";
 import {
   checkCellVersions,
   DrizzlePropertyRepository,
@@ -20,7 +19,6 @@ import {
 } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { HttpProblem } from "./errors";
-import { planRanges } from "./ari-ranges";
 
 export interface EditResult {
   outcomes: CellEditOutcome[];
@@ -46,15 +44,7 @@ export async function applyCellEdits(
   const conflicts = outcomes.filter((o) => !o.ok);
   if (conflicts.length > 0) return { outcomes, undoId: null };
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const current = await currentValues(repo, edits);
-  const inverse: RateCell[] = edits.map((e) => ({
-    ratePlanId: e.ratePlanId,
-    date: e.date,
-    values: pick(
-      current.get(`${e.ratePlanId}|${e.date}`) ?? {},
-      Object.keys(e.values) as (keyof RestrictionValues)[],
-    ),
-  }));
+  const inverse = await repo.snapshot(edits);
   await repo.applyRateCells(
     propertyId,
     edits.map((e) => ({ ratePlanId: e.ratePlanId, date: e.date, values: e.values })),
@@ -97,6 +87,7 @@ export async function runBulk(
   };
   if (dryRun || (plan.blocked.length > 0 && !input.override))
     return { ...summary, applied: false, id: null };
+  const inverse = await repo.snapshot(plan.inverse);
   await repo.applyRateCells(propertyId, plan.changes, "bulk", ctx.userId);
   const id = Id.next();
   await repo.insertBulkOperation({
@@ -104,7 +95,7 @@ export async function runBulk(
     propertyId,
     input,
     cellCount: plan.cellCount,
-    inverse: plan.inverse,
+    inverse,
     createdBy: ctx.userId,
   });
   await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "bulk");
@@ -142,6 +133,7 @@ export async function runRateImport(
   const plan = planRateImport(
     {
       ...args,
+      planLimits: await repo.priceLimits(propertyId),
       horizonEnd: await horizonEnd(ctx, propertyId),
       manualEditedAt: await repo.manualEditedAt(ratePlanIds, from, to),
     },
@@ -157,6 +149,7 @@ export async function runRateImport(
     outsideHorizon: plan.outsideHorizon,
   };
   if (dryRun || plan.cellCount === 0) return { ...summary, applied: false, id: null };
+  const inverse = await repo.snapshot(plan.inverse);
   await repo.applyRateCells(propertyId, plan.changes, "rate_import", ctx.userId);
   const id = Id.next();
   await repo.insertBulkOperation({
@@ -164,7 +157,7 @@ export async function runRateImport(
     propertyId,
     input: { kind: "rate_import", rows: plan.cellCount, guardRails: args.guardRails ?? {} },
     cellCount: plan.cellCount,
-    inverse: plan.inverse,
+    inverse,
     createdBy: ctx.userId,
   });
   await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "rate_import");
@@ -180,55 +173,22 @@ async function horizonEnd(ctx: ActorCtx, propertyId: string): Promise<string> {
   return r?.horizon_end ?? new Date().toISOString().slice(0, 10);
 }
 
-/** CAL-4 / BULK-2: apply the recorded inverse; the undo is itself a new, reversible operation. */
+/** CAL-4 / BULK-2: take an operation back; the undo is itself a new, reversible operation. */
 export async function undoOperation(
   ctx: ActorCtx,
   operationId: string,
   propertyId: string,
-): Promise<{ cellCount: number; redoId: string }> {
-  const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const op = await repo.getBulkOperation(operationId);
-  if (!op || op.propertyId !== propertyId)
-    throw new HttpProblem(404, "not_found", "Operation not found");
-  if (op.state === "undone")
-    throw new HttpProblem(409, "already_undone", "Operation already undone");
-  const current = await currentValues(repo, op.inverse);
-  const before: RateCell[] = op.inverse.map((c) => ({
-    ratePlanId: c.ratePlanId,
-    date: c.date,
-    values: pick(
-      current.get(`${c.ratePlanId}|${c.date}`) ?? {},
-      Object.keys(c.values) as (keyof RestrictionValues)[],
-    ),
-  }));
-  await repo.applyRateCells(op.propertyId, op.inverse, "undo", ctx.userId);
-  await repo.markBulkUndone(operationId);
-  const redoId = Id.next();
-  await repo.insertBulkOperation({
-    id: redoId,
-    propertyId: op.propertyId,
-    input: { kind: "undo", of: operationId },
-    cellCount: op.inverse.length,
-    inverse: before,
-    createdBy: ctx.userId,
+): Promise<{ cellCount: number; redoId: string; paused: boolean }> {
+  const r = await undoBulkOperation(ctx.tx, ctx.orgId, {
+    operationId,
+    propertyId,
+    ...(ctx.userId ? { userId: ctx.userId } : {}),
+    nowMs: Date.now(),
   });
-  await queueAriPush(ctx.tx, ctx.orgId, op.propertyId, Date.now(), "undo");
-  return { cellCount: op.inverse.length, redoId };
-}
-
-/**
- * The stored values of the given cells, keyed `plan|date`: one read per rate plan over the nights
- * the cells span, instead of one per cell (a 200-night drag was 200 round trips).
- */
-async function currentValues(
-  repo: DrizzlePropertyRepository,
-  cells: ReadonlyArray<{ ratePlanId: string; date: string }>,
-): Promise<Map<string, RestrictionValues>> {
-  const out = new Map<string, RestrictionValues>();
-  for (const [planId, r] of planRanges(cells))
-    for (const c of await repo.rateCells(planId, r.from, r.to))
-      out.set(`${planId}|${c.date}`, c.values);
-  return out;
+  if (r.ok) return { cellCount: r.cellCount, redoId: r.redoId, paused: r.paused };
+  throw r.reason === "not_found"
+    ? new HttpProblem(404, "not_found", "Operation not found")
+    : new HttpProblem(409, "already_undone", "Operation already undone");
 }
 
 async function assertPlansInProperty(
@@ -247,13 +207,4 @@ async function assertPlansInProperty(
   );
   if ((rows[0]?.n ?? 0) !== ids.length)
     throw new HttpProblem(422, "cross_property", "Rate plans must belong to the property (INV-8)");
-}
-
-function pick(
-  values: RestrictionValues,
-  keys: readonly (keyof RestrictionValues)[],
-): RestrictionValues {
-  const out: Record<string, unknown> = {};
-  for (const k of keys) out[k] = values[k] ?? null;
-  return out as RestrictionValues;
 }

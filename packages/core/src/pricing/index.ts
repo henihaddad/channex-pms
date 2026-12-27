@@ -1,5 +1,5 @@
 export type * from "./types.js";
-export { AUTOMATED_RATE_SOURCES } from "./types.js";
+export { AUTOMATED_RATE_SOURCES, isManualRateSource } from "./types.js";
 export { parseMinor, parseRateImportCsv, splitCsvLine, type CsvParseResult } from "./csv.js";
 export { importRates, planRateImport, railBreach } from "./service.js";
 export { FakeRateImportProvider } from "./fake.js";
@@ -20,3 +20,4 @@ export {
   type PricingDiscounts,
   type PricingDefaults,
 } from "./defaults.js";
+export * from "./rules.js";

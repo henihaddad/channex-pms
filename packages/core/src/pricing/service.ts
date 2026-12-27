@@ -1,6 +1,7 @@
 import { LocalDate } from "../shared/local-date.js";
 import type { RestrictionValues } from "../inventory/ari.js";
 import type {
+  PricingGuardRails,
   RateImportInput,
   RateImportPlan,
   RateImportProvider,
@@ -60,7 +61,14 @@ export function planRateImport(
   const unmapped: RateImportRow[] = [];
   const held: RateImportRow[] = [];
   const outside: RateImportRow[] = [];
-  const rails = input.guardRails ?? {};
+  const railsFor = (ratePlanId: string): PricingGuardRails => {
+    const own = input.planLimits?.get(ratePlanId);
+    return {
+      ...input.guardRails,
+      floorMinor: own?.floorMinor ?? input.guardRails?.floorMinor ?? null,
+      ceilingMinor: own?.ceilingMinor ?? input.guardRails?.ceilingMinor ?? null,
+    };
+  };
   const holdMs = (input.holdHours ?? HOLD_HOURS) * 3_600_000;
   const now = Date.parse(input.nowIso);
   const today = input.nowIso.slice(0, 10);
@@ -87,7 +95,7 @@ export function planRateImport(
     }
 
     // YR-2: absolute guard rails, refused with a reason rather than clamped
-    const reason = railBreach(row.priceMinor, before.rate, rails);
+    const reason = railBreach(row.priceMinor, before.rate, railsFor(ratePlanId));
     if (reason && !input.override) {
       refused.push({ row, reason });
       continue;

@@ -1,5 +1,15 @@
 import { sql } from "drizzle-orm";
-import { boolean, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type { RuleAction, RuleCondition } from "@pms/core";
 import { organization, property } from "./identity.js";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "string" });
@@ -37,3 +47,88 @@ export const rateImportSettings = pgTable("rate_import_settings", {
     .notNull()
     .default(sql`now()`),
 });
+
+/**
+ * Pricing rules (spec 06 §6.5, YR-1): one sentence each, for the whole organization or for
+ * chosen properties. `version` goes up with every change to what the rule does, so a price can
+ * always be traced to the rule as it was (YR-7).
+ */
+export const yieldRule = pgTable(
+  "yield_rule",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    name: text("name").notNull(),
+    condition: jsonb("condition").notNull().$type<RuleCondition>(),
+    action: jsonb("action").notNull().$type<RuleAction>(),
+    /** Null: every property of the organization, today's and tomorrow's. */
+    propertyIds: jsonb("property_ids").$type<string[] | null>(),
+    /** The order of the list; it settles a tie between two equally precise rules. */
+    position: integer("position").notNull().default(0),
+    enabled: boolean("enabled").notNull().default(true),
+    version: integer("version").notNull().default(1),
+    createdBy: uuid("created_by"),
+    createdAt: ts("created_at")
+      .notNull()
+      .default(sql`now()`),
+    updatedAt: ts("updated_at")
+      .notNull()
+      .default(sql`now()`),
+    archivedAt: ts("archived_at"),
+  },
+  (t) => [
+    index("yield_rule_org_idx")
+      .on(t.orgId, t.position)
+      .where(sql`${t.archivedAt} is null`),
+  ],
+);
+
+/** What the last run found, so a list of listings can say it without running the rules again. */
+export interface YieldSummary {
+  /** Nights the run changed, or would change while the property only asks for suggestions. */
+  nights: number;
+  raised: number;
+  lowered: number;
+  minStay: number;
+  /** What those changes add if every one of these nights sells. */
+  upliftMinor: number;
+  /** Nights left alone because a person priced them. */
+  held: number;
+  /** Nights that stopped at a price limit (YR-2). */
+  stopped: { floor: number; ceiling: number; max_change: number };
+}
+
+/**
+ * Whether the rules run on a property, and what the last run did. No row means off: switching
+ * on is a decision, never a default (YR-3, YR-6).
+ */
+export const yieldSettings = pgTable(
+  "yield_settings",
+  {
+    propertyId: uuid("property_id")
+      .primaryKey()
+      .references(() => property.id),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    mode: text("mode").notNull().default("off"), // off|suggest|auto
+    /** YR-5: hours a night somebody priced by hand is left alone. Null: for good. */
+    holdHours: integer("hold_hours").default(48),
+    /** When something the rules read last changed; null once a run has seen it. */
+    dueAt: ts("due_at").default(sql`now()`),
+    lastRunAt: ts("last_run_at"),
+    lastError: text("last_error"),
+    summary: jsonb("summary").$type<YieldSummary | null>(),
+    updatedAt: ts("updated_at")
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t) => [
+    index("yield_settings_run_idx")
+      .on(t.lastRunAt)
+      .where(sql`${t.mode} <> 'off'`),
+    index("yield_settings_org_idx").on(t.orgId),
+  ],
+);

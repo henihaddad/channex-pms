@@ -4,6 +4,7 @@ import {
   deriveCells,
   descendants,
   derivationChain,
+  type BasedRateCell,
   type DerivedOption,
   type Id,
   type PropertyRecord,
@@ -14,6 +15,7 @@ import {
   type RatePlanRecord,
   type RestrictionValues,
   type RoomTypeRecord,
+  type RuleBasis,
   type UnitRecord,
 } from "@pms/core";
 import * as s from "../schema/index.js";
@@ -873,9 +875,56 @@ export class DrizzlePropertyRepository implements PropertyRepository {
   }
 
   /**
+   * What the given nights hold now in the fields an edit is about to write, with the rule basis
+   * each has: the inverse of that edit, so undoing it also puts a night back under its pricing
+   * rules (spec 06 §6.5). One read however many nights there are.
+   */
+  async snapshot(cells: readonly RateCell[]): Promise<BasedRateCell[]> {
+    if (cells.length === 0) return [];
+    const rows = await rawRows<{
+      plan: string;
+      date: string;
+      values: RestrictionValues;
+      rules: RuleBasis | null;
+    }>(
+      this.tx,
+      sql`select r.rate_plan_id as plan, r.date::text as date, r.values, r.rules from rate_day r
+        join jsonb_to_recordset(${JSON.stringify(
+          cells.map((c) => ({ p: c.ratePlanId, d: c.date })),
+        )}::jsonb) as x(p uuid, d date) on r.rate_plan_id = x.p and r.date = x.d`,
+    );
+    const now = new Map(rows.map((r) => [`${r.plan}|${r.date}`, r]));
+    return cells.map((c) => {
+      const night = now.get(`${c.ratePlanId}|${c.date}`);
+      const values: Record<string, unknown> = {};
+      for (const field of Object.keys(c.values) as (keyof RestrictionValues)[])
+        values[field] = night?.values[field] ?? null;
+      return {
+        ratePlanId: c.ratePlanId,
+        date: c.date,
+        values: values,
+        ...(night?.rules ? { basis: night.rules } : {}),
+      };
+    });
+  }
+
+  /** Lowest and highest price of each rate plan that has its own (YR-2). */
+  async priceLimits(
+    propertyId: string,
+  ): Promise<Map<string, { floorMinor: number | null; ceilingMinor: number | null }>> {
+    const rows = await rawRows<{ id: string; floor: number | null; ceiling: number | null }>(
+      this.tx,
+      sql`select id, floor_minor as floor, ceiling_minor as ceiling from rate_plan
+        where property_id = ${propertyId} and archived_at is null and (floor_minor is not null or ceiling_minor is not null)`,
+    );
+    return new Map(rows.map((r) => [r.id, { floorMinor: r.floor, ceilingMinor: r.ceiling }]));
+  }
+
+  /**
    * YR-5: when each cell was last written by a hand rather than by automation, keyed
    * `${ratePlanId}|${date}`. Anything that is not one of our own automated sources counts
    * as a human, so an unknown source holds the cell rather than losing someone's decision.
+   * A night somebody chose to keep as it is counts as edited just now, whenever that was.
    */
   async manualEditedAt(
     ratePlanIds: readonly string[],
@@ -886,13 +935,14 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     if (ids.length === 0) return new Map();
     const rows = await rawRows<{ rate_plan_id: string; date: string; updated_at: string }>(
       this.tx,
-      sql`select rate_plan_id, date::text, updated_at::text
+      sql`select rate_plan_id, date::text,
+            (case when coalesce((rules->>'pinned')::boolean, false) then now() else updated_at end)::text as updated_at
           from rate_day
           where date between ${from} and ${to}
-            and source not in (${sql.join(
+            and (coalesce((rules->>'pinned')::boolean, false) or source not in (${sql.join(
               AUTOMATED_RATE_SOURCES.map((x) => sql`${x}`),
               sql`, `,
-            )})
+            )}))
             and rate_plan_id in (${sql.join(
               ids.map((i) => sql`${i}`),
               sql`, `,
@@ -907,51 +957,49 @@ export class DrizzlePropertyRepository implements PropertyRepository {
    */
   async applyRateCells(
     propertyId: string,
-    cells: readonly RateCell[],
+    cells: readonly BasedRateCell[],
     source: string,
     updatedBy?: string,
   ): Promise<{ written: number; derived: number }> {
+    await new DrizzleAriStore(this.tx).setRateMany(
+      propertyId,
+      this.orgId,
+      cells,
+      source,
+      updatedBy,
+    );
+    const derived = await this.rederive(propertyId, cells, updatedBy);
+    return { written: cells.length, derived };
+  }
+
+  /** Every plan derived from the given ones, recomputed for the nights that changed. */
+  async rederive(
+    propertyId: string,
+    changed: ReadonlyArray<{ ratePlanId: string; date: string }>,
+    updatedBy?: string,
+  ): Promise<number> {
+    const nights = new Map<string, Set<string>>();
+    for (const c of changed)
+      nights.set(c.ratePlanId, (nights.get(c.ratePlanId) ?? new Set()).add(c.date));
+    if (nights.size === 0) return 0;
     const store = new DrizzleAriStore(this.tx);
     const graph = await this.planGraph(propertyId);
     let derived = 0;
-    for (const c of cells)
-      await store.setRate(
-        propertyId,
-        this.orgId,
-        c.ratePlanId,
-        c.date,
-        c.values,
-        source,
-        updatedBy,
-      );
-    const byPlan = new Map<string, RateCell[]>();
-    for (const c of cells) byPlan.set(c.ratePlanId, [...(byPlan.get(c.ratePlanId) ?? []), c]);
-    for (const [planId, planCells] of byPlan) {
-      const dates = planCells.map((c) => c.date);
-      const min = dates.reduce((a, b) => (a < b ? a : b));
-      const max = dates.reduce((a, b) => (a > b ? a : b));
+    for (const [planId, dates] of nights) {
+      const sorted = [...dates].sort();
+      // parents before children: a grandchild reads what its parent was just given
       for (const childId of descendants(planId, graph)) {
         const child = graph.get(childId)!;
-        const parentCells = (await this.rateCells(child.parentRatePlanId!, min, max)).filter((c) =>
-          dates.includes(c.date),
-        );
-        const childCells = child.derivedOption
-          ? deriveCells(parentCells, childId, child.derivedOption)
-          : [];
-        for (const c of childCells)
-          await store.setRate(
-            propertyId,
-            this.orgId,
-            c.ratePlanId,
-            c.date,
-            c.values,
-            "derived",
-            updatedBy,
-          );
+        if (!child.derivedOption) continue;
+        const parentCells = (
+          await this.rateCells(child.parentRatePlanId!, sorted[0], sorted.at(-1))
+        ).filter((c) => dates.has(c.date));
+        const childCells = deriveCells(parentCells, childId, child.derivedOption);
+        await store.setRateMany(propertyId, this.orgId, childCells, "derived", updatedBy);
         derived += childCells.length;
       }
     }
-    return { written: cells.length, derived };
+    return derived;
   }
 
   // ---- horizon (PROV-5, spec 06 §6.7) ----------------------------------------------
@@ -1010,7 +1058,7 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     propertyId: string;
     input: unknown;
     cellCount: number;
-    inverse: RateCell[];
+    inverse: BasedRateCell[];
     createdBy?: string;
   }): Promise<void> {
     await this.tx.insert(s.bulkOperation).values({
@@ -1028,7 +1076,7 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     propertyId: string;
     input: unknown;
     cellCount: number;
-    inverse: RateCell[];
+    inverse: BasedRateCell[];
     state: string;
     createdAt: string;
   } | null> {
@@ -1043,7 +1091,7 @@ export class DrizzlePropertyRepository implements PropertyRepository {
           propertyId: r.propertyId,
           input: r.input,
           cellCount: r.cellCount,
-          inverse: r.inverse as RateCell[],
+          inverse: r.inverse as BasedRateCell[],
           state: r.state,
           createdAt: r.createdAt,
         }

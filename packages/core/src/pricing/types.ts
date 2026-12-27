@@ -13,10 +13,25 @@ import type { RateCell, RestrictionValues } from "../inventory/ari.js";
 
 /**
  * The `rate_day.source` values written by us rather than by a person. Every other source
- * counts as a hand edit and holds the cell against an import for the hold window (YR-5),
- * so a new automated writer must be listed here or it will fight itself.
+ * counts as a hand edit and holds the cell against automation for the hold window (YR-5),
+ * so a new automated writer must be listed here or it will fight itself. Prices read from
+ * Airbnb when a listing is imported are the starting point, not somebody's decision about
+ * one night.
  */
-export const AUTOMATED_RATE_SOURCES = ["seed", "derived", "horizon", "rate_import"] as const;
+export const AUTOMATED_RATE_SOURCES = [
+  "seed",
+  "derived",
+  "horizon",
+  "rate_import",
+  "airbnb_import",
+  "yield_rule",
+  /** A night a person kept and then handed back to the rules. */
+  "released",
+] as const;
+
+/** Was this night last priced by a person? An unknown writer counts as one. */
+export const isManualRateSource = (source: string): boolean =>
+  !(AUTOMATED_RATE_SOURCES as readonly string[]).includes(source);
 
 /** One recommendation: a price for one night on one of the engine's listings. */
 export interface RateImportRow {
@@ -47,6 +62,8 @@ export interface RateImportInput {
   /** Furthest date cells may be written (the seeded horizon end). */
   horizonEnd: string;
   guardRails?: PricingGuardRails;
+  /** A rate plan's own lowest and highest price, which win over the property's (YR-2). */
+  planLimits?: ReadonlyMap<string, { floorMinor: number | null; ceilingMinor: number | null }>;
   /** YR-5: a cell a human touched recently is left alone. Key `${ratePlanId}|${date}`. */
   manualEditedAt?: ReadonlyMap<string, string>;
   holdHours?: number;

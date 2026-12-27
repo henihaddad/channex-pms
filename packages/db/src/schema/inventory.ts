@@ -11,6 +11,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { RuleBasis } from "@pms/core";
 import { organization, property } from "./identity.js";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "string" });
@@ -71,6 +72,12 @@ export const ratePlan = pgTable(
     directOnly: boolean("direct_only").notNull().default(false),
     taxSetId: uuid("tax_set_id"),
     policyId: uuid("policy_id"),
+    /**
+     * The lowest and highest price automation may set on this plan (YR-2, spec 06 §6.5): rules
+     * stop there, imports are refused beyond. Null falls back to the property's own limits.
+     */
+    floorMinor: integer("floor_minor"),
+    ceilingMinor: integer("ceiling_minor"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),
@@ -131,6 +138,11 @@ export const rateDay = pgTable(
     attempts: integer("attempts").notNull().default(0),
     lastError: text("last_error"),
     source: text("source").notNull().default("manual"),
+    /**
+     * What the pricing rules changed on this night: the values under them and one step per rule
+     * (spec 06 §6.5). Null when no rule touches it, so `values` is the night's own price.
+     */
+    rules: jsonb("rules").$type<RuleBasis | null>(),
     version: integer("version").notNull().default(1),
     updatedBy: text("updated_by"),
     updatedAt: ts("updated_at").notNull().default(now()),
@@ -139,6 +151,9 @@ export const rateDay = pgTable(
   (t) => [
     primaryKey({ columns: [t.ratePlanId, t.date] }),
     index("rate_day_pending_idx").on(t.propertyId, t.syncState),
+    index("rate_day_rules_idx")
+      .on(t.propertyId, t.date)
+      .where(sql`${t.rules} is not null`),
   ],
 );
 

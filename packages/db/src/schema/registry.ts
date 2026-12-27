@@ -45,6 +45,8 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   photo: "org",
   availability_rule: "org",
   bulk_operation: "org",
+  yield_rule: "org",
+  yield_settings: "org",
   channel_account: "org",
   channel_connection: "org",
   channel_mapping: "org",

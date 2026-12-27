@@ -64,6 +64,7 @@ import {
   type ProvisioningJob,
 } from "../provisioning.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
+import { runDueYieldRules } from "../yield.js";
 import {
   connectivityFor,
   isSampleOrg,
@@ -444,6 +445,16 @@ export async function runSystemJob(
       if (runs.length > 0) log.info({ runs: runs.length }, "rate_import.swept");
       return;
     }
+    case "yield.evaluate": {
+      const runs = await runDueYieldRules({ db, clock: w.clock, crypto: w.crypto, log });
+      const applied = runs.filter((r) => r.applied);
+      if (applied.length > 0)
+        log.info(
+          { listings: applied.length, nights: applied.reduce((n, r) => n + r.summary.nights, 0) },
+          "yield.evaluate.run",
+        );
+      return;
+    }
     case "channel.health_poll":
       await pollChannelHealth(d.channel);
       return;
@@ -640,6 +651,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "horizon.extend", pattern: "15 2 * * *" },
   // after the horizon is extended, so an engine's prices land on nights that exist
   { name: "rates.import", pattern: "40 2 * * *" },
+  // spec 06 §6.5 (YR-1): listings where a booking, a block or a price has changed since the last run
+  { name: "yield.evaluate", every: 300_000 },
   { name: "channel.health_poll", every: 300_000 },
   { name: "ops.escalate", every: 60_000 },
   { name: "messages.poll", every: 120_000 },
