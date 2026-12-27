@@ -17,6 +17,7 @@ import {
   elapsed,
   money,
   percent,
+  signed,
 } from "@/lib/format";
 import { FirstRun } from "./first-run";
 import { startLabels } from "./start-labels";
@@ -503,7 +504,7 @@ export default async function TodayPage({
               revDelta === null
                 ? undefined
                 : tt("vsLastWeek", {
-                    delta: `${revDelta >= 0 ? "+" : "−"}${Math.abs(revDelta)}%`,
+                    delta: signed(revDelta >= 0 ? "+" : "−", `${Math.abs(revDelta)}%`, locale),
                     weekday: weekdayLastWeek,
                   })
             }

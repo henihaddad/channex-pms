@@ -23,6 +23,7 @@ import {
 } from "@/components/ui";
 import { withPermission } from "@/server/with-permission";
 import { clock, day, elapsed, money } from "@/lib/format";
+import { derivedChange } from "../../derived-label";
 import { minorToDecimal } from "@/lib/amounts";
 import { ImportForm } from "./import-form";
 import { saveRateImportAction } from "./pricing.actions";
@@ -281,7 +282,7 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
                         {derived && p.derivedOption ? (
                           <span className="block text-xs text-muted">
                             {t("derivedFrom", {
-                              change: `${p.derivedOption.direction === "decrease" ? "−" : "+"}${p.derivedOption.kind === "percent" ? `${String(p.derivedOption.value)}%` : money(p.derivedOption.value, d.currency, locale)}`,
+                              change: derivedChange(p.derivedOption, d.currency, locale),
                             })}
                           </span>
                         ) : null}

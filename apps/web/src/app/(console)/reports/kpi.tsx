@@ -14,8 +14,8 @@ export function Kpi({
   testId,
   vs,
 }: {
-  /** "▲ 12% vs previous" in the reader's language, given the change as text. */
-  vs: (change: string) => string;
+  /** "▲ +12% vs previous" in the reader's language, given the sign and the percentage. */
+  vs: (sign: "+" | "−", change: string) => string;
   label: string;
   value: string;
   hint?: string;
@@ -47,7 +47,7 @@ export function Kpi({
           className={`text-xs tabular-nums ${change >= 0 ? "text-success-soft-foreground" : "text-danger"}`}
         >
           <span aria-hidden="true">{change >= 0 ? "▲" : "▼"}</span>{" "}
-          {vs(`${change >= 0 ? "+" : "−"}${String(Math.abs(change))}%`)}
+          {vs(change >= 0 ? "+" : "−", `${String(Math.abs(change))}%`)}
         </span>
       ) : null}
     </div>

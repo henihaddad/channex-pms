@@ -28,7 +28,8 @@ import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { listingChannelPrices } from "@/server/channel-prices";
 import { channelName, channelNameOf } from "@/lib/channels";
-import { money, percentBps } from "@/lib/format";
+import { money, percent, percentBps, signed } from "@/lib/format";
+import { derivedChange } from "../../properties/derived-label";
 import { savePricingDefaultsAction } from "../calendar.actions";
 import { FutureNights } from "./future-nights";
 import { NavSelect } from "./nav-select";
@@ -392,7 +393,7 @@ export default async function PricingSettingsPage({
                   : d.derived
                       .map((x) =>
                         x.option
-                          ? `${x.title} = ${plan.title} ${x.option.direction === "decrease" ? "−" : "+"}${x.option.kind === "percent" ? `${String(x.option.value)}%` : money(x.option.value, cur, locale)}`
+                          ? `${x.title} = ${plan.title} ${derivedChange(x.option, cur, locale)}`
                           : x.title,
                       )
                       .join(" · ")}{" "}
@@ -462,6 +463,7 @@ export default async function PricingSettingsPage({
               {label(t("weekly"))}
               <input
                 name="weekly"
+                dir="ltr"
                 aria-label={t("weekly")}
                 className={input}
                 placeholder="−0%"
@@ -476,6 +478,7 @@ export default async function PricingSettingsPage({
               {label(t("monthly"))}
               <input
                 name="monthly"
+                dir="ltr"
                 aria-label={t("monthly")}
                 className={input}
                 placeholder="−0%"
@@ -491,6 +494,7 @@ export default async function PricingSettingsPage({
               <span className="flex flex-wrap items-center gap-2">
                 <input
                   name="earlyBird"
+                  dir="ltr"
                   aria-label={t("earlyBird")}
                   className={input}
                   placeholder="−0%"
@@ -516,6 +520,7 @@ export default async function PricingSettingsPage({
               <span className="flex flex-wrap items-center gap-2">
                 <input
                   name="lastMinute"
+                  dir="ltr"
                   aria-label={t("lastMinute")}
                   className={input}
                   placeholder="−0%"
@@ -579,8 +584,8 @@ export default async function PricingSettingsPage({
                         </Td>
                         <Td>
                           {p.kind === "percent"
-                            ? `−${String(p.value)}%`
-                            : `−${money(p.value, cur, locale)}`}{" "}
+                            ? signed("−", percent(p.value, { ratio: false, locale }), locale)
+                            : money(-p.value, cur, locale)}{" "}
                           · {t("code", { code: p.code })}
                         </Td>
                         <Td>{channelNameOf("direct")}</Td>

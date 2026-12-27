@@ -1,6 +1,6 @@
 import type { getTranslations } from "next-intl/server";
 import { Money, type QuoteDiscount } from "@pms/core";
-import { percentBps } from "@/lib/format";
+import { percentBps, signed } from "@/lib/format";
 
 type BookT = Awaited<ReturnType<typeof getTranslations<"book">>>;
 
@@ -60,7 +60,7 @@ export function money2(minor: number, currency: string, locale: string): string 
     minimumFractionDigits: exp,
     maximumFractionDigits: exp,
   }).format(Math.abs(minor) / 10 ** exp);
-  return minor < 0 ? `−${n}` : n;
+  return minor < 0 ? signed("−", n, locale) : n;
 }
 
 /** A host's own word for what a place has, tidied for a guest: "air_conditioning" as "Air conditioning". */

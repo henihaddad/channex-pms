@@ -51,6 +51,10 @@ All notable changes to this project are documented here. The format follows
 - After "Confirm it is you" the page says that nothing has been done yet and the button has to be
   pressed again; it looked as if the refund or the payout had gone out (persona: finance).
 
+- A rate plan 10% under its parent was shown as "−1000%" on the pricing page and in the calendar
+  settings, and in Arabic the minus stood behind the number (persona: the property manager,
+  spec 02).
+
 - A change of a price or a free night could stay here and never reach the channels (persona: the
   owner-operator, spec 02). When two changes of a listing fell within the same three seconds and the
   first was already on its way, nothing told the worker about the second: a booked night could stay

@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Card, Chip, DataTable, SubmitButton } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { loadDashboard, refreshRollupsAction } from "./reports.actions";
-import { money as fmtMoney } from "@/lib/format";
+import { money as fmtMoney, signed } from "@/lib/format";
 import { Kpi, pct } from "./kpi";
 
 /**
@@ -19,7 +19,8 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
   // plain words on the tile, the formula in the tooltip; the acronym stays in the formula
   const name = (k: string) => tr(`metric.${k}`);
   const how = (k: string) => tr(`metricHint.${k}`);
-  const vs = (change: string) => tr("vsPrevious", { pct: change });
+  const vs = (sign: "+" | "−", change: string) =>
+    tr("vsPrevious", { pct: signed(sign, change, locale) });
   const m = d.month.current;
   const cur = d.month.currency;
   const fresh = d.month.freshness

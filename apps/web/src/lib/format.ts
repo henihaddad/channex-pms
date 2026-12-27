@@ -9,14 +9,21 @@ import { channelTitle, Money } from "@pms/core";
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
 const dateLocale = (locale: string): string => (locale === "en" ? "en-GB" : locale);
 
+/** Currencies whose short symbol is unambiguous to hosts; the rest show their ISO code. */
+const SYMBOLIC = new Set(["EUR", "USD", "GBP", "JPY", "INR"]);
+
+/**
+ * A plus or a minus in front of an amount or a percentage. In Arabic the sign would end up behind
+ * the number ("200−"), so it gets the direction marks `Intl` writes around a negative number.
+ */
+export const signed = (sign: "+" | "−", text: string, locale: string): string =>
+  locale.startsWith("ar") ? `\u200F\u200E${sign}${text.replace(/^\u200F/u, "")}` : `${sign}${text}`;
+
 /**
  * "€80" and "€80.50" in English, "80,50 €" in French, "¥12,000" for a zero-decimal currency,
  * "ZAR 450" where no symbol is common: the locale's own currency format, with the currency's
  * minor-unit exponent (ISO 4217) and no decimals when the amount is whole.
  */
-/** Currencies whose short symbol is unambiguous to hosts; the rest show their ISO code. */
-const SYMBOLIC = new Set(["EUR", "USD", "GBP", "JPY", "INR"]);
-
 export function money(minor: number | null | undefined, currency: string, locale: string): string {
   if (minor === null || minor === undefined) return "—";
   const code = (currency ?? "").toUpperCase();
@@ -35,7 +42,7 @@ export function money(minor: number | null | undefined, currency: string, locale
     minimumFractionDigits: whole ? 0 : exp,
     maximumFractionDigits: whole ? 0 : exp,
   }).format(Math.abs(minor) / unit);
-  return minor < 0 ? `−${n}` : n;
+  return minor < 0 ? signed("−", n, locale) : n;
 }
 
 /** Whole percent from a ratio (0.82 → "82%") or from a percentage (82.4 → "82%"). */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { channelLabel, day, elapsed, money, nightsBetween, percent, stay } from "./format";
+import { channelLabel, day, elapsed, money, nightsBetween, percent, signed, stay } from "./format";
 
 describe("format", () => {
   it("writes money as the design does", () => {
@@ -11,6 +11,14 @@ describe("format", () => {
     expect(money(-2500, "GBP", "en")).toBe("−£25");
     expect(money(-8050, "EUR", "fr")).toBe("−80,50\u00a0€");
     expect(money(null, "EUR", "en")).toBe("—");
+  });
+  it("keeps the sign in front of the number where the line runs right to left", () => {
+    // exactly where Intl puts a hyphen
+    const intl = new Intl.NumberFormat("ar", { style: "currency", currency: "EUR" });
+    const expected = intl.format(-200.5).replace("-", "−");
+    expect(money(-20050, "EUR", "ar")).toBe(expected);
+    expect(signed("−", money(20050, "EUR", "ar"), "ar")).toBe(expected);
+    expect(signed("+", money(5000, "EUR", "en"), "en")).toBe("+€50");
   });
   it("writes money in the viewer's locale with the currency's own exponent", () => {
     expect(money(8050, "EUR", "fr")).toBe("80,50\u00a0€");
