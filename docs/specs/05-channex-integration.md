@@ -123,7 +123,7 @@ The heart of the system. Channex splits the write path exactly as we do:
 flowchart LR
   A[Change source] --> B[Write desired value<br/>sync_state=pending]
   B --> C[Outbox event ari.changed]
-  C --> D[Coalescer<br/>debounce 2-5s per property]
+  C --> D[One push at a time per property,<br/>taking whatever waits]
   D --> E[Batch builder<br/>compress to date ranges]
   E --> F[Rate-limited pusher<br/>token bucket per org]
   F --> G{Response}
@@ -138,6 +138,18 @@ flowchart LR
 
 Change sources: calendar cell edits, bulk edits, yield rules, booking-driven
 availability recalculation, imports, public API, plugins.
+
+**Every change is told.** A transaction that writes cells writes one `ari.changed`, however many
+cells it touched, and never relies on the event of another transaction: that one may have been sent
+before this change could be seen. Coalescing happens at the other end. The push reads all pending
+cells of the property when it runs, so changes made while another push is under way, or while the
+rate limit holds one back, go out together, and an event that finds nothing left to send costs no
+call. (Until 2026-12-27 the event's key held a three-second clock bucket. A change that fell into a
+bucket whose event had already gone out was never told, and a night could stay open on the channels
+until the next change of the property or the nightly check.)
+
+**Nothing waits for ever.** `ari.sweep` looks every five minutes for prices and free nights that have
+been `pending` or `in_flight` for longer than that, whose push died or never came, and sends them.
 
 ### 5.4.2 Availability is derived, not typed
 

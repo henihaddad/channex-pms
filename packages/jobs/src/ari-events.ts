@@ -1,7 +1,10 @@
 import type { Id } from "@pms/core";
-import { enqueueOutbox, rawRows, sql, type Tx } from "@pms/db";
+import { enqueueOutbox, rawRows, sql, withoutTenant, type Db, type Tx } from "@pms/db";
 
-/** Queue a coalesced push for a property (3 s bucket, spec 05 §5.4.4). Same key as the availability deriver. */
+/**
+ * Tells the worker that prices or free nights of a property wait to be sent (spec 05 §5.4.1): once
+ * per transaction, however many cells it wrote. The push takes along whatever waits when it runs.
+ */
 export async function queueAriPush(
   tx: Tx,
   orgId: string,
@@ -9,14 +12,41 @@ export async function queueAriPush(
   nowMs: number,
   source: string,
 ): Promise<void> {
-  await enqueueOutbox(tx, {
-    type: "ari.changed",
-    orgId: orgId as Id,
-    aggregate: { kind: "property", id: propertyId as Id },
-    payload: { propertyId, source },
-    occurredAt: new Date(nowMs).toISOString(),
-    dedupeKey: `ari.changed:${propertyId}:${String(Math.floor(nowMs / 3000))}`,
-  });
+  await enqueueOutbox(
+    tx,
+    {
+      type: "ari.changed",
+      orgId: orgId as Id,
+      aggregate: { kind: "property", id: propertyId as Id },
+      payload: { propertyId, source },
+      occurredAt: new Date(nowMs).toISOString(),
+      dedupeKey: `ari.changed:${propertyId}:${String(nowMs)}`,
+    },
+    { perTransaction: true },
+  );
+}
+
+/** How long a change may wait before somebody asks where it is. */
+const OVERDUE_MINUTES = 5;
+
+/**
+ * Properties whose prices or free nights changed a while ago and still wait: the push that was to
+ * take them died, or never came. A night that stays open on a channel is a night sold twice, so
+ * the sweep sends them again without waiting for the next change or the nightly check.
+ */
+export async function overduePushes(db: Db): Promise<Array<{ orgId: string; propertyId: string }>> {
+  return withoutTenant(db, (tx) =>
+    rawRows<{ orgId: string; propertyId: string }>(
+      tx,
+      sql`select p.org_id as "orgId", p.id as "propertyId" from property p
+          where p.archived_at is null and p.state in ('syncing', 'live') and p.channex_property_id is not null
+            and (exists (select 1 from availability_day a where a.property_id = p.id and a.sync_state in ('pending', 'in_flight')
+                  and a.date >= current_date and a.updated_at < now() - make_interval(mins => ${OVERDUE_MINUTES}))
+              or exists (select 1 from rate_day r where r.property_id = p.id and r.sync_state in ('pending', 'in_flight')
+                  and r.date >= current_date and r.updated_at < now() - make_interval(mins => ${OVERDUE_MINUTES})))
+          order by p.org_id, p.id`,
+    ),
+  );
 }
 
 /**

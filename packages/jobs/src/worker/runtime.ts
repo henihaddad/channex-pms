@@ -22,6 +22,7 @@ import {
   sendScheduledReports,
   snapshotSource,
 } from "../analytics.js";
+import { overduePushes } from "../ari-events.js";
 import { orgsWithAutopilot, runAutopilot } from "../autopilot.js";
 import { forgetAnswers } from "../check-in.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
@@ -482,6 +483,16 @@ export async function runSystemJob(
     case "double_booking.watch":
       await watchAllDoubleBookings(d.ops);
       return;
+    case "ari.sweep": {
+      const overdue = await overduePushes(db);
+      const turn = String(Math.floor(Date.now() / 300_000));
+      for (const p of overdue)
+        await enqueue(QUEUES.ariPush, "ari.changed", p, {
+          jobId: `ari.sweep:${p.propertyId}:${turn}`,
+        });
+      if (overdue.length > 0) log.warn({ properties: overdue.length }, "ari.push.overdue");
+      return;
+    }
     case "channel.health_poll":
       await pollChannelHealth(d.channel);
       return;
@@ -687,6 +698,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "rates.import", pattern: "40 2 * * *" },
   // a new day moves every last-minute price, so this runs whether or not anything was booked
   { name: "smart_pricing.nightly", pattern: "50 2 * * *" },
+  // spec 05 §5.4.1: a price or a free night that waited too long to be sent
+  { name: "ari.sweep", every: 300_000 },
   { name: "channel.health_poll", every: 300_000 },
   { name: "channel.prices", every: 600_000 },
   // LINK-1: each calendar every ten minutes; the sweep only looks whose turn it is

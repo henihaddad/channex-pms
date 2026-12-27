@@ -2,6 +2,7 @@ export { selectProvider } from "./provider.js";
 export {
   queueAriPush,
   markAllPending,
+  overduePushes,
   pendingCellCount,
   orgsWithProperties,
 } from "./ari-events.js";

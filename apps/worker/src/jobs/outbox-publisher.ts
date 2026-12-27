@@ -2,21 +2,40 @@ import type { Queue } from "bullmq";
 import type { DomainEvent } from "@pms/core";
 import { drainOutbox, type Db, type OutboxPublisher } from "@pms/db";
 import { routeEvent } from "@pms/jobs";
-import type { QueueName } from "@pms/runtime";
+import type { Logger, QueueName } from "@pms/runtime";
 
 export { routeEvent };
 
-export function bullPublisher(queues: Record<QueueName, Queue>): OutboxPublisher {
+/**
+ * An event's key as a BullMQ job id. BullMQ keeps ":" for itself: an id holds none of them or
+ * exactly two, anything else makes `add` throw, and `booking.revision_applied:<id>` has one. No key
+ * of ours holds a "|".
+ */
+export const bullJobId = (key: string): string => key.replaceAll(":", "|");
+
+export function bullPublisher(
+  queues: Record<QueueName, Queue>,
+  log?: Pick<Logger, "error">,
+): OutboxPublisher {
   return {
     publish: async (event: DomainEvent) => {
       const { queue, priority } = routeEvent(event.type);
       await queues[queue].add(event.type, event, {
-        jobId: event.dedupeKey,
+        jobId: bullJobId(event.dedupeKey),
         priority,
         removeOnComplete: 1000,
         removeOnFail: 5000,
       });
     },
+    refused: (event, error) =>
+      log?.error(
+        {
+          type: event.type,
+          dedupeKey: event.dedupeKey,
+          err: error instanceof Error ? error.message : String(error),
+        },
+        "outbox.event.refused",
+      ),
   };
 }
 

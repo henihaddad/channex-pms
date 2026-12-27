@@ -1,4 +1,4 @@
-import { Worker, type Job } from "bullmq";
+import { DelayedError, Worker, type Job } from "bullmq";
 import { nodeCalendarReader, QUEUES, selectMailer, type QueueName } from "@pms/runtime";
 import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
 import {
@@ -22,7 +22,7 @@ import {
   type WorkerWiring,
 } from "@pms/jobs";
 import { buildContainer } from "./container.js";
-import { bullPublisher, startOutboxPublisher } from "./jobs/outbox-publisher.js";
+import { bullJobId, bullPublisher, startOutboxPublisher } from "./jobs/outbox-publisher.js";
 import { redisLease } from "./lease.js";
 
 /**
@@ -68,7 +68,7 @@ const deps = buildWorkerDeps(wiring);
 
 const enqueue: Enqueue = async (queue, name, data, opts = {}) => {
   await c.queues[queue].add(name, data, {
-    ...(opts.jobId ? { jobId: opts.jobId } : {}),
+    ...(opts.jobId ? { jobId: bullJobId(opts.jobId) } : {}),
     ...(opts.delayMs ? { delay: opts.delayMs } : {}),
     ...(opts.attempts
       ? { attempts: opts.attempts, backoff: { type: "exponential", delay: 5_000 } }
@@ -102,8 +102,9 @@ const workers: Worker[] = CONSUMED.map(
   (queue) =>
     new Worker(
       queue,
-      async (job: Job) =>
-        handleQueueJob(
+      async (job: Job) => {
+        let postponed = false;
+        await handleQueueJob(
           wiring,
           deps,
           queue,
@@ -111,10 +112,16 @@ const workers: Worker[] = CONSUMED.map(
           job.data,
           {
             id: String(job.id ?? job.name),
-            delay: (ms) => job.moveToDelayed(Date.now() + ms, job.token),
+            delay: async (ms) => {
+              await job.moveToDelayed(Date.now() + ms, job.token);
+              postponed = true;
+            },
           },
           enqueue,
-        ),
+        );
+        // how BullMQ is told that the job is not done but waits for its next turn
+        if (postponed) throw new DelayedError();
+      },
       {
         connection: c.redis,
         concurrency: CONCURRENCY[queue] ?? c.config.WORKER_CONCURRENCY,
@@ -122,12 +129,14 @@ const workers: Worker[] = CONSUMED.map(
     ),
 );
 
-for (const w of workers)
+for (const w of workers) {
   w.on("failed", (job, err) =>
     log.error({ queue: w.name, job: job?.name, id: job?.id, err: err.message }, "job.failed"),
   );
+  w.on("error", (err) => log.error({ queue: w.name, err: err.message }, "worker.queue_error"));
+}
 
-const stopOutbox = startOutboxPublisher(c.db.db, bullPublisher(c.queues), {
+const stopOutbox = startOutboxPublisher(c.db.db, bullPublisher(c.queues, log), {
   intervalMs: 1000,
   onError: (e) =>
     log.error({ err: e instanceof Error ? e.message : String(e) }, "outbox.publish.failed"),

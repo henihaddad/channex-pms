@@ -209,7 +209,7 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | Queue | Concurrency | Notes |
 |---|---|---|
 | `webhook.ingest` | high | Tiny, fast, never calls Channex synchronously. |
-| `ari.push` | **1 per property** | Serialised per property so pushes cannot race. Coalescing window 2–5 s. |
+| `ari.push` | **1 per property** | Serialised per property so pushes cannot race. A push takes whatever waits when it runs ([05 §5.4.1](./05-channex-integration.md)). |
 | `booking.process` | medium | Revision application + ack. |
 | `booking.ack_sweep` | 1 | Safety net: re-ack anything unacked after 5 min. |
 | `messages.sync` | medium | Thread/message pull, send retries. |
@@ -218,6 +218,13 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | `reports.build` | low | Aggregate rollups, scheduled exports. |
 | `notify.deliver` | high | Email/push/webhook fan-out. |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
+
+**Events.** What a transaction changes is told through `outbox_event`, and `routeEvent`
+(`packages/jobs/src/worker/route.ts`) names the queue. A test reads the source for the events the
+application writes and fails when nothing in the worker takes one. An event that a queue refuses is
+logged (`outbox.event.refused`), stays in the outbox and is tried again, behind the others once it
+has been refused five times. BullMQ keeps `:` in job ids for itself, so the self-hosted worker writes
+an event's key with `|` instead.
 
 **Priority rule:** anything that can lose money (booking ingest, ack, ARI push)
 outranks anything cosmetic (reports, thumbnails). Under saturation we shed

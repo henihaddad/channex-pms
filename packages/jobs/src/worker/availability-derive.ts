@@ -7,7 +7,7 @@ import { recomputeAvailability } from "../availability.js";
  * Consumer of booking.revision_applied: works out availability again for the room types and
  * nights the diff touched (spec 05 §5.4.2) and queues an ARI push. Closed nights and holds
  * count as everywhere else: a cancelled booking does not open a night the owner stays.
- * Idempotent through processed_event; coalesced through the ari.changed dedupe key.
+ * Idempotent through processed_event; the push that follows takes everything that waits.
  */
 export async function deriveAvailability(
   db: Db,

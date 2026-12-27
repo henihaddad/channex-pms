@@ -20,7 +20,7 @@ const QUEUE_BY_RESOURCE = new Map<string, QueueName>(
 /** Drain the outbox into Queues until it is empty (bounded so a tick never runs away). */
 async function drainAll(env: Env, rounds = 20): Promise<number> {
   const rt = runtime(env);
-  const publisher = queuePublisher(env);
+  const publisher = queuePublisher(env, rt.wiring.log);
   let total = 0;
   for (let i = 0; i < rounds; i++) {
     const n = await drainOutbox(rt.wiring.db, publisher);

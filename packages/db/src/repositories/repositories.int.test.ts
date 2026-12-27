@@ -133,6 +133,71 @@ describe("outbox", () => {
     );
     expect([first, second]).toEqual([true, false]);
   });
+
+  const happened = (dedupeKey: string, type = "test.happened"): Omit<DomainEvent, "id"> => ({
+    orgId: ORG,
+    type,
+    aggregate: { kind: "x", id: Id.next() },
+    payload: {},
+    occurredAt: "2026-09-02T00:00:00Z",
+    dedupeKey,
+  });
+  const collect = async (batch?: number) => {
+    const out: string[] = [];
+    await drainOutbox(handle.db, { publish: async (e) => void out.push(e.dedupeKey) }, batch);
+    return out;
+  };
+
+  it("takes one event per transaction, and none of them for another transaction's", async () => {
+    const change = (times: number) =>
+      withTenant(handle.db, { orgId: ORG, actor }, async (tx) => {
+        for (let i = 0; i < times; i++)
+          await enqueueOutbox(tx, happened("changed:1"), { perTransaction: true });
+      });
+    await change(3);
+    const first = await collect();
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatch(/^changed:1:\d+$/);
+    // the first one is gone already: a second change has to be told by itself
+    await change(1);
+    const second = await collect();
+    expect(second).toHaveLength(1);
+    expect(second).not.toEqual(first);
+  });
+
+  it("says which event a queue refuses, and lets the others pass", async () => {
+    await withTenant(handle.db, { orgId: ORG, actor }, async (tx) => {
+      for (const n of [1, 2, 3]) await enqueueOutbox(tx, happened(`bad:${String(n)}`, "test.bad"));
+    });
+    const refused: string[] = [];
+    const picky = async (out: string[] = []) => {
+      await drainOutbox(
+        handle.db,
+        {
+          publish: async (e) => {
+            if (e.type === "test.bad") throw new Error("not this one");
+            out.push(e.dedupeKey);
+          },
+          refused: (e, error) => refused.push(`${e.dedupeKey}: ${(error as Error).message}`),
+        },
+        3,
+      );
+      return out;
+    };
+    for (let i = 0; i < 5; i++) expect(await picky()).toEqual([]);
+    expect(refused.slice(0, 3)).toEqual([
+      "bad:1: not this one",
+      "bad:2: not this one",
+      "bad:3: not this one",
+    ]);
+    // they are older and would fill every batch
+    await withTenant(handle.db, { orgId: ORG, actor }, (tx) =>
+      enqueueOutbox(tx, { ...happened("good:1"), occurredAt: "2026-09-03T00:00:00Z" }),
+    );
+    expect(await picky()).toEqual(["good:1"]);
+    // and they are still there when the queue takes them
+    expect(await collect()).toEqual(["bad:1", "bad:2", "bad:3"]);
+  });
 });
 
 describe("identity repository", () => {

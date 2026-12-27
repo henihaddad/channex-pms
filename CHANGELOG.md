@@ -48,6 +48,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A change of a price or a free night could stay here and never reach the channels (persona: the
+  owner-operator, spec 02). When two changes of a listing fell within the same three seconds and the
+  first was already on its way, nothing told the worker about the second: a booked night could stay
+  open on the other channels until the next change or the nightly check. Every change is told by
+  itself now, and a sweep looks every five minutes for anything that still waits. The same rule kept
+  the second booking of a minute from pricing its listing again.
+
+- A self-hosted worker did not take most of what the application asked of it (persona: the operator
+  who hosts it, spec 02). BullMQ refuses a job id unless it holds no colon or two of them, most kinds
+  of events had one or more than two, and the refusal was swallowed: a booking from one channel did
+  not close its nights on the others or plan its clean, webhooks were not read, answers to booking
+  requests did not reach Airbnb. Refusals are logged now, and an event that is refused again and
+  again no longer holds up the others. The hosted service was not affected. After the update such a
+  worker first catches up on everything that waited; notices older than two days are not mailed.
+
 - A clean could be gone for good (persona: the operations coordinator, spec 02). When somebody booked
   the day the guests leave and cancelled again, the clean after those guests did not come back,
   because the cancelled task stood in its way. A unit has one clean a day now: it stays the same task

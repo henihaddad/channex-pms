@@ -28,8 +28,8 @@ export interface JobControl {
 }
 
 /**
- * ari.push processor: serialised per property, coalesced by the outbox dedupe
- * key, retried via delayed re-enqueue on throttle/outage (spec 05 §5.4.4).
+ * ari.push processor: one at a time per property, each taking every cell that waits when it runs
+ * (spec 05 §5.4.1), retried via delayed re-enqueue on throttle/outage (§5.4.4).
  */
 export async function processAriPush(
   deps: AriPushDeps,
