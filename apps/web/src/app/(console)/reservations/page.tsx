@@ -322,6 +322,7 @@ export default async function ReservationsPage({
                   <span className="text-end tabular-nums">
                     <BalanceWords
                       balance={balance}
+                      dueNow={r.dueNow}
                       currency={r.currency}
                       otaName={r.otaName}
                       t={t}
@@ -441,6 +442,7 @@ export default async function ReservationsPage({
                   <Td className="text-end tabular-nums">
                     <BalanceWords
                       balance={balance}
+                      dueNow={r.dueNow}
                       currency={r.currency}
                       otaName={r.otaName}
                       t={t}

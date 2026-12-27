@@ -261,7 +261,12 @@ export const paymentInstrument = pgTable("payment_instrument", {
   maskedNumber: text("masked_number"),
   expiry: text("expiry"),
   cardholder: text("cardholder"),
+  /** The card processor's names for a card the guest let us keep (spec 10 §10.4d), never a number. */
+  provider: text("provider"),
+  customerRef: text("customer_ref"),
   providerTokenRef: text("provider_token_ref"),
+  /** When the guest said yes to keeping it for what is still to pay. */
+  consentAt: ts("consent_at"),
   /** Virtual card: balance and charge window surfaced with a deadline reminder (spec 08 §8.9). */
   vccBalanceMinor: bigint("vcc_balance_minor", { mode: "number" }),
   vccEffectiveFrom: ts("vcc_effective_from"),

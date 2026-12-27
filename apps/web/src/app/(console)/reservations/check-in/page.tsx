@@ -169,6 +169,7 @@ export default async function CheckInPage() {
                   <Td>
                     <BalanceChip
                       balance={balance}
+                      dueNow={r.dueNow}
                       currency={r.currency}
                       otaName={r.otaName}
                       t={tr}

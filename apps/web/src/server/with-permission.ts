@@ -36,6 +36,7 @@ import { currentImpersonation } from "./operator";
 import { consoleAccess, type TenantState } from "@pms/core";
 import { DrizzleOperatorRepository, withoutTenant } from "@pms/db";
 import { kickOutbox } from "./outbox-kick";
+import { Outside } from "./outside";
 import { currentApiKey } from "./api-key";
 
 /** Permissions that reveal guest PII or message bodies: never available to an impersonating operator (OPCON-1). */
@@ -114,6 +115,11 @@ export interface PermissionOptions<A extends unknown[]> {
   auditInput?: (...args: A) => unknown;
   /** Force step-up even when the role table does not mark the permission `!`. */
   stepUp?: boolean;
+  /**
+   * The page this load is for, to come back to once the password has been typed. A form comes back
+   * to the page it is on; a page being opened has none yet, only the one before it.
+   */
+  returnTo?: (...args: A) => string;
   /** Redact these input keys from the audit `after` payload. */
   redact?: readonly string[];
   /** Reads of non-PII data are permission-checked but not written to the audit log. Default true. */
@@ -151,12 +157,13 @@ async function scopeGraph(tx: Tx, orgId: Id): Promise<ScopeGraph> {
  * The single authorization chokepoint (spec 14 §14.3, C2; spec 02 RBAC-1..7).
  * Order: parse input → session → tenant transaction → grants → evaluate →
  * step-up → audit (same transaction) → handler. A throw anywhere rolls back, `redirect()`
- * included: a handler that ends on another page returns `goTo(path)`.
+ * included: a handler that ends on another page returns `goTo(path)`, and one that has to wait for
+ * somebody else (a card processor) returns `outside(…)`, which runs after the commit.
  */
 export function withPermission<A extends unknown[], O>(
   permission: Permission,
   opts: PermissionOptions<A>,
-  handler: (ctx: ActorCtx, ...args: A) => Promise<O | GoTo>,
+  handler: (ctx: ActorCtx, ...args: A) => Promise<O | GoTo | Outside<O | GoTo>>,
 ): (...args: A) => Promise<O> {
   const wrapped = async (...rawArgs: A): Promise<O> => {
     const args = rawArgs;
@@ -207,7 +214,7 @@ export function withPermission<A extends unknown[], O>(
 
     let result: O | GoTo;
     try {
-      result = await withTenant(c.db.db, { orgId, actor, requestId: rid }, async (tx) => {
+      const inside = await withTenant(c.db.db, { orgId, actor, requestId: rid }, async (tx) => {
         const repo = new DrizzleIdentityRepository(tx);
         // spec 12 §12.3: a suspended or expired tenant keeps syncing but the console closes, except billing
         const [orgRow] = await rawRows<{ state: TenantState; sample: boolean }>(
@@ -326,12 +333,18 @@ export function withPermission<A extends unknown[], O>(
         return handler(ctx, ...args);
       });
       await kickOutbox();
+      if (inside instanceof Outside) {
+        result = await inside.finish((fn) =>
+          withTenant(c.db.db, { orgId, actor, requestId: rid }, fn),
+        );
+        await kickOutbox();
+      } else result = inside;
     } catch (e) {
       // a form action that needs step-up sends the browser to re-authenticate and back (spec 02 §2.6)
       if (e instanceof HttpProblem && e.code === "step_up_required" && !opts.routeFlavour) {
         const referer = (await headers()).get("referer");
-        let next = "/";
-        if (referer) {
+        let next = opts.returnTo?.(...args) ?? "/";
+        if (referer && !opts.returnTo) {
           const u = new URL(referer);
           next = `${u.pathname}${u.search}`;
         }
@@ -357,7 +370,7 @@ withPermission.route = function route<I>(
   opts: PermissionOptions<[I, NextRequest]> & {
     input: (req: NextRequest, params: RouteParams) => I | Promise<I>;
   },
-  handler: (ctx: ActorCtx, input: I, req: NextRequest) => Promise<Response>,
+  handler: (ctx: ActorCtx, input: I, req: NextRequest) => Promise<Response | Outside<Response>>,
 ): RouteHandler {
   const inner = withPermission<[I, NextRequest], Response>(
     permission,

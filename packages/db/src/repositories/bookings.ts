@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   Id,
   type BookingProjection,
@@ -169,6 +169,8 @@ export class DrizzleBookingRepository implements BookingRepository {
                 channexBookingId: p.channexBookingId,
                 otaReservationCode: p.otaReservationCode,
                 otaName: p.otaName,
+                // the moment it was made, not the moment the row was written
+                createdAt: input.now,
                 ...values,
               })
               .onConflictDoNothing({ target: s.booking.channexBookingId })
@@ -234,6 +236,8 @@ export class DrizzleBookingRepository implements BookingRepository {
         and(
           eq(s.paymentInstrument.bookingId, bookingId),
           sql`${s.paymentInstrument.maskedNumber} is not distinct from ${maskedNumber}`,
+          // a card the guest let us keep is theirs, not the channel's to write over
+          isNull(s.paymentInstrument.customerRef),
         ),
       )
       .returning({ id: s.paymentInstrument.id });

@@ -183,9 +183,12 @@ Requirements:
 
 - **AUTO-1** Quiet hours in **property-local** time; nothing sends at 03:00.
 - **AUTO-2** Rate limits per guest (default max 1 automated message per day, 4 per
-  stay) — automation must never feel like spam.
+  stay) — automation must never feel like spam. Two things do not wait for it: the way
+  in (the door-code message, once the access window is open), because one message too
+  many is better than a guest at a locked door, and messages about the guest's own money
+  (§10.4d), which have a rhythm of their own and never use up the allowance.
 - **AUTO-3** Automation pauses on a thread the moment a guest replies, handing over
-  to a human, until a human closes the loop.
+  to a human, until a human closes the loop. The door-code message goes out all the same.
 - **AUTO-4** Every automated message is labelled in the thread with its rule and
   version, and is fully audited.
 - **AUTO-5** Test-send to a staff address before enabling, plus a preview against a

@@ -3,7 +3,6 @@
 import { useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createTranslator } from "next-intl";
-import { Money } from "@pms/core";
 import {
   createStaffBookingAction,
   findReturningGuestsAction,
@@ -26,7 +25,10 @@ import {
   cn,
 } from "@/components/ui";
 import { controlClasses } from "@/components/ui/controls";
-import { day, money, stay } from "@/lib/format";
+import { parsePrice } from "@/components/calendar-price";
+import { minorToDecimal } from "@/lib/amounts";
+import { day, dayMonth, money, stay } from "@/lib/format";
+import { listWords } from "@/lib/nights";
 import { placeName } from "@/lib/place-name";
 
 type Tr = (key: string, values?: Record<string, string | number>) => string;
@@ -46,25 +48,53 @@ const nextDay = (iso: string) => {
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 };
-/** "375", "375.5", "375,50" → minor units in the currency's own decimals; undefined if not an amount. */
-const toMinor = (text: string, currency: string): number | undefined => {
-  const clean = text.trim().replace(/\s/g, "").replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(clean)) return undefined;
-  try {
-    return Money.parse(clean, currency).minor;
-  } catch {
-    return undefined;
-  }
-};
-/** Minor units → "375.00" for the total box's placeholder, without a float. */
-const toMajor = (minor: number, currency: string): string => {
-  const exp = Money.exponent(currency);
-  if (exp === 0) return String(minor);
-  const s = String(Math.abs(minor)).padStart(exp + 1, "0");
-  return `${s.slice(0, -exp)}.${s.slice(-exp)}`;
-};
+/** The price in the box, in the currency's own decimals; undefined when it is not an amount. */
+const toMinor = (text: string, currency: string): number | undefined =>
+  parsePrice(text, currency) ?? undefined;
 
 const LANGUAGES = ["en", "pt", "fr", "es", "de", "it", "nl", "ar"] as const;
+
+type Payment = "plan" | "later" | "card" | "cash" | "bank_transfer";
+
+/**
+ * What choosing the payment plan sets off, in one paragraph (spec 10 §10.4c): the message that goes
+ * out now, what is asked for later and by whom, and what is left for the door.
+ */
+function planEffects(
+  plan: NonNullable<StaffQuote["plan"]>,
+  reachable: boolean,
+  cur: (minor: number) => string,
+  tr: Tr,
+  locale: string,
+): string {
+  if (!reachable) return tr("planNoEmail");
+  const later = listWords(
+    plan.later.map((l) =>
+      tr("planPart", { amount: cur(l.amountMinor), date: dayMonth(l.on, locale) }),
+    ),
+    locale,
+  );
+  return [
+    plan.nowMinor > 0
+      ? tr(plan.online ? "planNow" : "planNowByHand", { amount: cur(plan.nowMinor) })
+      : "",
+    later ? tr(plan.reminders ? "planLater" : "planLaterQuiet", { what: later }) : "",
+    plan.arrivalMinor > 0 ? tr("planArrival", { amount: cur(plan.arrivalMinor) }) : "",
+    plan.depositMinor ? tr("planDeposit", { amount: cur(plan.depositMinor) }) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** One line under the total: when it is paid, or what has been. */
+function Later({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between py-1 text-muted">
+      <dt>{label}</dt>
+      <dd className="tabular-nums">{value}</dd>
+    </div>
+  );
+}
 
 /**
  * Staff booking (spec 08 §8.11, design canvas November 2026): where and when, the guest, price
@@ -115,6 +145,8 @@ export function StaffBookingForm({
   const [phone, setPhone] = useState("");
   const [language, setLanguage] = useState("");
   const [total, setTotal] = useState("");
+  const [picksPayment, setPicksPayment] = useState<Payment | null>(null);
+  const [received, setReceived] = useState("");
   const [quote, setQuote] = useState<StaffQuote | null>(null);
   const [matches, setMatches] = useState<ReturningGuest[]>([]);
   const [active, setActive] = useState(-1);
@@ -216,6 +248,12 @@ export function StaffBookingForm({
       : false;
   const open = matches.length > 0;
   const unavailable = quote !== null && !quote.ok;
+  const plan = quote?.plan ?? null;
+  // the plan is the start where it works by itself: a card processor, and somebody to write to
+  const suggested: Payment = plan?.online && email.trim() ? "plan" : "later";
+  const payment = picksPayment === "plan" && !plan ? "later" : (picksPayment ?? suggested);
+  const paidAlready = payment === "card" || payment === "cash" || payment === "bank_transfer";
+  const receivedMinor = received.trim() ? toMinor(received, currency) : quote?.totalMinor;
   const fieldError = (name: string) => state.fieldErrors?.[name];
   const section = "flex flex-col gap-4";
   const grid = "grid grid-cols-1 gap-4 sm:grid-cols-2";
@@ -504,7 +542,7 @@ export function StaffBookingForm({
                   name="total"
                   inputMode="decimal"
                   autoComplete="off"
-                  placeholder={quote?.ok ? toMajor(quote.totalMinor, quote.currency) : ""}
+                  placeholder={quote?.ok ? minorToDecimal(quote.totalMinor, quote.currency) : ""}
                   value={total}
                   onChange={(e) => setTotal(e.target.value)}
                   aria-describedby="field-total-hint"
@@ -523,13 +561,51 @@ export function StaffBookingForm({
               </Select>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Select label={tr("payment")} name="payment" defaultValue="later">
+              <Select
+                label={tr("payment")}
+                name="payment"
+                value={payment}
+                onChange={(v) => setPicksPayment(v as Payment)}
+                testId="payment"
+              >
+                {plan ? <option value="plan">{tr("payPlan", { name: plan.name })}</option> : null}
                 <option value="later">{tr("payLater")}</option>
                 <option value="card">{tr("payCard")}</option>
                 <option value="cash">{tr("payCash")}</option>
                 <option value="bank_transfer">{tr("payTransfer")}</option>
               </Select>
+              {paidAlready ? (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="field-received">{tr("received", { currency })}</Label>
+                  <Input
+                    id="field-received"
+                    name="received"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder={quote?.ok ? minorToDecimal(quote.totalMinor, quote.currency) : ""}
+                    value={received}
+                    onChange={(e) => setReceived(e.target.value)}
+                    aria-describedby="field-received-hint"
+                    aria-invalid={fieldError("received") ? true : undefined}
+                  />
+                  <span id="field-received-hint" className="text-xs text-muted">
+                    {tr("receivedHint")}
+                  </span>
+                  {fieldError("received") ? (
+                    <FieldError>{fieldError("received")}</FieldError>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
+            {payment === "plan" && plan ? (
+              <p
+                className="rounded-control bg-default px-4 py-3 text-sm"
+                data-testid="plan-effects"
+                aria-live="polite"
+              >
+                {planEffects(plan, email.trim() !== "", cur, tr, locale)}
+              </p>
+            ) : null}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="field-note">{tr("note")}</Label>
               <Textarea id="field-note" name="note" rows={2} placeholder={tr("noteHint")} />
@@ -576,11 +652,29 @@ export function StaffBookingForm({
                 <dt>{tr("totalLabel")}</dt>
                 <dd className="tabular-nums">{cur(quote.totalMinor)}</dd>
               </div>
-              {quote.dueNow ? (
-                <div className="flex justify-between py-1.5">
-                  <dt>{tr("dueNow", { name: quote.dueNow.name })}</dt>
-                  <dd className="tabular-nums">{cur(quote.dueNow.amountMinor)}</dd>
-                </div>
+              {payment === "plan" && plan ? (
+                <>
+                  {plan.nowMinor > 0 ? (
+                    <Later label={tr("today")} value={cur(plan.nowMinor)} />
+                  ) : null}
+                  {plan.later.map((l) => (
+                    <Later key={l.on} label={dayMonth(l.on, locale)} value={cur(l.amountMinor)} />
+                  ))}
+                  {plan.arrivalMinor > 0 ? (
+                    <Later label={tr("onArrival")} value={cur(plan.arrivalMinor)} />
+                  ) : null}
+                  {plan.depositMinor ? (
+                    <Later label={tr("deposit")} value={cur(plan.depositMinor)} />
+                  ) : null}
+                </>
+              ) : null}
+              {paidAlready && receivedMinor !== undefined ? (
+                <>
+                  <Later label={tr("paid")} value={cur(-receivedMinor)} />
+                  {receivedMinor < quote.totalMinor ? (
+                    <Later label={tr("stillOpen")} value={cur(quote.totalMinor - receivedMinor)} />
+                  ) : null}
+                </>
               ) : null}
             </dl>
           ) : null}

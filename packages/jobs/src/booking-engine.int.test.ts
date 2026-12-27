@@ -81,7 +81,7 @@ const guest = {
   email: "ana@example.com",
   phone: null,
   language: "pt",
-  requests: null,
+  requests: "A cot for the baby, please",
 };
 const holdInput = (arrival: string, departure: string) => ({
   propertyId,
@@ -201,7 +201,13 @@ describe("holds (BE-5)", () => {
     await expireHolds(deps);
     expect(await sendAbandonmentMails(deps, ORG)).toBe(1);
     expect(await sendAbandonmentMails(deps, ORG)).toBe(0);
-    expect(mails.filter((m) => m.template === "booking_abandoned")).toHaveLength(1);
+    const sent = mails.filter((m) => m.template === "booking_abandoned");
+    expect(sent).toHaveLength(1);
+    // the letter names the nights, and its link opens exactly that search
+    expect(sent[0]?.params.text).toContain("those nights are still free");
+    expect(sent[0]?.params.text).toContain(
+      `/book/${propertyId}?arrival=2026-05-20&departure=2026-05-21&adults=2&children=0`,
+    );
   });
 });
 
@@ -303,11 +309,21 @@ describe("confirm (BE-6, BE-7)", () => {
       ),
     );
     expect(thread?.provider).toBe("direct");
+    // what they asked for at the checkout waits in the inbox as their first message
+    const asked = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
+    expect(asked?.messages.map((m) => [m.direction, m.body])).toEqual([
+      ["inbound", "A cot for the baby, please"],
+    ]);
     const mail = mails.find((m) => m.template === "booking_confirmation");
     expect(mail?.to).toBe("ana@example.com");
     expect(mail?.params.ics).toContain("BEGIN:VEVENT");
     expect(mail?.params.ics).toContain("DTSTART:20260510T");
     expect(mail?.params.portalUrl).toMatch(/^https:\/\/pms\.example\/guest\?token=/);
+    // a letter, not a list of field names, and the calendar file is no part of its text
+    expect(mail?.params.subject).toBe("Your stay at Douro Flat is booked");
+    expect(mail?.params.text).toContain("Arrival: Sunday 10 May, from ");
+    expect(mail?.params.text).toContain(mail!.params.portalUrl!);
+    expect(mail?.params.text).not.toContain("BEGIN:");
     const audit = await run((tx) =>
       rawRows<{ action: string; actor_type: string }>(
         tx,
@@ -357,6 +373,7 @@ describe("confirm (BE-6, BE-7)", () => {
     expect(pt?.guide.find((g) => g.kind === "parking")?.body).toBe("Lugar 4, na garagem.");
 
     // inside the window the code appears, and the English guide's Wi-Fi with it
+    const before = clock.now();
     clock.set("2026-05-09T15:00:00Z");
     await run((tx) => guideRepo(tx).setPublished(propertyId, "pt", false));
     const open = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
@@ -365,26 +382,31 @@ describe("confirm (BE-6, BE-7)", () => {
       name: "Loft-Guest",
       password: "tejo2026",
     });
-    clock.set("2026-05-03T09:00:00Z");
+    clock.set(before);
     await run((tx) => guideRepo(tx).setPublished(propertyId, "en", false));
   });
 
   it("the portal hides the code until the window, takes a message into the inbox and cancels under the policy with a refund", async () => {
     const before = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
     expect(before?.access.state).toBe("hidden");
-    expect(before?.folio.balanceMinor).toBe(0);
+    expect(before?.money.balance).toEqual({ kind: "paid" });
     expect(before?.cancellation.allowed).toBe(true);
     expect(before?.cancellation.feeNowMinor).toBe(0);
+    clock.advance({ minutes: 5 });
     await run((tx) => guestMessage(deps, tx, ORG, bookingId, "What time can we arrive?"));
     const after = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
-    expect(after?.messages.map((m) => m.direction)).toEqual(["inbound"]);
+    // after the request from the checkout
+    expect(after?.messages.map((m) => [m.direction, m.body])).toEqual([
+      ["inbound", "A cot for the baby, please"],
+      ["inbound", "What time can we arrive?"],
+    ]);
     const [t] = await run((tx) =>
       rawRows<{ unread_count: number }>(
         tx,
         sql`select unread_count from message_thread where booking_id = ${bookingId}`,
       ),
     );
-    expect(t?.unread_count).toBe(1);
+    expect(t?.unread_count).toBe(2);
     // the day before arrival at 16:00 local: 23 h before check-in, inside the 24 h window
     clock.set("2026-05-09T15:00:00Z");
     const open = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
@@ -470,6 +492,9 @@ class RedirectPayments implements PaymentProvider {
   }
   async confirmIntent(intentId: string): Promise<PaymentIntent> {
     return this.outcome.get(intentId) ?? { intentId, status: "requires_action" };
+  }
+  read(intentId: string): Promise<PaymentIntent> {
+    return this.confirmIntent(intentId);
   }
   capture(intentId: string): Promise<PaymentIntent> {
     return this.confirmIntent(intentId);

@@ -26,13 +26,35 @@ export {
 export {
   roomLines,
   touristTax,
+  countsFor,
   folioBalance,
-  settleDeposit,
   cancellationFee,
+  stayEnding,
+  type StayEnding,
   invoiceNumber,
   planDailyClose,
   type CancellationPolicy,
 } from "./billing.js";
+export {
+  refundable,
+  planRefund,
+  discountIn,
+  type RefundablePayment,
+  type RefundPart,
+} from "./refund.js";
+export {
+  checkDeposit,
+  DEPOSIT_DAYS,
+  HOLD_DAYS,
+  longestHold,
+  planDeposit,
+  settleDeposit,
+  type DepositHow,
+  type DepositState,
+  type DepositTerms,
+  type DepositPlan,
+  type DepositSettlement,
+} from "./deposit.js";
 export {
   autoAssign,
   type UnitCandidate,

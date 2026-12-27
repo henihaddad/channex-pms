@@ -78,30 +78,6 @@
     "publicReason": "booking_engine"
   },
   {
-    "file": "src/app/(console)/booking-engine/payments/payments.actions.ts",
-    "export": "deletePaymentRule",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "payment:capture",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/booking-engine/payments/payments.actions.ts",
-    "export": "loadPaymentRules",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "folio:read",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/booking-engine/payments/payments.actions.ts",
-    "export": "savePaymentRule",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "payment:capture",
-    "scope": "organization"
-  },
-  {
     "file": "src/app/(console)/calendar/calendar.actions.ts",
     "export": "addSeasonAction",
     "kind": "action",
@@ -398,6 +374,46 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "statement:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
+    "export": "deletePlanAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
+    "export": "savePlanAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
+    "export": "setHowToPayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
+    "export": "setRemindersAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
+    "export": "switchPlanAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture",
     "scope": "organization"
   },
   {
@@ -1321,6 +1337,98 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "askDepositAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "askToPayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "cashDepositAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "chargeCardAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "depositLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "forgetCardAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "giveBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:refund"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "loadMoneyOut",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:refund",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "payLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "recordPaymentAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "settleDepositAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:refund"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "usePlanAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/money.actions.ts",
+    "export": "waiveDepositAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture"
+  },
+  {
     "file": "src/app/(console)/reservations/[id]/move/move.actions.ts",
     "export": "acceptClashAction",
     "kind": "action",
@@ -1417,13 +1525,6 @@
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
-    "export": "addPaymentAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "payment:capture"
-  },
-  {
-    "file": "src/app/(console)/reservations/reservations.actions.ts",
     "export": "assignUnitAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1442,7 +1543,8 @@
     "export": "cancelDirectBookingAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "booking:cancel"
+    "permission": "booking:cancel",
+    "scope": "property"
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
@@ -1516,6 +1618,14 @@
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
+    "export": "noShowAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:check_in_out",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/reservations.actions.ts",
     "export": "openGuestPortalAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1575,13 +1685,6 @@
     "wrapper": "withPermission",
     "permission": "booking:read",
     "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/reservations/reservations.actions.ts",
-    "export": "settlePaymentAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "payment:refund"
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
@@ -1893,6 +1996,18 @@
   {
     "file": "src/app/(guest)/guest/guest.actions.ts",
     "export": "sendGuestMessageAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/pay/pay.actions.ts",
+    "export": "forgetCardAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/pay/pay.actions.ts",
+    "export": "payAction",
     "kind": "action",
     "wrapper": "withGuestSession"
   },

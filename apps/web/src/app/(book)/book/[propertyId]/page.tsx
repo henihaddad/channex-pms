@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { channelComparison, LocalDate, Money, nightlyPrices } from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
-import { parsePolicy, searchProperty, type PropertySearch } from "@pms/jobs";
+import { directTerms, parsePolicy, searchProperty, type PropertySearch } from "@pms/jobs";
 import { container } from "@/server/container";
 import { propertySite } from "@/server/booking-engine";
 import { dayMonth, money } from "@/lib/format";
@@ -74,10 +74,11 @@ export default async function PropertyBookingPage({
       dates,
       adults + children,
     );
-    return { property, extras, search, today: today.toString(), month, dates, nightly };
+    const terms = await directTerms(c, tx, orgId, propertyId, c.clock.now().toString());
+    return { property, extras, search, today: today.toString(), month, dates, nightly, terms };
   });
   if (!data) notFound();
-  const { property: p, extras, search, today, month, dates, nightly } = data;
+  const { property: p, extras, search, today, month, dates, nightly, terms: payTerms } = data;
   const embed = Boolean(sp.embed);
   const cur = p.currency;
   const policy = parsePolicy(p.policy?.cancellation ?? null);
@@ -346,13 +347,29 @@ export default async function PropertyBookingPage({
             extras={extras}
             taxes={p.settings.taxes}
             guarantee={p.settings.guarantee}
+            terms={{
+              ...payTerms,
+              // the plan's name is for the people who work here
+              plan: payTerms.plan && {
+                id: payTerms.plan.id,
+                name: "",
+                parts: payTerms.plan.parts,
+                keepCard: payTerms.plan.keepCard,
+                deposit: payTerms.plan.deposit,
+                currency: payTerms.plan.currency,
+              },
+            }}
             promo={search?.promo ?? null}
             nowIso={`${today}T00:00:00Z`}
             fromMinor={p.minRateMinor}
             fromCompare={p.minRateMinor !== null ? compareLabel(p.minRateMinor) : null}
             scarce={p.kind === "multi_unit"}
             error={
-              search?.promoProblem ??
+              (search?.promoProblem
+                ? t(`promoProblem.${search.promoProblem}`, {
+                    nights: search.promo?.minNights ?? 0,
+                  })
+                : null) ??
               (sp.error
                 ? t.has(`errors.${sp.error}`)
                   ? t(`errors.${sp.error}`)
@@ -393,10 +410,12 @@ export default async function PropertyBookingPage({
               book: t("bookTotal", { total: "{total}" }),
               instant: t("instant"),
               noFee: t("noFee"),
-              payPercent: t("payPercent", { percent: "{percent}" }),
               payNow: t("payNow", { amount: "{amount}" }),
+              payNothingNow: t("payNothingNow"),
               cardHeld: t("cardHeld"),
-              payAtProperty: t("payAtProperty"),
+              payToday: t("payToday"),
+              payOnArrival: t("payOnArrival"),
+              depositLine: t("depositLine"),
             }}
           />
         </div>

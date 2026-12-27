@@ -260,6 +260,13 @@
       "when": 1798384662013,
       "tag": "0036_combined_units",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798391815980,
+      "tag": "0037_guest_money",
+      "breakpoints": true
     }
   ]
 }

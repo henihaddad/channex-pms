@@ -68,13 +68,15 @@ export function guardAutomation(ctx: GuardContext): GuardDecision {
   const limits = ctx.limits ?? DEFAULT_LIMITS;
   if (!ctx.rule.enabled) return { allow: false, reason: "rule disabled" };
   if (ctx.propertyKillSwitch) return { allow: false, reason: "property kill switch (AUTO-6)" };
-  if (ctx.guestRepliedSinceLastAutomation && !ctx.humanClosedLoop)
+  // the way in always reaches the guest: one message too many is better than nobody at the door
+  const wayIn = ctx.rule.trigger === "access_window";
+  if (ctx.guestRepliedSinceLastAutomation && !ctx.humanClosedLoop && !wayIn)
     return { allow: false, reason: "guest replied; handed over to a human (AUTO-3)" };
-  if (ctx.sentTodayToGuest >= limits.perDay)
+  if (ctx.sentTodayToGuest >= limits.perDay && !wayIn)
     return { allow: false, reason: `daily limit ${String(limits.perDay)} reached (AUTO-2)` };
-  if (ctx.sentDuringStayToGuest >= limits.perStay)
+  if (ctx.sentDuringStayToGuest >= limits.perStay && !wayIn)
     return { allow: false, reason: `stay limit ${String(limits.perStay)} reached (AUTO-2)` };
-  if (ctx.rule.trigger === "access_window") {
+  if (wayIn) {
     if (!ctx.accessValidFrom) return { allow: false, reason: "no access credential yet" };
     const windowOpens = Date.parse(ctx.accessValidFrom) - 24 * 3_600_000;
     if (Date.parse(ctx.nowIso) < windowOpens)

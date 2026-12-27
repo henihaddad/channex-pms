@@ -46,6 +46,7 @@
     "@types/ws": "^8.18.1",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
+    "fast-check": "^4.9.0",
     "https-proxy-agent": "^7.0.6",
     "tsx": "^4.23.13",
     "typescript": "^5",

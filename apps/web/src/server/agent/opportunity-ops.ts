@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  baseUrl,
   groupOpportunities,
   LocalDate,
   nightTotals,
@@ -76,7 +77,7 @@ export const listOpportunities = op({
     const guests = ctx.can("booking:read")
       ? await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).shortNames(leaving)
       : new Map<string, GuestShortName>();
-    const base = c.config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+    const base = baseUrl(c.config.NEXT_PUBLIC_APP_URL);
     return {
       total: all.length,
       freeNightsAreWorthAtMost: nightTotals(all),

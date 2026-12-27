@@ -57,6 +57,19 @@ describe("bookingBalance", () => {
       dueMinor: 8_000,
     });
   });
+  it("says what the host has to give back, but never of what the channel paid", () => {
+    expect(bookingBalance({ ...base, paidMinor: 30_000 })).toEqual({
+      kind: "back",
+      backMinor: 6_000,
+    });
+    // cancelled with a fee: the rest of what was paid goes back
+    expect(
+      bookingBalance({ ...base, status: "cancelled", otherChargesMinor: 8_000, paidMinor: 24_000 }),
+    ).toEqual({ kind: "back", backMinor: 16_000 });
+    expect(bookingBalance({ ...base, paymentCollect: "ota", paidMinor: 24_000 })).toEqual({
+      kind: "ota",
+    });
+  });
   it("never reports a due amount that is not positive, in whole minor units", () => {
     fc.assert(
       fc.property(
@@ -78,6 +91,10 @@ describe("bookingBalance", () => {
           if (b.kind === "due") {
             expect(b.dueMinor).toBeGreaterThan(0);
             expect(Number.isInteger(b.dueMinor)).toBe(true);
+          }
+          if (b.kind === "back") {
+            expect(b.backMinor).toBeGreaterThan(0);
+            expect(b.backMinor).toBeLessThanOrEqual(paidMinor + Math.max(0, -otherChargesMinor));
           }
         },
       ),

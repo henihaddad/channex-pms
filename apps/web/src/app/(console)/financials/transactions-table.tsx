@@ -35,6 +35,9 @@ export async function TransactionsTable({
         : r.state === "failed"
           ? { label: t("txState.failed"), tone: "danger" }
           : { label: t("txState.pending"), tone: "warning" };
+    // a refund on its way, and one the card processor refused, are not money given back yet
+    if (r.state === "refunding") return { label: t("txState.refunding"), tone: "info" };
+    if (r.state === "failed") return { label: t("txState.refused"), tone: "danger" };
     if (r.state === "held") return { label: t("txState.held"), tone: "info" };
     if (r.kind === "refund" || r.state === "refunded")
       return { label: t("txState.refunded"), tone: "default" };

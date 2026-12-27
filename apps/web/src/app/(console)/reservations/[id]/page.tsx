@@ -2,11 +2,11 @@ import { cache } from "react";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
-  bookingBalance,
   checkinFormState,
   revisionEvent,
   stayStatus,
   type RevisionEvent,
+  type StayEnding,
 } from "@pms/core";
 import {
   Button,
@@ -27,6 +27,7 @@ import {
   day,
   dayMonth,
   dayThere,
+  exactMoney,
   instant,
   moment,
   money,
@@ -44,12 +45,16 @@ import {
   cancelDirectBookingAction,
   loadBookingConversation,
   loadReservation,
+  noShowAction,
   revokeCredentialAction,
   stayStateAction,
   type BookingConversation,
 } from "../reservations.actions";
-import { BalanceChip, StatusChip, partyWords } from "../words";
+import { StatusChip, partyWords } from "../words";
+import { EndStayForm, type EndingWords } from "./end-stay";
 import { FolioOperations } from "./folio";
+import { MoneyCard } from "./money-card";
+import { PriceLines } from "./price-lines";
 import { ClashNote, MovedNoteCard } from "./move/notes";
 import { placeName } from "@/lib/place-name";
 import {
@@ -121,17 +126,6 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     stayStates: d.rooms.map((r) => r.stayState),
   });
   const lines = v.folios.flatMap((f) => f.lines);
-  const paidMinor = v.folios.reduce((a, f) => a + f.balance.paidMinor, 0);
-  const balance = bookingBalance({
-    status: d.status,
-    paymentCollect: d.paymentCollect,
-    totalMinor: d.totalAmountMinor,
-    roomChargesMinor: lines.filter((l) => l.kind === "room").reduce((a, l) => a + l.amountMinor, 0),
-    otherChargesMinor: lines
-      .filter((l) => l.kind !== "room")
-      .reduce((a, l) => a + l.amountMinor, 0),
-    paidMinor,
-  });
   const form = d.preCheckin
     ? checkinFormState({
         completedAt: d.preCheckin.completedAt,
@@ -191,6 +185,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       ];
     return [t("tl.updated"), `${by} · ${when(at)}`];
   };
+  const eventBy = (e: (typeof d.events)[number]) => {
+    if (e.kind === "paid" || e.kind === "gave_back") return t(`money.list.method.${e.detail}`);
+    if (e.kind === "form_done" || (e.kind === "deposit_left" && !e.byStaff)) return t("tl.guest");
+    return t(e.byStaff ? "tl.staff" : "tl.automation");
+  };
   const timeline = [
     ...revEvents.map(({ at, ev }) => {
       const [title, sub] = revText(ev, at);
@@ -203,8 +202,10 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           ? e.detail
             ? t("tl.messageSentNamed", { name: e.detail })
             : t("tl.messageSent")
-          : t(`tl.${e.kind}`),
-      sub: `${e.kind === "message_sent" ? t("tl.automation") : e.kind === "form_done" ? t("tl.guest") : t("tl.staff")} · ${when(e.at)}`,
+          : t(`tl.${e.kind}`, {
+              amount: e.amountMinor === null ? "" : exactMoney(e.amountMinor, d.currency, locale),
+            }),
+      sub: `${eventBy(e)} · ${when(e.at)}`,
       accent: false,
     })),
     ...moves.map((m) => ({
@@ -229,11 +230,6 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       .filter(Boolean)
       .join(", ") || t("stayStatus.needs_room_short");
   const cred = v.credentials[0];
-  const nightly = firstRoom?.days ?? [];
-  const uniform =
-    nightly.length > 0 &&
-    nightly.every((x) => Number(x.amountMinor) === Number(nightly[0]!.amountMinor));
-  const localCharges = lines.filter((l) => l.kind !== "room");
   const expectedRoom = d.rooms.find((r) => r.stayState === "expected");
   const inHouseRoom = d.rooms.find((r) => r.stayState === "checked_in");
   const hidden = (extra: Record<string, string> = {}) => (
@@ -245,6 +241,28 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       ))}
     </>
   );
+  const endingMoney = {
+    currency: d.currency,
+    paidMinor: v.money.paidMinor,
+    cardMinor: v.money.back.cardMinor,
+  };
+  const endingWords = (
+    ending: StayEnding | null,
+    own: Pick<EndingWords, "title" | "body" | "trigger" | "confirm" | "pending" | "done" | "fee">,
+  ): EndingWords => ({
+    ...own,
+    keep: t("keepReservation"),
+    policy: t("ending.policy", { amount: "{amount}" }),
+    free: t("ending.free"),
+    bad: t("errors.fee", {
+      most: exactMoney(ending?.mostMinor ?? 0, d.currency, locale),
+    }),
+    toCard: t("ending.toCard", { amount: "{amount}" }),
+    byHand: t("ending.byHand", { amount: "{amount}" }),
+    open: t("ending.open", { amount: "{amount}" }),
+    even: t("ending.even"),
+    none: t("ending.ota", { channel }),
+  });
   const disabledBtn = buttonClasses("secondary", "md", "cursor-not-allowed opacity-50", true);
   const over = d.departureDate <= v.today;
   const canGo = d.status !== "cancelled" && !over;
@@ -303,7 +321,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           otaName={d.otaName}
           direct={direct}
           name={firstName}
-          canMoveBack={canGo && v.canMove}
+          canMoveBack={canGo && v.can.move}
           when={when}
           t={tm}
         />
@@ -401,124 +419,73 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             </div>
           </Card>
 
-          <Card
-            title={t("money.title")}
-            actions={
-              <BalanceChip
-                balance={balance}
-                currency={d.currency}
-                otaName={d.otaName}
-                t={t}
-                locale={locale}
-              />
+          <MoneyCard
+            money={v.money}
+            stay={{ bookingId: d.id, propertyId: d.propertyId }}
+            name={firstName}
+            channel={channel}
+            rights={v.can}
+            folios={v.folios}
+            price={
+              <div className="flex flex-col gap-3">
+                <PriceLines
+                  detail={d}
+                  nights={nights}
+                  channel={channel}
+                  direct={direct}
+                  lines={lines}
+                  billMinor={v.money.billMinor}
+                  t={t}
+                  locale={locale}
+                />
+                {d.paymentType ? (
+                  <p className="text-[13px] text-muted">{t(`paymentTypes.${d.paymentType}`)}</p>
+                ) : null}
+                {datesChange ? (
+                  <div
+                    className="rounded-control border border-accent/30 bg-accent-soft/50 px-4 py-3 text-[13px] text-accent-soft-foreground"
+                    data-testid="dates-changed"
+                  >
+                    <strong>
+                      {t("money.datesChanged", {
+                        when: when(datesChange.at),
+                        from: range(
+                          datesChange.ev.from.arrival,
+                          datesChange.ev.from.departure,
+                          locale,
+                        ),
+                        to: range(datesChange.ev.to.arrival, datesChange.ev.to.departure, locale),
+                      })}
+                    </strong>{" "}
+                    {t("money.totalWent", {
+                      from: cur(datesChange.from),
+                      to: cur(d.totalAmountMinor),
+                    })}{" "}
+                    {d.paymentCollect === "ota"
+                      ? t("money.otaPaysDifference", { channel })
+                      : t("money.balanceRecomputed")}
+                  </div>
+                ) : null}
+                <InstrumentPanel
+                  bookingId={d.id}
+                  count={d.instruments.length}
+                  label={t("revealInstrument")}
+                  currency={d.currency}
+                  locale={locale}
+                  words={{
+                    expires: t("instrument.expires", { expiry: "{expiry}" }),
+                    vcc: t("instrument.vcc", { amount: "{amount}", date: "{date}" }),
+                  }}
+                />
+              </div>
             }
           >
-            <dl className="flex flex-col text-sm" data-testid="money">
-              <div className="flex justify-between border-b border-border/70 py-2.5">
-                <dt>
-                  {uniform
-                    ? t("money.nightsTimes", {
-                        n: nights,
-                        price: cur(Number(nightly[0]!.amountMinor)),
-                      })
-                    : t("nights", { n: nights })}
-                </dt>
-                <dd className="tabular-nums">{cur(d.financials.roomRevenueMinor)}</dd>
-              </div>
-              {d.financials.extrasMinor > 0 ? (
-                <div className="flex justify-between border-b border-border/70 py-2.5">
-                  <dt>{t("extras")}</dt>
-                  <dd className="tabular-nums">{cur(d.financials.extrasMinor)}</dd>
-                </div>
-              ) : null}
-              {d.financials.taxesMinor > 0 ? (
-                <div className="flex justify-between border-b border-border/70 py-2.5">
-                  <dt>{t("taxes")}</dt>
-                  <dd className="tabular-nums">{cur(d.financials.taxesMinor)}</dd>
-                </div>
-              ) : null}
-              {d.financials.otaCommissionMinor > 0 ? (
-                <div className="flex justify-between border-b border-border/70 py-2.5 text-muted">
-                  <dt>{t("money.commission", { channel })}</dt>
-                  <dd className="tabular-nums">−{cur(d.financials.otaCommissionMinor)}</dd>
-                </div>
-              ) : null}
-              {d.financials.withheldTaxesMinor > 0 ? (
-                <div className="flex justify-between border-b border-border/70 py-2.5 text-muted">
-                  <dt>{t("withheldTaxes", { channel })}</dt>
-                  <dd className="tabular-nums">−{cur(d.financials.withheldTaxesMinor)}</dd>
-                </div>
-              ) : null}
-              <div className="flex justify-between py-2.5 font-bold">
-                <dt>{direct ? t("money.total") : t("expectedPayout")}</dt>
-                <dd className="tabular-nums">
-                  {cur(
-                    d.totalAmountMinor -
-                      d.financials.withheldTaxesMinor -
-                      d.financials.otaCommissionMinor,
-                  )}
-                </dd>
-              </div>
-            </dl>
-            <div className="flex flex-col gap-3 text-[13px] text-muted">
-              <p data-testid="payment-collect" data-collect={d.paymentCollect ?? "unknown"}>
-                {d.paymentCollect === "ota"
-                  ? t("paidAtOta", { ota: channel })
-                  : t("money.collected", { paid: cur(paidMinor) })}
-                {d.paymentType ? ` · ${t(`paymentTypes.${d.paymentType}`)}` : ""}
-                {localCharges.length > 0
-                  ? ` ${t("money.chargedHere", {
-                      list: localCharges
-                        .map((l) => `${l.description} ${cur(l.amountMinor)}`)
-                        .join(", "),
-                    })}`
-                  : ""}
-              </p>
-              {datesChange ? (
-                <div
-                  className="rounded-control border border-accent/30 bg-accent-soft/50 px-4 py-3 text-accent-soft-foreground"
-                  data-testid="dates-changed"
-                >
-                  <strong>
-                    {t("money.datesChanged", {
-                      when: when(datesChange.at),
-                      from: range(
-                        datesChange.ev.from.arrival,
-                        datesChange.ev.from.departure,
-                        locale,
-                      ),
-                      to: range(datesChange.ev.to.arrival, datesChange.ev.to.departure, locale),
-                    })}
-                  </strong>{" "}
-                  {t("money.totalWent", {
-                    from: cur(datesChange.from),
-                    to: cur(d.totalAmountMinor),
-                  })}{" "}
-                  {d.paymentCollect === "ota"
-                    ? t("money.otaPaysDifference", { channel })
-                    : t("money.balanceRecomputed")}
-                </div>
-              ) : null}
-              <InstrumentPanel
-                bookingId={d.id}
-                count={d.instruments.length}
-                label={t("revealInstrument")}
-                currency={d.currency}
-                locale={locale}
-                words={{
-                  expires: t("instrument.expires", { expiry: "{expiry}" }),
-                  vcc: t("instrument.vcc", { amount: "{amount}", date: "{date}" }),
-                }}
-              />
-            </div>
-            <details id="folio" className="group mt-1 border-t border-border pt-3">
+            <details id="folio" className="border-t border-border pt-4">
               <summary
-                className="inline-flex cursor-pointer list-none items-center text-sm font-semibold text-accent hover:underline"
-                data-testid="record-payment"
-                data-hotkey="$"
+                className="cursor-pointer text-sm font-semibold text-accent hover:underline"
+                data-testid="charges"
               >
-                {t("money.recordPayment")}
-                <Kbd>$</Kbd>
+                {t("money.charges")}
               </summary>
               <div className="mt-4">
                 <FolioOperations
@@ -526,12 +493,14 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   bookingId={d.id}
                   propertyId={d.propertyId}
                   arrivalDate={d.arrivalDate}
+                  today={v.today}
+                  can={v.can}
                   locale={locale}
                   t={t}
                 />
               </div>
             </details>
-          </Card>
+          </MoneyCard>
 
           {convo !== undefined ? (
             <Card
@@ -668,25 +637,25 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   )}
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <Chip size="sm">{t(`rooms.state.${r.stayState}`)}</Chip>
-                    {r.stayState === "expected" && d.status !== "cancelled" ? (
-                      <form action={stayStateAction}>
-                        {hidden({
-                          bookingRoomId: r.id,
-                          state: "no_show",
-                          reason: "did not arrive",
+                    {v.noShow.has(r.id) && v.can.checkIn ? (
+                      <EndStayForm
+                        action={noShowAction}
+                        hidden={{ bookingId: d.id, propertyId: d.propertyId, bookingRoomId: r.id }}
+                        ending={v.noShow.get(r.id) ?? null}
+                        money={endingMoney}
+                        words={endingWords(v.noShow.get(r.id) ?? null, {
+                          title: t("noShowTitle", { name: guestName }),
+                          body: t("noShowBody"),
+                          trigger: t("noShow"),
+                          confirm: t("noShowConfirm"),
+                          pending: t("ending.marking"),
+                          done: t("ending.marked"),
+                          fee: t("ending.noShowFee", { currency: d.currency }),
                         })}
-                        <ConfirmSubmit
-                          variant="ghost"
-                          className="text-danger"
-                          title={t("noShowTitle", { name: guestName })}
-                          body={t("noShowBody")}
-                          confirmLabel={t("noShowConfirm")}
-                          cancelLabel={t("keepReservation")}
-                          testId={`no-show-${r.id}`}
-                        >
-                          {t("noShow")}
-                        </ConfirmSubmit>
-                      </form>
+                        locale={locale}
+                        variant="ghost"
+                        testId={`no-show-${r.id}`}
+                      />
                     ) : null}
                   </div>
                 </div>
@@ -914,23 +883,26 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   </Description>
                 </div>
               )}
-              {direct && d.status !== "cancelled" ? (
-                <form action={cancelDirectBookingAction}>
-                  {hidden()}
-                  <ConfirmSubmit
-                    size="md"
-                    className="w-full"
-                    title={t("cancelConfirmTitle")}
-                    body={t("cancelConfirmBody")}
-                    confirmLabel={t("actions.cancel")}
-                    cancelLabel={t("keepReservation")}
-                    pendingLabel={t("cancelling")}
-                    aria-label={t("cancelNamed", { name: guestName })}
-                    testId="cancel-reservation"
-                  >
-                    {t("actions.cancel")}
-                  </ConfirmSubmit>
-                </form>
+              {v.cancelling && v.can.cancel ? (
+                <EndStayForm
+                  action={cancelDirectBookingAction}
+                  hidden={{ bookingId: d.id, propertyId: d.propertyId }}
+                  ending={v.cancelling}
+                  money={endingMoney}
+                  words={endingWords(v.cancelling, {
+                    title: t("cancelConfirmTitle"),
+                    body: t("cancelConfirmBody"),
+                    trigger: t("actions.cancel"),
+                    confirm: t("actions.cancel"),
+                    pending: t("cancelling"),
+                    done: t("ending.cancelled"),
+                    fee: t("ending.cancelFee", { currency: d.currency }),
+                  })}
+                  locale={locale}
+                  size="md"
+                  testId="cancel-reservation"
+                  label={t("cancelNamed", { name: guestName })}
+                />
               ) : d.status !== "cancelled" ? (
                 <span
                   className={cn(disabledBtn, "text-danger")}

@@ -67,6 +67,11 @@ export function CardField({
         });
     };
 
+    // the form is emptied after each answer: the next try asks for a new token, never the used one
+    const onReset = () => {
+      if (hidden.current) hidden.current.value = "";
+    };
+
     void loadStripe(publishableKey).then((s) => {
       if (cancelled || !mount.current) return;
       stripe = s;
@@ -89,11 +94,13 @@ export function CardField({
       });
       setReady(true);
       form?.addEventListener("submit", onSubmit, true);
+      form?.addEventListener("reset", onReset);
     });
 
     return () => {
       cancelled = true;
       form?.removeEventListener("submit", onSubmit, true);
+      form?.removeEventListener("reset", onReset);
       element?.unmount();
     };
   }, [publishableKey, formId, errorLabel, setupUrl]);

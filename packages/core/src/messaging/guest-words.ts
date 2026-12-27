@@ -1,3 +1,5 @@
+import { Money } from "../shared/money.js";
+
 /** The languages in which we write to guests ourselves; anybody else gets English. */
 export const GUEST_LANGUAGES = ["en", "fr", "es", "pt", "de", "it", "nl", "ar"] as const;
 export type GuestLanguage = (typeof GUEST_LANGUAGES)[number];
@@ -30,3 +32,15 @@ export const guestDay = (language: GuestLanguage, iso: string): string =>
     month: "long",
     timeZone: "UTC",
   }).format(new Date(`${iso}T00:00:00Z`));
+
+/** "€1,312.50", as the guest writes it; a round amount without its zeros. */
+export function guestMoney(language: GuestLanguage, minor: number, currency: string): string {
+  const exp = Money.exponent(currency);
+  const digits = minor % 10 ** exp === 0 ? 0 : exp;
+  return new Intl.NumberFormat(language === "en" ? "en-GB" : language, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(Money.of(minor, currency).toDecimalString() as Intl.StringNumericLiteral);
+}

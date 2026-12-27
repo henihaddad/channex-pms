@@ -6,6 +6,7 @@ export * from "./inventory-m2.js";
 export * from "./channels.js";
 export { TENANCY, ORG_TABLES, type Tenancy } from "./registry.js";
 export * from "./operations.js";
+export * from "./guest-money.js";
 export * from "./messaging.js";
 export * from "./owners.js";
 export * from "./analytics.js";

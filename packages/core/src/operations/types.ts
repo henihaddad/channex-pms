@@ -141,9 +141,17 @@ export interface Payment {
   method: PaymentMethod;
   amountMinor: number;
   receivedAt: string;
-  /** Captured, or a held deposit (pre-authorisation) not yet captured. */
-  state: "captured" | "held" | "released" | "refunded";
+  /**
+   * `captured`: money in. `refunded` with a negative amount: money given back, `refundOf` names
+   * the payment it came from. `refunding` / `failed`: a refund on its way, or one the card
+   * processor refused. `held` / `released`: a deposit from before deposits had a table of their own.
+   */
+  state: "captured" | "held" | "released" | "refunded" | "refunding" | "failed";
   reason?: string;
+  /** The payment this row gives money back from. */
+  refundOf?: Id;
+  /** The card processor's name for it: only such a payment can be given back to the card. */
+  providerRef?: string;
 }
 
 export interface TouristTaxRule {

@@ -19,13 +19,15 @@ import {
   folioBalance,
   invoiceNumber,
   planDailyClose,
-  settleDeposit,
+  stayEnding,
   touristTax,
+  type CancellationPolicy,
 } from "./billing.js";
 import { autoAssign } from "./assignment.js";
 import { checkSellable, directBookingChange, directBookingRevision } from "./staff-booking.js";
 import type { ExistingTask, Stay } from "./types.js";
 import { Id } from "../shared/id.js";
+import { LocalDate } from "../shared/local-date.js";
 
 const day = (n: number) => `2026-10-${String(n).padStart(2, "0")}`;
 const arbStay = fc
@@ -396,10 +398,6 @@ describe("folios, tax, deposits, daily close (spec 08 §8.9)", () => {
       heldMinor: 30000,
       balanceMinor: 5400,
     });
-    const cap = settleDeposit(payments[1]!, "capture", "broken lamp");
-    expect(cap.ok && cap.value.state).toBe("captured");
-    expect(settleDeposit(payments[0]!, "release", "x").ok).toBe(false);
-    expect(settleDeposit(payments[1]!, "release", "").ok).toBe(false);
   });
   it("cancellation fees and invoice numbers", () => {
     const stay = { arrivalDate: "2026-10-10", totalMinor: 30000, firstNightMinor: 10000 };
@@ -420,6 +418,80 @@ describe("folios, tax, deposits, daily close (spec 08 §8.9)", () => {
     expect(cancellationFee({ type: "non_refundable" }, stay, "2026-09-01")).toBe(30000);
     expect(cancellationFee({ type: "first_night" }, stay, "2026-09-01")).toBe(10000);
     expect(invoiceNumber("ALF", 2026, 7)).toBe("ALF-2026-000007");
+  });
+  it("a stay that comes to nothing never costs more than the stay, and no night twice", () => {
+    const policy: CancellationPolicy = {
+      type: "flexible",
+      freeUntilDaysBefore: 3,
+      lateFeePercent: 100,
+    };
+    const stay = {
+      policy,
+      arrival: "2026-10-10",
+      priceMinor: 30_000,
+      firstNightMinor: 10_000,
+      spentMinor: 0,
+      restMinor: 0,
+    };
+    expect(stayEnding({ ...stay, today: "2026-10-01" })).toMatchObject({ feeMinor: 0 });
+    expect(stayEnding({ ...stay, today: "2026-10-09" })).toMatchObject({ feeMinor: 30_000 });
+    // they slept one night and leave: that night is on the bill, the fee is about the other two
+    expect(stayEnding({ ...stay, today: "2026-10-11", spentMinor: 10_000 })).toEqual({
+      feeMinor: 20_000,
+      mostMinor: 20_000,
+      restMinor: 0,
+    });
+    // a discount below the first night caps a first-night policy
+    expect(
+      stayEnding({
+        ...stay,
+        policy: { type: "first_night" },
+        today: "2026-10-01",
+        priceMinor: 8_000,
+      }).feeMinor,
+    ).toBe(8_000);
+
+    const arbPolicy: fc.Arbitrary<CancellationPolicy> = fc.oneof(
+      fc.record({
+        type: fc.constant("flexible" as const),
+        freeUntilDaysBefore: fc.integer({ min: 0, max: 30 }),
+        lateFeePercent: fc.integer({ min: 0, max: 100 }),
+      }),
+      fc.constant({ type: "non_refundable" as const }),
+      fc.constant({ type: "first_night" as const }),
+    );
+    const seen = { free: 0, capped: 0, spent: 0 };
+    fc.assert(
+      fc.property(
+        arbPolicy,
+        fc.integer({ min: -5, max: 40 }),
+        fc.integer({ min: -2_000, max: 100_000 }),
+        fc.integer({ min: 0, max: 30_000 }),
+        fc.integer({ min: 0, max: 60_000 }),
+        fc.integer({ min: 0, max: 5_000 }),
+        (p, daysBefore, priceMinor, firstNightMinor, spentMinor, restMinor) => {
+          const today = LocalDate.parse("2026-10-10").minusDays(daysBefore).toString();
+          const e = stayEnding({
+            policy: p,
+            today,
+            arrival: "2026-10-10",
+            priceMinor,
+            firstNightMinor,
+            spentMinor,
+            restMinor,
+          });
+          expect(e.feeMinor).toBeGreaterThanOrEqual(0);
+          expect(e.feeMinor).toBeLessThanOrEqual(e.mostMinor);
+          expect(e.mostMinor + spentMinor).toBeLessThanOrEqual(Math.max(priceMinor, spentMinor, 0));
+          expect(e.restMinor).toBe(restMinor);
+          if (e.feeMinor === 0) seen.free++;
+          else if (e.feeMinor === e.mostMinor) seen.capped++;
+          if (spentMinor > 0 && e.feeMinor > 0) seen.spent++;
+        },
+      ),
+      { numRuns: 400, seed: 7 },
+    );
+    expect(Math.min(seen.free, seen.capped, seen.spent)).toBeGreaterThan(40);
   });
   it("daily close posts each night once and flags unbalanced departed folios", () => {
     const nights = [

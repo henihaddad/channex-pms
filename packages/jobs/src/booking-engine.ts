@@ -1,15 +1,20 @@
 import {
+  addressLine,
+  baseUrl,
   bookingReference,
+  confirmationMail,
+  unfinishedBookingMail,
   accessRevealOpen,
-  cancellationFee,
   diffProjection,
   directBookingChange,
   directBookingRevision,
   holdExpiry,
+  extraMinor,
   icsFor,
   Id,
   LocalDate,
   projectRevision,
+  promoDiscount,
   quote as buildQuote,
   searchOffers,
   type BookingRevisionPayload,
@@ -24,9 +29,9 @@ import {
   type PaymentIntent,
   type PaymentProvider,
   type PromoCode,
+  type PromoProblem,
   type Quote,
   type SearchQuery,
-  planPayments,
   guestGuide,
   type GuestGuideSection,
 } from "@pms/core";
@@ -50,12 +55,16 @@ import {
   type HoldRow,
   type StorefrontProperty,
   type Tx,
-  DrizzlePaymentRuleRepository,
+  DrizzlePaymentPlanRepository,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { queueAriPush } from "./ari-events.js";
 import { freeNights, recomputeAvailability, recomputeNights } from "./availability.js";
 import type { TxRunner } from "./channels.js";
+import { finishCancellation, writeCancellation } from "./guest-money/agreement.js";
+import { cancellationToday } from "./guest-money/ending.js";
+import { guestLink, moneyRepo, twice } from "./guest-money/shared.js";
+import { guestMoneyView, type GuestMoneyView } from "./guest-money/view.js";
 import { issueCredential } from "./operations.js";
 import { paymentsFor } from "./sample/sandbox.js";
 
@@ -127,12 +136,13 @@ export async function enableDirectChannel(
 export interface PropertySearch {
   offers: Offer[];
   promo: PromoCode | null;
-  promoProblem: string | null;
+  /** Why the code they typed takes nothing off; null when it does, or when they typed none. */
+  promoProblem: PromoProblem | null;
 }
 
 /** Local search over our own ARI: no provider round trip, every restriction honoured. */
 export async function searchProperty(
-  deps: { crypto: Crypto },
+  deps: { crypto: Crypto; clock: Clock },
   tx: Tx,
   orgId: string,
   propertyId: string,
@@ -142,20 +152,27 @@ export async function searchProperty(
   const roomTypes = await repo.searchable(propertyId, q.arrivalDate, q.departureDate);
   const offers = searchOffers(propertyId, roomTypes, q);
   const { promo, promoProblem } = await resolvePromo(repo, q, propertyId);
-  return { offers, promo, promoProblem };
+  const nowIso = deps.clock.now().toString();
+  return {
+    offers,
+    promo,
+    promoProblem:
+      promoProblem ??
+      (promo && offers[0] ? promoDiscount(promo, offers[0], q, nowIso).problem : null),
+  };
 }
 
 async function resolvePromo(
   repo: DrizzleBookingEngineRepository,
   q: SearchQuery,
   propertyId: string,
-): Promise<{ promo: PromoCode | null; promoProblem: string | null }> {
+): Promise<{ promo: PromoCode | null; promoProblem: PromoProblem | null }> {
   const code = q.promoCode?.trim();
   if (!code) return { promo: null, promoProblem: null };
   const promo = await repo.promo(code);
-  if (!promo || !promo.active) return { promo: null, promoProblem: "unknown promo code" };
+  if (!promo || !promo.active) return { promo: null, promoProblem: "unknown" };
   if (promo.propertyId && promo.propertyId !== propertyId)
-    return { promo: null, promoProblem: "promo code is for another property" };
+    return { promo: null, promoProblem: "other_place" };
   return { promo, promoProblem: null };
 }
 
@@ -216,11 +233,46 @@ export interface HoldResult {
   settings: EngineSettings;
 }
 
+/**
+ * How a guest who books here pays (spec 10 §10.4c): the plan for direct bookings of this property,
+ * whether a card can be charged at all and kept for later, and today's date where the property is.
+ */
+export async function directTerms(
+  deps: Pick<EngineDeps, "payments">,
+  tx: Tx,
+  orgId: string,
+  propertyId: string,
+  nowIso: string,
+): Promise<
+  Pick<Parameters<typeof buildQuote>[0], "plan"> & {
+    canCharge: boolean;
+    canKeep: boolean;
+    today: string;
+  }
+> {
+  const [p] = await rawRows<{ today: string; currency: string }>(
+    tx,
+    sql`select (${nowIso}::timestamptz at time zone timezone)::date::text as today, currency
+        from property where id = ${propertyId}`,
+  );
+  const payments = await paymentsFor(tx, orgId, deps.payments);
+  const plans = new DrizzlePaymentPlanRepository(tx, orgId);
+  return {
+    plan: p ? await plans.for({ propertyId, channel: "direct", currency: p.currency }) : null,
+    canCharge: payments.kind !== "unconfigured",
+    canKeep: Boolean(payments.chargeKept),
+    today: p?.today ?? nowIso.slice(0, 10),
+  };
+}
+
 async function priceHold(
-  repo: DrizzleBookingEngineRepository,
+  deps: Pick<EngineDeps, "crypto" | "payments">,
+  tx: Tx,
+  orgId: string,
   input: HoldInput,
   nowIso: string,
 ): Promise<{ offer: Offer; quote: Quote; settings: EngineSettings; promo: PromoCode | null }> {
+  const repo = repoFor(deps, tx, orgId);
   const q: SearchQuery = {
     arrivalDate: input.arrivalDate,
     departureDate: input.departureDate,
@@ -252,6 +304,7 @@ async function priceHold(
     promo,
     taxes: settings.taxes,
     guarantee: settings.guarantee,
+    ...(await directTerms(deps, tx, orgId, input.propertyId, nowIso)),
     nowIso,
     arrivalDate: input.arrivalDate,
     departureDate: input.departureDate,
@@ -261,7 +314,7 @@ async function priceHold(
 
 /** BE-5: a hold takes the rooms out of availability (OTAs included) for 15 minutes. */
 export async function createHold(
-  deps: { crypto: Crypto; clock: Clock },
+  deps: Pick<EngineDeps, "crypto" | "clock" | "payments">,
   tx: Tx,
   orgId: string,
   input: HoldInput,
@@ -270,7 +323,7 @@ export async function createHold(
   const nowIso = deps.clock.now().toString();
   // one guest at a time for the same rooms, counted now: the calendar may be a few seconds behind
   await lockInventory(tx, [input.roomTypeId]);
-  const { offer, quote, settings } = await priceHold(repo, input, nowIso);
+  const { offer, quote, settings } = await priceHold(deps, tx, orgId, input, nowIso);
   const left = await freeNights(
     tx,
     input.roomTypeId,
@@ -365,15 +418,20 @@ export async function expireHolds(deps: EngineDeps, orgId?: string): Promise<num
     const outcomes = new Map<string, PaymentIntent>();
     const payments = await paymentsFor(deps.db, org, deps.payments);
     for (const h of expired) {
-      if (!h.paymentIntentId) continue;
+      // the guest pressed "Pay" and the answer never reached us: the processor knows
+      const lost = !h.paymentIntentId && h.idempotencyKey && payments.find;
+      if (!h.paymentIntentId && !lost) continue;
       try {
-        outcomes.set(h.id, await payments.confirmIntent(h.paymentIntentId));
+        const found = h.paymentIntentId
+          ? await payments.confirmIntent(h.paymentIntentId)
+          : await payments.find!(holdAttempt(h.id, h.idempotencyKey!), h.createdAt);
+        if (found) outcomes.set(h.id, found);
       } catch (e) {
         deps.log.warn(
           { holdId: h.id, err: e instanceof Error ? e.message : String(e) },
           "booking_engine.hold_payment_unreadable",
         );
-        outcomes.set(h.id, { intentId: h.paymentIntentId, status: "requires_action" });
+        outcomes.set(h.id, { intentId: h.paymentIntentId ?? "", status: "requires_action" });
       }
     }
     released += await asSystem(deps.db, org, async (tx) => {
@@ -448,6 +506,7 @@ export async function sendAbandonmentMails(deps: EngineDeps, orgId: string): Pro
   });
   let sent = 0;
   for (const h of candidates) {
+    const url = `${deps.appUrl ?? ""}/book/${h.propertyId}?arrival=${h.arrivalDate}&departure=${h.departureDate}&adults=${String(h.adults)}&children=${String(h.children)}`;
     await deps.mailer.send({
       to: h.guest.email,
       template: "booking_abandoned",
@@ -456,7 +515,15 @@ export async function sendAbandonmentMails(deps: EngineDeps, orgId: string): Pro
         name: h.guest.name,
         property: h.propertyTitle,
         arrival: h.arrivalDate,
-        url: `${deps.appUrl ?? ""}/book/${h.propertyId}?arrival=${h.arrivalDate}`,
+        url,
+        ...unfinishedBookingMail({
+          language: h.locale,
+          firstName: h.guest.name,
+          place: h.propertyTitle,
+          arrivalDate: h.arrivalDate,
+          departureDate: h.departureDate,
+          link: url,
+        }),
       },
     });
     await asSystem(deps.db, orgId, (tx) => repoFor(deps, tx, orgId).markRecoveryMailed(h.id));
@@ -480,9 +547,15 @@ export type ConfirmResult =
   | { state: "requires_action"; holdId: string; nextAction: string }
   | { state: "declined"; holdId: string; reason: string };
 
+/** The name a try to pay for a hold has at the card processor: one press on "Pay". */
+const holdAttempt = (holdId: string, idempotencyKey: string): string =>
+  `${holdId}:${idempotencyKey}`;
+
 /**
  * The confirm step in three phases so the card call never runs inside a tenant
- * transaction: claim the hold, talk to the payment provider, then make the booking.
+ * transaction: claim the hold, talk to the payment provider, then make the booking. Money that is
+ * taken is written on the hold before anything else, so that it always ends in a booking or goes
+ * back: whatever breaks in between, the sweep of expired holds finds it.
  */
 export async function confirmBooking(
   deps: EngineDeps,
@@ -511,8 +584,10 @@ export async function confirmBooking(
   // phase 2: the payment, outside any transaction
   const dueNow = hold.quote.dueNowMinor;
   let intent: PaymentIntent | null = null;
-  if (dueNow > 0) {
-    const payments = await run((tx) => paymentsFor(tx, orgId, deps.payments));
+  const payments = await run((tx) => paymentsFor(tx, orgId, deps.payments));
+  // with nothing due now the card is still checked and kept, where the page said so
+  const keeps = Boolean(hold.quote.keepCard && payments.chargeKept);
+  if (dueNow > 0 || keeps) {
     const redirect = payments.checkout === "redirect";
     if (hold.paymentIntentId) intent = await payments.confirmIntent(hold.paymentIntentId);
     else {
@@ -526,13 +601,27 @@ export async function confirmBooking(
         // a hosted checkout (Whop) brings the guest back to this checkout, which confirms again
         ...(redirect
           ? {
-              returnUrl: `${(deps.appUrl ?? "").replace(/\/+$/, "")}/book/${hold.propertyId}/checkout/${hold.id}?paid=1`,
+              returnUrl: `${baseUrl(deps.appUrl ?? "")}/book/${hold.propertyId}/checkout/${hold.id}?paid=1`,
             }
           : {}),
         description: `Stay ${hold.arrivalDate} → ${hold.departureDate}`,
         // one intent per confirm attempt: a retry after a decline is a new attempt, a double click is not
         idempotencyKey: `hold:${hold.id}:${input.idempotencyKey}`,
-        metadata: { hold_id: hold.id, property_id: hold.propertyId },
+        metadata: {
+          hold_id: hold.id,
+          property_id: hold.propertyId,
+          attempt_id: holdAttempt(hold.id, input.idempotencyKey),
+        },
+        // the later payments come from the same card, as the page says next to the button
+        ...(keeps
+          ? {
+              keepFor: {
+                customerRef: null,
+                name: `${hold.guest.name} ${hold.guest.surname}`.trim(),
+                email: hold.guest.email,
+              },
+            }
+          : {}),
       });
     }
     if (intent.status === "requires_action") {
@@ -550,10 +639,67 @@ export async function confirmBooking(
         reason: intent.failureReason ?? "Payment was not accepted",
       };
     }
+    const paid = intent.intentId;
+    await run((tx) => repoFor(deps, tx, orgId).updateHold(hold.id, { paymentIntentId: paid }));
   }
 
   // phase 3: the booking, on the one booking path (spec 08 §8.11)
-  return run(async (tx) => finalize(deps, tx, orgId, hold, intent, nowIso));
+  try {
+    return await run(async (tx) => finalize(deps, tx, orgId, hold, intent, nowIso));
+  } catch (e) {
+    if (!intent) throw e;
+    if (dueNow === 0) {
+      // only a card was kept and nothing taken: the guest reads that it failed, so nothing may
+      // turn this into a booking behind their back
+      await run((tx) => repoFor(deps, tx, orgId).updateHold(hold.id, { paymentIntentId: null }));
+      throw e;
+    }
+    deps.log.error(
+      {
+        holdId: hold.id,
+        payment: intent.intentId,
+        err: e instanceof Error ? e.message : String(e),
+      },
+      "booking_engine.paid_hold_not_converted",
+    );
+    // the room is really gone: the money goes back now, not when somebody notices
+    if (e instanceof EngineError && (await payBack(deps, orgId, hold, intent.intentId, run)))
+      throw new EngineError("paid_back", "The room is gone; the payment is on its way back");
+    throw new EngineError("paid_waiting", "Paid; the booking follows in a few minutes");
+  }
+}
+
+/** Give the payment of a checkout back that cannot become a booking, and let the hold end. */
+async function payBack(
+  deps: EngineDeps,
+  orgId: string,
+  hold: HoldRow,
+  intentId: string,
+  run: TxRunner,
+): Promise<boolean> {
+  try {
+    const payments = await run((tx) => paymentsFor(tx, orgId, deps.payments));
+    const r = await twice(() =>
+      payments.refund(intentId, hold.quote.dueNowMinor, `hold:${hold.id}:back`),
+    );
+    if (r.status !== "succeeded") return false;
+    // ended here: the sweep must not find the payment again and make a booking nobody has paid
+    await run(async (tx) => {
+      await repoFor(deps, tx, orgId).releaseHold(hold.id);
+      await recomputeAvailability(
+        tx,
+        orgId,
+        hold.roomTypeId,
+        hold.arrivalDate,
+        lastNight(hold.departureDate),
+        deps.clock.now().epochMilliseconds,
+        "direct_hold_released",
+      );
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function bookingRef(tx: Tx, bookingId: string): Promise<string> {
@@ -575,7 +721,9 @@ async function finalize(
   const repo = repoFor(deps, tx, orgId);
   const guest = hold.guest!;
   const priced = await priceHold(
-    repo,
+    deps,
+    tx,
+    orgId,
     {
       propertyId: hold.propertyId,
       roomTypeId: hold.roomTypeId,
@@ -664,7 +812,7 @@ async function finalize(
   for (const x of quoteNow.extras)
     await billing.addLine(folioId, {
       kind: "extra",
-      description: `${x.name} × ${String(x.quantity)}`,
+      description: x.quantity > 1 ? `${x.name} × ${String(x.quantity)}` : x.name,
       date: hold.arrivalDate,
       amountMinor: x.amountMinor,
     });
@@ -686,23 +834,31 @@ async function finalize(
     await billing.addPayment(folioId, {
       method: "card",
       amountMinor: quoteNow.dueNowMinor,
-      state: intent.status === "requires_capture" ? "held" : "captured",
+      state: "captured",
       providerRef: intent.intentId,
+      receivedAt: nowIso,
     });
 
-  // what the rules still expect to collect after today's payment (spec 10 §10.4)
-  const rules = new DrizzlePaymentRuleRepository(tx, orgId);
-  const plan = planPayments({
-    rules: await rules.listRules(),
-    totalMinor: Math.max(0, quoteNow.totalMinor - quoteNow.dueNowMinor),
-    currency: quoteNow.currency,
-    propertyId: hold.propertyId,
-    channel: "direct",
-    arrival: hold.arrivalDate,
-    bookedOn: nowIso.slice(0, 10),
-  });
-  const later = plan.filter((i) => i.dueOn > nowIso.slice(0, 10));
-  if (later.length > 0) await rules.saveSchedule(bookingId, quoteNow.currency, later);
+  // what the guest agreed to on the page: every payment and its day, the card for the later ones,
+  // and the deposit (spec 10 §10.4c)
+  const agreement = moneyRepo(tx, orgId);
+  await agreement.saveAgreement(bookingId, quoteNow.currency, quoteNow.plan ?? []);
+  if (intent?.kept)
+    await agreement.keepCard(
+      bookingId,
+      (await paymentsFor(tx, orgId, deps.payments)).kind,
+      intent.kept,
+      nowIso,
+    );
+  if (quoteNow.deposit)
+    await agreement.addDeposit({
+      bookingId,
+      currency: quoteNow.currency,
+      createdBy: null,
+      createdAt: nowIso,
+      ...quoteNow.deposit,
+    });
+  await agreement.refreshAgreement(bookingId, nowIso);
 
   // the direct thread (spec 10 §10.6), the door code (spec 15 M7 exit), the portal link, the mail (BE-7)
   const [b] = await rawRows<{ guest_id: string | null; code: string | null }>(
@@ -731,15 +887,16 @@ async function finalize(
       issuedBy: "booking_engine",
     },
   );
-  const portalToken = deps.crypto.randomToken(32);
-  await repo.createGuestSession(
+  const portalUrl = await guestLink(deps, tx, orgId, {
     bookingId,
-    deps.crypto.sha256Hex(portalToken),
-    new Date(Date.parse(`${hold.departureDate}T00:00:00Z`) + 30 * 86_400_000).toISOString(),
-  );
+    departure: hold.departureDate,
+  });
+  const portalToken = new URL(portalUrl, "http://localhost").searchParams.get("token");
   const reference = b?.code ?? bookingReference(bookingId);
-  const portalUrl = `${deps.appUrl ?? ""}/guest?token=${portalToken}`;
-  const address = Object.values(prop?.address ?? {}).join(", ");
+  const address = addressLine(prop?.address) ?? "";
+  // what they asked for on the way is their first message: somebody reads it, and can answer
+  if (guest.requests?.trim()) await guestMessage(deps, tx, orgId, bookingId, guest.requests.trim());
+  const m = (await guestMoneyView(deps, tx, orgId, bookingId))!;
   await deps.mailer.send({
     to: guest.email,
     template: "booking_confirmation",
@@ -753,6 +910,30 @@ async function finalize(
       total: money(quoteNow.totalMinor, quoteNow.currency),
       dueNow: money(quoteNow.dueNowMinor, quoteNow.currency),
       portalUrl,
+      ...confirmationMail({
+        language: hold.locale,
+        firstName: guest.name,
+        place: prop?.title ?? "",
+        reference,
+        arrivalDate: hold.arrivalDate,
+        departureDate: hold.departureDate,
+        checkIn: (prop?.check_in ?? "15:00").slice(0, 5),
+        checkOut: (prop?.check_out ?? "11:00").slice(0, 5),
+        address: address || null,
+        currency: m.currency,
+        billMinor: m.billMinor,
+        paidMinor: m.paidMinor,
+        lines: m.owed.lines,
+        onArrivalMinor: m.owed.onArrivalMinor,
+        card: m.card?.label ?? null,
+        online: m.online !== null,
+        howToPay: m.howToPay,
+        deposit: m.deposit && {
+          amountMinor: m.deposit.amountMinor,
+          opensOn: m.deposit.opensOn > m.today ? m.deposit.opensOn : m.today,
+        },
+        link: portalUrl,
+      }),
       ics: icsFor({
         uid: `${bookingId}@channex-pms`,
         propertyTitle: prop?.title ?? "",
@@ -899,10 +1080,9 @@ export interface GuestPortal {
   guestName: string;
   totalMinor: number;
   currency: string;
-  folio: {
-    lines: Array<{ kind: string; description: string; amountMinor: number }>;
-    balanceMinor: number;
-  };
+  folio: { lines: Array<{ kind: string; description: string; amountMinor: number }> };
+  /** What is due and when, what was paid, the card they let us keep, their deposit. */
+  money: GuestMoneyView;
   access:
     | { state: "none" }
     | { state: "hidden"; opensAt: string }
@@ -913,15 +1093,63 @@ export interface GuestPortal {
     guests: Array<{ name: string; surname: string }>;
     completedAt: string | null;
   };
-  extras: Array<{ id: string; name: string; priceMinor: number; per: string }>;
+  /** `totalMinor`: what it comes to for this party and these nights. */
+  extras: Array<{ id: string; name: string; priceMinor: number; per: string; totalMinor: number }>;
   /** The guest guide in the guest's language (spec 10 §10.6b); empty until it is published. */
   guide: readonly GuestGuideSection[];
   messages: Array<{ direction: string; body: string; sentAt: string }>;
-  cancellation: { policy: CancellationPolicy; feeNowMinor: number; allowed: boolean };
+  cancellation: {
+    policy: CancellationPolicy;
+    feeNowMinor: number;
+    /** What comes back to them of what they have paid, the fee taken off. */
+    backMinor: number;
+    allowed: boolean;
+  };
+}
+
+/** The nights and the people an extra is multiplied by, as the quote counts them. */
+const partyOf = (d: {
+  arrivalDate: string;
+  departureDate: string;
+  rooms: ReadonlyArray<{ occupancy: { adults: number; children: number } }>;
+}): { nights: number; persons: number } => ({
+  nights: LocalDate.parse(d.arrivalDate).daysUntil(LocalDate.parse(d.departureDate)),
+  persons: d.rooms.reduce((n, r) => n + r.occupancy.adults + r.occupancy.children, 0) || 1,
+});
+
+/**
+ * The guest adds an extra from their own page (spec 10 §10.5): it costs what the same extra costs
+ * at the checkout, for every night or person where it is priced so, and goes on their bill.
+ */
+export async function addGuestExtra(
+  deps: Pick<EngineDeps, "crypto" | "clock">,
+  tx: Tx,
+  orgId: string,
+  input: { bookingId: string; extraId: string },
+): Promise<{ name: string; amountMinor: number }> {
+  const stay = await new DrizzleReservationRepository(tx, orgId, deps.crypto).detail(
+    input.bookingId,
+  );
+  if (!stay) throw new EngineError("not_found", "Booking not found");
+  const today = deps.clock.today(stay.timezone).toString();
+  if (stay.status === "cancelled" || today >= stay.departureDate)
+    throw new EngineError("not_available", "This stay is over");
+  const extra = (await repoFor(deps, tx, orgId).extras(stay.propertyId)).find(
+    (e) => e.id === input.extraId && e.active,
+  );
+  if (!extra) throw new EngineError("not_found", "Extra not found");
+  const amountMinor = extraMinor(extra, partyOf(stay));
+  const billing = new DrizzleBillingRepository(tx, orgId);
+  await billing.addLine(
+    await billing.ensureFolio(stay.id),
+    { kind: "extra", description: extra.name, date: today, amountMinor },
+    stay.id,
+  );
+  return { name: extra.name, amountMinor };
 }
 
 export async function guestPortal(
-  deps: { crypto: Crypto; clock: Clock },
+  deps: Omit<EngineDeps, "mailer" | "lock">,
   tx: Tx,
   orgId: string,
   bookingId: string,
@@ -935,10 +1163,9 @@ export async function guestPortal(
     address: Record<string, string>;
     check_in: string | null;
     check_out: string | null;
-    cancellation: Record<string, unknown> | null;
   }>(
     tx,
-    sql`select p.address, pol.check_in_time as check_in, pol.check_out_time as check_out, pol.cancellation
+    sql`select p.address, pol.check_in_time as check_in, pol.check_out_time as check_out
         from property p left join policy pol on pol.property_id = p.id where p.id = ${detail.propertyId} limit 1`,
   );
   const ops = new DrizzleOperationsRepository(tx, orgId);
@@ -970,16 +1197,6 @@ export async function guestPortal(
   const lines = folios.flatMap((f) =>
     f.lines.map((l) => ({ kind: l.kind, description: l.description, amountMinor: l.amountMinor })),
   );
-  // room nights post to the folio at daily close; until then the booking total stands in for them
-  const balanceMinor = folios.reduce(
-    (a, f) =>
-      a +
-      f.lines.filter((l) => l.kind !== "room").reduce((x, l) => x + l.amountMinor, 0) -
-      f.payments
-        .filter((p) => p.state === "captured" || p.state === "refunded")
-        .reduce((x, p) => x + p.amountMinor, 0),
-    detail.status === "cancelled" ? 0 : detail.totalAmountMinor,
-  );
   const messaging = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
   const thread = await messaging.threadForBooking(bookingId);
   const td = thread ? await messaging.detail(thread.id, nowIso) : null;
@@ -987,7 +1204,6 @@ export async function guestPortal(
   const messages = (td?.messages ?? [])
     .filter((m) => m.kind === "guest_message")
     .map((m) => ({ direction: m.direction ?? "outbound", body: m.body, sentAt: m.sentAt }));
-  const policy = parsePolicy(prop?.cancellation ?? null);
   const room = detail.rooms[0];
   const today = deps.clock.today(detail.timezone).toString();
   /**
@@ -1009,16 +1225,10 @@ export async function guestPortal(
     detail.guest?.language,
     { accessOpen: guideWindowOpen },
   );
-  const feeNowMinor = cancellationFee(
-    policy,
-    {
-      arrivalDate: detail.arrivalDate,
-      totalMinor: detail.totalAmountMinor,
-      firstNightMinor: room?.days[0]?.amountMinor ?? 0,
-    },
-    today,
-  );
+  const ending = (await cancellationToday(deps, tx, orgId, bookingId))!;
   const guestNames = room?.guestNames[0];
+  const party = partyOf(detail);
+  const moneyView = (await guestMoneyView(deps, tx, orgId, bookingId))!;
   return {
     bookingId,
     reference: detail.otaReservationCode ?? bookingReference(bookingId),
@@ -1034,11 +1244,12 @@ export async function guestPortal(
     },
     arrivalDate: detail.arrivalDate,
     departureDate: detail.departureDate,
-    nights: LocalDate.parse(detail.arrivalDate).daysUntil(LocalDate.parse(detail.departureDate)),
+    nights: party.nights,
     guestName: guestNames ? `${guestNames.name} ${guestNames.surname}`.trim() : "Guest",
     totalMinor: detail.totalAmountMinor,
     currency: detail.currency,
-    folio: { lines, balanceMinor },
+    folio: { lines },
+    money: moneyView,
     access,
     preCheckin: {
       arrivalTime: pre?.arrivalTime ?? null,
@@ -1048,26 +1259,21 @@ export async function guestPortal(
     },
     extras: (await repo.extras(detail.propertyId))
       .filter((e) => e.active)
-      .map((e) => ({ id: e.id, name: e.name, priceMinor: e.priceMinor, per: e.per })),
+      .map((e) => ({
+        id: e.id,
+        name: e.name,
+        priceMinor: e.priceMinor,
+        per: e.per,
+        totalMinor: extraMinor(e, party),
+      })),
     guide,
     messages,
     cancellation: {
-      policy,
-      feeNowMinor,
+      policy: ending.policy,
+      feeNowMinor: ending.feeMinor,
+      backMinor: Math.max(0, moneyView.paidMinor - ending.feeMinor - ending.restMinor),
       allowed: detail.status !== "cancelled" && today < detail.arrivalDate,
     },
-  };
-}
-
-/** The policy record is free-form JSON from the property editor; unknown shapes fall back to flexible/3 days/100 %. */
-export function parsePolicy(raw: Record<string, unknown> | null): CancellationPolicy {
-  const type = typeof raw?.type === "string" ? raw.type : "flexible";
-  if (type === "non_refundable") return { type: "non_refundable" };
-  if (type === "first_night") return { type: "first_night" };
-  return {
-    type: "flexible",
-    freeUntilDaysBefore: Number(raw?.freeUntilDaysBefore ?? 3),
-    lateFeePercent: Number(raw?.lateFeePercent ?? 100),
   };
 }
 
@@ -1111,7 +1317,10 @@ export async function guestMessage(
   return id;
 }
 
-/** Self-service cancellation where the policy allows it (spec 10 §10.6): fee posted, the rest refunded. */
+/**
+ * Self-service cancellation where the policy allows it (spec 10 §10.6): the fee goes on the bill,
+ * what the guest never had comes off it, and the rest of what they paid goes back to their card.
+ */
 export async function guestCancel(
   deps: EngineDeps,
   orgId: string,
@@ -1119,7 +1328,8 @@ export async function guestCancel(
   run: TxRunner,
 ): Promise<{ feeMinor: number; refundedMinor: number }> {
   const nowIso = deps.clock.now().toString();
-  const r = await run(async (tx) => {
+  const guest = { type: "guest", id: bookingId } as const;
+  const { feeMinor, written } = await run(async (tx) => {
     const portal = await guestPortal(deps, tx, orgId, bookingId);
     if (!portal) throw new EngineError("not_found", "Booking not found");
     if (!portal.cancellation.allowed)
@@ -1135,20 +1345,7 @@ export async function guestCancel(
       { status: "cancelled", nowIso, sequence: last[0]!.n + 1 },
     );
     await applyDirectRevision(deps, tx, orgId, cancel, "direct_cancel");
-    const billing = new DrizzleBillingRepository(tx, orgId);
-    const folioId = await billing.ensureFolio(bookingId);
     const fee = portal.cancellation.feeNowMinor;
-    if (fee > 0)
-      await billing.addLine(folioId, {
-        kind: "cancellation_fee",
-        description: "Cancellation fee",
-        date: deps.clock.today(portal.property.timezone).toString(),
-        amountMinor: fee,
-      });
-    const [paid] = await rawRows<{ ref: string | null; amount: number }>(
-      tx,
-      sql`select provider_ref as ref, amount_minor as amount from payment where folio_id = ${folioId} and method = 'card' and state = 'captured' order by received_at limit 1`,
-    );
     await audit(
       deps,
       tx,
@@ -1156,28 +1353,13 @@ export async function guestCancel(
       bookingId,
       "booking:cancel",
       { kind: "booking", id: bookingId },
-      {
-        feeMinor: fee,
-      },
+      { feeMinor: fee },
     );
-    return { fee, folioId, paidRef: paid?.ref ?? null, paidMinor: Number(paid?.amount ?? 0) };
+    return {
+      feeMinor: fee,
+      written: await writeCancellation(deps, tx, orgId, { bookingId, feeMinor: fee, by: guest }),
+    };
   });
-  const refundable = Math.max(0, r.paidMinor - r.fee);
-  let refundedMinor = 0;
-  if (refundable > 0 && r.paidRef) {
-    const payments = await run((tx) => paymentsFor(tx, orgId, deps.payments));
-    const refund = await payments.refund(r.paidRef, refundable, `refund:${bookingId}`);
-    if (refund.status === "succeeded") {
-      refundedMinor = refundable;
-      await run((tx) =>
-        new DrizzleBillingRepository(tx, orgId).addPayment(r.folioId, {
-          method: "card",
-          amountMinor: -refundable,
-          state: "refunded",
-          providerRef: refund.refundId,
-        }),
-      );
-    }
-  }
-  return { feeMinor: r.fee, refundedMinor };
+  const r = await finishCancellation(deps, orgId, written, guest, run);
+  return { feeMinor, refundedMinor: r.toCardMinor };
 }

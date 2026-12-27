@@ -4,17 +4,16 @@ import {
   startTransition,
   useActionState,
   useDeferredValue,
-  useId,
   useMemo,
   useRef,
   useState,
   useTransition,
-  type FocusEvent,
   type FormEvent,
   type ReactNode,
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { OCCUPANCY_MEASURES, RULE_KINDS, WEEKDAYS, type PricingRule } from "@pms/core";
+import { Amount, ListingPicker, PartBox, Tick } from "@/components/editor-parts";
 import { Button, Card, Input, LinkButton, Segments, Select } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { controlClasses } from "@/components/ui/controls";
@@ -217,10 +216,16 @@ export function RuleEditor({
                 ]}
               />
               {draft.everywhere ? null : (
-                <Chosen
+                <ListingPicker
                   listings={listings}
                   chosen={draft.chosen}
                   onChange={(chosen) => set({ chosen })}
+                  labels={{
+                    search: t("editor.searchListings"),
+                    all: t("editor.allDays"),
+                    none: t("editor.noDays"),
+                    count: t("editor.chosenCount", { n: draft.chosen.length }),
+                  }}
                 />
               )}
             </PartBox>
@@ -259,78 +264,6 @@ export function RuleEditor({
         title={words}
       />
     </form>
-  );
-}
-
-/** A group of fields with the one problem it can have, said once nobody is typing in it. */
-function PartBox({
-  part,
-  problem,
-  onActive,
-  children,
-}: {
-  part: Part;
-  problem: string | null;
-  onActive: (part: Part | null) => void;
-  children: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <div
-      data-part={part}
-      role="group"
-      aria-describedby={problem ? id : undefined}
-      onFocus={() => onActive(part)}
-      onBlur={(e: FocusEvent<HTMLDivElement>) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) onActive(null);
-      }}
-      className="flex flex-col gap-3.5"
-    >
-      {children}
-      <p
-        id={id}
-        aria-live="polite"
-        className={cn("text-xs font-medium text-danger", !problem && "hidden")}
-      >
-        {problem}
-      </p>
-    </div>
-  );
-}
-
-/** A short number in a sentence: "by [12] %", "[2] nights". */
-function Amount({
-  before,
-  after,
-  label,
-  value,
-  onChange,
-  decimal,
-  testId,
-}: {
-  before?: string;
-  after?: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  decimal?: boolean;
-  testId?: string;
-}) {
-  return (
-    <span className="inline-flex h-10.5 items-center gap-2 text-sm">
-      {before}
-      <Input
-        aria-label={[label, before, after].filter(Boolean).join(" ")}
-        inputMode={decimal ? "decimal" : "numeric"}
-        autoComplete="off"
-        maxLength={5}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-18 px-2 text-center tabular-nums"
-        data-testid={testId}
-      />
-      {after}
-    </span>
   );
 }
 
@@ -411,29 +344,6 @@ function DateRange({
     </div>
   );
 }
-
-const Tick = ({
-  checked,
-  onChange,
-  children,
-  testId,
-}: {
-  checked: boolean;
-  onChange: (on: boolean) => void;
-  children: ReactNode;
-  testId?: string;
-}) => (
-  <label className="inline-flex w-fit items-center gap-2.5 text-sm">
-    <input
-      type="checkbox"
-      checked={checked}
-      onChange={(e) => onChange(e.target.checked)}
-      className="size-4.5 shrink-0 accent-accent"
-      data-testid={testId}
-    />
-    {children}
-  </label>
-);
 
 /** The fields of the chosen kind, and the part of the year it is for. */
 function When({
@@ -572,69 +482,6 @@ function When({
         </>
       )}
     </>
-  );
-}
-
-/** Listings with a box each; a search once there are too many to see at a glance. */
-function Chosen({
-  listings,
-  chosen,
-  onChange,
-}: {
-  listings: ReadonlyArray<{ id: string; title: string }>;
-  chosen: readonly string[];
-  onChange: (ids: string[]) => void;
-}) {
-  const t = useTranslations("priceRules.editor");
-  const locale = useLocale();
-  const [query, setQuery] = useState("");
-  const wanted = query.trim().toLocaleLowerCase(locale);
-  const shown = listings.filter((l) => l.title.toLocaleLowerCase(locale).includes(wanted));
-  const ids = new Set(chosen);
-  const every = shown.length > 0 && shown.every((l) => ids.has(l.id));
-  return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-center gap-3">
-        {listings.length > 8 ? (
-          <Input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label={t("searchListings")}
-            placeholder={t("searchListings")}
-            className="w-56"
-          />
-        ) : null}
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            const next = new Set(ids);
-            for (const l of shown)
-              if (every) next.delete(l.id);
-              else next.add(l.id);
-            onChange([...next]);
-          }}
-        >
-          {t(every ? "noDays" : "allDays")}
-        </Button>
-        <span className="text-xs text-muted" aria-live="polite">
-          {t("chosenCount", { n: chosen.length })}
-        </span>
-      </div>
-      <ul className="grid max-h-64 gap-x-4 gap-y-1 overflow-y-auto rounded-control border border-border p-3 sm:grid-cols-2">
-        {shown.map((l) => (
-          <li key={l.id} className="min-w-0">
-            <Tick
-              checked={ids.has(l.id)}
-              onChange={(on) => onChange(on ? [...chosen, l.id] : chosen.filter((x) => x !== l.id))}
-            >
-              <span className="truncate py-1">{l.title}</span>
-            </Tick>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 

@@ -24,6 +24,7 @@ export {
   GUEST_LANGUAGES,
   guestDay,
   guestLanguage,
+  guestMoney,
   helloTo,
   type GuestLanguage,
 } from "./guest-words.js";

@@ -1,0 +1,151 @@
+"use client";
+
+import { useActionState, useId, useState, type ReactNode } from "react";
+import type { StayEnding } from "@pms/core";
+import type { StayAnswer } from "../reservations.actions";
+import { parsePrice, priceInput } from "@/components/calendar-price";
+import { ConfirmSubmit, FieldError, Input, KeptForm, announce } from "@/components/ui";
+import { exactMoney } from "@/lib/format";
+
+/** What the dialog has to know about the stay's money to say what the fee comes to. */
+export interface EndingMoney {
+  currency: string;
+  paidMinor: number;
+  /** What the card processor can still give back by itself. */
+  cardMinor: number;
+}
+
+export interface EndingWords {
+  title: string;
+  body: string;
+  trigger: ReactNode;
+  confirm: string;
+  keep: string;
+  pending: string;
+  done: string;
+  fee: string;
+  policy: string;
+  free: string;
+  bad: string;
+  toCard: string;
+  byHand: string;
+  open: string;
+  even: string;
+  /** Said in place of the fee box when nothing can be charged here. */
+  none: string;
+}
+
+/**
+ * Cancelling a stay, and a guest who never came (spec 08 §8.4, §8.10; persona: front office). The
+ * dialog names the fee before anybody pays it: it starts from the property's policy, it can be
+ * changed, and the sentence under it says what goes back or stays open with the fee as typed.
+ */
+export function EndStayForm({
+  action,
+  hidden,
+  ending,
+  money,
+  words,
+  locale,
+  variant = "danger",
+  size = "sm",
+  className,
+  testId,
+  label,
+}: {
+  action: (prev: StayAnswer, fd: FormData) => Promise<StayAnswer>;
+  hidden: Record<string, string>;
+  /** Null where a channel collects: there is no fee to charge here. */
+  ending: StayEnding | null;
+  money: EndingMoney;
+  words: EndingWords;
+  locale: string;
+  variant?: "danger" | "ghost";
+  size?: "sm" | "md";
+  className?: string;
+  testId: string;
+  /** The trigger's name for a screen reader, with the guest in it. */
+  label?: string;
+}) {
+  const id = useId();
+  const [answer, run] = useActionState(async (prev: StayAnswer, fd: FormData) => {
+    const a = await action(prev, fd);
+    // the button is gone with what it did: say it before it goes
+    if (a.ok) announce(words.done);
+    return a;
+  }, {});
+  const [fee, setFee] = useState(ending ? priceInput(ending.feeMinor, money.currency, locale) : "");
+  const cash = (minor: number) => exactMoney(minor, money.currency, locale);
+  const typed = fee.trim() ? parsePrice(fee, money.currency) : 0;
+  const bad = ending !== null && (typed === null || typed > ending.mostMinor);
+  const back = ending ? money.paidMinor - ending.restMinor - (typed ?? 0) : 0;
+  const card = Math.min(Math.max(0, back), money.cardMinor);
+  const effects =
+    back > 0
+      ? [
+          ...(card > 0 ? [words.toCard.replace("{amount}", cash(card))] : []),
+          ...(back > card ? [words.byHand.replace("{amount}", cash(back - card))] : []),
+        ]
+      : [back < 0 ? words.open.replace("{amount}", cash(-back)) : words.even];
+  return (
+    <KeptForm action={run} className={className}>
+      {Object.entries(hidden).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      <ConfirmSubmit
+        variant={variant}
+        size={size}
+        className={size === "md" ? "w-full" : "text-danger"}
+        title={words.title}
+        body={
+          <div className="flex flex-col gap-4">
+            <p>{words.body}</p>
+            {ending ? (
+              <div className="flex flex-col gap-1.5 text-foreground">
+                <label htmlFor={id} className="text-sm font-semibold">
+                  {words.fee}
+                </label>
+                <Input
+                  id={id}
+                  name="fee"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={fee}
+                  onChange={(e) => setFee(e.currentTarget.value)}
+                  aria-invalid={bad || undefined}
+                  aria-describedby={`${id}-hint ${id}-effect`}
+                  className="w-40"
+                  data-testid={`${testId}-fee`}
+                />
+                <p id={`${id}-hint`} className="text-xs text-muted">
+                  {ending.feeMinor > 0
+                    ? words.policy.replace("{amount}", cash(ending.feeMinor))
+                    : words.free}
+                </p>
+                <p
+                  id={`${id}-effect`}
+                  aria-live="polite"
+                  className={bad ? "text-sm text-danger" : "text-sm"}
+                  data-testid={`${testId}-effect`}
+                >
+                  {bad ? words.bad : effects.join(" ")}
+                </p>
+              </div>
+            ) : (
+              <p>{words.none}</p>
+            )}
+          </div>
+        }
+        confirmLabel={words.confirm}
+        cancelLabel={words.keep}
+        pendingLabel={words.pending}
+        blocked={bad}
+        testId={testId}
+        {...(label ? { "aria-label": label } : {})}
+      >
+        {words.trigger}
+      </ConfirmSubmit>
+      {answer.error ? <FieldError>{answer.error}</FieldError> : null}
+    </KeptForm>
+  );
+}

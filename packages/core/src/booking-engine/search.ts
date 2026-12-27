@@ -1,10 +1,12 @@
 import { LocalDate } from "../shared/local-date.js";
 import { checkSellable } from "../operations/staff-booking.js";
+import { atTheDoor, planPayments, type PaymentPlan } from "./payment-plans.js";
 import type {
   Extra,
   GuaranteePolicy,
   Offer,
   PromoCode,
+  PromoProblem,
   Quote,
   SearchQuery,
   SearchableRoomType,
@@ -76,32 +78,41 @@ export function promoDiscount(
   offer: Pick<Offer, "roomMinor" | "nights" | "propertyId">,
   q: Pick<SearchQuery, "arrivalDate" | "departureDate">,
   nowIso: string,
-): { discountMinor: number; reason: string | null } {
-  if (!promo) return { discountMinor: 0, reason: null };
+): { discountMinor: number; problem: PromoProblem | null } {
+  const no = (problem: PromoProblem) => ({ discountMinor: 0, problem });
+  if (!promo) return { discountMinor: 0, problem: null };
   const today = nowIso.slice(0, 10);
-  if (!promo.active) return { discountMinor: 0, reason: "code is not active" };
-  if (promo.propertyId && promo.propertyId !== offer.propertyId)
-    return { discountMinor: 0, reason: "code is for another property" };
-  if (promo.validFrom && today < promo.validFrom)
-    return { discountMinor: 0, reason: "code not valid yet" };
-  if (promo.validTo && today > promo.validTo) return { discountMinor: 0, reason: "code expired" };
-  if (promo.stayFrom && q.arrivalDate < promo.stayFrom)
-    return { discountMinor: 0, reason: "stay too early for this code" };
-  if (promo.stayTo && q.departureDate > promo.stayTo)
-    return { discountMinor: 0, reason: "stay too late for this code" };
-  if (promo.minNights && offer.nights < promo.minNights)
-    return { discountMinor: 0, reason: `code needs ${String(promo.minNights)} nights` };
-  if (promo.maxUses !== null && promo.uses >= promo.maxUses)
-    return { discountMinor: 0, reason: "code fully used" };
-  if (promo.singleUse && promo.uses >= 1) return { discountMinor: 0, reason: "code already used" };
+  if (!promo.active) return no("unknown");
+  if (promo.propertyId && promo.propertyId !== offer.propertyId) return no("other_place");
+  if (promo.validFrom && today < promo.validFrom) return no("not_yet");
+  if (promo.validTo && today > promo.validTo) return no("expired");
+  if (promo.stayFrom && q.arrivalDate < promo.stayFrom) return no("dates");
+  if (promo.stayTo && q.departureDate > promo.stayTo) return no("dates");
+  if (promo.minNights && offer.nights < promo.minNights) return no("min_nights");
+  if (promo.maxUses !== null && promo.uses >= promo.maxUses) return no("used_up");
+  if (promo.singleUse && promo.uses >= 1) return no("used_up");
   const discount =
     promo.kind === "percent"
       ? Math.round((offer.roomMinor * promo.value) / 100)
       : Math.min(offer.roomMinor, promo.value);
-  return { discountMinor: discount, reason: null };
+  return { discountMinor: discount, problem: null };
 }
 
-/** BE-1: the itemised quote; taxes and fees shown before payment, and what is due now under the guarantee policy. */
+/** What an extra costs for this party and stay: per stay, per night or per person. */
+export function extraMinor(
+  extra: Pick<Extra, "priceMinor" | "per">,
+  stay: { nights: number; persons: number },
+  quantity = 1,
+): number {
+  const units = extra.per === "night" ? stay.nights : extra.per === "person" ? stay.persons : 1;
+  return extra.priceMinor * units * quantity;
+}
+
+/**
+ * BE-1: the itemised quote; taxes and fees shown before payment, and what is due now. The payment
+ * plan of this property's direct bookings decides that (spec 10 §10.4c); without one it is the
+ * property's guarantee policy.
+ */
 export function quote(input: {
   offer: Offer;
   adults: number;
@@ -110,20 +121,25 @@ export function quote(input: {
   promo: PromoCode | null;
   taxes: TaxRules;
   guarantee: GuaranteePolicy;
+  /** From `planFor`; null or left out when no plan covers a direct booking of this property. */
+  plan?: QuotedPlan | null;
+  /** Whether cards can be charged at all; the plan stands without, and is paid another way. */
+  canCharge?: boolean;
+  /** Whether a card can be kept and charged later. Without it everybody pays by a link. */
+  canKeep?: boolean;
   nowIso: string;
+  /** Today where the property is; the UTC day when it is not known. */
+  today?: string;
   arrivalDate: string;
   departureDate: string;
 }): Quote {
-  const persons = input.adults + input.children;
-  const extras = input.extras.map(({ extra, quantity }) => {
-    const units = extra.per === "night" ? input.offer.nights : extra.per === "person" ? persons : 1;
-    return {
-      id: extra.id,
-      name: extra.name,
-      quantity,
-      amountMinor: extra.priceMinor * units * quantity,
-    };
-  });
+  const stay = { nights: input.offer.nights, persons: input.adults + input.children };
+  const extras = input.extras.map(({ extra, quantity }) => ({
+    id: extra.id,
+    name: extra.name,
+    quantity,
+    amountMinor: extraMinor(extra, stay, quantity),
+  }));
   const extrasMinor = extras.reduce((a, e) => a + e.amountMinor, 0);
   const { discountMinor } = promoDiscount(input.promo, input.offer, input, input.nowIso);
   const taxable = input.offer.roomMinor - discountMinor + extrasMinor;
@@ -134,23 +150,17 @@ export function quote(input: {
       : Math.min(input.offer.nights, input.taxes.cityTaxMaxNights);
   const cityTaxMinor = input.taxes.cityTaxPerPersonNightMinor * input.adults * taxedNights;
   const totalMinor = taxable + vatMinor + cityTaxMinor;
-  const g = input.guarantee;
-  const dueNow =
-    g.kind === "prepay"
-      ? totalMinor
-      : g.kind === "deposit_fixed"
-        ? Math.min(totalMinor, g.amountMinor)
-        : g.kind === "deposit_percent"
-          ? Math.round((totalMinor * g.percentBps) / 10_000)
-          : 0;
-  const label =
-    g.kind === "prepay"
-      ? "full prepayment"
-      : g.kind === "deposit_fixed" || g.kind === "deposit_percent"
-        ? "deposit"
-        : g.kind === "card_on_file"
-          ? "card held as guarantee, nothing charged now"
-          : "pay at the property";
+  const today = input.today ?? input.nowIso.slice(0, 10);
+  const payment = quotePayment({
+    plan: input.plan ?? null,
+    guarantee: input.guarantee,
+    totalMinor,
+    currency: input.offer.currency,
+    arrival: input.arrivalDate || today,
+    today,
+    canCharge: input.canCharge !== false,
+    canKeep: input.canKeep === true,
+  });
   return {
     currency: input.offer.currency,
     nights: input.offer.nights,
@@ -162,8 +172,69 @@ export function quote(input: {
     vatMinor,
     cityTaxMinor,
     totalMinor,
-    dueNowMinor: dueNow,
-    dueNowLabel: label,
+    ...payment,
+  };
+}
+
+/** What a quote needs of a plan. */
+export type QuotedPlan = Pick<
+  PaymentPlan,
+  "id" | "name" | "parts" | "keepCard" | "deposit" | "currency"
+>;
+
+/**
+ * What a guest who books today is asked for, by a plan or, where none covers the booking, by the
+ * property's own guarantee. The checkout and the example in the plan editor come from here, so what
+ * a host sees while writing a plan is what a guest will read.
+ */
+export function quotePayment(i: {
+  plan: QuotedPlan | null;
+  guarantee: GuaranteePolicy;
+  totalMinor: number;
+  currency: string;
+  arrival: string;
+  /** The day of booking, where the property is. */
+  today: string;
+  canCharge: boolean;
+  canKeep: boolean;
+}): Required<
+  Pick<Quote, "dueNowMinor" | "dueNowKind" | "plan" | "byHand" | "keepCard" | "deposit">
+> {
+  const { totalMinor, today, guarantee: g } = i;
+  // amounts in another currency are not this price's: the guarantee decides then
+  const terms = (i.plan?.currency ?? i.currency) === i.currency ? i.plan : null;
+  const plan = planPayments({ ...i, plan: terms, bookedOn: today });
+  const dated = plan.filter((p) => !atTheDoor(p.terms));
+  const byHand = plan.length > 0 && !i.canCharge;
+  const dueNowMinor =
+    plan.length > 0
+      ? dated.reduce((n, p) => n + (p.dueOn <= today && !byHand ? p.amountMinor : 0), 0)
+      : g.kind === "prepay"
+        ? totalMinor
+        : g.kind === "deposit_fixed"
+          ? Math.min(totalMinor, g.amountMinor)
+          : g.kind === "deposit_percent"
+            ? Math.round((totalMinor * g.percentBps) / 10_000)
+            : 0;
+  // kept for what is still to come, or as the guarantee where that is paid at the door
+  const wanted = plan.length > 0 ? terms!.keepCard : g.kind === "card_on_file";
+  const keepCard = wanted && i.canKeep && i.canCharge && dueNowMinor < totalMinor;
+  return {
+    dueNowMinor,
+    dueNowKind:
+      dueNowMinor > 0
+        ? dueNowMinor >= totalMinor
+          ? "prepay"
+          : "deposit"
+        : dated.length > 0
+          ? "later"
+          : keepCard
+            ? "card_on_file"
+            : "pay_at_property",
+    plan,
+    byHand,
+    keepCard,
+    deposit: terms?.deposit ?? null,
   };
 }
 

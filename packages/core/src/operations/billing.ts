@@ -1,6 +1,5 @@
 import { Id } from "../shared/id.js";
 import { LocalDate } from "../shared/local-date.js";
-import { DomainError, err, ok, type Result } from "../shared/result.js";
 import type { FolioLine, Payment, TouristTaxRule } from "./types.js";
 
 /** Room revenue lines for the nights in `days`, idempotent by posting key (spec 08 §8.9 daily close). */
@@ -41,30 +40,29 @@ export function touristTax(
   };
 }
 
+/**
+ * What one payment row adds to what the guest has paid (spec 08 §8.9). There is one definition:
+ * every balance, list, report and message goes through this or its SQL twin (`countsForSql` in
+ * @pms/db). Money given back is a row of its own with a negative amount. A positive row marked
+ * `refunded` is how a whole refund was kept before that: the money came and went, so it counts for
+ * nothing. A deposit that is only held, a refund on its way and one that was refused moved nothing.
+ */
+export function countsFor(p: Pick<Payment, "state" | "amountMinor">): number {
+  if (p.state === "captured") return p.amountMinor;
+  if (p.state === "refunded") return Math.min(p.amountMinor, 0);
+  return 0;
+}
+
 export function folioBalance(
   lines: readonly FolioLine[],
   payments: readonly Payment[],
 ): { chargesMinor: number; paidMinor: number; heldMinor: number; balanceMinor: number } {
   const chargesMinor = lines.reduce((a, l) => a + l.amountMinor, 0);
-  const paidMinor =
-    payments.filter((p) => p.state === "captured").reduce((a, p) => a + p.amountMinor, 0) -
-    payments.filter((p) => p.state === "refunded").reduce((a, p) => a + p.amountMinor, 0);
+  const paidMinor = payments.reduce((a, p) => a + countsFor(p), 0);
   const heldMinor = payments
     .filter((p) => p.state === "held")
     .reduce((a, p) => a + p.amountMinor, 0);
   return { chargesMinor, paidMinor, heldMinor, balanceMinor: chargesMinor - paidMinor };
-}
-
-/** Deposits: a hold can be released or captured (with a reason) once; nothing else (spec 08 §8.9). */
-export function settleDeposit(
-  p: Payment,
-  action: "capture" | "release",
-  reason: string,
-): Result<Payment> {
-  if (p.state !== "held")
-    return err(new DomainError("deposit.state", `deposit is ${p.state}, not held`));
-  if (!reason.trim()) return err(new DomainError("deposit.reason", "a reason is required"));
-  return ok({ ...p, state: action === "capture" ? "captured" : "released", reason });
 }
 
 /** Cancellation fee from a policy: none, first night, a percentage, or everything, by how late it is. */
@@ -83,6 +81,46 @@ export function cancellationFee(
   return daysBefore >= policy.freeUntilDaysBefore
     ? 0
     : Math.round((stay.totalMinor * policy.lateFeePercent) / 100);
+}
+
+/** What a stay that comes to nothing leaves to pay. */
+export interface StayEnding {
+  /** What the property's policy asks for. */
+  feeMinor: number;
+  /** The most a fee can be: what the stay costs, less the nights that were slept and charged. */
+  mostMinor: number;
+  /** What stays on the bill whatever the fee is. */
+  restMinor: number;
+}
+
+/**
+ * The end of a stay that is cancelled, or whose guest never came (spec 08 §8.4, §8.10). The policy
+ * speaks of the price after discounts, and nobody pays for a night twice: once slept, a night is on
+ * the bill already and the fee can only be about the others.
+ */
+export function stayEnding(i: {
+  policy: CancellationPolicy;
+  today: string;
+  arrival: string;
+  /** What the room costs, discounts taken off. */
+  priceMinor: number;
+  firstNightMinor: number;
+  /** Nights that are charged already and stay so. */
+  spentMinor: number;
+  restMinor: number;
+}): StayEnding {
+  const price = Math.max(0, i.priceMinor);
+  const mostMinor = Math.max(0, price - i.spentMinor);
+  const fee = cancellationFee(
+    i.policy,
+    {
+      arrivalDate: i.arrival,
+      totalMinor: price,
+      firstNightMinor: Math.min(i.firstNightMinor, price),
+    },
+    i.today,
+  );
+  return { feeMinor: Math.min(fee, mostMinor), mostMinor, restMinor: i.restMinor };
 }
 
 /** Invoice numbers are gapless per property and year (a legal requirement in most of Europe). The store takes the row lock; this formats. */

@@ -5,22 +5,19 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import {
   autoAssign,
-  cancellationFee,
   checkSellable,
   directBookingChange,
   Id,
-  Money,
-  planPayments,
   splitFullName,
   spreadTotal,
   type BookingRevisionPayload,
+  type StayEnding,
 } from "@pms/core";
 import {
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
-  DrizzlePaymentRuleRepository,
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   type FolioView,
@@ -35,25 +32,35 @@ import {
   unitChoices,
 } from "@pms/db";
 import {
+  cancellationToday,
   followStay,
   freeNights,
   issueCredential,
+  noShowToday,
   recomputeAvailability,
   replanAround,
+  type StaffMoneyView,
 } from "@pms/jobs";
+import { parsePrice } from "@/components/calendar-price";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { moneyOf } from "@/server/guest-money";
 import {
   applyDirect,
   cancelDirectBooking,
+  cancelTerms,
+  chargeNoShow,
   createStaffBooking,
   DIRECT_SOURCES,
   staffCheck,
+  staffPlan,
+  type StaffPlan,
 } from "@/server/reservations";
+import { outside } from "@/server/outside";
 import { container, opsDeps } from "@/server/container";
 import { whereabouts, type Whereabouts } from "@/server/moves";
 import { portfolioToday } from "@/server/portfolio-day";
 import { HttpProblem } from "@/server/errors";
-import { dayMonth } from "@/lib/format";
+import { dayMonth, exactMoney } from "@/lib/format";
 import { groupSellReasons } from "./sell-reasons";
 
 /** Property scope comes from the form (no database round trip before the transaction); the handler verifies the booking belongs to it. */
@@ -86,17 +93,6 @@ async function sellReasonWords(ctx: ActorCtx, reasons: readonly string[]): Promi
           n: r.n ?? 0,
         }),
   );
-}
-
-/** "375", "375.5", "375,50" in the currency's own decimals → minor units, exactly; null if not an amount. */
-function parseAmount(text: string, currency: string): number | null {
-  const clean = text.trim().replace(/\s/g, "").replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(clean)) return null;
-  try {
-    return Money.parse(clean, currency).minor;
-  } catch {
-    return null;
-  }
 }
 
 async function bookingCurrency(ctx: ActorCtx, bookingId: string): Promise<string> {
@@ -166,7 +162,23 @@ export interface ReservationView {
   today: string;
   /** Where the stay has been, whether it is still elsewhere than sold, and what it collides with. */
   whereabouts: Whereabouts;
-  canMove: boolean;
+  /** What it costs, what came in, and what happens next (spec 08 §8.9). */
+  money: StaffMoneyView;
+  /** What cancelling it today comes to; null when that is done at the channel, or was done. */
+  cancelling: StayEnding | null;
+  /** The same for each room whose guests are expected; null where the channel collects. */
+  noShow: Map<string, StayEnding | null>;
+  can: {
+    move: boolean;
+    cancel: boolean;
+    checkIn: boolean;
+    /** Ask for money, charge a card, record a payment. */
+    collect: boolean;
+    refund: boolean;
+    charge: boolean;
+    invoice: boolean;
+    split: boolean;
+  };
 }
 
 export const loadReservation = withPermission<[string], ReservationView>(
@@ -177,6 +189,17 @@ export const loadReservation = withPermission<[string], ReservationView>(
     const detail = await reservations(ctx, c).detail(id);
     if (!detail) throw new HttpProblem(404, "not_found", "Reservation not found");
     const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
+    const today = c.clock.today(detail.timezone).toString();
+    const money = (await moneyOf(ctx, id))!;
+    const noShow: ReservationView["noShow"] = new Map();
+    if (detail.status !== "cancelled" && detail.arrivalDate <= today)
+      for (const r of detail.rooms.filter((x) => x.stayState === "expected"))
+        noShow.set(
+          r.id,
+          await noShowToday(c, ctx.tx, ctx.orgId, { bookingId: id, bookingRoomId: r.id }),
+        );
+    const may = (permission: Parameters<ActorCtx["can"]>[0]) =>
+      ctx.can(permission, { kind: "property", id: detail.propertyId });
     return {
       detail,
       tasks: await ops.tasksForBooking(id),
@@ -184,9 +207,21 @@ export const loadReservation = withPermission<[string], ReservationView>(
       folios: await new DrizzleBillingRepository(ctx.tx, ctx.orgId).foliosForBooking(id),
       notes: await ops.notesFor("booking", id),
       units: await unitsOf(ctx, c, id),
-      today: c.clock.today(detail.timezone).toString(),
+      today,
       whereabouts: await whereabouts(ctx, id),
-      canMove: ctx.can("booking:modify", { kind: "property", id: detail.propertyId }),
+      money,
+      cancelling: await cancelTerms(ctx, detail),
+      noShow,
+      can: {
+        move: may("booking:modify"),
+        cancel: may("booking:cancel"),
+        checkIn: may("booking:check_in_out"),
+        collect: may("payment:capture"),
+        refund: may("payment:refund"),
+        charge: may("charge:create"),
+        invoice: may("invoice:issue"),
+        split: may("folio:update"),
+      },
     };
   },
 );
@@ -540,55 +575,85 @@ export const stayStateAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     await assertBookingInProperty(ctx, fd);
     const c = await container();
-    const state = String(fd.get("state")) as "checked_in" | "checked_out" | "no_show";
+    const state = fd.get("state") === "checked_out" ? "checked_out" : "checked_in";
     const bookingId = String(fd.get("bookingId"));
-    await reservations(ctx, c).setStayState(
-      String(fd.get("bookingRoomId")),
-      state,
-      ctx.userId,
-      String(fd.get("reason") || "") || undefined,
-    );
+    const bookingRoomId = String(fd.get("bookingRoomId"));
+    await reservations(ctx, c).setStayState(bookingRoomId, state, ctx.userId);
     const d = (await reservations(ctx, c).detail(bookingId))!;
-    const room = d.rooms.find((r) => r.id === String(fd.get("bookingRoomId")));
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    if (state === "checked_out" && room?.assignedUnitId)
-      await ops.setUnitStatus(room.assignedUnitId, "dirty");
-    if (state === "no_show") {
-      const fee = cancellationFee(
-        { type: "first_night" },
-        {
-          arrivalDate: d.arrivalDate,
-          totalMinor: d.totalAmountMinor,
-          firstNightMinor: room?.days[0]?.amountMinor ?? 0,
-        },
-        c.clock.today(d.timezone).toString(),
-      );
-      const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
-      if (fee > 0)
-        await billing.addLine(
-          await billing.ensureFolio(bookingId),
-          {
-            kind: "no_show_fee",
-            description: "No-show fee",
-            date: d.arrivalDate,
-            amountMinor: fee,
-          },
-          ctx.userId,
-        );
-      if (room?.roomTypeId)
-        await recomputeAvailability(
-          ctx.tx,
-          ctx.orgId,
-          room.roomTypeId,
-          room.checkinDate,
-          room.checkoutDate,
-          Date.now(),
-          "no_show",
-        );
-    }
+    const unitId = d.rooms.find((r) => r.id === bookingRoomId)?.assignedUnitId;
+    if (state === "checked_out" && unitId)
+      await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).setUnitStatus(unitId, "dirty");
     revalidatePath(`/reservations/${bookingId}`);
   },
 );
+
+/** What a form says after it was sent: a sentence, good or bad. */
+export interface StayAnswer {
+  ok?: boolean;
+  error?: string;
+}
+
+/**
+ * The guest never came (spec 08 §8.10): the nights go back on sale, and they are charged the fee the
+ * form shows, which starts from the property's policy.
+ */
+export const noShowAction = withPermission<[StayAnswer, FormData], StayAnswer>(
+  "booking:check_in_out",
+  {
+    scope: "property",
+    resolveScope: (_p, fd) => bookingScope.resolveScope(fd),
+    subject: (_p, fd) => ({ kind: "booking_room", id: String(fd.get("bookingRoomId")) }),
+    auditInput: (_p, fd) => ({ state: "no_show", fee: fd.get("fee") }),
+  },
+  async (ctx, _prev, fd) => {
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    const c = await container();
+    const bookingRoomId = String(fd.get("bookingRoomId"));
+    const d = (await reservations(ctx, c).detail(bookingId))!;
+    const room = d.rooms.find((r) => r.id === bookingRoomId);
+    // null where the channel collects the price: the nights are free again, nothing is charged
+    const terms = await noShowToday(c, ctx.tx, ctx.orgId, { bookingId, bookingRoomId });
+    const fee = feeFrom(fd, d.currency, terms);
+    if (!room || fee === null)
+      return { error: await feeProblem(ctx, d.currency, terms?.mostMinor ?? 0) };
+    await reservations(ctx, c).setStayState(bookingRoomId, "no_show", ctx.userId, "did not arrive");
+    if (room.roomTypeId)
+      await recomputeAvailability(
+        ctx.tx,
+        ctx.orgId,
+        room.roomTypeId,
+        room.checkinDate,
+        room.checkoutDate,
+        Date.now(),
+        "no_show",
+      );
+    const charge = {
+      bookingId,
+      bookingRoomId,
+      roomMinor: terms?.roomMinor ?? 0,
+      feeMinor: fee,
+    };
+    const charged = await chargeNoShow(ctx, charge);
+    return outside(async (run) => {
+      await charged.finish(run);
+      revalidatePath(`/reservations/${bookingId}`);
+      return { ok: true };
+    });
+  },
+);
+
+/** The fee as typed, the policy's when the box was not shown, null when it cannot be one. */
+function feeFrom(fd: FormData, currency: string, terms: StayEnding | null): number | null {
+  const text = fd.get("fee");
+  if (typeof text !== "string") return terms?.feeMinor ?? 0;
+  const typed = text.trim() ? parsePrice(text, currency) : 0;
+  return typed === null || typed > (terms?.mostMinor ?? 0) ? null : typed;
+}
+
+const feeProblem = async (ctx: ActorCtx, currency: string, mostMinor: number): Promise<string> => {
+  const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });
+  return t("fee", { most: exactMoney(mostMinor, currency, ctx.locale) });
+};
 
 // ---- folios (spec 08 §8.9) --------------------------------------------------------------
 
@@ -597,7 +662,7 @@ export const addChargeAction = withPermission<[FormData], void>(
   { ...bookingScope, subject: (fd) => ({ kind: "folio", id: String(fd.get("folioId")) }) },
   async (ctx, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
-    const amount = parseAmount(
+    const amount = parsePrice(
       String(fd.get("amount") ?? ""),
       await bookingCurrency(ctx, bookingId),
     );
@@ -614,56 +679,6 @@ export const addChargeAction = withPermission<[FormData], void>(
         amountMinor: amount,
       },
       ctx.userId,
-    );
-    revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
-  },
-);
-
-export const addPaymentAction = withPermission<[FormData], void>(
-  "payment:capture",
-  { ...bookingScope, subject: (fd) => ({ kind: "folio", id: String(fd.get("folioId")) }) },
-  async (ctx, fd) => {
-    const bookingId = await assertBookingInProperty(ctx, fd);
-    const amount = parseAmount(
-      String(fd.get("amount") ?? ""),
-      await bookingCurrency(ctx, bookingId),
-    );
-    if (amount === null) {
-      const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });
-      throw new HttpProblem(422, "invalid", t("amount"));
-    }
-    await new DrizzleBillingRepository(ctx.tx, ctx.orgId).addPayment(
-      String(fd.get("folioId")),
-      {
-        method: String(fd.get("method") || "card") as never,
-        amountMinor: amount,
-        state: fd.get("hold") === "on" ? "held" : "captured",
-      },
-      ctx.userId,
-    );
-    revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
-  },
-);
-
-/** Refunds and deposit settlement need step-up and a reason (spec 08 §8.9). */
-export const settlePaymentAction = withPermission<[FormData], void>(
-  "payment:refund",
-  {
-    ...bookingScope,
-    stepUp: true,
-    subject: (fd) => ({ kind: "payment", id: String(fd.get("paymentId")) }),
-  },
-  async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
-    const reason = String(fd.get("reason") || "").trim();
-    if (!reason) {
-      const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });
-      throw new HttpProblem(422, "reason_required", t("reason"));
-    }
-    await new DrizzleBillingRepository(ctx.tx, ctx.orgId).setPaymentState(
-      String(fd.get("paymentId")),
-      String(fd.get("state")) as never,
-      reason,
     );
     revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
   },
@@ -755,8 +770,10 @@ const staffSchema = z.object({
   language: z.string().optional(),
   /** A total typed over the rate plan's price, in major units ("375.00"). */
   total: z.string().optional(),
-  /** Money already received at booking: recorded on the folio as a payment. */
-  payment: z.enum(["later", "card", "cash", "bank_transfer"]).default("later"),
+  /** `plan` follows the payment plan; card, cash and transfer are money already received. */
+  payment: z.enum(["plan", "later", "card", "cash", "bank_transfer"]).default("later"),
+  /** What was received, in major units, when it is not the whole price. */
+  received: z.string().optional(),
   note: z.string().optional(),
   source: z.enum(["staff", "phone", "walk_in", "direct"]).default("staff"),
 });
@@ -778,8 +795,8 @@ export interface StaffQuote {
   nightly: Array<{ date: string; amountMinor: number }>;
   /** The longest minimum stay that applies on arrival, when one does. */
   minStay: number | null;
-  /** What the payment rules ask for at booking (spec 10 §10.4), when they ask for anything. */
-  dueNow: { name: string; amountMinor: number } | null;
+  /** What the payment plan that covers the stay asks for (spec 10 §10.4c); null without one. */
+  plan: StaffPlan | null;
 }
 
 export const quoteStaffBookingAction = withPermission<
@@ -802,23 +819,12 @@ export const quoteStaffBookingAction = withPermission<
     audit: false,
   },
   async (ctx, i) => {
-    const c = await container();
     const { check, currency, minStay } = await staffCheck(ctx, i);
     const nightly =
       i.totalMinor !== undefined && check.ok
         ? spreadTotal(check.nightly, i.totalMinor)
         : check.nightly;
     const totalMinor = Object.values(nightly).reduce((a, b) => a + b, 0);
-    const today = c.clock.today("UTC").toString();
-    const due = planPayments({
-      rules: await new DrizzlePaymentRuleRepository(ctx.tx, ctx.orgId).listRules(),
-      totalMinor,
-      currency,
-      propertyId: i.propertyId,
-      channel: "direct",
-      arrival: i.arrivalDate,
-      bookedOn: today,
-    }).filter((x) => x.dueOn <= today);
     return {
       ok: check.ok,
       reasons: await sellReasonWords(ctx, check.reasons),
@@ -829,13 +835,7 @@ export const quoteStaffBookingAction = withPermission<
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([date, amountMinor]) => ({ date, amountMinor })),
       minStay,
-      dueNow:
-        due.length > 0
-          ? {
-              name: due.map((x) => x.name).join(", "),
-              amountMinor: due.reduce((a, x) => a + x.amountMinor, 0),
-            }
-          : null,
+      plan: check.ok ? await staffPlan(ctx, { ...i, totalMinor, currency }) : null,
     };
   },
 );
@@ -876,15 +876,19 @@ export const createStaffBookingAction = withPermission<
       ctx.tx,
       sql`select currency from property where id = ${input.propertyId}`,
     );
-    const totalMinor = input.total?.trim()
-      ? parseAmount(input.total, prop?.currency ?? "EUR")
-      : null;
-    if (input.total?.trim() && totalMinor === null)
+    const amountOf = (text: string | undefined) =>
+      text?.trim() ? parsePrice(text, prop?.currency ?? "EUR") : undefined;
+    const totalMinor = amountOf(input.total);
+    if (totalMinor === null)
       return { error: t("checkFields"), fieldErrors: { total: t("fields.total") } };
+    const receivedMinor = amountOf(input.received);
+    if (receivedMinor === null || receivedMinor === 0)
+      return { error: t("checkFields"), fieldErrors: { received: t("amount") } };
     const r = await createStaffBooking(ctx, {
       ...input,
       guest: who,
-      totalMinor,
+      totalMinor: totalMinor ?? null,
+      receivedMinor: receivedMinor ?? null,
     });
     if (!r.ok)
       return r.reasons.length > 0
@@ -1000,13 +1004,34 @@ export const changeDatesAction = withPermission<[ChangeDatesState, FormData], Ch
   },
 );
 
-/** OTA bookings are modified at the OTA (spec 08 §8.4); direct ones cancel here with the policy fee. */
-export const cancelDirectBookingAction = withPermission<[FormData], void>(
+/**
+ * OTA bookings are modified at the OTA (spec 08 §8.4); direct ones cancel here with the fee the form
+ * shows, which starts from the property's policy.
+ */
+export const cancelDirectBookingAction = withPermission<[StayAnswer, FormData], StayAnswer>(
   "booking:cancel",
-  { ...bookingScope, subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }) },
-  async (ctx, fd) => {
+  {
+    scope: "property",
+    resolveScope: (_p, fd) => bookingScope.resolveScope(fd),
+    subject: (_p, fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
+    auditInput: (_p, fd) => ({ fee: fd.get("fee") }),
+  },
+  async (ctx, _prev, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
-    await cancelDirectBooking(ctx, bookingId, String(fd.get("propertyId")));
-    revalidatePath(`/reservations/${bookingId}`);
+    const c = await container();
+    const d = (await reservations(ctx, c).detail(bookingId))!;
+    const terms = (await cancellationToday(c, ctx.tx, ctx.orgId, bookingId))!;
+    const feeMinor = feeFrom(fd, d.currency, terms);
+    if (feeMinor === null) return { error: await feeProblem(ctx, d.currency, terms.mostMinor) };
+    const cancelled = await cancelDirectBooking(ctx, {
+      bookingId,
+      propertyId: d.propertyId,
+      feeMinor,
+    });
+    return outside(async (run) => {
+      await cancelled.finish(run);
+      revalidatePath(`/reservations/${bookingId}`);
+      return { ok: true };
+    });
   },
 );

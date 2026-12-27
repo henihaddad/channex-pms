@@ -662,7 +662,20 @@ export default async function InboxPage({
                   const author = note
                     ? `${t("note")} · ${m.authorName ?? ""}`
                     : m.authorType === "automation"
-                      ? `${t("automation")} · ${m.automationRuleName ?? ""}${m.automationRuleVersion ? ` v${m.automationRuleVersion}` : ""}`
+                      ? [
+                          t("automation"),
+                          // what asks guests for money has no rule of its own to be named after
+                          m.automationRuleName === "payments"
+                            ? t("automationPayments")
+                            : [
+                                m.automationRuleName,
+                                m.automationRuleVersion ? `v${m.automationRuleVersion}` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" "),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
                       : m.authorType === "system"
                         ? t("system")
                         : m.authorType === "guest"

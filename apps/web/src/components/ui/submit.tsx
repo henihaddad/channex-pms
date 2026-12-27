@@ -170,6 +170,7 @@ export function ConfirmSubmit({
   testId,
   name,
   value,
+  blocked,
   "aria-label": ariaLabel,
 }: {
   /** The trigger's text. */
@@ -185,6 +186,8 @@ export function ConfirmSubmit({
   testId?: string;
   name?: string;
   value?: string;
+  /** The dialog asks for something that is not right yet, and says so in its body. */
+  blocked?: boolean;
   "aria-label"?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -210,6 +213,7 @@ export function ConfirmSubmit({
         confirmLabel={confirmLabel}
         cancelLabel={cancelLabel}
         variant={variant}
+        blocked={blocked ?? false}
         {...(testId ? { testId: `${testId}-confirm` } : {})}
         {...(name ? { name } : {})}
         {...(value === undefined ? {} : { value })}
@@ -232,6 +236,7 @@ export function ConfirmDialog({
   name,
   value,
   testId,
+  blocked = false,
 }: {
   ref: RefObject<HTMLDialogElement | null>;
   title: ReactNode;
@@ -242,6 +247,7 @@ export function ConfirmDialog({
   name?: string;
   value?: string;
   testId?: string;
+  blocked?: boolean;
 }) {
   const titleId = useId();
   const bodyId = useId();
@@ -277,6 +283,7 @@ export function ConfirmDialog({
           type="submit"
           name={name}
           value={value}
+          disabled={blocked}
           data-testid={testId}
           className={buttonClasses(
             variant === "danger" ? "primary" : variant,

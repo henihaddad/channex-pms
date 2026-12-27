@@ -24,6 +24,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { balanceSql } from "./booking-money.js";
 
 export interface ThreadRow {
   id: string;
@@ -159,6 +160,10 @@ export interface QueuedOutbound {
   attachmentProviderRefs: string[];
   guestEmail: string | null;
   guestName: string;
+  /** As the channel or the booking site gave it (`pt-BR`, `fr`), or null. */
+  guestLanguage: string | null;
+  propertyTitle: string;
+  booking: { id: string; departure: string } | null;
 }
 
 export interface RuleRow extends AutomationRule {
@@ -598,8 +603,7 @@ export class DrizzleMessagingRepository {
       }>(
         this.tx,
         sql`select b.id, b.ota_reservation_code, b.arrival_date::text, b.departure_date::text, b.status, b.ops_state, b.currency, b.total_amount_minor,
-              (select coalesce(sum(fl.amount_minor), 0) - coalesce((select sum(p.amount_minor) from payment p join folio f2 on f2.id = p.folio_id where f2.booking_id = b.id), 0)
-                 from folio_line fl join folio f on f.id = fl.folio_id where f.booking_id = b.id)::int as balance_minor,
+              ${balanceSql()}::int as balance_minor,
               (select rt.title from booking_room br join room_type rt on rt.id = br.room_type_id where br.booking_id = b.id limit 1) as room_type,
               (select u.name from booking_room br join unit u on u.id = br.assigned_unit_id where br.booking_id = b.id limit 1) as unit,
               (select count(*)::int from booking b2 where b2.guest_id = b.guest_id and b2.id <> b.id and b2.status <> 'cancelled') as previous_stays
@@ -692,10 +696,12 @@ export class DrizzleMessagingRepository {
       body: string;
       sentAt: string;
       templateId?: string | null;
-      automation?: { ruleId: string; version: number; name: string };
+      /** The rule that wrote it; without one, `name` says what for (`payments`). */
+      automation?: { ruleId: string; version: number; name: string } | { name: "payments" };
     },
   ): Promise<string> {
     const id = Id.next();
+    const rule = m.automation && "ruleId" in m.automation ? m.automation : null;
     await this.tx.insert(s.message).values({
       id,
       orgId: this.orgId,
@@ -707,8 +713,8 @@ export class DrizzleMessagingRepository {
       bodyEnc: await this.crypto.seal(m.body),
       deliveryState: "queued",
       templateId: m.templateId ?? null,
-      automationRuleId: m.automation?.ruleId ?? null,
-      automationRuleVersion: m.automation?.version ?? null,
+      automationRuleId: rule?.ruleId ?? null,
+      automationRuleVersion: rule?.version ?? null,
       automationRuleName: m.automation?.name ?? null,
       sentAt: m.sentAt,
     });
@@ -733,12 +739,18 @@ export class DrizzleMessagingRepository {
       attempts: number;
       guest_name_enc: string | null;
       email_enc: string | null;
+      language: string | null;
+      title: string;
+      booking_id: string | null;
+      departure: string | null;
       refs: string[] | null;
     }>(
       this.tx,
       sql`select m.id, m.thread_id, t.provider_thread_id, t.provider, t.property_id, m.body_enc, m.attempts, t.guest_name_enc, g.email_enc,
+            g.language, p.title, b.id as booking_id, b.departure_date::text as departure,
             (select array_agg(a.provider_ref) from attachment a where a.message_id = m.id and a.provider_ref is not null) as refs
-          from message m join message_thread t on t.id = m.thread_id left join guest g on g.id = t.guest_id
+          from message m join message_thread t on t.id = m.thread_id join property p on p.id = t.property_id
+            left join guest g on g.id = t.guest_id left join booking b on b.id = t.booking_id
           where m.kind = 'guest_message' and m.direction = 'outbound' and m.delivery_state = 'queued'
           order by m.sent_at asc limit ${limit}`,
     );
@@ -755,6 +767,9 @@ export class DrizzleMessagingRepository {
         attachmentProviderRefs: r.refs ?? [],
         guestEmail: r.email_enc ? await this.crypto.open(r.email_enc) : null,
         guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : "Guest",
+        guestLanguage: r.language,
+        propertyTitle: r.title,
+        booking: r.booking_id && r.departure ? { id: r.booking_id, departure: r.departure } : null,
       });
     return out;
   }
@@ -1163,7 +1178,10 @@ export class DrizzleMessagingRepository {
     return id;
   }
 
-  /** AUTO-2 inputs: automated messages already sent (or queued) on the thread today and in total. */
+  /**
+   * AUTO-2 inputs: what rules have sent (or queued) on the thread today and in total. A payment
+   * that is due is no rule: asking for it must not cost the guest their arrival message.
+   */
   async automationCounts(
     threadId: string,
     localDate: string,
@@ -1172,7 +1190,7 @@ export class DrizzleMessagingRepository {
     const [r] = await rawRows<{ today: number; stay: number }>(
       this.tx,
       sql`select count(*) filter (where (sent_at at time zone ${timezone})::date = ${localDate}::date)::int as today, count(*)::int as stay
-          from message where thread_id = ${threadId} and author_type = 'automation' and kind = 'guest_message' and delivery_state <> 'failed'`,
+          from message where thread_id = ${threadId} and author_type = 'automation' and automation_rule_id is not null and kind = 'guest_message' and delivery_state <> 'failed'`,
     );
     return { today: r?.today ?? 0, stay: r?.stay ?? 0 };
   }

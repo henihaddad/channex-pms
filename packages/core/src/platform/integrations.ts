@@ -86,7 +86,7 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     name: "Stripe (guest payments)",
     summary: "Cards for direct bookings, deposits and instalments, with refunds on cancellation.",
     status: "built",
-    href: "/financials/payment-rules",
+    href: "/financials/payment-plans",
     port: "PaymentProvider",
     spec: "10 §10.4",
     configurable: true,

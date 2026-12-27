@@ -1,5 +1,6 @@
 import type {
   ConnectivityProvider,
+  KeptCardCharge,
   PaymentIntent,
   PaymentIntentRequest,
   PaymentProvider,
@@ -37,20 +38,38 @@ class SamplePaymentProvider implements PaymentProvider {
   readonly kind = "sample";
   readonly checkout = "fields" as const;
   async createIntent(req: PaymentIntentRequest): Promise<PaymentIntent> {
-    const declined = req.paymentMethodToken.includes("decline");
-    return declined
-      ? {
-          intentId: `sample:${req.idempotencyKey}`,
-          status: "failed",
-          failureReason: "card_declined",
-        }
-      : { intentId: `sample:${req.idempotencyKey}`, status: "succeeded" };
+    const intentId = `sample:${req.idempotencyKey}`;
+    if (req.paymentMethodToken.includes("decline"))
+      return { intentId, status: "failed", failureReason: "card_declined" };
+    return {
+      intentId,
+      status: req.capture === "manual" ? "requires_capture" : "succeeded",
+      ...(req.keepFor
+        ? {
+            kept: {
+              customerRef: req.keepFor.customerRef ?? `sample:customer:${req.idempotencyKey}`,
+              methodRef: `sample:card:${req.idempotencyKey}`,
+              label: "visa •••• 4242",
+              expiry: "12/34",
+            },
+          }
+        : {}),
+    };
   }
   async confirmIntent(intentId: string): Promise<PaymentIntent> {
     return { intentId, status: "succeeded" };
   }
+  async read(intentId: string): Promise<PaymentIntent> {
+    return { intentId, status: "succeeded" };
+  }
   async capture(intentId: string): Promise<PaymentIntent> {
     return { intentId, status: "succeeded" };
+  }
+  async release(): Promise<{ released: boolean }> {
+    return { released: true };
+  }
+  async chargeKept(req: KeptCardCharge): Promise<PaymentIntent> {
+    return { intentId: `sample:${req.idempotencyKey}`, status: "succeeded" };
   }
   async refund(
     _intentId: string,

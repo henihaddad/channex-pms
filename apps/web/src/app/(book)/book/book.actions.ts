@@ -5,6 +5,8 @@ import { getTranslations } from "next-intl/server";
 import { asSystem } from "@pms/db";
 import { confirmBooking, createHold, EngineError, saveHoldGuest } from "@pms/jobs";
 import { engineDeps, orgForHold, orgForProperty } from "@/server/booking-engine";
+import { refusalWords } from "@/server/guest-pay";
+import { enterGuestPortal } from "@/server/guest-session";
 import { publicAction } from "@/server/public";
 import { currentLocale } from "@/server/session";
 
@@ -90,6 +92,8 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
       requests: str(fd, "requests"),
       consent: fd.get("consent") === "on",
     };
+    // the language of the page they booked on is the one we write to them in
+    const language = await currentLocale();
     try {
       if (str(fd, "firstName"))
         await asSystem(deps.db, orgId, (tx) =>
@@ -103,7 +107,7 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
               surname: str(fd, "lastName"),
               email: str(fd, "email"),
               phone: str(fd, "phone") || null,
-              language: str(fd, "language") || "en",
+              language,
               requests: typed.requests || null,
             },
             typed.consent,
@@ -116,11 +120,19 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
         (fn) => asSystem(deps.db, orgId, fn),
       );
       if (r.state === "declined")
-        return { declined: r.reason, idempotencyKey: deps.crypto.randomToken(8), guest: typed };
+        return {
+          declined: await refusalWords(r.reason),
+          idempotencyKey: deps.crypto.randomToken(8),
+          guest: typed,
+        };
       if (r.state === "requires_action")
         return { requiresAction: r.nextAction, idempotencyKey, guest: typed };
+      // whoever has just booked is in: their page opens without waiting for the mail. Not inside
+      // another site's frame, where a browser keeps no cookie of ours
+      const embed = fd.get("embed") === "1";
+      if (r.portalToken && !embed) await enterGuestPortal(r.portalToken);
       redirect(
-        `/book/confirmed/${r.bookingId}?ref=${encodeURIComponent(r.reference)}&email=${encodeURIComponent(str(fd, "email"))}`,
+        `/book/confirmed/${r.bookingId}?ref=${encodeURIComponent(r.reference)}${embed ? "&embed=1" : ""}`,
       );
     } catch (e) {
       if (e instanceof EngineError)

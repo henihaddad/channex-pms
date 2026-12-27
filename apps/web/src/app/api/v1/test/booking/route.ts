@@ -1,7 +1,8 @@
 import { ingestProperty, LocalDate, type DomainEvent, type Id } from "@pms/core";
 import { asSystem, BookingRepositoryPerCall, rawRows, sql, withoutTenant } from "@pms/db";
 import { FakeProvider } from "@pms/connectivity";
-import { deriveAvailability, replanOperations } from "@pms/jobs";
+import { deriveAvailability, followStayMoney, replanOperations } from "@pms/jobs";
+import { engineDeps } from "@/server/booking-engine";
 import { container, opsDeps } from "@/server/container";
 import { notFound } from "@/server/errors";
 import { publicRoute } from "@/server/public";
@@ -78,5 +79,6 @@ export const POST = publicRoute("test_hook", async (req) => {
   } as DomainEvent;
   await deriveAvailability(c.db.db, applied, log, c.clock.now().epochMilliseconds);
   await replanOperations(await opsDeps(log), applied);
+  await followStayMoney(await engineDeps(), applied);
   return Response.json({ bookingId: event.booking_id }, { status: 201 });
 });

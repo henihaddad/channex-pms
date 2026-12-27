@@ -20,6 +20,7 @@ import { assertThreadInProperty, messaging, queueDelivery } from "../inbox";
 import { whereabouts } from "../moves";
 import { askedToStayOn } from "../opportunities";
 import { portfolioToday } from "../portfolio-day";
+import { outside } from "../outside";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
 import { op, type Op } from "./op";
 import { listOpportunities, takeOpportunity } from "./opportunity-ops";
@@ -449,6 +450,12 @@ export const createReservation = op({
       .optional()
       .describe("Total for the stay in minor units, overriding the rate plan's price"),
     note: z.string().max(2000).optional().describe("Internal note on the reservation"),
+    payment: z
+      .enum(["plan", "later"])
+      .default("later")
+      .describe(
+        "plan: the property's payment plan applies, and the guest is written to with a link to pay what is due (only when the host asked for that). later: the host collects",
+      ),
   }),
   rest: { method: "POST", path: "/api/v1/reservations", status: 201 },
   run: async (ctx, i) => {
@@ -458,7 +465,6 @@ export const createReservation = op({
       ...i,
       guest,
       totalMinor: i.totalMinor ?? null,
-      payment: "later",
       source: "staff",
     });
     if (!r.ok) throw new HttpProblem(422, "not_sellable", r.error, r.reasons.join("; "));
@@ -470,24 +476,36 @@ export const cancelReservation = op({
   name: "cancel_reservation",
   title: "Cancel a direct reservation",
   description:
-    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel; the cancellation policy fee, if any, is added to the folio. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
+    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel. The guest is charged the fee of the property's cancellation policy, or feeMinor when the host decided on another one (0 for none); what they paid beyond it goes back to their card at once. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
   permission: "booking:cancel",
   scope: "property",
   write: true,
   destructive: true,
   resolveScope: byProperty,
   subject: (i) => ({ kind: "booking", id: i.reservationId }),
-  schema: z.object({ reservationId: id, propertyId: id }),
+  schema: z.object({
+    reservationId: id,
+    propertyId: id,
+    feeMinor: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe("Cancellation fee in minor units instead of the policy's; 0 charges nothing"),
+  }),
   rest: {
     method: "POST",
     path: "/api/v1/reservations/{id}/cancel",
     idKey: "reservationId",
   },
-  run: async (ctx, i) => ({
-    reservationId: i.reservationId,
-    status: "cancelled",
-    ...(await cancelDirectBooking(ctx, i.reservationId, i.propertyId)),
-  }),
+  run: async (ctx, i) => {
+    const cancelled = await cancelDirectBooking(ctx, { ...i, bookingId: i.reservationId });
+    return outside(async (run) => ({
+      reservationId: i.reservationId,
+      status: "cancelled",
+      ...(await cancelled.finish(run)),
+    }));
+  },
 });
 
 // ---- conversations -------------------------------------------------------------------------

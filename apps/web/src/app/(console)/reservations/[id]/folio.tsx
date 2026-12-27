@@ -1,9 +1,8 @@
 import type { FolioView } from "@pms/db";
 import {
   Checkbox,
-  ConfirmSubmit,
   DateInput,
-  Input,
+  Field,
   Select,
   SubmitButton,
   TBody,
@@ -11,26 +10,25 @@ import {
   Td,
   Tr,
 } from "@/components/ui";
-import { day, money } from "@/lib/format";
-import {
-  addChargeAction,
-  addPaymentAction,
-  issueInvoiceAction,
-  settlePaymentAction,
-  splitFolioAction,
-} from "../reservations.actions";
+import { day, exactMoney } from "@/lib/format";
+import { addChargeAction, issueInvoiceAction, splitFolioAction } from "../reservations.actions";
 
 type T = (key: string, values?: Record<string, string | number>) => string;
 
+/** Charges a person puts on a bill by hand; the rest come from the stay itself. */
+const BY_HAND = ["extra", "cleaning_fee", "tourist_tax", "damage", "adjustment"] as const;
+
 /**
- * Folio operations (spec 08 §8.9) behind "Record payment" on the Money card: lines and
- * payments, add a charge or a payment, deposits, refunds with a reason, invoices, split.
+ * The bill in detail (spec 08 §8.9; persona: front office, bookkeeper): every charge, adding one,
+ * invoices, and splitting it between two people who pay. Payments are on the card above.
  */
 export function FolioOperations({
   folios,
   bookingId,
   propertyId,
   arrivalDate,
+  today,
+  can,
   locale,
   t,
 }: {
@@ -38,6 +36,8 @@ export function FolioOperations({
   bookingId: string;
   propertyId: string;
   arrivalDate: string;
+  today: string;
+  can: { charge: boolean; invoice: boolean; split: boolean };
   locale: string;
   t: T;
 }) {
@@ -49,222 +49,132 @@ export function FolioOperations({
     </>
   );
   return (
-    <div className="flex flex-col gap-5">
-      {folios.map((f) => (
-        <div key={f.id} className="flex flex-col gap-3 text-sm" data-testid="folio">
-          <div className="flex items-center justify-between">
-            <p className="font-semibold">{t("folio.title", { label: f.label })}</p>
-            <p
-              className={
-                f.balance.balanceMinor > 0 ? "text-warning" : "text-success-soft-foreground"
-              }
-            >
-              {t("balance")} {money(f.balance.balanceMinor, f.currency, locale)}
-              {f.balance.heldMinor
-                ? ` · ${t("folio.held", { amount: money(f.balance.heldMinor, f.currency, locale) })}`
-                : ""}
-            </p>
-          </div>
-          {f.lines.length + f.payments.length > 0 ? (
-            <Table dense>
-              <TBody>
-                {f.lines.map((l) => (
-                  <Tr key={l.id}>
-                    <Td className="whitespace-nowrap text-muted">{day(l.date, locale)}</Td>
-                    <Td>
-                      {l.description}
-                      <span className="block text-xs text-muted">{t(`folio.kinds.${l.kind}`)}</span>
-                    </Td>
-                    <Td className="text-end tabular-nums">
-                      {money(l.amountMinor, f.currency, locale)}
-                    </Td>
-                    <Td className="text-end text-xs text-muted">
-                      {l.invoiceId ? t("folio.invoiced") : ""}
-                    </Td>
-                  </Tr>
-                ))}
-                {f.payments.map((p) => (
-                  <Tr key={p.id}>
-                    <Td className="whitespace-nowrap text-muted">{day(p.receivedAt, locale)}</Td>
-                    <Td>
-                      {t(`folio.methods.${p.method}`)}
-                      <span className="block text-xs text-muted">
-                        {t(`folio.states.${p.state}`)}
-                        {p.reason ? ` · ${p.reason}` : ""}
-                      </span>
-                    </Td>
-                    <Td className="text-end text-success-soft-foreground tabular-nums">
-                      −{money(p.amountMinor, f.currency, locale)}
-                    </Td>
-                    <Td className="text-end">
-                      {p.state === "held" ? (
-                        <form
-                          action={settlePaymentAction}
-                          className="inline-flex items-center gap-1"
-                        >
-                          {ids()}
-                          <input type="hidden" name="paymentId" value={p.id} />
-                          <Input
-                            name="reason"
-                            required
-                            placeholder={t("folio.reason")}
-                            aria-label={t("folio.reason")}
-                            className="h-8 w-28 text-xs"
-                          />
-                          <SubmitButton name="state" value="captured" size="sm" variant="ghost">
-                            {t("folio.capture")}
-                          </SubmitButton>
-                          <SubmitButton name="state" value="released" size="sm" variant="ghost">
-                            {t("folio.release")}
-                          </SubmitButton>
-                        </form>
-                      ) : p.state === "captured" ? (
-                        // a refund sends money back: it asks first, naming the amount and the method,
-                        // and takes its reason inside the dialog
-                        <form action={settlePaymentAction} className="inline-flex">
-                          {ids()}
-                          <input type="hidden" name="paymentId" value={p.id} />
-                          <ConfirmSubmit
-                            name="state"
-                            value="refunded"
-                            title={t("folio.refundTitle", {
-                              amount: money(p.amountMinor, f.currency, locale),
-                            })}
-                            body={
-                              <span className="flex flex-col gap-3">
-                                <span>
-                                  {t("folio.refundBody", {
-                                    amount: money(p.amountMinor, f.currency, locale),
-                                    method: t(`folio.methods.${p.method}`),
-                                  })}
-                                </span>
-                                <span className="flex flex-col gap-1.5 text-foreground">
-                                  <label
-                                    htmlFor={`refund-reason-${p.id}`}
-                                    className="text-sm font-semibold"
-                                  >
-                                    {t("folio.reason")}
-                                  </label>
-                                  <Input id={`refund-reason-${p.id}`} name="reason" required />
-                                </span>
-                              </span>
-                            }
-                            confirmLabel={t("folio.refundConfirm", {
-                              amount: money(p.amountMinor, f.currency, locale),
-                            })}
-                            cancelLabel={t("folio.keepPayment")}
-                            aria-label={t("folio.refundNamed", {
-                              amount: money(p.amountMinor, f.currency, locale),
-                            })}
-                            testId={`refund-${p.id}`}
-                          >
-                            {t("folio.refund")}
-                          </ConfirmSubmit>
-                        </form>
-                      ) : null}
-                    </Td>
-                  </Tr>
-                ))}
-              </TBody>
-            </Table>
-          ) : null}
-          {f.invoices.length > 0 ? (
-            <p className="text-xs text-muted">
-              {f.invoices
-                .map((i) => `${i.number} · ${money(i.totalMinor, f.currency, locale)}`)
-                .join(" · ")}
-            </p>
-          ) : null}
-          <form action={addChargeAction} className="flex flex-wrap items-end gap-2">
-            {ids(f.id)}
-            <Select name="kind" aria-label={t("folio.kind")} className="w-36" size="sm">
-              {["extra", "cleaning_fee", "tourist_tax", "damage", "adjustment"].map((k) => (
-                <option key={k} value={k}>
-                  {t(`folio.kinds.${k}`)}
-                </option>
-              ))}
-            </Select>
-            <Input
-              name="description"
-              required
-              placeholder={t("folio.description")}
-              aria-label={t("folio.description")}
-              className="w-44"
-            />
-            <DateInput
-              name="date"
-              defaultValue={arrivalDate}
-              aria-label={t("folio.date")}
-              className="w-40"
-            />
-            <Input
-              name="amount"
-              required
-              inputMode="decimal"
-              pattern="[0-9]+([.,][0-9]{1,3})?"
-              placeholder="0.00"
-              aria-label={t("folio.amountIn", { currency: f.currency })}
-              className="w-28"
-            />
-            <SubmitButton variant="secondary" size="sm">
-              {t("addCharge")}
-            </SubmitButton>
-          </form>
-          <form action={addPaymentAction} className="flex flex-wrap items-end gap-2">
-            {ids(f.id)}
-            <Select name="method" aria-label={t("folio.method")} className="w-40" size="sm">
-              {["card", "cash", "bank_transfer", "ota_collected", "virtual_card"].map((m) => (
-                <option key={m} value={m}>
-                  {t(`folio.methods.${m}`)}
-                </option>
-              ))}
-            </Select>
-            <Input
-              name="amount"
-              required
-              inputMode="decimal"
-              pattern="[0-9]+([.,][0-9]{1,3})?"
-              placeholder="0.00"
-              aria-label={t("folio.amountIn", { currency: f.currency })}
-              className="w-28"
-              data-testid="payment-amount"
-            />
-            <Checkbox name="hold">{t("folio.depositHold")}</Checkbox>
-            <SubmitButton variant="primary" size="sm">
-              {t("addPayment")}
-            </SubmitButton>
-          </form>
-          <div className="flex flex-wrap items-end gap-2">
-            <form action={issueInvoiceAction}>
-              {ids(f.id)}
-              <SubmitButton variant="secondary" testId="issue-invoice" size="sm">
-                {t("issueInvoice")}
-              </SubmitButton>
-            </form>
-            {f.lines.some((l) => !l.invoiceId) ? (
-              <form action={splitFolioAction} className="flex flex-wrap items-center gap-2">
-                {ids()}
-                <Input
-                  name="label"
-                  placeholder={t("folio.splitLabel")}
-                  aria-label={t("folio.splitLabel")}
-                  className="h-8 w-32 text-xs"
-                />
-                {f.lines
-                  .filter((l) => !l.invoiceId)
-                  .map((l) => (
-                    <Checkbox key={l.id} name="lineId" value={l.id}>
-                      {l.description.slice(0, 16)}
-                    </Checkbox>
+    <div className="flex flex-col gap-6">
+      {folios.map((f) => {
+        const open = f.lines.filter((l) => !l.invoiceId);
+        const cash = (minor: number) => exactMoney(minor, f.currency, locale);
+        return (
+          <div key={f.id} className="flex flex-col gap-4 text-sm" data-testid="folio">
+            {folios.length > 1 ? (
+              <p className="font-semibold">{t("folio.title", { label: f.label })}</p>
+            ) : null}
+            {f.lines.length > 0 ? (
+              <Table dense>
+                <TBody>
+                  {f.lines.map((l) => (
+                    <Tr key={l.id}>
+                      <Td className="whitespace-nowrap text-muted">{day(l.date, locale)}</Td>
+                      <Td>
+                        {l.description}
+                        <span className="block text-xs text-muted">
+                          {t(`folio.kinds.${l.kind}`)}
+                          {l.invoiceId ? ` · ${t("folio.invoiced")}` : ""}
+                        </span>
+                      </Td>
+                      <Td className="text-end tabular-nums">{cash(l.amountMinor)}</Td>
+                    </Tr>
                   ))}
-                <SubmitButton variant="ghost" size="sm">
-                  {t("split")}
-                </SubmitButton>
+                </TBody>
+              </Table>
+            ) : (
+              <p className="text-muted">{t("folio.empty")}</p>
+            )}
+            {f.invoices.length > 0 ? (
+              <ul className="flex flex-col gap-1" data-testid="invoices">
+                {f.invoices.map((i) => (
+                  <li key={i.id} className="flex justify-between gap-4">
+                    <span>
+                      {i.number}
+                      <span className="text-muted"> · {day(i.issuedAt.slice(0, 10), locale)}</span>
+                    </span>
+                    <span className="tabular-nums">{cash(i.totalMinor)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {can.charge ? (
+              <form action={addChargeAction} className="flex flex-col gap-3">
+                {ids(f.id)}
+                <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <Field
+                    label={t("folio.description")}
+                    name="description"
+                    id={`charge-what-${f.id}`}
+                    required
+                    placeholder={t("folio.descriptionExample")}
+                  />
+                  <Select label={t("folio.kind")} name="kind">
+                    {BY_HAND.map((k) => (
+                      <option key={k} value={k}>
+                        {t(`folio.kinds.${k}`)}
+                      </option>
+                    ))}
+                  </Select>
+                  <DateInput
+                    name="date"
+                    label={t("folio.date")}
+                    defaultValue={today > arrivalDate ? today : arrivalDate}
+                  />
+                  <Field
+                    label={t("folio.amountIn", { currency: f.currency })}
+                    name="amount"
+                    id={`charge-amount-${f.id}`}
+                    required
+                    inputMode="decimal"
+                    autoComplete="off"
+                  />
+                </div>
+                <span>
+                  <SubmitButton variant="secondary" size="sm">
+                    {t("addCharge")}
+                  </SubmitButton>
+                </span>
               </form>
             ) : null}
+            {can.invoice && open.length > 0 ? (
+              <form action={issueInvoiceAction} className="flex flex-wrap items-center gap-3">
+                {ids(f.id)}
+                <SubmitButton variant="secondary" testId="issue-invoice" size="sm">
+                  {t("folio.invoiceFor", {
+                    amount: cash(open.reduce((n, l) => n + l.amountMinor, 0)),
+                  })}
+                </SubmitButton>
+                <span className="min-w-0 flex-1 text-xs text-muted">{t("folio.nightsLater")}</span>
+              </form>
+            ) : null}
+            {can.split && open.length > 0 ? (
+              <details>
+                <summary className="cursor-pointer text-sm font-semibold text-accent hover:underline">
+                  {t("folio.splitTitle")}
+                </summary>
+                <form action={splitFolioAction} className="mt-3 flex flex-col gap-3">
+                  {ids()}
+                  <p className="text-xs text-muted">{t("folio.splitHint")}</p>
+                  <div className="flex flex-col gap-1.5">
+                    {open.map((l) => (
+                      <Checkbox key={l.id} name="lineId" value={l.id}>
+                        {l.description} · {cash(l.amountMinor)}
+                      </Checkbox>
+                    ))}
+                  </div>
+                  <Field
+                    label={t("folio.splitLabel")}
+                    name="label"
+                    id={`split-${f.id}`}
+                    placeholder={t("folio.splitExample")}
+                    className="sm:w-72"
+                  />
+                  <span>
+                    <SubmitButton variant="secondary" size="sm">
+                      {t("split")}
+                    </SubmitButton>
+                  </span>
+                </form>
+              </details>
+            ) : null}
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

@@ -9,7 +9,8 @@ import {
   accessRevealOpen,
   nightlyPrices,
 } from "./search.js";
-import type { Offer, PromoCode, SearchableRoomType } from "./types.js";
+import type { InstalmentTerms } from "./payment-plans.js";
+import type { GuaranteePolicy, Offer, PromoCode, SearchableRoomType } from "./types.js";
 
 const day = (i: number) => `2026-06-${String(i).padStart(2, "0")}`;
 const arbCell = fc.record({
@@ -252,16 +253,16 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
         offer,
         { arrivalDate: "2026-06-01", departureDate: "2026-06-04" },
         "2026-05-01T00:00:00Z",
-      ).reason,
-    ).toMatch(/nights/);
+      ).problem,
+    ).toBe("min_nights");
     expect(
       promoDiscount(
         { ...promo, singleUse: true, uses: 1 },
         offer,
         { arrivalDate: "2026-06-01", departureDate: "2026-06-04" },
         "2026-05-01T00:00:00Z",
-      ).discountMinor,
-    ).toBe(0);
+      ),
+    ).toEqual({ discountMinor: 0, problem: "used_up" });
     expect(
       quote({
         offer,
@@ -276,6 +277,151 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
         departureDate: "2026-06-04",
       }).dueNowMinor,
     ).toBe(0);
+  });
+
+  it("the payment plan decides what is due now when there is one (§10.4c)", () => {
+    const offer = {
+      propertyId: "p",
+      roomTypeId: "rt",
+      roomTypeTitle: "Room",
+      ratePlanId: "rp",
+      ratePlanTitle: "Flexible",
+      currency: "EUR",
+      nights: 2,
+      nightly: { a: 10000, b: 10000 },
+      roomMinor: 20000,
+      available: 1,
+      directOnly: false,
+      mealPlan: null,
+    };
+    const deposit: InstalmentTerms = {
+      trigger: "confirmation",
+      offsetDays: 0,
+      amount: { kind: "percent", percentBps: 2500 },
+    };
+    const before: InstalmentTerms = {
+      trigger: "before_arrival",
+      offsetDays: 14,
+      amount: { kind: "remainder" },
+    };
+    let keepCard = true;
+    let canKeep = true;
+    let guarantee: GuaranteePolicy = { kind: "prepay" };
+    let currency = "EUR";
+    const damage = { amountMinor: 20000, opensDaysBefore: 3, returnDaysAfter: 2 };
+    const q = (parts: InstalmentTerms[] | null, nowIso = "2026-05-01T00:00:00Z", today?: string) =>
+      quote({
+        offer,
+        adults: 2,
+        children: 0,
+        extras: [],
+        promo: null,
+        taxes: { vatBps: 0, cityTaxPerPersonNightMinor: 0, cityTaxMaxNights: null },
+        guarantee,
+        plan: parts && { id: "1", name: "Direct", parts, keepCard, deposit: damage, currency },
+        canKeep,
+        nowIso,
+        ...(today ? { today } : {}),
+        arrivalDate: "2026-06-01",
+        departureDate: "2026-06-03",
+      });
+    expect(q([deposit, before])).toMatchObject({ dueNowMinor: 5000, dueNowKind: "deposit" });
+    expect(q([deposit, before]).plan!.map((i) => [i.dueOn, i.amountMinor])).toEqual([
+      ["2026-05-01", 5000],
+      ["2026-05-18", 15000],
+    ]);
+    expect(q([before])).toMatchObject({ dueNowMinor: 0, dueNowKind: "later" });
+    // booked inside the fortnight: everything is due now
+    expect(q([deposit, before], "2026-05-25T00:00:00Z")).toMatchObject({
+      dueNowMinor: 20000,
+      dueNowKind: "prepay",
+    });
+    // it is the 18th already where the property is, while it is still the 17th in Greenwich
+    expect(q([before], "2026-05-17T23:30:00Z", "2026-05-18")).toMatchObject({
+      dueNowMinor: 20000,
+    });
+    // no plan for this booking leaves it to the property's own guarantee
+    expect(q(null)).toMatchObject({
+      dueNowMinor: 20000,
+      dueNowKind: "prepay",
+      plan: [],
+      keepCard: false,
+      deposit: null,
+    });
+    // without a card processor the plan stands, and nothing is charged at the checkout
+    expect(
+      quote({
+        offer,
+        adults: 2,
+        children: 0,
+        extras: [],
+        promo: null,
+        taxes: { vatBps: 0, cityTaxPerPersonNightMinor: 0, cityTaxMaxNights: null },
+        guarantee: { kind: "prepay" },
+        plan: {
+          id: "1",
+          name: "Direct",
+          parts: [deposit, before],
+          keepCard,
+          deposit: null,
+          currency: null,
+        },
+        canCharge: false,
+        canKeep,
+        nowIso: "2026-05-01T00:00:00Z",
+        arrivalDate: "2026-06-01",
+        departureDate: "2026-06-03",
+      }),
+    ).toMatchObject({
+      dueNowMinor: 0,
+      dueNowKind: "later",
+      byHand: true,
+      keepCard: false,
+      plan: [{ amountMinor: 5000 }, { amountMinor: 15000 }],
+    });
+    // the damage deposit is told, and never part of the price
+    expect(q([deposit, before])).toMatchObject({ totalMinor: 20000, deposit: damage });
+    // the card is kept whenever something is taken from it later, also when today is free
+    expect(q([deposit, before]).keepCard).toBe(true);
+    expect(q([before])).toMatchObject({ dueNowMinor: 0, keepCard: true });
+    expect(q([deposit, before], "2026-05-25T00:00:00Z").keepCard).toBe(false);
+    keepCard = false;
+    expect(q([deposit, before]).keepCard).toBe(false);
+    // a card as the guarantee: taken where it can be kept, and never promised where it cannot
+    guarantee = { kind: "card_on_file" };
+    expect(q(null)).toMatchObject({ dueNowMinor: 0, dueNowKind: "card_on_file", keepCard: true });
+    canKeep = false;
+    expect(q(null)).toMatchObject({
+      dueNowMinor: 0,
+      dueNowKind: "pay_at_property",
+      keepCard: false,
+    });
+    keepCard = true;
+    expect(q([deposit, before]).keepCard).toBe(false);
+    // paid at the door: nothing is taken online, not even from somebody who books that same day,
+    // and the card is only the guarantee
+    const door = { ...before, offsetDays: 0 };
+    canKeep = true;
+    for (const nowIso of ["2026-05-01T00:00:00Z", "2026-06-01T09:00:00Z"])
+      expect(q([door], nowIso)).toMatchObject({
+        dueNowMinor: 0,
+        dueNowKind: "card_on_file",
+        keepCard: true,
+      });
+    expect(q([deposit, door])).toMatchObject({ dueNowMinor: 5000, keepCard: true });
+    // the same when the plan does not mention the rest at all
+    expect(q([deposit])).toMatchObject({ dueNowMinor: 5000, keepCard: true });
+    keepCard = false;
+    expect(q([door])).toMatchObject({ dueNowKind: "pay_at_property", keepCard: false });
+    // a plan with amounts in dinars says nothing about a price in euros: the guarantee decides
+    currency = "TND";
+    canKeep = false;
+    expect(q([deposit, before])).toMatchObject({
+      dueNowMinor: 0,
+      dueNowKind: "pay_at_property",
+      plan: [],
+      deposit: null,
+    });
   });
 
   it("holds expire after 15 minutes; the access code reveals inside its window; the .ics is well-formed", () => {

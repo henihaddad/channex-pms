@@ -7,9 +7,17 @@ import type { RevisionDiff } from "./types.js";
  * and the guest list say the same thing about the same booking.
  */
 
-/** Who owes what. `ota`: the channel collected and nothing is owed here; `none`: nothing charged. */
+/**
+ * Who owes what. `ota`: the channel collected and nothing is owed here. `back`: the guest has paid
+ * more than the stay costs now (it was cancelled, shortened or paid twice), and the host has to
+ * give that back. `none`: nothing charged.
+ */
 export type BalanceState =
-  { kind: "ota" } | { kind: "paid" } | { kind: "due"; dueMinor: number } | { kind: "none" };
+  | { kind: "ota" }
+  | { kind: "paid" }
+  | { kind: "due"; dueMinor: number }
+  | { kind: "back"; backMinor: number }
+  | { kind: "none" };
 
 export interface BalanceInput {
   status: string;
@@ -20,26 +28,32 @@ export interface BalanceInput {
   roomChargesMinor: number;
   /** Every other folio line: extras, cleaning, tourist tax, fees, adjustments. */
   otherChargesMinor: number;
-  /** Captured minus refunded payments. */
+  /** What the guest has paid, less what was given back (`countsFor` of every payment). */
   paidMinor: number;
 }
 
 /**
- * The room is owed from the moment of booking, not from the daily close that posts it, so a
- * booking with nothing posted yet still shows its total due. A channel-collected booking owes
- * only what was charged here on top (a tourist tax taken at the door). A cancelled booking owes
- * only its fees.
+ * Everything the guest is charged for here. The room counts from the moment of booking, not from
+ * the daily close that posts it. A channel-collected booking is charged only for what was added
+ * here (a tourist tax taken at the door), a cancelled one only for its fees.
  */
-export function bookingBalance(i: BalanceInput): BalanceState {
+export function stayBill(i: Omit<BalanceInput, "paidMinor">): number {
   const room =
     i.paymentCollect === "ota"
       ? 0
       : i.status === "cancelled"
         ? i.roomChargesMinor
         : Math.max(i.totalMinor, i.roomChargesMinor);
-  const due = room + i.otherChargesMinor - i.paidMinor;
+  return room + i.otherChargesMinor;
+}
+
+/** The bill less what the guest has paid, in the words a manager acts on. */
+export function bookingBalance(i: BalanceInput): BalanceState {
+  const due = stayBill(i) - i.paidMinor;
   if (due > 0) return { kind: "due", dueMinor: due };
   if (i.paymentCollect === "ota" && i.status !== "cancelled") return { kind: "ota" };
+  // what the channel paid the host (its virtual card) is not the guest's money to have back
+  if (due < 0 && i.paymentCollect !== "ota") return { kind: "back", backMinor: -due };
   if (i.paidMinor > 0) return { kind: "paid" };
   return { kind: "none" };
 }

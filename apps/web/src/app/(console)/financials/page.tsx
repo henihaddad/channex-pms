@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { channelBucket } from "@pms/core";
-import { Card, DataTable, LinkButton, PageHeader, SectionTitle, Stat } from "@/components/ui";
+import { Card, cn, DataTable, LinkButton, PageHeader, SectionTitle, Stat } from "@/components/ui";
 import { BUCKET_COLOR, Legend, StackedBars, amounts } from "@/components/finance";
 import { channelName } from "@/lib/channels";
 import { dayMonth, money } from "@/lib/format";
@@ -24,6 +24,9 @@ const prevMonthOf = (month: string) => {
   d.setUTCMonth(d.getUTCMonth() - 1);
   return d.toISOString().slice(0, 7);
 };
+
+/** Guests in the side column; the rest are one press away. */
+const OWING_SHOWN = 6;
 
 /**
  * Financials (spec 11 §11.5b, design board "Financials"). It leads with how money is doing
@@ -58,6 +61,12 @@ export default async function FinancialsPage() {
     direct: t("direct"),
     other: t("otherChannels"),
   } as const;
+  const nextStep = (g: (typeof d.guestsOwing)[number]): string => {
+    if (g.next === "person") return g.asks > 0 ? t("next.asked", { n: g.asks }) : t("next.person");
+    return g.nextOn && g.nextOn > o.today
+      ? t(`next.${g.next}`, { day: dayMonth(g.nextOn, locale) })
+      : t(`next.today.${g.next}`);
+  };
   const usedBuckets = (["airbnb", "booking_com", "direct", "other"] as const).filter(
     (b) => b !== "other" || o.revenueByMonth.some((m) => m.buckets.other > 0),
   );
@@ -152,44 +161,57 @@ export default async function FinancialsPage() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
-          <Card title={t("balanceDueTitle")}>
-            {o.balanceDueRows.length === 0 ? (
+          <Card
+            title={t("balanceDueTitle")}
+            id="guests-owe"
+            className="scroll-mt-6"
+            {...(d.guestsOwing.length > OWING_SHOWN
+              ? {
+                  actions: (
+                    <LinkButton
+                      href="/reservations?view=payment_action_needed"
+                      variant="secondary"
+                      size="sm"
+                    >
+                      {t("seeAll")}
+                    </LinkButton>
+                  ),
+                }
+              : {})}
+          >
+            {d.guestsOwing.length === 0 ? (
               <p className="text-sm text-muted">{t("nobodyOwes")}</p>
             ) : (
               <ul className="flex flex-col gap-3" data-testid="balance-due">
-                {o.balanceDueRows.map((b) => {
-                  const where =
-                    b.arrival > o.today
-                      ? t("arrives", { day: dayMonth(b.arrival, locale) })
-                      : b.departure > o.today
-                        ? t("inHouse")
-                        : t("departed", { day: dayMonth(b.departure, locale) });
-                  return (
-                    <li key={b.bookingId} className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <Link
-                          href={`/reservations/${b.bookingId}`}
-                          className="block truncate text-sm font-semibold text-foreground hover:underline"
-                        >
-                          {b.guest ?? b.reference}
-                        </Link>
-                        <span className="block truncate text-xs text-muted">
-                          {b.propertyTitle} · {where}
-                        </span>
-                      </div>
-                      <span className="shrink-0 text-sm font-semibold text-warning tabular-nums">
-                        {fmt(b.balanceMinor, b.currency)}
+                {d.guestsOwing.slice(0, OWING_SHOWN).map((g) => (
+                  <li key={g.bookingId} className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <Link
+                        href={`/reservations/${g.bookingId}#money`}
+                        className="block truncate text-sm font-semibold text-foreground hover:underline"
+                      >
+                        {g.guest ?? g.reference}
+                      </Link>
+                      <span className="block truncate text-xs text-muted">
+                        {g.property}
+                        {g.since ? ` · ${t("since", { day: dayMonth(g.since, locale) })}` : null}
                       </span>
-                    </li>
-                  );
-                })}
+                      <span
+                        className={cn(
+                          "block text-xs",
+                          g.next === "person" ? "font-semibold text-warning" : "text-muted",
+                        )}
+                      >
+                        {nextStep(g)}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-sm font-semibold text-warning tabular-nums">
+                      {fmt(g.amountMinor, g.currency)}
+                    </span>
+                  </li>
+                ))}
               </ul>
             )}
-            {o.balanceDueCount > o.balanceDueRows.length ? (
-              <p className="mt-2 text-xs text-muted">
-                {t("andMore", { n: o.balanceDueCount - o.balanceDueRows.length })}
-              </p>
-            ) : null}
           </Card>
 
           <Card title={t("touristTax", { month: monthName(o.month, locale, "long") })}>
@@ -310,44 +332,40 @@ export default async function FinancialsPage() {
           />
         </Card>
 
-        <Card title={t("instalmentsDue")} description={t("instalmentsDueHint")}>
+        <Card title={t("yourTurn")} description={t("yourTurnHint")}>
           <DataTable
-            testId="instalments-due"
-            columns={[
-              t("reference"),
-              t("due"),
-              { label: t("amount"), align: "end" },
-              t("attempts"),
-              actionsCol,
-            ]}
+            testId="guests-to-talk-to"
+            columns={[t("guest"), t("dueSince"), { label: t("amount"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
-            rows={d.instalmentsDue.map((i) => [
-              i.reference,
-              dayMonth(i.dueOn, locale),
-              fmt(i.amountMinor, i.currency),
-              String(i.attempts),
-              <Link
-                key={i.id}
-                href="/financials/payment-rules"
-                className="text-accent hover:underline"
-              >
-                {t("rules")}
-              </Link>,
-            ])}
+            rows={d.guestsOwing
+              .filter((g) => g.next === "person")
+              .map((g) => [
+                g.guest ?? g.reference,
+                g.since ? dayMonth(g.since, locale) : "—",
+                fmt(g.amountMinor, g.currency),
+                <Link
+                  key={g.bookingId}
+                  href={`/reservations/${g.bookingId}#money`}
+                  className="text-accent hover:underline"
+                >
+                  {t("open")}
+                </Link>,
+              ])}
           />
         </Card>
 
-        <Card title={t("unpaidFolios")} description={t("unpaidFoliosHint")}>
+        <Card title={t("toGiveBack")} description={t("toGiveBackHint")}>
           <DataTable
-            testId="unpaid-folios"
-            columns={[t("reference"), { label: t("balance"), align: "end" }, actionsCol]}
+            testId="to-give-back"
+            columns={[t("guest"), t("property"), { label: t("amount"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
-            rows={d.unpaidFolios.map((f) => [
-              f.reference,
-              fmt(f.balanceMinor, f.currency),
+            rows={d.toGiveBack.map((g) => [
+              g.guest ?? g.reference,
+              g.property,
+              fmt(g.amountMinor, g.currency),
               <Link
-                key={f.bookingId}
-                href={`/reservations/${f.bookingId}`}
+                key={g.bookingId}
+                href={`/reservations/${g.bookingId}#money`}
                 className="text-accent hover:underline"
               >
                 {t("open")}

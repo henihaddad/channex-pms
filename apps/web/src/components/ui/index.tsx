@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ChangeEvent, ComponentProps, ReactNode } from "react";
 import { Children, isValidElement, useId } from "react";
 import NextLink from "@/components/link";
 import { cn } from "./cn";
@@ -192,6 +192,8 @@ export function Field({
   maxLength,
   minLength,
   id: givenId,
+  value,
+  onChange,
 }: {
   label: string;
   name: string;
@@ -216,6 +218,9 @@ export function Field({
   disabled?: boolean;
   readOnly?: boolean;
   testId?: string;
+  /** With `onChange`: the form keeps the text itself, to answer while somebody types. */
+  value?: string;
+  onChange?: (value: string) => void;
 }) {
   if (type === "date")
     return (
@@ -249,7 +254,9 @@ export function Field({
         minLength={minLength}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(id, description, error)}
-        defaultValue={defaultValue == null ? undefined : String(defaultValue)}
+        {...(onChange
+          ? { value, onChange: (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value) }
+          : { defaultValue: defaultValue == null ? undefined : String(defaultValue) })}
         placeholder={placeholder}
         autoComplete={autoComplete}
         min={min}

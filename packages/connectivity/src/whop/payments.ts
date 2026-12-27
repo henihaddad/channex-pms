@@ -54,6 +54,11 @@ export class WhopPaymentProvider implements PaymentProvider {
     return { intentId: ch.id, status: "requires_action", nextAction: ch.purchase_url };
   }
 
+  /** Whop never needs a confirm: looking is all there is to do. */
+  read(intentId: string): Promise<PaymentIntent> {
+    return this.confirmIntent(intentId);
+  }
+
   async confirmIntent(intentId: string): Promise<PaymentIntent> {
     if (intentId.startsWith("pay_")) {
       const p = await this.payment(intentId);

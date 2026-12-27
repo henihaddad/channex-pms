@@ -23,7 +23,7 @@ import {
   snapshotSource,
 } from "../analytics.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
-import { collectDuePayments } from "../payments.js";
+import { collectPayments, followStayMoney, sweepGuestMoney } from "../guest-money/index.js";
 import { pollChannelHealth } from "../channels.js";
 import { extendHorizons } from "../horizon.js";
 import { recountAvailability } from "../recount.js";
@@ -156,7 +156,7 @@ export function buildWorkerDeps(w: WorkerWiring) {
     // Lock providers (spec 08 §8.4): manual door codes and the fake smart lock until a vendor adapter lands.
     ops: { ...base, lock: w.lock },
     // spec 09: threads and reviews mirrored from the provider; direct threads go out over mail
-    messaging: { ...base, provider: w.provider, mailer: w.mailer },
+    messaging: { ...base, provider: w.provider, mailer: w.mailer, appUrl: w.appUrl },
     // spec 17: statements, PDFs and payouts
     owner: { ...base, mailer: w.mailer, payouts: w.payouts, appUrl: w.appUrl },
     // spec 11: rollups, alerts, reconciliation and scheduled reports
@@ -244,6 +244,8 @@ export async function handleQueueJob(
           log.debug({ ...r, dedupeKey: ev.dedupeKey }, "availability.derived");
           // RES-4, OPS-1, OPS-3, INV-14: turnover tasks and access credentials follow the revision
           await replanOperations(d.ops, ev);
+          // spec 10 §10.4c: what the guest pays and when follows it too
+          await followStayMoney(d.engine, ev);
         } else if (ev.type === "booking.pull") {
           const pull = ev.payload as BookingProcessJob;
           await processBookings(
@@ -552,13 +554,13 @@ export async function runSystemJob(
       return;
     }
     case "payments.collect": {
-      const r = await collectDuePayments({
-        db,
-        payments: d.engine.payments,
-        clock: w.clock,
-        log,
-      });
-      if (r.charged + r.failed + r.cancelled > 0) log.info(r, "payments.collect.run");
+      const r = await collectPayments(d.engine);
+      if (Object.values(r).some((n) => n > 0)) log.info(r, "payments.collect.run");
+      return;
+    }
+    case "payments.sweep": {
+      const r = await sweepGuestMoney(d.engine);
+      if (Object.values(r).some((n) => n > 0)) log.info(r, "payments.sweep.run");
       return;
     }
     case "holds.abandoned": {
@@ -679,7 +681,9 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "daily_close", pattern: "20 * * * *" },
   { name: "retention.purge", pattern: "40 4 * * *" },
   { name: "holds.expire", every: 60_000 },
-  { name: "payments.collect", pattern: "0 6 * * *" },
+  // spec 10 §10.4d: every hour, because nine in the morning is not at the same time everywhere
+  { name: "payments.collect", pattern: "15 * * * *" },
+  { name: "payments.sweep", every: 60_000 },
   // spec 11 §11.5: the numbers every report reads, then what they say, then who asked for them
   { name: "rollups.nightly", pattern: "45 2 * * *" },
   { name: "rollups.changed", pattern: "35 * * * *" },

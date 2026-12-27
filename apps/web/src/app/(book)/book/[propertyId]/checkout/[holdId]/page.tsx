@@ -1,13 +1,15 @@
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { channelComparison, LocalDate, Money } from "@pms/core";
-import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
+import { asSystem, DrizzleBookingEngineRepository, DrizzlePaymentPlanRepository } from "@pms/db";
 import { parsePolicy } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand, orgForHold } from "@/server/booking-engine";
 import { orgPayments } from "@/server/org-provider";
 import { clock, day, dayMonth, money } from "@/lib/format";
+import { paymentSentences, type SayBook } from "@/lib/payment-sentences";
 import { Photo, SiteMain } from "@/components/site";
+import { cn } from "@/components/ui";
 import { BookFooter, BookHeader } from "../../../chrome";
 import { money2 } from "../../../labels";
 import { CheckoutForm } from "./checkout-form";
@@ -20,9 +22,10 @@ export async function generateMetadata() {
 
 /**
  * Steps 4–5 (spec 10 §10.2; persona: the guest paying): who is staying, the payment
- * per the guarantee policy, the terms accepted, and beside it the stay and the itemised
- * quote (BE-1) with what is due now and what booking direct saved. The hold's end reads
- * on the property's own clock: where the guest is going, and what the confirmation shows.
+ * as the host's plan or guarantee has it, the terms accepted, and beside it the stay and the
+ * itemised quote (BE-1) with every day something is paid and what booking direct saved. What
+ * happens to the card later is said next to the button that agrees to it (§10.4c). The hold's
+ * end reads on the property's own clock: where the guest is going, and what the confirmation shows.
  */
 export default async function CheckoutPage({
   params,
@@ -45,13 +48,14 @@ export default async function CheckoutPage({
       if (!hold || hold.propertyId !== propertyId) return null;
       const [property] = await repo.storefront({ propertyId });
       const labels = await repo.labels(hold.roomTypeId, hold.ratePlanId);
-      return { hold, property, labels };
+      const howToPay = await new DrizzlePaymentPlanRepository(tx, orgId).howToPay();
+      return { hold, property, labels, howToPay };
     }),
     orgBrand(orgId),
     orgPayments(orgId),
   ]);
   if (!data) notFound();
-  const { hold, property: p, labels } = data;
+  const { hold, property: p, labels, howToPay } = data;
   const embed = Boolean(sp.embed);
   const expired = hold.state !== "held" || hold.expiresAt <= c.clock.now().toString();
   const q = hold.quote;
@@ -88,17 +92,22 @@ export default async function CheckoutPage({
     ...(q.vatMinor > 0 ? [[t("vat"), q.vatMinor] as [string, number]] : []),
     ...(q.cityTaxMinor > 0 ? [[t("cityTax"), q.cityTaxMinor] as [string, number]] : []),
   ];
-  const restMinor = q.totalMinor - q.dueNowMinor;
-  const paymentLine =
-    q.dueNowMinor === 0
-      ? t("payLineNothing", { label: q.dueNowLabel })
-      : restMinor > 0
-        ? t("payLinePart", {
-            due: money2(q.dueNowMinor, cur, locale),
-            label: q.dueNowLabel,
-            rest: money2(restMinor, cur, locale),
-          })
-        : t("payLineFull", { due: money2(q.dueNowMinor, cur, locale) });
+  const today = c.clock.today(p?.timezone ?? "UTC").toString();
+  const online = payments.kind !== "unconfigured";
+  const {
+    lines: paymentLines,
+    takesCard,
+    days: pay,
+  } = paymentSentences({
+    quote: q,
+    stay: { today, arrival: hold.arrivalDate, departure: hold.departureDate },
+    cards: { online, holds: Boolean(payments.release), redirect: payments.checkout === "redirect" },
+    say: t as unknown as SayBook,
+    locale,
+  });
+  const cash = (minor: number) => money2(minor, cur, locale);
+  // the host's own words, wherever something is paid without a card
+  const byOtherWay = !online && (pay.nowMinor > 0 || pay.later.length > 0) ? howToPay : null;
   const savings =
     p && q.roomMinor > 0
       ? channelComparison(Money.of(q.roomMinor, cur), p.pricing, p.listedOn)
@@ -127,12 +136,15 @@ export default async function CheckoutPage({
               <CheckoutForm
                 holdId={holdId}
                 idempotencyKey={c.crypto.randomToken(8)}
-                needsPayment={q.dueNowMinor > 0}
+                propertyHref={`/book/${propertyId}?arrival=${hold.arrivalDate}&departure=${hold.departureDate}&adults=${String(hold.adults)}&children=${String(hold.children)}${embed ? "&embed=1" : ""}`}
+                embed={embed}
+                takesCard={takesCard}
                 guest={hold.guest ? { ...hold.guest, consent: hold.consentMarketing } : null}
                 publishableKey={process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null}
                 paymentMode={payments.checkout === "redirect" ? "redirect" : "fields"}
                 returning={sp.paid === "1" && q.dueNowMinor > 0}
-                paymentLine={paymentLine}
+                paymentLines={paymentLines}
+                howToPay={byOtherWay}
                 acceptLine={t("acceptTerms", {
                   rate: labels.ratePlan ?? t("rate"),
                   policy: policyText,
@@ -148,6 +160,8 @@ export default async function CheckoutPage({
                   requestsPlaceholder: t("requestsPlaceholder"),
                   consent: t("consent"),
                   payment: t("paymentTitle"),
+                  howToPay: t("howToPay"),
+                  searchAgain: t("searchAgain"),
                   cardToken: t("cardToken"),
                   cardError: t("cardError"),
                   confirm:
@@ -211,12 +225,42 @@ export default async function CheckoutPage({
                     {money2(q.totalMinor, cur, locale)}
                   </td>
                 </tr>
-                <tr className="font-semibold text-accent">
-                  <td className="py-1">{t("dueNow")}</td>
-                  <td className="py-1 text-end tabular-nums" data-testid="quote-due">
-                    {money2(q.dueNowMinor, cur, locale)}
-                  </td>
-                </tr>
+              </tbody>
+            </table>
+            <table className="w-full text-sm" data-testid="pay-days">
+              <caption className="pb-1 text-start text-xs font-semibold text-muted">
+                {t("payWhen")}
+              </caption>
+              <tbody>
+                <PayRow
+                  label={t("payToday")}
+                  amount={cash(q.byHand ? pay.nowMinor : q.dueNowMinor)}
+                  testId="quote-due"
+                  strong
+                />
+                {pay.later.map((d) => (
+                  <PayRow
+                    key={d.on}
+                    label={dayMonth(d.on, locale)}
+                    amount={cash(d.amountMinor)}
+                    testId="quote-later"
+                  />
+                ))}
+                {pay.arrivalMinor > 0 ? (
+                  <PayRow
+                    label={t("payOnArrival")}
+                    amount={cash(pay.arrivalMinor)}
+                    testId="quote-arrival"
+                  />
+                ) : null}
+                {q.deposit ? (
+                  <PayRow
+                    label={t("depositLine")}
+                    amount={cash(q.deposit.amountMinor)}
+                    testId="quote-deposit"
+                    muted
+                  />
+                ) : null}
               </tbody>
             </table>
             <p className="text-xs text-muted">{t("chargeCurrency", { currency: cur })}</p>
@@ -235,6 +279,30 @@ export default async function CheckoutPage({
       </SiteMain>
       <BookFooter org={org} embed={embed} />
     </>
+  );
+}
+
+/** One day of the payments, "28 November  €72.80". */
+function PayRow({
+  label,
+  amount,
+  testId,
+  strong,
+  muted,
+}: {
+  label: string;
+  amount: string;
+  testId: string;
+  strong?: boolean;
+  muted?: boolean;
+}) {
+  return (
+    <tr className={cn(strong && "font-semibold text-accent", muted && "text-muted")}>
+      <td className="py-1">{label}</td>
+      <td className="py-1 text-end tabular-nums" data-testid={testId}>
+        {amount}
+      </td>
+    </tr>
   );
 }
 

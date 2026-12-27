@@ -138,11 +138,19 @@ export {
   type TodayDetails,
   type TodayStay,
 } from "./analytics.js";
+export { countsForSql, billSql, balanceSql, paidSql } from "./booking-money.js";
+export { DrizzlePaymentPlanRepository } from "./payment-plans.js";
+export {
+  DrizzleGuestMoneyRepository,
+  orgsWithGuestMoney,
+  type StayFacts,
+  type PaymentRow,
+  type AttemptRow,
+  type KeptCardRow,
+  type DepositRow,
+} from "./guest-money.js";
 export {
   DrizzleBookingEngineRepository,
-  DrizzlePaymentRuleRepository,
-  duePayments,
-  type ScheduledPayment,
   type EngineSettings,
   type StorefrontProperty,
   type HoldRow,

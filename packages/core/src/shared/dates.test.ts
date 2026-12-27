@@ -19,6 +19,15 @@ describe("LocalDate", () => {
     expect(() => LocalDate.parse("2026-08-21T00:00:00Z")).toThrow();
   });
 
+  it("tells the day a moment falls on where it happens", () => {
+    expect(LocalDate.at("2026-08-21T23:30:00Z", "Europe/Lisbon").toString()).toBe("2026-08-22");
+    expect(LocalDate.at("2026-08-21T23:30:00Z", "UTC").toString()).toBe("2026-08-21");
+    // as Postgres prints a timestamp
+    expect(LocalDate.at("2026-08-22 03:30:00.5+00", "America/New_York").toString()).toBe(
+      "2026-08-21",
+    );
+  });
+
   it("handles month and year boundaries and leap days", () => {
     expect(LocalDate.parse("2024-02-28").plusDays(1).toString()).toBe("2024-02-29");
     expect(LocalDate.parse("2025-02-28").plusDays(1).toString()).toBe("2025-03-01");

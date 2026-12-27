@@ -22,6 +22,11 @@ export class LocalDate {
     return new LocalDate(Temporal.Now.plainDateISO(timeZone));
   }
 
+  /** The day a moment falls on in the given zone: money paid at 23:30 UTC came in tomorrow in Tokyo. */
+  static at(instant: string, timeZone: string): LocalDate {
+    return new LocalDate(Temporal.Instant.from(instant).toZonedDateTimeISO(timeZone).toPlainDate());
+  }
+
   get year(): number {
     return this.plain.year;
   }

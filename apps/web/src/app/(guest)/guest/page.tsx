@@ -1,16 +1,15 @@
 import type React from "react";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { icsFor } from "@pms/core";
+import { addressLine, icsFor } from "@pms/core";
 import { asSystem } from "@pms/db";
-import { guestPortal } from "@pms/jobs";
-import { container } from "@/server/container";
-import { orgBrand } from "@/server/booking-engine";
+import { guestPortal, type GuestMoneyView } from "@pms/jobs";
+import { engineDeps, orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
-import { clock, day, dayInText, daysFrom, money } from "@/lib/format";
+import { clock, day, dayInText, daysFrom, exactMoney, money } from "@/lib/format";
 import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
-import { cn, Input, SubmitButton, Textarea } from "@/components/ui";
-import { money2 } from "../../(book)/book/labels";
+import { cn, ConfirmSubmit, Input, LinkButton, SubmitButton, Textarea } from "@/components/ui";
+import { PayLines } from "./money";
 import {
   addExtraAction,
   cancelBookingAction,
@@ -54,12 +53,86 @@ function localWhen(iso: string, timeZone: string, locale: string): string {
   }).format(new Date(iso));
 }
 
+/** The lines of a bill we write ourselves, in the guest's language; the rest is in the host's words. */
+const BILL_WORDS = {
+  tax: "tax",
+  tourist_tax: "touristTax",
+  cleaning_fee: "cleaning",
+  cancellation_fee: "cancellationFee",
+  no_show_fee: "noShowFee",
+} as const;
+
 const pill =
   "inline-flex h-10 items-center justify-center rounded-full border px-4 text-sm font-semibold transition-colors";
 
 export async function generateMetadata() {
   const t = await getTranslations("guest");
   return { title: t("title") };
+}
+
+/**
+ * What the guest has to pay or leave right now, with one button, and otherwise what comes next. Not
+ * there when there is nothing to say (spec 10 §10.4d).
+ */
+async function PaymentTile({ money: m }: { money: GuestMoneyView }) {
+  const [t, locale] = await Promise.all([getTranslations("guest.pay"), getLocale()]);
+  const cash = (minor: number) => exactMoney(minor, m.currency, locale);
+  const now = m.owed.nowMinor;
+  const line = m.owed.lines.find((l) => l.openMinor > 0);
+  const d = m.deposit?.state === "asked" && !m.stay.cancelled ? m.deposit : null;
+  const leave = d?.open && d.willBe !== null;
+  if (m.balance.kind !== "due" && !d) return null;
+  const urgent = now > 0 || leave;
+  return (
+    <Tile
+      title={t("title")}
+      className={urgent ? "border-warning/40 bg-warning-soft/60" : undefined}
+      data-testid="payment-tile"
+      data-due={now}
+    >
+      <div className="flex flex-col gap-1.5 text-[13px] text-muted">
+        {now > 0 ? (
+          <p className="text-foreground">
+            {line?.state === "late"
+              ? t("tileLate", { amount: cash(now), date: dayInText(line.dueOn, locale) })
+              : t("tileDue", { amount: cash(now) })}
+          </p>
+        ) : line ? (
+          <p>
+            {t(m.card ? "nextFromCard" : "nextOn", {
+              amount: cash(line.openMinor),
+              date: dayInText(line.dueOn, locale),
+              card: m.card?.label ?? "",
+            })}
+          </p>
+        ) : m.owed.onArrivalMinor > 0 ? (
+          <p>{t("restOnArrival", { amount: cash(m.owed.onArrivalMinor) })}</p>
+        ) : null}
+        {d ? (
+          <p>
+            {leave
+              ? t("tileDeposit", { amount: cash(d.amountMinor) })
+              : d.willBe === null
+                ? t("deposit.askHand", { amount: cash(d.amountMinor) })
+                : `${t("deposit.title")}: ${cash(d.amountMinor)}. ${t("deposit.early", { date: dayInText(d.opensOn, locale) })}`}
+          </p>
+        ) : null}
+      </div>
+      <LinkButton
+        href="/guest/pay"
+        size="sm"
+        variant={urgent ? "primary" : "secondary"}
+        className="mt-1 self-start"
+        data-testid="open-payment"
+      >
+        {!m.online || !urgent
+          ? t("tileOpen")
+          : now > 0
+            ? t("pay", { amount: cash(now) })
+            : t("deposit.leave", { amount: cash(d!.amountMinor) })}
+      </LinkButton>
+    </Tile>
+  );
 }
 
 /**
@@ -71,10 +144,13 @@ export async function generateMetadata() {
 export default async function GuestPortalPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string; error?: string }>;
+  searchParams: Promise<{ token?: string; to?: string; error?: string }>;
 }) {
   const sp = await searchParams;
-  if (sp.token) redirect(`/api/v1/guest/enter?token=${encodeURIComponent(sp.token)}`);
+  if (sp.token)
+    redirect(
+      `/api/v1/guest/enter?token=${encodeURIComponent(sp.token)}${sp.to === "pay" ? "&to=pay" : ""}`,
+    );
   const [t, tg, locale] = await Promise.all([
     getTranslations("guest"),
     getTranslations("guides"),
@@ -94,9 +170,9 @@ export default async function GuestPortalPage({
         </SiteMain>
       </>
     );
-  const c = await container();
+  const c = await engineDeps();
   const [p, org] = await Promise.all([
-    asSystem(c.db.db, guest.orgId, (tx) => guestPortal(c, tx, guest.orgId, guest.bookingId)),
+    asSystem(c.db, guest.orgId, (tx) => guestPortal(c, tx, guest.orgId, guest.bookingId)),
     orgBrand(guest.orgId),
   ]);
   if (!p) redirect("/guest?error=invalid");
@@ -117,7 +193,7 @@ export default async function GuestPortalPage({
           : today < p.departureDate
             ? t("greetStaying", { name: first, date: dayInText(p.departureDate, locale) })
             : t("greetAfter", { name: first });
-  const address = Object.values(p.property.address).filter(Boolean).join(", ");
+  const address = addressLine(p.property.address) ?? "";
   const ics = icsFor({
     uid: p.bookingId,
     propertyTitle: p.property.title,
@@ -127,12 +203,13 @@ export default async function GuestPortalPage({
     checkInTime: clock(p.property.checkInTime),
     checkOutTime: clock(p.property.checkOutTime),
     reference: p.reference,
-    portalUrl: `${c.config.NEXT_PUBLIC_APP_URL}/guest`,
+    portalUrl: `${c.appUrl ?? ""}/guest`,
   });
-  const extrasLines = p.folio.lines.filter((l) => l.kind !== "room");
-  const charges =
-    (cancelled ? 0 : p.totalMinor) + extrasLines.reduce((a, l) => a + l.amountMinor, 0);
-  const paid = charges - p.folio.balanceMinor;
+  // a line and its reversal say nothing together
+  const bill = p.folio.lines.filter((l) => l.kind !== "room" && l.amountMinor !== 0);
+  const lineWords = (l: (typeof bill)[number]) =>
+    l.kind in BILL_WORDS ? t(BILL_WORDS[l.kind as keyof typeof BILL_WORDS]) : l.description;
+  const cancelFee = money(p.cancellation.feeNowMinor, cur, locale);
   const city = p.property.address.city;
   return (
     <>
@@ -239,6 +316,7 @@ export default async function GuestPortalPage({
 
           {/* before you arrive, then the guide the manager wrote */}
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <PaymentTile money={p.money} />
             {!cancelled ? (
               <Tile
                 title={t("beforeArrive")}
@@ -342,40 +420,31 @@ export default async function GuestPortalPage({
             <Tile title={t("yourBooking")} className="p-5">
               <table className="w-full text-sm" data-testid="guest-folio">
                 <tbody>
-                  <tr>
-                    <td className="py-1.5">{t("stayNights", { count: p.nights })}</td>
-                    <td className="py-1.5 text-end tabular-nums">
-                      {money2(p.totalMinor, cur, locale)}
-                    </td>
-                  </tr>
-                  {extrasLines.map((l, i) => (
-                    <tr key={i} data-kind={l.kind}>
-                      <td className="py-1.5">{l.description}</td>
+                  {cancelled || p.money.balance.kind === "ota" ? null : (
+                    <tr>
+                      <td className="py-1.5">{t("stayNights", { count: p.nights })}</td>
                       <td className="py-1.5 text-end tabular-nums">
-                        {money2(l.amountMinor, cur, locale)}
+                        {exactMoney(p.totalMinor, cur, locale)}
+                      </td>
+                    </tr>
+                  )}
+                  {bill.map((l, i) => (
+                    <tr key={i} data-kind={l.kind}>
+                      <td className="py-1.5">{lineWords(l)}</td>
+                      <td className="py-1.5 text-end tabular-nums">
+                        {exactMoney(l.amountMinor, cur, locale)}
                       </td>
                     </tr>
                   ))}
-                  <tr className="border-t border-border font-bold">
-                    <td className="pt-2.5 pb-1.5">{t("total")}</td>
-                    <td className="pt-2.5 pb-1.5 text-end tabular-nums">
-                      {money2(charges, cur, locale)}
-                    </td>
-                  </tr>
-                  {paid > 0 ? (
-                    <tr className="text-success">
-                      <td className="py-1.5">{t("paid")}</td>
-                      <td className="py-1.5 text-end tabular-nums">{money2(paid, cur, locale)}</td>
-                    </tr>
-                  ) : null}
-                  <tr>
-                    <td className="py-1.5">{t("balance")}</td>
-                    <td className="py-1.5 text-end tabular-nums" data-testid="guest-balance">
-                      {money2(p.folio.balanceMinor, cur, locale)}
-                    </td>
-                  </tr>
                 </tbody>
               </table>
+              {p.money.balance.kind === "ota" ? (
+                <p className="text-[13px] text-muted">{t("pay.elsewhere")}</p>
+              ) : (
+                <div className="border-t border-border pt-2.5">
+                  <PayLines money={p.money} />
+                </div>
+              )}
               {p.extras.length > 0 && !cancelled ? (
                 <div className="mt-2 border-t border-border pt-3">
                   <h3 className="text-sm font-semibold">{t("extras")}</h3>
@@ -385,9 +454,13 @@ export default async function GuestPortalPage({
                         <span>
                           {e.name} ·{" "}
                           {t("extraPrice", { price: money(e.priceMinor, cur, locale), per: e.per })}
+                          {e.totalMinor === e.priceMinor ? null : (
+                            <span className="block text-[13px] text-muted">
+                              {t("extraTotal", { total: money(e.totalMinor, cur, locale) })}
+                            </span>
+                          )}
                         </span>
                         <form action={addExtraAction}>
-                          <input type="hidden" name="propertyId" value={p.property.id} />
                           <input type="hidden" name="extraId" value={e.id} />
                           <SubmitButton
                             variant="secondary"
@@ -406,41 +479,32 @@ export default async function GuestPortalPage({
               {!cancelled ? (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {p.cancellation.allowed ? (
-                    <details className="group w-full">
-                      <summary
-                        className={cn(
-                          pill,
-                          "h-8 cursor-pointer list-none border-border px-3 text-[13px] text-foreground hover:bg-default",
-                        )}
+                    <form action={cancelBookingAction}>
+                      <ConfirmSubmit
+                        variant="secondary"
+                        title={t("cancelTitle")}
+                        body={[
+                          p.cancellation.feeNowMinor > 0
+                            ? t("cancelFee", { fee: cancelFee })
+                            : t("cancelFree"),
+                          p.cancellation.backMinor > 0
+                            ? t("cancelBack", {
+                                amount: money(p.cancellation.backMinor, cur, locale),
+                              })
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        confirmLabel={t("cancelConfirm")}
+                        cancelLabel={t("cancelKeep")}
+                        pendingLabel={t("cancelling")}
+                        testId="cancel-booking"
                       >
                         {p.cancellation.feeNowMinor > 0
-                          ? t("cancelWithFee", {
-                              fee: money(p.cancellation.feeNowMinor, cur, locale),
-                            })
+                          ? t("cancelWithFee", { fee: cancelFee })
                           : t("cancelFreeShort")}
-                      </summary>
-                      <form
-                        action={cancelBookingAction}
-                        className="mt-2 flex flex-col gap-2 rounded-xl bg-default p-3 text-sm"
-                      >
-                        <p>
-                          {p.cancellation.feeNowMinor > 0
-                            ? t("cancelFee", {
-                                fee: money(p.cancellation.feeNowMinor, cur, locale),
-                              })
-                            : t("cancelFree")}
-                        </p>
-                        <SubmitButton
-                          variant="danger"
-                          size="sm"
-                          className="self-start"
-                          testId="cancel-booking"
-                          pendingLabel={t("cancelling")}
-                        >
-                          {t("cancelConfirm")}
-                        </SubmitButton>
-                      </form>
-                    </details>
+                      </ConfirmSubmit>
+                    </form>
                   ) : (
                     <p className="text-[13px] text-muted">{t("cancelNotAllowed")}</p>
                   )}

@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   createProperty,
   FakeClock,
+  FakePaymentProvider,
   FakePayoutProvider,
   Id,
   ingestProperty,
@@ -35,7 +36,7 @@ import {
   sendStatement,
 } from "./owners.js";
 import { moneyQueue } from "./financials.js";
-import { financialOverview, paymentRuleStats } from "./financial-overview.js";
+import { financialOverview, guestPaymentStats } from "./financial-overview.js";
 import { textPdf } from "./statement-pdf.js";
 
 /**
@@ -62,6 +63,7 @@ const crypto: Crypto = {
 const fake = new FakeProvider({ seed: 5, rules: [] });
 fake.nowSource = () => clock.now().toString();
 const payouts = new FakePayoutProvider();
+const payments = new FakePaymentProvider();
 const mails: Array<{ to: string; template: string }> = [];
 const deps = {
   clock,
@@ -469,7 +471,8 @@ describe("closing April for one owner", () => {
 
 /** Spec 11 §11.6: the money queue reads the same rows these tests just created. */
 describe("what money needs from a person today", () => {
-  const queue = () => asSystem(handle.db, ORG, (tx) => moneyQueue({ crypto, clock }, tx, ORG));
+  const queue = () =>
+    asSystem(handle.db, ORG, (tx) => moneyQueue({ crypto, clock, payments }, tx, ORG));
 
   it("lists every statement by the state it is actually in, with the statement's own net", async () => {
     const q = await queue();
@@ -518,62 +521,88 @@ describe("what money needs from a person today", () => {
       });
   });
 
-  it("finds a folio that has been charged and not paid, and drops it once it is", async () => {
+  /** A stay with a folio of its own, that owes exactly `minor` from the day of arrival. */
+  const owes = async (
+    minor: number,
+  ): Promise<{ id: string; folioId: string; currency: string }> => {
     const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string; currency: string }>(
+      rawRows<{ id: string; currency: string; total: number }>(
         tx,
-        sql`select id, currency from booking where status <> 'cancelled' limit 1`,
+        sql`select b.id, b.currency, b.total_amount_minor::float8 as total from booking b
+            where b.status <> 'cancelled' and b.arrival_date <= '2026-05-01'
+              and not exists (select 1 from folio f where f.booking_id = b.id) order by b.id limit 1`,
       ),
     );
     const folioId = Id.next();
-    await asSystem(handle.db, ORG, (tx) =>
-      rawRows(
-        tx,
+    await asSystem(handle.db, ORG, async (tx) => {
+      await tx.execute(
         sql`insert into folio (id, org_id, property_id, booking_id, label, currency)
             select ${folioId}, ${ORG}, property_id, id, 'Main', ${b!.currency} from booking where id = ${b!.id}`,
-      ),
-    );
-    await asSystem(handle.db, ORG, (tx) =>
-      rawRows(
-        tx,
+      );
+      await tx.execute(
         sql`insert into folio_line (id, org_id, folio_id, kind, description, date, amount_minor)
-            values (${Id.next()}, ${ORG}, ${folioId}, 'extra', 'Late checkout', '2026-05-02', 4500)`,
-      ),
-    );
-    const owing = (await queue()).unpaidFolios.find((f) => f.bookingId === b!.id);
-    expect(owing).toMatchObject({ balanceMinor: 4500, currency: b!.currency });
+            values (${Id.next()}, ${ORG}, ${folioId}, 'extra', 'Late checkout', '2026-05-02', ${minor})`,
+      );
+      // the room itself was paid at the desk
+      await tx.execute(
+        sql`insert into payment (id, org_id, folio_id, method, amount_minor, state, received_at)
+            values (${Id.next()}, ${ORG}, ${folioId}, 'cash', ${b!.total}, 'captured', '2026-05-01T12:00:00Z')`,
+      );
+    });
+    return { id: b!.id, folioId, currency: b!.currency };
+  };
 
-    // paying it clears the row; a refund row is negative, so counting it would put it back
-    await asSystem(handle.db, ORG, (tx) =>
-      rawRows(
-        tx,
-        sql`insert into payment (id, org_id, folio_id, method, amount_minor, state)
-            values (${Id.next()}, ${ORG}, ${folioId}, 'card', 4500, 'captured')`,
-      ),
-    );
-    expect((await queue()).unpaidFolios.find((f) => f.bookingId === b!.id)).toBeUndefined();
+  it("finds a guest who still owes something, and drops them once they have paid", async () => {
+    const b = await owes(4500);
+    const row = (await queue()).guestsOwing.find((g) => g.bookingId === b.id);
+    // nobody agreed a day for it, so it is for a person to ask
+    expect(row).toMatchObject({ amountMinor: 4500, currency: b.currency, asks: 0, next: "person" });
+    const pay = (minor: number, state: string) =>
+      asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`insert into payment (id, org_id, folio_id, method, amount_minor, state, provider_ref, received_at)
+              values (${Id.next()}, ${ORG}, ${b.folioId}, 'card', ${minor}, ${state}, 'pi_1', '2026-05-03T08:00:00Z')`,
+        ),
+      );
+    await pay(4500, "captured");
+    expect((await queue()).guestsOwing.find((g) => g.bookingId === b.id)).toBeUndefined();
+    expect((await queue()).toGiveBack.find((g) => g.bookingId === b.id)).toBeUndefined();
+    // paid twice: now the host owes the guest, and says so until it is on its way back
+    await pay(4500, "captured");
+    expect((await queue()).toGiveBack.find((g) => g.bookingId === b.id)).toMatchObject({
+      amountMinor: 4500,
+    });
+    await pay(-4500, "refunding");
+    expect((await queue()).toGiveBack.find((g) => g.bookingId === b.id)).toBeUndefined();
   });
 
-  it("lists an instalment due today and ignores one due later", async () => {
+  it("lists an instalment due today, says it is asked for by itself, and ignores one due later", async () => {
     const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string }>(tx, sql`select id from booking limit 1`),
+      rawRows<{ id: string; currency: string }>(
+        tx,
+        sql`insert into booking (id, org_id, property_id, channex_booking_id, ota_name, status, currency, total_amount_minor,
+              arrival_date, departure_date, last_revision_inserted_at, mapping_state)
+            select ${Id.next()}, org_id, property_id, 'bk-instalments', 'direct', 'new', currency, 11100,
+              '2026-08-01', '2026-08-04', last_revision_inserted_at, mapping_state from booking limit 1
+            returning id, currency`,
+      ),
     );
-    const add = (dueOn: string, amount: number) =>
+    const add = (dueOn: string, amount: number, position: number) =>
       asSystem(handle.db, ORG, (tx) =>
-        rawRows(
-          tx,
-          sql`insert into payment_schedule (id, org_id, booking_id, rule_id, name, due_on, amount_minor, currency, state)
-              values (${Id.next()}, ${ORG}, ${b!.id}, null, 'Balance', ${dueOn}, ${amount}, 'EUR', 'scheduled')`,
+        tx.execute(
+          sql`insert into payment_schedule (id, org_id, booking_id, rule_id, name, position, due_on, amount_minor, currency, state)
+              values (${Id.next()}, ${ORG}, ${b!.id}, null, 'Balance', ${position}, ${dueOn}, ${amount}, ${b!.currency}, 'scheduled')`,
         ),
       );
     const today = clock.today("UTC").toString();
-    await add(today, 1200);
-    await add("2099-01-01", 9900);
-    const due = (await queue()).instalmentsDue;
-    expect(due.map((d) => d.amountMinor)).toContain(1200);
-    expect(due.map((d) => d.amountMinor)).not.toContain(9900);
-    expect(due.every((d) => d.dueOn <= today)).toBe(true);
-    expect(due.find((d) => d.amountMinor === 1200)?.currency).toBe("EUR");
+    await add(today, 1200, 0);
+    await add("2099-01-01", 9900, 1);
+    expect((await queue()).guestsOwing.find((g) => g.bookingId === b!.id)).toMatchObject({
+      amountMinor: 1200,
+      currency: b!.currency,
+      since: today,
+      next: "ask",
+    });
   });
 });
 
@@ -584,9 +613,12 @@ describe("the financials overview", () => {
 
   it("owes what the money queue owes and owes the owners what their statements say", async () => {
     const o = await overview();
-    const q = await asSystem(handle.db, ORG, (tx) => moneyQueue({ crypto, clock }, tx, ORG));
-    expect(o.balanceDueCount).toBe(q.unpaidFolios.length);
-    const owed = q.unpaidFolios.reduce((a, f) => a + f.balanceMinor, 0);
+    const q = await asSystem(handle.db, ORG, (tx) =>
+      moneyQueue({ crypto, clock, payments }, tx, ORG),
+    );
+    expect(o.balanceDueCount).toBeGreaterThan(0);
+    expect(o.balanceDueCount).toBe(q.guestsOwing.length);
+    const owed = q.guestsOwing.reduce((a, g) => a + g.amountMinor, 0);
     expect(o.balanceDue.reduce((a, c) => a + c.minor, 0)).toBe(owed);
     const open = [
       ...(await repo((r) => r.statements({ state: "draft" }))),
@@ -602,36 +634,49 @@ describe("the financials overview", () => {
 
   it("lists payments in and expenses out, signed, newest first", async () => {
     const o = await overview();
-    const payment = o.transactions.find((t) => t.kind === "payment");
-    expect(payment).toMatchObject({ amountMinor: 4500, method: "card", state: "captured" });
+    const payment = o.transactions.find((t) => t.kind === "payment" && t.method === "card");
+    expect(payment).toMatchObject({ amountMinor: 4500, state: "captured" });
     for (const t of o.transactions.filter((x) => x.kind === "expense" || x.kind === "owner_payout"))
       expect(t.amountMinor).toBeLessThanOrEqual(0);
   });
 
-  it("counts what the rules collected, what failed and what is retrying", async () => {
-    const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string }>(tx, sql`select id from booking limit 1`),
-    );
-    const add = (state: string, attempts: number, amount: number) =>
-      asSystem(handle.db, ORG, (tx) =>
-        rawRows(
-          tx,
-          sql`insert into payment_schedule (id, org_id, booking_id, rule_id, name, due_on, amount_minor, currency, state, attempts, settled_at)
-              values (${Id.next()}, ${ORG}, ${b!.id}, null, ${`Deposit ${state}`}, ${clock.today("UTC").toString()}, ${amount}, 'EUR', ${state}, ${attempts},
-                      ${state === "paid" ? clock.now().toString() : null})`,
-        ),
-      );
-    const before = await asSystem(handle.db, ORG, (tx) => paymentRuleStats({ clock }, tx));
-    await add("paid", 1, 3000);
-    await add("failed", 1, 700);
-    await add("scheduled", 2, 800);
-    const after = await asSystem(handle.db, ORG, (tx) => paymentRuleStats({ clock }, tx));
-    expect(after.collectedCount).toBe(before.collectedCount + 1);
+  it("counts what guests paid online, what is late, held and given back", async () => {
+    const stats = () => asSystem(handle.db, ORG, (tx) => guestPaymentStats({ clock }, tx, ORG));
     const eur = (xs: Array<{ currency: string; minor: number }>) =>
       xs.find((x) => x.currency === "EUR")?.minor ?? 0;
-    expect(eur(after.collected30d)).toBe(eur(before.collected30d) + 3000);
-    expect(after.failed).toBe(before.failed + 1);
-    expect(after.retrying).toBe(before.retrying + 1);
+    const before = await stats();
+    const [f] = await asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ id: string; booking_id: string }>(
+        tx,
+        sql`select id, booking_id from folio where currency = 'EUR' limit 1`,
+      ),
+    );
+    const row = (minor: number, state: string, ref: string | null) =>
+      asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`insert into payment (id, org_id, folio_id, method, amount_minor, state, provider_ref, received_at)
+              values (${Id.next()}, ${ORG}, ${f!.id}, 'card', ${minor}, ${state}, ${ref}, '2026-05-03T08:30:00Z')`,
+        ),
+      );
+    await row(3000, "captured", "pi_2");
+    // a card on the terminal in the lobby is not a payment online
+    await row(700, "captured", null);
+    await row(-1000, "refunded", "re_2");
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(
+        sql`insert into deposit (id, org_id, booking_id, amount_minor, currency, opens_days_before, return_days_after,
+              state, how, provider_ref, held_at, return_on)
+            values (${Id.next()}, ${ORG}, ${f!.booking_id}, 25000, 'EUR', 2, 1,
+              'held', 'charge', 'pi_3', '2026-05-01T12:00:00Z', '2026-05-09')`,
+      ),
+    );
+    const after = await stats();
+    expect(after.onlineCount).toBe(before.onlineCount + 1);
+    expect(eur(after.online)).toBe(eur(before.online) + 3000);
+    expect(after.refundsCount).toBe(before.refundsCount + 1);
+    expect(eur(after.refunds)).toBe(eur(before.refunds) + 1000);
+    expect(eur(after.held)).toBe(eur(before.held) + 25_000);
+    expect(after.lateCount).toBe((await overview()).balanceDueCount);
   });
 });
 

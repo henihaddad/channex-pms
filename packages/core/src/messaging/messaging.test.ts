@@ -240,9 +240,14 @@ describe("automation guards (AUTO-1..3, AUTO-6, access window)", () => {
       allow: false,
       reason: "before the access window",
     });
-    expect(guardAutomation({ ...access, accessValidFrom: "2026-10-04T13:00:00Z" }).allow).toBe(
+    const open = { ...access, accessValidFrom: "2026-10-04T13:00:00Z" };
+    expect(guardAutomation(open).allow).toBe(true);
+    // the way in reaches a guest who has just written or been written to; only the switch stops it
+    expect(guardAutomation({ ...open, guestRepliedSinceLastAutomation: true }).allow).toBe(true);
+    expect(guardAutomation({ ...open, sentTodayToGuest: 3, sentDuringStayToGuest: 9 }).allow).toBe(
       true,
     );
+    expect(guardAutomation({ ...open, propertyKillSwitch: true }).allow).toBe(false);
   });
   it("property: a permitted send is never inside quiet hours and never past the limits", () => {
     fc.assert(

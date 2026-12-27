@@ -20,6 +20,8 @@ import {
   pollPayouts,
   escalateTurnovers,
   expireHolds,
+  followStayMoney,
+  sweepGuestMoney,
   closeBillingPeriods,
   deliverPluginEvents,
   meterUsage,
@@ -39,6 +41,7 @@ import {
   runProvisioning,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
+import { engineDeps } from "@/server/booking-engine";
 import { container, opsDeps } from "@/server/container";
 import { notFound } from "@/server/errors";
 import { publicRoute } from "@/server/public";
@@ -96,12 +99,16 @@ export const POST = publicRoute("test_hook", async (req) => {
     ),
   );
   const ops = await opsDeps(log);
+  const engine = { ...(await engineDeps()), log };
   let replanned = 0;
   for (const e of events)
     if (e.type === "booking.revision_applied") {
       await replanOperations(ops, e);
+      await followStayMoney(engine, e);
       replanned++;
     }
+  // spec 10 §10.4d: payments, refunds and deposits whose answer never came
+  const money = await sweepGuestMoney(engine);
   const escalations = await escalateTurnovers(ops);
   // spec 06 §6.5: listings whose bookings, prices or rules changed are priced again
   const repriced = await runDueYieldRules({ db: c.db.db, clock: c.clock, crypto: c.crypto, log });
@@ -113,6 +120,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     crypto: c.crypto,
     log,
     mailer: c.mailer,
+    appUrl: c.config.NEXT_PUBLIC_APP_URL,
   };
   for (const e of events)
     if (e.type === "request.resolve") {
@@ -167,19 +175,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     await asSystem(c.db.db, body.orgId, (tx) =>
       tx.execute(sql`update booking_hold set expires_at = now() where state = 'held'`),
     );
-  const holds = await expireHolds(
-    {
-      db: c.db.db,
-      clock: c.clock,
-      crypto: c.crypto,
-      log,
-      mailer: c.mailer,
-      payments: c.payments,
-      lock: c.lock,
-      appUrl: c.config.NEXT_PUBLIC_APP_URL,
-    },
-    body.orgId,
-  );
+  const holds = await expireHolds(engine, body.orgId);
   let platform: Record<string, unknown> | null = null;
   if (body.platform && body.orgId) {
     const platformDeps = {
@@ -242,6 +238,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     live,
     health,
     replanned,
+    money,
     escalations,
     repriced: repriced.map((r) => ({ ...r.summary, propertyId: r.propertyId, applied: r.applied })),
     closes,

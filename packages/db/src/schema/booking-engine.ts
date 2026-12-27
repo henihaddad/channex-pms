@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { DepositTerms, InstalmentTerms } from "@pms/core";
 import { organization, property } from "./identity.js";
 import { roomType, ratePlan } from "./inventory.js";
 import { booking } from "./reservations.js";
@@ -169,7 +170,37 @@ export const paymentRule = pgTable(
   (t) => [index("payment_rule_org_idx").on(t.orgId, t.position)],
 );
 
-/** One instalment a booking owes, produced by the rules when the booking is confirmed. */
+/**
+ * How guests pay (spec 10 §10.4c): the payments that make up the price and the damage deposit, for
+ * the listings and channels it names. `payment_rule` holds what was set up before there were plans.
+ */
+export const paymentPlan = pgTable(
+  "payment_plan",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    name: text("name").notNull(),
+    parts: jsonb("parts").notNull().default([]).$type<InstalmentTerms[]>(),
+    keepCard: boolean("keep_card").notNull().default(true),
+    deposit: jsonb("deposit").$type<DepositTerms>(),
+    /** What the amounts in `parts` and `deposit` are in; null when there are none. */
+    currency: text("currency"),
+    propertyIds: jsonb("property_ids").notNull().default([]).$type<string[]>(),
+    channels: jsonb("channels").notNull().default([]).$type<string[]>(),
+    enabled: boolean("enabled").notNull().default(true),
+    position: integer("position").notNull().default(0),
+    createdAt: ts("created_at").notNull().default(now()),
+    updatedAt: ts("updated_at").notNull().default(now()),
+  },
+  (t) => [index("payment_plan_org_idx").on(t.orgId, t.position)],
+);
+
+/**
+ * One instalment of a booking's price, agreed when it was made (spec 10 §10.4c). The amount and the
+ * day are worked out again from `terms` when the stay changes; one that is paid stays as it was.
+ */
 export const paymentSchedule = pgTable(
   "payment_schedule",
   {
@@ -178,8 +209,12 @@ export const paymentSchedule = pgTable(
       .notNull()
       .references(() => organization.id),
     bookingId: uuid("booking_id").notNull(),
+    /** The plan it was agreed under (before there were plans, the rule). */
     ruleId: uuid("rule_id"),
     name: text("name").notNull(),
+    /** What was agreed (`InstalmentTerms`); null on a row from before it was kept: its amount and day stand. */
+    terms: jsonb("terms").$type<InstalmentTerms>(),
+    position: integer("position").notNull().default(0),
     dueOn: date("due_on", { mode: "string" }).notNull(),
     amountMinor: integer("amount_minor").notNull(),
     currency: text("currency").notNull(),
@@ -192,7 +227,8 @@ export const paymentSchedule = pgTable(
   },
   (t) => [
     index("payment_schedule_due_idx").on(t.state, t.dueOn),
-    uniqueIndex("payment_schedule_booking_rule_idx").on(t.bookingId, t.ruleId, t.dueOn),
+    // by its place in the plan: a late booking owes the first and the second part on the same day
+    uniqueIndex("payment_schedule_place_idx").on(t.bookingId, t.ruleId, t.position),
   ],
 );
 

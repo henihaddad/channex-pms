@@ -62,8 +62,14 @@ function linkFor(mail: Mail, appUrl: string): string | undefined {
   }
 }
 
-/** Plain-text rendering shared by every HTTPS transport. Locale-specific copy is a later concern (Q10). */
+/**
+ * Plain-text rendering shared by every HTTPS transport. A letter to a guest arrives written, in
+ * their language (spec 10 §10.6: `subject` and `text`); the rest is for the people who work here
+ * and gets its words from the template (Q10).
+ */
 export function renderMail(mail: Mail, appUrl: string): { subject: string; text: string } {
+  if (mail.params.subject && mail.params.text)
+    return { subject: oneLine(mail.params.subject), text: mail.params.text };
   const subject = SUBJECTS[mail.template] ?? mail.template.replace(/_/g, " ");
   const link = linkFor(mail, appUrl);
   const lines = Object.entries(mail.params)
@@ -72,6 +78,15 @@ export function renderMail(mail: Mail, appUrl: string): { subject: string; text:
   const text = [subject, "", ...lines, ...(link ? ["", link] : [])].join("\n");
   return { subject, text };
 }
+
+/** A property's name goes into the subject, and a subject is one line. */
+const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
+
+/** The stay for the guest's own calendar goes along as a file, never as text in the letter. */
+const attachments = (mail: Mail): Array<{ filename: string; content: string }> =>
+  mail.params.ics
+    ? [{ filename: "stay.ics", content: Buffer.from(mail.params.ics, "utf8").toString("base64") }]
+    : [];
 
 /** Resend over HTTPS: the transport that runs anywhere `fetch` does, Cloudflare Workers included. */
 export function resendMailer(opts: {
@@ -85,10 +100,17 @@ export function resendMailer(opts: {
   return {
     send: async (mail) => {
       const { subject, text } = renderMail(mail, opts.appUrl);
+      const files = attachments(mail);
       const res = await doFetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { authorization: `Bearer ${opts.apiKey}`, "content-type": "application/json" },
-        body: JSON.stringify({ from: opts.from, to: [mail.to], subject, text }),
+        body: JSON.stringify({
+          from: opts.from,
+          to: [mail.to],
+          subject,
+          text,
+          ...(files.length ? { attachments: files } : {}),
+        }),
       });
       if (!res.ok) {
         opts.log.error({ status: res.status, template: mail.template }, "mail.send.failed");
