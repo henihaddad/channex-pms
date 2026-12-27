@@ -1,0 +1,837 @@
+What's the wifi password?
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026 / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Hi Ana, could you send me the wifi password please?
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026 / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Hi Ana can you send me the wifi password
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026 / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Wifi?
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026 / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Wifi code please
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026 / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Is there wifi in the apartment?
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026 / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+We can't find the wifi password
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026 / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Hello! We haven't received the wifi details yet.
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026 / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+The wifi password doesn't work
+    held   a person: broken
+The wifi is very slow
+    held   a person: broken
+Is the wifi fast enough for video calls?
+    held   unknown words: fast, enough, video, calls
+wifi not working
+    held   a person: broken
+There is no wifi
+    held   a person: broken
+What time is check-in?
+    sent   Check-in from 15:00.
+What time can we check in?
+    sent   Check-in from 15:00.
+Hi, when can we arrive tomorrow?
+    sent   Check-in from 15:00.
+When can we pick up the keys?
+    sent   Check-in from 15:00.
+What's the earliest we can check in?
+    sent   Check-in from 15:00.
+Can we check in early?
+    held   a person: early_check_in
+Is early check-in possible?
+    held   a person: early_check_in
+Would it be possible to check in before 3pm?
+    held   a person: early_check_in
+Can we check in at 8pm?
+    sent   Noted, you arrive around 20:00. ¶ Check-in from 15:00. ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+Can we arrive at 8?
+    held   unclear: Can we arrive at 8?
+Our flight lands at 21:40
+    sent   Noted, you arrive around 21:40. ¶ Check-in from 15:00. ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+We will arrive around 10 pm.
+    sent   Noted, you arrive around 22:00. ¶ Check-in from 15:00. ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+We'll be there at midnight, is that ok?
+    sent   Noted, you arrive around 00:00. ¶ Check-in from 15:00. ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+Our flight lands at 9:15 in the morning
+    held   a person: early_check_in
+What time is check-out?
+    sent   Check-out by 11:00.
+When do we have to leave?
+    sent   Check-out by 11:00.
+Hi, what's the checkout time on Sunday?
+    sent   Check-out by 11:00.
+Can we check out late?
+    held   a person: late_check_out
+Is a late checkout possible?
+    held   a person: late_check_out
+Could we stay until 2pm on the last day?
+    held   unknown words: until, 2pm, last
+Can we leave at 13:00?
+    held   a person: late_check_out
+How do we get in?
+    sent   Door code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+How do we get into the apartment?
+    sent   Door code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+What is the door code?
+    sent   Door code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+What's the code for the front door?
+    sent   Door code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+Where do we find the keys?
+    sent   Door code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+We haven't received the check-in instructions yet
+    sent   Door code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+Could you send us the check in instructions?
+    sent   Door code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+The code doesn't work
+    held   a person: locked_out
+We can't open the door
+    held   a person: locked_out
+We are locked out!
+    held   a person: locked_out
+We are in front of the building and can't get in
+    held   a person: locked_out
+We can't find the apartment
+    held   a person: locked_out
+The key is stuck in the lock
+    held   a person: locked_out
+What's the exact address?
+    sent   Address: Rua Garrett 12, 1200-203 Lisboa
+Where is the apartment?
+    sent   Address: Rua Garrett 12, 1200-203 Lisboa
+Can you send me the google maps location please
+    sent   Address: Rua Garrett 12, 1200-203 Lisboa
+Is there parking?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Where can we park?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+We are coming by car, where can we park, is it free?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Is parking free?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+How much does the parking cost?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Is there parking for a caravan?
+    held   unknown words: caravan
+Can we park two cars?
+    held   unknown words: two, cars
+Is there another parking nearby?
+    held   unknown words: another
+Someone parked in our space
+    held   unknown words: someone
+Is there a washing machine?
+    sent   The washing machine is in the bathroom, detergent is under the sink.
+How does the washing machine work?
+    held   not written: amenities/washing_machine
+The washing machine is broken
+    held   a person: broken
+Do you have a hairdryer and an iron?
+    sent   Yes, there is a hairdryer and an iron.
+Is there a coffee machine in the kitchen?
+    sent   The coffee machine takes the capsules in the blue tin.
+Are towels and sheets provided?
+    held   not written: amenities/towels · not written: amenities/sheets
+Do we need to bring towels?
+    held   not written: amenities/towels
+Can we have more towels?
+    held   a person: service
+Is there a pool?
+    held   not written: amenities/pool
+Is the pool heated in April?
+    held   not written: amenities/pool
+Is the pool open?
+    held   not written: amenities/pool
+Do you have a cot for our baby?
+    held   not written: amenities/crib
+Could you put a cot in the bedroom?
+    held   a person: service
+Is there a lift?
+    held   not written: amenities/lift
+Does the apartment have air conditioning?
+    sent   Yes, there is air conditioning.
+How do I turn on the air conditioning?
+    held   not written: amenities/air_conditioning
+How does the heating work?
+    sent   The heating is the white remote by the sofa: press the sun, then the arrow. Hot water takes a minute to arrive.
+I don't know how the heating works
+    sent   The heating is the white remote by the sofa: press the sun, then the arrow. Hot water takes a minute to arrive.
+How do we turn on the hot water?
+    sent   The heating is the white remote by the sofa: press the sun, then the arrow. Hot water takes a minute to arrive.
+There is no hot water
+    held   a person: broken
+We don't have hot water
+    held   a person: broken
+The heating isn't working
+    held   a person: broken
+It's freezing in here
+    held   unknown words: freezing
+The shower is cold
+    held   a person: broken
+Can we bring our dog?
+    sent   Pets are welcome when you tell us first.
+Are pets allowed?
+    sent   Pets are welcome when you tell us first.
+We are bringing our dog
+    held   unclear: We are bringing our dog
+We are bringing our dog, is that ok?
+    sent   Pets are welcome when you tell us first.
+Great location and great wifi
+    closed
+The pool was amazing!
+    closed
+A pool would be great
+    held   unclear: A pool would be great
+When does the pool close?
+    held   not written: amenities/pool
+Do you accept two dogs?
+    held   unknown words: two
+Can we smoke on the balcony?
+    held   unknown words: balcony
+Is smoking allowed?
+    sent   No parties, no smoking inside, and quiet after 22:00.
+There is smoke coming from the oven!
+    held   a person: emergency
+Can we have a small party?
+    sent   No parties, no smoking inside, and quiet after 22:00.
+What are the house rules?
+    sent   No parties, no smoking inside, and quiet after 22:00. Pets are welcome when you tell us first.
+Can you recommend a restaurant?
+    sent   For dinner, the small tavern on the corner is our favourite.
+Any good restaurants nearby?
+    sent   For dinner, the small tavern on the corner is our favourite.
+Where is the nearest supermarket?
+    held   not written: local_tips/supermarket
+How far is the beach?
+    sent   The beach is 25 minutes away by train from Cais do Sodré.
+How do we get to the apartment from the airport?
+    held   not written: local_tips/airport
+Can you pick us up from the airport?
+    held   a person: service
+Could you book a taxi for us?
+    held   a person: service
+What do you recommend to do in the area?
+    sent   For dinner, the small tavern on the corner is our favourite. The beach is 25 minutes away by train from Cais do Sodré.
+Where do we leave the keys when we leave?
+    sent   Leave the towels in the bath, close the windows and pull the door shut. No key to return. Rubbish goes in the green bins across the street.
+What do we need to do before we leave?
+    sent   Leave the towels in the bath, close the windows and pull the door shut. No key to return. Rubbish goes in the green bins across the street.
+Where do we put the rubbish?
+    sent   Rubbish goes in the green bins across the street.
+Is there an emergency number we can call?
+    sent   Call: +351 210 000 000 / For anything urgent in the house, call us at any hour.
+This is an emergency
+    held   a person: emergency
+I smell gas in the kitchen
+    held   a person: emergency
+Water is pouring through the ceiling
+    held   a person: emergency
+My wife needs a doctor
+    held   a person: emergency
+Is my booking confirmed?
+    sent   Confirmed: 2026-07-13 to 2026-07-17, 4 nights.
+Can you confirm our reservation please?
+    sent   Confirmed: 2026-07-13 to 2026-07-17, 4 nights.
+Can we cancel our booking?
+    held   a person: cancellation
+We would like a refund
+    held   a person: refund
+Can we change the dates?
+    held   a person: change
+Can we stay one more night?
+    held   a person: change
+Can we leave our luggage after check-out?
+    held   a person: luggage
+Where can we store our bags?
+    held   a person: luggage
+Can my sister stay with us?
+    held   unknown words: sister
+We will be one more person
+    held   a person: extra_guests
+I think I left my jacket in the bedroom
+    held   a person: lost_item
+Is it available for next weekend?
+    held   a person: availability
+Is there a discount for a week?
+    held   a person: price
+How much is it?
+    held   a person: price
+Can I get an invoice?
+    held   a person: payment
+Do we pay the tourist tax in cash?
+    held   a person: payment
+Can you call me?
+    held   a person: contact
+What is your phone number?
+    held   a person: contact
+Will someone be there to meet us?
+    held   a person: contact
+The flat is dirty
+    held   a person: complaint
+The neighbours are very loud
+    held   a person: complaint
+This is not what we expected
+    held   a person: complaint
+We are disappointed
+    held   a person: complaint
+Thanks!
+    closed
+Perfect, thank you so much!
+    closed
+Ok great, see you tomorrow
+    closed
+Thank you Ana!
+    closed
+Thanks for nothing
+    held   unknown words: nothing
+No problem at all, thanks
+    closed
+We had a wonderful time, thank you for everything!
+    closed
+Hello! We are a family from Berlin and we are looking forward to our stay.
+    closed
+Hi there,
+thank you for the information.
+Best regards,
+Thomas
+    closed
+We just left, the keys are in the box. Thank you!
+    closed
+We have checked out. We left the keys on the table.
+    closed
+We left our keys at home
+    held   unknown words: left, keys
+What is the wifi password and what time is check-out?
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026 / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops. ¶ Check-out by 11:00.
+What's the wifi password? Also the shower is leaking.
+    held   a person: broken
+Is the oven electric or gas?
+    held   not written: amenities/oven
+Is it safe to walk at night?
+    held   unknown words: safe, walk, night
+Is the area quiet?
+    held   unknown words: area, quiet
+What floor is the apartment on?
+    held   unknown words: floor
+How many bedrooms are there?
+    held   unknown words: many, bedrooms
+Can we have breakfast included?
+    held   not written: amenities/breakfast
+Do you speak French?
+    held   unknown words: speak, french
+Can you buy milk for us?
+    held   unknown words: buy, milk
+Which bus goes to the beach?
+    held   not written: local_tips/bus
+👍
+    closed
+😡
+    held   unclear: 😡
+We can not turn on the oven
+    held   a person: broken
+The door code you sent is wrong
+    held   a person: locked_out
+Is there a fire pit in the garden?
+    held   not written: amenities/garden
+Is there a fireplace?
+    held   not written: amenities/fireplace
+Nobody answers the phone
+    held   a person: locked_out
+Please don't send the cleaner tomorrow
+    held   a person: service
+We do not need parking
+    held   unknown words: not
+Is there really no parking?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+When does the bus leave?
+    held   not written: local_tips/bus
+Hi Maria, we just booked your lovely flat for next week. Is it possible to get the exact address so we can plan our trip from the airport?
+    held   not written: local_tips/airport
+Good evening, quick question: is the wifi included and is there somewhere to park the car?
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026 / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops. ¶ There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Hey! Super excited for our trip. Could you let me know how we get the keys on Friday?
+    sent   Door code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+Hi, my husband is arriving a few hours before me, can he check in alone?
+    held   a person: early_check_in · unknown words: alone
+Hello, does the kitchen have a microwave and a dishwasher?
+    held   not written: amenities/dishwasher · not written: amenities/microwave
+We are landing at 18:35 so we should be at the apartment around 20:00
+    sent   Noted, you arrive around 20:00. ¶ Check-in from 15:00. ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+Just checking what time we need to be out on Sunday
+    sent   Check-out by 11:00.
+Do you provide shampoo and shower gel?
+    held   not written: amenities/shampoo · not written: amenities/soap
+Is there a supermarket within walking distance?
+    held   not written: local_tips/supermarket
+What's the best way to get from the airport to the flat?
+    held   not written: local_tips/airport
+Can you tell me what the wifi network is called?
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026 / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+is there a tv with netflix
+    held   not written: amenities/netflix
+Hi! How do I use the washing machine? It seems to be locked
+    held   not written: amenities/washing_machine · unknown words: seems, locked
+Our toddler is allergic to nuts, just so you know
+    held   unknown words: toddler, allergic, nuts
+Do we get a key each?
+    held   unknown words: key, each
+Is the apartment suitable for elderly people?
+    held   unknown words: suitable, elderly
+Is the bed a double bed or two singles?
+    held   unknown words: bed, double, bed, two, singles
+What size is the bed?
+    held   unknown words: size, bed
+Can we receive a package at the address before we arrive?
+    held   unknown words: receive, package, before
+Can our friends visit us in the evening?
+    held   unknown words: evening
+How many towels are there?
+    held   not written: amenities/towels
+Is there an elevator or do we need to carry our things up the stairs?
+    held   not written: amenities/lift
+Is the terrace private?
+    held   not written: amenities/balcony
+Where exactly is the lockbox and what is the code?
+    held   unknown words: lockbox
+Are we allowed to use the barbecue at night?
+    held   not written: amenities/barbecue
+Could we use the garage for our motorbikes?
+    held   unknown words: motorbikes
+Does the oven have a grill?
+    held   not written: amenities/oven · not written: amenities/barbecue
+The remote for the AC has no batteries
+    held   unknown words: remote, no, batteries
+The neighbours have been arguing all night
+    held   unknown words: neighbours, arguing
+Our car got towed
+    held   unknown words: car, towed
+I just wanted to say the pictures don't do it justice, what a place!
+    held   unknown words: pictures, don, justice · unclear: what a place
+We'd like to extend until Monday if the flat is free
+    held   a person: change
+Do I have to pay anything when we arrive?
+    held   a person: price
+Is it a problem if we arrive late?
+    held   unknown words: late
+Can I check in without my ID?
+    held   unknown words: without, id
+Is the door code the same as the wifi password?
+    held   unknown words: door, same
+Is there a safe in the apartment and what is the code?
+    held   unknown words: safe · unknown words: code
+What's the code for the gate of the parking?
+    held   unknown words: gate
+Hi, what's the password? Not the wifi one, the tv one
+    held   unknown words: not
+Ok
+    closed
+Yes please
+    held   unknown words: yes
+No thanks
+    held   unknown words: no
+Yes
+    held   unknown words: yes
+?
+    held   unclear: ?
+Great, and the parking?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+And the address?
+    sent   Address: Rua Garrett 12, 1200-203 Lisboa
+Thanks, and where can we park?
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Do not send me any more messages
+    held   unknown words: not, more, messages
+Stop
+    held   unknown words: stop
+Are you a robot?
+    held   unknown words: robot
+Is this an automatic reply?
+    held   unknown words: automatic, reply
+Can we meet you when we arrive?
+    held   unknown words: meet
+I need the address for my visa application
+    held   unknown words: visa, application
+Does the shower have hot water?
+    held   unknown words: shower
+Is the water safe to drink?
+    held   unknown words: water, safe, drink
+Can you turn on the heating before we arrive?
+    held   unknown words: before
+Is breakfast at 8 possible?
+    held   not written: amenities/breakfast
+We found the keys, thanks!
+    held   unknown words: keys
+We found the keys but the door is hard to open
+    held   unknown words: keys, door, hard, open
+The parking you told us about is full
+    held   unknown words: told, full
+We parked in front of the garage, is that ok?
+    held   unknown words: front
+I can't connect to the wifi
+    held   a person: broken
+How do I connect to the wifi?
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026 / The router is in the hall cupboard. Unplug it for ten seconds if the signal drops.
+Do you have a second set of keys?
+    held   unknown words: second, set, keys
+Can we have the wifi password before we arrive? We need to work.
+    held   unknown words: work · unknown words: before
+Quel est le mot de passe du wifi ?
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026
+Bonjour, pouvez-vous m'envoyer le code wifi svp ?
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026
+Bonsoir, y a-t-il le wifi ?
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026
+Le wifi ne marche pas
+    held   a person: broken
+Nous n'avons pas de wifi
+    held   a person: broken
+Je ne trouve pas le mot de passe wifi
+    sent   Network: CasaAtlantico / Password: bem-vindos-2026
+À quelle heure pouvons-nous arriver ?
+    sent   Check-in from 15:00.
+Quelle est l'heure d'arrivée ?
+    sent   Check-in from 15:00.
+Pouvons-nous arriver plus tôt ?
+    held   a person: early_check_in
+Est-il possible d'arriver avant 15h ?
+    held   a person: early_check_in
+Nous arriverons vers 22h
+    sent   Noted, you arrive around 22:00. ¶ Check-in from 15:00.
+Notre vol atterrit à 21h30
+    sent   Noted, you arrive around 21:30. ¶ Check-in from 15:00.
+À quelle heure devons-nous partir ?
+    sent   Check-out by 11:00.
+Peut-on partir plus tard ?
+    held   a person: late_check_out
+Comment récupérer les clés ?
+    held   guide not in fr
+Quel est le code de la porte ?
+    sent   Door code: 4821
+Comment se passe l'arrivée ?
+    held   guide not in fr
+Le code ne fonctionne pas
+    held   a person: locked_out
+Nous n'arrivons pas à ouvrir la porte
+    held   a person: locked_out
+Quelle est l'adresse exacte ?
+    sent   Address: Rua Garrett 12, 1200-203 Lisboa
+Où se trouve l'appartement ?
+    sent   Address: Rua Garrett 12, 1200-203 Lisboa
+Où peut-on se garer ?
+    sent   Le parking à deux rues coûte 14 € par jour.
+Y a-t-il un parking ? Est-il gratuit ?
+    sent   Le parking à deux rues coûte 14 € par jour.
+Y a-t-il une machine à laver ?
+    held   guide not in fr
+Est-ce que les serviettes sont fournies ?
+    held   not written: amenities/towels
+Avez-vous un lit bébé ?
+    held   not written: amenities/crib
+Pouvez-vous installer un lit bébé ?
+    held   a person: service
+Comment fonctionne le chauffage ?
+    held   guide not in fr
+Il n'y a plus d'eau chaude
+    held   a person: broken
+Le chauffage est en panne
+    held   a person: broken
+Il y a une fuite sous l'évier
+    held   a person: broken
+Les animaux sont-ils acceptés ?
+    held   guide not in fr
+Peut-on venir avec notre chien ?
+    held   guide not in fr
+Peut-on fumer sur le balcon ?
+    held   not written: house_rules/smoking
+Avez-vous un restaurant à nous conseiller ?
+    held   guide not in fr
+Où est la plage ?
+    held   guide not in fr
+Y a-t-il un petit déjeuner ?
+    held   not written: amenities/breakfast
+Où laisser les clés en partant ?
+    held   guide not in fr
+Où jeter les poubelles ?
+    held   guide not in fr
+Nous souhaitons annuler
+    held   a person: cancellation
+Pouvons-nous avoir une facture ?
+    held   a person: payment
+Peut-on laisser nos valises après le départ ?
+    held   a person: luggage
+Merci beaucoup !
+    closed
+Merci d'avance, bonne journée
+    closed
+Pas de problème, merci
+    closed
+Parfait, à demain !
+    closed
+L'appartement est sale
+    held   a person: complaint
+Nous sommes très déçus
+    held   a person: complaint
+J'ai oublié ma veste
+    held   a person: lost_item
+Ça sent le gaz
+    held   a person: emergency
+Nous venons de partir, les clés sont dans la boîte. Merci !
+    closed
+Bonjour, nous sommes une famille de Lyon et nous avons hâte de venir.
+    closed
+Est-ce que le quartier est calme ?
+    held   unknown words: quartier, calme
+Y a-t-il un autre parking ?
+    held   unknown words: autre
+Combien coûte une nuit ?
+    held   a person: price
+Bonjour, nous arrivons vendredi, pouvez-vous nous donner l'adresse et le code d'entrée ?
+    sent   Door code: 4821 ¶ Address: Rua Garrett 12, 1200-203 Lisboa
+Bonsoir, petite question : y a-t-il un sèche-cheveux et un fer à repasser ?
+    sent   Yes, there is a hairdryer and an iron.
+Est-ce que l'appartement est équipé d'une cafetière ?
+    held   guide not in fr
+Peut-on faire une petite fête pour les 30 ans de ma femme ?
+    held   not written: house_rules/parties
+Le voisin fait du bruit
+    held   a person: complaint
+Mon mari a perdu ses lunettes, les avez-vous vues ?
+    held   a person: lost_item
+Est-ce qu'il y a des volets dans la chambre ?
+    held   unknown words: volets
+Comment marche la machine à laver ?
+    held   not written: amenities/washing_machine
+Où est la poubelle ?
+    held   guide not in fr
+On arrive à 14h, c'est possible ?
+    held   a person: early_check_in
+On arrive à 20h, c'est possible ?
+    sent   Noted, you arrive around 20:00. ¶ Check-in from 15:00.
+Nous serons quatre finalement
+    held   unknown words: serons, quatre, finalement
+Le digicode ne répond pas
+    held   unknown words: ne, repond, pas, digicode
+Y a-t-il des couverts pour 6 ?
+    held   not written: amenities/cookware
+Merci pour votre accueil, tout était parfait !
+    closed
+Bonjour, je souhaite réserver votre logement du 3 au 7 mai
+    held   unclear: Bonjour, je souhaite réserver votre logement du 3 au 7 mai
+Vous parlez arabe ?
+    held   unknown words: parlez, arabe
+La clim fait un bruit bizarre
+    held   unknown words: bruit, bizarre
+Peut-on avoir le code du wifi et l'heure du départ svp
+    sent   Check-out by 11:00. ¶ Network: CasaAtlantico / Password: bem-vindos-2026
+¿Cuál es la contraseña del wifi?
+    held   guide not in es
+Hola, ¿me puedes pasar la clave del wifi?
+    held   guide not in es
+¿Hay wifi?
+    sent   Yes, there is Wi-Fi.
+El wifi no funciona
+    held   a person: broken
+¿A qué hora es la entrada?
+    sent   Check-in from 15:00.
+¿A qué hora podemos entrar?
+    sent   Check-in from 15:00.
+¿Podemos entrar antes?
+    held   a person: early_check_in
+Llegamos sobre las 22:00
+    sent   Noted, you arrive around 22:00. ¶ Check-in from 15:00.
+¿A qué hora es la salida?
+    sent   Check-out by 11:00.
+¿Podemos salir más tarde?
+    held   a person: late_check_out
+¿Cómo recogemos las llaves?
+    held   guide not in es
+¿Cuál es el código de la puerta?
+    sent   Door code: 4821
+No podemos abrir la puerta
+    held   a person: locked_out
+El código no funciona
+    held   a person: locked_out
+¿Cuál es la dirección exacta?
+    sent   Address: Rua Garrett 12, 1200-203 Lisboa
+¿Dónde está el apartamento?
+    sent   Address: Rua Garrett 12, 1200-203 Lisboa
+¿Dónde podemos aparcar?
+    held   guide not in es
+¿Hay aparcamiento? ¿Es gratis?
+    held   guide not in es
+¿Hay lavadora?
+    held   guide not in es
+¿Tenéis secador de pelo?
+    sent   Yes, there is a hairdryer.
+¿Hay que llevar toallas?
+    held   not written: amenities/towels
+¿Cómo funciona la calefacción?
+    held   guide not in es
+No hay agua caliente
+    held   a person: broken
+¿Se admiten mascotas?
+    held   guide not in es
+¿Podemos llevar a nuestro perro?
+    held   guide not in es
+¿Nos recomiendas algún restaurante?
+    held   guide not in es
+¿Dónde dejamos las llaves?
+    held   guide not in es
+¿Dónde se tira la basura?
+    held   guide not in es
+¿Podemos dejar las maletas?
+    held   a person: luggage
+Queremos cancelar la reserva
+    held   a person: cancellation
+¿Me puede hacer una factura?
+    held   a person: payment
+¡Muchas gracias!
+    closed
+Perfecto, gracias. Nos vemos mañana
+    closed
+El piso está sucio
+    held   a person: complaint
+Hay una fuga de agua en el baño
+    held   a person: broken
+¿Cuánto cuesta?
+    held   a person: price
+Hola, somos una pareja de Madrid.
+    closed
+¿Es una zona tranquila?
+    held   unknown words: zona, tranquila
+Hola buenas, somos 4 adultos, ¿hay sitio para aparcar cerca?
+    held   guide not in es
+¿Se puede fumar en la terraza?
+    held   not written: house_rules/smoking
+¿Tiene ascensor el edificio?
+    held   not written: amenities/lift
+Buenas tardes, ¿a qué hora tenemos que dejar el piso el domingo?
+    sent   Check-out by 11:00.
+¿La playa está lejos?
+    held   guide not in es
+Se ha roto un vaso
+    held   a person: broken
+¿El sofá es cama?
+    held   unknown words: sofa, cama
+Hola, ¿podría decirme cómo llegar desde el aeropuerto?
+    held   guide not in es · not written: local_tips/airport
+Todo perfecto, muchas gracias por todo
+    closed
+¿Hay que pagar algo al llegar?
+    held   a person: price
+¿Puede venir mi madre con nosotros?
+    held   a person: extra_guests
+Qual é a senha do wifi?
+    held   guide not in pt
+Olá, pode enviar-me a password do wifi?
+    held   guide not in pt
+O wifi não funciona
+    held   a person: broken
+A que horas é o check-in?
+    sent   Check-in from 15:00.
+A partir de que horas podemos entrar?
+    sent   Check-in from 15:00.
+Podemos entrar mais cedo?
+    held   a person: early_check_in
+Chegamos por volta das 22h
+    sent   Noted, you arrive around 22:00. ¶ Check-in from 15:00.
+A que horas é o check-out?
+    sent   Check-out by 11:00.
+Podemos sair mais tarde?
+    held   a person: late_check_out
+Como levantamos as chaves?
+    held   guide not in pt
+Qual é o código da porta?
+    sent   Door code: 4821
+Não conseguimos abrir a porta
+    held   a person: locked_out
+Qual é a morada?
+    sent   Address: Rua Garrett 12, 1200-203 Lisboa
+Onde fica o apartamento?
+    sent   Address: Rua Garrett 12, 1200-203 Lisboa
+Onde podemos estacionar?
+    held   guide not in pt
+Há estacionamento? É gratuito?
+    held   guide not in pt
+Tem máquina de lavar roupa?
+    held   guide not in pt
+Tem máquina de lavar loiça?
+    held   not written: amenities/dishwasher
+Como funciona o aquecimento?
+    held   guide not in pt
+Não há água quente
+    held   a person: broken
+Aceitam animais?
+    held   guide not in pt
+Pode recomendar um restaurante?
+    held   guide not in pt
+Onde deixamos as chaves?
+    held   guide not in pt
+Podemos deixar as malas?
+    held   a person: luggage
+Queremos cancelar
+    held   a person: cancellation
+Muito obrigada!
+    closed
+Tudo bem, obrigado. Até amanhã!
+    closed
+O apartamento está sujo
+    held   a person: complaint
+Saímos agora, as chaves estão na mesa
+    closed
+Boa tarde, há alguma padaria perto do apartamento?
+    held   not written: local_tips/bakery
+O apartamento tem ar condicionado?
+    sent   Yes, there is air conditioning.
+Posso levar o meu cão?
+    held   guide not in pt
+A chave não entra na fechadura
+    held   a person: locked_out
+Obrigado pela resposta rápida
+    closed
+Precisamos de mais almofadas
+    held   a person: service
+Como se liga o esquentador?
+    held   guide not in pt
+Podem guardar as nossas malas até às 16h?
+    held   a person: luggage
+ما هي كلمة السر للواي فاي؟
+    held   guide not in ar
+مرحبا، هل يوجد واي فاي؟
+    sent   Yes, there is Wi-Fi.
+الواي فاي لا يعمل
+    held   a person: broken
+متى يمكننا تسجيل الدخول؟
+    sent   Check-in from 15:00.
+هل يمكننا الوصول مبكرا؟
+    held   a person: early_check_in
+متى وقت المغادرة؟
+    sent   Check-out by 11:00.
+كيف ندخل الشقة؟
+    held   guide not in ar
+ما هو رمز الباب؟
+    sent   Door code: 4821
+لا نستطيع فتح الباب
+    held   a person: locked_out
+ما هو عنوان الشقة؟
+    sent   Address: Rua Garrett 12, 1200-203 Lisboa
+هل يوجد موقف سيارات؟
+    held   guide not in ar
+هل يوجد غسالة؟
+    held   guide not in ar
+هل يوجد مسبح؟
+    held   not written: amenities/pool
+لا يوجد ماء ساخن
+    held   a person: broken
+نريد الغاء الحجز
+    held   a person: cancellation
+شكرا جزيلا
+    closed
+هل تنصحون بمطعم قريب؟
+    held   guide not in ar
+السلام عليكم، ما هو العنوان بالضبط وكيف نستلم المفتاح؟
+    held   guide not in ar
+هل المكيف يعمل؟
+    held   not written: amenities/air_conditioning
+هل يمكننا احضار كلبنا؟
+    held   guide not in ar
+هل يوجد مطبخ وغسالة؟
+    held   guide not in ar · not written: amenities/kitchen
+شكرا لكم على كل شيء
+    closed
