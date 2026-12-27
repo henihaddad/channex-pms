@@ -27,8 +27,12 @@ const minutes = (hhmm: string): number => {
 const hhmm = (mins: number): string =>
   `${String(Math.floor(Math.max(0, mins) / 60)).padStart(2, "0")}:${String(Math.max(0, mins) % 60).padStart(2, "0")}`;
 
+/**
+ * What makes two tasks the same job. The clean after a stay is one job per unit and day, whether
+ * or not the next guests arrive that day: only its deadline differs.
+ */
 export const taskKey = (t: Pick<PlannedTask, "unitId" | "date" | "type">): string =>
-  `${t.unitId}|${t.date}|${t.type}`;
+  `${t.unitId}|${t.date}|${t.type === "changeover" ? "departure" : t.type}`;
 
 /**
  * OPS-1: tasks from stays. A departure clean on every checkout date; a
@@ -69,7 +73,8 @@ export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}
         departingBookingId: s.bookingId,
         arrivingBookingId: arriving?.bookingId ?? null,
       };
-      out.set(taskKey(task), task);
+      // where two stays end on one day, the clean somebody is waiting for counts
+      if (sameDay || !out.has(taskKey(task))) out.set(taskKey(task), task);
       if (o.midStayCadenceNights > 0) {
         const nights = LocalDate.parse(s.arrivalDate).daysUntil(LocalDate.parse(s.departureDate));
         for (let n = o.midStayCadenceNights; n < nights; n += o.midStayCadenceNights) {
@@ -154,37 +159,32 @@ const sameShape = (a: PlannedTask, b: PlannedTask): boolean =>
   a.arrivingBookingId === b.arrivingBookingId;
 
 /**
- * OPS-3: re-plan after a revision. Tasks keyed by (unit, date, type): missing
- * ones are created, obsolete open ones cancelled, kept ones reported as changed
- * when their window or bookings moved so the assignee is told exactly what changed.
- * Finished tasks are never touched.
+ * OPS-3: re-plan after a revision. Missing tasks are created, obsolete open ones cancelled, kept
+ * ones reported as changed when their window or bookings moved so the assignee is told exactly
+ * what changed. The clean after a stay stays the same task, and with the same person, when somebody
+ * books or cancels the day the guests leave. A finished task is never touched, and it is the clean
+ * of that day: nobody cleans twice.
  */
 export function reconcileTasks(
   existing: readonly ExistingTask[],
   planned: readonly PlannedTask[],
 ): ReplanResult {
   const result: ReplanResult = { create: [], cancel: [], changed: [], unchanged: [] };
-  const open = new Map(
-    existing
-      .filter((t) => t.state !== "cancelled" && t.state !== "done" && t.state !== "inspected")
-      .map((t) => [taskKey(t), t]),
-  );
-  const seen = new Set<string>();
+  const open = new Map<string, ExistingTask>();
+  const finished = new Set<string>();
+  for (const t of existing)
+    if (t.state === "done" || t.state === "inspected") finished.add(taskKey(t));
+    else if (t.state !== "cancelled") open.set(taskKey(t), t);
   for (const p of planned) {
     const key = taskKey(p);
-    seen.add(key);
+    if (finished.has(key)) continue;
     const cur = open.get(key);
-    if (!cur) {
-      if (
-        !existing.some((t) => taskKey(t) === key && (t.state === "done" || t.state === "inspected"))
-      )
-        result.create.push(p);
-      continue;
-    }
-    if (sameShape(cur, p)) result.unchanged.push(cur);
+    open.delete(key);
+    if (!cur) result.create.push(p);
+    else if (sameShape(cur, p)) result.unchanged.push(cur);
     else result.changed.push({ task: cur, next: p });
   }
-  for (const [key, t] of open) if (!seen.has(key)) result.cancel.push(t);
+  result.cancel.push(...open.values());
   return result;
 }
 

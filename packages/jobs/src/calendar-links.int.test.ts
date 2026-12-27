@@ -21,6 +21,7 @@ import {
 } from "./calendar-links.js";
 import { findDoubleBookings } from "./double-bookings.js";
 import { openTestHouse, type Listing } from "./house.fixtures.js";
+import { replanProperty } from "./operations.js";
 import { stayExtras } from "./stay-offers.js";
 
 let h: Awaited<ReturnType<typeof openTestHouse>>;
@@ -650,6 +651,19 @@ describe("combined listings", () => {
     expect(clean!.until < "23:59").toBe(true);
     // the clean after the couple is their own flat's
     expect(await plan(down)).toMatchObject([{ date: "2026-10-14", type: "departure" }]);
+    // the floors are not sold with the house any more: nobody is waiting for the villa
+    await h.run(async (tx) => {
+      await saveCombinedParts(tx, h.ORG, whole.roomTypeId, []);
+      await replanProperty(
+        { ...h.deps(), db: h.handle.db, log: h.log },
+        tx,
+        h.ORG,
+        whole.propertyId,
+      );
+    });
+    expect(await plan(whole)).toMatchObject([
+      { date: "2026-10-12", type: "departure", same: false, until: "23:59", next: null },
+    ]);
   });
 
   it("promise a guest no hours next to a night on which the house is taken", async () => {

@@ -54,6 +54,7 @@ import { deliverNotice } from "../notifications.js";
 import {
   escalateTurnovers,
   purgeCardMetadata,
+  replanEveryHome,
   replanForExtra,
   replanOperations,
   runDailyCloses,
@@ -491,6 +492,9 @@ export async function runSystemJob(
     case "ops.escalate":
       await escalateTurnovers(d.ops);
       return;
+    case "ops.replan_nightly":
+      await replanEveryHome(d.ops);
+      return;
     case "daily_close":
       await runDailyCloses({ db, clock: w.clock, log });
       return;
@@ -689,6 +693,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "calendar.sweep", every: 120_000 },
   { name: "double_booking.watch", pattern: "35 * * * *" },
   { name: "ops.escalate", every: 60_000 },
+  // after the night's reconciliation, so the cleans follow the bookings it found
+  { name: "ops.replan_nightly", pattern: "50 3 * * *" },
   { name: "messages.poll", every: 120_000 },
   { name: "requests.poll", every: 120_000 },
   { name: "statements.sweep", pattern: "0 4 * * *" },

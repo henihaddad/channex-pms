@@ -204,6 +204,33 @@ async function replanOne(
   return r;
 }
 
+/**
+ * OPS-3, once a night: every home is planned again, so a clean that the events of the day left out,
+ * or house hours somebody changed, are put right without waiting for the next booking. A home that
+ * cannot be planned is logged and does not keep the others waiting.
+ */
+export async function replanEveryHome(
+  deps: OpsDeps,
+): Promise<{ homes: number; corrected: number; failed: number }> {
+  const homes = await withoutTenant(deps.db, (tx) =>
+    rawRows<{ id: string; org_id: string }>(
+      tx,
+      sql`select id, org_id from property where archived_at is null order by org_id, id`,
+    ),
+  );
+  const sum = { homes: homes.length, corrected: 0, failed: 0 };
+  for (const h of homes)
+    try {
+      const r = await asSystem(deps.db, h.org_id, (tx) => replanOne(deps, tx, h.org_id, h.id));
+      sum.corrected += r.created + r.cancelled + r.changed.length;
+    } catch (e) {
+      sum.failed++;
+      deps.log.error({ err: e, orgId: h.org_id, propertyId: h.id }, "ops.replan_home.failed");
+    }
+  deps.log.info(sum, "ops.replan_every_home");
+  return sum;
+}
+
 /** Consumer of booking.extra_agreed: a guest leaves later or comes earlier, and the clean moves with it. */
 export async function replanForExtra(deps: OpsDeps, event: DomainEvent): Promise<boolean> {
   const { propertyId } = event.payload as { propertyId: string };

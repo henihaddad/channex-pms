@@ -169,7 +169,8 @@ reservation lists (Arrivals, Departures) rather than on this board.
 
 - **OPS-1** Tasks generate automatically from booking diffs the moment a revision
   lands: departure clean on checkout date, changeover when a same-day arrival
-  exists, mid-stay per configured cadence for long stays.
+  exists, mid-stay per configured cadence for long stays. A unit has **one clean a day** after its
+  guests: the changeover is the departure clean with a deadline, not a second one.
 - **OPS-1a** Hours agreed with a guest ([10 §10.5a](./10-booking-engine.md#105a-extras-around-a-stay))
   are the clean's hours: a later check-out opens its window later, an earlier check-in closes it
   earlier, and the assignee is told like for any other change (OPS-3). When two promises leave less
@@ -184,7 +185,12 @@ reservation lists (Arrivals, Departures) rather than on this board.
   no route-optimisation research project).
 - **OPS-3** A booking modification or cancellation **re-plans affected tasks and
   notifies the assignee** of exactly what changed, by mail in their language, for jobs from
-  today on ([09 §9.12](./09-messaging-and-inbox.md#912-team-notices-and-emails)).
+  today on ([09 §9.12](./09-messaging-and-inbox.md#912-team-notices-and-emails)). When somebody books
+  the day the guests leave, or cancels that booking again, it stays the same task with the same person
+  and another deadline. A cancelled task is history and never keeps a new one from being planned; a
+  finished one is the clean of its day. Moving a stay to another unit plans the same way, at the
+  house's own hours. Every home is planned again once a night, so a clean that went missing comes
+  back without waiting for the next booking.
 - **OPS-4** Unassigned same-day changeovers within N hours escalate: push to the
   coordinator, then to the property manager.
 - **OPS-4b** When the guests have gone, the clean can start before its window does: a departure

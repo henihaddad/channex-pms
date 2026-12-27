@@ -48,6 +48,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A clean could be gone for good (persona: the operations coordinator, spec 02). When somebody booked
+  the day the guests leave and cancelled again, the clean after those guests did not come back,
+  because the cancelled task stood in its way. A unit has one clean a day now: it stays the same task
+  with the same person when the next arrival comes or goes, and they are told of the new deadline.
+  Every home is also planned again once a night (migration `0039_live_cleans`).
+
+- Moving one stay to another room set the start of every clean of the house to 10:00, whatever its
+  check-out time (persona: the operations coordinator, spec 02).
+
 - Availability is worked out in one place now. Until December 2026 a cancelled booking could open a
   night the owner stays in, or one that was closed for maintenance, on every channel (persona: the
   owner-operator, spec 02).

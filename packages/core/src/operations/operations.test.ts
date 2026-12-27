@@ -141,9 +141,50 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
         status: "new",
       },
     ]);
+    // somebody books the day guest a leaves: it is the same clean, with a deadline
     const r2 = reconcileTasks(first, sameDay);
-    expect(r2.create.map((t) => t.type)).toEqual(["changeover", "departure"]);
-    expect(r2.cancel.map((t) => t.type)).toEqual(["departure"]);
+    expect(r2.create.map((t) => [t.date, t.type])).toEqual([["2026-10-05", "departure"]]);
+    expect(r2.cancel).toEqual([]);
+    expect(r2.changed).toHaveLength(1);
+    expect(r2.changed[0]!.task).toMatchObject({ date: "2026-10-04", assigneeId: "c1" });
+    expect(r2.changed[0]!.next).toMatchObject({
+      type: "changeover",
+      windowTo: "14:30",
+      arrivingBookingId: "b",
+    });
+    // and cancels again: the clean goes back to what it was
+    const both: ExistingTask[] = [
+      { ...first[0]!, ...r2.changed[0]!.next },
+      { ...r2.create[0]!, id: "9", state: "planned", assigneeId: null },
+    ];
+    const r3 = reconcileTasks(both, planTurnovers(stays));
+    expect(r3.create).toEqual([]);
+    expect(r3.changed.map((c) => [c.task.id, c.next.type])).toEqual([["0", "departure"]]);
+    expect(r3.cancel.map((t) => t.id)).toEqual(["9"]);
+    // a flat that was cleaned already is ready for whoever books it that afternoon
+    const r4 = reconcileTasks(done, sameDay);
+    expect(r4.create.map((t) => t.date)).toEqual(["2026-10-05"]);
+    expect([...r4.cancel, ...r4.changed]).toEqual([]);
+  });
+  it("one clean a day where two stays end together, the one somebody waits for", () => {
+    const stay = (bookingId: string, arrivalDate: string, departureDate: string): Stay => ({
+      bookingId,
+      unitId: "u",
+      arrivalDate,
+      departureDate,
+      status: "new",
+    });
+    // booking a has two rooms' worth of nights in one flat, back to back; b ends on the same day
+    const list = [
+      stay("b", "2026-10-02", "2026-10-04"),
+      stay("a", "2026-10-01", "2026-10-04"),
+      stay("a", "2026-10-04", "2026-10-06"),
+    ];
+    for (const stays of [list, [...list].reverse()])
+      expect(planTurnovers(stays).map((t) => [t.date, t.type, t.departingBookingId])).toEqual([
+        ["2026-10-04", "changeover", "b"],
+        ["2026-10-06", "departure", "a"],
+      ]);
   });
   it("task state machine and checklist enforcement", () => {
     expect(transitionTask("assigned", "accepted").ok).toBe(true);

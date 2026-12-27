@@ -102,7 +102,10 @@ export const checklist = pgTable("checklist", {
   archivedAt: ts("archived_at"),
 });
 
-/** Generated from booking diffs; keyed by (unit, date, type) (spec 03 §3.6, OPS-1). */
+/**
+ * Generated from booking diffs; one per unit, date and type (spec 03 §3.6, OPS-1). A cancelled one
+ * is history and does not stand in the way of a new one.
+ */
 export const turnoverTask = pgTable(
   "turnover_task",
   {
@@ -150,7 +153,9 @@ export const turnoverTask = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
   },
   (t) => [
-    uniqueIndex("turnover_task_key_idx").on(t.unitId, t.date, t.type),
+    uniqueIndex("turnover_task_key_idx")
+      .on(t.unitId, t.date, t.type)
+      .where(sql`${t.state} <> 'cancelled'`),
     index("turnover_task_property_date_idx").on(t.propertyId, t.date),
     index("turnover_task_assignee_idx").on(t.assigneeId, t.date),
   ],

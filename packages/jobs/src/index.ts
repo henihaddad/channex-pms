@@ -36,6 +36,7 @@ export {
 } from "./realtime.js";
 export {
   followStay,
+  replanEveryHome,
   replanForExtra,
   replanOperations,
   replanProperty,

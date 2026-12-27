@@ -1,0 +1,2 @@
+DROP INDEX "turnover_task_key_idx";--> statement-breakpoint
+CREATE UNIQUE INDEX "turnover_task_key_idx" ON "turnover_task" USING btree ("unit_id","date","type") WHERE "turnover_task"."state" <> 'cancelled';

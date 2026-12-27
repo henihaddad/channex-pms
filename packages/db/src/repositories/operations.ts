@@ -169,7 +169,7 @@ export class DrizzleOperationsRepository {
       }));
     const existing = await this.existingTasks(propertyId, from, to);
     const r = reconcileTasks(existing, planned);
-    for (const t of r.create) await this.insertTask(propertyId, t);
+    // what falls away goes first: a day has room for one clean that is not cancelled
     for (const t of r.cancel)
       await this.tx
         .update(s.turnoverTask)
@@ -190,6 +190,8 @@ export class DrizzleOperationsRepository {
           windowTo: next.windowTo,
           isSameDay: next.isSameDay,
           type: next.type,
+          // another deadline: whoever was called about the old one is called again if need be
+          ...(next.isSameDay === task.isSameDay ? {} : { escalatedLevel: null }),
           departingBookingId: next.departingBookingId,
           arrivingBookingId: next.arrivingBookingId,
           lastChange: change,
@@ -205,6 +207,7 @@ export class DrizzleOperationsRepository {
         windowTo: next.windowTo,
       });
     }
+    for (const t of r.create) await this.insertTask(propertyId, t);
     return {
       created: r.create.length,
       cancelled: r.cancel.length,

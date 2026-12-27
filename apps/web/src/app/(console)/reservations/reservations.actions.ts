@@ -33,7 +33,7 @@ import {
   sql,
   type TaskRow,
 } from "@pms/db";
-import { issueCredential, recomputeAvailability } from "@pms/jobs";
+import { issueCredential, recomputeAvailability, replanProperty } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import {
   applyDirect,
@@ -380,19 +380,16 @@ export const autoAssignAction = withPermission<[FormData], void>(
   },
 );
 
+/** The cleans follow the stay into another unit, at the house's own hours, and the cleaners hear of it. */
 async function replanFor(ctx: ActorCtx, bookingId: string): Promise<void> {
   const c = await container();
-  const [b] = await rawRows<{ property_id: string; timezone: string }>(
+  const [b] = await rawRows<{ property_id: string }>(
     ctx.tx,
-    sql`select b.property_id, p.timezone from booking b join property p on p.id = b.property_id where b.id = ${bookingId}`,
+    sql`select property_id from booking where id = ${bookingId}`,
   );
   if (!b) return;
-  const today = c.clock.today(b.timezone);
-  await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).replan(
-    b.property_id,
-    today.minusDays(1).toString(),
-    today.plusDays(400).toString(),
-  );
+  const deps = { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log: c.log };
+  await replanProperty(deps, ctx.tx, ctx.orgId, b.property_id);
 }
 
 export const issueCredentialAction = withPermission<
