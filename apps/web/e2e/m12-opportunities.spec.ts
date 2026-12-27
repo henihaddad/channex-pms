@@ -23,6 +23,7 @@ async function openSample(page: Page, stamp: string): Promise<void> {
 interface Listed {
   opportunityId: string;
   propertyId: string;
+  property: string;
   nights: string[];
   length: number;
   minStay: number;
@@ -51,7 +52,7 @@ test("money left on the table: done in one press, undone, hidden, and asked for"
   // a gap nobody can book: the button writes what the row says, on those nights only
   const gaps = page.getByTestId("group-gap");
   const notice = page.getByTestId("opportunity-notice");
-  const [gap] = await list("gap");
+  const gap = (await list("gap")).find((g) => g.property === "Tavira Old Town");
   const row = gaps.locator(`[data-key="${gap!.opportunityId.split("@")[0]!}"]`);
   await expect(row).toContainText(`Minimum stay ${String(gap!.minStay)} nights →`);
   const minStay = async () => {

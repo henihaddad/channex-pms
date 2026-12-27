@@ -7,7 +7,7 @@ import { guestPortal } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
-import { clock, day, daysFrom, money } from "@/lib/format";
+import { clock, day, dayInText, daysFrom, money } from "@/lib/format";
 import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import { cn, Input, SubmitButton, Textarea } from "@/components/ui";
 import { money2 } from "../../(book)/book/labels";
@@ -115,7 +115,7 @@ export default async function GuestPortalPage({
         : until === 0
           ? t("greetToday", { name: first })
           : today < p.departureDate
-            ? t("greetStaying", { name: first, date: day(p.departureDate, locale) })
+            ? t("greetStaying", { name: first, date: dayInText(p.departureDate, locale) })
             : t("greetAfter", { name: first });
   const address = Object.values(p.property.address).filter(Boolean).join(", ");
   const ics = icsFor({

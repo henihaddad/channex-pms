@@ -25,6 +25,26 @@ All notable changes to this project are documented here. The format follows
 - Three tools for the API and AI assistants (spec 04 §4.7a): `list_opportunities`,
   `take_opportunity` and `undo_change`, which takes back any calendar change by its id. The SDK has
   `client.opportunities`.
+- Combined listings (personas: the property manager and the owner-operator, spec 02; spec 06 §6.2a).
+  Say that the villa and its two flats, or the guesthouse and its rooms, are the same rooms: one sale
+  closes everything it uses on every channel, both ways, in one property or across listings. While
+  you tick the parts, the page shows every night that would close and every guest who would then be
+  booked twice, before anything is saved.
+- Double bookings with a way out (personas: the property manager and the reservations agent; spec 06
+  §6.2b). When two channels sell the same night, you hear it the moment the second booking arrives:
+  who is involved, who booked first, and whom to move so that it is solved.
+- Move a stay to another listing (personas: the property manager and the reservations agent; spec 08
+  §8.4b). One page lists every place that is free on those nights, the best match first, and says
+  what will change. Dates, price, bill and conversation stay with the guest; cleaning and door code
+  follow at once; the message to the guest is written in their language, and "Move back" undoes it.
+  It works in the middle of a stay too, and the channel's next change no longer puts the guest back.
+- On the calendar, drag a stay onto another listing, see nights that were sold under another name and
+  for whom, two guests who want the same night side by side, and gaps nobody can book (spec 06
+  CAL-2c, CAL-2d).
+- Five more tools for the API and AI assistants: `list_double_bookings`, `find_other_places`,
+  `move_reservation`, `combine_listings` (which shows what it would do unless told otherwise) and
+  `start_conversation`. `get_reservation` says where a stay was moved from. The SDK has a method for
+  each.
 - Explore with sample data (persona: the host deciding whether to move, spec 02). One press opens a
   separate workspace with eleven listings, their bookings, messages, owners and cleanings, where
   nothing reaches a channel, a guest or a bank.
@@ -34,6 +54,14 @@ All notable changes to this project are documented here. The format follows
 - Today groups problems of one kind into one row, says who leaves and who cleans by when, shows the
   four most useful opportunities, and writes amounts of two currencies side by side instead of
   adding them (personas: the property manager and the owner-operator; spec 11 §11.7).
+- The inbox opens with the first conversation beside the list, at its newest message, with the box to
+  write in always on the screen, also on a phone (persona: guest relations; spec 09 §9.1). The number
+  in the menu counts conversations that wait for a reply, the same as "Needs reply" (MSG-2).
+- Forms keep what you filled in when something is wrong with it (every persona; spec 14 §14.4).
+  Before, a choice quietly jumped back to the first one, so an invitation could go out with the
+  wrong role on the second try.
+- On a phone, a listing with several kinds of room shows how many of each are left, night by night,
+  and who sleeps there. In Arabic the whole calendar runs from right to left (spec 06 CAL-2e, CAL-9).
 - Alerts are written in your language and keep their numbers current while the problem lasts. A
   channel counts as quiet by its own rhythm, not after a fixed fourteen days, and one cancelled
   booking is no longer a "spike" (spec 11 §11.4).
@@ -65,6 +93,28 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Two guests who book the last room in the same second no longer both get it from us: whoever counts
+  holds the rooms until the booking is written (personas: the guest booking direct and the property
+  manager; spec 05 §5.4.2). A room taken out of use closes its nights to the end of the calendar, not
+  for 120 days, bookings beyond the calendar are counted when their days open, and every place is
+  counted again each night.
+- A change from the channel no longer takes the room, the check-in and the cleaning away from a
+  reservation, and no longer overwrites what somebody was changing at the same time (persona: the
+  front desk; spec 05 BK-9). A booking that goes from two rooms to one gives the second one back.
+- Virtual cards keep their balance and their dates, and a change no longer adds the card a second
+  time. A guarantee without a card number no longer stops the booking (persona: finance; spec 05
+  BK-7).
+- Assigning a unit offers only units that are free on every night, and the door code and the cleaning
+  follow it with the property's own hours. Door codes and the reservation's history are in the
+  property's time, not UTC (personas: the front desk, the cleaner; spec 08 §8.4).
+- A clean keeps its cleaner when the next guest books or cancels the same day, and comes back when it
+  is needed again (persona: the operations coordinator; spec 08 OPS-3).
+- Reports count two rooms on one booking as two, leave archived room types out, and pay each owner for
+  the nights slept in their place (personas: finance, the owner; spec 11 §11.1, spec 17 STMT-10).
+- An alert that was over and is true again opens again on the same day (spec 11 ALRT-1).
+- A listing's street and postcode reach the channel manager (spec 05 §5.3).
+- The "payment action needed" list respects the other filters, "Direct" is listed once on a property,
+  and names that end in a full stop are readable in Arabic breadcrumbs.
 - Closing a night for every channel from the calendar's day view works again, and so does its Undo:
   the first always failed, the second said "Undone" and changed nothing (persona: the property
   manager; spec 06, CAL-2). An Undo that is refused now says so, everywhere on the calendar.

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { channelNameOf } from "@/lib/channels";
-import { day, percent, roughMoney } from "@/lib/format";
+import { dayInText, percent, roughMoney } from "@/lib/format";
 import { wayThere } from "@/lib/opportunity-link";
 import { guard } from "@/server/guard";
 import {
@@ -214,6 +214,7 @@ async function Row({ o, view, locale }: View & { o: Opportunity }) {
   const listing = view.listings.get(o.propertyId)!;
   const room = o.roomTypeId ? view.roomTypes.get(o.roomTypeId) : undefined;
   const line = lineWords(o, view, say, locale);
+  const place = room ? `${listing.title} · ${room}` : listing.title;
   // these say their amount in the line, with what it means
   const amount = ["rules", "channel_off", "channel_missing"].includes(o.kind)
     ? null
@@ -248,7 +249,7 @@ async function Row({ o, view, locale }: View & { o: Opportunity }) {
               size="sm"
               className="px-2"
               testId="hide-opportunity"
-              aria-label={t("hide", { what: `${listing.title}, ${line}` })}
+              aria-label={t("hide", { what: `${place}, ${line}` })}
             >
               <span aria-hidden="true" title={t("hideTip")}>
                 ✕
@@ -327,7 +328,7 @@ async function Notice({
   const until = press.items[0]!.hiddenUntil;
   const said =
     press.decision === "hidden"
-      ? [until ? t("notice.hiddenUntil", { day: day(until, locale) }) : t("notice.hidden")]
+      ? [until ? t("notice.hiddenUntil", { day: dayInText(until, locale) }) : t("notice.hidden")]
       : [
           t("notice.did", {
             what: didWords(press, view, t as unknown as Say, locale),

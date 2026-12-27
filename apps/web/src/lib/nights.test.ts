@@ -26,6 +26,9 @@ describe("nights in words", () => {
   });
   it("writes one night, a range and a list", () => {
     expect(nightsWords({ from: "2027-01-02", to: "2027-01-02" }, "en")).toBe("Sat 2 Jan");
+    // no short month with a full stop of its own at the end of a sentence
+    expect(nightsWords({ from: "2027-01-02", to: "2027-01-02" }, "fr")).toBe("sam. 2 janvier");
+    expect(nightsWords({ from: "2027-05-01", to: "2027-05-01" }, "fr")).toBe("sam. 1 mai");
     expect(nightsWords({ from: "2026-12-31", to: "2027-01-01" }, "en")).toBe(
       "Thu 31 Dec – Fri 1 Jan",
     );

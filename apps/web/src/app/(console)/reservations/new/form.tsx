@@ -27,6 +27,7 @@ import {
 } from "@/components/ui";
 import { controlClasses } from "@/components/ui/controls";
 import { day, money, stay } from "@/lib/format";
+import { placeName } from "@/lib/place-name";
 
 type Tr = (key: string, values?: Record<string, string | number>) => string;
 export interface Inventory {
@@ -541,8 +542,10 @@ export function StaffBookingForm({
         <div className="flex flex-col gap-4 text-sm">
           <p>
             <strong className="block">
-              {property?.title}
-              {roomType ? ` · ${roomType.title}` : ""}
+              {placeName({
+                propertyTitle: property?.title ?? "",
+                roomTypeTitle: roomType?.title ?? "",
+              })}
             </strong>
             {arrival && departure && arrival < departure ? (
               <span className="text-xs text-muted">

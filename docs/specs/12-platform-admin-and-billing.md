@@ -99,7 +99,8 @@ colleague (spec 02).
   workspace where everything is right shows nothing of what the product finds. One listing in the
   Algarve has its price rules off, a minimum stay of three nights, prices left where they were two
   years ago and four nights closed without a reason; one house is not on a channel the others earn
-  on. Five listings price themselves, four get suggestions, two are off. The opportunities page
+  on. The guesthouse in Évora is also sold as a whole, and a party that has it one weekend shows
+  what combined listings do ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)). Five listings price themselves, four get suggestions, two are off. The opportunities page
   ([11 §11.8](./11-dashboards-and-analytics.md#118-opportunities)) finds these on the first visit.
 - **It ends.** A banner says where you are, with "Back to my workspace" and "Delete the sample".
   A sample nobody deletes is purged after 60 days by `tenants.purge`.

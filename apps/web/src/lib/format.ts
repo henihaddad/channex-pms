@@ -78,6 +78,21 @@ export function day(iso: string, locale = "en"): string {
   }).format(parse(iso));
 }
 
+/**
+ * The day as the last word of a sentence: "Fri 14 Nov", but "ven. 14 novembre", because a short
+ * month ends in a full stop in French and the sentence brings its own.
+ */
+export function dayInText(iso: string, locale = "en"): string {
+  const short = day(iso, locale);
+  if (!short.endsWith(".")) return short;
+  return new Intl.DateTimeFormat(dateLocale(locale), {
+    weekday: "short",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(parse(iso));
+}
+
 /** "Sunday 27 December", "Dimanche 27 décembre": a day that stands by itself. */
 export function longDay(iso: string, locale = "en"): string {
   const text = new Intl.DateTimeFormat(dateLocale(locale), {

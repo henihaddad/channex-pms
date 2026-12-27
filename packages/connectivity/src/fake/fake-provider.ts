@@ -209,9 +209,12 @@ export class FakeProvider implements ConnectivityProvider {
   /** Harness hook: message and review timestamps come from here (defaults to the synthetic clock). */
   nowSource: (() => string) | null = null;
   private clock = 0;
-  private systemSeq = 1000;
 
-  constructor(readonly plan: FaultPlan = { seed: 1, rules: [] }) {
+  constructor(
+    readonly plan: FaultPlan = { seed: 1, rules: [] },
+    /** The number of the first revision: Channex counts them for everybody, so two never share one. */
+    private systemSeq = 1000,
+  ) {
     this.rand = mulberry32(plan.seed);
   }
 

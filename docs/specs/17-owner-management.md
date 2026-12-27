@@ -87,6 +87,10 @@ gross booking revenue (nights in period, per BookingRoomDay)
   that has ended (and on demand with "Generate <month> statements", the same sweep), and
   sending is either by hand or automatic N days after approval (`statement_auto_send`,
   `statement_auto_send_days` on the organization, read by `statements.autosend`).
+- **STMT-10 Each owner is paid for the nights slept in their place.** A stay that was moved in the
+  middle ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)) is on two statements: the
+  nights before the move on the first owner's, the nights after it on the second's, each with its
+  share of the commission. No night is on both, and none is lost.
 
 ## 17.3 Expenses
 

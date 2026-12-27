@@ -800,7 +800,7 @@ function RoomsAndPlans({
         <Tr key={rt.id}>
           <Td>{roomCell}</Td>
           <Td>{unitsCell}</Td>
-          <Td className="text-muted" colSpan={4}>
+          <Td className="text-muted" colSpan={3}>
             {t("detail.noPlans")}
           </Td>
         </Tr>,
@@ -816,16 +816,14 @@ function RoomsAndPlans({
               {derivedLabel(rp.derivedOption, rp.currency, t, locale)}
             </span>
           ) : null}
+          {rp.channels.length ? (
+            <span className="block text-xs text-muted">
+              {rp.channels.map((c) => channelName(c)).join(" · ")}
+            </span>
+          ) : null}
         </Td>
         <Td className="tabular-nums">{money(rp.rateMinor, rp.currency, locale)}</Td>
         <Td className="tabular-nums">{rp.minStay ?? "—"}</Td>
-        <Td>
-          {rp.channels.length ? (
-            rp.channels.map((c) => channelName(c)).join(" · ")
-          ) : (
-            <span className="text-muted">—</span>
-          )}
-        </Td>
       </Tr>
     ));
   });
@@ -849,7 +847,6 @@ function RoomsAndPlans({
             <Th>{t("cols.ratePlan")}</Th>
             <Th>{t("cols.rateTonight")}</Th>
             <Th>{t("cols.minStay")}</Th>
-            <Th>{t("cols.channels")}</Th>
           </Tr>
         </THead>
         <TBody>{rows}</TBody>

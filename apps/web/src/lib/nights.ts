@@ -18,25 +18,30 @@ export function stretches(nights: readonly string[]): NightRange[] {
   return out;
 }
 
-/** "Fri 2 Jan", "Fri 2 to Sat 3 Jan". */
+/**
+ * "Fri 2 Jan", "Fri 2 to Sat 3 Jan". Nights are read inside a sentence, so a short month that ends
+ * in a full stop of its own ("janv.") is written out.
+ */
 export function nightsWords(g: NightRange, locale: string): string {
-  const f = new Intl.DateTimeFormat(tag(locale), {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
   const from = new Date(`${g.from}T00:00:00Z`);
   const to = new Date(`${g.to}T00:00:00Z`);
-  // a range over New Year would spell out both years, which nobody asked for this close to it
-  const words =
-    g.from === g.to
+  const words = (month: "short" | "long") => {
+    const f = new Intl.DateTimeFormat(tag(locale), {
+      weekday: "short",
+      day: "numeric",
+      month,
+      timeZone: "UTC",
+    });
+    // a range over New Year would spell out both years, which nobody asked for this close to it
+    return g.from === g.to
       ? f.format(from)
       : from.getUTCFullYear() === to.getUTCFullYear()
         ? f.formatRange(from, to)
         : `${f.format(from)} – ${f.format(to)}`;
+  };
+  const short = words("short");
   // browsers and the server put different spaces around the dash of a range
-  return words.replace(/\s/g, " ");
+  return (short.endsWith(".") ? words("long") : short).replace(/\s/g, " ");
 }
 
 /**

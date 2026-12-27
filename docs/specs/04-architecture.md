@@ -216,6 +216,7 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | `automation.run` | medium | Scheduled guest messaging. Price rules run on the `system` queue (`yield.evaluate`, [06 §6.5](./06-inventory-and-rates.md)). |
 | `reconcile.ari` | low | Nightly drift detection per property. |
 | `reports.build` | low | Aggregate rollups, scheduled exports. |
+| `system` | low | What runs on the clock: `yield.evaluate`, `alerts.compute`, `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), `ops.replan` (03:20, every turnover planned again, [08 OPS-3](./08-operations-and-turnover.md#86-the-turnover-board)). |
 | `notify.deliver` | high | Email/push/webhook fan-out. |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
 

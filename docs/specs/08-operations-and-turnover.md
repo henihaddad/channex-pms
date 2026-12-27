@@ -114,7 +114,8 @@ names the consequence; an action that is off says why under it, not only in a ho
 
 | Action | Notes |
 |---|---|
-| Assign / move unit | Availability-aware; warns on attribute mismatch and on moving an in-stay guest. `single_unit` properties skip this entirely. |
+| Assign / move unit | Only units that are free on every night of the stay are offered: not one that another guest has, that is blocked or out of order; the server checks again when it is saved. Cleaning and the door code follow at once, with the property's own hours. `single_unit` properties skip this entirely. |
+| Move to another room type or listing | See §8.4b. |
 | Auto-assign | For `multi_unit`/`hotel`: keeps stays contiguous, minimises moves; previewable. |
 | Issue / rotate / revoke access | Generates a `AccessCredential` via the `LockProvider` port or manual code entry; schedules delivery by automation. |
 | Check in / out | `hotel` kind: full desk flow. STR kinds: an arrival/departure confirmation that flips unit state and starts the turnover clock. |
@@ -127,6 +128,40 @@ names the consequence; an action that is off says why under it, not only in a ho
 - **RES-5** Every action states its side effects before committing ("releases 2
   nights on Alfama 2B, revokes the door code, cancels Thursday's clean").
 - **RES-6** Permission-blocked actions are visible but disabled with the reason.
+
+### 8.4b Moving a stay
+
+Personas: `property_manager`, `reservations_agent`, the owner-operator at eleven at night. The
+boiler broke, two channels sold the same weekend, or a family would be happier in the bigger flat.
+In most systems this is an hour of blocking, re-booking and explaining; here it is one page.
+
+- **MOVE-1 Where to.** "Move" lists every room type of the portfolio that is free on all the nights
+  that are left, the likely choice first: a bed for everyone, then the same property, the same town
+  and the nearest price. Each says what it sleeps, how many are free and what its own calendar asks
+  for these nights next to what the guest paid. A place that is too small is offered last and says so.
+  Listings the person may not book are left out. Dragging the stay on the calendar opens the same
+  page ([06 CAL-2d](./06-inventory-and-rates.md#62-the-calendar-grid)).
+- **MOVE-2 What it changes is said before.** Which nights close and open where, that cleaning and
+  the door code follow, and that the channel goes on showing the place it sold. "Keep the old place
+  closed" is for when something is broken there: it blocks those nights in the same step.
+- **MOVE-3 The guest keeps the dates and the price.** Bill, conversation, notes and payments stay
+  with the reservation. The new place gets its cleaning and its door code in the same transaction;
+  the old code stops, or on the day itself works until the guest is out (`revoke_after`).
+- **MOVE-4 In the middle of a stay** only the nights from tonight on move. The nights slept stay in
+  the listing they were slept in, for reports and for the owner's statement
+  ([17 STMT-10](./17-owner-management.md#172-statement-generation)).
+- **MOVE-5 Refused rather than wrong.** Somebody took the place in the meantime: nothing is
+  written, the page names the nights and shows what is free now. One of several rooms cannot go to
+  another property without the others. A stay that is over, cancelled or not matched to a room type
+  says what has to happen first.
+- **MOVE-6 The guest is told by a person.** The reservation shows where the stay came from, what
+  the channel still shows and whether the guest knows. "Tell Ana" opens the conversation with the
+  message written in the guest's language (eight of them); it goes out when somebody presses Send.
+- **MOVE-7 And back.** "Move back" is offered as long as the old place is free on the nights that
+  are left. It restores the unit and the rate plan and opens what was kept closed.
+- **MOVE-8** Every move is a row in `stay_move` and an event like any change of a booking, so
+  plugins, automation and the audit log see it. What the channel changes later is applied where the
+  guest is now ([05 BK-9](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)).
 
 ## 8.5 Mapping resolution queue
 
@@ -163,12 +198,18 @@ reservation lists (Arrivals, Departures) rather than on this board.
 
 - **OPS-1** Tasks generate automatically from booking diffs the moment a revision
   lands: departure clean on checkout date, changeover when a same-day arrival
-  exists, mid-stay per configured cadence for long stays.
+  exists, mid-stay per configured cadence for long stays. An arrival through another listing of the
+  same rooms counts ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)):
+  the flat that is left at 11 for the party that has the villa from 15:00 is a changeover.
 - **OPS-2** Assignment: manual drag, or **suggested routing** that orders each
   cleaner's day by geography and deadline (simple greedy + travel estimates in v1 —
   no route-optimisation research project).
 - **OPS-3** A booking modification or cancellation **re-plans affected tasks and
-  notifies the assignee** of exactly what changed.
+  notifies the assignee** of exactly what changed. Leaving and leaving in a hurry are one clean of
+  one unit: when another guest books or gives up the same night, the clean keeps its cleaner, its
+  checklist and its notes, and only its window changes. A finished clean is never touched, and a
+  cancelled one never stands in the way of the same clean being needed again. Every property is
+  planned again each night (`ops.replan`), so a missed event costs hours, not a turnover.
 - **OPS-4** Unassigned same-day changeovers within N hours escalate: push to the
   coordinator, then to the property manager.
 - **OPS-5** Crews (external cleaning companies) receive tasks under their own

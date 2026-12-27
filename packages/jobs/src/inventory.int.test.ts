@@ -314,6 +314,63 @@ describe("one house, three listings (§6.2a)", () => {
     ).rejects.toThrow(/no longer available/);
   });
 
+  it("tells the calendar why a night is gone: who took it, or what closed it", async () => {
+    const up = await channelBooks("Upstairs", "2027-07-01", "2027-07-04");
+    const garden = await channelBooks("Garden", "2027-07-03", "2027-07-06");
+    const next = await channelBooks("Garden", "2027-07-06", "2027-07-07");
+    await run(async (tx) => {
+      await new DrizzleOperationsRepository(tx, ORG).insertBlock({
+        id: Id.next(),
+        propertyId: at("Garden").property,
+        roomTypeId: at("Garden").type,
+        unitId: at("Garden").unit,
+        dateFrom: "2027-07-08",
+        dateTo: "2027-07-09",
+        reason: "maintenance",
+        reducesAvailability: true,
+      });
+      await recomputeAvailability(
+        tx,
+        ORG,
+        at("Garden").type,
+        "2027-07-08",
+        "2027-07-08",
+        nowMs(),
+        "b",
+      );
+    });
+    const taken = async (name: string) =>
+      (
+        await run((tx) =>
+          loadStays(tx, {
+            dateFrom: "2027-06-28",
+            dateTo: "2027-07-12",
+            propertyIds: [at(name).property],
+          }),
+        )
+      ).taken.map((x) => ({
+        nights: [x.from, x.to],
+        places: x.places.map((p) => p.propertyTitle).sort(),
+        count: x.count,
+        by: x.only && (x.only.reason ?? x.only.bookingId),
+      }));
+    expect(await taken("Villa")).toEqual([
+      // two guests whose nights overlap are one bar, whoever follows them is the next
+      { nights: ["2027-07-01", "2027-07-06"], places: ["Garden", "Upstairs"], count: 2, by: null },
+      { nights: ["2027-07-06", "2027-07-07"], places: ["Garden"], count: 1, by: next.id },
+      { nights: ["2027-07-08", "2027-07-09"], places: ["Garden"], count: 1, by: "maintenance" },
+    ]);
+    // the flats next to each other take nothing from one another
+    expect(await taken("Upstairs")).toEqual([]);
+    for (const [name, b] of [
+      ["Upstairs", up],
+      ["Garden", garden],
+      ["Garden", next],
+    ] as const)
+      await channelCancels(name, b);
+    expect((await taken("Villa")).map((x) => x.by)).toEqual(["maintenance"]);
+  });
+
   it("does not sell a night the calendar has not caught up with", async () => {
     // the booking is stored, the worker has not looked at it yet: the calendar still says 1
     await channelBooks("Upstairs", "2027-05-18", "2027-05-20", false);

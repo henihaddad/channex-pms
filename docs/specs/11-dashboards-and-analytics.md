@@ -14,8 +14,8 @@ Two rules keep this module honest:
 
 | KPI | Definition | Notes |
 |---|---|---|
-| **Rooms available** | `Σ count_of_rooms − out_of_order` per night | Excludes OOO, includes OOS. |
-| **Rooms sold** | Confirmed room-nights (cancellations and no-shows excluded) | From `BookingRoomDay`. |
+| **Rooms available** | `Σ count_of_rooms − out_of_order` per night | Excludes OOO, includes OOS. Room types that are archived, and houses made only of rooms that are counted already ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)), are not counted. |
+| **Rooms sold** | Confirmed room-nights (cancellations and no-shows excluded) | From `BookingRoomDay`, each night where it was slept. Two rooms on one booking are two; a house of seven rooms is seven. |
 | **Occupancy %** | rooms sold ÷ rooms available | The single most-quoted number; must never disagree between screens. |
 | **ADR** | room revenue ÷ rooms sold | Room revenue only — no extras, no taxes. |
 | **RevPAR** | room revenue ÷ rooms available | = occupancy × ADR. |
@@ -140,6 +140,9 @@ Slack/webhook), each with a link to the drill-down:
   usually a silent mapping or connectivity failure, and the alert that saves the
   most money;
 - sync degradation, drift growth, unacked bookings;
+- the same rooms sold twice, or a night booked while it was closed
+  ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)): critical, raised with the booking
+  that causes it, not by the hourly run;
 - SLA breaches and review-score drops.
 
 **ALRT-0** An alert is about something unusual *for this business*. A channel counts as quiet only
@@ -150,7 +153,9 @@ spike; two or more are.
 
 **ALRT-1** Alerts must be actionable and rate-limited. An alert nobody acts on is
 trained-ignored within a week, so each alert type tracks its own action rate and
-noisy types are flagged for tuning.
+noisy types are flagged for tuning. One problem is one alert while it lasts. An alert that was over
+and is true again opens again, on the same day too, unless a person had already dealt with it; one
+that a person accepted ("it is fine, leave it") stays quiet until what it is about changes.
 
 **ALRT-2** An alert stores what it found as facts (`alert.facts`: the nights, the channel, the
 amounts), not only an English sentence, so everybody reads it in their own language with their own

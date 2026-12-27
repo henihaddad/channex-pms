@@ -17,7 +17,10 @@ expire within hours. So the inbox is not a nice-to-have — it is revenue.
 Two panes (design canvas, November 2026): the **thread list** with four views in
 front as chips (Needs reply · n, Past target · n, Arriving, All; the other views
 behind "⋯"), a search box and the property filter above the list, and the
-**conversation** beside it. A row shows the guest, how long they have waited (a chip in
+**conversation** beside it. The first conversation of the view is open beside the list from the
+start, still unread until somebody clicks it or answers, so the inbox never greets anybody with an
+empty half. A conversation opens at its newest message, and the box to write in is always on the
+screen: list and conversation each scroll inside the page, on a phone too. A row shows the guest, how long they have waited (a chip in
 words, "Overdue" or "20 min left", amber past the target), property ·
 channel · where they are in the stay, and the last line ("You: …" when we wrote
 last). The conversation header carries the booking in one line (property, dates,
@@ -54,8 +57,10 @@ OTA references.
 
 - **MSG-1** Portfolio roles get a **cross-property inbox** with a property column;
   property roles see only theirs.
-- **MSG-2** Unread and SLA counts appear in the global nav badge and are pushed in
-  realtime.
+- **MSG-2** The number of conversations that wait for a reply appears in the global nav badge,
+  red once one of them is past its target, and is pushed in realtime. It counts conversations, not
+  messages, and is the same number as the "Needs reply" chip: a guest who writes five times is one
+  person to answer.
 
 ## 9.2 Conversation view
 

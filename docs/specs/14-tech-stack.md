@@ -102,7 +102,7 @@ worst at. So:
 |---|---|
 | Calendar cell and bulk ARI writes | Route handlers (`/api/v1/…`) + TanStack Query mutations with optimistic cache updates; realtime channel confirms per-cell sync state |
 | Inbox send, thread actions | Route handlers + TanStack Query (same reason: optimistic, high frequency) |
-| Everything else in the console (forms, settings, wizards, assignments) | Server Actions — they are genuinely nicer here |
+| Everything else in the console (forms, settings, wizards, assignments) | Server Actions — they are genuinely nicer here. A form that shows an error uses `KeptForm`: React empties a form after its action, also when the answer is an error, and a select that quietly jumps back to its first choice sends the wrong thing on the second try |
 | Reads for console pages | Server Components querying `packages/core` directly |
 | Booking engine, guest portal, owner portal | Server Components + Server Actions |
 | Third-party / partner access | Public REST API v1, route handlers, OpenAPI generated from Zod |

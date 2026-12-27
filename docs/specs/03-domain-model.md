@@ -146,6 +146,7 @@ erDiagram
   PROPERTY ||--o{ SEASON : has
   ROOM_TYPE ||--o{ UNIT : "physical units of"
   ROOM_TYPE ||--o{ RATE_PLAN : "sold via"
+  ROOM_TYPE ||--o{ ROOM_TYPE_PART : "made of"
   ROOM_TYPE ||--o{ AVAILABILITY_DAY : "inventory per date"
   RATE_PLAN ||--o{ RATE_DAY : "price+restrictions per date"
   RATE_PLAN ||--o{ OCCUPANCY_PRICE : "per-occupancy pricing"
@@ -163,7 +164,8 @@ erDiagram
 | `Unit` | `room_type_id`, `name`, `floor`, `attributes` (accessible, connecting, pets, view, wifi_name), `access` (lockbox/smart-lock ref), `status`, `owner_agreement_id?` | **Native.** Drives turnover, access codes, and owner attribution. For STR this is where the apartment's real-world detail lives. |
 | `RatePlan` | `channex_rate_plan_id`, `room_type_id`, `title`, `currency`, `sell_mode` (`per_room`\|`per_person`), `parent_rate_plan_id`, `derived_option`, `meal_plan`, `tax_set_id`, `policy_id`, `floor`, `ceiling` | Derived plans store their modifier and are *computed*, never hand-edited. `floor` and `ceiling` are the lowest and highest price a rule or an import may reach. |
 | `OccupancyPrice` | `rate_plan_id`, `occupancy`, `base_offset` | Supports Channex's multi-occupancy `rates[]` payload. |
-| `AvailabilityDay` | `property_id`, `room_type_id`, `date`, `available`, `synced_available`, `sync_state`, `updated_by`, `updated_at` | One row per room type per date. `available` is desired; `synced_available` is what Channex confirmed. |
+| `RoomTypePart` | `whole_id`, `part_id`, `units` | One place sold in more than one way ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)): one of the whole takes `units` of the part. Both are ordinary room types, in one property or in two. |
+| `AvailabilityDay` | `property_id`, `room_type_id`, `date`, `available`, `taken`, `overbooked`, `synced_available`, `sync_state`, `updated_by`, `updated_at` | One row per room type per date. `available` is desired; `synced_available` is what Channex confirmed. `taken` is how many are gone because the rooms were sold under another name, `overbooked` how many were sold beyond what exists. |
 | `RateDay` | `rate_plan_id`, `date`, `rate`, `rates_by_occupancy`, `min_stay`, `min_stay_arrival`, `min_stay_through`, `max_stay`, `closed_to_arrival`, `closed_to_departure`, `stop_sell`, `synced_*`, `sync_state`, `source`, `rules` | One row per rate plan per date. `source`: `manual`\|`yield_rule`\|`derived`\|`import`\|`api`. `rules` is the night's own price and one step per price rule, or a person keeping the price; empty when neither has a say. |
 | `AvailabilityRule` | `room_type_id`, `type`, `params`, `date_range` | Mirrors the Channex Availability Rules collection: keep-back, cut-off, release. |
 | `YieldRule` | `name`, `condition`, `action`, `property_ids?`, `position`, `enabled`, `version` | One sentence each: when, and what it does to the price and the minimum stay ([06 §6.5](./06-inventory-and-rates.md)). A change raises `version`, which prices and the audit log name. |
@@ -234,10 +236,11 @@ erDiagram
 |---|---|---|
 | `Booking` | `property_id`, `channex_booking_id`, `ota_reservation_code`, `channel_connection_id`, `status` (`new`\|`modified`\|`cancelled`), `arrival_date`, `departure_date`, `currency`, `total_amount`, `ota_commission`, `guest_id`, `mapping_state`, `acked_at`, `ops_state` | The current projection. `mapping_state`: `mapped`\|`unmapped_room`\|`unmapped_rate`. |
 | `BookingRevision` | `booking_id`, `channex_revision_id`, `system_id`, `revision_type`, `raw_payload` (immutable), `normalised`, `inserted_at`, `acked_at`, `diff_from_previous` | Append-only. `system_id` is Channex's idempotency key. Raw payload retained verbatim for disputes. |
-| `BookingRoom` | `booking_id`, `room_type_id?`, `rate_plan_id?`, `checkin_date`, `checkout_date`, `occupancy` (adults/children/infants + `ages[]`), `guest_names`, `amount`, `assigned_unit_id?` | Nullable inventory refs — Channex sends `null` when unmapped. |
-| `BookingRoomDay` | `booking_room_id`, `date`, `amount` | The nightly breakdown; the basis for revenue reports **and owner statements**. |
+| `BookingRoom` | `booking_id`, `room_type_id?`, `rate_plan_id?`, `checkin_date`, `checkout_date`, `occupancy` (adults/children/infants + `ages[]`), `guest_names`, `amount`, `assigned_unit_id?`, `placement?`, `here_since?` | Nullable inventory refs — Channex sends `null` when unmapped. `placement` is what the channel sold when a person put the guest somewhere else; `here_since` the first night there for a guest who was moved mid-stay ([05 BK-9](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
+| `BookingRoomDay` | `booking_room_id`, `date`, `property_id`, `room_type_id`, `amount` | The nightly breakdown; the basis for revenue reports **and owner statements**. Each night names where it was slept, which need not be where the guest is now. |
+| `StayMove` | `booking_id`, `booking_room_id`, `from_room_type_id`, `from_rate_plan_id?`, `from_unit_id?`, `to_room_type_id`, `block_id?`, `moved_by`, `moved_at` | Each time a person moved a stay ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)); what "Move back" restores. `block_id` is the block that keeps the old place closed. |
 | `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `company` | PII: encrypted, access-logged, erasable. Deduplicated per org by email+phone hash. |
-| `AccessCredential` | `booking_id`, `unit_id`, `type` (`door_code`\|`lockbox`\|`smart_lock`\|`key_handover`), `value_encrypted`, `valid_from`, `valid_to`, `issued_at`, `revoked_at`, `provider_ref` | **STR-critical.** Generated per booking, time-boxed, revoked on cancellation, delivered by automated message. Never logged. |
+| `AccessCredential` | `booking_id`, `unit_id`, `type` (`door_code`\|`lockbox`\|`smart_lock`\|`key_handover`), `value_encrypted`, `valid_from`, `valid_to`, `issued_at`, `revoke_after?`, `revoked_at`, `provider_ref` | **STR-critical.** Generated per booking, time-boxed by the house's own hours, revoked on cancellation, delivered by automated message. `revoke_after` ends the code of a place the guest is still leaving. Never logged. |
 | `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `cardholder`, `vcc_balance`, `vcc_effective_from/to`, `provider_token_ref` | **Never a raw PAN.** Metadata plus a provider token reference. |
 | `BookingService` / `BookingTax` | `name`, `amount`, `is_inclusive`, `withheld_by_ota` | Channex distinguishes taxes from *collected* (OTA-withheld) taxes; the flag changes both payout and statement maths. |
 | `Folio` / `FolioLine` / `Payment` / `Invoice` | see [08](./08-operations-and-turnover.md) | Native. Channex has no billing concept. |
@@ -344,7 +347,8 @@ Each gets a database constraint where possible, and an integration test always.
 - **INV-1** Every `Property` belongs to exactly one `Organization` and at least one
   `PropertyGroup` (Channex requires group membership).
 - **INV-2** `AvailabilityDay.available` ≥ 0 and ≤ `RoomType.count_of_rooms` minus
-  blocking `UnitBlock`s for that date.
+  blocking `UnitBlock`s for that date, and never more than what is left of everything the
+  room type is made of ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)).
 - **INV-3** Unique `(room_type_id, date)` on `AvailabilityDay`; unique
   `(rate_plan_id, date)` on `RateDay`.
 - **INV-4** `BookingRevision.system_id` is globally unique — the duplicate-delivery
@@ -367,4 +371,6 @@ Each gets a database constraint where possible, and an integration test always.
 - **INV-13** A `sent` `OwnerStatement` is immutable; its lines may not be inserted,
   updated or deleted.
 - **INV-14** An `AccessCredential` is revoked whenever its booking is cancelled or
-  its dates move, within one minute of the revision applying.
+  its dates move, within one minute of the revision applying, and whenever the guest gets
+  another unit, in the same transaction. Every code that belongs to the booking is followed, not
+  only the newest.

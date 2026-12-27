@@ -157,13 +157,26 @@ block, or inventory-count edit. `keep_back` guards against the classic overbooki
 scenario where two OTAs sell the last room within the same sync window.
 
 One function does it for every caller (`recomputeAvailability` in `packages/jobs`): a staff block, a
-new booking, a cancellation and an inventory edit all subtract the same three things. A unit
+new booking, a cancellation and an inventory edit all subtract the same things. A unit
 counts once per night however many reasons take it out (overlapping blocks, or blocked and out of
-order), and archived room types are skipped.
+order), archived room types are skipped, and everything that shares rooms with the type is counted
+with it ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)).
+
+**Whoever counts holds the rooms.** Two bookings that arrive in the same second would both read
+"one left". Every path that changes or sells availability first takes a row lock on the room types
+involved, the shared ones included, always in the same order and all at once, and only then counts
+(`lockInventory`). The checkout, a staff booking, a move and a revision from the channel therefore
+wait for each other for some milliseconds, and never for a whole portfolio.
+
+**The calendar is as long as the bookings.** A stay booked beyond the days we have opened is counted
+when those days open, and a unit out of order takes its nights to the end of the calendar.
+`availability.recount` counts every place again each night and corrects what it finds.
 
 **Overbooking is allowed but never silent.** If the computed value goes negative
-we clamp the pushed value to 0, raise a P1 alert with the offending dates, and
-show the overbooked cells in red on the calendar with a resolution action.
+we clamp the pushed value to 0, keep by how many on the night (`availability_day.overbooked`),
+raise a critical alert with the nights and the guests in the same transaction, and show both stays
+side by side on the calendar with a way out
+([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)).
 
 ### 5.4.3 Batch construction
 
@@ -364,6 +377,15 @@ flowchart TD
   taxes withheld by the OTA are stored distinctly from ordinary taxes — the payout
   reconciliation in [11](./11-dashboards-and-analytics.md) depends on that
   distinction.
+- **BK-9 A change from the channel leaves alone what people decided.** Each room of a revision is
+  matched to the room we already have (the same room type and dates first, then the same room type,
+  then what is left in order), and that row is kept: with its assigned unit, its check-in, and where a person
+  put the guest. When a stay was moved here ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)),
+  `booking_room.placement` remembers the room type the channel sold; a revision that still names it
+  is applied where the guest is now, and one that names another room type wins, because then the
+  guest changed it. Nights already slept stay in the listing they were slept in
+  (`booking_room.here_since`). The projection is written only over the state it was computed from:
+  if somebody edited the booking meanwhile, it is read and computed again.
 
 ## 5.7 Unmapped bookings
 
