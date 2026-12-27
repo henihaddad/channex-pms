@@ -15,7 +15,6 @@ import {
   claimEvent,
   DrizzleBillingRepository,
   DrizzleOperationsRepository,
-  enqueueOutbox,
   rawRows,
   sql,
   withoutTenant,
@@ -23,6 +22,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { notifyTeam, type TeamNotice } from "./notifications.js";
 
 export interface OpsDeps {
   db: Db;
@@ -30,30 +30,21 @@ export interface OpsDeps {
   crypto: Crypto;
   lock: LockProvider;
   log: Logger;
-  /** Where notifications go (OPS-3, OPS-4); the outbox carries them to notify.deliver. */
-  notify?: (
-    tx: Tx,
-    orgId: string,
-    n: { kind: string; to: string | null; text: string; ref: Record<string, unknown> },
-  ) => Promise<void>;
+  /** Where notices go (OPS-3, OPS-4) instead of the outbox: for tests. */
+  notify?: (tx: Tx, orgId: string, n: OpsNotice) => Promise<void>;
 }
+
+/** Every notice of this module has a plain sentence too, for logs and older readers. */
+type OpsNotice = Omit<TeamNotice, "dedupeKey"> & { text: string; ref: Record<string, unknown> };
 
 export const PLAN_WINDOW_DAYS = 400;
 
-async function notify(
-  deps: OpsDeps,
-  tx: Tx,
-  orgId: string,
-  n: { kind: string; to: string | null; text: string; ref: Record<string, unknown> },
-): Promise<void> {
+async function notify(deps: OpsDeps, tx: Tx, orgId: string, n: OpsNotice): Promise<void> {
   if (deps.notify) return deps.notify(tx, orgId, n);
-  await enqueueOutbox(tx, {
-    type: `notify.${n.kind}`,
-    orgId: orgId as Id,
-    aggregate: { kind: "notification", id: Id.next() },
-    payload: n,
-    occurredAt: deps.clock.now().toString(),
-    dedupeKey: `notify:${n.kind}:${JSON.stringify(n.ref)}:${String(deps.clock.now().epochMilliseconds)}`,
+  const now = deps.clock.now();
+  await notifyTeam(tx, orgId, now.toString(), {
+    ...n,
+    dedupeKey: `${JSON.stringify(n.ref)}:${String(now.epochMilliseconds)}`,
   });
 }
 
@@ -87,11 +78,26 @@ export async function replanOperations(
       { checkInTime: prop?.check_in ?? "15:00", checkOutTime: prop?.check_out ?? "10:00" },
     );
     for (const c of r.changed)
-      if (c.assigneeId)
+      if (c.assigneeId && c.date >= today.toString())
         await notify(deps, tx, event.orgId, {
           kind: "task_changed",
           to: c.assigneeId,
+          propertyId: payload.propertyId,
+          params: { date: c.date, from: c.windowFrom, to: c.windowTo },
+          path: "/cleaner",
           text: `A turnover you are assigned to changed: ${c.change}`,
+          ref: { taskId: c.id },
+        });
+    // a cleaner who is not told stands in front of a locked door
+    for (const c of r.dropped)
+      if (c.assigneeId && c.date >= today.toString())
+        await notify(deps, tx, event.orgId, {
+          kind: "task_cancelled",
+          to: c.assigneeId,
+          propertyId: payload.propertyId,
+          params: { date: c.date },
+          path: "/cleaner",
+          text: `The turnover on ${c.date} is no longer needed`,
           ref: { taskId: c.id },
         });
     // INV-14: the credential follows the stay
@@ -215,12 +221,15 @@ export async function escalateTurnovers(deps: OpsDeps): Promise<{ escalated: num
       const ops = new DrizzleOperationsRepository(tx, orgId);
       const open = await ops.openSameDayTasks(today);
       for (const e of dueEscalations(open, deps.clock.now().toString())) {
-        const cur = (e.task as (typeof open)[number]).escalatedLevel;
+        const { escalatedLevel: cur, propertyId } = e.task as (typeof open)[number];
         if (cur === e.level || cur === "property_manager") continue;
         await ops.markEscalated(e.task.id, e.level);
         await notify(deps, tx, orgId, {
           kind: "turnover_escalation",
           to: null,
+          propertyId,
+          params: { date: e.task.date, minutes: String(Math.max(0, e.minutesLeft)) },
+          path: "/operations",
           text: `Same-day changeover on ${e.task.date} has no cleaner; ${String(Math.max(0, e.minutesLeft))} minutes left in its window (${e.level.replace("_", " ")})`,
           ref: { taskId: e.task.id, level: e.level },
         });

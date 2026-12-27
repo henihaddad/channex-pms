@@ -21,6 +21,7 @@ import {
   sendScheduledReports,
   snapshotSource,
 } from "../analytics.js";
+import { orgsWithAutopilot, runAutopilot } from "../autopilot.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
@@ -40,6 +41,7 @@ import {
   deliverRequestDecision,
   pollRequests,
 } from "../messaging.js";
+import { deliverNotice } from "../notifications.js";
 import {
   escalateTurnovers,
   purgeCardMetadata,
@@ -145,7 +147,9 @@ export function buildWorkerDeps(w: WorkerWiring) {
     // Lock providers (spec 08 §8.4): manual door codes and the fake smart lock until a vendor adapter lands.
     ops: { ...base, lock: w.lock },
     // spec 09: threads and reviews mirrored from the provider; direct threads go out over mail
-    messaging: { ...base, provider: w.provider, mailer: w.mailer },
+    messaging: { ...base, provider: w.provider, mailer: w.mailer, appUrl: w.appUrl },
+    // the team hears about it by mail, in their own language
+    notice: { db: w.db, clock: w.clock, log: w.log, mailer: w.mailer, appUrl: w.appUrl },
     // spec 17: statements, PDFs and payouts
     owner: { ...base, mailer: w.mailer, payouts: w.payouts, appUrl: w.appUrl },
     // spec 11: rollups, alerts, reconciliation and scheduled reports
@@ -333,8 +337,14 @@ export async function handleQueueJob(
       const orgId = (data as { orgId: string }).orgId;
       const r = await runAutomation(d.messaging, orgId);
       if (r.sent + r.skipped + r.failed > 0) log.info({ orgId, ...r }, "automation.run.done");
+      // AP-1: what guests wrote, answered in the host's own words or passed on with a reason
+      const a = await runAutopilot(d.messaging, orgId);
+      if (a.read + a.sent > 0) log.info({ orgId, ...a }, "autopilot.run.done");
       return;
     }
+    case QUEUES.notifyDeliver:
+      await deliverNotice(d.notice, data as DomainEvent);
+      return;
     case QUEUES.system:
       await runSystemJob(w, d, name, data, ctl, enqueue);
       return;
@@ -452,7 +462,10 @@ export async function runSystemJob(
       return;
     }
     case "automation.tick": {
-      for (const orgId of await orgsWithAutomation(db))
+      for (const orgId of new Set([
+        ...(await orgsWithAutomation(db)),
+        ...(await orgsWithAutopilot(db)),
+      ]))
         await enqueue(
           QUEUES.automationRun,
           "automation.run",

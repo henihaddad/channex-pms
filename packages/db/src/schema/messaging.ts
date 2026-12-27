@@ -49,6 +49,8 @@ export const messageThread = pgTable(
     tags: jsonb("tags").notNull().default([]).$type<string[]>(),
     /** AUTO-3: a guest replied after the last automated message; cleared when a human answers or closes. */
     automationHandover: boolean("automation_handover").notNull().default(false),
+    /** The autopilot stays out of this conversation until then (spec 09 §9.11). */
+    autopilotPausedUntil: ts("autopilot_paused_until"),
     providerUpdatedAt: ts("provider_updated_at"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
@@ -88,6 +90,8 @@ export const message = pgTable(
     automationRuleId: uuid("automation_rule_id"),
     automationRuleVersion: integer("automation_rule_version"),
     automationRuleName: text("automation_rule_name"),
+    /** "We have passed this on": it reaches the guest but answers nothing, so the response clock runs on. */
+    isHolding: boolean("is_holding").notNull().default(false),
     sentAt: ts("sent_at").notNull(),
     createdAt: ts("created_at").notNull().default(now()),
   },

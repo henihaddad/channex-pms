@@ -121,6 +121,9 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   plugin_delivery: "org",
   data_export: "org",
   platform_job_request: "global",
+  // the inbox autopilot (spec 09 §9.11)
+  autopilot_settings: "org",
+  autopilot_decision: "org",
   // MCP sign-in (spec 04 §4.7b): clients, codes and refresh tokens are found before a tenant exists
   oauth_client: "global",
   oauth_grant: "org",

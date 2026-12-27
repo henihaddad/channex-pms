@@ -1,0 +1,189 @@
+import { describe, expect, it } from "vitest";
+import { createLogger } from "../logger.js";
+import { fromLine, resendMailer } from "../mailer.js";
+import { renderMail, type Mail } from "./compose.js";
+import { GUEST, TEAM } from "./copy.js";
+
+const APP = "https://pms.example";
+const ICS = "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n";
+
+/** Every mail the product sends, with the values its caller passes. */
+const MAILS: Record<string, Record<string, string>> = {
+  booking_confirmation: {
+    name: "Clara",
+    property: "Chiado Loft",
+    arrival: "2026-12-30",
+    departure: "2027-01-03",
+    reference: "BK-7Q2",
+    total: "640.00 EUR",
+    dueNow: "160.00 EUR",
+    portalUrl: `${APP}/guest?token=abc`,
+    ics: ICS,
+  },
+  booking_abandoned: {
+    name: "Clara",
+    property: "Chiado Loft",
+    arrival: "2026-12-30",
+    url: `${APP}/book/p1`,
+  },
+  guest_message: {
+    name: "Clara",
+    property: "Chiado Loft",
+    body: "Hello Clara,\n\nThe tram stops 50 metres away.\nLine 28.",
+    portalUrl: `${APP}/guest?token=abc`,
+  },
+  magic_link: { token: "t0k/en" },
+  invitation: { org: "Casa Atlântico", token: "t1", orgId: "o1" },
+  owner_statement: {
+    period: "2026-11",
+    property: "Chiado Loft",
+    netDue: "1,204.50 EUR",
+    portalUrl: `${APP}/owner/statements/s1`,
+  },
+  scheduled_report: {
+    name: "Monday numbers",
+    report: "Occupancy",
+    rows: "12",
+    attachment: `data:text/csv;base64,${Buffer.from("a,b").toString("base64")}`,
+  },
+  billing_payment_failed: { amount: "49", currency: "EUR", url: `${APP}/settings/billing` },
+  billing_dunning: { attempt: "2", url: `${APP}/settings/billing` },
+  billing_suspended: { url: `${APP}/settings/billing` },
+  break_glass_notice: { reason: "calendar stuck" },
+  automation_test: { rule: "Welcome", body: "Hello Ana", missing: "wifi_password" },
+};
+const NOTICE = {
+  property: "Chiado Loft",
+  what: "The shower is leaking",
+  urgency: "urgent",
+  date: "2026-12-30",
+  from: "11:00",
+  to: "15:00",
+  minutes: "90",
+  owner: "Marta Reis",
+  period: "2026-11",
+  url: `${APP}/inbox`,
+};
+const mail = (template: string, locale: string, params = MAILS[template]!): Mail => ({
+  to: "a@example.com",
+  template,
+  locale,
+  params,
+});
+
+describe("mail", () => {
+  it("is complete in every language: no hole, no key, no language missing", () => {
+    for (const lang of ["en", "fr", "es", "pt", "ar", "de"])
+      for (const [template, params] of Object.entries(MAILS)) {
+        const m = renderMail(mail(template, lang, params), APP);
+        for (const part of [m.subject, m.text, m.html]) {
+          expect(part, `${template} ${lang}`).not.toMatch(/\{\w+\}|undefined|\[object/);
+          expect(part.length).toBeGreaterThan(5);
+        }
+      }
+    for (const lang of ["en", "fr", "ar"])
+      for (const kind of Object.keys(TEAM.en.notices)) {
+        const m = renderMail(mail("staff_notice", lang, { ...NOTICE, kind }), APP);
+        expect(m.subject, `${kind} ${lang}`).not.toMatch(/\{\w+\}|undefined/);
+        expect(m.text).toContain(`${APP}/inbox`);
+      }
+    const keys = (o: object) => Object.keys(o).sort();
+    for (const c of Object.values(GUEST)) expect(keys(c)).toEqual(keys(GUEST.en));
+    for (const c of Object.values(TEAM)) {
+      expect(keys(c)).toEqual(keys(TEAM.en));
+      expect(keys(c.notices)).toEqual(keys(TEAM.en.notices));
+    }
+  });
+
+  it("writes to a guest in their language, as the place they booked", () => {
+    const m = renderMail(mail("booking_confirmation", "pt-PT"), APP);
+    expect(m.subject).toBe("A sua estadia em Chiado Loft está reservada");
+    expect(m.sender).toBe("Chiado Loft");
+    expect(m.text).toContain("Chegada: quarta-feira, 30 de dezembro de 2026");
+    expect(m.text).not.toContain("OTAbridge");
+    const ar = renderMail(mail("booking_confirmation", "ar"), APP);
+    expect(ar.html).toContain('dir="rtl"');
+  });
+
+  it("sends the calendar and the report as files, not as text in the mail", () => {
+    const booking = renderMail(mail("booking_confirmation", "en"), APP);
+    expect(booking.attachments).toEqual([
+      expect.objectContaining({
+        filename: "stay.ics",
+        base64: Buffer.from(ICS).toString("base64"),
+      }),
+    ]);
+    expect(booking.text + booking.html).not.toContain("VCALENDAR");
+    const report = renderMail(mail("scheduled_report", "en"), APP);
+    expect(report.attachments[0]).toMatchObject({
+      filename: "report.csv",
+      contentType: "text/csv",
+    });
+    expect(report.text + report.html).not.toContain("base64");
+  });
+
+  it("keeps a guest's text as text", () => {
+    const m = renderMail(
+      mail("guest_message", "en", {
+        property: 'Evil <img src=x onerror="x">',
+        body: "<script>alert(1)</script>\nsecond line",
+        portalUrl: "javascript:alert(1)",
+      }),
+      APP,
+    );
+    expect(m.html).not.toMatch(/<script|<img|href="javascript/i);
+    expect(m.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;<br>second line");
+    expect(
+      renderMail(mail("invitation", "en", { org: "A\r\nBcc: x@y.z", token: "t", orgId: "o" }), APP)
+        .subject,
+    ).toBe("A Bcc: x@y.z invites you to their team");
+  });
+
+  it("says what a notice of a newer version says, even without a wording for it", () => {
+    const m = renderMail(
+      mail("staff_notice", "en", { kind: "tomorrow", text: "Something new happened" }),
+      APP,
+    );
+    expect(m.subject).toBe("Something new happened");
+  });
+
+  it("puts the reader's name for us in front of the configured address", () => {
+    expect(fromLine("OTAbridge <no-reply@otabridge.com>", "Chiado Loft")).toBe(
+      '"Chiado Loft" <no-reply@otabridge.com>',
+    );
+    expect(fromLine("no-reply@otabridge.com", 'A" <x@y.z>\r\nBcc: q')).toBe(
+      '"A x@y.z Bcc: q" <no-reply@otabridge.com>',
+    );
+  });
+
+  it("hands Resend both halves, the files, the reply address and the key of the mail", async () => {
+    const calls: { headers: Record<string, string>; body: Record<string, unknown> }[] = [];
+    const mailer = resendMailer({
+      apiKey: "k",
+      from: "OTAbridge <no-reply@otabridge.com>",
+      appUrl: APP,
+      log: createLogger({ level: "silent", service: "test" }),
+      fetchImpl: (async (_url: string, init: RequestInit) => {
+        calls.push({
+          headers: init.headers as Record<string, string>,
+          body: JSON.parse(init.body as string) as Record<string, unknown>,
+        });
+        return new Response("{}", { status: 200 });
+      }) as unknown as typeof fetch,
+    });
+    await mailer.send({
+      ...mail("booking_confirmation", "en"),
+      replyTo: "host@example.com",
+      key: "confirm:1",
+    });
+    expect(calls[0]!.headers["Idempotency-Key"]).toBe("confirm:1");
+    expect(calls[0]!.body).toMatchObject({
+      from: '"Chiado Loft" <no-reply@otabridge.com>',
+      to: ["a@example.com"],
+      reply_to: "host@example.com",
+      attachments: [{ filename: "stay.ics", content: Buffer.from(ICS).toString("base64") }],
+    });
+    expect(calls[0]!.body.html).toContain("<!doctype html>");
+    expect(calls[0]!.body.text).toContain("Your stay is booked");
+  });
+});

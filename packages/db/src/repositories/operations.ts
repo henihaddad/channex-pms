@@ -60,6 +60,22 @@ export interface TaskRow {
 }
 
 /** Turnover, crews, blocks, maintenance, notes and access credentials (spec 08 §8.4, §8.6–8.8). */
+/** What a new plan did to the tasks of a property, with what their cleaners need to hear. */
+export interface Replanned {
+  created: number;
+  cancelled: number;
+  changed: {
+    id: string;
+    assigneeId: string | null;
+    change: string;
+    date: string;
+    windowFrom: string;
+    windowTo: string;
+  }[];
+  /** Tasks nobody has to do any more. */
+  dropped: { id: string; assigneeId: string | null; date: string }[];
+}
+
 export class DrizzleOperationsRepository {
   constructor(
     private readonly tx: Tx,
@@ -115,11 +131,7 @@ export class DrizzleOperationsRepository {
     from: string,
     to: string,
     opts: Parameters<typeof planTurnovers>[1] = {},
-  ): Promise<{
-    created: number;
-    cancelled: number;
-    changed: Array<{ id: string; assigneeId: string | null; change: string }>;
-  }> {
+  ): Promise<Replanned> {
     const stays = await this.staysForProperty(propertyId, from, to);
     const planned = planTurnovers(stays, opts).filter((t) => t.date >= from && t.date <= to);
     const existing = await this.existingTasks(propertyId, from, to);
@@ -135,7 +147,7 @@ export class DrizzleOperationsRepository {
           updatedAt: sql`now()`,
         })
         .where(eq(s.turnoverTask.id, t.id));
-    const changed: Array<{ id: string; assigneeId: string | null; change: string }> = [];
+    const changed: Replanned["changed"] = [];
     for (const { task, next } of r.changed) {
       const change = `window ${task.windowFrom}-${task.windowTo} → ${next.windowFrom}-${next.windowTo}${next.isSameDay !== task.isSameDay ? (next.isSameDay ? "; now a same-day changeover" : "; no longer same-day") : ""}`;
       await this.tx
@@ -151,9 +163,21 @@ export class DrizzleOperationsRepository {
           updatedAt: sql`now()`,
         })
         .where(eq(s.turnoverTask.id, task.id));
-      changed.push({ id: task.id, assigneeId: task.assigneeId, change });
+      changed.push({
+        id: task.id,
+        assigneeId: task.assigneeId,
+        change,
+        date: next.date,
+        windowFrom: next.windowFrom,
+        windowTo: next.windowTo,
+      });
     }
-    return { created: r.create.length, cancelled: r.cancel.length, changed };
+    return {
+      created: r.create.length,
+      cancelled: r.cancel.length,
+      changed,
+      dropped: r.cancel.map((t) => ({ id: t.id, assigneeId: t.assigneeId, date: t.date })),
+    };
   }
 
   private async insertTask(propertyId: string, t: PlannedTask): Promise<void> {

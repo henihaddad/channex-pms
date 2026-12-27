@@ -42,6 +42,16 @@ export {
   type OpsDeps,
 } from "./operations.js";
 export { recomputeAvailability } from "./availability.js";
+export { orgsWithAutopilot, runAutopilot, FRESH_HOURS, type AutopilotRun } from "./autopilot.js";
+export { autopilotPhrases } from "./autopilot-phrases.js";
+export {
+  deliverNotice,
+  nearestTo,
+  notifyTeam,
+  type Colleague,
+  type NoticeDeps,
+  type TeamNotice,
+} from "./notifications.js";
 export {
   syncThreads,
   pollThreads,

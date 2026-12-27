@@ -239,6 +239,13 @@
       "when": 1798373940403,
       "tag": "0033_opportunities",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798377862867,
+      "tag": "0034_autopilot",
+      "breakpoints": true
     }
   ]
 }

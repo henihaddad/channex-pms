@@ -24,6 +24,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { DrizzleAutopilotRepository } from "./autopilot.js";
 
 export interface ThreadRow {
   id: string;
@@ -159,6 +160,12 @@ export interface QueuedOutbound {
   attachmentProviderRefs: string[];
   guestEmail: string | null;
   guestName: string;
+  /** What our own mail needs around the words: the language, the place and the way back. */
+  guestLanguage: string | null;
+  bookingId: string | null;
+  departureDate: string | null;
+  propertyTitle: string;
+  contactEmail: string | null;
 }
 
 export interface RuleRow extends AutomationRule {
@@ -275,14 +282,13 @@ export class DrizzleMessagingRepository {
         providerUpdatedAt: t.updatedAt ?? nowIso,
       });
     }
-    const known = new Set(
-      (
-        await rawRows<{ pid: string }>(
-          this.tx,
-          sql`select provider_message_id as pid from message where thread_id = ${threadId} and provider_message_id is not null`,
-        )
-      ).map((r) => r.pid),
+    const stored = await rawRows<{ pid: string; is_holding: boolean }>(
+      this.tx,
+      sql`select provider_message_id as pid, is_holding from message where thread_id = ${threadId} and provider_message_id is not null`,
     );
+    const known = new Set(stored.map((r) => r.pid));
+    // "we have passed this on" comes back like any other message, and still answers nothing
+    const holding = new Set(stored.filter((r) => r.is_holding).map((r) => r.pid));
     let newInbound = 0;
     let lastInbound: string | undefined;
     let lastOutbound: string | undefined;
@@ -290,16 +296,26 @@ export class DrizzleMessagingRepository {
     for (const m of t.messages) {
       // every outbound message the provider shows us, stored already or not: a thread whose
       // reply we recorded before we tracked this still heals itself on the next poll
-      if (m.direction === "outbound") lastOutbound = later(lastOutbound, m.sentAt);
+      const answered = lastOutbound;
+      if (m.direction === "outbound" && !holding.has(m.id))
+        lastOutbound = later(lastOutbound, m.sentAt);
       if (known.has(m.id)) continue;
       if (m.direction === "outbound") {
-        // one of ours? match the oldest queued/sent message without a provider id and the same body
-        const [ours] = await rawRows<{ id: string }>(
+        // one of ours, sent a moment ago and not marked yet? Sealing the same words twice gives
+        // two different texts, so the candidates are opened and compared
+        const unmarked = await rawRows<{ id: string; body_enc: string; is_holding: boolean }>(
           this.tx,
-          sql`select m.id from message m where m.thread_id = ${threadId} and m.kind = 'guest_message' and m.direction = 'outbound'
-              and m.provider_message_id is null and m.body_enc = ${await this.crypto.seal(m.body)} order by m.sent_at asc limit 1`,
+          sql`select id, body_enc, is_holding from message where thread_id = ${threadId} and kind = 'guest_message'
+              and direction = 'outbound' and provider_message_id is null order by sent_at asc`,
         );
+        let ours: (typeof unmarked)[number] | undefined;
+        for (const candidate of unmarked) {
+          if ((await this.crypto.open(candidate.body_enc)).trim() !== m.body.trim()) continue;
+          ours = candidate;
+          break;
+        }
         if (ours) {
+          if (ours.is_holding) lastOutbound = answered;
           await this.tx.execute(
             sql`update message set provider_message_id = ${m.id}, delivery_state = 'sent' where id = ${ours.id}`,
           );
@@ -307,8 +323,9 @@ export class DrizzleMessagingRepository {
           continue;
         }
       }
+      const messageId = Id.next();
       await this.tx.insert(s.message).values({
-        id: Id.next(),
+        id: messageId,
         orgId: this.orgId,
         threadId,
         kind: "guest_message",
@@ -326,6 +343,7 @@ export class DrizzleMessagingRepository {
           id: Id.next(),
           orgId: this.orgId,
           threadId,
+          messageId,
           filename: a.filename,
           contentType: a.contentType,
           storageRef: `provider:${a.id}`,
@@ -346,7 +364,7 @@ export class DrizzleMessagingRepository {
           last_message_at = greatest(coalesce(last_message_at, ${lastInbound}), ${lastInbound}),
           first_response_due_at = case when last_outbound_at is null or last_outbound_at < ${lastInbound} then ${due} else first_response_due_at end,
           first_response_at = case when last_outbound_at is null or last_outbound_at < ${lastInbound} then null else first_response_at end,
-          automation_handover = true, state = case when state = 'closed' then 'open' else state end,
+          automation_handover = true, state = 'open', state_reason = null,
           snoozed_until = null, updated_at = now()
         where id = ${threadId}`);
     }
@@ -647,7 +665,6 @@ export class DrizzleMessagingRepository {
     return id;
   }
 
-  /** An outbound guest message, queued for `message.deliver`. Staff replies stop the SLA clock and end the automation handover. */
   /** Spec 10 §10.6: a message typed in the guest portal lands as an inbound message on the direct thread. */
   async addInboundGuestMessage(
     threadId: string,
@@ -675,12 +692,18 @@ export class DrizzleMessagingRepository {
         last_message_at = greatest(coalesce(last_message_at, ${sentAt}), ${sentAt}),
         first_response_due_at = case when last_outbound_at is null or last_outbound_at < ${sentAt} then ${due} else first_response_due_at end,
         first_response_at = case when last_outbound_at is null or last_outbound_at < ${sentAt} then null else first_response_at end,
-        automation_handover = true, state = case when state = 'closed' then 'open' else state end,
+        automation_handover = true, state = 'open', state_reason = null,
         snoozed_until = null, updated_at = now()
       where id = ${threadId}`);
     return id;
   }
 
+  /**
+   * An outbound guest message, queued for `message.deliver`. A reply stops the response clock;
+   * one from the team also ends the automation handover, and so does an automatic answer that
+   * left nothing open (`answersAll`). A `holding` message answers nothing: the thread keeps
+   * waiting for a person and the clock keeps running (spec 09 §9.11).
+   */
   async queueGuestMessage(
     threadId: string,
     m: {
@@ -690,6 +713,10 @@ export class DrizzleMessagingRepository {
       sentAt: string;
       templateId?: string | null;
       automation?: { ruleId: string; version: number; name: string };
+      answersAll?: boolean;
+      holding?: boolean;
+      /** The autopilot decision whose draft the person started from. */
+      draftOf?: string | null;
     },
   ): Promise<string> {
     const id = Id.next();
@@ -707,12 +734,31 @@ export class DrizzleMessagingRepository {
       automationRuleId: m.automation?.ruleId ?? null,
       automationRuleVersion: m.automation?.version ?? null,
       automationRuleName: m.automation?.name ?? null,
+      isHolding: m.holding ?? false,
       sentAt: m.sentAt,
     });
+    if (m.authorType === "staff") {
+      await new DrizzleAutopilotRepository(this.tx, this.orgId, this.crypto).settleByReply(
+        threadId,
+        {
+          body: m.body,
+          messageId: id,
+          by: m.authorId,
+          nowIso: m.sentAt,
+          draftOf: m.draftOf ?? null,
+        },
+      );
+    }
+    if (m.holding) {
+      await this.tx.execute(sql`
+        update message_thread set last_message_at = greatest(coalesce(last_message_at, ${m.sentAt}), ${m.sentAt}), updated_at = now()
+        where id = ${threadId}`);
+      return id;
+    }
     await this.tx.execute(sql`
       update message_thread set last_outbound_at = ${m.sentAt}, last_message_at = greatest(coalesce(last_message_at, ${m.sentAt}), ${m.sentAt}),
         first_response_at = case when first_response_at is null and last_inbound_at is not null then ${m.sentAt} else first_response_at end,
-        automation_handover = case when ${m.authorType === "staff"} then false else automation_handover end,
+        automation_handover = case when ${m.authorType === "staff" || m.answersAll === true} then false else automation_handover end,
         updated_at = now()
       where id = ${threadId}`);
     return id;
@@ -731,11 +777,19 @@ export class DrizzleMessagingRepository {
       guest_name_enc: string | null;
       email_enc: string | null;
       refs: string[] | null;
+      guest_language: string | null;
+      booking_id: string | null;
+      departure_date: string | null;
+      property_title: string;
+      contact_email: string | null;
     }>(
       this.tx,
       sql`select m.id, m.thread_id, t.provider_thread_id, t.provider, t.property_id, m.body_enc, m.attempts, t.guest_name_enc, g.email_enc,
+            coalesce(t.guest_language, g.language) as guest_language, t.booking_id, b.departure_date::text,
+            p.title as property_title, p.settings->'content'->>'email' as contact_email,
             (select array_agg(a.provider_ref) from attachment a where a.message_id = m.id and a.provider_ref is not null) as refs
-          from message m join message_thread t on t.id = m.thread_id left join guest g on g.id = t.guest_id
+          from message m join message_thread t on t.id = m.thread_id join property p on p.id = t.property_id
+          left join guest g on g.id = t.guest_id left join booking b on b.id = t.booking_id
           where m.kind = 'guest_message' and m.direction = 'outbound' and m.delivery_state = 'queued'
           order by m.sent_at asc limit ${limit}`,
     );
@@ -752,6 +806,11 @@ export class DrizzleMessagingRepository {
         attachmentProviderRefs: r.refs ?? [],
         guestEmail: r.email_enc ? await this.crypto.open(r.email_enc) : null,
         guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : "Guest",
+        guestLanguage: r.guest_language,
+        bookingId: r.booking_id,
+        departureDate: r.departure_date,
+        propertyTitle: r.property_title,
+        contactEmail: r.contact_email,
       });
     return out;
   }
@@ -1364,12 +1423,16 @@ export class DrizzleMessagingRepository {
       code_enc: string | null;
       valid_from: string | null;
       valid_to: string | null;
+      check_in: string | null;
+      check_out: string | null;
     }>(
       this.tx,
       sql`select b.arrival_date::text, b.departure_date::text, b.total_amount_minor, b.currency, b.ota_reservation_code, b.channex_booking_id,
             p.id as property_id, g.name_enc, g.surname_enc, g.language, p.title as property_title, p.address, p.settings,
             u.name as unit_name, u.access as unit_access, u.attributes as unit_attributes,
-            ac.value_enc as code_enc, ac.valid_from::text, ac.valid_to::text
+            ac.value_enc as code_enc, ac.valid_from::text, ac.valid_to::text,
+            (select pol.check_in_time from policy pol where pol.property_id = p.id order by pol.id limit 1) as check_in,
+            (select pol.check_out_time from policy pol where pol.property_id = p.id order by pol.id limit 1) as check_out
           from booking b join property p on p.id = b.property_id
           left join guest g on g.id = b.guest_id
           left join booking_room br on br.booking_id = b.id
@@ -1384,7 +1447,11 @@ export class DrizzleMessagingRepository {
     const money = (minor: number) => `${(minor / 100).toFixed(2)} ${b.currency}`;
     const access = b.unit_access ?? {};
     const attrs = b.unit_attributes ?? {};
-    const settings = b.settings;
+    // the number on the listing (spec 03 §3.2); `contact_phone` is where an import may put it
+    const content = (b.settings.content ?? {}) as Record<string, unknown>;
+    const phone = [content.phone, b.settings.contact_phone].find(
+      (x): x is string => typeof x === "string" && x.trim() !== "",
+    );
     // The guest guide as `{{guide.*}}` (spec 10 §10.6b). Only a published guide feeds a
     // template: GUIDE-1 holds whether the words reach the guest through the portal or a
     // message. The guest's own language first, then the org's fallback.
@@ -1425,15 +1492,9 @@ export class DrizzleMessagingRepository {
       property: {
         name: b.property_title,
         address: Object.values(b.address).filter(Boolean).join(", "),
-        ...(typeof settings.check_in_time === "string"
-          ? { check_in_time: settings.check_in_time }
-          : {}),
-        ...(typeof settings.check_out_time === "string"
-          ? { check_out_time: settings.check_out_time }
-          : {}),
-        ...(typeof settings.contact_phone === "string"
-          ? { contact_phone: settings.contact_phone }
-          : {}),
+        ...(b.check_in ? { check_in_time: b.check_in } : {}),
+        ...(b.check_out ? { check_out_time: b.check_out } : {}),
+        ...(phone ? { contact_phone: phone } : {}),
       },
       access: {
         ...(b.code_enc ? { code: await this.crypto.open(b.code_enc) } : {}),

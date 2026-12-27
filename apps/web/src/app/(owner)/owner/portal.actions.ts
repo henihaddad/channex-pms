@@ -174,10 +174,12 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
       "owner_stay",
     );
     await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "owner_stay");
-    await notifyManager(ctx, "owner_stay", `${ownerName} blocked ${from} → ${to}`, {
+    await notifyManager(ctx, {
+      kind: "owner_stay",
+      text: `${ownerName} blocked ${from} → ${to}`,
       propertyId,
-      from,
-      to,
+      params: { owner: ownerName, from, to },
+      path: `/calendar?propertyId=${propertyId}&from=${from}`,
     });
     revalidatePath("/owner/calendar");
     revalidatePath("/owner");
@@ -232,12 +234,13 @@ export const disputeStatementAction = withPermission<[FormData], void>(
     const reason = String(fd.get("reason") ?? "").trim();
     if (reason === "") throw new HttpProblem(422, "reason", "Say what looks wrong");
     await openDisputeThread(ctx, id, o.name, reason);
-    await notifyManager(
-      ctx,
-      "statement_dispute",
-      `${o.name} disputed statement ${st.periodFrom.slice(0, 7)}`,
-      { statementId: id },
-    );
+    await notifyManager(ctx, {
+      kind: "statement_dispute",
+      text: `${o.name} disputed statement ${st.periodFrom.slice(0, 7)}`,
+      propertyId: st.propertyId,
+      params: { owner: o.name, period: st.periodFrom.slice(0, 7) },
+      path: `/owners/statements/${id}`,
+    });
     revalidatePath(`/owner/statements/${id}`);
   },
 );
@@ -286,7 +289,13 @@ export const raiseIssueAction = withPermission<[FormData], void>(
       category: "general",
       description: `${description} (raised by owner ${ownerName})`,
     });
-    await notifyManager(ctx, "owner_issue", `${ownerName} raised an issue`, { propertyId });
+    await notifyManager(ctx, {
+      kind: "owner_issue",
+      text: `${ownerName} raised an issue`,
+      propertyId,
+      params: { owner: ownerName },
+      path: "/maintenance",
+    });
     revalidatePath("/owner/maintenance");
   },
 );

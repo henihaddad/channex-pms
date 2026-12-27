@@ -54,7 +54,7 @@ const isLanguage = (l: string | null): l is AutopilotLanguage =>
   (AUTOPILOT_LANGUAGES as readonly (string | null)[]).includes(l);
 
 /** The property's own calendar day. */
-const dayIn = (iso: string, timeZone: string): string =>
+export const dayIn = (iso: string, timeZone: string): string =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -185,8 +185,11 @@ export function decide(
           subject: null,
           source: "booking",
           section: null,
+          // "looking forward to Monday" is for people who are still to come
           text: phrases.hello(
-            phase === "before" || phase === "during" ? (facts.stay?.arrivalDate ?? null) : null,
+            facts.stay && !facts.stay.cancelled && facts.stay.arrivalDate >= today
+              ? facts.stay.arrivalDate
+              : null,
           ),
         },
       ]
@@ -299,7 +302,11 @@ const greet = (
   texts: readonly string[],
   phrases: AutopilotPhrases,
   facts: AutopilotFacts,
-): string => [phrases.greeting(facts.guestFirstName), ...texts].filter(Boolean).join("\n\n");
+): string =>
+  // "Hi Marta," again on the third answer of the day is how a machine talks
+  [facts.sentToday > 0 ? "" : phrases.greeting(facts.guestFirstName), ...texts]
+    .filter(Boolean)
+    .join("\n\n");
 
 /** "Thanks!" in answer to a message the system sent needs no welcome speech. */
 const isShortThanks = (talk: readonly Reading[]): boolean =>

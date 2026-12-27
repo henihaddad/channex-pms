@@ -432,7 +432,7 @@ async function createListing(
     timezone: "Europe/Lisbon",
     state: "live",
     address: {
-      line1: spec.street,
+      street: spec.street,
       city: spec.city,
       postcode: spec.postcode,
       country: "PT",

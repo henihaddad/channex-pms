@@ -1,13 +1,12 @@
-import { Id, type AgreementTerms, type ExpenseCategory } from "@pms/core";
+import type { AgreementTerms, ExpenseCategory } from "@pms/core";
 import {
   DrizzleMessagingRepository,
   DrizzleOwnerRepository,
-  enqueueOutbox,
   rawRows,
   sql,
   type OwnerRow,
 } from "@pms/db";
-import { executePayout } from "@pms/jobs";
+import { executePayout, notifyTeam, type TeamNotice } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -118,17 +117,12 @@ export async function propertyCurrency(ctx: ActorCtx, propertyId: string): Promi
 /** PORT-2: owner actions notify the responsible manager through the outbox like any other actor's. */
 export async function notifyManager(
   ctx: ActorCtx,
-  kind: string,
-  text: string,
-  ref: Record<string, unknown>,
+  notice: Pick<TeamNotice, "propertyId" | "params" | "path"> & { kind: string; text: string },
 ): Promise<void> {
-  await enqueueOutbox(ctx.tx, {
-    type: `notify.${kind}`,
-    orgId: ctx.orgId as Id,
-    aggregate: { kind: "notification", id: Id.next() },
-    payload: { kind, to: null, text, ref },
-    occurredAt: new Date().toISOString(),
-    dedupeKey: `notify:${kind}:${JSON.stringify(ref)}:${String(Date.now())}`,
+  await notifyTeam(ctx.tx, ctx.orgId, new Date().toISOString(), {
+    ...notice,
+    to: null,
+    dedupeKey: `${JSON.stringify([notice.propertyId, notice.params])}:${String(Date.now())}`,
   });
 }
 

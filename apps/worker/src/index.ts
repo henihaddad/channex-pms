@@ -83,6 +83,7 @@ const CONCURRENCY: Partial<Record<QueueName, number>> = {
   [QUEUES.reconcileAri]: 1,
   [QUEUES.messagesSync]: 2,
   [QUEUES.automationRun]: 1,
+  [QUEUES.notifyDeliver]: 2,
   [QUEUES.system]: 2,
 };
 const CONSUMED: QueueName[] = [
@@ -92,6 +93,7 @@ const CONSUMED: QueueName[] = [
   QUEUES.reconcileAri,
   QUEUES.messagesSync,
   QUEUES.automationRun,
+  QUEUES.notifyDeliver,
   QUEUES.system,
 ];
 

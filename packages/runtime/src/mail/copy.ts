@@ -1,0 +1,432 @@
+/**
+ * What our mails say, by language. Guests are written to in the five languages the guest
+ * guide speaks; the team in the three the console speaks. Someone reads these at the
+ * airport, so: what happened, what to do, one button.
+ */
+
+export interface GuestCopy {
+  linkHint: string;
+  confirmationSubject: string;
+  confirmationHeading: string;
+  confirmationText: string;
+  confirmationButton: string;
+  confirmationNote: string;
+  arrival: string;
+  departure: string;
+  reference: string;
+  total: string;
+  paidNow: string;
+  abandonedSubject: string;
+  abandonedHeading: string;
+  abandonedText: string;
+  abandonedButton: string;
+  abandonedNote: string;
+  messageSubject: string;
+  messageHeading: string;
+  messageButton: string;
+  messageNote: string;
+}
+
+export const GUEST: Record<"en" | "fr" | "es" | "pt" | "ar", GuestCopy> = {
+  en: {
+    linkHint: "If the button does not work, open this address:",
+    confirmationSubject: "Your stay at {property} is booked",
+    confirmationHeading: "Your stay is booked",
+    confirmationText:
+      "Thank you, {name}. Your stay at {property} is confirmed. Your guest page has the address, how to get in and everything about the place.",
+    confirmationButton: "Open your guest page",
+    confirmationNote:
+      "The link is yours alone, so keep this email. The attached file adds the stay to your calendar.",
+    arrival: "Arrival",
+    departure: "Departure",
+    reference: "Reference",
+    total: "Total",
+    paidNow: "Paid now",
+    abandonedSubject: "Your booking at {property} is not finished",
+    abandonedHeading: "Your booking is not finished yet",
+    abandonedText:
+      "Hello {name}, you started to book {property} from {arrival}. If you still want those nights, you can pick up where you left off.",
+    abandonedButton: "Look at the dates again",
+    abandonedNote: "We write about this only once.",
+    messageSubject: "Message from {property}",
+    messageHeading: "A message about your stay",
+    messageButton: "Answer on your guest page",
+    messageNote: "Please answer there, so that your reply reaches us straight away.",
+  },
+  fr: {
+    linkHint: "Si le bouton ne fonctionne pas, ouvrez cette adresse :",
+    confirmationSubject: "Votre séjour à {property} est réservé",
+    confirmationHeading: "Votre séjour est réservé",
+    confirmationText:
+      "Merci, {name}. Votre séjour à {property} est confirmé. Votre page voyageur contient l’adresse, comment entrer et tout ce qu’il faut savoir sur le logement.",
+    confirmationButton: "Ouvrir votre page voyageur",
+    confirmationNote:
+      "Ce lien n’est qu’à vous : gardez cet e-mail. Le fichier joint ajoute le séjour à votre agenda.",
+    arrival: "Arrivée",
+    departure: "Départ",
+    reference: "Référence",
+    total: "Total",
+    paidNow: "Payé maintenant",
+    abandonedSubject: "Votre réservation à {property} n’est pas terminée",
+    abandonedHeading: "Votre réservation n’est pas encore terminée",
+    abandonedText:
+      "Bonjour {name}, vous avez commencé à réserver {property} à partir du {arrival}. Si ces nuits vous intéressent toujours, vous pouvez reprendre où vous en étiez.",
+    abandonedButton: "Revoir les dates",
+    abandonedNote: "Nous n’écrivons qu’une seule fois à ce sujet.",
+    messageSubject: "Message de {property}",
+    messageHeading: "Un message sur votre séjour",
+    messageButton: "Répondre sur votre page voyageur",
+    messageNote: "Répondez là-bas, pour que votre message nous arrive tout de suite.",
+  },
+  es: {
+    linkHint: "Si el botón no funciona, abra esta dirección:",
+    confirmationSubject: "Su estancia en {property} está reservada",
+    confirmationHeading: "Su estancia está reservada",
+    confirmationText:
+      "Gracias, {name}. Su estancia en {property} está confirmada. En su página de huésped encontrará la dirección, cómo entrar y todo sobre el alojamiento.",
+    confirmationButton: "Abrir su página de huésped",
+    confirmationNote:
+      "El enlace es solo suyo, así que guarde este correo. El archivo adjunto añade la estancia a su calendario.",
+    arrival: "Llegada",
+    departure: "Salida",
+    reference: "Referencia",
+    total: "Total",
+    paidNow: "Pagado ahora",
+    abandonedSubject: "Su reserva en {property} no está terminada",
+    abandonedHeading: "Su reserva aún no está terminada",
+    abandonedText:
+      "Hola, {name}: empezó a reservar {property} a partir del {arrival}. Si todavía quiere esas noches, puede seguir donde lo dejó.",
+    abandonedButton: "Volver a ver las fechas",
+    abandonedNote: "Solo escribimos una vez sobre esto.",
+    messageSubject: "Mensaje de {property}",
+    messageHeading: "Un mensaje sobre su estancia",
+    messageButton: "Responder en su página de huésped",
+    messageNote: "Responda allí, por favor, para que su mensaje nos llegue enseguida.",
+  },
+  pt: {
+    linkHint: "Se o botão não funcionar, abra este endereço:",
+    confirmationSubject: "A sua estadia em {property} está reservada",
+    confirmationHeading: "A sua estadia está reservada",
+    confirmationText:
+      "Obrigado, {name}. A sua estadia em {property} está confirmada. Na sua página de hóspede encontra a morada, como entrar e tudo sobre a casa.",
+    confirmationButton: "Abrir a sua página de hóspede",
+    confirmationNote:
+      "A ligação é só sua, por isso guarde este e-mail. O ficheiro em anexo adiciona a estadia ao seu calendário.",
+    arrival: "Chegada",
+    departure: "Partida",
+    reference: "Referência",
+    total: "Total",
+    paidNow: "Pago agora",
+    abandonedSubject: "A sua reserva em {property} não está terminada",
+    abandonedHeading: "A sua reserva ainda não está terminada",
+    abandonedText:
+      "Olá, {name}. Começou a reservar {property} a partir de {arrival}. Se ainda quiser essas noites, pode continuar de onde parou.",
+    abandonedButton: "Voltar a ver as datas",
+    abandonedNote: "Só escrevemos uma vez sobre isto.",
+    messageSubject: "Mensagem de {property}",
+    messageHeading: "Uma mensagem sobre a sua estadia",
+    messageButton: "Responder na sua página de hóspede",
+    messageNote: "Responda lá, por favor, para que a sua mensagem nos chegue logo.",
+  },
+  ar: {
+    linkHint: "إذا لم يعمل الزر، افتحوا هذا العنوان:",
+    confirmationSubject: "تم حجز إقامتكم في {property}",
+    confirmationHeading: "تم حجز إقامتكم",
+    confirmationText:
+      "شكرًا {name}. إقامتكم في {property} مؤكدة. تجدون في صفحة الضيف الخاصة بكم العنوان وطريقة الدخول وكل ما يخص المكان.",
+    confirmationButton: "افتحوا صفحة الضيف",
+    confirmationNote:
+      "هذا الرابط خاص بكم، فاحتفظوا بهذه الرسالة. الملف المرفق يضيف الإقامة إلى تقويمكم.",
+    arrival: "الوصول",
+    departure: "المغادرة",
+    reference: "رقم الحجز",
+    total: "المجموع",
+    paidNow: "المدفوع الآن",
+    abandonedSubject: "حجزكم في {property} لم يكتمل",
+    abandonedHeading: "حجزكم لم يكتمل بعد",
+    abandonedText:
+      "مرحبًا {name}، بدأتم حجز {property} ابتداءً من {arrival}. إذا كنتم ما زلتم ترغبون في هذه الليالي، يمكنكم المتابعة من حيث توقفتم.",
+    abandonedButton: "عودوا إلى التواريخ",
+    abandonedNote: "لا نكتب بشأن هذا إلا مرة واحدة.",
+    messageSubject: "رسالة من {property}",
+    messageHeading: "رسالة بخصوص إقامتكم",
+    messageButton: "أجيبوا من صفحة الضيف",
+    messageNote: "نرجو الرد من هناك حتى تصلنا رسالتكم فورًا.",
+  },
+};
+
+export interface NoticeCopy {
+  subject: string;
+  text: string;
+  button: string;
+}
+
+export interface TeamCopy {
+  linkHint: string;
+  magicSubject: string;
+  magicText: string;
+  magicButton: string;
+  magicNote: string;
+  inviteSubject: string;
+  inviteText: string;
+  inviteButton: string;
+  statementSubject: string;
+  statementText: string;
+  statementButton: string;
+  property: string;
+  due: string;
+  reportSubject: string;
+  reportText: string;
+  paymentFailedSubject: string;
+  paymentFailedText: string;
+  dunningSubject: string;
+  dunningText: string;
+  suspendedSubject: string;
+  suspendedText: string;
+  billingButton: string;
+  breakGlassSubject: string;
+  breakGlassText: string;
+  testSubject: string;
+  testText: string;
+  testMissing: string;
+  urgent: string;
+  /** Shown under a notice, so nobody wonders why it came to them. */
+  why: string;
+  notices: Record<string, NoticeCopy>;
+}
+
+export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
+  en: {
+    linkHint: "If the button does not work, open this address:",
+    magicSubject: "Your sign-in link",
+    magicText: "Press the button to sign in. The link works once and only for a short time.",
+    magicButton: "Sign in",
+    magicNote: "If you did not ask for it, ignore this email: nobody can sign in without it.",
+    inviteSubject: "{org} invites you to their team",
+    inviteText: "{org} wants you to work with them on OTAbridge, where they run their properties.",
+    inviteButton: "Accept the invitation",
+    statementSubject: "Your statement for {period} is ready",
+    statementText: "The statement for {property} is ready to read. A copy stays in your portal.",
+    statementButton: "Read the statement",
+    property: "Property",
+    due: "Due to you",
+    reportSubject: "{name}: your scheduled report",
+    reportText: "The report “{report}” is attached. It has {rows} rows.",
+    paymentFailedSubject: "Your payment did not go through",
+    paymentFailedText:
+      "We could not collect {amount} {currency} for your subscription. Your calendars and bookings keep syncing while you check the payment method.",
+    dunningSubject: "Your payment failed again",
+    dunningText:
+      "We tried again (attempt {attempt}) and the payment still does not go through. Your calendars and bookings keep syncing for now.",
+    suspendedSubject: "Your console is closed until the invoice is paid",
+    suspendedText:
+      "The invoice is still open, so the console is closed. Your calendars and bookings keep syncing, and nothing is deleted.",
+    billingButton: "Check the payment",
+    breakGlassSubject: "Our support team opened your account",
+    breakGlassText:
+      "Someone from support had to open your account without asking first. The reason they gave: {reason}. Everything they do is in your activity log.",
+    testSubject: "Test of “{rule}”",
+    testText: "This is how the message would read for your next stay:",
+    testMissing: "Not known for that stay, so left out: {missing}.",
+    urgent: "Urgent",
+    why: "You get this because you look after this property.",
+    notices: {
+      guest_reported_problem: {
+        subject: "{property}: a guest reports a problem",
+        text: "They wrote: “{what}”\nIt is on your maintenance list too, so it will not be forgotten.",
+        button: "Open the conversation",
+      },
+      guests_left: {
+        subject: "{property} is empty, you can start",
+        text: "The guests wrote that they have left.",
+        button: "Open your tasks",
+      },
+      task_changed: {
+        subject: "{property}: your cleaning on {date} changed",
+        text: "The new time is {from} to {to}.",
+        button: "Open your tasks",
+      },
+      task_cancelled: {
+        subject: "{property}: no cleaning on {date} after all",
+        text: "The booking changed, so you do not need to go.",
+        button: "Open your tasks",
+      },
+      turnover_escalation: {
+        subject: "Nobody is cleaning {property} on {date} yet",
+        text: "New guests arrive the same day, and {minutes} minutes are left to clean.",
+        button: "Give it to someone",
+      },
+      owner_stay: {
+        subject: "{owner} will stay at {property}",
+        text: "They arrive on {from} and leave on {to}. The calendar is already closed for those nights.",
+        button: "See the calendar",
+      },
+      statement_dispute: {
+        subject: "{owner} questions a statement",
+        text: "It is the statement for {period}. Their note is on it.",
+        button: "Open the statement",
+      },
+      owner_issue: {
+        subject: "{owner} reports a problem at {property}",
+        text: "It is on your maintenance list.",
+        button: "See the list",
+      },
+    },
+  },
+  fr: {
+    linkHint: "Si le bouton ne fonctionne pas, ouvrez cette adresse :",
+    magicSubject: "Votre lien de connexion",
+    magicText:
+      "Appuyez sur le bouton pour vous connecter. Le lien ne marche qu’une fois et pendant peu de temps.",
+    magicButton: "Se connecter",
+    magicNote:
+      "Si vous ne l’avez pas demandé, ignorez cet e-mail : personne ne peut se connecter sans lui.",
+    inviteSubject: "{org} vous invite dans son équipe",
+    inviteText: "{org} souhaite travailler avec vous sur OTAbridge, où se gèrent ses logements.",
+    inviteButton: "Accepter l’invitation",
+    statementSubject: "Votre relevé de {period} est prêt",
+    statementText: "Le relevé de {property} est prêt. Une copie reste dans votre espace.",
+    statementButton: "Lire le relevé",
+    property: "Logement",
+    due: "À vous verser",
+    reportSubject: "{name} : votre rapport programmé",
+    reportText: "Le rapport « {report} » est en pièce jointe. Il compte {rows} lignes.",
+    paymentFailedSubject: "Votre paiement n’est pas passé",
+    paymentFailedText:
+      "Nous n’avons pas pu prélever {amount} {currency} pour votre abonnement. Vos calendriers et vos réservations continuent de se synchroniser pendant que vous vérifiez le moyen de paiement.",
+    dunningSubject: "Votre paiement a de nouveau échoué",
+    dunningText:
+      "Nous avons réessayé (tentative {attempt}) et le paiement ne passe toujours pas. Vos calendriers et vos réservations continuent de se synchroniser pour l’instant.",
+    suspendedSubject: "Votre console est fermée jusqu’au paiement de la facture",
+    suspendedText:
+      "La facture est toujours ouverte, la console est donc fermée. Vos calendriers et vos réservations continuent de se synchroniser, et rien n’est supprimé.",
+    billingButton: "Vérifier le paiement",
+    breakGlassSubject: "Notre support a ouvert votre compte",
+    breakGlassText:
+      "Une personne du support a dû ouvrir votre compte sans demander avant. La raison donnée : {reason}. Tout ce qu’elle fait figure dans votre journal d’activité.",
+    testSubject: "Test de « {rule} »",
+    testText: "Voici ce que dirait le message pour votre prochain séjour :",
+    testMissing: "Inconnu pour ce séjour, donc laissé de côté : {missing}.",
+    urgent: "Urgent",
+    why: "Vous recevez ceci parce que vous vous occupez de ce logement.",
+    notices: {
+      guest_reported_problem: {
+        subject: "{property} : un voyageur signale un problème",
+        text: "Il a écrit : « {what} »\nC’est aussi dans votre liste de maintenance, rien ne sera oublié.",
+        button: "Ouvrir la conversation",
+      },
+      guests_left: {
+        subject: "{property} est vide, vous pouvez commencer",
+        text: "Les voyageurs ont écrit qu’ils sont partis.",
+        button: "Ouvrir vos tâches",
+      },
+      task_changed: {
+        subject: "{property} : votre ménage du {date} a changé",
+        text: "Le nouvel horaire est de {from} à {to}.",
+        button: "Ouvrir vos tâches",
+      },
+      task_cancelled: {
+        subject: "{property} : finalement pas de ménage le {date}",
+        text: "La réservation a changé, vous n’avez pas besoin d’y aller.",
+        button: "Ouvrir vos tâches",
+      },
+      turnover_escalation: {
+        subject: "Personne pour le ménage de {property} le {date}",
+        text: "De nouveaux voyageurs arrivent le même jour, et il reste {minutes} minutes pour nettoyer.",
+        button: "Confier la tâche",
+      },
+      owner_stay: {
+        subject: "{owner} séjournera à {property}",
+        text: "Arrivée le {from}, départ le {to}. Le calendrier est déjà fermé pour ces nuits.",
+        button: "Voir le calendrier",
+      },
+      statement_dispute: {
+        subject: "{owner} conteste un relevé",
+        text: "Il s’agit du relevé de {period}. Sa remarque y figure.",
+        button: "Ouvrir le relevé",
+      },
+      owner_issue: {
+        subject: "{owner} signale un problème à {property}",
+        text: "C’est dans votre liste de maintenance.",
+        button: "Voir la liste",
+      },
+    },
+  },
+  ar: {
+    linkHint: "إذا لم يعمل الزر، افتحوا هذا العنوان:",
+    magicSubject: "رابط الدخول الخاص بكم",
+    magicText: "اضغطوا على الزر للدخول. يعمل الرابط مرة واحدة ولمدة قصيرة فقط.",
+    magicButton: "الدخول",
+    magicNote: "إذا لم تطلبوه، تجاهلوا هذه الرسالة: لا أحد يستطيع الدخول من دونها.",
+    inviteSubject: "{org} تدعوكم إلى فريقها",
+    inviteText: "تودّ {org} أن تعملوا معها على OTAbridge، حيث تدير عقاراتها.",
+    inviteButton: "قبول الدعوة",
+    statementSubject: "كشف حسابكم لشهر {period} جاهز",
+    statementText: "كشف حساب {property} جاهز للقراءة، وتبقى نسخة منه في بوابتكم.",
+    statementButton: "قراءة الكشف",
+    property: "العقار",
+    due: "المستحق لكم",
+    reportSubject: "{name}: تقريركم المجدول",
+    reportText: "التقرير «{report}» مرفق، وفيه {rows} سطرًا.",
+    paymentFailedSubject: "لم تتم عملية الدفع",
+    paymentFailedText:
+      "لم نتمكن من تحصيل {amount} {currency} لاشتراككم. تستمر مزامنة تقاويمكم وحجوزاتكم ريثما تتحققون من وسيلة الدفع.",
+    dunningSubject: "فشل الدفع مرة أخرى",
+    dunningText:
+      "حاولنا مجددًا (المحاولة {attempt}) وما زال الدفع لا يتم. تستمر مزامنة تقاويمكم وحجوزاتكم في الوقت الحالي.",
+    suspendedSubject: "لوحة التحكم مغلقة حتى دفع الفاتورة",
+    suspendedText:
+      "ما زالت الفاتورة غير مدفوعة، لذلك أُغلقت لوحة التحكم. تستمر مزامنة تقاويمكم وحجوزاتكم، ولا يُحذف أي شيء.",
+    billingButton: "التحقق من الدفع",
+    breakGlassSubject: "فتح فريق الدعم حسابكم",
+    breakGlassText:
+      "اضطر أحد أفراد الدعم إلى فتح حسابكم دون طلب مسبق. السبب المذكور: {reason}. كل ما يقوم به مسجل في سجل النشاط.",
+    testSubject: "تجربة «{rule}»",
+    testText: "هكذا ستبدو الرسالة لإقامتكم القادمة:",
+    testMissing: "غير معروف لهذه الإقامة، لذلك تُرك: {missing}.",
+    urgent: "عاجل",
+    why: "تصلكم هذه الرسالة لأنكم تهتمون بهذا العقار.",
+    notices: {
+      guest_reported_problem: {
+        subject: "{property}: ضيف يبلّغ عن مشكلة",
+        text: "كتب الضيف: «{what}»\nوهي أيضًا في قائمة الصيانة، فلن تُنسى.",
+        button: "فتح المحادثة",
+      },
+      guests_left: {
+        subject: "{property} فارغ، يمكنكم البدء",
+        text: "كتب الضيوف أنهم غادروا.",
+        button: "فتح مهامكم",
+      },
+      task_changed: {
+        subject: "{property}: تغيّر موعد التنظيف يوم {date}",
+        text: "الموعد الجديد من {from} إلى {to}.",
+        button: "فتح مهامكم",
+      },
+      task_cancelled: {
+        subject: "{property}: لا حاجة إلى التنظيف يوم {date}",
+        text: "تغيّر الحجز، فلا داعي للذهاب.",
+        button: "فتح مهامكم",
+      },
+      turnover_escalation: {
+        subject: "لا أحد لتنظيف {property} يوم {date} بعد",
+        text: "يصل ضيوف جدد في اليوم نفسه، وبقيت {minutes} دقيقة للتنظيف.",
+        button: "إسناد المهمة",
+      },
+      owner_stay: {
+        subject: "{owner} سيقيم في {property}",
+        text: "الوصول {from} والمغادرة {to}. التقويم مغلق بالفعل لهذه الليالي.",
+        button: "عرض التقويم",
+      },
+      statement_dispute: {
+        subject: "{owner} يعترض على كشف حساب",
+        text: "يتعلق الأمر بكشف {period}، وملاحظته مكتوبة عليه.",
+        button: "فتح الكشف",
+      },
+      owner_issue: {
+        subject: "{owner} يبلّغ عن مشكلة في {property}",
+        text: "وهي في قائمة الصيانة.",
+        button: "عرض القائمة",
+      },
+    },
+  },
+};

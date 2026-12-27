@@ -33,6 +33,7 @@ import {
   asSystem,
   DrizzleChannelRepository,
   DrizzleGuideRepository,
+  DrizzleBookingEngineRepository,
   DrizzleMessagingRepository,
   rawRows,
   sql,
@@ -51,6 +52,8 @@ export interface MessagingDeps {
   log: Logger;
   /** `direct` threads (staff bookings, the booking engine) go out over our own mail. */
   mailer?: Mailer;
+  /** Where the guest page lives, so that a guest who gets a mail can answer it. */
+  appUrl?: string;
   sla?: SlaTargets;
 }
 
@@ -371,6 +374,33 @@ export async function pollReviews(deps: MessagingDeps, orgId?: string): Promise<
   return created;
 }
 
+/** How long a guest page stays open after the stay: receipts and forgotten things come late. */
+const GUEST_PAGE_DAYS = 30;
+
+/**
+ * A mail a guest cannot answer is a dead end. Ours go out from an address nobody reads, so
+ * each one brings its own link to the guest page, where an answer lands in the inbox.
+ */
+async function guestPageLink(
+  deps: MessagingDeps,
+  orgId: string,
+  m: { bookingId: string | null; departureDate: string | null },
+): Promise<string | null> {
+  if (!deps.appUrl || !m.bookingId || !m.departureDate) return null;
+  const closes = Date.parse(`${m.departureDate}T00:00:00Z`) + GUEST_PAGE_DAYS * 86_400_000;
+  if (closes <= Number(deps.clock.now().epochMilliseconds)) return null;
+  const token = deps.crypto.randomToken(32);
+  const bookingId = m.bookingId;
+  await asSystem(deps.db, orgId, (tx) =>
+    new DrizzleBookingEngineRepository(tx, orgId, deps.crypto).createGuestSession(
+      bookingId,
+      deps.crypto.sha256Hex(token),
+      new Date(closes).toISOString(),
+    ),
+  );
+  return `${deps.appUrl}/guest?token=${token}`;
+}
+
 /**
  * CXMSG-4: deliver queued guest messages and review responses. Only rows the
  * repository selected as guest messages get here, and `assertSendable` checks
@@ -408,11 +438,19 @@ export async function deliverOutbound(
       if (m.provider === "direct") {
         if (!deps.mailer) throw new Error("no mail transport for direct threads");
         if (!m.guestEmail) throw new Error("guest has no email address");
+        const portalUrl = await guestPageLink(deps, orgId, m);
         await deps.mailer.send({
           to: m.guestEmail,
           template: "guest_message",
-          locale: "en",
-          params: { name: m.guestName, body: entry.body },
+          locale: m.guestLanguage ?? "en",
+          params: {
+            name: m.guestName,
+            property: m.propertyTitle,
+            body: entry.body,
+            ...(portalUrl ? { portalUrl } : {}),
+          },
+          ...(m.contactEmail ? { replyTo: m.contactEmail } : {}),
+          key: `message:${m.id}`,
         });
         providerMessageId = `mail:${m.id}`;
       } else {

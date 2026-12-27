@@ -65,6 +65,20 @@ export {
   type SmartRunSummary,
 } from "./smart-pricing.js";
 export { DrizzleOpportunityRepository, type OpportunityActionRow } from "./opportunities.js";
+export {
+  DrizzleAutopilotRepository,
+  isAutopilotMode,
+  isAutopilotTopic,
+  OPEN_STATES,
+  type AutopilotDecisionDetail,
+  type AutopilotDecisionRow,
+  type AutopilotLogRow,
+  type AutopilotPropertyRow,
+  type AutopilotScope,
+  type AutopilotState,
+  type AutopilotStats,
+  type AutopilotThreadRow,
+} from "./autopilot.js";
 export { DrizzleBillingRepository, type FolioView } from "./billing.js";
 export {
   DrizzleReservationRepository,

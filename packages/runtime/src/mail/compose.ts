@@ -1,0 +1,242 @@
+import type { Mailer } from "@pms/core";
+import { GUEST, TEAM, type GuestCopy, type TeamCopy } from "./copy.js";
+import { toHtml, toText, type MailContent } from "./layout.js";
+
+export type Mail = Parameters<Mailer["send"]>[0];
+
+export interface MailAttachment {
+  filename: string;
+  contentType: string;
+  base64: string;
+}
+
+export interface RenderedMail {
+  subject: string;
+  text: string;
+  html: string;
+  /** The name in front of the address: a guest knows the place, not the software behind it. */
+  sender: string;
+  attachments: MailAttachment[];
+}
+
+const PRODUCT = "OTAbridge";
+const GUEST_TEMPLATES = new Set(["booking_confirmation", "booking_abandoned", "guest_message"]);
+
+const language = (locale: string): string => locale.toLowerCase().split(/[-_]/)[0] ?? "en";
+
+const fill = (text: string, values: Record<string, string>): string =>
+  text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
+
+/** "Wednesday, 30 December 2026": a mail is read far from a calendar, so the weekday helps. */
+function longDate(iso: string, lang: string, year: boolean): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    ...(year ? { year: "numeric" as const } : {}),
+    timeZone: "UTC",
+  }).format(new Date(`${iso}T00:00:00Z`));
+}
+
+/** "November 2026" for a statement's `2026-11`. */
+function monthOf(period: string, lang: string): string {
+  if (!/^\d{4}-\d{2}$/.test(period)) return period;
+  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${period}-01T00:00:00Z`));
+}
+
+/**
+ * The names and dates of a mail as its reader should see them. The team works in the coming
+ * days and reads without the year; `from` and `to` are dates for a stay and times for a cleaning.
+ */
+function readable(
+  params: Record<string, string>,
+  lang: string,
+  year: boolean,
+): Record<string, string> {
+  const out: Record<string, string> = { ...params };
+  for (const key of ["arrival", "departure", "date", "from", "to"])
+    if (out[key]) out[key] = longDate(out[key], lang, year);
+  if (out.period) out.period = monthOf(out.period, lang);
+  return out;
+}
+
+function guestContent(mail: Mail, c: GuestCopy, v: Record<string, string>): MailContent | null {
+  const link = mail.params.portalUrl ?? mail.params.url;
+  const button = (label: string) => (link ? { label, url: link } : null);
+  switch (mail.template) {
+    case "booking_confirmation":
+      return {
+        subject: fill(c.confirmationSubject, v),
+        heading: c.confirmationHeading,
+        paragraphs: [fill(c.confirmationText, v)],
+        facts: (
+          [
+            [c.arrival, v.arrival],
+            [c.departure, v.departure],
+            [c.reference, v.reference],
+            [c.total, v.total],
+            [c.paidNow, v.dueNow],
+          ] as [string, string | undefined][]
+        ).filter((f): f is [string, string] => Boolean(f[1])),
+        button: button(c.confirmationButton),
+        notes: [c.confirmationNote],
+      };
+    case "booking_abandoned":
+      return {
+        subject: fill(c.abandonedSubject, v),
+        heading: c.abandonedHeading,
+        paragraphs: [fill(c.abandonedText, v)],
+        facts: [],
+        button: button(c.abandonedButton),
+        notes: [c.abandonedNote],
+      };
+    case "guest_message":
+      return {
+        subject: fill(c.messageSubject, v),
+        heading: c.messageHeading,
+        // the words are the host's own, already in the guest's language
+        paragraphs: (mail.params.body ?? "").split(/\n{2,}/).filter((p) => p.trim() !== ""),
+        facts: [],
+        button: button(c.messageButton),
+        notes: link ? [c.messageNote] : [],
+      };
+    default:
+      return null;
+  }
+}
+
+function teamContent(
+  mail: Mail,
+  c: TeamCopy,
+  v: Record<string, string>,
+  appUrl: string,
+): MailContent | null {
+  const link = mail.params.portalUrl ?? mail.params.url;
+  const button = (label: string, url = link) => (url ? { label, url } : null);
+  const plain = (subject: string, text: string, label?: string): MailContent => ({
+    subject: fill(subject, v),
+    heading: fill(subject, v),
+    paragraphs: [fill(text, v)],
+    facts: [],
+    button: label ? button(label) : null,
+    notes: [],
+  });
+  switch (mail.template) {
+    case "magic_link":
+      return {
+        ...plain(c.magicSubject, c.magicText),
+        button: button(
+          c.magicButton,
+          `${appUrl}/api/v1/auth/magic?token=${encodeURIComponent(mail.params.token ?? "")}`,
+        ),
+        notes: [c.magicNote],
+      };
+    case "invitation":
+      return {
+        ...plain(c.inviteSubject, c.inviteText),
+        button: button(
+          c.inviteButton,
+          `${appUrl}/invite/${mail.params.orgId ?? ""}/${mail.params.token ?? ""}`,
+        ),
+      };
+    case "owner_statement":
+      return {
+        ...plain(c.statementSubject, c.statementText, c.statementButton),
+        facts: v.netDue ? [[c.due, v.netDue]] : [],
+      };
+    case "scheduled_report":
+      return plain(c.reportSubject, c.reportText);
+    case "billing_payment_failed":
+      return plain(c.paymentFailedSubject, c.paymentFailedText, c.billingButton);
+    case "billing_dunning":
+      return plain(c.dunningSubject, c.dunningText, c.billingButton);
+    case "billing_suspended":
+      return plain(c.suspendedSubject, c.suspendedText, c.billingButton);
+    case "break_glass_notice":
+      return plain(c.breakGlassSubject, c.breakGlassText);
+    case "automation_test":
+      return {
+        ...plain(c.testSubject, c.testText),
+        paragraphs: [c.testText, mail.params.body ?? ""],
+        notes: v.missing ? [fill(c.testMissing, v)] : [],
+      };
+    case "staff_notice": {
+      const n = c.notices[mail.params.kind ?? ""];
+      // a notice this version does not know yet still says what the sender wrote
+      if (!n) return { ...plain("{text}", ""), paragraphs: [], button: null };
+      const subject = fill(n.subject, v);
+      return {
+        subject: mail.params.urgency === "urgent" ? `${c.urgent}: ${subject}` : subject,
+        heading: subject,
+        paragraphs: [fill(n.text, v)],
+        facts: [],
+        button: button(n.button),
+        notes: v.property ? [c.why] : [],
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/** A calendar file and a report travel as files, never as text inside the mail. */
+function attachmentsOf(mail: Mail): MailAttachment[] {
+  const out: MailAttachment[] = [];
+  if (mail.params.ics)
+    out.push({
+      filename: "stay.ics",
+      contentType: "text/calendar; charset=utf-8; method=PUBLISH",
+      base64: Buffer.from(mail.params.ics, "utf8").toString("base64"),
+    });
+  const data = /^data:([\w/+.-]+);base64,(.*)$/s.exec(mail.params.attachment ?? "");
+  if (data)
+    out.push({
+      filename: data[1] === "application/pdf" ? "report.pdf" : "report.csv",
+      contentType: data[1]!,
+      base64: data[2]!,
+    });
+  return out;
+}
+
+/**
+ * Turns "send this template with these values" into the mail a person reads: HTML and plain
+ * text, in their language, with the files attached. The one place mail is worded.
+ */
+export function renderMail(mail: Mail, appUrl: string): RenderedMail {
+  const lang = language(mail.locale);
+  const forGuest = GUEST_TEMPLATES.has(mail.template);
+  const guest = GUEST[lang as keyof typeof GUEST] ? (lang as keyof typeof GUEST) : "en";
+  const team = TEAM[lang as keyof typeof TEAM] ? (lang as keyof typeof TEAM) : "en";
+  const used = forGuest ? guest : team;
+  const values = readable(mail.params, used, forGuest);
+  const content = forGuest
+    ? guestContent(mail, GUEST[guest], values)
+    : teamContent(mail, TEAM[team], values, appUrl);
+  const c = content ?? {
+    subject: mail.template.replace(/_/g, " "),
+    heading: mail.template.replace(/_/g, " "),
+    paragraphs: [],
+    facts: [],
+    button: null,
+    notes: [],
+  };
+  const sender = (forGuest && mail.params.property) || PRODUCT;
+  return {
+    // a header is one line, whatever a guest put in their name
+    subject: c.subject.replace(/[\r\n]+/g, " ").slice(0, 200),
+    text: toText(c),
+    html: toHtml(c, {
+      sender,
+      lang: used,
+      rtl: used === "ar",
+      linkHint: (forGuest ? GUEST[guest] : TEAM[team]).linkHint,
+    }),
+    sender,
+    attachments: attachmentsOf(mail),
+  };
+}

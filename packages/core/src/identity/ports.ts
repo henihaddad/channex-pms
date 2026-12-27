@@ -27,6 +27,10 @@ export interface Mailer {
     template: string;
     locale: string;
     params: Record<string, string>;
+    /** Where an answer to this mail should go, when a person reads that mailbox. */
+    replyTo?: string;
+    /** The same key twice is the same mail: a retry never sends it again. */
+    key?: string;
   }): Promise<void>;
 }
 

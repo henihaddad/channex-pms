@@ -406,6 +406,8 @@ export const stayState = pgTable("stay_state", {
   state: text("state").notNull().default("expected"), // expected|checked_in|checked_out|no_show
   checkedInAt: ts("checked_in_at"),
   checkedOutAt: ts("checked_out_at"),
+  /** The guest wrote that they had gone (spec 09 §9.11): the cleaner can start, nobody checked them out. */
+  guestLeftAt: ts("guest_left_at"),
   noShowReason: text("no_show_reason"),
   updatedBy: text("updated_by"),
   updatedAt: ts("updated_at").notNull().default(now()),

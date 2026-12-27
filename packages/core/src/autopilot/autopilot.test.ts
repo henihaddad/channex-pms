@@ -4,6 +4,14 @@ import { CORPUS, UNSEEN } from "./corpus.fixtures.js";
 import { decide } from "./decide.js";
 import { before, during, guide, GUIDES, phrasesFor, SENDING } from "./guest.fixtures.js";
 import { knows } from "./answer.js";
+import {
+  askedIn,
+  factsAt,
+  replay,
+  type AutopilotMessage,
+  type AutopilotProperty,
+  type AutopilotThread,
+} from "./facts.js";
 import { issueIn, readMessages } from "./read.js";
 import {
   AUTOPILOT_LANGUAGES,
@@ -393,5 +401,116 @@ describe("what the host can check beforehand", () => {
     expect(issue("The wifi doesn't work")).toMatchObject({ category: "internet" });
     expect(issue("I can smell gas in the kitchen")).toMatchObject({ severity: "urgent" });
     expect(issue("What time is check-in?")).toBeNull();
+  });
+});
+
+describe("a conversation as it was at a moment", () => {
+  const property: AutopilotProperty = {
+    ...during("").property,
+    timezone: "Europe/Lisbon",
+    guides: GUIDES,
+    revealHours: 24,
+  };
+  const at = (day: string, time: string) => `2026-07-${day}T${time}:00.000Z`;
+  const say = (
+    from: AutopilotMessage["from"],
+    sentAt: string,
+    text: string,
+    more: Partial<AutopilotMessage> = {},
+  ): AutopilotMessage => ({
+    id: `${from}-${sentAt}`,
+    from,
+    sentAt,
+    text,
+    hasFiles: false,
+    holding: false,
+    ...more,
+  });
+  const thread = (
+    messages: AutopilotMessage[],
+    more: Partial<AutopilotThread> = {},
+  ): AutopilotThread => ({
+    id: "t1",
+    propertyId: "p1",
+    guestName: "Marta Silva",
+    guestLanguage: "en",
+    pausedUntil: null,
+    stay: { arrivalDate: "2026-07-13", departureDate: "2026-07-17", guests: 2, cancelled: false },
+    access: null,
+    messages,
+    sent: [],
+    ...more,
+  });
+
+  it("reads what the guest wrote since somebody last answered", () => {
+    const t = thread([
+      say("guest", at("10", "09:00"), "Is there parking?"),
+      say("staff", at("10", "09:30"), "Yes, two streets away."),
+      say("guest", at("10", "10:00"), "Great, thank you!"),
+      say("guest", at("10", "10:01"), "And what time is check-in?"),
+      say("guest", at("11", "10:00"), "Hello?"),
+    ]);
+    const then = factsAt(t, property, at("10", "10:05"))!;
+    expect(then.messageId).toBe(`guest-${at("10", "10:01")}`);
+    expect(then.facts.messages.map((m) => m.text)).toEqual([
+      "Great, thank you!",
+      "And what time is check-in?",
+    ]);
+    expect(then.facts).toMatchObject({
+      guestFirstName: "Marta",
+      answeredBefore: true,
+      teamWroteAt: at("10", "09:30"),
+      acknowledged: false,
+    });
+    expect(factsAt(t, property, at("10", "09:45"))).toBeNull();
+  });
+
+  it("does not take 'we have passed this on' for an answer", () => {
+    const t = thread([
+      say("guest", at("14", "09:00"), "The shower is leaking"),
+      say("automation", at("14", "09:01"), "We have passed this on.", { holding: true }),
+    ]);
+    const { facts } = factsAt(t, property, at("14", "10:00"))!;
+    expect(facts.messages).toHaveLength(1);
+    expect(facts.answeredBefore).toBe(false);
+    expect(facts.acknowledged).toBe(true);
+    expect(factsAt(t, property, at("15", "10:00"))!.facts.acknowledged).toBe(false);
+  });
+
+  it("opens the code when the guest page does", () => {
+    const question = [say("guest", at("01", "09:00"), "What is the door code?")];
+    const open = (nowIso: string, more: Partial<AutopilotThread> = {}) =>
+      factsAt(thread(question, more), property, nowIso)!.facts.access.open;
+    // no code: the stay's own days, one day ahead
+    expect(open(at("11", "20:00"))).toBe(false);
+    expect(open(at("12", "08:00"))).toBe(true);
+    expect(open(at("17", "20:00"))).toBe(true);
+    expect(open(at("18", "08:00"))).toBe(false);
+    // a code: its own hours
+    const access = { code: "4821", validFrom: at("13", "14:00"), validTo: at("17", "10:00") };
+    expect(open(at("12", "13:59"), { access })).toBe(false);
+    expect(open(at("12", "14:00"), { access })).toBe(true);
+    expect(open(at("17", "10:01"), { access })).toBe(false);
+  });
+
+  it("plays a month back, one burst of messages at a time", () => {
+    const t = thread([
+      say("guest", at("01", "09:00"), "Is parking free?"),
+      say("staff", at("10", "09:00"), "It is not."),
+      say("guest", at("14", "09:00"), "Hi!"),
+      say("guest", at("14", "09:02"), "What's the wifi password?"),
+      say("staff", at("14", "10:32"), "It is on the fridge."),
+      say("guest", at("15", "09:00"), "What's the wifi password?"),
+      say("guest", at("15", "18:00"), "The shower is leaking"),
+    ]);
+    const played = replay(t, property, at("05", "00:00"), SENDING, phrasesFor);
+    expect(played.map((r) => [r.messages.length, r.decision.send, r.answeredAfter])).toEqual([
+      [2, true, 90],
+      // the first answer did not help, so a person gets it, with the leak after it
+      [1, false, null],
+      [2, false, null],
+    ]);
+    expect(played[1]!.decision.reasons).toEqual([{ kind: "asked_again", topic: "wifi" }]);
+    expect(askedIn(played[0]!.decision)).toEqual(["wifi"]);
   });
 });

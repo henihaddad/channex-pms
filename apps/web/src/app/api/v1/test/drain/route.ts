@@ -7,12 +7,14 @@ import {
   rawRows,
   sql,
   withoutTenant,
+  type Db,
 } from "@pms/db";
 import { withIdMap } from "@pms/connectivity";
 import {
   closeThreadRemote,
   deliverRequestDecision,
   computeAlerts,
+  deliverNotice,
   deliverOutbound,
   executePayout,
   nightlyRollups,
@@ -31,6 +33,7 @@ import {
   pollReviews,
   pollThreads,
   runAutomation,
+  runAutopilot,
   pollChannelHealth,
   propertiesToProvision,
   replanOperations,
@@ -43,6 +46,15 @@ import { container } from "@/server/container";
 import { notFound } from "@/server/errors";
 import { publicRoute } from "@/server/public";
 import { testHooksEnabled } from "@/server/test-hooks";
+
+/** What the outbox holds now, handed over as the publisher would. */
+async function drained(db: Db): Promise<DomainEvent[]> {
+  const events: DomainEvent[] = [];
+  await withoutTenant(db, (tx) =>
+    drainOutbox(tx, { publish: async (e) => void events.push(e) }, 1000),
+  );
+  return events;
+}
 
 /**
  * PMS_TEST_HOOKS=1 only: run the worker's M2 jobs in-process against the shared
@@ -83,18 +95,8 @@ export const POST = publicRoute("test_hook", async (req) => {
       log.warn({ err: e instanceof Error ? e.message : String(e) }, "drain.provisioning.failed");
     }
   }
-  const events: DomainEvent[] = [];
-  const published = await withoutTenant(c.db.db, (tx) =>
-    drainOutbox(
-      tx,
-      {
-        publish: async (e) => {
-          events.push(e);
-        },
-      },
-      1000,
-    ),
-  );
+  const events = await drained(c.db.db);
+  const published = events.length;
   const opsDeps = { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log };
   let replanned = 0;
   for (const e of events)
@@ -115,20 +117,23 @@ export const POST = publicRoute("test_hook", async (req) => {
     crypto: c.crypto,
     log,
     mailer: c.mailer,
+    appUrl: c.config.NEXT_PUBLIC_APP_URL,
+  };
+  const closeRemote = async (e: DomainEvent) => {
+    if (e.type !== "thread.close") return;
+    const p = e.payload as { threadId: string; reason: string };
+    await closeThreadRemote(
+      messagingDeps,
+      e.orgId,
+      p.threadId,
+      p.reason === "no_reply_needed" ? "no_reply_needed" : "resolved",
+    );
   };
   for (const e of events)
     if (e.type === "request.resolve") {
       const p = e.payload as { requestId: string };
       await deliverRequestDecision(messagingDeps, e.orgId, p.requestId);
-    } else if (e.type === "thread.close") {
-      const p = e.payload as { threadId: string; reason: string };
-      await closeThreadRemote(
-        messagingDeps,
-        e.orgId,
-        p.threadId,
-        p.reason === "no_reply_needed" ? "no_reply_needed" : "resolved",
-      );
-    }
+    } else await closeRemote(e);
   const messages = await pollThreads(messagingDeps, body.orgId);
   const reviews = await pollReviews(messagingDeps, body.orgId);
   const requests = await pollRequests(messagingDeps, body.orgId);
@@ -140,6 +145,12 @@ export const POST = publicRoute("test_hook", async (req) => {
     automation.skipped += r.skipped;
     automation.failed += r.failed;
   }
+  // spec 09 §9.11: the autopilot reads what came in, then the team's notices go out
+  const autopilot = body.orgId ? await runAutopilot(messagingDeps, body.orgId) : null;
+  const later = await drained(c.db.db);
+  for (const e of later) await closeRemote(e);
+  for (const e of [...events, ...later])
+    if (e.type.startsWith("notify.")) await deliverNotice(messagingDeps, e);
   const delivered = body.orgId ? await deliverOutbound(messagingDeps, body.orgId) : null;
   // spec 17: payouts queued by the console run here in tests; statements sweep on request
   const ownerDeps = {
@@ -250,6 +261,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     reviews,
     requests,
     automation,
+    autopilot,
     delivered,
     payouts,
     payoutPoll,
