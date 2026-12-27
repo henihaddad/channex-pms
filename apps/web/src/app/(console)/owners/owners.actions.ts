@@ -5,7 +5,6 @@ import { z } from "zod";
 import { Id, type ExpenseCategory } from "@pms/core";
 import {
   DrizzleIdentityRepository,
-  DrizzleMessagingRepository,
   enqueueOutbox,
   rawRows,
   sql,
@@ -507,7 +506,7 @@ export const resolveDisputeAction = withPermission<[FormData], void>(
 
 // ---- payouts (spec 17 §17.4, PAY-1..3) -----------------------------------------------------
 
-/** `payout:execute` is `!` in the matrix: step-up applies; four-eyes above the threshold parks the payout for a second person. */
+/** `payout:execute` is `!` in the matrix: the form asks for the password; four-eyes above the threshold parks the payout for a second person. */
 export const initiatePayoutAction = withPermission<[FormData], void>(
   "payout:execute",
   { ...org, subject: (fd) => ({ kind: "owner_statement", id: String(fd.get("statementId")) }) },

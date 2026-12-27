@@ -2,6 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import {
   Alert,
   Card,
+  Chip,
   ConfirmSubmit,
   Field,
   Label,
@@ -17,6 +18,7 @@ import {
 import { guard } from "@/server/guard";
 import { CardField } from "@/components/card-field";
 import { container } from "@/server/container";
+import { CloseAccount, ClosingNotice } from "./closing";
 import { HostedCardButton, SaveHostedCard } from "./hosted-card";
 import { money } from "@/server/booking-engine";
 import { arrow, colon, percent } from "@/lib/format";
@@ -24,7 +26,6 @@ import {
   attachCardAction,
   cancelSubscriptionAction,
   choosePlanAction,
-  leavePlatformAction,
   loadBilling,
   requestExportAction,
 } from "./billing.actions";
@@ -38,12 +39,12 @@ export async function generateMetadata() {
 export default async function BillingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ card?: string }>;
+  searchParams: Promise<{ card?: string; kept?: string }>;
 }) {
   const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null;
   // ADR-0014: with Whop the card is added on Whop's page; with no processor it cannot be added
   const processor = (await container()).billing.kind;
-  const cardParam = (await searchParams).card;
+  const { card: cardParam, kept } = await searchParams;
   const cardReturn = cardParam === "saved";
   const t = await getTranslations("billing");
   const locale = await getLocale();
@@ -56,10 +57,14 @@ export default async function BillingPage({
       maximumFractionDigits: 0,
     }).format(bytes / 1024);
   const sub = v.subscription;
+  // a closing account has nothing to buy: what counts is until when, and taking the data along
+  const selling = v.hosted && v.state !== "offboarding";
   return (
     <div className="space-y-6">
       <SectionTitle>{t("title")}</SectionTitle>
       {!v.hosted ? <Alert tone="success">{t("selfHosted")}</Alert> : null}
+      {v.purgedOn ? <ClosingNotice purgedOn={v.purgedOn} /> : null}
+      {kept && !v.purgedOn ? <Alert tone="success">{t("closing.kept")}</Alert> : null}
       {v.state === "suspended" ? <Alert>{t("suspended")}</Alert> : null}
       {v.state === "expired" ? <Alert>{t("expired")}</Alert> : null}
       {sub?.paymentFailedOn ? (
@@ -77,18 +82,15 @@ export default async function BillingPage({
           {t("quotaWarning", { what: w })}
         </p>
       ))}
-      {v.hosted ? (
+      {selling ? (
         <Card data-testid="billing-plan" data-state={v.state}>
-          <h2 className="font-semibold">
-            {t("currentPlan")}
-            {colon(locale)}
-            {sub ? sub.plan.name : t("noPlan")}{" "}
-            <span
-              className="ms-2 rounded bg-background px-2 py-0.5 text-xs"
-              data-testid="tenant-state"
-            >
-              {v.state}
+          <h2 className="flex flex-wrap items-center gap-2 font-semibold">
+            <span>
+              {t("currentPlan")}
+              {colon(locale)}
+              {sub ? sub.plan.name : t("noPlan")}
             </span>
+            <Chip data-testid="tenant-state">{t(`states.${v.state}`)}</Chip>
           </h2>
           {sub?.trialEndsOn && v.state === "trial" ? (
             <p className="text-xs text-muted">{t("trialEnds", { date: sub.trialEndsOn })}</p>
@@ -167,7 +169,7 @@ export default async function BillingPage({
           </form>
         </Card>
       ) : null}
-      {v.hosted && sub ? (
+      {selling && sub ? (
         <Card title={t("paymentMethod")}>
           <p className="text-sm" data-testid="payment-method">
             {sub.paymentMethod
@@ -322,7 +324,7 @@ export default async function BillingPage({
           ))}
         </ul>
       </Card>
-      {v.hosted && sub && !sub.cancelAtPeriodEnd ? (
+      {selling && sub && !sub.cancelAtPeriodEnd ? (
         <Card title={t("cancel")}>
           <p className="text-xs text-muted">{t("cancelHint")}</p>
           <form action={cancelSubscriptionAction} className="mt-2">
@@ -340,24 +342,7 @@ export default async function BillingPage({
           </form>
         </Card>
       ) : null}
-      {v.state !== "offboarding" ? (
-        <Card title={t("leave")}>
-          <p className="text-xs text-muted">{t("leaveHint")}</p>
-          <form action={leavePlatformAction} className="mt-2">
-            <ConfirmSubmit
-              size="md"
-              title={t("leaveTitle")}
-              body={t("leaveBody")}
-              confirmLabel={t("leaveConfirm")}
-              cancelLabel={t("leaveCancel")}
-              pendingLabel={t("leaving")}
-              testId="leave-platform"
-            >
-              {t("leaveConfirm")}
-            </ConfirmSubmit>
-          </form>
-        </Card>
-      ) : null}
+      {v.state !== "offboarding" && !v.sample ? <CloseAccount name={v.name} /> : null}
     </div>
   );
 }

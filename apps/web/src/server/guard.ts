@@ -13,6 +13,8 @@ export async function guard<T>(fn: () => Promise<T>): Promise<T> {
     if (e instanceof HttpProblem) {
       if (e.status === 401) redirect("/login");
       if (e.status === 403 && e.code === "step_up_required") redirect("/step-up");
+      // the console is closed, not this one page: go where it can be opened again (spec 12 §12.3)
+      if (e.code === "tenant_suspended") redirect("/settings/billing");
       if (e.status === 403) forbidden();
       if (e.status === 404) notFound();
     }

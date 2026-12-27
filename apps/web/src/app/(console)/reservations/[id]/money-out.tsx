@@ -107,7 +107,7 @@ export function MoneyOutForm({
       </div>
     );
   return (
-    <KeptForm action={run} className="flex flex-col gap-5" noValidate>
+    <KeptForm action={run} password className="flex flex-col gap-5" noValidate>
       <input type="hidden" name="bookingId" value={stay.bookingId} />
       <input type="hidden" name="propertyId" value={stay.propertyId} />
       {children}

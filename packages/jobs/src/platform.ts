@@ -1,4 +1,5 @@
 import {
+  CLOSING_DAYS,
   draftInvoice,
   dunningStep,
   nextTenantState,
@@ -64,10 +65,11 @@ export async function transitionTenant(
   by: { type: "user" | "system" | "automation"; id: string },
 ): Promise<{ from: string; to: string } | null> {
   const repo = repoFor(deps, tx, orgId);
-  const { state } = await repo.orgState();
-  const to = nextTenantState(state, event);
+  const { state, closing } = await repo.orgState();
+  const to = nextTenantState(state, event, closing);
   if (!to) return null;
-  await repo.setOrgState(to);
+  const since = deps.clock.now().toString();
+  await repo.setOrgState(to, to === "offboarding" ? { from: state, since } : null);
   await new DrizzleAuditWriter(tx, (x) => deps.crypto.sha256Hex(x)).append({
     orgId: orgId as never,
     actor: by,
@@ -778,7 +780,10 @@ export async function runExports(deps: PlatformDeps, orgId?: string): Promise<nu
 export const SAMPLE_KEPT_DAYS = 60;
 
 /** Tenants offboarding for longer than the grace period are purged; the certificate is the audit row on the operator log. */
-export async function purgeOffboardedTenants(deps: PlatformDeps, graceDays = 30): Promise<number> {
+export async function purgeOffboardedTenants(
+  deps: PlatformDeps,
+  graceDays = CLOSING_DAYS,
+): Promise<number> {
   const before = (days: number): string =>
     new Date(Date.parse(deps.clock.now().toString()) - days * 86_400_000).toISOString();
   const rows = await withoutTenant(deps.db, (tx) =>
@@ -786,7 +791,7 @@ export async function purgeOffboardedTenants(deps: PlatformDeps, graceDays = 30)
       tx,
       // a sample portfolio is thrown away by itself (spec 12 §12.3b): made-up data, no grace needed
       sql`select id from organization where archived_at is null and (
-            (state = 'offboarding' and updated_at <= ${before(graceDays)}::timestamptz)
+            (state = 'offboarding' and coalesce((settings#>>'{closing,since}')::timestamptz, updated_at) <= ${before(graceDays)}::timestamptz)
             or (coalesce((settings->>'sample')::boolean, false) and created_at <= ${before(SAMPLE_KEPT_DAYS)}::timestamptz))`,
     ),
   );

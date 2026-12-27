@@ -10,7 +10,7 @@ import {
   type ScopeGraph,
   type RowFilter,
 } from "@pms/authz";
-import type { Id, AuditActor } from "@pms/core";
+import { passwordCountsFor, type AuditActor, type Id } from "@pms/core";
 import {
   DrizzleAuditWriter,
   DrizzleIdentityRepository,
@@ -54,13 +54,14 @@ const IMPERSONATION_BLOCKED: ReadonlySet<string> = new Set([
 ]);
 const isReadPermission = (p: string): boolean =>
   /:(read|read_own|read_financial|read_aggregate)$/.test(p);
-/** What a suspended or expired tenant can still do: reach billing, read the org, sign out (§12.3). */
+/** What a suspended, expired or closing tenant can still do: reach billing, take its data, leave or stay (§12.3). */
 const BILLING_ONLY_ALLOWED: ReadonlySet<string> = new Set([
   "billing:read",
   "billing:manage",
   "org:read",
   "member:read",
   "export:execute",
+  "org:delete",
 ]);
 
 /** Closed in a sample portfolio: what costs money, or opens it to the outside. */
@@ -70,6 +71,7 @@ const SAMPLE_BLOCKED: ReadonlySet<string> = new Set([
   "plugin:install",
   "webhook:manage",
   "org:transfer_ownership",
+  "org:delete",
 ]);
 
 /** What a permission-wrapped handler receives. Everything it needs; nothing it could misuse. */
@@ -113,13 +115,13 @@ export interface PermissionOptions<A extends unknown[]> {
   schema?: ZodType<A[0]>;
   /** What to record as the audit `after` payload; defaults to the first argument. */
   auditInput?: (...args: A) => unknown;
-  /** Force step-up even when the role table does not mark the permission `!`. */
-  stepUp?: boolean;
   /**
-   * The page this load is for, to come back to once the password has been typed. A form comes back
-   * to the page it is on; a page being opened has none yet, only the one before it.
+   * Ask for the password again, or not, whatever the role table says about the permission (`!`).
+   * It is for what moves money, shows a secret or cannot be undone (spec 02 §2.6): the same
+   * permission may cover "charge the card" and "send a link to pay". The form that calls the action
+   * says so too (`password` on `KeptForm` and `ConfirmSubmit`), or the person loses what they typed.
    */
-  returnTo?: (...args: A) => string;
+  stepUp?: boolean;
   /** Redact these input keys from the audit `after` payload. */
   redact?: readonly string[];
   /** Reads of non-PII data are permission-checked but not written to the audit log. Default true. */
@@ -138,7 +140,6 @@ export interface PermissionOptions<A extends unknown[]> {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const WRAPPED = Symbol.for("pms.wrapped");
-const STEP_UP_WINDOW_MS = 5 * 60 * 1000;
 
 async function scopeGraph(tx: Tx, orgId: Id): Promise<ScopeGraph> {
   const rows = await rawRows<{ group_id: string; property_id: string }>(
@@ -216,7 +217,8 @@ export function withPermission<A extends unknown[], O>(
     try {
       const inside = await withTenant(c.db.db, { orgId, actor, requestId: rid }, async (tx) => {
         const repo = new DrizzleIdentityRepository(tx);
-        // spec 12 §12.3: a suspended or expired tenant keeps syncing but the console closes, except billing
+        // spec 12 §12.3: the console closes, except billing, when a trial is over, an account is
+        // suspended (both keep syncing) or closing
         const [orgRow] = await rawRows<{ state: TenantState; sample: boolean }>(
           tx,
           sql`select state, coalesce((settings->>'sample')::boolean, false) as sample from organization where id = ${orgId}`,
@@ -238,7 +240,9 @@ export function withPermission<A extends unknown[], O>(
             "tenant_suspended",
             orgRow.state === "expired"
               ? "Trial ended: choose a plan to continue"
-              : "Account suspended: update the payment method to continue",
+              : orgRow.state === "offboarding"
+                ? "This account is closing: keep it to continue"
+                : "Account suspended: update the payment method to continue",
           );
         const grants = imp
           ? [
@@ -291,12 +295,10 @@ export function withPermission<A extends unknown[], O>(
         if (!decision.allow) throw forbidden(decision.missing, decision.reason);
         // PMS_STEP_UP=off (a development install) skips only the password re-check
         // an API key never meets step-up: what needs it for a person is never on a key (NEVER_ON_A_KEY)
-        if (session && (decision.stepUp || opts.stepUp) && c.config.PMS_STEP_UP !== "off") {
+        if (session && (opts.stepUp ?? decision.stepUp) && c.config.PMS_STEP_UP !== "off") {
           // same transaction: a second connection would deadlock a single-connection driver (PGlite)
           const row = await repo.findSessionById(session.sessionId);
-          const fresh =
-            row?.stepUpAt && Date.now() - new Date(row.stepUpAt).getTime() < STEP_UP_WINDOW_MS;
-          if (!fresh) throw stepUpRequired(permission);
+          if (passwordCountsFor(row?.stepUpAt, Date.now()) === 0) throw stepUpRequired(permission);
         }
         const audit = new DrizzleAuditWriter(tx, c.sha256Hex);
         const subject = opts.subject ? opts.subject(...args) : { kind: target.kind, id: target.id };
@@ -343,11 +345,8 @@ export function withPermission<A extends unknown[], O>(
       // a form action that needs step-up sends the browser to re-authenticate and back (spec 02 §2.6)
       if (e instanceof HttpProblem && e.code === "step_up_required" && !opts.routeFlavour) {
         const referer = (await headers()).get("referer");
-        let next = opts.returnTo?.(...args) ?? "/";
-        if (referer && !opts.returnTo) {
-          const u = new URL(referer);
-          next = `${u.pathname}${u.search}`;
-        }
+        const from = referer ? new URL(referer) : null;
+        const next = from ? `${from.pathname}${from.search}` : "/";
         redirect(`/step-up?next=${encodeURIComponent(next)}`);
       }
       throw e;

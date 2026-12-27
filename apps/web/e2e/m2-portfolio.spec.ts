@@ -71,9 +71,11 @@ test("20 listings from a template connect Airbnb and Booking.com, map, and sync 
   await page.goto("/properties");
   const airbnbListing = page.getByRole("link", { name: "Listing 02" });
   const airbnbPropertyId = (await airbnbListing.getAttribute("href"))!.split("/").pop()!;
+  // channel accounts are a step-up permission (spec 02 §2.4 `!`). The password typed at sign-up counts
+  // for five minutes; an hour later this link, which is not a form, leads to the page that asks for it
+  await page.request.post("/api/v1/test/forget-password");
   await page.goto("/channels");
   await page.getByTestId("connect-airbnb").click();
-  // channel accounts are a step-up permission (spec 02 §2.4 `!`): re-enter the password once, then the link proceeds
   await expect(page).toHaveURL(/\/step-up/);
   await page.getByLabel("Password").fill("correct horse battery staple");
   await page.getByRole("button", { name: "Confirm" }).click();

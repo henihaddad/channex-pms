@@ -1060,4 +1060,5 @@ export {
   SubmitButton,
   SwitchSubmit,
 } from "./submit";
+export { IdentityProvider, useIdentity } from "./identity";
 export type { PaletteItem, PaletteLabels } from "./command-palette";

@@ -257,8 +257,14 @@
       "challengeExpired": "Votre connexion a pris trop de temps. Reconnectez-vous.",
       "codeInvalid": "Ce code n’a pas fonctionné. Saisissez le code à 6 chiffres affiché en ce moment dans votre application.",
       "invitationInvalid": "Cette invitation n’est plus valable. Demandez-en une nouvelle à la personne qui vous a invité.",
-      "sessionExpired": "Votre session a pris fin. Reconnectez-vous."
-    }
+      "sessionExpired": "Votre session a pris fin. Reconnectez-vous.",
+      "passwordMissing": "Saisissez votre mot de passe.",
+      "passwordLocked": "Trop de mots de passe erronés. Attendez quelques minutes, puis réessayez."
+    },
+    "yourPassword": "Votre mot de passe",
+    "identityHint": "Avant toute action sensible, nous vérifions que c’est bien vous. Le mot de passe ne sera plus demandé pendant cinq minutes.",
+    "checking": "Vérification…",
+    "notNow": "Pas maintenant"
   },
   "dashboard": {
     "welcome": "Bienvenue, {name}",
@@ -3268,7 +3274,6 @@
     "openThread": "ouvrir la conversation du litige",
     "markResolved": "Marquer comme résolu",
     "send": "Envoyer au propriétaire",
-    "manualTransfer": "virement manuel",
     "bankReference": "référence bancaire",
     "recordPayout": "Enregistrer le versement",
     "fourEyesAbove": "Deuxième approbation requise au-delà de {amount}",
@@ -4260,13 +4265,13 @@
     "downloadSize": "Télécharger ({size})",
     "exportReady": "prêt",
     "exportRequested": "en préparation",
-    "leave": "Quitter la plateforme",
-    "leaveHint": "Passe le compte en départ : la console ferme, la synchronisation s’arrête, et tout est supprimé 30 jours après l’export sauf si vous revenez. Votre mot de passe vous sera demandé pour lancer le départ.",
-    "leaveTitle": "Quitter OTAbridge ?",
-    "leaveBody": "Vos canaux ne reçoivent plus les prix ni les disponibilités, et la console ferme pour toute votre équipe. Ensuite, confirmez votre mot de passe pour lancer le départ.",
-    "leaveConfirm": "Commencer la sortie",
-    "leaveCancel": "Rester",
-    "leaving": "Lancement du départ…",
+    "leave": "Fermer ce compte",
+    "leaveHint": "Votre équipe ne peut plus travailler ici, vos canaux ne reçoivent plus de nous ni prix ni disponibilités, et vous ne payez plus rien. Tout est supprimé {days, plural, one {# jour} other {# jours}} plus tard. D’ici là, vous pouvez revenir ou emporter vos données.",
+    "leaveTitle": "Fermer {name} ?",
+    "leaveBody": "Dès maintenant, vos canaux ne reçoivent plus rien de nous : une nuit vendue sur l’un reste ouverte sur les autres. Fermez d’abord ces nuits là-bas. Vous avez {days, plural, one {# jour} other {# jours}} pour changer d’avis.",
+    "leaveConfirm": "Fermer le compte",
+    "leaveCancel": "Le garder",
+    "leaving": "Fermeture…",
     "selfHostedExport": "Les installations auto-hébergées peuvent exporter le même lot ici.",
     "hostedCardHint": "Vous ajoutez la carte sur la page sécurisée de Whop ; le numéro n’atteint jamais OTAbridge. Vos factures y sont ensuite prélevées chaque mois.",
     "addCardHosted": "Ajouter une carte",
@@ -4274,7 +4279,23 @@
     "openingCardPage": "Ouverture de Whop…",
     "savingCard": "Enregistrement de votre carte…",
     "cardNotSaved": "Aucune carte n’a été enregistrée sur Whop. Ajoutez la carte à nouveau.",
-    "cardUnavailable": "Le paiement par carte n’est pas encore disponible. Vos factures restent ouvertes d’ici là ; rien n’est prélevé."
+    "cardUnavailable": "Le paiement par carte n’est pas encore disponible. Vos factures restent ouvertes d’ici là ; rien n’est prélevé.",
+    "closing": {
+      "title": "Ce compte est en cours de fermeture",
+      "body": "Tout ce qu’il contient sera supprimé le {date}. D’ici là, vous pouvez garder le compte tel qu’il était, ou télécharger vos données ci-dessous.",
+      "keep": "Garder le compte",
+      "keeping": "Un instant…",
+      "kept": "Votre compte est rouvert, et vos canaux reçoivent de nouveau vos prix et vos disponibilités.",
+      "banner": "Ce compte est en cours de fermeture : tout ce qu’il contient sera supprimé le {date}."
+    },
+    "states": {
+      "trial": "essai gratuit",
+      "active": "actif",
+      "past_due": "paiement refusé",
+      "suspended": "suspendu",
+      "expired": "essai terminé",
+      "offboarding": "en cours de fermeture"
+    }
   },
   "plugins": {
     "title": "Extensions",

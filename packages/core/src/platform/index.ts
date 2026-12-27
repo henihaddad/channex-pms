@@ -16,6 +16,8 @@ export {
   DUNNING,
   dunningStep,
   trialEndsOn,
+  CLOSING_DAYS,
+  purgedOn,
   type DunningStep,
 } from "./lifecycle.js";
 export { QUOTA_EXEMPT, quotaCheck, type QuotaDecision } from "./quotas.js";

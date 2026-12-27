@@ -17,8 +17,12 @@ export interface RowDef {
 export const ROWS: Readonly<Record<string, RowDef>> = {
   Organization: {
     read: ["org:read"],
-    full: ["org:read", "org:update", "org:delete", "org:transfer_ownership"],
+    full: ["org:read", "org:update"],
     named: { update: ["org:update"] },
+  },
+  "Close or hand over the organization": {
+    read: [],
+    full: ["org:delete", "org:transfer_ownership"],
   },
   Groups: {
     read: ["group:read"],

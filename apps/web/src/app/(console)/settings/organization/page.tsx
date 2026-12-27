@@ -1,4 +1,4 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Card, ConfirmSubmit, SectionTitle, SubmitButton } from "@/components/ui";
 import { memberships } from "@/server/auth-flows";
 import { guard } from "@/server/guard";
@@ -7,7 +7,7 @@ import { deleteSampleAction, openSampleAction } from "../../workspace.actions";
 import { LOCALES } from "@/i18n/request";
 import { loadOrganization } from "./organization.actions";
 import { OrganizationForm } from "./organization-form";
-import { languageItself } from "@/lib/iso";
+import { codeName, languageItself } from "@/lib/iso";
 
 export async function generateMetadata() {
   const t = await getTranslations("org");
@@ -16,7 +16,11 @@ export async function generateMetadata() {
 
 /** Organization (spec 13 §13.8): its name and the language new members and emails start in. */
 export default async function OrganizationPage() {
-  const t = await getTranslations("org");
+  const [t, tb, locale] = [
+    await getTranslations("org"),
+    await getTranslations("billing"),
+    await getLocale(),
+  ];
   const org = await guard(() => loadOrganization());
   const languages = LOCALES.map((code) => ({ code, name: languageItself(code) }));
   const session = await currentSession();
@@ -38,7 +42,8 @@ export default async function OrganizationPage() {
           }}
         />
         <p className="mt-4 text-xs text-muted">
-          /{org.slug} · {org.country} · {org.defaultCurrency} · {org.state}
+          /{org.slug} · {codeName("region", org.country, locale)} · {org.defaultCurrency} ·{" "}
+          {tb(`states.${org.state}`)}
         </p>
       </Card>
       <Card title={t("sample.title")} data-testid="sample-settings">

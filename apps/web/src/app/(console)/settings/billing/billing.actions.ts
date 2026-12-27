@@ -9,13 +9,18 @@ import {
   transitionTenant,
   type TxRunner,
 } from "@pms/jobs";
-import type { Plan } from "@pms/core";
+import { purgedOn, type Plan, type TenantState } from "@pms/core";
 import { goTo, withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
 export interface BillingView {
   hosted: boolean;
-  state: string;
+  name: string;
+  state: TenantState;
+  /** The day everything is deleted, once somebody closed the account (spec 12 §12.3). */
+  purgedOn: string | null;
+  /** The sample portfolio is thrown away from its own banner, not closed here. */
+  sample: boolean;
   createdAt: string;
   plans: Plan[];
   subscription: SubscriptionRow | null;
@@ -57,7 +62,10 @@ export const loadBilling = withPermission<[], BillingView>(
       : { allow: true as const, warnings: [] };
     return {
       hosted: c.hosted,
+      name: org.name,
       state: org.state,
+      purgedOn: org.closing ? purgedOn(org.closing) : null,
+      sample: org.sample,
       createdAt: org.createdAt,
       plans: await repo.plans(),
       subscription,
@@ -158,16 +166,30 @@ export const requestExportAction = withPermission<[FormData], void>(
   },
 );
 
-/** Leaving: the console closes, sync stops, purge after 30 days. Step-up: this is the one irreversible button. */
+const wholeAccount = {
+  scope: "organization",
+  subject: () => ({ kind: "organization", id: "current" }),
+} as const;
+
+/** Leaving (§12.3): the console closes, sync stops, everything is deleted after `CLOSING_DAYS`. */
 export const leavePlatformAction = withPermission<[FormData], void>(
   "org:delete",
-  { scope: "organization", subject: () => ({ kind: "organization", id: "current" }) },
+  wholeAccount,
   async (ctx) => {
-    const c = await container();
-    await transitionTenant(c, ctx.tx, ctx.orgId, "offboarding_requested", {
-      type: "user",
-      id: ctx.userId,
-    });
-    revalidatePath("/settings/billing");
+    const by = { type: "user", id: ctx.userId } as const;
+    await transitionTenant(await container(), ctx.tx, ctx.orgId, "offboarding_requested", by);
+    revalidatePath("/", "layout");
+  },
+);
+
+/** Changing one's mind gives everything back and needs no password: nothing is lost by it. */
+export const keepAccountAction = withPermission<[FormData], void>(
+  "org:delete",
+  { ...wholeAccount, stepUp: false },
+  async (ctx) => {
+    const by = { type: "user", id: ctx.userId } as const;
+    await transitionTenant(await container(), ctx.tx, ctx.orgId, "stayed", by);
+    revalidatePath("/", "layout");
+    return goTo("/settings/billing?kept=1");
   },
 );

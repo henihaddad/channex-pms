@@ -170,15 +170,19 @@ test("owner agreement → statement → send → owner portal → dispute → pa
   await page.goto(statementUrl);
   await expect(page.getByTestId("statement-detail")).toHaveAttribute("data-state", "sent");
   await expect(page.getByText("disputed")).toBeVisible();
+  // paying an owner asks for the password again (spec 02 §2.6), over the page: a wrong one says so,
+  // and the reference that was typed goes out with the payout
+  await page.request.post("/api/v1/test/forget-password");
+  await page.reload();
   await page.locator('input[name="reference"]').fill("SEPA-1234");
   await page.getByTestId("initiate-payout").click();
-  // payout:execute is step-up gated (spec 02 §2.6): re-authenticate and come back
-  await expect(page.getByRole("heading", { name: "Confirm it is you" })).toBeVisible();
-  await page.getByLabel("Password").fill("correct horse battery staple");
-  await page.getByRole("button", { name: "Confirm" }).click();
-  await expect(page.getByTestId("statement-detail")).toBeVisible();
-  await page.locator('input[name="reference"]').fill("SEPA-1234");
-  await page.getByTestId("initiate-payout").click();
+  const identity = page.getByTestId("identity");
+  await expect(identity).toContainText("Confirm it is you");
+  await identity.getByLabel("Your password").fill("not my password");
+  await identity.getByTestId("identity-confirm").click();
+  await expect(identity.getByRole("alert")).toContainText("not right");
+  await identity.getByLabel("Your password").fill("correct horse battery staple");
+  await identity.getByLabel("Your password").press("Enter");
   await expect(page.getByTestId("payout-row")).toBeVisible();
   await request.post("/api/v1/test/drain", { data: { orgId } });
   await page.reload();

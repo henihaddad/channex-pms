@@ -513,21 +513,31 @@ describe("offboarding (§12.3)", () => {
         "availability_history",
       ]),
     );
-    await run((tx) =>
-      transitionTenant(deps, tx, ORG, "offboarding_requested", { type: "user", id: USER }),
-    );
-    expect(await orgState()).toBe("offboarding");
-    expect(
-      await withoutTenant(handle.db, (tx) => new DrizzleOperatorRepository(tx).syncingOrgIds()),
-    ).not.toContain(ORG);
-    clock.advance({ hours: 24 * 31 });
-    const staleAt = new Date(Date.parse(clock.now().toString()) - 40 * 86_400_000).toISOString();
-    await withoutTenant(handle.db, (tx) =>
-      tx.execute(
-        sql`update organization set updated_at = ${staleAt}::timestamptz where id = ${ORG}`,
-      ),
-    );
-    expect(await purgeOffboardedTenants(deps, 30)).toBe(1);
+    const by = { type: "user" as const, id: USER };
+    const before = await repo((r) => r.orgState());
+    const syncing = () =>
+      withoutTenant(handle.db, (tx) => new DrizzleOperatorRepository(tx).syncingOrgIds());
+    expect(before.closing).toBeNull();
+    await run((tx) => transitionTenant(deps, tx, ORG, "offboarding_requested", by));
+    expect(await repo((r) => r.orgState())).toMatchObject({
+      state: "offboarding",
+      closing: { from: before.state, since: clock.now().toString() },
+    });
+    // neither pushed to, nor metered, nor charged from now on
+    expect(await syncing()).not.toContain(ORG);
+
+    // somebody changes their mind: everything is back as it was, and nothing of the closing stays
+    await run((tx) => transitionTenant(deps, tx, ORG, "stayed", by));
+    expect(await repo((r) => r.orgState())).toEqual(before);
+    expect(await syncing()).toContain(ORG);
+    expect(await run((tx) => transitionTenant(deps, tx, ORG, "stayed", by))).toBeNull();
+
+    // closed again, for good: nothing is deleted a day too early
+    await run((tx) => transitionTenant(deps, tx, ORG, "offboarding_requested", by));
+    clock.advance({ hours: 24 * 29 });
+    expect(await purgeOffboardedTenants(deps)).toBe(0);
+    clock.advance({ hours: 24 * 2 });
+    expect(await purgeOffboardedTenants(deps)).toBe(1);
     const [left] = await withoutTenant(handle.db, (tx) =>
       rawRows<{ n: number }>(
         tx,

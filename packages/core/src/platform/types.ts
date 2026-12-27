@@ -40,8 +40,15 @@ export type TenantEvent =
   | "dunning_exhausted"
   | "reactivated"
   | "offboarding_requested"
+  | "stayed"
   | "retention_expired"
   | "purged";
+
+/** An organization that is closing: what it was before, and since when (spec 12 §12.3). */
+export interface Closing {
+  from: TenantState;
+  since: string;
+}
 
 /** Nightly metering row (§12.5): active units on that day, billed on the period peak. */
 export interface UsageRecord {

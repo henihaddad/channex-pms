@@ -152,12 +152,13 @@ and `owner` roles safe.
 
 ## 2.4 Role → permission matrix
 
-`✓` full · `R` read only · `·` none · `!` granted but requires step-up auth ·
+`✓` full · `R` read only · `·` none · `!` granted, and asks for the password (§2.6) for everything a plain `R` of the row would not give ·
 `○` off by default, grantable via override · `⊙` own rows only · a `✓` cell is a superset of the row's `⊙` permissions (a coordinator can open the cleaner app for their own tasks)
 
 | Domain | `org_owner` | `org_admin` | `portfolio_manager` | `property_manager` | `revenue_manager` | `reservations_agent` | `ops_coordinator` | `cleaner` | `maintenance_tech` | `guest_relations` | `finance` | `owner` | `viewer` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Organization | ✓ | R+update | R | R | R | · | R | · | · | · | R | · | R |
+| Close or hand over the organization | ! | · | · | · | · | · | · | · | · | · | · | · | · |
 | Groups | ✓ | ✓ | R+update | R | R | · | R | · | · | · | R | · | R |
 | Properties | ✓ | ✓ | ✓ | ✓ | R | R | R | R⊙ | R⊙ | R | R | R⊙ | R |
 | Clone / bulk import property | ✓ | ✓ | ✓ | ○ | · | · | · | · | · | · | · | · | · |
@@ -248,13 +249,25 @@ access).
   token has lapsed passes through `GET /api/v1/auth/refresh` and back. A refresh token
   just replaced still works for 60 seconds on the same device, so two tabs (or a page
   and its request) refreshing at once both stay signed in; after that it is dead.
-- **Step-up (`!`) actions** require re-authentication within the last 5 minutes and
-  are always audited with actor, reason and IP: payment capture/refund, **executing
-  an owner payout**, reading card metadata or channel credentials, deleting a
-  property or org, transferring ownership, removing the last owner's access.
-  After typing the password the person is back on the page they were on, with nothing done yet: an
-  action is never repeated by itself behind a password, least of all one that moves money.
-  An install still in development can set `PMS_STEP_UP=off` to skip the password
+- **Step-up (`!`): the password again, for what cannot be taken back.** Three kinds of thing ask for
+  it: what moves money (charging a kept card, giving money back, settling a deposit, **paying an
+  owner**, changing the bank details guests pay to), what shows a secret (card details, channel
+  credentials) and what ends something (closing the organization or handing it over). They are always
+  audited with actor, reason and IP. Asking a guest to pay, writing down cash and saving a payment
+  plan need the permission to take money but not the password: nothing leaves, and all of it can be
+  corrected. An operation can say so against its row (`withPermission({ stepUp })`), in both
+  directions. A confirmation asked for at every turn is one people stop reading.
+- **It is asked over the page, once.** The form that needs it (`KeptForm password`,
+  `ConfirmSubmit password`) asks in a dialog over the page, or inside the question it asks anyway
+  ("Charge €671.30 to Visa •••• 4242?"), and then goes out by itself with everything that was typed.
+  The password is checked on its own and never travels with the form; a wrong one says so where it
+  was typed. The server decides, not the page: a request that arrives without it is led to
+  `/step-up` and back, with nothing done.
+- **It counts for five minutes,** and so does the one typed to sign in (with the second factor where
+  there is one), to sign up or to accept an invitation with a new account. A sign-in link by email
+  does not count: who opens the mailbox has not shown that they know the password. Wrong ones count
+  toward the same account lock as at sign-in, wherever they are typed: the dialog is no place to guess.
+- An install still in development can set `PMS_STEP_UP=off` to skip the password
   re-check (the permission, scope and audit checks still run); the default is on, and it
   must be on before real customers sign in.
 - **Optional four-eyes mode** (per org) for bulk ARI operations above a configurable

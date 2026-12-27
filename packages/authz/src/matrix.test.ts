@@ -119,6 +119,24 @@ describe("generated system roles", () => {
     expect(roles.portfolio_manager.maxScope.get("audit:read")).toBe("group");
   });
 
+  it("asks for a password for what a reader of the row could not do, never for reading it", () => {
+    for (const role of ["org_owner", "org_admin", "finance"] as const) {
+      expect(roles[role].stepUp.has("payout:execute"), role).toBe(true);
+      expect(roles[role].allow.has("payout:read"), role).toBe(true);
+      expect(roles[role].stepUp.has("payout:read"), role).toBe(false);
+    }
+    // a row that nobody may only read is sensitive as a whole
+    expect(roles.property_manager.stepUp.has("booking:read_payment_instrument")).toBe(true);
+  });
+
+  it("the owner of an organization, and nobody else, can close it or hand it over", () => {
+    for (const p of ["org:delete", "org:transfer_ownership"] as const)
+      expect(SYSTEM_ROLES.filter((r) => roles[r].allow.has(p) && roles[r].stepUp.has(p))).toEqual([
+        "org_owner",
+      ]);
+    expect(roles.org_owner.stepUp.has("org:update")).toBe(false);
+  });
+
   it("grantable-by-override cells are not allowed by default", () => {
     expect(roles.reservations_agent.allow.has("ari:update_availability")).toBe(false);
     expect(roles.reservations_agent.grantable.has("ari:update_availability")).toBe(true);

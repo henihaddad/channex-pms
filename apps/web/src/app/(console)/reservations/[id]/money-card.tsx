@@ -345,6 +345,7 @@ function Buttons({
               confirmLabel={say("charge", { amount, card: card.label })}
               cancelLabel={say("notNow")}
               pendingLabel={say("charging")}
+              password
               testId="charge-card"
             >
               {say("charge", { amount, card: card.label })}

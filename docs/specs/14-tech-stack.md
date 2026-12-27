@@ -102,7 +102,7 @@ worst at. So:
 |---|---|
 | Calendar cell and bulk ARI writes | Route handlers (`/api/v1/…`) + TanStack Query mutations with optimistic cache updates; realtime channel confirms per-cell sync state |
 | Inbox send, thread actions | Route handlers + TanStack Query (same reason: optimistic, high frequency) |
-| Everything else in the console (forms, settings, wizards, assignments) | Server Actions — they are genuinely nicer here. A form that shows an error uses `KeptForm`: React empties a form after its action, also when the answer is an error, and a select that quietly jumps back to its first choice sends the wrong thing on the second try |
+| Everything else in the console (forms, settings, wizards, assignments) | Server Actions — they are genuinely nicer here. A form that shows an error uses `KeptForm`: React empties a form after its action, also when the answer is an error, and a select that quietly jumps back to its first choice sends the wrong thing on the second try. A form whose action needs the password says `password` on `KeptForm` or `ConfirmSubmit` ([02 §2.6](./02-personas-and-rbac.md#26-authentication-and-step-up)). What somebody types before a slow page is awake is given back to it afterwards (`EarlyTyping` in the root layout): React sets a controlled field to its first value when it wakes up |
 | Reads for console pages | Server Components querying `packages/core` directly |
 | Booking engine, guest portal, owner portal | Server Components + Server Actions |
 | Third-party / partner access | Public REST API v1, route handlers, OpenAPI generated from Zod |

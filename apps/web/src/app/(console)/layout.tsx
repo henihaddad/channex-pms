@@ -8,18 +8,30 @@ import { currentOrgId, currentSession } from "@/server/session";
 import { inboxBadge } from "@/server/inbox-badge";
 import { reservationBadges } from "@/server/reservation-badges";
 import { consoleContext } from "@/server/console-context";
-import { currentRoleKey, currentUserProfile, memberships } from "@/server/auth-flows";
-import { logoutAction } from "../(auth)/auth.actions";
+import {
+  currentRoleKey,
+  currentUserProfile,
+  memberships,
+  passwordFreshFor,
+} from "@/server/auth-flows";
+import { confirmIdentityAction, logoutAction } from "../(auth)/auth.actions";
 import { setLocaleAction } from "./shell.actions";
 import { deleteSampleAction, leaveSampleAction, switchOrgAction } from "./workspace.actions";
 import { Logo } from "@/components/logo";
-import { Alert, ConfirmSubmit, LinkButton, SubmitButton, type PaletteItem } from "@/components/ui";
+import {
+  Alert,
+  ConfirmSubmit,
+  IdentityProvider,
+  LinkButton,
+  SubmitButton,
+  type PaletteItem,
+} from "@/components/ui";
 import { ConsoleHotkeys } from "@/components/ui/hotkeys";
 import { paletteSearch } from "./palette.actions";
 import { ConsoleShell, type NavSectionDef } from "./console-shell";
 import { BellLink, HeaderMenu, MenuButton, MenuLink } from "./header-menus";
 import { navIcons } from "./nav-icons";
-import { clock } from "@/lib/format";
+import { clock, longDay } from "@/lib/format";
 
 /**
  * The console shell (design canvas, November 2026). Ten destinations in one
@@ -53,6 +65,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tprop,
     tfin,
     tcal,
+    tauth,
+    freshFor,
   ] = await Promise.all([
     orgId ? inboxBadge(orgId, session.userId) : { waiting: 0, breaching: 0, reviewsToAnswer: 0 },
     orgId ? reservationBadges(orgId) : { requests: 0, needsRoom: 0 },
@@ -73,6 +87,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("properties"),
     getTranslations("financials"),
     getTranslations("calendar"),
+    getTranslations("auth"),
+    passwordFreshFor(),
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
   // the role in the org from the cookie came with the rest; only a fallback org needs its own read
@@ -432,7 +448,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       ))}
       {cx?.access === "billing_only" ? (
         <Alert tone="error" live={false} data-testid="tenant-banner" data-state={cx.state}>
-          {cx.state === "expired" ? tb("expired") : tb("suspended")}{" "}
+          {cx.purgedOn
+            ? tb("closing.banner", { date: longDay(cx.purgedOn, locale) })
+            : cx.state === "expired"
+              ? tb("expired")
+              : tb("suspended")}{" "}
           <Link href="/settings/billing" className="font-medium underline">
             {t("billing")}
           </Link>
@@ -531,7 +551,22 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           { href: "/reservations", label: t("bookings") },
         ]}
       >
-        {children}
+        <IdentityProvider
+          freshFor={freshFor}
+          confirm={confirmIdentityAction}
+          email={me?.email ?? ""}
+          words={{
+            title: tauth("stepUpTitle"),
+            password: tauth("yourPassword"),
+            hint: tauth("identityHint"),
+            confirm: tauth("stepUpSubmit"),
+            checking: tauth("checking"),
+            cancel: tauth("notNow"),
+            empty: tauth("errors.passwordMissing"),
+          }}
+        >
+          {children}
+        </IdentityProvider>
       </ConsoleShell>
     </>
   );

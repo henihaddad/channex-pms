@@ -8,3 +8,4 @@ export {
   type SignUpInput,
   type LoginResult,
 } from "./service.js";
+export { passwordCountsFor } from "./step-up.js";

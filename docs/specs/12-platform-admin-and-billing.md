@@ -58,7 +58,12 @@ stateDiagram-v2
   expired --> active: converts
   suspended --> active: reactivated
   suspended --> offboarding: requested or retention expired
-  offboarding --> [*]: data exported then purged
+  trial --> offboarding: requested
+  active --> offboarding: requested
+  past_due --> offboarding: requested
+  expired --> offboarding: requested or retention expired
+  offboarding --> trial: stays, back to what it was
+  offboarding --> [*]: purged after 30 days
 ```
 
 - **Onboarding** — sign-up, org creation, Channex credential entry (or a guided
@@ -69,10 +74,22 @@ stateDiagram-v2
   keep being ingested and acknowledged**, while UI access is restricted. Suspending
   sync would cause overbookings and harm guests who did nothing wrong. This is a
   deliberate, non-negotiable choice.
+- **A closed console leads to the page that opens it.** When a trial is over, an account is suspended
+  or closing, every page goes to Settings › Billing, which says why and has the button, instead of
+  "You don't have access to this page".
 - **Offboarding** — full data export (bookings, guests, ARI history, messages,
   invoices) in documented JSON + CSV, a 30-day grace period, then hard purge with a
   certificate of deletion. **No hostage data, ever** — it is the reason to choose an
   open platform.
+
+  "Close this account" (Settings › Billing, the owner only, with their password) works in every state,
+  the free trial and an unpaid account included. It says what follows before it is pressed: the
+  channels hear nothing from us any more, so a night sold on one stays open on the others; the team is
+  locked out; nothing is charged. From then on every page leads to one that says the day on which
+  everything is deleted, with the export and **"Keep the account"**, which gives back exactly the
+  state the account had: a suspended one is suspended again, so closing is no way around an unpaid
+  invoice. What it was and since when stand in `organization.settings.closing`. A sample portfolio
+  (§12.3b) is deleted from its own banner instead.
 
   Erasure is complete: the triggers that keep booking revisions, invoiced folio lines and sent
   statements immutable let the purge job, and only it, remove the rows of the one organization it

@@ -8,6 +8,13 @@
   },
   {
     "file": "src/app/(auth)/auth.actions.ts",
+    "export": "confirmIdentityAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "auth"
+  },
+  {
+    "file": "src/app/(auth)/auth.actions.ts",
     "export": "loginAction",
     "kind": "action",
     "wrapper": "publicAction",
@@ -381,16 +388,14 @@
     "export": "deletePlanAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "payment:capture",
-    "scope": "organization"
+    "permission": "payment:capture"
   },
   {
     "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
     "export": "savePlanAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "payment:capture",
-    "scope": "organization"
+    "permission": "payment:capture"
   },
   {
     "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
@@ -405,16 +410,14 @@
     "export": "setRemindersAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "payment:capture",
-    "scope": "organization"
+    "permission": "payment:capture"
   },
   {
     "file": "src/app/(console)/financials/payment-plans/plans.actions.ts",
     "export": "switchPlanAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "payment:capture",
-    "scope": "organization"
+    "permission": "payment:capture"
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
@@ -1782,11 +1785,17 @@
   },
   {
     "file": "src/app/(console)/settings/billing/billing.actions.ts",
+    "export": "keepAccountAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "org:delete"
+  },
+  {
+    "file": "src/app/(console)/settings/billing/billing.actions.ts",
     "export": "leavePlatformAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "org:delete",
-    "scope": "organization"
+    "permission": "org:delete"
   },
   {
     "file": "src/app/(console)/settings/billing/billing.actions.ts",
@@ -2621,6 +2630,13 @@
   },
   {
     "file": "src/app/api/v1/test/drain/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "test_hook"
+  },
+  {
+    "file": "src/app/api/v1/test/forget-password/route.ts",
     "export": "POST",
     "kind": "route",
     "wrapper": "publicRoute",

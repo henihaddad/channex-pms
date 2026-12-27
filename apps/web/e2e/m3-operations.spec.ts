@@ -69,12 +69,22 @@ test("staff booking → turnover task → cleaner completes offline → folio in
     [d1, d2, "Ana"],
     [d2, d3, "Bo"],
   ] as const) {
-    await page.goto("/reservations/new");
+    // typed before the page's scripts have arrived, as on a slow phone: nothing of it is lost
+    let wake = (): void => undefined;
+    const awake = new Promise<void>((resolve) => (wake = resolve));
+    await page.route(/\.js(\?|$)/, async (route) => {
+      await awake;
+      await route.continue();
+    });
+    await page.goto("/reservations/new", { waitUntil: "commit" });
     await expect(page.locator('select[name="ratePlanId"] option:not([value=""])')).toHaveCount(1);
     await fillDate(page, "arrivalDate", arr);
     await fillDate(page, "departureDate", dep);
     await page.getByLabel("Full name").fill(`${name} Silva`);
     await page.getByLabel("Email").fill(`${name.toLowerCase()}-${stamp}@example.com`);
+    wake();
+    await expect(page.getByTestId("availability")).toHaveAttribute("data-state", "available");
+    await page.unrouteAll({ behavior: "wait" });
     await page.getByTestId("create-booking").click();
     await expect(page.getByTestId("reservation-detail")).toBeVisible();
   }

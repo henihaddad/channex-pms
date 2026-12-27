@@ -128,18 +128,39 @@ test("a plan collects by itself, the guest pays, the desk gives back, the books 
   await expect(page.getByTestId("money-state")).toHaveAttribute("data-state", "paid");
   await expect(payments).toHaveCount(3);
 
-  // giving back: more than was paid too much needs a reason, and the page says where it goes
+  // charging the kept card asks for the password in the same dialog (spec 02 §2.6)
+  const forgetPassword = () => page.request.post("/api/v1/test/forget-password");
+  await forgetPassword();
+  await page.reload();
+  await page.getByTestId("charges").click();
+  await folio.locator("input[name=description]").fill("Airport pick-up");
+  await folio.locator("input[name=amount]").first().fill("25");
+  await folio.getByRole("button", { name: "Add charge" }).click();
+  await page.getByTestId("charge-card").click();
+  const dialog = page.getByRole("dialog").filter({ hasText: "€25.00" });
+  await dialog.getByLabel("Your password").fill("correct horse battery staple");
+  await page.getByTestId("charge-card-confirm").click();
+  await expect(page.getByTestId("money-answer")).toContainText("€25.00");
+  await expect(page.getByTestId("money-state")).toHaveAttribute("data-state", "paid");
+  await expect(payments).toHaveCount(4);
+
+  // giving back: more than was paid too much needs a reason, and the page says where it goes; the
+  // password is asked for over the page, and what was typed is still there
+  await forgetPassword();
+  await page.reload();
   await page.getByTestId("give-back").click();
   await page.getByTestId("give-back-amount").fill("20");
   await expect(page.getByTestId("give-back-effects")).toContainText("€20.00");
   await page.getByTestId("give-back-submit").click();
+  await page.getByTestId("identity-password").fill("correct horse battery staple");
+  await page.getByTestId("identity-confirm").click();
   await expect(page.getByTestId("money-out-problem")).toContainText(/why|reason/i);
   await expect(page.getByTestId("give-back-amount")).toHaveValue("20");
   await page.getByTestId("give-back-reason").fill("The shower was cold on the first day");
   await page.getByTestId("give-back-submit").click();
   await expect(page.getByTestId("money-out-done")).toContainText("€20.00");
   await guest.reload();
-  await expect(guest.getByTestId("pay-moves").locator("li")).toHaveCount(4);
+  await expect(guest.getByTestId("pay-moves").locator("li")).toHaveCount(5);
 
   // cancelling says before it happens what is kept and what goes back, and by which way
   await page.goto(stay);
@@ -158,11 +179,11 @@ test("a plan collects by itself, the guest pays, the desk gives back, the books 
 
   // the bookkeeper: every move once, the sums, and the same rows in a spreadsheet
   await page.goto("/financials/transactions");
-  await expect(page.getByTestId("transaction-row")).toHaveCount(6);
-  await expect(page.getByTestId("transaction-sums")).toContainText(euros(total + 3_000));
+  await expect(page.getByTestId("transaction-row")).toHaveCount(8);
+  await expect(page.getByTestId("transaction-sums")).toContainText(euros(total + 3_000 + 2_500));
   const csv = await page.request.get("/api/v1/transactions/export");
   expect(csv.status()).toBe(200);
   const rows = (await csv.text()).trim().split("\r\n");
-  expect(rows).toHaveLength(7);
+  expect(rows).toHaveLength(9);
   await guestCtx.close();
 });

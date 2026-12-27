@@ -116,7 +116,7 @@ export function SignupForm({
             aria-invalid={fe.slug ? true : undefined}
             aria-describedby={fe.slug ? "field-slug-err" : "field-slug-hint"}
             required
-            pattern="[a-z0-9-]{3,40}"
+            pattern="[a-z0-9\-]{3,40}"
             spellCheck={false}
             autoCapitalize="none"
             value={slug}

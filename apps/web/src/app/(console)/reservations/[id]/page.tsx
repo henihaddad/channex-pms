@@ -5,7 +5,6 @@ import { getLocale, getTranslations } from "next-intl/server";
 import {
   bookingReference,
   cardRefusal,
-  cardName,
   checkinFormState,
   ownBooking,
   revisionEvent,

@@ -39,8 +39,13 @@ import { handWay } from "./money-words";
 const field = (fd: FormData, name: string): string => String(fd.get(name) ?? "").trim();
 const page = (bookingId: string): string => `/reservations/${bookingId}`;
 
-/** The property comes from the form, and `deskFor` checks that the booking is in it. */
+/**
+ * The property comes from the form, and `deskFor` checks that the booking is in it. Asking a guest
+ * for money or writing down what they handed over needs no password; what charges a card or sends
+ * money away does (`moves`, spec 02 §2.6).
+ */
 const onStay = {
+  stepUp: false,
   scope: "property" as const,
   resolveScope: (_p: MoneyAnswer, fd: FormData) => ({
     kind: "property" as const,
@@ -50,6 +55,8 @@ const onStay = {
   auditInput: (_p: MoneyAnswer, fd: FormData) =>
     Object.fromEntries([...fd].filter(([k]) => !k.startsWith("$") && !k.endsWith("Id"))),
 };
+
+const moves = { ...onStay, stepUp: true };
 
 /** Write to the guest with a link to pay. */
 export const askToPayAction = withPermission<[MoneyAnswer, FormData], MoneyAnswer>(
@@ -91,7 +98,7 @@ export const payLinkAction = withPermission<[MoneyAnswer, FormData], MoneyAnswer
 /** Charge the card the guest let us keep. */
 export const chargeCardAction = withPermission<[MoneyAnswer, FormData], MoneyAnswer>(
   "payment:capture",
-  onStay,
+  moves,
   async (ctx, _prev, fd) => {
     const desk = await deskFor(ctx, fd);
     return answerOutside(desk, async (run) => {
@@ -152,28 +159,18 @@ export const recordPaymentAction = withPermission<[MoneyAnswer, FormData], Money
   },
 );
 
-/**
- * The pages where money leaves: the password is asked for before anything is typed in, and it comes
- * back to the page itself.
- */
+/** The pages where money leaves. Reading them is free; the button at their end asks for the password. */
 export const loadMoneyOut = withPermission<
   [{ bookingId: string; page: "give-back" | "deposit" }],
   MoneyPage
->(
-  "payment:refund",
-  {
-    scope: "organization",
-    audit: false,
-    stepUp: true,
-    returnTo: (i) => `${page(i.bookingId)}/${i.page}`,
-  },
-  async (ctx, i) => moneyPage(ctx, i.bookingId),
+>("payment:refund", { scope: "organization", audit: false, stepUp: false }, async (ctx, i) =>
+  moneyPage(ctx, i.bookingId),
 );
 
 /** Give money back: to the card it came from, the rest by hand (spec 08 §8.9). */
 export const giveBackAction = withPermission<[MoneyAnswer, FormData], MoneyAnswer>(
   "payment:refund",
-  { ...onStay, stepUp: true },
+  moves,
   async (ctx, _prev, fd) => {
     const desk = await deskFor(ctx, fd);
     const amountMinor = amountIn(fd, "amount", desk.currency);
@@ -282,7 +279,7 @@ export const cashDepositAction = withPermission<[MoneyAnswer, FormData], MoneyAn
 /** Give it back, all of it or less what the damage cost. */
 export const settleDepositAction = withPermission<[MoneyAnswer, FormData], MoneyAnswer>(
   "payment:refund",
-  { ...onStay, stepUp: true },
+  moves,
   async (ctx, _prev, fd) => {
     const desk = await deskFor(ctx, fd);
     const keep = fd.get("keep") === "some";

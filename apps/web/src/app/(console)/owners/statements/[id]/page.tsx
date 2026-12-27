@@ -10,6 +10,7 @@ import {
   cn,
   DataTable,
   Input,
+  KeptForm,
   PageHeader,
   Select,
   SubmitButton,
@@ -18,7 +19,7 @@ import {
   Td,
   Tr,
 } from "@/components/ui";
-import { arrow, dayMonth, money as fmtMoney, nightsBetween, stay } from "@/lib/format";
+import { arrow, capital, dayMonth, money as fmtMoney, nightsBetween, stay } from "@/lib/format";
 import { guard } from "@/server/guard";
 // the totals table matches the owner portal to the character (the portal prints the same figure)
 import { money } from "@/server/owners";
@@ -89,6 +90,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function StatementPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const t = await getTranslations("owners");
+  const tf = await getTranslations("financials");
+  const method = (k: string) => (tf.has(`method.${k}`) ? tf(`method.${k}`) : k);
   const locale = await getLocale();
   const v = await statementFor(id);
   if (!v) notFound();
@@ -332,22 +335,28 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                 </form>
               ) : null}
               {st.state === "sent" && st.payouts.every((p) => p.state === "failed") ? (
-                <form action={initiatePayoutAction} className="flex flex-col gap-2">
+                <KeptForm action={initiatePayoutAction} password className="flex flex-col gap-2">
                   <input type="hidden" name="statementId" value={st.id} />
-                  <div className="grid grid-cols-2 gap-2">
+                  {v.payoutProvider === "unconfigured" ? (
+                    <input type="hidden" name="method" value="manual" />
+                  ) : (
                     <Select name="method" defaultValue="manual" size="sm" aria-label={t("method")}>
-                      <option value="manual">{t("manualTransfer")}</option>
-                      <option value="provider">{v.payoutProvider}</option>
+                      <option value="manual">{capital(method("manual"), locale)}</option>
+                      <option value="provider">{capital(method(v.payoutProvider), locale)}</option>
                     </Select>
-                    <Input name="reference" placeholder={t("bankReference")} />
-                  </div>
+                  )}
+                  <Input
+                    name="reference"
+                    aria-label={t("bankReference")}
+                    placeholder={t("bankReference")}
+                  />
                   <SubmitButton size="lg" fullWidth testId="initiate-payout">
                     {t("recordPayout")} {fmt(tot("payable"))}
                   </SubmitButton>
                   <span className="text-xs text-muted">
                     {t("fourEyesAbove", { amount: fmt(v.fourEyesThreshold) })}
                   </span>
-                </form>
+                </KeptForm>
               ) : null}
               {st.pdfRef ? (
                 <a
@@ -398,19 +407,19 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                 data-state={p.state}
               >
                 <span>
-                  {fmtMoney(p.amountMinor, p.currency, locale)} · {p.method}
+                  {fmtMoney(p.amountMinor, p.currency, locale)} · {method(p.method)}
                   {p.providerRef ? ` · ${p.providerRef}` : ""}
                   {p.failureReason ? (
                     <span className="text-danger"> · {p.failureReason}</span>
                   ) : null}
                 </span>
                 {p.state === "awaiting_approval" ? (
-                  <form action={approvePayoutAction}>
+                  <KeptForm action={approvePayoutAction} password>
                     <input type="hidden" name="id" value={p.id} />
                     <SubmitButton variant="secondary" testId="approve-payout" size="sm">
                       {t("approvePayout")}
                     </SubmitButton>
-                  </form>
+                  </KeptForm>
                 ) : (
                   <Chip
                     color={

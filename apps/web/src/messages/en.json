@@ -257,8 +257,14 @@
       "challengeExpired": "Your sign-in took too long. Sign in again.",
       "codeInvalid": "That code didn't work. Enter the current 6-digit code from your app.",
       "invitationInvalid": "This invitation is invalid or has expired. Ask the person who invited you for a new one.",
-      "sessionExpired": "Your session has ended. Sign in again."
-    }
+      "sessionExpired": "Your session has ended. Sign in again.",
+      "passwordMissing": "Type your password.",
+      "passwordLocked": "Too many wrong passwords. Wait a few minutes, then try again."
+    },
+    "yourPassword": "Your password",
+    "identityHint": "Before anything sensitive we make sure it is you. You will not be asked again for five minutes.",
+    "checking": "Checking…",
+    "notNow": "Not now"
   },
   "dashboard": {
     "welcome": "Welcome, {name}",
@@ -3268,7 +3274,6 @@
     "openThread": "open the dispute thread",
     "markResolved": "Mark resolved",
     "send": "Send to owner",
-    "manualTransfer": "manual bank transfer",
     "bankReference": "bank reference",
     "recordPayout": "Record payout",
     "fourEyesAbove": "Needs a second approver above {amount}",
@@ -4260,13 +4265,13 @@
     "downloadSize": "Download ({size})",
     "exportReady": "ready",
     "exportRequested": "preparing",
-    "leave": "Leave the platform",
-    "leaveHint": "Marks the account as offboarding: the console closes, sync stops, and everything is purged 30 days after the export unless you come back. You will be asked for your password to start offboarding.",
-    "leaveTitle": "Leave OTAbridge?",
-    "leaveBody": "Your channels stop receiving prices and availability, and the console closes for everyone on your team. Next, confirm your password to start offboarding.",
-    "leaveConfirm": "Start offboarding",
-    "leaveCancel": "Stay",
-    "leaving": "Starting offboarding…",
+    "leave": "Close this account",
+    "leaveHint": "Your team can no longer work here, your channels get no prices or availability from us, and you are not charged any more. Everything is deleted {days, plural, one {# day} other {# days}} later. Until then you can come back, or take your data with you.",
+    "leaveTitle": "Close {name}?",
+    "leaveBody": "From now on your channels hear nothing from us: a night sold on one of them stays open on the others. Close those nights there first. You have {days, plural, one {# day} other {# days}} to change your mind.",
+    "leaveConfirm": "Close the account",
+    "leaveCancel": "Keep it",
+    "leaving": "Closing…",
     "selfHostedExport": "Self-hosted installations can export the same bundle here.",
     "hostedCardHint": "You add the card on Whop's secure page; the number never reaches OTAbridge. Invoices are then charged to it each month.",
     "addCardHosted": "Add a card",
@@ -4274,7 +4279,23 @@
     "openingCardPage": "Opening Whop…",
     "savingCard": "Saving your card…",
     "cardNotSaved": "No card was saved on Whop. Add the card again.",
-    "cardUnavailable": "Card payments are not available yet. Your invoices stay open until they are; nothing is charged."
+    "cardUnavailable": "Card payments are not available yet. Your invoices stay open until they are; nothing is charged.",
+    "closing": {
+      "title": "This account is closing",
+      "body": "Everything in it is deleted on {date}. Until then you can keep the account as it was, or download your data below.",
+      "keep": "Keep the account",
+      "keeping": "One moment…",
+      "kept": "Your account is open again, and your channels get your prices and availability again.",
+      "banner": "This account is closing: everything in it is deleted on {date}."
+    },
+    "states": {
+      "trial": "free trial",
+      "active": "active",
+      "past_due": "payment failed",
+      "suspended": "suspended",
+      "expired": "trial over",
+      "offboarding": "closing"
+    }
   },
   "plugins": {
     "title": "Plugins",

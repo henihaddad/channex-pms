@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { Id, IdentityService, type Invitation } from "@pms/core";
+import { Id, IdentityService, passwordCountsFor, type Invitation } from "@pms/core";
 import {
   DrizzleAuditWriter,
   DrizzleIdentityRepository,
@@ -21,6 +21,7 @@ import {
   setAccessCookie,
   setSessionCookies,
   COOKIES,
+  loadSessionRow,
 } from "./session";
 
 export async function identity(tx: Tx): Promise<IdentityService> {
@@ -377,4 +378,12 @@ export async function stepUpFlow(password: string): Promise<void> {
     (await identity(tx)).stepUp(session.sessionId, password),
   );
   if (!r.ok) fail(r.error.code, r.error.message, 403);
+}
+
+/** Seconds the last password still counts for a sensitive action; null where nobody is asked. */
+export async function passwordFreshFor(): Promise<number | null> {
+  const [c, session] = [await container(), await currentSession()];
+  if (c.config.PMS_STEP_UP === "off") return null;
+  const row = session ? await loadSessionRow(session.sessionId) : null;
+  return passwordCountsFor(row?.stepUpAt, Date.now());
 }

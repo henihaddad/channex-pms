@@ -92,6 +92,14 @@ All notable changes to this project are documented here. The format follows
   room is owed from the moment of booking, a stay the channel collected owes only what was added, and
   a cancelled one its fee and the nights that were slept (spec 08 §8.1).
 - Payment rules became payment plans; the old addresses lead to the new page (spec 10 §10.4b).
+- The password is asked for over the page you are on, and only where something cannot be taken back:
+  charging a kept card, giving money back, settling a deposit, paying an owner, changing the bank
+  details guests pay to, showing card details, closing the organization. The form then goes out by
+  itself with everything you typed. Asking a guest to pay, writing down cash, saving a payment plan
+  and opening Payouts no longer ask, and neither does anything in the five minutes after you typed it
+  to sign in (every persona who works in the console, finance most of all; spec 02 §2.6).
+- When a trial is over or an account is suspended, every page leads to the one that opens it again,
+  not to "You don't have access to this page" (persona: the owner-operator; spec 12 §12.3).
 - Forms keep what you filled in when something is wrong with it (every persona; spec 14 §14.4).
   Before, a choice quietly jumped back to the first one, so an invitation could go out with the
   wrong role on the second try.
@@ -128,6 +136,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- An organization can be closed, also during the free trial, and kept after all for 30 days. The
+  button in Settings › Billing never worked: the permission behind it was granted to nobody, and in a
+  trial it did nothing without saying so (persona: the owner-operator; spec 12 §12.3).
+- Wrong passwords typed to confirm a sensitive action count toward the same lock as at sign-in; they
+  could be tried without limit (spec 02 §2.6).
+- What you type before a slow page is ready is no longer lost. A date typed early was the worst: the
+  field went back to the old one (every persona; spec 14 §14.4).
+- The sign-up page checks the web address while you type again; browsers had stopped reading the rule.
 - "In house" in the inbox shows the guests who are there; it never showed anybody (persona: guest
   relations; spec 09 §9.1).
 - A guest who booked on Airbnb or another channel can no longer cancel only on our own page, which

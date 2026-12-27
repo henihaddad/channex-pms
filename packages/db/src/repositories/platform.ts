@@ -1,5 +1,12 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { Id, type Crypto, type Plan, type PluginManifest, type TenantState } from "@pms/core";
+import {
+  Id,
+  type Closing,
+  type Crypto,
+  type Plan,
+  type PluginManifest,
+  type TenantState,
+} from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import type { Db } from "../client.js";
@@ -195,15 +202,22 @@ export class DrizzlePlatformRepository {
     name: string;
     country: string;
     createdAt: string;
+    /** A made-up business to try things in (spec 12 §12.3b). */
+    sample: boolean;
+    closing: Closing | null;
   }> {
     const [r] = await rawRows<{
       state: TenantState;
       name: string;
       country: string;
       created_at: string;
+      sample: boolean;
+      closing: Closing | null;
     }>(
       this.tx,
-      sql`select state, name, country, created_at::text from organization where id = ${this.orgId}`,
+      sql`select state, name, country, created_at::text, settings->'closing' as closing,
+            coalesce((settings->>'sample')::boolean, false) as sample
+          from organization where id = ${this.orgId}`,
     );
     if (!r) throw new Error("organization missing");
     return {
@@ -211,12 +225,17 @@ export class DrizzlePlatformRepository {
       name: r.name,
       country: r.country,
       createdAt: new Date(r.created_at).toISOString(),
+      sample: r.sample,
+      closing: r.closing,
     };
   }
 
-  async setOrgState(state: TenantState): Promise<void> {
+  /** `closing` is remembered as long as the account is closing, and forgotten when somebody stays. */
+  async setOrgState(state: TenantState, closing: Closing | null = null): Promise<void> {
     await this.tx.execute(
-      sql`update organization set state = ${state}, updated_at = now() where id = ${this.orgId}`,
+      sql`update organization set state = ${state}, updated_at = now(),
+            settings = (settings - 'closing') || ${JSON.stringify(closing ? { closing } : {})}::jsonb
+          where id = ${this.orgId}`,
     );
   }
 

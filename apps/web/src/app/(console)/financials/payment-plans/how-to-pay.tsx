@@ -14,7 +14,7 @@ export function HowToPayForm({
 }) {
   const [state, save] = useActionState(setHowToPayAction, { saved: 0 });
   return (
-    <KeptForm action={save} className="flex flex-col gap-3">
+    <KeptForm action={save} password className="flex flex-col gap-3">
       <Textarea
         name="howToPay"
         aria-label={labels.field}

@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type ComponentProps,
   type ReactNode,
   type RefObject,
@@ -12,21 +13,28 @@ import {
 import { useFormStatus } from "react-dom";
 import { buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
 import { cn } from "./cn";
+import { PasswordField, useIdentity, usePasswordCheck } from "./identity";
 
 /**
  * A form that stays as it was filled in when the answer is an error. React empties a form after
  * its action whatever the answer was: the role somebody picked is back to the first one, without a
  * word, and a pasted list is gone. This one empties itself only when `done` is something new.
+ *
+ * `password`: the action is one the server asks a password for (spec 02 §2.6). It is asked for here,
+ * over the page, and the form goes out by itself once it is right.
  */
 export function KeptForm({
   action,
   done,
+  password = false,
   ...rest
 }: Omit<ComponentProps<"form">, "action" | "onSubmit" | "ref"> & {
   action: (fd: FormData) => void;
   done?: unknown;
+  password?: boolean;
 }) {
   const ref = useRef<HTMLFormElement>(null);
+  const identity = useIdentity();
   useEffect(() => {
     if (done) ref.current?.reset();
   }, [done]);
@@ -40,7 +48,14 @@ export function KeptForm({
         // a button with an action of its own ("Save as template") does its own thing
         if (submitter?.hasAttribute("formaction")) return;
         e.preventDefault();
-        const fd = new FormData(e.currentTarget, submitter);
+        const form = e.currentTarget;
+        if (password && identity.stale()) {
+          void identity.ask(submitter?.textContent ?? "").then((ok) => {
+            if (ok) form.requestSubmit(submitter);
+          });
+          return;
+        }
+        const fd = new FormData(form, submitter);
         startTransition(() => action(fd));
       }}
       {...rest}
@@ -173,6 +188,7 @@ export function ConfirmSubmit({
   name,
   value,
   blocked,
+  password = false,
   "aria-label": ariaLabel,
 }: {
   /** The trigger's text. */
@@ -192,15 +208,22 @@ export function ConfirmSubmit({
   value?: string;
   /** The dialog asks for something that is not right yet, and says so in its body. */
   blocked?: boolean;
+  /** The server asks a password for this (spec 02 §2.6): the same dialog asks, when it is time. */
+  password?: boolean;
   "aria-label"?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { pending } = useFormStatus();
+  const identity = useIdentity();
+  const [asks, setAsks] = useState(false);
   return (
     <>
       <button
         type="button"
-        onClick={() => ref.current?.showModal()}
+        onClick={() => {
+          setAsks(password && identity.stale());
+          ref.current?.showModal();
+        }}
         disabled={pending}
         aria-busy={pending || undefined}
         aria-label={ariaLabel}
@@ -218,6 +241,8 @@ export function ConfirmSubmit({
         cancelLabel={cancelLabel}
         variant={confirmVariant}
         blocked={blocked ?? false}
+        asksPassword={asks}
+        onClose={() => setAsks(false)}
         {...(testId ? { testId: `${testId}-confirm` } : {})}
         {...(name ? { name } : {})}
         {...(value === undefined ? {} : { value })}
@@ -241,6 +266,8 @@ export function ConfirmDialog({
   value,
   testId,
   blocked = false,
+  asksPassword = false,
+  onClose,
 }: {
   ref: RefObject<HTMLDialogElement | null>;
   title: ReactNode;
@@ -252,18 +279,34 @@ export function ConfirmDialog({
   value?: string;
   testId?: string;
   blocked?: boolean;
+  /** Ask for the password in here, and send the form only once it is right. */
+  asksPassword?: boolean;
+  onClose?: () => void;
 }) {
   const titleId = useId();
   const bodyId = useId();
   const { pending } = useFormStatus();
+  const { stale, prove, words } = useIdentity();
+  const confirm = useRef<HTMLButtonElement>(null);
+  const { field, problem, checking, run, reset } = usePasswordCheck(prove);
   useEffect(() => {
     if (pending) ref.current?.close();
   }, [pending, ref]);
+  useEffect(() => {
+    if (asksPassword) field.current?.focus();
+  }, [asksPassword, field]);
+  const proveThenSend = async () => {
+    if (await run()) confirm.current?.form?.requestSubmit(confirm.current);
+  };
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={body ? bodyId : undefined}
+      onClose={() => {
+        reset();
+        onClose?.();
+      }}
       className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-card border border-border bg-surface p-5 text-start whitespace-normal text-foreground shadow-float backdrop:bg-foreground/40"
     >
       <p id={titleId} className="font-display text-lg font-bold">
@@ -273,6 +316,9 @@ export function ConfirmDialog({
         <div id={bodyId} className="mt-2 text-sm leading-relaxed text-muted">
           {body}
         </div>
+      ) : null}
+      {asksPassword ? (
+        <PasswordField ref={field} problem={problem} onEnter={() => void proveThenSend()} />
       ) : null}
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <button
@@ -284,18 +330,25 @@ export function ConfirmDialog({
           {cancelLabel}
         </button>
         <button
+          ref={confirm}
           type="submit"
           name={name}
           value={value}
           disabled={blocked}
+          onClick={(e) => {
+            if (!asksPassword || !stale()) return;
+            e.preventDefault();
+            void proveThenSend();
+          }}
+          aria-busy={checking || undefined}
           data-testid={testId}
           className={buttonClasses(
             variant === "danger" ? "primary" : variant,
             "md",
-            cn(variant === "danger" && "bg-danger hover:bg-danger/90"),
+            cn(variant === "danger" && "bg-danger hover:bg-danger/90", checking && "opacity-60"),
           )}
         >
-          {confirmLabel}
+          {checking ? words.checking : confirmLabel}
         </button>
       </div>
     </dialog>

@@ -20,6 +20,7 @@ import {
   KeptForm,
   Select,
   SubmitButton,
+  useIdentity,
 } from "@/components/ui";
 import { colon, day, moment, money } from "@/lib/format";
 
@@ -326,7 +327,18 @@ export function InstrumentPanel({
   }> | null>(null);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  const identity = useIdentity();
   if (count === 0) return null;
+  const reveal = async () => {
+    if (!(await identity.ask(label))) return;
+    start(async () => {
+      try {
+        setRows(await revealInstrument({ bookingId }));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    });
+  };
   return (
     <div className="text-sm">
       {rows ? (
@@ -349,15 +361,8 @@ export function InstrumentPanel({
           size="sm"
           variant="ghost"
           disabled={pending}
-          onClick={() =>
-            start(async () => {
-              try {
-                setRows(await revealInstrument({ bookingId }));
-              } catch (e) {
-                setError(e instanceof Error ? e.message : String(e));
-              }
-            })
-          }
+          onClick={() => void reveal()}
+          data-testid="reveal-card"
         >
           {label} ({count})
         </Button>

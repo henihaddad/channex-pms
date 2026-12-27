@@ -14,6 +14,8 @@ import { goTo, withPermission } from "@/server/with-permission";
 const HOME = "/financials/payment-plans";
 const str = (fd: FormData, k: string): string => String(fd.get(k) ?? "").trim();
 const idOf = (fd: FormData) => ({ kind: "payment_plan", id: str(fd, "id") || "new" });
+/** A plan only says when guests pay the host. The words that say *where to* do ask for the password. */
+const plan = { scope: "organization", stepUp: false } as const;
 
 function done(what: string) {
   revalidatePath(HOME);
@@ -29,7 +31,7 @@ export interface SavePlanState {
 export const savePlanAction = withPermission<[SavePlanState, FormData], SavePlanState>(
   "payment:capture",
   {
-    scope: "organization",
+    ...plan,
     subject: (_state, fd) => idOf(fd),
     auditInput: (_state, fd) => ({ plan: str(fd, "plan") }),
   },
@@ -45,7 +47,7 @@ export const savePlanAction = withPermission<[SavePlanState, FormData], SavePlan
 
 export const switchPlanAction = withPermission<[FormData], void>(
   "payment:capture",
-  { scope: "organization", subject: idOf },
+  { ...plan, subject: idOf },
   async (ctx, fd) => {
     await switchPlan(ctx, str(fd, "id"), fd.get("on") === "1");
     revalidatePath(HOME);
@@ -54,7 +56,7 @@ export const switchPlanAction = withPermission<[FormData], void>(
 
 export const deletePlanAction = withPermission<[FormData], void>(
   "payment:capture",
-  { scope: "organization", subject: idOf },
+  { ...plan, subject: idOf },
   async (ctx, fd) => {
     await removePlan(ctx, str(fd, "id"));
     return done("deleted");
@@ -64,7 +66,7 @@ export const deletePlanAction = withPermission<[FormData], void>(
 /** Whether guests hear by themselves that something is due (§10.4d). */
 export const setRemindersAction = withPermission<[FormData], void>(
   "payment:capture",
-  { scope: "organization" },
+  plan,
   async (ctx, fd) => {
     await setReminders(ctx, fd.get("on") === "1");
     revalidatePath(HOME);
