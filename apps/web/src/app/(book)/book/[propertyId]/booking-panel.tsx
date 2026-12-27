@@ -1,18 +1,23 @@
 "use client";
 
+import type React from "react";
 import { useRef, useState } from "react";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   quote as buildQuote,
   type Extra,
   type GuaranteePolicy,
   type Offer,
+  type PaymentRule,
+  type PricingDiscounts,
   type PromoCode,
+  type PromoProblem,
+  type StayFee,
   type TaxRules,
 } from "@pms/core";
-import { money } from "@/lib/format";
-import { money2 } from "../labels";
 import { cn } from "@/components/ui";
+import { day, exactMoney, money } from "@/lib/format";
+import { planRows, priceRows, vatNote } from "@/lib/stay-price";
 import { holdAction } from "../book.actions";
 
 export interface PanelOffer {
@@ -23,6 +28,18 @@ export interface PanelOffer {
   terms: string;
 }
 
+/** What turns an offer into the whole price, the same sheet the hold is priced from. */
+export interface PanelSheet {
+  taxes: TaxRules;
+  guarantee: GuaranteePolicy;
+  fees: StayFee[];
+  discounts: PricingDiscounts;
+  rules: PaymentRule[];
+  bookedOn: string;
+}
+
+const MAX_PETS = 4;
+
 const control =
   "block h-[42px] w-full min-w-0 rounded-control border border-[#d5d9d7] bg-surface px-3.5 text-sm text-foreground focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
 
@@ -30,7 +47,9 @@ const control =
  * The booking card beside a property (spec 10 §10.2 steps 1–3): dates and guests (a GET
  * search that reloads the offers), one radio per sellable room × rate, the extras, the
  * itemised price for the choice (BE-1, computed by the same `quote` the hold uses), and
- * the Book button that holds the room (BE-5). Without JavaScript both forms still post.
+ * the Book button that holds the room (BE-5). Every price on it is the whole price: fees,
+ * discount and taxes are in the figure beside each rate, not only at the end. Without
+ * JavaScript both forms still post.
  */
 export function BookingPanel({
   propertyId,
@@ -38,9 +57,9 @@ export function BookingPanel({
   sp,
   offers,
   extras,
-  taxes,
-  guarantee,
+  sheet,
   promo,
+  promoProblem,
   nowIso,
   fromMinor,
   fromCompare,
@@ -56,14 +75,15 @@ export function BookingPanel({
     departure?: string;
     adults: number;
     children: number;
+    pets: number;
     promo?: string;
     embed?: string;
   };
   offers: PanelOffer[] | null;
   extras: Extra[];
-  taxes: TaxRules;
-  guarantee: GuaranteePolicy;
+  sheet: PanelSheet;
   promo: PromoCode | null;
+  promoProblem: PromoProblem | null;
   nowIso: string;
   fromMinor: number | null;
   fromCompare: { minor: number; label: string } | null;
@@ -74,28 +94,41 @@ export function BookingPanel({
   guestOptions: Array<{ value: string; label: string }>;
 }) {
   const locale = useLocale();
+  const t = useTranslations("stayPrice");
   const [picked, setPicked] = useState(0);
   const [chosen, setChosen] = useState<string[]>([]);
+  const [pets, setPets] = useState(sp.pets);
   const searchRef = useRef<HTMLFormElement>(null);
-  const current = offers?.[picked] ?? null;
-  const q = current
-    ? buildQuote({
-        offer: current.offer,
-        adults: sp.adults,
-        children: sp.children,
-        extras: extras
-          .filter((e) => chosen.includes(e.id))
-          .map((extra) => ({ extra, quantity: 1 })),
-        promo,
-        taxes,
-        guarantee,
-        nowIso,
-        arrivalDate: sp.arrival ?? "",
-        departureDate: sp.departure ?? "",
-      })
-    : null;
-  const perNight = current ? Math.round(current.offer.roomMinor / current.offer.nights) : fromMinor;
+  const current = offers?.[picked] ?? offers?.[0] ?? null;
+  const priced = (offer: Offer) =>
+    buildQuote({
+      offer,
+      adults: sp.adults,
+      children: sp.children,
+      pets,
+      extras: extras.filter((e) => chosen.includes(e.id)).map((extra) => ({ extra, quantity: 1 })),
+      promo,
+      taxes: sheet.taxes,
+      guarantee: sheet.guarantee,
+      fees: sheet.fees,
+      discounts: sheet.discounts,
+      rules: sheet.rules,
+      bookedOn: sheet.bookedOn,
+      nowIso,
+      arrivalDate: sp.arrival ?? "",
+      departureDate: sp.departure ?? "",
+    });
+  const q = current ? priced(current.offer) : null;
+  const fullNight = current
+    ? Math.round(current.offer.roomMinor / current.offer.nights)
+    : fromMinor;
+  const perNight =
+    q && q.discountMinor > 0 ? Math.round((q.roomMinor - q.discountMinor) / q.nights) : fullNight;
   const compare = current ? current.compare : fromCompare;
+  const takesPets = sheet.fees.some((f) => f.kind === "pet");
+  const problem = promoProblem ?? q?.codeProblem ?? null;
+  const plan = q ? planRows(q, t, locale) : [];
+  const included = q ? vatNote(q, t, locale) : null;
   const resubmit = () => {
     const f = searchRef.current;
     if (!f) return;
@@ -108,12 +141,15 @@ export function BookingPanel({
       className="flex flex-col gap-3.5 rounded-2xl border border-border bg-surface p-[22px] shadow-[0_12px_32px_rgba(20,23,22,0.06)] lg:sticky lg:top-5"
       aria-label={labels.bookTitle}
     >
-      <div className="flex items-baseline gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         {perNight === null ? (
           <strong className="font-display text-xl font-bold">{labels.chooseDates}</strong>
         ) : (
           <>
             {current ? null : <span className="text-sm text-muted">{labels.from}</span>}
+            {fullNight !== null && fullNight > perNight ? (
+              <s className="text-base text-muted">{money(fullNight, currency, locale)}</s>
+            ) : null}
             <strong className="font-display text-[28px] font-bold">
               {money(perNight, currency, locale)}
             </strong>
@@ -135,10 +171,8 @@ export function BookingPanel({
         data-testid="search"
       >
         {sp.embed ? <input type="hidden" name="embed" value="1" /> : null}
-        {sp.promo ? <input type="hidden" name="promo" value={sp.promo} /> : null}
         <div className="grid grid-cols-2 gap-2">
-          <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
-            {labels.checkIn}
+          <Labelled text={labels.checkIn!}>
             <input
               type="date"
               name="arrival"
@@ -149,9 +183,8 @@ export function BookingPanel({
               data-testid="date-arrival"
               className={control}
             />
-          </label>
-          <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
-            {labels.checkOut}
+          </Labelled>
+          <Labelled text={labels.checkOut!}>
             <input
               type="date"
               name="departure"
@@ -162,32 +195,89 @@ export function BookingPanel({
               data-testid="date-departure"
               className={control}
             />
-          </label>
+          </Labelled>
         </div>
-        <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
-          {labels.guests}
-          <select
-            name="party"
-            defaultValue={`${sp.adults}-${sp.children}`}
-            onChange={(e) => {
-              const [a, c] = e.target.value.split("-");
-              const f = searchRef.current;
-              if (!f) return;
-              (f.elements.namedItem("adults") as HTMLInputElement).value = a ?? "2";
-              (f.elements.namedItem("children") as HTMLInputElement).value = c ?? "0";
-              resubmit();
-            }}
-            className={cn(control, "appearance-none")}
-          >
-            {guestOptions.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className={cn("grid gap-2", takesPets && "grid-cols-[1fr_auto]")}>
+          <Labelled text={labels.guests!}>
+            <select
+              name="party"
+              defaultValue={`${sp.adults}-${sp.children}`}
+              onChange={(e) => {
+                const [a, c] = e.target.value.split("-");
+                const f = searchRef.current;
+                if (!f) return;
+                (f.elements.namedItem("adults") as HTMLInputElement).value = a ?? "2";
+                (f.elements.namedItem("children") as HTMLInputElement).value = c ?? "0";
+                resubmit();
+              }}
+              className={cn(control, "appearance-none")}
+            >
+              {guestOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </Labelled>
+          {takesPets ? (
+            <Labelled text={labels.pets!}>
+              {/* pets change the price and nothing else: no new search */}
+              <select
+                name="pets"
+                value={pets}
+                onChange={(e) => setPets(Number(e.target.value))}
+                className={cn(control, "min-w-[4.5rem] appearance-none")}
+                data-testid="pets"
+              >
+                {Array.from({ length: MAX_PETS + 1 }, (_, n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </Labelled>
+          ) : null}
+        </div>
         <input type="hidden" name="adults" defaultValue={sp.adults} />
         <input type="hidden" name="children" defaultValue={sp.children} />
+        <details className="text-sm" open={Boolean(sp.promo) || undefined}>
+          <summary className="w-fit cursor-pointer list-none text-[13px] font-semibold text-accent">
+            {labels.haveCode}
+          </summary>
+          <div className="mt-2 flex gap-2">
+            <input
+              name="promo"
+              defaultValue={sp.promo}
+              aria-label={labels.promo}
+              autoComplete="off"
+              spellCheck={false}
+              className={cn(control, "uppercase")}
+              data-testid="promo"
+            />
+            <button
+              type="submit"
+              className="h-[42px] shrink-0 rounded-full border border-border px-4 text-sm font-semibold hover:bg-default"
+              data-testid="apply-promo"
+            >
+              {labels.apply}
+            </button>
+          </div>
+          {sp.promo && problem ? (
+            <p className="mt-1.5 text-[13px] text-danger" role="status" data-testid="promo-problem">
+              {problem.kind === "too_short"
+                ? t("codeProblem.too_short", { count: problem.minNights })
+                : problem.kind === "stay_too_early"
+                  ? t("codeProblem.stay_too_early", { date: day(problem.from, locale) })
+                  : problem.kind === "stay_too_late"
+                    ? t("codeProblem.stay_too_late", { date: day(problem.to, locale) })
+                    : t(`codeProblem.${problem.kind}`)}
+            </p>
+          ) : q?.codeBeaten ? (
+            <p className="mt-1.5 text-[13px] text-muted" role="status" data-testid="promo-beaten">
+              {t("codeBeaten")}
+            </p>
+          ) : null}
+        </details>
         {offers === null ? (
           <button
             type="submit"
@@ -226,16 +316,18 @@ export function BookingPanel({
           <input type="hidden" name="departure" value={sp.departure} />
           <input type="hidden" name="adults" value={sp.adults} />
           <input type="hidden" name="children" value={sp.children} />
-          <input type="hidden" name="promo" value={sp.promo ?? ""} />
+          <input type="hidden" name="pets" value={pets} />
+          {/* a code that does not work here must not stop the guest from booking */}
+          <input type="hidden" name="promo" value={problem ? "" : (sp.promo ?? "")} />
           {sp.embed ? <input type="hidden" name="embed" value="1" /> : null}
           <fieldset className="flex flex-col gap-2" data-testid="offers">
             <legend className="sr-only">{labels.rate}</legend>
-            {offers.map((o, i) => (
+            {offers.map((o) => (
               <label
                 key={`${o.offer.roomTypeId}:${o.offer.ratePlanId}`}
                 className={cn(
                   "flex cursor-pointer gap-2.5 rounded-xl px-3 py-2.5 text-[13px]",
-                  i === picked ? "border-2 border-accent" : "border border-[#d5d9d7]",
+                  o === current ? "border-2 border-accent" : "border border-[#d5d9d7]",
                 )}
                 data-testid="offer"
               >
@@ -243,8 +335,8 @@ export function BookingPanel({
                   type="radio"
                   name="offer"
                   value={`${o.offer.roomTypeId}:${o.offer.ratePlanId}`}
-                  checked={i === picked}
-                  onChange={() => setPicked(i)}
+                  checked={o === current}
+                  onChange={() => setPicked(offers.indexOf(o))}
                   className="mt-0.5 accent-accent"
                 />
                 <span className="min-w-0">
@@ -254,7 +346,7 @@ export function BookingPanel({
                       : ""}
                     {o.offer.ratePlanTitle} ·{" "}
                     <span data-testid="offer-total">
-                      {money(o.offer.roomMinor, currency, locale)}
+                      {money(priced(o.offer).totalMinor, currency, locale)}
                     </span>
                   </strong>
                   <span className="block text-xs text-muted">
@@ -295,43 +387,56 @@ export function BookingPanel({
             </fieldset>
           ) : null}
           <dl className="flex flex-col gap-1.5 text-sm" data-testid="panel-quote">
-            <Line
-              label={fill(labels.nightsTimes!, {
-                price: money(
-                  Math.round(current.offer.roomMinor / current.offer.nights),
-                  currency,
-                  locale,
-                ),
-              })}
-              value={money2(q.roomMinor, currency, locale)}
-            />
-            {q.extras.map((e) => (
-              <Line key={e.id} label={e.name} value={money2(e.amountMinor, currency, locale)} />
+            {priceRows(q, t, locale).map((r) => (
+              <Line
+                key={r.key}
+                label={r.label}
+                value={exactMoney(r.minor, currency, locale)}
+                good={r.minor < 0}
+              />
             ))}
-            {q.discountMinor > 0 ? (
-              <Line label={labels.discount!} value={money2(-q.discountMinor, currency, locale)} />
-            ) : null}
-            {q.vatMinor > 0 ? (
-              <Line label={labels.vat!} value={money2(q.vatMinor, currency, locale)} />
-            ) : null}
-            {q.cityTaxMinor > 0 ? (
-              <Line label={labels.cityTax!} value={money2(q.cityTaxMinor, currency, locale)} />
-            ) : null}
             <div className="mt-1 flex justify-between border-t border-border pt-2 font-bold">
-              <dt>{labels.total}</dt>
-              <dd>{money2(q.totalMinor, currency, locale)}</dd>
+              <dt>{t("total")}</dt>
+              <dd className="tabular-nums" data-testid="panel-total">
+                {exactMoney(q.totalMinor, currency, locale)}
+              </dd>
             </div>
           </dl>
+          {included ? <p className="-mt-2 text-xs text-muted">{included}</p> : null}
+          {plan.length > 0 ? (
+            <div className="rounded-xl bg-default px-3 py-2.5 text-[13px]" data-testid="panel-plan">
+              <p className="mb-1 font-semibold">{t("howYouPay")}</p>
+              <dl className="flex flex-col gap-1">
+                {plan.map((r) => (
+                  <Line
+                    key={r.key}
+                    label={r.label}
+                    value={exactMoney(r.minor, currency, locale)}
+                    muted
+                  />
+                ))}
+              </dl>
+            </div>
+          ) : null}
           <button
             type="submit"
             className="inline-flex h-12 items-center justify-center rounded-full bg-accent text-[15px] font-bold text-accent-foreground hover:bg-accent/90"
             data-testid="book-offer"
           >
-            {fill(labels.book!, { total: money(q.totalMinor, currency, locale) })}
+            {labels.book!.replace("{total}", money(q.totalMinor, currency, locale))}
           </button>
           <p className="text-center text-xs text-muted">
-            {labels.instant} · {dueNowText(guarantee, q.dueNowMinor, currency, labels, locale)} ·{" "}
-            {labels.noFee}
+            {[
+              labels.instant,
+              plan.length > 0
+                ? null
+                : q.dueNowMinor > 0
+                  ? labels.payNow!.replace("{amount}", money(q.dueNowMinor, currency, locale))
+                  : labels.payAtProperty,
+              labels.noFee,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
         </form>
       ) : null}
@@ -339,31 +444,33 @@ export function BookingPanel({
   );
 }
 
-/** "{nights} nights × {price}" with its values put in. */
-function fill(template: string, vars: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
-}
-
-function Line({ label, value }: { label: string; value: string }) {
+function Labelled({ text, children }: { text: string; children: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-3">
-      <dt className="text-foreground">{label}</dt>
-      <dd className="tabular-nums">{value}</dd>
-    </div>
+    <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold">
+      {text}
+      {children}
+    </label>
   );
 }
 
-function dueNowText(
-  g: GuaranteePolicy,
-  dueMinor: number,
-  currency: string,
-  labels: Record<string, string>,
-  locale: string,
-): string {
-  if (g.kind === "deposit_percent")
-    return fill(labels.payPercent!, { percent: Math.round(g.percentBps / 100) });
-  if (g.kind === "deposit_fixed" || g.kind === "prepay")
-    return fill(labels.payNow!, { amount: money(dueMinor, currency, locale) });
-  if (g.kind === "card_on_file") return labels.cardHeld!;
-  return labels.payAtProperty!;
+function Line({
+  label,
+  value,
+  good,
+  muted,
+}: {
+  label: string;
+  value: string;
+  /** Money off, in the colour of a saving. */
+  good?: boolean;
+  muted?: boolean;
+}) {
+  return (
+    <div
+      className={cn("flex justify-between gap-3", good && "text-success", muted && "text-muted")}
+    >
+      <dt>{label}</dt>
+      <dd className="tabular-nums">{value}</dd>
+    </div>
+  );
 }

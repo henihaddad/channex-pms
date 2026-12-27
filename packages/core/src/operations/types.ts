@@ -90,6 +90,11 @@ export type FolioLineKind =
   | "room"
   | "extra"
   | "cleaning_fee"
+  | "linen_fee"
+  | "pet_fee"
+  | "extra_guest_fee"
+  /** Any other fee of the property, named by it. */
+  | "fee"
   | "tourist_tax"
   | "tax"
   | "damage"
@@ -107,14 +112,20 @@ export interface FolioLine {
   postingKey?: string;
 }
 export type PaymentMethod = "card" | "cash" | "bank_transfer" | "ota_collected" | "virtual_card";
+/** Captured, or a held deposit (pre-authorisation) not yet captured. */
+export type PaymentState = "captured" | "held" | "released" | "refunded";
 export interface Payment {
   id: Id;
   method: PaymentMethod;
+  /** Negative for money that went back to the guest. */
   amountMinor: number;
   receivedAt: string;
-  /** Captured, or a held deposit (pre-authorisation) not yet captured. */
-  state: "captured" | "held" | "released" | "refunded";
+  state: PaymentState;
   reason?: string;
+  /** For a refund: the payment it gives back, in whole or in part. */
+  refundOf?: string;
+  /** The payment provider's own id, when it was taken online. */
+  providerRef?: string;
 }
 
 export interface TouristTaxRule {

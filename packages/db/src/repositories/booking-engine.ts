@@ -13,8 +13,10 @@ import {
   type Quote,
   type SearchableRoomType,
   type TaxRules,
-  type Instalment,
   type PaymentRule,
+  type StayTerms,
+  readQuote,
+  readTerms,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
@@ -60,8 +62,11 @@ export interface StorefrontProperty {
   sleeps: number | null;
   /** Visible reviews: the count and the sum of their ratings out of ten (no float average stored). */
   reviews: { count: number; ratingSum: number };
-  /** Per-channel markup and rounding (spec 06 §6.6), for the "€122 on Airbnb" comparison. */
-  pricing: Pick<PricingDefaults, "markupBps" | "rounding">;
+  /**
+   * Per-channel markup and rounding (spec 06 §6.6) for the "€122 on Airbnb" comparison, and the
+   * fees and discounts every direct price includes (spec 10 §10.2b).
+   */
+  pricing: PricingDefaults;
   /** The channels the property is live on, by channel key, direct excluded. */
   listedOn: ChannelKey[];
 }
@@ -77,7 +82,10 @@ export interface HoldRow {
   adults: number;
   children: number;
   childAges: number[];
+  pets: number;
   quote: Quote;
+  /** What the quote was worked out from; null on a hold made before terms were kept. */
+  terms: StayTerms | null;
   promoCode: string | null;
   extras: Array<{ id: string; quantity: number }>;
   locale: string;
@@ -269,9 +277,7 @@ export class DrizzleBookingEngineRepository {
         kind: r.kind,
         sleeps: r.sleeps === null ? null : num(r.sleeps),
         reviews: { count: num(r.review_count), ratingSum: num(r.rating_sum) },
-        pricing: (({ markupBps, rounding }) => ({ markupBps, rounding }))(
-          parsePricingDefaults(r.pricing),
-        ),
+        pricing: parsePricingDefaults(r.pricing),
         listedOn: [...new Set((r.channels ?? []).map((c) => channelKey(c)))].filter(
           (c) => c !== "direct",
         ),
@@ -388,7 +394,9 @@ export class DrizzleBookingEngineRepository {
     adults: number;
     children: number;
     childAges: number[];
+    pets: number;
     quote: Quote;
+    terms: StayTerms;
     promoCode: string | null;
     extras: Array<{ id: string; quantity: number }>;
     locale: string;
@@ -406,7 +414,9 @@ export class DrizzleBookingEngineRepository {
       adults: h.adults,
       children: h.children,
       childAges: h.childAges,
+      pets: h.pets,
       quote: h.quote as unknown as Record<string, unknown>,
+      terms: h.terms,
       promoCode: h.promoCode,
       extras: h.extras,
       locale: h.locale,
@@ -432,7 +442,9 @@ export class DrizzleBookingEngineRepository {
       adults: r.adults,
       children: r.children,
       childAges: r.childAges,
-      quote: r.quote as unknown as Quote,
+      pets: r.pets,
+      quote: readQuote(r.quote),
+      terms: r.terms ? readTerms(r.terms) : null,
       promoCode: r.promoCode,
       extras: r.extras,
       locale: r.locale,
@@ -500,6 +512,15 @@ export class DrizzleBookingEngineRepository {
       sql`update booking_hold set idempotency_key = ${idempotencyKey}, updated_at = now() where id = ${id}`,
     );
     return { claimed: true, bookingId: null, state: "held" };
+  }
+
+  /** Hold the row until the transaction ends, and say which booking it already became, if any. */
+  async lockedHoldBooking(id: string): Promise<string | null> {
+    const [r] = await rawRows<{ booking_id: string | null }>(
+      this.tx,
+      sql`select booking_id from booking_hold where id = ${id} and org_id = ${this.orgId} for update`,
+    );
+    return r?.booking_id ?? null;
   }
 
   async convertHold(id: string, bookingId: string): Promise<void> {
@@ -815,7 +836,7 @@ export class DrizzleBookingEngineRepository {
   }
 }
 
-/** Payment rules and the instalments they produce (spec 10 §10.4). */
+/** The payment rules an organisation collects by (spec 10 §10.4). */
 export class DrizzlePaymentRuleRepository {
   constructor(
     private readonly tx: Tx,
@@ -872,88 +893,6 @@ export class DrizzlePaymentRuleRepository {
   async deleteRule(id: string): Promise<void> {
     await this.tx.delete(s.paymentRule).where(eq(s.paymentRule.id, id));
   }
-
-  /** Write a booking's instalments; re-running with the same plan changes nothing. */
-  async saveSchedule(
-    bookingId: string,
-    currency: string,
-    instalments: readonly Instalment[],
-  ): Promise<void> {
-    for (const i of instalments)
-      await this.tx
-        .insert(s.paymentSchedule)
-        .values({
-          id: Id.next(),
-          orgId: this.orgId,
-          bookingId,
-          ruleId: i.ruleId,
-          name: i.name,
-          dueOn: i.dueOn,
-          amountMinor: i.amountMinor,
-          currency,
-        })
-        .onConflictDoNothing();
-  }
-
-  async listSchedule(bookingId: string): Promise<ScheduledPayment[]> {
-    const rows = await this.tx
-      .select()
-      .from(s.paymentSchedule)
-      .where(eq(s.paymentSchedule.bookingId, bookingId))
-      .orderBy(asc(s.paymentSchedule.dueOn));
-    return rows.map(toScheduled);
-  }
-
-  /** Cancel what a cancelled or shortened booking no longer owes. */
-  async cancelSchedule(bookingId: string): Promise<void> {
-    await this.tx
-      .update(s.paymentSchedule)
-      .set({ state: "cancelled", settledAt: sql`now()` })
-      .where(
-        and(eq(s.paymentSchedule.bookingId, bookingId), eq(s.paymentSchedule.state, "scheduled")),
-      );
-  }
-}
-
-export interface ScheduledPayment {
-  id: string;
-  bookingId: string;
-  ruleId: string | null;
-  name: string;
-  dueOn: string;
-  amountMinor: number;
-  currency: string;
-  state: "scheduled" | "paid" | "failed" | "cancelled";
-  attempts: number;
-  lastError: string | null;
-}
-
-const toScheduled = (r: typeof s.paymentSchedule.$inferSelect): ScheduledPayment => ({
-  id: r.id,
-  bookingId: r.bookingId,
-  ruleId: r.ruleId,
-  name: r.name,
-  dueOn: r.dueOn,
-  amountMinor: r.amountMinor,
-  currency: r.currency,
-  state: r.state as ScheduledPayment["state"],
-  attempts: r.attempts,
-  lastError: r.lastError,
-});
-
-/** Instalments due on or before a date, across tenants: the collection job's queue. */
-export async function duePayments(
-  tx: Tx,
-  onOrBefore: string,
-  limit = 200,
-): Promise<Array<ScheduledPayment & { orgId: string }>> {
-  const rows = await rawRows<typeof s.paymentSchedule.$inferSelect & { org_id: string }>(
-    tx,
-    sql`select * from payment_schedule
-      where state = 'scheduled' and due_on <= ${onOrBefore} and attempts < 6
-      order by due_on limit ${limit}`,
-  );
-  return rows.map((r) => ({ ...toScheduled(r), orgId: r.org_id }));
 }
 
 /**

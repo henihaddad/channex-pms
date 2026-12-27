@@ -6,6 +6,7 @@ export interface SearchParams {
   departure?: string;
   adults?: string;
   children?: string;
+  pets?: string;
   promo?: string;
   attributes?: string | string[];
   embed?: string;

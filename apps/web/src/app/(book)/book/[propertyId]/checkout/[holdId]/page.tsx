@@ -2,13 +2,13 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { channelComparison, LocalDate, Money } from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
-import { parsePolicy } from "@pms/jobs";
+import { keepsCard, parsePolicy } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand, orgForHold } from "@/server/booking-engine";
-import { clock, day, dayMonth, money } from "@/lib/format";
+import { clock, day, dayMonth, exactMoney, money } from "@/lib/format";
+import { planRows, priceRows, vatNote } from "@/lib/stay-price";
 import { Photo, SiteMain } from "@/components/site";
 import { BookFooter, BookHeader } from "../../../chrome";
-import { money2 } from "../../../labels";
 import { CheckoutForm } from "./checkout-form";
 import { EmbedResizer } from "../../embed-resizer";
 
@@ -34,7 +34,11 @@ export default async function CheckoutPage({
   const sp = await searchParams;
   const orgId = await orgForHold(holdId);
   if (!orgId) notFound();
-  const [t, locale] = await Promise.all([getTranslations("book"), getLocale()]);
+  const [t, words, locale] = await Promise.all([
+    getTranslations("book"),
+    getTranslations("stayPrice"),
+    getLocale(),
+  ]);
   const c = await container();
   // the brand is a separate read: alongside the hold, not after it
   const [data, org] = await Promise.all([
@@ -70,41 +74,37 @@ export default async function CheckoutPage({
                 ? t("feeAll")
                 : t("feePercent", { percent: policy.lateFeePercent }),
           });
-  const rows: Array<[string, number]> = [
-    [
-      t("nightsTimes", {
-        nights: q.nights,
-        price: money(Math.round(q.roomMinor / q.nights), cur, locale),
-      }),
-      q.roomMinor,
-    ],
-    ...q.extras.map((e): [string, number] => [
-      e.quantity > 1 ? `${e.name} × ${String(e.quantity)}` : e.name,
-      e.amountMinor,
-    ]),
-    ...(q.discountMinor > 0 ? [[t("discount"), -q.discountMinor] as [string, number]] : []),
-    ...(q.vatMinor > 0 ? [[t("vat"), q.vatMinor] as [string, number]] : []),
-    ...(q.cityTaxMinor > 0 ? [[t("cityTax"), q.cityTaxMinor] as [string, number]] : []),
-  ];
-  const restMinor = q.totalMinor - q.dueNowMinor;
-  const paymentLine =
+  const plan = planRows(q, words, locale);
+  const included = vatNote(q, words, locale);
+  // what is taken now, and with which card the rest is paid: nothing about it is a surprise (BE-1)
+  const keep = keepsCard(c.payments, q);
+  const hosted = c.payments.checkout === "redirect";
+  const due = exactMoney(q.dueNowMinor, cur, locale);
+  const paymentLines = [
     q.dueNowMinor === 0
-      ? t("payLineNothing", { label: q.dueNowLabel })
-      : restMinor > 0
-        ? t("payLinePart", {
-            due: money2(q.dueNowMinor, cur, locale),
-            label: q.dueNowLabel,
-            rest: money2(restMinor, cur, locale),
-          })
-        : t("payLineFull", { due: money2(q.dueNowMinor, cur, locale) });
-  const savings =
+      ? t("payNothingNow")
+      : q.dueNowMinor < q.totalMinor
+        ? t("payPartNow", { due })
+        : t("payAllNow", { due }),
+    q.later.length > 0 ? t(keep ? "restFromCard" : "restByLink") : null,
+    q.dueNow === "card_on_file" ? t(keep ? "cardKept" : "restOnSite") : null,
+    q.onSiteMinor > 0 && q.dueNow !== "card_on_file"
+      ? q.onSiteMinor === q.totalMinor
+        ? t("restOnSite")
+        : t("partOnSite", { amount: exactMoney(q.onSiteMinor, cur, locale) })
+      : null,
+    (q.dueNowMinor > 0 || keep) && !hosted ? t("paymentHint") : null,
+  ].filter((x): x is string => x !== null);
+  const there =
     p && q.roomMinor > 0
       ? channelComparison(Money.of(q.roomMinor, cur), p.pricing, p.listedOn)
       : null;
+  const saved = there ? there.price.minor - (q.roomMinor - q.discountMinor) : 0;
   const where = p ? [p.address.city, p.address.country].filter(Boolean).join(", ") : "";
   const guests = [
     t("adultCount", { count: hold.adults }),
     ...(hold.children ? [t("childCount", { count: hold.children })] : []),
+    ...(hold.pets ? [t("petCount", { count: hold.pets })] : []),
   ].join(", ");
   return (
     <>
@@ -125,16 +125,19 @@ export default async function CheckoutPage({
               <CheckoutForm
                 holdId={holdId}
                 idempotencyKey={c.crypto.randomToken(8)}
-                needsPayment={q.dueNowMinor > 0}
+                needsPayment={q.dueNowMinor > 0 || keep}
                 guest={hold.guest ? { ...hold.guest, consent: hold.consentMarketing } : null}
                 publishableKey={process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null}
-                paymentMode={c.payments.checkout === "redirect" ? "redirect" : "fields"}
+                paymentMode={hosted ? "redirect" : "fields"}
                 returning={sp.paid === "1" && q.dueNowMinor > 0}
-                paymentLine={paymentLine}
-                acceptLine={t("acceptTerms", {
-                  rate: labels.ratePlan ?? t("rate"),
-                  policy: policyText,
-                })}
+                paymentLines={paymentLines}
+                acceptLine={[
+                  t("acceptTerms", { rate: labels.ratePlan ?? t("rate"), policy: policyText }),
+                  // a card charged later, or held against a no-show, needs the guest's own yes
+                  keep ? t(q.later.length > 0 ? "agreeLater" : "agreeGuarantee") : null,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
                 labels={{
                   whoIsStaying: t("whoIsStaying"),
                   firstName: t("firstName"),
@@ -148,10 +151,7 @@ export default async function CheckoutPage({
                   payment: t("paymentTitle"),
                   cardToken: t("cardToken"),
                   cardError: t("cardError"),
-                  confirm:
-                    q.dueNowMinor > 0
-                      ? t("payAndConfirm", { amount: money2(q.dueNowMinor, cur, locale) })
-                      : t("confirm"),
+                  confirm: q.dueNowMinor > 0 ? t("payAndConfirm", { amount: due }) : t("confirm"),
                   confirming: t("confirming"),
                   afterConfirm: t("afterConfirm"),
                   requiresAction: t("requiresAction"),
@@ -197,33 +197,54 @@ export default async function CheckoutPage({
             </dl>
             <table className="w-full text-sm" data-testid="quote">
               <tbody>
-                {rows.map(([label, minor]) => (
-                  <tr key={label}>
-                    <td className="py-1">{label}</td>
-                    <td className="py-1 text-end tabular-nums">{money2(minor, cur, locale)}</td>
+                {priceRows(q, words, locale).map((r) => (
+                  <tr key={r.key} className={r.minor < 0 ? "text-success" : undefined}>
+                    <td className="py-1">{r.label}</td>
+                    <td className="py-1 text-end tabular-nums">
+                      {exactMoney(r.minor, cur, locale)}
+                    </td>
                   </tr>
                 ))}
                 <tr className="border-t border-border font-bold">
                   <td className="pt-2.5 pb-1">{t("total")}</td>
                   <td className="pt-2.5 pb-1 text-end tabular-nums" data-testid="quote-total">
-                    {money2(q.totalMinor, cur, locale)}
+                    {exactMoney(q.totalMinor, cur, locale)}
                   </td>
                 </tr>
-                <tr className="font-semibold text-accent">
-                  <td className="py-1">{t("dueNow")}</td>
-                  <td className="py-1 text-end tabular-nums" data-testid="quote-due">
-                    {money2(q.dueNowMinor, cur, locale)}
-                  </td>
-                </tr>
+                {plan.length === 0 ? (
+                  <tr className="font-semibold text-accent">
+                    <td className="py-1">{t("dueNow")}</td>
+                    <td className="py-1 text-end tabular-nums" data-testid="quote-due">
+                      {due}
+                    </td>
+                  </tr>
+                ) : (
+                  plan.map((r) => (
+                    <tr
+                      key={r.key}
+                      className={r.key === "now" ? "font-semibold text-accent" : "text-muted"}
+                    >
+                      <td className="py-1">{r.key === "now" ? t("dueNow") : r.label}</td>
+                      <td
+                        className="py-1 text-end tabular-nums"
+                        data-testid={r.key === "now" ? "quote-due" : "quote-later"}
+                      >
+                        {exactMoney(r.minor, cur, locale)}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
-            <p className="text-xs text-muted">{t("chargeCurrency", { currency: cur })}</p>
-            {savings && savings.price.minor > q.roomMinor ? (
+            <p className="text-xs text-muted">
+              {[included, t("chargeCurrency", { currency: cur })].filter(Boolean).join(" ")}
+            </p>
+            {there && saved > 0 ? (
               <p>
                 <span className="inline-flex rounded-full bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent-soft-foreground">
                   {t("youSave", {
-                    amount: money(savings.price.minor - q.roomMinor, cur, locale),
-                    channel: t(`channel.${savings.channel}`),
+                    amount: money(saved, cur, locale),
+                    channel: t(`channel.${there.channel}`),
                   })}
                 </span>
               </p>

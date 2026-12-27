@@ -7,9 +7,16 @@ import type { RevisionDiff } from "./types.js";
  * and the guest list say the same thing about the same booking.
  */
 
-/** Who owes what. `ota`: the channel collected and nothing is owed here; `none`: nothing charged. */
+/**
+ * Who owes what. `ota`: the channel collected and nothing is owed here; `none`: nothing charged;
+ * `credit`: the guest paid more than the stay costs now, after a shorter stay or a cancellation.
+ */
 export type BalanceState =
-  { kind: "ota" } | { kind: "paid" } | { kind: "due"; dueMinor: number } | { kind: "none" };
+  | { kind: "ota" }
+  | { kind: "paid" }
+  | { kind: "due"; dueMinor: number }
+  | { kind: "credit"; creditMinor: number }
+  | { kind: "none" };
 
 export interface BalanceInput {
   status: string;
@@ -25,21 +32,27 @@ export interface BalanceInput {
 }
 
 /**
- * The room is owed from the moment of booking, not from the daily close that posts it, so a
- * booking with nothing posted yet still shows its total due. A channel-collected booking owes
- * only what was charged here on top (a tourist tax taken at the door). A cancelled booking owes
- * only its fees.
+ * What a booking costs, whoever has paid what. The room is owed from the moment of booking, not
+ * from the daily close that posts it, so a booking with nothing posted yet still owes its total.
+ * A channel-collected booking owes only what was charged here on top (a tourist tax taken at the
+ * door). A cancelled booking owes only its fees.
  */
-export function bookingBalance(i: BalanceInput): BalanceState {
+export function owedMinor(i: Omit<BalanceInput, "paidMinor">): number {
   const room =
     i.paymentCollect === "ota"
       ? 0
       : i.status === "cancelled"
         ? i.roomChargesMinor
         : Math.max(i.totalMinor, i.roomChargesMinor);
-  const due = room + i.otherChargesMinor - i.paidMinor;
+  return room + i.otherChargesMinor;
+}
+
+export function bookingBalance(i: BalanceInput): BalanceState {
+  const due = owedMinor(i) - i.paidMinor;
   if (due > 0) return { kind: "due", dueMinor: due };
   if (i.paymentCollect === "ota" && i.status !== "cancelled") return { kind: "ota" };
+  // what the channel collected is not ours to give back
+  if (due < 0 && i.paymentCollect !== "ota") return { kind: "credit", creditMinor: -due };
   if (i.paidMinor > 0) return { kind: "paid" };
   return { kind: "none" };
 }

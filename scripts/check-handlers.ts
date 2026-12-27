@@ -23,6 +23,7 @@ const ACTION_WRAPPERS = new Set([
   "withPermission.outside",
   "publicAction",
   "withGuestSession",
+  "withGuestSession.outside",
   "withOperator",
 ]);
 const ROUTE_CONFIG_EXPORTS = new Set([

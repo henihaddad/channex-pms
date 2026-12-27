@@ -15,6 +15,7 @@ import {
   DrizzleOwnerRepository,
   DrizzlePaymentRuleRepository,
   DrizzlePropertyRepository,
+  moneyInSql,
   rawRows,
   sql,
   type Tx,
@@ -177,7 +178,7 @@ export async function financialOverview(
     balanceMinor: number;
   }>(
     tx,
-    // charged minus received, the arithmetic of the guest portal and the money queue
+    // charged up to today minus received, the arithmetic of the money queue
     sql`select f.booking_id as "bookingId",
                coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
                g.name_enc as "nameEnc", g.surname_enc as "surnameEnc", pr.title as "propertyTitle",
@@ -188,11 +189,11 @@ export async function financialOverview(
           join property pr on pr.id = f.property_id
           left join guest g on g.id = b.guest_id
           left join lateral (
-            select sum(amount_minor)::int as total from folio_line l where l.folio_id = f.id
+            select sum(amount_minor)::int as total from folio_line l
+            where l.folio_id = f.id and l.date <= ${today}
           ) li on true
           left join lateral (
-            select sum(amount_minor)::int as total from payment p
-            where p.folio_id = f.id and p.state in ('captured', 'refunded')
+            select sum(${moneyInSql("p")})::int as total from payment p where p.folio_id = f.id
           ) pm on true
         where b.status <> 'cancelled' and coalesce(li.total, 0) - coalesce(pm.total, 0) > 0
         order by b.arrival_date, "balanceMinor" desc`,
@@ -296,8 +297,9 @@ export async function paymentRuleStats(deps: { clock: Clock }, tx: Tx): Promise<
   );
   const [failures] = await rawRows<{ failed: number; retrying: number }>(
     tx,
-    sql`select count(*) filter (where state = 'failed')::int as failed,
-               count(*) filter (where state = 'scheduled' and attempts > 0)::int as retrying
+    // a card refused three times is left alone; before that it is tried again the next day
+    sql`select count(*) filter (where state = 'failed' or (state = 'scheduled' and attempts >= 3))::int as failed,
+               count(*) filter (where state = 'scheduled' and attempts between 1 and 2)::int as retrying
         from payment_schedule`,
   );
   const held = await rawRows<{ currency: string; minor: number; n: number }>(

@@ -14,6 +14,7 @@ import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   BookingRepositoryPerCall,
+  DrizzleBillingRepository,
   DrizzleOperationsRepository,
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
@@ -652,5 +653,56 @@ describe("the statement schedule", () => {
       generateDueStatements({ db: handle.db, ...deps }, ORG, (fn) => fn(tx)),
     );
     expect(r).toEqual({ generated: expect.any(Number), refreshed: expect.any(Number) });
+  });
+});
+
+/** STMT-1: what a booking carries beside its nights reaches the owner's statement, once. */
+describe("fees and taxes beside the nights", () => {
+  const JUNE = { from: "2026-06-01", to: "2026-07-01" };
+  it("reads the channel's cleaning fee and withheld tax, and our own fee from the folio", async () => {
+    const stay = (arrivalDate: string, departureDate: string, nights: string[]) => ({
+      propertyId,
+      roomTypeId,
+      ratePlanId,
+      arrivalDate,
+      departureDate,
+      days: Object.fromEntries(nights.map((d) => [d, 10_000])),
+    });
+    const theirs = fake.emitBooking({
+      ...stay("2026-06-10", "2026-06-12", ["2026-06-10", "2026-06-11"]),
+      otaName: "Airbnb",
+      taxes: [
+        { name: "Cleaning fee", amount: 5_000, isInclusive: false },
+        // a fee that is already inside the price of the nights is not money on top of them
+        { name: "Cleaning (included)", amount: 1_000, isInclusive: true },
+        { name: "Occupancy tax", amount: 401, isInclusive: false, withheldByOta: true },
+      ],
+    });
+    const ours = fake.emitBooking(stay("2026-06-20", "2026-06-21", ["2026-06-20"]));
+    await ingest();
+    await asSystem(handle.db, ORG, async (tx) => {
+      const [b] = await rawRows<{ id: string }>(
+        tx,
+        sql`select id from booking where channex_booking_id = ${ours.bookingId}`,
+      );
+      const billing = new DrizzleBillingRepository(tx, ORG);
+      await billing.addLine(await billing.ensureFolio(b!.id), {
+        kind: "cleaning_fee",
+        description: "Cleaning fee",
+        date: "2026-06-20",
+        amountMinor: 6_000,
+      });
+    });
+    const nights = await repo((r) => r.nightsFor({ ...terms(), id: "x", version: 1 }, JUNE));
+    const of = (date: string) => nights.find((n) => n.date === date)!;
+    expect(of("2026-06-10")).toMatchObject({ cleaningFeeMinor: 5_000, channel: "airbnb" });
+    expect(of("2026-06-11").cleaningFeeMinor).toBe(0);
+    expect(of("2026-06-10").withheldTaxMinor + of("2026-06-11").withheldTaxMinor).toBe(401);
+    expect(of("2026-06-20")).toMatchObject({ cleaningFeeMinor: 6_000, withheldTaxMinor: 0 });
+    // a cancelled stay takes its fees with it
+    fake.cancelBooking(theirs.bookingId);
+    await ingest();
+    const left = await repo((r) => r.nightsFor({ ...terms(), id: "x", version: 1 }, JUNE));
+    expect(left.map((n) => n.date)).toEqual(["2026-06-20"]);
   });
 });

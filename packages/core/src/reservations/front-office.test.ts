@@ -4,6 +4,7 @@ import { LocalDate } from "../shared/local-date.js";
 import {
   bookingBalance,
   checkinFormState,
+  owedMinor,
   revisionEvent,
   splitFullName,
   spreadTotal,
@@ -57,6 +58,20 @@ describe("bookingBalance", () => {
       dueMinor: 8_000,
     });
   });
+  it("says what is to be given back when more was paid than the stay costs", () => {
+    expect(bookingBalance({ ...base, paidMinor: 30_000 })).toEqual({
+      kind: "credit",
+      creditMinor: 6_000,
+    });
+    expect(bookingBalance({ ...base, status: "cancelled", paidMinor: 24_000 })).toEqual({
+      kind: "credit",
+      creditMinor: 24_000,
+    });
+    // the channel's money is the channel's to return
+    expect(bookingBalance({ ...base, paymentCollect: "ota", paidMinor: 24_000 })).toEqual({
+      kind: "ota",
+    });
+  });
   it("never reports a due amount that is not positive, in whole minor units", () => {
     fc.assert(
       fc.property(
@@ -75,9 +90,20 @@ describe("bookingBalance", () => {
             otherChargesMinor,
             paidMinor,
           });
+          const owed = owedMinor({
+            status,
+            paymentCollect,
+            totalMinor,
+            roomChargesMinor,
+            otherChargesMinor,
+          });
           if (b.kind === "due") {
             expect(b.dueMinor).toBeGreaterThan(0);
-            expect(Number.isInteger(b.dueMinor)).toBe(true);
+            expect(b.dueMinor).toBe(owed - paidMinor);
+          }
+          if (b.kind === "credit") {
+            expect(b.creditMinor).toBeGreaterThan(0);
+            expect(b.creditMinor).toBe(paidMinor - owed);
           }
         },
       ),

@@ -167,6 +167,9 @@ export interface BookingSpec {
   otaReservationCode?: string;
   /** What the channel says it keeps, minor units. */
   otaCommission?: number;
+  /** Fees and taxes the channel reports beside the nights. */
+  services?: BookingRevisionPayload["services"];
+  taxes?: BookingRevisionPayload["taxes"];
 }
 
 /**
@@ -770,8 +773,8 @@ export class FakeProvider implements ConnectivityProvider {
           surname: bookingId.slice(-4),
           email: `guest-${bookingId.slice(-6)}@example.com`,
         },
-        services: [],
-        taxes: [],
+        services: spec.services ?? [],
+        taxes: spec.taxes ?? [],
         raw: { fake: true },
       },
       "booking_new",

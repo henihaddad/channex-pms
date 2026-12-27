@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { BookingRevisionPayload, Crypto, RevisionDiff } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { moneyInSql } from "./money.js";
 import { HOUSE_TIMES } from "./operations.js";
 
 export interface ReservationFilters {
@@ -88,7 +89,7 @@ function shift(iso: string, days: number): string {
 // definition for the list's columns and for its "Balance due" filter.
 const ROOM_CHARGES = sql`coalesce((select sum(l.amount_minor) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id and l.kind = 'room'), 0)`;
 const OTHER_CHARGES = sql`coalesce((select sum(l.amount_minor) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id and l.kind <> 'room'), 0)`;
-const PAID = sql`coalesce((select sum(case when pm.state = 'captured' then pm.amount_minor when pm.state = 'refunded' then -pm.amount_minor else 0 end) from payment pm join folio f on f.id = pm.folio_id where f.booking_id = b.id), 0)`;
+const PAID = sql`coalesce((select sum(${moneyInSql("pm")}) from payment pm join folio f on f.id = pm.folio_id where f.booking_id = b.id), 0)`;
 const DUE = sql`((case when b.payment_collect = 'ota' then 0 when b.status = 'cancelled' then ${ROOM_CHARGES} else greatest(b.total_amount_minor, ${ROOM_CHARGES}) end) + ${OTHER_CHARGES} - ${PAID})`;
 
 /** Reservation list, detail, timeline and actions (spec 08 §8.1–8.5). PII stays sealed until a `booking:read_pii` reader opens it. */
@@ -153,9 +154,12 @@ export class DrizzleReservationRepository {
       );
     if (view.view === "modified_since_yesterday")
       where.push(sql`b.status = 'modified' and b.updated_at >= ${shift(today, -1)}::date`);
+    // a virtual card about to lapse, a payment that is due and did not come, or a guest who left owing
     if (view.view === "payment_action_needed")
       where.push(
-        sql`exists (select 1 from payment_instrument pi where pi.booking_id = b.id and pi.vcc_effective_to is not null and pi.vcc_effective_to <= now() + interval '3 days') or (b.status <> 'cancelled' and b.departure_date < ${today} and (select coalesce(sum(l.amount_minor),0) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id) > (select coalesce(sum(pm.amount_minor),0) from payment pm join folio f on f.id = pm.folio_id where f.booking_id = b.id and pm.state = 'captured'))`,
+        sql`(exists (select 1 from payment_instrument pi where pi.booking_id = b.id and pi.vcc_effective_to is not null and pi.vcc_effective_to <= now() + interval '3 days')
+          or exists (select 1 from payment_schedule ps where ps.booking_id = b.id and b.status <> 'cancelled' and (ps.state = 'failed' or (ps.state = 'scheduled' and ps.due_on < ${today})))
+          or (b.status <> 'cancelled' and b.departure_date < ${today} and ${DUE} > 0))`,
       );
     if (view.view === "balance_due") where.push(sql`${DUE} > 0`);
     if (view.q)

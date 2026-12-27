@@ -98,7 +98,7 @@ export class DrizzleAnalyticsRepository {
       join booking_room br on br.booking_id = b.id
       join booking_room_day d on d.booking_room_id = br.id
       left join lateral (select case ${CHANNEL_SQL} when 'booking_com' then round(b.total_amount_minor * 0.15) when 'airbnb' then round(b.total_amount_minor * 0.03) when 'expedia' then round(b.total_amount_minor * 0.18) else 0 end as minor) est on true
-      left join lateral (select coalesce(sum(round((t->>'amount')::numeric * 100)), 0) as minor from booking_revision r, jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t where r.id = b.last_revision_id and (t->>'withheldByOta')::boolean) wt on true
+      left join lateral (select coalesce(sum((t->>'amount')::numeric), 0) as minor from booking_revision r, jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t where r.channex_revision_id = b.last_revision_id::text and (t->>'withheldByOta')::boolean) wt on true
       where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and d.date >= ${from} and d.date <= ${to}
       group by b.id, d.date, est.minor, wt.minor`);
     await this.tx.execute(

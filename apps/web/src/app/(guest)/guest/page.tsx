@@ -3,17 +3,18 @@ import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { icsFor } from "@pms/core";
 import { asSystem } from "@pms/db";
-import { guestPortal } from "@pms/jobs";
+import { guestPortal, takesPayments } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
-import { clock, day, daysFrom, money } from "@/lib/format";
+import { channelLabel, clock, day, daysFrom, exactMoney, money } from "@/lib/format";
+import { chargeLabel } from "@/lib/stay-price";
 import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import { cn, Input, SubmitButton, Textarea } from "@/components/ui";
-import { money2 } from "../../(book)/book/labels";
 import {
   addExtraAction,
   cancelBookingAction,
+  payNowAction,
   savePreCheckinAction,
   sendGuestMessageAction,
 } from "./guest.actions";
@@ -75,9 +76,10 @@ export default async function GuestPortalPage({
 }) {
   const sp = await searchParams;
   if (sp.token) redirect(`/api/v1/guest/enter?token=${encodeURIComponent(sp.token)}`);
-  const [t, tg, locale] = await Promise.all([
+  const [t, tg, words, locale] = await Promise.all([
     getTranslations("guest"),
     getTranslations("guides"),
+    getTranslations("stayPrice"),
     getLocale(),
   ]);
   const guest = await currentGuest();
@@ -129,10 +131,11 @@ export default async function GuestPortalPage({
     reference: p.reference,
     portalUrl: `${c.config.NEXT_PUBLIC_APP_URL}/guest`,
   });
-  const extrasLines = p.folio.lines.filter((l) => l.kind !== "room");
-  const charges =
-    (cancelled ? 0 : p.totalMinor) + extrasLines.reduce((a, l) => a + l.amountMinor, 0);
-  const paid = charges - p.folio.balanceMinor;
+  const through = p.folio.paidThrough;
+  // the nights are on the bill unless a channel took them, or the stay is off
+  const nightsHere = !cancelled && through === null;
+  const paid = p.folio.totalMinor - p.folio.balanceMinor;
+  const online = takesPayments(c.payments);
   const city = p.property.address.city;
   return (
     <>
@@ -340,42 +343,108 @@ export default async function GuestPortalPage({
           {/* the bill and the conversation */}
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <Tile title={t("yourBooking")} className="p-5">
+              {through ? (
+                <p className="text-[13px] text-muted" data-testid="guest-paid-through">
+                  {t("paidThrough", { channel: channelLabel(through) })}
+                </p>
+              ) : null}
               <table className="w-full text-sm" data-testid="guest-folio">
                 <tbody>
-                  <tr>
-                    <td className="py-1.5">{t("stayNights", { count: p.nights })}</td>
-                    <td className="py-1.5 text-end tabular-nums">
-                      {money2(p.totalMinor, cur, locale)}
-                    </td>
-                  </tr>
-                  {extrasLines.map((l, i) => (
-                    <tr key={i} data-kind={l.kind}>
-                      <td className="py-1.5">{l.description}</td>
+                  {nightsHere ? (
+                    <tr>
+                      <td className="py-1.5">{t("stayNights", { count: p.nights })}</td>
                       <td className="py-1.5 text-end tabular-nums">
-                        {money2(l.amountMinor, cur, locale)}
+                        {exactMoney(p.totalMinor, cur, locale)}
+                      </td>
+                    </tr>
+                  ) : null}
+                  {p.folio.lines.map((l, i) => (
+                    <tr key={i} data-kind={l.kind}>
+                      <td className="py-1.5">{chargeLabel(l, words)}</td>
+                      <td className="py-1.5 text-end tabular-nums">
+                        {exactMoney(l.amountMinor, cur, locale)}
                       </td>
                     </tr>
                   ))}
-                  <tr className="border-t border-border font-bold">
-                    <td className="pt-2.5 pb-1.5">{t("total")}</td>
-                    <td className="pt-2.5 pb-1.5 text-end tabular-nums">
-                      {money2(charges, cur, locale)}
-                    </td>
-                  </tr>
+                  {nightsHere || p.folio.lines.length > 0 ? (
+                    <tr className="border-t border-border font-bold">
+                      <td className="pt-2.5 pb-1.5">{t("total")}</td>
+                      <td className="pt-2.5 pb-1.5 text-end tabular-nums" data-testid="guest-total">
+                        {exactMoney(p.folio.totalMinor, cur, locale)}
+                      </td>
+                    </tr>
+                  ) : null}
                   {paid > 0 ? (
                     <tr className="text-success">
                       <td className="py-1.5">{t("paid")}</td>
-                      <td className="py-1.5 text-end tabular-nums">{money2(paid, cur, locale)}</td>
+                      <td className="py-1.5 text-end tabular-nums">
+                        {exactMoney(paid, cur, locale)}
+                      </td>
                     </tr>
                   ) : null}
-                  <tr>
-                    <td className="py-1.5">{t("balance")}</td>
-                    <td className="py-1.5 text-end tabular-nums" data-testid="guest-balance">
-                      {money2(p.folio.balanceMinor, cur, locale)}
-                    </td>
-                  </tr>
+                  {p.folio.balanceMinor > 0 ? (
+                    <tr>
+                      <td className="py-1.5">{t("balance")}</td>
+                      <td className="py-1.5 text-end tabular-nums" data-testid="guest-balance">
+                        {exactMoney(p.folio.balanceMinor, cur, locale)}
+                      </td>
+                    </tr>
+                  ) : null}
                 </tbody>
               </table>
+              {p.folio.balanceMinor < 0 && !through ? (
+                <p className="text-[13px] text-info-soft-foreground" data-testid="guest-credit">
+                  {t("credit", { amount: exactMoney(-p.folio.balanceMinor, cur, locale), host })}
+                </p>
+              ) : p.folio.balanceMinor <= 0 && paid > 0 ? (
+                <p className="text-[13px] text-success-soft-foreground" data-testid="guest-settled">
+                  {t("allPaid")}
+                </p>
+              ) : null}
+              {p.toPay.length > 0 ? (
+                <div className="mt-2 border-t border-border pt-3" data-testid="guest-to-pay">
+                  <h3 className="text-sm font-semibold">{t("toPay")}</h3>
+                  {p.cardKept && p.toPay.some((x) => x.dueOn > today) ? (
+                    <p className="mt-0.5 text-[13px] text-muted">{t("cardKept")}</p>
+                  ) : null}
+                  <ul className="mt-1.5 flex flex-col gap-2 text-sm">
+                    {p.toPay.map((x) => (
+                      <li key={x.id} className="flex items-center justify-between gap-3">
+                        <span className="min-w-0">
+                          <strong className="tabular-nums">
+                            {exactMoney(x.amountMinor, cur, locale)}
+                          </strong>{" "}
+                          <span className="text-muted">
+                            {x.dueOn <= today
+                              ? t("dueNow")
+                              : t("dueOn", { date: day(x.dueOn, locale) })}
+                          </span>
+                          {x.note ? (
+                            <span className="block text-[13px] text-muted">
+                              <bdi>{x.note}</bdi>
+                            </span>
+                          ) : null}
+                        </span>
+                        {online ? (
+                          <form action={payNowAction}>
+                            <input type="hidden" name="id" value={x.id} />
+                            <SubmitButton
+                              variant={x.dueOn <= today ? "primary" : "secondary"}
+                              size="sm"
+                              testId="pay-now"
+                              aria-label={t("payNowNamed", {
+                                amount: exactMoney(x.amountMinor, cur, locale),
+                              })}
+                            >
+                              {t("payNow")}
+                            </SubmitButton>
+                          </form>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               {p.extras.length > 0 && !cancelled ? (
                 <div className="mt-2 border-t border-border pt-3">
                   <h3 className="text-sm font-semibold">{t("extras")}</h3>
@@ -383,12 +452,20 @@ export default async function GuestPortalPage({
                     {p.extras.map((e) => (
                       <li key={e.id} className="flex items-center justify-between gap-3">
                         <span>
-                          {e.name} ·{" "}
-                          {t("extraPrice", { price: money(e.priceMinor, cur, locale), per: e.per })}
+                          <bdi>{e.name}</bdi> ·{" "}
+                          {e.amountMinor === e.priceMinor
+                            ? money(e.priceMinor, cur, locale)
+                            : t("extraForStay", {
+                                total: money(e.amountMinor, cur, locale),
+                                price: t("extraPrice", {
+                                  price: money(e.priceMinor, cur, locale),
+                                  per: e.per,
+                                }),
+                              })}
                         </span>
                         <form action={addExtraAction}>
-                          <input type="hidden" name="propertyId" value={p.property.id} />
                           <input type="hidden" name="extraId" value={e.id} />
+                          <input type="hidden" name="key" value={c.crypto.randomToken(8)} />
                           <SubmitButton
                             variant="secondary"
                             size="sm"
@@ -429,6 +506,9 @@ export default async function GuestPortalPage({
                                 fee: money(p.cancellation.feeNowMinor, cur, locale),
                               })
                             : t("cancelFree")}
+                          {p.cancellation.backMinor > 0
+                            ? ` ${t("cancelBack", { amount: money(p.cancellation.backMinor, cur, locale) })}`
+                            : ""}
                         </p>
                         <SubmitButton
                           variant="danger"

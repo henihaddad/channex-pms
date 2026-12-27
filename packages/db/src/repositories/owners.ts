@@ -631,24 +631,28 @@ export class DrizzleOwnerRepository {
       arrival_date: string;
       departure_date: string;
       guest_label: string;
-      normalised: {
-        taxes?: Array<{ amount: number; withheldByOta?: boolean; name: string }>;
-        services?: Array<{ amount: number; name: string }>;
-      } | null;
+      channel_lines: Array<{
+        name: string;
+        amount: number;
+        isInclusive?: boolean;
+        withheldByOta?: boolean;
+      }> | null;
+      own_cleaning_minor: number;
     }>(
       this.tx,
       sql`select b.id as booking_id, min(br.assigned_unit_id::text)::uuid as unit_id, d.date::text, sum(d.amount_minor)::bigint as amount_minor,
             b.ota_name, b.ota_commission_minor, b.arrival_date::text, b.departure_date::text,
             coalesce(min(br.guest_names->0->>'name'), 'Guest') || ' ' || left(coalesce(min(br.guest_names->0->>'surname'), ''), 1) || '.' as guest_label,
-            r.normalised
+            coalesce(r.normalised->'services', '[]'::jsonb) || coalesce(r.normalised->'taxes', '[]'::jsonb) as channel_lines,
+            (select coalesce(sum(l.amount_minor), 0) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id and l.kind = 'cleaning_fee')::bigint as own_cleaning_minor
           from booking_room_day d
           join booking_room br on br.id = d.booking_room_id
           join booking b on b.id = br.booking_id
-          left join booking_revision r on r.id = b.last_revision_id
+          left join booking_revision r on r.channex_revision_id = b.last_revision_id::text
           where b.property_id = ${terms.propertyId} and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed'
             and not exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show')
             and b.departure_date > ${period.from} and b.arrival_date < ${period.to} ${unitFilter}
-          group by b.id, d.date, r.normalised
+          group by b.id, d.date, channel_lines
           order by b.id, d.date`,
     );
     const byBooking = new Map<string, typeof rows>();
@@ -682,12 +686,15 @@ export class DrizzleOwnerRepository {
           : kind === "estimate"
             ? Math.round((gross * estimateBps) / 10_000)
             : 0;
-      const withheld = (first.normalised?.taxes ?? [])
-        .filter((t) => t.withheldByOta)
-        .reduce((a, t) => a + Math.round(t.amount * 100), 0);
-      const cleaning = (first.normalised?.services ?? [])
-        .filter((x) => /clean/i.test(x.name))
-        .reduce((a, x) => a + Math.round(x.amount * 100), 0);
+      // amounts are minor units already: the adapter reads the wire's decimals (docs: Bookings Collection)
+      const reported = first.channel_lines ?? [];
+      const withheld = reported.filter((t) => t.withheldByOta).reduce((a, t) => a + t.amount, 0);
+      // a cleaning fee the channel reports beside the nights, as a service or as a fee, and the one
+      // charged here; a fee that is already inside the nights' price is not counted twice
+      const cleaning =
+        reported
+          .filter((x) => !x.withheldByOta && !x.isInclusive && /clean/i.test(x.name))
+          .reduce((a, x) => a + x.amount, 0) + num(first.own_cleaning_minor);
       const commissionShares = allocateOverNights(commission, amounts, terms.currency);
       const withheldShares = allocateOverNights(withheld, amounts, terms.currency);
       nights.forEach((n, i) =>

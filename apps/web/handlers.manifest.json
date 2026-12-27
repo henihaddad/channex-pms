@@ -1980,7 +1980,13 @@
     "file": "src/app/(guest)/guest/guest.actions.ts",
     "export": "cancelBookingAction",
     "kind": "action",
-    "wrapper": "withGuestSession"
+    "wrapper": "withGuestSession.outside"
+  },
+  {
+    "file": "src/app/(guest)/guest/guest.actions.ts",
+    "export": "payNowAction",
+    "kind": "action",
+    "wrapper": "withGuestSession.outside"
   },
   {
     "file": "src/app/(guest)/guest/guest.actions.ts",
@@ -1993,6 +1999,13 @@
     "export": "sendGuestMessageAction",
     "kind": "action",
     "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/pay/pay.actions.ts",
+    "export": "payAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "guest_portal"
   },
   {
     "file": "src/app/(owner)/owner/portal.actions.ts",

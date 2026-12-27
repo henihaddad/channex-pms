@@ -3,10 +3,12 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { channelComparison, LocalDate, Money, nightlyPrices } from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
-import { parsePolicy, searchProperty, type PropertySearch } from "@pms/jobs";
+import { parsePolicy, priceSheet, searchProperty, type PropertySearch } from "@pms/jobs";
 import { container } from "@/server/container";
 import { propertySite } from "@/server/booking-engine";
-import { dayMonth, money } from "@/lib/format";
+import { dayMonth, listed, money } from "@/lib/format";
+import { feeWords } from "@/lib/fee-words";
+import { ClientMessages } from "@/components/client-messages";
 import { Eyebrow, Photo, SiteMain } from "@/components/site";
 import { cn } from "@/components/ui";
 import { BookFooter, BookHeader } from "../chrome";
@@ -37,9 +39,10 @@ export default async function PropertyBookingPage({
 }) {
   const [{ propertyId }, sp] = await Promise.all([params, searchParams]);
   // one cached read gives the tenant, the brand and the name (the title asked for it already)
-  const [site, t, locale, c] = await Promise.all([
+  const [site, t, tf, locale, c] = await Promise.all([
     propertySite(propertyId),
     getTranslations("book"),
+    getTranslations("fees"),
     getLocale(),
     container(),
   ]);
@@ -47,6 +50,7 @@ export default async function PropertyBookingPage({
   const { orgId, org } = site;
   const adults = Number(sp.adults ?? 2);
   const children = Number(sp.children ?? 0);
+  const pets = Math.max(0, Number(sp.pets ?? 0) || 0);
   const data = await asSystem(c.db.db, orgId, async (tx) => {
     const repo = new DrizzleBookingEngineRepository(tx, orgId, c.crypto);
     const [property] = await repo.storefront({ propertyId });
@@ -59,8 +63,10 @@ export default async function PropertyBookingPage({
         departureDate: sp.departure,
         adults,
         children,
+        pets,
         promoCode: sp.promo ?? null,
       });
+    const sheet = await priceSheet(c, tx, orgId, propertyId);
     const today = c.clock.today(property.timezone);
     const month = monthOf(sp.month, sp.arrival, today);
     const next = addMonths(month, 1);
@@ -71,10 +77,10 @@ export default async function PropertyBookingPage({
       dates,
       adults + children,
     );
-    return { property, extras, search, today: today.toString(), month, dates, nightly };
+    return { property, extras, search, sheet, today: today.toString(), month, dates, nightly };
   });
   if (!data) notFound();
-  const { property: p, extras, search, today, month, dates, nightly } = data;
+  const { property: p, extras, search, sheet, today, month, dates, nightly } = data;
   const embed = Boolean(sp.embed);
   const cur = p.currency;
   const policy = parsePolicy(p.policy?.cancellation ?? null);
@@ -161,12 +167,24 @@ export default async function PropertyBookingPage({
       : policy.type === "first_night"
         ? t("termsFirstNight")
         : t("termsNonRefundable"),
+    sheet.pricing.fees.length > 0
+      ? t("goodFees", {
+          fees: listed(
+            sheet.pricing.fees.map((f) => feeWords(f, cur, tf, locale)),
+            locale,
+          ),
+        })
+      : null,
     p.settings.taxes.cityTaxPerPersonNightMinor > 0
       ? t("goodCityTax", {
           amount: money(p.settings.taxes.cityTaxPerPersonNightMinor, cur, locale),
         })
       : null,
-    p.settings.taxes.vatBps > 0 ? t("goodVat", { percent: p.settings.taxes.vatBps / 100 }) : null,
+    p.settings.taxes.vatBps > 0
+      ? t(p.settings.taxes.vatIncluded ? "goodVatIncluded" : "goodVat", {
+          percent: p.settings.taxes.vatBps / 100,
+        })
+      : null,
   ].filter(Boolean);
   return (
     <>
@@ -328,74 +346,81 @@ export default async function PropertyBookingPage({
               </section>
             ) : null}
           </div>
-          <BookingPanel
-            propertyId={propertyId}
-            currency={cur}
-            sp={{
-              arrival: sp.arrival,
-              departure: sp.departure,
-              adults,
-              children,
-              promo: sp.promo,
-              embed: sp.embed,
-            }}
-            offers={offers}
-            extras={extras}
-            taxes={p.settings.taxes}
-            guarantee={p.settings.guarantee}
-            promo={search?.promo ?? null}
-            nowIso={`${today}T00:00:00Z`}
-            fromMinor={p.minRateMinor}
-            fromCompare={p.minRateMinor !== null ? compareLabel(p.minRateMinor) : null}
-            scarce={p.kind === "multi_unit"}
-            error={
-              search?.promoProblem ??
-              (sp.error
-                ? t.has(`errors.${sp.error}`)
-                  ? t(`errors.${sp.error}`)
-                  : t("errors.generic")
-                : null)
-            }
-            guestOptions={guestOptions.map(([a, ch]) => ({
-              value: `${a}-${ch}`,
-              label: [
-                t("adultCount", { count: a }),
-                ...(ch ? [t("childCount", { count: ch })] : []),
-              ].join(", "),
-            }))}
-            labels={{
-              bookTitle: t("bookTitle"),
-              chooseDates: t("chooseDates"),
-              from: t("from"),
-              night: t("night"),
-              checkIn: t("checkIn"),
-              checkOut: t("checkOut"),
-              guests: t("guests"),
-              checkPrices: t("checkPrices"),
-              update: t("update"),
-              noResults: t("noResults"),
-              rate: t("rate"),
-              directOnly: t("directOnly"),
-              left1: t("roomsLeft", { count: 1 }),
-              left2: t("roomsLeft", { count: 2 }),
-              extras: t("extras"),
-              per_stay: t("perStayShort"),
-              per_night: t("night"),
-              per_person: t("perPerson"),
-              nightsTimes: t("nightsTimes", { nights: stayNights, price: "{price}" }),
-              discount: t("discount"),
-              vat: t("vat"),
-              cityTax: t("cityTax"),
-              total: t("total"),
-              book: t("bookTotal", { total: "{total}" }),
-              instant: t("instant"),
-              noFee: t("noFee"),
-              payPercent: t("payPercent", { percent: "{percent}" }),
-              payNow: t("payNow", { amount: "{amount}" }),
-              cardHeld: t("cardHeld"),
-              payAtProperty: t("payAtProperty"),
-            }}
-          />
+          <ClientMessages namespaces={["stayPrice"]}>
+            <BookingPanel
+              propertyId={propertyId}
+              currency={cur}
+              sp={{
+                arrival: sp.arrival,
+                departure: sp.departure,
+                adults,
+                children,
+                pets,
+                promo: sp.promo,
+                embed: sp.embed,
+              }}
+              offers={offers}
+              extras={extras}
+              sheet={{
+                taxes: sheet.taxes,
+                guarantee: sheet.guarantee,
+                fees: sheet.pricing.fees,
+                discounts: sheet.pricing.discounts,
+                // the browser needs what the rules take and when, not what they are called
+                rules: sheet.rules.map((r) => ({ ...r, name: "", propertyIds: [] })),
+                bookedOn: sheet.bookedOn,
+              }}
+              promo={search?.promo ?? null}
+              promoProblem={search?.promoProblem ?? null}
+              nowIso={`${today}T00:00:00Z`}
+              fromMinor={p.minRateMinor}
+              fromCompare={p.minRateMinor !== null ? compareLabel(p.minRateMinor) : null}
+              scarce={p.kind === "multi_unit"}
+              error={
+                sp.error
+                  ? t.has(`errors.${sp.error}`)
+                    ? t(`errors.${sp.error}`)
+                    : t("errors.generic")
+                  : null
+              }
+              guestOptions={guestOptions.map(([a, ch]) => ({
+                value: `${a}-${ch}`,
+                label: [
+                  t("adultCount", { count: a }),
+                  ...(ch ? [t("childCount", { count: ch })] : []),
+                ].join(", "),
+              }))}
+              labels={{
+                bookTitle: t("bookTitle"),
+                chooseDates: t("chooseDates"),
+                from: t("from"),
+                night: t("night"),
+                checkIn: t("checkIn"),
+                checkOut: t("checkOut"),
+                guests: t("guests"),
+                checkPrices: t("checkPrices"),
+                update: t("update"),
+                noResults: t("noResults"),
+                rate: t("rate"),
+                directOnly: t("directOnly"),
+                left1: t("roomsLeft", { count: 1 }),
+                left2: t("roomsLeft", { count: 2 }),
+                extras: t("extras"),
+                per_stay: t("perStayShort"),
+                per_night: t("night"),
+                per_person: t("perPerson"),
+                pets: t("pets"),
+                promo: t("promo"),
+                haveCode: t("haveCode"),
+                apply: t("apply"),
+                book: t("bookTotal", { total: "{total}" }),
+                instant: t("instant"),
+                noFee: t("noFee"),
+                payNow: t("payNow", { amount: "{amount}" }),
+                payAtProperty: t("payAtProperty"),
+              }}
+            />
+          </ClientMessages>
         </div>
       </SiteMain>
       <BookFooter org={org} embed={embed} />

@@ -32,6 +32,7 @@ export const holdAction = publicAction<[FormData], void>("booking_engine", async
           adults: Number(str(fd, "adults") || 2),
           children: Number(str(fd, "children") || 0),
           childAges: [],
+          pets: Math.max(0, Number(str(fd, "pets") || 0) || 0),
           extras: fd.getAll("extra").map((id) => ({ id: String(id), quantity: 1 })),
           promoCode: str(fd, "promo") || null,
           locale,
@@ -39,10 +40,12 @@ export const holdAction = publicAction<[FormData], void>("booking_engine", async
       )
     ).holdId;
   } catch (e) {
-    if (e instanceof EngineError)
-      redirect(
-        `/book/${propertyId}?arrival=${str(fd, "arrival")}&departure=${str(fd, "departure")}&error=${e.code}`,
-      );
+    if (e instanceof EngineError) {
+      const back = new URLSearchParams({ error: e.code });
+      for (const k of ["arrival", "departure", "adults", "children", "pets", "promo", "embed"])
+        if (str(fd, k)) back.set(k, str(fd, k));
+      redirect(`/book/${propertyId}?${back.toString()}`);
+    }
     throw e;
   }
   redirect(`/book/${propertyId}/checkout/${holdId}${fd.get("embed") ? "?embed=1" : ""}`);

@@ -129,8 +129,16 @@ export {
   guestPortal,
   guestMessage,
   guestCancel,
+  cancelFeeNow,
+  cancelStay,
+  applyDiscount,
+  priceSheet,
+  quoteOffer,
+  keepsCard,
+  sendQuietly,
   parsePolicy,
   EngineError,
+  type PriceSheet,
   type EngineDeps,
   type HoldInput,
   type HoldResult,
@@ -199,7 +207,36 @@ export {
   type Enqueue,
   type EnqueueOptions,
 } from "./worker/runtime.js";
-export { collectDuePayments, type PaymentsDeps } from "./payments.js";
+export {
+  askForPayment,
+  cancelPayment,
+  chargeKeptCard,
+  collectDuePayments,
+  paymentLink,
+  paymentPage,
+  payScheduled,
+  requestPayment,
+  takesPayments,
+  type AskOutcome,
+  type CollectRun,
+  type PaymentPage,
+  type PaymentRequest,
+  type PaymentsDeps,
+  type PayInput,
+  type PayResult,
+} from "./payments.js";
+export { giveBack, type GiveBack, type GivenBack, type RefundDeps } from "./refunds.js";
+export {
+  addExtra,
+  bookedExtras,
+  directRules,
+  followMoney,
+  followPayments,
+  stayCost,
+  todaysTerms,
+  writeCharges,
+} from "./booking-money.js";
+export { amountText } from "./amount-text.js";
 export { runScheduledRateImports, type RateImportDeps, type RateImportRun } from "./pricing.js";
 export { moneyQueue, type MoneyQueue } from "./financials.js";
 export {

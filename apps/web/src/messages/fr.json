@@ -3305,7 +3305,7 @@
     "eyebrow": "Réservation directe · sans commission",
     "hero": "Les mêmes logements que sur Airbnb. Le meilleur prix est ici.",
     "heroShort": "Les mêmes logements. Le meilleur prix est ici.",
-    "lead": "Confirmation immédiate, l'hôte au bout du fil, et rien d'ajouté au prix de la nuit.",
+    "lead": "Confirmation immédiate, l'hôte au bout du fil, et un seul prix, frais et taxes compris.",
     "dates": "Dates",
     "guests": "Voyageurs",
     "optional": "Facultatif",
@@ -3318,7 +3318,7 @@
     "noPlaces": "Aucun logement n'est encore ouvert à la réservation directe.",
     "whyLead": "Les plateformes de réservation prennent 15 à 20 % de ce que vous payez. Ici, cela reste à ceux qui tiennent le lieu.",
     "why1Title": "Le meilleur prix, chaque nuit",
-    "why1Body": "Le tarif affiché est celui de tous les canaux, sans rien d'ajouté.",
+    "why1Body": "Le prix affiché est le prix complet du séjour, frais et taxes compris. Rien ne s'ajoute à la fin.",
     "why2Title": "L'hôte au bout du fil",
     "why2Body": "Vos messages vont à ceux qui vous remettent les clés, pas à un centre d'appels.",
     "why3Title": "Le code avant d'arriver",
@@ -3357,8 +3357,8 @@
     "goodToKnow": "Bon à savoir",
     "goodCheckTimes": "Arrivée à partir de {in}, départ avant {out}.",
     "goodCancelFlexible": "Annulation gratuite jusqu'à {days, plural, one {# jour} other {# jours}} avant l'arrivée.",
-    "goodCityTax": "Taxe de séjour {amount} par adulte et par nuit, incluse dans le prix affiché au paiement.",
-    "goodVat": "Les prix incluent {percent} % de TVA au paiement.",
+    "goodCityTax": "Taxe de séjour : {amount} par adulte et par nuit, déjà comprise dans le total affiché.",
+    "goodVat": "La TVA de {percent} % est déjà comprise dans le total affiché.",
     "bookTitle": "Réserver votre séjour",
     "checkPrices": "Voir les disponibilités",
     "update": "Mettre à jour les prix",
@@ -3400,7 +3400,27 @@
     "hostedPaymentHint": "Vous payez sur la page sécurisée de Whop, puis vous revenez directement ici pour votre confirmation.",
     "continueToPayment": "Continuer vers le paiement",
     "checkingPayment": "Vérification de votre paiement…",
-    "paymentNotFinished": "Votre paiement n'est pas encore terminé. Votre chambre reste réservée pendant que vous le finalisez."
+    "paymentNotFinished": "Votre paiement n'est pas encore terminé. Votre chambre reste réservée pendant que vous le finalisez.",
+    "wholePriceFor": "Prix complet pour {nights, plural, one {# nuit} other {# nuits}} · {party}",
+    "forNights": "pour {nights, plural, one {# nuit} other {# nuits}}",
+    "allIn": "frais et taxes compris",
+    "lessThan": "{amount} de moins que sur {channel}",
+    "goodFees": "En plus des nuits : {fees}. Le total affiché comprend tout.",
+    "goodVatIncluded": "Les prix comprennent {percent} % de TVA.",
+    "pets": "Animaux",
+    "petCount": "{count, plural, one {# animal} other {# animaux}}",
+    "haveCode": "J'ai un code promo",
+    "apply": "Appliquer",
+    "payNothingNow": "Rien n'est débité maintenant.",
+    "payPartNow": "{due} sont débités maintenant.",
+    "payAllNow": "{due} sont débités maintenant, pour tout le séjour.",
+    "restFromCard": "Le prestataire de paiement garde votre carte, et le reste y est prélevé aux dates indiquées. Vous recevez un reçu par e-mail à chaque fois.",
+    "restByLink": "Pour le reste, vous recevez un lien de paiement par e-mail aux dates indiquées.",
+    "cardKept": "Le prestataire de paiement garde votre carte en garantie. Vous payez sur place.",
+    "restOnSite": "Vous payez sur place.",
+    "partOnSite": "Vous payez les {amount} restants sur place.",
+    "agreeLater": "J'accepte que les montants suivants soient prélevés sur cette carte aux dates indiquées.",
+    "agreeGuarantee": "J'accepte que cette carte soit gardée en garantie."
   },
   "guest": {
     "title": "Votre séjour",
@@ -3426,7 +3446,7 @@
     "addExtra": "Ajouter",
     "addExtraNamed": "Ajouter {extra}",
     "folio": "Votre note",
-    "balance": "Solde",
+    "balance": "Reste à payer",
     "messages": "Écrire à l'établissement",
     "send": "Envoyer",
     "sending": "Envoi…",
@@ -3466,7 +3486,18 @@
     "noMessages": "Posez à {host} toutes vos questions sur le séjour.",
     "you": "Vous",
     "poweredBy": "Propulsé par",
-    "messagesTitle": "Messages"
+    "messagesTitle": "Messages",
+    "paidThrough": "Vous avez réglé le séjour lui-même via {channel}. Seul ce qui est ajouté ici figure sur cette note.",
+    "credit": "{host} vous doit {amount} et va vous les rembourser.",
+    "allPaid": "Tout est réglé.",
+    "toPay": "À payer",
+    "cardKept": "La carte que vous avez laissée est débitée à ces dates. Vous n'avez rien à faire.",
+    "dueNow": "à régler maintenant",
+    "dueOn": "à régler le {date}",
+    "payNow": "Payer maintenant",
+    "payNowNamed": "Payer {amount} maintenant",
+    "extraForStay": "{total} pour votre séjour ({price})",
+    "cancelBack": "{amount} vous sont remboursés sur votre carte."
   },
   "engine": {
     "title": "Site de réservation",
@@ -5589,5 +5620,99 @@
       "needsRoom": "sans chambre",
       "yesterday": "hier"
     }
+  },
+  "stayPrice": {
+    "nights": "{nights, plural, one {# nuit} other {# nuits}} × {price}",
+    "fee": {
+      "cleaning": "Frais de ménage",
+      "linen": "Linge de maison",
+      "pet": "Animaux",
+      "extra_guest": "Personnes supplémentaires",
+      "other": "Frais"
+    },
+    "times": "{name} ({count} × {price})",
+    "share": "{name} ({percent})",
+    "discount": {
+      "monthly": "Remise long séjour",
+      "weekly": "Remise à la semaine",
+      "early_bird": "Remise réservation anticipée",
+      "last_minute": "Remise de dernière minute",
+      "code": "Remise ({code})",
+      "other": "Remise"
+    },
+    "vat": "TVA",
+    "vatIncluded": "Dont {amount} de TVA.",
+    "cityTax": "Taxe de séjour",
+    "total": "Total",
+    "today": "Aujourd'hui",
+    "on": "Le {date}",
+    "onSite": "Sur place",
+    "howYouPay": "Quand vous payez",
+    "cancellationFee": "Frais d'annulation",
+    "noShowFee": "Frais de non-présentation",
+    "codeBeaten": "Votre séjour a déjà une remise plus forte que celle de ce code.",
+    "codeProblem": {
+      "unknown": "Nous ne connaissons pas ce code. Vérifiez l'orthographe.",
+      "other_property": "Ce code vaut pour un autre logement.",
+      "not_yet": "Ce code n'est pas encore utilisable.",
+      "expired": "Ce code a expiré.",
+      "used_up": "Ce code a déjà été utilisé.",
+      "stay_too_early": "Ce code vaut pour les séjours à partir du {date}.",
+      "stay_too_late": "Ce code vaut pour les séjours terminés au plus tard le {date}.",
+      "too_short": "Ce code demande un séjour d'au moins {count, plural, one {# nuit} other {# nuits}}."
+    }
+  },
+  "fees": {
+    "say": {
+      "cleaning": {
+        "stay": "{price} de frais de ménage",
+        "guest": "{price} de frais de ménage par personne"
+      },
+      "linen": {
+        "guest": "{price} de linge par personne",
+        "stay": "{price} de linge"
+      },
+      "pet": {
+        "stay": "{price} par animal",
+        "night": "{price} par animal et par nuit"
+      },
+      "extra_guest": {
+        "night": "{price} par nuit pour chaque personne au-delà de {count}",
+        "stay": "{price} pour chaque personne au-delà de {count}"
+      },
+      "other": {
+        "stay": "{price} pour {name}",
+        "night": "{price} par nuit pour {name}",
+        "guest": "{price} par personne pour {name}",
+        "guest_night": "{price} par personne et par nuit pour {name}"
+      }
+    },
+    "when": {
+      "between": "séjours de {min} à {max, plural, one {# nuit} other {# nuits}}",
+      "from": "séjours de {min, plural, one {# nuit} other {# nuits}} ou plus",
+      "to": "séjours de {max, plural, one {# nuit} other {# nuits}} au plus"
+    },
+    "withWhen": "{what} ({when})"
+  },
+  "pay": {
+    "title": "Paiement",
+    "openTitle": "{amount} à payer pour votre séjour",
+    "openBody": "Payez ici par carte. Cela prend une minute, sans créer de compte.",
+    "paidTitle": "{amount} payés. Merci.",
+    "paidBody": "Payé le {date}. Un reçu arrive par e-mail. Cette page reste votre preuve de paiement.",
+    "closedTitle": "Plus rien à payer ici",
+    "closedBody": "La réservation a changé, a été annulée ou a été réglée autrement. Si cela vous surprend, demandez à {host}.",
+    "unknownTitle": "Ce lien de paiement ne fonctionne pas",
+    "unknownBody": "Vérifiez que l'adresse a été copiée en entier, ou demandez un nouveau lien à votre hôte.",
+    "pay": "Payer {amount}",
+    "paying": "Paiement en cours…",
+    "keepCard": "Garder cette carte chez le prestataire de paiement et y prélever les montants suivants, chacun à sa date.",
+    "hostedHint": "Vous payez sur la page sécurisée du prestataire de paiement, puis vous revenez ici.",
+    "notFinished": "Votre paiement n'est pas encore terminé.",
+    "offline": "{host} ne prend pas de paiement par carte en ligne. Demandez comment régler.",
+    "stayCosts": "Votre séjour, tout compris",
+    "paidSoFar": "Déjà payé",
+    "leftAfter": "Reste après ce paiement",
+    "poweredBy": "Propulsé par"
   }
 }

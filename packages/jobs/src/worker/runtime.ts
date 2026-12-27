@@ -535,7 +535,10 @@ export async function runSystemJob(
         db,
         payments: d.engine.payments,
         clock: w.clock,
+        crypto: w.crypto,
+        mailer: w.mailer,
         log,
+        appUrl: w.appUrl,
       });
       if (r.charged + r.failed + r.cancelled > 0) log.info(r, "payments.collect.run");
       return;
@@ -654,7 +657,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "daily_close", pattern: "20 * * * *" },
   { name: "retention.purge", pattern: "40 4 * * *" },
   { name: "holds.expire", every: 60_000 },
-  { name: "payments.collect", pattern: "0 6 * * *" },
+  // each property's own day and hours decide what is due; most runs find nothing
+  { name: "payments.collect", pattern: "*/15 * * * *" },
   { name: "usage.meter", pattern: "45 2 * * *" },
   { name: "billing.close", pattern: "0 5 * * *" },
   { name: "dunning.run", pattern: "30 5 * * *" },

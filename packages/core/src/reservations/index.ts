@@ -19,6 +19,7 @@ export {
 export { MemoryBookingRepository } from "./memory-repo.js";
 export {
   bookingBalance,
+  owedMinor,
   stayStatus,
   stayPhase,
   checkinFormState,

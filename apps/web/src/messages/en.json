@@ -3305,7 +3305,7 @@
     "eyebrow": "Book direct · no commission",
     "hero": "The same places you see on Airbnb. The best price is here.",
     "heroShort": "The same places. The best price is here.",
-    "lead": "Instant confirmation, the host on the other end of the chat, and nothing added on top of the nightly rate.",
+    "lead": "Instant confirmation, the host on the other end of the chat, and one price with the fees and taxes already in it.",
     "dates": "Dates",
     "guests": "Guests",
     "optional": "Optional",
@@ -3318,7 +3318,7 @@
     "noPlaces": "No places are open for direct booking yet.",
     "whyLead": "Booking platforms take 15 to 20% of what you pay. Here that stays with the people who run the place.",
     "why1Title": "Best price, every night",
-    "why1Body": "The rate you see is the rate on every channel, with nothing added.",
+    "why1Body": "The price you see is the whole price of the stay, fees and taxes included. Nothing is added at the end.",
     "why2Title": "The host on the other end",
     "why2Body": "Messages go to the people who hand you the keys, not a call centre.",
     "why3Title": "Door code before you arrive",
@@ -3357,8 +3357,8 @@
     "goodToKnow": "Good to know",
     "goodCheckTimes": "Check-in from {in}, check-out by {out}.",
     "goodCancelFlexible": "Free cancellation until {days, plural, one {# day} other {# days}} before arrival.",
-    "goodCityTax": "Tourist tax {amount} per adult per night, included in the price you see at checkout.",
-    "goodVat": "Prices include {percent}% VAT at checkout.",
+    "goodCityTax": "Tourist tax: {amount} per adult per night, already in the total you see.",
+    "goodVat": "VAT of {percent}% is already in the total you see.",
     "bookTitle": "Book your stay",
     "checkPrices": "Check availability",
     "update": "Update prices",
@@ -3400,7 +3400,27 @@
     "hostedPaymentHint": "You pay on Whop's secure page and come straight back here to your confirmation.",
     "continueToPayment": "Continue to payment",
     "checkingPayment": "Checking your payment…",
-    "paymentNotFinished": "Your payment isn't finished yet. Your room is still held while you complete it."
+    "paymentNotFinished": "Your payment isn't finished yet. Your room is still held while you complete it.",
+    "wholePriceFor": "Whole price for {nights, plural, one {# night} other {# nights}} · {party}",
+    "forNights": "for {nights, plural, one {# night} other {# nights}}",
+    "allIn": "fees and taxes included",
+    "lessThan": "{amount} less than on {channel}",
+    "goodFees": "Charged besides the nights: {fees}. The total you see has it all in.",
+    "goodVatIncluded": "Prices include {percent}% VAT.",
+    "pets": "Pets",
+    "petCount": "{count, plural, one {# pet} other {# pets}}",
+    "haveCode": "I have a promo code",
+    "apply": "Apply",
+    "payNothingNow": "Nothing is charged now.",
+    "payPartNow": "{due} is charged now.",
+    "payAllNow": "{due} is charged now, for the whole stay.",
+    "restFromCard": "The payment provider keeps your card, and the rest is taken from it on the days shown. You get a receipt by email each time.",
+    "restByLink": "For the rest, we email you a payment link on the days shown.",
+    "cardKept": "The payment provider keeps your card as a guarantee. You pay at the property.",
+    "restOnSite": "You pay at the property.",
+    "partOnSite": "You pay the remaining {amount} at the property.",
+    "agreeLater": "I agree that the later amounts are taken from this card on the days shown.",
+    "agreeGuarantee": "I agree that this card is kept as a guarantee."
   },
   "guest": {
     "title": "Your stay",
@@ -3426,7 +3446,7 @@
     "addExtra": "Add",
     "addExtraNamed": "Add {extra}",
     "folio": "Your bill",
-    "balance": "Balance",
+    "balance": "Still to pay",
     "messages": "Message the property",
     "send": "Send",
     "sending": "Sending…",
@@ -3466,7 +3486,18 @@
     "noMessages": "Ask {host} anything about your stay.",
     "you": "You",
     "poweredBy": "Powered by",
-    "messagesTitle": "Messages"
+    "messagesTitle": "Messages",
+    "paidThrough": "You paid for the stay itself through {channel}. Only what is added here is on this bill.",
+    "credit": "You are owed {amount}. {host} will send it back to you.",
+    "allPaid": "Everything is paid.",
+    "toPay": "To pay",
+    "cardKept": "The card you left is charged on these days. You don't need to do anything.",
+    "dueNow": "due now",
+    "dueOn": "due {date}",
+    "payNow": "Pay now",
+    "payNowNamed": "Pay {amount} now",
+    "extraForStay": "{total} for your stay ({price})",
+    "cancelBack": "{amount} goes back to your card."
   },
   "engine": {
     "title": "Booking site",
@@ -5589,5 +5620,99 @@
       "needsRoom": "needs a room",
       "yesterday": "yesterday"
     }
+  },
+  "stayPrice": {
+    "nights": "{nights, plural, one {# night} other {# nights}} × {price}",
+    "fee": {
+      "cleaning": "Cleaning fee",
+      "linen": "Linen",
+      "pet": "Pets",
+      "extra_guest": "Extra guests",
+      "other": "Fee"
+    },
+    "times": "{name} ({count} × {price})",
+    "share": "{name} ({percent})",
+    "discount": {
+      "monthly": "Monthly discount",
+      "weekly": "Weekly discount",
+      "early_bird": "Early booking discount",
+      "last_minute": "Last-minute discount",
+      "code": "Discount ({code})",
+      "other": "Discount"
+    },
+    "vat": "VAT",
+    "vatIncluded": "Includes {amount} VAT.",
+    "cityTax": "City tax",
+    "total": "Total",
+    "today": "Today",
+    "on": "On {date}",
+    "onSite": "At the property",
+    "howYouPay": "How you pay",
+    "cancellationFee": "Cancellation fee",
+    "noShowFee": "No-show fee",
+    "codeBeaten": "Your stay already gets a bigger discount than this code gives.",
+    "codeProblem": {
+      "unknown": "We don't know this code. Check the spelling.",
+      "other_property": "This code is for another place.",
+      "not_yet": "This code can't be used yet.",
+      "expired": "This code has expired.",
+      "used_up": "This code has already been used.",
+      "stay_too_early": "This code is for stays from {date}.",
+      "stay_too_late": "This code is for stays that end by {date}.",
+      "too_short": "This code needs a stay of at least {count, plural, one {# night} other {# nights}}."
+    }
+  },
+  "fees": {
+    "say": {
+      "cleaning": {
+        "stay": "{price} cleaning fee",
+        "guest": "{price} cleaning fee per person"
+      },
+      "linen": {
+        "guest": "{price} per person for linen",
+        "stay": "{price} for linen"
+      },
+      "pet": {
+        "stay": "{price} per pet",
+        "night": "{price} per pet per night"
+      },
+      "extra_guest": {
+        "night": "{price} a night for each person above {count}",
+        "stay": "{price} for each person above {count}"
+      },
+      "other": {
+        "stay": "{price} for {name}",
+        "night": "{price} a night for {name}",
+        "guest": "{price} per person for {name}",
+        "guest_night": "{price} per person per night for {name}"
+      }
+    },
+    "when": {
+      "between": "stays of {min} to {max, plural, one {# night} other {# nights}}",
+      "from": "stays of {min, plural, one {# night} other {# nights}} or more",
+      "to": "stays of up to {max, plural, one {# night} other {# nights}}"
+    },
+    "withWhen": "{what} ({when})"
+  },
+  "pay": {
+    "title": "Payment",
+    "openTitle": "{amount} to pay for your stay",
+    "openBody": "Pay by card here. It takes a minute, and you need no account.",
+    "paidTitle": "{amount} paid. Thank you.",
+    "paidBody": "Paid on {date}. A receipt is on its way to your email. This page stays as your proof of payment.",
+    "closedTitle": "Nothing to pay here any more",
+    "closedBody": "The booking changed, was cancelled, or was paid another way. If that surprises you, ask {host}.",
+    "unknownTitle": "This payment link does not work",
+    "unknownBody": "Check that the whole address was copied, or ask your host for a new link.",
+    "pay": "Pay {amount}",
+    "paying": "Paying…",
+    "keepCard": "Keep this card with the payment provider and take the later amounts below from it, each on its day.",
+    "hostedHint": "You pay on the payment provider's secure page and come straight back here.",
+    "notFinished": "Your payment isn't finished yet.",
+    "offline": "{host} does not take card payments online. Ask them how they would like to be paid.",
+    "stayCosts": "Your stay, all included",
+    "paidSoFar": "Paid so far",
+    "leftAfter": "Left after this payment",
+    "poweredBy": "Powered by"
   }
 }

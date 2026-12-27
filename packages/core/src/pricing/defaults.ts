@@ -1,4 +1,5 @@
 import { Money } from "../shared/money.js";
+import { parseStayFees, type StayFee } from "../booking-engine/stay-price.js";
 
 /**
  * Pricing defaults per property (spec 06 §6.6, "Pricing & availability"): what each OTA
@@ -35,7 +36,10 @@ export interface PricingDefaults {
   /** Basis points added per OTA (1550 = +15.5 %). A missing channel adds nothing. */
   markupBps: Partial<Record<OtaChannel, number>>;
   rounding: PriceRounding;
+  /** Taken off direct stays; a stay gets one, the largest that applies (`earnedDiscount`). */
   discounts: PricingDiscounts;
+  /** Added to every direct stay (spec 10 §10.2b). A channel keeps its own fees and discounts. */
+  fees: StayFee[];
 }
 
 export const DEFAULT_PRICING: PricingDefaults = {
@@ -49,6 +53,7 @@ export const DEFAULT_PRICING: PricingDefaults = {
     lastMinuteBps: null,
     lastMinuteDays: 3,
   },
+  fees: [],
 };
 
 /** A markup above 100 % or a discount above 90 % is a typo, not a strategy. */
@@ -87,6 +92,7 @@ export function parsePricingDefaults(raw: unknown): PricingDefaults {
       lastMinuteBps: bps(d.lastMinuteBps, MAX_DISCOUNT_BPS),
       lastMinuteDays: days(d.lastMinuteDays, D.lastMinuteDays),
     },
+    fees: parseStayFees(o.fees),
   };
 }
 

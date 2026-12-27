@@ -25,6 +25,7 @@ export {
   roomLines,
   touristTax,
   folioBalance,
+  moneyIn,
   settleDeposit,
   cancellationFee,
   invoiceNumber,

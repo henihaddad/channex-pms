@@ -1,5 +1,5 @@
 import type { Clock, Crypto } from "@pms/core";
-import { DrizzleOwnerRepository, rawRows, sql, type Tx } from "@pms/db";
+import { DrizzleOwnerRepository, moneyInSql, rawRows, sql, type Tx } from "@pms/db";
 
 /**
  * Everything about money that is waiting on a person (spec 11 §11.5b).
@@ -130,7 +130,7 @@ export async function moneyQueue(
           where ps.state = 'scheduled' and ps.due_on <= ${today}
           order by ps.due_on limit 25`,
     ),
-    // charged minus received; a refund row is negative, so counting it subtracts
+    // charged up to today minus received: a fee posted for a stay in May is not owed in March
     unpaidFolios: await rawRows(
       tx,
       sql`select f.booking_id as "bookingId",
@@ -140,11 +140,11 @@ export async function moneyQueue(
           from folio f
             join booking b on b.id = f.booking_id
             left join lateral (
-              select sum(amount_minor)::int as total from folio_line l where l.folio_id = f.id
+              select sum(amount_minor)::int as total from folio_line l
+              where l.folio_id = f.id and l.date <= ${today}
             ) li on true
             left join lateral (
-              select sum(amount_minor)::int as total from payment p
-              where p.folio_id = f.id and p.state in ('captured', 'refunded')
+              select sum(${moneyInSql("p")})::int as total from payment p where p.folio_id = f.id
             ) pm on true
           where b.status <> 'cancelled' and coalesce(li.total, 0) - coalesce(pm.total, 0) > 0
           order by "balanceMinor" desc limit 25`,

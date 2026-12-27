@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { confirmAction, type ConfirmState } from "../../../book.actions";
 import { Alert, Button, Field, TextareaField } from "@/components/ui";
 import { CardChallenge, CardField } from "@/components/card-field";
+import { HostedPayment, ResumeOnReturn } from "@/components/hosted-payment";
 
 const FORM_ID = "checkout-form";
 
@@ -28,36 +29,6 @@ type Guest = {
 };
 
 /**
- * Whop's hosted checkout (ADR-0014): the guest is sent to pay there. On the way out the page
- * goes by itself; the button is the way back in when the guest returns without having paid.
- */
-function HostedPayment({ url, go, label }: { url: string; go: boolean; label: string }) {
-  useEffect(() => {
-    if (go) window.location.assign(url);
-  }, [go, url]);
-  return (
-    <a
-      href={url}
-      className="inline-flex h-12 items-center justify-center rounded-xl bg-accent px-5 text-base font-semibold text-accent-foreground"
-      data-testid="continue-to-payment"
-    >
-      {label}
-    </a>
-  );
-}
-
-/** Back from the hosted checkout: confirm again once, so the server reads what was paid. */
-function ResumeOnReturn({ formId }: { formId: string }) {
-  const sent = useRef(false);
-  useEffect(() => {
-    if (sent.current) return;
-    sent.current = true;
-    (document.getElementById(formId) as HTMLFormElement | null)?.requestSubmit();
-  }, [formId]);
-  return null;
-}
-
-/**
  * One form, one idempotency key (BE-6): a double click sends the same key twice and
  * gets the same booking. A declined card gets a fresh key so the retry is a new
  * attempt. The card is entered in Stripe's hosted field mounted on the marked element
@@ -76,7 +47,7 @@ export function CheckoutForm({
   publishableKey,
   paymentMode = "fields",
   returning = false,
-  paymentLine,
+  paymentLines,
   acceptLine,
   labels,
 }: {
@@ -87,7 +58,8 @@ export function CheckoutForm({
   publishableKey: string | null;
   paymentMode?: "fields" | "redirect";
   returning?: boolean;
-  paymentLine: string;
+  /** What is taken now, what comes later and with which card, a sentence each. */
+  paymentLines: string[];
   acceptLine: string;
   labels: Record<string, string>;
 }) {
@@ -205,7 +177,11 @@ export function CheckoutForm({
             </div>
           </Section>
           <Section title={needsPayment ? labels.payment : undefined}>
-            <p className="text-[13px] leading-relaxed text-muted">{paymentLine}</p>
+            <div className="flex flex-col gap-1 text-[13px] leading-relaxed text-muted">
+              {paymentLines.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
             {needsPayment && paymentMode === "redirect" ? (
               <p className="text-[13px] leading-relaxed text-muted" data-testid="hosted-payment">
                 {labels.hostedPaymentHint}

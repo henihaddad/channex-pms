@@ -128,4 +128,116 @@ describe("StripePaymentProvider", () => {
     expect(await p.capture("pi_1", 24000)).toEqual({ intentId: "pi_1", status: "succeeded" });
     expect(http.requests[1]!.path).toBe("/v1/payment_intents/pi_1/capture");
   });
+
+  it("keeps the card for later amounts: a customer first, then an intent set up for off-session use", async () => {
+    const http = new FakeStripe();
+    http.queue = [
+      { status: 200, headers: {}, body: { id: "cus_9" } },
+      {
+        status: 200,
+        headers: {},
+        body: {
+          id: "pi_9",
+          status: "succeeded",
+          customer: "cus_9",
+          payment_method: "pm_9",
+          setup_future_usage: "off_session",
+        },
+      },
+    ];
+    const p = new StripePaymentProvider(http, "sk_test_x");
+    expect(
+      await p.createIntent({ ...req, keepFor: { name: "Ana Sousa", email: "ana@example.com" } }),
+    ).toEqual({ intentId: "pi_9", status: "succeeded", savedCard: "cus_9:pm_9" });
+    expect(http.requests[0]!.path).toBe("/v1/customers");
+    expect(http.requests[0]!.headers?.["idempotency-key"]).toBe("hold:h1:customer");
+    expect(String(http.requests[0]!.body)).toBe("name=Ana+Sousa&email=ana%40example.com");
+    expect(String(http.requests[1]!.body)).toContain("customer=cus_9");
+    expect(String(http.requests[1]!.body)).toContain("setup_future_usage=off_session");
+  });
+
+  it("keeps a card without charging it through a setup intent, and confirms that one by its own path", async () => {
+    const http = new FakeStripe();
+    http.queue = [
+      { status: 200, headers: {}, body: { id: "cus_9" } },
+      {
+        status: 200,
+        headers: {},
+        body: { id: "seti_1", status: "requires_action", client_secret: "seti_1_secret_x" },
+      },
+      {
+        status: 200,
+        headers: {},
+        body: {
+          id: "seti_1",
+          status: "succeeded",
+          customer: "cus_9",
+          payment_method: "pm_9",
+          usage: "off_session",
+        },
+      },
+    ];
+    const p = new StripePaymentProvider(http, "sk_test_x");
+    const kept = await p.keepCard({
+      paymentMethodToken: "pm_9",
+      idempotencyKey: "hold:h1",
+      metadata: { hold_id: "h1" },
+      keepFor: { name: "Ana Sousa", email: "ana@example.com" },
+    });
+    expect(kept).toEqual({
+      intentId: "seti_1",
+      status: "requires_action",
+      nextAction: "seti_1_secret_x",
+    });
+    expect(http.requests[1]!.path).toBe("/v1/setup_intents");
+    expect(String(http.requests[1]!.body)).not.toContain("amount");
+    expect(await p.confirmIntent("seti_1")).toEqual({
+      intentId: "seti_1",
+      status: "succeeded",
+      savedCard: "cus_9:pm_9",
+    });
+    expect(http.requests[2]!.path).toBe("/v1/setup_intents/seti_1");
+  });
+
+  it("charges a kept card off-session, and calls a bank's challenge a refusal", async () => {
+    const http = new FakeStripe();
+    const p = new StripePaymentProvider(http, "sk_test_x");
+    const charge = {
+      amountMinor: 31_500,
+      currency: "EUR",
+      description: "Balance",
+      idempotencyKey: "schedule:s1:0",
+      metadata: { schedule_id: "s1" },
+    };
+    expect(await p.chargeSaved("cus_9:pm_9", charge)).toEqual({
+      intentId: "pi_1",
+      status: "succeeded",
+    });
+    const body = String(http.requests[0]!.body);
+    for (const part of [
+      "customer=cus_9",
+      "payment_method=pm_9",
+      "off_session=true",
+      "amount=31500",
+    ])
+      expect(body).toContain(part);
+    http.next = {
+      status: 402,
+      headers: {},
+      body: {
+        error: {
+          code: "authentication_required",
+          message: "The card was declined: authentication required",
+          payment_intent: { id: "pi_2", status: "requires_payment_method" },
+        },
+      },
+    };
+    expect(
+      await p.chargeSaved("cus_9:pm_9", { ...charge, idempotencyKey: "schedule:s1:1" }),
+    ).toEqual({
+      intentId: "pi_2",
+      status: "failed",
+      failureReason: "The card was declined: authentication required",
+    });
+  });
 });

@@ -281,6 +281,13 @@
       "when": 1798388797648,
       "tag": "0039_room_nights",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798392335602,
+      "tag": "0040_direct_money",
+      "breakpoints": true
     }
   ]
 }

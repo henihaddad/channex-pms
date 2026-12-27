@@ -5,6 +5,7 @@ import { asSystem, rawRows, sql, withoutTenant } from "@pms/db";
 import { searchPortfolio, type StorefrontResult } from "@pms/jobs";
 import { container } from "@/server/container";
 import { money, nightsBetween } from "@/lib/format";
+import { discountLabel } from "@/lib/stay-price";
 import { Eyebrow, Photo, tint } from "@/components/site";
 import { BookFooter, BookHeader } from "./chrome";
 import { searchLabels, stayRange } from "./labels";
@@ -28,7 +29,11 @@ export default async function StorefrontPage({
   searchParams: Promise<SearchParams & { org?: string }>;
 }) {
   const sp = await searchParams;
-  const [t, locale] = await Promise.all([getTranslations("book"), getLocale()]);
+  const [t, words, locale] = await Promise.all([
+    getTranslations("book"),
+    getTranslations("stayPrice"),
+    getLocale(),
+  ]);
   const c = await container();
   const orgs = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ org_id: string; name: string }>(
@@ -38,6 +43,7 @@ export default async function StorefrontPage({
   );
   const adults = Number(sp.adults ?? 2);
   const children = Number(sp.children ?? 0);
+  const pets = Number(sp.pets ?? 0);
   const q =
     sp.arrival && sp.departure
       ? {
@@ -45,6 +51,7 @@ export default async function StorefrontPage({
           departureDate: sp.departure,
           adults,
           children,
+          pets,
           promoCode: sp.promo ?? null,
         }
       : null;
@@ -115,7 +122,7 @@ export default async function StorefrontPage({
               </h2>
               {results.length > 0 ? (
                 <p className="text-sm text-muted">
-                  {q ? t("perNightFor", { nights, party }) : t("perNightFrom")}
+                  {q ? t("wholePriceFor", { nights, party }) : t("perNightFrom")}
                 </p>
               ) : null}
             </div>
@@ -135,6 +142,7 @@ export default async function StorefrontPage({
                     tone={tint(String(i))}
                     href={`/book/${r.property.id}${query ? `?${query}` : ""}`}
                     t={t}
+                    words={words}
                     locale={locale}
                     priority={i === 0}
                   />
@@ -171,12 +179,17 @@ export default async function StorefrontPage({
 
 type T = Awaited<ReturnType<typeof getTranslations<"book">>>;
 
-/** One place: photo with its badge, title and rating, where and who it sleeps, the nightly price. */
+/**
+ * One place: photo with its badge, title and rating, where and who it sleeps, and the price.
+ * With dates it is the whole price of the stay, fees and taxes in it (BE-1): the figure on the
+ * card is the figure at the end of the checkout.
+ */
 function PlaceCard({
   r,
   href,
   tone,
   t,
+  words,
   locale,
   priority,
 }: {
@@ -184,16 +197,20 @@ function PlaceCard({
   href: string;
   tone: string;
   t: T;
+  words: Awaited<ReturnType<typeof getTranslations<"stayPrice">>>;
   locale: string;
   /** The first card: its photo is the page's largest paint. */
   priority?: boolean;
 }) {
   const p = r.property;
-  const perNight = r.from ? Math.round(r.from.roomMinor / r.from.nights) : p.minRateMinor;
+  const q = r.quote;
+  // what the same nights cost where the guest found the place; the fees are each channel's own
+  const nightsMinor = q ? q.roomMinor : p.minRateMinor;
   const compare =
-    perNight !== null
-      ? channelComparison(Money.of(perNight, p.currency), p.pricing, p.listedOn)
+    nightsMinor !== null
+      ? channelComparison(Money.of(nightsMinor, p.currency), p.pricing, p.listedOn)
       : null;
+  const saved = q && compare ? compare.price.minor - (q.roomMinor - q.discountMinor) : 0;
   const badge = r.from?.directOnly
     ? { text: t("directOnly"), cls: "bg-accent text-white" }
     : r.from && p.kind === "multi_unit" && r.from.available <= 2
@@ -234,14 +251,42 @@ function PlaceCard({
           ) : null}
         </div>
         {facts.length ? <p className="text-[13px] text-muted">{facts.join(" · ")}</p> : null}
-        <p className="mt-1.5 text-[15px]">
-          {perNight === null ? (
-            <span className="text-muted">{t("chooseDates")}</span>
-          ) : (
+        <div className="mt-1.5 text-[15px]">
+          {q ? (
             <>
-              {r.from ? null : <span className="text-muted">{t("from")} </span>}
+              <p>
+                <strong
+                  className="text-[19px] font-extrabold tracking-[-0.01em]"
+                  data-testid="card-total"
+                >
+                  {money(q.totalMinor, p.currency, locale)}
+                </strong>{" "}
+                <span className="text-muted">{t("forNights", { nights: q.nights })}</span>
+              </p>
+              <p className="mt-0.5 text-[13px] text-muted">
+                {[
+                  q.feesMinor + q.cityTaxMinor + q.vatMinor > 0 ? t("allIn") : null,
+                  q.discount ? discountLabel(q.discount, words, locale) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              {compare && saved > 0 ? (
+                <p className="mt-2 inline-flex rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent-soft-foreground">
+                  {t("lessThan", {
+                    amount: money(saved, p.currency, locale),
+                    channel: t(`channel.${compare.channel}`),
+                  })}
+                </p>
+              ) : null}
+            </>
+          ) : nightsMinor === null ? (
+            <p className="text-muted">{t("chooseDates")}</p>
+          ) : (
+            <p>
+              <span className="text-muted">{t("from")} </span>
               <strong className="text-[19px] font-extrabold tracking-[-0.01em]">
-                {money(perNight, p.currency, locale)}
+                {money(nightsMinor, p.currency, locale)}
               </strong>{" "}
               <span className="text-muted">/ {t("night")}</span>
               {compare ? (
@@ -255,9 +300,9 @@ function PlaceCard({
                   {money(compare.price.minor, p.currency, locale)}
                 </span>
               ) : null}
-            </>
+            </p>
           )}
-        </p>
+        </div>
       </div>
     </Link>
   );

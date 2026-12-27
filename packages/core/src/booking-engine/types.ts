@@ -1,4 +1,6 @@
 import type { RateCell } from "../inventory/ari.js";
+import type { PromoProblem } from "./search.js";
+import type { ChargedExtra, ChargedFee, StayDiscount } from "./stay-price.js";
 
 /** Spec 10 §10.2: what the guest asked for. */
 export interface SearchQuery {
@@ -7,6 +9,8 @@ export interface SearchQuery {
   adults: number;
   children: number;
   childAges?: number[];
+  /** Pets change the price (a pet fee), never what is available. */
+  pets?: number;
   promoCode?: string | null;
 }
 
@@ -51,8 +55,10 @@ export interface Extra {
 }
 
 export interface TaxRules {
-  /** VAT-style percentage on room and extras, basis points. */
+  /** VAT-style percentage on the nights, the fees and the extras, basis points. */
   vatBps: number;
+  /** The prices already contain the VAT, as they must for guests in the EU; missing means added on top. */
+  vatIncluded?: boolean;
   /** City or tourist tax per person per night, minor units. */
   cityTaxPerPersonNightMinor: number;
   /** Cap on taxed nights for the city tax (many cities cap at 7); null = uncapped. */
@@ -66,20 +72,42 @@ export type GuaranteePolicy =
   | { kind: "prepay" }
   | { kind: "pay_at_property" };
 
+/**
+ * What is taken when the guest books: the whole stay, a part of it, a card kept as a
+ * guarantee, or nothing until the property is paid on site.
+ */
+export type DueNow = "full" | "part" | "card_on_file" | "pay_at_property";
+
 /** Everything itemised before payment (BE-1). */
 export interface Quote {
   currency: string;
   nights: number;
+  /** The nights at the calendar's price, before any discount. */
   roomMinor: number;
+  /** The same, night by night; null on a quote stored before this was kept. */
+  nightly: Record<string, number> | null;
+  fees: ChargedFee[];
+  feesMinor: number;
   extrasMinor: number;
-  extras: Array<{ id: string; name: string; quantity: number; amountMinor: number }>;
+  extras: ChargedExtra[];
   discountMinor: number;
+  discount: StayDiscount | null;
+  /** The guest's code was good, but the stay already earns at least as much. */
+  codeBeaten: boolean;
+  /** Why the guest's code takes nothing off, when it does not. */
+  codeProblem: PromoProblem | null;
   promoCode: string | null;
   vatMinor: number;
+  /** The prices contain the VAT: `vatMinor` is part of the total, not added to it. */
+  vatIncluded: boolean;
   cityTaxMinor: number;
   totalMinor: number;
   dueNowMinor: number;
-  dueNowLabel: string;
+  dueNow: DueNow;
+  /** What the payment rules take after booking, in due order. */
+  later: Array<{ dueOn: string; amountMinor: number }>;
+  /** What no rule collects: paid at the property. */
+  onSiteMinor: number;
 }
 
 export interface Hold {

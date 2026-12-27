@@ -12,6 +12,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { organization, property, user } from "./identity.js";
 import { roomType } from "./inventory.js";
@@ -301,10 +302,17 @@ export const payment = pgTable(
     state: text("state").notNull().default("captured"), // captured|held|released|refunded
     reason: text("reason"),
     providerRef: text("provider_ref"),
+    /** For money given back: the payment it came from. Its own amount is negative. */
+    refundOf: uuid("refund_of").references((): AnyPgColumn => payment.id),
     receivedAt: ts("received_at").notNull().default(now()),
     createdBy: text("created_by"),
   },
-  (t) => [index("payment_folio_idx").on(t.folioId)],
+  (t) => [
+    index("payment_folio_idx").on(t.folioId),
+    index("payment_refund_of_idx")
+      .on(t.refundOf)
+      .where(sql`refund_of is not null`),
+  ],
 );
 
 /** Gapless per property and year: the sequence row is locked on issue. */

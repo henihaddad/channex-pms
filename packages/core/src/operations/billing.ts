@@ -41,14 +41,22 @@ export function touristTax(
   };
 }
 
+/**
+ * What a payment adds to the money in hand. A refund is an entry of its own with a negative
+ * amount; a payment that was only marked refunded, as older ones were, counts for nothing: it
+ * came in and went out again. One rule, written once more in SQL (`MONEY_IN`, packages/db).
+ */
+export function moneyIn(p: Pick<Payment, "state" | "amountMinor">): number {
+  if (p.state === "captured") return p.amountMinor;
+  return p.state === "refunded" ? Math.min(0, p.amountMinor) : 0;
+}
+
 export function folioBalance(
   lines: readonly FolioLine[],
   payments: readonly Payment[],
 ): { chargesMinor: number; paidMinor: number; heldMinor: number; balanceMinor: number } {
   const chargesMinor = lines.reduce((a, l) => a + l.amountMinor, 0);
-  const paidMinor =
-    payments.filter((p) => p.state === "captured").reduce((a, p) => a + p.amountMinor, 0) -
-    payments.filter((p) => p.state === "refunded").reduce((a, p) => a + p.amountMinor, 0);
+  const paidMinor = payments.reduce((a, p) => a + moneyIn(p), 0);
   const heldMinor = payments
     .filter((p) => p.state === "held")
     .reduce((a, p) => a + p.amountMinor, 0);

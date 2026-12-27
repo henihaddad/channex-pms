@@ -96,6 +96,7 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   promo_code: "org",
   payment_rule: "org",
   payment_schedule: "org",
+  booking_terms: "org",
   extra: "org",
   property_guide: "org",
   rate_import_settings: "org",

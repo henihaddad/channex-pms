@@ -39,6 +39,22 @@ export function money(minor: number | null | undefined, currency: string, locale
   return minor < 0 ? `−${n}` : n;
 }
 
+/**
+ * Line items read to the minor unit ("€330.00", "330,00 €", "¥12,000"), as a receipt does: the
+ * locale's currency format with every decimal the currency has (ISO 4217 exponent).
+ */
+export function exactMoney(minor: number, currency: string, locale = "en"): string {
+  const code = currency.toUpperCase();
+  const exp = Money.exponent(code);
+  const n = new Intl.NumberFormat(dateLocale(locale), {
+    style: "currency",
+    currency: code,
+    minimumFractionDigits: exp,
+    maximumFractionDigits: exp,
+  }).format(Math.abs(minor) / 10 ** exp);
+  return minor < 0 ? `−${n}` : n;
+}
+
 /** Whole percent from a ratio (0.82 → "82%") or from a percentage (82.4 → "82%"). */
 export function percent(
   value: number | null | undefined,

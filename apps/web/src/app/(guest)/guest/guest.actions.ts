@@ -1,8 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { DrizzleBillingRepository, DrizzleBookingEngineRepository } from "@pms/db";
-import { guestCancel, guestMessage } from "@pms/jobs";
+import { redirect } from "next/navigation";
+import {
+  DrizzleBookingEngineRepository,
+  DrizzlePaymentScheduleRepository,
+  DrizzleTermsRepository,
+} from "@pms/db";
+import { addExtra, guestCancel, guestMessage, paymentLink } from "@pms/jobs";
 import { engineDeps } from "@/server/booking-engine";
 import { withGuestSession } from "@/server/guest-session";
 import { HttpProblem } from "@/server/errors";
@@ -40,28 +45,38 @@ export const sendGuestMessageAction = withGuestSession<[FormData], void>(async (
   revalidatePath("/guest");
 });
 
-/** Extras after booking post straight to the folio (spec 10 §10.5). */
+/**
+ * Extras after booking (spec 10 §10.5): priced for the party and the nights, on the bill and in
+ * what is still to be paid. The place is the booking's own, whatever the form says.
+ */
 export const addExtraAction = withGuestSession<[FormData], void>(async (ctx, fd) => {
   const c = await engineDeps();
+  const stay = await new DrizzleTermsRepository(ctx.tx, ctx.orgId).stay(ctx.bookingId);
+  if (!stay || stay.status === "cancelled")
+    throw new HttpProblem(409, "booking_cancelled", "This booking is cancelled");
   const extra = (
-    await new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto).extras(
-      str(fd, "propertyId"),
-    )
+    await new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto).extras(stay.propertyId)
   ).find((e) => e.id === str(fd, "extraId") && e.active);
   if (!extra) throw new HttpProblem(404, "not_found", "Extra not found");
-  const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
-  await billing.addLine(await billing.ensureFolio(ctx.bookingId), {
-    kind: "extra",
-    description: extra.name,
-    date: c.clock.today("UTC").toString(),
-    amountMinor: extra.priceMinor,
+  await addExtra(c, ctx.tx, ctx.orgId, ctx.bookingId, extra, `guest:${str(fd, "key")}`);
+  revalidatePath("/guest");
+});
+
+/** Open the payment page of one amount this stay still owes (PAY-7). */
+export const payNowAction = withGuestSession.outside<[FormData], void>(async (ctx, fd) => {
+  const deps = await engineDeps();
+  const url = await ctx.run(async (tx) => {
+    const p = await new DrizzlePaymentScheduleRepository(tx, ctx.orgId).get(str(fd, "id"));
+    return p?.bookingId === ctx.bookingId && p.state === "scheduled"
+      ? paymentLink(deps, tx, ctx.orgId, p.id)
+      : null;
   });
+  if (url) redirect(url);
   revalidatePath("/guest");
 });
 
 /** Self-service cancellation where the policy allows it, fee shown first (spec 10 §10.6). */
-export const cancelBookingAction = withGuestSession<[], void>(async (ctx) => {
-  const deps = await engineDeps();
-  await guestCancel(deps, ctx.orgId, ctx.bookingId, (fn) => fn(ctx.tx));
+export const cancelBookingAction = withGuestSession.outside<[], void>(async (ctx) => {
+  await guestCancel(await engineDeps(), ctx.orgId, ctx.bookingId, ctx.run);
   revalidatePath("/guest");
 });
