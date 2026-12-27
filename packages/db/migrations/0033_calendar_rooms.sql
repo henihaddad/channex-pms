@@ -1,0 +1,2 @@
+ALTER TABLE "booking_room" ADD COLUMN "room_locked" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE INDEX "booking_room_unit_idx" ON "booking_room" USING btree ("assigned_unit_id","checkin_date");

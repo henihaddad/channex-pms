@@ -145,3 +145,9 @@ export {
   type OAuthRefreshRow,
   type ConnectedAppRow,
 } from "./oauth.js";
+export {
+  DrizzleRoomsRepository,
+  type PlannedStay,
+  type PlannedUnit,
+  type PropertyRoomPlan,
+} from "./rooms.js";

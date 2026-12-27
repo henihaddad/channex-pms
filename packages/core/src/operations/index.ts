@@ -39,6 +39,19 @@ export {
   type AssignmentSuggestion,
 } from "./assignment.js";
 export {
+  checkRoomMoves,
+  continueRooms,
+  dropOnRoom,
+  packLanes,
+  type RoomBlock,
+  type RoomDrop,
+  type RoomMove,
+  type RoomPlan,
+  type RoomProblem,
+  type RoomStay,
+  type RoomUnit,
+} from "./rooms.js";
+export {
   checkSellable,
   directBookingRevision,
   directBookingChange,

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   bigint,
   date,
   index,
@@ -152,9 +153,15 @@ export const bookingRoom = pgTable(
     guestNames: jsonb("guest_names").notNull().$type<Array<{ name: string; surname: string }>>(),
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
     assignedUnitId: uuid("assigned_unit_id"),
+    /** The host promised this very room: nobody moves the stay until it is unlocked (CAL-12). */
+    roomLocked: boolean("room_locked").notNull().default(false),
     createdAt: ts("created_at").notNull().default(now()),
   },
-  (t) => [index("booking_room_booking_idx").on(t.bookingId)],
+  (t) => [
+    index("booking_room_booking_idx").on(t.bookingId),
+    // who sleeps in this room, for the room plan and for the clash check on every move
+    index("booking_room_unit_idx").on(t.assignedUnitId, t.checkinDate),
+  ],
 );
 
 /** The basis for revenue reports and owner statements (spec 03 §3.5). */

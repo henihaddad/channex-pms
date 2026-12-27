@@ -232,6 +232,13 @@
       "when": 1798371282101,
       "tag": "0032_smart_pricing",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798372988207,
+      "tag": "0033_calendar_rooms",
+      "breakpoints": true
     }
   ]
 }
