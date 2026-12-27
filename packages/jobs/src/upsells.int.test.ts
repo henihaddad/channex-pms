@@ -1,48 +1,25 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createHash, randomBytes } from "node:crypto";
 import {
-  createProperty,
   DEFAULT_AUTOPILOT,
   DEFAULT_STAY_OFFERS,
-  directBookingChange,
-  directBookingRevision,
-  FakeClock,
-  FakeLockProvider,
   Id,
-  ingestProperty,
-  type BookingRevisionPayload,
-  type Crypto,
-  type DomainEvent,
   type StayOffer,
   type StayOfferKind,
   type StayOfferSettings,
 } from "@pms/core";
-import { FakeProvider } from "@pms/connectivity";
-import { createTestDb } from "@pms/db/testing";
 import {
-  asSystem,
-  BookingRepositoryPerCall,
-  drainOutbox,
-  DrizzleAutopilotRepository,
+  type DrizzleAutopilotRepository,
   DrizzleBookingEngineRepository,
-  DrizzleMessagingRepository,
+  type DrizzleMessagingRepository,
   DrizzleOperationsRepository,
-  DrizzlePropertyRepository,
   DrizzleStayExtraRepository,
-  rawRows,
-  schema,
   sql,
-  withoutTenant,
-  withTenant,
-  type DbHandle,
   type StayExtraRow,
-  type Tx,
 } from "@pms/db";
-import { createLogger } from "@pms/runtime";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { runAutopilot } from "./autopilot.js";
-import { applyDirectRevision, guestPortal } from "./booking-engine.js";
-import { runAutomation, syncThreads } from "./messaging.js";
-import { issueCredential, replanForExtra, replanOperations } from "./operations.js";
+import { guestPortal } from "./booking-engine.js";
+import { nightsOf, openTestHouse, type TestHouse } from "./house.fixtures.js";
+import { runAutomation } from "./messaging.js";
 import {
   answerStayExtra,
   cancelStayExtra,
@@ -58,27 +35,22 @@ import { openRequests, sampleStay, stayExtras } from "./stay-offers.js";
  * can be kept, and once it is agreed the bill, the calendar, the door code and the clean say
  * the same. What the stay no longer has room for falls away again.
  */
-let handle: DbHandle;
-const ORG = Id.next();
-const MANAGER = Id.next();
-const log = createLogger({ level: "silent", service: "test" });
-const clock = new FakeClock("2026-10-01T09:00:00Z");
-const crypto: Crypto = {
-  randomToken: () => randomBytes(8).toString("hex"),
-  sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
-  seal: async (p) => `${randomBytes(4).toString("hex")}:${p}`,
-  open: async (p) => p.slice(p.indexOf(":") + 1),
-};
-const fake = new FakeProvider({ seed: 5, rules: [] });
-let lock = new FakeLockProvider(() => 0.42);
+let house: TestHouse;
+let ORG: string;
+let MANAGER: string;
+let clock: TestHouse["clock"];
+let crypto: TestHouse["crypto"];
+let run: TestHouse["run"];
+let query: TestHouse["query"];
+let direct: TestHouse["direct"];
+let channel: TestHouse["channel"];
+let messages: TestHouse["messages"];
+let work: TestHouse["work"];
+let notices: TestHouse["notices"];
 let propertyId: string;
 let roomTypeId: string;
-let ratePlanId: string;
-let unitId: string;
 
-const run = <T>(fn: (tx: Tx) => Promise<T>) => asSystem(handle.db, ORG, fn);
-const query = <T>(q: ReturnType<typeof sql>) => run((tx) => rawRows<T>(tx, q));
-const deps = () => ({ clock, crypto, lock });
+const deps = () => house.deps();
 const ON: StayOfferSettings = {
   ...DEFAULT_STAY_OFFERS,
   early: { ...DEFAULT_STAY_OFFERS.early, mode: "instant" },
@@ -128,196 +100,22 @@ const cleans = () =>
     sql`select date::text, type, window_from as from, window_to as to from turnover_task
         where property_id = ${propertyId} and state <> 'cancelled' order by date, type`,
   );
-const messages = async (bookingId: string) =>
-  (
-    await query<{ body_enc: string; is_holding: boolean; author_type: string }>(
-      sql`select m.body_enc, m.is_holding, m.author_type from message m join message_thread t on t.id = m.thread_id
-          where t.booking_id = ${bookingId} and m.direction = 'outbound' order by m.sent_at, m.created_at`,
-    )
-  ).map((m) => ({ ...m, body: m.body_enc.slice(m.body_enc.indexOf(":") + 1) }));
-
-/** The worker: everything that waits in the outbox goes where it belongs. */
-async function work(): Promise<DomainEvent[]> {
-  const events: DomainEvent[] = [];
-  for (;;) {
-    const batch: DomainEvent[] = [];
-    await withoutTenant(handle.db, (tx) =>
-      drainOutbox(tx, { publish: async (e) => void batch.push(e) }, 500),
-    );
-    if (batch.length === 0) return events;
-    events.push(...batch);
-    for (const e of batch) {
-      const d = { db: handle.db, clock, crypto, lock, log };
-      if (e.type === "booking.revision_applied") await replanOperations(d, e);
-      if (e.type === "booking.extra_agreed") await replanForExtra(d, e);
-    }
-  }
-}
-const notices = (events: DomainEvent[]) =>
-  events.filter((e) => e.type.startsWith("notify.")).map((e) => e.payload as { kind: string });
-
-const nightsOf = (from: string, to: string, minor: number): Record<string, number> => {
-  const out: Record<string, number> = {};
-  for (let d = Date.parse(from); d < Date.parse(to); d += 86_400_000)
-    out[new Date(d).toISOString().slice(0, 10)] = minor;
-  return out;
-};
-
-/** A booking made at the desk, with a door code. */
-async function direct(arrivalDate: string, departureDate: string, language = "en") {
-  const nightly = nightsOf(arrivalDate, departureDate, 10_000);
-  const rev = directBookingRevision(
-    {
-      bookingId: Id.next(),
-      propertyId,
-      roomTypeId,
-      ratePlanId,
-      arrivalDate,
-      departureDate,
-      currency: "EUR",
-      occupancy: { adults: 2, children: 0, infants: 0 },
-      customer: { name: "Marta", surname: "Reis", language },
-      source: "staff",
-      nowIso: clock.now().toString(),
-    },
-    { ok: true, reasons: [], nightly, totalMinor: Object.values(nightly).reduce((a, b) => a + b) },
-  );
-  if (!rev.ok) throw rev.error;
-  const bookingId = await run(async (tx) => {
-    const id = await applyDirectRevision(deps(), tx, ORG, rev.value, "test");
-    await issueCredential(deps(), tx, ORG, {
-      propertyId,
-      bookingId: id,
-      unitId,
-      type: "smart_lock",
-      arrivalDate,
-      departureDate,
-      issuedBy: "test",
-    });
-    return id;
-  });
-  await work();
-  return bookingId;
-}
-
-async function ingest(): Promise<void> {
-  await ingestProperty(
-    {
-      provider: fake,
-      repo: new BookingRepositoryPerCall(handle.db, ORG, crypto),
-      clock,
-      orgId: ORG,
-      log,
-    },
-    propertyId,
-    { dedupeKey: `t:${Id.next()}`, requestId: "t" },
-  );
-}
-
-/** A booking of a channel, as the feed brings it. */
-async function channel(arrivalDate: string, departureDate: string, otaName = "AirBNB") {
-  const emitted = fake.emitBooking({
-    propertyId,
-    roomTypeId,
-    ratePlanId,
-    arrivalDate,
-    departureDate,
-    days: nightsOf(arrivalDate, departureDate, 9_000),
-    otaName,
-  });
-  await ingest();
-  const [b] = await query<{ id: string }>(
-    sql`select id from booking where channex_booking_id = ${emitted.bookingId}`,
-  );
-  return { id: b!.id, remote: emitted.bookingId };
-}
-
 /** The dates of a booking made here change, as the reservation page does it. */
-async function move(bookingId: string, arrivalDate: string, departureDate: string) {
-  const [last] = await query<{ normalised: BookingRevisionPayload; n: number }>(
-    sql`select normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n
-        from booking_revision where booking_id = ${bookingId} order by inserted_at desc limit 1`,
-  );
-  await run((tx) =>
-    applyDirectRevision(
-      deps(),
-      tx,
-      ORG,
-      directBookingChange(
-        { ...last!.normalised, raw: {} },
-        {
-          status: "modified",
-          arrivalDate,
-          departureDate,
-          nightly: nightsOf(arrivalDate, departureDate, 10_000),
-          nowIso: clock.now().toString(),
-          sequence: last!.n + 1,
-        },
-      ),
-      "test",
-    ),
-  );
-}
+const move = (bookingId: string, arrivalDate: string, departureDate: string) =>
+  house.change(bookingId, { status: "modified", arrivalDate, departureDate });
 
 beforeAll(async () => {
-  handle = await createTestDb();
-  await withoutTenant(handle.db, async (tx) => {
-    await tx
-      .insert(schema.organization)
-      .values({ id: ORG, name: "O", slug: "o-ups", country: "PT", defaultCurrency: "EUR" });
-    await tx.insert(schema.user).values({
-      id: MANAGER,
-      email: "ana@example.com",
-      name: "Ana",
-      passwordHash: "x",
-      locale: "en",
-    });
-  });
+  house = await openTestHouse("o-ups");
+  ({ ORG, MANAGER, clock, crypto, run, query, direct, channel, messages, work, notices } = house);
 });
-afterAll(() => handle.close());
+afterAll(() => house.close());
 
 /** Every test has a home of its own, so no stay of another test is next door. */
-let nth = 0;
 beforeEach(async () => {
   clock.set("2026-10-01T09:00:00Z");
-  lock = new FakeLockProvider(() => 0.42);
-  nth++;
-  const created = await withTenant(
-    handle.db,
-    { orgId: ORG, actor: { type: "system", id: "t" } },
-    (tx) =>
-      createProperty(
-        {
-          repo: new DrizzlePropertyRepository(tx, ORG),
-          clock,
-          orgId: ORG,
-          horizonDays: 60,
-          webhookCredentials: async () => ({
-            token: `tok-ups-${String(nth)}`,
-            secretSealed: "s:x",
-          }),
-        },
-        {
-          title: `Chiado Loft ${String(nth)}`,
-          kind: "single_unit",
-          currency: "EUR",
-          timezone: "Europe/Lisbon",
-        },
-      ),
-  );
-  if (!created.ok) throw created.error;
-  propertyId = created.value.property.id;
-  roomTypeId = created.value.roomTypes[0]!.id;
-  ratePlanId = created.value.ratePlans[0]!.id;
-  unitId = created.value.units[0]!.id;
-  await run(async (tx) => {
-    await tx.update(schema.property).set({ state: "live" });
-    await tx.execute(
-      sql`update rate_day set values = jsonb_set(values, '{rate}', '10000') where rate_plan_id = ${ratePlanId}`,
-    );
-  });
+  house.freshLock();
+  ({ propertyId, roomTypeId } = await house.newListing());
   await settings();
-  await work();
 });
 
 describe("a time that is agreed at once", () => {
@@ -347,8 +145,8 @@ describe("a time that is agreed at once", () => {
     expect(await code(stay)).toEqual([
       { from: "2026-10-10 11:00", to: "2026-10-13 12:00", value: expect.any(String) as string },
     ]);
-    expect(lock.moved).toHaveLength(1);
-    expect(lock.issued).toHaveLength(1);
+    expect(house.lock.moved).toHaveLength(1);
+    expect(house.lock.issued).toHaveLength(1);
     const [told] = await messages(stay);
     expect(told).toMatchObject({ author_type: "automation", is_holding: true });
     expect(told!.body).toBe(
@@ -402,7 +200,7 @@ describe("a time that is agreed at once", () => {
 describe("a time the host has to agree to", () => {
   it("waits, then keeps the price the guest saw", async () => {
     clock.set("2026-10-12T08:00:00Z");
-    const stay = await direct("2026-10-10", "2026-10-13", "fr");
+    const stay = await direct("2026-10-10", "2026-10-13", { language: "fr" });
     const { id, state } = await order({
       bookingId: stay,
       wish: { kind: "late_check_out", time: "13:00" },
@@ -442,7 +240,7 @@ describe("a time the host has to agree to", () => {
 
   it("a no is a no in the guest's language, and a wish can be taken back", async () => {
     clock.set("2026-10-12T08:00:00Z");
-    const stay = await direct("2026-10-10", "2026-10-13", "pt");
+    const stay = await direct("2026-10-10", "2026-10-13", { language: "pt" });
     const a = await order({ bookingId: stay, wish: { kind: "late_check_out", time: "13:00" } });
     await run((tx) => answerStayExtra(deps(), tx, ORG, { id: a.id, yes: false, userId: MANAGER }));
     expect((await extra(a.id)).state).toBe("declined");
@@ -530,7 +328,7 @@ describe("another night", () => {
     expect(await code(stay)).toEqual([
       { from: "2026-10-10 14:00", to: "2026-10-14 12:00", value: before },
     ]);
-    expect(lock.revoked).toEqual([]);
+    expect(house.lock.revoked).toEqual([]);
     expect((await cleans()).map((c) => c.date)).toEqual(["2026-10-14"]);
     expect((await messages(stay))[0]!.body).toContain(
       "Your stay is longer now: Saturday 10 October to Wednesday 14 October. €97.50 is added to your bill.",
@@ -567,11 +365,11 @@ describe("another night", () => {
       bookingId: stay.id,
       wish: { kind: "extra_night", side: "after", nights: 1 },
     });
-    fake.modifyBooking(stay.remote, {
+    house.fake.modifyBooking(stay.remote, {
       departureDate: "2026-10-14",
       days: nightsOf("2026-10-10", "2026-10-14", 9_000),
     });
-    await ingest();
+    await house.ingest();
     await work();
     expect(await dates()).toEqual([{ departure: "2026-10-14" }]);
     expect((await extra(second.id)).state).toBe("confirmed");
@@ -613,8 +411,8 @@ describe("when the stay changes afterwards", () => {
       bookingId: stay.id,
       wish: { kind: "extra_night", side: "after", nights: 1 },
     });
-    fake.cancelBooking(stay.remote);
-    await ingest();
+    house.fake.cancelBooking(stay.remote);
+    await house.ingest();
     const events = await work();
     expect((await extra(asked.id)).state).toBe("lapsed");
     expect(await available("2026-10-09")).toBe(1);
@@ -723,40 +521,13 @@ describe("what the team does itself", () => {
 });
 
 describe("what guests are told", () => {
-  const messagingDeps = () => ({
-    db: handle.db,
-    provider: fake,
-    clock,
-    crypto,
-    log,
-    appUrl: "https://pms.example",
-  });
+  const messagingDeps = () => house.messagingDeps();
   const run1 = () => runAutopilot(messagingDeps(), ORG);
-  const autopilot = <T>(fn: (r: DrizzleAutopilotRepository) => Promise<T>) =>
-    run((tx) => fn(new DrizzleAutopilotRepository(tx, ORG, crypto)));
-  const inbox = <T>(fn: (r: DrizzleMessagingRepository) => Promise<T>) =>
-    run((tx) => fn(new DrizzleMessagingRepository(tx, ORG, crypto)));
-
-  /** The guest of a channel's booking writes. */
-  async function writes(remote: string, body: string, provider: string, guestLanguage = "en") {
-    await run((tx) => tx.update(schema.property).set({ channexPropertyId: propertyId }));
-    const sent = fake.emitGuestMessage({
-      propertyId,
-      bookingId: remote,
-      body,
-      guestName: "Clara Holm",
-      guestLanguage,
-      provider,
-    });
-    await syncThreads(messagingDeps(), { orgId: ORG, propertyId });
-    const [t] = await query<{ id: string }>(
-      sql`select id from message_thread where provider_thread_id = ${sent.threadId}`,
-    );
-    return t!.id;
-  }
+  const autopilot = <T>(fn: (r: DrizzleAutopilotRepository) => Promise<T>) => house.autopilot(fn);
+  const inbox = <T>(fn: (r: DrizzleMessagingRepository) => Promise<T>) => house.inbox(fn);
+  const writes = (...a: Parameters<TestHouse["writes"]>) => house.writes(...a);
 
   beforeEach(async () => {
-    fake.nowSource = () => clock.now().toString();
     await autopilot((r) =>
       r.saveSettings(null, { ...DEFAULT_AUTOPILOT, mode: "send", waitMinutes: 10 }, MANAGER),
     );
@@ -842,7 +613,7 @@ describe("what guests are told", () => {
     clock.set("2026-10-09T08:00:00Z");
     const templateId = await inbox((r) =>
       r.saveTemplate({
-        name: `Extras ${String(nth)}`,
+        name: `Extras ${propertyId}`,
         category: "arrival",
         locale: "en",
         channelScope: null,

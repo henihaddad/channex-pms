@@ -805,46 +805,6 @@ export class DrizzleBookingEngineRepository {
     await this.tx.execute(sql`update guest_session set last_seen_at = now() where id = ${r.id}`);
     return { id: r.id, bookingId: r.booking_id };
   }
-
-  async preCheckin(bookingId: string): Promise<{
-    arrivalTime: string | null;
-    idDocumentRef: string | null;
-    preferences: string | null;
-    guests: Array<{ name: string; surname: string }>;
-    completedAt: string | null;
-  } | null> {
-    const [r] = await this.tx
-      .select()
-      .from(s.preCheckin)
-      .where(eq(s.preCheckin.bookingId, bookingId));
-    return r
-      ? {
-          arrivalTime: r.arrivalTime,
-          idDocumentRef: r.idDocumentRef,
-          preferences: r.preferences,
-          guests: r.guests,
-          completedAt: r.completedAt,
-        }
-      : null;
-  }
-
-  async savePreCheckin(
-    bookingId: string,
-    p: {
-      arrivalTime: string | null;
-      idDocumentRef: string | null;
-      preferences: string | null;
-      guests: Array<{ name: string; surname: string }>;
-    },
-  ): Promise<void> {
-    await this.tx
-      .insert(s.preCheckin)
-      .values({ bookingId, orgId: this.orgId, ...p, completedAt: sql`now()` })
-      .onConflictDoUpdate({
-        target: s.preCheckin.bookingId,
-        set: { ...p, completedAt: sql`now()`, updatedAt: sql`now()` },
-      });
-  }
 }
 
 /** Payment rules and the instalments they produce (spec 10 §10.4). */

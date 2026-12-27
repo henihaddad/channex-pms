@@ -123,6 +123,11 @@ and flag any launch market whose guest-registration or e-invoicing obligations
 v1 rather than a plugin. Tunisia/France specifics worth an early check given likely
 first markets.
 
+*Guest registration, December 2026:* Portugal, Spain, Italy and France are in the product now, as
+files and forms the host sends or keeps ([10 §10.6a](./10-booking-engine.md#106a-online-check-in)).
+Still open: whether a design partner in one of them wants the report sent without a click, which
+needs their own access to the authority's web service, and what Tunisia asks for.
+
 ### Q11 — Design partners
 
 Who is portfolio #1? Ideally one STR manager (20–60 units) and one small hotel.

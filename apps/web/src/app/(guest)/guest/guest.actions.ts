@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { DrizzleBookingEngineRepository } from "@pms/db";
 import {
   guestCancel,
   guestMessage,
@@ -28,29 +27,6 @@ async function stillPossible(take: (() => Promise<unknown>) | null): Promise<voi
     throw e;
   }
 }
-
-/** Pre-check-in (spec 10 §10.6): arrival time, guests, preferences; feeds the front-desk board. */
-export const savePreCheckinAction = withGuestSession<[FormData], void>(async (ctx, fd) => {
-  const c = await engineDeps();
-  const guests = str(fd, "guests")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((l) => {
-      const [name = "", ...rest] = l.split(" ");
-      return { name, surname: rest.join(" ") };
-    });
-  await new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto).savePreCheckin(
-    ctx.bookingId,
-    {
-      arrivalTime: str(fd, "arrivalTime") || null,
-      idDocumentRef: null,
-      preferences: str(fd, "preferences") || null,
-      guests,
-    },
-  );
-  revalidatePath("/guest");
-});
 
 /** A portal message is an inbound message on the direct thread; the inbox answers it like any other. */
 export const sendGuestMessageAction = withGuestSession<[FormData], void>(async (ctx, fd) => {

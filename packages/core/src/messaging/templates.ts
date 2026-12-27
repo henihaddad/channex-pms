@@ -1,4 +1,4 @@
-import { GUIDE_VARIABLES } from "../guides/index.js";
+import { GUIDE_VARIABLES, sectionSensitive, type PropertyGuide } from "../guides/index.js";
 import type { MessageTemplate, TemplateContext } from "./types.js";
 
 /** `{{section.key}}`, or the single-brace `{section.key}` the guide editor shows (spec 09 §9.3). */
@@ -32,6 +32,25 @@ export function interpolate(
     },
   );
   return { text, missing: [...new Set(missing)] };
+}
+
+/** The variables a text uses, as `section.key`. */
+export function variablesIn(body: string): readonly string[] {
+  return [...new Set([...body.matchAll(VAR)].map((m) => `${m[1] ?? m[3]!}.${m[2] ?? m[4]!}`))];
+}
+
+/**
+ * The variables that tell a guest how to get in: the code, the unit's own instructions, and
+ * whatever the guide keeps back until shortly before arrival, but for the Wi-Fi. A text that
+ * uses one waits with the door code (spec 10 §10.6a).
+ */
+export function wayInVariables(
+  guides: ReadonlyArray<Pick<PropertyGuide, "sections">>,
+): readonly string[] {
+  const kept = guides.flatMap((g) =>
+    g.sections.filter((s) => s.kind !== "wifi" && sectionSensitive(s)).map((s) => s.kind),
+  );
+  return ["access.code", "unit.access_instructions", ...new Set(kept.map((k) => `guide.${k}`))];
 }
 
 /** Locale variant auto-selected from the guest's language, then the org default, then anything. */
@@ -89,6 +108,7 @@ const STAY_VARIABLES = [
   "access.valid_to",
   "stay.offers",
   "stay.page",
+  "stay.check_in",
 ] as const;
 
 /**

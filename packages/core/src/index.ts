@@ -2,8 +2,9 @@
 // shared/: value objects and primitives used by every module.
 // <module>/: one directory per module of spec 04 §4.2, importable only via its index.
 
+export { addressLine } from "./shared/address.js";
 export { Money, CurrencyMismatchError, type Rounding } from "./shared/money.js";
-export { dayNumber, LocalDate } from "./shared/local-date.js";
+export { dayIn, dayNumber, LocalDate } from "./shared/local-date.js";
 export { DateRange } from "./shared/date-range.js";
 export { Occupancy, type OccupancyLimits } from "./shared/occupancy.js";
 export { bookingReference, Id } from "./shared/id.js";
@@ -27,6 +28,7 @@ export * from "./smart-pricing/index.js";
 export * from "./opportunities/index.js";
 export * from "./autopilot/index.js";
 export * from "./upsells/index.js";
+export * from "./check-in/index.js";
 export * from "./owners/index.js";
 export * from "./analytics/index.js";
 export * from "./booking-engine/index.js";

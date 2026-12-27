@@ -1,12 +1,15 @@
 import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
+  addressLine,
   firstResponseDue,
   guestGuideVariables,
+  hasCheckInLink,
   Id,
   matchesView,
   normaliseSections,
   providerCode,
   slaState,
+  wayInVariables,
   type AutomationRule,
   type AutomationTrigger,
   type BookingForAutomation,
@@ -738,6 +741,14 @@ export class DrizzleMessagingRepository {
       isHolding: m.holding ?? false,
       sentAt: m.sentAt,
     });
+    if (hasCheckInLink(m.body)) {
+      // messages are sealed, so this is the only moment to see that the guest got the link
+      await this.tx.execute(sql`
+        insert into pre_checkin (booking_id, org_id, link_sent_at)
+        select t.booking_id, t.org_id, ${m.sentAt}::timestamptz from message_thread t
+         where t.id = ${threadId} and t.org_id = ${this.orgId} and t.booking_id is not null
+        on conflict (booking_id) do update set link_sent_at = greatest(pre_checkin.link_sent_at, excluded.link_sent_at)`);
+    }
     if (m.authorType === "staff") {
       await new DrizzleAutopilotRepository(this.tx, this.orgId, this.crypto).settleByReply(
         threadId,
@@ -1213,6 +1224,7 @@ export class DrizzleMessagingRepository {
   }
 
   /** AUTO-2 inputs: automated messages already sent (or queued) on the thread today and in total. */
+  /** What rules have sent here; an answer of the autopilot is not one of them. */
   async automationCounts(
     threadId: string,
     localDate: string,
@@ -1221,7 +1233,7 @@ export class DrizzleMessagingRepository {
     const [r] = await rawRows<{ today: number; stay: number }>(
       this.tx,
       sql`select count(*) filter (where (sent_at at time zone ${timezone})::date = ${localDate}::date)::int as today, count(*)::int as stay
-          from message where thread_id = ${threadId} and author_type = 'automation' and kind = 'guest_message' and delivery_state <> 'failed'`,
+          from message where thread_id = ${threadId} and automation_rule_id is not null and kind = 'guest_message' and delivery_state <> 'failed'`,
     );
     return { today: r?.today ?? 0, stay: r?.stay ?? 0 };
   }
@@ -1416,7 +1428,11 @@ export class DrizzleMessagingRepository {
   }
 
   /** Everything a template can interpolate for a booking (spec 09 §9.3), PII opened here only. */
-  async templateContext(bookingId: string): Promise<TemplateContext | null> {
+  /**
+   * What a text to this guest can say. `held` leaves out how to get in, while that waits for
+   * the online check-in (spec 10 §10.6a).
+   */
+  async templateContext(bookingId: string, held = false): Promise<TemplateContext | null> {
     const [b] = await rawRows<{
       arrival_date: string;
       departure_date: string;
@@ -1430,6 +1446,7 @@ export class DrizzleMessagingRepository {
       language: string | null;
       property_title: string;
       address: Record<string, string>;
+      timezone: string;
       settings: Record<string, unknown>;
       unit_name: string | null;
       unit_access: Record<string, string> | null;
@@ -1442,9 +1459,11 @@ export class DrizzleMessagingRepository {
     }>(
       this.tx,
       sql`select b.arrival_date::text, b.departure_date::text, b.total_amount_minor, b.currency, b.ota_reservation_code, b.channex_booking_id,
-            p.id as property_id, g.name_enc, g.surname_enc, g.language, p.title as property_title, p.address, p.settings,
+            p.id as property_id, g.name_enc, g.surname_enc, g.language, p.title as property_title, p.address, p.timezone, p.settings,
             u.name as unit_name, u.access as unit_access, u.attributes as unit_attributes,
-            ac.value_enc as code_enc, ac.valid_from::text, ac.valid_to::text,
+            ac.value_enc as code_enc,
+            to_char(ac.valid_from at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as valid_from,
+            to_char(ac.valid_to at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as valid_to,
             coalesce(${AGREED_TIME("early_check_in", sql`b.id`, sql`b.arrival_date`)},
               (select pol.check_in_time from policy pol where pol.property_id = p.id order by pol.id limit 1)) as check_in,
             coalesce(${AGREED_TIME("late_check_out", sql`b.id`, sql`b.departure_date`)},
@@ -1471,20 +1490,23 @@ export class DrizzleMessagingRepository {
     // The guest guide as `{{guide.*}}` (spec 10 §10.6b). Only a published guide feeds a
     // template: GUIDE-1 holds whether the words reach the guest through the portal or a
     // message. The guest's own language first, then the org's fallback.
-    const guide = guestGuideVariables(
-      (
-        await rawRows<{ locale: string; sections: GuideSection[]; published: boolean }>(
-          this.tx,
-          sql`select locale, sections, published from property_guide where property_id = ${b.property_id}`,
-        )
-      ).map((g): PropertyGuide => ({
-        propertyId: b.property_id,
-        locale: g.locale,
-        sections: normaliseSections(g.sections),
-        published: g.published,
-        updatedAt: null,
-      })),
-      b.language,
+    const guides = (
+      await rawRows<{ locale: string; sections: GuideSection[]; published: boolean }>(
+        this.tx,
+        sql`select locale, sections, published from property_guide where property_id = ${b.property_id}`,
+      )
+    ).map((g): PropertyGuide => ({
+      propertyId: b.property_id,
+      locale: g.locale,
+      sections: normaliseSections(g.sections),
+      published: g.published,
+      updatedAt: null,
+    }));
+    const kept = new Set(held ? wayInVariables(guides) : []);
+    const guide = Object.fromEntries(
+      Object.entries(guestGuideVariables(guides, b.language)).filter(
+        ([key]) => !kept.has(`guide.${key}`),
+      ),
     );
     const ctx: TemplateContext = {
       guest: {
@@ -1503,21 +1525,26 @@ export class DrizzleMessagingRepository {
         ...(b.unit_name ? { name: b.unit_name } : {}),
         ...(attrs.wifi_name ? { wifi_name: attrs.wifi_name } : {}),
         ...(attrs.wifi_password ? { wifi_password: attrs.wifi_password } : {}),
-        ...(access.instructions ? { access_instructions: access.instructions } : {}),
+        ...(access.instructions && !held ? { access_instructions: access.instructions } : {}),
       },
       property: {
         name: b.property_title,
-        address: Object.values(b.address).filter(Boolean).join(", "),
+        address: addressLine(b.address),
         ...(b.check_in ? { check_in_time: b.check_in } : {}),
         ...(b.check_out ? { check_out_time: b.check_out } : {}),
         ...(phone ? { contact_phone: phone } : {}),
       },
       access: {
-        ...(b.code_enc ? { code: await this.crypto.open(b.code_enc) } : {}),
+        ...(b.code_enc && !held ? { code: await this.crypto.open(b.code_enc) } : {}),
         ...(b.valid_from ? { valid_from: b.valid_from } : {}),
         ...(b.valid_to ? { valid_to: b.valid_to } : {}),
       },
       ...(Object.keys(guide).length > 0 ? { guide } : {}),
+      facts: {
+        totalMinor: Number(b.total_amount_minor),
+        currency: b.currency,
+        timezone: b.timezone,
+      },
     };
     return ctx;
   }

@@ -296,6 +296,11 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/reservations/{id}/extras` | `booking:modify` | `add_stay_extra` |
   | `GET /api/v1/extras` (what guests asked for, checked against the calendar) | `booking:read` | `list_extra_requests` |
   | `POST /api/v1/extras/{id}/answer` | `booking:modify` | `answer_extra_request` |
+  | `GET /api/v1/reservations/{id}/check-in` (what is done, whose answers are missing, whether the door code waits; never an answer, [10 §10.6a](./10-booking-engine.md#106a-online-check-in)) | `booking:read` | `get_check_in` |
+  | `POST /api/v1/reservations/{id}/check-in/link` (writes to the guest) | `message:send` | `send_check_in_link` |
+  | `POST /api/v1/reservations/{id}/check-in/let-in` | `booking:modify` | `let_guest_in` |
+  | `GET /api/v1/registrations` (stays an authority has to hear of, by file and deadline) | `booking:read` | `list_registrations` |
+  | `POST /api/v1/reservations/{id}/registration` (keeps the record, reports nobody) | `booking:modify` | `mark_registration_sent` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
   | `POST /api/v1/conversations/{id}/messages` | `message:send` | `send_message` |

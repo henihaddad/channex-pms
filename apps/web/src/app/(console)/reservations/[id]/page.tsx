@@ -3,11 +3,12 @@ import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
   bookingBalance,
-  checkinFormState,
   revisionEvent,
   stayStatus,
+  type Authority,
   type RevisionEvent,
 } from "@pms/core";
+import { AUTHORITY_NAMES } from "@/components/check-in-text";
 import {
   Button,
   Card,
@@ -39,6 +40,7 @@ import {
   type BookingConversation,
 } from "../reservations.actions";
 import { BalanceChip, StatusChip, partyWords } from "../words";
+import { CheckInChip, CheckInSection } from "../check-in/section";
 import { StayExtrasSection } from "../extras/section";
 import { FolioOperations } from "./folio";
 import {
@@ -52,6 +54,8 @@ import {
 } from "./panels";
 
 const DIRECT = ["direct", "staff", "phone", "walk_in"];
+/** What the guest did, not the team. */
+const BY_GUEST: ReadonlySet<string> = new Set(["form_done", "rules_signed", "guest_left"]);
 
 /** One load per request: the title and the page read the same reservation (and one audit row). */
 const reservation = cache((id: string) => guard(() => loadReservation(id)));
@@ -120,13 +124,6 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       .reduce((a, l) => a + l.amountMinor, 0),
     paidMinor,
   });
-  const form = d.preCheckin
-    ? checkinFormState({
-        completedAt: d.preCheckin.completedAt,
-        guestsListed: d.preCheckin.guests,
-        guestsExpected: adults + children,
-      })
-    : checkinFormState({ completedAt: null, guestsListed: 0, guestsExpected: adults + children });
   const cur = (m: number) => money(m, d.currency, locale);
   const when = (iso: string) => {
     const date = iso.slice(0, 10);
@@ -188,8 +185,10 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           ? e.detail
             ? t("tl.messageSentNamed", { name: e.detail })
             : t("tl.messageSent")
-          : t(`tl.${e.kind}`),
-      sub: `${e.kind === "message_sent" ? t("tl.automation") : e.kind === "form_done" || e.kind === "guest_left" ? t("tl.guest") : t("tl.staff")} · ${when(e.at)}`,
+          : e.kind === "reported"
+            ? t("tl.reported", { authority: AUTHORITY_NAMES[e.detail as Authority] })
+            : t(`tl.${e.kind}`),
+      sub: `${e.kind === "message_sent" ? t("tl.automation") : BY_GUEST.has(e.kind) ? t("tl.guest") : t("tl.staff")} · ${when(e.at)}`,
       accent: false,
     })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -275,11 +274,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                         })}
                   </Chip>
                 ) : null}
-                {form.kind === "done" ? (
-                  <Chip color="success">{t("chips.formDone")}</Chip>
-                ) : form.kind === "missing_guests" ? (
-                  <Chip color="warning">{t("chips.formMissing", { n: form.missing })}</Chip>
-                ) : null}
+                <CheckInChip propertyId={d.propertyId} bookingId={d.id} />
                 {d.unacknowledged && d.lastRevisionId ? (
                   <form action={acknowledgeAction}>
                     {hidden({ revisionId: d.lastRevisionId })}
@@ -747,22 +742,6 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               <dd>
                 <OpenPortalButton bookingId={d.id} label={t("guestCard.openPortal")} />
               </dd>
-              <dt className="text-muted">{t("guestCard.form")}</dt>
-              <dd>
-                {form.kind === "done" ? (
-                  <Chip color="success" size="sm">
-                    {d.preCheckin?.arrivalTime
-                      ? t("guestCard.formDoneAt", { time: d.preCheckin.arrivalTime })
-                      : t("guestCard.formDone")}
-                  </Chip>
-                ) : form.kind === "missing_guests" ? (
-                  <Chip color="warning" size="sm">
-                    {t("chips.formMissing", { n: form.missing })}
-                  </Chip>
-                ) : (
-                  <Chip size="sm">{t("guestCard.formNotStarted")}</Chip>
-                )}
-              </dd>
             </dl>
           </Card>
 
@@ -877,6 +856,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               ) : null}
             </div>
           </Card>
+
+          <CheckInSection propertyId={d.propertyId} bookingId={d.id} />
 
           <StayExtrasSection propertyId={d.propertyId} bookingId={d.id} />
 

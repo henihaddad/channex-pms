@@ -127,6 +127,12 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   // what guests add to a stay (spec 10 §10.5a)
   stay_offer_settings: "org",
   stay_extra: "org",
+  // online check-in and guest registration (spec 10 §10.6a)
+  check_in_settings: "org",
+  registration_establishment: "org",
+  stay_person: "org",
+  stay_agreement: "org",
+  registration_filing: "org",
   // MCP sign-in (spec 04 §4.7b): clients, codes and refresh tokens are found before a tenant exists
   oauth_client: "global",
   oauth_grant: "org",

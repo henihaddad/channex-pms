@@ -76,6 +76,7 @@ const PHRASES: Record<AutopilotLanguage, AutopilotPhrases> = Object.fromEntries(
       checkOut: (t) => `Check-out by ${t}.`,
       address: (a) => `Address: ${a}`,
       code: (c) => `Door code: ${c}`,
+      checkInFirst: (link) => `First the online check-in: ${link}`,
       wifiName: "Network",
       wifiPassword: "Password",
       emergencyPhone: "Call",

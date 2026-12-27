@@ -21,7 +21,6 @@ export {
   bookingBalance,
   stayStatus,
   stayPhase,
-  checkinFormState,
   splitFullName,
   revisionEvent,
   spreadTotal,
@@ -29,6 +28,5 @@ export {
   type BalanceInput,
   type StayStatus,
   type StayPhase,
-  type CheckinFormState,
   type RevisionEvent,
 } from "./front-office.js";

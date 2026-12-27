@@ -156,7 +156,8 @@ export type Reading = {
 );
 
 /** Where the words of an answer come from. */
-export type AnswerSource = "guide" | "settings" | "listing" | "booking" | "code" | "offers";
+export type AnswerSource =
+  "guide" | "settings" | "listing" | "booking" | "code" | "offers" | "check_in";
 
 export interface AnswerPart {
   topic: AutopilotTopic | PersonTopic;
@@ -271,7 +272,12 @@ export interface AutopilotFacts {
   };
   guides: readonly PropertyGuide[];
   /** The window in which the guest page shows the code and the Wi-Fi (GUIDE-2). */
-  access: { open: boolean; code: string | null };
+  access: {
+    open: boolean;
+    code: string | null;
+    /** The guest's link to the online check-in, while the way in waits for it (spec 10 §10.6a). */
+    checkIn?: string | null;
+  };
   /** Somebody has already answered on this thread, whoever it was. */
   answeredBefore: boolean;
   /** What it answered here in the last two days (`topicKey`): asked again means it did not help. */
@@ -292,6 +298,8 @@ export interface AutopilotPhrases {
   checkOut: (time: string) => string;
   address: (address: string) => string;
   code: (code: string) => string;
+  /** The door code and the rest come once the online check-in is done, and where to do it. */
+  checkInFirst: (link: string) => string;
   wifiName: string;
   wifiPassword: string;
   emergencyPhone: string;

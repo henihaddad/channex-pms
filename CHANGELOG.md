@@ -8,6 +8,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Messages to guests write "Monday 12 October at 14:00", "€412.50" and a postal address, in the
+  language of the template, where they used to show `2026-10-12T14:00:00Z`, `412.5` and a list of
+  words (personas: the guest, and guest relations who wrote the template). A reply that still holds
+  a `{{variable}}` cannot be sent, and the template picker says when a text has to wait for the
+  online check-in.
+
+- Automatic messages (persona: guest relations, spec 02): up to two a day and eight a stay instead
+  of one and four, counting only what a rule sent; a message that says how to get in is never held
+  back by those limits; a guest who books late still gets the messages that were due before they
+  booked.
+
+- The country of a property can be chosen in its details; it decides whose guests an authority
+  wants to hear of (persona: the owner-operator, spec 02).
+
 - The hosted database moved to Neon in Frankfurt (AWS eu-central-1) with all its data, and both
   Workers (`otabridge-app` and `otabridge-jobs`) are placed there (`placement.region` =
   `aws:eu-central-1`, ADR-0012, ADR-0013; persona: the host, spec 02).
@@ -28,6 +42,9 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+
+- French texts no longer break a line before a colon, a question mark or a closing guillemet
+  (persona: every console user, spec 02).
 
 - Guests without an email address and a phone number were merged with every other guest of the same
   surname, so one guest's name and language could appear on somebody else's booking (persona: the
@@ -82,6 +99,20 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- **Online check-in** (spec 10 §10.6a; personas: the owner-operator who does the paperwork, the
+  reservations agent and the guest). Guests say when they arrive, who comes and what the country of
+  the listing wants to know, and sign the house rules, on the page of their stay: one question set
+  for each person, checked like the authority checks it, nothing lost when they stop halfway.
+  Portugal (SIBA), Spain (SES.Hospedajes) and Italy (Alloggiati Web) give the host the authority's
+  own file to upload, France the police form to sign. *Reservations → Online check-in* shows first
+  what has to be reported and until when, then who arrives and what is missing; the link goes out
+  with one click or by itself, a week and a day before. The door code, and every message that says
+  how to get in, can wait until the guest is done and goes out the moment they are. The answers are
+  deleted when the law says so, a copy of a passport is never asked for, and of guests from Airbnb
+  only what its rules since November 2026 allow. New API operations and MCP tools: `get_check_in`,
+  `send_check_in_link`, `let_guest_in`, `list_registrations`, `mark_registration_sent`; `get_today`
+  counts the stays to report; new template variable `{{stay.check_in}}`.
 
 - **Extras around a stay** (spec 10 §10.5a; personas: the owner-operator, the property manager and
   the guest). An earlier check-in, a later check-out and extra nights, offered only when they can be

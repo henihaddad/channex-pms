@@ -23,6 +23,7 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { channelLabel, day, elapsed, money, percent } from "@/lib/format";
+import { countryOptions } from "@/lib/iso";
 import {
   addDerivedPlanAction,
   addPolicyAction,
@@ -229,6 +230,22 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                   defaultValue={d.property.address.city ?? ""}
                 />
               </div>
+              {/* whose guests an authority hears of goes by the country (spec 10 §10.6a) */}
+              <Select
+                label={t("wizard.country")}
+                name="country"
+                defaultValue={d.property.address.country?.toUpperCase() ?? ""}
+                className="sm:col-span-2"
+              >
+                {d.property.address.country ? null : (
+                  <option value="">{t("detail.noCountry")}</option>
+                )}
+                {countryOptions(locale).map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </Select>
               <Field
                 label={t("detail.checkInFrom")}
                 name="checkInTime"

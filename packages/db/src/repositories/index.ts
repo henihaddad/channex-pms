@@ -87,6 +87,14 @@ export {
   type StayExtraRow,
   type StayOfferScope,
 } from "./upsells.js";
+export {
+  DrizzleCheckInRepository,
+  type AgreementCopy,
+  type CheckInRow,
+  type CheckInScope,
+  type NewAgreement,
+  type SignedAgreement,
+} from "./check-in.js";
 export { DrizzleBillingRepository, type FolioView } from "./billing.js";
 export {
   DrizzleReservationRepository,
@@ -97,7 +105,7 @@ export {
   type ReservationFilters,
   type ReservationRow,
   type ReservationDetail,
-  type CheckinRow,
+  type ArrivalFacts,
   type GuestListRow,
 } from "./reservations.js";
 export {

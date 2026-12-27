@@ -240,9 +240,9 @@ describe("thread sync (CXMSG-2/3)", () => {
     };
     const guideRepo = <T>(fn: (r: DrizzleGuideRepository) => Promise<T>) =>
       asSystem(handle.db, ORG, (tx) => fn(new DrizzleGuideRepository(tx, ORG)));
-    const suggest = (llm?: Parameters<typeof suggestThreadReply>[6]) =>
+    const suggest = (llm?: Parameters<typeof suggestThreadReply>[5]) =>
       asSystem(handle.db, ORG, (tx) =>
-        suggestThreadReply(tx, ORG, crypto, threadId, phrases, clock.now().toString(), llm),
+        suggestThreadReply({ clock, crypto }, tx, ORG, threadId, phrases, llm),
       );
     const arrival = {
       kind: "arrival" as const,
@@ -507,7 +507,8 @@ describe("thread sync (CXMSG-2/3)", () => {
       delivery_state: "sent",
       automation_rule_name: "Thank you on booking",
     });
-    expect(ms[0]!.body_enc).toContain("thanks for booking Alfama Loft from 2026-10-12");
+    // a guest reads a day, not an ISO date
+    expect(ms[0]!.body_enc).toContain("thanks for booking Alfama Loft from Monday 12 October.");
     // the provider opened a thread for the booking-addressed send and the next sync adopts it
     await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
     expect((await repo((r) => r.threadForBooking(b2!.id)))!.providerThreadId).not.toMatch(
@@ -539,7 +540,10 @@ describe("thread sync (CXMSG-2/3)", () => {
       failed: 0,
     });
     ms = await messages(t2.id);
-    expect(ms.at(-1)!.body_enc).toMatch(/Your door code is \d{6}/);
+    // the moment the code starts to work, where the listing is
+    expect(ms.at(-1)!.body_enc).toMatch(
+      /Your door code is \d{6}, valid from Monday 12 October at 14:00\./,
+    );
     const [cred] = await asSystem(handle.db, ORG, (tx) =>
       rawRows<{ delivery_state: string }>(
         tx,
@@ -547,7 +551,7 @@ describe("thread sync (CXMSG-2/3)", () => {
       ),
     );
     expect(cred!.delivery_state).toBe("delivered");
-    // AUTO-2: a second automated message the same local day is refused (daily limit 1)
+    // nothing is said twice
     expect(await runAutomation({ db: handle.db, ...deps }, ORG)).toEqual({
       sent: 0,
       skipped: 0,

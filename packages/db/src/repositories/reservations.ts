@@ -255,6 +255,8 @@ export class DrizzleReservationRepository {
       this.tx,
       sql`select * from (
           select 'form_done' as kind, pc.completed_at::text as at, null as detail from pre_checkin pc where pc.booking_id = ${id} and pc.completed_at is not null
+          union all select 'rules_signed', a.signed_at::text, null from stay_agreement a where a.booking_id = ${id}
+          union all select 'reported', f.filed_at::text, f.authority from registration_filing f where f.booking_id = ${id}
           union all select 'code_issued', c.issued_at::text, c.type from access_credential c where c.booking_id = ${id}
           union all select 'code_revoked', c.revoked_at::text, c.type from access_credential c where c.booking_id = ${id} and c.revoked_at is not null
           union all select 'checked_in', ss.checked_in_at::text, null from stay_state ss where ss.booking_id = ${id} and ss.checked_in_at is not null
@@ -267,13 +269,11 @@ export class DrizzleReservationRepository {
       checkInTime: string | null;
       checkOutTime: string | null;
       guestStays: number;
-      preCheckin: ReservationDetail["preCheckin"];
     }>(
       this.tx,
       sql`select (select check_in_time from policy where property_id = ${b.propertyId} limit 1) as "checkInTime",
           (select check_out_time from policy where property_id = ${b.propertyId} limit 1) as "checkOutTime",
-          (select count(*)::int from booking b2 where ${b.guestId}::uuid is not null and b2.guest_id = ${b.guestId} and b2.status <> 'cancelled' and b2.arrival_date <= ${b.arrivalDate}) as "guestStays",
-          (select json_build_object('completedAt', pc.completed_at, 'arrivalTime', pc.arrival_time, 'guests', jsonb_array_length(pc.guests), 'idOnFile', pc.id_document_ref is not null) from pre_checkin pc where pc.booking_id = ${id}) as "preCheckin"`,
+          (select count(*)::int from booking b2 where ${b.guestId}::uuid is not null and b2.guest_id = ${b.guestId} and b2.status <> 'cancelled' and b2.arrival_date <= ${b.arrivalDate}) as "guestStays"`,
     );
     const taxes =
       (revisions[0]?.normalised.taxes as
@@ -314,7 +314,6 @@ export class DrizzleReservationRepository {
       checkInTime: extra?.checkInTime ?? "15:00",
       checkOutTime: extra?.checkOutTime ?? "11:00",
       guestStays: extra?.guestStays ?? 0,
-      preCheckin: extra?.preCheckin ?? null,
       guest: guest
         ? {
             id: guest.id,
@@ -360,49 +359,36 @@ export class DrizzleReservationRepository {
     };
   }
   /**
-   * The online check-in board (spec 10 §10.6): who arrives in the next `days` days or is in house,
-   * how far their check-in form is, the money, and the door code. Lead guest names are opened
-   * for the list as everywhere else under `booking:read`; nothing else.
+   * The money and the door code of some stays, for the check-in board (spec 10 §10.6a). How far
+   * their check-in is comes from `DrizzleCheckInRepository`.
    */
-  async checkinBoard(today: string, days: number): Promise<CheckinRow[]> {
-    const until = shift(today, days - 1);
-    const rows = await rawRows<
-      Omit<CheckinRow, "guestName"> & {
-        guestNameEnc: string | null;
-        guestSurnameEnc: string | null;
-      }
-    >(
-      this.tx,
-      sql`select b.id, b.property_id as "propertyId", p.title as "propertyTitle", p.kind as "propertyKind", b.ota_name as "otaName", b.status,
-          b.arrival_date::text as "arrivalDate", b.departure_date::text as "departureDate", b.currency, b.total_amount_minor as "totalAmountMinor", b.payment_collect as "paymentCollect",
-          g.name_enc as "guestNameEnc", g.surname_enc as "guestSurnameEnc", (g.email_enc is not null) as "hasEmail", g.language as "guestLanguage",
-          coalesce((select sum((br.occupancy->>'adults')::int + (br.occupancy->>'children')::int) from booking_room br where br.booking_id = b.id), 0)::int as "guestsExpected",
-          pc.completed_at::text as "formCompletedAt", coalesce(jsonb_array_length(pc.guests), 0)::int as "guestsListed", (pc.id_document_ref is not null) as "idOnFile", pc.arrival_time as "arrivalTime",
-          cr.value_masked as "codeMasked", cr.valid_from::text as "codeValidFrom", cr.delivery_state as "codeDelivery",
-          ${ROOM_CHARGES}::bigint as "roomChargesMinor", ${OTHER_CHARGES}::bigint as "otherChargesMinor", ${PAID}::bigint as "paidMinor",
-          exists (select 1 from message_thread t where t.booking_id = b.id) as "hasThread"
-        from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id
-          left join pre_checkin pc on pc.booking_id = b.id
-          left join lateral (select c.value_masked, c.valid_from, c.delivery_state from access_credential c where c.booking_id = b.id and c.revoked_at is null order by c.issued_at desc limit 1) cr on true
-        where b.status <> 'cancelled' and b.departure_date > ${today} and b.arrival_date <= ${until}
-        order by b.arrival_date, b.id limit 300`,
+  async arrivalFacts(bookingIds: readonly string[]): Promise<Map<string, ArrivalFacts>> {
+    if (bookingIds.length === 0) return new Map<string, ArrivalFacts>();
+    const ids = sql.join(
+      bookingIds.map((id) => sql`${id}::uuid`),
+      sql`, `,
     );
-    const out: CheckinRow[] = [];
-    for (const r of rows) {
-      const { guestNameEnc, guestSurnameEnc, ...rest } = r;
-      out.push({
-        ...rest,
-        totalAmountMinor: Number(rest.totalAmountMinor),
-        roomChargesMinor: Number(rest.roomChargesMinor),
-        otherChargesMinor: Number(rest.otherChargesMinor),
-        paidMinor: Number(rest.paidMinor),
-        guestName:
-          guestNameEnc && guestSurnameEnc
-            ? `${await this.crypto.open(guestNameEnc)} ${await this.crypto.open(guestSurnameEnc)}`.trim()
-            : "—",
-      });
-    }
-    return out;
+    const rows = await rawRows<ArrivalFacts>(
+      this.tx,
+      sql`select b.id, b.ota_name as "otaName", b.status, b.currency, b.total_amount_minor as "totalAmountMinor", b.payment_collect as "paymentCollect",
+          cr.value_masked as "codeMasked", to_char(cr.valid_from at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "codeValidFrom", cr.delivery_state as "codeDelivery",
+          ${ROOM_CHARGES}::bigint as "roomChargesMinor", ${OTHER_CHARGES}::bigint as "otherChargesMinor", ${PAID}::bigint as "paidMinor"
+        from booking b
+          left join lateral (select c.value_masked, c.valid_from, c.delivery_state from access_credential c where c.booking_id = b.id and c.revoked_at is null order by c.issued_at desc limit 1) cr on true
+        where b.id in (${ids})`,
+    );
+    return new Map(
+      rows.map((r) => [
+        r.id,
+        {
+          ...r,
+          totalAmountMinor: Number(r.totalAmountMinor),
+          roomChargesMinor: Number(r.roomChargesMinor),
+          otherChargesMinor: Number(r.otherChargesMinor),
+          paidMinor: Number(r.paidMinor),
+        },
+      ]),
+    );
   }
 
   /**
@@ -449,21 +435,6 @@ export class DrizzleReservationRepository {
       });
     }
     return out;
-  }
-
-  /** Enabled before-arrival messages by property (null: every property), for "Reminders scheduled". */
-  async beforeArrivalRules(): Promise<Array<{ id: string; propertyIds: string[] | null }>> {
-    const rows = await rawRows<{ id: string; conditions: Record<string, unknown> }>(
-      this.tx,
-      sql`select id, conditions from automation_rule where enabled and trigger = 'before_arrival'`,
-    );
-    return rows.map((r) => {
-      const ids = r.conditions.propertyIds;
-      return {
-        id: r.id,
-        propertyIds: Array.isArray(ids) && ids.length > 0 ? (ids as string[]) : null,
-      };
-    });
   }
 
   /**
@@ -757,33 +728,19 @@ export interface GuestListRow {
   createdAt: string;
 }
 
-export interface CheckinRow {
+export interface ArrivalFacts {
   id: string;
-  propertyId: string;
-  propertyTitle: string;
-  propertyKind: string;
   otaName: string | null;
   status: string;
-  arrivalDate: string;
-  departureDate: string;
   currency: string;
   totalAmountMinor: number;
   paymentCollect: string | null;
-  guestName: string;
-  hasEmail: boolean;
-  guestLanguage: string | null;
-  guestsExpected: number;
-  formCompletedAt: string | null;
-  guestsListed: number;
-  idOnFile: boolean;
-  arrivalTime: string | null;
-  codeMasked: string | null;
-  codeValidFrom: string | null;
-  codeDelivery: string | null;
   roomChargesMinor: number;
   otherChargesMinor: number;
   paidMinor: number;
-  hasThread: boolean;
+  codeMasked: string | null;
+  codeValidFrom: string | null;
+  codeDelivery: string | null;
 }
 
 export interface ReservationDetail {
@@ -837,10 +794,12 @@ export interface ReservationDetail {
     amountMinor: number;
     guests: number;
   }>;
-  /** Local events on the stay, newest first: form done, code issued or revoked, check-in/out, messages sent. */
+  /** Local events on the stay, newest first: check-in done, rules signed, reported, code issued or revoked, check-in/out, messages sent. */
   events: Array<{
     kind:
       | "form_done"
+      | "rules_signed"
+      | "reported"
       | "code_issued"
       | "code_revoked"
       | "checked_in"
@@ -854,12 +813,6 @@ export interface ReservationDetail {
   checkOutTime: string;
   /** This guest's stays up to and including this one ("2nd stay"). */
   guestStays: number;
-  preCheckin: {
-    completedAt: string | null;
-    arrivalTime: string | null;
-    guests: number;
-    idOnFile: boolean;
-  } | null;
   guest: {
     id: string;
     country: string | null;

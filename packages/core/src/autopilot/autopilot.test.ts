@@ -114,6 +114,22 @@ describe("what it does with a message", () => {
     }
   });
 
+  it("sends them to the online check-in while the code waits for it", () => {
+    const access = { open: false, code: "4821", checkIn: "https://x.test/check-in" };
+    for (const message of ["What's the wifi password?", "What is the door code?"])
+      for (const facts of [before(message, { access }), during(message, { access })]) {
+        const d = run(facts);
+        expect(d).toMatchObject({ action: "answer", send: true, reasons: [] });
+        expect(d.draft).toContain("First the online check-in: https://x.test/check-in");
+        expect(d.parts[0]).toMatchObject({ source: "check_in" });
+        expect(JSON.stringify(d)).not.toMatch(/bem-vindos|4821/u);
+      }
+    // nothing to link to: a person answers, as before
+    expect(kinds(run(during("Door code?", { access: { ...access, checkIn: null } })))).toEqual([
+      "too_early",
+    ]);
+  });
+
   it("gives an address, a code or a password to nobody without a stay", () => {
     const stays = [
       { stay: null },
@@ -567,6 +583,16 @@ describe("a conversation as it was at a moment", () => {
     expect(facts.answeredBefore).toBe(false);
     expect(facts.acknowledged).toBe(true);
     expect(factsAt(t, property, at("15", "10:00"))!.facts.acknowledged).toBe(false);
+  });
+
+  it("keeps the code back while it waits for the check-in", () => {
+    const link = "https://x.test/check-in";
+    const question = [say("guest", at("13", "17:00"), "What is the door code?")];
+    const access = { code: "4821", validFrom: at("13", "14:00"), validTo: at("17", "10:00") };
+    const held = (waits: { link: string | null } | null) =>
+      factsAt(thread(question, { access, waits }), property, at("13", "18:00"))!.facts.access;
+    expect(held(null)).toEqual({ open: true, code: "4821", checkIn: null });
+    expect(held({ link })).toEqual({ open: false, code: "4821", checkIn: link });
   });
 
   it("opens the code when the guest page does", () => {

@@ -113,8 +113,8 @@ and channel) and sync (OK, Sending, or the attention reason). Beside them: conte
 schedule, booking page on or off), channels (each connection's state, Direct, and Connect
 for Airbnb and Booking.com when absent), the owner on the agreement in force with its split
 and statement frequency, and who cleans it most (last 60 days) with the turnovers ahead. The
-Details form edits the name, street, postcode and city, and the check-in and check-out times
-of the first policy (creating "Standard" when there is none); these are local fields and are
+Details form edits the name, street, postcode, city and country, and the check-in and check-out
+times of the first policy (creating "Standard" when there is none); these are local fields and are
 not pushed to Channex. The property type is shown read-only: changing `kind` after creation
 would change MODEL-1's system-managed room type and is not offered. Photos are shown from the
 property's library or the content an import carried; uploading photos is not built yet.
@@ -235,6 +235,9 @@ erDiagram
 | `BookingRoom` | `booking_id`, `room_type_id?`, `rate_plan_id?`, `checkin_date`, `checkout_date`, `occupancy` (adults/children/infants + `ages[]`), `guest_names`, `amount`, `assigned_unit_id?` | Nullable inventory refs — Channex sends `null` when unmapped. |
 | `BookingRoomDay` | `booking_room_id`, `date`, `amount` | The nightly breakdown; the basis for revenue reports **and owner statements**. |
 | `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `company` | PII: encrypted, access-logged, erasable. Deduplicated per org by email+phone hash; a guest without either is recognised only within the same booking, never by name. |
+| `StayPerson` | `booking_id`, `position`, `person` (sealed) | One row per person who stays, with what the online check-in asked of them ([10 §10.6a](./10-booking-engine.md#106a-online-check-in)). Deleted when the law of the listing's country says so. |
+| `StayAgreement` | `booking_id`, `locale`, `text`, `hash`, `signer`, `signature?`, `signed_at`, `ip`, `user_agent`, stay dates | The house rules exactly as this guest signed them. Append-only: other dates need a new one. |
+| `RegistrationFiling` | `booking_id`, `authority`, `file_number?`, `people`, `filed_at`, `filed_by` | That guests were reported, when and by whom, without who they are. |
 | `AccessCredential` | `booking_id`, `unit_id`, `type` (`door_code`\|`lockbox`\|`smart_lock`\|`key_handover`), `value_encrypted`, `valid_from`, `valid_to`, `issued_at`, `revoked_at`, `provider_ref` | **STR-critical.** Generated per booking, time-boxed, revoked on cancellation, delivered by automated message. Never logged. |
 | `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `cardholder`, `vcc_balance`, `vcc_effective_from/to`, `provider_token_ref` | **Never a raw PAN.** Metadata plus a provider token reference. |
 | `BookingService` / `BookingTax` | `name`, `amount`, `is_inclusive`, `withheld_by_ota` | Channex distinguishes taxes from *collected* (OTA-withheld) taxes; the flag changes both payout and statement maths. |

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { nightEdits, nightRange, splitFullName, type InboxView } from "@pms/core";
+import { nightEdits, nightRange, splitFullName, type FilingState, type InboxView } from "@pms/core";
 import {
   DrizzleChannelRepository,
   DrizzlePropertyRepository,
@@ -15,6 +15,7 @@ import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { applyCellEdits } from "../ari";
 import { autopilot } from "../autopilot";
+import { deskUnits } from "../check-in-desk";
 import { assertThreadInProperty, messaging, providerLabel, queueDelivery } from "../inbox";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
 import { op, type Op } from "./op";
@@ -34,6 +35,13 @@ import {
 } from "./pricing-ops";
 import { applyOpportunitiesOp, dismissOpportunities, listOpportunities } from "./opportunity-ops";
 import { conversationAutopilot, getAutopilot, setAutopilot } from "./autopilot-ops";
+import {
+  getCheckIn,
+  letGuestInOp,
+  listRegistrations,
+  markRegistrationSent,
+  sendCheckInLink,
+} from "./check-in-ops";
 import { addStayExtra, answerExtraRequest, getStayExtras, listExtraRequests } from "./extras-ops";
 
 // ---- shared bits -------------------------------------------------------------------------
@@ -765,11 +773,14 @@ export const getSyncHealth = op({
   },
 });
 
+/** An authority has to hear of these guests now, or should have by now. */
+const TO_REPORT: ReadonlySet<FilingState> = new Set(["late", "changed", "open", "form"]);
+
 export const getToday = op({
   name: "get_today",
   title: "Today at a glance",
   description:
-    "The day's summary: who arrives and leaves today, how many are in house, and what needs the host (conversations waiting for a reply, changed or unmapped reservations, nights a channel refused).",
+    "The day's summary: who arrives and leaves today, how many are in house, and what needs the host (conversations waiting for a reply, changed or unmapped reservations, nights a channel refused, stays whose guests an authority has to hear of now, see list_registrations).",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -798,6 +809,7 @@ export const getToday = op({
     const sync = await new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId).summary(
       new Date().toISOString(),
     );
+    const registrations = (await deskUnits(ctx)).flatMap((u) => u.stays);
     return {
       today,
       arrivals: arrivals.rows.filter((r) => r.status !== "cancelled").map(brief),
@@ -809,6 +821,7 @@ export const getToday = op({
         reservationsChanged: modified,
         reservationsUnmapped: unmapped,
         nightsRefusedByChannel: sync.failedCells + sync.conflictedCells,
+        staysToReport: registrations.filter((s) => TO_REPORT.has(s.state)).length,
       },
     };
   },
@@ -837,6 +850,11 @@ export const OPS: readonly Op[] = [
   addStayExtra,
   listExtraRequests,
   answerExtraRequest,
+  getCheckIn,
+  sendCheckInLink,
+  letGuestInOp,
+  listRegistrations,
+  markRegistrationSent,
   listConversations,
   readConversation,
   sendMessage,

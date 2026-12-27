@@ -20,6 +20,8 @@ const EN: AutopilotPhrases = {
   checkOut: (t) => `Check-out is by ${englishTime(t)}.`,
   address: (a) => `The address is ${a}.`,
   code: (c) => `Your door code is ${c}.`,
+  checkInFirst: (link) =>
+    `The door code and the arrival details come once your online check-in is done. You can do it here: ${link}`,
   wifiName: "Wi-Fi network",
   wifiPassword: "Password",
   emergencyPhone: "Phone",
@@ -88,6 +90,8 @@ const FR: AutopilotPhrases = {
   checkOut: (t) => `Le départ se fait avant ${time(t)}.`,
   address: (a) => `L'adresse est la suivante : ${a}.`,
   code: (c) => `Le code de la porte est le ${c}.`,
+  checkInFirst: (link) =>
+    `Vous recevrez le code de la porte et les informations d'arrivée une fois votre enregistrement en ligne terminé. C'est ici : ${link}`,
   wifiName: "Réseau Wi-Fi",
   wifiPassword: "Mot de passe",
   emergencyPhone: "Téléphone",
@@ -156,6 +160,8 @@ const ES: AutopilotPhrases = {
   checkOut: (t) => `La salida es antes de las ${time(t)}.`,
   address: (a) => `La dirección es ${a}.`,
   code: (c) => `El código de la puerta es ${c}.`,
+  checkInFirst: (link) =>
+    `Recibirá el código de la puerta y los detalles de llegada cuando haya completado el registro en línea. Puede hacerlo aquí: ${link}`,
   wifiName: "Red wifi",
   wifiPassword: "Contraseña",
   emergencyPhone: "Teléfono",
@@ -224,6 +230,8 @@ const PT: AutopilotPhrases = {
   checkOut: (t) => `O check-out é até às ${time(t)}.`,
   address: (a) => `A morada é ${a}.`,
   code: (c) => `O código da porta é ${c}.`,
+  checkInFirst: (link) =>
+    `O código da porta e as informações de chegada são enviados depois de concluir o check-in online. Pode fazê-lo aqui: ${link}`,
   wifiName: "Rede Wi-Fi",
   wifiPassword: "Palavra-passe",
   emergencyPhone: "Telefone",
@@ -292,6 +300,8 @@ const AR: AutopilotPhrases = {
   checkOut: (t) => `تسجيل المغادرة قبل الساعة ${time(t)}.`,
   address: (a) => `العنوان: ${a}`,
   code: (c) => `رمز الباب هو ${c}.`,
+  checkInFirst: (link) =>
+    `يصلكم رمز الباب وتفاصيل الوصول بعد إتمام تسجيل الوصول عبر الإنترنت. يمكنكم إتمامه من هنا: ${link}`,
   wifiName: "شبكة الواي فاي",
   wifiPassword: "كلمة المرور",
   emergencyPhone: "الهاتف",

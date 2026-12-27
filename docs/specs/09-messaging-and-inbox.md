@@ -112,6 +112,18 @@ internal note to a guest.** Therefore:
   ([10 §10.5a](./10-booking-engine.md#105a-extras-around-a-stay)); `{{stay.page}}` is the link to
   the page of the stay. On a channel that forbids such links the page is left out. A text whose
   `stay.` variables have nothing to say is not sent at all, and the run is logged as held back.
+- **What a guest still has to answer** — `{{stay.check_in}}` is the guest's own link to the online
+  check-in ([10 §10.6a](./10-booking-engine.md#106a-online-check-in)), with nothing around it, and
+  has a value only while something is missing and the channel allows the link.
+- **Values are worded for people, in the language of the template.** `{{booking.arrival}}` reads
+  "Monday 12 October", `{{access.valid_from}}` "Monday 12 October at 14:00" in the listing's time
+  zone, `{{booking.total}}` "€412.50", and `{{property.address}}` is written as on an envelope, with
+  the postcode where the country puts it.
+- **The way in waits with the door code.** Where a listing holds the way in back until the online
+  check-in is done (CHK-5), a text that uses the door code, the unit's access instructions or a
+  sensitive section of the guide is not sent before; the template picker says which part waits.
+- **No guest reads a placeholder.** A reply that still holds a variable is refused by the send
+  button, which names it.
 - **Single braces are accepted** — `{guide.wifi_name}` interpolates exactly as
   `{{guide.wifi_name}}` (the guide editor shows the shorter form). A variable that does not
   resolve is left in the text as it was typed and reported as missing; braces around
@@ -184,10 +196,18 @@ Rules over triggers, with conditions and quiet hours:
 Requirements:
 
 - **AUTO-1** Quiet hours in **property-local** time; nothing sends at 03:00.
-- **AUTO-2** Rate limits per guest (default max 1 automated message per day, 4 per
-  stay) — automation must never feel like spam.
+- **AUTO-2** Rate limits per guest (default max 2 automated messages per day, 8 per
+  stay) — automation must never feel like spam. Only messages a rule sent are counted, not the
+  autopilot's answers or a colleague's. (Until December 2026 it was 1 and 4, which a door code and a
+  departure note already used up.)
 - **AUTO-3** Automation pauses on a thread the moment a guest replies, handing over
   to a human, until a human closes the loop.
+- **AUTO-3a The way in always goes out.** A message that says how to get in, or links to the online
+  check-in the door code waits for, is not stopped by AUTO-2 or AUTO-3: without it nobody opens the
+  door, whatever else was written that day. Quiet hours and the kill switch still apply.
+- **AUTO-3b Nobody is asked twice.** A rule can carry the condition *only while the online check-in
+  is not done*. It then goes to those guests only, and waits when one of them got the link in the
+  last 20 hours, from whichever rule or colleague.
 - **AUTO-4** Every automated message is labelled in the thread with its rule and
   version, and is fully audited.
 - **AUTO-5** Test-send to a staff address before enabling, plus a preview against a
@@ -274,7 +294,11 @@ What the code does, where it refines the text above:
 - **Automation anchors.** Event triggers use the provider timestamps of the first (`booking_confirmed`)
   and latest (`booking_cancelled`) revision and the check-in time; scheduled triggers use
   property-local times. A trigger fires only if its anchor lies within the last 24 hours, so
-  enabling a rule never blasts history. The `(rule, booking, trigger[, credential])` run record is
+  enabling a rule never blasts history. A *before arrival* rule reaches a guest who booked after its
+  moment had passed at the time of the booking, so nobody who books late misses the directions. A
+  text that waits for the online check-in is tried on every tick and goes out within a minute of the
+  last answer; no run is recorded while it waits. The
+  `(rule, booking, trigger[, credential])` run record is
   the idempotency key; a rotated credential is a new key, hence "resends on rotation". Quiet hours
   delay a send to the next allowed instant; the daily and per-stay limits, the guest-reply handover
   and the kill switch record a `skipped` run with the reason (AUTO-4), which the page shows in the
@@ -407,6 +431,9 @@ deployment.
   answer is worked out again just before sending. It names what can be had and never agrees to
   anything: the guest picks on the page of the stay. On Airbnb, where the price is asked for on
   Airbnb, it stays a draft.
+- **AP-11 "What is the door code?" before the check-in.** Where the way in waits for the online
+  check-in (CHK-5), the answer says so and gives the guest their link, instead of a code that is not
+  theirs yet or a silence that brings the next message.
 
 Every message it reads leaves one row in the log with what became of it, the reasons and the
 sources (`autopilot_decision`, sealed like the conversation). Questions with no answer in the guide

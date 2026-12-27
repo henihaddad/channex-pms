@@ -119,6 +119,7 @@ export default async function AutomationPage({
         ? r.conditions.providers.map((p) => PROVIDER_LABELS[p] ?? p).join(", ")
         : ta("allChannels"),
       r.conditions?.minNights ? ta("minNights", { n: r.conditions.minNights }) : null,
+      r.conditions?.checkIn ? ta("checkInOpen") : null,
       r.quietHours ? `${t("quietHours")} ${r.quietHours.from}–${r.quietHours.to}` : null,
     ]
       .filter(Boolean)
@@ -421,6 +422,22 @@ export default async function AutomationPage({
                   ))}
                 </div>
               </fieldset>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="checkIn"
+                  value="open"
+                  // another rule is another box: the browser must not keep the last one's tick
+                  key={creating ? "new" : selected?.id}
+                  defaultChecked={!creating && selected?.conditions?.checkIn === "open"}
+                  className="mt-1 accent-[var(--accent)]"
+                  data-testid="rule-check-in"
+                />
+                <span>
+                  {ta("onlyCheckIn")}
+                  <span className="block text-xs text-muted">{ta("onlyCheckInHint")}</span>
+                </span>
+              </label>
               <details className="rounded-xl border border-border">
                 <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-muted select-none">
                   {ta("safety")}
@@ -471,6 +488,7 @@ export default async function AutomationPage({
                     {t("missing")}: {preview.missing.join(", ")}
                   </p>
                 ) : null}
+                {preview.held ? <p className="text-muted">{ta("previewWaits")}</p> : null}
                 {!preview.bookingId ? <p className="text-muted">{t("noUpcomingBooking")}</p> : null}
               </div>
             ) : null}

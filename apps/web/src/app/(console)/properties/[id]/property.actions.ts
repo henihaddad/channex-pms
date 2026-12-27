@@ -27,7 +27,12 @@ import {
   type PropertyVitals,
   type RateImportSettings,
 } from "@pms/db";
-import { markAllPending, queueAriPush, reopenProvisioningForPlans } from "@pms/jobs";
+import {
+  followCheckInSettings,
+  markAllPending,
+  queueAriPush,
+  reopenProvisioningForPlans,
+} from "@pms/jobs";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
@@ -133,6 +138,7 @@ const detailsSchema = z.object({
   street: z.string().trim().max(200),
   postcode: z.string().trim().max(20),
   city: z.string().trim().max(100),
+  country: z.string().regex(/^(?:[A-Z]{2})?$/),
   checkInTime: z.string().regex(/^\d{2}:\d{2}$/),
   checkOutTime: z.string().regex(/^\d{2}:\d{2}$/),
 });
@@ -150,9 +156,14 @@ export const updateDetailsAction = withPermission<[FormData], void>(
     if (!p.success)
       throw new HttpProblem(422, "invalid", p.error.issues.map((i) => i.message).join("; "));
     const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-    const { propertyId, title, street, postcode, city, checkInTime, checkOutTime } = p.data;
-    await repo.updateDetails(propertyId, { title, address: { street, postcode, city } });
+    const { propertyId, title, street, postcode, city, country, checkInTime, checkOutTime } =
+      p.data;
+    const address = { street, postcode, city, ...(country ? { country } : {}) };
+    await repo.updateDetails(propertyId, { title, address });
     await repo.setHouseTimes(propertyId, { checkInTime, checkOutTime }, () => Id.next());
+    // another country has another law about its guests
+    const { clock, crypto } = await container();
+    await followCheckInSettings({ clock, crypto }, ctx.tx, ctx.orgId);
     revalidatePath(`/properties/${propertyId}`);
     revalidatePath("/properties");
   },

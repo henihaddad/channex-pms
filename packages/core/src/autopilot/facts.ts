@@ -1,8 +1,8 @@
 import { accessRevealOpen } from "../booking-engine/search.js";
 import type { PropertyGuide } from "../guides/types.js";
-import { LocalDate } from "../shared/local-date.js";
+import { dayIn, LocalDate } from "../shared/local-date.js";
 import { topicKey } from "./answer.js";
-import { dayIn, decide } from "./decide.js";
+import { decide } from "./decide.js";
 import type { TimeOfferKind } from "../upsells/types.js";
 import type {
   AutopilotDecision,
@@ -30,6 +30,8 @@ export interface AutopilotThread {
   stay: AutopilotStay | null;
   /** The door code of the stay, when it has one, and when it works. */
   access: { code: string | null; validFrom: string; validTo: string | null } | null;
+  /** The way in waits for the online check-in, and the guest's link to it when there is one. */
+  waits?: { link: string | null } | null;
   /** Times agreed for this stay instead of the house times. */
   times?: { checkIn: string | null; checkOut: string | null };
   offers?: AutopilotOffers | null;
@@ -63,6 +65,7 @@ export interface AutopilotProperty {
 
 /** Whether the guest page shows the sensitive sections: the code's own window, or the stay's. */
 function accessOpen(thread: AutopilotThread, property: AutopilotProperty, nowIso: string): boolean {
+  if (thread.waits) return false;
   if (thread.access) {
     const { validFrom, validTo } = thread.access;
     return accessRevealOpen(nowIso, validFrom, validTo, property.revealHours);
@@ -119,6 +122,7 @@ export function factsAt(
       access: {
         open: accessOpen(thread, property, nowIso),
         code: thread.access?.code ?? null,
+        checkIn: thread.waits?.link ?? null,
       },
       answeredBefore: answers.length > 0,
       answered: thread.sent.filter((s) => within(s.at, ASKED_AGAIN_HOURS)).flatMap((s) => s.topics),

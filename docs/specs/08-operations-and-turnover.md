@@ -40,9 +40,11 @@ request. On a phone each reservation is a card (guest, property, stay, status, b
 table starts at tablet width. The channel filter lists the organization's own channels, and an
 empty result offers **Clear filters**. Persona: `reservations_agent`, `property_manager`.
 
-The Reservations section's tabs are **All · Check-in · Guests · Requests · n · Needs a room ·
-n** (the counts are open Airbnb requests and unmapped bookings). The hotel front desk (§8.10)
-is reached from Check-in.
+The Reservations section's tabs are **All · Online check-in · Guests · Requests · n · Extras · n ·
+Needs a room · n** (the counts are open Airbnb requests, open requests for extras and unmapped
+bookings). The hotel front desk (§8.10) is reached from Online check-in, which is the board of who
+arrives, what they still have to answer and which guests an authority has to hear of
+([10 §10.6a](./10-booking-engine.md#106a-online-check-in)).
 
 **Guests** (Reservations › Guests; persona `property_manager`, `reservations_agent`) lists
 every guest once (guests are deduplicated per org): tiles for guests, returned at least once,
@@ -89,7 +91,9 @@ inbox"); **Stay and rooms** (rate plan, nightly prices, unit assignment, no-show
 credentials) and **Notes**. The narrow column holds **Guest** (stays count, country, language,
 contact sealed behind an audited "Show", **Open as the guest**, which mints a one-hour portal
 session for this booking under `booking:read_pii` because the mailed link is stored only as a
-hash, and the check-in form state), **Actions** (Check in / Check out, Move to another room,
+hash), **Online check-in** (each step with what is missing, why the door code waits and *Let them in
+anyway*, what was left out because of the channel's rules, the report to the authority and the
+sheets to print), **Actions** (Check in / Check out, Move to another room,
 Change dates, Cancel reservation, with the OTA note when the change belongs to the channel),
 a readable **Timeline** (revisions and local events in words with dot bullets, never ISO
 timestamps or staff ids) and **Turnover**. Single keys work when focus is not in a field:
@@ -253,8 +257,8 @@ Everything above applies; additionally, `hotel` properties get:
 - **Today board**: arrivals, departures, in-house, with one-click check-in/out.
 - **Room rack**: rooms × 14 days, occupied/arriving/departing/blocked/dirty, with
   drag-and-drop moves.
-- Registration cards, walk-in creation at the desk, shift handover notes with
-  acknowledgement.
+- Registration cards (the printed sheet of the online check-in, with the rules and the lines to
+  sign), walk-in creation at the desk, shift handover notes with acknowledgement (not built yet).
 - Housekeeping runs on the same `TurnoverTask` model with corridor-style boards
   (by floor) instead of city routing.
 

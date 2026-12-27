@@ -114,12 +114,18 @@ export interface TemplateContext {
   };
   access?: { code?: string; valid_from?: string; valid_to?: string };
   /**
-   * What this guest can add to the stay right now, in a few sentences, and their own page
-   * (spec 10 §10.5a). Worked out only for a text that uses them.
+   * What this guest can add to the stay right now, in a few sentences, their own page
+   * (spec 10 §10.5a) and the online check-in on it (§10.6a). Worked out only for a text that
+   * uses them.
    */
-  stay?: { offers?: string; page?: string };
+  stay?: { offers?: string; page?: string; check_in?: string };
   /** The property's guest guide, flattened by `guideVariables` (spec 10 §10.6b). */
   guide?: Readonly<Record<string, string>>;
+  /**
+   * What it takes to write the days, hours and amounts above in the language of a text. They
+   * are ISO dates and plain numbers until then; whoever words them drops this part.
+   */
+  facts?: { totalMinor: number; currency: string; timezone: string };
 }
 
 export type AutomationTrigger =
@@ -148,6 +154,8 @@ export interface AutomationRule {
     propertyIds?: string[];
     minNights?: number;
     maxNights?: number;
+    /** Only while something of the online check-in is missing (spec 10 §10.6a). */
+    checkIn?: "open";
   };
   templateId: string;
   quietHours?: { from: string; to: string };
@@ -168,5 +176,7 @@ export interface GuardContext {
   propertyKillSwitch: boolean;
   /** For access_window: the credential's validity start; never send before it. */
   accessValidFrom?: string | null;
+  /** The text says how to get in, or links to the check-in the door code waits for. */
+  essential?: boolean;
   limits?: { perDay: number; perStay: number };
 }

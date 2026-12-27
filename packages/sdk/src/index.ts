@@ -334,6 +334,84 @@ export interface ExtraRequest extends StayExtra {
   /** Hours that would still do. */
   stillPossible?: string[];
 }
+/** Somebody whose answers are not complete: which ones, never what was answered. */
+export interface MissingAnswers {
+  guest: string;
+  answers: string[] | "not begun yet";
+}
+export type RegistrationState =
+  | "late"
+  | "changed_since_sent"
+  | "ready_to_send"
+  | "answers_missing"
+  | "not_arrived_yet"
+  | "to_print_and_sign"
+  | "sent"
+  | "nobody_to_report";
+export interface CheckIn {
+  reservationId: string;
+  propertyId: string;
+  listing: string;
+  guest: string;
+  channel: string;
+  arrival: string;
+  departure: string;
+  done: boolean;
+  completedAt: string | null;
+  asked: Array<{ what: string; done: boolean }>;
+  guestsComing: number;
+  /** HH:MM where the listing is. */
+  arrivalTime: string | null;
+  arrivalTimeNotKnownYet?: true;
+  stillMissing: MissingAnswers[];
+  notAskedBecauseOfAirbnb?: string[];
+  /** The door code and every message that says how to get in wait for the check-in. */
+  wayInWaits: boolean;
+  letInByTheTeam: boolean;
+  linkSentAt: string | null;
+  canSendLink: boolean;
+  /** Why the guest cannot be asked, or does not have to be. */
+  because?: string;
+  registration: {
+    authority: string;
+    state: RegistrationState;
+    guests: number;
+    dueAt?: string;
+    /** The same moment in words, where the listing is. */
+    dueBy?: string;
+    sentAt: string | null;
+  } | null;
+}
+export interface Registration {
+  reservationId: string;
+  propertyId: string;
+  listing: string;
+  guest: string;
+  arrival: string;
+  state: RegistrationState;
+  guests: number;
+  dueAt?: string;
+  dueBy?: string;
+  inFile: boolean;
+  /** The authority's upload no longer takes this one. */
+  typeByHand?: string;
+  stillMissing: MissingAnswers[];
+  linkSentAt: string | null;
+  sentAt: string | null;
+  /** For `registrations.markSent`: a change afterwards brings the stay back to the list. */
+  version: string;
+}
+export interface RegistrationUnit {
+  authority: string;
+  /** Where the host uploads the file. */
+  page: string | null;
+  listings: Array<{ propertyId: string; listing: string }>;
+  numbersMissing?: string;
+  fileNumber: number | null;
+  /** Download it with a key that holds `booking:read_pii`; null while nothing is ready. */
+  file: string | null;
+  stays: Registration[];
+}
 export interface ConversationSummary {
   id: string;
   propertyId: string;
@@ -545,6 +623,8 @@ export interface Today {
     reservationsChanged: number;
     reservationsUnmapped: number;
     nightsRefusedByChannel: number;
+    /** Stays whose guests an authority has to hear of now, late ones included. */
+    staysToReport?: number;
   };
 }
 
@@ -612,6 +692,33 @@ export function createClient(opts: ClientOptions) {
       /** Moves the clean, the door code and the bill, and tells the guest. */
       addExtra: (id: string, input: StayExtraInput) =>
         call<StayExtra>("POST", `/api/v1/reservations/${id}/extras`, input),
+      /** The online check-in: what is done, what is missing and whether the door code waits. */
+      checkIn: (id: string) => call<CheckIn>("GET", `/api/v1/reservations/${id}/check-in`),
+      /** Writes to the guest in their language, with their own link. */
+      sendCheckInLink: (id: string, propertyId: string) =>
+        call<{ messageId: string; text: string }>(
+          "POST",
+          `/api/v1/reservations/${id}/check-in/link`,
+          { propertyId },
+        ),
+      /** Gives out the door code without the rest of the check-in; `yes: false` takes it back. */
+      letIn: (id: string, propertyId: string, yes = true) =>
+        call<CheckIn>("POST", `/api/v1/reservations/${id}/check-in/let-in`, { propertyId, yes }),
+    },
+    /** Guests SIBA, SES.HOSPEDAJES, Alloggiati Web or a French police form want to hear of. */
+    registrations: {
+      list: () =>
+        call<{
+          late: number;
+          ready: number;
+          waitingForAnswers: number;
+          units: RegistrationUnit[];
+        }>("GET", "/api/v1/registrations"),
+      /** Keeps the record; it reports nobody by itself. */
+      markSent: (
+        id: string,
+        input: { propertyId: string; sent?: boolean; version?: string; fileNumber?: number },
+      ) => call<CheckIn["registration"]>("POST", `/api/v1/reservations/${id}/registration`, input),
     },
     /** What guests asked to add to their stay and nobody answered yet. */
     extras: {

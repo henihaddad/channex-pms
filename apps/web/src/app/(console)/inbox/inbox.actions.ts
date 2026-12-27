@@ -7,6 +7,9 @@ import {
   interpolate,
   parseInquiry,
   promotionalWarnings,
+  TEMPLATE_VARIABLES,
+  variablesIn,
+  type AutomationRule,
   type AutomationTrigger,
   type InboxView,
   type MessageTemplate,
@@ -187,6 +190,12 @@ async function queueReply(ctx: ActorCtx, fd: FormData): Promise<ComposerState> {
   await assertThreadInProperty(ctx, threadId, String(fd.get("propertyId")));
   const body = String(fd.get("body") ?? "").trim();
   if (body === "") return { error: t("errors.emptyMessage") };
+  // a guest never reads "{{access.code}}": whatever is still open in a template is filled in first
+  const open = variablesIn(body).filter(
+    (v) => (TEMPLATE_VARIABLES as readonly string[]).includes(v) || v.startsWith("guide."),
+  );
+  if (open.length > 0)
+    return { error: t("errors.openVariables", { fields: open.map((v) => `{{${v}}}`).join(", ") }) };
   const repo = await messaging(ctx);
   const templateId = String(fd.get("templateId") ?? "") || null;
   const id = await repo.queueGuestMessage(threadId, {
@@ -334,7 +343,7 @@ export const tagThreadAction = withPermission<[FormData], void>(
 /** Composer preview with real values (spec 09 §9.3): what the guest will read, before send. */
 export const previewTemplateAction = withPermission<
   [{ templateId: string; bookingId: string | null }],
-  { text: string; missing: string[] } | null
+  { text: string; missing: string[]; held: boolean } | null
 >("template:read", { scope: "organization", audit: false }, async (ctx, i) => {
   return renderTemplate(await templateDeps(), ctx.tx, ctx.orgId, i.templateId, i.bookingId);
 });
@@ -357,15 +366,7 @@ export const suggestReplyAction = withPermission<
   async (ctx, i) => {
     const c = await container();
     await assertThreadInProperty(ctx, i.threadId, i.propertyId);
-    return suggestThreadReply(
-      ctx.tx,
-      ctx.orgId,
-      c.crypto,
-      i.threadId,
-      i.phrases,
-      c.clock.now().toString(),
-      c.llm,
-    );
+    return suggestThreadReply(c, ctx.tx, ctx.orgId, i.threadId, i.phrases, c.llm);
   },
 );
 
@@ -495,11 +496,12 @@ export const saveRuleAction = withPermission<[FormData], void>(
       providers: fd.getAll("providers").map(String).filter(Boolean),
       minNights: opt("minNights"),
     });
-    const conditions: Record<string, unknown> = {};
+    const conditions: NonNullable<AutomationRule["conditions"]> = {};
     if (r.providers.length) conditions.providers = r.providers;
     if (r.minNights !== null) conditions.minNights = r.minNights;
     const propertyIds = fd.getAll("propertyIds").map(String).filter(Boolean);
     if (propertyIds.length) conditions.propertyIds = propertyIds;
+    if (fd.get("checkIn") === "open") conditions.checkIn = "open";
     const repo = await messaging(ctx);
     // the board edits a rule and its message together: a changed body updates the rule's template
     await saveTemplateBody(repo, r.templateId, fd.get("body"), ctx.userId);
@@ -536,7 +538,13 @@ export const killSwitchAction = withPermission<[FormData], void>(
 /** AUTO-5: render the rule's template against the next upcoming booking and mail it to the signed-in user. */
 export const testSendAction = withPermission<
   [FormData],
-  { text: string; missing: string[]; sentTo: string | null; bookingId: string | null }
+  {
+    text: string;
+    missing: string[];
+    held: boolean;
+    sentTo: string | null;
+    bookingId: string | null;
+  }
 >(
   "automation:manage",
   {
@@ -568,6 +576,7 @@ export const testSendAction = withPermission<
     return {
       text: rendered.text,
       missing: rendered.missing,
+      held: rendered.held,
       sentTo: to,
       bookingId: next?.id ?? null,
     };

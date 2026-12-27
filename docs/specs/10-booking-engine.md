@@ -251,9 +251,8 @@ half hours, and prices that depend on the season.
 Magic-link authenticated, scoped to one booking, no account required.
 
 - View and download the reservation and invoice.
-- **Online pre-check-in**: guest details, ID/passport upload where legally
-  required, arrival time, preferences — feeding the front desk board and cutting
-  arrival queues.
+- **Online check-in** (§10.6a): when they arrive, who comes, what the country's authority wants to
+  know, and the house rules to sign. It feeds the front desk's board and cuts arrival queues.
 - Purchase extras: earlier and later hours, extra nights, the host's own (§10.5a).
 - **Access code reveal** at the configured time before arrival, plus arrival
   instructions and house manual — the portal is how guests reach an empty flat.
@@ -265,28 +264,142 @@ Magic-link authenticated, scoped to one booking, no account required.
 Security: single-use, short-lived, rate-limited links; no enumeration of other
 bookings; every portal action audited as an `actor_type = guest` entry.
 
-**The check-in board** (Reservations › Check-in, design canvas November 2026; persona
-`reservations_agent`) is the staff side of pre-check-in: tiles for arrivals in the next seven
-days, forms done (with how many are missing), reminders a before-arrival automation will still
-send, and registrations to file (shown as "—" until a filing integration exists: SEF, Alloggiati
-and the like are not connected). The table lists everyone arriving within seven days or in
-house: the form state (done, missing n guests, not started; a saved form with no names counts
-the booker), guests listed of guests expected, whether an ID is on file (the portal has no
-upload yet, so this reads "—"), the balance in words and the door code (code ready from its
-validity start, sent once delivered, not issued). Rows that still need the form are amber.
-**Send reminders · n** writes one staff message per unfinished arrival on the booking's thread,
-in the guest's language, with a fresh portal link (`message:send`). **Export registrations**
-downloads the named guests as CSV (`booking:read_pii`, audited). "What guests fill in" lists what
-the portal actually asks; "Rules" states how the code release and reminders work today rather
-than offering settings that do nothing. Hotel-kind portfolios reach the front desk from here.
-
 Layout: the manager's brand and the booking reference in the header; a dark card
 that greets the guest by first name and counts down to arrival, with the times, a
 "Message <host>" jump to the thread, directions (a plain link to OpenStreetMap, no
-embedded map, BE-11), an `.ics` download and the door-code panel; then pre-check-in,
-the published guide sections, the house manual and check-out as tiles; then what can be
-added to the stay (§10.5a); then the bill (paid and balance, cancel with its fee) beside the
-messages. One column on a phone. The times on the card are the agreed ones.
+embedded map, BE-11), an `.ics` download and the door-code panel; then the online check-in
+(§10.6a), first as long as something of it is open; the published guide sections, the house
+manual and check-out as tiles; then what can be added to the stay (§10.5a); then the bill (paid
+and balance, cancel with its fee) beside the messages. One column on a phone. The times on the
+card are the agreed ones.
+
+## 10.6a Online check-in
+
+*Personas: the owner-operator who does the paperwork in the evening, the `reservations_agent` who
+chases missing guests, and the guest, who has a flight to catch
+([02 §2.2](./02-personas-and-rbac.md#22-personas-and-system-roles)). Status: shipped, 2026-12.*
+
+In Portugal, Spain, Italy and France the law wants to know who sleeps in a rental, within hours or
+days, with fines for whoever forgets. Hosts collect passport photos over WhatsApp, type them into a
+government page at night, or pay a third tool per booking for it. Here the guest answers once, on
+the page of their stay; the host gets the authority's own file, or the finished sheet to print; and
+the door code can wait until it is done.
+
+**What a listing asks** is five switches, for all listings or for one that needs its own
+(*Reservations → Online check-in → What guests are asked*): when they arrive; who comes; what the
+authority wants to know; the house rules, with a signature if the host wants one drawn; and whether
+the way in waits for all of it. Without any settings a guest is asked for the hour and the names.
+Beside the switches the page shows, for each kind of guest, exactly what that person will be asked,
+worked out by the rules of the form itself, while the switches still move.
+
+**Which authority** follows from the country of the listing's address, and with it who is reported,
+which questions they get, what goes out and until when:
+
+| Country | Who is reported | What the host gets | Due |
+|---|---|---|---|
+| Portugal, SIBA | Everyone without Portuguese nationality, children too. | The XML file for one unit, to upload at SIBA. | Three working days after arrival. |
+| Spain, SES.Hospedajes | Everyone. Guests over 14 sign; a child's data comes from the adult they are with, and the form asks how they are related. | The XML file for one establishment, and a sheet to sign. | 24 hours after arrival. |
+| Italy, Alloggiati Web | Everyone, as a family or a group with one head; the others need no document. | The text file for one listing, with the Ministry's own codes for towns and countries. | 24 hours after arrival, six when the stay is that short. |
+| France, *fiche de police* | Every guest who is not French; children under 15 can stand on an adult's form. | The sheet to print and sign, to keep for the police to ask for. | On arrival. |
+
+Elsewhere the names are kept and nothing more is asked, and the page says that we know no form for
+that country. Nothing is sent to an authority by itself: none of the three file portals lets a third
+party do that without the host's own access, and the page says so instead of implying it. The host
+uploads the file, presses *Mark as sent*, and the stay is off the list.
+
+- **CHK-1 Only what the law wants, and why.** Each question is there because the authority of this
+  country needs it for this person: choose *Portugal* as nationality in Lisbon and the passport
+  fields go away. Under every step stand who sees the answers and when they are deleted. The form
+  never asks for a photo or a copy of an identity document. Spain's and Italy's data protection
+  authorities object to them, and nothing here has a place to put one.
+- **CHK-2 One set of rules.** The form in the browser, the server that saves, the board, the file
+  and the API all call `checkPeople` (`core/check-in`), so a guest whose form says *done* is one the
+  authority's file accepts: letters outside the Latin alphabet, lengths, check digits, towns and
+  documents that do not fit the nationality are said at the field, in the guest's language.
+- **CHK-3 Nothing typed is lost.** Every guest has a page of their own that is saved with what is
+  there, also when something is missing; the form lists what is still open and goes on to the next
+  open question. It is plain HTML forms with a URL for each step, and a guest can stop and come
+  back from the same link.
+- **CHK-4 A change asks again for what it touched.** When the dates move, the agreement signed for
+  the old dates no longer counts and is asked for again, with a word about why. When more people
+  come, the new ones are open. A changed answer after the file was sent puts the stay back on the
+  list as *changed since you sent it*.
+- **CHK-5 The way in waits, and never for long.** With the last switch on, the door code, the
+  sensitive sections of the guide and every message that would tell the guest how to get in wait for
+  the check-in, and go out the moment the last answer is saved. The guest sees that the code exists,
+  from when, and what is missing. The team can let one guest in without it, with their name in the
+  log. A guest who arrived the day before yesterday or earlier is never locked out by it, so
+  switching it on does nobody harm who is already there.
+- **CHK-6 The host's lists name questions, never answers.** The board, the card on the reservation,
+  the conversation, the API and the assistant tools say *Hugo: passport number, date of birth*.
+  The answers themselves are in the file, on the sheets and in the table of names; those need
+  `booking:read_pii`, and every download is in the audit log.
+- **CHK-7 Kept as long as the law says, then deleted by itself.** Portugal one year, Spain three,
+  France six months, Italy until the file was marked as sent, names no law asks for 30 days after
+  the stay, and everything at once when the booking is cancelled before anybody was reported. The
+  day of the report, the number of people and the file's number stay, the answers go. The nightly
+  purge does it (`forgetAnswers`).
+- **CHK-8 The channel's rules come first.** For bookings made since 20 November 2026 a host on
+  Airbnb may ask for personal data only where a law or the rules of the building require it, and
+  for a contract only then, for a stay of 28 nights or more or for something optional (help article
+  4169, read in December 2026). For a booking from there the names, the rules and the waiting door
+  code are left out unless the law of the country or the length of the stay allows them, and the
+  reservation says what was left out and why. Airbnb wants the listing to announce such questions
+  before anybody books, so the settings hold that text, ready to copy.
+- **CHK-9 It starts on a day.** Registration counts for arrivals from the day it was switched on,
+  or another day the host picks, so a new account does not open with forty stays marked late.
+
+**For the guest** the page of the stay opens with *Check in online* and how many steps are left. The
+steps are the hour (or *I don't know yet*, which counts as an answer and can be changed), a list of
+the guests with one page for each, and the rules as the host wrote them, with the guest's own dates
+and names filled in. Signing is a tick and the name, or a signature drawn with a finger where the
+host wants one; the text, its fingerprint, the time and the address of the device are kept, and the
+signed agreement can be read and printed on both sides.
+
+**For the host** there is *Reservations → Online check-in*:
+
+- *Guests to report* comes first, one card for each unit that has a number at the authority: which
+  stays are ready, late, changed since the file was sent, or waiting for a guest's answer, and until
+  when. *Download the file*, a link to the authority's own page, *Mark as sent*, with an undo. A stay
+  the upload would refuse (Italy takes arrivals of today and yesterday only) says so and opens the
+  answers to type them in; in France the card prints the forms.
+- *Arrivals* shows the next seven days and who is in the house: how far each guest is, what is
+  missing, the balance and the door code. *Send the link* writes to one guest, or to everyone who is
+  not done, in their language, with the message shown before it goes out. Whoever got the link within
+  the last 20 hours is left out.
+- *Ask by itself*: two switches write the same to every guest, a week and a day before arrival, only
+  while something is missing ([09 §9.5](./09-messaging-and-inbox.md#95-automation)).
+- The numbers an authority gave a listing are entered once and checked as they are typed; whatever
+  the listing already knows, such as its address and phone number, is filled in.
+- The reservation and the conversation carry the same state for one stay.
+
+**The rules.** A host starts from a text of ours, in English, French, Spanish, Portuguese and
+Arabic, and changes it; variables such as the guest's name, the dates and the price of the stay fill
+in from the booking. The preview is a real coming stay. A variable with no value leaves a line, as
+on paper, never a raw name in braces.
+
+API and assistant tools: `get_check_in`, `send_check_in_link`, `let_guest_in`,
+`list_registrations`, `mark_registration_sent` ([04 §4.7a](./04-architecture.md)). The file itself
+is `GET /api/v1/registrations/file` and the table of names
+`GET /api/v1/reservations/registrations`, both for people signed in to the console with
+`booking:read_pii`.
+
+**Where the rules come from.** The formats and deadlines were read from the authorities' own pages
+in December 2026: SIBA's questions and file format, *Real Decreto* 933/2021 with the Ministry's
+template for uploads and its questions of August 2026, the Italian decree of 7 January 2013 with the
+portal's manual, and service-public.fr for France. The links are in
+[the research note](../research/2026-12-competitor-landscape.md#guest-registration). Another country
+is a row in `countries.ts`, its questions in `people.ts` and its format in `core/check-in/files`.
+
+**Storage** (migration `0036_online_check_in`): `check_in_settings` (one row for all listings, one
+per listing with its own), `registration_establishment` (what the authority calls a listing),
+`stay_person` (one row per guest, sealed with the organisation's key), `stay_agreement` (the text as
+it was signed), `registration_filing` (what was reported, without the answers) and new columns on
+`pre_checkin`.
+
+*Not in this version:* sending to an authority directly; Spain's separate report of each booking
+within 24 hours of its being made, which the settings point out; countries other than these four;
+and reading a passport with the camera.
 
 ## 10.6b Guest guide
 
@@ -414,11 +527,13 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   (`holds.abandoned`, hourly, consent and per-property opt-in required, one mail per checkout,
   `recovery_mailed_at`). Best-rate messaging against OTA parity is deferred.
 - **Guest portal (§10.6).** `guest_session` tokens from the confirmation mail, cookie `pms_guest`,
-  the `withGuestSession` action wrapper (recognised by the handler build check). Pre-check-in
-  feeds `pre_checkin`; the door code is revealed `access_reveal_hours` before `valid_from`;
+  the `withGuestSession` action wrapper (recognised by the handler build check). The online
+  check-in (§10.6a) keeps its progress in `pre_checkin`; the door code is revealed
+  `access_reveal_hours` before `valid_from`, unless it waits for the check-in (CHK-5);
   messages land as inbound entries on the booking's `direct` thread; cancellation follows the
   property policy with the fee shown first and the card refunded through the provider.
-  *Deferred:* ID upload, invoice download, the review link.
+  *Deferred:* invoice download, the review link. *Decided against:* uploading a copy of an ID
+  (CHK-1).
 - **Guest guide (§10.6b).** `packages/core/src/guides` holds the section list, the
   completeness measure, the variable projection and the two guest-facing readers —
   `guestGuide` for the portal and `guestGuideVariables` for templates, both applying

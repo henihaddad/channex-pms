@@ -1,7 +1,6 @@
-import type React from "react";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { icsFor } from "@pms/core";
+import { addressLine, icsFor } from "@pms/core";
 import { asSystem } from "@pms/db";
 import { guestPortal } from "@pms/jobs";
 import { container } from "@/server/container";
@@ -10,46 +9,14 @@ import { currentGuest } from "@/server/guest-session";
 import { clock, day, daysFrom, money } from "@/lib/format";
 import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import type { SayExtras } from "@/components/stay-extras-text";
-import { cn, Input, SubmitButton, Textarea } from "@/components/ui";
+import { cn, Input, SubmitButton } from "@/components/ui";
+import Link from "@/components/link";
 import { money2 } from "../../(book)/book/labels";
-import { cancelBookingAction, savePreCheckinAction, sendGuestMessageAction } from "./guest.actions";
+import { CheckInCard } from "./check-in-card";
+import { cancelBookingAction, sendGuestMessageAction } from "./guest.actions";
 import { offersShown, StayOffers } from "./stay-offers";
-
-/** A white card of the portal grid. */
-function Tile({
-  title,
-  children,
-  className,
-  ...rest
-}: { title?: React.ReactNode; children: React.ReactNode; className?: string } & Omit<
-  React.ComponentProps<"section">,
-  "title"
->) {
-  return (
-    <section
-      className={cn(
-        "flex flex-col gap-2 rounded-2xl border border-border bg-surface p-[18px]",
-        className,
-      )}
-      {...rest}
-    >
-      {title ? <h2 className="text-base font-bold text-foreground">{title}</h2> : null}
-      {children}
-    </section>
-  );
-}
-
-/** "Thu 13 Nov, 15:00" in the property's own time zone and the guest's language, from an instant. */
-function localWhen(iso: string, timeZone: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone,
-  }).format(new Date(iso));
-}
+import { Tile } from "./tile";
+import { localWhen } from "./when";
 
 const pill =
   "inline-flex h-10 items-center justify-center rounded-full border px-4 text-sm font-semibold transition-colors";
@@ -62,8 +29,8 @@ export async function generateMetadata() {
 /**
  * The guest portal (spec 10 §10.6; persona: the guest before and during the stay): a
  * greeting that counts down to arrival, the door code at its window, the guide written
- * for the place, pre-check-in, the bill with extras and cancellation, and the thread
- * with the host. The same page reads as a single column on a phone.
+ * for the place, how far the online check-in is, the bill with extras and cancellation, and
+ * the thread with the host. The same page reads as a single column on a phone.
  */
 export default async function GuestPortalPage({
   searchParams,
@@ -115,7 +82,7 @@ export default async function GuestPortalPage({
           : today < p.departureDate
             ? t("greetStaying", { name: first, date: day(p.departureDate, locale) })
             : t("greetAfter", { name: first });
-  const address = Object.values(p.property.address).filter(Boolean).join(", ");
+  const address = addressLine(p.property.address);
   const ics = icsFor({
     uid: p.bookingId,
     propertyTitle: p.property.title,
@@ -137,61 +104,16 @@ export default async function GuestPortalPage({
     !cancelled &&
     (gone || p.extras.length > 0 || offersShown(p, te as unknown as SayExtras, locale).length > 0);
   // what the guest has to do comes first, on a phone too
-  const beforeArrival = cancelled ? null : (
-    <Tile
-      title={t("beforeArrive")}
-      className={p.preCheckin.completedAt ? undefined : "border-warning/40 bg-warning-soft/60"}
-    >
-      {p.preCheckin.completedAt ? (
-        <p className="text-[13px] text-success-soft-foreground" data-testid="precheckin-done">
-          {t("preCheckinDone", { time: day(p.preCheckin.completedAt, locale) })}
-        </p>
-      ) : (
-        <p className="text-[13px] text-muted">{t("preCheckinHint")}</p>
-      )}
-      <form action={savePreCheckinAction} className="mt-1 flex flex-col gap-2">
-        <div className="grid grid-cols-2 gap-2">
-          <label className="flex flex-col gap-1 text-xs font-semibold">
-            {t("arrivalTime")}
-            <Input
-              id="arrivalTime"
-              name="arrivalTime"
-              type="time"
-              defaultValue={p.preCheckin.arrivalTime ?? ""}
-              className="h-9"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-semibold">
-            {t("preferences")}
-            <Input
-              id="preferences"
-              name="preferences"
-              defaultValue={p.preCheckin.preferences ?? ""}
-              className="h-9"
-            />
-          </label>
-        </div>
-        <label className="flex flex-col gap-1 text-xs font-semibold">
-          {t("guests")}
-          <Textarea
-            id="guests"
-            name="guests"
-            rows={2}
-            className="font-normal"
-            defaultValue={p.preCheckin.guests.map((g) => `${g.name} ${g.surname}`).join("\n")}
-          />
-        </label>
-        <SubmitButton
-          size="sm"
-          className="self-start"
-          testId="save-precheckin"
-          pendingLabel={t("saving")}
-        >
-          {t("savePreCheckin")}
-        </SubmitButton>
-      </form>
-    </Tile>
-  );
+  const { view, row } = p.checkIn;
+  const toDo =
+    !cancelled &&
+    view.progress.steps.length > 0 &&
+    // once it is done there is nothing to look at here while they stay
+    (view.progress.done ? today <= p.arrivalDate : today < p.departureDate);
+  const opens = (iso: string): string => localWhen(iso, p.property.timezone, locale);
+  const beforeArrival = toDo ? (
+    <CheckInCard view={view} completedAt={row.completedAt} held={p.access.state === "held"} />
+  ) : null;
   return (
     <>
       <SiteHeader brand={<Brand name={org.name} />}>
@@ -277,11 +199,21 @@ export default async function GuestPortalPage({
                   </span>
                   <span className="text-xs leading-relaxed text-rail-foreground">
                     {p.access.state === "hidden"
-                      ? t("accessHidden", {
-                          when: localWhen(p.access.opensAt, p.property.timezone, locale),
-                        })
-                      : t("accessNone")}
+                      ? t("accessHidden", { when: opens(p.access.opensAt) })
+                      : p.access.state === "held"
+                        ? c.clock.now().toString() < p.access.opensAt
+                          ? t("accessHeldFrom", { when: opens(p.access.opensAt) })
+                          : t("accessHeld")
+                        : t("accessNone")}
                   </span>
+                  {p.access.state === "held" ? (
+                    <Link
+                      href="/guest/check-in"
+                      className={cn(pill, "mt-1 self-start border-white bg-white text-foreground")}
+                    >
+                      {t("checkInNow")}
+                    </Link>
+                  ) : null}
                 </>
               )}
             </div>

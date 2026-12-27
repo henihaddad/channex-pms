@@ -171,7 +171,7 @@ paying tenants.
 
 | Theme | Contents |
 |---|---|
-| Plugin ecosystem | Registry, sandboxing; guest-registration providers per country (Alloggiati, SES, AIMA…); accounting exports; smart-lock providers (Nuki, TTLock, Igloohome). |
+| Plugin ecosystem | Registry, sandboxing; guest-registration providers that send directly to an authority, and further countries (files for SIBA, SES, Alloggiati and the French form are built in, spec 10 §10.6a); accounting exports; smart-lock providers (Nuki, TTLock, Igloohome). |
 | Hostels | Bed-level inventory — the deferred segment. |
 | Revenue | Competitor rate shopping, demand signals, ML pricing behind the yield port. |
 | Distribution | Vrbo/Google via Channex adapters as they mature, metasearch, more direct channels (WhatsApp, SMS). |

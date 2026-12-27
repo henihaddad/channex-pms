@@ -15,6 +15,8 @@ import {
   suggestReply,
   ThrottleError,
   TransientError,
+  variablesIn,
+  wayInVariables,
   type AutomationRule,
   type Clock,
   type ConnectivityProvider,
@@ -43,6 +45,8 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { checkInStates, keepsCodes, type CheckInState } from "./check-in.js";
+import { inWords } from "./guest-format.js";
 import { stayVariables, type StayOfferDeps } from "./stay-offers.js";
 
 export interface MessagingDeps {
@@ -566,6 +570,8 @@ export async function orgsWithAutomation(db: Db): Promise<string[]> {
   return rows.map((r) => r.org_id);
 }
 
+/** Nobody is asked for their check-in twice in a day, whoever sent the first link. */
+const ASKED_AGAIN_MS = 20 * 3_600_000;
 /** How far back an anchor may lie and still fire: enabling a rule must not blast last year's bookings. */
 const STALE_MS = 24 * 3_600_000;
 
@@ -576,6 +582,9 @@ interface Candidate {
   scheduledFor: string;
   credentialId: string | null;
   accessValidFrom: string | null;
+  checkIn: CheckInState | undefined;
+  /** The text says how to get in, or links to the check-in that waits for (AUTO-2, AUTO-3). */
+  essential: boolean;
 }
 
 /**
@@ -584,6 +593,9 @@ interface Candidate {
  * (the run table is the idempotency key), pass the pure guard, render the
  * template with the guest's locale variant, queue the message on the booking's
  * thread. Delivery is a separate step so no provider call happens in the transaction.
+ *
+ * A text that says how to get in waits for the online check-in where the listing wants that,
+ * and goes out the moment it is done (spec 10 §10.6a).
  */
 export async function runAutomation(
   deps: MessagingDeps,
@@ -600,10 +612,29 @@ export async function runAutomation(
     const today = deps.clock.today("UTC").toString();
     const bookings = await repo.bookingsForAutomation(today, window.pastDays, window.futureDays);
     const templates = await repo.listTemplates();
+    const keeps = await keepsCodes(deps, tx, orgId);
+    const checkIns =
+      keeps || rules.some((r) => r.conditions?.checkIn)
+        ? await checkInStates(
+            deps,
+            tx,
+            orgId,
+            bookings.map((b) => b.bookingId),
+          )
+        : new Map<string, CheckInState>();
+    const says = wordsOfRules(rules, templates);
+    const wayIn = new Map<string, readonly string[]>();
+    const tellsWayIn = async (rule: AutomationRule, propertyId: string): Promise<boolean> => {
+      if (rule.trigger === "access_window") return true;
+      if (!wayIn.has(propertyId))
+        wayIn.set(propertyId, wayInVariables(await guides(tx, orgId, propertyId)));
+      return wayIn.get(propertyId)!.some((v) => says.get(rule.id)?.has(v));
+    };
     const candidates: Candidate[] = [];
     for (const rule of rules)
       for (const b of bookings) {
-        if (!ruleApplies(rule, b)) continue;
+        const checkIn = checkIns.get(b.bookingId);
+        if (!ruleApplies(rule, { ...b, checkInOpen: checkIn?.open === true })) continue;
         let scheduledFor: string | null = null;
         let dedupeKey = `${rule.id}:${b.bookingId}:${rule.trigger}`;
         let credentialId: string | null = null;
@@ -633,9 +664,12 @@ export async function runAutomation(
           default:
             scheduledFor = scheduledAt(rule, b);
         }
-        if (!scheduledFor) continue;
-        const at = Date.parse(scheduledFor);
-        if (at > nowMs || at < nowMs - STALE_MS) continue;
+        if (!scheduledFor || Date.parse(scheduledFor) > nowMs) continue;
+        const letsIn = await tellsWayIn(rule, b.propertyId);
+        if (letsIn && checkIn?.held) continue; // looked at again until the check-in is done
+        if (letsIn && checkIn?.freeAt && Date.parse(checkIn.freeAt) > Date.parse(scheduledFor))
+          scheduledFor = checkIn.freeAt;
+        if (Date.parse(scheduledFor) < nowMs - STALE_MS) continue;
         candidates.push({
           rule,
           booking: b,
@@ -643,10 +677,21 @@ export async function runAutomation(
           scheduledFor,
           credentialId,
           accessValidFrom,
+          checkIn,
+          essential:
+            letsIn || (checkIn?.held === true && says.get(rule.id)?.has("stay.check_in") === true),
         });
       }
+    const asked = new Set<string>();
     for (const c of candidates) {
       if (await repo.hasRun(c.dedupeKey)) continue;
+      if (c.rule.conditions?.checkIn) {
+        // an invitation and a reminder due together, for a late booking: the second one waits
+        const last = c.checkIn?.linkSentAt;
+        const { bookingId } = c.booking;
+        if (asked.has(bookingId) || (last && nowMs - Date.parse(last) < ASKED_AGAIN_MS)) continue;
+        asked.add(bookingId);
+      }
       const threadId = await repo.ensureThreadForBooking(c.booking);
       const thread = (await repo.threadForBooking(c.booking.bookingId))!;
       const localToday = deps.clock.today(c.booking.timezone).toString();
@@ -661,6 +706,7 @@ export async function runAutomation(
         humanClosedLoop: false,
         propertyKillSwitch: await repo.killSwitch(c.booking.propertyId),
         accessValidFrom: c.accessValidFrom,
+        essential: c.essential,
       };
       const decision = guardAutomation(guardCtx);
       const base = {
@@ -684,7 +730,8 @@ export async function runAutomation(
         continue;
       }
       if (Date.parse(decision.sendAt) > nowMs) continue; // quiet hours: try again on a later tick
-      const ctx = await repo.templateContext(c.booking.bookingId);
+      const held = c.checkIn?.held === true;
+      const ctx = await repo.templateContext(c.booking.bookingId, held);
       const tpl = templates.find((t) => t.id === c.rule.templateId);
       if (!ctx || !tpl) {
         await repo.recordRun({
@@ -703,14 +750,14 @@ export async function runAutomation(
       );
       const text = variant ?? tpl;
       const rendered = interpolate(text.body, {
-        ...ctx,
+        ...inWords(ctx, text.locale),
         ...(await stayVariables(deps, tx, orgId, {
           body: text.body,
           bookingId: c.booking.bookingId,
           language: text.locale,
         })),
       });
-      const unsent = whyUnsent(rendered.missing);
+      const unsent = whyUnsent(rendered.missing, held);
       if (unsent) {
         await repo.recordRun({ ...base, ...unsent, messageId: null });
         out[unsent.state]++;
@@ -784,8 +831,9 @@ export async function runAutomation(
             continue;
           }
           const tpl = templates.find((x) => x.id === rule.templateId);
+          const held = keeps && (await heldFor(deps, tx, orgId, t.bookingId));
           const ctx = t.bookingId
-            ? await repo.templateContext(t.bookingId)
+            ? await repo.templateContext(t.bookingId, held)
             : {
                 guest: { first_name: t.guestName.split(" ")[0] ?? "there" },
                 property: { name: t.propertyTitle },
@@ -807,7 +855,7 @@ export async function runAutomation(
           );
           const text = variant ?? tpl;
           const rendered = interpolate(text.body, {
-            ...ctx,
+            ...inWords(ctx, text.locale),
             ...(t.bookingId
               ? await stayVariables(deps, tx, orgId, {
                   body: text.body,
@@ -817,7 +865,7 @@ export async function runAutomation(
               : {}),
           });
           // a guest never reads a raw {{variable}}, whichever rule the text belongs to
-          const unsent = whyUnsent(rendered.missing);
+          const unsent = whyUnsent(rendered.missing, held);
           if (unsent) {
             await repo.recordRun({ ...base, ...unsent, messageId: null });
             out[unsent.state]++;
@@ -841,18 +889,50 @@ export async function runAutomation(
   return out;
 }
 
+/** The variables of every rule's text, in whichever language it is written. */
+function wordsOfRules(
+  rules: readonly AutomationRule[],
+  templates: ReadonlyArray<{ id: string; name: string; body: string }>,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  return new Map(
+    rules.map((r) => {
+      const name = templates.find((t) => t.id === r.templateId)?.name;
+      const bodies = templates.filter((t) => t.name === name).map((t) => t.body);
+      return [r.id, new Set(bodies.flatMap(variablesIn))];
+    }),
+  );
+}
+
+const guides = (tx: Tx, orgId: string, propertyId: string) =>
+  new DrizzleGuideRepository(tx, orgId).forProperty(propertyId);
+
+/** Whether the way in still waits for this stay's online check-in (spec 10 §10.6a). */
+const heldFor = async (
+  deps: Pick<MessagingDeps, "clock" | "crypto">,
+  tx: Tx,
+  orgId: string,
+  bookingId: string | null,
+): Promise<boolean> =>
+  bookingId !== null &&
+  (await checkInStates(deps, tx, orgId, [bookingId])).get(bookingId)?.held === true;
+
 /**
  * Why a text with holes in it is not sent. Nothing to offer is no mistake: the message was
- * only about what this stay could add (spec 10 §10.5a).
+ * only about what this stay could add (spec 10 §10.5a), or about its check-in (§10.6a).
  */
 function whyUnsent(
   missing: readonly string[],
+  held = false,
 ): { state: "failed" | "skipped"; reason: string } | null {
   const holes = missing.filter((m) => !m.startsWith("stay."));
+  if (held && (holes.includes("access.code") || holes.includes("unit.access_instructions")))
+    return { state: "skipped", reason: "the door code waits for the online check-in" };
   if (holes.length > 0)
     return { state: "failed", reason: `missing variables: ${holes.join(", ")}` };
   if (missing.includes("stay.offers"))
     return { state: "skipped", reason: "nothing to offer for this stay" };
+  if (missing.includes("stay.check_in"))
+    return { state: "skipped", reason: "no online check-in for this stay" };
   return missing.length > 0
     ? { state: "skipped", reason: "no link to the guest page on this channel" }
     : null;
@@ -865,18 +945,43 @@ export async function renderTemplate(
   orgId: string,
   templateId: string,
   bookingId: string | null,
-): Promise<{ text: string; missing: string[]; templateName: string } | null> {
+): Promise<{
+  text: string;
+  /** Variables with no value, but for the ones that wait. */
+  missing: string[];
+  /** The text says how to get in, which waits for this guest's online check-in. */
+  held: boolean;
+  templateName: string;
+} | null> {
   const repo = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
   const tpl = await repo.template(templateId);
   if (!tpl) return null;
-  const ctx = bookingId ? await repo.templateContext(bookingId) : null;
+  const held = await heldFor(deps, tx, orgId, bookingId);
+  const ctx = bookingId ? await repo.templateContext(bookingId, held) : null;
   const rendered = interpolate(tpl.body, {
-    ...(ctx ?? { guest: { first_name: "Guest" }, property: { name: "" } }),
+    ...(ctx
+      ? inWords(ctx, tpl.locale)
+      : { guest: { first_name: "Guest" }, property: { name: "" } }),
     ...(ctx && bookingId
       ? await stayVariables(deps, tx, orgId, { body: tpl.body, bookingId, language: tpl.locale })
       : {}),
   });
-  return { text: rendered.text, missing: rendered.missing, templateName: tpl.name };
+  const waits = new Set(held && bookingId ? await wayInOf(tx, orgId, bookingId) : []);
+  return {
+    text: rendered.text,
+    missing: rendered.missing.filter((m) => !waits.has(m)),
+    held: rendered.missing.some((m) => waits.has(m)),
+    templateName: tpl.name,
+  };
+}
+
+/** What tells the guest of this stay how to get in (spec 10 §10.6a). */
+async function wayInOf(tx: Tx, orgId: string, bookingId: string): Promise<readonly string[]> {
+  const [b] = await rawRows<{ property_id: string }>(
+    tx,
+    sql`select property_id from booking where id = ${bookingId}`,
+  );
+  return b ? wayInVariables(await guides(tx, orgId, b.property_id)) : [];
 }
 
 /**
@@ -888,24 +993,24 @@ export async function renderTemplate(
  * The result is text for the composer: this function sends nothing.
  */
 export async function suggestThreadReply(
+  deps: Pick<MessagingDeps, "clock" | "crypto">,
   tx: Tx,
   orgId: string,
-  crypto: Crypto,
   threadId: string,
   phrases: ReplyPhrases,
-  nowIso: string,
   llm?: LlmProvider | null,
 ): Promise<(ReplyDraft & { question: string }) | null> {
-  const repo = new DrizzleMessagingRepository(tx, orgId, crypto);
+  const nowIso = deps.clock.now().toString();
+  const repo = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
   const detail = await repo.detail(threadId, nowIso);
   if (!detail) return null;
   const question = [...detail.messages]
     .reverse()
     .find((m) => m.kind === "guest_message" && m.direction === "inbound")?.body;
   if (!question) return null;
-  const guides = await new DrizzleGuideRepository(tx, orgId).forProperty(detail.propertyId);
   // GUIDE-2: the same window the portal uses, so a draft never quotes what the portal hides
-  const ctx = detail.booking ? await repo.templateContext(detail.booking.id) : null;
+  const held = await heldFor(deps, tx, orgId, detail.booking?.id ?? null);
+  const ctx = detail.booking ? await repo.templateContext(detail.booking.id, held) : null;
   const [settings] = await rawRows<{ access_reveal_hours: number }>(
     tx,
     sql`select access_reveal_hours from booking_engine_settings where property_id = ${detail.propertyId}`,
@@ -913,14 +1018,16 @@ export async function suggestThreadReply(
   const draft = await suggestReply(
     {
       question,
-      guides,
+      guides: await guides(tx, orgId, detail.propertyId),
       guestLanguage: detail.guestLanguage,
-      accessOpen: accessRevealOpen(
-        nowIso,
-        ctx?.access?.valid_from ?? null,
-        ctx?.access?.valid_to ?? null,
-        Number(settings?.access_reveal_hours ?? 24),
-      ),
+      accessOpen:
+        !held &&
+        accessRevealOpen(
+          nowIso,
+          ctx?.access?.valid_from ?? null,
+          ctx?.access?.valid_to ?? null,
+          Number(settings?.access_reveal_hours ?? 24),
+        ),
       phrases,
       ...(detail.booking
         ? {

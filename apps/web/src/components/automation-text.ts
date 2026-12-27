@@ -11,6 +11,8 @@ const PLAIN: Record<string, string> = {
   "template or booking missing": "noText",
   "nothing to offer for this stay": "nothing",
   "no link to the guest page on this channel": "noPage",
+  "the door code waits for the online check-in": "waits",
+  "no online check-in for this stay": "noCheckIn",
 };
 
 /**

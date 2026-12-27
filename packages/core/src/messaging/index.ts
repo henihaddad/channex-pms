@@ -7,7 +7,14 @@ export {
   medianFirstResponseMinutes,
   type SlaState,
 } from "./sla.js";
-export { interpolate, pickVariant, promotionalWarnings, TEMPLATE_VARIABLES } from "./templates.js";
+export {
+  interpolate,
+  pickVariant,
+  promotionalWarnings,
+  TEMPLATE_VARIABLES,
+  variablesIn,
+  wayInVariables,
+} from "./templates.js";
 export {
   guardAutomation,
   inQuietHours,

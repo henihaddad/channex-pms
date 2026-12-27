@@ -101,8 +101,10 @@ export function withGuestSession<A extends unknown[], O>(
     );
     await kickOutbox();
     if (next !== null) {
-      // the way back is the same page with another anchor: without this the browser only scrolls
+      // the way back can be the same address, or only another anchor: without this the browser
+      // would show what it already has
       revalidatePath("/guest");
+      revalidatePath("/guest/check-in");
       redirect(next);
     }
     return out;

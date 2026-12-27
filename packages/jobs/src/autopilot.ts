@@ -25,6 +25,7 @@ import {
 import { autopilotPhrases } from "./autopilot-phrases.js";
 import { deliverOutbound, type MessagingDeps } from "./messaging.js";
 import { notifyTeam } from "./notifications.js";
+import { checkInFor, checkInLink, checkInStates, keepsCodes, saveArrival } from "./check-in.js";
 import { autopilotOffers } from "./stay-offers.js";
 
 /** An older message is for a person: an answer a day late looks like a machine woke up. */
@@ -84,7 +85,7 @@ export async function runAutopilot(deps: MessagingDeps, orgId: string): Promise<
       since,
       on.map((p) => p.id),
     );
-    for (const thread of await repo.threads(ids)) {
+    for (const thread of await waiting(deps, tx, orgId, await repo.threads(ids))) {
       if (!reachable(thread)) continue;
       const property = properties.get(thread.propertyId)!;
       await read(deps, tx, orgId, repo, thread, property, settingsOf(property.id), nowIso, out);
@@ -93,6 +94,29 @@ export async function runAutopilot(deps: MessagingDeps, orgId: string): Promise<
   });
   if (out.sent + out.acknowledged > 0) await deliverOutbound(deps, orgId);
   return out;
+}
+
+/** Marks the stays whose door code waits for the online check-in (spec 10 §10.6a). */
+async function waiting(
+  deps: MessagingDeps,
+  tx: Tx,
+  orgId: string,
+  threads: AutopilotThreadRow[],
+): Promise<AutopilotThreadRow[]> {
+  if (threads.length === 0 || !(await keepsCodes(deps, tx, orgId))) return threads;
+  const states = await checkInStates(
+    deps,
+    tx,
+    orgId,
+    threads.flatMap((t) => (t.bookingId ? [t.bookingId] : [])),
+  );
+  return Promise.all(
+    threads.map(async (t) => {
+      if (!t.bookingId || !states.get(t.bookingId)?.held) return t;
+      const checkIn = await checkInFor(deps, tx, orgId, t.bookingId);
+      return { ...t, waits: { link: checkIn && (await checkInLink(deps, tx, orgId, checkIn)) } };
+    }),
+  );
 }
 
 /**
@@ -197,8 +221,8 @@ async function read(
     });
     out.acknowledged++;
   }
-  if (thread.bookingId && decision.arrivalTime) {
-    await repo.noteArrivalTime(thread.bookingId, decision.arrivalTime);
+  if (thread.bookingId && decision.arrivalTime && thread.stay?.cancelled === false) {
+    await saveArrival(deps, tx, orgId, thread.bookingId, { time: decision.arrivalTime });
   }
   if (thread.bookingId && decision.left && (await repo.noteGuestLeft(thread.bookingId, nowIso))) {
     await tellCleaners(tx, orgId, thread.bookingId, property, nowIso);
@@ -268,7 +292,9 @@ async function sendDue(
   const messages = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
   const due = await repo.due(nowIso);
   const threads = new Map(
-    (await repo.threads([...new Set(due.map((d) => d.threadId))])).map((t) => [t.id, t]),
+    (
+      await waiting(deps, tx, orgId, await repo.threads([...new Set(due.map((d) => d.threadId))]))
+    ).map((t) => [t.id, t]),
   );
   for (const d of due) {
     const thread = threads.get(d.threadId);

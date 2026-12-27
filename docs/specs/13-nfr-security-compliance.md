@@ -75,7 +75,8 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Booking + revisions (financial core) | 7 years | Usually a legal minimum for tax. |
 | Guest PII on bookings | 25 months after departure, then pseudonymised | Configurable per jurisdiction. |
 | Message bodies + attachments | 25 months after departure | Metadata retained for aggregates. |
-| ID / registration documents | Statutory minimum for the jurisdiction, else 30 days | Off unless required. |
+| Answers of the online check-in (identity, address, contact) | What the country's law sets: Portugal 1 year, Spain 3 years, France 6 months, Italy until the file was sent; else 30 days after departure | Asked only where required ([10 §10.6a](./10-booking-engine.md#106a-online-check-in)); never a copy of a document. The day, the number of people and the file number of the report stay. |
+| Signed house rules (text, name, signature, time, address of the device) | With the booking they belong to | The proof of what was agreed; sealed like guest PII. |
 | Payment instrument metadata | Per Channex/OTA window, typically days | Purged aggressively. |
 | Audit log | 2 years (7 for financial and security events) | Append-only. |
 | ARI history | 13 months | Enough for YoY comparison. |
@@ -148,7 +149,11 @@ managed Postgres).
   numbers and currencies, RTL layout support, and per-user locale independent of
   property locale. An interface language is offered only once its catalogue is complete:
   today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23).
-  Single-key shortcuts can be switched off per device (WCAG 2.1.4).
+  Single-key shortcuts can be switched off per device (WCAG 2.1.4). French typography (the space
+  that must not break before a colon, a question mark or a closing guillemet) is added when the
+  catalogue is loaded, so translators write plain spaces.
+- Messages to guests write days, hours, amounts and addresses the way a person would in the language
+  of the message ("lundi 12 octobre à 15:00", "412,50 €"), never as stored.
 - Housekeeping and front-desk surfaces are usable one-handed on a phone, with large
   touch targets and offline tolerance.
 - Every error message states what happened, why, and what to do next, and carries a
@@ -158,11 +163,12 @@ managed Postgres).
 
 Not glamorous, and a genuine reason properties abandon software:
 
-- **Guest registration / police reporting** — several countries (Italy Alloggiati,
-  Spain SES/Hospedajes, Portugal SEF/AIMA, Greece, Croatia eVisitor) require guest
-  data submission on arrival. Modelled as **plugins** implementing a
-  `GuestRegistrationProvider` port so jurisdictions can be added without touching
-  core.
+- **Guest registration / police reporting**: Portugal (SIBA), Spain (SES.Hospedajes), Italy
+  (Alloggiati Web) and France (the police form) are built in: guests answer online, the host gets
+  the authority's file or the sheet to sign ([10 §10.6a](./10-booking-engine.md#106a-online-check-in)).
+  The host uploads the file; sending it directly needs the host's own access to the authority's web
+  service and stays a **plugin** behind a `GuestRegistrationProvider` port, as do further countries
+  such as Greece and Croatia (eVisitor).
 - **Tourist / city tax** — per-jurisdiction rules (per person per night, age
   exemptions, seasonal caps) as configurable tax logic.
 - **Fiscal invoicing** — gapless sequential numbering, credit notes, and hooks for

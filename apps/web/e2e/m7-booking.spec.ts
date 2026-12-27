@@ -178,8 +178,17 @@ test("direct booking → OTA availability → door code → portal → owner sta
   await expect(guest.getByTestId("guest-stay")).toBeVisible();
   await expect(guest.getByTestId("guest-access")).toHaveAttribute("data-state", "hidden");
   await expect(guest.getByTestId("guest-portal")).toContainText("lockbox");
-  await guest.getByLabel("Arrival time").fill("18:30");
+  // without any settings a guest is asked when they arrive and who comes (10 §10.6a)
+  await guest.getByTestId("open-check-in").click();
+  await guest.locator("#arrivalTime").fill("18:30");
   await guest.getByTestId("save-precheckin").click();
+  await expect(guest.getByTestId("names-form")).toBeVisible();
+  await expect(guest.locator('[name="surname"]').first()).toHaveValue("Silva");
+  for (const field of await guest.locator('[name="surname"]').all())
+    if (!(await field.inputValue())) await field.fill("Silva");
+  await guest.getByTestId("save-names").click();
+  await expect(guest.getByTestId("check-in-done")).toBeVisible();
+  await guest.goto("/guest");
   await expect(guest.getByTestId("precheckin-done")).toBeVisible();
   await guest.getByPlaceholder("Ask anything about your stay").fill("Is early check-in possible?");
   await guest.getByTestId("send-guest-message").click();
@@ -198,7 +207,10 @@ test("direct booking → OTA availability → door code → portal → owner sta
   await guest.getByTestId("book-offer").click();
   await expect(guest.getByTestId("quote")).toBeVisible();
   expect(await grid(later)).toBe(0);
-  await request.post("/api/v1/test/drain", { data: { orgId, expireHoldsNow: true } });
+  const expired = await request.post("/api/v1/test/drain", {
+    data: { orgId, expireHoldsNow: true },
+  });
+  expect(await expired.json()).toMatchObject({ holds: 1 });
   expect(await grid(later)).toBe(1);
   await guestCtx.close();
 

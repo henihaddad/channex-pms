@@ -42,6 +42,8 @@ interface Props {
     preview: string;
     noteHint: string;
     missing: string;
+    /** Why "{{access.code}}" is still in the text: it waits for the online check-in. */
+    waits: string;
     switchConfirm: string;
     suggest: string;
     suggesting: string;
@@ -91,6 +93,7 @@ export function Composer(p: Props) {
   const [text, setText] = useState("");
   const [templateId, setTemplateId] = useState("");
   const [missing, setMissing] = useState<string[]>([]);
+  const [waits, setWaits] = useState(false);
   const [draft, setDraft] = useState<ReplyDraft | null>(null);
   /** The autopilot's draft in the box, and the last one offered: each fills the box once. */
   const [draftOf, setDraftOf] = useState("");
@@ -108,6 +111,7 @@ export function Composer(p: Props) {
     setDraftOf(offer.decisionId);
     setTemplateId("");
     setMissing([]);
+    setWaits(false);
     setDraft(null);
   };
   // never over something a person has typed
@@ -126,6 +130,7 @@ export function Composer(p: Props) {
       setText("");
       setTemplateId("");
       setMissing([]);
+      setWaits(false);
       setDraft(null);
       setDraftOf("");
     }, 0);
@@ -153,6 +158,7 @@ export function Composer(p: Props) {
       if (r) {
         setText(r.text);
         setMissing(r.missing);
+        setWaits(r.held);
         setDraft(null);
         setDraftOf("");
       }
@@ -170,6 +176,7 @@ export function Composer(p: Props) {
       setDraft(r);
       setTemplateId("");
       setMissing([]);
+      setWaits(false);
       if (r.body.trim()) {
         setText(r.body);
         setDraftOf("");
@@ -275,6 +282,15 @@ export function Composer(p: Props) {
           {missing.length ? (
             <p className="text-xs text-danger" data-testid="missing-vars">
               {p.labels.missing}: {missing.join(", ")}
+            </p>
+          ) : null}
+          {waits ? (
+            <p
+              className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground"
+              role="status"
+              data-testid="text-waits"
+            >
+              {p.labels.waits}
             </p>
           ) : null}
           {draft ? (

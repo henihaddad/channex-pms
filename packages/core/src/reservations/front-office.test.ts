@@ -3,7 +3,6 @@ import fc from "fast-check";
 import { LocalDate } from "../shared/local-date.js";
 import {
   bookingBalance,
-  checkinFormState,
   revisionEvent,
   splitFullName,
   spreadTotal,
@@ -137,24 +136,6 @@ describe("stayPhase", () => {
         expect(p.kind === "in_house" || (p.kind === "arrives" && p.inDays === 0)).toBe(night);
       }),
     );
-  });
-});
-
-describe("checkinFormState", () => {
-  it("counts the booker as listed once the form is saved", () => {
-    expect(checkinFormState({ completedAt: null, guestsListed: 0, guestsExpected: 2 })).toEqual({
-      kind: "not_started",
-      listed: 0,
-    });
-    expect(
-      checkinFormState({ completedAt: "2026-11-01T10:00:00Z", guestsListed: 0, guestsExpected: 1 }),
-    ).toEqual({ kind: "done", listed: 1 });
-    expect(
-      checkinFormState({ completedAt: "2026-11-01T10:00:00Z", guestsListed: 1, guestsExpected: 3 }),
-    ).toEqual({ kind: "missing_guests", missing: 2, listed: 1 });
-    expect(
-      checkinFormState({ completedAt: "2026-11-01T10:00:00Z", guestsListed: 2, guestsExpected: 2 }),
-    ).toEqual({ kind: "done", listed: 2 });
   });
 });
 

@@ -179,7 +179,9 @@ export const POST = publicRoute("test_hook", async (req) => {
   // spec 10: holds expire on request so the funnel's BE-5 path can be asserted without the worker
   if (body.expireHoldsNow && body.orgId)
     await asSystem(c.db.db, body.orgId, (tx) =>
-      tx.execute(sql`update booking_hold set expires_at = now() where state = 'held'`),
+      tx.execute(
+        sql`update booking_hold set expires_at = now() - interval '1 second' where state = 'held'`,
+      ),
     );
   const holds = await expireHolds(
     {

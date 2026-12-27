@@ -21,10 +21,12 @@ import {
 import { channelLabel, clock, dayMonth, elapsed, nightsBetween } from "@/lib/format";
 import { InboxKeys } from "./inbox-keys";
 import { presetDate, SNOOZE_TIME } from "./snooze";
+import { CheckInCard } from "@/components/check-in-panel";
 import { StayExtrasCard } from "@/components/stay-extras-card";
 import { Requests } from "@/components/stay-extras-requests";
 import { guard, partOf } from "@/server/guard";
 import { providerLabel } from "@/server/inbox";
+import { loadCheckInPanel } from "../reservations/check-in/check-in.actions";
 import { loadStayExtras } from "../reservations/extras/extras.actions";
 import { RequestCard } from "../reservations/requests/request-card";
 import { PauseAutopilot, ResumeAutopilot, SentAnswer, WaitingAnswer } from "./autopilot-answer";
@@ -76,6 +78,7 @@ export default async function InboxPage({
   const tg = await getTranslations("guides");
   const ta = await getTranslations("autopilot");
   const te = await getTranslations("stayExtras");
+  const tc = await getTranslations("checkInDesk");
   const locale = await getLocale();
   const messages = await getMessages();
   // three independent reads, three transactions: run them together, not one after the other
@@ -179,13 +182,12 @@ export default async function InboxPage({
   })();
   const openRow = open ? listing.rows.find((r) => r.id === open.detail.id) : undefined;
   const booking = open?.detail.booking ?? null;
-  // what this guest asked to add, and what the team can give them without leaving the conversation
-  const extras =
-    open && booking
-      ? await partOf(() =>
-          loadStayExtras({ propertyId: open.detail.propertyId, bookingId: booking.id }),
-        )
-      : null;
+  // what this guest asked to add and how far their check-in is, without leaving the conversation
+  const stay = open && booking && { propertyId: open.detail.propertyId, bookingId: booking.id };
+  const [extras, checkIn] = stay
+    ? await Promise.all([partOf(() => loadStayExtras(stay)), partOf(() => loadCheckInPanel(stay))])
+    : [null, null];
+  const asked = checkIn && checkIn.steps.length > 0 && !checkIn.forgotten ? checkIn : null;
   const lastInbound = open
     ? [...open.detail.messages]
         .reverse()
@@ -258,6 +260,8 @@ export default async function InboxPage({
           failed: messages.autopilot.failed,
         },
         stayExtras: messages.stayExtras,
+        checkInDesk: messages.checkInDesk,
+        checkIn: messages.checkIn,
       }}
     >
       <div className="flex flex-col gap-5" data-own-keys="inbox">
@@ -550,6 +554,28 @@ export default async function InboxPage({
                     <LinkButton href={`/reservations/${booking.id}`} size="sm">
                       {t("reservation")}
                     </LinkButton>
+                  ) : null}
+                  {asked ? (
+                    <details data-testid="conversation-check-in" data-done={asked.done}>
+                      <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-full border border-border-control px-3 text-[13px] font-semibold pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+                        {tc("card.pill")}
+                        {asked.done ? (
+                          <>
+                            <span aria-hidden="true" className="text-success">
+                              ✓
+                            </span>
+                            <span className="sr-only">({tc("arrivals.done")})</span>
+                          </>
+                        ) : (
+                          <span className="font-normal text-muted">
+                            {tc("kpi.toDo", { n: asked.steps.filter((s) => !s.done).length })}
+                          </span>
+                        )}
+                      </summary>
+                      <div className="absolute end-3 top-full z-20 mt-1 max-h-[60vh] w-96 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-xl border border-border bg-surface p-4 shadow-float">
+                        <CheckInCard panel={asked} bare />
+                      </div>
+                    </details>
                   ) : null}
                   {extras && (extras.open || extras.orders.some((o) => o.state === "confirmed")) ? (
                     <details data-testid="conversation-extras">
@@ -933,6 +959,9 @@ export default async function InboxPage({
                     preview: t("previewing"),
                     noteHint: t("noteHint"),
                     missing: t("missing"),
+                    waits: tc("card.textWaits", {
+                      guest: open.detail.guestName.split(" ")[0] ?? "",
+                    }),
                     switchConfirm: t("switchConfirm"),
                     suggest: t("suggest"),
                     suggesting: t("suggesting"),

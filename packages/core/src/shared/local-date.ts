@@ -86,3 +86,12 @@ export class LocalDate {
 export function dayNumber(iso: string): number {
   return Math.round(Date.parse(`${iso}T00:00:00Z`) / 86_400_000);
 }
+
+/** The calendar day it is at a place when an instant happens there. */
+export const dayIn = (iso: string, timeZone: string): string =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));

@@ -219,7 +219,10 @@ export const guestSession = pgTable(
   (t) => [index("guest_session_booking_idx").on(t.bookingId)],
 );
 
-/** Online pre-check-in (spec 10 §10.6): feeds the front desk board. */
+/**
+ * How far a guest is with checking in online (spec 10 §10.6a): feeds the front desk board. Who
+ * comes is in `stay_person`; `guests` holds only what older forms wrote down.
+ */
 export const preCheckin = pgTable("pre_checkin", {
   bookingId: uuid("booking_id")
     .primaryKey()
@@ -228,9 +231,26 @@ export const preCheckin = pgTable("pre_checkin", {
     .notNull()
     .references(() => organization.id),
   arrivalTime: text("arrival_time"),
+  /** "I don't know yet" is an answer too. */
+  arrivalUnknown: boolean("arrival_unknown").notNull().default(false),
+  /** How many come, once the guest has said so. */
+  coming: integer("coming"),
+  party: text("party"), // family|group
+  /** Whose questions the guests answered (`Authority`): its law says how long the answers stay. */
+  authority: text("authority"),
   idDocumentRef: text("id_document_ref"),
   preferences: text("preferences"),
   guests: jsonb("guests").notNull().default([]).$type<Array<{ name: string; surname: string }>>(),
+  /** Since when nothing is missing; empty again when something is. */
   completedAt: ts("completed_at"),
+  /** The team let them in without the rest. */
+  codeReleasedAt: ts("code_released_at"),
+  codeReleasedBy: uuid("code_released_by"),
+  /** Since when nothing keeps the door code back; empty while the check-in does. */
+  codeFreeAt: ts("code_free_at"),
+  /** When a message last took the link to the form to the guest, whoever wrote it. */
+  linkSentAt: ts("link_sent_at"),
+  /** When the answers about the guests were deleted, as the law wants. */
+  forgottenAt: ts("forgotten_at"),
   updatedAt: ts("updated_at").notNull().default(now()),
 });

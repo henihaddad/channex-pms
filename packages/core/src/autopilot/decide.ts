@@ -1,7 +1,7 @@
 import { pickGuide, sectionWritten } from "../guides/service.js";
 import type { PropertyGuide } from "../guides/types.js";
 import { inQuietHours } from "../messaging/automation.js";
-import { dayNumber } from "../shared/local-date.js";
+import { dayIn, dayNumber } from "../shared/local-date.js";
 import type { StayOffer, WhyClosed } from "../upsells/types.js";
 import {
   answerAsk,
@@ -54,15 +54,6 @@ const ORDER: readonly HoldKind[] = [
 
 const isLanguage = (l: string | null): l is AutopilotLanguage =>
   (AUTOPILOT_LANGUAGES as readonly (string | null)[]).includes(l);
-
-/** The property's own calendar day. */
-export const dayIn = (iso: string, timeZone: string): string =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(iso));
 
 function phaseOf(facts: AutopilotFacts, today: string): Phase {
   const { stay } = facts;

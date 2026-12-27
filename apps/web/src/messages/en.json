@@ -832,7 +832,8 @@
       "addRatePlan": "Add rate plan",
       "channexNow": "Checked just now",
       "setupStopped": "Setup stopped (attempt {n}):",
-      "bulkCells": "{count, plural, one {# night changed} other {# nights changed}}"
+      "bulkCells": "{count, plural, one {# night changed} other {# nights changed}}",
+      "noCountry": "Choose a country"
     },
     "airbnbImport": {
       "title": "Import from Airbnb",
@@ -1588,9 +1589,7 @@
     },
     "chips": {
       "updatedBy": "Updated by {channel} {when}",
-      "updatedByYou": "Updated {when}",
-      "formDone": "Online check-in done",
-      "formMissing": "{n, plural, one {Missing # guest} other {Missing # guests}}"
+      "updatedByYou": "Updated {when}"
     },
     "tiles": {
       "checkIn": "Check-in",
@@ -1708,11 +1707,7 @@
       "show": "Show (audited)",
       "revealedFor": "Shown for {name}, audited",
       "portal": "Portal",
-      "openPortal": "Open as the guest",
-      "form": "Online check-in",
-      "formDone": "Done",
-      "formDoneAt": "Done · arrives {time}",
-      "formNotStarted": "Not started"
+      "openPortal": "Open as the guest"
     },
     "instrument": {
       "expires": "expires {expiry}",
@@ -1751,7 +1746,9 @@
       "automation": "Automation",
       "guest": "Guest",
       "staff": "Staff",
-      "guest_left": "Guest wrote that they had left"
+      "guest_left": "Guest wrote that they had left",
+      "rules_signed": "House rules signed",
+      "reported": "Reported to {authority}"
     },
     "turnover": {
       "title": "Turnover",
@@ -1830,72 +1827,6 @@
       "pickOtherDates": "Pick other dates or another room to create it.",
       "cancel": "Cancel",
       "sideEffects": "Saving closes these nights on every channel within a minute, plans the turnover and puts the stay on the calendar."
-    },
-    "checkin": {
-      "title": "Online check-in",
-      "frontDesk": "Front desk and room rack",
-      "kpi": {
-        "arrivals": "Arrivals · 7 days",
-        "formsDone": "Online check-ins done",
-        "missing": "{n} missing",
-        "allDone": "all done",
-        "reminders": "Reminders scheduled",
-        "remindersHint": "by your before-arrival message",
-        "noRule": "no before-arrival message is on",
-        "registrations": "Registrations to file",
-        "registrationsHint": "filing is not connected yet; export instead"
-      },
-      "upcoming": "Upcoming arrivals",
-      "sendReminders": "Send reminders · {n}",
-      "exportRegistrations": "Export registrations",
-      "col": {
-        "guest": "Guest",
-        "form": "Online check-in",
-        "listed": "Guests listed",
-        "id": "ID",
-        "balance": "Balance",
-        "code": "Door code"
-      },
-      "empty": "Nobody arrives in the next seven days.",
-      "form": {
-        "done": "Done",
-        "notStarted": "Not started"
-      },
-      "listedOf": "{listed} of {expected}",
-      "idOnFile": "On file",
-      "code": {
-        "sent": "Sent",
-        "ready": "Code ready {when}",
-        "notIssued": "Not issued"
-      },
-      "fill": {
-        "title": "What guests fill in",
-        "lead": "Asked in the guest portal, linked from the confirmation and from your reminders. Takes about two minutes.",
-        "names": "Names of every guest",
-        "namesHint": "For the police registration",
-        "arrival": "Arrival time",
-        "arrivalHint": "Lets the cleaner and the host plan",
-        "preferences": "Preferences",
-        "preferencesHint": "Beds, cot, anything to prepare",
-        "id": "ID document photo",
-        "idHint": "Not asked yet: the portal has no upload",
-        "required": "Required",
-        "optional": "Optional",
-        "notAsked": "Not asked"
-      },
-      "rules": {
-        "title": "Rules",
-        "lead": "How check-in works today.",
-        "code": "Door code is released",
-        "codeValue": "In the guest portal, a set number of hours before the code becomes valid (booking engine settings). It does not wait for the form or the balance.",
-        "remind": "Remind guests",
-        "remindValue": "By your before-arrival message, and on demand with Send reminders.",
-        "remindNone": "Only on demand with Send reminders.",
-        "automation": "Set it up in Automation",
-        "export": "Registration export",
-        "exportValue": "A CSV of the named guests for the next seven days; filing with SEF or Alloggiati is not connected."
-      },
-      "reminderBody": "Hi {name}, before you arrive at {property}, please complete your online check-in. It takes about two minutes: {url}"
     },
     "errors": {
       "checkFields": "Check the fields marked below.",
@@ -2497,7 +2428,8 @@
     "threadTools": "Close, snooze, tag",
     "errors": {
       "emptyMessage": "Write a message first.",
-      "emptyNote": "Write the note first."
+      "emptyNote": "Write the note first.",
+      "openVariables": "Something is still open in this text: {fields}. Fill it in or take it out first."
     },
     "nightsCount": "{n, plural, one {# night} other {# nights}}",
     "guestReplied": "Guest replied {ago} · target is {target} min",
@@ -2593,8 +2525,14 @@
         "noText": "The message or the booking no longer exists",
         "nothing": "The calendar left nothing to offer for this stay",
         "noPage": "This channel does not allow the link to the guest page",
-        "missing": "No value yet for: {fields}"
-      }
+        "missing": "No value yet for: {fields}",
+        "waits": "The door code waits for the online check-in",
+        "noCheckIn": "This stay has no online check-in"
+      },
+      "checkInOpen": "only while the check-in is not done",
+      "onlyCheckIn": "Only while the online check-in is not done",
+      "onlyCheckInHint": "Whoever is done hears nothing, and nobody is asked twice within a day.",
+      "previewWaits": "The way in waits until this guest has checked in online. The message goes out the moment they are done."
     },
     "rev": {
       "rating12": "Rating · 12 months",
@@ -3389,40 +3327,21 @@
     "skip": "Skip to content",
     "linkRequired": "Open the link from your confirmation email to see your stay.",
     "linkInvalid": "This link is invalid or has expired.",
-    "reference": "Reference",
-    "status": "Status",
-    "access": "Door code",
     "accessHidden": "Appears here from {when}.",
     "accessCode": "Door code",
     "accessValid": "Valid {from} to {to}",
     "houseManual": "Arrival instructions and house manual",
-    "preCheckin": "Online check-in",
-    "arrivalTime": "Arrival time",
-    "preferences": "Preferences",
-    "guests": "Guests travelling",
-    "savePreCheckin": "Save details",
-    "saving": "Saving…",
-    "preCheckinDone": "Online check-in done on {time}",
-    "extras": "Add to your stay",
-    "extraPrice": "{price} per {per, select, night {night} person {person} other {stay}}",
-    "addExtra": "Add",
-    "addExtraNamed": "Add {extra}",
-    "folio": "Your bill",
     "balance": "Balance",
     "messages": "Message the property",
     "send": "Send",
     "sending": "Sending…",
     "messagePlaceholder": "Ask anything about your stay",
-    "cancel": "Cancel this booking",
     "cancelFee": "If you cancel now, you pay a {fee} cancellation fee.",
     "cancelFree": "You can cancel now at no cost.",
     "cancelConfirm": "Yes, cancel my booking",
     "cancelling": "Cancelling…",
     "cancelled": "This booking is cancelled.",
     "cancelNotAllowed": "This booking can no longer be cancelled online; message the property.",
-    "review": "Leave a review",
-    "invoice": "Invoice",
-    "nights": "{count, plural, one {# night} other {# nights}}",
     "yourStay": "Your stay",
     "greetDays": "Hello {name}, you arrive in {days, plural, one {# day} other {# days}}.",
     "greetTomorrow": "Hello {name}, you arrive tomorrow.",
@@ -3435,8 +3354,6 @@
     "directions": "Directions",
     "addToCalendar": "Add to calendar",
     "accessNone": "No door code for this stay; your host will tell you how to get in.",
-    "beforeArrive": "Before you arrive",
-    "preCheckinHint": "Tell us when you arrive and who is coming. Two minutes, and check-in is quicker.",
     "checkOutTitle": "Check-out",
     "checkOutLine": "{date} by {time}. Leave the keys as the guide says.",
     "yourBooking": "Your booking",
@@ -3448,7 +3365,10 @@
     "noMessages": "Ask {host} anything about your stay.",
     "you": "You",
     "poweredBy": "Powered by",
-    "messagesTitle": "Messages"
+    "messagesTitle": "Messages",
+    "accessHeld": "Appears here once you have checked in online.",
+    "accessHeldFrom": "Appears here from {when}, once you have checked in online.",
+    "checkInNow": "Check in online"
   },
   "engine": {
     "title": "Booking site",
@@ -5092,7 +5012,8 @@
       "listing": "the listing",
       "booking": "the booking",
       "code": "the door code",
-      "offers": "your calendar"
+      "offers": "your calendar",
+      "check_in": "the online check-in"
     },
     "topics": {
       "check_in_time": "Check-in time",
@@ -5519,5 +5440,658 @@
       "add": "Add to the stay",
       "close": "Close"
     }
+  },
+  "checkIn": {
+    "title": "Online check-in",
+    "back": "Back to your stay",
+    "dates": "{arrival} → {departure} · {nights, plural, one {# night} other {# nights}}",
+    "poweredBy": "Powered by",
+    "stepsLabel": "Steps",
+    "stepN": "Step {n}:",
+    "stepDone": "done",
+    "steps": {
+      "arrival": "Arrival",
+      "guests": "Guests",
+      "rules": "House rules"
+    },
+    "saving": "Saving…",
+    "saveNext": "Save and continue",
+    "saveLast": "Save and finish",
+    "later": "Save and finish later",
+    "finishLater": "Finish later",
+    "continue": "Continue",
+    "change": "Change",
+    "read": "Read",
+    "fillIn": "Fill in",
+    "optional": "optional",
+    "choose": "Choose…",
+    "add": "Add a guest",
+    "remove": "Remove",
+    "removeN": "Remove guest {n}",
+    "removed": "Guest removed",
+    "guestN": "Guest {n}",
+    "wrong": "{field} (to be checked)",
+    "day": "Day",
+    "month": "Month",
+    "year": "Year",
+    "missingTitle": "{n, plural, one {One answer needs another look} other {# answers need another look}}",
+    "townWhich": "Which {town} do you mean?",
+    "sameHome": "Same home address and contact as {name}",
+    "forgotten": "Your answers have been deleted, as the law asks. There is nothing left to do.",
+    "forgottenSent": "Your answers were sent to {authority} and then deleted, as the law asks. There is nothing left to do.",
+    "card": {
+      "hint": "Two minutes now, and arriving is quicker.",
+      "held": "Your door code appears on this page once this is done.",
+      "start": "Start",
+      "go": "Continue",
+      "doneOn": "Done on {date}. Thank you!",
+      "look": "See or change it"
+    },
+    "arrival": {
+      "title": "When do you arrive?",
+      "time": "Arrival time",
+      "unknown": "I don’t know yet",
+      "unknownYet": "You don’t know the time yet",
+      "missing": "Choose a time, or tick “I don’t know yet”.",
+      "from": "You can come in from {time}.",
+      "early": "Would you like to come earlier?",
+      "wishes": "Anything we should know?",
+      "wishesExample": "A cot, an allergy, a late flight…"
+    },
+    "guests": {
+      "title": "Who is staying?",
+      "count": "How many of you are staying?",
+      "countHint": "Children and babies count too.",
+      "fewer": "One guest fewer",
+      "more": "One guest more",
+      "party": "Are you a family or a group?",
+      "family": "A family",
+      "group": "A group",
+      "empty": "Not filled in yet",
+      "left": "{n, plural, one {# answer missing} other {# answers missing}}",
+      "complete": "Complete",
+      "fill": "Continue with {name}",
+      "nOf": "Guest {n} of {of}",
+      "all": "See all guests",
+      "notAlone": "Are more of you coming?",
+      "notComing": "This guest isn’t coming",
+      "removeTitle": "Remove {name}?",
+      "removeBody": "Their answers are deleted, and you are one guest fewer.",
+      "removeConfirm": "Remove",
+      "removeCancel": "Keep"
+    },
+    "groups": {
+      "who": "About you",
+      "them": "About this guest",
+      "document": "ID document",
+      "child": "Travelling with an adult",
+      "home": "Home",
+      "reach": "Contact"
+    },
+    "fields": {
+      "nationality": "Nationality",
+      "firstName": "First name",
+      "surname": "Last name",
+      "secondSurname": "Second last name",
+      "birthDate": "Date of birth",
+      "sex": "Sex",
+      "birthCountry": "Country of birth",
+      "birthPlace": "Town of birth",
+      "documentType": "Document",
+      "documentNumber": "Document number",
+      "passportNumber": "Passport number",
+      "dniNumber": "DNI number",
+      "nieNumber": "NIE number",
+      "documentSupport": "Support number",
+      "documentCountry": "Country that issued it",
+      "documentPlace": "Town that issued it",
+      "guardianId": "Adult they are with",
+      "kinship": "What that adult is to the child",
+      "kinshipOf": "What is {adult} to this child?",
+      "residenceCountry": "Country of residence",
+      "address": "Street and number",
+      "postalCode": "Postcode",
+      "residenceCity": "Town",
+      "phone": "Phone",
+      "email": "Email"
+    },
+    "sex": {
+      "female": "Female",
+      "male": "Male",
+      "other": "X or not stated"
+    },
+    "documents": {
+      "id_card": "ID card",
+      "dni": "DNI",
+      "passport": "Passport",
+      "residence_card": "Spanish residence card (NIE)",
+      "driving_licence": "Driving licence",
+      "other": "Another document"
+    },
+    "kinship": {
+      "parent": "Parent",
+      "grandparent": "Grandparent",
+      "sibling": "Brother or sister",
+      "uncle_aunt": "Uncle or aunt",
+      "guardian": "Legal guardian",
+      "other": "Someone else"
+    },
+    "hints": {
+      "firstName": "Only one name in the passport? Write it as the last name and leave this empty.",
+      "sex": "As the document says.",
+      "supportDni": "On the front of the DNI: nine characters, such as ABC123456.",
+      "supportNie": "On the card: the letter E and eight digits, such as E12345678.",
+      "townItalian": "In Italian, such as Firenze or Roma.",
+      "documentPlace": "The Italian town whose office issued it, as the document says.",
+      "phone": "A phone number or an email address is enough."
+    },
+    "problems": {
+      "missing": "Please fill this in.",
+      "choose": "Please choose one.",
+      "latin": "Please use the letters A to Z, as in the bottom lines of the passport.",
+      "too_long": "This is too long for the authority’s form. Please shorten it.",
+      "date": "This date doesn’t exist. Please check it, and write the year with four digits.",
+      "future": "This date is after your arrival.",
+      "country": "The authority has no code for this country. Please ask your host what to do.",
+      "document": "The number and its letter don’t go together. Please check both.",
+      "support": "This should be nine letters and digits.",
+      "town": "We can’t find this town. Please check how it is written.",
+      "townChoose": "There is more than one town like this. Please choose yours below.",
+      "phone": "This doesn’t look like a phone number.",
+      "email": "This doesn’t look like an email address.",
+      "guardian": "Please choose an adult of this booking.",
+      "name": "Please write the name."
+    },
+    "why": {
+      "title": "Why do we ask this?",
+      "siba": "Portuguese law asks every host to report guests from other countries to the authorities (SIBA). Guests with Portuguese nationality only give their name.",
+      "ses": "Spanish law asks every host to report everyone who stays to the Ministry of the Interior (SES.HOSPEDAJES, Royal Decree 933/2021).",
+      "alloggiati": "Italian law asks every host to report everyone who stays to the police (Alloggiati Web).",
+      "police_form": "French law asks every host to keep a form about each guest from another country, for the police. Guests with French nationality only give their name.",
+      "sees": "{host} sees your answers, and the authority the law names. Nobody else.",
+      "kept_siba": "Your answers are deleted a year after your stay.",
+      "kept_ses": "Your answers are deleted after three years, which is how long Spanish law tells hosts to keep them.",
+      "kept_alloggiati": "Your answers are deleted once they have been sent.",
+      "kept_police_form": "Your answers are deleted six months after your stay.",
+      "noCopy": "You never have to send a photo or a copy of a document.",
+      "names": "So that {host} knows who to expect. The names are deleted thirty days after your stay."
+    },
+    "rules": {
+      "title": "House rules",
+      "intro": "Please read what {host} asks of guests, and sign at the end.",
+      "languages": "Read this in another language",
+      "agree": "I have read this and agree to it.",
+      "agreeMissing": "Please tick the box if you agree.",
+      "draw": "Sign here",
+      "drawHint": "With a finger, a pen or the mouse. If you can’t, your name below is your signature.",
+      "clear": "Clear",
+      "signer": "Your full name",
+      "sign": "Sign",
+      "signing": "Signing…",
+      "signedOn": "Signed by {name}, {when}",
+      "signatureOf": "Signature of {name}",
+      "newDates": "Your dates have changed since you signed. Please sign again for the new ones."
+    },
+    "done": {
+      "title": "You’re all set",
+      "all": "Your online check-in is done. Thank you!",
+      "codeNow": "Your door code is on the page of your stay.",
+      "codeFrom": "Your door code appears on the page of your stay from {when}.",
+      "codeNone": "{host} will tell you how to get in.",
+      "tooEarly": "You plan to arrive at {time}, and you can come in from {from}.",
+      "write": "Write to {host}",
+      "arrive": "You arrive at {time}",
+      "deleted": "Deleted, as the law asks"
+    },
+    "refused": {
+      "not_found": "That guest is no longer on the list. Here is where you are.",
+      "not_asked": "That isn’t needed for this stay any more.",
+      "forgotten": "Your answers have been sent and deleted, so they can’t be changed. Write to {host} if something was wrong.",
+      "too_many": "One check-in is for at most {most} guests. Write to {host} if more of you are coming.",
+      "rules_changed": "{host} changed the rules while you were reading them. Please read them again.",
+      "not_signed": "Tick the box and write your name to agree."
+    },
+    "comma": ", "
+  },
+  "checkInDesk": {
+    "title": "Online check-in",
+    "lead": "Who arrives, what they still have to answer, and which guests an authority wants to hear of.",
+    "settings": "What guests are asked",
+    "frontDesk": "Front desk",
+    "comma": ", ",
+    "andMore": "{fields} and {n} more",
+    "moreGuests": "{n, plural, one {# more guest with something missing} other {# more guests with something missing}}",
+    "notNamed": "{n, plural, one {# guest nobody has named yet} other {# guests nobody has named yet}}",
+    "when": {
+      "today": "today, {time}",
+      "yesterday": "yesterday, {time}",
+      "day": "{day}, {time}"
+    },
+    "kpi": {
+      "arrivals": "Arrivals in {days} days",
+      "today": "{n} today",
+      "noneToday": "nobody today",
+      "done": "Checked in online",
+      "of": "{n} of {of}",
+      "nobodyAsked": "nobody is asked anything",
+      "allDone": "everyone is done",
+      "toDo": "{n} still to do",
+      "report": "Stays to report",
+      "late": "{n, plural, one {# is late} other {# are late}}",
+      "next": "next one by {when}",
+      "nothingDue": "nothing to send today",
+      "noLaw": "no listing where we know the form",
+      "off": "Off",
+      "on": "On",
+      "switchOn": "let guests fill it in themselves",
+      "messages": "Automatic messages",
+      "messagesOn": "guests are asked by themselves",
+      "messagesOff": "you ask each guest by hand"
+    },
+    "noCountry": {
+      "title": "Some listings do not say which country they are in",
+      "text": "Which guests have to be reported depends on it. Choose the country of:"
+    },
+    "suggest": {
+      "title": "{n, plural, one {# listing} other {# listings}} could leave the registration of guests to the online check-in",
+      "text": {
+        "siba": "In Portugal, guests from other countries are reported to SIBA within three working days of arriving. Let your guests answer the questions before they come: you get one file to upload.",
+        "ses": "In Spain, everyone who stays is reported to SES.HOSPEDAJES within 24 hours. Let your guests answer the questions before they come: you get one file to upload.",
+        "alloggiati": "In Italy, everyone who stays is reported on Alloggiati Web within 24 hours of arriving. Let your guests answer the questions before they come: you get one file to upload.",
+        "police_form": "In France, every guest from another country signs a police form that you keep for six months. Let your guests fill it in before they come: you only print it."
+      },
+      "go": "Set it up"
+    },
+    "arrivals": {
+      "title": "Arrivals",
+      "sub": "The next {days} days, and who is in the house.",
+      "none": "Nobody arrives in the next days.",
+      "today": "Today, {day}",
+      "tomorrow": "Tomorrow, {day}",
+      "inHouse": "{n, plural, one {# stay in the house} other {# stays in the house}}",
+      "at": "Arrives at {time}",
+      "noTimeYet": "Does not know the time yet",
+      "noTime": "No arrival time yet",
+      "forgotten": "Reported, and the answers deleted as the law asks",
+      "nothingAsked": "Nothing is asked for this stay",
+      "done": "Done",
+      "steps": "What is asked",
+      "stepDone": "done",
+      "stepOpen": "missing",
+      "leftOut": "Not asked of guests from Airbnb, because of its own rules: {what}.",
+      "code": {
+        "held": "Door code waits for this",
+        "sent": "Door code sent",
+        "ready": "Door code from {when}",
+        "none": "No door code"
+      },
+      "not": {
+        "channel": "Airbnb allows no form of yours for this stay",
+        "no_address": "No email address to write to"
+      },
+      "linkSent": "Link sent {when}",
+      "leftOutWhy": "Why?"
+    },
+    "ask": {
+      "title": "Write to {guest}?",
+      "titleMany": "{n, plural, one {Write to # guest?} other {Write to # guests?}}",
+      "body": "They get this message in the language they speak: {language}.",
+      "bodyMany": "Each of them gets a message in their own language, with their own link. Whoever got the link in the last 20 hours is left out.",
+      "example": "This is what {guest} gets ({language}).",
+      "send": "Send",
+      "sendMany": "{n, plural, one {Send # message} other {Send # messages}}",
+      "cancel": "Don’t send",
+      "sending": "Sending…",
+      "sent": "{n, plural, one {Message sent} other {# messages sent}}",
+      "failed": "That did not work. Try again.",
+      "invite": "Send the link",
+      "remind": "Remind",
+      "inviteName": "Send {guest} the link to the online check-in",
+      "remindName": "Remind {guest} of the online check-in",
+      "many": "{n, plural, one {Ask # guest} other {Ask # guests}}"
+    },
+    "report": {
+      "title": "Guests to report",
+      "sub": "One file for each authority, ready to upload on its own page. Nothing is sent from here: you upload it, then say that it is sent.",
+      "none": "Nobody to report right now.",
+      "open": "Open {authority}",
+      "noNumbers": {
+        "title": "A file needs the numbers the authority gave you",
+        "text": "{authority} knows each listing by its own numbers. Enter them once, for:",
+        "add": "Enter the numbers of {listing}"
+      },
+      "ready": "{stays, plural, one {# stay} other {# stays}} ready, {people, plural, one {# guest} other {# guests}}",
+      "wasDue": "was due {when}",
+      "by": "by {when}",
+      "fileNo": "file no. {n}",
+      "download": "Download the file",
+      "upload": "Upload it on {authority}",
+      "mark": "Mark as sent",
+      "afterDownload": "Uploaded it? Then mark it as sent. If a guest changes something afterwards, the stay comes back here.",
+      "nothingNow": "Nothing to send right now.",
+      "later": "{n, plural, one {# stay still to come} other {# stays still to come}}",
+      "sentLately": "{n, plural, one {# stay sent in the last days} other {# stays sent in the last days}}",
+      "marked": "{n, plural, one {Marked as sent} other {# stays marked as sent}}",
+      "unmarked": "No longer marked as sent",
+      "failed": "That did not work. Try again.",
+      "people": "{n, plural, one {# guest} other {# guests}}",
+      "from": "can be sent from {when}",
+      "arrivedOn": "arrived {day}",
+      "arrivesOn": "arrives {day}",
+      "byHand": "The upload only takes arrivals of today and yesterday. This one has to be typed in on the page itself.",
+      "sheet": "See the answers",
+      "print": "Print the forms",
+      "markName": "Mark the stay of {guest} as sent",
+      "kept": "Signed and kept",
+      "keptName": "The forms of {guest} are signed and kept",
+      "undo": "Undo",
+      "undoName": "The stay of {guest} is not sent after all",
+      "states": {
+        "late": "Late",
+        "changed": "Changed since it was sent",
+        "open": "Ready to send",
+        "answers": "Answers missing",
+        "later": "Complete",
+        "form": "Ready to print and sign",
+        "filed": "Sent",
+        "nobody": "Nobody to report"
+      },
+      "more": "{n, plural, one {# more stay} other {# more stays}}"
+    },
+    "table": {
+      "text": "For a country without a file of its own, or for your records:",
+      "download": "all answers as a table (CSV)"
+    },
+    "card": {
+      "title": "Online check-in",
+      "doneOn": "Done on {date}",
+      "arrivesAt": "arrives at {time}",
+      "noTimeYet": "the guest does not know the time yet",
+      "guestsTitle": "Guests",
+      "complete": "complete",
+      "wishes": "The guest’s wishes",
+      "signed": "signed {when}",
+      "signedBefore": "Signed for other dates than the stay has now, so the guest is asked again.",
+      "leftOut": "Not asked, because of Airbnb’s own rules:",
+      "leftOutWhat": {
+        "names": "the names of everyone",
+        "rules": "a signature under your rules",
+        "hold": "the door code does not wait"
+      },
+      "held": "The door code and every message that says how to get in wait until this is done.",
+      "letIn": "Let them in anyway",
+      "letInTitle": "Give out the door code without the check-in?",
+      "letInBody": "{guest} gets the way in at the usual time. The questions stay open, and you can take this back.",
+      "letInConfirm": "Give it out",
+      "letInCancel": "Keep waiting",
+      "released": "Your team let this guest in without the rest of the check-in.",
+      "waitAgain": "Let the code wait again",
+      "sheets": "Answers and forms to print",
+      "forgotten": "The answers were deleted, as the law asks.",
+      "nothing": "Nothing is asked for this stay.",
+      "failed": "That did not work. Try again.",
+      "chipDone": "Checked in online",
+      "chipOpen": "Online check-in not done",
+      "pill": "Check-in",
+      "textWaits": "The way in waits until {guest} has checked in online. Take it out of this text, or let them in under Check-in above."
+    },
+    "messages": {
+      "invite": {
+        "template": "Online check-in: invitation",
+        "rule": "Online check-in, a week before"
+      },
+      "remind": {
+        "template": "Online check-in: reminder",
+        "rule": "Online check-in, the day before"
+      }
+    }
+  },
+  "checkInSheets": {
+    "page": "Check-in sheets",
+    "back": "Back to the reservation",
+    "print": "Print or save as PDF",
+    "hint": "Everything here comes from what the guest answered.",
+    "blank": "An empty line is something nobody has answered yet: print the sheet and let the guest write it in.",
+    "forgotten": "The answers were deleted, as the law asks.",
+    "nothing": "There is nothing to print for this stay yet.",
+    "title": "Guests",
+    "property": "Property",
+    "address": "Address",
+    "reference": "Booking",
+    "arrival": "Arrival",
+    "departure": "Departure",
+    "guest": "Guest",
+    "children": "Children with them",
+    "signature": "Signature",
+    "agreement": "House rules, signed",
+    "signatureOf": "Signature of {name}",
+    "typed": "Signed by writing their name.",
+    "signedAt": "Signed on",
+    "signedFor": "For the stay",
+    "ip": "From the internet address",
+    "browser": "With the browser",
+    "hash": "Fingerprint of the text (SHA-256)",
+    "fromTo": "{from} to {to}"
+  },
+  "checkInSetup": {
+    "title": "What guests are asked",
+    "lead": "Guests answer on a page of their own before they come. You decide what it asks, and what waits for it.",
+    "noListings": "There is no listing yet",
+    "noListingsHint": "The online check-in is about the guests of a listing. Add your first one.",
+    "addListing": "Add a listing",
+    "listing": {
+      "for": "Settings for",
+      "all": "All listings",
+      "ownMark": "{listing} (own settings)",
+      "isOwn": "This listing has settings of its own.",
+      "isShared": "This listing follows the settings of all listings. Saving here gives it its own.",
+      "follow": "Follow all listings again",
+      "follows": "The listing follows the others again."
+    },
+    "ask": {
+      "title": "Before they arrive",
+      "arrival": {
+        "name": "When they arrive",
+        "hint": "So that the clean and the welcome are ready. “I don’t know yet” is an answer too."
+      },
+      "names": {
+        "name": "The name of everyone who stays",
+        "hint": "Whoever booked is filled in already."
+      },
+      "register": {
+        "name": "What the law of the country asks for",
+        "hint": "Guests answer the questions of the authority, in their own language. You get one file to upload, or the form to sign."
+      },
+      "rules": {
+        "name": "A signature under your house rules",
+        "hint": "They read your text and sign it on their phone. You keep the signed copy with the date, the time and where it came from."
+      },
+      "hold": {
+        "name": "The door code waits until all of this is done",
+        "hint": "So does every message that says how to get in. It goes out the moment they finish, and you can let a guest in at any time."
+      }
+    },
+    "register": {
+      "what": {
+        "siba": "guests from other countries go to SIBA within three working days of arriving.",
+        "ses": "everyone goes to SES.HOSPEDAJES within 24 hours of arriving. Spain also wants to hear of each booking within 24 hours: that report is not made here.",
+        "alloggiati": "everyone goes to Alloggiati Web within 24 hours of arriving, or within six for a stay of one day.",
+        "police_form": "every guest from another country signs a police form, which you keep for six months."
+      },
+      "unknown": "we have no form for this country, so guests are only asked for their names.",
+      "noCountry": "We do not know the country of:",
+      "from": "For guests who arrive from",
+      "fromHint": "Whoever came before that day is not on your list: you have reported them your usual way.",
+      "needed": "Choose the first day of arrival that counts",
+      "listings": "{n, plural, one {# listing} other {# listings}}: {what}"
+    },
+    "asked": {
+      "title": "This is what a guest is asked",
+      "nothing": "Nothing. Guests see no online check-in.",
+      "arrival": "When they arrive, and anything you should know.",
+      "names": "First and last name of everyone.",
+      "namesElsewhere": "Everywhere else: first and last name of everyone.",
+      "rules": "To read them and sign. Written in: {languages}.",
+      "rulesNoText": "To read them and sign. There is no text yet.",
+      "hold": "The door code comes when all of this is done.",
+      "noHold": "The door code does not wait for any of this.",
+      "siba": {
+        "abroad": "Guests from other countries:",
+        "national": "Guests with Portuguese nationality:"
+      },
+      "ses": {
+        "first": "The first adult:",
+        "other": "Everyone else at the same address:",
+        "child": "Children:"
+      },
+      "alloggiati": {
+        "first": "The first guest:",
+        "other": "Everyone else:"
+      },
+      "police_form": {
+        "abroad": "Guests from other countries:",
+        "child": "Children under 15, on the form of their adult:",
+        "national": "Guests with French nationality:"
+      },
+      "note": {
+        "ses": "With a Spanish DNI or NIE also its support number, and with a DNI the second last name.",
+        "alloggiati": "Born in Italy, or with a document from there, also the town."
+      }
+    },
+    "rules": {
+      "title": "Your house rules",
+      "sub": "Guests read them in their own language where you have written it, and in yours otherwise.",
+      "language": "Language of the text",
+      "has": "(written)",
+      "text": "Text in {language}",
+      "start": "Start with our text",
+      "startHint": "A short text in plain words, for you to change. It is not legal advice.",
+      "hint": "An empty line starts a new paragraph, a dash at the start of a line makes a list.",
+      "insert": "Put in from the booking",
+      "inserted": "{name} put into the text",
+      "vars": {
+        "guest_first_name": "First name",
+        "guest_last_name": "Last name",
+        "booking_arrival": "Arrival day",
+        "booking_departure": "Departure day",
+        "booking_nights": "Number of nights",
+        "booking_guests": "Number of guests",
+        "booking_total": "Price of the stay",
+        "booking_reference": "Booking number",
+        "property_name": "Name of the listing",
+        "property_address": "Address",
+        "property_check_in_time": "Check-in time",
+        "property_check_out_time": "Check-out time",
+        "property_contact_phone": "Your phone number"
+      },
+      "draw": "They also draw their signature",
+      "drawHint": "With a finger, a pen or the mouse. Without it, or for whoever cannot draw, the name they write counts.",
+      "preview": "With the details of your next arrival",
+      "previewNobody": "The way a guest reads it",
+      "unknown": "Nothing can stand for {name}. Guests see a line instead.",
+      "missing": "{name} is not known for this stay. The guest sees a line instead.",
+      "empty": "No text in {language} yet.",
+      "needed": "Write your house rules in one language, or take the signature off"
+    },
+    "bar": {
+      "unsaved": "Your changes are not saved",
+      "unsavedOwn": "{listing} gets settings of its own",
+      "discard": "Discard",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved. Guests are asked this from now on.",
+      "failed": "That did not work. Try again."
+    },
+    "numbers": {
+      "title": "What the authorities call your listings",
+      "sub": "Every file starts with these numbers. You enter them once for each listing.",
+      "entered": "Entered",
+      "missing": "Missing",
+      "copy": "Fill in from another listing",
+      "copyFrom": "Choose a listing…",
+      "save": "Save the numbers",
+      "saveNamed": "Save the numbers of {listing}",
+      "saved": "Numbers of {listing} saved",
+      "failed": "That did not work. Try again.",
+      "siba": "SIBA has to know that this listing sends files. If it was registered for typing guests in, ask them to change it: <a>SIBA’s own answers</a>.",
+      "ses": "SES.HOSPEDAJES gave each listing its code when you registered it on the portal.",
+      "alloggiati": "Alloggiati Web needs nothing here: you choose the apartment on the portal when you upload the file.",
+      "police_form": "For the French form there is nothing to enter: the signed forms stay with you.",
+      "fields": {
+        "nif": "NIF of the host",
+        "unit": "Number of the unit",
+        "name": "Name of the unit",
+        "address": "Street and number",
+        "locality": "Town",
+        "postalCode": "Postcode",
+        "phone": "Phone",
+        "contact": "Contact person",
+        "email": "Email",
+        "lastFile": "Number of the last file sent",
+        "code": "Code of the establishment"
+      },
+      "hints": {
+        "nif": "Nine digits, as registered with SIBA.",
+        "unit": "The number SIBA gave this unit, often 0 or 1.",
+        "name": "As registered with SIBA.",
+        "lastFile": "Only if another program has sent files before. Leave it empty otherwise.",
+        "code": "Up to ten letters and digits."
+      },
+      "wrong": {
+        "empty": "Please fill this in.",
+        "nif": "This is not a valid NIF. Please check the nine digits.",
+        "unit": "This should be a number of up to four digits.",
+        "name": "Please fill this in.",
+        "address": "Please fill this in.",
+        "locality": "Please fill this in.",
+        "postalCode": "This should look like 1100-001.",
+        "phone": "This should be a Portuguese number of nine digits.",
+        "contact": "Please fill this in.",
+        "email": "This doesn’t look like an email address.",
+        "lastFile": "This should be a number of up to five digits.",
+        "code": "This should be up to ten letters and digits."
+      }
+    },
+    "messages": {
+      "title": "Ask by itself",
+      "sub": "Each guest gets it in their language, with their own link, until they are done. Nobody is asked twice within a day.",
+      "isOn": "Switched on",
+      "isOff": "Switched off",
+      "failed": "That did not work. Try again.",
+      "invite": {
+        "name": "The invitation",
+        "when": "{days, plural, =0 {On the day they arrive} one {# day before they arrive} other {# days before they arrive}}, at {at}"
+      },
+      "remind": {
+        "name": "The reminder",
+        "when": "{days, plural, =0 {On the day they arrive} one {# day before they arrive} other {# days before they arrive}}, at {at}, only if something is missing"
+      },
+      "late": "Whoever books later than that is asked right after booking.",
+      "change": "Change the text or the moment"
+    },
+    "airbnb": {
+      "title": "Guests who booked on Airbnb",
+      "text": "Airbnb has rules of its own. For stays booked from 20 November 2026 on, a host may only ask for personal data, or send guests to another page, where a law asks for it, and the listing has to say so. A contract is for stays of 28 nights or more.",
+      "source": "Airbnb’s rules",
+      "withLaw": "Where you report guests ({authorities}) they are asked for their arrival and for what the law asks.",
+      "withoutLaw": "They get no link to this page.",
+      "elsewhere": "Everywhere else they get no link to this page.",
+      "leftOut": "Left out: {what}.",
+      "left": {
+        "names": "the names of everyone",
+        "rules": "your house rules, for less than 28 nights",
+        "hold": "the waiting door code"
+      },
+      "noticeTitle": "Say it in your listing on Airbnb, in the part about requests to guests:",
+      "notice": {
+        "siba": "Portuguese law (Law 23/2007) asks every host to report guests from other countries to the authorities (SIBA). Before you arrive, we ask you on a secure page for the name, nationality, date of birth, country of residence and identity document (type, number and country) of everyone who stays. Guests with Portuguese nationality only give their name. We never ask for a photo of a document.",
+        "ses": "Spanish law (Royal Decree 933/2021) asks every host to report everyone who stays to the Ministry of the Interior. Before you arrive, we ask you on a secure page for the name, nationality, date of birth, sex, identity document, home address and a phone number or email address, and for children who the adult with them is. We never ask for a photo of a document.",
+        "alloggiati": "Italian law asks every host to report everyone who stays to the police (Alloggiati Web). Before you arrive, we ask you on a secure page for the name, nationality, sex, date and place of birth of everyone who stays, and for the identity document of the first guest. We never ask for a photo of a document.",
+        "police_form": "French law asks every host to have each guest from another country fill in and sign a police form. Before you arrive, we ask you on a secure page for the name, nationality, date and place of birth, home address, mobile number and email address. Guests with French nationality only give their name. We never ask for a photo of a document."
+      },
+      "copy": "Copy the text",
+      "copied": "Copied"
+    },
+    "comma": ", "
   }
 }

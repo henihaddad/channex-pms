@@ -263,6 +263,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "They wrote: “{what}”\nIt is on your maintenance list too, so it will not be forgotten.",
         button: "Open the conversation",
       },
+      more_guests: {
+        subject: "{property}: {coming} guests instead of {booked}",
+        text: "The guests of {reference}, arriving {arrival}, say in their online check-in that {coming} people come. The booking is for {booked}. Check the beds and the price.",
+        button: "See the booking",
+      },
       guests_left: {
         subject: "{property} is empty, you can start",
         text: "The guests wrote that they have left.",
@@ -367,6 +372,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "Il a écrit : « {what} »\nC’est aussi dans votre liste de maintenance, rien ne sera oublié.",
         button: "Ouvrir la conversation",
       },
+      more_guests: {
+        subject: "{property} : {coming} voyageurs au lieu de {booked}",
+        text: "Les voyageurs de {reference}, qui arrivent le {arrival}, indiquent dans leur enregistrement en ligne qu’ils seront {coming}. La réservation est pour {booked}. Vérifiez les lits et le prix.",
+        button: "Voir la réservation",
+      },
       guests_left: {
         subject: "{property} est vide, vous pouvez commencer",
         text: "Les voyageurs ont écrit qu’ils sont partis.",
@@ -468,6 +478,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         subject: "{property}: ضيف يبلّغ عن مشكلة",
         text: "كتب الضيف: «{what}»\nوهي أيضًا في قائمة الصيانة، فلن تُنسى.",
         button: "فتح المحادثة",
+      },
+      more_guests: {
+        subject: "{property}: عدد الضيوف {coming} بدلًا من {booked}",
+        text: "يقول ضيوف الحجز {reference}، القادمون في {arrival}، في تسجيل الوصول عبر الإنترنت إن عددهم {coming}. الحجز لعدد {booked}. تحقّقوا من الأسرّة والسعر.",
+        button: "عرض الحجز",
       },
       guests_left: {
         subject: "{property} فارغ، يمكنكم البدء",

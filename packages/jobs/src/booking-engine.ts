@@ -1,4 +1,5 @@
 import {
+  addressLine,
   bookingReference,
   accessRevealOpen,
   cancellationFee,
@@ -59,6 +60,7 @@ import type { Logger } from "@pms/runtime";
 import { queueAriPush } from "./ari-events.js";
 import { recomputeAvailability } from "./availability.js";
 import type { TxRunner } from "./channels.js";
+import { checkInFor, type StayCheckIn } from "./check-in.js";
 import { issueCredential } from "./operations.js";
 import { extrasOpen, extraTotal, onAirbnb, stayExtras } from "./stay-offers.js";
 
@@ -731,7 +733,7 @@ async function finalize(
   );
   const reference = b?.code ?? bookingReference(bookingId);
   const portalUrl = `${deps.appUrl ?? ""}/guest?token=${portalToken}`;
-  const address = Object.values(prop?.address ?? {}).join(", ");
+  const address = addressLine(prop?.address);
   await deps.mailer.send({
     to: guest.email,
     template: "booking_confirmation",
@@ -897,13 +899,11 @@ export interface GuestPortal {
   access:
     | { state: "none" }
     | { state: "hidden"; opensAt: string }
+    /** Waits for the online check-in, and opens then or at `opensAt`, whichever is later. */
+    | { state: "held"; opensAt: string }
     | { state: "revealed"; code: string; validFrom: string; validTo: string };
-  preCheckin: {
-    arrivalTime: string | null;
-    preferences: string | null;
-    guests: Array<{ name: string; surname: string }>;
-    completedAt: string | null;
-  };
+  /** What this guest is asked before they come, and how far they are (spec 10 §10.6a). */
+  checkIn: StayCheckIn;
   /** What can be added right now (spec 10 §10.5a), or why not. */
   offers: readonly StayOffer[];
   /** What was asked for and agreed, newest first. */
@@ -945,11 +945,17 @@ export async function guestPortal(
     sql`select p.address, pol.check_in_time as check_in, pol.check_out_time as check_out, pol.cancellation
         from property p left join policy pol on pol.property_id = p.id where p.id = ${detail.propertyId} limit 1`,
   );
+  const checkIn = await checkInFor(deps, tx, orgId, bookingId);
+  if (!checkIn) return null;
+  const { held } = checkIn.view;
   const ops = new DrizzleOperationsRepository(tx, orgId);
   const cred = (await ops.activeCredentials(bookingId))[0] ?? null;
   let access: GuestPortal["access"] = { state: "none" };
   if (cred) {
-    if (accessRevealOpen(nowIso, cred.validFrom, cred.validTo, settings.accessRevealHours)) {
+    if (
+      !held &&
+      accessRevealOpen(nowIso, cred.validFrom, cred.validTo, settings.accessRevealHours)
+    ) {
       const sealed = await ops.credentialSecret(cred.id);
       access = {
         state: "revealed",
@@ -963,13 +969,12 @@ export async function guestPortal(
         );
     } else
       access = {
-        state: "hidden",
+        state: held ? "held" : "hidden",
         opensAt: new Date(
           Date.parse(cred.validFrom) - settings.accessRevealHours * 3_600_000,
         ).toISOString(),
       };
   }
-  const pre = await repo.preCheckin(bookingId);
   const folios = await new DrizzleBillingRepository(tx, orgId).foliosForBooking(bookingId);
   const lines = folios.flatMap((f) =>
     f.lines.map((l) => ({ kind: l.kind, description: l.description, amountMinor: l.amountMinor })),
@@ -998,11 +1003,12 @@ export async function guestPortal(
    * GUIDE-2's window. A door code has its own: the guide follows it exactly. A stay with
    * no code still needs the Wi-Fi, so the guide falls back to the stay's own window,
    * opening `accessRevealHours` (in whole days, as nights are dates) before arrival and
-   * closing at departure.
+   * closing at departure. Neither opens before a check-in the host waits for (CHK-5).
    */
   const guideWindowOpen =
     access.state === "revealed" ||
     (access.state === "none" &&
+      !held &&
       today >=
         LocalDate.parse(detail.arrivalDate)
           .minusDays(Math.ceil(settings.accessRevealHours / 24))
@@ -1047,12 +1053,7 @@ export async function guestPortal(
     currency: detail.currency,
     folio: { lines, balanceMinor },
     access,
-    preCheckin: {
-      arrivalTime: pre?.arrivalTime ?? null,
-      preferences: pre?.preferences ?? null,
-      guests: pre?.guests ?? [],
-      completedAt: pre?.completedAt ?? null,
-    },
+    checkIn,
     offers: more?.offers ?? [],
     orders: more?.extras ?? [],
     extras:

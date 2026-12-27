@@ -832,7 +832,8 @@
       "addRatePlan": "Ajouter un plan tarifaire",
       "channexNow": "Vérifié à l'instant",
       "setupStopped": "Préparation interrompue (tentative {n}) :",
-      "bulkCells": "{count, plural, one {# nuit modifiée} other {# nuits modifiées}}"
+      "bulkCells": "{count, plural, one {# nuit modifiée} other {# nuits modifiées}}",
+      "noCountry": "Choisir un pays"
     },
     "airbnbImport": {
       "title": "Importer depuis Airbnb",
@@ -1588,9 +1589,7 @@
     },
     "chips": {
       "updatedBy": "Mise à jour par {channel} {when}",
-      "updatedByYou": "Mise à jour {when}",
-      "formDone": "Enregistrement en ligne fait",
-      "formMissing": "{n, plural, one {# voyageur manquant} other {# voyageurs manquants}}"
+      "updatedByYou": "Mise à jour {when}"
     },
     "tiles": {
       "checkIn": "Arrivée",
@@ -1708,11 +1707,7 @@
       "show": "Afficher (journalisé)",
       "revealedFor": "Affiché pour {name}, journalisé",
       "portal": "Portail",
-      "openPortal": "Ouvrir comme le voyageur",
-      "form": "Enregistrement en ligne",
-      "formDone": "Rempli",
-      "formDoneAt": "Rempli · arrive à {time}",
-      "formNotStarted": "Pas commencé"
+      "openPortal": "Ouvrir comme le voyageur"
     },
     "instrument": {
       "expires": "expire {expiry}",
@@ -1751,7 +1746,9 @@
       "automation": "Automatisation",
       "guest": "Voyageur",
       "staff": "Équipe",
-      "guest_left": "Le voyageur a écrit qu’il était parti"
+      "guest_left": "Le voyageur a écrit qu’il était parti",
+      "rules_signed": "Règles de la maison signées",
+      "reported": "Déclaré : {authority}"
     },
     "turnover": {
       "title": "Ménage",
@@ -1830,72 +1827,6 @@
       "pickOtherDates": "Choisissez d’autres dates ou une autre chambre pour la créer.",
       "cancel": "Annuler",
       "sideEffects": "L’enregistrement ferme ces nuits sur tous les canaux en moins d’une minute, planifie le ménage et place le séjour au calendrier."
-    },
-    "checkin": {
-      "title": "Enregistrement en ligne",
-      "frontDesk": "Réception et planning des chambres",
-      "kpi": {
-        "arrivals": "Arrivées · 7 jours",
-        "formsDone": "Enregistrements en ligne faits",
-        "missing": "{n} manquants",
-        "allDone": "tous remplis",
-        "reminders": "Rappels programmés",
-        "remindersHint": "par votre message avant l’arrivée",
-        "noRule": "aucun message avant l’arrivée actif",
-        "registrations": "Déclarations à faire",
-        "registrationsHint": "déclaration non connectée ; exportez"
-      },
-      "upcoming": "Arrivées à venir",
-      "sendReminders": "Envoyer des rappels · {n}",
-      "exportRegistrations": "Exporter les déclarations",
-      "col": {
-        "guest": "Voyageur",
-        "form": "Enregistrement en ligne",
-        "listed": "Voyageurs listés",
-        "id": "Pièce d’identité",
-        "balance": "Solde",
-        "code": "Code d’accès"
-      },
-      "empty": "Personne n’arrive dans les sept prochains jours.",
-      "form": {
-        "done": "Rempli",
-        "notStarted": "Pas commencé"
-      },
-      "listedOf": "{listed} sur {expected}",
-      "idOnFile": "Enregistrée",
-      "code": {
-        "sent": "Envoyé",
-        "ready": "Code prêt {when}",
-        "notIssued": "Pas émis"
-      },
-      "fill": {
-        "title": "Ce que remplissent les voyageurs",
-        "lead": "Demandé dans le portail voyageur, depuis la confirmation et vos rappels. Environ deux minutes.",
-        "names": "Nom de chaque voyageur",
-        "namesHint": "Pour la déclaration à la police",
-        "arrival": "Heure d’arrivée",
-        "arrivalHint": "Pour organiser le ménage et l’accueil",
-        "preferences": "Préférences",
-        "preferencesHint": "Lits, lit bébé, ce qu’il faut préparer",
-        "id": "Photo de la pièce d’identité",
-        "idHint": "Pas encore demandée : le portail n’a pas d’envoi de fichier",
-        "required": "Obligatoire",
-        "optional": "Facultatif",
-        "notAsked": "Non demandé"
-      },
-      "rules": {
-        "title": "Règles",
-        "lead": "Le fonctionnement actuel.",
-        "code": "Le code d’accès est communiqué",
-        "codeValue": "Dans le portail voyageur, un nombre d’heures fixé avant le début de validité du code (réglages du moteur de réservation). Il n’attend ni le formulaire ni le solde.",
-        "remind": "Rappels aux voyageurs",
-        "remindValue": "Par votre message avant l’arrivée, et à la demande avec Envoyer des rappels.",
-        "remindNone": "Uniquement à la demande avec Envoyer des rappels.",
-        "automation": "Le configurer dans Automatisation",
-        "export": "Export des déclarations",
-        "exportValue": "Un CSV des voyageurs nommés pour les sept prochains jours ; la déclaration SEF ou Alloggiati n’est pas connectée."
-      },
-      "reminderBody": "Bonjour {name}, avant votre arrivée à {property}, merci de compléter votre enregistrement en ligne. Cela prend environ deux minutes : {url}"
     },
     "errors": {
       "checkFields": "Vérifiez les champs signalés ci-dessous.",
@@ -2497,7 +2428,8 @@
     "threadTools": "Clore, reporter, étiqueter",
     "errors": {
       "emptyMessage": "Écrivez d’abord un message.",
-      "emptyNote": "Écrivez d’abord la note."
+      "emptyNote": "Écrivez d’abord la note.",
+      "openVariables": "Il reste quelque chose à remplir dans ce texte : {fields}. Complétez-le ou retirez-le d’abord."
     },
     "nightsCount": "{n, plural, one {# nuit} other {# nuits}}",
     "lead": "Chaque conversation client, de chaque canal, dans une seule liste.",
@@ -2592,8 +2524,14 @@
         "noText": "Le message ou la réservation n’existe plus",
         "nothing": "Le calendrier ne laissait rien à proposer pour ce séjour",
         "noPage": "Ce canal n’autorise pas le lien vers la page du voyageur",
-        "missing": "Pas encore de valeur pour : {fields}"
-      }
+        "missing": "Pas encore de valeur pour : {fields}",
+        "waits": "Le code de la porte attend l’enregistrement en ligne",
+        "noCheckIn": "Ce séjour n’a pas d’enregistrement en ligne"
+      },
+      "checkInOpen": "seulement si l’enregistrement n’est pas terminé",
+      "onlyCheckIn": "Seulement si l’enregistrement en ligne n’est pas terminé",
+      "onlyCheckInHint": "Qui a terminé ne reçoit rien, et personne n’est sollicité deux fois en un jour.",
+      "previewWaits": "L’accès attend que ce voyageur ait terminé son enregistrement en ligne. Le message part dès qu’il a fini."
     },
     "rev": {
       "rating12": "Note · 12 mois",
@@ -3389,40 +3327,21 @@
     "skip": "Aller au contenu",
     "linkRequired": "Ouvrez le lien de votre e-mail de confirmation pour voir votre séjour.",
     "linkInvalid": "Ce lien est invalide ou a expiré.",
-    "reference": "Référence",
-    "status": "Statut",
-    "access": "Code de la porte",
     "accessHidden": "Apparaît ici à partir du {when}.",
     "accessCode": "Code de la porte",
     "accessValid": "Valable du {from} au {to}",
     "houseManual": "Instructions d'arrivée et livret d'accueil",
-    "preCheckin": "Enregistrement en ligne",
-    "arrivalTime": "Heure d'arrivée",
-    "preferences": "Préférences",
-    "guests": "Voyageurs",
-    "savePreCheckin": "Enregistrer les informations",
-    "saving": "Enregistrement…",
-    "preCheckinDone": "Enregistrement en ligne effectué le {time}",
-    "extras": "Ajouter à votre séjour",
-    "extraPrice": "{price} par {per, select, night {nuit} person {personne} other {séjour}}",
-    "addExtra": "Ajouter",
-    "addExtraNamed": "Ajouter {extra}",
-    "folio": "Votre note",
     "balance": "Solde",
     "messages": "Écrire à l'établissement",
     "send": "Envoyer",
     "sending": "Envoi…",
     "messagePlaceholder": "Posez vos questions sur votre séjour",
-    "cancel": "Annuler cette réservation",
     "cancelFee": "Si vous annulez maintenant, des frais d'annulation de {fee} s'appliquent.",
     "cancelFree": "Vous pouvez annuler maintenant sans frais.",
     "cancelConfirm": "Oui, annuler ma réservation",
     "cancelling": "Annulation…",
     "cancelled": "Cette réservation est annulée.",
     "cancelNotAllowed": "Cette réservation ne peut plus être annulée en ligne ; écrivez à l'établissement.",
-    "review": "Laisser un avis",
-    "invoice": "Facture",
-    "nights": "{count, plural, one {# nuit} other {# nuits}}",
     "yourStay": "Votre séjour",
     "greetDays": "Bonjour {name}, vous arrivez dans {days, plural, one {# jour} other {# jours}}.",
     "greetTomorrow": "Bonjour {name}, vous arrivez demain.",
@@ -3435,8 +3354,6 @@
     "directions": "Itinéraire",
     "addToCalendar": "Ajouter au calendrier",
     "accessNone": "Pas de code d'accès pour ce séjour ; votre hôte vous dira comment entrer.",
-    "beforeArrive": "Avant d'arriver",
-    "preCheckinHint": "Dites-nous quand vous arrivez et qui vient. Deux minutes, et l'arrivée est plus rapide.",
     "checkOutTitle": "Départ",
     "checkOutLine": "{date} avant {time}. Laissez les clés comme l'indique le guide.",
     "yourBooking": "Votre réservation",
@@ -3448,7 +3365,10 @@
     "noMessages": "Posez à {host} toutes vos questions sur le séjour.",
     "you": "Vous",
     "poweredBy": "Propulsé par",
-    "messagesTitle": "Messages"
+    "messagesTitle": "Messages",
+    "accessHeld": "Apparaît ici dès que votre enregistrement en ligne est fait.",
+    "accessHeldFrom": "Apparaît ici à partir du {when}, une fois votre enregistrement en ligne fait.",
+    "checkInNow": "S’enregistrer en ligne"
   },
   "engine": {
     "title": "Site de réservation",
@@ -5092,7 +5012,8 @@
       "listing": "l’annonce",
       "booking": "la réservation",
       "code": "le code de la porte",
-      "offers": "votre calendrier"
+      "offers": "votre calendrier",
+      "check_in": "l’enregistrement en ligne"
     },
     "topics": {
       "check_in_time": "Heure d’arrivée",
@@ -5519,5 +5440,658 @@
       "add": "Ajouter au séjour",
       "close": "Fermer"
     }
+  },
+  "checkIn": {
+    "title": "Enregistrement en ligne",
+    "back": "Retour à votre séjour",
+    "dates": "{arrival} → {departure} · {nights, plural, one {# nuit} other {# nuits}}",
+    "poweredBy": "Propulsé par",
+    "stepsLabel": "Étapes",
+    "stepN": "Étape {n} :",
+    "stepDone": "terminée",
+    "steps": {
+      "arrival": "Arrivée",
+      "guests": "Voyageurs",
+      "rules": "Règles de la maison"
+    },
+    "saving": "Enregistrement…",
+    "saveNext": "Enregistrer et continuer",
+    "saveLast": "Enregistrer et terminer",
+    "later": "Enregistrer et finir plus tard",
+    "finishLater": "Finir plus tard",
+    "continue": "Continuer",
+    "change": "Modifier",
+    "read": "Lire",
+    "fillIn": "Remplir",
+    "optional": "facultatif",
+    "choose": "Choisir…",
+    "add": "Ajouter un voyageur",
+    "remove": "Retirer",
+    "removeN": "Retirer le voyageur {n}",
+    "removed": "Voyageur retiré",
+    "guestN": "Voyageur {n}",
+    "wrong": "{field} (à vérifier)",
+    "day": "Jour",
+    "month": "Mois",
+    "year": "Année",
+    "missingTitle": "{n, plural, one {Une réponse est à revoir} other {# réponses sont à revoir}}",
+    "townWhich": "Quelle commune est « {town} » ?",
+    "sameHome": "Même adresse et mêmes coordonnées que {name}",
+    "forgotten": "Vos réponses ont été supprimées, comme la loi le demande. Il ne reste rien à faire.",
+    "forgottenSent": "Vos réponses ont été transmises à {authority} puis supprimées, comme la loi le demande. Il ne reste rien à faire.",
+    "card": {
+      "hint": "Deux minutes maintenant, et votre arrivée est plus rapide.",
+      "held": "Le code de la porte apparaît sur cette page dès que c’est fait.",
+      "start": "Commencer",
+      "go": "Continuer",
+      "doneOn": "Fait le {date}. Merci !",
+      "look": "Voir ou modifier"
+    },
+    "arrival": {
+      "title": "Quand arrivez-vous ?",
+      "time": "Heure d’arrivée",
+      "unknown": "Je ne sais pas encore",
+      "unknownYet": "Vous ne connaissez pas encore l’heure",
+      "missing": "Choisissez une heure, ou cochez « Je ne sais pas encore ».",
+      "from": "Vous pouvez entrer à partir de {time}.",
+      "early": "Vous aimeriez arriver plus tôt ?",
+      "wishes": "Quelque chose à nous dire ?",
+      "wishesExample": "Un lit bébé, une allergie, un vol tardif…"
+    },
+    "guests": {
+      "title": "Qui séjourne ?",
+      "count": "Combien serez-vous ?",
+      "countHint": "Les enfants et les bébés comptent aussi.",
+      "fewer": "Un voyageur de moins",
+      "more": "Un voyageur de plus",
+      "party": "Êtes-vous une famille ou un groupe ?",
+      "family": "Une famille",
+      "group": "Un groupe",
+      "empty": "Pas encore rempli",
+      "left": "{n, plural, one {# réponse manque} other {# réponses manquent}}",
+      "complete": "Complet",
+      "fill": "Continuer avec {name}",
+      "nOf": "Voyageur {n} sur {of}",
+      "all": "Voir tous les voyageurs",
+      "notAlone": "Vous serez plusieurs ?",
+      "notComing": "Cette personne ne vient pas",
+      "removeTitle": "Retirer {name} ?",
+      "removeBody": "Ses réponses sont supprimées, et vous serez une personne de moins.",
+      "removeConfirm": "Retirer",
+      "removeCancel": "Garder"
+    },
+    "groups": {
+      "who": "Vous",
+      "them": "Cette personne",
+      "document": "Pièce d’identité",
+      "child": "Avec quel adulte",
+      "home": "Domicile",
+      "reach": "Coordonnées"
+    },
+    "fields": {
+      "nationality": "Nationalité",
+      "firstName": "Prénom",
+      "surname": "Nom",
+      "secondSurname": "Second nom de famille",
+      "birthDate": "Date de naissance",
+      "sex": "Sexe",
+      "birthCountry": "Pays de naissance",
+      "birthPlace": "Lieu de naissance",
+      "documentType": "Document",
+      "documentNumber": "Numéro du document",
+      "passportNumber": "Numéro de passeport",
+      "dniNumber": "Numéro de DNI",
+      "nieNumber": "Numéro de NIE",
+      "documentSupport": "Numéro de support",
+      "documentCountry": "Pays qui l’a délivré",
+      "documentPlace": "Commune qui l’a délivré",
+      "guardianId": "Adulte qui l’accompagne",
+      "kinship": "Lien de cet adulte avec l’enfant",
+      "kinshipOf": "Qui est {adult} pour cet enfant ?",
+      "residenceCountry": "Pays de résidence",
+      "address": "Rue et numéro",
+      "postalCode": "Code postal",
+      "residenceCity": "Ville",
+      "phone": "Téléphone",
+      "email": "E-mail"
+    },
+    "sex": {
+      "female": "Féminin",
+      "male": "Masculin",
+      "other": "X ou non précisé"
+    },
+    "documents": {
+      "id_card": "Carte d’identité",
+      "dni": "DNI",
+      "passport": "Passeport",
+      "residence_card": "Carte de séjour espagnole (NIE)",
+      "driving_licence": "Permis de conduire",
+      "other": "Autre document"
+    },
+    "kinship": {
+      "parent": "Père ou mère",
+      "grandparent": "Grand-parent",
+      "sibling": "Frère ou sœur",
+      "uncle_aunt": "Oncle ou tante",
+      "guardian": "Tuteur légal",
+      "other": "Une autre personne"
+    },
+    "hints": {
+      "firstName": "Un seul nom sur le passeport ? Écrivez-le comme nom et laissez ce champ vide.",
+      "sex": "Comme sur le document.",
+      "supportDni": "Au recto du DNI : neuf caractères, comme ABC123456.",
+      "supportNie": "Sur la carte : la lettre E et huit chiffres, comme E12345678.",
+      "townItalian": "En italien, par exemple Firenze ou Roma.",
+      "documentPlace": "La commune italienne dont le bureau l’a délivré, comme sur le document.",
+      "phone": "Un numéro de téléphone ou une adresse e-mail suffit."
+    },
+    "problems": {
+      "missing": "Merci de remplir ce champ.",
+      "choose": "Merci de choisir.",
+      "latin": "Utilisez les lettres de A à Z, comme dans les lignes du bas du passeport.",
+      "too_long": "C’est trop long pour le formulaire officiel. Merci de raccourcir.",
+      "date": "Cette date n’existe pas. Vérifiez-la, et écrivez l’année avec quatre chiffres.",
+      "future": "Cette date est après votre arrivée.",
+      "country": "L’administration n’a pas de code pour ce pays. Demandez à votre hôte quoi faire.",
+      "document": "Le numéro et sa lettre ne vont pas ensemble. Vérifiez les deux.",
+      "support": "Il faut neuf lettres et chiffres.",
+      "town": "Nous ne trouvons pas cette commune. Vérifiez comment elle s’écrit.",
+      "townChoose": "Plusieurs communes portent ce nom. Choisissez la vôtre ci-dessous.",
+      "phone": "Cela ne ressemble pas à un numéro de téléphone.",
+      "email": "Cela ne ressemble pas à une adresse e-mail.",
+      "guardian": "Choisissez un adulte de cette réservation.",
+      "name": "Merci d’écrire le nom."
+    },
+    "why": {
+      "title": "Pourquoi ces questions ?",
+      "siba": "La loi portugaise demande à chaque hôte de déclarer aux autorités (SIBA) les voyageurs venus d’autres pays. Les personnes de nationalité portugaise ne donnent que leur nom.",
+      "ses": "La loi espagnole demande à chaque hôte de déclarer au ministère de l’Intérieur toutes les personnes qui séjournent (SES.HOSPEDAJES, décret royal 933/2021).",
+      "alloggiati": "La loi italienne demande à chaque hôte de déclarer à la police toutes les personnes qui séjournent (Alloggiati Web).",
+      "police_form": "La loi française demande à chaque hôte de garder, pour la police, une fiche sur chaque voyageur étranger. Les personnes de nationalité française ne donnent que leur nom.",
+      "sees": "{host} voit vos réponses, ainsi que l’autorité désignée par la loi. Personne d’autre.",
+      "kept_siba": "Vos réponses sont supprimées un an après votre séjour.",
+      "kept_ses": "Vos réponses sont supprimées après trois ans, la durée que la loi espagnole impose aux hôtes.",
+      "kept_alloggiati": "Vos réponses sont supprimées une fois transmises.",
+      "kept_police_form": "Vos réponses sont supprimées six mois après votre séjour.",
+      "noCopy": "Vous n’avez jamais à envoyer de photo ou de copie d’un document.",
+      "names": "Pour que {host} sache qui vient. Les noms sont supprimés trente jours après votre séjour."
+    },
+    "rules": {
+      "title": "Règles de la maison",
+      "intro": "Merci de lire ce que {host} demande à ses voyageurs, puis de signer à la fin.",
+      "languages": "Lire dans une autre langue",
+      "agree": "J’ai lu ce texte et je l’accepte.",
+      "agreeMissing": "Cochez la case si vous êtes d’accord.",
+      "draw": "Signez ici",
+      "drawHint": "Au doigt, au stylet ou à la souris. Si vous ne pouvez pas, votre nom ci-dessous vaut signature.",
+      "clear": "Effacer",
+      "signer": "Votre nom complet",
+      "sign": "Signer",
+      "signing": "Signature…",
+      "signedOn": "Signé par {name}, {when}",
+      "signatureOf": "Signature de {name}",
+      "newDates": "Vos dates ont changé depuis votre signature. Merci de signer à nouveau pour les nouvelles."
+    },
+    "done": {
+      "title": "Tout est prêt",
+      "all": "Votre enregistrement en ligne est fait. Merci !",
+      "codeNow": "Le code de la porte est sur la page de votre séjour.",
+      "codeFrom": "Le code de la porte apparaît sur la page de votre séjour à partir du {when}.",
+      "codeNone": "{host} vous dira comment entrer.",
+      "tooEarly": "Vous pensez arriver à {time}, et vous pouvez entrer à partir de {from}.",
+      "write": "Écrire à {host}",
+      "arrive": "Vous arrivez à {time}",
+      "deleted": "Supprimé, comme la loi le demande"
+    },
+    "refused": {
+      "not_found": "Cette personne n’est plus dans la liste. Voici où vous en êtes.",
+      "not_asked": "Ce n’est plus nécessaire pour ce séjour.",
+      "forgotten": "Vos réponses ont été transmises puis supprimées : elles ne peuvent plus être modifiées. Écrivez à {host} si quelque chose était faux.",
+      "too_many": "Un enregistrement est limité à {most} personnes. Écrivez à {host} si vous êtes plus nombreux.",
+      "rules_changed": "{host} a modifié les règles pendant votre lecture. Merci de les relire.",
+      "not_signed": "Cochez la case et écrivez votre nom pour accepter."
+    },
+    "comma": ", "
+  },
+  "checkInDesk": {
+    "title": "Enregistrement en ligne",
+    "lead": "Qui arrive, ce qu’il leur reste à répondre, et quels voyageurs une autorité veut connaître.",
+    "settings": "Ce qu’on demande aux voyageurs",
+    "frontDesk": "Réception",
+    "comma": ", ",
+    "andMore": "{fields} et {n} de plus",
+    "moreGuests": "{n, plural, one {# autre voyageur avec des réponses manquantes} other {# autres voyageurs avec des réponses manquantes}}",
+    "notNamed": "{n, plural, one {# voyageur que personne n’a encore nommé} other {# voyageurs que personne n’a encore nommés}}",
+    "when": {
+      "today": "aujourd’hui à {time}",
+      "yesterday": "hier à {time}",
+      "day": "{day} à {time}"
+    },
+    "kpi": {
+      "arrivals": "Arrivées en {days} jours",
+      "today": "{n} aujourd’hui",
+      "noneToday": "personne aujourd’hui",
+      "done": "Enregistrés en ligne",
+      "of": "{n} sur {of}",
+      "nobodyAsked": "rien n’est demandé à personne",
+      "allDone": "tout le monde a fini",
+      "toDo": "encore {n} à faire",
+      "report": "Séjours à déclarer",
+      "late": "{n, plural, one {# en retard} other {# en retard}}",
+      "next": "le prochain avant : {when}",
+      "nothingDue": "rien à envoyer aujourd’hui",
+      "noLaw": "aucun logement dont nous connaissons le formulaire",
+      "off": "Désactivé",
+      "on": "Activé",
+      "switchOn": "laissez les voyageurs le remplir",
+      "messages": "Messages automatiques",
+      "messagesOn": "les voyageurs sont sollicités tout seuls",
+      "messagesOff": "vous sollicitez chaque voyageur à la main"
+    },
+    "noCountry": {
+      "title": "Certains logements ne disent pas dans quel pays ils sont",
+      "text": "Les voyageurs à déclarer en dépendent. Choisissez le pays de :"
+    },
+    "suggest": {
+      "title": "{n, plural, one {# logement pourrait} other {# logements pourraient}} confier la déclaration des voyageurs à l’enregistrement en ligne",
+      "text": {
+        "siba": "Au Portugal, les voyageurs venus d’autres pays sont déclarés au SIBA dans les trois jours ouvrés après l’arrivée. Laissez-les répondre aux questions avant de venir : il vous reste un fichier à déposer.",
+        "ses": "En Espagne, toutes les personnes hébergées sont déclarées à SES.HOSPEDAJES dans les 24 heures. Laissez-les répondre aux questions avant de venir : il vous reste un fichier à déposer.",
+        "alloggiati": "En Italie, toutes les personnes hébergées sont déclarées sur Alloggiati Web dans les 24 heures après l’arrivée. Laissez-les répondre aux questions avant de venir : il vous reste un fichier à déposer.",
+        "police_form": "En France, chaque voyageur étranger signe une fiche de police que vous gardez six mois. Laissez-les la remplir avant de venir : il ne vous reste qu’à l’imprimer."
+      },
+      "go": "Mettre en place"
+    },
+    "arrivals": {
+      "title": "Arrivées",
+      "sub": "Les {days} prochains jours, et qui est sur place.",
+      "none": "Personne n’arrive dans les prochains jours.",
+      "today": "Aujourd’hui, {day}",
+      "tomorrow": "Demain, {day}",
+      "inHouse": "{n, plural, one {# séjour en cours} other {# séjours en cours}}",
+      "at": "Arrive à {time}",
+      "noTimeYet": "Ne connaît pas encore l’heure",
+      "noTime": "Pas encore d’heure d’arrivée",
+      "forgotten": "Déclaré, et les réponses supprimées comme la loi le demande",
+      "nothingAsked": "Rien n’est demandé pour ce séjour",
+      "done": "Fait",
+      "steps": "Ce qui est demandé",
+      "stepDone": "fait",
+      "stepOpen": "manque",
+      "leftOut": "Non demandé aux voyageurs d’Airbnb, à cause de ses propres règles : {what}.",
+      "code": {
+        "held": "Le code de la porte attend",
+        "sent": "Code de la porte envoyé",
+        "ready": "Code de la porte : {when}",
+        "none": "Pas de code de porte"
+      },
+      "not": {
+        "channel": "Airbnb n’autorise aucun formulaire de votre part pour ce séjour",
+        "no_address": "Pas d’adresse e-mail où écrire"
+      },
+      "linkSent": "Lien envoyé {when}",
+      "leftOutWhy": "Pourquoi ?"
+    },
+    "ask": {
+      "title": "Écrire à {guest} ?",
+      "titleMany": "{n, plural, one {Écrire à # voyageur ?} other {Écrire à # voyageurs ?}}",
+      "body": "Le message part dans la langue du voyageur : {language}.",
+      "bodyMany": "Chacun reçoit un message dans sa langue, avec son propre lien. Ceux qui ont reçu le lien dans les 20 dernières heures sont laissés de côté.",
+      "example": "Voici ce que reçoit {guest} ({language}).",
+      "send": "Envoyer",
+      "sendMany": "{n, plural, one {Envoyer # message} other {Envoyer # messages}}",
+      "cancel": "Ne pas envoyer",
+      "sending": "Envoi…",
+      "sent": "{n, plural, one {Message envoyé} other {# messages envoyés}}",
+      "failed": "Cela n’a pas marché. Réessayez.",
+      "invite": "Envoyer le lien",
+      "remind": "Relancer",
+      "inviteName": "Envoyer à {guest} le lien de l’enregistrement en ligne",
+      "remindName": "Relancer {guest} pour l’enregistrement en ligne",
+      "many": "{n, plural, one {Solliciter # voyageur} other {Solliciter # voyageurs}}"
+    },
+    "report": {
+      "title": "Voyageurs à déclarer",
+      "sub": "Un fichier par autorité, prêt à déposer sur son propre site. Rien n’est envoyé d’ici : vous le déposez, puis vous dites qu’il est envoyé.",
+      "none": "Personne à déclarer pour l’instant.",
+      "open": "Ouvrir {authority}",
+      "noNumbers": {
+        "title": "Le fichier a besoin des numéros que l’autorité vous a donnés",
+        "text": "{authority} connaît chaque logement par ses propres numéros. Saisissez-les une fois, pour :",
+        "add": "Saisir les numéros de {listing}"
+      },
+      "ready": "{stays, plural, one {# séjour prêt} other {# séjours prêts}}, {people, plural, one {# voyageur} other {# voyageurs}}",
+      "wasDue": "à envoyer avant : {when}, dépassé",
+      "by": "avant : {when}",
+      "fileNo": "fichier n° {n}",
+      "download": "Télécharger le fichier",
+      "upload": "Le déposer sur {authority}",
+      "mark": "Marquer comme envoyé",
+      "afterDownload": "Vous l’avez déposé ? Marquez-le comme envoyé. Si un voyageur change quelque chose ensuite, le séjour revient ici.",
+      "nothingNow": "Rien à envoyer pour l’instant.",
+      "later": "{n, plural, one {# séjour à venir} other {# séjours à venir}}",
+      "sentLately": "{n, plural, one {# séjour envoyé ces derniers jours} other {# séjours envoyés ces derniers jours}}",
+      "marked": "{n, plural, one {Marqué comme envoyé} other {# séjours marqués comme envoyés}}",
+      "unmarked": "N’est plus marqué comme envoyé",
+      "failed": "Cela n’a pas marché. Réessayez.",
+      "people": "{n, plural, one {# voyageur} other {# voyageurs}}",
+      "from": "peut partir à partir de : {when}",
+      "arrivedOn": "arrivée {day}",
+      "arrivesOn": "arrivée prévue {day}",
+      "byHand": "Le dépôt n’accepte que les arrivées d’aujourd’hui et d’hier. Celui-ci se saisit sur le site même.",
+      "sheet": "Voir les réponses",
+      "print": "Imprimer les fiches",
+      "markName": "Marquer le séjour de {guest} comme envoyé",
+      "kept": "Signées et gardées",
+      "keptName": "Les fiches de {guest} sont signées et gardées",
+      "undo": "Annuler",
+      "undoName": "Le séjour de {guest} n’est finalement pas envoyé",
+      "states": {
+        "late": "En retard",
+        "changed": "Modifié depuis l’envoi",
+        "open": "Prêt à envoyer",
+        "answers": "Réponses manquantes",
+        "later": "Complet",
+        "form": "Prêt à imprimer et à signer",
+        "filed": "Envoyé",
+        "nobody": "Personne à déclarer"
+      },
+      "more": "{n, plural, one {# séjour de plus} other {# séjours de plus}}"
+    },
+    "table": {
+      "text": "Pour un pays sans fichier propre, ou pour vos archives :",
+      "download": "toutes les réponses en tableau (CSV)"
+    },
+    "card": {
+      "title": "Enregistrement en ligne",
+      "doneOn": "Fait le {date}",
+      "arrivesAt": "arrive à {time}",
+      "noTimeYet": "le voyageur ne connaît pas encore l’heure",
+      "guestsTitle": "Voyageurs",
+      "complete": "complet",
+      "wishes": "Les souhaits du voyageur",
+      "signed": "signées {when}",
+      "signedBefore": "Signées pour d’autres dates que celles du séjour, donc demandées à nouveau.",
+      "leftOut": "Non demandé, à cause des règles d’Airbnb :",
+      "leftOutWhat": {
+        "names": "le nom de chacun",
+        "rules": "une signature sous vos règles",
+        "hold": "le code de la porte n’attend pas"
+      },
+      "held": "Le code de la porte et chaque message qui dit comment entrer attendent que ce soit fait.",
+      "letIn": "Laisser entrer quand même",
+      "letInTitle": "Donner le code de la porte sans l’enregistrement ?",
+      "letInBody": "{guest} reçoit les indications pour entrer au moment habituel. Les questions restent ouvertes, et vous pouvez revenir en arrière.",
+      "letInConfirm": "Le donner",
+      "letInCancel": "Attendre encore",
+      "released": "Votre équipe a laissé entrer ce voyageur sans le reste de l’enregistrement.",
+      "waitAgain": "Faire attendre le code à nouveau",
+      "sheets": "Réponses et fiches à imprimer",
+      "forgotten": "Les réponses ont été supprimées, comme la loi le demande.",
+      "nothing": "Rien n’est demandé pour ce séjour.",
+      "failed": "Cela n’a pas marché. Réessayez.",
+      "chipDone": "Enregistré en ligne",
+      "chipOpen": "Enregistrement en ligne à faire",
+      "pill": "Enregistrement",
+      "textWaits": "L’accès attend que {guest} ait terminé son enregistrement en ligne. Retirez-le de ce texte, ou laissez entrer cette personne sous Enregistrement, ci-dessus."
+    },
+    "messages": {
+      "invite": {
+        "template": "Enregistrement en ligne : invitation",
+        "rule": "Enregistrement en ligne, une semaine avant"
+      },
+      "remind": {
+        "template": "Enregistrement en ligne : rappel",
+        "rule": "Enregistrement en ligne, la veille"
+      }
+    }
+  },
+  "checkInSheets": {
+    "page": "Fiches d’enregistrement",
+    "back": "Retour à la réservation",
+    "print": "Imprimer ou enregistrer en PDF",
+    "hint": "Tout ce qui figure ici vient des réponses du voyageur.",
+    "blank": "Une ligne vide est une question sans réponse : imprimez la fiche et laissez le voyageur la compléter à la main.",
+    "forgotten": "Les réponses ont été supprimées, comme la loi le demande.",
+    "nothing": "Il n’y a encore rien à imprimer pour ce séjour.",
+    "title": "Voyageurs",
+    "property": "Logement",
+    "address": "Adresse",
+    "reference": "Réservation",
+    "arrival": "Arrivée",
+    "departure": "Départ",
+    "guest": "Voyageur",
+    "children": "Enfants qui l’accompagnent",
+    "signature": "Signature",
+    "agreement": "Règles de la maison, signées",
+    "signatureOf": "Signature de {name}",
+    "typed": "Signé en écrivant son nom.",
+    "signedAt": "Signé le",
+    "signedFor": "Pour le séjour",
+    "ip": "Depuis l’adresse internet",
+    "browser": "Avec le navigateur",
+    "hash": "Empreinte du texte (SHA-256)",
+    "fromTo": "du {from} au {to}"
+  },
+  "checkInSetup": {
+    "title": "Ce qu’on demande aux voyageurs",
+    "lead": "Les voyageurs répondent sur leur propre page avant de venir. Vous décidez de ce qu’elle demande, et de ce qui l’attend.",
+    "noListings": "Il n’y a pas encore de logement",
+    "noListingsHint": "L’enregistrement en ligne concerne les voyageurs d’un logement. Ajoutez le premier.",
+    "addListing": "Ajouter un logement",
+    "listing": {
+      "for": "Réglages pour",
+      "all": "Tous les logements",
+      "ownMark": "{listing} (ses propres réglages)",
+      "isOwn": "Ce logement a ses propres réglages.",
+      "isShared": "Ce logement suit les réglages de tous les logements. Enregistrer ici lui donne les siens.",
+      "follow": "Suivre à nouveau tous les logements",
+      "follows": "Ce logement suit à nouveau les autres."
+    },
+    "ask": {
+      "title": "Avant l’arrivée",
+      "arrival": {
+        "name": "L’heure d’arrivée",
+        "hint": "Pour que le ménage et l’accueil soient prêts. « Je ne sais pas encore » est aussi une réponse."
+      },
+      "names": {
+        "name": "Le nom de chaque personne",
+        "hint": "Celui de la personne qui a réservé est déjà rempli."
+      },
+      "register": {
+        "name": "Ce que demande la loi du pays",
+        "hint": "Les voyageurs répondent aux questions de l’autorité, dans leur langue. Il vous reste un fichier à déposer, ou la fiche à faire signer."
+      },
+      "rules": {
+        "name": "Une signature sous vos règles de la maison",
+        "hint": "Ils lisent votre texte et le signent sur leur téléphone. Vous gardez l’exemplaire signé, avec la date, l’heure et sa provenance."
+      },
+      "hold": {
+        "name": "Le code de la porte attend que tout soit fait",
+        "hint": "Comme chaque message qui dit comment entrer. Il part dès qu’ils ont fini, et vous pouvez laisser entrer quelqu’un à tout moment."
+      }
+    },
+    "register": {
+      "what": {
+        "siba": "les voyageurs venus d’autres pays sont déclarés au SIBA dans les trois jours ouvrés après l’arrivée.",
+        "ses": "tout le monde est déclaré à SES.HOSPEDAJES dans les 24 heures après l’arrivée. L’Espagne veut aussi connaître chaque réservation dans les 24 heures : cette déclaration-là ne se fait pas ici.",
+        "alloggiati": "tout le monde est déclaré sur Alloggiati Web dans les 24 heures après l’arrivée, ou dans les six heures pour un séjour d’un jour.",
+        "police_form": "chaque voyageur étranger signe une fiche de police, que vous gardez six mois."
+      },
+      "unknown": "nous n’avons pas de formulaire pour ce pays : on ne demande que les noms.",
+      "noCountry": "Nous ne connaissons pas le pays de :",
+      "from": "Pour les arrivées à partir du",
+      "fromHint": "Les personnes arrivées avant ce jour ne sont pas dans votre liste : vous les avez déclarées comme d’habitude.",
+      "needed": "Choisissez le premier jour d’arrivée qui compte",
+      "listings": "{n, plural, one {# logement} other {# logements}} : {what}"
+    },
+    "asked": {
+      "title": "Voici ce qu’on demande à un voyageur",
+      "nothing": "Rien. Les voyageurs ne voient pas d’enregistrement en ligne.",
+      "arrival": "L’heure d’arrivée, et ce que vous devez savoir.",
+      "names": "Le prénom et le nom de chacun.",
+      "namesElsewhere": "Partout ailleurs : le prénom et le nom de chacun.",
+      "rules": "Les lire et les signer. Écrites en : {languages}.",
+      "rulesNoText": "Les lire et les signer. Il n’y a pas encore de texte.",
+      "hold": "Le code de la porte arrive quand tout est fait.",
+      "noHold": "Le code de la porte n’attend rien de tout cela.",
+      "siba": {
+        "abroad": "Voyageurs venus d’autres pays :",
+        "national": "Voyageurs de nationalité portugaise :"
+      },
+      "ses": {
+        "first": "Le premier adulte :",
+        "other": "Les autres, à la même adresse :",
+        "child": "Les enfants :"
+      },
+      "alloggiati": {
+        "first": "Le premier voyageur :",
+        "other": "Les autres :"
+      },
+      "police_form": {
+        "abroad": "Voyageurs venus d’autres pays :",
+        "child": "Enfants de moins de 15 ans, sur la fiche de leur adulte :",
+        "national": "Voyageurs de nationalité française :"
+      },
+      "note": {
+        "ses": "Avec un DNI ou un NIE espagnol, aussi son numéro de support, et avec un DNI le second nom.",
+        "alloggiati": "Pour une naissance en Italie, ou un document italien, aussi la commune."
+      }
+    },
+    "rules": {
+      "title": "Vos règles de la maison",
+      "sub": "Les voyageurs les lisent dans leur langue si vous l’avez écrite, et sinon dans la vôtre.",
+      "language": "Langue du texte",
+      "has": "(écrite)",
+      "text": "Texte en {language}",
+      "start": "Partir de notre texte",
+      "startHint": "Un texte court, en mots simples, que vous pouvez changer. Ce n’est pas un conseil juridique.",
+      "hint": "Une ligne vide commence un paragraphe, un tiret en début de ligne fait une liste.",
+      "insert": "Ajouter depuis la réservation",
+      "inserted": "{name} ajouté au texte",
+      "vars": {
+        "guest_first_name": "Prénom",
+        "guest_last_name": "Nom",
+        "booking_arrival": "Jour d’arrivée",
+        "booking_departure": "Jour de départ",
+        "booking_nights": "Nombre de nuits",
+        "booking_guests": "Nombre de personnes",
+        "booking_total": "Prix du séjour",
+        "booking_reference": "Numéro de réservation",
+        "property_name": "Nom du logement",
+        "property_address": "Adresse",
+        "property_check_in_time": "Heure d’arrivée",
+        "property_check_out_time": "Heure de départ",
+        "property_contact_phone": "Votre téléphone"
+      },
+      "draw": "Ils dessinent aussi leur signature",
+      "drawHint": "Au doigt, au stylet ou à la souris. Sans elle, ou pour qui ne peut pas dessiner, le nom écrit vaut signature.",
+      "preview": "Avec les données de votre prochaine arrivée",
+      "previewNobody": "Tel qu’un voyageur le lit",
+      "unknown": "Rien ne peut remplacer {name}. Les voyageurs voient une ligne à la place.",
+      "missing": "{name} : inconnu pour ce séjour. Le voyageur voit une ligne à la place.",
+      "empty": "Pas encore de texte en {language}.",
+      "needed": "Écrivez vos règles dans une langue, ou retirez la signature"
+    },
+    "bar": {
+      "unsaved": "Vos changements ne sont pas enregistrés",
+      "unsavedOwn": "{listing} reçoit ses propres réglages",
+      "discard": "Annuler",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "saved": "Enregistré. C’est ce qu’on demande désormais aux voyageurs.",
+      "failed": "Cela n’a pas marché. Réessayez."
+    },
+    "numbers": {
+      "title": "Comment les autorités appellent vos logements",
+      "sub": "Chaque fichier commence par ces numéros. Vous les saisissez une fois par logement.",
+      "entered": "Saisis",
+      "missing": "Manquants",
+      "copy": "Reprendre d’un autre logement",
+      "copyFrom": "Choisir un logement…",
+      "save": "Enregistrer les numéros",
+      "saveNamed": "Enregistrer les numéros de {listing}",
+      "saved": "Numéros de {listing} enregistrés",
+      "failed": "Cela n’a pas marché. Réessayez.",
+      "siba": "Le SIBA doit savoir que ce logement envoie des fichiers. S’il a été inscrit pour saisir les voyageurs à la main, demandez le changement : <a>les réponses du SIBA</a>.",
+      "ses": "SES.HOSPEDAJES a donné son code à chaque logement lors de l’inscription sur le portail.",
+      "alloggiati": "Alloggiati Web n’a besoin de rien ici : vous choisissez l’appartement sur le portail au moment du dépôt.",
+      "police_form": "Pour la fiche française, il n’y a rien à saisir : les fiches signées restent chez vous.",
+      "fields": {
+        "nif": "NIF de l’hôte",
+        "unit": "Numéro de l’unité",
+        "name": "Nom de l’unité",
+        "address": "Rue et numéro",
+        "locality": "Localité",
+        "postalCode": "Code postal",
+        "phone": "Téléphone",
+        "contact": "Personne à contacter",
+        "email": "E-mail",
+        "lastFile": "Numéro du dernier fichier envoyé",
+        "code": "Code de l’établissement"
+      },
+      "hints": {
+        "nif": "Neuf chiffres, comme inscrit au SIBA.",
+        "unit": "Le numéro que le SIBA a donné à cette unité, souvent 0 ou 1.",
+        "name": "Comme inscrit au SIBA.",
+        "lastFile": "Seulement si un autre programme a déjà envoyé des fichiers. Sinon, laissez vide.",
+        "code": "Dix lettres et chiffres au plus."
+      },
+      "wrong": {
+        "empty": "Merci de remplir ce champ.",
+        "nif": "Ce NIF n’est pas valide. Vérifiez les neuf chiffres.",
+        "unit": "Il faut un nombre de quatre chiffres au plus.",
+        "name": "Merci de remplir ce champ.",
+        "address": "Merci de remplir ce champ.",
+        "locality": "Merci de remplir ce champ.",
+        "postalCode": "Il faut la forme 1100-001.",
+        "phone": "Il faut un numéro portugais de neuf chiffres.",
+        "contact": "Merci de remplir ce champ.",
+        "email": "Cela ne ressemble pas à une adresse e-mail.",
+        "lastFile": "Il faut un nombre de cinq chiffres au plus.",
+        "code": "Il faut dix lettres et chiffres au plus."
+      }
+    },
+    "messages": {
+      "title": "Demander tout seul",
+      "sub": "Chaque voyageur le reçoit dans sa langue, avec son propre lien, jusqu’à ce qu’il ait fini. Personne n’est sollicité deux fois en un jour.",
+      "isOn": "Activé",
+      "isOff": "Désactivé",
+      "failed": "Cela n’a pas marché. Réessayez.",
+      "invite": {
+        "name": "L’invitation",
+        "when": "{days, plural, =0 {Le jour de l’arrivée} one {# jour avant l’arrivée} other {# jours avant l’arrivée}}, à {at}"
+      },
+      "remind": {
+        "name": "Le rappel",
+        "when": "{days, plural, =0 {Le jour de l’arrivée} one {# jour avant l’arrivée} other {# jours avant l’arrivée}}, à {at}, seulement s’il manque quelque chose"
+      },
+      "late": "Qui réserve plus tard est sollicité juste après sa réservation.",
+      "change": "Changer le texte ou le moment"
+    },
+    "airbnb": {
+      "title": "Voyageurs venus d’Airbnb",
+      "text": "Airbnb a ses propres règles. Pour les séjours réservés à partir du 20 novembre 2026, un hôte ne peut demander des données personnelles, ou renvoyer vers une autre page, que si une loi l’exige, et l’annonce doit le dire. Un contrat n’est permis qu’à partir de 28 nuits.",
+      "source": "Les règles d’Airbnb",
+      "withLaw": "Là où vous déclarez les voyageurs ({authorities}), on leur demande leur arrivée et ce que la loi exige.",
+      "withoutLaw": "Ils ne reçoivent pas de lien vers cette page.",
+      "elsewhere": "Partout ailleurs, ils ne reçoivent pas de lien vers cette page.",
+      "leftOut": "Laissé de côté : {what}.",
+      "left": {
+        "names": "le nom de chacun",
+        "rules": "vos règles, en dessous de 28 nuits",
+        "hold": "l’attente du code de la porte"
+      },
+      "noticeTitle": "Dites-le dans votre annonce Airbnb, dans la partie sur ce que vous demandez aux voyageurs :",
+      "notice": {
+        "siba": "La loi portugaise (loi 23/2007) demande à chaque hôte de déclarer aux autorités (SIBA) les voyageurs venus d’autres pays. Avant votre arrivée, nous vous demandons sur une page sécurisée le nom, la nationalité, la date de naissance, le pays de résidence et la pièce d’identité (type, numéro et pays) de chaque personne. Les voyageurs de nationalité portugaise ne donnent que leur nom. Nous ne demandons jamais de photo d’un document.",
+        "ses": "La loi espagnole (décret royal 933/2021) demande à chaque hôte de déclarer au ministère de l’Intérieur toutes les personnes hébergées. Avant votre arrivée, nous vous demandons sur une page sécurisée le nom, la nationalité, la date de naissance, le sexe, la pièce d’identité, l’adresse et un numéro de téléphone ou une adresse e-mail, et pour les enfants le lien avec l’adulte qui les accompagne. Nous ne demandons jamais de photo d’un document.",
+        "alloggiati": "La loi italienne demande à chaque hôte de déclarer à la police (Alloggiati Web) toutes les personnes hébergées. Avant votre arrivée, nous vous demandons sur une page sécurisée le nom, la nationalité, le sexe, la date et le lieu de naissance de chacun, et la pièce d’identité du premier voyageur. Nous ne demandons jamais de photo d’un document.",
+        "police_form": "La loi française demande à chaque hôte de faire remplir et signer une fiche de police par chaque voyageur étranger. Avant votre arrivée, nous vous demandons sur une page sécurisée le nom, la nationalité, la date et le lieu de naissance, le domicile, le numéro de mobile et l’adresse e-mail. Les voyageurs de nationalité française ne donnent que leur nom. Nous ne demandons jamais de photo d’un document."
+      },
+      "copy": "Copier le texte",
+      "copied": "Copié"
+    },
+    "comma": ", "
   }
 }

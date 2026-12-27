@@ -26,6 +26,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { followCheckIn } from "./check-in.js";
 import { notifyTeam, type TeamNotice } from "./notifications.js";
 import { lapseStayExtras } from "./upsells.js";
 
@@ -69,7 +70,11 @@ export async function replanOperations(
     const ops = new DrizzleOperationsRepository(tx, event.orgId);
     const bookingId = payload.bookingId ?? (await bookingIdFromEvent(tx, event));
     // UP-6: what was agreed for a day the stay no longer has falls away before the plan is made
-    if (bookingId) await lapseStayExtras(deps, tx, event.orgId, bookingId);
+    if (bookingId) {
+      await lapseStayExtras(deps, tx, event.orgId, bookingId);
+      // CHK-4: a signature is for the dates it was given for
+      await followCheckIn(deps, tx, event.orgId, bookingId);
+    }
     const r = await replanProperty(deps, tx, event.orgId, payload.propertyId);
     // INV-14: the credential follows the stay
     let credentials = "none";

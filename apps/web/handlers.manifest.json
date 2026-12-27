@@ -1324,7 +1324,22 @@
   },
   {
     "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
-    "export": "loadCheckinBoard",
+    "export": "askGuestsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "letInAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "loadCheckInBoard",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "booking:read",
@@ -1332,11 +1347,70 @@
   },
   {
     "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
-    "export": "sendCheckinRemindersAction",
+    "export": "loadCheckInPanel",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "message:send",
+    "permission": "booking:read"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "loadCheckInSetup",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "property:read",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "loadStaySheets",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read_pii"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "markReportedAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "saveCheckInAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "property:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "saveListingCheckInAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "property:update"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "saveNumbersAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "property:update"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "setCheckInMessageAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "unmarkReportedAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
   },
   {
     "file": "src/app/(console)/reservations/extras/extras.actions.ts",
@@ -1873,6 +1947,42 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(guest)/guest/check-in/check-in.actions.ts",
+    "export": "removePersonAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/check-in/check-in.actions.ts",
+    "export": "saveArrivalAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/check-in/check-in.actions.ts",
+    "export": "saveNamesAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/check-in/check-in.actions.ts",
+    "export": "savePartyAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/check-in/check-in.actions.ts",
+    "export": "savePersonAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/check-in/check-in.actions.ts",
+    "export": "signRulesAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
     "file": "src/app/(guest)/guest/guest.actions.ts",
     "export": "cancelBookingAction",
     "kind": "action",
@@ -1881,12 +1991,6 @@
   {
     "file": "src/app/(guest)/guest/guest.actions.ts",
     "export": "orderExtraAction",
-    "kind": "action",
-    "wrapper": "withGuestSession"
-  },
-  {
-    "file": "src/app/(guest)/guest/guest.actions.ts",
-    "export": "savePreCheckinAction",
     "kind": "action",
     "wrapper": "withGuestSession"
   },
@@ -2431,6 +2535,21 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/api/v1/registrations/file/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read_pii",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/registrations/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
+  },
+  {
     "file": "src/app/api/v1/reports/[key]/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2446,6 +2565,27 @@
     "permission": "booking:cancel"
   },
   {
+    "file": "src/app/api/v1/reservations/[id]/check-in/let-in/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/check-in/link/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/check-in/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
+  },
+  {
     "file": "src/app/api/v1/reservations/[id]/extras/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2454,6 +2594,13 @@
   },
   {
     "file": "src/app/api/v1/reservations/[id]/extras/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/registration/route.ts",
     "export": "POST",
     "kind": "route",
     "wrapper": "withPermission.route",

@@ -69,6 +69,22 @@ export function dayMonth(iso: string, locale = "en"): string {
   }).format(parse(iso));
 }
 
+/** "14 November 2026": on paper, where the year has to stand next to the day. */
+export function longDate(iso: string, locale = "en"): string {
+  return new Intl.DateTimeFormat(dateLocale(locale), { dateStyle: "long", timeZone: "UTC" }).format(
+    parse(iso),
+  );
+}
+
+/** "14 November 2026 at 17:24:13 GMT": when something was signed, where it was signed for. */
+export function moment(iso: string, timeZone: string, locale = "en"): string {
+  return new Intl.DateTimeFormat(dateLocale(locale), {
+    dateStyle: "long",
+    timeStyle: "long",
+    timeZone,
+  }).format(new Date(iso));
+}
+
 /** "Fri 14 → Mon 17 Nov", with the month once when both ends share it. */
 export function stay(arrival: string, departure: string, locale = "en"): string {
   const a = parse(arrival);

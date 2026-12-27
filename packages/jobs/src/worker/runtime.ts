@@ -22,6 +22,7 @@ import {
   snapshotSource,
 } from "../analytics.js";
 import { orgsWithAutopilot, runAutopilot } from "../autopilot.js";
+import { forgetAnswers } from "../check-in.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
@@ -610,6 +611,7 @@ export async function runSystemJob(
         daily_close: async () => ({ ...(await runDailyCloses({ db, clock: w.clock, log })) }),
         "retention.purge": async () => ({
           ...(await purgeCardMetadata({ db, clock: w.clock, log })),
+          ...(await forgetAnswers({ db, clock: w.clock, crypto: w.crypto, log })),
         }),
         "statements.sweep": async (orgId) => ({
           ...(await generateDueStatements(d.owner, orgId ?? undefined)),
@@ -623,7 +625,8 @@ export async function runSystemJob(
     }
     case "retention.purge": {
       const r = await purgeCardMetadata({ db, clock: w.clock, log });
-      log.info(r, "retention.purge.run");
+      const answers = await forgetAnswers({ db, clock: w.clock, crypto: w.crypto, log });
+      log.info({ ...r, ...answers }, "retention.purge.run");
       return;
     }
     case "audit.verify": {

@@ -7,7 +7,9 @@ import {
   LocalDate,
   MAX_EXTRA_NIGHTS,
   offersFor,
+  variablesIn,
   withTaxes,
+  type AutopilotLanguage,
   type AutopilotOffers,
   type Clock,
   type Crypto,
@@ -28,6 +30,8 @@ import {
   type StayExtraRow,
   type Tx,
 } from "@pms/db";
+import { autopilotPhrases } from "./autopilot-phrases.js";
+import { checkInFor, checkInLink } from "./check-in.js";
 import { guestLanguageOf } from "./stay-extra-phrases.js";
 import { offersText } from "./stay-offer-text.js";
 
@@ -273,26 +277,38 @@ export async function sampleStay(
   };
 }
 
-const MENTIONS_STAY = /\{\s*stay\.(offers|page)\s*\}/u;
-
 /**
- * `{{stay.offers}}` and `{{stay.page}}` of a template, worked out only for a text that uses
- * them: the first reads the calendar, both open the guest's link. Nothing to offer leaves the
- * variable out, so the message that was only about it is not sent.
+ * `{{stay.offers}}`, `{{stay.page}}` and `{{stay.check_in}}` of a template, worked out only for
+ * a text that uses them: the first reads the calendar, all open the guest's link. Nothing to
+ * offer or to ask leaves the variable out, so the message that was only about it is not sent.
  */
 export async function stayVariables(
   deps: StayOfferDeps,
   tx: Tx,
   orgId: string,
   i: { body: string; bookingId: string; language: string | null },
-): Promise<{ stay?: { offers?: string; page?: string } }> {
-  if (!MENTIONS_STAY.test(i.body)) return {};
-  const view = await stayExtras(deps, tx, orgId, i.bookingId);
-  if (!view) return {};
-  const page = await guestPage(deps, tx, orgId, i.bookingId, view.row.stay.channel);
-  const offers = offersText(guestLanguageOf(i.language), view.offers, {
-    currency: view.row.stay.currency,
-    page,
-  });
-  return { stay: { ...(offers ? { offers } : {}), ...(page ? { page } : {}) } };
+): Promise<{ stay?: { offers?: string; page?: string; check_in?: string } }> {
+  const used = new Set(variablesIn(i.body));
+  const stay: { offers?: string; page?: string; check_in?: string } = {};
+  if (used.has("stay.offers") || used.has("stay.page")) {
+    const view = await stayExtras(deps, tx, orgId, i.bookingId);
+    if (!view) return {};
+    const page = await guestPage(deps, tx, orgId, i.bookingId, view.row.stay.channel);
+    const offers = offersText(guestLanguageOf(i.language), view.offers, {
+      currency: view.row.stay.currency,
+      page,
+    });
+    if (offers) stay.offers = offers;
+    if (page) stay.page = page;
+  }
+  if (used.has("stay.check_in")) {
+    const checkIn = await checkInFor(deps, tx, orgId, i.bookingId);
+    const link = checkIn && (await checkInLink(deps, tx, orgId, checkIn));
+    if (link) stay.check_in = link;
+  }
+  return { stay };
 }
+
+/** The ready-made message about what a stay can add, as a template: a hello, the offers, the listing. */
+export const offerMessage = (language: AutopilotLanguage): string =>
+  `${autopilotPhrases(language).greeting("{{guest.first_name}}")}\n\n{{stay.offers}}\n\n{{property.name}}`;

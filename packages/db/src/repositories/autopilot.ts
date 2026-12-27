@@ -749,15 +749,6 @@ export class DrizzleAutopilotRepository {
     return r?.until ?? null;
   }
 
-  /** "We arrive at 23:00", unless the guest has filled it in themselves. */
-  async noteArrivalTime(bookingId: string, time: string): Promise<void> {
-    await this.tx.execute(
-      sql`insert into pre_checkin (booking_id, org_id, arrival_time) values (${bookingId}, ${this.orgId}, ${time})
-          on conflict (booking_id) do update set arrival_time = excluded.arrival_time, updated_at = now()
-          where pre_checkin.arrival_time is null or pre_checkin.completed_at is null`,
-    );
-  }
-
   /** "We have left": the cleaner can start. Checking the stay out stays with the team. */
   async noteGuestLeft(bookingId: string, atIso: string): Promise<boolean> {
     const rows = await rawRows<{ id: string }>(

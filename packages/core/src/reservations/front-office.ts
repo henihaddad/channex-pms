@@ -87,27 +87,6 @@ export function stayPhase(today: string, arrival: string, departure: string): St
   return { kind: "departed", daysAgo: d.daysUntil(t) };
 }
 
-/** The online check-in form (spec 10 §10.6): done, short of guests, or not started. */
-export type CheckinFormState =
-  | { kind: "done"; listed: number }
-  | { kind: "missing_guests"; missing: number; listed: number }
-  | { kind: "not_started"; listed: 0 };
-
-/**
- * A saved form with no names on it still lists the person who booked: they filled it in.
- * Everyone else the booking expects has to be named for the registration.
- */
-export function checkinFormState(i: {
-  completedAt: string | null;
-  guestsListed: number;
-  guestsExpected: number;
-}): CheckinFormState {
-  if (!i.completedAt) return { kind: "not_started", listed: 0 };
-  const listed = Math.max(1, i.guestsListed);
-  const missing = Math.max(0, i.guestsExpected - listed);
-  return missing > 0 ? { kind: "missing_guests", missing, listed } : { kind: "done", listed };
-}
-
 /**
  * "Ana Silva" → Ana / Silva; "Maria do Carmo Silva" → Maria / do Carmo Silva. One box for the
  * name on the staff form; the given name is the first word, the rest is the surname, which is what

@@ -148,10 +148,11 @@ export function answerAsk(ask: Ask, context: AnswerContext): Answered {
     text,
   });
   const missing: Answered = { parts: [], hold: { kind: "not_written", topic, subject } };
-  const early = (parts: AnswerPart[] = []): Answered => ({
-    parts,
-    hold: { kind: "too_early", topic },
-  });
+  /** Not open yet: because of the day, or because the guest has not checked in online. */
+  const early = (): Answered =>
+    facts.access.checkIn
+      ? { parts: [part(phrases.checkInFirst(facts.access.checkIn), "check_in")], hold: null }
+      : { parts: [], hold: { kind: "too_early", topic } };
   /** Good when the text says what was asked; otherwise a start for the person. */
   const check = (parts: AnswerPart[]): Answered => {
     const text = parts.map((p) => p.text).join(" ");
@@ -226,7 +227,11 @@ export function answerAsk(ask: Ask, context: AnswerContext): Answered {
     case "door": {
       const how = section("arrival");
       const parts = how && !hidden(how) ? [part(how.body.trim(), "guide", "arrival")] : [];
-      const { code, open } = facts.access;
+      const { code, open, checkIn } = facts.access;
+      if (checkIn) {
+        const first = early();
+        return { ...first, parts: [...first.parts, ...parts] };
+      }
       if (code && open) parts.unshift(part(phrases.code(code), "code"));
       if (parts.length === 0) return how ? early() : missing;
       // the code alone is an answer to "what's the code?", not to "how do we get in?"

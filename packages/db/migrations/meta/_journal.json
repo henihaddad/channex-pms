@@ -253,6 +253,13 @@
       "when": 1798383688119,
       "tag": "0035_stay_extras",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798389887534,
+      "tag": "0036_online_check_in",
+      "breakpoints": true
     }
   ]
 }

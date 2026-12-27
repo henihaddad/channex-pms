@@ -2,6 +2,7 @@ import {
   groupStays,
   parseStayOffers,
   stayOfferProblems,
+  type AutomationRule,
   type OfferMoment,
   type OfferStay,
   type OfferStayGroup,
@@ -10,7 +11,6 @@ import {
 } from "@pms/core";
 import {
   DrizzleBookingEngineRepository,
-  DrizzleMessagingRepository,
   DrizzleStayExtraRepository,
   rawRows,
   sql,
@@ -22,6 +22,7 @@ import {
   extrasOpen,
   extraTotal,
   momentIn,
+  offerMessage,
   openRequests,
   orderStayExtra,
   StayExtraError,
@@ -35,6 +36,7 @@ import {
 import { OFFER_MESSAGES, type OfferMessage } from "../components/stay-extras-text";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
+import { already, asReady, makeReady, messagesWith } from "./ready-messages";
 import type { ActorCtx } from "./with-permission";
 
 /** What `@pms/jobs` needs to take, answer and undo an extra (spec 10 §10.5a). */
@@ -173,72 +175,36 @@ export async function clearStayOffers(ctx: ActorCtx, propertyId: string): Promis
 
 // ---- telling guests by itself --------------------------------------------------------------
 
-const OFFERS_VARIABLE = "{{stay.offers}}";
-
-/** The rules that already send what a guest can add, by the moment they go out. */
-async function offerRules(ctx: ActorCtx) {
-  const repo = new DrizzleMessagingRepository(ctx.tx, ctx.orgId, (await container()).crypto);
-  const templates = (await repo.listTemplates()).filter((t) => t.body.includes(OFFERS_VARIABLE));
-  const rules = (await repo.listRules()).filter((r) =>
-    templates.some((t) => t.id === r.templateId),
-  );
-  const of = (m: OfferMessage) =>
-    rules.find((r) => r.trigger === OFFER_MESSAGES[m].trigger && r.enabled) ??
-    rules.find((r) => r.trigger === OFFER_MESSAGES[m].trigger);
-  return { repo, templates, of };
-}
+const OFFERS = "{{stay.offers}}";
+/** The switch is on when a rule for that moment sends what a guest can add. */
+const sends = (m: OfferMessage) => (r: AutomationRule) => r.trigger === OFFER_MESSAGES[m].trigger;
 
 async function offerMessages(ctx: ActorCtx): Promise<ExtrasPage["messages"]> {
-  const { of } = await offerRules(ctx);
-  const read = (m: OfferMessage) => {
-    const r = of(m);
-    return r
-      ? {
-          days: Math.abs(r.offsetDays ?? OFFER_MESSAGES[m].offsetDays),
-          at: r.atLocalTime ?? OFFER_MESSAGES[m].atLocalTime,
-          on: r.enabled,
-        }
-      : null;
-  };
+  const { rules } = await messagesWith(ctx, OFFERS);
+  const read = (m: OfferMessage) => asReady(already(rules, sends(m)), OFFER_MESSAGES[m]);
   return { arrival: read("arrival"), departure: read("departure") };
 }
 
-/**
- * One switch instead of a template and a rule: the first time they are made, with nothing but
- * the guest's name around the offers, so that every guest reads it in their own language.
- */
+/** One switch instead of five templates and a rule; the words around the offers are only a hello. */
 export async function setOfferMessage(
   ctx: ActorCtx,
   which: OfferMessage,
   on: boolean,
-  text: { template: string; rule: string },
+  names: { template: string; rule: string },
 ): Promise<void> {
-  const { repo, templates, of } = await offerRules(ctx);
-  const rule = of(which);
+  const { repo, templates, rules } = await messagesWith(ctx, OFFERS);
+  const rule = already(rules, sends(which));
   if (rule) return repo.setRuleEnabled(rule.id, on);
   if (!on) return;
-  const templateId =
-    templates[0]?.id ??
-    (await repo.saveTemplate({
-      name: text.template,
-      category: "upsell",
-      locale: ctx.locale,
-      channelScope: null,
-      body: `{{guest.first_name}},\n\n${OFFERS_VARIABLE}\n\n{{property.name}}`,
-      warnings: [],
-      createdBy: ctx.userId,
-    }));
-  // a rule is saved switched off: this switch is what turns it on
-  const id = await repo.saveRule({
-    name: text.rule,
-    ...OFFER_MESSAGES[which],
-    conditions: {},
-    templateId,
-    quietFrom: null,
-    quietTo: null,
-    createdBy: ctx.userId,
+  await makeReady(ctx, repo, {
+    ...names,
+    // both moments send the same text, so a name the host has given it stays
+    template: templates[0]?.name ?? names.template,
+    category: "upsell",
+    plan: OFFER_MESSAGES[which],
+    body: offerMessage,
+    has: templates,
   });
-  await repo.setRuleEnabled(id, true);
 }
 
 // ---- one stay ------------------------------------------------------------------------------
