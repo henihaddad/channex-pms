@@ -73,6 +73,10 @@ test("onboarding → billing → plugins → operator console → impersonation 
   await page.locator('input[name="cardToken"]').fill("tok_visa_4242");
   await page.getByTestId("attach-card").click();
   await expect(page.getByTestId("payment-method")).toContainText("4242");
+  // back from a processor's own page (ADR-0014): the save leaves that address, and is a save
+  await page.locator('input[name="cardToken"]').fill("hosted");
+  await page.getByTestId("attach-card").click();
+  await expect(page.getByTestId("payment-method")).toContainText("•••• sted");
   await request.post("/api/v1/test/drain", { data: { orgId, platform: true } });
   await page.reload();
   await expect(page.getByTestId("usage-units")).toHaveText("1");

@@ -57,6 +57,9 @@ All notable changes to this project are documented here. The format follows
 - Moving one stay to another room set the start of every clean of the house to 10:00, whatever its
   check-out time (persona: the operations coordinator, spec 02).
 
+- A card added on the payment processor's own page was not saved: going back to the billing page undid
+  it (persona: the owner-operator, spec 02).
+
 - Availability is worked out in one place now. Until December 2026 a cancelled booking could open a
   night the owner stays in, or one that was closed for maintenance, on every channel (persona: the
   owner-operator, spec 02).

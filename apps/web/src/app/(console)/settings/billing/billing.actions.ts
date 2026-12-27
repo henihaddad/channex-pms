@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { DrizzlePlatformRepository, type InvoiceRow, type SubscriptionRow } from "@pms/db";
 import {
   attachPaymentMethod,
@@ -129,7 +128,9 @@ export const attachCardAction = withPermission<[FormData], void>(
     if (str(fd, "cardToken") === "hosted") {
       const saved = await saveHostedCard(deps, ctx.orgId, run);
       revalidatePath("/settings/billing");
-      redirect(saved ? "/settings/billing" : "/settings/billing?card=failed");
+      // after the save is stored: a redirect thrown in here would take the card back with it
+      ctx.goTo(saved ? "/settings/billing" : "/settings/billing?card=failed");
+      return;
     }
     await attachPaymentMethod(deps, ctx.orgId, str(fd, "cardToken"), run);
     revalidatePath("/settings/billing");
