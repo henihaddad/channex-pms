@@ -110,7 +110,8 @@ gross booking revenue (nights in period, per BookingRoomDay)
   amount. Bank details are stored as provider tokens or encrypted references, never
   plain, and are never displayed in full after entry.
 - **PAY-2** Payout state (`pending` → `in_transit` → `paid` / `failed`) reflects to
-  the statement and the portal. Failures alert `finance` with the provider reason.
+  the statement and the portal. Failures alert `finance` with the provider reason, in the
+  reader's language where the reason is one of ours.
 - **PAY-3** Minimum-threshold and hold-back rules from the agreement are applied
   and itemised on the statement.
 
@@ -188,7 +189,12 @@ Deferred, but the statement data model already supports it.
 - **Payouts.** `PayoutProvider` port with `FakePayoutProvider` and a Stripe Connect adapter over
   the REST API (unit-tested with a fake transport; no live account). `payout:execute` is step-up
   gated by the matrix; above `payout_four_eyes_minor` (default 5,000.00) the payout waits for a
-  second person. Manual bank transfers record a reference and mark the statement paid.
+  second person. Manual bank transfers record a reference and mark the statement paid, on the day
+  they were recorded. The worker carries a payout out within seconds of the click
+  (`payout.execute`); an hourly sweep finds one whose event was lost. A transfer that was asked for
+  more than two days ago is not sent any more, because the owner may have been paid by hand since: it
+  is marked failed, finance is told, and a person starts it again if it is still owed. (Until
+  2026-12-27 nothing took that event, so payouts stayed `pending`.)
 - **Portal.** The `owner` role on the owner's own group (spec 02 §2.1), magic-link sign-in, every
   read scoped through `owner.user_id` (OWN-3). Owner stays go through `unit_block` and the ARI
   pipeline (PORT-3); disputes open an inbox thread tagged `dispute` and set `dispute_state`

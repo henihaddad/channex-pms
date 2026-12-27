@@ -17,7 +17,7 @@ import {
   deliverNotice,
   deliverOutbound,
   deriveAvailability,
-  executePayout,
+  carryOutPayout,
   nightlyRollups,
   generateDueStatements,
   judgeCalendarsAgain,
@@ -45,6 +45,7 @@ import {
   runDailyCloses,
   runProvisioning,
   runSmartPricing,
+  tellOfUnmappedBooking,
   watchDoubleBookings,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
@@ -114,7 +115,8 @@ export const POST = publicRoute("test_hook", async (req) => {
       await replanOperations(opsDeps, e);
       await judgeCalendarsAgain(calendarDeps, e);
       replanned++;
-    } else if (e.type === "booking.extra_agreed") await replanForExtra(opsDeps, e);
+    } else if (e.type === "booking.unmapped") await tellOfUnmappedBooking(opsDeps, e);
+    else if (e.type === "booking.extra_agreed") await replanForExtra(opsDeps, e);
   // spec 06 §6.7a, spec 08 §8.11a: the calendars of other sites, and who is booked twice
   if (body.calendarsNow && body.orgId)
     await asSystem(c.db.db, body.orgId, (tx) =>
@@ -184,7 +186,7 @@ export const POST = publicRoute("test_hook", async (req) => {
   let payouts = 0;
   for (const e of events)
     if (e.type === "payout.execute") {
-      await executePayout(ownerDeps, e.orgId, (e.payload as { payoutId: string }).payoutId);
+      await carryOutPayout(ownerDeps, e.orgId, (e.payload as { payoutId: string }).payoutId);
       payouts++;
     }
   if (c.payouts instanceof FakePayoutProvider) c.payouts.settle();

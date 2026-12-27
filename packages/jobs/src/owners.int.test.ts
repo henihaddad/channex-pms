@@ -27,6 +27,7 @@ import {
 import { createLogger } from "@pms/runtime";
 import {
   autoSendStatements,
+  carryOutLatePayouts,
   executePayout,
   generateDueStatements,
   generateStatement,
@@ -37,6 +38,7 @@ import {
 import { moneyQueue } from "./financials.js";
 import { financialOverview, paymentRuleStats } from "./financial-overview.js";
 import { textPdf } from "./statement-pdf.js";
+import { runSystemJob, type WorkerDeps, type WorkerWiring } from "./worker/runtime.js";
 
 /**
  * M5 exit (spec 15, spec 17 §17.7): close a month. Agreement with a mid-month
@@ -447,6 +449,88 @@ describe("closing April for one owner", () => {
         (e: Error) => e.message,
       ),
     ).toMatch(/payout is paid/);
+  });
+
+  describe("a payout somebody asked for", () => {
+    // the statement they lean on is paid for: the tests below must not see it as an open question
+    afterAll(() =>
+      asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`update owner_payout set state = 'paid' where org_id = ${ORG} and reference = 'wire 7'`,
+        ),
+      ),
+    );
+
+    /** One more payout on a statement, as the console stores it, asked for `days` ago. */
+    const ask = async (method: "manual" | "fake", days = 0): Promise<string> => {
+      const id = Id.next();
+      await asSystem(handle.db, ORG, (tx) =>
+        tx.execute(sql`insert into owner_payout (id, org_id, statement_id, owner_id, amount_minor, currency, method, reference, state, created_at, updated_at)
+          select ${id}, org_id, id, owner_id, 12300, 'EUR', ${method}, 'wire 7', 'pending', now() - make_interval(days => ${days}), now() - make_interval(days => ${days})
+          from owner_statement where org_id = ${ORG} order by period_from limit 1`),
+      );
+      return id;
+    };
+    const row = async (id: string) => (await repo((r) => r.payouts({}))).find((p) => p.id === id)!;
+    const run = () => ({ db: handle.db, ...deps });
+    /** The event the console writes, through the worker's own table of jobs. */
+    const viaWorker = (payoutId: string) =>
+      runSystemJob(
+        { db: handle.db, log, clock } as unknown as WorkerWiring,
+        { owner: run() } as unknown as WorkerDeps,
+        "payout.execute",
+        { type: "payout.execute", orgId: ORG, payload: { payoutId } },
+        { id: "t", delay: async () => undefined },
+        async () => undefined,
+      );
+
+    it("is carried out by the worker, once", async () => {
+      const id = await ask("fake");
+      const before = payouts.transfers.size;
+      await viaWorker(id);
+      expect((await row(id)).state).toBe("in_transit");
+      await viaWorker(id); // the same event again
+      expect(payouts.transfers.size).toBe(before + 1);
+      payouts.settle();
+      await pollPayouts(run(), ORG);
+    });
+
+    it("is found by the sweep when its event was lost", async () => {
+      const id = await ask("fake");
+      expect(await carryOutLatePayouts(run(), ORG)).toBe(0); // its event may still be on the way
+      await asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`update owner_payout set updated_at = now() - interval '30 minutes' where id = ${id}`,
+        ),
+      );
+      expect(await carryOutLatePayouts(run(), ORG)).toBe(1);
+      expect((await row(id)).state).toBe("in_transit");
+      payouts.settle();
+      await pollPayouts(run(), ORG);
+    });
+
+    it("sends no money that was asked for days ago, and tells finance", async () => {
+      const id = await ask("fake", 40);
+      const before = payouts.transfers.size;
+      expect(await carryOutLatePayouts(run(), ORG)).toBe(1);
+      expect(payouts.transfers.size).toBe(before);
+      expect(await row(id)).toMatchObject({ state: "failed" });
+      const [notice] = await asSystem(handle.db, ORG, (tx) =>
+        rawRows<{ payload: { params: Record<string, string> } }>(
+          tx,
+          sql`select payload from outbox_event where dedupe_key = ${`notify:payout_failed:${id}`}`,
+        ),
+      );
+      expect(notice!.payload.params).toMatchObject({ amount: "123.00 EUR" });
+      expect(notice!.payload.params.detail_fr).toMatch(/pas parti à temps/);
+    });
+
+    it("was paid on the day somebody recorded the transfer", async () => {
+      const id = await ask("manual", 40);
+      const asked = (await row(id)).updatedAt;
+      expect(await carryOutLatePayouts(run(), ORG)).toBe(1);
+      expect(await row(id)).toMatchObject({ state: "paid", paidAt: asked, providerRef: "wire 7" });
+    });
   });
 
   it("RBAC-9 / OWN-3: portal reads are scoped to the owner; another owner sees nothing of theirs", async () => {

@@ -60,7 +60,13 @@ import {
   replanOperations,
   runDailyCloses,
 } from "../operations.js";
-import { autoSendStatements, generateDueStatements, pollPayouts } from "../owners.js";
+import {
+  autoSendStatements,
+  carryOutLatePayouts,
+  carryOutPayout,
+  generateDueStatements,
+  pollPayouts,
+} from "../owners.js";
 import {
   closeBillingPeriods,
   deliverPluginEvents,
@@ -78,6 +84,7 @@ import {
   type ProvisioningJob,
 } from "../provisioning.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
+import { tellOfUnmappedBooking } from "../unmapped.js";
 import { processAriPush, type AriPushJob, type JobControl } from "./ari-push.js";
 import { verifyAllAuditChains } from "./audit-verify.js";
 import { deriveAvailability } from "./availability-derive.js";
@@ -258,8 +265,10 @@ export async function handleQueueJob(
               QUEUES.system,
               "smart_pricing.property",
               { orgId: ev.orgId, propertyId },
-              { jobId: `smart_pricing:${propertyId}:${String(Math.floor(Date.now() / 60_000))}` },
+              { jobId: `smart_pricing:${ev.dedupeKey}` },
             );
+        } else if (ev.type === "booking.unmapped") {
+          await tellOfUnmappedBooking(d.ops, ev);
         } else if (ev.type === "booking.extra_agreed") {
           // UP-4: hours agreed with a guest move the clean, and its cleaner is told
           await replanForExtra(d.ops, ev);
@@ -548,7 +557,15 @@ export async function runSystemJob(
       if (n > 0) log.info({ sent: n }, "statements.autosend.run");
       return;
     }
+    case "payout.execute": {
+      // spec 17 §17.4: somebody pressed "Pay", or a second person agreed to it
+      const ev = data as DomainEvent;
+      await carryOutPayout(d.owner, ev.orgId, (ev.payload as { payoutId: string }).payoutId);
+      return;
+    }
     case "payouts.poll": {
+      const late = await carryOutLatePayouts(d.owner);
+      if (late > 0) log.warn({ payouts: late }, "payouts.late");
       const r = await pollPayouts(d.owner);
       if (r.paid + r.failed > 0) log.info(r, "payouts.poll.run");
       return;

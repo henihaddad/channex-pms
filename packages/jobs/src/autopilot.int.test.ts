@@ -495,6 +495,21 @@ describe("what it leaves to a person", () => {
     expect(mails.map((m) => m.to)).toEqual(["ana@example.com", "dulce@example.com"]);
   });
 
+  it("does not tell anybody today about something of last week", async () => {
+    const event: DomainEvent = {
+      id: Id.next(),
+      type: "notify.owner_issue",
+      orgId: ORG,
+      aggregate: { kind: "notification", id: Id.next() },
+      payload: { kind: "owner_issue", to: null, propertyId, params: { owner: "Marta" } },
+      occurredAt: new Date(clock.now().epochMilliseconds - 7 * 86_400_000).toISOString(),
+      dedupeKey: "notify:owner_issue:old",
+    };
+    const noticeDeps = { db: handle.db, clock, log, mailer, appUrl: "https://pms.example" };
+    expect(await deliverNotice(noticeDeps, event)).toBe(0);
+    expect(mails).toEqual([]);
+  });
+
   it("asks the closest people first", () => {
     const who = (id: string, role: string, scope = "organization"): Colleague => ({
       id,

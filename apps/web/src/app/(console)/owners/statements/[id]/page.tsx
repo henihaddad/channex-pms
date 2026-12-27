@@ -3,6 +3,7 @@ import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { statementOtherLines, statementReservations } from "@pms/core";
+import { payoutReason } from "@pms/jobs";
 import {
   Alert,
   Card,
@@ -401,7 +402,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                   {fmtMoney(p.amountMinor, p.currency, locale)} · {p.method}
                   {p.providerRef ? ` · ${p.providerRef}` : ""}
                   {p.failureReason ? (
-                    <span className="text-danger"> · {p.failureReason}</span>
+                    <span className="text-danger"> · {payoutReason(p.failureReason, locale)}</span>
                   ) : null}
                 </span>
                 {p.state === "awaiting_approval" ? (

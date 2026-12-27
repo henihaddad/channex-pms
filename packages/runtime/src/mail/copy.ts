@@ -258,6 +258,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "One guest was told they can stay until {leaves}, and the next one expects to come in at {arrives}. Talk to one of them.",
         button: "See the day",
       },
+      booking_unmapped: {
+        subject: "{property}: a {channel} booking needs a room",
+        text: "It is for {from} to {to}, and {channel} did not say which room in a way OTAbridge knows. Until you give it one, those nights stay open for other guests.",
+        button: "Give it a room",
+      },
       double_booking: {
         subject: "{property}: booked twice from {from} to {to}",
         text: "Two stays want the same nights. The sooner one of them hears about it, the easier it is to put right: the page shows who booked last and which of your other homes are free.",
@@ -306,6 +311,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
       statement_dispute: {
         subject: "{owner} questions a statement",
         text: "It is the statement for {period}. Their note is on it.",
+        button: "Open the statement",
+      },
+      payout_failed: {
+        subject: "{amount} did not reach {owner}",
+        text: "The payout for {period} failed: {detail}. The statement is still open, so you can start the payout again.",
         button: "Open the statement",
       },
       owner_issue: {
@@ -377,6 +387,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "Un voyageur peut rester jusqu’à {leaves}, et le suivant compte entrer à {arrives}. Parlez à l’un des deux.",
         button: "Voir la journée",
       },
+      booking_unmapped: {
+        subject: "{property} : une réservation {channel} attend une chambre",
+        text: "Elle va du {from} au {to}, et {channel} n’a pas nommé la chambre d’une façon qu’OTAbridge connaît. Tant qu’elle n’en a pas, ces nuits restent ouvertes à d’autres voyageurs.",
+        button: "Lui donner une chambre",
+      },
       double_booking: {
         subject: "{property} : réservé deux fois du {from} au {to}",
         text: "Deux séjours veulent les mêmes nuits. Plus tôt l’un des deux est prévenu, plus c’est facile à régler : la page montre qui a réservé en dernier et lesquels de vos autres logements sont libres.",
@@ -425,6 +440,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
       statement_dispute: {
         subject: "{owner} conteste un relevé",
         text: "Il s’agit du relevé de {period}. Sa remarque y figure.",
+        button: "Ouvrir le relevé",
+      },
+      payout_failed: {
+        subject: "{amount} : le versement à {owner} a échoué",
+        text: "Il s’agit du versement de {period}. Motif donné : {detail}. Le relevé reste à payer : vous pouvez relancer le versement.",
         button: "Ouvrir le relevé",
       },
       owner_issue: {
@@ -494,6 +514,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "قيل لضيف إنه يستطيع البقاء حتى {leaves}، والضيف التالي ينتظر الدخول عند {arrives}. تحدثوا مع أحدهما.",
         button: "عرض اليوم",
       },
+      booking_unmapped: {
+        subject: "{property}: حجز من {channel} يحتاج إلى غرفة",
+        text: "الحجز من {from} إلى {to}، ولم يذكر {channel} الغرفة بطريقة يعرفها OTAbridge. تبقى هذه الليالي متاحة لضيوف آخرين إلى أن تعطوه غرفة.",
+        button: "إعطاؤه غرفة",
+      },
       double_booking: {
         subject: "{property}: حجزان لنفس الليالي من {from} إلى {to}",
         text: "إقامتان تريدان الليالي نفسها. كلما عرف أحد الضيفين مبكرًا كان الحل أسهل: تعرض الصفحة من حجز أخيرًا وأي من وحداتكم الأخرى متاح.",
@@ -542,6 +567,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
       statement_dispute: {
         subject: "{owner} يعترض على كشف حساب",
         text: "يتعلق الأمر بكشف {period}، وملاحظته مكتوبة عليه.",
+        button: "فتح الكشف",
+      },
+      payout_failed: {
+        subject: "لم يصل مبلغ {amount} إلى {owner}",
+        text: "يتعلق الأمر بدفعة {period}. السبب المذكور: {detail}. ما زال الكشف غير مدفوع، ويمكنكم بدء الدفعة من جديد.",
         button: "فتح الكشف",
       },
       owner_issue: {

@@ -63,6 +63,16 @@ All notable changes to this project are documented here. The format follows
   again no longer holds up the others. The hosted service was not affected. After the update such a
   worker first catches up on everything that waited; notices older than two days are not mailed.
 
+- "Pay the owner" was never carried out (persona: finance, spec 02): the worker did not know the
+  event, so payouts and recorded bank transfers stayed "pending". They run within seconds, and an
+  hourly sweep finds the ones that were missed: transfers somebody recorded are marked paid on the day
+  they were recorded, and an automatic one that was asked for more than two days ago is not sent but
+  handed back. Finance gets a mail when a payout fails, and the reason is in their language.
+
+- A booking a channel sent for a room that is not assigned here is told to the team by mail at once
+  (persona: the property manager, spec 02). Its nights stay open for other guests until it has a
+  room, and only the Today page said so.
+
 - A clean could be gone for good (persona: the operations coordinator, spec 02). When somebody booked
   the day the guests leave and cancelled again, the clean after those guests did not come back,
   because the cancelled task stood in its way. A unit has one clean a day now: it stays the same task

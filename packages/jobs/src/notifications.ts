@@ -61,6 +61,7 @@ export interface Colleague {
  */
 const NEAREST: Record<string, readonly (readonly string[])[]> = {
   statement_dispute: [["finance"], ["portfolio_manager"], ["org_admin", "org_owner"]],
+  payout_failed: [["finance"], ["portfolio_manager"], ["org_admin", "org_owner"]],
   turnover_escalation: [
     ["ops_coordinator"],
     ["property_manager"],
@@ -114,6 +115,9 @@ async function recipients(
   return nearestTo(kind, rows);
 }
 
+/** A worker that was away for longer does not wake people with what they have found out since. */
+const STALE_MS = 2 * 86_400_000;
+
 /**
  * Consumer of `notify.*` (spec 09 §9.12: OPS-3, OPS-4, PORT-2, AP-7): one mail per person, in their
  * language. A failed send is retried by the queue, and nobody who already got it gets it
@@ -122,6 +126,10 @@ async function recipients(
 export async function deliverNotice(deps: NoticeDeps, event: DomainEvent): Promise<number> {
   const n = event.payload as Partial<Omit<TeamNotice, "dedupeKey">>;
   const kind = n.kind ?? event.type.replace(/^notify\./, "");
+  if (deps.clock.now().epochMilliseconds - Date.parse(event.occurredAt) > STALE_MS) {
+    deps.log.warn({ kind, orgId: event.orgId, occurredAt: event.occurredAt }, "notice.stale");
+    return 0;
+  }
   const { people, property } = await asSystem(deps.db, event.orgId, async (tx) => {
     const propertyId =
       n.propertyId ?? (typeof n.ref?.propertyId === "string" ? n.ref.propertyId : null);

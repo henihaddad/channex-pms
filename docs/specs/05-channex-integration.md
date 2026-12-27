@@ -391,7 +391,9 @@ regardless of our data model.
 5. Block check-in until resolved (front desk needs a real room), but never block
    messaging the guest.
 6. Alert immediately: an unmapped booking is unsold-inventory risk *and* an
-   overbooking risk.
+   overbooking risk. The people closest to the property get a mail at once
+   (`booking_unmapped`, [09 §9.12](./09-messaging-and-inbox.md)), and Today lists it until
+   it has a room.
 
 ## 5.8 Messaging sync
 

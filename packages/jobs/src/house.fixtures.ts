@@ -35,6 +35,7 @@ import { watchDoubleBookings } from "./double-bookings.js";
 import { deriveAvailability } from "./worker/availability-derive.js";
 import { syncThreads } from "./messaging.js";
 import { issueCredential, replanForExtra, replanOperations } from "./operations.js";
+import { tellOfUnmappedBooking } from "./unmapped.js";
 
 export interface Listing {
   propertyId: string;
@@ -114,6 +115,7 @@ export async function openTestHouse(slug: string) {
           await watchDoubleBookings(d, ORG);
         }
         if (e.type === "booking.extra_agreed") await replanForExtra(d, e);
+        if (e.type === "booking.unmapped") await tellOfUnmappedBooking(d, e);
       }
     }
   }

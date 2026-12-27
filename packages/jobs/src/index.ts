@@ -87,12 +87,16 @@ export {
   renderStatementText,
   sendStatement,
   autoSendStatements,
+  carryOutLatePayouts,
+  carryOutPayout,
   executePayout,
   pollPayouts,
   initiatePayout,
   expenseFromIssue,
   type OwnerDeps,
 } from "./owners.js";
+export { payoutReason } from "./payout-reasons.js";
+export { tellOfUnmappedBooking } from "./unmapped.js";
 export { textPdf, pdfDataUri } from "./statement-pdf.js";
 export {
   rollup,

@@ -115,6 +115,8 @@ export interface PayoutRow {
   failureReason: string | null;
   paidAt: string | null;
   createdAt: string;
+  /** While it is pending: when it was started, or agreed to by a second person. */
+  updatedAt: string;
 }
 
 /** A uuid[] literal: drivers do not encode JS arrays as Postgres arrays. */
@@ -1177,14 +1179,21 @@ export class DrizzleOwnerRepository {
 
   async updatePayout(
     id: string,
-    patch: { state: string; providerRef?: string | null; failureReason?: string | null },
+    patch: {
+      state: string;
+      providerRef?: string | null;
+      failureReason?: string | null;
+      /** When the money moved, if that was not just now. */
+      paidAt?: string;
+    },
   ): Promise<void> {
+    const paidAt = patch.paidAt ? sql`${patch.paidAt}::timestamptz` : sql`now()`;
     await this.tx
       .execute(sql`update owner_payout set state = ${patch.state}, provider_ref = coalesce(${patch.providerRef ?? null}, provider_ref), failure_reason = ${patch.failureReason ?? null},
-      paid_at = case when ${patch.state === "paid"} then now() else paid_at end, updated_at = now() where id = ${id} and org_id = ${this.orgId}`);
+      paid_at = case when ${patch.state === "paid"} then ${paidAt} else paid_at end, updated_at = now() where id = ${id} and org_id = ${this.orgId}`);
     if (patch.state === "paid")
       await this.tx.execute(
-        sql`update owner_statement set state = 'paid', paid_at = now(), updated_at = now() where id = (select statement_id from owner_payout where id = ${id}) and state = 'sent'`,
+        sql`update owner_statement set state = 'paid', paid_at = ${paidAt}, updated_at = now() where id = (select statement_id from owner_payout where id = ${id}) and state = 'sent'`,
       );
   }
 
@@ -1211,9 +1220,10 @@ export class DrizzleOwnerRepository {
       failure_reason: string | null;
       paid_at: string | null;
       created_at: string;
+      updated_at: string;
     }>(
       this.tx,
-      sql`select p.id, p.statement_id, p.owner_id, o.name as owner_name, p.amount_minor, p.currency, p.method, p.provider_ref, p.state, p.initiated_by, p.approved_by, p.reference, p.failure_reason, p.paid_at::text, p.created_at::text
+      sql`select p.id, p.statement_id, p.owner_id, o.name as owner_name, p.amount_minor, p.currency, p.method, p.provider_ref, p.state, p.initiated_by, p.approved_by, p.reference, p.failure_reason, p.paid_at::text, p.created_at::text, p.updated_at::text
           from owner_payout p join owner o on o.id = p.owner_id where ${sql.join(conds, sql` and `)} order by p.created_at desc limit 500`,
     );
     return rows.map((r) => ({
@@ -1232,6 +1242,7 @@ export class DrizzleOwnerRepository {
       failureReason: r.failure_reason,
       paidAt: r.paid_at,
       createdAt: r.created_at,
+      updatedAt: r.updated_at,
     }));
   }
 

@@ -18,10 +18,13 @@ import {
   sql,
   withoutTenant,
   type Db,
+  type PayoutRow,
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import type { TxRunner } from "./channels.js";
+import { notifyTeam } from "./notifications.js";
+import { PAYOUT_REASON, payoutReason } from "./payout-reasons.js";
 import { pdfDataUri, textPdf } from "./statement-pdf.js";
 
 export interface OwnerDeps {
@@ -379,18 +382,18 @@ export async function executePayout(
     return { ...row, destination };
   });
   if (p.method === "manual") {
+    // the money went by bank already: it was paid when somebody wrote that down, not now
     await asSystem(deps.db, orgId, (tx) =>
-      repoFor(deps, tx, orgId).updatePayout(payoutId, { state: "paid", providerRef: p.reference }),
+      repoFor(deps, tx, orgId).updatePayout(payoutId, {
+        state: "paid",
+        providerRef: p.reference,
+        paidAt: p.updatedAt,
+      }),
     );
     return { state: "paid", providerRef: p.reference };
   }
   if (!p.destination) {
-    await asSystem(deps.db, orgId, (tx) =>
-      repoFor(deps, tx, orgId).updatePayout(payoutId, {
-        state: "failed",
-        failureReason: "owner has no payout destination",
-      }),
-    );
+    await payoutFailed(deps, orgId, p, PAYOUT_REASON.noDestination);
     return { state: "failed", providerRef: null };
   }
   const outcome = await deps.payouts.createTransfer({
@@ -402,16 +405,101 @@ export async function executePayout(
     description: `Owner statement ${p.statementId.slice(-6)}`,
     idempotencyKey: `payout:${payoutId}`,
   });
-  await asSystem(deps.db, orgId, (tx) =>
-    repoFor(deps, tx, orgId).updatePayout(payoutId, {
-      state: outcome.state,
-      providerRef: outcome.providerRef,
-      failureReason: outcome.failureReason ?? null,
-    }),
-  );
   if (outcome.state === "failed")
-    deps.log.error({ orgId, payoutId, reason: outcome.failureReason }, "payout.failed");
+    await payoutFailed(deps, orgId, p, outcome.failureReason ?? null, outcome.providerRef);
+  else
+    await asSystem(deps.db, orgId, (tx) =>
+      repoFor(deps, tx, orgId).updatePayout(payoutId, {
+        state: outcome.state,
+        providerRef: outcome.providerRef,
+      }),
+    );
   return { state: outcome.state, providerRef: outcome.providerRef };
+}
+
+/** PAY-2: a payout that failed says why, and finance hears of it. */
+async function payoutFailed(
+  deps: OwnerDeps,
+  orgId: string,
+  p: Pick<PayoutRow, "id" | "statementId" | "ownerName" | "amountMinor" | "currency">,
+  reason: string | null,
+  providerRef?: string | null,
+): Promise<void> {
+  deps.log.error({ orgId, payoutId: p.id, reason }, "payout.failed");
+  await asSystem(deps.db, orgId, async (tx) => {
+    const repo = repoFor(deps, tx, orgId);
+    await repo.updatePayout(p.id, {
+      state: "failed",
+      failureReason: reason,
+      ...(providerRef ? { providerRef } : {}),
+    });
+    const statement = await repo.statement(p.statementId);
+    await notifyTeam(tx, orgId, deps.clock.now().toString(), {
+      kind: "payout_failed",
+      to: null,
+      propertyId: statement?.propertyId ?? null,
+      params: {
+        owner: p.ownerName,
+        amount: money(p.amountMinor, p.currency),
+        detail: payoutReason(reason ?? "", "en"),
+        detail_fr: payoutReason(reason ?? "", "fr"),
+        detail_ar: payoutReason(reason ?? "", "ar"),
+        ...(statement ? { period: statement.periodFrom } : {}),
+      },
+      path: `/owners/statements/${p.statementId}`,
+      dedupeKey: p.id,
+    });
+  });
+}
+
+/** After this long nobody sends money by itself any more: the owner may have been paid by hand since. */
+const STILL_WANTED = "2 days";
+
+/**
+ * Consumer of `payout.execute` (PAY-1, PAY-2). The same payout twice is carried out once, and one that
+ * waited for days is not sent but handed back, to be started again by a person.
+ */
+export async function carryOutPayout(
+  deps: OwnerDeps,
+  orgId: string,
+  payoutId: string,
+): Promise<string | null> {
+  const p = await asSystem(deps.db, orgId, async (tx) => {
+    const [row] = (await repoFor(deps, tx, orgId).payouts({ state: "pending" })).filter(
+      (x) => x.id === payoutId,
+    );
+    if (!row) return null;
+    const [age] = await rawRows<{ late: boolean }>(
+      tx,
+      sql`select ${row.updatedAt}::timestamptz < now() - ${STILL_WANTED}::interval as late`,
+    );
+    return { ...row, late: age?.late === true };
+  });
+  if (!p) return null;
+  if (p.late && p.method !== "manual") {
+    await payoutFailed(deps, orgId, p, PAYOUT_REASON.tooLate);
+    return "failed";
+  }
+  return (await executePayout(deps, orgId, payoutId)).state;
+}
+
+/** The sweep behind the event: payouts somebody asked for a while ago that nothing has carried out. */
+export async function carryOutLatePayouts(deps: OwnerDeps, orgId?: string): Promise<number> {
+  const rows = await withoutTenant(deps.db, (tx) =>
+    rawRows<{ id: string; org_id: string }>(
+      tx,
+      sql`select id, org_id from owner_payout where state = 'pending' and updated_at < now() - interval '10 minutes'
+          ${orgId ? sql`and org_id = ${orgId}` : sql``} order by updated_at`,
+    ),
+  );
+  for (const r of rows)
+    await carryOutPayout(deps, r.org_id, r.id).catch((e: unknown) => {
+      deps.log.error(
+        { orgId: r.org_id, payoutId: r.id, err: e instanceof Error ? e.message : String(e) },
+        "payout.carry_out.failed",
+      );
+    });
+  return rows.length;
 }
 
 /** PAY-2: in-transit payouts are polled until the provider settles or fails them. */
@@ -429,14 +517,18 @@ export async function pollPayouts(
   for (const r of rows) {
     const o = await deps.payouts.getTransfer(r.provider_ref);
     if (o.state === "in_transit" || o.state === "pending") continue;
-    await asSystem(deps.db, r.org_id, (tx) =>
-      repoFor(deps, tx, r.org_id).updatePayout(r.id, {
-        state: o.state,
-        failureReason: o.failureReason ?? null,
-      }),
+    if (o.state === "paid") {
+      await asSystem(deps.db, r.org_id, (tx) =>
+        repoFor(deps, tx, r.org_id).updatePayout(r.id, { state: "paid" }),
+      );
+      out.paid++;
+      continue;
+    }
+    const [p] = await asSystem(deps.db, r.org_id, async (tx) =>
+      (await repoFor(deps, tx, r.org_id).payouts({})).filter((x) => x.id === r.id),
     );
-    if (o.state === "paid") out.paid++;
-    else out.failed++;
+    if (p) await payoutFailed(deps, r.org_id, p, o.failureReason ?? null);
+    out.failed++;
   }
   return out;
 }
