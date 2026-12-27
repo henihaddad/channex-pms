@@ -6,7 +6,7 @@ import {
   type Quote,
   type StayDiscount,
 } from "@pms/core";
-import { day, exactMoney, money, percent } from "./format";
+import { day, exactMoney, money, share } from "./format";
 
 /**
  * How the price of a direct stay reads, line by line, wherever it is shown: the booking site,
@@ -51,7 +51,7 @@ export function discountLabel(d: StayDiscount, t: PriceWords, locale: string): s
     ? t(`discount.${d.kind}`)
     : t("share", {
         name: t(`discount.${d.kind}`),
-        percent: percent(d.bps / 10_000, { locale }),
+        percent: share(d.bps, locale),
       });
 }
 

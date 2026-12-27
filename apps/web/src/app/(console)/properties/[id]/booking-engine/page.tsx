@@ -1,16 +1,24 @@
 import Link from "@/components/link";
-import { cache } from "react";
+import { cache, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { DrizzleBookingEngineRepository, rawRows, sql } from "@pms/db";
+import {
+  DrizzleBookingEngineRepository,
+  DrizzlePricingDefaultsRepository,
+  rawRows,
+  sql,
+} from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import type { Charges } from "@/components/fees/types";
+import { discountList, feeList, taxList } from "@/components/fees/words";
 import {
   Alert,
   Card,
   Checkbox,
   Field,
   Input,
+  LinkButton,
   PageTitle,
   Select,
   SubmitButton,
@@ -32,6 +40,7 @@ const loadEngine = withPermission<
     title: string;
     currency: string;
     settings: Awaited<ReturnType<DrizzleBookingEngineRepository["settings"]>>;
+    charges: Charges;
     promos: Awaited<ReturnType<DrizzleBookingEngineRepository["listPromos"]>>;
     extras: Awaited<ReturnType<DrizzleBookingEngineRepository["extras"]>>;
     ratePlans: Array<{ id: string; title: string; direct_only: boolean }>;
@@ -52,10 +61,13 @@ const loadEngine = withPermission<
     );
     if (!p) return null;
     const repo = new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto);
+    const settings = await repo.settings(propertyId);
+    const { fees, discounts } = await new DrizzlePricingDefaultsRepository(ctx.tx).get(propertyId);
     return {
       title: p.title,
       currency: p.currency,
-      settings: await repo.settings(propertyId),
+      settings,
+      charges: { fees, discounts, taxes: settings.taxes },
       promos: (await repo.listPromos()).filter((x) => !x.propertyId || x.propertyId === propertyId),
       extras: await repo.extras(propertyId),
       ratePlans: await rawRows<{ id: string; title: string; direct_only: boolean }>(
@@ -78,7 +90,7 @@ const GUARANTEES = [
   "prepay",
 ] as const;
 /** Fields the action can send back as unreadable (`?invalid=`), by the label they carry here. */
-const INVALID = ["depositAmount", "depositPercent", "vatPercent", "cityTax", "value", "price"];
+const INVALID = ["depositAmount", "depositPercent", "value", "price"];
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -86,7 +98,23 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: d ? `${t("title")} · ${d.title}` : t("title") };
 }
 
-/** Per-property booking site (spec 10 §10.3–10.5): on/off, guarantee, taxes, theme, promo codes, extras, direct-only plans, embed. */
+/** One part of the settings: what it is about beside its fields. */
+function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <fieldset className="py-5 first-of-type:pt-0">
+      <legend className="float-start mb-3 text-sm font-bold">
+        {title}
+        {hint ? <span className="block text-xs font-normal text-muted">{hint}</span> : null}
+      </legend>
+      <div className="clear-both grid gap-4 sm:grid-cols-2">{children}</div>
+    </fieldset>
+  );
+}
+
+/**
+ * Per-property booking site (spec 10 §10.3–10.5): on/off, guarantee, theme, promo codes, extras,
+ * direct-only plans, embed. Fees, discounts and taxes are shown here and set on their own page.
+ */
 export default async function BookingEnginePage({
   params,
   searchParams,
@@ -98,7 +126,12 @@ export default async function BookingEnginePage({
   const { invalid } = await searchParams;
   const d = await load(id);
   if (!d) notFound();
-  const [t, locale] = await Promise.all([getTranslations("engine"), getLocale()]);
+  const [t, tf, tw, locale] = await Promise.all([
+    getTranslations("engine"),
+    getTranslations("feesPage"),
+    getTranslations("fees"),
+    getLocale(),
+  ]);
   const s = d.settings;
   const g = s.guarantee;
   const cur = d.currency;
@@ -142,10 +175,41 @@ export default async function BookingEnginePage({
           {t("invalidBanner")}
         </Alert>
       ) : null}
+      <Card
+        title={t("prices")}
+        description={t("pricesHint")}
+        actions={
+          <>
+            <LinkButton href="/booking-engine/payments" size="sm">
+              {t("whenPaid")}
+            </LinkButton>
+            <LinkButton href={`/calendar/fees?propertyId=${id}`} size="sm" data-testid="open-fees">
+              {t("changeFees")}
+            </LinkButton>
+          </>
+        }
+      >
+        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-3" data-testid="engine-prices">
+          {[
+            { key: "fees", items: feeList(d.charges.fees, cur, tw, locale) },
+            { key: "discounts", items: discountList(d.charges.discounts, tf, locale) },
+            { key: "taxes", items: taxList(d.charges.taxes, cur, tf, locale) },
+          ].map((x) => (
+            <div key={x.key}>
+              <dt className="text-xs font-semibold text-muted">{tf(x.key)}</dt>
+              {(x.items.length > 0 ? x.items : [t("none")]).map((line) => (
+                <dd key={line} className={x.items.length > 0 ? "mt-0.5" : "mt-0.5 text-muted"}>
+                  {line}
+                </dd>
+              ))}
+            </div>
+          ))}
+        </dl>
+      </Card>
       <Card title={t("settings")}>
-        <form action={saveEngineSettingsAction} className="grid gap-3 sm:grid-cols-3">
+        <form action={saveEngineSettingsAction} className="group/engine divide-y divide-border">
           <input type="hidden" name="propertyId" value={id} />
-          <div>
+          <Group title={t("group.payment")}>
             <Select label={t("guarantee")} name="guarantee" defaultValue={g.kind}>
               {GUARANTEES.map((k) => (
                 <option key={k} value={k}>
@@ -153,120 +217,103 @@ export default async function BookingEnginePage({
                 </option>
               ))}
             </Select>
-          </div>
-          <Field
-            label={t("depositAmount", { currency: cur })}
-            name="depositAmount"
-            inputMode="decimal"
-            required={false}
-            defaultValue={g.kind === "deposit_fixed" ? minorToDecimal(g.amountMinor, cur) : ""}
-            description={t("depositAmountHint")}
-            error={err("depositAmount")}
-          />
-          <Field
-            label={t("depositPercent")}
-            name="depositPercent"
-            inputMode="decimal"
-            required={false}
-            defaultValue={g.kind === "deposit_percent" ? bpsToPercent(g.percentBps) : ""}
-            description={t("depositPercentHint")}
-            error={err("depositPercent")}
-          />
-          <Field
-            label={t("vatBps")}
-            name="vatPercent"
-            inputMode="decimal"
-            required={false}
-            defaultValue={bpsToPercent(s.taxes.vatBps)}
-            error={err("vatPercent")}
-          />
-          <Field
-            label={t("cityTax", { currency: cur })}
-            name="cityTax"
-            inputMode="decimal"
-            required={false}
-            defaultValue={minorToDecimal(s.taxes.cityTaxPerPersonNightMinor, cur)}
-            error={err("cityTax")}
-          />
-          <Field
-            label={t("cityTaxMax")}
-            name="cityTaxMax"
-            type="number"
-            min={0}
-            required={false}
-            defaultValue={s.taxes.cityTaxMaxNights === null ? "" : String(s.taxes.cityTaxMaxNights)}
-          />
-          <Field
-            label={t("accessReveal")}
-            name="accessRevealHours"
-            type="number"
-            min={0}
-            required={false}
-            defaultValue={String(s.accessRevealHours)}
-          />
-          <Field
-            label={t("lat")}
-            name="lat"
-            inputMode="decimal"
-            required={false}
-            defaultValue={s.lat ?? ""}
-          />
-          <Field
-            label={t("lng")}
-            name="lng"
-            inputMode="decimal"
-            required={false}
-            defaultValue={s.lng ?? ""}
-          />
-          <Field
-            label={t("themeColour")}
-            name="colour"
-            required={false}
-            defaultValue={s.theme.colour ?? ""}
-            placeholder="#0f766e"
-            spellCheck={false}
-          />
-          <div className="sm:col-span-2">
+            {/* the amount of a deposit shows only while a deposit is what is chosen */}
+            <div className="hidden group-has-[option[value=deposit_fixed]:checked]/engine:block">
+              <Field
+                label={t("depositAmount", { currency: cur })}
+                name="depositAmount"
+                inputMode="decimal"
+                required={false}
+                defaultValue={g.kind === "deposit_fixed" ? minorToDecimal(g.amountMinor, cur) : ""}
+                error={err("depositAmount")}
+              />
+            </div>
+            <div className="hidden group-has-[option[value=deposit_percent]:checked]/engine:block">
+              <Field
+                label={t("depositPercent")}
+                name="depositPercent"
+                inputMode="decimal"
+                required={false}
+                defaultValue={g.kind === "deposit_percent" ? bpsToPercent(g.percentBps) : ""}
+                error={err("depositPercent")}
+              />
+            </div>
+          </Group>
+          <Group title={t("group.look")}>
+            <TextareaField
+              className="sm:col-span-2"
+              label={t("description")}
+              name="description"
+              rows={3}
+              defaultValue={s.description ?? ""}
+            />
             <Field
               label={t("attributes")}
               name="attributes"
               required={false}
               defaultValue={s.attributes.join(", ")}
             />
-          </div>
-          <TextareaField
-            className="sm:col-span-3"
-            label={t("description")}
-            name="description"
-            rows={2}
-            defaultValue={s.description ?? ""}
-          />
-          <TextareaField
-            className="sm:col-span-3"
-            label={t("houseManual")}
-            name="houseManual"
-            rows={3}
-            defaultValue={s.houseManual ?? ""}
-            description={
-              <>
-                {t("houseManualHint")}{" "}
-                <Link
-                  href={`/properties/${id}/guide?section=arrival`}
-                  className="font-semibold text-accent hover:underline"
-                >
-                  {t("openGuide")}
-                </Link>
-              </>
-            }
-          />
-          <Checkbox
-            name="abandonment"
-            defaultChecked={s.abandonmentEmails}
-            className="sm:col-span-3"
-          >
-            {t("abandonment")}
-          </Checkbox>
-          <div>
+            <Field
+              label={t("themeColour")}
+              name="colour"
+              required={false}
+              defaultValue={s.theme.colour ?? ""}
+              placeholder="#0f766e"
+              spellCheck={false}
+            />
+          </Group>
+          <Group title={t("group.map")} hint={t("group.mapHint")}>
+            <Field
+              label={t("lat")}
+              name="lat"
+              inputMode="decimal"
+              required={false}
+              defaultValue={s.lat ?? ""}
+            />
+            <Field
+              label={t("lng")}
+              name="lng"
+              inputMode="decimal"
+              required={false}
+              defaultValue={s.lng ?? ""}
+            />
+          </Group>
+          <Group title={t("group.guests")}>
+            <Field
+              label={t("accessReveal")}
+              name="accessRevealHours"
+              type="number"
+              min={0}
+              required={false}
+              defaultValue={String(s.accessRevealHours)}
+            />
+            <TextareaField
+              className="sm:col-span-2"
+              label={t("houseManual")}
+              name="houseManual"
+              rows={3}
+              defaultValue={s.houseManual ?? ""}
+              description={
+                <>
+                  {t("houseManualHint")}{" "}
+                  <Link
+                    href={`/properties/${id}/guide?section=arrival`}
+                    className="font-semibold text-accent hover:underline"
+                  >
+                    {t("openGuide")}
+                  </Link>
+                </>
+              }
+            />
+            <Checkbox
+              name="abandonment"
+              defaultChecked={s.abandonmentEmails}
+              className="sm:col-span-2"
+            >
+              {t("abandonment")}
+            </Checkbox>
+          </Group>
+          <div className="pt-5">
             <SubmitButton testId="save-engine-settings" pendingLabel={t("saving")}>
               {t("save")}
             </SubmitButton>

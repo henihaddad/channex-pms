@@ -22,7 +22,6 @@ import {
   fmt,
   HATCH,
   Kbd,
-  ListingThumb,
   mondayIndex,
   NoteMark,
   plural,
@@ -38,6 +37,7 @@ import {
   type SyncState,
   type Values,
 } from "@/components/calendar-shared";
+import { ListingThumb } from "@/components/listing-thumb";
 import { parsePrice, priceFigure, priceInput, priceText } from "@/components/calendar-price";
 import { Dock, DOCK_W, liftAboveDock } from "@/components/calendar/dock";
 import { evaluateDrop, draggedDates } from "@/components/calendar/drop";

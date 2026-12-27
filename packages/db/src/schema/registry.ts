@@ -49,6 +49,7 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   channel_connection: "org",
   channel_mapping: "org",
   channel_event: "org",
+  listing_fees: "org",
   unit_block: "org",
   crew: "org",
   crew_member: "org",

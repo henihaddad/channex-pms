@@ -46,14 +46,12 @@ test("direct booking → OTA availability → door code → portal → owner sta
   const propertyId = page.url().split("/properties/")[1]!.split(/[/?]/)[0]!;
   await request.post("/api/v1/test/drain", { data: { orgId } });
 
-  // the manager turns the direct channel on, prepay, city tax, a promo code, an extra
+  // the manager turns the direct channel on, prepay, a promo code, an extra
   await page.getByTestId("open-booking-engine").click();
   await expect(page.getByTestId("engine-state")).toHaveAttribute("data-enabled", "0");
   await page.getByTestId("toggle-engine").click();
   await expect(page.getByTestId("engine-state")).toHaveAttribute("data-enabled", "1");
   await pickOption(page, { label: "Payment at booking" }, { value: "prepay" });
-  // amounts are typed in the currency: 2.00 a guest a night
-  await page.locator('input[name="cityTax"]').fill("2");
   await page.locator('input[name="colour"]').fill("#0f766e");
   await page.locator('textarea[name="houseManual"]').fill("Keys are in the lockbox by the door.");
   await page.getByTestId("save-engine-settings").click();
@@ -67,6 +65,13 @@ test("direct booking → OTA availability → door code → portal → owner sta
   await page.getByTestId("add-extra").click();
   await expect(page.getByTestId("extra-row")).toContainText("Breakfast");
   await expect(page.getByTestId("embed-snippet")).toContainText("widget.js");
+  // the city tax is one of the charges kept on one page for every place: 2.00 a guest a night
+  await page.getByTestId("open-fees").click();
+  await page.getByTestId("tax-city").fill("2");
+  await page.getByTestId("save-charges").click();
+  await expect(page.getByTestId("fee-place")).toContainText("€2");
+  await page.goto(`/properties/${propertyId}/booking-engine`);
+  await expect(page.getByTestId("engine-prices")).toContainText("€2");
   await page.goto("/booking-engine");
   await expect(page.getByTestId("engine-row")).toHaveAttribute("data-enabled", "1");
 

@@ -80,3 +80,12 @@ export async function rawRows<T = Record<string, unknown>>(
 ): Promise<T[]> {
   return rowsOf<T>(await executor.execute(query));
 }
+
+/** A uuid[] literal: drivers do not encode JS arrays as Postgres arrays. */
+export const uuids = (ids: readonly string[]): SQL =>
+  ids.length === 0
+    ? sql`array[]::uuid[]`
+    : sql`array[${sql.join(
+        ids.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )}]`;

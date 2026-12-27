@@ -76,6 +76,7 @@ import {
 import { publishAri, type RealtimePublisher } from "../realtime.js";
 import { refundAsked } from "../refunds.js";
 import { sendChannelReport } from "../channel-reports.js";
+import { sendListingFees } from "../listing-fees.js";
 import { processAriPush, type AriPushJob, type JobControl } from "./ari-push.js";
 import { verifyAllAuditChains } from "./audit-verify.js";
 import { deriveAvailability } from "./availability-derive.js";
@@ -523,6 +524,11 @@ export async function runSystemJob(
     case "channel.report": {
       const r = await sendChannelReport(d.channel, data as DomainEvent);
       log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "channel.report.run");
+      return;
+    }
+    case "listing.fees": {
+      const r = await sendListingFees(d.channel, data as DomainEvent);
+      log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "listing.fees.run");
       return;
     }
     case "payouts.poll": {

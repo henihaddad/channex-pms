@@ -42,10 +42,13 @@ export {
   FEE_KINDS,
   FEE_UNITS,
   FEE_UNITS_OF,
+  freeFeeId,
   MAX_FEES,
   MONTHLY_NIGHTS,
   WEEKLY_NIGHTS,
   parseStayFees,
+  stayFeeProblem,
+  type FeeProblem,
   chargeFees,
   chargeExtra,
   earnedDiscount,
@@ -66,6 +69,15 @@ export {
   type PricedStay,
   type StayPriceInput,
 } from "./stay-price.js";
+export {
+  AIRBNB_SHORT_STAY,
+  listingWithOurs,
+  oursFromListing,
+  sameListing,
+  type LeftOut,
+  type NotOnAirbnb,
+  type StayPricing,
+} from "./listing-fees.js";
 export {
   feeLineKind,
   followLines,

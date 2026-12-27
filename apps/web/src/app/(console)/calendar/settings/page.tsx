@@ -2,10 +2,10 @@ import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { guestPrice, Money, OTA_CHANNELS, type PricingDefaults } from "@pms/core";
 import {
-  DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
   DrizzleSeasonRepository,
   DrizzleSmartPricingRepository,
+  DrizzleStayChargesRepository,
   rawRows,
   sql,
   type RateImportSettings,
@@ -33,6 +33,8 @@ import { savePricingDefaultsAction } from "../calendar.actions";
 import { FutureNights } from "./future-nights";
 import { NavSelect } from "./nav-select";
 import { priceInput } from "@/components/calendar-price";
+import type { Charges } from "@/components/fees/types";
+import { discountList, feeList, taxList } from "@/components/fees/words";
 
 type Plan = {
   id: string;
@@ -62,6 +64,7 @@ const loadSettings = withPermission<
         ctd: number[];
       };
       defaults: PricingDefaults;
+      charges: Charges;
       imports: RateImportSettings;
       smart: "off" | "suggest" | "autopilot";
       seasons: SeasonRow[];
@@ -122,6 +125,9 @@ const loadSettings = withPermission<
         bool_and(coalesce((values->>'closedToDeparture')::boolean, false)) as ctd
       from rate_day where rate_plan_id = ${plan.id} and date between ${q.today}::date and ${q.today}::date + 90 group by 1`,
   );
+  const [charges] = await new DrizzleStayChargesRepository(ctx.tx, ctx.orgId).places(q.today, [
+    pid,
+  ]);
   return {
     plans,
     plan,
@@ -139,7 +145,8 @@ const loadSettings = withPermission<
         cta: week.filter((w) => w.cta).map((w) => w.d),
         ctd: week.filter((w) => w.ctd).map((w) => w.d),
       },
-      defaults: await new DrizzlePricingDefaultsRepository(ctx.tx).get(pid),
+      defaults: charges!.pricing,
+      charges: { ...charges!.pricing, taxes: charges!.taxes },
       imports: await new DrizzleRateImportRepository(ctx.tx, ctx.orgId).get(pid),
       smart:
         (
@@ -167,22 +174,14 @@ const loadSettings = withPermission<
   };
 });
 
-const NAV = [
-  "pricing",
-  "markup",
-  "discounts",
-  "promotions",
-  "availability",
-  "trip",
-  "fees",
-  "sync",
-] as const;
+const NAV = ["pricing", "markup", "promotions", "availability", "trip", "fees", "sync"] as const;
 
 /**
  * Pricing & availability (spec 06 §6.6), reached from the calendar's gear: what every
  * night of one rate plan starts from. Prices and stay limits apply to future nights
- * through a dry run and an undo; markup, rounding and discounts are kept with the property;
- * who proposes prices is smart pricing (§6.5c), or an outside engine where one is connected.
+ * through a dry run and an undo; markup and rounding are kept with the property; fees, discounts
+ * and taxes have their own page (spec 10 §10.2b); who proposes prices is smart pricing (§6.5c),
+ * or an outside engine where one is connected.
  */
 export async function generateMetadata() {
   const t = await getTranslations("calendar.settings");
@@ -195,9 +194,11 @@ export default async function PricingSettingsPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const [t, tc, locale] = await Promise.all([
+  const [t, tc, tf, tw, locale] = await Promise.all([
     getTranslations("calendar.settings"),
     getTranslations("calendar"),
+    getTranslations("feesPage"),
+    getTranslations("fees"),
     getLocale(),
   ]);
   const today = new Date().toISOString().slice(0, 10);
@@ -471,88 +472,6 @@ export default async function PricingSettingsPage({
             <p className="mt-3 text-xs text-muted">{t("markupNote")}</p>
           </Card>
 
-          <Card title={t("nav.discounts")} id="discounts" className="scroll-mt-4">
-            <div className={row}>
-              {label(t("weekly"))}
-              <input
-                name="weekly"
-                aria-label={t("weekly")}
-                className={input}
-                placeholder="−0%"
-                defaultValue={
-                  d.defaults.discounts.weeklyBps == null
-                    ? ""
-                    : `−${pct(d.defaults.discounts.weeklyBps)}`
-                }
-              />
-            </div>
-            <div className={row}>
-              {label(t("monthly"))}
-              <input
-                name="monthly"
-                aria-label={t("monthly")}
-                className={input}
-                placeholder="−0%"
-                defaultValue={
-                  d.defaults.discounts.monthlyBps == null
-                    ? ""
-                    : `−${pct(d.defaults.discounts.monthlyBps)}`
-                }
-              />
-            </div>
-            <div className={row}>
-              {label(t("earlyBird"))}
-              <span className="flex flex-wrap items-center gap-2">
-                <input
-                  name="earlyBird"
-                  aria-label={t("earlyBird")}
-                  className={input}
-                  placeholder="−0%"
-                  defaultValue={
-                    d.defaults.discounts.earlyBirdBps == null
-                      ? ""
-                      : `−${pct(d.defaults.discounts.earlyBirdBps)}`
-                  }
-                />
-                <span className="text-sm text-muted">{t("whenBooked")}</span>
-                <select
-                  name="earlyBirdDays"
-                  defaultValue={String(d.defaults.discounts.earlyBirdDays)}
-                  className="h-[42px] rounded-xl border border-border bg-surface px-3.5 text-sm"
-                >
-                  <option value="90">{t("monthsAhead", { n: 3 })}</option>
-                  <option value="180">{t("monthsAhead", { n: 6 })}</option>
-                </select>
-              </span>
-            </div>
-            <div className={row}>
-              {label(t("lastMinute"))}
-              <span className="flex flex-wrap items-center gap-2">
-                <input
-                  name="lastMinute"
-                  aria-label={t("lastMinute")}
-                  className={input}
-                  placeholder="−0%"
-                  defaultValue={
-                    d.defaults.discounts.lastMinuteBps == null
-                      ? ""
-                      : `−${pct(d.defaults.discounts.lastMinuteBps)}`
-                  }
-                />
-                <span className="text-sm text-muted">{t("within")}</span>
-                <select
-                  name="lastMinuteDays"
-                  defaultValue={String(d.defaults.discounts.lastMinuteDays)}
-                  className="h-[42px] rounded-xl border border-border bg-surface px-3.5 text-sm"
-                >
-                  <option value="3">{t("days", { n: 3 })}</option>
-                  <option value="7">{t("days", { n: 7 })}</option>
-                </select>
-              </span>
-            </div>
-            <p className="mt-3 text-xs text-muted">{t("discountsNote")}</p>
-          </Card>
-
           <Card
             title={t("nav.promotions")}
             id="promotions"
@@ -699,27 +618,45 @@ export default async function PricingSettingsPage({
             </div>
           </Card>
 
-          <Card title={t("nav.fees")} id="fees" className="scroll-mt-4">
-            {d.taxes.length === 0 ? (
-              <p className="text-sm text-muted">{t("noTaxes")}</p>
-            ) : (
-              d.taxes.map((x) => (
-                <div key={x.title} className={row}>
-                  {label(x.title)}
-                  <span className="text-sm">
-                    {x.taxes
-                      .map(
-                        (tx) =>
-                          `${tx.name} ${tx.logic === "percent" ? `${String(tx.rate)}%` : money(tx.rate, cur, locale)}${tx.isInclusive ? ` ${t("included")}` : ""}`,
-                      )
-                      .join(" · ")}
-                  </span>
-                </div>
-              ))
-            )}
-            <p className="mt-3 text-xs text-muted">
-              <Link href={`/properties/${plan.propertyId}`}>{t("feesLink")}</Link>
-            </p>
+          <Card
+            title={t("nav.fees")}
+            id="fees"
+            className="scroll-mt-4"
+            actions={
+              <LinkButton
+                href={`/calendar/fees?propertyId=${plan.propertyId}`}
+                variant="secondary"
+                size="sm"
+              >
+                {t("feesChange")}
+              </LinkButton>
+            }
+          >
+            {[
+              { key: "fees", items: feeList(d.charges.fees, cur, tw, locale) },
+              { key: "discounts", items: discountList(d.charges.discounts, tf, locale) },
+              { key: "taxes", items: taxList(d.charges.taxes, cur, tf, locale) },
+            ].map((x) => (
+              <div key={x.key} className={row}>
+                {label(tf(x.key))}
+                <span className={`text-sm ${x.items.length === 0 ? "text-muted" : ""}`}>
+                  {x.items.length === 0 ? t("none") : x.items.join(" · ")}
+                </span>
+              </div>
+            ))}
+            {d.taxes.map((x) => (
+              <div key={x.title} className={row}>
+                {label(x.title, t("taxSetHint"))}
+                <span className="text-sm">
+                  {x.taxes
+                    .map(
+                      (tx) =>
+                        `${tx.name} ${tx.logic === "percent" ? `${String(tx.rate)}%` : money(tx.rate, cur, locale)}${tx.isInclusive ? ` ${t("included")}` : ""}`,
+                    )
+                    .join(" · ")}
+                </span>
+              </div>
+            ))}
           </Card>
 
           <Card title={t("nav.sync")} id="sync" className="scroll-mt-4">

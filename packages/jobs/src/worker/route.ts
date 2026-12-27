@@ -6,6 +6,7 @@ const TRY_AGAIN = new Set([
   "payout.execute",
   "guest.confirmation",
   "channel.report",
+  "listing.fees",
 ]);
 
 /** Which queue an event type lands on. Unrouted events go to `system` so nothing is silently dropped. */

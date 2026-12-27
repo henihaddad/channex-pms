@@ -20,6 +20,7 @@ import {
   type RemoteListing,
   type RemoteListingCalendar,
   type RemoteListingDetails,
+  type ListingPricing,
   type CloseReason,
   type ConnectionSettings,
   type ConnectivityProvider,
@@ -215,6 +216,8 @@ export class FakeProvider implements ConnectivityProvider {
     string,
     Array<{ id: string; ratePlanId: string; listingId: string }>
   >();
+  /** What each listing charges on Airbnb: read and written by tests as the host would in the app. */
+  readonly listingPricing = new Map<string, ListingPricing>();
   private readonly pendingWebhooks: WebhookPayload[] = [];
   private readonly threads = new Map<string, FakeThread>();
   private readonly reviews = new Map<string, FakeReview>();
@@ -676,7 +679,53 @@ export class FakeProvider implements ConnectivityProvider {
         `https://fake.example/photos/${l.id}/2.jpg`,
       ],
       amenities: ["wifi", "kitchen", "washer"],
+      pricing: structuredClone(this.pricingOf(l.id)),
     };
+  }
+  /** The first listing already charges on Airbnb what a host has usually typed there. */
+  private pricingOf(listingId: string): ListingPricing {
+    const held = this.listingPricing.get(listingId);
+    if (held) return held;
+    const loft = listingId === "10000001";
+    const fresh: ListingPricing = {
+      currency: "EUR",
+      defaultDailyPrice: loft ? 140 : 95,
+      weekendPrice: null,
+      guestsIncluded: loft ? 2 : 1,
+      pricePerExtraPerson: loft ? 10 : 0,
+      fees: loft
+        ? [
+            {
+              type: "PASS_THROUGH_CLEANING_FEE",
+              amountType: "flat",
+              amount: 45,
+              charge: "PER_GROUP",
+              period: "PER_BOOKING",
+            },
+          ]
+        : [],
+      rules: loft ? [{ type: "STAYED_AT_LEAST_X_DAYS", days: 7, percent: 10 }] : [],
+      taxes: [],
+    };
+    this.listingPricing.set(listingId, fresh);
+    return fresh;
+  }
+  async setListingPricing(
+    ref: ProviderRef,
+    mappingId: string,
+    next: ListingPricing,
+    meta: CallMeta,
+  ): Promise<ListingPricing> {
+    this.guard("airbnb.pricing_settings", meta);
+    const mapping = (this.listingMappings.get(ref.id) ?? []).find((m) => m.id === mappingId);
+    if (!mapping) throw new ValidationError("airbnb.pricing_settings: not found");
+    // docs: "Price per guest per night … between 5 and 300 USD; 0 means no extra-person charge"
+    if (next.pricePerExtraPerson !== 0 && next.pricePerExtraPerson < 5)
+      throw new ValidationError(
+        "airbnb.pricing_settings: price_per_extra_person must be at least 5",
+      );
+    this.listingPricing.set(mapping.listingId, structuredClone(next));
+    return structuredClone(next);
   }
   async getChannelListingCalendar(
     _ref: ProviderRef,
@@ -718,7 +767,31 @@ export class FakeProvider implements ConnectivityProvider {
     const id = Id.next();
     list.push({ id, ...mapping });
     this.listingMappings.set(ref.id, list);
+    this.attachProperty(ref.id, mapping.ratePlanId);
     return { id };
+  }
+  /** docs: "If the rate plan's property is not attached to the channel connection yet, it is attached automatically." */
+  private attachProperty(channelId: string, ratePlanId: string): void {
+    const specOf = (kind: string, id: string): [string, unknown] | null => {
+      for (const [key, value] of this.created)
+        if (value === id && key.startsWith(`${kind}:`))
+          return [key, JSON.parse(key.slice(kind.length + 1))];
+      return null;
+    };
+    const plan = specOf("rate_plan", ratePlanId)?.[1] as RatePlanSpec | undefined;
+    const channel = specOf("channel", channelId) as [string, ChannelSpec] | null;
+    if (!plan || !channel) return;
+    const [key, spec] = channel;
+    const has = Array.isArray(spec.settings.properties)
+      ? (spec.settings.properties as string[])
+      : [spec.propertyId];
+    if (has.includes(plan.propertyId)) return;
+    const next = {
+      ...spec,
+      settings: { ...spec.settings, properties: [...has, plan.propertyId] },
+    };
+    this.created.delete(key);
+    this.created.set(`channel:${JSON.stringify(next)}`, channelId);
   }
   async removeMapping(ref: ProviderRef, mappingId: string, meta: CallMeta): Promise<void> {
     this.guard("channels.mapping.delete", meta);

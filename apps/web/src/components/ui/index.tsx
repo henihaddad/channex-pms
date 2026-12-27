@@ -1066,6 +1066,7 @@ import { SectionTabsSlot } from "./section-tabs";
 export { OPEN_PALETTE_EVENT } from "./palette-event";
 export { announce, ConfirmSubmit, SubmitButton } from "./submit";
 export { Dialog } from "./dialog";
+export { Figure } from "./figure";
 export { Segmented } from "./segmented";
 export { Switch } from "./switch";
 export { useToast, type ToastMessage } from "./toast";

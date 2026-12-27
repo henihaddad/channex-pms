@@ -11,7 +11,7 @@ import {
   type StatementResult,
 } from "@pms/core";
 import * as s from "../schema/index.js";
-import { rawRows, type Tx } from "../tenant.js";
+import { rawRows, uuids, type Tx } from "../tenant.js";
 
 export interface OwnerRow {
   id: string;
@@ -117,14 +117,6 @@ export interface PayoutRow {
   createdAt: string;
 }
 
-/** A uuid[] literal: drivers do not encode JS arrays as Postgres arrays. */
-const uuids = (ids: readonly string[]) =>
-  ids.length === 0
-    ? sql`array[]::uuid[]`
-    : sql`array[${sql.join(
-        ids.map((id) => sql`${id}::uuid`),
-        sql`, `,
-      )}]`;
 const mask = (v: string): string => (v.length <= 4 ? "••••" : `••••${v.slice(-4)}`);
 const num = (v: unknown): number => Number(v ?? 0);
 

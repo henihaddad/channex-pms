@@ -709,6 +709,100 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
     });
   });
 
+  it("reads what a listing charges on Airbnb and changes it, leaving what we do not manage", async () => {
+    const { p, http } = provider();
+    const { pricing } = await p.getChannelListingDetails({ id: CHANNEL }, "12345678", meta);
+    expect(pricing).toEqual({
+      currency: "EUR",
+      defaultDailyPrice: 140,
+      weekendPrice: 160,
+      guestsIncluded: 2,
+      pricePerExtraPerson: 10,
+      fees: [
+        {
+          type: "PASS_THROUGH_CLEANING_FEE",
+          amountType: "flat",
+          amount: 40,
+          charge: "PER_GROUP",
+          period: "PER_BOOKING",
+          offline: false,
+        },
+        {
+          type: "PASS_THROUGH_ELECTRICITY_FEE",
+          amountType: "flat",
+          amount: 1,
+          charge: "PER_GROUP",
+          period: "PER_BOOKING",
+          offline: true,
+          unit: "PER_KILOWATT_HOUR",
+        },
+      ],
+      rules: [{ type: "STAYED_AT_LEAST_X_DAYS", percent: 10, days: 7 }],
+      taxes: [
+        {
+          tax_type: "pass_through_tourist_tax",
+          amount: 2,
+          amount_type: "flat_per_guest_per_night",
+          attestation: true,
+          no_business_tax_id_declaration: true,
+          no_tot_registration_id_declaration: true,
+        },
+      ],
+    });
+    const next = {
+      ...pricing!,
+      guestsIncluded: 4,
+      pricePerExtraPerson: 12,
+      fees: [{ ...pricing!.fees[0]!, amount: 60 }, pricing!.fees[1]!],
+      rules: [{ type: "STAYED_AT_LEAST_X_DAYS" as const, percent: 12.5, days: 7 }],
+    };
+    const after = await p.setListingPricing(
+      { id: CHANNEL },
+      "8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+      next,
+      meta,
+    );
+    expect(http.calls[1]).toMatchObject({
+      method: "PUT",
+      path: `/api/v1/channels/${CHANNEL}/mappings/8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e/pricing_settings`,
+    });
+    // every required key of Mappings.PricingSettingsInput, and the fees that are not ours as they came
+    expect(http.calls[1]?.body).toEqual({
+      pricing_settings: {
+        currency: "EUR",
+        default_daily_price: 140,
+        weekend_price: 160,
+        guests_included: 4,
+        price_per_extra_person: 12,
+        pass_through_taxes: pricing!.taxes,
+        standard_fees: [
+          {
+            fee_type: "PASS_THROUGH_CLEANING_FEE",
+            amount_type: "flat",
+            amount: 60,
+            charge_type: "PER_GROUP",
+            charge_period: "PER_BOOKING",
+            offline: false,
+          },
+          {
+            fee_type: "PASS_THROUGH_ELECTRICITY_FEE",
+            amount_type: "flat",
+            amount: 1,
+            charge_type: "PER_GROUP",
+            charge_period: "PER_BOOKING",
+            offline: true,
+            fee_unit_type: "PER_KILOWATT_HOUR",
+          },
+        ],
+        default_pricing_rules: [
+          { rule_type: "STAYED_AT_LEAST_X_DAYS", price_change: 12.5, threshold_one: 7 },
+        ],
+      },
+    });
+    expect(after).toMatchObject({ guestsIncluded: 4, pricePerExtraPerson: 12 });
+    expect(after.fees).toHaveLength(1);
+  });
+
   it("reads a thread's conversation from its own collection, oldest first", async () => {
     const { p, http } = provider();
     const page = await p.listThreads({ propertyId: PROPERTY }, meta);

@@ -43,6 +43,7 @@ import {
   runDailyCloses,
   runProvisioning,
   sendChannelReport,
+  sendListingFees,
   sendConfirmation,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
@@ -216,6 +217,10 @@ export const POST = publicRoute("test_hook", async (req) => {
       }
       told++;
     }
+  // spec 10 §10.2b: the fees set here, on their way to Airbnb
+  for (const e of events)
+    if (e.type === "listing.fees")
+      await sendListingFees({ db: c.db.db, provider: c.provider, clock: c.clock, log }, e);
   const collected = body.collectDue ? await collectDuePayments(engine) : null;
   let platform: Record<string, unknown> | null = null;
   if (body.platform && body.orgId) {

@@ -34,6 +34,7 @@ import {
   openQuestions,
   readingOf,
 } from "./conversation-ops";
+import { FEE_OPS } from "./fee-ops";
 import { PRICING_OPS } from "./pricing-ops";
 import { STAY_OPS } from "./stay-ops";
 
@@ -928,6 +929,7 @@ export const OPS: readonly Op[] = [
   setAvailability,
   setMinStay,
   ...PRICING_OPS,
+  ...FEE_OPS,
   listReservations,
   getReservation,
   quoteStay,

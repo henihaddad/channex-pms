@@ -1,0 +1,54 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs.channex.io \u203a Airbnb API \u203a Update the pricing settings of a listing (Mappings.PricingSettingsUpdateRequest, Mappings.AirbnbPricingSettingsResource)."
+  },
+  "request": {
+    "method": "PUT",
+    "path": "/api/v1/channels/3d5a8f2e-1c4b-4a0e-9f7d-2b6c8e1a5d90/mappings/8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e/pricing_settings"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "data": {
+        "type": "airbnb_listing_pricing_settings",
+        "id": "8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+        "attributes": {
+          "currency": "EUR",
+          "default_daily_price": 140,
+          "weekend_price": 160,
+          "guests_included": 4,
+          "price_per_extra_person": 12,
+          "pass_through_taxes_collection_type": "NO_AIRBNB_COLLECTED_TAX",
+          "pass_through_taxes": [
+            {
+              "tax_type": "pass_through_tourist_tax",
+              "amount": 2,
+              "amount_type": "flat_per_guest_per_night",
+              "attestation": true
+            }
+          ],
+          "standard_fees": [
+            {
+              "fee_type": "PASS_THROUGH_CLEANING_FEE",
+              "amount_type": "flat",
+              "amount": 60,
+              "charge_type": "PER_GROUP",
+              "charge_period": "PER_BOOKING",
+              "offline": false
+            }
+          ],
+          "default_pricing_rules": [
+            {
+              "rule_type": "STAYED_AT_LEAST_X_DAYS",
+              "price_change": 12.5,
+              "threshold_one": 7
+            }
+          ],
+          "default_pass_through_taxes_collection_type": "NO_AIRBNB_COLLECTED_TAX",
+          "allowed_pass_through_taxes_collection_types": ["NO_AIRBNB_COLLECTED_TAX"]
+        }
+      }
+    }
+  }
+}

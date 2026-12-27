@@ -285,6 +285,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/pricing/explain?propertyId&ratePlanId&date` | `ari:read` | `explain_price` |
   | `POST /api/v1/pricing/apply` | `ari:update_rate` | `apply_price_suggestions` |
   | `PUT /api/v1/pricing/settings` (mode, strategy, limits) | `yield_rule:update` | `set_smart_pricing` |
+  | `GET /api/v1/pricing/fees?propertyId` (fees, discounts, taxes of direct stays; whether Airbnb has the same) | `yield_rule:read` | `get_fees` |
+  | `PUT /api/v1/pricing/fees` (taxes also need `tax:manage`, `sameOnAirbnb` also `channel:update_settings`) | `yield_rule:update` | `set_fees` |
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
   | `GET /api/v1/pricing/quote` (what a direct stay costs, all in, and what stands in the way) | `ari:read` | `quote_stay` |

@@ -71,7 +71,17 @@ export function Dialog({
           </header>
           {children}
           {footer ? (
-            <footer className="mt-auto flex flex-wrap justify-end gap-2 pt-1">{footer}</footer>
+            <footer
+              className={cn(
+                "mt-auto flex flex-wrap justify-end gap-2",
+                // a long sheet keeps its buttons in view
+                placement === "side"
+                  ? "sticky bottom-0 -mx-5 -mb-5 border-t border-border bg-surface px-5 py-3.5"
+                  : "pt-1",
+              )}
+            >
+              {footer}
+            </footer>
           ) : null}
         </div>
       ) : null}

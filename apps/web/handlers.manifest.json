@@ -146,6 +146,30 @@
     "permission": "yield_rule:update"
   },
   {
+    "file": "src/app/(console)/calendar/fees/fees.actions.ts",
+    "export": "airbnbFeesAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "yield_rule:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/fees/fees.actions.ts",
+    "export": "loadFeesOverview",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/fees/fees.actions.ts",
+    "export": "saveChargesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/calendar/pricing/pricing.actions.ts",
     "export": "applyTipsAction",
     "kind": "action",
@@ -2575,6 +2599,20 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "ari:read"
+  },
+  {
+    "file": "src/app/api/v1/pricing/fees/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:read"
+  },
+  {
+    "file": "src/app/api/v1/pricing/fees/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:update"
   },
   {
     "file": "src/app/api/v1/pricing/quote/route.ts",

@@ -43,6 +43,8 @@ import {
   type RemoteListing,
   type RemoteListingCalendar,
   type RemoteListingDetails,
+  type ListingPricing,
+  type ListingRule,
   type BookingReport,
   type GuestReview,
   type LiveFeedEvent,
@@ -900,10 +902,54 @@ export class ChannexProvider implements ConnectivityProvider {
       ...(typeof listing.country_code === "string" ? { countryCode: listing.country_code } : {}),
       ...(capacity !== undefined ? { capacity } : {}),
       ...(bedrooms !== undefined ? { bedrooms } : {}),
-
+      ...pricingOf(listing.pricing_settings),
       photos,
       amenities,
     };
+  }
+
+  async setListingPricing(
+    ref: ProviderRef,
+    mappingId: string,
+    next: ListingPricing,
+    meta: CallMeta,
+  ): Promise<ListingPricing> {
+    // docs: airbnb-api (Update the pricing settings of a listing)
+    const body = await this.call(
+      "airbnb.pricing_settings",
+      {
+        method: "PUT",
+        path: `/api/v1/channels/${ref.id}/mappings/${mappingId}/pricing_settings`,
+        body: {
+          pricing_settings: {
+            currency: next.currency,
+            default_daily_price: next.defaultDailyPrice,
+            ...(next.weekendPrice === null ? {} : { weekend_price: next.weekendPrice }),
+            guests_included: next.guestsIncluded,
+            price_per_extra_person: next.pricePerExtraPerson,
+            pass_through_taxes: next.taxes,
+            standard_fees: next.fees.map((f) => ({
+              fee_type: f.type,
+              amount_type: f.amountType,
+              amount: f.amount,
+              charge_type: f.charge,
+              charge_period: f.period,
+              ...(f.offline === undefined ? {} : { offline: f.offline }),
+              ...(f.unit === undefined ? {} : { fee_unit_type: f.unit }),
+            })),
+            default_pricing_rules: next.rules.map((r) => ({
+              rule_type: r.type,
+              price_change: r.percent,
+              threshold_one: r.days,
+            })),
+          },
+        },
+      },
+      meta,
+    );
+    const { pricing } = pricingOf(obj(obj(body).data).attributes);
+    if (!pricing) throw new ContractError("pricing settings without a currency", { body });
+    return pricing;
   }
 
   async getChannelListingCalendar(
@@ -1936,6 +1982,53 @@ function parseLiveFeedEvent(e: unknown): LiveFeedEvent | null {
     event.resolution =
       typeof p.resolution === "string" ? p.resolution : JSON.stringify(p.resolution);
   return event;
+}
+
+/**
+ * What a listing charges, from its details as Airbnb reports them (`listing_currency`) or from
+ * the settings of its mapping (`currency`): docs: airbnb-api (Pricing Settings). A listing that
+ * reports no currency or no nightly price cannot be changed, so it is left out.
+ */
+function pricingOf(raw: unknown): { pricing?: ListingPricing } {
+  const o = obj(raw);
+  const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const currency = o.currency ?? o.listing_currency;
+  const nightly = n(o.default_daily_price);
+  if (typeof currency !== "string" || nightly === null) return {};
+  return {
+    pricing: {
+      currency,
+      defaultDailyPrice: nightly,
+      weekendPrice: n(o.weekend_price),
+      guestsIncluded: n(o.guests_included) ?? 1,
+      pricePerExtraPerson: n(o.price_per_extra_person) ?? 0,
+      fees: arr(o.standard_fees).map((raw) => {
+        const f = obj(raw);
+        return {
+          type: String(f.fee_type),
+          amountType: f.amount_type === "percent" ? ("percent" as const) : ("flat" as const),
+          amount: n(f.amount) ?? 0,
+          charge:
+            f.charge_type === "PER_PERSON" || f.charge_type === "PER_PET"
+              ? f.charge_type
+              : ("PER_GROUP" as const),
+          period:
+            f.charge_period === "PER_NIGHT" ? ("PER_NIGHT" as const) : ("PER_BOOKING" as const),
+          ...(typeof f.offline === "boolean" ? { offline: f.offline } : {}),
+          ...(typeof f.fee_unit_type === "string" ? { unit: f.fee_unit_type } : {}),
+        };
+      }),
+      rules: arr(o.default_pricing_rules).map((raw) => {
+        const r = obj(raw);
+        return {
+          type: String(r.rule_type) as ListingRule["type"],
+          percent: n(r.price_change) ?? 0,
+          days: n(r.threshold_one) ?? 0,
+        };
+      }),
+      taxes: arr(o.pass_through_taxes).map(obj),
+    },
+  };
 }
 
 /** The id under `relationships.<name>.data`, where Channex links a resource to another. */

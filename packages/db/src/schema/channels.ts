@@ -97,3 +97,25 @@ export const channelEvent = pgTable(
   },
   (t) => [index("channel_event_property_idx").on(t.propertyId, t.occurredAt)],
 );
+
+/**
+ * The Airbnb listings that charge the fees and discounts set here (spec 10 §10.2b): a row while
+ * the host keeps the two the same. Sent by the worker, which writes down what Airbnb said.
+ */
+export const listingFees = pgTable(
+  "listing_fees",
+  {
+    connectionId: uuid("connection_id")
+      .primaryKey()
+      .references(() => channelConnection.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    state: text("state").notNull().default("sending"), // sending|same|refused
+    error: text("error"),
+    askedBy: text("asked_by").notNull(),
+    askedAt: ts("asked_at").notNull().default(now()),
+    settledAt: ts("settled_at"),
+  },
+  (t) => [index("listing_fees_org_idx").on(t.orgId)],
+);

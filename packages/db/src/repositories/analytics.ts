@@ -9,17 +9,9 @@ import {
   type AlertParams,
 } from "@pms/core";
 import * as s from "../schema/index.js";
-import { rawRows, type Tx } from "../tenant.js";
+import { rawRows, uuids, type Tx } from "../tenant.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
-
-const uuids = (ids: readonly string[]) =>
-  ids.length === 0
-    ? sql`array[]::uuid[]`
-    : sql`array[${sql.join(
-        ids.map((id) => sql`${id}::uuid`),
-        sql`, `,
-      )}]`;
 
 /** OTA names normalised in SQL exactly as `providerCode` does in core, so facts and screens agree. */
 const CHANNEL_SQL = sql`case

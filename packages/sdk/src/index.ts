@@ -155,6 +155,56 @@ export interface BulkResult {
   blocked: string[];
 }
 
+export type FeeKind = "cleaning" | "linen" | "pet" | "extra_guest" | "other";
+
+/** Something every direct stay pays on top of its nights. */
+export interface Fee {
+  /** Omit for a new fee. */
+  id?: string;
+  kind: FeeKind;
+  /** Only for `other`: what the guest reads. */
+  name?: string;
+  amountMinor: number;
+  /** A pet fee is for each pet, an extra-guest fee for each guest above `includedGuests`. */
+  per?: "stay" | "night" | "guest" | "guest_night";
+  includedGuests?: number;
+  minNights?: number | null;
+  maxNights?: number | null;
+}
+
+/** A stay gets one discount: the largest it has earned. */
+export interface StayDiscounts {
+  weeklyPercent: number | null;
+  monthlyPercent: number | null;
+  earlyBirdPercent: number | null;
+  earlyBirdDays: number;
+  lastMinutePercent: number | null;
+  lastMinuteDays: number;
+}
+
+export interface StayTaxes {
+  vatPercent: number | null;
+  vatIncluded: boolean;
+  cityTaxPerAdultNightMinor: number | null;
+  cityTaxMaxNights: number | null;
+}
+
+/** What a direct stay costs besides its nights at one property. */
+export interface PlaceCharges {
+  propertyId: string;
+  property: string;
+  currency: string;
+  fees: Fee[];
+  discounts: StayDiscounts;
+  taxes: StayTaxes;
+  /** `own`: Airbnb keeps the fees set there. Null when the property has no Airbnb listing. */
+  airbnb: {
+    listingActive: boolean;
+    charges: "own" | "sending" | "same" | "refused";
+    error?: string;
+  } | null;
+}
+
 /** A range of nights, both ends included (YYYY-MM-DD). */
 export interface NightRange {
   propertyId: string;
@@ -649,6 +699,20 @@ export function createClient(opts: ClientOptions) {
         call<{ nightsChanged: number; undoIds: string[] }>("POST", "/api/v1/pricing/apply", input),
       configure: (input: SmartPricingInput) =>
         call<Record<string, unknown>>("PUT", "/api/v1/pricing/settings", input),
+      /** Fees, discounts and taxes on direct stays, and whether Airbnb charges the same. */
+      fees: (q: { propertyId?: string } = {}) =>
+        call<{ places: PlaceCharges[] }>("GET", "/api/v1/pricing/fees", undefined, q),
+      /**
+       * `fees` is the whole list: one left out is removed. Discounts and taxes change where given.
+       * The answer carries what was set `before`, so a change can be taken back.
+       */
+      setFees: (input: {
+        propertyId: string;
+        fees?: Fee[];
+        discounts?: Partial<StayDiscounts>;
+        taxes?: Partial<StayTaxes>;
+        sameOnAirbnb?: boolean;
+      }) => call<PlaceCharges & { before: PlaceCharges }>("PUT", "/api/v1/pricing/fees", input),
     },
     channels: {
       list: () => call<Array<Record<string, unknown>>>("GET", "/api/v1/channels"),

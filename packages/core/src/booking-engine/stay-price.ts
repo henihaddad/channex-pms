@@ -53,6 +53,14 @@ const NAME_LENGTH = 60;
 const whole = (v: unknown, min: number, max: number): number | null =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null;
 
+/** `cleaning`, then `cleaning_2`, …: an id none of these fees has. */
+export function freeFeeId(kind: FeeKind, fees: readonly Pick<StayFee, "id">[]): string {
+  const taken = new Set(fees.map((f) => f.id));
+  let id: string = kind;
+  for (let n = 2; taken.has(id); n++) id = `${kind}_${String(n)}`;
+  return id;
+}
+
 /**
  * Read stored fees defensively: a row that is not a fee is dropped, never guessed at, so an
  * edited or older setting can lower what a guest pays by mistake but never invent a charge.
@@ -88,6 +96,18 @@ export function parseStayFees(raw: unknown): StayFee[] {
     });
   }
   return out;
+}
+
+export type FeeProblem = "name" | "amount" | "nights";
+
+/** What is wrong with a fee as it was typed: a form says it, where reading would drop the fee. */
+export function stayFeeProblem(
+  f: Pick<StayFee, "kind" | "name" | "amountMinor" | "minNights" | "maxNights">,
+): FeeProblem | null {
+  if (f.kind === "other" && (f.name ?? "").trim() === "") return "name";
+  if (whole(f.amountMinor, 1, MAX_FEE_MINOR) === null) return "amount";
+  if (f.minNights !== null && f.maxNights !== null && f.minNights > f.maxNights) return "nights";
+  return null;
 }
 
 /** Who is staying, as far as the price is concerned. */

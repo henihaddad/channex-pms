@@ -55,6 +55,17 @@ export function exactMoney(minor: number, currency: string, locale = "en"): stri
   return minor < 0 ? `−${n}` : n;
 }
 
+/** The short sign of a currency, for beside a field: "€", "¥", "CHF". */
+export function currencySign(currency: string, locale: string): string {
+  const code = currency.toUpperCase();
+  const parts = new Intl.NumberFormat(dateLocale(locale), {
+    style: "currency",
+    currency: code,
+    currencyDisplay: SYMBOLIC.has(code) ? "narrowSymbol" : "code",
+  }).formatToParts(1);
+  return parts.find((x) => x.type === "currency")?.value ?? code;
+}
+
 /** Whole percent from a ratio (0.82 → "82%") or from a percentage (82.4 → "82%"). */
 export function percent(
   value: number | null | undefined,
@@ -64,6 +75,13 @@ export function percent(
   const whole = Math.round(ratio ? value * 100 : value);
   return new Intl.NumberFormat(dateLocale(locale), { style: "percent" }).format(whole / 100);
 }
+
+/** Basis points as the percentage they are, decimals and all: 750 → "7.5%", 1000 → "10%". */
+export const share = (bps: number, locale = "en"): string =>
+  new Intl.NumberFormat(dateLocale(locale), {
+    style: "percent",
+    maximumFractionDigits: 2,
+  }).format(bps / 10_000);
 
 const parse = (iso: string): Date => new Date(`${iso.slice(0, 10)}T00:00:00Z`);
 

@@ -107,6 +107,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       firstTab: t("tabs.calendar"),
       tabs: [
         { href: "/calendar/pricing", label: t("tabs.smartPricing") },
+        { href: "/calendar/fees", label: t("tabs.fees") },
         { href: "/calendar/settings", label: t("tabs.pricingRules") },
       ],
     },

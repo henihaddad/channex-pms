@@ -63,6 +63,7 @@ export const toggleEngineAction = withPermission<[FormData], void>(
   },
 );
 
+/** How the booking site looks and what it asks at booking; fees and taxes are on their own page. */
 export const saveEngineSettingsAction = withPermission<[FormData], void>(
   "channel:update_settings",
   propertyScope,
@@ -78,17 +79,10 @@ export const saveEngineSettingsAction = withPermission<[FormData], void>(
           : kind === "card_on_file" || kind === "prepay"
             ? { kind }
             : { kind: "pay_at_property" };
-    const vatBps = read.percent("vatPercent")!;
-    const cityTax = read.money("cityTax")!;
     await new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto).saveSettings(
       str(fd, "propertyId"),
       {
         guarantee,
-        taxes: {
-          vatBps,
-          cityTaxPerPersonNightMinor: cityTax,
-          cityTaxMaxNights: str(fd, "cityTaxMax") ? num(fd, "cityTaxMax") : null,
-        },
         accessRevealHours: num(fd, "accessRevealHours", 24),
         description: str(fd, "description") || null,
         attributes: str(fd, "attributes")

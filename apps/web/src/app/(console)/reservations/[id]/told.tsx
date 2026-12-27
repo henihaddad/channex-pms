@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import type { ChannelReport } from "@pms/db";
+import { Refreshing } from "@/components/refreshing";
 import { Alert, Checkbox, ConfirmSubmit, Description } from "@/components/ui";
 import { moment } from "@/lib/format";
 import { cancelForCardAction, reportCardAction, tellNoShowAction } from "../reservations.actions";
 import type { ReservationView } from "../reservations.actions";
-import { Refreshing } from "./panels";
 
 type T = (key: string, values?: Record<string, string | number>) => string;
 

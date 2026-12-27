@@ -9,11 +9,9 @@ import {
   parseMinor,
   parsePercentBps,
   parseSignedPercentBps,
-  parsePricingDefaults,
   validateSeason,
 } from "@pms/core";
 import {
-  DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
   DrizzleSeasonRepository,
   loadStays,
@@ -21,6 +19,7 @@ import {
   type GridBlock,
   type GridStay,
 } from "@pms/db";
+import { savePricingRules } from "@/server/fees";
 import { repriceProperty } from "@/server/smart-pricing";
 import { withPermission } from "@/server/with-permission";
 
@@ -63,35 +62,23 @@ const propertyScope = {
 };
 const pct = (fd: FormData, k: string): number | null => parsePercentBps(String(fd.get(k) ?? ""));
 
-/** The form of the Pricing & availability page, read into stored settings. */
-function pricingFromForm(fd: FormData) {
-  return parsePricingDefaults({
-    markupBps: Object.fromEntries(OTA_CHANNELS.map((c) => [c, pct(fd, `markup.${c}`)])),
-    rounding: fd.get("rounding"),
-    discounts: {
-      weeklyBps: pct(fd, "weekly"),
-      monthlyBps: pct(fd, "monthly"),
-      earlyBirdBps: pct(fd, "earlyBird"),
-      earlyBirdDays: Number(fd.get("earlyBirdDays")),
-      lastMinuteBps: pct(fd, "lastMinute"),
-      lastMinuteDays: Number(fd.get("lastMinuteDays")),
-    },
-  });
-}
 /** A price field in the form's currency, with that currency's exponent (yen have none). */
 const minorOrNull = (fd: FormData, k: string): number | null =>
   parseMinor(String(fd.get(k) ?? ""), Money.exponent(String(fd.get("currency") ?? "EUR")));
 
 /**
- * "Pricing & availability" (spec 06 §6.6): channel markup, rounding and discounts, and where an
- * outside pricing engine is connected, whether it may apply its prices and within what limits.
+ * "Pricing & availability" (spec 06 §6.6): channel markup and rounding, and where an outside
+ * pricing engine is connected, whether it may apply its prices and within what limits.
  */
 export const savePricingDefaultsAction = withPermission<[FormData], void>(
   "yield_rule:update",
   propertyScope,
   async (ctx, fd) => {
     const propertyId = String(fd.get("propertyId"));
-    await new DrizzlePricingDefaultsRepository(ctx.tx).save(propertyId, pricingFromForm(fd));
+    await savePricingRules(ctx, propertyId, {
+      markupBps: Object.fromEntries(OTA_CHANNELS.map((c) => [c, pct(fd, `markup.${c}`)])),
+      rounding: fd.get("rounding"),
+    });
     // the form asks about an outside engine only where one is connected
     if (fd.has("tips")) {
       const imports = new DrizzleRateImportRepository(ctx.tx, ctx.orgId);

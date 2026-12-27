@@ -8,7 +8,7 @@ import {
   applyTipsAction,
   suggestForAction,
 } from "@/app/(console)/calendar/pricing/pricing.actions";
-import { ListingThumb } from "@/components/calendar-shared";
+import { ListingThumb } from "@/components/listing-thumb";
 import { Button, Card, Chip, Input, Stat, useToast } from "@/components/ui";
 import { money, percent } from "@/lib/format";
 import type { PlaceView } from "./types";

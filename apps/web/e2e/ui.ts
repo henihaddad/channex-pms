@@ -55,3 +55,6 @@ export async function fillDate(scope: Page | Locator, name: string, iso: string)
   await input.fill(iso.slice(0, 10));
   await expect(input).toHaveValue(iso.slice(0, 10));
 }
+
+/** What the assistant is offered: every operation of `src/server/agent/ops.ts` is one tool. */
+export const TOOLS = 36;

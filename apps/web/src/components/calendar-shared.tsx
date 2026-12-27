@@ -242,26 +242,6 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
   );
 }
 
-/** A listing's cover photo, or a soft tile with its initial. */
-export function ListingThumb({ property }: { property: Pick<GridProperty, "photoUrl" | "title"> }) {
-  return property.photoUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element -- remote listing photo, no loader configured
-    <img
-      src={property.photoUrl}
-      alt=""
-      className="h-7 w-9 shrink-0 rounded-md object-cover"
-      loading="lazy"
-    />
-  ) : (
-    <span
-      aria-hidden="true"
-      className="flex h-7 w-9 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-accent-soft to-default text-xs font-semibold text-accent-soft-foreground"
-    >
-      {property.title.slice(0, 1).toUpperCase()}
-    </span>
-  );
-}
-
 /** Blocked and stop-sold nights read as unavailable at a glance: a light hatch. */
 export const HATCH =
   "repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in oklab, currentColor 12%, transparent) 6px 7px)";

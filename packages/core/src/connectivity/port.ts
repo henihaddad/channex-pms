@@ -342,6 +342,46 @@ export interface RemoteListingDetails {
   /** Photo URLs in Airbnb's order. */
   photos: string[];
   amenities: string[];
+  /** What the listing charges besides its nightly prices, when Airbnb reports it. */
+  pricing?: ListingPricing;
+}
+
+/**
+ * What a listing charges on Airbnb besides the calendar's prices (docs: Airbnb API, Pricing
+ * Settings): fees, guests included, discounts, taxes. Amounts are whole units of the currency.
+ * What we do not manage is carried as it came and goes back unchanged.
+ */
+export interface ListingPricing {
+  currency: string;
+  defaultDailyPrice: number;
+  weekendPrice: number | null;
+  guestsIncluded: number;
+  /** A night, for each guest above `guestsIncluded`; 0 for no charge. */
+  pricePerExtraPerson: number;
+  fees: ListingFee[];
+  rules: ListingRule[];
+  /** Occupancy taxes the host attests to on Airbnb. */
+  taxes: Record<string, unknown>[];
+}
+
+export interface ListingFee {
+  /** `PASS_THROUGH_CLEANING_FEE`, `PASS_THROUGH_PET_FEE`… */
+  type: string;
+  amountType: "flat" | "percent";
+  amount: number;
+  charge: "PER_GROUP" | "PER_PERSON" | "PER_PET";
+  period: "PER_BOOKING" | "PER_NIGHT";
+  /** Paid at the property instead of with the booking. */
+  offline?: boolean;
+  /** Electricity, water: what one unit is. */
+  unit?: string;
+}
+
+export interface ListingRule {
+  type: "STAYED_AT_LEAST_X_DAYS" | "BOOKED_WITHIN_AT_MOST_X_DAYS" | "BOOKED_BEYOND_AT_LEAST_X_DAYS";
+  /** Percent off, at most two decimals. */
+  percent: number;
+  days: number;
 }
 
 /** One day of a listing's calendar as Airbnb holds it: the host's current prices and blocks. */
@@ -614,6 +654,13 @@ export interface ConnectivityProvider {
     range: { from: string; to: string },
     meta: CallMeta,
   ): Promise<RemoteListingCalendar>;
+  /** Airbnb: change what a mapped listing charges besides its nightly prices; answers with what it has then. */
+  setListingPricing(
+    ref: ProviderRef,
+    mappingId: string,
+    next: ListingPricing,
+    meta: CallMeta,
+  ): Promise<ListingPricing>;
   /** Map one listing to one rate plan on an Airbnb connection (asynchronous on the provider side). */
   mapListing(
     ref: ProviderRef,
