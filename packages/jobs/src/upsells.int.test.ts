@@ -1,6 +1,7 @@
 import {
   DEFAULT_AUTOPILOT,
   DEFAULT_STAY_OFFERS,
+  FakePaymentProvider,
   Id,
   type StayOffer,
   type StayOfferKind,
@@ -18,6 +19,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { runAutopilot } from "./autopilot.js";
 import { guestPortal } from "./booking-engine.js";
+import { cancelStay } from "./cancellation.js";
 import { nightsOf, openTestHouse, type TestHouse } from "./house.fixtures.js";
 import { runAutomation } from "./messaging.js";
 import {
@@ -419,6 +421,26 @@ describe("when the stay changes afterwards", () => {
     expect((await bill(stay.id)).reduce((a, [, , m]) => a + Number(m), 0)).toBe(0);
     // the cancellation is its own news; what was agreed with it is not a second one
     expect(notices(events).map((n) => n.kind)).not.toContain("extra_lapsed");
+  });
+
+  it("a stay cancelled here takes what was agreed off the bill once, with everything else", async () => {
+    clock.set("2026-10-09T08:00:00Z");
+    const id = await direct("2026-10-10", "2026-10-13");
+    await order({ bookingId: id, wish: { kind: "early_check_in", time: "11:00" } });
+    await run((tx) =>
+      cancelStay({ ...deps(), payments: new FakePaymentProvider(), log: house.log }, tx, ORG, id, {
+        by: { type: "team", userId: MANAGER },
+        fee: false,
+      }),
+    );
+    // the worker hears of the cancellation later and finds nothing left to take off
+    await work();
+    const lines = await bill(id);
+    expect(lines.filter((l) => String(l[1]).startsWith("Early check-in"))).toEqual([
+      ["extra", "Early check-in, 11:00", 4_000],
+      ["extra", "Early check-in, 11:00: cancelled", -4_000],
+    ]);
+    expect(lines.reduce((a, l) => a + Number(l[2]), 0)).toBe(0);
   });
 
   it("says out loud, once, when a channel sold the night that promised hours needed", async () => {

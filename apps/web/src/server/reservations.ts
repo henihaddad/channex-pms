@@ -1,8 +1,6 @@
 import {
   DIRECT_SOURCES,
-  cancellationFee,
   checkSellable,
-  directBookingChange,
   directBookingRevision,
   Id,
   LocalDate,
@@ -18,7 +16,7 @@ import {
   rawRows,
   sql,
 } from "@pms/db";
-import { applyDirectRevision, recomputeAvailability } from "@pms/jobs";
+import { applyDirectRevision, cancelStay, recomputeAvailability } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -200,14 +198,14 @@ async function openKept(
   );
 }
 
-/** A direct booking cancels here with the policy fee; an OTA booking is cancelled at the OTA. */
+/** A direct booking cancels here with the fee of the policy; an OTA booking is cancelled at the OTA. */
 export async function cancelDirectBooking(
   ctx: ActorCtx,
   bookingId: string,
   propertyId: string,
-  /** `fee: false`: it is not the guest who is cancelling. */
+  /** `fee: false`: it is not the guest who is cancelling, or the host lets them go without one. */
   opts: { fee?: boolean } = {},
-): Promise<{ cancellationFeeMinor: number; currency: string }> {
+): Promise<{ cancellationFeeMinor: number; toGiveBackMinor: number; currency: string }> {
   const c = await container();
   const d = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).detail(bookingId);
   if (!d || d.propertyId !== propertyId)
@@ -221,35 +219,15 @@ export async function cancelDirectBooking(
     );
   if (d.status === "cancelled")
     throw new HttpProblem(409, "already_cancelled", "This reservation is already cancelled");
-  const last = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
-    ctx.tx,
-    sql`select normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n from booking_revision where booking_id = ${bookingId} order by inserted_at desc limit 1`,
-  );
-  const prev = last[0]!.normalised;
-  const cancel = directBookingChange(
-    { ...prev, raw: {} },
-    { status: "cancelled", nowIso: c.clock.now().toString(), sequence: last[0]!.n + 1 },
-  );
-  await applyDirect(ctx, cancel);
-  const today = c.clock.today(d.timezone).toString();
-  const fee =
-    opts.fee === false
-      ? 0
-      : cancellationFee(
-          { type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 100 },
-          {
-            arrivalDate: d.arrivalDate,
-            totalMinor: d.totalAmountMinor,
-            firstNightMinor: d.rooms[0]?.days[0]?.amountMinor ?? 0,
-          },
-          today,
-        );
-  const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
-  if (fee > 0)
-    await billing.addLine(
-      await billing.ensureFolio(bookingId),
-      { kind: "cancellation_fee", description: "Cancellation fee", date: today, amountMinor: fee },
-      ctx.userId,
-    );
-  return { cancellationFeeMinor: fee, currency: d.currency };
+  // giving money back is a permission of its own: the reservation says how much, and has the button
+  const done = await cancelStay(c, ctx.tx, ctx.orgId, bookingId, {
+    by: { type: "team", userId: ctx.userId },
+    fee: opts.fee !== false,
+    refund: false,
+  });
+  return {
+    cancellationFeeMinor: done.feeMinor,
+    toGiveBackMinor: done.backMinor,
+    currency: done.currency,
+  };
 }

@@ -3,11 +3,13 @@ import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
   bookingBalance,
+  paidOf,
   revisionEvent,
   stayStatus,
   type Authority,
   type RevisionEvent,
 } from "@pms/core";
+import { chargeText } from "@/components/charge-text";
 import { AUTHORITY_NAMES } from "@/components/check-in-text";
 import {
   Button,
@@ -26,13 +28,13 @@ import {
 import { day, dayMonth, money, nightsBetween, stay } from "@/lib/format";
 import { channelLook } from "@/lib/channel";
 import { guard } from "@/server/guard";
+import { MONEY_OUTCOMES } from "@/server/money";
 import { sendReplyAction } from "../../inbox/inbox.actions";
 import {
   acknowledgeAction,
   addNoteAction,
   assignUnitAction,
   autoAssignAction,
-  cancelDirectBookingAction,
   loadBookingConversation,
   loadReservation,
   revokeCredentialAction,
@@ -42,7 +44,9 @@ import {
 import { BalanceChip, StatusChip, partyWords } from "../words";
 import { CheckInChip, CheckInSection } from "../check-in/section";
 import { StayExtrasSection } from "../extras/section";
+import { CancelStay } from "./cancel-stay";
 import { FolioOperations } from "./folio";
+import { GiveBack, MoneyNews } from "./give-back";
 import {
   ChangeDatesForm,
   DoorCodeTile,
@@ -82,11 +86,20 @@ function range(a: string, d: string, locale: string): string {
  * the actions, a readable timeline and the turnover in the narrow one. Single keys C, D, $ and
  * O press the buttons that carry them.
  */
-export default async function ReservationPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function ReservationPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ money?: string; folio?: string }>;
+}) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
   // the reservation and its conversation are separate reads: fetch them together
-  const [t, locale, v, convo] = await Promise.all([
+  const [t, tb, tc, tx, locale, v, convo] = await Promise.all([
     getTranslations("reservations"),
+    getTranslations("moneyBack"),
+    getTranslations("charges"),
+    getTranslations("cancelTerms"),
     getLocale(),
     reservation(id),
     // no `message:read` (or an impersonating operator): the card is left out, the page still works
@@ -113,12 +126,17 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     stayStates: d.rooms.map((r) => r.stayState),
   });
   const lines = v.folios.flatMap((f) => f.lines);
-  const paidMinor = v.folios.reduce((a, f) => a + f.balance.paidMinor, 0);
+  const payments = v.folios.flatMap((f) => f.payments);
+  const paidMinor = paidOf(payments, d.paymentCollect);
+  const roomChargesMinor = lines
+    .filter((l) => l.kind === "room")
+    .reduce((a, l) => a + l.amountMinor, 0);
+  const moneyNews = MONEY_OUTCOMES.find((x) => x === sp.money) ?? null;
   const balance = bookingBalance({
     status: d.status,
     paymentCollect: d.paymentCollect,
     totalMinor: d.totalAmountMinor,
-    roomChargesMinor: lines.filter((l) => l.kind === "room").reduce((a, l) => a + l.amountMinor, 0),
+    roomChargesMinor,
     otherChargesMinor: lines
       .filter((l) => l.kind !== "room")
       .reduce((a, l) => a + l.amountMinor, 0),
@@ -339,6 +357,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           </Card>
 
           <Card
+            id="money"
             title={t("money.title")}
             actions={
               <BalanceChip
@@ -350,6 +369,18 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               />
             }
           >
+            <MoneyNews outcome={moneyNews} t={tb} />
+            {balance.kind === "credit" ? (
+              <GiveBack
+                creditMinor={balance.creditMinor}
+                payments={payments}
+                canSend={v.canSendBack}
+                cancelled={d.status === "cancelled"}
+                hidden={hidden()}
+                cur={cur}
+                t={tb}
+              />
+            ) : null}
             <dl className="flex flex-col text-sm" data-testid="money">
               <div className="flex justify-between border-b border-border/70 py-2.5">
                 <dt>
@@ -377,13 +408,13 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               {d.financials.otaCommissionMinor > 0 ? (
                 <div className="flex justify-between border-b border-border/70 py-2.5 text-muted">
                   <dt>{t("money.commission", { channel: ch.label })}</dt>
-                  <dd className="tabular-nums">−{cur(d.financials.otaCommissionMinor)}</dd>
+                  <dd className="tabular-nums">{cur(-d.financials.otaCommissionMinor)}</dd>
                 </div>
               ) : null}
               {d.financials.withheldTaxesMinor > 0 ? (
                 <div className="flex justify-between border-b border-border/70 py-2.5 text-muted">
                   <dt>{t("withheldTaxes", { channel: ch.label })}</dt>
-                  <dd className="tabular-nums">−{cur(d.financials.withheldTaxesMinor)}</dd>
+                  <dd className="tabular-nums">{cur(-d.financials.withheldTaxesMinor)}</dd>
                 </div>
               ) : null}
               <div className="flex justify-between py-2.5 font-bold">
@@ -406,7 +437,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 {localCharges.length > 0
                   ? ` ${t("money.chargedHere", {
                       list: localCharges
-                        .map((l) => `${l.description} ${cur(l.amountMinor)}`)
+                        .map((l) => `${chargeText(l.description, tc)} ${cur(l.amountMinor)}`)
                         .join(", "),
                     })}`
                   : ""}
@@ -448,7 +479,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 }}
               />
             </div>
-            <details id="folio" className="group mt-1 border-t border-border pt-3">
+            <details
+              id="folio"
+              open={sp.folio === "open" || undefined}
+              className="group mt-1 border-t border-border pt-3"
+            >
               <summary
                 className="inline-flex cursor-pointer list-none items-center text-sm font-semibold text-accent hover:underline"
                 data-testid="record-payment"
@@ -463,8 +498,17 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   bookingId={d.id}
                   propertyId={d.propertyId}
                   arrivalDate={d.arrivalDate}
+                  channel={d.paymentCollect === "ota" ? ch.label : null}
+                  toComeMinor={
+                    d.paymentCollect === "ota" || d.status === "cancelled"
+                      ? 0
+                      : Math.max(0, d.totalAmountMinor - roomChargesMinor)
+                  }
+                  canSend={v.canSendBack}
                   locale={locale}
                   t={t}
+                  tb={tb}
+                  tc={tc}
                 />
               </div>
             </details>
@@ -496,7 +540,9 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                           : "self-end bg-accent text-accent-foreground",
                       )}
                     >
-                      <p className="whitespace-pre-wrap">{m.body}</p>
+                      <p dir="auto" className="whitespace-pre-wrap">
+                        {m.body}
+                      </p>
                       <p
                         className={cn(
                           "mt-1 text-[11px]",
@@ -823,23 +869,21 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   </Description>
                 </div>
               )}
-              {direct && d.status !== "cancelled" ? (
-                <form action={cancelDirectBookingAction}>
-                  {hidden()}
-                  <ConfirmSubmit
-                    size="md"
-                    className="w-full"
-                    title={t("cancelConfirmTitle")}
-                    body={t("cancelConfirmBody")}
-                    confirmLabel={t("actions.cancel")}
-                    cancelLabel={t("keepReservation")}
-                    pendingLabel={t("cancelling")}
-                    aria-label={t("cancelNamed", { name: guestName })}
-                    testId="cancel-reservation"
-                  >
-                    {t("actions.cancel")}
-                  </ConfirmSubmit>
-                </form>
+              {v.cancellation ? (
+                <CancelStay
+                  terms={v.cancellation}
+                  hidden={hidden()}
+                  cur={cur}
+                  words={{
+                    title: t("cancelConfirmTitle"),
+                    body: t("cancelConfirmBody"),
+                    confirm: t("actions.cancel"),
+                    keep: t("keepReservation"),
+                    pending: t("cancelling"),
+                    named: t("cancelNamed", { name: guestName }),
+                  }}
+                  t={tx}
+                />
               ) : d.status !== "cancelled" ? (
                 <span
                   className={cn(disabledBtn, "text-danger")}

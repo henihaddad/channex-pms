@@ -62,6 +62,7 @@ export interface Colleague {
 const NEAREST: Record<string, readonly (readonly string[])[]> = {
   statement_dispute: [["finance"], ["portfolio_manager"], ["org_admin", "org_owner"]],
   payout_failed: [["finance"], ["portfolio_manager"], ["org_admin", "org_owner"]],
+  refund_by_hand: [["finance"], ["portfolio_manager"], ["org_admin", "org_owner"]],
   turnover_escalation: [
     ["ops_coordinator"],
     ["property_manager"],

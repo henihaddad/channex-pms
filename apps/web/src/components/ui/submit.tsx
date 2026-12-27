@@ -120,7 +120,7 @@ export function ConfirmSubmit({
         ref={ref}
         aria-labelledby={titleId}
         aria-describedby={body ? bodyId : undefined}
-        className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-card border border-border bg-surface p-5 text-foreground shadow-float backdrop:bg-foreground/40"
+        className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-card border border-border bg-surface p-5 text-start whitespace-normal text-foreground shadow-float backdrop:bg-foreground/40"
       >
         <p id={titleId} className="font-display text-lg font-bold">
           {title}

@@ -11,6 +11,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { BOOKING_DUE } from "./booking-money.js";
 
 export interface FolioView {
   id: string;
@@ -29,6 +30,13 @@ export interface FolioView {
     issuedAt: string;
   }>;
   balance: ReturnType<typeof folioBalance>;
+}
+
+export interface LockedPayment {
+  folio: FolioView;
+  payment: Payment;
+  /** Where the payment service knows it, or null when it was recorded by hand. */
+  providerRef: string | null;
 }
 
 /** Folios, charges, payments, deposits, gapless invoices and the daily close (spec 08 §8.9). */
@@ -105,6 +113,8 @@ export class DrizzleBillingRepository {
       receivedAt: x.receivedAt,
       state: x.state as Payment["state"],
       ...(x.reason ? { reason: x.reason } : {}),
+      online: x.providerRef !== null && x.state !== "refunded",
+      ...(x.refundOf ? { refundOf: x.refundOf as Id } : {}),
     }));
     return {
       id: f.id,
@@ -186,8 +196,36 @@ export class DrizzleBillingRepository {
     });
     return id;
   }
-  async setPaymentState(id: string, state: Payment["state"], reason: string): Promise<void> {
+  /** A held deposit is captured or let go; money that goes back is `addRefund`. */
+  async setPaymentState(
+    id: string,
+    state: Exclude<Payment["state"], "refunded">,
+    reason: string,
+  ): Promise<void> {
     await this.tx.update(s.payment).set({ state, reason }).where(eq(s.payment.id, id));
+  }
+  /**
+   * One payment of a booking with its folio, locked: two people who refund the same payment at the
+   * same moment wait for each other, and the second one sees what the first gave back.
+   */
+  async lockPayment(id: string): Promise<LockedPayment | null> {
+    const [p] = await this.tx.select().from(s.payment).where(eq(s.payment.id, id)).for("update");
+    if (!p) return null;
+    const folio = (await this.folio(p.folioId))!;
+    const payment = folio.payments.find((x) => x.id === id)!;
+    return { folio, payment, providerRef: p.providerRef };
+  }
+  /** Money that went back: a row of its own below zero, and the payment stays what it was. */
+  async addRefund(
+    r: { paymentId: string; amountMinor: number; reason?: string; providerRef?: string },
+    createdBy?: string,
+  ): Promise<string> {
+    const id = Id.next();
+    await this.tx
+      .execute(sql`insert into payment (id, org_id, folio_id, method, amount_minor, state, reason, provider_ref, created_by, refund_of)
+      select ${id}, org_id, folio_id, method, ${-Math.abs(r.amountMinor)}, 'refunded', ${r.reason ?? null}, ${r.providerRef ?? null}, ${createdBy ?? null}, id
+      from payment where id = ${r.paymentId}`);
+    return id;
   }
 
   /** Gapless numbering: lock the sequence row for the property and year, then stamp the lines (spec 08 §8.9). */
@@ -264,7 +302,7 @@ export class DrizzleBillingRepository {
     );
     const departed = await rawRows<{ bookingId: string; balanceMinor: number }>(
       this.tx,
-      sql`select b.id as "bookingId", (coalesce((select sum(l.amount_minor) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id), 0) - coalesce((select sum(case when p.state = 'captured' then p.amount_minor when p.state = 'refunded' then -p.amount_minor else 0 end) from payment p join folio f on f.id = p.folio_id where f.booking_id = b.id), 0))::bigint as "balanceMinor"
+      sql`select b.id as "bookingId", ${BOOKING_DUE}::bigint as "balanceMinor"
         from booking b where b.property_id = ${propertyId} and b.departure_date = ${businessDate} and b.status <> 'cancelled'`,
     );
     const plan = planDailyClose({

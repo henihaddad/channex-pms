@@ -313,6 +313,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "It is the statement for {period}. Their note is on it.",
         button: "Open the statement",
       },
+      refund_by_hand: {
+        subject: "Give {amount} back to the guest of {property}",
+        text: "Booking {reference}, {from} to {to}, was cancelled. This part of what they paid could not be sent back online. Pay it back yourself, then record the refund on the booking.",
+        button: "Open the booking",
+      },
       payout_failed: {
         subject: "{amount} did not reach {owner}",
         text: "The payout for {period} failed: {detail}. The statement is still open, so you can start the payout again.",
@@ -442,6 +447,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "Il s’agit du relevé de {period}. Sa remarque y figure.",
         button: "Ouvrir le relevé",
       },
+      refund_by_hand: {
+        subject: "{amount} à rendre au voyageur de {property}",
+        text: "La réservation {reference}, du {from} au {to}, a été annulée. Cette part de ce qui a été payé n’a pas pu être renvoyée en ligne. Remboursez-la vous-même, puis notez-le sur la réservation.",
+        button: "Ouvrir la réservation",
+      },
       payout_failed: {
         subject: "{amount} : le versement à {owner} a échoué",
         text: "Il s’agit du versement de {period}. Motif donné : {detail}. Le relevé reste à payer : vous pouvez relancer le versement.",
@@ -568,6 +578,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         subject: "{owner} يعترض على كشف حساب",
         text: "يتعلق الأمر بكشف {period}، وملاحظته مكتوبة عليه.",
         button: "فتح الكشف",
+      },
+      refund_by_hand: {
+        subject: "أعيدوا {amount} إلى ضيف {property}",
+        text: "أُلغي الحجز {reference}، من {from} إلى {to}. تعذّر إرسال هذا الجزء من المبلغ المدفوع عبر الإنترنت. أعيدوه بأنفسكم، ثم سجّلوا ذلك على الحجز.",
+        button: "فتح الحجز",
       },
       payout_failed: {
         subject: "لم يصل مبلغ {amount} إلى {owner}",

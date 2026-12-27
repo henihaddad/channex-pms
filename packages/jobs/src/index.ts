@@ -129,8 +129,6 @@ export {
   applyDirectRevision,
   guestPortal,
   guestMessage,
-  guestCancel,
-  parsePolicy,
   EngineError,
   type EngineDeps,
   type HoldInput,
@@ -296,7 +294,7 @@ export {
 } from "./check-in.js";
 export { askForCheckIn, askText, notAsked, type NotAsked } from "./check-in-ask.js";
 export { CHECK_IN_MESSAGES, checkInMessage, type CheckInMessage } from "./check-in-text.js";
-export { guestMoney } from "./guest-format.js";
+export { GUEST_LOCALES, guestMoney } from "./guest-format.js";
 export { fullNights, ifCombined, type NightChanges } from "./availability.js";
 export {
   applyCalendar,
@@ -324,3 +322,16 @@ export {
   watchDoubleBookings,
   watchDoubleBookingsIn,
 } from "./double-bookings.js";
+export { cancelStay, guestCancel, type CancelledStay, type HowCancelled } from "./cancellation.js";
+export {
+  parsePolicy,
+  previewCancellation,
+  recordGivenBack,
+  refundBooking,
+  refundPayment,
+  RefundError,
+  type CancellationPreview,
+  type Refunded,
+  type RefundInput,
+  type RefundProblem,
+} from "./refunds.js";

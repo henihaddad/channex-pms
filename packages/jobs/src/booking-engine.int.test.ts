@@ -33,7 +33,6 @@ import {
   createHold,
   enableDirectChannel,
   expireHolds,
-  guestCancel,
   guestMessage,
   guestPortal,
   saveHoldGuest,
@@ -42,6 +41,7 @@ import {
   sendAbandonmentMails,
   type EngineDeps,
 } from "./booking-engine.js";
+import { guestCancel } from "./cancellation.js";
 
 /**
  * M7 exit (spec 15, spec 10): a hold takes the room out of availability for every

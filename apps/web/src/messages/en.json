@@ -1469,7 +1469,7 @@
     "cancel": "Cancel reservation",
     "cancelSideEffects": "Reopens the nights on every channel, stops the door code and cancels the turnover.",
     "cancelConfirmTitle": "Cancel this reservation?",
-    "cancelConfirmBody": "The nights reopen on every channel and the door code stops working. A cancellation fee from your policy, if any, is added to the folio.",
+    "cancelConfirmBody": "The nights reopen on every channel and the door code stops working.",
     "keepReservation": "Keep reservation",
     "cancelling": "Cancelling…",
     "cancelNamed": "Cancel the reservation for {name}",
@@ -1585,7 +1585,8 @@
     "balanceWords": {
       "ota": "Paid by {ota}",
       "paid": "Paid",
-      "due": "{amount} due"
+      "due": "{amount} due",
+      "credit": "{amount} to give back"
     },
     "phase": {
       "arrivesToday": "arrives today",
@@ -1638,15 +1639,13 @@
     },
     "folio": {
       "title": "Folio · {label}",
+      "one": "Folio",
       "held": "held {amount}",
       "invoiced": "invoiced",
       "reason": "Reason",
       "capture": "Capture",
       "release": "Release",
       "refund": "Refund",
-      "refundTitle": "Refund {amount}?",
-      "refundBody": "{amount} goes back to the guest ({method}). This cannot be undone.",
-      "refundConfirm": "Refund {amount}",
       "keepPayment": "Keep payment",
       "refundNamed": "Refund {amount}",
       "method": "Method",
@@ -1679,8 +1678,11 @@
         "captured": "Received",
         "held": "Deposit held",
         "released": "Deposit released",
-        "refunded": "Refunded"
-      }
+        "refunded": "Given back"
+      },
+      "roomPaidToChannel": "Paid to {channel}",
+      "toCome": "Nights to come",
+      "toComeHint": "Each night is posted once it has passed"
     },
     "conversation": {
       "title": "Conversation",
@@ -3368,7 +3370,6 @@
     "accessCode": "Door code",
     "accessValid": "Valid {from} to {to}",
     "houseManual": "Arrival instructions and house manual",
-    "balance": "Balance",
     "messages": "Message the property",
     "send": "Send",
     "sending": "Sending…",
@@ -3405,7 +3406,18 @@
     "messagesTitle": "Messages",
     "accessHeld": "Appears here once you have checked in online.",
     "accessHeldFrom": "Appears here from {when}, once you have checked in online.",
-    "checkInNow": "Check in online"
+    "checkInNow": "Check in online",
+    "paidOn": "Paid on {channel}",
+    "stillToPay": "Still to pay",
+    "allPaid": "All paid",
+    "weOwe": "Goes back to you",
+    "givenBack": "Given back",
+    "cancelBack": "{amount} goes back to the card you paid with.",
+    "cancelBackByHost": "{amount} goes back to you. Your host arranges it with you.",
+    "cancelBackBoth": "{amount} goes back to you: {online} to the card you paid with, and the rest through your host.",
+    "cancelStillDue": "You would still owe {amount}.",
+    "cancelOnChannel": "You booked this stay on {channel}. To change or cancel it, go to {channel}.",
+    "nothingToPay": "Nothing to pay"
   },
   "engine": {
     "title": "Booking site",
@@ -6584,5 +6596,74 @@
       "no": "Keep it",
       "doing": "Opening the nights…"
     }
+  },
+  "charges": {
+    "vat": "VAT",
+    "cityTax": "City tax",
+    "cancellationFee": "Cancellation fee",
+    "noShowFee": "No-show fee",
+    "earlyCheckIn": "Early check-in, {time}",
+    "lateCheckOut": "Late check-out, {time}",
+    "cancelled": "{charge}: cancelled"
+  },
+  "moneyBack": {
+    "toGiveBack": "{amount} to give back to the guest",
+    "toCard": "It can go back to the card it was paid with.",
+    "both": "{online} can go back to the card it was paid with. {rest} was paid another way: give it back yourself.",
+    "byHandOnly": "This was not paid by card here, so give it back yourself and then note it.",
+    "noService": "No payment service is connected, so give it back yourself and then note it.",
+    "send": "Send {amount} back",
+    "sending": "Sending it back…",
+    "sendTitle": "Send {amount} back?",
+    "sendBody": "It goes to the card the guest paid with. A bank can take some days to show it. This cannot be undone.",
+    "note": "I gave it back myself",
+    "noteTitle": "Note that {amount} was given back?",
+    "noteBody": "This only writes it down. No money moves.",
+    "noteConfirm": "Note it",
+    "notNow": "Not now",
+    "reason": "Reason",
+    "reasonCancelled": "Reservation cancelled",
+    "reasonTooMuch": "The guest had paid too much",
+    "amount": "Amount in {currency}",
+    "atMost": "{amount} of this payment is left.",
+    "way": "How it goes back",
+    "wayCard": "To the card it was paid with, now",
+    "wayHand": "Another way: only write it down",
+    "onlyWritten": "This payment did not come through a payment service here, so give the money back yourself. This only writes it down.",
+    "confirm": "Refund",
+    "title": "Refund this payment?",
+    "outcome": {
+      "refused": {
+        "title": "The payment service did not send the money back",
+        "body": "Nothing was changed here. Try again later, or give it back another way and note it."
+      },
+      "nothing": {
+        "title": "There is nothing left to give back",
+        "body": "This payment has already gone back, or a colleague was faster."
+      },
+      "amount": {
+        "title": "That amount can't go back",
+        "body": "Type an amount above zero that is not more than what is left of the payment."
+      },
+      "sent": {
+        "title": "The money is on its way back to the guest",
+        "body": "Their bank can take some days to show it."
+      },
+      "noted": {
+        "title": "Noted as given back",
+        "body": "The balance counts it from now on."
+      }
+    }
+  },
+  "cancelTerms": {
+    "paid": "The guest has paid {amount} so far.",
+    "noFee": "Your cancellation policy asks for no fee today:",
+    "choose": "Cancellation fee",
+    "withFee": "Charge the {fee} fee of your policy",
+    "withoutFee": "Charge no fee",
+    "back": "{amount} goes back to the guest",
+    "owes": "the guest still owes {amount}",
+    "even": "nothing goes back and nothing is owed",
+    "next": "No money moves yet. After this, the reservation offers to send it back."
   }
 }

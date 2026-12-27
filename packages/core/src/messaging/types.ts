@@ -125,7 +125,13 @@ export interface TemplateContext {
    * What it takes to write the days, hours and amounts above in the language of a text. They
    * are ISO dates and plain numbers until then; whoever words them drops this part.
    */
-  facts?: { totalMinor: number; currency: string; timezone: string };
+  facts?: {
+    totalMinor: number;
+    /** What the guest still owes; 0 when nothing is left, or when their channel collected it. */
+    dueMinor: number;
+    currency: string;
+    timezone: string;
+  };
 }
 
 export type AutomationTrigger =

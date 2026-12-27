@@ -1469,7 +1469,7 @@
     "cancel": "Annuler la réservation",
     "cancelSideEffects": "Rouvre les nuits sur tous les canaux, désactive le code d’accès et annule le ménage prévu.",
     "cancelConfirmTitle": "Annuler cette réservation ?",
-    "cancelConfirmBody": "Les nuits se rouvrent sur tous les canaux et le code d’accès cesse de fonctionner. Les frais d’annulation prévus par votre politique, s’il y en a, sont ajoutés au folio.",
+    "cancelConfirmBody": "Les nuits se rouvrent sur tous les canaux et le code d’accès cesse de fonctionner.",
     "keepReservation": "Garder la réservation",
     "cancelling": "Annulation…",
     "cancelNamed": "Annuler la réservation de {name}",
@@ -1585,7 +1585,8 @@
     "balanceWords": {
       "ota": "Payé via {ota}",
       "paid": "Payé",
-      "due": "{amount} dû"
+      "due": "{amount} dû",
+      "credit": "{amount} à rendre"
     },
     "phase": {
       "arrivesToday": "arrive aujourd’hui",
@@ -1638,15 +1639,13 @@
     },
     "folio": {
       "title": "Folio · {label}",
+      "one": "Folio",
       "held": "bloqué {amount}",
       "invoiced": "facturé",
       "reason": "Motif",
       "capture": "Encaisser",
       "release": "Libérer",
       "refund": "Rembourser",
-      "refundTitle": "Rembourser {amount} ?",
-      "refundBody": "{amount} est rendu au client ({method}). C’est irréversible.",
-      "refundConfirm": "Rembourser {amount}",
       "keepPayment": "Garder le paiement",
       "refundNamed": "Rembourser {amount}",
       "method": "Moyen",
@@ -1679,8 +1678,11 @@
         "captured": "Reçu",
         "held": "Caution bloquée",
         "released": "Caution libérée",
-        "refunded": "Remboursé"
-      }
+        "refunded": "Rendu"
+      },
+      "roomPaidToChannel": "Payé à {channel}",
+      "toCome": "Nuits à venir",
+      "toComeHint": "Chaque nuit est inscrite une fois passée"
     },
     "conversation": {
       "title": "Conversation",
@@ -3368,7 +3370,6 @@
     "accessCode": "Code de la porte",
     "accessValid": "Valable du {from} au {to}",
     "houseManual": "Instructions d'arrivée et livret d'accueil",
-    "balance": "Solde",
     "messages": "Écrire à l'établissement",
     "send": "Envoyer",
     "sending": "Envoi…",
@@ -3405,7 +3406,18 @@
     "messagesTitle": "Messages",
     "accessHeld": "Apparaît ici dès que votre enregistrement en ligne est fait.",
     "accessHeldFrom": "Apparaît ici à partir du {when}, une fois votre enregistrement en ligne fait.",
-    "checkInNow": "S’enregistrer en ligne"
+    "checkInNow": "S’enregistrer en ligne",
+    "paidOn": "Payé sur {channel}",
+    "stillToPay": "Reste à payer",
+    "allPaid": "Tout est payé",
+    "weOwe": "Vous revient",
+    "givenBack": "Rendu",
+    "cancelBack": "{amount} reviennent sur la carte avec laquelle vous avez payé.",
+    "cancelBackByHost": "{amount} vous reviennent. Votre hôte s’en occupe avec vous.",
+    "cancelBackBoth": "{amount} vous reviennent : {online} sur la carte avec laquelle vous avez payé, et le reste par votre hôte.",
+    "cancelStillDue": "Il vous resterait {amount} à payer.",
+    "cancelOnChannel": "Vous avez réservé ce séjour sur {channel}. Pour le modifier ou l’annuler, allez sur {channel}.",
+    "nothingToPay": "Rien à payer"
   },
   "engine": {
     "title": "Site de réservation",
@@ -6584,5 +6596,74 @@
       "no": "Garder",
       "doing": "Ouverture des nuits…"
     }
+  },
+  "charges": {
+    "vat": "TVA",
+    "cityTax": "Taxe de séjour",
+    "cancellationFee": "Frais d’annulation",
+    "noShowFee": "Frais de non-présentation",
+    "earlyCheckIn": "Arrivée anticipée, {time}",
+    "lateCheckOut": "Départ tardif, {time}",
+    "cancelled": "{charge} : annulé"
+  },
+  "moneyBack": {
+    "toGiveBack": "{amount} à rendre au voyageur",
+    "toCard": "Cette somme peut revenir sur la carte qui a servi au paiement.",
+    "both": "{online} peuvent revenir sur la carte qui a servi au paiement. {rest} ont été payés autrement : rendez-les vous-même.",
+    "byHandOnly": "Cette somme n’a pas été payée par carte ici : rendez-la vous-même, puis notez-le.",
+    "noService": "Aucun service de paiement n’est relié : rendez cette somme vous-même, puis notez-le.",
+    "send": "Renvoyer {amount}",
+    "sending": "Envoi en cours…",
+    "sendTitle": "Renvoyer {amount} ?",
+    "sendBody": "La somme revient sur la carte du voyageur. Sa banque peut mettre quelques jours à l’afficher. C’est irréversible.",
+    "note": "Je l’ai rendue moi-même",
+    "noteTitle": "Noter que {amount} ont été rendus ?",
+    "noteBody": "C’est une simple note : aucun argent ne bouge.",
+    "noteConfirm": "Noter",
+    "notNow": "Pas maintenant",
+    "reason": "Motif",
+    "reasonCancelled": "Réservation annulée",
+    "reasonTooMuch": "Le voyageur avait trop payé",
+    "amount": "Montant en {currency}",
+    "atMost": "Il reste {amount} de ce paiement.",
+    "way": "Comment la rendre",
+    "wayCard": "Sur la carte qui a servi au paiement, maintenant",
+    "wayHand": "Autrement : juste le noter",
+    "onlyWritten": "Ce paiement n’est pas passé par un service de paiement ici : rendez l’argent vous-même. Ceci ne fait que le noter.",
+    "confirm": "Rembourser",
+    "title": "Rembourser ce paiement ?",
+    "outcome": {
+      "refused": {
+        "title": "Le service de paiement n’a pas renvoyé l’argent",
+        "body": "Rien n’a changé ici. Réessayez plus tard, ou rendez la somme autrement et notez-le."
+      },
+      "nothing": {
+        "title": "Il n’y a plus rien à rendre",
+        "body": "Ce paiement a déjà été rendu, ou un collègue a été plus rapide."
+      },
+      "amount": {
+        "title": "Ce montant ne peut pas être rendu",
+        "body": "Saisissez un montant supérieur à zéro, sans dépasser ce qu’il reste du paiement."
+      },
+      "sent": {
+        "title": "L’argent est en route vers le voyageur",
+        "body": "Sa banque peut mettre quelques jours à l’afficher."
+      },
+      "noted": {
+        "title": "Noté comme rendu",
+        "body": "Le solde en tient compte dès maintenant."
+      }
+    }
+  },
+  "cancelTerms": {
+    "paid": "Le voyageur a payé {amount} jusqu’ici.",
+    "noFee": "Vos conditions d’annulation ne prévoient pas de frais aujourd’hui :",
+    "choose": "Frais d’annulation",
+    "withFee": "Appliquer les frais de vos conditions, {fee}",
+    "withoutFee": "Ne pas appliquer de frais",
+    "back": "{amount} reviennent au voyageur",
+    "owes": "le voyageur doit encore {amount}",
+    "even": "rien à rendre et rien à payer",
+    "next": "Aucun argent ne bouge encore. La réservation propose ensuite de le renvoyer."
   }
 }

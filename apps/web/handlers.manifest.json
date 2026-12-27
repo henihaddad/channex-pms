@@ -1756,6 +1756,13 @@
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
+    "export": "giveBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:refund"
+  },
+  {
+    "file": "src/app/(console)/reservations/reservations.actions.ts",
     "export": "issueCredentialAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1815,6 +1822,13 @@
     "wrapper": "withPermission",
     "permission": "booking:create",
     "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/reservations.actions.ts",
+    "export": "refundPaymentAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:refund"
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",

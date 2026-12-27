@@ -112,7 +112,7 @@ test("direct booking → OTA availability → door code → portal → owner sta
   await guest.getByTestId("book-offer").click();
   await expect(guest.getByTestId("quote")).toBeVisible();
   await expect(guest.getByTestId("quote")).toContainText("Breakfast");
-  await expect(guest.getByTestId("quote")).toContainText("Discount");
+  await expect(guest.getByTestId("quote")).toContainText("Code DIRECT10");
   await expect(guest.getByTestId("quote")).toContainText("City tax");
   const holdUrl = guest.url();
 

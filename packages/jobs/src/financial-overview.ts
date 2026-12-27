@@ -12,6 +12,7 @@ import {
   type PaymentRule,
 } from "@pms/core";
 import {
+  BOOKING_DUE,
   DrizzleOwnerRepository,
   DrizzlePaymentRuleRepository,
   DrizzlePropertyRepository,
@@ -24,8 +25,8 @@ import {
  * The Financials overview (spec 11 §11.5b, design board "Financials"): how money is doing
  * this month, where it came from, and the money moving in and out. Every figure is read
  * from the table that owns it: revenue from the room-night facts the KPIs use, money
- * received from folio payments, balances from folios, expenses and owner payables from the
- * owner ledger. Sums are kept per currency and never added across currencies (rule 4).
+ * received from folio payments, balances from the rule every page goes by (`BOOKING_DUE`),
+ * expenses and owner payables from the owner ledger. Sums are kept per currency and never added across currencies (rule 4).
  */
 
 export interface TransactionRow {
@@ -177,25 +178,18 @@ export async function financialOverview(
     balanceMinor: number;
   }>(
     tx,
-    // charged minus received, the arithmetic of the guest portal and the money queue
-    sql`select f.booking_id as "bookingId",
-               coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-               g.name_enc as "nameEnc", g.surname_enc as "surnameEnc", pr.title as "propertyTitle",
-               b.arrival_date::text as arrival, b.departure_date::text as departure, f.currency,
-               (coalesce(li.total, 0) - coalesce(pm.total, 0))::int as "balanceMinor"
-        from folio f
-          join booking b on b.id = f.booking_id
-          join property pr on pr.id = f.property_id
-          left join guest g on g.id = b.guest_id
-          left join lateral (
-            select sum(amount_minor)::int as total from folio_line l where l.folio_id = f.id
-          ) li on true
-          left join lateral (
-            select sum(amount_minor)::int as total from payment p
-            where p.folio_id = f.id and p.state in ('captured', 'refunded')
-          ) pm on true
-        where b.status <> 'cancelled' and coalesce(li.total, 0) - coalesce(pm.total, 0) > 0
-        order by b.arrival_date, "balanceMinor" desc`,
+    // what each guest owes, by the one rule that the list, their own page and a payment link go by
+    sql`select * from (
+          select b.id as "bookingId",
+                 coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
+                 g.name_enc as "nameEnc", g.surname_enc as "surnameEnc", pr.title as "propertyTitle",
+                 b.arrival_date::text as arrival, b.departure_date::text as departure, b.currency,
+                 ${BOOKING_DUE}::int as "balanceMinor"
+          from booking b
+            join property pr on pr.id = b.property_id
+            left join guest g on g.id = b.guest_id
+        ) due where "balanceMinor" > 0
+        order by arrival, "balanceMinor" desc`,
   );
   const expenses = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,

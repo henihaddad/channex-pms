@@ -15,7 +15,7 @@ import {
 } from "@pms/core";
 import { sql } from "drizzle-orm";
 import { rawRows, type Tx } from "../tenant.js";
-import { BOOKING_DUE } from "./reservations.js";
+import { BOOKING_DUE } from "./booking-money.js";
 
 /** What somebody did with an opportunity, and what it has brought in since. */
 export interface OpportunityActionRow extends ListingRef {

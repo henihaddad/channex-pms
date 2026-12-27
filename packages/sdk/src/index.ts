@@ -813,11 +813,14 @@ export function createClient(opts: ClientOptions) {
       create: (input: DirectReservationInput) =>
         call<{ reservationId: string; status: string }>("POST", "/api/v1/reservations", input),
       cancel: (id: string, propertyId: string) =>
-        call<{ reservationId: string; status: string; cancellationFeeMinor: number }>(
-          "POST",
-          `/api/v1/reservations/${id}/cancel`,
-          { propertyId },
-        ),
+        call<{
+          reservationId: string;
+          status: string;
+          cancellationFeeMinor: number;
+          /** What the guest is owed. Nothing was sent: a person does that on the reservation page. */
+          toGiveBackMinor: number;
+          currency: string;
+        }>("POST", `/api/v1/reservations/${id}/cancel`, { propertyId }),
       /** Stays that want the same bed right now, and where whoever came last could sleep. */
       doubleBookings: () => call<DoubleBookings>("GET", "/api/v1/reservations/double-bookings"),
       /** Earlier hours, later hours, extra nights: what is possible and its price, or why not. */

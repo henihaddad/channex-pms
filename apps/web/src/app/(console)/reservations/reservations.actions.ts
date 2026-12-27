@@ -9,7 +9,6 @@ import {
   checkSellable,
   directBookingChange,
   Id,
-  Money,
   planPayments,
   splitFullName,
   spreadTotal,
@@ -44,6 +43,15 @@ import {
 } from "@/server/reservations";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+import {
+  assertOnBill,
+  cancellationTerms,
+  giveBack,
+  parseAmount,
+  refundOne,
+  settleHeld,
+  type CancellationTerms,
+} from "@/server/money";
 import { dayMonth } from "@/lib/format";
 import { groupSellReasons } from "./sell-reasons";
 
@@ -77,17 +85,6 @@ async function sellReasonWords(ctx: ActorCtx, reasons: readonly string[]): Promi
           n: r.n ?? 0,
         }),
   );
-}
-
-/** "375", "375.5", "375,50" in the currency's own decimals → minor units, exactly; null if not an amount. */
-function parseAmount(text: string, currency: string): number | null {
-  const clean = text.trim().replace(/\s/g, "").replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(clean)) return null;
-  try {
-    return Money.parse(clean, currency).minor;
-  } catch {
-    return null;
-  }
 }
 
 async function bookingCurrency(ctx: ActorCtx, bookingId: string): Promise<string> {
@@ -164,6 +161,10 @@ export interface ReservationView {
   units: Awaited<ReturnType<DrizzleOperationsRepository["unitIds"]>>;
   /** The property-local date. */
   today: string;
+  /** What cancelling it would do to the money; null when it is cancelled or lives on a channel. */
+  cancellation: CancellationTerms | null;
+  /** A payment service is connected, so a card payment can go back by itself. */
+  canSendBack: boolean;
 }
 
 export const loadReservation = withPermission<[string], ReservationView>(
@@ -182,6 +183,12 @@ export const loadReservation = withPermission<[string], ReservationView>(
       notes: await ops.notesFor("booking", id),
       units: await ops.unitIds(detail.propertyId),
       today: c.clock.today(detail.timezone).toString(),
+      cancellation: await cancellationTerms(ctx, {
+        id,
+        status: detail.status,
+        direct: DIRECT_SOURCES.includes(detail.otaName ?? ""),
+      }),
+      canSendBack: c.payments.kind !== "unconfigured",
     };
   },
 );
@@ -527,6 +534,7 @@ export const addChargeAction = withPermission<[FormData], void>(
   { ...bookingScope, subject: (fd) => ({ kind: "folio", id: String(fd.get("folioId")) }) },
   async (ctx, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
+    await assertOnBill(ctx, bookingId, { folio: String(fd.get("folioId")) });
     const amount = parseAmount(
       String(fd.get("amount") ?? ""),
       await bookingCurrency(ctx, bookingId),
@@ -554,6 +562,7 @@ export const addPaymentAction = withPermission<[FormData], void>(
   { ...bookingScope, subject: (fd) => ({ kind: "folio", id: String(fd.get("folioId")) }) },
   async (ctx, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
+    await assertOnBill(ctx, bookingId, { folio: String(fd.get("folioId")) });
     const amount = parseAmount(
       String(fd.get("amount") ?? ""),
       await bookingCurrency(ctx, bookingId),
@@ -575,6 +584,12 @@ export const addPaymentAction = withPermission<[FormData], void>(
   },
 );
 
+async function assertReason(ctx: ActorCtx, fd: FormData): Promise<void> {
+  if (String(fd.get("reason") ?? "").trim()) return;
+  const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });
+  throw new HttpProblem(422, "reason_required", t("reason"));
+}
+
 /** Refunds and deposit settlement need step-up and a reason (spec 08 §8.9). */
 export const settlePaymentAction = withPermission<[FormData], void>(
   "payment:refund",
@@ -584,18 +599,42 @@ export const settlePaymentAction = withPermission<[FormData], void>(
     subject: (fd) => ({ kind: "payment", id: String(fd.get("paymentId")) }),
   },
   async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
-    const reason = String(fd.get("reason") || "").trim();
-    if (!reason) {
-      const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });
-      throw new HttpProblem(422, "reason_required", t("reason"));
-    }
-    await new DrizzleBillingRepository(ctx.tx, ctx.orgId).setPaymentState(
-      String(fd.get("paymentId")),
-      String(fd.get("state")) as never,
-      reason,
-    );
-    revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    await assertReason(ctx, fd);
+    await settleHeld(ctx, bookingId, fd);
+    revalidatePath(`/reservations/${bookingId}`);
+  },
+);
+
+/** A payment goes back to the guest, all of it or a part. */
+export const refundPaymentAction = withPermission<[FormData], void>(
+  "payment:refund",
+  {
+    ...bookingScope,
+    stepUp: true,
+    subject: (fd) => ({ kind: "payment", id: String(fd.get("paymentId")) }),
+  },
+  async (ctx, fd) => {
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    await assertReason(ctx, fd);
+    await refundOne(ctx, bookingId, fd);
+    revalidatePath(`/reservations/${bookingId}`);
+  },
+);
+
+/** What the guest paid too much goes back: after a cancellation, a shorter stay, a lower price. */
+export const giveBackAction = withPermission<[FormData], void>(
+  "payment:refund",
+  {
+    ...bookingScope,
+    stepUp: true,
+    subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
+  },
+  async (ctx, fd) => {
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    await assertReason(ctx, fd);
+    await giveBack(ctx, bookingId, fd);
+    revalidatePath(`/reservations/${bookingId}`);
   },
 );
 
@@ -603,7 +642,8 @@ export const issueInvoiceAction = withPermission<[FormData], void>(
   "invoice:issue",
   { ...bookingScope, subject: (fd) => ({ kind: "folio", id: String(fd.get("folioId")) }) },
   async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    await assertOnBill(ctx, bookingId, { folio: String(fd.get("folioId")) });
     const c = await container();
     await new DrizzleBillingRepository(ctx.tx, ctx.orgId).issueInvoice(String(fd.get("folioId")), {
       year: Number(c.clock.today("UTC").toString().slice(0, 4)),
@@ -618,14 +658,13 @@ export const splitFolioAction = withPermission<[FormData], void>(
   "folio:update",
   { ...bookingScope, subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }) },
   async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    const lines = fd.getAll("lineId").map(String);
+    await assertOnBill(ctx, bookingId, { lines });
     const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
-    const id = await billing.splitFolio(
-      String(fd.get("bookingId")),
-      String(fd.get("label") || "Split"),
-    );
-    for (const lineId of fd.getAll("lineId").map(String)) await billing.transferLine(lineId, id);
-    revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
+    const id = await billing.splitFolio(bookingId, String(fd.get("label") || "Split"));
+    for (const lineId of lines) await billing.transferLine(lineId, id);
+    revalidatePath(`/reservations/${bookingId}`);
   },
 );
 
@@ -941,7 +980,9 @@ export const cancelDirectBookingAction = withPermission<[FormData], void>(
   { ...bookingScope, subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }) },
   async (ctx, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
-    await cancelDirectBooking(ctx, bookingId, String(fd.get("propertyId")));
+    await cancelDirectBooking(ctx, bookingId, String(fd.get("propertyId")), {
+      fee: fd.get("fee") !== "none",
+    });
     revalidatePath(`/reservations/${bookingId}`);
   },
 );

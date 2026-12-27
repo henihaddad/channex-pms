@@ -148,11 +148,16 @@ export type PaymentMethod = "card" | "cash" | "bank_transfer" | "ota_collected" 
 export interface Payment {
   id: Id;
   method: PaymentMethod;
+  /** What came in. A refund is a payment of its own with the amount below zero. */
   amountMinor: number;
   receivedAt: string;
   /** Captured, or a held deposit (pre-authorisation) not yet captured. */
   state: "captured" | "held" | "released" | "refunded";
   reason?: string;
+  /** Taken by the payment service, so that is where it can be sent back from. */
+  online?: boolean;
+  /** On a refund: the payment that it gives back, or a part of. */
+  refundOf?: Id;
 }
 
 export interface TouristTaxRule {

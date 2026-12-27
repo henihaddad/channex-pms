@@ -1,18 +1,20 @@
 import {
   addressLine,
   bestDirectDiscount,
+  billLines,
   bookingReference,
   accessRevealOpen,
-  cancellationFee,
+  bookingBalance,
+  channelKey,
   channelTitle,
   dayIn,
   diffProjection,
-  directBookingChange,
   directBookingRevision,
   holdExpiry,
   icsFor,
   Id,
   LocalDate,
+  paidOf,
   projectRevision,
   quote as buildQuote,
   searchOffers,
@@ -66,6 +68,7 @@ import { recomputeAvailability } from "./availability.js";
 import type { TxRunner } from "./channels.js";
 import { checkInFor, type StayCheckIn } from "./check-in.js";
 import { issueCredential } from "./operations.js";
+import { previewCancellation } from "./refunds.js";
 import { extrasOpen, extraTotal, onAirbnb, stayExtras } from "./stay-offers.js";
 
 export interface EngineDeps {
@@ -931,7 +934,16 @@ export interface GuestPortal {
   currency: string;
   folio: {
     lines: Array<{ kind: string; description: string; amountMinor: number }>;
+    /** What the guest paid here, before anything went back. */
+    paidMinor: number;
+    /** What went back to them. */
+    refundedMinor: number;
+    /** What is left to pay; 0 when nothing is. */
     balanceMinor: number;
+    /** What we owe them: a cancelled stay that was paid and has not been given back yet. */
+    creditMinor: number;
+    /** The channel that has their money for the nights, by name. What it pays us is not their price. */
+    collectedBy: string | null;
   };
   access:
     | { state: "none" }
@@ -958,7 +970,18 @@ export interface GuestPortal {
   /** The guest guide in the guest's language (spec 10 §10.6b); empty until it is published. */
   guide: readonly GuestGuideSection[];
   messages: Array<{ direction: string; body: string; sentAt: string }>;
-  cancellation: { policy: CancellationPolicy; feeNowMinor: number; allowed: boolean };
+  cancellation: {
+    policy: CancellationPolicy;
+    feeNowMinor: number;
+    /** What would go back to the guest today, and how much of it to the card they paid with. */
+    backMinor: number;
+    onlineMinor: number;
+    /** What they would still owe: a fee larger than what they paid so far. */
+    dueMinor: number;
+    allowed: boolean;
+    /** Booked on a channel, by name: only there can it be cancelled. */
+    onChannel: string | null;
+  };
 }
 
 export async function guestPortal(
@@ -976,11 +999,10 @@ export async function guestPortal(
     address: Record<string, string>;
     check_in: string | null;
     check_out: string | null;
-    cancellation: Record<string, unknown> | null;
   }>(
     tx,
-    sql`select p.address, pol.check_in_time as check_in, pol.check_out_time as check_out, pol.cancellation
-        from property p left join policy pol on pol.property_id = p.id where p.id = ${detail.propertyId} limit 1`,
+    sql`select p.address, pol.check_in_time as check_in, pol.check_out_time as check_out
+        from property p left join policy pol on pol.property_id = p.id where p.id = ${detail.propertyId} order by pol.id limit 1`,
   );
   const checkIn = await checkInFor(deps, tx, orgId, bookingId);
   if (!checkIn) return null;
@@ -1013,19 +1035,27 @@ export async function guestPortal(
       };
   }
   const folios = await new DrizzleBillingRepository(tx, orgId).foliosForBooking(bookingId);
-  const lines = folios.flatMap((f) =>
-    f.lines.map((l) => ({ kind: l.kind, description: l.description, amountMinor: l.amountMinor })),
+  const lines = billLines(
+    folios.flatMap((f) =>
+      f.lines.map((l) => ({
+        kind: l.kind,
+        description: l.description,
+        amountMinor: l.amountMinor,
+      })),
+    ),
   );
-  // room nights post to the folio at daily close; until then the booking total stands in for them
-  const balanceMinor = folios.reduce(
-    (a, f) =>
-      a +
-      f.lines.filter((l) => l.kind !== "room").reduce((x, l) => x + l.amountMinor, 0) -
-      f.payments
-        .filter((p) => p.state === "captured" || p.state === "refunded")
-        .reduce((x, p) => x + p.amountMinor, 0),
-    detail.status === "cancelled" ? 0 : detail.totalAmountMinor,
-  );
+  const payments = folios.flatMap((f) => f.payments);
+  const sumOf = (rows: readonly { amountMinor: number }[]): number =>
+    rows.reduce((a, r) => a + r.amountMinor, 0);
+  const balance = bookingBalance({
+    status: detail.status,
+    paymentCollect: detail.paymentCollect,
+    totalMinor: detail.totalAmountMinor,
+    roomChargesMinor: sumOf(lines.filter((l) => l.kind === "room")),
+    otherChargesMinor: sumOf(lines.filter((l) => l.kind !== "room")),
+    paidMinor: paidOf(payments, detail.paymentCollect),
+  });
+  const here = payments.filter((p) => paidOf([p], detail.paymentCollect) !== 0);
   const messaging = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
   const thread = await messaging.threadForBooking(bookingId);
   const td = thread ? await messaging.detail(thread.id, nowIso) : null;
@@ -1033,7 +1063,8 @@ export async function guestPortal(
   const messages = (td?.messages ?? [])
     .filter((m) => m.kind === "guest_message")
     .map((m) => ({ direction: m.direction ?? "outbound", body: m.body, sentAt: m.sentAt }));
-  const policy = parsePolicy(prop?.cancellation ?? null);
+  const terms = (await previewCancellation(deps, tx, orgId, bookingId))!;
+  const direct = channelKey(detail.otaName) === "direct";
   const room = detail.rooms[0];
   const today = deps.clock.today(detail.timezone).toString();
   /**
@@ -1055,15 +1086,6 @@ export async function guestPortal(
     await new DrizzleGuideRepository(tx, orgId).forProperty(detail.propertyId),
     detail.guest?.language,
     { accessOpen: guideWindowOpen },
-  );
-  const feeNowMinor = cancellationFee(
-    policy,
-    {
-      arrivalDate: detail.arrivalDate,
-      totalMinor: detail.totalAmountMinor,
-      firstNightMinor: room?.days[0]?.amountMinor ?? 0,
-    },
-    today,
   );
   const guestNames = room?.guestNames[0];
   const agreed = await agreedTimesFor(tx, bookingId);
@@ -1088,7 +1110,14 @@ export async function guestPortal(
     guestName: guestNames ? `${guestNames.name} ${guestNames.surname}`.trim() : "Guest",
     totalMinor: detail.totalAmountMinor,
     currency: detail.currency,
-    folio: { lines, balanceMinor },
+    folio: {
+      lines,
+      paidMinor: sumOf(here.filter((p) => p.amountMinor > 0)),
+      refundedMinor: -sumOf(here.filter((p) => p.amountMinor < 0)),
+      balanceMinor: balance.kind === "due" ? balance.dueMinor : 0,
+      creditMinor: balance.kind === "credit" ? balance.creditMinor : 0,
+      collectedBy: detail.paymentCollect === "ota" ? channelTitle(detail.otaName) : null,
+    },
     access,
     checkIn,
     offers: more?.offers ?? [],
@@ -1109,22 +1138,14 @@ export async function guestPortal(
     guide,
     messages,
     cancellation: {
-      policy,
-      feeNowMinor,
-      allowed: detail.status !== "cancelled" && today < detail.arrivalDate,
+      policy: terms.policy,
+      feeNowMinor: terms.feeMinor,
+      backMinor: terms.backMinor,
+      onlineMinor: terms.onlineMinor,
+      dueMinor: terms.dueMinor,
+      allowed: direct && detail.status !== "cancelled" && today < detail.arrivalDate,
+      onChannel: direct ? null : channelTitle(detail.otaName),
     },
-  };
-}
-
-/** The policy record is free-form JSON from the property editor; unknown shapes fall back to flexible/3 days/100 %. */
-export function parsePolicy(raw: Record<string, unknown> | null): CancellationPolicy {
-  const type = typeof raw?.type === "string" ? raw.type : "flexible";
-  if (type === "non_refundable") return { type: "non_refundable" };
-  if (type === "first_night") return { type: "first_night" };
-  return {
-    type: "flexible",
-    freeUntilDaysBefore: Number(raw?.freeUntilDaysBefore ?? 3),
-    lateFeePercent: Number(raw?.lateFeePercent ?? 100),
   };
 }
 
@@ -1184,74 +1205,4 @@ export async function guestMessage(
     },
   );
   return id;
-}
-
-/** Self-service cancellation where the policy allows it (spec 10 §10.6): fee posted, the rest refunded. */
-export async function guestCancel(
-  deps: EngineDeps,
-  orgId: string,
-  bookingId: string,
-  run: TxRunner,
-): Promise<{ feeMinor: number; refundedMinor: number }> {
-  const nowIso = deps.clock.now().toString();
-  const r = await run(async (tx) => {
-    const portal = await guestPortal(deps, tx, orgId, bookingId);
-    if (!portal) throw new EngineError("not_found", "Booking not found");
-    if (!portal.cancellation.allowed)
-      throw new EngineError("not_cancellable", "This booking can no longer be cancelled online");
-    const last = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
-      tx,
-      sql`select normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n
-          from booking_revision where booking_id = ${bookingId} order by inserted_at desc limit 1`,
-    );
-    const prev = last[0]!.normalised;
-    const cancel = directBookingChange(
-      { ...prev, raw: {} },
-      { status: "cancelled", nowIso, sequence: last[0]!.n + 1 },
-    );
-    await applyDirectRevision(deps, tx, orgId, cancel, "direct_cancel");
-    const billing = new DrizzleBillingRepository(tx, orgId);
-    const folioId = await billing.ensureFolio(bookingId);
-    const fee = portal.cancellation.feeNowMinor;
-    if (fee > 0)
-      await billing.addLine(folioId, {
-        kind: "cancellation_fee",
-        description: "Cancellation fee",
-        date: deps.clock.today(portal.property.timezone).toString(),
-        amountMinor: fee,
-      });
-    const [paid] = await rawRows<{ ref: string | null; amount: number }>(
-      tx,
-      sql`select provider_ref as ref, amount_minor as amount from payment where folio_id = ${folioId} and method = 'card' and state = 'captured' order by received_at limit 1`,
-    );
-    await audit(
-      deps,
-      tx,
-      orgId,
-      bookingId,
-      "booking:cancel",
-      { kind: "booking", id: bookingId },
-      {
-        feeMinor: fee,
-      },
-    );
-    return { fee, folioId, paidRef: paid?.ref ?? null, paidMinor: Number(paid?.amount ?? 0) };
-  });
-  const refundable = Math.max(0, r.paidMinor - r.fee);
-  let refundedMinor = 0;
-  if (refundable > 0 && r.paidRef) {
-    const refund = await deps.payments.refund(r.paidRef, refundable, `refund:${bookingId}`);
-    if (refund.status === "succeeded") {
-      refundedMinor = refundable;
-      await run((tx) =>
-        new DrizzleBillingRepository(tx, orgId).addPayment(r.folioId, {
-          method: "card",
-          amountMinor: -refundable,
-          state: "refunded",
-          providerRef: refund.refundId,
-        }),
-      );
-    }
-  }
-  return { feeMinor: r.fee, refundedMinor };
 }

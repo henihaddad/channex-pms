@@ -90,7 +90,12 @@ export function inWords(context: TemplateContext, language: string): TemplateCon
             ...booking,
             arrival: day(booking.arrival),
             departure: day(booking.departure),
-            ...(facts ? { total: amount(locale, facts.totalMinor, facts.currency) } : {}),
+            ...(facts
+              ? {
+                  total: amount(locale, facts.totalMinor, facts.currency),
+                  balance: amount(locale, facts.dueMinor, facts.currency),
+                }
+              : {}),
           },
         }
       : {}),

@@ -304,6 +304,8 @@ export const payment = pgTable(
     providerRef: text("provider_ref"),
     receivedAt: ts("received_at").notNull().default(now()),
     createdBy: text("created_by"),
+    /** On a refund, whose amount is below zero: the payment that it gives back, or a part of. */
+    refundOf: uuid("refund_of"),
   },
   (t) => [index("payment_folio_idx").on(t.folioId)],
 );

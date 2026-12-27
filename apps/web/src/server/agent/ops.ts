@@ -462,7 +462,7 @@ export const cancelReservation = op({
   name: "cancel_reservation",
   title: "Cancel a direct reservation",
   description:
-    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel; the cancellation policy fee, if any, is added to the folio. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
+    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel; the cancellation policy fee, if any, is added to the folio. No money is sent: toGiveBackMinor is what the guest is owed, and a person sends it back from the reservation page. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
   permission: "booking:cancel",
   scope: "property",
   write: true,

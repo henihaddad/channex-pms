@@ -11,7 +11,7 @@ import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import type { SayExtras } from "@/components/stay-extras-text";
 import { cn, Input, SubmitButton } from "@/components/ui";
 import Link from "@/components/link";
-import { money2 } from "../../(book)/book/labels";
+import { Bill, cancelWords } from "./bill";
 import { CheckInCard } from "./check-in-card";
 import { cancelBookingAction, sendGuestMessageAction } from "./guest.actions";
 import { offersShown, StayOffers } from "./stay-offers";
@@ -39,10 +39,11 @@ export default async function GuestPortalPage({
 }) {
   const sp = await searchParams;
   if (sp.token) redirect(`/api/v1/guest/enter?token=${encodeURIComponent(sp.token)}`);
-  const [t, tg, te, locale] = await Promise.all([
+  const [t, tg, te, tc, locale] = await Promise.all([
     getTranslations("guest"),
     getTranslations("guides"),
     getTranslations("stayExtras"),
+    getTranslations("charges"),
     getLocale(),
   ]);
   const guest = await currentGuest();
@@ -94,10 +95,6 @@ export default async function GuestPortalPage({
     reference: p.reference,
     portalUrl: `${c.config.NEXT_PUBLIC_APP_URL}/guest`,
   });
-  const extrasLines = p.folio.lines.filter((l) => l.kind !== "room");
-  const charges =
-    (cancelled ? 0 : p.totalMinor) + extrasLines.reduce((a, l) => a + l.amountMinor, 0);
-  const paid = charges - p.folio.balanceMinor;
   const city = p.property.address.city;
   const gone = sp.extras === "gone";
   const offered =
@@ -276,42 +273,7 @@ export default async function GuestPortalPage({
           {/* the bill and the conversation */}
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <Tile title={t("yourBooking")} className="p-5">
-              <table className="w-full text-sm" data-testid="guest-folio">
-                <tbody>
-                  <tr>
-                    <td className="py-1.5">{t("stayNights", { count: p.nights })}</td>
-                    <td className="py-1.5 text-end tabular-nums">
-                      {money2(p.totalMinor, cur, locale)}
-                    </td>
-                  </tr>
-                  {extrasLines.map((l, i) => (
-                    <tr key={i} data-kind={l.kind}>
-                      <td className="py-1.5">{l.description}</td>
-                      <td className="py-1.5 text-end tabular-nums">
-                        {money2(l.amountMinor, cur, locale)}
-                      </td>
-                    </tr>
-                  ))}
-                  <tr className="border-t border-border font-bold">
-                    <td className="pt-2.5 pb-1.5">{t("total")}</td>
-                    <td className="pt-2.5 pb-1.5 text-end tabular-nums">
-                      {money2(charges, cur, locale)}
-                    </td>
-                  </tr>
-                  {paid > 0 ? (
-                    <tr className="text-success">
-                      <td className="py-1.5">{t("paid")}</td>
-                      <td className="py-1.5 text-end tabular-nums">{money2(paid, cur, locale)}</td>
-                    </tr>
-                  ) : null}
-                  <tr>
-                    <td className="py-1.5">{t("balance")}</td>
-                    <td className="py-1.5 text-end tabular-nums" data-testid="guest-balance">
-                      {money2(p.folio.balanceMinor, cur, locale)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+              <Bill p={p} locale={locale} t={t} tc={tc} />
               {!cancelled ? (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {p.cancellation.allowed ? (
@@ -332,13 +294,7 @@ export default async function GuestPortalPage({
                         action={cancelBookingAction}
                         className="mt-2 flex flex-col gap-2 rounded-xl bg-default p-3 text-sm"
                       >
-                        <p>
-                          {p.cancellation.feeNowMinor > 0
-                            ? t("cancelFee", {
-                                fee: money(p.cancellation.feeNowMinor, cur, locale),
-                              })
-                            : t("cancelFree")}
-                        </p>
+                        <p data-testid="cancel-terms">{cancelWords(p, locale, t).join(" ")}</p>
                         <SubmitButton
                           variant="danger"
                           size="sm"
@@ -351,7 +307,11 @@ export default async function GuestPortalPage({
                       </form>
                     </details>
                   ) : (
-                    <p className="text-[13px] text-muted">{t("cancelNotAllowed")}</p>
+                    <p className="text-[13px] text-muted" data-testid="cancel-elsewhere">
+                      {p.cancellation.onChannel
+                        ? t("cancelOnChannel", { channel: p.cancellation.onChannel })
+                        : t("cancelNotAllowed")}
+                    </p>
                   )}
                 </div>
               ) : null}

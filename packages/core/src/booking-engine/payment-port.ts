@@ -51,6 +51,7 @@ export class FakePaymentProvider implements PaymentProvider {
   readonly kind = "fake";
   readonly intents = new Map<string, PaymentIntent & { req: PaymentIntentRequest }>();
   readonly refunds: Array<{ intentId: string; amountMinor: number }> = [];
+  private readonly refundIds = new Map<string, string>();
   private seq = 0;
   async createIntent(req: PaymentIntentRequest): Promise<PaymentIntent> {
     const existing = [...this.intents.values()].find(
@@ -89,12 +90,19 @@ export class FakePaymentProvider implements PaymentProvider {
     if (i.status === "requires_capture") i.status = "succeeded";
     return strip(i);
   }
+  /** The same key is the same refund, as with a real one: it is sent once. */
   async refund(
     intentId: string,
     amountMinor: number,
+    idempotencyKey: string,
   ): Promise<{ refundId: string; status: "succeeded" | "failed" }> {
-    this.refunds.push({ intentId, amountMinor });
-    return { refundId: `re_fake_${String(this.refunds.length)}`, status: "succeeded" };
+    let refundId = this.refundIds.get(idempotencyKey);
+    if (!refundId) {
+      this.refunds.push({ intentId, amountMinor });
+      refundId = `re_fake_${String(this.refunds.length)}`;
+      this.refundIds.set(idempotencyKey, refundId);
+    }
+    return { refundId, status: "succeeded" };
   }
 }
 const strip = (i: PaymentIntent & { req?: PaymentIntentRequest }): PaymentIntent => ({

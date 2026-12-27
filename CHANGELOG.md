@@ -48,6 +48,28 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Money that goes back to a guest (personas: finance, the owner-operator and the guest, spec 02 and
+  08 §8.9). A refund by the team sent nothing: it only marked the payment, and what the guest owed
+  went up by twice the sum. It goes back through the payment service now, whole or in part, or is
+  written down when somebody gave it back by hand. A guest who cancelled got only their first card
+  payment back, extras and city tax stayed on the bill, and a refund that failed was silent. All
+  their cards are refunded, the bill is put right, and finance hears of what is left to do by hand.
+  The team's cancellation charges the fee of the home's own policy instead of a fixed one, says what
+  goes back before the button is pressed, and can leave the fee out.
+
+- What a guest owes was worked out in six ways that disagreed (personas: everybody who asks a guest
+  for money, and the guest). Airbnb stays looked unpaid, because Channex leaves open who collected
+  them; the guest's page asked again for nights that the channel had already taken; Financials
+  missed stays to come and counted nights a channel had been paid for. There is one rule now, in
+  every list, report, message and page, and a guest who is owed something is shown as such.
+
+- A guest who had booked on a channel could "cancel" on our page for them. Only our copy of the
+  booking went and its nights opened again, while the channel still expected the guest. The page
+  sends them to the channel now (persona: the property manager, spec 02).
+
+- Whoever books on the booking site is written to in their own language (persona: the guest). Every
+  online booking was filed as English, whatever the page or the browser said.
+
 - After "Confirm it is you" the page says that nothing has been done yet and the button has to be
   pressed again; it looked as if the refund or the payout had gone out (persona: finance).
 

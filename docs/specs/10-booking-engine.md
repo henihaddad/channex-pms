@@ -113,8 +113,9 @@ available" (pay-at-property rates still book); the demo's fake provider never ru
   that does not lose the booking form.
 - **We never see a PAN.** Card fields are provider-hosted elements; our servers
   receive a token ([13](./13-nfr-security-compliance.md)).
-- Refunds and cancellation fees are computed from the policy and executed under
-  step-up auth.
+- Refunds and cancellation fees are computed from the policy ([08 §8.9](./08-operations-and-turnover.md#89-folios-charges-and-invoices),
+  FOL-2 and FOL-3). A refund by the team needs step-up auth; a guest's own cancellation sends back
+  what is theirs without anybody's help.
 - Multi-currency: display currency vs charge currency always stated explicitly.
 - The checkout ("Almost there") is numbered sections — who is staying, payment, and
   the guest ticking that they accept the rate's cancellation policy, written out
@@ -268,8 +269,15 @@ Magic-link authenticated, scoped to one booking, no account required.
 - **Access code reveal** at the configured time before arrival, plus arrival
   instructions and house manual — the portal is how guests reach an empty flat.
 - Message the property (creating a `direct` thread in the unified inbox).
-- Self-service cancellation or date change **only where the policy allows it**,
-  with the fee shown before confirming.
+- The bill: the nights, or *Paid on Airbnb* when the channel has the money (what a channel pays the
+  host is not the guest's price, so it is not shown), what was added, what was paid and given back,
+  and one last line: still to pay, all paid, or what comes back to the guest. Lines the software
+  writes (VAT, city tax, fees, agreed hours) are in the guest's language.
+- Self-service cancellation or date change **only where the policy allows it**, with the fee and
+  what comes back shown before confirming, and whether that goes to the card or through the host.
+  **Only a booking made here can be cancelled here**: a guest who booked on a channel is told to go
+  there, because cancelling our copy would open the nights again while the channel still expects
+  them.
 - Post-stay: invoice, review link.
 
 Security: single-use, short-lived, rate-limited links; no enumeration of other
@@ -541,8 +549,9 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   the `withGuestSession` action wrapper (recognised by the handler build check). The online
   check-in (§10.6a) keeps its progress in `pre_checkin`; the door code is revealed
   `access_reveal_hours` before `valid_from`, unless it waits for the check-in (CHK-5);
-  messages land as inbound entries on the booking's `direct` thread; cancellation follows the
-  property policy with the fee shown first and the card refunded through the provider.
+  messages land as inbound entries on the booking's `direct` thread; cancellation (`guestCancel`,
+  the same `cancelStay` the team uses) follows the property policy with the fee and the refund shown
+  first, and the cards are refunded through the provider.
   *Deferred:* invoice download, the review link. *Decided against:* uploading a copy of an ID
   (CHK-1).
 - **Guest guide (§10.6b).** `packages/core/src/guides` holds the section list, the

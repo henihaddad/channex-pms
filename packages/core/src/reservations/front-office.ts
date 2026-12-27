@@ -7,9 +7,16 @@ import type { RevisionDiff } from "./types.js";
  * and the guest list say the same thing about the same booking.
  */
 
-/** Who owes what. `ota`: the channel collected and nothing is owed here; `none`: nothing charged. */
+/**
+ * Who owes what. `ota`: the channel collected and nothing is owed here; `credit`: the guest paid
+ * more than they owe, so something goes back to them; `none`: nothing charged.
+ */
 export type BalanceState =
-  { kind: "ota" } | { kind: "paid" } | { kind: "due"; dueMinor: number } | { kind: "none" };
+  | { kind: "ota" }
+  | { kind: "paid" }
+  | { kind: "due"; dueMinor: number }
+  | { kind: "credit"; creditMinor: number }
+  | { kind: "none" };
 
 export interface BalanceInput {
   status: string;
@@ -20,7 +27,7 @@ export interface BalanceInput {
   roomChargesMinor: number;
   /** Every other folio line: extras, cleaning, tourist tax, fees, adjustments. */
   otherChargesMinor: number;
-  /** Captured minus refunded payments. */
+  /** What came in less what went back (`paidOf`). */
   paidMinor: number;
 }
 
@@ -39,7 +46,10 @@ export function bookingBalance(i: BalanceInput): BalanceState {
         : Math.max(i.totalMinor, i.roomChargesMinor);
   const due = room + i.otherChargesMinor - i.paidMinor;
   if (due > 0) return { kind: "due", dueMinor: due };
-  if (i.paymentCollect === "ota" && i.status !== "cancelled") return { kind: "ota" };
+  // on a stay the channel collected, a payment here is its payout written down: nobody's to have back
+  if (i.paymentCollect === "ota")
+    return i.status === "cancelled" ? { kind: "none" } : { kind: "ota" };
+  if (due < 0) return { kind: "credit", creditMinor: -due };
   if (i.paidMinor > 0) return { kind: "paid" };
   return { kind: "none" };
 }

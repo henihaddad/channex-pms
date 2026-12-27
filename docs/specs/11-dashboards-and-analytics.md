@@ -186,9 +186,10 @@ scattered.
   Every row links to the page that clears it; nothing is actioned from here, so there is
   one place each decision is made.
 - **FIN-2 No second source of truth.** Every figure is read from the repository the linked
-  page reads — a statement's net is its own `netDue`, a folio balance is charged minus
-  received with the same arithmetic as the guest portal. A number here can disagree with
-  its own page only if the page is wrong.
+  page reads — a statement's net is its own `netDue`, and what a guest owes is `BOOKING_DUE`,
+  the one rule of [08 §8.9](./08-operations-and-turnover.md#89-folios-charges-and-invoices) (FOL-1).
+  A number here can disagree with its own page only if the page is wrong. So a direct stay that has
+  not begun counts with its nights, and one the channel collected only with what was charged here.
 - **FIN-3 Currencies are not added.** A portfolio in one currency gets a total; a mixed
   one gets a count of stays, because adding EUR to GBP is the bug rule 4 exists to
   prevent.

@@ -28,6 +28,7 @@ import {
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { DrizzleAutopilotRepository } from "./autopilot.js";
+import { BOOKING_DUE } from "./booking-money.js";
 import { AGREED_TIME } from "./upsells.js";
 
 export interface ThreadRow {
@@ -617,8 +618,7 @@ export class DrizzleMessagingRepository {
       }>(
         this.tx,
         sql`select b.id, b.ota_reservation_code, b.arrival_date::text, b.departure_date::text, b.status, b.ops_state, b.currency, b.total_amount_minor,
-              (select coalesce(sum(fl.amount_minor), 0) - coalesce((select sum(p.amount_minor) from payment p join folio f2 on f2.id = p.folio_id where f2.booking_id = b.id), 0)
-                 from folio_line fl join folio f on f.id = fl.folio_id where f.booking_id = b.id)::int as balance_minor,
+              ${BOOKING_DUE}::bigint as balance_minor,
               (select rt.title from booking_room br join room_type rt on rt.id = br.room_type_id where br.booking_id = b.id limit 1) as room_type,
               (select u.name from booking_room br join unit u on u.id = br.assigned_unit_id where br.booking_id = b.id limit 1) as unit,
               (select count(*)::int from booking b2 where b2.guest_id = b.guest_id and b2.id <> b.id and b2.status <> 'cancelled') as previous_stays
@@ -1437,6 +1437,7 @@ export class DrizzleMessagingRepository {
       arrival_date: string;
       departure_date: string;
       total_amount_minor: number;
+      due_minor: number;
       currency: string;
       ota_reservation_code: string | null;
       channex_booking_id: string;
@@ -1458,7 +1459,7 @@ export class DrizzleMessagingRepository {
       check_out: string | null;
     }>(
       this.tx,
-      sql`select b.arrival_date::text, b.departure_date::text, b.total_amount_minor, b.currency, b.ota_reservation_code, b.channex_booking_id,
+      sql`select b.arrival_date::text, b.departure_date::text, b.total_amount_minor, ${BOOKING_DUE}::bigint as due_minor, b.currency, b.ota_reservation_code, b.channex_booking_id,
             p.id as property_id, g.name_enc, g.surname_enc, g.language, p.title as property_title, p.address, p.timezone, p.settings,
             u.name as unit_name, u.access as unit_access, u.attributes as unit_attributes,
             ac.value_enc as code_enc,
@@ -1480,6 +1481,8 @@ export class DrizzleMessagingRepository {
       (Date.parse(b.departure_date) - Date.parse(b.arrival_date)) / 86_400_000,
     );
     const money = (minor: number) => `${(minor / 100).toFixed(2)} ${b.currency}`;
+    // what we owe the guest is not a balance to pay
+    const dueMinor = Math.max(0, Number(b.due_minor));
     const access = b.unit_access ?? {};
     const attrs = b.unit_attributes ?? {};
     // the number on the listing (spec 03 §3.2); `contact_phone` is where an import may put it
@@ -1519,6 +1522,7 @@ export class DrizzleMessagingRepository {
         departure: b.departure_date,
         nights,
         total: money(Number(b.total_amount_minor)),
+        balance: money(dueMinor),
         reference: b.ota_reservation_code ?? b.channex_booking_id,
       },
       unit: {
@@ -1542,6 +1546,7 @@ export class DrizzleMessagingRepository {
       ...(Object.keys(guide).length > 0 ? { guide } : {}),
       facts: {
         totalMinor: Number(b.total_amount_minor),
+        dueMinor,
         currency: b.currency,
         timezone: b.timezone,
       },

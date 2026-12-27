@@ -602,13 +602,22 @@ describe("what money needs from a person today", () => {
       });
   });
 
-  it("finds a folio that has been charged and not paid, and drops it once it is", async () => {
+  it("finds a guest who still owes something, and drops them once it is paid", async () => {
     const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string; currency: string }>(
+      rawRows<{ id: string; currency: string; total: number }>(
         tx,
-        sql`select id, currency from booking where status <> 'cancelled' limit 1`,
+        sql`select id, currency, total_amount_minor as total from booking where status <> 'cancelled' limit 1`,
       ),
     );
+    // the nights are owed from the booking on, not from the night that posts them to the bill
+    expect((await queue()).unpaidFolios.find((f) => f.bookingId === b!.id)?.balanceMinor).toBe(
+      Number(b!.total),
+    );
+    // paid to the channel: here only what is charged on top can be owed
+    await asSystem(handle.db, ORG, (tx) =>
+      rawRows(tx, sql`update booking set payment_collect = 'ota' where id = ${b!.id}`),
+    );
+    expect((await queue()).unpaidFolios.find((f) => f.bookingId === b!.id)).toBeUndefined();
     const folioId = Id.next();
     await asSystem(handle.db, ORG, (tx) =>
       rawRows(

@@ -256,10 +256,38 @@ Native to us; Channex has no billing concept.
 - **Invoices**: gapless sequential numbering per property (a legal requirement in
   most of Europe), templates, credit notes, PDF + email, multi-currency with the
   rate recorded at posting.
-- **Refunds** require step-up auth and a reason.
+- **Refunds** require step-up auth and a reason (FOL-2, FOL-3 below).
 - **Night audit** (`hotel` kind) / **daily close** (STR kinds): posts revenue,
   rolls the business date, flags unbalanced folios, feeds the daily report.
   Idempotent and re-runnable.
+
+The money rules (*personas: `finance`, `reservations_agent`, `owner_operator`, and the guest who
+reads the same bill; [02 §2.2](./02-personas-and-rbac.md#22-personas-and-system-roles)*):
+
+- **FOL-1 One answer to what a guest owes.** `bookingBalance` in core and `BOOKING_DUE` in SQL are
+  the same rule, and nothing does its own sum: the reservation and the list, Today, the check-in
+  board, the conversation, Financials, the guest's page, the export and the API. The nights are
+  owed from the booking on, not from the daily close that posts them; until then the folio shows
+  them as *Nights to come*. A stay the channel collected owes only what was charged here, and the
+  channel's payout written down on it (`ota_collected`, `virtual_card`) pays for none of that.
+  Channex leaves `payment_collect` empty on Airbnb bookings, where Airbnb always collects, so an
+  empty one from Airbnb counts as `ota`. A cancelled stay owes its fees and the nights that were
+  slept. Below zero, the guest is owed something, and every place says so: *€80 to give back*.
+- **FOL-2 A refund is money that went.** It is a row of its own below zero that names its payment
+  (`refund_of`); the payment stays what it was. A payment taken by the payment service goes back
+  through it, whole or in part, never more than is left of it, and a second press is not a second
+  refund. When the service refuses, nothing is written down and the page says so. Cash, a transfer
+  or a payment recorded by hand can only be written down as given back, and the dialog says that no
+  money moves.
+- **FOL-3 A cancellation settles the bill.** The dialog names the sums before anybody presses the
+  button: what the guest has paid, the fee of this home's own policy, and what goes back or is still
+  owed with that fee and without it, because a host may let somebody go. The charges of a stay that
+  never began (extras, city tax, VAT) come off again, each with a line of its own; the fee goes on.
+  A guest who cancels on their own page gets the rest back at once, over all the cards they paid
+  with; what no service can send back (cash, or a refund that was refused) goes to finance as a
+  notice, with the amount. When the team cancels, no money moves by itself: cancelling and refunding
+  are two permissions, and the reservation offers the second. A stay that has begun keeps its
+  charges, because only a person knows which of them were used.
 
 ## 8.10 Front desk (hotel-kind properties)
 

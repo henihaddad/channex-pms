@@ -1,13 +1,13 @@
 import type { Clock, Crypto } from "@pms/core";
-import { DrizzleOwnerRepository, rawRows, sql, type Tx } from "@pms/db";
+import { BOOKING_DUE, DrizzleOwnerRepository, rawRows, sql, type Tx } from "@pms/db";
 
 /**
  * Everything about money that is waiting on a person (spec 11 §11.5b).
  *
  * Composed from the repositories the owner and reservation pages already read, so a
  * figure here can never disagree with the page it links to. Nothing is computed twice:
- * the statement net is the statement's own `netDue`, and a folio balance is charged minus
- * received, the same arithmetic the guest portal uses.
+ * the statement net is the statement's own `netDue`, and what a guest owes is `BOOKING_DUE`,
+ * the one rule that the reservation list, the guest's page and a payment link go by as well.
  */
 
 interface StatementSummary {
@@ -130,24 +130,16 @@ export async function moneyQueue(
           where ps.state = 'scheduled' and ps.due_on <= ${today}
           order by ps.due_on limit 25`,
     ),
-    // charged minus received; a refund row is negative, so counting it subtracts
+    // a room is owed from the booking on, and a stay that the channel collected owes only what was charged here
     unpaidFolios: await rawRows(
       tx,
-      sql`select f.booking_id as "bookingId",
-                 coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-                 f.currency,
-                 (coalesce(li.total, 0) - coalesce(pm.total, 0))::int as "balanceMinor"
-          from folio f
-            join booking b on b.id = f.booking_id
-            left join lateral (
-              select sum(amount_minor)::int as total from folio_line l where l.folio_id = f.id
-            ) li on true
-            left join lateral (
-              select sum(amount_minor)::int as total from payment p
-              where p.folio_id = f.id and p.state in ('captured', 'refunded')
-            ) pm on true
-          where b.status <> 'cancelled' and coalesce(li.total, 0) - coalesce(pm.total, 0) > 0
-          order by "balanceMinor" desc limit 25`,
+      sql`select * from (
+            select b.id as "bookingId",
+                   coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
+                   b.currency, ${BOOKING_DUE}::int as "balanceMinor"
+            from booking b
+          ) due where "balanceMinor" > 0
+          order by "balanceMinor" desc, reference limit 25`,
     ),
   };
 }
