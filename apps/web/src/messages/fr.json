@@ -246,7 +246,9 @@
       "codeInvalid": "Ce code n'a pas fonctionné. Saisissez le code à 6 chiffres affiché en ce moment dans votre application.",
       "invitationInvalid": "Cette invitation n'est plus valable. Demandez-en une nouvelle à la personne qui vous a invité.",
       "sessionExpired": "Votre session a pris fin. Reconnectez-vous."
-    }
+    },
+    "stepUpAgain": "Cette action est sensible. Saisissez votre mot de passe pour revenir à la page, puis appuyez une nouvelle fois sur le bouton. Il ne vous sera pas redemandé pendant cinq minutes.",
+    "stepUpConfirmed": "Merci, c’est bien vous. Rien n’est encore fait : appuyez une nouvelle fois sur le bouton."
   },
   "dashboard": {
     "welcome": "Bienvenue, {name}",

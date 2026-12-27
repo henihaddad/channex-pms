@@ -246,7 +246,9 @@
       "codeInvalid": "That code didn't work. Enter the current 6-digit code from your app.",
       "invitationInvalid": "This invitation is invalid or has expired. Ask the person who invited you for a new one.",
       "sessionExpired": "Your session has ended. Sign in again."
-    }
+    },
+    "stepUpAgain": "This action is sensitive. Enter your password to go back to the page, and press the button there once more. You will not be asked again for five minutes.",
+    "stepUpConfirmed": "Thank you, it is you. Nothing has been done yet: press the button once more."
   },
   "dashboard": {
     "welcome": "Welcome, {name}",

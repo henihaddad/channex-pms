@@ -11,15 +11,15 @@ export async function generateMetadata() {
 export default async function StepUpPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; again?: string }>;
 }) {
-  const { next } = await searchParams;
+  const { next = "/", again } = await searchParams;
   const t = await getTranslations("auth");
   return (
     <AuthCard title={t("stepUpTitle")}>
-      <p className="-mt-2 text-sm text-muted">{t("stepUpHint")}</p>
+      <p className="-mt-2 text-sm text-muted">{t(again ? "stepUpAgain" : "stepUpHint")}</p>
       <StepUpForm
-        next={next ?? "/"}
+        next={again ? `${next}${next.includes("?") ? "&" : "?"}confirmed=1` : next}
         labels={{ password: t("password"), submit: t("stepUpSubmit") }}
       />
     </AuthCard>

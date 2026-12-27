@@ -296,7 +296,8 @@ export function withPermission<A extends unknown[], O>(
           const u = new URL(referer);
           next = `${u.pathname}${u.search}`;
         }
-        redirect(`/step-up?next=${encodeURIComponent(next)}`);
+        // the action itself did not run: both pages say that its button has to be pressed again
+        redirect(`/step-up?again=1&next=${encodeURIComponent(next)}`);
       }
       throw e;
     }

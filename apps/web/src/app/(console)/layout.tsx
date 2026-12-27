@@ -15,6 +15,7 @@ import { Logo } from "@/components/logo";
 import { Alert, LinkButton, type PaletteItem } from "@/components/ui";
 import { ConsoleHotkeys } from "@/components/ui/hotkeys";
 import { paletteSearch } from "./palette.actions";
+import { ConfirmedNotice } from "./confirmed-notice";
 import { ConsoleShell, type NavSectionDef } from "./console-shell";
 import { BellLink, HeaderMenu, MenuButton, MenuLink } from "./header-menus";
 import { navIcons } from "./nav-icons";
@@ -57,6 +58,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tauto,
     tcp,
     tdb,
+    tauth,
   ] = await Promise.all([
     orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
     reservationBadges(orgId),
@@ -82,6 +84,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("autopilot"),
     getTranslations("channelPrices"),
     getTranslations("doubleBookings"),
+    getTranslations("auth"),
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
   // the role in the org from the cookie came with the rest; only a fallback org needs its own read
@@ -522,6 +525,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           { href: "/reservations", label: t("bookings") },
         ]}
       >
+        <ConfirmedNotice text={tauth("stepUpConfirmed")} />
         {children}
       </ConsoleShell>
     </>
