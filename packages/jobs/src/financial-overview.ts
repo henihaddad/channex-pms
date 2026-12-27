@@ -13,6 +13,7 @@ import {
   plansInUse,
   type PaymentPlan,
   type PaymentProvider,
+  byText,
 } from "@pms/core";
 import {
   DrizzleOwnerRepository,
@@ -74,7 +75,7 @@ export async function financialOverview(
   const to = nextMonth(today);
   const prevFrom = prevMonth(today);
   // "same days": the 1st up to today's day-of-month, capped at the previous month's end
-  const prevTo = [shiftDate(prevFrom, Number(today.slice(8, 10))), from].sort()[0]!;
+  const prevTo = [shiftDate(prevFrom, Number(today.slice(8, 10))), from].sort(byText)[0]!;
   const months = monthsEnding(today.slice(0, 7), 7);
   const [org] = await rawRows<{ currency: string }>(
     tx,

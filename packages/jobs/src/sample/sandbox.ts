@@ -40,11 +40,11 @@ export async function isSampleOrg(q: Db | Tx, orgId: string): Promise<boolean> {
 class SamplePaymentProvider implements PaymentProvider {
   readonly kind = "sample";
   readonly checkout = "fields" as const;
-  async createIntent(req: PaymentIntentRequest): Promise<PaymentIntent> {
+  createIntent(req: PaymentIntentRequest): Promise<PaymentIntent> {
     const intentId = `sample:${req.idempotencyKey}`;
     if (req.paymentMethodToken.includes(REFUSED_CARD))
-      return { intentId, status: "failed", failureReason: "card_declined" };
-    return {
+      return Promise.resolve({ intentId, status: "failed", failureReason: "card_declined" });
+    return Promise.resolve({
       intentId,
       status: req.capture === "manual" ? "requires_capture" : "succeeded",
       ...(req.keepFor
@@ -58,43 +58,45 @@ class SamplePaymentProvider implements PaymentProvider {
             },
           }
         : {}),
-    };
+    });
   }
-  async confirmIntent(intentId: string): Promise<PaymentIntent> {
-    return { intentId, status: "succeeded" };
+  confirmIntent(intentId: string): Promise<PaymentIntent> {
+    return Promise.resolve({ intentId, status: "succeeded" });
   }
-  async read(intentId: string): Promise<PaymentIntent> {
-    return { intentId, status: "succeeded" };
+  read(intentId: string): Promise<PaymentIntent> {
+    return Promise.resolve({ intentId, status: "succeeded" });
   }
-  async capture(intentId: string): Promise<PaymentIntent> {
-    return { intentId, status: "succeeded" };
+  capture(intentId: string): Promise<PaymentIntent> {
+    return Promise.resolve({ intentId, status: "succeeded" });
   }
-  async release(): Promise<{ released: boolean }> {
-    return { released: true };
+  release(): Promise<{ released: boolean }> {
+    return Promise.resolve({ released: true });
   }
-  async chargeKept(req: KeptCardCharge): Promise<PaymentIntent> {
+  chargeKept(req: KeptCardCharge): Promise<PaymentIntent> {
     const intentId = `sample:${req.idempotencyKey}`;
-    return req.methodRef.includes(REFUSED_CARD)
-      ? { intentId, status: "failed", failureReason: "insufficient_funds" }
-      : { intentId, status: "succeeded" };
+    return Promise.resolve(
+      req.methodRef.includes(REFUSED_CARD)
+        ? { intentId, status: "failed", failureReason: "insufficient_funds" }
+        : { intentId, status: "succeeded" },
+    );
   }
-  async refund(
+  refund(
     _intentId: string,
     _amountMinor: number,
     idempotencyKey: string,
   ): Promise<{ refundId: string; status: "succeeded" | "failed" }> {
-    return { refundId: `sample:${idempotencyKey}`, status: "succeeded" };
+    return Promise.resolve({ refundId: `sample:${idempotencyKey}`, status: "succeeded" });
   }
 }
 
 /** Transfers arrive at once and move nothing. */
 class SamplePayoutProvider implements PayoutProvider {
   readonly kind = "sample";
-  async createTransfer(req: PayoutRequest): Promise<PayoutOutcome> {
-    return { providerRef: `sample:${req.idempotencyKey}`, state: "paid" };
+  createTransfer(req: PayoutRequest): Promise<PayoutOutcome> {
+    return Promise.resolve({ providerRef: `sample:${req.idempotencyKey}`, state: "paid" });
   }
-  async getTransfer(providerRef: string): Promise<PayoutOutcome> {
-    return { providerRef, state: "paid" };
+  getTransfer(providerRef: string): Promise<PayoutOutcome> {
+    return Promise.resolve({ providerRef, state: "paid" });
   }
 }
 

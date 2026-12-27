@@ -24,6 +24,14 @@ describe("links in a message", () => {
     expect(textParts("https://example.com/a_(b)")[0]!.href).toBe("https://example.com/a_(b)");
   });
 
+  it("reads a message written to keep it busy as fast as any other", () => {
+    const marks = "?!".repeat(50_000);
+    const started = performance.now();
+    expect(textParts(`https://example.com/${marks}x`)[0]!.text).toBe("example.com");
+    expect(textParts(`https://example.com/a${marks}`)[0]!.href).toBe("https://example.com/a");
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it.each(["No link here", "", "javascript:alert(1)", "ftp://example.com"])(
     "leaves %j as it is",
     (text) => {

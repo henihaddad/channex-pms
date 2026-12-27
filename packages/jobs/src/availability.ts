@@ -1,4 +1,4 @@
-import { LocalDate, sharedAvailability, type SharedNight } from "@pms/core";
+import { LocalDate, sharedAvailability, type SharedNight, byText } from "@pms/core";
 import {
   DrizzleAriStore,
   inventoryUse,
@@ -206,7 +206,7 @@ export async function freeNights(
 
 /** Dates as runs of consecutive nights, so a stay moved by months is not recomputed in between. */
 export function dateRuns(dates: Iterable<string>): Array<{ from: string; to: string }> {
-  const sorted = [...new Set(dates)].sort();
+  const sorted = [...new Set(dates)].sort(byText);
   const out: Array<{ from: string; to: string }> = [];
   for (const date of sorted) {
     const run = out.at(-1);

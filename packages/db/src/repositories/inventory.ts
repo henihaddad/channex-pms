@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { doubleBookings, type RoomTypePart, type SharedType } from "@pms/core";
+import { doubleBookings, type RoomTypePart, type SharedType, byText } from "@pms/core";
 import { rawRows, uuids, type Tx } from "../tenant.js";
 
 export interface FamilyMember {
@@ -387,7 +387,7 @@ async function clashesIn(
 
 /** The bookings by the random end of their ids: short enough for an index with twenty of them. */
 function keyOf(bookingIds: readonly string[]): string {
-  const ids = [...new Set(bookingIds)].sort();
+  const ids = [...new Set(bookingIds)].sort(byText);
   const more = ids.length > 20 ? `+${String(ids.length - 20)}` : "";
   return (
     ids

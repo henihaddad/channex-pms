@@ -174,7 +174,13 @@
   color: transparent;
 }
 
-/* Thin scrollbars inside panes; none on horizontal tab strips. */
+/* The side a line starts on, where it has to be left or right and not "start". */
+[dir="ltr"] {
+  --start-side: left;
+}
+[dir="rtl"] {
+  --start-side: right;
+}
 /* One name or message that somebody typed, cut to one line. Its own letters decide which end is cut:
    on an Arabic page a Latin name keeps its beginning. Not for a line made of several facts. */
 @utility truncate-name {
@@ -182,11 +188,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   unicode-bidi: plaintext;
-  text-align: left;
-  [dir="rtl"] & {
-    text-align: right;
-  }
+  text-align: var(--start-side, left);
 }
+/* Thin scrollbars inside panes; none on horizontal tab strips. */
 @utility scrollbar {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;

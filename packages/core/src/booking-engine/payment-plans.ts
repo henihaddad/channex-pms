@@ -2,6 +2,7 @@ import { checkDeposit, type DepositTerms } from "../operations/deposit.js";
 import { LocalDate } from "../shared/local-date.js";
 import { Money } from "../shared/money.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
+import { byText } from "../shared/sort.js";
 
 /**
  * When a payment falls due (spec 10 §10.4c). `confirmation` is the day of booking; the other two
@@ -302,8 +303,8 @@ export function plansFromRules(
 ): PaymentPlan[] {
   const groups = new Map<string, PaymentPlan>();
   for (const r of [...rules].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))) {
-    const channels = [...new Set(r.channels.map(codeOf))].sort();
-    const propertyIds = [...r.propertyIds].sort();
+    const channels = [...new Set(r.channels.map(codeOf))].sort(byText);
+    const propertyIds = [...r.propertyIds].sort(byText);
     const key = JSON.stringify([propertyIds, channels, r.enabled]);
     const terms: InstalmentTerms = {
       trigger: r.trigger,

@@ -35,6 +35,9 @@ import { chunked } from "./bulk.js";
 import { samplePayouts } from "./sandbox.js";
 import { samplePhotos } from "./cover.js";
 import { sampleGuestMoney } from "./guest-money.js";
+
+/** The word on a card beside a router that does not exist, so that guests of the sample can be told one. */
+const SAMPLE_WIFI = "sardinha-2026";
 import { NEGLECTED, NOT_ON_BOOKING, sampleOversights } from "./oversights.js";
 import { samplePriceRules } from "./price-rules.js";
 import {
@@ -388,7 +391,7 @@ export async function createSampleWorkspace(
             {
               kind: "wifi",
               body: "The router is behind the television.",
-              fields: { name: `${l.title.split(" ")[0]!}-guest`, password: "sardinha-2026" },
+              fields: { name: `${l.title.split(" ")[0]!}-guest`, password: SAMPLE_WIFI },
               sensitive: true,
             },
             {

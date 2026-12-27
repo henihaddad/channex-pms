@@ -26,10 +26,8 @@ import {
 export const SAMPLE_REFUSAL =
   "This is the sample portfolio: channels are not connected. Switch to your own workspace to connect one.";
 
-/** Not a promise on purpose: a refused call must be loud in tests too. */
-function refuse(): never {
-  throw new AuthorizationError(SAMPLE_REFUSAL, { sample: true });
-}
+const refuse = (): Promise<never> =>
+  Promise.reject(new AuthorizationError(SAMPLE_REFUSAL, { sample: true }));
 
 /**
  * The provider behind a sample portfolio (spec 12 §12.3b). It is the one place where "nothing
@@ -46,120 +44,128 @@ export class SampleProvider implements ConnectivityProvider {
   }
 
   // ---- what a person does: accepted, delivered nowhere --------------------------------------------
-  async sendMessage(_m: unknown, meta: CallMeta): Promise<ProviderRef> {
-    return this.ref(meta);
+  sendMessage(_m: unknown, meta: CallMeta): Promise<ProviderRef> {
+    return Promise.resolve(this.ref(meta));
   }
-  async uploadAttachment(_a: unknown, meta: CallMeta): Promise<ProviderRef> {
-    return this.ref(meta);
+  uploadAttachment(_a: unknown, meta: CallMeta): Promise<ProviderRef> {
+    return Promise.resolve(this.ref(meta));
   }
-  async closeThread(): Promise<void> {}
-  async respondToReview(): Promise<void> {}
-  async reviewGuest(): Promise<void> {}
+  closeThread(): Promise<void> {
+    return Promise.resolve();
+  }
+  respondToReview(): Promise<void> {
+    return Promise.resolve();
+  }
+  reviewGuest(): Promise<void> {
+    return Promise.resolve();
+  }
 
   // ---- what the world would say: nothing ----------------------------------------------------------
-  async listBookingRevisions(): Promise<BookingRevisionPage> {
-    return { revisions: [] };
+  listBookingRevisions(): Promise<BookingRevisionPage> {
+    return Promise.resolve({ revisions: [] });
   }
-  async ackBookingRevisions(): Promise<void> {}
-  async listThreads(): Promise<ThreadPage> {
-    return { threads: [] };
+  ackBookingRevisions(): Promise<void> {
+    return Promise.resolve();
   }
-  async listReviews(): Promise<ReviewPage> {
-    return { reviews: [] };
+  listThreads(): Promise<ThreadPage> {
+    return Promise.resolve({ threads: [] });
   }
-  async listLiveFeed(): Promise<LiveFeedPage> {
-    return { events: [] };
+  listReviews(): Promise<ReviewPage> {
+    return Promise.resolve({ reviews: [] });
   }
-  async listChannels(): Promise<RemoteChannel[]> {
-    return [];
+  listLiveFeed(): Promise<LiveFeedPage> {
+    return Promise.resolve({ events: [] });
   }
-  async readAri(): Promise<AriSnapshot> {
-    return { availability: [], restrictions: [] };
+  listChannels(): Promise<RemoteChannel[]> {
+    return Promise.resolve([]);
+  }
+  readAri(): Promise<AriSnapshot> {
+    return Promise.resolve({ availability: [], restrictions: [] });
   }
 
   // ---- anything that would exist outside: refused ---------------------------------------------------
-  async ensureGroup(): Promise<ProviderRef> {
+  ensureGroup(): Promise<ProviderRef> {
     return refuse();
   }
-  async ensureProperty(): Promise<ProviderRef> {
+  ensureProperty(): Promise<ProviderRef> {
     return refuse();
   }
-  async ensureRoomType(): Promise<ProviderRef> {
+  ensureRoomType(): Promise<ProviderRef> {
     return refuse();
   }
-  async ensureRatePlan(): Promise<ProviderRef> {
+  ensureRatePlan(): Promise<ProviderRef> {
     return refuse();
   }
-  async ensureWebhook(): Promise<ProviderRef> {
+  ensureWebhook(): Promise<ProviderRef> {
     return refuse();
   }
-  async importProperty(): Promise<ImportedProperty> {
+  importProperty(): Promise<ImportedProperty> {
     return refuse();
   }
-  async pushAvailability(): Promise<PushResult> {
+  pushAvailability(): Promise<PushResult> {
     return refuse();
   }
-  async pushRatesAndRestrictions(): Promise<PushResult> {
+  pushRatesAndRestrictions(): Promise<PushResult> {
     return refuse();
   }
-  async getAdapterDescriptor(): Promise<AdapterDescriptor> {
+  getAdapterDescriptor(): Promise<AdapterDescriptor> {
     return refuse();
   }
-  async testConnection(): Promise<TestResult> {
+  testConnection(): Promise<TestResult> {
     return refuse();
   }
-  async readChannelMappingOptions(): Promise<MappingOptions> {
+  readChannelMappingOptions(): Promise<MappingOptions> {
     return refuse();
   }
-  async createChannel(): Promise<ProviderRef> {
+  createChannel(): Promise<ProviderRef> {
     return refuse();
   }
-  async updateChannel(): Promise<void> {
+  updateChannel(): Promise<void> {
     return refuse();
   }
-  async checkReadiness(): Promise<Readiness> {
+  checkReadiness(): Promise<Readiness> {
     return refuse();
   }
-  async setChannelActive(): Promise<void> {
+  setChannelActive(): Promise<void> {
     return refuse();
   }
-  async deleteChannel(): Promise<void> {
+  deleteChannel(): Promise<void> {
     return refuse();
   }
-  async updatePropertySettings(): Promise<void> {
+  updatePropertySettings(): Promise<void> {
     return refuse();
   }
-  async createChannelSession(): Promise<{ token: string }> {
+  createChannelSession(): Promise<{ token: string }> {
     return refuse();
   }
-  async createAirbnbConnectionLink(): Promise<{ url: string }> {
+  createAirbnbConnectionLink(): Promise<{ url: string }> {
     return refuse();
   }
-  async listChannelListings(): Promise<RemoteListing[]> {
+  listChannelListings(): Promise<RemoteListing[]> {
     return refuse();
   }
-  async getChannelListingDetails(): Promise<RemoteListingDetails> {
+  getChannelListingDetails(): Promise<RemoteListingDetails> {
     return refuse();
   }
-  async getChannelListingCalendar(): Promise<RemoteListingCalendar> {
+  getChannelListingCalendar(): Promise<RemoteListingCalendar> {
     return refuse();
   }
-  async mapListing(): Promise<ProviderRef> {
+  mapListing(): Promise<ProviderRef> {
     return refuse();
   }
-  async removeMapping(): Promise<void> {
+  removeMapping(): Promise<void> {
     return refuse();
   }
-  async loadFutureReservations(): Promise<void> {
+  loadFutureReservations(): Promise<void> {
     return refuse();
   }
-  async getBooking(): Promise<BookingRevisionPayload> {
+  getBooking(): Promise<BookingRevisionPayload> {
     return refuse();
   }
-  async getBookingRevision(): Promise<BookingRevisionPayload> {
+  getBookingRevision(): Promise<BookingRevisionPayload> {
     return refuse();
   }
-  async resolveLiveFeedEvent(): Promise<LiveFeedEvent> {
+  resolveLiveFeedEvent(): Promise<LiveFeedEvent> {
     return refuse();
   }
 }

@@ -30,7 +30,15 @@ export function EarlyTyping() {
     delete window.earlyTyping;
     for (const [target, was] of early.touched) giveBack(target as Field, was);
   }, []);
-  return <script dangerouslySetInnerHTML={{ __html: NOTE_THEM }} />;
+  return (
+    <script
+      // only the script in the page the server sent is of use; one that React writes later, after an
+      // error took the whole page down, would not run, and React warns about it unless it is data
+      type={typeof window === "undefined" ? undefined : "application/json"}
+      suppressHydrationWarning
+      dangerouslySetInnerHTML={{ __html: NOTE_THEM }}
+    />
+  );
 }
 
 function giveBack(field: Field, was: { value: string; checked: boolean }): void {

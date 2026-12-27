@@ -1,3 +1,4 @@
+import { byText } from "../shared/sort.js";
 import { takenBy, type RoomTypePart } from "./shared.js";
 
 /**
@@ -57,7 +58,7 @@ export function doubleBookings({ types, parts, stays, closed }: PlaceState): Dou
     for (const group of together(short.filter((s) => s.kind === kind))) {
       const wanting = new Set(group.flatMap((s) => s.stays.map((x) => x.id)));
       const those = stays.filter((s) => wanting.has(s.id));
-      const nights = [...new Set(group.map((s) => s.date))].sort();
+      const nights = [...new Set(group.map((s) => s.date))].sort(byText);
       // everybody around on these nights, for whatever these guests need
       const around = stays.filter((s) => s.nights.some((n) => nights.includes(n)));
       const needed = types.filter((t) => those.some((s) => takes.get(s.roomTypeId)?.has(t.id)));

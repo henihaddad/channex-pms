@@ -99,7 +99,7 @@ export function MoveForm({
             <label
               key={p.roomTypeId}
               className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-card border border-border px-4 py-3.5 transition-colors",
+                "grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-card border border-border px-4 py-3.5 transition-colors sm:grid-cols-[auto_minmax(0,1fr)_auto]",
                 "hover:border-border-control has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent has-[:focus-visible]:ring-offset-2",
                 p.roomTypeId === chosen && "border-accent bg-selected hover:border-accent",
               )}
@@ -112,33 +112,29 @@ export function MoveForm({
                 value={p.roomTypeId}
                 checked={p.roomTypeId === chosen}
                 onChange={() => setChosen(p.roomTypeId)}
-                className="mt-1 size-4 shrink-0 accent-accent"
+                className="row-span-3 mt-1 size-4 accent-accent sm:row-span-2"
                 required
               />
-              <span className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-4 gap-y-1">
-                <span className="flex min-w-0 flex-col gap-1">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <strong className="text-sm font-semibold">
-                      <bdi>{p.name}</bdi>
-                    </strong>
-                    {p.best ? (
-                      <Chip size="sm" color="accent">
-                        {p.best}
-                      </Chip>
-                    ) : null}
-                    {p.sameProperty ? <Chip size="sm">{p.sameProperty}</Chip> : null}
-                    {p.tooSmall ? (
-                      <Chip size="sm" color="warning">
-                        {p.tooSmall}
-                      </Chip>
-                    ) : null}
-                  </span>
-                  <span className="text-xs text-muted">{p.facts}</span>
-                </span>
-                <span className="flex flex-col text-sm sm:items-end sm:text-end">
-                  <span className="tabular-nums">{p.price}</span>
-                  {p.against ? <span className="text-xs text-muted">{p.against}</span> : null}
-                </span>
+              <span className="flex flex-wrap items-center gap-2">
+                <strong className="text-sm font-semibold">
+                  <bdi>{p.name}</bdi>
+                </strong>
+                {p.best ? (
+                  <Chip size="sm" color="accent">
+                    {p.best}
+                  </Chip>
+                ) : null}
+                {p.sameProperty ? <Chip size="sm">{p.sameProperty}</Chip> : null}
+                {p.tooSmall ? (
+                  <Chip size="sm" color="warning">
+                    {p.tooSmall}
+                  </Chip>
+                ) : null}
+              </span>
+              <span className="text-xs text-muted sm:col-start-2">{p.facts}</span>
+              <span className="flex flex-col text-sm sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:items-end sm:text-end">
+                <span className="tabular-nums">{p.price}</span>
+                {p.against ? <span className="text-xs text-muted">{p.against}</span> : null}
               </span>
             </label>
           ))}

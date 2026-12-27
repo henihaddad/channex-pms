@@ -73,7 +73,7 @@ export async function currentGuest(): Promise<{ orgId: string; bookingId: string
  * as `outside(…)` and runs after it.
  */
 export function withGuestSession<A extends unknown[], O>(
-  handler: (ctx: GuestCtx, ...args: A) => Promise<O | Outside<O>>,
+  handler: (ctx: GuestCtx, ...args: A) => Outside<O> | Promise<O | Outside<O>>,
 ): (...args: A) => Promise<O> {
   const wrapped = async (...args: A): Promise<O> => {
     const row = await resolveGuest((await cookies()).get(GUEST_COOKIE)?.value);
@@ -85,19 +85,17 @@ export function withGuestSession<A extends unknown[], O>(
       actor: { type: "guest" as const, id: row.id },
       requestId: rid,
     };
-    const inside = await withTenant(c.db.db, as, (tx) =>
-      handler(
-        {
-          orgId: row.org_id,
-          bookingId: row.booking_id,
-          sessionId: row.id,
-          tx,
-          locale,
-          requestId: rid,
-        },
-        ...args,
-      ),
-    );
+    const inside = await withTenant(c.db.db, as, async (tx) => {
+      const ctx = {
+        orgId: row.org_id,
+        bookingId: row.booking_id,
+        sessionId: row.id,
+        tx,
+        locale,
+        requestId: rid,
+      };
+      return await handler(ctx, ...args);
+    });
     await kickOutbox();
     if (!(inside instanceof Outside)) return inside;
     const out = await inside.finish((fn) => withTenant(c.db.db, as, fn));

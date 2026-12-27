@@ -16,6 +16,7 @@ import {
   type Opportunity,
   type PlanNight,
   type RoomNights,
+  byText,
 } from "@pms/core";
 import {
   DrizzleOpportunityRepository,
@@ -66,7 +67,7 @@ export async function findOpportunities(
     roomTypes: new Map(),
   };
   if (all.length === 0) return scan;
-  const today = listings.map((l) => l.today).sort()[0]!;
+  const today = listings.map((l) => l.today).sort(byText)[0]!;
 
   const plans = await repo.plans(listings, AHEAD_DAYS);
   const rooms = await repo.rooms(listings, AHEAD_DAYS);

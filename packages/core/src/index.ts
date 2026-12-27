@@ -10,6 +10,7 @@ export { bookingReference, Id } from "./shared/id.js";
 export { baseUrl } from "./shared/url.js";
 export { shortName } from "./shared/names.js";
 export { csvText, type CsvCell } from "./shared/csv.js";
+export { byText } from "./shared/sort.js";
 export { SystemClock, FakeClock, type Clock } from "./shared/clock.js";
 export { ok, err, DomainError, type Result } from "./shared/result.js";
 export type { DomainEvent } from "./shared/domain-event.js";

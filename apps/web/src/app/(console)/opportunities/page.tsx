@@ -1,5 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { ONE_PRESS_KINDS, type Opportunity, type OpportunityGroup } from "@pms/core";
+import { ONE_PRESS_KINDS, type Opportunity, type OpportunityGroup, byText } from "@pms/core";
 import Link from "@/components/link";
 import {
   Alert,
@@ -364,7 +364,7 @@ async function Done({ view, locale }: View) {
   const t = await getTranslations("opportunities");
   const say = t as unknown as Say;
   const now = new Date();
-  const today = [...view.listings.values()].map((l) => l.today).sort()[0] ?? "";
+  const today = [...view.listings.values()].map((l) => l.today).sort(byText)[0] ?? "";
   return (
     <Card title={t("done.title")} data-testid="done-opportunities">
       <ul className="divide-y divide-border">

@@ -1,5 +1,6 @@
 import { channelKey, OTA_CHANNELS, type ChannelKey } from "../pricing/defaults.js";
 import type { PricingRule } from "../pricing/rules.js";
+import { byText } from "../shared/sort.js";
 import type { Opportunity, OpportunityKind, RoomNights, RuleCover } from "./types.js";
 
 const mul = (minor: number, bps: number): number => Math.floor((minor * bps + 5_000) / 10_000);
@@ -79,7 +80,7 @@ export function weekendOpportunity(
     propertyId: first.propertyId,
     roomTypeId: null,
     currency: first.currency,
-    nights: [...nights].sort(),
+    nights: [...nights].sort(byText),
     amountMinor,
     chancePct: weekend,
     facts: {

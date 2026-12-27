@@ -1748,7 +1748,7 @@ export class DrizzleOperatorRepository {
         sql.raw(`delete from "${t}" where org_id = '${orgId.replace(/[^0-9a-f-]/gi, "")}'`),
       );
     await this.tx.execute(
-      sql`update organization set archived_at = now(), state = 'offboarding', name = 'purged', slug = ${"purged-" + orgId.replace(/-/g, "")} where id = ${orgId}`,
+      sql`update organization set archived_at = now(), state = 'offboarding', name = 'purged', slug = ${`purged-${orgId.replaceAll("-", "")}`} where id = ${orgId}`,
     );
     return { tables: order.length };
   }

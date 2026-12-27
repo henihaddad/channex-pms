@@ -208,19 +208,17 @@ export function KeepPrice({
   locale: string;
 }) {
   return (
-    <label className="flex items-start gap-2.5 text-xs">
+    <label className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 text-xs">
       <input
         type="checkbox"
-        className="mt-0.5 size-4 shrink-0 accent-accent"
+        className="row-span-2 mt-0.5 size-4 accent-accent"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
         data-testid="keep-price"
       />
-      <span className="min-w-0">
-        <span className="block font-semibold">{L.keepPriceField}</span>
-        <span className="block text-[11px] text-muted">
-          {plural(L.keepPriceHint, { hours: holdHours ?? 0 }, locale)}
-        </span>
+      <span className="font-semibold">{L.keepPriceField}</span>
+      <span className="text-[11px] text-muted">
+        {plural(L.keepPriceHint, { hours: holdHours ?? 0 }, locale)}
       </span>
     </label>
   );

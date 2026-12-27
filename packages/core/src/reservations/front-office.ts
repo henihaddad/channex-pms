@@ -1,4 +1,5 @@
 import { LocalDate } from "../shared/local-date.js";
+import { byText } from "../shared/sort.js";
 import type { RevisionDiff } from "./types.js";
 
 /**
@@ -213,7 +214,7 @@ export function spreadTotal(
   nightly: Readonly<Record<string, number>>,
   totalMinor: number,
 ): Record<string, number> {
-  const dates = Object.keys(nightly).sort();
+  const dates = Object.keys(nightly).sort(byText);
   if (dates.length === 0) return {};
   const base = dates.reduce((a, d) => a + Math.max(0, nightly[d] ?? 0), 0);
   const out: Record<string, number> = {};

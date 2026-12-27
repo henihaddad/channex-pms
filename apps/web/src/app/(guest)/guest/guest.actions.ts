@@ -54,7 +54,7 @@ export const addExtraAction = withGuestSession<[FormData], void>(async (ctx, fd)
  * Self-service cancellation where the policy allows it, fee shown first (spec 10 §10.6). What they
  * paid too much goes back to their card, which nobody waits for inside a transaction.
  */
-export const cancelBookingAction = withGuestSession<[], void>(async (ctx) =>
+export const cancelBookingAction = withGuestSession<[], void>((ctx) =>
   outside(async (run) => {
     await guestCancel(await engineDeps(), ctx.orgId, ctx.bookingId, run);
     revalidatePath("/guest", "layout");

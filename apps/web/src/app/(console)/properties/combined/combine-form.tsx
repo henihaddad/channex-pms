@@ -187,29 +187,27 @@ export function CombineForm({
                   data-testid="combine-part"
                   data-room-type-id={p.id}
                 >
-                  <label className="flex min-w-0 flex-1 basis-56 cursor-pointer items-start gap-3">
+                  <label className="grid min-w-0 flex-1 basis-56 cursor-pointer grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
                     <input
                       type="checkbox"
                       name="part"
                       value={p.id}
                       checked={on}
                       onChange={(e) => set(p.id, e.target.checked ? 1 : null)}
-                      className="mt-0.5 size-4.5 shrink-0 accent-accent"
+                      className="row-span-2 mt-0.5 size-4.5 accent-accent"
                     />
-                    <span className="flex min-w-0 flex-col gap-1">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <strong className="text-sm font-semibold">
-                          <bdi>{p.name}</bdi>
-                        </strong>
-                        {near(p) < 3 ? (
-                          <Chip size="sm" color="accent">
-                            {near(p) === 1 ? labels.sameProperty : labels.sameAddress}
-                          </Chip>
-                        ) : null}
-                        {p.isWhole ? <Chip size="sm">{labels.isWhole}</Chip> : null}
-                      </span>
-                      <span className="text-xs text-muted">{p.facts}</span>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <strong className="text-sm font-semibold">
+                        <bdi>{p.name}</bdi>
+                      </strong>
+                      {near(p) < 3 ? (
+                        <Chip size="sm" color="accent">
+                          {near(p) === 1 ? labels.sameProperty : labels.sameAddress}
+                        </Chip>
+                      ) : null}
+                      {p.isWhole ? <Chip size="sm">{labels.isWhole}</Chip> : null}
                     </span>
+                    <span className="text-xs text-muted">{p.facts}</span>
                   </label>
                   {on && p.count > 1 ? (
                     <span className="flex items-center gap-2 text-sm">
