@@ -2259,6 +2259,13 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/api/v1/combined-listings/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "room_type:update"
+  },
+  {
     "file": "src/app/api/v1/conversations/[id]/messages/route.ts",
     "export": "POST",
     "kind": "route",
@@ -2285,6 +2292,13 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "message:read"
+  },
+  {
+    "file": "src/app/api/v1/double-bookings/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
   },
   {
     "file": "src/app/api/v1/exports/[id]/route.ts",
@@ -2374,6 +2388,27 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "booking:cancel"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/conversation/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/move/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/places/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
   },
   {
     "file": "src/app/api/v1/reservations/[id]/route.ts",

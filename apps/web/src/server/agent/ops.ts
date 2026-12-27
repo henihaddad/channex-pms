@@ -5,6 +5,7 @@ import {
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   DrizzleSyncHealthRepository,
+  loadAllSharing,
   loadGrid,
   rawRows,
   sql,
@@ -16,11 +17,18 @@ import { HttpProblem } from "../errors";
 import { applyCellEdits, undoOperation } from "../ari";
 import { channelName } from "@/lib/channels";
 import { assertThreadInProperty, messaging, queueDelivery } from "../inbox";
+import { whereabouts } from "../moves";
 import { askedToStayOn } from "../opportunities";
 import { portfolioToday } from "../portfolio-day";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
 import { op, type Op } from "./op";
 import { listOpportunities, takeOpportunity } from "./opportunity-ops";
+import {
+  combineListingsOp,
+  findOtherPlaces,
+  listDoubleBookings,
+  moveReservation,
+} from "./move-ops";
 import {
   activateChannel,
   connectAirbnb,
@@ -115,7 +123,7 @@ export const listProperties = op({
   name: "list_properties",
   title: "List properties",
   description:
-    "List every property (listing) the host manages, with its currency, time zone, the channels it is live on, and its room types and rate plans. Call this first: the ids it returns are what the other tools take.",
+    "List every property (listing) the host manages, with its currency, time zone, the channels it is live on, and its room types and rate plans. A room type with madeOf is the same rooms as those parts: selling one closes the others. Call this first: the ids it returns are what the other tools take.",
   permission: "property:read",
   scope: "organization",
   write: false,
@@ -137,6 +145,7 @@ export const listProperties = op({
       ctx.tx,
       sql`select id, room_type_id, title, parent_rate_plan_id from rate_plan where archived_at is null order by title, id`,
     );
+    const { parts } = await loadAllSharing(ctx.tx);
     return props.map((p) => ({
       id: p.id,
       title: p.title,
@@ -152,6 +161,9 @@ export const listProperties = op({
           id: r.id,
           title: r.title,
           units: r.n,
+          madeOf: parts
+            .filter((x) => x.wholeId === r.id)
+            .map((x) => ({ roomTypeId: x.partId, units: x.units })),
           ratePlans: rps
             .filter((x) => x.room_type_id === r.id)
             .map((x) => ({ id: x.id, title: x.title, derivedFrom: x.parent_rate_plan_id })),
@@ -354,7 +366,7 @@ export const getReservation = op({
   name: "get_reservation",
   title: "Read a reservation",
   description:
-    "Read one reservation: guest names, party, room and rate plan, nightly amounts, payment collection, and its history of changes from the channel.",
+    "Read one reservation: guest names, party, room and rate plan, nightly amounts, payment collection, whether it was moved away from the place the channel sold, and its history of changes from the channel.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -364,6 +376,7 @@ export const getReservation = op({
   run: async (ctx, i) => {
     const d = await (await reservationsRepo(ctx)).detail(i.reservationId);
     if (!d) throw new HttpProblem(404, "not_found", "Reservation not found");
+    const { moved } = await whereabouts(ctx, d.id);
     return {
       id: d.id,
       code: d.otaReservationCode,
@@ -377,6 +390,14 @@ export const getReservation = op({
       totalMinor: d.totalAmountMinor,
       commissionMinor: d.otaCommissionMinor,
       paymentCollect: d.paymentCollect,
+      // the channel sold another place than the one the guest is in
+      moved: moved && {
+        channelStillShows: moved.soldAs,
+        at: moved.at,
+        by: moved.byName,
+        guestToldAt: moved.toldAt,
+        canMoveBack: moved.wayBack,
+      },
       rooms: d.rooms.map((r) => ({
         roomTypeId: r.roomTypeId,
         roomType: r.roomTypeTitle,
@@ -579,6 +600,29 @@ const threadInput = {
   propertyId: id.describe("The conversation's propertyId"),
   text: z.string().trim().min(1).max(5000),
 };
+
+export const startConversation = op({
+  name: "start_conversation",
+  title: "Open a conversation with a guest",
+  description:
+    "Get the conversation of a reservation, opening it when the guest has not written yet. Nothing is sent: pass the conversationId to send_message, which goes out through the channel the guest booked on, or by email for a direct booking.",
+  permission: "message:send",
+  scope: "property",
+  resolveScope: byProperty,
+  subject: (i) => ({ kind: "booking", id: i.reservationId }),
+  write: true,
+  schema: z.object({
+    propertyId: id.describe("The property the guest is in"),
+    reservationId: id,
+  }),
+  rest: { method: "POST", path: "/api/v1/reservations/{id}/conversation", idKey: "reservationId" },
+  run: async (ctx, i) => {
+    const conversationId = await (await messaging(ctx)).startThread(i.reservationId, i.propertyId);
+    if (!conversationId)
+      throw new HttpProblem(404, "not_found", "Reservation not found in this property");
+    return { conversationId, propertyId: i.propertyId };
+  },
+});
 
 export const sendMessage = op({
   name: "send_message",
@@ -837,8 +881,13 @@ export const OPS: readonly Op[] = [
   getReservation,
   createReservation,
   cancelReservation,
+  listDoubleBookings,
+  findOtherPlaces,
+  moveReservation,
+  combineListingsOp,
   listConversations,
   readConversation,
+  startConversation,
   sendMessage,
   addNote,
   listReviews,

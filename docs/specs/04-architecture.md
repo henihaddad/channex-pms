@@ -288,8 +288,13 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
   | `POST /api/v1/reservations` (direct booking) | `booking:create` | `create_reservation` |
   | `POST /api/v1/reservations/{id}/cancel` (direct only) | `booking:cancel` | `cancel_reservation` |
+  | `GET /api/v1/double-bookings` ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)) | `booking:read` | `list_double_bookings` |
+  | `GET /api/v1/reservations/{id}/places` ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)) | `booking:read` | `find_other_places` |
+  | `POST /api/v1/reservations/{id}/move` (`roomTypeId`, or `back`) | `booking:modify` | `move_reservation` |
+  | `POST /api/v1/combined-listings` (`dryRun` by default, [06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)) | `room_type:update` | `combine_listings` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
+  | `POST /api/v1/reservations/{id}/conversation` (a guest who has not written yet) | `message:send` | `start_conversation` |
   | `POST /api/v1/conversations/{id}/messages` | `message:send` | `send_message` |
   | `POST /api/v1/conversations/{id}/notes` | `message:send` | `add_note` |
   | `GET /api/v1/reviews?filter=needs_reply\|all` | `review:read` | `list_reviews` |

@@ -3,10 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import type { MoveResult } from "@pms/jobs";
-import { DrizzleAnalyticsRepository, rawRows, sql } from "@pms/db";
+import { DrizzleAnalyticsRepository } from "@pms/db";
 import { goTo, withPermission, type ActorCtx } from "@/server/with-permission";
-import { moveBackFor, moveFor, moveView, type MoveView } from "@/server/moves";
-import { HttpProblem } from "@/server/errors";
+import { assertInProperty, moveBackFor, moveFor, moveView, type MoveView } from "@/server/moves";
 import { listWords, nightsWords, stretches } from "@/lib/nights";
 
 /** Moving a stay (spec 08 §8.4b) and leaving a double booking as it is (spec 06 §6.2b). */
@@ -26,11 +25,7 @@ const booking = (fd: FormData) => ({ kind: "booking", id: String(fd.get("booking
 
 async function stillThere(ctx: ActorCtx, fd: FormData): Promise<string> {
   const bookingId = String(fd.get("bookingId"));
-  const [b] = await rawRows<{ here: boolean }>(
-    ctx.tx,
-    sql`select property_id = ${String(fd.get("propertyId"))} as here from booking where id = ${bookingId}`,
-  );
-  if (!b?.here) throw new HttpProblem(404, "not_found", "Reservation not found in this property");
+  await assertInProperty(ctx, bookingId, String(fd.get("propertyId")));
   return bookingId;
 }
 

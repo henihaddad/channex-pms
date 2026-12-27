@@ -37,7 +37,7 @@ const ABOUT: Record<OpportunityKind, string> = {
   weekend:
     "Weekends sell well ahead of weekdays and cost the same. A price rule is set up on the page at link.",
   extend:
-    "A guest leaves and the nights after are free. Send suggestedMessage (or your own words) with send_message to conversationId, and pass reservationId as askedToStayLongerFor so nobody asks twice.",
+    "A guest leaves and the nights after are free. Send suggestedMessage (or your own words) with send_message to conversationId (null: start_conversation gives one), and pass reservationId as askedToStayLongerFor so nobody asks twice.",
   rules: "Price rules propose changes nobody has looked at. The host decides on the page at link.",
   channel_off:
     "A channel this listing earned on is switched off or broken; amountMinor is per month. resume_channel, or the page at link.",

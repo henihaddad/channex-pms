@@ -65,5 +65,17 @@ describe("sdk client", () => {
       propertyId: "p",
       opportunityId: "gap:rt:2027-01-01@2.20000.2.0.4",
     });
+    await c.reservations.places("b1", { roomStayId: "r1" });
+    expect(calls[5]!.url).toBe("https://pms.example/api/v1/reservations/b1/places?roomStayId=r1");
+    await c.reservations.move("b1", { propertyId: "p", roomTypeId: "rt2" });
+    expect(calls[6]!.url).toBe("https://pms.example/api/v1/reservations/b1/move");
+    expect(JSON.parse(calls[6]!.init.body as string)).toEqual({
+      propertyId: "p",
+      roomTypeId: "rt2",
+    });
+    await c.properties.combine({ propertyId: "p", roomTypeId: "villa", madeOf: [] });
+    expect(calls[7]!.url).toBe("https://pms.example/api/v1/combined-listings");
+    await c.conversations.start("b1", "p");
+    expect(calls[8]!.url).toBe("https://pms.example/api/v1/reservations/b1/conversation");
   });
 });

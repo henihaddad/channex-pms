@@ -21,7 +21,7 @@ import {
   type WhereTo,
 } from "@pms/jobs";
 import { container, opsDeps } from "./container";
-import { notFound } from "./errors";
+import { HttpProblem, notFound } from "./errors";
 import type { ActorCtx } from "./with-permission";
 
 /**
@@ -148,6 +148,19 @@ export async function moveView(
     canMove: mayMove(ctx, stay.propertyId),
     today: clock.today(stay.timezone).toString(),
   };
+}
+
+/** What a request says about where the guest is now: it is what it was allowed for. */
+export async function assertInProperty(
+  ctx: ActorCtx,
+  bookingId: string,
+  propertyId: string,
+): Promise<void> {
+  const [b] = await rawRows<{ here: boolean }>(
+    ctx.tx,
+    sql`select property_id = ${propertyId} as here from booking where id = ${bookingId}`,
+  );
+  if (!b?.here) throw new HttpProblem(404, "not_found", "Reservation not found in this property");
 }
 
 export interface MoveInput {

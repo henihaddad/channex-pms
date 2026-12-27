@@ -215,6 +215,8 @@ export interface InventoryProperty {
     id: string;
     title: string;
     units: number;
+    /** The same rooms under other names: selling this closes them, and the other way round. */
+    madeOf: Array<{ roomTypeId: string; units: number }>;
     ratePlans: Array<{ id: string; title: string; derivedFrom: string | null }>;
   }>;
 }
@@ -363,6 +365,115 @@ export interface Opportunities {
   opportunities: Opportunity[];
 }
 
+export interface DoubleBooking {
+  /** More guests than rooms, or a guest on nights the rooms are closed. */
+  kind: "too_many_guests" | "rooms_closed";
+  nights: string[];
+  tooMany: number;
+  hostSaidItIsFine: boolean;
+  stays: Array<{
+    reservationId: string;
+    roomStayId: string;
+    guest: string | null;
+    channel: string;
+    bookedAt: string;
+    propertyId: string;
+    property: string;
+    roomType: string;
+    arrival: string;
+    departure: string;
+    /** Moving this one alone ends the double booking. */
+    movingThisOneSolvesIt: boolean;
+  }>;
+}
+
+/** A room type that is free on every night a stay has left. */
+export interface OtherPlace {
+  propertyId: string;
+  property: string;
+  roomTypeId: string;
+  roomType: string;
+  city: string | null;
+  sleeps: number;
+  sleepsEverybody: boolean;
+  left: number;
+  currency: string;
+  /** What its own calendar asks; the guest keeps paying what they booked. */
+  ownPriceMinor: number | null;
+}
+export interface OtherPlaces {
+  reservationId: string;
+  roomStayId: string;
+  guest: string | null;
+  guests: number;
+  channel: string;
+  propertyId: string;
+  property: string;
+  roomTypeId: string | null;
+  roomType: string;
+  arrival: string;
+  departure: string;
+  /** The first night that would move: tonight, for a guest who is in the house. */
+  movesFrom: string | null;
+  currency: string;
+  guestPaysMinor: number;
+  /** Why the stay cannot move, in words; null when it can. */
+  cannotMove: string | null;
+  rooms: Array<{ roomStayId: string; title: string }>;
+  doubleBooking: DoubleBooking | null;
+  /** The best match first. */
+  places: OtherPlace[];
+}
+
+export type MoveInput = {
+  /** The property the guest is in now. */
+  propertyId: string;
+  /** Which room, for a reservation of several. */
+  roomStayId?: string;
+  keepOldPlaceClosed?: boolean;
+} & ({ roomTypeId: string; back?: false } | { back: true; roomTypeId?: undefined });
+export interface Moved {
+  moved: true;
+  reservationId: string;
+  propertyId: string;
+  property: string;
+  roomTypeId: string;
+  roomType: string;
+  arrival: string;
+  departure: string;
+  /** The place the channel still shows its guest; null once the stay is back there. */
+  channelStillShows: string | null;
+  /** The message for the guest, in their language, and where to send it. */
+  tellTheGuest: { conversationId: string | null; suggestedMessage: string } | null;
+}
+
+export interface CombineInput {
+  /** The property of the whole. */
+  propertyId: string;
+  /** The whole: a villa, a house. */
+  roomTypeId: string;
+  /** What it is made of. Empty: it is sold on its own again. */
+  madeOf: Array<{ roomTypeId: string; units?: number }>;
+  /** True by default: nothing is saved, the answer says what would change. */
+  dryRun?: boolean;
+}
+export interface Combined {
+  saved: boolean;
+  changes: Array<{
+    propertyId: string;
+    property: string;
+    roomTypeId: string;
+    roomType: string;
+    /** Nights nobody can book any more, because another listing sold the rooms. */
+    closes: string[];
+    opens: string[];
+    fewerLeft: string[];
+    moreLeft: string[];
+  }>;
+  /** Guests who turn out to have the same rooms. */
+  doubleBookings: Array<{ nights: string[]; reservationIds: string[] }>;
+}
+
 export function createClient(opts: ClientOptions) {
   const f = opts.fetch ?? fetch;
   async function call<T>(
@@ -398,6 +509,8 @@ export function createClient(opts: ClientOptions) {
       create: (input: PropertyInput) => call<PropertySummary>("POST", "/api/v1/properties", input),
       /** Every property with its room types and rate plans: the ids the other calls take. */
       inventory: () => call<InventoryProperty[]>("GET", "/api/v1/properties/inventory"),
+      /** Say which listings are the same rooms. Changes nothing unless `dryRun` is false. */
+      combine: (input: CombineInput) => call<Combined>("POST", "/api/v1/combined-listings", input),
     },
     today: () => call<Today>("GET", "/api/v1/today"),
     opportunities: {
@@ -437,8 +550,28 @@ export function createClient(opts: ClientOptions) {
           `/api/v1/reservations/${id}/cancel`,
           { propertyId },
         ),
+      /** Guests who have the same rooms on the same nights, from today on. */
+      doubleBookings: () =>
+        call<{ total: number; doubleBookings: DoubleBooking[] }>("GET", "/api/v1/double-bookings"),
+      /** Where a stay could go instead, the best match first. */
+      places: (id: string, q: { roomStayId?: string } = {}) =>
+        call<OtherPlaces>("GET", `/api/v1/reservations/${id}/places`, undefined, q),
+      /** Move a stay. A 409 body (`code: "move.not_free"`) means somebody else has it by now. */
+      move: (id: string, input: MoveInput) =>
+        call<Moved | (Problem & { moved?: undefined })>(
+          "POST",
+          `/api/v1/reservations/${id}/move`,
+          input,
+        ),
     },
     conversations: {
+      /** The conversation of a reservation, opened when the guest has not written yet. */
+      start: (reservationId: string, propertyId: string) =>
+        call<{ conversationId: string; propertyId: string }>(
+          "POST",
+          `/api/v1/reservations/${reservationId}/conversation`,
+          { propertyId },
+        ),
       list: (q: { filter?: string; propertyId?: string; q?: string; limit?: number } = {}) =>
         call<{ filter: string; total: number; conversations: ConversationSummary[] }>(
           "GET",
