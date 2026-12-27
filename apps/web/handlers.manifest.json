@@ -1980,7 +1980,7 @@
     "file": "src/app/(guest)/guest/guest.actions.ts",
     "export": "cancelBookingAction",
     "kind": "action",
-    "wrapper": "withGuestSession.outside"
+    "wrapper": "withGuestSession"
   },
   {
     "file": "src/app/(guest)/guest/guest.actions.ts",
@@ -2466,6 +2466,13 @@
   },
   {
     "file": "src/app/api/v1/pricing/explain/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:read"
+  },
+  {
+    "file": "src/app/api/v1/pricing/quote/route.ts",
     "export": "GET",
     "kind": "route",
     "wrapper": "withPermission.route",

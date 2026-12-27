@@ -76,7 +76,7 @@ export const payNowAction = withGuestSession.outside<[FormData], void>(async (ct
 });
 
 /** Self-service cancellation where the policy allows it, fee shown first (spec 10 §10.6). */
-export const cancelBookingAction = withGuestSession.outside<[], void>(async (ctx) => {
-  await guestCancel(await engineDeps(), ctx.orgId, ctx.bookingId, ctx.run);
+export const cancelBookingAction = withGuestSession<[], void>(async (ctx) => {
+  await guestCancel(await engineDeps(), ctx.tx, ctx.orgId, ctx.bookingId);
   revalidatePath("/guest");
 });

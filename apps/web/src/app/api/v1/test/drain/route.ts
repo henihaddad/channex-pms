@@ -11,6 +11,7 @@ import {
 import { withIdMap } from "@pms/connectivity";
 import {
   closeThreadRemote,
+  collectDuePayments,
   deliverRequestDecision,
   computeAlerts,
   deliverOutbound,
@@ -36,9 +37,11 @@ import {
   runInbox,
   pollChannelHealth,
   propertiesToProvision,
+  refundAsked,
   replanOperations,
   runDailyCloses,
   runProvisioning,
+  sendConfirmation,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
 import { container } from "@/server/container";
@@ -61,6 +64,8 @@ export const POST = publicRoute("test_hook", async (req) => {
     rollups?: boolean;
     /** Test-only: expire every live hold now instead of in 15 minutes (BE-5 without waiting). */
     expireHoldsNow?: boolean;
+    /** Collect every amount that is due by now, as the worker does four times an hour (PAY-8). */
+    collectDue?: boolean;
     /** spec 12: metering, billing close, dunning, plugin deliveries and exports for the org. */
     platform?: boolean;
   };
@@ -170,19 +175,23 @@ export const POST = publicRoute("test_hook", async (req) => {
     await asSystem(c.db.db, body.orgId, (tx) =>
       tx.execute(sql`update booking_hold set expires_at = now() where state = 'held'`),
     );
-  const holds = await expireHolds(
-    {
-      db: c.db.db,
-      clock: c.clock,
-      crypto: c.crypto,
-      log,
-      mailer: c.mailer,
-      payments: c.payments,
-      lock: c.lock,
-      appUrl: c.config.NEXT_PUBLIC_APP_URL,
-    },
-    body.orgId,
-  );
+  const engine = {
+    db: c.db.db,
+    clock: c.clock,
+    crypto: c.crypto,
+    log,
+    mailer: c.mailer,
+    payments: c.payments,
+    lock: c.lock,
+    appUrl: c.config.NEXT_PUBLIC_APP_URL,
+  };
+  const holds = await expireHolds(engine, body.orgId);
+  // PAY-9: what a cancellation left to give back; PAY-8: what is due by now
+  let refundedMinor = 0;
+  for (const e of events)
+    if (e.type === "payment.refund") refundedMinor += (await refundAsked(engine, e)).refundedMinor;
+    else if (e.type === "guest.confirmation") await sendConfirmation(engine, e);
+  const collected = body.collectDue ? await collectDuePayments(engine) : null;
   let platform: Record<string, unknown> | null = null;
   if (body.platform && body.orgId) {
     const platformDeps = {
@@ -259,6 +268,8 @@ export const POST = publicRoute("test_hook", async (req) => {
     rollups,
     alerts,
     holds,
+    refundedMinor,
+    collected,
     platform,
   });
 });

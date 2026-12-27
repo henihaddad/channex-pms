@@ -47,6 +47,7 @@ export function CheckoutForm({
   publishableKey,
   paymentMode = "fields",
   returning = false,
+  embed = false,
   paymentLines,
   acceptLine,
   labels,
@@ -58,6 +59,8 @@ export function CheckoutForm({
   publishableKey: string | null;
   paymentMode?: "fields" | "redirect";
   returning?: boolean;
+  /** Shown in a frame on the host's own site: the next page draws no header there either. */
+  embed?: boolean;
   /** What is taken now, what comes later and with which card, a sentence each. */
   paymentLines: string[];
   acceptLine: string;
@@ -86,9 +89,9 @@ export function CheckoutForm({
     <form id={FORM_ID} action={action} className="flex flex-col gap-5" data-testid="checkout-form">
       <input type="hidden" name="holdId" value={holdId} />
       <input type="hidden" name="idempotencyKey" value={key} />
+      {embed ? <input type="hidden" name="embed" value="1" /> : null}
       {returning && !state.requiresAction && !state.declined && !state.error ? (
         <Section title={labels.payment}>
-          {g?.email ? <input type="hidden" name="email" value={g.email} /> : null}
           <p className="text-sm" data-testid="checking-payment" role="status">
             {labels.checkingPayment}
           </p>
@@ -96,7 +99,6 @@ export function CheckoutForm({
         </Section>
       ) : state.requiresAction?.startsWith("https://") ? (
         <Section title={labels.payment}>
-          {g?.email ? <input type="hidden" name="email" value={g.email} /> : null}
           <p className="text-sm" data-testid="requires-action">
             {returning ? labels.paymentNotFinished : labels.hostedPaymentHint}
           </p>

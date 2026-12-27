@@ -3,13 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
-import { cancellationFee, Id, Money, planPayments, splitFullName, spreadTotal } from "@pms/core";
+import { cancellationFee, Id, Money, splitFullName } from "@pms/core";
 import {
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
-  DrizzlePaymentRuleRepository,
   DrizzleReservationRepository,
   type FolioView,
   type ListPill,
@@ -20,10 +19,19 @@ import {
   sql,
   type TaskRow,
 } from "@pms/db";
-import { issueCredential, recomputeAvailability } from "@pms/jobs";
+import {
+  issueCredential,
+  priceStaffStay,
+  recomputeAvailability,
+  takesPayments,
+  type StaffPrice,
+  type StaffStay,
+} from "@pms/jobs";
+import { exactMoney } from "@/lib/format";
+import { feeLabel, planRows, priceRows, vatNote, type PriceRow } from "@/lib/stay-price";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { portfolioToday } from "@/server/portfolio-day";
-import { cancelDirectBooking, createStaffBooking, staffCheck } from "@/server/reservations";
+import { cancelDirectBooking, createStaffBooking } from "@/server/reservations";
 import { assignWaiting, replanProperty, roomChoices, type RoomChoice } from "@/server/rooms";
 import { sellReasonWords } from "@/server/stays";
 import { container } from "@/server/container";
@@ -565,6 +573,10 @@ export const resolveUnmappedAction = withPermission<[FormData], void>(
 
 // ---- staff bookings and direct changes: one booking path (spec 08 §8.11) --------------------
 
+const flag = z
+  .string()
+  .optional()
+  .transform((x) => x === "on");
 const staffSchema = z.object({
   propertyId: z.string(),
   roomTypeId: z.string(),
@@ -576,19 +588,25 @@ const staffSchema = z.object({
   ratePlanId: z.string(),
   arrivalDate: z.string(),
   departureDate: z.string(),
-  adults: z.coerce.number().int().min(1),
-  children: z.coerce.number().int().min(0).default(0),
+  adults: z.coerce.number().int().min(1).max(50),
+  children: z.coerce.number().int().min(0).max(50).default(0),
+  pets: z.coerce.number().int().min(0).max(20).default(0),
   /** One box on the form; split server-side (core `splitFullName`). */
   fullName: z.string().optional(),
   name: z.string().optional(),
   surname: z.string().optional(),
-  email: z.string().optional(),
+  email: z.union([z.literal(""), z.string().trim().email()]).optional(),
   phone: z.string().optional(),
   language: z.string().optional(),
-  /** A total typed over the rate plan's price, in major units ("375.00"). */
+  /** Everything the guest pays, agreed by hand, in major units ("375.00"). */
   total: z.string().optional(),
   /** Money already received at booking: recorded on the folio as a payment. */
   payment: z.enum(["later", "card", "cash", "bank_transfer"]).default("later"),
+  /** The host saw which of their own rules the stay breaks. */
+  allowBroken: flag,
+  /** Mail the guest a link when an amount is due, and their confirmation now. */
+  askGuest: flag,
+  confirm: flag,
   note: z.string().optional(),
   source: z.enum(["staff", "phone", "walk_in", "direct"]).default("staff"),
 });
@@ -601,34 +619,38 @@ export interface StaffBookingState {
   fieldErrors?: Partial<Record<string, string>>;
 }
 
+/** The stay the form describes, priced as the save will price it, in the host's words. */
 export interface StaffQuote {
-  ok: boolean;
-  reasons: string[];
   currency: string;
   nights: number;
-  totalMinor: number;
-  nightly: Array<{ date: string; amountMinor: number }>;
+  /** Why it cannot be booked; empty when it can. */
+  blocked: string[];
+  /** The host's own rules it breaks, which they may set aside. */
+  broken: string[];
   /** The longest minimum stay that applies on arrival, when one does. */
   minStay: number | null;
+  crowded: { guests: number; sleeps: number } | null;
+  /** Nights, discount, fees and taxes, as the guest sees them; empty without a price. */
+  rows: PriceRow[];
+  vatNote: string | null;
+  /** Everything the guest pays; null when there is no price. */
+  totalMinor: number | null;
+  /** The price list's total, when another figure was typed. */
+  listMinor: number | null;
+  /** The least the total can be: the fees and taxes that are left on. */
+  leastMinor: number;
+  nightly: Array<{ date: string; amountMinor: number }>;
+  /** What can be left off for this guest. */
+  charges: Array<{ id: string; label: string; amountMinor: number; waived: boolean }>;
+  /** What the rules ask for and when; what they leave is paid at the property. */
+  plan: PriceRow[];
+  /** Whether a guest can be sent a page to pay on. */
+  online: boolean;
   /** Where the room type has several rooms: each one, and whether it is free throughout. */
   rooms: RoomChoice[];
-  /** What the payment rules ask for at booking (spec 10 §10.4), when they ask for anything. */
-  dueNow: { name: string; amountMinor: number } | null;
 }
 
-export const quoteStaffBookingAction = withPermission<
-  [
-    {
-      propertyId: string;
-      roomTypeId: string;
-      ratePlanId: string;
-      arrivalDate: string;
-      departureDate: string;
-      totalMinor?: number;
-    },
-  ],
-  StaffQuote
->(
+export const quoteStaffBookingAction = withPermission<[StaffStay], StaffQuote>(
   "booking:create",
   {
     scope: "property",
@@ -637,43 +659,51 @@ export const quoteStaffBookingAction = withPermission<
   },
   async (ctx, i) => {
     const c = await container();
-    const { check, currency, minStay } = await staffCheck(ctx, i);
-    const nightly =
-      i.totalMinor !== undefined && check.ok
-        ? spreadTotal(check.nightly, i.totalMinor)
-        : check.nightly;
-    const totalMinor = Object.values(nightly).reduce((a, b) => a + b, 0);
-    const today = c.clock.today("UTC").toString();
-    const due = planPayments({
-      rules: await new DrizzlePaymentRuleRepository(ctx.tx, ctx.orgId).listRules(),
-      totalMinor,
-      currency,
-      propertyId: i.propertyId,
-      channel: "direct",
-      arrival: i.arrivalDate,
-      bookedOn: today,
-    }).filter((x) => x.dueOn <= today);
+    const t = await getTranslations({ locale: ctx.locale, namespace: "stayPrice" });
+    const p = await priceStaffStay(c, ctx.tx, ctx.orgId, i);
+    const today = p.priced ? staffPlan(p) : null;
     return {
-      ok: check.ok,
-      reasons: await sellReasonWords(ctx, check.reasons),
-      currency,
-      nights: Object.keys(nightly).length,
-      totalMinor,
-      nightly: Object.entries(nightly)
+      currency: p.currency,
+      nights: p.nights,
+      blocked: await sellReasonWords(ctx, p.blocked),
+      broken: await sellReasonWords(ctx, p.broken),
+      minStay: p.minStay,
+      crowded: p.crowded,
+      rows: p.priced
+        ? priceRows({ ...p.priced, currency: p.currency, nights: p.nights }, t, ctx.locale)
+        : [],
+      vatNote: p.priced ? vatNote({ ...p.priced, currency: p.currency }, t, ctx.locale) : null,
+      totalMinor: p.priced?.totalMinor ?? null,
+      listMinor: p.listMinor,
+      leastMinor: p.leastMinor,
+      nightly: Object.entries(p.calendar)
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([date, amountMinor]) => ({ date, amountMinor })),
-      minStay,
+      charges: p.charges.map((x) => ({
+        id: x.id,
+        label: x.fee ? feeLabel(x.fee, p.currency, t, ctx.locale) : t("cityTax"),
+        amountMinor: x.amountMinor,
+        waived: x.waived,
+      })),
+      plan: today ? planRows(today, t, ctx.locale) : [],
+      online: takesPayments(c.payments),
       rooms: await roomChoices(ctx, i),
-      dueNow:
-        due.length > 0
-          ? {
-              name: due.map((x) => x.name).join(", "),
-              amountMinor: due.reduce((a, x) => a + x.amountMinor, 0),
-            }
-          : null,
     };
   },
 );
+
+/** The plan as the price words take it: due by today, later on its day, and the rest on site. */
+function staffPlan(p: StaffPrice) {
+  const due = p.plan.filter((x) => x.dueOn <= p.bookedOn);
+  const later = p.plan.filter((x) => x.dueOn > p.bookedOn);
+  const sum = (rows: ReadonlyArray<{ amountMinor: number }>) =>
+    rows.reduce((n, x) => n + x.amountMinor, 0);
+  return {
+    dueNowMinor: sum(due),
+    later,
+    onSiteMinor: Math.max(0, (p.priced?.totalMinor ?? 0) - sum(p.plan)),
+  };
+}
 
 export const createStaffBookingAction = withPermission<
   [StaffBookingState, FormData],
@@ -718,16 +748,30 @@ export const createStaffBookingAction = withPermission<
       return { error: t("checkFields"), fieldErrors: { total: t("fields.total") } };
     const r = await createStaffBooking(ctx, {
       ...input,
+      email: input.email || undefined,
+      language: input.language || undefined,
+      phone: input.phone || undefined,
       guest: who,
       totalMinor,
+      waived: fd.getAll("waived").map(String),
     });
-    if (!r.ok)
-      return r.reasons.length > 0
-        ? { error: t("notAvailable"), reasons: await sellReasonWords(ctx, r.reasons) }
+    if (!r.ok) {
+      if (r.reasons.length > 0)
+        return { error: t("notAvailable"), reasons: await sellReasonWords(ctx, r.reasons) };
+      // no reason of the calendar's: the figure typed does not even cover the fees and taxes
+      return totalMinor !== null && r.price && !r.price.priced
+        ? {
+            error: t("checkFields"),
+            fieldErrors: {
+              total: t("totalTooLow", {
+                least: exactMoney(r.price.leastMinor, r.price.currency, ctx.locale),
+              }),
+            },
+          }
         : { error: t("notCreated") };
-    const id = r.bookingId;
+    }
     revalidatePath("/reservations");
-    return { bookingId: id };
+    return { bookingId: r.bookingId };
   },
 );
 
@@ -752,13 +796,15 @@ export const findReturningGuestsAction = withPermission<[{ q: string }], Returni
   },
 );
 
-/** OTA bookings are modified at the OTA (spec 08 §8.4); direct ones cancel here with the policy fee. */
+/** OTA bookings are modified at the OTA (spec 08 §8.4); direct ones cancel here with the policy fee, or without it. */
 export const cancelDirectBookingAction = withPermission<[FormData], void>(
   "booking:cancel",
   { ...bookingScope, subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }) },
   async (ctx, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
-    await cancelDirectBooking(ctx, bookingId, String(fd.get("propertyId")));
+    await cancelDirectBooking(ctx, bookingId, String(fd.get("propertyId")), {
+      waiveFee: fd.get("waiveFee") === "on",
+    });
     revalidatePath(`/reservations/${bookingId}`);
   },
 );

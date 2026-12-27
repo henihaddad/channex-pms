@@ -86,6 +86,23 @@ export function dayMonth(iso: string, locale = "en"): string {
   }).format(parse(iso));
 }
 
+/** Nights as a person says them: "15–23 Mar, 26 Mar". The dates come in order. */
+export function nightRuns(isos: readonly string[], locale = "en"): string {
+  const f = new Intl.DateTimeFormat(dateLocale(locale), {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+  const runs: Array<[Date, Date]> = [];
+  for (const iso of isos) {
+    const d = parse(iso);
+    const run = runs.at(-1);
+    if (run && d.getTime() - run[1].getTime() === 86_400_000) run[1] = d;
+    else runs.push([d, d]);
+  }
+  return runs.map(([a, b]) => (a === b ? f.format(a) : f.formatRange(a, b))).join(", ");
+}
+
 /** "Fri 14 → Mon 17 Nov", with the month once when both ends share it. */
 export function stay(arrival: string, departure: string, locale = "en"): string {
   const a = parse(arrival);

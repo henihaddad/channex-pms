@@ -105,7 +105,6 @@
     "completeVerification": "Completar verificación",
     "confirmedTitle": "Reserva confirmada",
     "reference": "Referencia",
-    "confirmedHint": "Una confirmación con archivo de calendario y el enlace a tu portal va de camino a {email}.",
     "portal": "Abrir el portal del huésped",
     "poweredBy": "Motor de reservas de OTAbridge",
     "chargeCurrency": "Se te cobrará en {currency}.",

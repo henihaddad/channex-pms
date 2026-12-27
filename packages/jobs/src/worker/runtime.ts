@@ -26,6 +26,7 @@ import { orgsWithInboxWork, refreshInboxReading, runInbox } from "../answers.js"
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
+import { sendConfirmation } from "../guest-mail.js";
 import { extendHorizons } from "../horizon.js";
 import { runScheduledRateImports } from "../pricing.js";
 import { runSmartPricing, smartPricingWatches } from "../smart-pricing.js";
@@ -50,7 +51,12 @@ import {
   replanOperations,
   runDailyCloses,
 } from "../operations.js";
-import { autoSendStatements, generateDueStatements, pollPayouts } from "../owners.js";
+import {
+  autoSendStatements,
+  executePayout,
+  generateDueStatements,
+  pollPayouts,
+} from "../owners.js";
 import {
   closeBillingPeriods,
   deliverPluginEvents,
@@ -68,6 +74,7 @@ import {
   type ProvisioningJob,
 } from "../provisioning.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
+import { refundAsked } from "../refunds.js";
 import { processAriPush, type AriPushJob, type JobControl } from "./ari-push.js";
 import { verifyAllAuditChains } from "./audit-verify.js";
 import { deriveAvailability } from "./availability-derive.js";
@@ -366,7 +373,7 @@ async function deliverOutbox(w: WorkerWiring, d: WorkerDeps): Promise<void> {
   for (const o of orgs) await deliverOutbound(d.messaging, o.org_id);
 }
 
-/** The scheduled jobs of the `system` queue, by name. */
+/** The jobs of the `system` queue, by name: the scheduled ones, and events that belong to no other queue. */
 export async function runSystemJob(
   w: WorkerWiring,
   d: WorkerDeps,
@@ -495,6 +502,23 @@ export async function runSystemJob(
       if (n > 0) log.info({ sent: n }, "statements.autosend.run");
       return;
     }
+    case "payout.execute": {
+      const e = data as DomainEvent;
+      const { payoutId } = e.payload as { payoutId: string };
+      log.info(
+        { payoutId, ...(await executePayout(d.owner, e.orgId, payoutId)) },
+        "payout.execute.run",
+      );
+      return;
+    }
+    case "payment.refund": {
+      const r = await refundAsked(d.engine, data as DomainEvent);
+      log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "payment.refund.run");
+      return;
+    }
+    case "guest.confirmation":
+      await sendConfirmation(d.engine, data as DomainEvent);
+      return;
     case "payouts.poll": {
       const r = await pollPayouts(d.owner);
       if (r.paid + r.failed > 0) log.info(r, "payouts.poll.run");

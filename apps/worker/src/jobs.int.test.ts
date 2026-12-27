@@ -71,6 +71,9 @@ describe("outbox publisher", () => {
     expect(routeEvent("ari.changed").queue).toBe("ari.push");
     expect(routeEvent("booking.revision_applied").queue).toBe("booking.process");
     expect(routeEvent("whatever").queue).toBe("system");
+    // money on its way out is tried again when the processor cannot be reached
+    expect(routeEvent("payment.refund")).toEqual({ queue: "system", priority: 3, attempts: 8 });
+    expect(routeEvent("payout.execute").attempts).toBe(8);
     const ev: Omit<DomainEvent, "id"> = {
       orgId: ORG,
       type: "ari.changed",

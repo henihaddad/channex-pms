@@ -374,10 +374,11 @@ export async function executePayout(
     const repo = repoFor(deps, tx, orgId);
     const [row] = (await repo.payouts({})).filter((x) => x.id === payoutId);
     if (!row) throw new Error("payout not found");
-    if (row.state !== "pending") throw new Error(`payout is ${row.state}`);
     const destination = await repo.payoutDestination(row.ownerId);
     return { ...row, destination };
   });
+  // the event may be delivered twice: what is under way or settled is left as it is
+  if (p.state !== "pending") return { state: p.state, providerRef: p.providerRef };
   if (p.method === "manual") {
     await asSystem(deps.db, orgId, (tx) =>
       repoFor(deps, tx, orgId).updatePayout(payoutId, { state: "paid", providerRef: p.reference }),

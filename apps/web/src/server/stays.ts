@@ -21,7 +21,7 @@ import {
   type PropertyRoomPlan,
 } from "@pms/db";
 import { groupSellReasons } from "@/app/(console)/reservations/sell-reasons";
-import { dayMonth } from "@/lib/format";
+import { nightRuns } from "@/lib/format";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -39,7 +39,7 @@ export async function sellReasonWords(
     r.kind === "other"
       ? r.raw
       : t(r.kind, {
-          dates: r.dates.map((d) => dayMonth(d, ctx.locale)).join(", "),
+          dates: nightRuns([...r.dates].sort(), ctx.locale),
           n: r.n ?? 0,
           room: r.room ?? "",
         }),

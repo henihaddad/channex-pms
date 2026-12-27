@@ -1778,7 +1778,6 @@
       "available": "Available.",
       "availableDetail": "{nights, plural, one {# night} other {# nights}}",
       "minStay": "minimum stay {n, plural, one {# night} other {# nights}}",
-      "noRestrictions": "no restrictions on these dates.",
       "channelsClose": "Channels will be closed for these nights the moment you save.",
       "unavailable": "Not available.",
       "guest": "2 · Guest",
@@ -1794,7 +1793,7 @@
       "price": "3 · Price and payment",
       "ratePlan": "Rate plan",
       "total": "Total ({currency})",
-      "totalHint": "Rate plan price · edit to override",
+      "totalHint": "Everything the guest pays, fees and taxes inside. Leave it empty to follow your price list.",
       "source": "Source",
       "sourcePhone": "Direct · phone",
       "sourceWalkIn": "Direct · walk-in",
@@ -1812,7 +1811,6 @@
       "adultsN": "{n, plural, one {# adult} other {# adults}}",
       "pickDates": "Pick the dates to see the price.",
       "totalLabel": "Total",
-      "dueNow": "Due now ({name})",
       "create": "Create reservation",
       "creating": "Creating…",
       "pickOtherDates": "Pick other dates or another room to create it.",
@@ -1821,7 +1819,24 @@
       "roomNumber": "Room number",
       "roomLater": "Choose later",
       "roomTaken": "{room} · taken",
-      "roomHint": "{n, plural, one {# room is free on these nights} other {# rooms are free on these nights}}"
+      "roomHint": "{n, plural, one {# room is free on these nights} other {# rooms are free on these nights}}",
+      "pets": "Pets",
+      "broken": "Free, but not by your own rules.",
+      "bookAnyway": "Book it anyway",
+      "tickAnyway": "Tick “Book it anyway”, or pick other dates.",
+      "crowded": "{guests, plural, one {# guest} other {# guests}} in a place that sleeps {sleeps}.",
+      "totalTooLow": "The fees and taxes alone come to {least}. Ask for more, or leave some off below.",
+      "listPrice": "Your price list says {amount}.",
+      "charges": "Fees and taxes",
+      "chargesHint": "Untick what this guest does not pay.",
+      "eachNight": "Price of each night",
+      "howTheyPay": "How they pay",
+      "allPaid": "All {amount} written down as received today.",
+      "nothingPlanned": "No payment rule applies here, so nothing is asked for by itself. You can ask for a payment from the reservation.",
+      "writeGuest": "Write to the guest",
+      "confirm": "Email the confirmation and the link to their booking page",
+      "askGuest": "Email a payment link on the day each amount is due",
+      "needsEmail": "Add an email address above to send the confirmation and payment links."
     },
     "checkin": {
       "title": "Online check-in",
@@ -1912,7 +1927,8 @@
         "payment": "Pick how the guest paid.",
         "source": "Pick where the reservation came from.",
         "other": "Check this field."
-      }
+      },
+      "totalTooLow": "The fees and taxes alone come to {least}."
     },
     "sellReasons": {
       "departure_before_arrival": "Check-out must be after check-in.",
@@ -3287,7 +3303,6 @@
     "completeVerification": "Complete verification",
     "confirmedTitle": "You are booked",
     "reference": "Reference",
-    "confirmedHint": "A confirmation with a calendar file and your guest portal link is on its way to {email}.",
     "portal": "Open the guest portal",
     "poweredBy": "Booking site by OTAbridge",
     "chargeCurrency": "You will be charged in {currency}.",
@@ -3420,7 +3435,11 @@
     "restOnSite": "You pay at the property.",
     "partOnSite": "You pay the remaining {amount} at the property.",
     "agreeLater": "I agree that the later amounts are taken from this card on the days shown.",
-    "agreeGuarantee": "I agree that this card is kept as a guarantee."
+    "agreeGuarantee": "I agree that this card is kept as a guarantee.",
+    "confirmedSent": "We have also emailed you all of this, with a link to your booking page.",
+    "openBooking": "Open your booking page",
+    "openBookingHint": "There you can write to your host, add extras, tell us when you arrive, and see the door code when it opens.",
+    "address": "Address"
   },
   "guest": {
     "title": "Your stay",

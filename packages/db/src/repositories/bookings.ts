@@ -322,11 +322,18 @@ export class DrizzleBookingRepository implements BookingRepository {
       `${(c.email ?? "").toLowerCase()}|${(c.phone ?? "").replace(/\D/g, "")}|${c.surname.toLowerCase()}`,
     );
     const [existing] = await this.tx
-      .select({ id: s.guest.id })
+      .select({ id: s.guest.id, language: s.guest.language, country: s.guest.country })
       .from(s.guest)
       .where(eq(s.guest.dedupeHash, dedupeHash))
       .limit(1);
-    if (existing) return existing.id;
+    if (existing) {
+      // they are written to in the language they booked in last
+      const language = c.language ?? existing.language;
+      const country = c.country ?? existing.country;
+      if (language !== existing.language || country !== existing.country)
+        await this.tx.update(s.guest).set({ language, country }).where(eq(s.guest.id, existing.id));
+      return existing.id;
+    }
     const id = Id.next();
     await this.tx.insert(s.guest).values({
       id,

@@ -7,6 +7,7 @@ import {
   languageName,
   listed,
   money,
+  nightRuns,
   nightsBetween,
   percent,
   stay,
@@ -77,5 +78,14 @@ describe("money without a currency", () => {
     expect(placeName("Alfama Loft", "Alfama Loft")).toBe("Alfama Loft");
     expect(placeName("Alfama Loft", null)).toBe("Alfama Loft");
     expect(placeName("Casa do Fado", "Room 3")).toBe("Casa do Fado · Room 3");
+  });
+  it("says consecutive nights as one run", () => {
+    expect(nightRuns(["2027-03-15"], "en")).toBe("15 Mar");
+    expect(nightRuns(["2027-03-15", "2027-03-16", "2027-03-17", "2027-03-26"], "en")).toMatch(
+      /^15\s?–\s?17 Mar, 26 Mar$/,
+    );
+    expect(nightRuns(["2027-03-31", "2027-04-01"], "en")).toMatch(/^31 Mar\W+1 Apr$/);
+    expect(nightRuns(["2027-03-15", "2027-03-16"], "fr")).toMatch(/^15\W16 mars$/);
+    expect(nightRuns([], "en")).toBe("");
   });
 });

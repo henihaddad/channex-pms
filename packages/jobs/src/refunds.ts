@@ -1,5 +1,15 @@
-import type { Clock, PaymentMethod, PaymentProvider } from "@pms/core";
-import { DrizzleBillingRepository, DrizzleTermsRepository, rawRows, sql, type Tx } from "@pms/db";
+import type { Clock, DomainEvent, Id, PaymentMethod, PaymentProvider } from "@pms/core";
+import {
+  asSystem,
+  DrizzleBillingRepository,
+  DrizzleTermsRepository,
+  enqueueOutbox,
+  rawRows,
+  sql,
+  type Db,
+  type Tx,
+} from "@pms/db";
+import type { Logger } from "@pms/runtime";
 import { followPayments, stayCost } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
 
@@ -142,11 +152,68 @@ async function lowerPrice(
   );
 }
 
-/** A processor answers a repeated request with the refund it made the first time. */
+/**
+ * A processor answers a repeated request with the refund it made the first time. The payment is
+ * locked first: of two runs at once, the second sees what the first wrote.
+ */
 async function recorded(tx: Tx, paymentId: string, ref: string): Promise<boolean> {
+  await tx.execute(sql`select 1 from payment where id = ${paymentId} for update`);
   const rows = await rawRows<{ id: string }>(
     tx,
     sql`select id from payment where refund_of = ${paymentId} and provider_ref = ${ref}`,
   );
   return rows.length > 0;
+}
+
+// ---- what a cancellation leaves to give back ---------------------------------------------------------
+
+interface RefundAsked {
+  bookingId: string;
+  amountMinor: number;
+  reason: string;
+  createdBy?: string;
+}
+
+/**
+ * Ask for a refund in the transaction that makes it due (ADR-0008). The booking is cancelled
+ * whatever the processor answers, and one that cannot be reached is asked again, whoever
+ * cancelled: the guest on their page, the front desk or an assistant.
+ */
+export async function askRefund(
+  deps: Pick<RefundDeps, "clock">,
+  tx: Tx,
+  orgId: string,
+  r: RefundAsked,
+): Promise<void> {
+  if (r.amountMinor <= 0) return;
+  const now = deps.clock.now();
+  await enqueueOutbox(tx, {
+    type: "payment.refund",
+    orgId: orgId as Id,
+    aggregate: { kind: "booking", id: r.bookingId as Id },
+    payload: r,
+    occurredAt: now.toString(),
+    dedupeKey: `payment.refund:${r.bookingId}:${String(now.epochMilliseconds)}`,
+  });
+}
+
+/**
+ * Consumer of `payment.refund`. Never more than the guest has too much at this moment, so an
+ * event delivered twice, or after the host gave the money back by hand, gives nothing twice.
+ */
+export async function refundAsked(
+  deps: RefundDeps & { db: Db; log: Logger },
+  event: DomainEvent,
+): Promise<GivenBack> {
+  const asked = event.payload as RefundAsked;
+  const run: TxRunner = (fn) => asSystem(deps.db, event.orgId, fn);
+  const stay = await run((tx) => new DrizzleTermsRepository(tx, event.orgId).stay(asked.bookingId));
+  const tooMuch = stay ? Math.max(0, stay.receivedMinor - stayCost(stay)) : 0;
+  const amountMinor = Math.min(asked.amountMinor, tooMuch);
+  if (amountMinor === 0) return { refundedMinor: 0, leftMinor: 0 };
+  const r = await giveBack(deps, event.orgId, { ...asked, amountMinor }, run);
+  // money that came in cash or by transfer, or a card that refuses: the folio shows it is owed back
+  if (r.leftMinor > 0)
+    deps.log.warn({ orgId: event.orgId, bookingId: asked.bookingId, ...r }, "payment.refund.left");
+  return r;
 }

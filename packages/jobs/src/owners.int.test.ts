@@ -35,6 +35,8 @@ import {
   pollPayouts,
   sendStatement,
 } from "./owners.js";
+import type { JobControl } from "./worker/ari-push.js";
+import { runSystemJob, type WorkerDeps, type WorkerWiring } from "./worker/runtime.js";
 import { moneyQueue } from "./financials.js";
 import { financialOverview, paymentRuleStats } from "./financial-overview.js";
 import { textPdf } from "./statement-pdf.js";
@@ -434,7 +436,17 @@ describe("closing April for one owner", () => {
     expect(p.amountMinor).toBe(Number(april!.totals.payable));
     await expect(repo((r) => r.approvePayout(p.payoutId, FINANCE))).rejects.toThrow(/four-eyes/);
     await repo((r) => r.approvePayout(p.payoutId, FINANCE2));
-    const r1 = await executePayout({ db: handle.db, ...deps }, ORG, p.payoutId);
+    // the approval leaves an event; the worker carries it out (it used to reach nobody)
+    const owner = { db: handle.db, ...deps };
+    await runSystemJob(
+      { log, db: handle.db } as unknown as WorkerWiring,
+      { owner } as unknown as WorkerDeps,
+      "payout.execute",
+      { type: "payout.execute", orgId: ORG, payload: { payoutId: p.payoutId } },
+      { id: "job-1" } as JobControl,
+      async () => undefined,
+    );
+    const r1 = await executePayout(owner, ORG, p.payoutId);
     expect(r1.state).toBe("in_transit");
     expect(payouts.transfers.get(r1.providerRef!)!.req.destinationRef).toContain("PT50");
     payouts.settle();
@@ -442,12 +454,12 @@ describe("closing April for one owner", () => {
     const paid = (await repo((r) => r.statement(april!.id)))!;
     expect(paid.state).toBe("paid");
     expect(paid.payouts[0]!.state).toBe("paid");
-    // executing twice is idempotent at the provider
-    expect(
-      await executePayout({ db: handle.db, ...deps }, ORG, p.payoutId).catch(
-        (e: Error) => e.message,
-      ),
-    ).toMatch(/payout is paid/);
+    // the queue may deliver it twice: nothing is sent again
+    expect(await executePayout({ db: handle.db, ...deps }, ORG, p.payoutId)).toEqual({
+      state: "paid",
+      providerRef: r1.providerRef,
+    });
+    expect(payouts.transfers.size).toBe(1);
   });
 
   it("RBAC-9 / OWN-3: portal reads are scoped to the owner; another owner sees nothing of theirs", async () => {

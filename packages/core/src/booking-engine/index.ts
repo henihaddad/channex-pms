@@ -37,6 +37,8 @@ export {
   type Instalment,
 } from "./payment-rules.js";
 export {
+  CITY_TAX,
+  nightsForTotal,
   FEE_KINDS,
   FEE_UNITS,
   FEE_UNITS_OF,

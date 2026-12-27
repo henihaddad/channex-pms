@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PRICING, type PricingDiscounts } from "../pricing/defaults.js";
 import {
   chargeFees,
+  CITY_TAX,
   earnedDiscount,
   FEE_KINDS,
   FEE_UNITS,
+  nightsForTotal,
   parseStayFees,
   priceStay,
   shareOf,
@@ -306,5 +308,40 @@ describe("the whole price (BE-1)", () => {
     expect(shareOf(999, 1_500, "EUR")).toBe(150);
     expect(shareOf(10_000, 3_333, "EUR")).toBe(3_333);
     expect(shareOf(5, 10_000, "EUR")).toBe(5);
+  });
+
+  it("leaves the city tax off for a guest who is exempt", () => {
+    const taxes = { ...NO_TAX, cityTaxPerPersonNightMinor: 200 };
+    expect(priceStay({ ...base, taxes }).cityTaxMinor).toBe(1_600);
+    expect(priceStay({ ...base, taxes, waived: [CITY_TAX] }).cityTaxMinor).toBe(0);
+  });
+
+  it("finds the price of the nights inside a total agreed on the phone", () => {
+    const input = {
+      ...base,
+      fees: [fee({ id: "c", kind: "cleaning", amountMinor: 6_000 })],
+      taxes: { ...NO_TAX, cityTaxPerPersonNightMinor: 200 },
+    };
+    // 500 in all: 60 of cleaning, 16 of city tax, the rest is the nights
+    expect(nightsForTotal(input, 50_000)).toBe(42_400);
+    // the charges alone come to 76: 70 cannot be the total
+    expect(nightsForTotal(input, 7_000)).toBeNull();
+    expect(nightsForTotal(input, 7_600)).toBe(0);
+  });
+
+  it("a total given back is the total asked for, to the minor unit where VAT is added on top", () => {
+    fc.assert(
+      fc.property(inputArb, fc.nat(5_000_000), (input, extra) => {
+        const whole = (nightsMinor: number) =>
+          nightsMinor + stayCharges({ ...input, nightsMinor }).chargesMinor;
+        const total = whole(0) + extra;
+        const nights = nightsForTotal(input, total)!;
+        const onTop = input.taxes.vatBps > 0 && input.taxes.vatIncluded !== true;
+        expect(nights).toBeGreaterThanOrEqual(0);
+        expect(Math.abs(whole(nights) - total)).toBeLessThanOrEqual(onTop ? 1 : 0);
+        // and one that a price of the nights does give is met exactly
+        expect(whole(nightsForTotal(input, whole(extra))!)).toBe(whole(extra));
+      }),
+    );
   });
 });

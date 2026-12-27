@@ -130,6 +130,7 @@ export default async function CheckoutPage({
                 publishableKey={process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null}
                 paymentMode={hosted ? "redirect" : "fields"}
                 returning={sp.paid === "1" && q.dueNowMinor > 0}
+                embed={embed}
                 paymentLines={paymentLines}
                 acceptLine={[
                   t("acceptTerms", { rate: labels.ratePlan ?? t("rate"), policy: policyText }),

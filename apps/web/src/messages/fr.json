@@ -1778,7 +1778,6 @@
       "available": "Disponible.",
       "availableDetail": "{nights, plural, one {# nuit} other {# nuits}}",
       "minStay": "séjour minimum {n, plural, one {# nuit} other {# nuits}}",
-      "noRestrictions": "aucune restriction sur ces dates.",
       "channelsClose": "Les canaux seront fermés pour ces nuits dès l’enregistrement.",
       "unavailable": "Indisponible.",
       "guest": "2 · Voyageur",
@@ -1794,7 +1793,7 @@
       "price": "3 · Prix et paiement",
       "ratePlan": "Plan tarifaire",
       "total": "Total ({currency})",
-      "totalHint": "Prix du plan tarifaire · modifiable",
+      "totalHint": "Tout ce que le voyageur paie, frais et taxes compris. Laissez vide pour suivre vos tarifs.",
       "source": "Origine",
       "sourcePhone": "Direct · téléphone",
       "sourceWalkIn": "Direct · sur place",
@@ -1812,7 +1811,6 @@
       "adultsN": "{n, plural, one {# adulte} other {# adultes}}",
       "pickDates": "Choisissez les dates pour voir le prix.",
       "totalLabel": "Total",
-      "dueNow": "À payer maintenant ({name})",
       "create": "Créer la réservation",
       "creating": "Création…",
       "pickOtherDates": "Choisissez d’autres dates ou une autre chambre pour la créer.",
@@ -1821,7 +1819,24 @@
       "roomNumber": "Numéro de chambre",
       "roomLater": "Choisir plus tard",
       "roomTaken": "{room} · occupée",
-      "roomHint": "{n, plural, one {# chambre est libre ces nuits-là} other {# chambres sont libres ces nuits-là}}"
+      "roomHint": "{n, plural, one {# chambre est libre ces nuits-là} other {# chambres sont libres ces nuits-là}}",
+      "pets": "Animaux",
+      "broken": "Libre, mais contraire à vos propres règles.",
+      "bookAnyway": "Réserver quand même",
+      "tickAnyway": "Cochez « Réserver quand même » ou choisissez d’autres dates.",
+      "crowded": "{guests, plural, one {# personne} other {# personnes}} dans un logement prévu pour {sleeps}.",
+      "totalTooLow": "Les frais et taxes représentent déjà {least}. Demandez davantage, ou retirez-en ci-dessous.",
+      "listPrice": "Selon vos tarifs : {amount}.",
+      "charges": "Frais et taxes",
+      "chargesHint": "Décochez ce que ce voyageur ne paie pas.",
+      "eachNight": "Prix de chaque nuit",
+      "howTheyPay": "Quand le voyageur paie",
+      "allPaid": "{amount} notés comme reçus aujourd’hui.",
+      "nothingPlanned": "Aucune règle de paiement ne s’applique : rien n’est demandé automatiquement. Vous pourrez demander un paiement depuis la réservation.",
+      "writeGuest": "Écrire au voyageur",
+      "confirm": "Envoyer par e-mail la confirmation et le lien vers sa page de réservation",
+      "askGuest": "Envoyer un lien de paiement le jour de chaque échéance",
+      "needsEmail": "Ajoutez une adresse e-mail ci-dessus pour envoyer la confirmation et les liens de paiement."
     },
     "checkin": {
       "title": "Enregistrement en ligne",
@@ -1912,7 +1927,8 @@
         "payment": "Choisissez le mode de paiement.",
         "source": "Choisissez l’origine de la réservation.",
         "other": "Vérifiez ce champ."
-      }
+      },
+      "totalTooLow": "Les frais et taxes représentent déjà {least}."
     },
     "sellReasons": {
       "departure_before_arrival": "Le départ doit être après l’arrivée.",
@@ -3287,7 +3303,6 @@
     "completeVerification": "Terminer la vérification",
     "confirmedTitle": "Votre réservation est confirmée",
     "reference": "Référence",
-    "confirmedHint": "Une confirmation avec un fichier calendrier et le lien de votre espace client est en route vers {email}.",
     "portal": "Ouvrir l'espace client",
     "poweredBy": "Site de réservation par OTAbridge",
     "chargeCurrency": "Vous serez débité en {currency}.",
@@ -3420,7 +3435,11 @@
     "restOnSite": "Vous payez sur place.",
     "partOnSite": "Vous payez les {amount} restants sur place.",
     "agreeLater": "J'accepte que les montants suivants soient prélevés sur cette carte aux dates indiquées.",
-    "agreeGuarantee": "J'accepte que cette carte soit gardée en garantie."
+    "agreeGuarantee": "J'accepte que cette carte soit gardée en garantie.",
+    "confirmedSent": "Nous vous avons aussi envoyé tout cela par e-mail, avec le lien vers votre page de réservation.",
+    "openBooking": "Ouvrir votre page de réservation",
+    "openBookingHint": "Vous pourrez y écrire à votre hôte, ajouter des options, indiquer votre heure d'arrivée et voir le code d'accès le moment venu.",
+    "address": "Adresse"
   },
   "guest": {
     "title": "Votre séjour",

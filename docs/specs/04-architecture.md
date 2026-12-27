@@ -287,11 +287,12 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `PUT /api/v1/pricing/settings` (mode, strategy, limits) | `yield_rule:update` | `set_smart_pricing` |
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
-  | `POST /api/v1/reservations` (direct booking) | `booking:create` | `create_reservation` |
+  | `GET /api/v1/pricing/quote` (what a direct stay costs, all in, and what stands in the way) | `ari:read` | `quote_stay` |
+  | `POST /api/v1/reservations` (direct booking, priced like the website) | `booking:create` | `create_reservation` |
   | `POST /api/v1/reservations/{id}/room` (a room by its name) | `booking:assign_unit` | `move_reservation` |
   | `POST /api/v1/reservations/{id}/dates` (direct only; quotes unless `confirm`) | `booking:modify` | `change_reservation_dates` |
   | `POST /api/v1/reservations/{id}/hours` (an agreed arrival or departure hour) | `booking:modify` | `agree_hours` |
-  | `POST /api/v1/reservations/{id}/cancel` (direct only) | `booking:cancel` | `cancel_reservation` |
+  | `POST /api/v1/reservations/{id}/cancel` (direct only; `waiveFee`) | `booking:cancel` | `cancel_reservation` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
   | `POST /api/v1/conversations/{id}/messages` (now, or at `sendAt`) | `message:send` | `send_message` |

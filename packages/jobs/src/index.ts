@@ -225,7 +225,31 @@ export {
   type PayInput,
   type PayResult,
 } from "./payments.js";
-export { giveBack, type GiveBack, type GivenBack, type RefundDeps } from "./refunds.js";
+export {
+  askConfirmation,
+  confirmationMail,
+  guestPageLink,
+  sendConfirmation,
+  type GuestMail,
+  type GuestMailDeps,
+} from "./guest-mail.js";
+export { guestContact, type GuestContact } from "./guest-contact.js";
+export {
+  bookStaffStay,
+  priceStaffStay,
+  type StaffBooked,
+  type StaffBooking,
+  type StaffPrice,
+  type StaffStay,
+} from "./staff-booking.js";
+export {
+  askRefund,
+  giveBack,
+  refundAsked,
+  type GiveBack,
+  type GivenBack,
+  type RefundDeps,
+} from "./refunds.js";
 export {
   addExtra,
   bookedExtras,

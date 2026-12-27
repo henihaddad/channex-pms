@@ -222,6 +222,9 @@ export function chargeExtra(
   };
 }
 
+/** What stands for the city tax among the waived fees: some guests are exempt by law. */
+export const CITY_TAX = "city_tax";
+
 /** Everything a stay owes on top of its nights. */
 export interface StayCharges {
   fees: ChargedFee[];
@@ -261,7 +264,9 @@ export function stayCharges(input: StayChargesInput): StayCharges {
   const vatMinor = taxable.multiply(bps, vatIncluded ? 10_000 + bps : 10_000, "half-up").minor;
   const cap = input.taxes.cityTaxMaxNights;
   const taxedNights = cap === null ? input.nights : Math.min(input.nights, cap);
-  const cityTaxMinor = input.taxes.cityTaxPerPersonNightMinor * input.party.adults * taxedNights;
+  const cityTaxMinor = input.waived?.includes(CITY_TAX)
+    ? 0
+    : input.taxes.cityTaxPerPersonNightMinor * input.party.adults * taxedNights;
   return {
     fees,
     feesMinor,
@@ -317,4 +322,32 @@ export function priceStay(input: StayPriceInput): PricedStay {
     codeBeaten,
     totalMinor: nightsMinor + charges.chargesMinor,
   };
+}
+
+/**
+ * What the nights cost when the whole stay is to come to `totalMinor`: a host agrees on one
+ * figure on the phone, and the fees and taxes are inside it. Null when the charges alone come to
+ * more. Where VAT is added on top, a total that no price of the nights gives is met to the
+ * nearest minor unit.
+ */
+export function nightsForTotal(
+  input: Omit<StayChargesInput, "nightsMinor">,
+  totalMinor: number,
+): number | null {
+  const whole = (nightsMinor: number): number =>
+    nightsMinor + stayCharges({ ...input, nightsMinor }).chargesMinor;
+  if (totalMinor < whole(0)) return null;
+  const bare = stayCharges({ ...input, nightsMinor: 0 });
+  const added = input.taxes.vatBps > 0 && !bare.vatIncluded;
+  const before = totalMinor - bare.cityTaxMinor;
+  const net = added
+    ? Money.of(before, input.currency).multiply(10_000, 10_000 + input.taxes.vatBps, "half-up")
+        .minor
+    : before;
+  const guess = Math.max(0, net - bare.feesMinor - bare.extrasMinor);
+  return [guess - 1, guess, guess + 1]
+    .filter((n) => n >= 0)
+    .reduce((best, n) =>
+      Math.abs(whole(n) - totalMinor) < Math.abs(whole(best) - totalMinor) ? n : best,
+    );
 }

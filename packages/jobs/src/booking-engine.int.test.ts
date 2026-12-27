@@ -7,6 +7,7 @@ import {
   FakePaymentProvider,
   Id,
   type Crypto,
+  type DomainEvent,
   type PaymentIntent,
   type PaymentIntentRequest,
   type PaymentProvider,
@@ -14,6 +15,7 @@ import {
 import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
+  drainOutbox,
   DrizzleBookingEngineRepository,
   DrizzleChannelRepository,
   DrizzleGuideRepository,
@@ -39,6 +41,7 @@ import {
   sendAbandonmentMails,
   type EngineDeps,
 } from "./booking-engine.js";
+import { refundAsked } from "./refunds.js";
 
 /**
  * M7 exit (spec 15, spec 10): a hold takes the room out of availability for every
@@ -390,10 +393,15 @@ describe("confirm (BE-6, BE-7)", () => {
     const open = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
     expect(open?.access.state).toBe("revealed");
     clock.set("2026-05-04T09:00:00Z");
-    const cancel = await guestCancel(deps, ORG, bookingId, run);
+    const cancel = await run((tx) => guestCancel(deps, tx, ORG, bookingId));
     expect(cancel.feeMinor).toBe(0);
-    // everything the card paid comes back: room nights plus the city tax
-    expect(cancel.refundedMinor).toBe(before!.totalMinor + 800);
+    // everything the card paid goes back: room nights plus the city tax
+    expect(cancel.backMinor).toBe(before!.totalMinor + 800);
+    const asked: DomainEvent[] = [];
+    await withoutTenant(handle.db, (tx) =>
+      drainOutbox(tx, { publish: async (e) => void asked.push(e) }, 1_000),
+    );
+    for (const e of asked.filter((x) => x.type === "payment.refund")) await refundAsked(deps, e);
     expect(payments.refunds).toHaveLength(1);
     expect(await availability("2026-05-10")).toBe(1);
     const gone = await run((tx) => guestPortal(deps, tx, ORG, bookingId));

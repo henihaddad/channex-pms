@@ -246,7 +246,7 @@ export interface ReservationQuery {
   limit?: number;
   offset?: number;
 }
-export interface DirectReservationInput {
+export interface DirectStayInput {
   propertyId: string;
   roomTypeId: string;
   ratePlanId: string;
@@ -256,14 +256,49 @@ export interface DirectReservationInput {
   departureDate: string;
   adults: number;
   children?: number;
+  pets?: number;
+  /** Everything the guest pays, fees and taxes inside, minor units; omit to follow the price list. */
+  totalMinor?: number;
+  /** Ids of the charges this guest does not pay (`charges` of a quote), separated by commas. */
+  leaveOff?: string;
+}
+export interface DirectReservationInput extends DirectStayInput {
   /** First name and surname. */
   guestName: string;
   email?: string;
   phone?: string;
   language?: string;
-  /** Overrides the rate plan's price, minor units. */
-  totalMinor?: number;
+  /** Book although it breaks the property's own rules (`ownRules` of a quote). */
+  setRulesAside?: boolean;
+  /** Email the guest the confirmation and the link to their booking page. */
+  sendConfirmation?: boolean;
+  /** Email the guest a payment link on the day each amount is due. */
+  askForPayments?: boolean;
   note?: string;
+}
+/** What a direct stay costs, what the total is made of, and when each amount is due. */
+export interface StayPrice {
+  currency: string;
+  nights: number;
+  /** null when the stay cannot be priced. */
+  totalMinor: number | null;
+  /** The nights before the discount. */
+  nightsMinor: number | null;
+  discountMinor: number;
+  charges: Array<{ id: string; name: string; amountMinor: number; leftOff: boolean }>;
+  vatMinor: number;
+  /** The prices already contain the VAT. */
+  vatIncluded: boolean;
+  payments: Array<{ dueOn: string; amountMinor: number; for: string }>;
+}
+export interface StayQuote extends StayPrice {
+  bookable: boolean;
+  /** Why it cannot be booked. */
+  blocked: string[];
+  /** The property's own rules it breaks, which the host may set aside. */
+  ownRules: string[];
+  /** What the room sleeps, when the party is larger. */
+  tooManyGuestsFor: number | null;
 }
 export interface ConversationSummary extends ConversationReading {
   id: string;
@@ -475,13 +510,20 @@ export function createClient(opts: ClientOptions) {
         ),
       get: (id: string) => call<Record<string, unknown>>("GET", `/api/v1/reservations/${id}`),
       create: (input: DirectReservationInput) =>
-        call<{ reservationId: string; status: string }>("POST", "/api/v1/reservations", input),
-      cancel: (id: string, propertyId: string) =>
-        call<{ reservationId: string; status: string; cancellationFeeMinor: number }>(
+        call<StayPrice & { reservationId: string; status: string }>(
           "POST",
-          `/api/v1/reservations/${id}/cancel`,
-          { propertyId },
+          "/api/v1/reservations",
+          input,
         ),
+      /** The policy's fee stays owed unless `waiveFee`; what was paid beyond it goes back. */
+      cancel: (id: string, propertyId: string, opts: { waiveFee?: boolean } = {}) =>
+        call<{
+          reservationId: string;
+          status: string;
+          currency: string;
+          cancellationFeeMinor: number;
+          refundMinor: number;
+        }>("POST", `/api/v1/reservations/${id}/cancel`, { propertyId, ...opts }),
       /** Another room of the same type, by its name. */
       move: (id: string, propertyId: string, room: string) =>
         call<{ reservationId: string; room: string; moved: boolean }>(
@@ -587,6 +629,16 @@ export function createClient(opts: ClientOptions) {
       /** Why a night costs what it costs. */
       explain: (q: { propertyId: string; ratePlanId: string; date: string }) =>
         call<Record<string, unknown>>("GET", "/api/v1/pricing/explain", undefined, q),
+      /** What a direct stay would cost, fees and taxes included, and whether it can be booked. */
+      quote: (input: DirectStayInput) =>
+        call<StayQuote>(
+          "GET",
+          "/api/v1/pricing/quote",
+          undefined,
+          Object.fromEntries(
+            Object.entries(input).map(([k, v]) => [k, v === undefined ? undefined : String(v)]),
+          ),
+        ),
       apply: (input: {
         propertyId: string;
         ratePlanIds?: string[];

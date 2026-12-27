@@ -80,7 +80,7 @@ const LINE_TITLES: Partial<Record<FolioLineKind, readonly string[]>> = {
  * How many times a line written by the product counts ("Pet fee × 2" is 2), so a screen can say
  * it in the reader's language; null when the words are somebody's own and stand as they are.
  */
-export function standardLine(kind: FolioLineKind | string, description: string): number | null {
+export function standardLine(kind: string, description: string): number | null {
   const titles = (LINE_TITLES as Record<string, readonly string[] | undefined>)[kind] ?? [];
   const [, title = "", count] = /^(.*?)(?: × (\d+))?$/.exec(description.trim()) ?? [];
   return titles.includes(title) ? Number(count ?? 1) : null;

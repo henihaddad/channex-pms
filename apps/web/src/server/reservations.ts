@@ -1,69 +1,23 @@
+import { soldHere, type BookingRevisionPayload } from "@pms/core";
 import {
-  cancellationFee,
-  checkSellable,
-  directBookingChange,
-  directBookingRevision,
-  Id,
-  soldHere,
-  spreadTotal,
-  type BookingRevisionPayload,
-} from "@pms/core";
-import {
-  DrizzleAriStore,
-  DrizzleBillingRepository,
   DrizzleOperationsRepository,
-  DrizzlePropertyRepository,
   DrizzleReservationRepository,
   DrizzleRoomsRepository,
   rawRows,
   sql,
 } from "@pms/db";
-import { applyDirectRevision } from "@pms/jobs";
+import {
+  applyDirectRevision,
+  bookStaffStay,
+  cancelFeeNow,
+  cancelStay,
+  type StaffBooking,
+  type StaffPrice,
+} from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
 import { moveRooms, roomChoices } from "./rooms";
-
-/** The sellability check and price the staff form shows before saving; the same check the create runs. */
-export async function staffCheck(
-  ctx: ActorCtx,
-  i: {
-    propertyId: string;
-    roomTypeId: string;
-    ratePlanId: string;
-    arrivalDate: string;
-    departureDate: string;
-  },
-) {
-  const rateCells = await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).rateCells(
-    i.ratePlanId,
-    i.arrivalDate,
-    i.departureDate,
-  );
-  const avail = await new DrizzleAriStore(ctx.tx).loadDesired(
-    i.propertyId,
-    i.arrivalDate,
-    i.departureDate,
-  );
-  const check = checkSellable({
-    arrivalDate: i.arrivalDate,
-    departureDate: i.departureDate,
-    rateCells,
-    availability: new Map(
-      avail.availability
-        .filter((a) => a.roomTypeId === i.roomTypeId)
-        .map((a) => [a.date, a.availability]),
-    ),
-  });
-  const [prop] = await rawRows<{ currency: string }>(
-    ctx.tx,
-    sql`select currency from property where id = ${i.propertyId}`,
-  );
-  const first = rateCells.find((c) => c.date === i.arrivalDate)?.values;
-  const longest = Math.max(first?.minStayArrival ?? 0, first?.minStay ?? 0);
-  const minStay = longest > 1 ? longest : null;
-  return { check, currency: prop?.currency ?? "EUR", minStay };
-}
 
 /** One apply path for staff, phone, walk-in and direct bookings (spec 08 §8.11); the engine uses the same function. */
 export async function applyDirect(ctx: ActorCtx, rev: BookingRevisionPayload): Promise<string> {
@@ -71,40 +25,25 @@ export async function applyDirect(ctx: ActorCtx, rev: BookingRevisionPayload): P
   return applyDirectRevision(c, ctx.tx, ctx.orgId, rev, "direct_booking");
 }
 
-export interface StaffBookingInput {
-  propertyId: string;
-  roomTypeId: string;
-  ratePlanId: string;
+export interface StaffBookingInput extends Omit<StaffBooking, "createdBy"> {
   /** The very room the guest was promised, where the type has several; otherwise given later. */
   unitId?: string | undefined;
-  /** First night and check-out day: a half-open stay (rule 5). */
-  arrivalDate: string;
-  departureDate: string;
-  adults: number;
-  children: number;
-  guest: { name: string; surname: string };
-  email?: string | undefined;
-  phone?: string | undefined;
-  language?: string | undefined;
-  /** A total typed over the rate plan's price, in minor units; null keeps the plan's price. */
-  totalMinor: number | null;
-  /** Money already received at booking: recorded on the folio as a payment. */
-  payment: "later" | "card" | "cash" | "bank_transfer";
   note?: string | undefined;
-  source: "staff" | "phone" | "walk_in" | "direct";
 }
+export type StaffBookingResult =
+  | { ok: true; bookingId: string; price: StaffPrice }
+  | { ok: false; error: string; reasons: string[]; price: StaffPrice | null };
 
 /**
  * A staff, phone, walk-in or API booking (spec 08 §8.11): checked against local availability
- * and restrictions, priced from the rate plan unless a total is given, applied through the
- * one direct-booking path, and pushed to the channels by the worker.
+ * and restrictions, priced like the website unless a total is given, applied through the one
+ * direct-booking path, and pushed to the channels by the worker.
  */
 export async function createStaffBooking(
   ctx: ActorCtx,
   input: StaffBookingInput,
-): Promise<{ ok: true; bookingId: string } | { ok: false; error: string; reasons: string[] }> {
+): Promise<StaffBookingResult> {
   const c = await container();
-  const { check, currency } = await staffCheck(ctx, input);
   if (input.unitId) {
     // held until the booking is written, so nobody else can be given the room in between
     await new DrizzleRoomsRepository(ctx.tx).lockProperty(input.propertyId);
@@ -114,56 +53,26 @@ export async function createStaffBooking(
         ok: false,
         error: `Room ${room.name} is taken`,
         reasons: [`room_taken:${room.name}`],
+        price: null,
       };
   }
-  const priced =
-    input.totalMinor !== null && check.ok
-      ? {
-          ...check,
-          nightly: spreadTotal(check.nightly, input.totalMinor),
-          totalMinor: input.totalMinor,
-        }
-      : check;
-  const rev = directBookingRevision(
-    {
-      bookingId: Id.next(),
-      propertyId: input.propertyId,
-      roomTypeId: input.roomTypeId,
-      ratePlanId: input.ratePlanId,
-      arrivalDate: input.arrivalDate,
-      departureDate: input.departureDate,
-      currency,
-      occupancy: { adults: input.adults, children: input.children, infants: 0 },
-      customer: {
-        ...input.guest,
-        ...(input.email ? { email: input.email } : {}),
-        ...(input.phone ? { phone: input.phone } : {}),
-        ...(input.language ? { language: input.language } : {}),
-      },
-      source: input.source,
-      nowIso: c.clock.now().toString(),
-    },
-    priced,
-  );
-  if (!rev.ok) return { ok: false, error: rev.error.message, reasons: check.reasons };
-  const id = await applyDirect(ctx, rev.value);
-  if (input.unitId) await giveRoom(ctx, input.propertyId, id, input.unitId);
-  if (input.payment !== "later") {
-    const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
-    await billing.addPayment(
-      await billing.ensureFolio(id),
-      { method: input.payment, amountMinor: priced.totalMinor, state: "captured" },
-      ctx.userId,
-    );
-  }
+  const r = await bookStaffStay(c, ctx.tx, ctx.orgId, { ...input, createdBy: ctx.userId });
+  if (!r.ok)
+    return {
+      ok: false,
+      error: r.error,
+      reasons: [...r.price.blocked, ...r.price.broken],
+      price: r.price,
+    };
+  if (input.unitId) await giveRoom(ctx, input.propertyId, r.bookingId, input.unitId);
   if (input.note?.trim())
     await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addNote({
       subjectType: "booking",
-      subjectId: id,
+      subjectId: r.bookingId,
       body: input.note.trim(),
       authorId: ctx.userId,
     });
-  return { ok: true, bookingId: id };
+  return r;
 }
 
 /** Put a booking's only room where the host asked. */
@@ -180,12 +89,17 @@ async function giveRoom(
   if (r) await moveRooms(ctx, propertyId, [{ bookingRoomId: r.id, unitId }]);
 }
 
-/** A direct booking cancels here with the policy fee; an OTA booking is cancelled at the OTA. */
+/**
+ * A direct booking is cancelled here, at the fee its property's policy asks for unless the host
+ * waives it; what the guest paid beyond that goes back to their card (PAY-9). A channel's
+ * booking is cancelled on the channel.
+ */
 export async function cancelDirectBooking(
   ctx: ActorCtx,
   bookingId: string,
   propertyId: string,
-): Promise<{ cancellationFeeMinor: number; currency: string }> {
+  opts: { waiveFee?: boolean } = {},
+): Promise<{ cancellationFeeMinor: number; refundMinor: number; currency: string }> {
   const c = await container();
   const d = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).detail(bookingId);
   if (!d || d.propertyId !== propertyId)
@@ -199,32 +113,13 @@ export async function cancelDirectBooking(
     );
   if (d.status === "cancelled")
     throw new HttpProblem(409, "already_cancelled", "This reservation is already cancelled");
-  const last = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
-    ctx.tx,
-    sql`select normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n from booking_revision where booking_id = ${bookingId} order by inserted_at desc limit 1`,
-  );
-  const prev = last[0]!.normalised;
-  const cancel = directBookingChange(
-    { ...prev, raw: {} },
-    { status: "cancelled", nowIso: c.clock.now().toString(), sequence: last[0]!.n + 1 },
-  );
-  await applyDirect(ctx, cancel);
-  const today = c.clock.today(d.timezone).toString();
-  const fee = cancellationFee(
-    { type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 100 },
-    {
-      arrivalDate: d.arrivalDate,
-      totalMinor: d.totalAmountMinor,
-      firstNightMinor: d.rooms[0]?.days[0]?.amountMinor ?? 0,
-    },
-    today,
-  );
-  const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
-  if (fee > 0)
-    await billing.addLine(
-      await billing.ensureFolio(bookingId),
-      { kind: "cancellation_fee", description: "Cancellation fee", date: today, amountMinor: fee },
-      ctx.userId,
-    );
-  return { cancellationFeeMinor: fee, currency: d.currency };
+  const fee = (await cancelFeeNow(c, ctx.tx, ctx.orgId, bookingId))!;
+  const feeMinor = opts.waiveFee ? 0 : fee.feeMinor;
+  const { backMinor } = await cancelStay(c, ctx.tx, ctx.orgId, bookingId, {
+    feeMinor,
+    today: fee.today,
+    reason: "Cancelled by the host",
+    createdBy: ctx.userId,
+  });
+  return { cancellationFeeMinor: feeMinor, refundMinor: backMinor, currency: d.currency };
 }

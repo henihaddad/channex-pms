@@ -10,6 +10,7 @@ import {
   sql,
   SHIPPED_VIEWS,
 } from "@pms/db";
+import { priceStaffStay, type StaffPrice } from "@pms/jobs";
 import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
@@ -385,11 +386,91 @@ export const getReservation = op({
   },
 });
 
+/** Who stays, where and when, and what this guest is let off: the same for a price and a booking. */
+const directStay = {
+  propertyId: id,
+  roomTypeId: id,
+  ratePlanId: id,
+  arrivalDate: day.describe("First night (check-in day), YYYY-MM-DD"),
+  departureDate: day.describe("Check-out day, YYYY-MM-DD"),
+  adults: z.coerce.number().int().min(1).max(50),
+  children: z.coerce.number().int().min(0).max(50).default(0),
+  pets: z.coerce.number().int().min(0).max(20).default(0),
+  totalMinor: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe(
+      "Everything the guest pays in minor units, fees and taxes inside, when the host agreed a figure. Leave it out to follow the price list.",
+    ),
+  leaveOff: z
+    .string()
+    .max(1000)
+    .optional()
+    .describe(
+      "Ids of the charges this guest does not pay, separated by commas (the `charges` of quote_stay)",
+    ),
+};
+const listOf = (text: string | undefined) =>
+  (text ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+/** The price of a direct stay as the API says it: the total, what it is made of, when it is due. */
+function stayPriceOf(p: StaffPrice) {
+  const x = p.priced;
+  return {
+    currency: p.currency,
+    nights: p.nights,
+    totalMinor: x?.totalMinor ?? null,
+    nightsMinor: x ? x.roomMinor : null,
+    discountMinor: x?.discount?.amountMinor ?? 0,
+    charges: p.charges.map((c) => ({
+      id: c.id,
+      name: c.fee ? (c.fee.name ?? `${c.fee.kind.replace("_", " ")} fee`) : "city tax",
+      amountMinor: c.amountMinor,
+      leftOff: c.waived,
+    })),
+    vatMinor: x?.vatMinor ?? 0,
+    vatIncluded: x?.vatIncluded ?? false,
+    payments: p.plan.map((d) => ({ dueOn: d.dueOn, amountMinor: d.amountMinor, for: d.name })),
+  };
+}
+
+export const quoteStay = op({
+  name: "quote_stay",
+  title: "Price a direct stay",
+  description:
+    "What a direct stay would cost and whether it can be booked, without booking it: the total with every fee, tax and discount, when each amount is due, and what stands in the way. `blocked` cannot be booked; `ownRules` are the property's own rules (minimum stay, closed arrival) that the host may set aside. Get roomTypeId and ratePlanId from list_properties.",
+  permission: "ari:read",
+  scope: "property",
+  write: false,
+  resolveScope: byProperty,
+  schema: z.object(directStay),
+  rest: { method: "GET", path: "/api/v1/pricing/quote" },
+  run: async (ctx, i) => {
+    const p = await priceStaffStay(await container(), ctx.tx, ctx.orgId, {
+      ...i,
+      totalMinor: i.totalMinor ?? null,
+      waived: listOf(i.leaveOff),
+    });
+    return {
+      bookable: p.priced !== null && p.broken.length === 0,
+      blocked: p.blocked,
+      ownRules: p.broken,
+      tooManyGuestsFor: p.crowded?.sleeps ?? null,
+      ...stayPriceOf(p),
+    };
+  },
+});
+
 export const createReservation = op({
   name: "create_reservation",
   title: "Create a direct reservation",
   description:
-    "Book a stay directly (a phone or repeat guest, no OTA). Checks availability and restrictions first and blocks the nights on every channel. arrivalDate is the first night, departureDate the check-out day. Price comes from the rate plan unless totalMinor is given. Get roomTypeId and ratePlanId from list_properties.",
+    "Book a stay directly (a phone or repeat guest, no OTA). Checks availability and the property's rules first and blocks the nights on every channel. arrivalDate is the first night, departureDate the check-out day. Priced like the property's website, fees and taxes included, unless totalMinor is given; quote_stay shows the price first. Writes to the guest only when sendConfirmation or askForPayments is true: ask the host before setting them.",
   permission: "booking:create",
   scope: "property",
   write: true,
@@ -397,38 +478,44 @@ export const createReservation = op({
   subject: () => ({ kind: "booking", id: "new" }),
   redact: ["guestName", "email", "phone", "note"],
   schema: z.object({
-    propertyId: id,
-    roomTypeId: id,
-    ratePlanId: id,
-    arrivalDate: day.describe("First night (check-in day), YYYY-MM-DD"),
-    departureDate: day.describe("Check-out day, YYYY-MM-DD"),
-    adults: z.coerce.number().int().min(1).max(50),
-    children: z.coerce.number().int().min(0).max(50).default(0),
+    ...directStay,
     guestName: z.string().trim().min(3).max(200).describe("First name and surname"),
     email: z.string().email().optional(),
     phone: z.string().max(40).optional(),
     language: z.string().max(8).optional(),
-    totalMinor: z.coerce
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe("Total for the stay in minor units, overriding the rate plan's price"),
+    setRulesAside: z
+      .boolean()
+      .default(false)
+      .describe("Book although it breaks the property's own rules (`ownRules` of quote_stay)"),
+    sendConfirmation: z
+      .boolean()
+      .default(false)
+      .describe("Email the guest the confirmation and the link to their booking page"),
+    askForPayments: z
+      .boolean()
+      .default(false)
+      .describe("Email the guest a payment link on the day each amount is due"),
     note: z.string().max(2000).optional().describe("Internal note on the reservation"),
   }),
   rest: { method: "POST", path: "/api/v1/reservations", status: 201 },
   run: async (ctx, i) => {
     const guest = splitFullName(i.guestName);
     if (!guest) throw new HttpProblem(422, "guest_name", "Give the guest's first name and surname");
+    if ((i.sendConfirmation || i.askForPayments) && !i.email)
+      throw new HttpProblem(422, "guest_email", "Give the guest's email to write to them");
     const r = await createStaffBooking(ctx, {
       ...i,
       guest,
       totalMinor: i.totalMinor ?? null,
+      waived: listOf(i.leaveOff),
+      allowBroken: i.setRulesAside,
+      confirm: i.sendConfirmation,
+      askGuest: i.askForPayments,
       payment: "later",
       source: "staff",
     });
     if (!r.ok) throw new HttpProblem(422, "not_sellable", r.error, r.reasons.join("; "));
-    return { reservationId: r.bookingId, status: "new" };
+    return { reservationId: r.bookingId, status: "new", ...stayPriceOf(r.price) };
   },
 });
 
@@ -436,14 +523,21 @@ export const cancelReservation = op({
   name: "cancel_reservation",
   title: "Cancel a direct reservation",
   description:
-    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel; the cancellation policy fee, if any, is added to the folio. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
+    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel. The guest keeps owing the cancellation policy's fee unless waiveFee is true, and what they paid beyond it goes back to their card at once. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
   permission: "booking:cancel",
   scope: "property",
   write: true,
   destructive: true,
   resolveScope: byProperty,
   subject: (i) => ({ kind: "booking", id: i.reservationId }),
-  schema: z.object({ reservationId: id, propertyId: id }),
+  schema: z.object({
+    reservationId: id,
+    propertyId: id,
+    waiveFee: z
+      .boolean()
+      .default(false)
+      .describe("Cancel free of charge, whatever the policy says"),
+  }),
   rest: {
     method: "POST",
     path: "/api/v1/reservations/{id}/cancel",
@@ -452,7 +546,7 @@ export const cancelReservation = op({
   run: async (ctx, i) => ({
     reservationId: i.reservationId,
     status: "cancelled",
-    ...(await cancelDirectBooking(ctx, i.reservationId, i.propertyId)),
+    ...(await cancelDirectBooking(ctx, i.reservationId, i.propertyId, { waiveFee: i.waiveFee })),
   }),
 });
 
@@ -836,6 +930,7 @@ export const OPS: readonly Op[] = [
   ...PRICING_OPS,
   listReservations,
   getReservation,
+  quoteStay,
   createReservation,
   ...STAY_OPS,
   cancelReservation,

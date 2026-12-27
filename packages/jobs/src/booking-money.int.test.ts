@@ -10,12 +10,14 @@ import {
   LocalDate,
   type BookingRevisionPayload,
   type Crypto,
+  type DomainEvent,
   type PaymentRule,
   type PricingDefaults,
 } from "@pms/core";
 import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
+  drainOutbox,
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
   DrizzlePaymentRuleRepository,
@@ -34,9 +36,11 @@ import {
 import { createLogger } from "@pms/runtime";
 import {
   applyDirectRevision,
+  cancelStay,
   confirmBooking,
   createHold,
   enableDirectChannel,
+  expireHolds,
   guestCancel,
   guestPortal,
   saveHoldGuest,
@@ -53,7 +57,14 @@ import {
   payScheduled,
   requestPayment,
 } from "./payments.js";
-import { giveBack } from "./refunds.js";
+import { giveBack, refundAsked } from "./refunds.js";
+import { sendConfirmation } from "./guest-mail.js";
+import {
+  bookStaffStay,
+  priceStaffStay,
+  type StaffBooking,
+  type StaffStay,
+} from "./staff-booking.js";
 
 /**
  * Spec 10 §10.2b and §10.4b: a direct booking carries its fees, extras and taxes on its folio
@@ -102,6 +113,16 @@ const balance = rule({
   amount: { kind: "remainder" },
   position: 1,
 });
+
+/** What was asked for since the last look, as the queue would deliver it. */
+const events = async (type: string): Promise<DomainEvent[]> => {
+  const out: DomainEvent[] = [];
+  await withoutTenant(handle.db, (tx) =>
+    drainOutbox(tx, { publish: async (e) => void out.push(e) }, 1_000),
+  );
+  return out.filter((e) => e.type === type);
+};
+const refundEvents = () => events("payment.refund");
 
 const pricing = async (patch: Partial<PricingDefaults>): Promise<void> => {
   await run(async (tx) => {
@@ -557,7 +578,17 @@ describe("cancelling and giving money back (PAY-9)", () => {
     expect(await paid(id)).toBe(6_240);
     const before = payments.refunds.length;
     // free until three days before: everything goes back
-    expect(await guestCancel(deps, ORG, id, run)).toEqual({ feeMinor: 0, refundedMinor: 6_240 });
+    expect(await run((tx) => guestCancel(deps, tx, ORG, id))).toEqual({
+      feeMinor: 0,
+      backMinor: 6_240,
+    });
+    // the booking is cancelled first; the processor is asked once that is written
+    expect(payments.refunds.slice(before)).toEqual([]);
+    const asked = await refundEvents();
+    expect(asked).toHaveLength(1);
+    expect(await refundAsked(deps, asked[0]!)).toEqual({ refundedMinor: 6_240, leftMinor: 0 });
+    // the queue may deliver it twice
+    expect(await refundAsked(deps, asked[0]!)).toEqual({ refundedMinor: 0, leftMinor: 0 });
     expect(payments.refunds.slice(before)).toEqual([
       { intentId: expect.any(String), amountMinor: 6_240 },
     ]);
@@ -621,10 +652,11 @@ describe("cancelling and giving money back (PAY-9)", () => {
     const id = await book("2026-03-04", "2026-03-06");
     // booked inside the fortnight: everything was due at once
     expect(await paid(id)).toBe(20_800);
-    expect(await guestCancel(deps, ORG, id, run)).toEqual({
+    expect(await run((tx) => guestCancel(deps, tx, ORG, id))).toEqual({
       feeMinor: 20_000,
-      refundedMinor: 800,
+      backMinor: 800,
     });
+    for (const e of await refundEvents()) await refundAsked(deps, e);
     const s = await stay(id);
     expect([stayCost(s), s.receivedMinor]).toEqual([20_000, 20_000]);
   });
@@ -744,5 +776,215 @@ describe("a channel's booking that is paid here", () => {
     });
     // the channel has the money: nothing is asked for here
     expect(await open(id)).toEqual([]);
+  });
+});
+
+describe("a booking the host takes on the phone (spec 08 §8.11)", () => {
+  const once = { includedGuests: null, minNights: null, maxNights: null, name: null } as const;
+  beforeAll(() =>
+    pricing({
+      fees: [
+        { id: "clean", kind: "cleaning", amountMinor: 6_000, per: "stay", ...once },
+        { id: "pet", kind: "pet", amountMinor: 2_500, per: "stay", ...once },
+      ],
+    }),
+  );
+  /** The nights go back on sale for the next test. */
+  const free = (id: string) =>
+    run((tx) =>
+      cancelStay(deps, tx, ORG, id, { feeMinor: 0, today: "2026-03-02", reason: "test" }),
+    );
+  const stayFor = (o: Partial<StaffStay> = {}): StaffStay => ({
+    propertyId,
+    roomTypeId,
+    ratePlanId,
+    arrivalDate: "2026-04-06",
+    departureDate: "2026-04-13",
+    adults: 2,
+    children: 0,
+    pets: 0,
+    waived: [],
+    totalMinor: null,
+    ...o,
+  });
+  const price = (o: Partial<StaffStay> = {}) =>
+    run((tx) => priceStaffStay(deps, tx, ORG, stayFor(o)));
+  const take = async (o: Partial<StaffBooking> = {}) => {
+    const r = await run((tx) =>
+      bookStaffStay(deps, tx, ORG, {
+        ...stayFor(o),
+        guest: { name: "Joana", surname: "Reis" },
+        payment: "later",
+        allowBroken: false,
+        askGuest: true,
+        confirm: false,
+        source: "phone",
+        createdBy: Id.next(),
+        ...o,
+      }),
+    );
+    if (!r.ok) throw new Error(r.error);
+    return r.bookingId;
+  };
+
+  it("asks what the website asks for the same stay, to the cent", async () => {
+    const site = await run((tx) =>
+      createHold(deps, tx, ORG, {
+        propertyId,
+        roomTypeId,
+        ratePlanId,
+        arrivalDate: "2026-04-06",
+        departureDate: "2026-04-13",
+        adults: 2,
+        children: 0,
+        childAges: [],
+        pets: 1,
+        extras: [],
+        promoCode: null,
+        locale: "en",
+      }),
+    );
+    await run((tx) =>
+      tx.execute(
+        sql`update booking_hold set expires_at = '2026-01-01T00:00:00Z' where id = ${site.holdId}`,
+      ),
+    );
+    await expireHolds(deps, ORG);
+    const p = await price({ pets: 1 });
+    // a week with a dog: 7 × €100 less 10 %, €60 cleaning, €25 for the dog, €28 city tax
+    expect(p.priced?.totalMinor).toBe(74_300);
+    expect(p.priced?.totalMinor).toBe(site.quote.totalMinor);
+    expect(p.priced?.discount).toMatchObject({ kind: "weekly", amountMinor: 7_000 });
+    expect(p.plan.map((i) => [i.name, i.dueOn, i.amountMinor])).toEqual([
+      ["Deposit", "2026-03-02", 22_290],
+      ["Balance", "2026-03-23", 52_010],
+    ]);
+    expect(p.charges.map((c) => [c.id, c.amountMinor, c.waived])).toEqual([
+      ["clean", 6_000, false],
+      ["pet", 2_500, false],
+      ["city_tax", 2_800, false],
+    ]);
+  });
+
+  it("writes the same price on the folio, and the plan the guest will follow", async () => {
+    const id = await take({ pets: 1, email: "joana@example.com", language: "pt" });
+    const s = await stay(id);
+    expect([s.nightsMinor, stayCost(s)]).toEqual([63_000, 74_300]);
+    expect(await open(id)).toEqual([
+      ["Deposit", "2026-03-02", 22_290],
+      ["Balance", "2026-03-23", 52_010],
+    ]);
+    // the guest can be written to from the inbox, and gets the automatic messages
+    const [t] = await run((tx) =>
+      rawRows<{ provider: string; language: string }>(
+        tx,
+        sql`select provider, guest_language as language from message_thread where booking_id = ${id}`,
+      ),
+    );
+    expect(t).toEqual({ provider: "direct", language: "pt" });
+    await free(id);
+  });
+
+  it("leaves a fee and the city tax off when the host says so, also after the dates move", async () => {
+    const id = await take({ waived: ["clean", "city_tax"] });
+    expect(stayCost(await stay(id))).toBe(63_000);
+    await move(id, "2026-04-06", "2026-04-09");
+    expect(await lines(id)).toEqual([]);
+    expect(stayCost(await stay(id))).toBe(30_000);
+    await free(id);
+  });
+
+  it("a figure agreed on the phone is the whole price, fees and taxes inside", async () => {
+    const p = await price({ totalMinor: 60_000 });
+    expect([p.priced?.totalMinor, p.listMinor, p.leastMinor]).toEqual([60_000, 71_800, 8_800]);
+    expect(p.priced?.discount).toBeNull();
+    const id = await take({ totalMinor: 60_000 });
+    const s = await stay(id);
+    expect([s.nightsMinor, stayCost(s)]).toEqual([51_200, 60_000]);
+    await free(id);
+    // less than the fees and the tax alone: the form says what the least is
+    const low = await price({ totalMinor: 8_000 });
+    expect([low.priced, low.leastMinor, low.blocked]).toEqual([null, 8_800, []]);
+    await expect(take({ totalMinor: 8_000 })).rejects.toThrow(/fees and taxes alone/);
+  });
+
+  it("money received at the desk pays everything, and nothing more is asked", async () => {
+    const id = await take({ payment: "cash" });
+    const s = await stay(id);
+    expect([stayCost(s), s.receivedMinor]).toEqual([71_800, 71_800]);
+    expect(await open(id)).toEqual([]);
+    await free(id);
+  });
+
+  it("a host may break their own rules, never sell a night twice", async () => {
+    await run((tx) =>
+      tx.execute(
+        sql`update rate_day set values = values || jsonb_build_object('minStayArrival', 5) where date = '2026-04-20'`,
+      ),
+    );
+    const short = { arrivalDate: "2026-04-20", departureDate: "2026-04-22" };
+    const p = await price(short);
+    expect([p.blocked, p.broken, p.minStay]).toEqual([[], ["minimum stay 5 nights"], 5]);
+    expect(p.priced?.totalMinor).toBe(20_000 + 6_000 + 800);
+    await expect(take(short)).rejects.toThrow("minimum stay 5 nights");
+    const id = await take({ ...short, allowBroken: true });
+    const taken = await price(short);
+    expect(taken.blocked).toEqual([
+      "no availability on 2026-04-20",
+      "no availability on 2026-04-21",
+    ]);
+    await expect(take({ ...short, allowBroken: true })).rejects.toThrow(/no availability/);
+    await free(id);
+  });
+
+  it("a night without a price can be sold at an agreed figure", async () => {
+    await run((tx) =>
+      tx.execute(sql`update rate_day set values = values - 'rate' where date = '2026-04-26'`),
+    );
+    const dates = { arrivalDate: "2026-04-25", departureDate: "2026-04-28" };
+    expect((await price(dates)).blocked).toEqual(["no rate for 2026-04-26"]);
+    const p = await price({ ...dates, totalMinor: 40_000 });
+    expect([p.blocked, p.priced?.totalMinor, p.listMinor]).toEqual([[], 40_000, null]);
+    expect(Object.values(p.nightly)).toEqual([10_933, 10_933, 10_934]);
+  });
+
+  it("says when the room is too small", async () => {
+    const [rt] = await run((tx) =>
+      rawRows<{ n: number }>(
+        tx,
+        sql`select max_occupancy::int as n from room_type where id = ${roomTypeId}`,
+      ),
+    );
+    expect((await price({ adults: rt!.n })).crowded).toBeNull();
+    expect((await price({ adults: rt!.n, children: 1 })).crowded).toEqual({
+      guests: rt!.n + 1,
+      sleeps: rt!.n,
+    });
+  });
+
+  it("mails the confirmation with a link that works, once the booking is written", async () => {
+    const id = await take({ confirm: true, email: "joana@example.com", language: "fr" });
+    expect(mails).toEqual([]);
+    const [e] = await events("guest.confirmation");
+    expect(JSON.stringify(e!.payload)).not.toContain("token");
+    expect(await sendConfirmation(deps, e!)).toBe(true);
+    expect(mails[0]).toMatchObject({
+      to: "joana@example.com",
+      template: "booking_confirmation",
+      locale: "fr",
+      params: { name: "Joana", property: "Alfama Loft", brand: "O", nextDate: "2026-03-02" },
+    });
+    expect(mails[0]!.params.total!.replace(/\s/g, " ")).toBe("718,00 €");
+    const token = new URL(mails[0]!.params.portalUrl!).searchParams.get("token")!;
+    const [session] = await run((tx) =>
+      rawRows<{ id: string }>(
+        tx,
+        sql`select booking_id as id from guest_session where token_hash = ${crypto.sha256Hex(token)}`,
+      ),
+    );
+    expect(session!.id).toBe(id);
+    await free(id);
+    // a booking cancelled in the meantime is not confirmed to anybody
+    expect(await sendConfirmation(deps, e!)).toBe(false);
   });
 });

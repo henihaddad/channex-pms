@@ -1,7 +1,16 @@
 import { PRIORITY, QUEUES, type QueueName } from "@pms/runtime";
 
+/** Calls to a processor, a bank or a mail server that somebody is waiting for: tried again when it cannot be reached. */
+const TRY_AGAIN = new Set(["payment.refund", "payout.execute", "guest.confirmation"]);
+
 /** Which queue an event type lands on. Unrouted events go to `system` so nothing is silently dropped. */
-export function routeEvent(type: string): { queue: QueueName; priority: number } {
+export function routeEvent(type: string): {
+  queue: QueueName;
+  priority: number;
+  /** Tries before the job is given up, for a queue that does not retry by itself. */
+  attempts?: number;
+} {
+  if (TRY_AGAIN.has(type)) return { queue: QUEUES.system, priority: PRIORITY.high, attempts: 8 };
   if (type.startsWith("ari.")) return { queue: QUEUES.ariPush, priority: PRIORITY.critical };
   if (type.startsWith("booking."))
     return { queue: QUEUES.bookingProcess, priority: PRIORITY.critical };

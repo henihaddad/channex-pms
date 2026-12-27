@@ -10,7 +10,6 @@ import {
   asSystem,
   DrizzleBillingRepository,
   DrizzlePaymentScheduleRepository,
-  DrizzleReservationRepository,
   DrizzleTermsRepository,
   duePayments,
   rawRows,
@@ -25,6 +24,7 @@ import type { Logger } from "@pms/runtime";
 import { amountText } from "./amount-text.js";
 import { followPayments, stayCost } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
+import { guestContact } from "./guest-contact.js";
 
 /**
  * Money that is due after the booking was made (spec 10 §10.4b): an instalment the payment
@@ -100,7 +100,7 @@ export async function paymentPage(
   const p = await schedule.get(id);
   if (!p) return null;
   const stay = await new DrizzleTermsRepository(tx, orgId).stay(p.bookingId);
-  const who = await contact(deps, tx, orgId, p.bookingId);
+  const who = await guestContact(deps, tx, orgId, p.bookingId);
   if (!stay || !who) return null;
   return {
     id: p.id,
@@ -121,50 +121,6 @@ export async function paymentPage(
     later: (await schedule.list(p.bookingId))
       .filter((x) => x.id !== p.id && x.state === "scheduled" && x.dueOn >= p.dueOn)
       .map((x) => ({ dueOn: x.dueOn, amountMinor: x.amountMinor })),
-  };
-}
-
-interface Contact {
-  name: string;
-  fullName: string;
-  email: string | null;
-  locale: string;
-  propertyTitle: string;
-  photoUrl: string | null;
-  reference: string;
-}
-
-/** Who to write to about a booking, and in which language. */
-async function contact(
-  deps: Pick<PaymentsDeps, "crypto">,
-  tx: Tx,
-  orgId: string,
-  bookingId: string,
-): Promise<Contact | null> {
-  const [r] = await rawRows<{
-    title: string;
-    photo: string | null;
-    code: string | null;
-    guestId: string | null;
-    language: string | null;
-  }>(
-    tx,
-    sql`select p.title, coalesce(b.ota_reservation_code, b.channex_booking_id) as code, b.guest_id as "guestId", g.language,
-          coalesce((select ph.storage_key from photo ph where ph.property_id = p.id order by ph.position limit 1), p.settings #>> '{content,photos,0}') as photo
-        from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id where b.id = ${bookingId}`,
-  );
-  if (!r) return null;
-  const pii = r.guestId
-    ? await new DrizzleReservationRepository(tx, orgId, deps.crypto).guestPii(r.guestId)
-    : null;
-  return {
-    name: pii?.name ?? "",
-    fullName: `${pii?.name ?? ""} ${pii?.surname ?? ""}`.trim(),
-    email: pii?.email ?? null,
-    locale: r.language ?? "en",
-    propertyTitle: r.title,
-    photoUrl: r.photo,
-    reference: r.code ?? bookingId,
   };
 }
 
@@ -194,7 +150,7 @@ export async function payScheduled(
 ): Promise<PayResult> {
   const found = await run(async (tx) => {
     const p = await new DrizzlePaymentScheduleRepository(tx, orgId).get(id);
-    return p && { p, who: await contact(deps, tx, orgId, p.bookingId) };
+    return p && { p, who: await guestContact(deps, tx, orgId, p.bookingId) };
   });
   if (!found) return { state: "closed" };
   const { p, who } = found;
@@ -271,7 +227,7 @@ async function settle(
   if (intent.savedCard)
     await schedule.keepCard(p.bookingId, await deps.crypto.seal(intent.savedCard));
   await followPayments(deps, tx, orgId, p.bookingId);
-  const who = await contact(deps, tx, orgId, p.bookingId);
+  const who = await guestContact(deps, tx, orgId, p.bookingId);
   if (!who?.email) return null;
   const next = (await schedule.list(p.bookingId)).find((x) => x.state === "scheduled");
   const price = (minor: number): string => amountText(minor, p.currency, who.locale);
@@ -355,7 +311,7 @@ export async function askForPayment(
     const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
     const p = await schedule.get(id);
     if (!p || p.state !== "scheduled") return "closed" as const;
-    const who = await contact(deps, tx, orgId, p.bookingId);
+    const who = await guestContact(deps, tx, orgId, p.bookingId);
     if (!who?.email) return "no_email" as const;
     const stay = await new DrizzleTermsRepository(tx, orgId).stay(p.bookingId);
     return {
@@ -395,7 +351,7 @@ export async function chargeKeptCard(
     const p = await schedule.get(id);
     if (!p || p.state !== "scheduled") return null;
     const sealed = await schedule.savedCard(p.bookingId);
-    const who = await contact(deps, tx, orgId, p.bookingId);
+    const who = await guestContact(deps, tx, orgId, p.bookingId);
     return { p, card: sealed ? await deps.crypto.open(sealed) : null, reference: who?.reference };
   });
   if (!found?.card || !deps.payments.chargeSaved) return { ok: false, reason: "no card kept" };

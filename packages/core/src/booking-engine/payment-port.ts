@@ -74,6 +74,7 @@ export class FakePaymentProvider implements PaymentProvider {
   readonly keepsCards = true;
   readonly intents = new Map<string, PaymentIntent & { req: PaymentIntentRequest }>();
   readonly refunds: Array<{ intentId: string; amountMinor: number }> = [];
+  private readonly refundIds = new Map<string, string>();
   private seq = 0;
   async createIntent(req: PaymentIntentRequest): Promise<PaymentIntent> {
     const existing = [...this.intents.values()].find(
@@ -134,9 +135,14 @@ export class FakePaymentProvider implements PaymentProvider {
   async refund(
     intentId: string,
     amountMinor: number,
+    idempotencyKey: string,
   ): Promise<{ refundId: string; status: "succeeded" | "failed" }> {
+    const made = this.refundIds.get(idempotencyKey);
+    if (made) return { refundId: made, status: "succeeded" };
     this.refunds.push({ intentId, amountMinor });
-    return { refundId: `re_fake_${String(this.refunds.length)}`, status: "succeeded" };
+    const refundId = `re_fake_${String(this.refunds.length)}`;
+    this.refundIds.set(idempotencyKey, refundId);
+    return { refundId, status: "succeeded" };
   }
 }
 const strip = (i: PaymentIntent & { req?: PaymentIntentRequest }): PaymentIntent => ({

@@ -9,10 +9,11 @@ export { routeEvent };
 export function bullPublisher(queues: Record<QueueName, Queue>): OutboxPublisher {
   return {
     publish: async (event: DomainEvent) => {
-      const { queue, priority } = routeEvent(event.type);
+      const { queue, priority, attempts } = routeEvent(event.type);
       await queues[queue].add(event.type, event, {
         jobId: event.dedupeKey,
         priority,
+        ...(attempts ? { attempts, backoff: { type: "exponential", delay: 15_000 } } : {}),
         removeOnComplete: 1000,
         removeOnFail: 5000,
       });
