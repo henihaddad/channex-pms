@@ -92,6 +92,12 @@ const PHRASES: Record<AutopilotLanguage, AutopilotPhrases> = Object.fromEntries(
       allowed: { pets: "Yes, pets are welcome." },
       stay: (s) => `Confirmed: ${s.arrivalDate} to ${s.departureDate}, ${s.nights} nights.`,
       arrivalNoted: (t) => `Noted, you arrive around ${t}.`,
+      offer: (o, how) => {
+        if (o.kind === "extra_night") return null;
+        if (o.state === "closed") return `Not possible (${o.why.kind}). From ${how.standard}.`;
+        const hours = o.options.map((x) => `${x.time} for ${x.minor}`).join(", ");
+        return `Possible: ${hours}. ${how.page ?? "Tell us which."}`;
+      },
       hello: (d) => (d ? `See you on ${d}.` : "Thank you for writing."),
       acknowledged: "We have passed this on.",
       acknowledgedUrgent: (p) => `We have passed this on. If it cannot wait, call ${p}.`,

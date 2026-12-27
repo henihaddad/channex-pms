@@ -3,10 +3,12 @@ import type { PropertyGuide } from "../guides/types.js";
 import { LocalDate } from "../shared/local-date.js";
 import { topicKey } from "./answer.js";
 import { dayIn, decide } from "./decide.js";
+import type { TimeOfferKind } from "../upsells/types.js";
 import type {
   AutopilotDecision,
   AutopilotFacts,
   AutopilotLanguage,
+  AutopilotOffers,
   AutopilotPhrases,
   AutopilotSettings,
   AutopilotStay,
@@ -28,6 +30,9 @@ export interface AutopilotThread {
   stay: AutopilotStay | null;
   /** The door code of the stay, when it has one, and when it works. */
   access: { code: string | null; validFrom: string; validTo: string | null } | null;
+  /** Times agreed for this stay instead of the house times. */
+  times?: { checkIn: string | null; checkOut: string | null };
+  offers?: AutopilotOffers | null;
   messages: readonly AutopilotMessage[];
   /** What it already sent here on its own. */
   sent: ReadonlyArray<{ topics: readonly string[]; at: string }>;
@@ -50,6 +55,7 @@ export interface AutopilotProperty {
   checkOutTime: string | null;
   address: string | null;
   amenities: readonly string[];
+  offers?: Readonly<Record<TimeOfferKind, boolean>>;
   guides: readonly PropertyGuide[];
   /** Hours before the stay in which the guest page shows the code and the Wi-Fi (GUIDE-2). */
   revealHours: number;
@@ -101,11 +107,13 @@ export function factsAt(
       guestLanguage: thread.guestLanguage,
       guestFirstName: /^guest$/iu.test(first) ? "" : first,
       stay: thread.stay,
+      offers: thread.offers ?? null,
       property: {
-        checkInTime: property.checkInTime,
-        checkOutTime: property.checkOutTime,
+        checkInTime: thread.times?.checkIn ?? property.checkInTime,
+        checkOutTime: thread.times?.checkOut ?? property.checkOutTime,
         address: property.address,
         amenities: property.amenities,
+        ...(property.offers ? { offers: property.offers } : {}),
       },
       guides: property.guides,
       access: {

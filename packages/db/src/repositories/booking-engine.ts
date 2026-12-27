@@ -690,7 +690,9 @@ export class DrizzleBookingEngineRepository {
 
   async extras(
     propertyId: string,
-  ): Promise<Array<Extra & { description: string | null; active: boolean }>> {
+  ): Promise<
+    Array<Extra & { description: string | null; active: boolean; needsConfirmation: boolean }>
+  > {
     const rows = await this.tx
       .select()
       .from(s.extra)
@@ -703,6 +705,7 @@ export class DrizzleBookingEngineRepository {
       per: r.per as Extra["per"],
       description: r.description,
       active: r.active,
+      needsConfirmation: r.needsConfirmation,
     }));
   }
 
@@ -714,6 +717,7 @@ export class DrizzleBookingEngineRepository {
     priceMinor: number;
     per: Extra["per"];
     active: boolean;
+    needsConfirmation?: boolean;
   }): Promise<string> {
     const id = e.id ?? Id.next();
     await this.tx
@@ -727,6 +731,7 @@ export class DrizzleBookingEngineRepository {
         priceMinor: e.priceMinor,
         per: e.per,
         active: e.active,
+        needsConfirmation: e.needsConfirmation ?? false,
       })
       .onConflictDoUpdate({
         target: s.extra.id,
@@ -736,6 +741,7 @@ export class DrizzleBookingEngineRepository {
           priceMinor: e.priceMinor,
           per: e.per,
           active: e.active,
+          needsConfirmation: e.needsConfirmation ?? false,
         },
       });
     return id;
@@ -759,6 +765,32 @@ export class DrizzleBookingEngineRepository {
       .insert(s.guestSession)
       .values({ id, orgId: this.orgId, bookingId, tokenHash, expiresAt });
     return id;
+  }
+
+  /**
+   * The token of the stay's own link to the guest page: the same one each time, so a message, an
+   * automatic answer and the team all point at one address. Works until 30 days after departure.
+   */
+  async stayToken(bookingId: string, nowIso: string): Promise<string | null> {
+    const [b] = await rawRows<{ token: string | null; expires: string }>(
+      this.tx,
+      sql`select (select g.token_enc from guest_session g where g.booking_id = b.id and g.token_enc is not null
+              and g.expires_at > ${nowIso} order by g.created_at desc limit 1) as token,
+            to_char(b.departure_date + 30, 'YYYY-MM-DD"T00:00:00Z"') as expires
+          from booking b where b.id = ${bookingId}`,
+    );
+    if (!b) return null;
+    if (b.token) return this.crypto.open(b.token);
+    const token = this.crypto.randomToken(32);
+    await this.tx.insert(s.guestSession).values({
+      id: Id.next(),
+      orgId: this.orgId,
+      bookingId,
+      tokenHash: this.crypto.sha256Hex(token),
+      tokenEnc: await this.crypto.seal(token),
+      expiresAt: b.expires,
+    });
+    return token;
   }
 
   async guestSession(

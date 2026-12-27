@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import { cn } from "./cn";
-import { controlClasses } from "./controls";
+import { controlClasses, controlHeight } from "./controls";
 
 /**
  * A date field that submits an ISO date (YYYY-MM-DD) under `name`. The native
@@ -16,6 +17,8 @@ export function DateInput({
   disabled,
   className,
   testId,
+  description,
+  error,
   "aria-label": ariaLabel,
 }: {
   name: string;
@@ -27,6 +30,9 @@ export function DateInput({
   disabled?: boolean;
   className?: string;
   testId?: string;
+  /** A hint and a problem under the field, as every other field has them. */
+  description?: ReactNode;
+  error?: ReactNode;
   "aria-label"?: string;
 }) {
   const id = `date-${name}`;
@@ -42,14 +48,30 @@ export function DateInput({
       disabled={disabled}
       aria-label={label ? undefined : (ariaLabel ?? name)}
       data-testid={testId ?? id}
-      className={cn(controlClasses, "tabular-nums", !label && className)}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={
+        [description && `${id}-hint`, error && `${id}-err`].filter(Boolean).join(" ") || undefined
+      }
+      className={cn(controlClasses, controlHeight.md, "tabular-nums", !label && className)}
     />
   );
   if (!label) return input;
   return (
-    <label className={cn("flex w-full flex-col gap-1.5 text-sm font-semibold", className)}>
-      {label}
-      {input}
-    </label>
+    <div className={cn("flex w-full flex-col gap-1.5", className)}>
+      <label className="flex flex-col gap-1.5 text-sm font-semibold">
+        {label}
+        {input}
+      </label>
+      {description ? (
+        <p id={`${id}-hint`} className="text-xs text-muted">
+          {description}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={`${id}-err`} aria-live="polite" className="text-xs font-medium text-danger">
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }

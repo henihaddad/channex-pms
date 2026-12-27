@@ -22,6 +22,7 @@ export const CALENDAR_LABEL_KEYS = [
   "bestPrice",
   "block",
   "blockNights",
+  "block_guest_extra",
   "block_maintenance",
   "block_owner_stay",
   "block_renovation",

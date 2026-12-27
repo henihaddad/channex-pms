@@ -101,6 +101,16 @@ export function promoDiscount(
   return { discountMinor: discount, reason: null };
 }
 
+/** What an extra costs for a stay: once, for each night, or for each guest. */
+export function extraAmount(
+  extra: Pick<Extra, "per" | "priceMinor">,
+  stay: { nights: number; persons: number },
+  quantity = 1,
+): number {
+  const units = extra.per === "night" ? stay.nights : extra.per === "person" ? stay.persons : 1;
+  return extra.priceMinor * Math.max(1, units) * quantity;
+}
+
 /** BE-1: the itemised quote; taxes and fees shown before payment, and what is due now under the guarantee policy. */
 export function quote(input: {
   offer: Offer;
@@ -115,15 +125,12 @@ export function quote(input: {
   departureDate: string;
 }): Quote {
   const persons = input.adults + input.children;
-  const extras = input.extras.map(({ extra, quantity }) => {
-    const units = extra.per === "night" ? input.offer.nights : extra.per === "person" ? persons : 1;
-    return {
-      id: extra.id,
-      name: extra.name,
-      quantity,
-      amountMinor: extra.priceMinor * units * quantity,
-    };
-  });
+  const extras = input.extras.map(({ extra, quantity }) => ({
+    id: extra.id,
+    name: extra.name,
+    quantity,
+    amountMinor: extraAmount(extra, { nights: input.offer.nights, persons }, quantity),
+  }));
   const extrasMinor = extras.reduce((a, e) => a + e.amountMinor, 0);
   const { discountMinor } = promoDiscount(input.promo, input.offer, input, input.nowIso);
   const taxable = input.offer.roomMinor - discountMinor + extrasMinor;

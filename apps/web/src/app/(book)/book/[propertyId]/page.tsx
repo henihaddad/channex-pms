@@ -51,7 +51,7 @@ export default async function PropertyBookingPage({
     const repo = new DrizzleBookingEngineRepository(tx, orgId, c.crypto);
     const [property] = await repo.storefront({ propertyId });
     if (!property) return null;
-    const extras = (await repo.extras(propertyId)).filter((e) => e.active);
+    const extras = (await repo.extras(propertyId)).filter((e) => e.active && !e.needsConfirmation);
     let search: PropertySearch | null = null;
     if (sp.arrival && sp.departure)
       search = await searchProperty(c, tx, orgId, propertyId, {

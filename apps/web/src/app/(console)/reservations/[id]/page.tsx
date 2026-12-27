@@ -39,6 +39,7 @@ import {
   type BookingConversation,
 } from "../reservations.actions";
 import { BalanceChip, StatusChip, partyWords } from "../words";
+import { StayExtrasSection } from "../extras/section";
 import { FolioOperations } from "./folio";
 import {
   ChangeDatesForm,
@@ -229,7 +230,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         title={value}
         className={cn(
           "font-display font-bold tracking-tight",
-          value.length > 12 ? "line-clamp-2 text-lg leading-tight" : "truncate text-2xl",
+          value.length > 9 ? "line-clamp-2 text-lg leading-tight" : "truncate text-2xl",
         )}
       >
         {value}
@@ -876,6 +877,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               ) : null}
             </div>
           </Card>
+
+          <StayExtrasSection propertyId={d.propertyId} bookingId={d.id} />
 
           <Card title={t("timeline")}>
             <ol className="flex flex-col gap-3.5" data-testid="timeline">

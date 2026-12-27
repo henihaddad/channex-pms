@@ -107,6 +107,12 @@ export function scheduledAt(rule: AutomationRule, b: BookingForAutomation): stri
       return new Date(
         localToInstant(shift(b.arrivalDate, -Math.abs(rule.offsetDays ?? 1)), time, b.timezone),
       ).toISOString();
+    case "before_departure": {
+      // the evening before, unless the rule says otherwise; never before the guest has come
+      const on = shift(b.departureDate, -Math.abs(rule.offsetDays ?? 1));
+      if (on < b.arrivalDate) return null;
+      return new Date(localToInstant(on, rule.atLocalTime ?? "17:00", b.timezone)).toISOString();
+    }
     case "checkout_day":
       return new Date(
         localToInstant(b.departureDate, rule.atLocalTime ?? "08:00", b.timezone),

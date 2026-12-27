@@ -33,6 +33,8 @@ export {
   type AriRealtimeMessage,
 } from "./realtime.js";
 export {
+  followStay,
+  replanForExtra,
   replanOperations,
   issueCredential,
   escalateTurnovers,
@@ -219,3 +221,31 @@ export {
 } from "./financial-overview.js";
 export { integrationUsage, type IntegrationUsage } from "./integrations.js";
 export { reportsOverview, type ReportsOverview } from "./reports-overview.js";
+export {
+  answerStayExtra,
+  cancelStayExtra,
+  lapseStayExtras,
+  orderStayExtra,
+  StayExtraError,
+  withdrawStayExtra,
+  type ExtraWish,
+  type StayExtraDeps,
+  type StayExtraProblem,
+} from "./upsells.js";
+export {
+  autopilotOffers,
+  guestPage,
+  extrasOpen,
+  extraTotal,
+  momentIn,
+  openRequests,
+  sampleStay,
+  stayExtras,
+  stayVariables,
+  teamSettings,
+  type OpenRequest,
+  type StayExtrasView,
+  type StayOfferDeps,
+} from "./stay-offers.js";
+export { guestLanguageOf } from "./stay-extra-phrases.js";
+export { guestMoney } from "./guest-format.js";

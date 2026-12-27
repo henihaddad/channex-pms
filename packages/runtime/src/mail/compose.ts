@@ -115,6 +115,7 @@ function teamContent(
   c: TeamCopy,
   v: Record<string, string>,
   appUrl: string,
+  lang: string,
 ): MailContent | null {
   const link = mail.params.portalUrl ?? mail.params.url;
   const button = (label: string, url = link) => (url ? { label, url } : null);
@@ -167,6 +168,9 @@ function teamContent(
       };
     case "staff_notice": {
       const n = c.notices[mail.params.kind ?? ""];
+      // an extra of the product has a name in every language, one of the host's has the host's
+      v.what = c.extras[mail.params.what ?? ""] ?? v.what ?? "";
+      v.detail = mail.params[`detail_${lang}`] ?? v.detail ?? "";
       // a notice this version does not know yet still says what the sender wrote
       if (!n) return { ...plain("{text}", ""), paragraphs: [], button: null };
       const subject = fill(n.subject, v);
@@ -216,7 +220,7 @@ export function renderMail(mail: Mail, appUrl: string): RenderedMail {
   const values = readable(mail.params, used, forGuest);
   const content = forGuest
     ? guestContent(mail, GUEST[guest], values)
-    : teamContent(mail, TEAM[team], values, appUrl);
+    : teamContent(mail, TEAM[team], values, appUrl, team);
   const c = content ?? {
     subject: mail.template.replace(/_/g, " "),
     heading: mail.template.replace(/_/g, " "),

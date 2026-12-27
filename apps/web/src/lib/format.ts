@@ -96,14 +96,21 @@ export function daysFrom(today: string, iso: string): number {
 /** "12 min", "1 hr, 12 min", "3 days" (or the locale's words): how long ago, as the inbox writes it. */
 export function elapsed(fromIso: string, now: Date = new Date(), locale = "en"): string {
   const min = Math.max(1, Math.round((now.getTime() - new Date(fromIso).getTime()) / 60_000));
-  const f = (n: number, unit: "minute" | "hour" | "day") =>
-    new Intl.NumberFormat(dateLocale(locale), { style: "unit", unit, unitDisplay: "short" }).format(
-      n,
-    );
-  if (min < 60) return f(min, "minute");
-  const h = Math.floor(min / 60);
-  if (h < 24) return min % 60 ? `${f(h, "hour")} ${f(min % 60, "minute")}` : f(h, "hour");
-  return f(Math.floor(h / 24), "day");
+  return min < 24 * 60 ? duration(min, locale) : unit(Math.floor(min / 60 / 24), "day", locale);
+}
+
+const unit = (n: number, of: "minute" | "hour" | "day", locale: string): string =>
+  new Intl.NumberFormat(dateLocale(locale), {
+    style: "unit",
+    unit: of,
+    unitDisplay: "short",
+  }).format(n);
+
+/** "45 min", "2 hr", "2 hr 30 min" from minutes, in the reader's language. */
+export function duration(minutes: number, locale = "en"): string {
+  if (minutes < 60) return unit(minutes, "minute", locale);
+  const hours = unit(Math.floor(minutes / 60), "hour", locale);
+  return minutes % 60 ? `${hours} ${unit(minutes % 60, "minute", locale)}` : hours;
 }
 
 /**

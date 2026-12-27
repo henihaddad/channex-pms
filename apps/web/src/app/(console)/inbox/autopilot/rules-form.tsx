@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { AUTOPILOT_TOPICS, type AutopilotSettings, type AutopilotTopic } from "@pms/core";
+import { isOffered, OFFERS_HREF } from "@/components/autopilot-text";
+import Link from "@/components/link";
 import { Alert, announce, Button, Card, Input, Label, Select } from "@/components/ui";
 import { saveRulesAction, type AutopilotRulesInput } from "./autopilot.actions";
 
@@ -53,7 +55,7 @@ export function RulesForm({
     covered[topic] === listings
       ? t("rules.everywhere")
       : covered[topic] === 0
-        ? t("rules.nowhere")
+        ? t(isOffered(topic) ? "rules.notOffered" : "rules.nowhere")
         : t("rules.covered", { n: covered[topic], total: listings });
   const flag = (key: "openIssues" | "acknowledge" | "otherLanguage") => (
     <label className="flex items-start gap-2.5 text-sm">
@@ -102,6 +104,14 @@ export function RulesForm({
                     {coverage(topic)}
                   </span>
                 </label>
+                {isOffered(topic) && covered[topic] === 0 ? (
+                  <Link
+                    href={OFFERS_HREF}
+                    className="ms-7 -mt-1 mb-1 inline-block text-xs font-semibold text-accent hover:underline"
+                  >
+                    {t("rules.offer")}
+                  </Link>
+                ) : null}
               </li>
             ))}
           </ul>

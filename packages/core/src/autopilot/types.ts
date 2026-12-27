@@ -1,4 +1,5 @@
 import type { GuideSectionKind, PropertyGuide } from "../guides/types.js";
+import type { StayOffer, TimeOfferKind } from "../upsells/types.js";
 
 /**
  * The inbox autopilot (spec 09 §9.11). It reads what a guest wrote, sentence by sentence, and
@@ -16,6 +17,7 @@ import type { GuideSectionKind, PropertyGuide } from "../guides/types.js";
 /** What it may answer. The order is the order of the settings page. */
 export const AUTOPILOT_TOPICS = [
   "check_in_time",
+  "early_check_in",
   "door",
   "address",
   "parking",
@@ -25,6 +27,7 @@ export const AUTOPILOT_TOPICS = [
   "house_rules",
   "local_tips",
   "check_out_time",
+  "late_check_out",
   "leaving",
   "arrival_time",
   "emergency_contact",
@@ -33,7 +36,11 @@ export const AUTOPILOT_TOPICS = [
 ] as const;
 export type AutopilotTopic = (typeof AUTOPILOT_TOPICS)[number];
 
-/** What it always leaves to a person, most pressing first: the first one found is the reason shown. */
+/**
+ * What it leaves to a person, most pressing first: the first one found is the reason shown.
+ * The two hours are the exception: where the host offers them, whether, from when and for how
+ * much is a fact of the calendar (spec 10 §10.5a), and they are answered like any other topic.
+ */
 export const PERSON_TOPICS = [
   "emergency",
   "locked_out",
@@ -149,7 +156,7 @@ export type Reading = {
 );
 
 /** Where the words of an answer come from. */
-export type AnswerSource = "guide" | "settings" | "listing" | "booking" | "code";
+export type AnswerSource = "guide" | "settings" | "listing" | "booking" | "code" | "offers";
 
 export interface AnswerPart {
   topic: AutopilotTopic | PersonTopic;
@@ -182,6 +189,8 @@ export type HoldReason =
   | { kind: "team_is_talking" }
   | { kind: "paused" }
   | { kind: "topic_off"; topic: AutopilotTopic }
+  /** The answer names a price, and the channel wants the guest to be asked for it there. */
+  | { kind: "paid_there"; topic: TimeOfferKind; channel: string }
   | { kind: "team_hours" }
   | { kind: "drafts_only" };
 export type HoldKind = HoldReason["kind"];
@@ -225,6 +234,18 @@ export interface AutopilotStay {
   cancelled: boolean;
 }
 
+/** What this stay could be given right now (spec 10 §10.5a), and how the guest takes it. */
+export interface AutopilotOffers {
+  list: readonly StayOffer[];
+  currency: string;
+  /** What applies when nothing is agreed: the house times. */
+  times: { checkIn: string; checkOut: string };
+  /** The guest's own page, where a time is chosen; `null` where a channel wants no links. */
+  page: string | null;
+  /** The channel on which money for extras is asked for, by its name for people. */
+  paidOn: string | null;
+}
+
 /** Everything a decision is made from. No repository, no clock: the caller gathers it. */
 export interface AutopilotFacts {
   nowIso: string;
@@ -236,12 +257,17 @@ export interface AutopilotFacts {
   guestFirstName: string;
   /** An inquiry has no stay yet, so it gets no address, code or Wi-Fi password. */
   stay: AutopilotStay | null;
+  /** `null` when the host offers nothing here, or nobody worked it out. */
+  offers?: AutopilotOffers | null;
   property: {
+    /** The house times, or the ones agreed for this stay. */
     checkInTime: string | null;
     checkOutTime: string | null;
     address: string | null;
     /** The listing's amenities, as the host typed or imported them. */
     amenities: readonly string[];
+    /** Which hours the host offers here at all. */
+    offers?: Readonly<Record<TimeOfferKind, boolean>>;
   };
   guides: readonly PropertyGuide[];
   /** The window in which the guest page shows the code and the Wi-Fi (GUIDE-2). */
@@ -281,6 +307,21 @@ export interface AutopilotPhrases {
     guests: number;
   }) => string;
   arrivalNoted: (time: string) => string;
+  /**
+   * Whether the guest can come earlier or leave later: the hours with their prices, or why not
+   * and which time applies. `null` when there is nothing to say about it.
+   */
+  offer: (
+    offer: StayOffer,
+    how: {
+      currency: string;
+      /** The arrival or the departure day. */
+      day: string;
+      /** The time that applies when nothing is agreed. */
+      standard: string;
+      page: string | null;
+    },
+  ) => string | null;
   /** First contact with nothing asked; the arrival day when there is a stay. */
   hello: (arrivalDate: string | null) => string;
   acknowledged: string;

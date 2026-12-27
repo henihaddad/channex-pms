@@ -36,6 +36,7 @@ import {
   runAutopilot,
   pollChannelHealth,
   propertiesToProvision,
+  replanForExtra,
   replanOperations,
   runDailyCloses,
   runProvisioning,
@@ -103,7 +104,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     if (e.type === "booking.revision_applied") {
       await replanOperations(opsDeps, e);
       replanned++;
-    }
+    } else if (e.type === "booking.extra_agreed") await replanForExtra(opsDeps, e);
   // spec 06 §6.5: automatic listings are priced again, as they are after every booking
   const smartPricing = body.orgId
     ? await runSmartPricing({ db: c.db.db, clock: c.clock, crypto: c.crypto, log }, body.orgId)

@@ -90,7 +90,9 @@ export class DrizzleOperationsRepository {
   async staysForProperty(propertyId: string, from: string, to: string): Promise<Stay[]> {
     return rawRows<Stay>(
       this.tx,
-      sql`select b.id as "bookingId", coalesce(br.assigned_unit_id, su.id) as "unitId", br.checkin_date::text as "arrivalDate", br.checkout_date::text as "checkoutDate", b.status
+      sql`select b.id as "bookingId", coalesce(br.assigned_unit_id, su.id) as "unitId", br.checkin_date::text as "arrivalDate", br.checkout_date::text as "checkoutDate", b.status,
+          (select x.time from stay_extra x where x.booking_id = b.id and x.kind = 'early_check_in' and x.state = 'confirmed' and x.day = br.checkin_date limit 1) as "checkIn",
+          (select x.time from stay_extra x where x.booking_id = b.id and x.kind = 'late_check_out' and x.state = 'confirmed' and x.day = br.checkout_date limit 1) as "checkOut"
         from booking b join booking_room br on br.booking_id = b.id
         left join lateral (select u.id from unit u where u.property_id = b.property_id and u.is_system_managed and u.archived_at is null limit 1) su on true
         where b.property_id = ${propertyId} and br.checkout_date >= ${from} and br.checkin_date <= ${to} and coalesce(br.assigned_unit_id, su.id) is not null`,

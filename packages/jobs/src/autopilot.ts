@@ -25,6 +25,7 @@ import {
 import { autopilotPhrases } from "./autopilot-phrases.js";
 import { deliverOutbound, type MessagingDeps } from "./messaging.js";
 import { notifyTeam } from "./notifications.js";
+import { autopilotOffers } from "./stay-offers.js";
 
 /** An older message is for a person: an answer a day late looks like a machine woke up. */
 export const FRESH_HOURS = 24;
@@ -94,6 +95,33 @@ export async function runAutopilot(deps: MessagingDeps, orgId: string): Promise<
   return out;
 }
 
+/**
+ * What it makes of a conversation. The calendar is asked only when the guest is: most
+ * messages are about the Wi-Fi (spec 10 §10.5a).
+ */
+async function decideOn(
+  deps: MessagingDeps,
+  tx: Tx,
+  orgId: string,
+  thread: AutopilotThreadRow,
+  property: AutopilotPropertyRow,
+  settings: AutopilotSettings,
+  nowIso: string,
+): Promise<{ messageId: string; decision: AutopilotDecision } | null> {
+  const at = factsAt(thread, property, nowIso);
+  if (!at) return null;
+  const decision = decide(at.facts, settings, autopilotPhrases);
+  const asks = decision.readings.some(
+    (r) => r.kind === "person" && (r.topic === "early_check_in" || r.topic === "late_check_out"),
+  );
+  const offers =
+    asks && thread.bookingId ? await autopilotOffers(deps, tx, orgId, thread.bookingId) : null;
+  return {
+    messageId: at.messageId,
+    decision: offers ? decide({ ...at.facts, offers }, settings, autopilotPhrases) : decision,
+  };
+}
+
 /** Forms an opinion about one conversation and does what does not have to wait. */
 async function read(
   deps: MessagingDeps,
@@ -106,9 +134,9 @@ async function read(
   nowIso: string,
   out: AutopilotRun,
 ): Promise<void> {
-  const at = factsAt(thread, property, nowIso);
+  const at = await decideOn(deps, tx, orgId, thread, property, settings, nowIso);
   if (!at) return;
-  const decision = decide(at.facts, settings, autopilotPhrases);
+  const { decision } = at;
   const state = firstState(decision);
   const id = await repo.record({
     threadId: thread.id,
@@ -245,14 +273,18 @@ async function sendDue(
   for (const d of due) {
     const thread = threads.get(d.threadId);
     const property = properties.get(d.propertyId);
-    const at = thread && property ? factsAt(thread, property, nowIso) : null;
+    // read once more: a code may have changed, a guide been corrected, the hours be over, and
+    // somebody else may have booked the night before
+    const at =
+      thread && property
+        ? await decideOn(deps, tx, orgId, thread, property, settingsOf(d.propertyId), nowIso)
+        : null;
     // a newer message has a decision of its own, and a reply made this one pointless
     if (!at || at.messageId !== d.messageId) {
       await repo.settle(d.id, ["waiting"], "passed", { nowIso });
       continue;
     }
-    // read once more: a code may have changed, a guide been corrected, the hours be over
-    const last = decide(at.facts, settingsOf(d.propertyId), autopilotPhrases);
+    const last = at.decision;
     if (property!.killSwitch || last.action !== "answer" || !last.send || !last.draft) {
       // the answer may still be good; it just may not leave on its own any more
       await repo.settle(d.id, ["waiting"], "ready", { nowIso });

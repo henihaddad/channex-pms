@@ -265,6 +265,75 @@ export interface DirectReservationInput {
   totalMinor?: number;
   note?: string;
 }
+export type StayExtraKind = "early_check_in" | "late_check_out" | "extra_night" | "extra";
+/** Something that was asked for or agreed on top of a stay. */
+export interface StayExtra {
+  id: string;
+  /** In words: "check-out by 13:00 on Tue 13 Oct". */
+  what: string;
+  kind: StayExtraKind;
+  state: string;
+  /** Taxes included. */
+  priceMinor: number;
+  currency: string;
+  askedAt: string;
+  /** The channel the money is asked for on, when it is not charged here. */
+  paidOn?: string;
+}
+/** What the calendar allows for a stay right now, or what is in the way. */
+export type StayOffer =
+  | { kind: "early_check_in" | "late_check_out" | "extra_night"; possible: false; because: string }
+  | {
+      kind: "early_check_in" | "late_check_out";
+      possible: true;
+      choices: Array<{ day: string; time: string; priceMinor: number }>;
+    }
+  | {
+      kind: "extra_night";
+      possible: true;
+      choices: Array<{
+        side: "before" | "after";
+        nights: number;
+        arrival: string;
+        departure: string;
+        priceMinor: number;
+        usualPriceMinor: number;
+      }>;
+    };
+export interface StayExtras {
+  reservationId: string;
+  propertyId: string;
+  currency: string;
+  channel: string;
+  offers: StayOffer[];
+  /** The host's own extras, priced for this stay. */
+  ownExtras: Array<{ extraId: string; name: string; priceMinor: number }>;
+  extras: StayExtra[];
+}
+export type StayExtraInput = {
+  propertyId: string;
+  /** Another price than the usual one, taxes included; 0 gives it for free. */
+  priceMinor?: number;
+  /** Sends the guest a message in their language, unless false. */
+  tellGuest?: boolean;
+} & (
+  | { kind: "early_check_in" | "late_check_out"; time: string }
+  | { kind: "extra_night"; side: "before" | "after"; nights?: number }
+  | { kind: "extra"; extraId: string; quantity?: number }
+);
+export interface ExtraRequest extends StayExtra {
+  reservationId: string;
+  propertyId: string;
+  listing: string;
+  guest: string;
+  arrival: string;
+  departure: string;
+  /** Whether a yes could be kept right now; otherwise `because` says what is in the way. */
+  possible: boolean;
+  because?: string;
+  /** Hours that would still do. */
+  stillPossible?: string[];
+}
 export interface ConversationSummary {
   id: string;
   propertyId: string;
@@ -538,6 +607,17 @@ export function createClient(opts: ClientOptions) {
           `/api/v1/reservations/${id}/cancel`,
           { propertyId },
         ),
+      /** Earlier hours, later hours, extra nights: what is possible and its price, or why not. */
+      extras: (id: string) => call<StayExtras>("GET", `/api/v1/reservations/${id}/extras`),
+      /** Moves the clean, the door code and the bill, and tells the guest. */
+      addExtra: (id: string, input: StayExtraInput) =>
+        call<StayExtra>("POST", `/api/v1/reservations/${id}/extras`, input),
+    },
+    /** What guests asked to add to their stay and nobody answered yet. */
+    extras: {
+      requests: () => call<{ total: number; requests: ExtraRequest[] }>("GET", "/api/v1/extras"),
+      answer: (requestId: string, propertyId: string, yes: boolean) =>
+        call<StayExtra>("POST", `/api/v1/extras/${requestId}/answer`, { propertyId, yes }),
     },
     conversations: {
       list: (q: { filter?: string; propertyId?: string; q?: string; limit?: number } = {}) =>

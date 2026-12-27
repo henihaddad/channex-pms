@@ -107,6 +107,11 @@ internal note to a guest.** Therefore:
   Wi-Fi and parking questions with the same words the portal shows. Only a published guide
   resolves (GUIDE-1), in the guest's language by the same rule as a locale variant; an
   unwritten section is reported as missing, never sent as a blank line.
+- **What a stay can add** — `{{stay.offers}}` is written from the calendar when the message goes
+  out: the hours and nights this guest can really have, with their prices, in the guest's language
+  ([10 §10.5a](./10-booking-engine.md#105a-extras-around-a-stay)); `{{stay.page}}` is the link to
+  the page of the stay. On a channel that forbids such links the page is left out. A text whose
+  `stay.` variables have nothing to say is not sent at all, and the run is logged as held back.
 - **Single braces are accepted** — `{guide.wifi_name}` interpolates exactly as
   `{{guide.wifi_name}}` (the guide editor shows the shorter form). A variable that does not
   resolve is left in the text as it was typed and reported as missing; braces around
@@ -169,7 +174,8 @@ Rules over triggers, with conditions and quiet hours:
 | Access window opens (configurable, e.g. T-1 day 17:00) | **Door code / lockbox delivery** — the STR-critical automation; pulls from `AccessCredential`, never sends before the window, resends on rotation |
 | Check-in completed | Wi-Fi, amenities, house manual, contact details |
 | Mid-stay (stay ≥ 3 nights) | Satisfaction check |
-| Check-out day | Departure info, late-checkout offer |
+| Before departure (the evening before unless changed; never before the arrival day) | Departure info, late-checkout offer |
+| Check-out day | Departure info |
 | T+1 after departure | Thank-you + review request |
 | Inquiry received (Airbnb) | Immediate acknowledgement + availability answer |
 | Message received outside business hours | Auto-acknowledge with response window |
@@ -271,7 +277,9 @@ What the code does, where it refines the text above:
   enabling a rule never blasts history. The `(rule, booking, trigger[, credential])` run record is
   the idempotency key; a rotated credential is a new key, hence "resends on rotation". Quiet hours
   delay a send to the next allowed instant; the daily and per-stay limits, the guest-reply handover
-  and the kill switch record a `skipped` run with the reason (AUTO-4). Acknowledgements of an
+  and the kill switch record a `skipped` run with the reason (AUTO-4), which the page shows in the
+  reader's language. A text with a variable that has no value is never sent, whatever triggered it:
+  the run is `failed` and names the variables. Acknowledgements of an
   inquiry or of an out-of-hours message are the one case where quiet hours do not apply: the guest
   just wrote.
 - **Kill switch** lives in `property.settings.automation_kill_switch`.
@@ -343,13 +351,13 @@ deployment.
   only when **every word** in it is an ordinary word, a word of the topic it was matched to, or a
   word the host used in the text that would answer it. One other word, and the message goes to a
   person with that word named. "Is the parking free?" is answered with the parking section; "can I
-  park my camper van?" is not, unless the host wrote about camper vans. It answers 15 topics:
+  park my camper van?" is not, unless the host wrote about camper vans. It answers 17 topics:
   check-in and check-out times, getting in and the door code, the address, parking, Wi-Fi,
   amenities, heating, house rules, local tips, what to do before leaving, the arrival time, whom to
-  call, the dates of the stay, and a greeting. It never answers 17 others, whatever is written
-  about them: an emergency, being locked out, something broken, a complaint, a refund, a
-  cancellation, luggage, early check-in, late check-out, a change of dates or guests, a lost item,
-  extra services, availability, payments, prices, or a wish to talk. Text from a language model
+  call, the dates of the stay, a greeting, and an earlier check-in or later check-out (AP-10). It
+  never answers 15 others, whatever is written about them: an emergency, being locked out,
+  something broken, a complaint, a refund, a cancellation, luggage, a change of dates or guests, a
+  lost item, extra services, availability, payments, prices, or a wish to talk. Text from a language model
   (§9.3) is never sent on its own; the autopilot does not use one.
 - **AP-2 A ladder with three steps.** *Off* (the default), *Writes drafts*, *Answers on its own*,
   for all listings and, where one needs to go slower or faster, for a single listing. Moving to the
@@ -391,6 +399,14 @@ deployment.
   keys are in the box" tells the assigned cleaner that the home is free and shows *Guests left* with
   the time on the turnover board, in the cleaner's app and in the reservation's timeline; nobody is
   checked out by it. "Thank you!" closes the conversation without an answer.
+
+- **AP-10 Hours from the calendar.** "Can we come at noon?" is answered with the hours that are
+  really free that day and their prices, or with the reason there are none
+  ([10 §10.5a](./10-booking-engine.md#105a-extras-around-a-stay)). The two topics go out by
+  themselves only where the host offers those hours; otherwise a person decides, as before. The
+  answer is worked out again just before sending. It names what can be had and never agrees to
+  anything: the guest picks on the page of the stay. On Airbnb, where the price is asked for on
+  Airbnb, it stays a draft.
 
 Every message it reads leaves one row in the log with what became of it, the reasons and the
 sources (`autopilot_decision`, sealed like the conversation). Questions with no answer in the guide

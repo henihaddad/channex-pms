@@ -6,6 +6,7 @@ import {
   reconcileTasks,
   taskKey,
   transitionTask,
+  turnoverClashes,
 } from "./turnover.js";
 import { dueEscalations, localToInstant, suggestRoute } from "./routing.js";
 import {
@@ -222,6 +223,73 @@ describe("routing and escalation (OPS-2, OPS-4)", () => {
   });
 });
 
+describe("hours agreed with a guest (OPS-1a, UP-5)", () => {
+  const stay = (over: Partial<Stay>): Stay => ({
+    bookingId: "b1",
+    unitId: "u1",
+    arrivalDate: day(4),
+    departureDate: day(6),
+    status: "new",
+    ...over,
+  });
+  const next = (over: Partial<Stay> = {}): Stay =>
+    stay({ bookingId: "b2", arrivalDate: day(6), departureDate: day(8), ...over });
+  const house = { checkInTime: "16:00", checkOutTime: "11:00", cleanMinutes: 120 };
+
+  it("a late check-out and an early check-in move the clean's window, on that day only", () => {
+    const plan = (stays: Stay[]) =>
+      planTurnovers(stays, house).map((t) => [t.date, t.windowFrom, t.windowTo]);
+    expect(plan([stay({}), next()])).toEqual([
+      [day(6), "11:00", "15:30"],
+      [day(8), "11:00", "23:59"],
+    ]);
+    expect(plan([stay({ checkOut: "13:00" }), next()])[0]).toEqual([day(6), "13:00", "15:30"]);
+    expect(plan([stay({}), next({ checkIn: "14:00" })])[0]).toEqual([day(6), "11:00", "13:30"]);
+    // promised hours that cannot both be kept: the clean is still shown with the time it takes
+    expect(plan([stay({ checkOut: "15:00" }), next({ checkIn: "13:00" })])[0]).toEqual([
+      day(6),
+      "15:00",
+      "17:00",
+    ]);
+  });
+
+  it("reports the day on which promised hours leave no time to clean, and only that one", () => {
+    expect(turnoverClashes([stay({}), next()], house)).toEqual([]);
+    expect(turnoverClashes([stay({ checkOut: "13:00" }), next()], house)).toEqual([]);
+    expect(turnoverClashes([stay({ checkOut: "15:00" }), next()], house)).toEqual([
+      {
+        unitId: "u1",
+        date: day(6),
+        departingBookingId: "b1",
+        arrivingBookingId: "b2",
+        leaves: "15:00",
+        arrives: "16:00",
+      },
+    ]);
+    // house times that are tight by themselves are the host's choice
+    expect(turnoverClashes([stay({}), next()], { ...house, checkInTime: "12:00" })).toEqual([]);
+    // another unit, or a guest who cancelled, is nobody in the way
+    expect(turnoverClashes([stay({ checkOut: "15:00" }), next({ unitId: "u2" })], house)).toEqual(
+      [],
+    );
+    expect(
+      turnoverClashes([stay({ checkOut: "15:00" }), next({ status: "cancelled" })], house),
+    ).toEqual([]);
+  });
+
+  it("a window never ends before it begins, whatever was agreed", () => {
+    const clock = fc
+      .integer({ min: 0, max: 47 })
+      .map((h) => `${String(Math.floor(h / 2)).padStart(2, "0")}:${h % 2 ? "30" : "00"}`);
+    fc.assert(
+      fc.property(fc.option(clock), fc.option(clock), (checkOut, checkIn) => {
+        for (const t of planTurnovers([stay({ checkOut }), next({ checkIn })], house))
+          expect(t.windowFrom <= t.windowTo).toBe(true);
+      }),
+    );
+  });
+});
+
 describe("access credentials (INV-14)", () => {
   it("window brackets the stay in the property zone; cancellation revokes, moved dates reissue", async () => {
     const w = credentialWindow({
@@ -257,7 +325,21 @@ describe("access credentials (INV-14)", () => {
         },
         true,
       ),
-    ).toBe("reissue");
+    ).toBe("extend");
+    // a stay that lost a night, or moved, gets a new code
+    for (const to of [
+      { arrival: "2026-10-04", departure: "2026-10-05" },
+      { arrival: "2026-10-05", departure: "2026-10-07" },
+    ])
+      expect(
+        credentialActionForDiff(
+          {
+            ...noDiff,
+            datesChanged: { from: { arrival: "2026-10-04", departure: "2026-10-06" }, to },
+          },
+          true,
+        ),
+      ).toBe("reissue");
     expect(
       credentialActionForDiff(
         { ...noDiff, statusChanged: { from: "new", to: "cancelled" } },

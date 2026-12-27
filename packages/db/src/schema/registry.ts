@@ -124,6 +124,9 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   // the inbox autopilot (spec 09 §9.11)
   autopilot_settings: "org",
   autopilot_decision: "org",
+  // what guests add to a stay (spec 10 §10.5a)
+  stay_offer_settings: "org",
+  stay_extra: "org",
   // MCP sign-in (spec 04 §4.7b): clients, codes and refresh tokens are found before a tenant exists
   oauth_client: "global",
   oauth_grant: "org",

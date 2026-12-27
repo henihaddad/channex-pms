@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   firstResponseDue,
   guestGuideVariables,
@@ -25,6 +25,7 @@ import {
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { DrizzleAutopilotRepository } from "./autopilot.js";
+import { AGREED_TIME } from "./upsells.js";
 
 export interface ThreadRow {
   id: string;
@@ -1101,6 +1102,20 @@ export class DrizzleMessagingRepository {
     pastDays: number,
     futureDays: number,
   ): Promise<AutomationBooking[]> {
+    return this.automationBookings(
+      sql`b.departure_date >= (${today}::date - ${pastDays}::int) and b.arrival_date <= (${today}::date + ${futureDays}::int)`,
+    );
+  }
+
+  /** The conversation of one booking, opened if the guest never wrote; null when it has no property yet. */
+  async threadOf(bookingId: string): Promise<string | null> {
+    const existing = await this.threadForBooking(bookingId);
+    if (existing) return existing.id;
+    const [b] = await this.automationBookings(sql`b.id = ${bookingId}`);
+    return b ? this.ensureThreadForBooking(b) : null;
+  }
+
+  private async automationBookings(where: SQL): Promise<AutomationBooking[]> {
     const rows = await rawRows<{
       id: string;
       channex_booking_id: string;
@@ -1123,8 +1138,7 @@ export class DrizzleMessagingRepository {
             coalesce(b.last_revision_inserted_at, b.updated_at::text) as updated_at, ss.checked_in_at::text
           from booking b join property p on p.id = b.property_id
           left join stay_state ss on ss.booking_id = b.id
-          where b.mapping_state = 'mapped' and p.archived_at is null
-            and b.departure_date >= (${today}::date - ${pastDays}::int) and b.arrival_date <= (${today}::date + ${futureDays}::int)`,
+          where b.mapping_state = 'mapped' and p.archived_at is null and ${where}`,
     );
     return rows.map((r) => ({
       bookingId: r.id,
@@ -1431,8 +1445,10 @@ export class DrizzleMessagingRepository {
             p.id as property_id, g.name_enc, g.surname_enc, g.language, p.title as property_title, p.address, p.settings,
             u.name as unit_name, u.access as unit_access, u.attributes as unit_attributes,
             ac.value_enc as code_enc, ac.valid_from::text, ac.valid_to::text,
-            (select pol.check_in_time from policy pol where pol.property_id = p.id order by pol.id limit 1) as check_in,
-            (select pol.check_out_time from policy pol where pol.property_id = p.id order by pol.id limit 1) as check_out
+            coalesce(${AGREED_TIME("early_check_in", sql`b.id`, sql`b.arrival_date`)},
+              (select pol.check_in_time from policy pol where pol.property_id = p.id order by pol.id limit 1)) as check_in,
+            coalesce(${AGREED_TIME("late_check_out", sql`b.id`, sql`b.departure_date`)},
+              (select pol.check_out_time from policy pol where pol.property_id = p.id order by pol.id limit 1)) as check_out
           from booking b join property p on p.id = b.property_id
           left join guest g on g.id = b.guest_id
           left join booking_room br on br.booking_id = b.id

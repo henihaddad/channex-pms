@@ -21,8 +21,11 @@ import {
 import { channelLabel, clock, dayMonth, elapsed, nightsBetween } from "@/lib/format";
 import { InboxKeys } from "./inbox-keys";
 import { presetDate, SNOOZE_TIME } from "./snooze";
-import { guard } from "@/server/guard";
+import { StayExtrasCard } from "@/components/stay-extras-card";
+import { Requests } from "@/components/stay-extras-requests";
+import { guard, partOf } from "@/server/guard";
 import { providerLabel } from "@/server/inbox";
+import { loadStayExtras } from "../reservations/extras/extras.actions";
 import { RequestCard } from "../reservations/requests/request-card";
 import { PauseAutopilot, ResumeAutopilot, SentAnswer, WaitingAnswer } from "./autopilot-answer";
 import { Composer, type AutopilotOffer } from "./composer";
@@ -72,6 +75,7 @@ export default async function InboxPage({
   const t = await getTranslations("inbox");
   const tg = await getTranslations("guides");
   const ta = await getTranslations("autopilot");
+  const te = await getTranslations("stayExtras");
   const locale = await getLocale();
   const messages = await getMessages();
   // three independent reads, three transactions: run them together, not one after the other
@@ -175,6 +179,13 @@ export default async function InboxPage({
   })();
   const openRow = open ? listing.rows.find((r) => r.id === open.detail.id) : undefined;
   const booking = open?.detail.booking ?? null;
+  // what this guest asked to add, and what the team can give them without leaving the conversation
+  const extras =
+    open && booking
+      ? await partOf(() =>
+          loadStayExtras({ propertyId: open.detail.propertyId, bookingId: booking.id }),
+        )
+      : null;
   const lastInbound = open
     ? [...open.detail.messages]
         .reverse()
@@ -246,6 +257,7 @@ export default async function InboxPage({
           gone: messages.autopilot.gone,
           failed: messages.autopilot.failed,
         },
+        stayExtras: messages.stayExtras,
       }}
     >
       <div className="flex flex-col gap-5" data-own-keys="inbox">
@@ -501,7 +513,7 @@ export default async function InboxPage({
               tabIndex={-1}
               data-inbox-region
             >
-              <header className="flex flex-wrap items-center justify-between gap-3 border-b border-default px-5 py-4">
+              <header className="relative flex flex-wrap items-center justify-between gap-3 border-b border-default px-5 py-4">
                 <div className="min-w-0">
                   <Link
                     href={`/inbox?view=${listing.view}${keep}`}
@@ -539,8 +551,18 @@ export default async function InboxPage({
                       {t("reservation")}
                     </LinkButton>
                   ) : null}
+                  {extras && (extras.open || extras.orders.some((o) => o.state === "confirmed")) ? (
+                    <details data-testid="conversation-extras">
+                      <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-full border border-border-control px-3 text-[13px] font-semibold pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+                        {te("card.title")}
+                      </summary>
+                      <div className="absolute end-3 top-full z-20 mt-1 max-h-[60vh] w-96 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-xl border border-border bg-surface p-4 shadow-float">
+                        <StayExtrasCard panel={{ ...extras, requests: [] }} bare />
+                      </div>
+                    </details>
+                  ) : null}
                   <details className="relative" data-assign>
-                    <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-full border border-border-control px-3 text-[13px] font-semibold [&::-webkit-details-marker]:hidden">
+                    <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-full border border-border-control px-3 text-[13px] font-semibold pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
                       {open.detail.assigneeId
                         ? (open.users.find((u) => u.id === open.detail.assigneeId)?.name ??
                           t("assign"))
@@ -573,7 +595,7 @@ export default async function InboxPage({
                   </details>
                   <details className="relative">
                     <summary
-                      className="inline-flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full border border-border-control text-sm [&::-webkit-details-marker]:hidden"
+                      className="inline-flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full border border-border-control text-sm pointer-coarse:size-11 [&::-webkit-details-marker]:hidden"
                       aria-label={t("threadTools")}
                       title={t("threadTools")}
                     >
@@ -674,6 +696,14 @@ export default async function InboxPage({
                   </details>
                 </div>
               </header>
+              {extras && extras.requests.length > 0 ? (
+                <div
+                  className="border-b border-default bg-accent-soft/40 px-5 py-3.5"
+                  data-testid="conversation-requests"
+                >
+                  <Requests requests={extras.requests} compact />
+                </div>
+              ) : null}
               {open.detail.state !== "open" ? (
                 // closing (E) is one click to undo, right where it happened
                 <div

@@ -121,6 +121,54 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("reads what a stay can still have, adds one thing and answers what guests asked for", async () => {
+    const calls: Array<[string, string, unknown]> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push([
+        init?.method ?? "GET",
+        input instanceof Request ? input.url : input.toString(),
+        init?.body ? JSON.parse(init.body as string) : undefined,
+      ]);
+      return new Response(JSON.stringify({ offers: [], requests: [] }), { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", token: "t", fetch: fake });
+    await c.reservations.extras("r");
+    await c.reservations.addExtra("r", { propertyId: "p", kind: "late_check_out", time: "13:00" });
+    await c.reservations.addExtra("r", {
+      propertyId: "p",
+      kind: "extra_night",
+      side: "after",
+      nights: 2,
+      priceMinor: 0,
+      tellGuest: false,
+    });
+    await c.extras.requests();
+    await c.extras.answer("x", "p", true);
+    const api = "https://pms.example/api/v1";
+    expect(calls).toEqual([
+      ["GET", `${api}/reservations/r/extras`, undefined],
+      [
+        "POST",
+        `${api}/reservations/r/extras`,
+        { propertyId: "p", kind: "late_check_out", time: "13:00" },
+      ],
+      [
+        "POST",
+        `${api}/reservations/r/extras`,
+        {
+          propertyId: "p",
+          kind: "extra_night",
+          side: "after",
+          nights: 2,
+          priceMinor: 0,
+          tellGuest: false,
+        },
+      ],
+      ["GET", `${api}/extras`, undefined],
+      ["POST", `${api}/extras/x/answer`, { propertyId: "p", yes: true }],
+    ]);
+  });
+
   it("lists opportunities, applies the ones the host said yes to and puts one aside", async () => {
     const calls: Array<[string, string, unknown]> = [];
     const fake: typeof fetch = async (input, init) => {

@@ -45,6 +45,7 @@ import { deliverNotice } from "../notifications.js";
 import {
   escalateTurnovers,
   purgeCardMetadata,
+  replanForExtra,
   replanOperations,
   runDailyCloses,
 } from "../operations.js";
@@ -241,6 +242,9 @@ export async function handleQueueJob(
               { orgId: ev.orgId, propertyId },
               { jobId: `smart_pricing:${propertyId}:${String(Math.floor(Date.now() / 60_000))}` },
             );
+        } else if (ev.type === "booking.extra_agreed") {
+          // UP-4: hours agreed with a guest move the clean, and its cleaner is told
+          await replanForExtra(d.ops, ev);
         } else if (ev.type === "booking.pull") {
           const pull = ev.payload as BookingProcessJob;
           await processBookings(

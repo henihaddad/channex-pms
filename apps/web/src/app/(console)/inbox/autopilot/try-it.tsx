@@ -18,7 +18,8 @@ export function TryIt({
   listings,
   guideLocale,
 }: {
-  listings: { id: string; title: string }[];
+  /** `early`: this listing offers an early check-in. */
+  listings: { id: string; title: string; early: boolean }[];
   guideLocale: string;
 }) {
   const t = useTranslations("autopilot");
@@ -29,10 +30,10 @@ export function TryIt({
   const [failed, setFailed] = useState(false);
   const [busy, start] = useTransition();
 
-  const run = (message: string) => {
+  const run = (message: string, when = moment) => {
     if (message.trim() === "") return;
     start(async () => {
-      const result = await tryAutopilotAction({ propertyId, text: message, moment }).catch(
+      const result = await tryAutopilotAction({ propertyId, text: message, moment: when }).catch(
         () => null,
       );
       setFailed(result === null);
@@ -40,9 +41,14 @@ export function TryIt({
       announce(result ? t(verdict(result)) : t("failed"));
     });
   };
-  const example = (message: string) => {
+  const early = listings.find((l) => l.id === propertyId)?.early === true;
+  const example = (key: "ex1" | "ex2" | "ex3" | "ex4") => {
+    const message = t(`try.${key}`);
+    // only somebody who is not there yet asks to come earlier
+    const when = key === "ex4" ? "before" : moment;
     setText(message);
-    run(message);
+    setMoment(when);
+    run(message, when);
   };
 
   return (
@@ -105,17 +111,19 @@ export function TryIt({
       {shown ? null : (
         <div className="mt-4 flex flex-col items-start gap-2">
           <p className="text-xs text-muted">{t("try.examples")}</p>
-          {(["ex1", "ex2", "ex3"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              disabled={busy}
-              onClick={() => example(t(`try.${k}`))}
-              className="rounded-2xl rounded-bl-sm bg-background px-3.5 py-2 text-start text-sm hover:bg-default pointer-coarse:min-h-11"
-            >
-              {t(`try.${k}`)}
-            </button>
-          ))}
+          {(early ? (["ex1", "ex4", "ex2", "ex3"] as const) : (["ex1", "ex2", "ex3"] as const)).map(
+            (k) => (
+              <button
+                key={k}
+                type="button"
+                disabled={busy}
+                onClick={() => example(k)}
+                className="rounded-2xl rounded-bl-sm bg-background px-3.5 py-2 text-start text-sm hover:bg-default pointer-coarse:min-h-11"
+              >
+                {t(`try.${k}`)}
+              </button>
+            ),
+          )}
         </div>
       )}
       {failed ? <Alert className="mt-4">{t("failed")}</Alert> : null}

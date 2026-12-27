@@ -234,7 +234,7 @@ erDiagram
 | `BookingRevision` | `booking_id`, `channex_revision_id`, `system_id`, `revision_type`, `raw_payload` (immutable), `normalised`, `inserted_at`, `acked_at`, `diff_from_previous` | Append-only. `system_id` is Channex's idempotency key. Raw payload retained verbatim for disputes. |
 | `BookingRoom` | `booking_id`, `room_type_id?`, `rate_plan_id?`, `checkin_date`, `checkout_date`, `occupancy` (adults/children/infants + `ages[]`), `guest_names`, `amount`, `assigned_unit_id?` | Nullable inventory refs — Channex sends `null` when unmapped. |
 | `BookingRoomDay` | `booking_room_id`, `date`, `amount` | The nightly breakdown; the basis for revenue reports **and owner statements**. |
-| `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `company` | PII: encrypted, access-logged, erasable. Deduplicated per org by email+phone hash. |
+| `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `company` | PII: encrypted, access-logged, erasable. Deduplicated per org by email+phone hash; a guest without either is recognised only within the same booking, never by name. |
 | `AccessCredential` | `booking_id`, `unit_id`, `type` (`door_code`\|`lockbox`\|`smart_lock`\|`key_handover`), `value_encrypted`, `valid_from`, `valid_to`, `issued_at`, `revoked_at`, `provider_ref` | **STR-critical.** Generated per booking, time-boxed, revoked on cancellation, delivered by automated message. Never logged. |
 | `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `cardholder`, `vcc_balance`, `vcc_effective_from/to`, `provider_token_ref` | **Never a raw PAN.** Metadata plus a provider token reference. |
 | `BookingService` / `BookingTax` | `name`, `amount`, `is_inclusive`, `withheld_by_ota` | Channex distinguishes taxes from *collected* (OTA-withheld) taxes; the flag changes both payout and statement maths. |
@@ -363,4 +363,6 @@ Each gets a database constraint where possible, and an integration test always.
 - **INV-13** A `sent` `OwnerStatement` is immutable; its lines may not be inserted,
   updated or deleted.
 - **INV-14** An `AccessCredential` is revoked whenever its booking is cancelled or
-  its dates move, within one minute of the revision applying.
+  its dates move, within one minute of the revision applying. The one exception: when the stay
+  only grows, or an earlier or later hour is agreed, the same code stays valid for longer, because
+  the guest already has it. A lock that cannot change the hours of a code gets a new one.

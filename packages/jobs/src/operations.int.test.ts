@@ -170,12 +170,11 @@ describe("a simulated week of operations", () => {
       rawRows<{ id: string }>(tx, sql`select id from booking where arrival_date = '2026-10-03'`),
     );
     const cred = await asSystem(handle.db, ORG, (tx) =>
-      issueCredential({ db: handle.db, ...deps }, tx, ORG, {
+      issueCredential(deps, tx, ORG, {
         propertyId,
         bookingId: b1!.id,
         unitId,
         type: "smart_lock",
-        timezone: "Europe/Lisbon",
         arrivalDate: "2026-10-03",
         departureDate: "2026-10-06",
         issuedBy: "test",
@@ -186,7 +185,7 @@ describe("a simulated week of operations", () => {
     expect(lock.issued).toHaveLength(1);
   });
 
-  it("Tuesday: the first guest extends by a day; tasks re-plan, the assignee is told, and the door code rotates (RES-4, INV-14)", async () => {
+  it("Tuesday: the first guest extends by a day; tasks re-plan, the assignee is told, and the door code works a day longer (RES-4, INV-14)", async () => {
     const t = await tasks();
     const [changeover] = await asSystem(handle.db, ORG, (tx) =>
       rawRows<{ id: string }>(
@@ -225,16 +224,16 @@ describe("a simulated week of operations", () => {
       notifications.some((n) => n.kind === "task_changed" || n.kind === "turnover_escalation"),
     ).toBe(false);
     const creds = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ revoked_at: string | null; revoke_reason: string | null }>(
+      rawRows<{ revoked_at: string | null; until: string }>(
         tx,
-        sql`select revoked_at, revoke_reason from access_credential order by issued_at`,
+        sql`select revoked_at, to_char(valid_to at time zone 'Europe/Lisbon', 'YYYY-MM-DD HH24:MI') as until from access_credential order by issued_at`,
       ),
     );
-    expect(creds).toHaveLength(2);
-    expect(creds[0]).toMatchObject({ revoke_reason: "dates changed" });
-    expect(creds[1]?.revoked_at).toBeNull();
-    expect(lock.revoked).toHaveLength(1);
-    expect(lock.issued).toHaveLength(2);
+    // the guest keeps the code they were given
+    expect(creds).toEqual([{ revoked_at: null, until: "2026-10-07 12:00" }]);
+    expect(lock.moved).toHaveLength(1);
+    expect(lock.revoked).toHaveLength(0);
+    expect(lock.issued).toHaveLength(1);
   });
 
   it("Wednesday: the second guest cancels; their tasks cancel and no credential remains", async () => {

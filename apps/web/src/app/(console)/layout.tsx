@@ -57,7 +57,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tauto,
   ] = await Promise.all([
     orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
-    orgId ? reservationBadges(orgId) : { requests: 0, needsRoom: 0 },
+    orgId ? reservationBadges(orgId) : { requests: 0, needsRoom: 0, extras: 0 },
     orgId ? consoleContext(orgId) : null,
     memberships(session.userId),
     currentUserProfile(session.userId),
@@ -132,6 +132,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           href: "/reservations/requests",
           label: t2("tabs.requests"),
           count: resBadges.requests || undefined,
+        },
+        {
+          href: "/reservations/extras",
+          label: t2("tabs.extras"),
+          count: resBadges.extras || undefined,
         },
         {
           href: "/reservations/unmapped",

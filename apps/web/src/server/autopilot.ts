@@ -22,7 +22,7 @@ import {
   type AutopilotState,
   type AutopilotStats,
 } from "@pms/db";
-import { autopilotPhrases } from "@pms/jobs";
+import { autopilotPhrases, sampleStay } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -304,21 +304,21 @@ export async function tryAutopilot(
   const repo = await autopilot(ctx);
   const property = (await repo.properties()).get(i.propertyId);
   if (!property) throw new HttpProblem(404, "not_found", "Property not found");
-  const now = await nowIso();
-  const today = (await container()).clock.today(property.timezone);
-  const arrival = i.moment === "during" ? today.minusDays(1) : today.plusDays(21);
+  const c = await container();
+  const { arrivalDate, departureDate, offers } = await sampleStay(
+    { clock: c.clock, crypto: c.crypto, appUrl: c.config.NEXT_PUBLIC_APP_URL },
+    ctx.tx,
+    ctx.orgId,
+    { propertyId: property.id, timezone: property.timezone, moment: i.moment },
+  );
   const facts: AutopilotFacts = {
-    nowIso: now,
+    nowIso: await nowIso(),
     timezone: property.timezone,
     messages: [{ text: i.text }],
     guestLanguage: null,
     guestFirstName: "",
-    stay: {
-      arrivalDate: arrival.toString(),
-      departureDate: arrival.plusDays(4).toString(),
-      guests: 2,
-      cancelled: false,
-    },
+    stay: { arrivalDate, departureDate, guests: 2, cancelled: false },
+    offers,
     property,
     guides: property.guides,
     // a code nobody uses: the answer shows where the real one goes

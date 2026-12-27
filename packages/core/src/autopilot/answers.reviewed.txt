@@ -477,6 +477,8 @@ Do you have a second set of keys?
     held   unknown words: second, set, keys
 Can we have the wifi password before we arrive? We need to work.
     held   unknown words: work · unknown words: before
+Est-il possible de faire un check-in anticipé ?
+    held   a person: early_check_in
 Quel est le mot de passe du wifi ?
     sent   Network: CasaAtlantico / Password: bem-vindos-2026
 Bonjour, pouvez-vous m'envoyer le code wifi svp ?
@@ -839,6 +841,24 @@ Podem guardar as nossas malas até às 16h?
     closed
 هل تنصحون بمطعم قريب؟
     held   guide not in ar
+أين يمكننا إيقاف السيارة؟
+    held   guide not in ar
+أين نترك المفتاح؟
+    held   guide not in ar
+في أي ساعة تسجيل الوصول؟
+    sent   Check-in from 15:00.
+أهلًا، هل يوجد مجفف شعر؟
+    sent   Yes, there is a hairdryer.
+هل يمكنكم إرسال العنوان؟
+    sent   Address: Rua Garrett 12, 1200-203 Lisboa
+شكرًا جزيلًا على كل شيء، إقامة رائعة
+    closed
+المكيّف لا يعمل
+    held   a person: broken
+هل يمكن الخروج المتأخر؟
+    held   a person: late_check_out
+هل يمكننا المغادرة في وقت لاحق؟
+    held   a person: late_check_out
 السلام عليكم، ما هو العنوان بالضبط وكيف نستلم المفتاح؟
     held   guide not in ar
 هل المكيف يعمل؟

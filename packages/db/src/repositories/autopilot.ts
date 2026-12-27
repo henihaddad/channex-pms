@@ -17,13 +17,20 @@ import {
   type HoldKind,
   type HoldReason,
   type Reading,
+  type StayOfferSettings,
 } from "@pms/core";
 import { eq, sql } from "drizzle-orm";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { AGREED_TIME, DrizzleStayExtraRepository } from "./upsells.js";
 
 export type AutopilotState =
   "waiting" | "ready" | "held" | "sent" | "used" | "stopped" | "passed" | "closed";
+
+const offeredHours = (s: StayOfferSettings) => ({
+  early_check_in: s.early.mode !== "off",
+  late_check_out: s.late.mode !== "off",
+});
 
 /** What a decision is still good for: a person may act on it, or it may still go out. */
 export const OPEN_STATES: readonly AutopilotState[] = ["waiting", "ready", "held"];
@@ -248,6 +255,7 @@ export class DrizzleAutopilotRepository {
           left join lateral (select check_in_time, check_out_time from policy where property_id = p.id order by id limit 1) pol on true
           where p.org_id = ${this.orgId} and p.archived_at is null order by p.title`,
     );
+    const offers = await new DrizzleStayExtraRepository(this.tx, this.orgId, this.crypto).scope();
     const guides = await rawRows<{
       property_id: string;
       locale: string;
@@ -285,6 +293,7 @@ export class DrizzleAutopilotRepository {
                 published: g.published,
                 updatedAt: g.updated_at,
               })),
+            offers: offeredHours(offers.own.get(r.id) ?? offers.portfolio),
             revealHours: r.reveal_hours,
           },
         ];
@@ -338,6 +347,8 @@ export class DrizzleAutopilotRepository {
       code_enc: string | null;
       valid_from: string | null;
       valid_to: string | null;
+      check_in: string | null;
+      check_out: string | null;
     }>(
       this.tx,
       sql`select t.id, t.property_id, t.provider, t.state, t.booking_id, t.guest_name_enc,
@@ -345,7 +356,9 @@ export class DrizzleAutopilotRepository {
             b.arrival_date::text, b.departure_date::text, b.status,
             (select sum(coalesce((br.occupancy->>'adults')::int, 0) + coalesce((br.occupancy->>'children')::int, 0))
               from booking_room br where br.booking_id = b.id)::int as guests,
-            ac.value_enc as code_enc, ac.valid_from::text, ac.valid_to::text
+            ac.value_enc as code_enc, ac.valid_from::text, ac.valid_to::text,
+            ${AGREED_TIME("early_check_in", sql`b.id`, sql`b.arrival_date`)} as check_in,
+            ${AGREED_TIME("late_check_out", sql`b.id`, sql`b.departure_date`)} as check_out
           from message_thread t
           left join booking b on b.id = t.booking_id
           left join guest g on g.id = t.guest_id
@@ -414,6 +427,7 @@ export class DrizzleAutopilotRepository {
               validTo: t.valid_to ? new Date(t.valid_to).toISOString() : null,
             }
           : null,
+        times: { checkIn: t.check_in, checkOut: t.check_out },
         messages: byThread.get(t.id) ?? [],
         sent: sent
           .filter((x) => x.thread_id === t.id)

@@ -6,6 +6,8 @@ export {
   checklistBlockers,
   taskKey,
   TASK_TYPES,
+  turnoverClashes,
+  type TurnoverClash,
 } from "./turnover.js";
 export {
   suggestRoute,
@@ -39,6 +41,7 @@ export {
   type AssignmentSuggestion,
 } from "./assignment.js";
 export {
+  DIRECT_SOURCES,
   checkSellable,
   directBookingRevision,
   directBookingChange,

@@ -186,6 +186,7 @@ export const CORPUS: Readonly<Record<string, ReadonlyArray<readonly [string, str
     ["When does the bus leave?", "a:local_tips/bus=time+leave"],
   ],
   fr: [
+    ["Est-il possible de faire un check-in anticipé ?", "p:early_check_in"],
     ["Quel est le mot de passe du wifi ?", "a:wifi"],
     ["Bonjour, pouvez-vous m'envoyer le code wifi svp ?", "a:wifi"],
     ["Bonsoir, y a-t-il le wifi ?", "a:wifi=exists"],
@@ -335,6 +336,16 @@ export const CORPUS: Readonly<Record<string, ReadonlyArray<readonly [string, str
     ["نريد الغاء الحجز بسبب ظرف عائلي طارئ", "p:cancellation"],
     ["شكرا جزيلا", "talk"],
     ["هل تنصحون بمطعم قريب؟", "a:local_tips/restaurants"],
+    // with the hamza written, as careful writers and phone keyboards do
+    ["أين يمكننا إيقاف السيارة؟", "a:parking"],
+    ["أين نترك المفتاح؟", "a:leaving"],
+    ["في أي ساعة تسجيل الوصول؟", "a:check_in_time"],
+    ["أهلًا، هل يوجد مجفف شعر؟", "a:amenities/hairdryer"],
+    ["هل يمكنكم إرسال العنوان؟", "a:address"],
+    ["شكرًا جزيلًا على كل شيء، إقامة رائعة", "talk"],
+    ["المكيّف لا يعمل", "p:broken"],
+    ["هل يمكن الخروج المتأخر؟", "p:late_check_out"],
+    ["هل يمكننا المغادرة في وقت لاحق؟", "p:late_check_out"],
   ],
 };
 

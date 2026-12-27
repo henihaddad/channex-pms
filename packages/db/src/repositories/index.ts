@@ -79,6 +79,14 @@ export {
   type AutopilotStats,
   type AutopilotThreadRow,
 } from "./autopilot.js";
+export {
+  agreedTimesFor,
+  DrizzleStayExtraRepository,
+  type NewStayExtra,
+  type OfferStayRow,
+  type StayExtraRow,
+  type StayOfferScope,
+} from "./upsells.js";
 export { DrizzleBillingRepository, type FolioView } from "./billing.js";
 export {
   DrizzleReservationRepository,

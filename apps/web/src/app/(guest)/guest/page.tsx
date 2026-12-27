@@ -9,14 +9,11 @@ import { orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
 import { clock, day, daysFrom, money } from "@/lib/format";
 import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
+import type { SayExtras } from "@/components/stay-extras-text";
 import { cn, Input, SubmitButton, Textarea } from "@/components/ui";
 import { money2 } from "../../(book)/book/labels";
-import {
-  addExtraAction,
-  cancelBookingAction,
-  savePreCheckinAction,
-  sendGuestMessageAction,
-} from "./guest.actions";
+import { cancelBookingAction, savePreCheckinAction, sendGuestMessageAction } from "./guest.actions";
+import { offersShown, StayOffers } from "./stay-offers";
 
 /** A white card of the portal grid. */
 function Tile({
@@ -71,13 +68,14 @@ export async function generateMetadata() {
 export default async function GuestPortalPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string; error?: string }>;
+  searchParams: Promise<{ token?: string; error?: string; extras?: string }>;
 }) {
   const sp = await searchParams;
   if (sp.token) redirect(`/api/v1/guest/enter?token=${encodeURIComponent(sp.token)}`);
-  const [t, tg, locale] = await Promise.all([
+  const [t, tg, te, locale] = await Promise.all([
     getTranslations("guest"),
     getTranslations("guides"),
+    getTranslations("stayExtras"),
     getLocale(),
   ]);
   const guest = await currentGuest();
@@ -134,6 +132,66 @@ export default async function GuestPortalPage({
     (cancelled ? 0 : p.totalMinor) + extrasLines.reduce((a, l) => a + l.amountMinor, 0);
   const paid = charges - p.folio.balanceMinor;
   const city = p.property.address.city;
+  const gone = sp.extras === "gone";
+  const offered =
+    !cancelled &&
+    (gone || p.extras.length > 0 || offersShown(p, te as unknown as SayExtras, locale).length > 0);
+  // what the guest has to do comes first, on a phone too
+  const beforeArrival = cancelled ? null : (
+    <Tile
+      title={t("beforeArrive")}
+      className={p.preCheckin.completedAt ? undefined : "border-warning/40 bg-warning-soft/60"}
+    >
+      {p.preCheckin.completedAt ? (
+        <p className="text-[13px] text-success-soft-foreground" data-testid="precheckin-done">
+          {t("preCheckinDone", { time: day(p.preCheckin.completedAt, locale) })}
+        </p>
+      ) : (
+        <p className="text-[13px] text-muted">{t("preCheckinHint")}</p>
+      )}
+      <form action={savePreCheckinAction} className="mt-1 flex flex-col gap-2">
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex flex-col gap-1 text-xs font-semibold">
+            {t("arrivalTime")}
+            <Input
+              id="arrivalTime"
+              name="arrivalTime"
+              type="time"
+              defaultValue={p.preCheckin.arrivalTime ?? ""}
+              className="h-9"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold">
+            {t("preferences")}
+            <Input
+              id="preferences"
+              name="preferences"
+              defaultValue={p.preCheckin.preferences ?? ""}
+              className="h-9"
+            />
+          </label>
+        </div>
+        <label className="flex flex-col gap-1 text-xs font-semibold">
+          {t("guests")}
+          <Textarea
+            id="guests"
+            name="guests"
+            rows={2}
+            className="font-normal"
+            defaultValue={p.preCheckin.guests.map((g) => `${g.name} ${g.surname}`).join("\n")}
+          />
+        </label>
+        <SubmitButton
+          size="sm"
+          className="self-start"
+          testId="save-precheckin"
+          pendingLabel={t("saving")}
+        >
+          {t("savePreCheckin")}
+        </SubmitButton>
+      </form>
+    </Tile>
+  );
   return (
     <>
       <SiteHeader brand={<Brand name={org.name} />}>
@@ -237,70 +295,16 @@ export default async function GuestPortalPage({
             </Tile>
           ) : null}
 
+          {offered ? (
+            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-3">
+              {beforeArrival}
+              <StayOffers p={p} host={host} gone={gone} />
+            </div>
+          ) : null}
+
           {/* before you arrive, then the guide the manager wrote */}
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {!cancelled ? (
-              <Tile
-                title={t("beforeArrive")}
-                className={
-                  p.preCheckin.completedAt ? undefined : "border-warning/40 bg-warning-soft/60"
-                }
-              >
-                {p.preCheckin.completedAt ? (
-                  <p
-                    className="text-[13px] text-success-soft-foreground"
-                    data-testid="precheckin-done"
-                  >
-                    {t("preCheckinDone", { time: day(p.preCheckin.completedAt, locale) })}
-                  </p>
-                ) : (
-                  <p className="text-[13px] text-muted">{t("preCheckinHint")}</p>
-                )}
-                <form action={savePreCheckinAction} className="mt-1 flex flex-col gap-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="flex flex-col gap-1 text-xs font-semibold">
-                      {t("arrivalTime")}
-                      <Input
-                        id="arrivalTime"
-                        name="arrivalTime"
-                        type="time"
-                        defaultValue={p.preCheckin.arrivalTime ?? ""}
-                        className="h-9"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs font-semibold">
-                      {t("preferences")}
-                      <Input
-                        id="preferences"
-                        name="preferences"
-                        defaultValue={p.preCheckin.preferences ?? ""}
-                        className="h-9"
-                      />
-                    </label>
-                  </div>
-                  <label className="flex flex-col gap-1 text-xs font-semibold">
-                    {t("guests")}
-                    <Textarea
-                      id="guests"
-                      name="guests"
-                      rows={2}
-                      className="font-normal"
-                      defaultValue={p.preCheckin.guests
-                        .map((g) => `${g.name} ${g.surname}`)
-                        .join("\n")}
-                    />
-                  </label>
-                  <SubmitButton
-                    size="sm"
-                    className="self-start"
-                    testId="save-precheckin"
-                    pendingLabel={t("saving")}
-                  >
-                    {t("savePreCheckin")}
-                  </SubmitButton>
-                </form>
-              </Tile>
-            ) : null}
+            {offered ? null : beforeArrival}
             {p.guide.map((section) => (
               <Tile
                 key={section.kind}
@@ -376,33 +380,6 @@ export default async function GuestPortalPage({
                   </tr>
                 </tbody>
               </table>
-              {p.extras.length > 0 && !cancelled ? (
-                <div className="mt-2 border-t border-border pt-3">
-                  <h3 className="text-sm font-semibold">{t("extras")}</h3>
-                  <ul className="mt-1.5 flex flex-col gap-1.5 text-sm">
-                    {p.extras.map((e) => (
-                      <li key={e.id} className="flex items-center justify-between gap-3">
-                        <span>
-                          {e.name} ·{" "}
-                          {t("extraPrice", { price: money(e.priceMinor, cur, locale), per: e.per })}
-                        </span>
-                        <form action={addExtraAction}>
-                          <input type="hidden" name="propertyId" value={p.property.id} />
-                          <input type="hidden" name="extraId" value={e.id} />
-                          <SubmitButton
-                            variant="secondary"
-                            size="sm"
-                            testId="add-extra"
-                            aria-label={t("addExtraNamed", { extra: e.name })}
-                          >
-                            {t("addExtra")}
-                          </SubmitButton>
-                        </form>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
               {!cancelled ? (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {p.cancellation.allowed ? (

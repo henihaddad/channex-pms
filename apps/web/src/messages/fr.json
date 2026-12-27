@@ -1219,7 +1219,8 @@
       "saveNote": "Enregistrer garde majorations, arrondi, remises, conseils de prix et limites de prix. Prix et limites de séjour s'appliquent avec leur propre aperçu ci-dessus."
     },
     "whyPrice": "Pourquoi ce prix ?",
-    "suggestPrice": "Suggérer un prix"
+    "suggestPrice": "Suggérer un prix",
+    "block_guest_extra": "Convenu avec un voyageur"
   },
   "channels": {
     "title": "Canaux",
@@ -1542,7 +1543,8 @@
     "tabs": {
       "checkIn": "Enregistrement en ligne",
       "guests": "Voyageurs",
-      "requests": "Demandes"
+      "requests": "Demandes",
+      "extras": "Extras"
     },
     "pills": {
       "arriving_this_week": "Arrivent cette semaine",
@@ -2017,7 +2019,8 @@
       "owner_stay": "Séjour du propriétaire",
       "maintenance": "Maintenance",
       "staff": "Usage du personnel",
-      "renovation": "Rénovation"
+      "renovation": "Rénovation",
+      "guest_extra": "Convenu avec un voyageur"
     },
     "nights": "Nuits",
     "blockNights": "du {from} au {to}",
@@ -2399,7 +2402,8 @@
       "after_departure": "Après le départ",
       "inquiry_received": "Demande reçue",
       "message_outside_hours": "Message hors horaires",
-      "booking_cancelled": "Réservation annulée"
+      "booking_cancelled": "Réservation annulée",
+      "before_departure": "Avant le départ"
     },
     "medianFirstResponse": "Première réponse médiane, {days} derniers jours",
     "kpiCols": {
@@ -2546,7 +2550,8 @@
         "inquiry": "À l'arrivée d'une demande",
         "outside": "Message hors de vos heures",
         "cancelled": "À l'annulation",
-        "at": "{when}, {time}"
+        "at": "{when}, {time}",
+        "daysBeforeLeaving": "{n, plural, one {1 jour avant le départ} other {# jours avant le départ}}"
       },
       "via": "Message du canal",
       "allProperties": "tous les logements",
@@ -2570,7 +2575,25 @@
       "when2": "Quand",
       "offsetHint": "Jours avant l'arrivée (−) ou après le départ (+)",
       "safety": "Sécurité",
-      "pickRule": "Choisissez une règle à gauche, ou ajoutez-en une."
+      "pickRule": "Choisissez une règle à gauche, ou ajoutez-en une.",
+      "run": {
+        "sent": "Envoyé",
+        "skipped": "Retenu",
+        "failed": "Échec"
+      },
+      "why": {
+        "off": "La règle était désactivée",
+        "stopped": "Les messages automatiques sont arrêtés pour ce logement",
+        "replied": "Le voyageur a répondu, une personne prend le relais",
+        "daily": "Le voyageur avait déjà reçu {n, plural, one {# message automatique} other {# messages automatiques}} ce jour-là",
+        "stay": "Le voyageur avait déjà reçu {n, plural, one {# message automatique} other {# messages automatiques}} pendant le séjour",
+        "noCode": "Il n’y a pas encore de code d’accès",
+        "tooEarly": "Trop tôt : un code d’accès part au plus tôt la veille",
+        "noText": "Le message ou la réservation n’existe plus",
+        "nothing": "Le calendrier ne laissait rien à proposer pour ce séjour",
+        "noPage": "Ce canal n’autorise pas le lien vers la page du voyageur",
+        "missing": "Pas encore de valeur pour : {fields}"
+      }
     },
     "rev": {
       "rating12": "Note · 12 mois",
@@ -3505,7 +3528,16 @@
     "holdsLive": "Réservations temporaires",
     "directBookings": "Réservations directes (90 jours)",
     "commissionSaved": "Commission économisée",
-    "commissionNote": "La commission économisée correspond à ce qu'un canal prenant {pct} aurait gardé sur le même chiffre d'affaires."
+    "commissionNote": "La commission économisée correspond à ce qu'un canal prenant {pct} aurait gardé sur le même chiffre d'affaires.",
+    "extraText": "Ce que le voyageur reçoit",
+    "extraTextHint": "Une ligne, affichée sous le nom.",
+    "extraHow": "Quand un voyageur le choisit",
+    "extraNow": "L’ajouter aussitôt",
+    "extraAsk": "Me demander d’abord",
+    "extraOff": "Pas en vente",
+    "extraEdit": "Modifier",
+    "extraSave": "Enregistrer",
+    "extraHowHint": "Avec « Me demander d’abord », le voyageur le trouve sur la page de son séjour, après la réservation."
   },
   "billing": {
     "title": "Forfait et facturation",
@@ -4887,8 +4919,8 @@
     },
     "promise": {
       "title": "Ce sur quoi vous pouvez compter",
-      "words": "Il n’envoie que des phrases que vous avez écrites, plus l’heure, l’adresse et le code de la porte tirés de vos réglages.",
-      "person": "Remboursements, réclamations, annulations, prix et modifications vous reviennent toujours.",
+      "words": "Il n’envoie que des phrases que vous avez écrites, plus ce que disent vos réglages et votre calendrier : les heures, l’adresse, le code de la porte et le prix d’une heure plus tôt ou plus tard.",
+      "person": "Remboursements, réclamations, annulations et modifications d’une réservation vous reviennent toujours.",
       "steps": "Dès que vous répondez dans une conversation, il se retire.",
       "log": "Chaque message a sa ligne dans le journal, avec la raison."
     },
@@ -4931,7 +4963,7 @@
       "sub": "Écrivez ce qu’un voyageur pourrait écrire. Rien n’est envoyé.",
       "listing": "Logement",
       "moment": "Quand il écrit",
-      "before": "Des semaines avant son arrivée",
+      "before": "Avant son arrivée",
       "during": "Pendant le séjour",
       "message": "Le message du voyageur",
       "placeholder": "Bonjour ! Quel est le mot de passe du wifi, et où peut-on se garer ?",
@@ -4948,7 +4980,8 @@
       "partial": "Il garderait ceci prêt pour vous, car cela ne répond qu’à une partie du message",
       "firstTells": "D’abord, il prévient le voyageur",
       "issue": "Il ouvre un problème de maintenance : {category}",
-      "code": "0000 remplace le vrai code de la porte."
+      "code": "0000 remplace le vrai code de la porte.",
+      "ex4": "Une arrivée anticipée est-elle possible ?"
     },
     "reading": {
       "talk": "rien à répondre",
@@ -4984,7 +5017,9 @@
       "saving": "Enregistrement…",
       "saved": "Enregistré",
       "from": "De",
-      "to": "Jusqu’à"
+      "to": "Jusqu’à",
+      "notOffered": "pas encore proposé",
+      "offer": "Le proposer"
     },
     "listings": {
       "title": "Logement par logement",
@@ -5056,7 +5091,8 @@
       "settings": "vos réglages",
       "listing": "l’annonce",
       "booking": "la réservation",
-      "code": "le code de la porte"
+      "code": "le code de la porte",
+      "offers": "votre calendrier"
     },
     "topics": {
       "check_in_time": "Heure d’arrivée",
@@ -5073,7 +5109,9 @@
       "arrival_time": "« Nous arrivons à 22 h »",
       "emergency_contact": "Qui appeler",
       "stay": "Dates de la réservation",
-      "hello": "Un premier bonjour"
+      "hello": "Un premier bonjour",
+      "early_check_in": "Arriver plus tôt",
+      "late_check_out": "Partir plus tard"
     },
     "about": {
       "check_in_time": "l’heure d’arrivée",
@@ -5090,7 +5128,9 @@
       "arrival_time": "l’heure de leur arrivée",
       "emergency_contact": "la personne à appeler en urgence",
       "stay": "la réservation",
-      "hello": "un premier bonjour"
+      "hello": "un premier bonjour",
+      "early_check_in": "une arrivée anticipée",
+      "late_check_out": "un départ tardif"
     },
     "persons": {
       "emergency": "Cela ressemble à une urgence.",
@@ -5151,7 +5191,8 @@
       "paused": "Vous l’avez mis en pause dans cette conversation.",
       "topic_off": "Vos règles vous laissent {thing}.",
       "team_hours": "À cette heure-ci, vous répondez vous-mêmes.",
-      "drafts_only": "Pour l’instant, il n’écrit que des brouillons."
+      "drafts_only": "Pour l’instant, il n’écrit que des brouillons.",
+      "paid_there": "{channel} veut que l’argent d’un extra soit demandé chez eux : c’est à vous d’envoyer cette réponse."
     },
     "categories": {
       "plumbing": "eau et tuyaux",
@@ -5228,6 +5269,255 @@
       "title": "Ajoutez d’abord un logement",
       "body": "Le pilote automatique répond à partir du guide et des réglages d’un logement : il lui en faut un pour commencer.",
       "action": "Ajouter un logement"
+    }
+  },
+  "stayExtras": {
+    "kind": {
+      "early_check_in": "Arrivée anticipée",
+      "late_check_out": "Départ tardif",
+      "extra_night": "Nuits en plus",
+      "extra": "Extras"
+    },
+    "wish": {
+      "early_check_in": "l’arrivée dès {time} le {day}",
+      "late_check_out": "le départ à {time} le {day}",
+      "extra_night": "{nights, plural, one {# nuit de plus} other {# nuits de plus}}"
+    },
+    "why": {
+      "agreed": "Convenu pour {at}.",
+      "cancelled": "La réservation est annulée.",
+      "over": "Le moment est passé.",
+      "off": "Pas proposé pour ce logement.",
+      "too_early": "Les voyageurs peuvent le choisir à partir du {opens}.",
+      "guests_leave": "D’autres voyageurs partent à {at} ce jour-là, et le logement est prêt à {ready}.",
+      "guests_arrive": "D’autres voyageurs arrivent à {at} ce jour-là : le ménage doit commencer à {latest} au plus tard.",
+      "blocked": "Le calendrier est fermé juste à côté de ce séjour.",
+      "nights_taken": "Les nuits voisines de ce séjour sont prises.",
+      "currency": "Le prix est fixé dans une autre devise que celle de la réservation.",
+      "no_price": "Le prix d’une nuit de cette réservation n’est pas connu : une heure n’a donc pas de prix non plus.",
+      "no_hours": "La limite ne laisse aucune heure à proposer."
+    },
+    "guest": {
+      "title": "Arriver plus tôt, rester plus longtemps",
+      "sub": "Calculé à partir du calendrier : ce que vous pouvez choisir ici est vraiment possible. Taxes comprises.",
+      "early_check_in": "L’arrivée se fait dès {time} le {day}. Vous aimeriez venir plus tôt ?",
+      "late_check_out": "Le départ se fait avant {time} le {day}. Vous aimeriez plus de temps ?",
+      "extra_night": "Ces nuits voisines de votre séjour sont encore libres.",
+      "pickTime": "Choisissez une heure",
+      "pickNights": "Choisissez vos nuits",
+      "free": "gratuit",
+      "before": "Dès le {day}",
+      "after": "Jusqu’au {day}",
+      "moreNights": "{nights, plural, one {# nuit de plus} other {# nuits de plus}}",
+      "full": "au lieu de {price}",
+      "confirm": "Confirmer",
+      "ask": "Demander à {host}",
+      "sending": "Un instant…",
+      "howConfirm": "Confirmé aussitôt et ajouté à votre facture.",
+      "howConfirmFree": "Confirmé aussitôt.",
+      "howAsk": "Rien ne s’ajoute à votre facture tant que {host} n’a pas dit oui.",
+      "howAskFree": "{host} vous répond ici et par message.",
+      "howChannel": "{channel} modifie lui-même les dates de ses réservations : si {host} dit oui, vous y recevrez les nouvelles dates.",
+      "howPaidOn": "{host} vous demandera l’argent sur {channel} : rien n’est débité ici.",
+      "agreed": {
+        "early_check_in": "C’est convenu : vous pouvez arriver dès {time}.",
+        "late_check_out": "C’est convenu : vous pouvez rester jusqu’à {time}.",
+        "extra_night": "Ajouté : {nights, plural, one {# nuit} other {# nuits}}.",
+        "extra_night_channel": "{host} a dit oui pour {nights, plural, one {# nuit de plus} other {# nuits de plus}}. Vous recevrez les nouvelles dates sur {channel}."
+      },
+      "agreedChange": "Un changement ? Écrivez à {host}.",
+      "waiting": "Vous avez demandé {what}. {host} vous répond ici et par message.",
+      "takeBack": "Annuler la demande",
+      "takingBack": "Annulation…",
+      "declined": "Pas possible : {what}.",
+      "too_early": "Vous pourrez le choisir à partir du {opens}.",
+      "blocked": "Pas possible cette fois : le calendrier est fermé juste à côté de votre séjour.",
+      "nights_taken": "Les nuits voisines de votre séjour sont déjà réservées.",
+      "gone": "Ce n’est plus possible. Voici ce qui l’est maintenant.",
+      "extras": "À ajouter à votre séjour",
+      "add": "Ajouter",
+      "addNamed": "Ajouter {extra}",
+      "askFor": "Demander",
+      "askForNamed": "Demander {extra}",
+      "extraAsked": "Demandé",
+      "extraAdded": "{n, plural, one {Ajouté} other {Ajouté # fois}}"
+    },
+    "page": {
+      "title": "Extras",
+      "lead": "Arrivée anticipée, départ tardif et nuits en plus, proposés seulement quand votre calendrier peut tenir la promesse.",
+      "noListings": "Ajoutez d’abord un logement",
+      "noListingsHint": "Les extras sont proposés sur les séjours de vos logements.",
+      "addListing": "Ajouter un logement"
+    },
+    "requests": {
+      "title": "En attente de votre réponse",
+      "sub": "Vérifié dans le calendrier à l’instant. Le voyageur reçoit votre réponse dans sa langue.",
+      "yes": "Dire oui",
+      "no": "Dire non",
+      "saidYes": "C’est convenu. Le voyageur reçoit un message.",
+      "saidNo": "Le voyageur reçoit un message : ce n’est pas possible.",
+      "asked": "demandé il y a {ago}",
+      "others": "Cette heure n’est plus possible. Encore possible : {times}.",
+      "gone": "Plus possible",
+      "afterNight": "Un oui change les dates du séjour, la facture, le ménage et le code de la porte.",
+      "afterNightChannel": "Un oui garde les nuits pour ce voyageur dans votre calendrier. Changez ensuite les dates sur {channel} : c’est là que le voyageur les paie.",
+      "afterExtra": "Un oui l’ajoute à la facture.",
+      "afterFree": "Un oui prévient le voyageur. Rien ne s’ajoute à la facture.",
+      "afterHours": "Un oui déplace le ménage et les heures du code de la porte, et ajoute le prix à la facture.",
+      "afterHoursClosed": "Un oui déplace le ménage et le code de la porte, et retire de la vente la nuit libre voisine de ce séjour.",
+      "failed": {
+        "not_offered": "Le calendrier a changé et ce n’est plus possible.",
+        "answered": "Quelqu’un a déjà répondu.",
+        "other": "Cela n’a pas marché. Réessayez."
+      },
+      "thenAirbnb": "Demandez ensuite l’argent dans le Centre de résolution d’Airbnb."
+    },
+    "toChange": {
+      "title": "Convenu ici, encore à changer sur le canal",
+      "line": "{nights, plural, one {# nuit de plus} other {# nuits de plus}} ({days}) : changez les dates de la réservation sur {channel}."
+    },
+    "sold": {
+      "title": "Les {days} derniers jours",
+      "none": "Rien pour l’instant. Ce que les voyageurs demandent et ce que vous convenez apparaît ici.",
+      "agreed": "{n, plural, one {# extra convenu} other {# extras convenus}}"
+    },
+    "states": {
+      "requested": "Vous attend",
+      "confirmed": "Convenu",
+      "declined": "Refusé",
+      "withdrawn": "Retiré par le voyageur",
+      "cancelled": "Annulé",
+      "lapsed": "Sans réponse à temps"
+    },
+    "own": {
+      "title": "Vos propres extras",
+      "sub": "Petit-déjeuner, transfert, lit bébé : les voyageurs les ajoutent en réservant et sur la page de leur séjour.",
+      "add": "En ajouter un",
+      "count": "{n, plural, one {# extra} other {# extras}}"
+    },
+    "messages": {
+      "title": "Prévenir les voyageurs",
+      "sub": "Seuls les voyageurs qui peuvent vraiment avoir quelque chose reçoivent le message, avec ce qui est possible et son prix.",
+      "failed": "Cela n’a pas marché. Réessayez.",
+      "isOn": "Activé",
+      "isOff": "Désactivé",
+      "change": "Changer le texte ou le moment",
+      "templateName": "Ce que le voyageur peut ajouter",
+      "arrival": {
+        "name": "Avant l’arrivée",
+        "when": "Heures plus tôt et nuits en plus, {days, plural, =0 {le jour même} one {# jour avant} other {# jours avant}} à {at}",
+        "rule": "Extras, avant l’arrivée"
+      },
+      "departure": {
+        "name": "Avant le départ",
+        "when": "Heures plus tard et nuits en plus, {days, plural, =0 {le jour même} one {# jour avant} other {# jours avant}} à {at}",
+        "rule": "Extras, avant le départ"
+      }
+    },
+    "form": {
+      "title": "Ce que vous proposez",
+      "for": "Réglages pour",
+      "all": "Tous les logements",
+      "ownMark": "{listing} (ses propres réglages)",
+      "isOwn": "Ce logement a ses propres réglages.",
+      "isShared": "Ce logement suit les réglages de tous les logements. Enregistrer ici lui donne les siens.",
+      "follow": "Suivre à nouveau tous les logements",
+      "follows": "Ce logement suit à nouveau les autres.",
+      "saved": "Enregistré. Les voyageurs le voient dès maintenant.",
+      "failed": "Cela n’a pas marché. Réessayez.",
+      "noPast": "Il n’y a pas encore de séjours passés à comparer.",
+      "could": "<b>{n} séjours sur {total}</b> des {days} derniers jours auraient pu l’avoir.",
+      "earlyLimit": "Cette heure doit être avant votre heure d’arrivée.",
+      "lateLimit": "Cette heure doit être après votre heure de départ.",
+      "discount": "Remise sur le prix habituel",
+      "atMost": "Au plus",
+      "nights": "{n, plural, one {nuit} other {nuits}}",
+      "nightNote": "Chaque nuit a le prix de votre calendrier, moins la remise.",
+      "clean": "Temps pour préparer un logement",
+      "mode": {
+        "off": "Non",
+        "ask": "Me demander",
+        "instant": "Aussitôt"
+      },
+      "modeText": {
+        "off": "Les voyageurs ne le voient pas.",
+        "ask": "Le voyageur demande et vous dites oui ou non. Rien n’est promis avant.",
+        "instant": "Convenu sur-le-champ, et seulement quand le calendrier le permet.",
+        "instantNight": "Convenu sur-le-champ pour les réservations directes. Pour celle d’un canal, vous dites oui d’abord, car ses dates se changent sur le canal."
+      },
+      "fix": "Un des nombres ne va pas encore",
+      "unsavedOwn": "{listing} reçoit ses propres réglages",
+      "unsaved": "Vos changements ne sont pas enregistrés",
+      "discard": "Annuler",
+      "saving": "Enregistrement…",
+      "save": "Enregistrer",
+      "opens": {
+        "early": "Visible à partir de",
+        "late": "Visible à partir de",
+        "night": "Visible à partir de"
+      },
+      "daysBefore": "{n, plural, one {jour avant} other {jours avant}}",
+      "limit": {
+        "early": "Pas avant",
+        "late": "Pas après"
+      },
+      "hour": "Prix d’une heure",
+      "unit": "Comment le prix est calculé",
+      "share": "% d’une nuit",
+      "tenth": {
+        "hour": "Si un voyageur sur dix avait pris une heure : environ {amount}.",
+        "night": "Si un voyageur sur dix était resté une nuit de plus : environ {amount}."
+      }
+    },
+    "preview": {
+      "title": "Ce que vos prochains voyageurs verraient",
+      "sub": "Les prochaines arrivées avec les réglages ci-dessus. Rien n’est envoyé d’ici.",
+      "none": "Aucun séjour dans les 30 prochains jours.",
+      "stay": "Séjour",
+      "guest": "Voyageur",
+      "direct": "Direct",
+      "opens": "visible dès le {day}",
+      "both": "{before} avant, {after} après",
+      "before": "{n, plural, one {# nuit avant} other {# nuits avant}}",
+      "after": "{n, plural, one {# nuit après} other {# nuits après}}",
+      "from": "dès {price}",
+      "asEarly": "dès {time}",
+      "asLate": "jusqu’à {time}",
+      "today": "Aujourd’hui"
+    },
+    "short": {
+      "off": "Pas proposé",
+      "cancelled": "Annulé",
+      "over": "Trop tard pour ce séjour",
+      "guests_leave": "Départ ce jour-là, prêt à {ready}",
+      "guests_arrive": "Arrivée ce jour-là, ménage dès {latest}",
+      "blocked": "Calendrier fermé à côté",
+      "nights_taken": "Nuits voisines prises",
+      "currency": "Prix dans une autre devise",
+      "no_price": "Pas de prix pour une nuit",
+      "no_hours": "La limite ne laisse aucune heure"
+    },
+    "card": {
+      "title": "Extras",
+      "none": "Rien d’ajouté à ce séjour pour l’instant.",
+      "give": "Ajouter quelque chose",
+      "calledOff": "Annulé. Le voyageur reçoit un message.",
+      "offTitle": "Annuler {what} ?",
+      "offHours": "Le ménage et le code de la porte reprennent leurs heures habituelles, ce qui a été facturé est retiré, et le voyageur reçoit un message.",
+      "offExtra": "Ce qui a été facturé est retiré et le voyageur reçoit un message.",
+      "offConfirm": "Oui, annuler",
+      "offKeep": "Garder",
+      "off": "Annuler",
+      "askOnAirbnb": "Demandez l’argent dans le Centre de résolution d’Airbnb, puis enregistrez le paiement ici.",
+      "changeThere": "Changez les dates sur {channel} : c’est là que le voyageur paie les nuits.",
+      "given": "Ajouté au séjour",
+      "nothing": "Le calendrier ne laisse rien à ajouter à ce séjour pour le moment.",
+      "what": "Quoi",
+      "price": "Prix en {currency}, taxes comprises",
+      "priceHint": "Le prix habituel est {price}.",
+      "tell": "Envoyer au voyageur un message dans sa langue",
+      "add": "Ajouter au séjour",
+      "close": "Fermer"
     }
   }
 }

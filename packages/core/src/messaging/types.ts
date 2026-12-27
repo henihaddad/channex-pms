@@ -113,6 +113,11 @@ export interface TemplateContext {
     contact_phone?: string;
   };
   access?: { code?: string; valid_from?: string; valid_to?: string };
+  /**
+   * What this guest can add to the stay right now, in a few sentences, and their own page
+   * (spec 10 §10.5a). Worked out only for a text that uses them.
+   */
+  stay?: { offers?: string; page?: string };
   /** The property's guest guide, flattened by `guideVariables` (spec 10 §10.6b). */
   guide?: Readonly<Record<string, string>>;
 }
@@ -123,6 +128,7 @@ export type AutomationTrigger =
   | "access_window"
   | "checked_in"
   | "mid_stay"
+  | "before_departure"
   | "checkout_day"
   | "after_departure"
   | "inquiry_received"

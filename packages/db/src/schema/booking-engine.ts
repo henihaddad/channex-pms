@@ -138,6 +138,8 @@ export const extra = pgTable(
     priceMinor: integer("price_minor").notNull(),
     per: text("per").notNull().default("stay"), // stay|night|person
     active: boolean("active").notNull().default(true),
+    /** Ordered from the guest page, it waits for the host's yes (a transfer needs a driver). */
+    needsConfirmation: boolean("needs_confirmation").notNull().default(false),
     createdAt: ts("created_at").notNull().default(now()),
   },
   (t) => [index("extra_property_idx").on(t.propertyId, t.active)],
@@ -208,6 +210,8 @@ export const guestSession = pgTable(
       .notNull()
       .references(() => booking.id),
     tokenHash: text("token_hash").notNull().unique(),
+    /** The token itself, sealed, on the one link of a stay that messages and the team repeat. */
+    tokenEnc: text("token_enc"),
     expiresAt: ts("expires_at").notNull(),
     lastSeenAt: ts("last_seen_at").notNull().default(now()),
     createdAt: ts("created_at").notNull().default(now()),

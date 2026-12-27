@@ -192,6 +192,8 @@ export interface TeamCopy {
   urgent: string;
   /** Shown under a notice, so nobody wonders why it came to them. */
   why: string;
+  /** What a guest can add to a stay, as it reads inside a sentence. */
+  extras: Record<string, string>;
   notices: Record<string, NoticeCopy>;
 }
 
@@ -230,7 +232,32 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
     testMissing: "Not known for that stay, so left out: {missing}.",
     urgent: "Urgent",
     why: "You get this because you look after this property.",
+    extras: {
+      early_check_in: "an early check-in",
+      late_check_out: "a late check-out",
+      extra_night: "a longer stay",
+    },
     notices: {
+      extra_requested: {
+        subject: "{property}: a guest asks for {what}",
+        text: "{detail}. Say yes or no: the guest is told in their own language.",
+        button: "Answer the guest",
+      },
+      extra_agreed: {
+        subject: "{property}: a guest booked {what}",
+        text: "{detail}. The calendar, the cleaning and the door code already know.",
+        button: "See the booking",
+      },
+      extra_lapsed: {
+        subject: "{property}: {what} no longer applies",
+        text: "It was agreed for {detail}, and the dates of the stay changed. It is off the bill; offer it again if it still helps the guest.",
+        button: "See the booking",
+      },
+      extra_clash: {
+        subject: "{property}: no time to clean on {date}",
+        text: "One guest was told they can stay until {leaves}, and the next one expects to come in at {arrives}. Talk to one of them.",
+        button: "See the day",
+      },
       guest_reported_problem: {
         subject: "{property}: a guest reports a problem",
         text: "They wrote: “{what}”\nIt is on your maintenance list too, so it will not be forgotten.",
@@ -309,7 +336,32 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
     testMissing: "Inconnu pour ce séjour, donc laissé de côté : {missing}.",
     urgent: "Urgent",
     why: "Vous recevez ceci parce que vous vous occupez de ce logement.",
+    extras: {
+      early_check_in: "une arrivée anticipée",
+      late_check_out: "un départ tardif",
+      extra_night: "un séjour plus long",
+    },
     notices: {
+      extra_requested: {
+        subject: "{property} : un voyageur demande {what}",
+        text: "{detail}. Répondez oui ou non : le voyageur est prévenu dans sa langue.",
+        button: "Répondre au voyageur",
+      },
+      extra_agreed: {
+        subject: "{property} : un voyageur a réservé {what}",
+        text: "{detail}. Le calendrier, le ménage et le code de la porte sont déjà à jour.",
+        button: "Voir la réservation",
+      },
+      extra_lapsed: {
+        subject: "{property} : {what} ne s’applique plus",
+        text: "C’était convenu pour {detail}, et les dates du séjour ont changé. C’est retiré de la facture ; proposez-le à nouveau si cela est encore utile.",
+        button: "Voir la réservation",
+      },
+      extra_clash: {
+        subject: "{property} : pas le temps de faire le ménage le {date}",
+        text: "Un voyageur peut rester jusqu’à {leaves}, et le suivant compte entrer à {arrives}. Parlez à l’un des deux.",
+        button: "Voir la journée",
+      },
       guest_reported_problem: {
         subject: "{property} : un voyageur signale un problème",
         text: "Il a écrit : « {what} »\nC’est aussi dans votre liste de maintenance, rien ne sera oublié.",
@@ -386,7 +438,32 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
     testMissing: "غير معروف لهذه الإقامة، لذلك تُرك: {missing}.",
     urgent: "عاجل",
     why: "تصلكم هذه الرسالة لأنكم تهتمون بهذا العقار.",
+    extras: {
+      early_check_in: "دخولًا مبكرًا",
+      late_check_out: "خروجًا متأخرًا",
+      extra_night: "إقامة أطول",
+    },
     notices: {
+      extra_requested: {
+        subject: "{property}: ضيف يطلب {what}",
+        text: "{detail}. أجيبوا بنعم أو لا، وسيصل الجواب إلى الضيف بلغته.",
+        button: "الرد على الضيف",
+      },
+      extra_agreed: {
+        subject: "{property}: ضيف حجز {what}",
+        text: "{detail}. تم تحديث التقويم والتنظيف ورمز الباب.",
+        button: "عرض الحجز",
+      },
+      extra_lapsed: {
+        subject: "{property}: ما اتُّفق عليه لم يعد ساريًا ({what})",
+        text: "كان الاتفاق على {detail}، ثم تغيّرت تواريخ الإقامة. حُذف من الفاتورة، ويمكنكم عرضه من جديد إن كان لا يزال يفيد الضيف.",
+        button: "عرض الحجز",
+      },
+      extra_clash: {
+        subject: "{property}: لا وقت للتنظيف يوم {date}",
+        text: "قيل لضيف إنه يستطيع البقاء حتى {leaves}، والضيف التالي ينتظر الدخول عند {arrives}. تحدثوا مع أحدهما.",
+        button: "عرض اليوم",
+      },
       guest_reported_problem: {
         subject: "{property}: ضيف يبلّغ عن مشكلة",
         text: "كتب الضيف: «{what}»\nوهي أيضًا في قائمة الصيانة، فلن تُنسى.",

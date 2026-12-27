@@ -473,6 +473,7 @@ describe("what it leaves to a person", () => {
       }),
     );
     const event: DomainEvent = {
+      id: Id.next(),
       type: "notify.owner_issue",
       orgId: ORG,
       aggregate: { kind: "notification", id: Id.next() },

@@ -43,6 +43,7 @@ import {
   queueDelivery,
   queueThreadClose,
   saveTemplateBody,
+  templateDeps,
   TRIGGERS,
 } from "@/server/inbox";
 import { snoozeUntil } from "./snooze";
@@ -335,8 +336,7 @@ export const previewTemplateAction = withPermission<
   [{ templateId: string; bookingId: string | null }],
   { text: string; missing: string[] } | null
 >("template:read", { scope: "organization", audit: false }, async (ctx, i) => {
-  const c = await container();
-  return renderTemplate(ctx.tx, ctx.orgId, c.crypto, i.templateId, i.bookingId);
+  return renderTemplate(await templateDeps(), ctx.tx, ctx.orgId, i.templateId, i.bookingId);
 });
 
 /**
@@ -550,9 +550,9 @@ export const testSendAction = withPermission<
     if (!rule) throw new HttpProblem(404, "not_found", "Rule not found");
     const next = await repo.nextUpcomingBooking(todayIso());
     const rendered = await renderTemplate(
+      await templateDeps(),
       ctx.tx,
       ctx.orgId,
-      c.crypto,
       rule.templateId,
       next?.id ?? null,
     );

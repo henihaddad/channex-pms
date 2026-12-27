@@ -74,6 +74,8 @@ export function reasonText(r: HoldReason, t: Say, locale: string): string {
     case "asked_again":
     case "topic_off":
       return t(`reasons.${r.kind}`, { thing: thingText(r, t) });
+    case "paid_there":
+      return t("reasons.paid_there", { channel: r.channel });
     default:
       return t(`reasons.${r.kind}`);
   }
@@ -101,6 +103,7 @@ const GROUP: Record<HoldKind, LeftGroup> = {
   person: "person",
   asked_again: "person",
   no_stay: "person",
+  paid_there: "person",
   too_early: "person",
   unclear: "unsure",
   language: "unsure",
@@ -164,8 +167,14 @@ const SECTION_OF: Partial<Record<AutopilotTopic, GuideSectionKind>> = {
   emergency_contact: "emergency",
 };
 
+/** Answered from the calendar once the host offers it; no guide has anything to say about it. */
+export const isOffered = (topic: AutopilotTopic): boolean =>
+  topic === "early_check_in" || topic === "late_check_out";
+export const OFFERS_HREF = "/reservations/extras";
+
 /** Where the host writes down the answer that was missing. */
 export function writeHref(propertyId: string, topic: AutopilotTopic, locale: string): string {
+  if (isOffered(topic)) return OFFERS_HREF;
   const section = SECTION_OF[topic];
   return section
     ? `/properties/${propertyId}/guide?locale=${locale}&section=${section}`

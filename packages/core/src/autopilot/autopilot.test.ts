@@ -19,10 +19,12 @@ import {
   DEFAULT_AUTOPILOT,
   type AutopilotDecision,
   type AutopilotFacts,
+  type AutopilotOffers,
   type AutopilotSettings,
   type HoldReason,
   type Reading,
 } from "./types.js";
+import type { StayOffer } from "../upsells/types.js";
 
 const show = (r: Reading): string => {
   switch (r.kind) {
@@ -266,6 +268,86 @@ describe("what it does with a message", () => {
   });
 });
 
+describe("coming earlier and leaving later", () => {
+  const price = (minor: number) => ({ minor, vatMinor: 0, cityTaxMinor: 0 });
+  const early: StayOffer = {
+    kind: "early_check_in",
+    state: "open",
+    ask: false,
+    day: "2026-08-01",
+    standard: "15:00",
+    options: [
+      { time: "14:00", closesNight: false, ...price(1400) },
+      { time: "13:00", closesNight: false, ...price(2800) },
+    ],
+  };
+  const offers = (list: StayOffer[], more: Partial<AutopilotOffers> = {}): AutopilotOffers => ({
+    list,
+    currency: "EUR",
+    times: { checkIn: "15:00", checkOut: "11:00" },
+    page: "https://stay.example/guest",
+    paidOn: null,
+    ...more,
+  });
+  const ask = "Hi! Is an early check-in possible?";
+
+  it("answers from the calendar when the host offers it", () => {
+    const d = run(before(ask, { offers: offers([early]) }));
+    expect(d).toMatchObject({ action: "answer", send: true, reasons: [] });
+    expect(d.parts.map((p) => [p.topic, p.source])).toEqual([["early_check_in", "offers"]]);
+    expect(d.draft).toContain("14:00 for 1400, 13:00 for 2800. https://stay.example/guest");
+  });
+
+  it("says why not when other guests are still there", () => {
+    const why = { kind: "guests_leave", at: "11:00", ready: "13:00" } as const;
+    const taken = offers([{ kind: "early_check_in", state: "closed", why }]);
+    const d = run(before(ask, { offers: taken }));
+    expect(d.send).toBe(true);
+    expect(d.draft).toContain("Not possible (guests_leave). From 15:00.");
+  });
+
+  it("leaves it to a person where nothing is offered, or the reason is the host's own", () => {
+    const person = [{ kind: "person", topic: "early_check_in" }];
+    expect(run(before(ask)).reasons).toEqual(person);
+    for (const why of [{ kind: "off" }, { kind: "no_price" }, { kind: "currency" }] as const) {
+      const d = run(
+        before(ask, { offers: offers([{ kind: "early_check_in", state: "closed", why }]) }),
+      );
+      expect(d.reasons).toEqual(person);
+      expect(d.send).toBe(false);
+    }
+  });
+
+  it("only drafts a price where the channel wants to do the asking", () => {
+    const on = { page: null, paidOn: "Airbnb" };
+    const paid = run(before(ask, { offers: offers([early], on) }));
+    expect(paid.reasons).toEqual([
+      { kind: "paid_there", topic: "early_check_in", channel: "Airbnb" },
+    ]);
+    expect(paid.draft).toContain("Tell us which.");
+    const free = { ...early, options: [{ time: "14:00", closesNight: false, ...price(0) }] };
+    expect(run(before(ask, { offers: offers([free], on) })).send).toBe(true);
+  });
+
+  it("can be switched off like every other topic", () => {
+    const topics = AUTOPILOT_TOPICS.filter((t) => t !== "early_check_in");
+    const d = run(before(ask, { offers: offers([early]) }), { topics });
+    expect(d.reasons).toEqual([{ kind: "topic_off", topic: "early_check_in" }]);
+  });
+
+  it("knows the answer beforehand only where the host offers it", () => {
+    const { property } = during("");
+    const has = { early_check_in: true, late_check_out: false };
+    expect(knows("early_check_in", { property, guides: GUIDES })).toBe(false);
+    expect(
+      knows("early_check_in", { property: { ...property, offers: has }, guides: GUIDES }),
+    ).toBe(true);
+    expect(
+      knows("late_check_out", { property: { ...property, offers: has }, guides: GUIDES }),
+    ).toBe(false);
+  });
+});
+
 describe("what stops an answer it could give", () => {
   const wifi = "What's the wifi password?";
   it.each<[string, Partial<AutopilotFacts>, Partial<AutopilotSettings>, HoldReason]>([
@@ -464,6 +546,15 @@ describe("a conversation as it was at a moment", () => {
       acknowledged: false,
     });
     expect(factsAt(t, property, at("10", "09:45"))).toBeNull();
+  });
+
+  it("goes by the times agreed for this stay", () => {
+    const t = thread([say("guest", at("10", "09:00"), "What time is check-in?")], {
+      times: { checkIn: "13:00", checkOut: null },
+    });
+    const then = factsAt(t, property, at("10", "09:05"))!;
+    expect(then.facts.property).toMatchObject({ checkInTime: "13:00", checkOutTime: "11:00" });
+    expect(run(then.facts).draft).toContain("Check-in from 13:00.");
   });
 
   it("does not take 'we have passed this on' for an answer", () => {

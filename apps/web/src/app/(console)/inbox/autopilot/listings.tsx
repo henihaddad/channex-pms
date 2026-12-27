@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AUTOPILOT_MODES, AUTOPILOT_TOPICS } from "@pms/core";
-import { languageName, listText } from "@/components/autopilot-text";
+import { isOffered, languageName, listText } from "@/components/autopilot-text";
 import Link from "@/components/link";
 import { Alert, announce, Card, Chip, Select, cn } from "@/components/ui";
 import type { AutopilotListing } from "@/server/autopilot";
@@ -39,7 +39,9 @@ export function Listings({
       <ul className="divide-y divide-border" data-testid="autopilot-listings">
         {listings.map((l) => {
           const known = l.topics.length;
-          const complete = known === AUTOPILOT_TOPICS.length;
+          // a host who sells no late check-out has nothing left to write about it
+          const topics = AUTOPILOT_TOPICS.filter((x) => !isOffered(x) || l.topics.includes(x));
+          const complete = known === topics.length;
           return (
             <li
               key={l.id}
@@ -66,7 +68,7 @@ export function Listings({
                     : t("listings.noGuide")}{" "}
                   ·{" "}
                   <span className={cn(!complete && "text-warning-soft-foreground")}>
-                    {t("listings.knowsCount", { n: known, total: AUTOPILOT_TOPICS.length })}
+                    {t("listings.knowsCount", { n: known, total: topics.length })}
                   </span>
                   {complete ? null : (
                     <>

@@ -47,19 +47,23 @@ export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}
     for (const s of list) {
       const arriving = arrivals.get(s.departureDate);
       const sameDay = arriving !== undefined && arriving.bookingId !== s.bookingId;
-      const windowTo = sameDay
-        ? hhmm(minutes(o.checkInTime) - o.cleanMinutes - o.travelMinutes + o.cleanMinutes)
-        : "23:59";
+      // OPS-1a: a late check-out or an early check-in agreed with the guest moves the window
+      const leaves = s.checkOut ?? o.checkOutTime;
+      const arrives = arriving?.checkIn ?? o.checkInTime;
+      const windowTo = !sameDay
+        ? "23:59"
+        : minutes(arrives) - o.travelMinutes > minutes(leaves)
+          ? hhmm(minutes(arrives) - o.travelMinutes)
+          : minutes(arrives) > minutes(leaves)
+            ? arrives
+            : // promised hours that overlap (UP-5): the clean still takes its time
+              hhmm(Math.min(minutes("23:59"), minutes(leaves) + o.cleanMinutes));
       const task: PlannedTask = {
         unitId,
         date: s.departureDate,
         type: sameDay ? "changeover" : "departure",
-        windowFrom: o.checkOutTime,
-        windowTo: sameDay
-          ? minutes(windowTo) > minutes(o.checkOutTime)
-            ? windowTo
-            : o.checkInTime
-          : windowTo,
+        windowFrom: leaves,
+        windowTo,
         isSameDay: sameDay,
         departingBookingId: s.bookingId,
         arrivingBookingId: arriving?.bookingId ?? null,
@@ -90,6 +94,46 @@ export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}
       a.unitId.localeCompare(b.unitId) ||
       a.type.localeCompare(b.type),
   );
+}
+
+export interface TurnoverClash {
+  unitId: string;
+  date: string;
+  departingBookingId: string;
+  arrivingBookingId: string;
+  leaves: string;
+  arrives: string;
+}
+
+/**
+ * Days on which hours agreed with a guest leave no time for the clean (UP-5): a channel sold
+ * the night before it heard that the night was closed, or a neighbour's dates moved. House
+ * times that are tight by themselves are the host's choice and are not reported.
+ */
+export function turnoverClashes(
+  stays: readonly Stay[],
+  opts: Pick<PlanningOptions, "checkInTime" | "checkOutTime" | "cleanMinutes"> = {},
+): TurnoverClash[] {
+  const o = { ...DEFAULTS, ...opts };
+  const active = stays.filter((s) => s.status !== "cancelled" && s.arrivalDate < s.departureDate);
+  const arrivals = new Map(active.map((s) => [`${s.unitId}|${s.arrivalDate}`, s]));
+  const out: TurnoverClash[] = [];
+  for (const s of active) {
+    const next = arrivals.get(`${s.unitId}|${s.departureDate}`);
+    if (!next || next.bookingId === s.bookingId || (!s.checkOut && !next.checkIn)) continue;
+    const leaves = s.checkOut ?? o.checkOutTime;
+    const arrives = next.checkIn ?? o.checkInTime;
+    if (minutes(leaves) + o.cleanMinutes <= minutes(arrives)) continue;
+    out.push({
+      unitId: s.unitId,
+      date: s.departureDate,
+      departingBookingId: s.bookingId,
+      arrivingBookingId: next.bookingId,
+      leaves,
+      arrives,
+    });
+  }
+  return out;
 }
 
 const sameShape = (a: PlannedTask, b: PlannedTask): boolean =>

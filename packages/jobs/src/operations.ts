@@ -4,17 +4,21 @@ import {
   dueEscalations,
   Id,
   LocalDate,
+  turnoverClashes,
   type Clock,
+  type CredentialWindow,
   type Crypto,
   type DomainEvent,
   type LockProvider,
   type RevisionDiff,
 } from "@pms/core";
 import {
+  agreedTimesFor,
   asSystem,
   claimEvent,
   DrizzleBillingRepository,
   DrizzleOperationsRepository,
+  DrizzleStayExtraRepository,
   rawRows,
   sql,
   withoutTenant,
@@ -23,6 +27,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { notifyTeam, type TeamNotice } from "./notifications.js";
+import { lapseStayExtras } from "./upsells.js";
 
 export interface OpsDeps {
   db: Db;
@@ -62,51 +67,19 @@ export async function replanOperations(
     if (!(await claimEvent(tx, event.orgId, "ops.replan", event.dedupeKey)))
       return { created: 0, cancelled: 0, changed: 0, credentials: "skipped" };
     const ops = new DrizzleOperationsRepository(tx, event.orgId);
-    const [prop] = await rawRows<{
-      timezone: string;
-      check_in: string | null;
-      check_out: string | null;
-    }>(
-      tx,
-      sql`select p.timezone, (select check_in_time from policy where property_id = p.id limit 1) as check_in, (select check_out_time from policy where property_id = p.id limit 1) as check_out from property p where p.id = ${payload.propertyId}`,
-    );
-    const today = deps.clock.today(prop?.timezone ?? "UTC");
-    const r = await ops.replan(
-      payload.propertyId,
-      today.minusDays(1).toString(),
-      today.plusDays(PLAN_WINDOW_DAYS).toString(),
-      { checkInTime: prop?.check_in ?? "15:00", checkOutTime: prop?.check_out ?? "10:00" },
-    );
-    for (const c of r.changed)
-      if (c.assigneeId && c.date >= today.toString())
-        await notify(deps, tx, event.orgId, {
-          kind: "task_changed",
-          to: c.assigneeId,
-          propertyId: payload.propertyId,
-          params: { date: c.date, from: c.windowFrom, to: c.windowTo },
-          path: "/cleaner",
-          text: `A turnover you are assigned to changed: ${c.change}`,
-          ref: { taskId: c.id },
-        });
-    // a cleaner who is not told stands in front of a locked door
-    for (const c of r.dropped)
-      if (c.assigneeId && c.date >= today.toString())
-        await notify(deps, tx, event.orgId, {
-          kind: "task_cancelled",
-          to: c.assigneeId,
-          propertyId: payload.propertyId,
-          params: { date: c.date },
-          path: "/cleaner",
-          text: `The turnover on ${c.date} is no longer needed`,
-          ref: { taskId: c.id },
-        });
+    const bookingId = payload.bookingId ?? (await bookingIdFromEvent(tx, event));
+    // UP-6: what was agreed for a day the stay no longer has falls away before the plan is made
+    if (bookingId) await lapseStayExtras(deps, tx, event.orgId, bookingId);
+    const r = await replanProperty(deps, tx, event.orgId, payload.propertyId);
     // INV-14: the credential follows the stay
     let credentials = "none";
-    const bookingId = payload.bookingId ?? (await bookingIdFromEvent(tx, event));
     if (bookingId) {
       const active = await ops.activeCredentials(bookingId);
       const action = credentialActionForDiff(payload.diff, active.length > 0);
-      if (action !== "none") {
+      if (action === "extend") {
+        await followStay(deps, tx, event.orgId, bookingId);
+        credentials = action;
+      } else if (action !== "none") {
         for (const c of active) {
           await deps.lock.revoke({
             unitRef: c.unitId ?? payload.propertyId,
@@ -129,7 +102,6 @@ export async function replanOperations(
                 bookingId,
                 unitId: c.unitId,
                 type: c.type,
-                timezone: prop?.timezone ?? "UTC",
                 arrivalDate: b.arrival_date,
                 departureDate: b.departure_date,
                 issuedBy: "system:inv-14",
@@ -152,6 +124,161 @@ export async function replanOperations(
   });
 }
 
+/**
+ * Plans the property's cleaning tasks again and tells the people assigned what changed. Used
+ * when a booking changed and when hours were agreed with a guest (spec 10 §10.5a).
+ */
+async function replanProperty(deps: OpsDeps, tx: Tx, orgId: string, propertyId: string) {
+  const ops = new DrizzleOperationsRepository(tx, orgId);
+  const house = await houseTimes(tx, propertyId);
+  const today = deps.clock.today(house.timezone);
+  const from = today.minusDays(1).toString();
+  const to = today.plusDays(PLAN_WINDOW_DAYS).toString();
+  const times = { checkInTime: house.checkIn, checkOutTime: house.checkOut };
+  const r = await ops.replan(propertyId, from, to, times);
+  for (const c of r.changed)
+    if (c.assigneeId && c.date >= today.toString())
+      await notify(deps, tx, orgId, {
+        kind: "task_changed",
+        to: c.assigneeId,
+        propertyId,
+        params: { date: c.date, from: c.windowFrom, to: c.windowTo },
+        path: "/cleaner",
+        text: `A turnover you are assigned to changed: ${c.change}`,
+        ref: { taskId: c.id },
+      });
+  // a cleaner who is not told stands in front of a locked door
+  for (const c of r.dropped)
+    if (c.assigneeId && c.date >= today.toString())
+      await notify(deps, tx, orgId, {
+        kind: "task_cancelled",
+        to: c.assigneeId,
+        propertyId,
+        params: { date: c.date },
+        path: "/cleaner",
+        text: `The turnover on ${c.date} is no longer needed`,
+        ref: { taskId: c.id },
+      });
+  // UP-5: a promise a new booking made impossible is said out loud, once
+  const { cleanMinutes } = await new DrizzleStayExtraRepository(tx, orgId, deps.crypto).settingsFor(
+    propertyId,
+  );
+  const stays = await ops.staysForProperty(propertyId, today.toString(), to);
+  for (const clash of turnoverClashes(stays, { ...times, cleanMinutes }))
+    if (clash.date >= today.toString())
+      await notifyTeam(tx, orgId, deps.clock.now().toString(), {
+        kind: "extra_clash",
+        to: null,
+        propertyId,
+        params: { date: clash.date, leaves: clash.leaves, arrives: clash.arrives },
+        path: `/operations?date=${clash.date}`,
+        text: `On ${clash.date} guests leave at ${clash.leaves} and the next were promised ${clash.arrives}`,
+        ref: { bookingId: clash.arrivingBookingId },
+        dedupeKey: `${clash.departingBookingId}:${clash.arrivingBookingId}:${clash.leaves}:${clash.arrives}`,
+      });
+  return r;
+}
+
+/** Consumer of booking.extra_agreed: a guest leaves later or comes earlier, and the clean moves with it. */
+export async function replanForExtra(deps: OpsDeps, event: DomainEvent): Promise<boolean> {
+  const { propertyId } = event.payload as { propertyId: string };
+  return asSystem(deps.db, event.orgId, async (tx) => {
+    if (!(await claimEvent(tx, event.orgId, "ops.replan_extra", event.dedupeKey))) return false;
+    await replanProperty(deps, tx, event.orgId, propertyId);
+    return true;
+  });
+}
+
+/** The property's clock and its house times (spec 03 §3.2). */
+async function houseTimes(
+  tx: Tx,
+  propertyId: string,
+): Promise<{ timezone: string; checkIn: string; checkOut: string }> {
+  const [p] = await rawRows<{
+    timezone: string;
+    check_in: string | null;
+    check_out: string | null;
+  }>(
+    tx,
+    sql`select p.timezone, pol.check_in_time as check_in, pol.check_out_time as check_out from property p
+        left join lateral (select check_in_time, check_out_time from policy where property_id = p.id order by id limit 1) pol on true
+        where p.id = ${propertyId}`,
+  );
+  return {
+    timezone: p?.timezone ?? "UTC",
+    checkIn: p?.check_in ?? "15:00",
+    checkOut: p?.check_out ?? "11:00",
+  };
+}
+
+/**
+ * The hours a stay's codes work in, brought in line with the stay: its dates, and the times
+ * agreed with the guest. The code stays the same where the lock can do that; the guest has it
+ * on a piece of paper by now.
+ */
+export async function followStay(
+  deps: Pick<OpsDeps, "crypto" | "lock">,
+  tx: Tx,
+  orgId: string,
+  bookingId: string,
+): Promise<void> {
+  const ops = new DrizzleOperationsRepository(tx, orgId);
+  const active = await ops.activeCredentials(bookingId);
+  const [b] = await rawRows<{ property_id: string; arrival: string; departure: string }>(
+    tx,
+    sql`select property_id, arrival_date::text as arrival, departure_date::text as departure from booking where id = ${bookingId}`,
+  );
+  if (!b || active.length === 0) return;
+  const window = await stayWindow(tx, {
+    propertyId: b.property_id,
+    bookingId,
+    arrivalDate: b.arrival,
+    departureDate: b.departure,
+  });
+  const extras = new DrizzleStayExtraRepository(tx, orgId, deps.crypto);
+  for (const c of active) {
+    if (
+      Date.parse(c.validFrom) === Date.parse(window.validFrom) &&
+      Date.parse(c.validTo) === Date.parse(window.validTo)
+    )
+      continue;
+    const unitRef = c.unitId ?? b.property_id;
+    if (deps.lock.move) await deps.lock.move({ unitRef, providerRef: c.providerRef, window });
+    else if (c.providerRef !== null) {
+      // the lock only knows new codes
+      await deps.lock.revoke({ unitRef, providerRef: c.providerRef });
+      await ops.revokeCredential(c.id, "hours changed");
+      await issueCredential(deps, tx, orgId, {
+        propertyId: b.property_id,
+        bookingId,
+        unitId: c.unitId,
+        type: c.type,
+        arrivalDate: b.arrival,
+        departureDate: b.departure,
+        issuedBy: "system:inv-14",
+      });
+      continue;
+    }
+    await extras.moveCredential(c.id, window);
+  }
+}
+
+/** From an hour before the guest may come to an hour after they have to leave. */
+async function stayWindow(
+  tx: Tx,
+  stay: { propertyId: string; bookingId: string; arrivalDate: string; departureDate: string },
+): Promise<CredentialWindow> {
+  const house = await houseTimes(tx, stay.propertyId);
+  const agreed = await agreedTimesFor(tx, stay.bookingId);
+  return credentialWindow({
+    arrivalDate: stay.arrivalDate,
+    departureDate: stay.departureDate,
+    timezone: house.timezone,
+    checkInTime: agreed.checkIn ?? house.checkIn,
+    checkOutTime: agreed.checkOut ?? house.checkOut,
+  });
+}
+
 async function bookingIdFromEvent(tx: Tx, event: DomainEvent): Promise<string | null> {
   if (event.aggregate.kind === "booking") {
     const [b] = await rawRows<{ id: string }>(
@@ -165,7 +292,7 @@ async function bookingIdFromEvent(tx: Tx, event: DomainEvent): Promise<string | 
 
 /** Issue a credential through the lock port and seal it; the plain value never leaves this function except to the caller who displays it once. */
 export async function issueCredential(
-  deps: OpsDeps,
+  deps: Pick<OpsDeps, "crypto" | "lock">,
   tx: Tx,
   orgId: string,
   input: {
@@ -173,17 +300,12 @@ export async function issueCredential(
     bookingId: string;
     unitId: string | null;
     type: "door_code" | "lockbox" | "smart_lock" | "key_handover";
-    timezone: string;
     arrivalDate: string;
     departureDate: string;
     issuedBy: string;
   },
 ): Promise<{ id: string; value: string; validFrom: string; validTo: string }> {
-  const window = credentialWindow({
-    arrivalDate: input.arrivalDate,
-    departureDate: input.departureDate,
-    timezone: input.timezone,
-  });
+  const window = await stayWindow(tx, input);
   const issued = await deps.lock.issue({
     unitRef: input.unitId ?? input.propertyId,
     bookingId: input.bookingId,

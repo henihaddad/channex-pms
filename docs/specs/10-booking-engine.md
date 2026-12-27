@@ -148,11 +148,103 @@ what the rules would ask for, not a recomputation that happened.
 - **Direct-only rate plans** — mapped to the direct channel and nowhere else, which
   is the entire point of parity-compliant direct discounting.
 - **Upsells and extras** — breakfast, parking, transfers, early/late checkout,
-  posted to the folio as charges.
+  posted to the folio as charges; the hours and nights around a stay in §10.5a.
 - **Abandonment recovery** — an optional email to a guest who entered contact
   details and did not complete, subject to consent, throttled, and off by default.
 - **Best-rate messaging** — an honest comparison against the mapped OTA price for
   the same dates, using our own parity data rather than a scraped guess.
+
+## 10.5a Extras around a stay
+
+*Personas: the owner-operator and the `property_manager` who answer "can we check in earlier?"
+several times a week, and the guest, who would rather pick a time than write a message
+([02 §2.2](./02-personas-and-rbac.md#22-personas-and-system-roles)). Status: shipped, 2026-12.*
+
+An earlier check-in, a later check-out and extra nights are the easiest things a host sells, and
+the easiest to promise by mistake: another guest arrives at three, the clean takes two hours, and
+the yes was sent from a phone. Here an offer exists **only when it can be kept**. Where it cannot,
+the reason takes its place, the same one for the guest, the team and the autopilot.
+
+**What can be offered**, worked out by one pure function (`offersFor`, `core/upsells`) from the
+calendar, the other guests' hours and the time a clean takes:
+
+| Offer | When it is open | Closed because |
+|---|---|---|
+| Earlier check-in | Whole hours before the house check-in, down to the host's limit, never before the guests who leave that day have gone and the home is ready. | Other guests leave at 11:00 and the place is ready at 13:00; the calendar is closed; the moment has passed. |
+| Later check-out | Whole hours after the house check-out, up to the host's limit, never so late that the clean could not end before the next arrival. | Other guests arrive at 15:00, so the clean has to start by 13:00; and so on. |
+| Extra nights | Free, sellable nights that touch the stay, before or after it, up to the host's maximum, at the calendar's price less the host's discount. Rules on arrival and departure days hold. | The nights next to the stay are taken. |
+| The host's own extras | Breakfast, a transfer, a cot: per stay, night or person. | Switched off. |
+
+**Three modes for each:** *Off* (the default), *Ask me first*, *Right away*. An hour costs a share
+of the stay's own average night or a fixed amount, never more than a whole night. Each offer opens
+a number of days before (3 for an early check-in, 2 for a late check-out, 7 for nights) and the
+settings hold for all listings, or for one that needs its own.
+
+- **UP-1 One answer everywhere.** The guest page, the reservation, the conversation, the
+  autopilot, the messages, the API and the settings preview all call `offersFor`. What one of them
+  shows as possible, all of them do.
+- **UP-2 Checked again when it is taken.** An order locks the listing and works the offer out
+  again; so does the host's yes to a request. A yes that can no longer be kept is refused, says
+  what is in the way and lists the hours that would still do.
+- **UP-3 The price the guest saw is the price on the bill**, taxes included, also when the host
+  changes the settings before answering. VAT and city tax follow the booking engine's settings for
+  direct bookings and are listed as their own lines. Hours priced as a share of a night are rounded
+  to a whole unit with the taxes in them. A night without a price, or a price in another currency,
+  closes the offer; nothing is ever given away because a number was missing.
+- **UP-4 A yes does the work.** The turnover window moves and the assigned cleaner is told
+  ([08](./08-operations-and-turnover.md) OPS-1a), the door code keeps its digits and gets the new
+  hours (INV-14), the bill gets its lines, a night that could no longer be cleaned for goes off
+  sale (a block with the reason *guest extra*), and the guest gets a message in their language.
+  Calling it off undoes the same things.
+- **UP-5 A clash is said out loud.** When a channel sells a night next to hours that were agreed,
+  the booking stands, the clean keeps its full time, and the team gets one notice that names the
+  day, so that a person decides whom to call.
+- **UP-6 What no longer fits falls away.** Hours belong to a day. When the stay moves or is
+  cancelled, what was agreed for the old day lapses, its charge comes off the bill, and an open
+  request closes.
+- **UP-7 A channel's dates are changed on the channel.** Extra nights of a booking from Airbnb or
+  Booking.com can only be asked for. The host's yes holds the nights, the page lists *Agreed here,
+  still to change on the channel* until the longer booking comes in, and the money is the channel's.
+- **UP-8 The channels' own rules.** On an Airbnb stay the price of an extra is asked for in
+  Airbnb's Resolution Center and the page and the card say so; messages there carry no link to the
+  guest page, and the autopilot only drafts. The reasons are Airbnb's off-platform policy (help
+  articles 2799 and 2827, read in December 2026; the two disagree about optional fees, and we follow
+  the stricter one).
+
+**For the guest** the page of the stay shows *Come earlier, stay longer*: times and nights as
+buttons with their price, nothing chosen in advance, plain forms that work before the script has
+loaded, and one line that says whether it is confirmed at once or the host answers. A request can
+be taken back until it is answered.
+
+**For the host** there is *Reservations → Extras*, with a badge for open requests: the requests,
+each with what a yes sets going or why it is no longer possible; what still has to be changed on a
+channel; the three offers side by side with their mode, limit, price and days; and under them the
+next eight stays, exactly as those guests would see them with the numbers just typed, before
+anything is saved. Each offer says how many stays of the last 90 days could have had it, and what
+one in ten taking an hour would have brought: past stays and the host's own prices, not a
+forecast. The reservation and the conversation carry the same list for one stay, where the team can
+also give something at another price or for free, with or without a message to the guest.
+
+**Telling guests about it** takes one switch each: *Before they arrive* (3 days before, 10:00) and
+*Before they leave* (the day before, 17:00). They are ordinary automation rules around the variable
+`{{stay.offers}}` ([09 §9.3](./09-messaging-and-inbox.md#93-composing)), which is written in the
+guest's language with what is possible and what it costs. A guest who can have nothing gets no
+message; the run is logged as held back.
+
+**The host's own extras** are kept with the booking engine's settings (*Add it at once*, *Ask me
+first*, *Not on sale*). One that needs a yes is not sold while booking, only on the page of the
+stay, because the checkout takes the money at once.
+
+API and assistant tools: `get_stay_extras`, `add_stay_extra`, `list_extra_requests`,
+`answer_extra_request` ([04 §4.7a](./04-architecture.md)).
+
+**Storage.** `stay_offer_settings` (one row for all listings, one per listing with its own) and
+`stay_extra` (what was asked for or agreed, with the price, its taxes, the night it closed and who
+decided), migration `0035_stay_extras`. States: `requested` to `confirmed`, `declined`,
+`withdrawn` or `lapsed`; `confirmed` to `cancelled` or `lapsed`; nothing ever comes back.
+
+*Not in this version:* paying for an extra online at the moment it is agreed (it goes on the bill),
+half hours, and prices that depend on the season.
 
 ## 10.6 Guest portal
 
@@ -162,7 +254,7 @@ Magic-link authenticated, scoped to one booking, no account required.
 - **Online pre-check-in**: guest details, ID/passport upload where legally
   required, arrival time, preferences — feeding the front desk board and cutting
   arrival queues.
-- Purchase extras and upgrades.
+- Purchase extras: earlier and later hours, extra nights, the host's own (§10.5a).
 - **Access code reveal** at the configured time before arrival, plus arrival
   instructions and house manual — the portal is how guests reach an empty flat.
 - Message the property (creating a `direct` thread in the unified inbox).
@@ -192,9 +284,9 @@ Layout: the manager's brand and the booking reference in the header; a dark card
 that greets the guest by first name and counts down to arrival, with the times, a
 "Message <host>" jump to the thread, directions (a plain link to OpenStreetMap, no
 embedded map, BE-11), an `.ics` download and the door-code panel; then pre-check-in,
-the published guide sections, the house manual and check-out as tiles; then the bill
-(paid and balance, extras, cancel with its fee) beside the messages. One column on a
-phone.
+the published guide sections, the house manual and check-out as tiles; then what can be
+added to the stay (§10.5a); then the bill (paid and balance, cancel with its fee) beside the
+messages. One column on a phone. The times on the card are the agreed ones.
 
 ## 10.6b Guest guide
 

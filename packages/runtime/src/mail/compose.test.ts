@@ -147,6 +147,24 @@ describe("mail", () => {
     expect(m.subject).toBe("Something new happened");
   });
 
+  it("names what a guest asked for, and writes its hours, in the reader's language", () => {
+    const params = {
+      kind: "extra_requested",
+      property: "Chiado Loft",
+      what: "late_check_out",
+      detail: "13:00 (1 pm), Tuesday 13 October · €28",
+      detail_fr: "13:00, mardi 13 octobre · 28 €",
+      url: `${APP}/reservations/extras`,
+    };
+    const fr = renderMail(mail("staff_notice", "fr", params), APP);
+    expect(fr.subject).toBe("Chiado Loft : un voyageur demande un départ tardif");
+    expect(fr.text).toContain("13:00, mardi 13 octobre · 28 €.");
+    expect(fr.text).not.toContain("Tuesday");
+    // an extra of the host's own keeps the host's name for it
+    const own = renderMail(mail("staff_notice", "en", { ...params, what: "Pool heating" }), APP);
+    expect(own.subject).toBe("Chiado Loft: a guest asks for Pool heating");
+  });
+
   it("puts the reader's name for us in front of the configured address", () => {
     expect(fromLine("OTAbridge <no-reply@otabridge.com>", "Chiado Loft")).toBe(
       '"Chiado Loft" <no-reply@otabridge.com>',

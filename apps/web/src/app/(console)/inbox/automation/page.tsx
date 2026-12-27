@@ -13,6 +13,7 @@ import {
   Textarea,
   cn,
 } from "@/components/ui";
+import { runReason, type SayInbox } from "@/components/automation-text";
 import { guard } from "@/server/guard";
 import { PROVIDER_LABELS, TRIGGERS } from "@/server/inbox";
 import { clock, dayMonth } from "@/lib/format";
@@ -35,7 +36,16 @@ const PHASES: Array<{
 }> = [
   { key: "booking", triggers: ["booking_confirmed", "inquiry_received", "booking_cancelled"] },
   { key: "before", triggers: ["before_arrival", "access_window"] },
-  { key: "during", triggers: ["checked_in", "mid_stay", "message_outside_hours", "checkout_day"] },
+  {
+    key: "during",
+    triggers: [
+      "checked_in",
+      "mid_stay",
+      "message_outside_hours",
+      "before_departure",
+      "checkout_day",
+    ],
+  },
   { key: "after", triggers: ["after_departure"] },
 ];
 
@@ -81,6 +91,8 @@ export default async function AutomationPage({
           return ta("when.checkIn");
         case "mid_stay":
           return ta("when.midStay");
+        case "before_departure":
+          return n === 0 ? ta("when.checkout") : ta("when.daysBeforeLeaving", { n });
         case "checkout_day":
           return ta("when.checkout");
         case "after_departure":
@@ -272,7 +284,9 @@ export default async function AutomationPage({
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{r.ruleName}</span>
                     <span className="block truncate text-xs text-muted">
-                      {[r.propertyTitle, r.reason].filter(Boolean).join(" · ")}
+                      {[r.propertyTitle, runReason(r.reason, t as unknown as SayInbox)]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
@@ -282,7 +296,7 @@ export default async function AutomationPage({
                         r.state === "sent" ? "success" : r.state === "failed" ? "danger" : "default"
                       }
                     >
-                      {r.state}
+                      {ta(`run.${r.state}`)}
                     </Chip>
                     {dayMonth(r.executedAt)} {clock(r.executedAt)}
                   </span>

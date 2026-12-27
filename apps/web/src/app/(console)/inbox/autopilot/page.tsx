@@ -107,7 +107,11 @@ export default async function AutopilotPage() {
           </div>
           <div className="flex min-w-0 flex-col gap-5">
             <TryIt
-              listings={listings.map((l) => ({ id: l.id, title: l.title }))}
+              listings={listings.map((l) => ({
+                id: l.id,
+                title: l.title,
+                early: l.topics.includes("early_check_in"),
+              }))}
               guideLocale={guideLocale}
             />
             <Card title={t("promise.title")}>

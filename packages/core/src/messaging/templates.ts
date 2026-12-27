@@ -87,6 +87,8 @@ const STAY_VARIABLES = [
   "access.code",
   "access.valid_from",
   "access.valid_to",
+  "stay.offers",
+  "stay.page",
 ] as const;
 
 /**

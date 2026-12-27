@@ -29,6 +29,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Guests without an email address and a phone number were merged with every other guest of the same
+  surname, so one guest's name and language could appear on somebody else's booking (persona: the
+  reservations agent, spec 02). They are recognised within one booking only now.
+
+- Automation (persona: guest relations, spec 02): an automatic answer to an inquiry or to a message
+  outside office hours could reach the guest with a raw `{{variable}}` in it when that variable had
+  no value. It is not sent any more, and the run says which one was missing. Reasons in the run list
+  are in the reader's language.
+
+- Suggested replies read Arabic questions with a hamza as two words and missed them (persona: guest
+  relations, spec 02).
+
+- Date fields have the height of the other fields and show their hint and their error; on a phone the
+  open tab of a section is scrolled into view (persona: every console user, spec 02).
+
 - Inbox (persona: guest relations, spec 02): a conversation marked "no reply needed" opens again
   when the guest writes; our own messages no longer appear twice when the channel sends them back;
   photos and files a guest attached are listed with the message; the note that the automation
@@ -67,6 +82,21 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- **Extras around a stay** (spec 10 §10.5a; personas: the owner-operator, the property manager and
+  the guest). An earlier check-in, a later check-out and extra nights, offered only when they can be
+  kept: worked out from the calendar, the other guests' hours and the time a clean takes, with the
+  price including taxes, and with the reason when it is not possible. Each is off, asks the host
+  first, or is agreed right away. A yes moves the clean and tells the cleaner, gives the door code its
+  new hours, puts the price on the bill, takes a night off sale that could no longer be cleaned for,
+  and writes to the guest in their language. *Reservations → Extras* has the settings with a preview
+  of the next guests, the open requests checked against the calendar, and two switches that tell
+  guests before they arrive and before they leave. The team can give any of it from the reservation
+  or the conversation, at another price or for free. The autopilot answers "can we check in early?"
+  with the hours that are really free. The host's own extras can be changed, described and set to
+  "Ask me first". New API operations and MCP tools: `get_stay_extras`, `add_stay_extra`,
+  `list_extra_requests`, `answer_extra_request`; new template variables `{{stay.offers}}` and
+  `{{stay.page}}` and the automation trigger *Before departure*.
 
 - **Inbox autopilot** (spec 09 §9.11; personas: guest relations, the property manager, and the
   owner-operator who is asleep). It answers what the guest guide already answers (Wi-Fi, parking,

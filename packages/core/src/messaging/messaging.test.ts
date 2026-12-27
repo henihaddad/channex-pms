@@ -292,6 +292,12 @@ describe("automation guards (AUTO-1..3, AUTO-6, access window)", () => {
       scheduledAt({ ...rule, trigger: "after_departure", offsetDays: 1, atLocalTime: "11:00" }, b),
     ).toBe("2026-10-15T10:00:00.000Z");
     expect(scheduledAt({ ...rule, trigger: "mid_stay" }, b)).toBe("2026-10-12T16:00:00.000Z");
+    // the evening before they leave, unless that is the evening before they even arrive
+    const { offsetDays: _unset, ...unset } = rule;
+    const leaving = { ...unset, trigger: "before_departure" as const, atLocalTime: "17:00" };
+    expect(scheduledAt(leaving, b)).toBe("2026-10-13T16:00:00.000Z");
+    expect(scheduledAt({ ...leaving, offsetDays: 1 }, b)).toBe("2026-10-13T16:00:00.000Z");
+    expect(scheduledAt({ ...leaving, offsetDays: 9 }, b)).toBeNull();
     expect(
       scheduledAt({ ...rule, trigger: "mid_stay" }, { ...b, departureDate: "2026-10-12" }),
     ).toBeNull();

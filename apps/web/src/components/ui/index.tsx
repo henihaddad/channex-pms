@@ -228,6 +228,8 @@ export function Field({
         disabled={disabled}
         className={className}
         testId={testId}
+        description={description}
+        error={error}
       />
     );
   const id = givenId ?? `field-${name}`;

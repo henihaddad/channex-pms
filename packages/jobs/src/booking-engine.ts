@@ -2,6 +2,7 @@ import {
   bookingReference,
   accessRevealOpen,
   cancellationFee,
+  channelTitle,
   diffProjection,
   directBookingChange,
   directBookingRevision,
@@ -26,11 +27,13 @@ import {
   type PromoCode,
   type Quote,
   type SearchQuery,
+  type StayOffer,
   planPayments,
   guestGuide,
   type GuestGuideSection,
 } from "@pms/core";
 import {
+  agreedTimesFor,
   asSystem,
   DrizzleAuditWriter,
   DrizzleBillingRepository,
@@ -47,6 +50,7 @@ import {
   type Db,
   type EngineSettings,
   type HoldRow,
+  type StayExtraRow,
   type StorefrontProperty,
   type Tx,
   DrizzlePaymentRuleRepository,
@@ -56,6 +60,7 @@ import { queueAriPush } from "./ari-events.js";
 import { recomputeAvailability } from "./availability.js";
 import type { TxRunner } from "./channels.js";
 import { issueCredential } from "./operations.js";
+import { extrasOpen, extraTotal, onAirbnb, stayExtras } from "./stay-offers.js";
 
 export interface EngineDeps {
   db: Db;
@@ -237,7 +242,8 @@ async function priceHold(
   const catalogue = await repo.extras(input.propertyId);
   const extras: Array<{ extra: Extra; quantity: number }> = [];
   for (const e of input.extras) {
-    const found = catalogue.find((c) => c.id === e.id && c.active);
+    // what the host confirms first is asked for on the page of the stay, never sold here
+    const found = catalogue.find((c) => c.id === e.id && c.active && !c.needsConfirmation);
     if (found && e.quantity > 0) extras.push({ extra: found, quantity: e.quantity });
   }
   const { promo, promoProblem } = await resolvePromo(repo, q, input.propertyId);
@@ -708,21 +714,15 @@ async function finalize(
     updatedAt: nowIso,
     propertyTitle: prop?.title ?? "",
   });
-  await issueCredential(
-    { db: deps.db, clock: deps.clock, crypto: deps.crypto, lock: deps.lock, log: deps.log },
-    tx,
-    orgId,
-    {
-      propertyId: hold.propertyId,
-      bookingId,
-      unitId: null,
-      type: "door_code",
-      timezone: prop?.timezone ?? "UTC",
-      arrivalDate: hold.arrivalDate,
-      departureDate: hold.departureDate,
-      issuedBy: "booking_engine",
-    },
-  );
+  await issueCredential(deps, tx, orgId, {
+    propertyId: hold.propertyId,
+    bookingId,
+    unitId: null,
+    type: "door_code",
+    arrivalDate: hold.arrivalDate,
+    departureDate: hold.departureDate,
+    issuedBy: "booking_engine",
+  });
   const portalToken = deps.crypto.randomToken(32);
   await repo.createGuestSession(
     bookingId,
@@ -904,7 +904,20 @@ export interface GuestPortal {
     guests: Array<{ name: string; surname: string }>;
     completedAt: string | null;
   };
-  extras: Array<{ id: string; name: string; priceMinor: number; per: string }>;
+  /** What can be added right now (spec 10 §10.5a), or why not. */
+  offers: readonly StayOffer[];
+  /** What was asked for and agreed, newest first. */
+  orders: readonly StayExtraRow[];
+  /** The host's own extras; `totalMinor` is what this stay pays, taxes included. */
+  extras: Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    totalMinor: number;
+    needsConfirmation: boolean;
+  }>;
+  /** The channel that asks for the money of an extra, by name; `null` puts it on the bill. */
+  paidOn: string | null;
   /** The guest guide in the guest's language (spec 10 §10.6b); empty until it is published. */
   guide: readonly GuestGuideSection[];
   messages: Array<{ direction: string; body: string; sentAt: string }>;
@@ -1010,6 +1023,9 @@ export async function guestPortal(
     today,
   );
   const guestNames = room?.guestNames[0];
+  const agreed = await agreedTimesFor(tx, bookingId);
+  const more = await stayExtras(deps, tx, orgId, bookingId);
+  const channel = more?.row.stay.channel ?? null;
   return {
     bookingId,
     reference: detail.otaReservationCode ?? bookingReference(bookingId),
@@ -1019,8 +1035,8 @@ export async function guestPortal(
       title: detail.propertyTitle,
       address: prop?.address ?? {},
       timezone: detail.timezone,
-      checkInTime: prop?.check_in ?? "15:00",
-      checkOutTime: prop?.check_out ?? "11:00",
+      checkInTime: agreed.checkIn ?? prop?.check_in ?? "15:00",
+      checkOutTime: agreed.checkOut ?? prop?.check_out ?? "11:00",
       houseManual: settings.houseManual,
     },
     arrivalDate: detail.arrivalDate,
@@ -1037,9 +1053,21 @@ export async function guestPortal(
       guests: pre?.guests ?? [],
       completedAt: pre?.completedAt ?? null,
     },
-    extras: (await repo.extras(detail.propertyId))
-      .filter((e) => e.active)
-      .map((e) => ({ id: e.id, name: e.name, priceMinor: e.priceMinor, per: e.per })),
+    offers: more?.offers ?? [],
+    orders: more?.extras ?? [],
+    extras:
+      more && extrasOpen(more)
+        ? (await repo.extras(detail.propertyId))
+            .filter((e) => e.active)
+            .map((e) => ({
+              id: e.id,
+              name: e.name,
+              description: e.description,
+              totalMinor: extraTotal(e, more.row, 1).minor,
+              needsConfirmation: e.needsConfirmation,
+            }))
+        : [],
+    paidOn: channel !== null && onAirbnb(channel) ? channelTitle(channel) : null,
     guide,
     messages,
     cancellation: {

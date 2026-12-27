@@ -1,4 +1,6 @@
+import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { rawRows, sql, withoutTenant, withTenant, type Tx } from "@pms/db";
 import { container } from "./container";
 import { kickOutbox } from "./outbox-kick";
@@ -21,6 +23,8 @@ export interface GuestCtx {
   tx: Tx;
   locale: string;
   requestId: string;
+  /** Where the browser goes once the change is saved: a redirect thrown earlier would undo it. */
+  goTo: (path: string) => void;
 }
 
 interface GuestRow {
@@ -75,6 +79,7 @@ export function withGuestSession<A extends unknown[], O>(
     if (!row) throw unauthorized();
     const c = await container();
     const [rid, locale] = await Promise.all([requestId(), currentLocale()]);
+    let next: string | null = null;
     const out = await withTenant(
       c.db.db,
       { orgId: row.org_id, actor: { type: "guest", id: row.id }, requestId: rid },
@@ -87,11 +92,19 @@ export function withGuestSession<A extends unknown[], O>(
             tx,
             locale,
             requestId: rid,
+            goTo: (path) => {
+              next = path;
+            },
           },
           ...args,
         ),
     );
     await kickOutbox();
+    if (next !== null) {
+      // the way back is the same page with another anchor: without this the browser only scrolls
+      revalidatePath("/guest");
+      redirect(next);
+    }
     return out;
   };
   return Object.assign(wrapped, { [PUBLIC]: "guest_portal" });

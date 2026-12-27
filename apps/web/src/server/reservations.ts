@@ -1,4 +1,5 @@
 import {
+  DIRECT_SOURCES,
   cancellationFee,
   checkSellable,
   directBookingChange,
@@ -22,7 +23,7 @@ import { container } from "./container";
 import { HttpProblem } from "./errors";
 
 /** Bookings this system owns end to end; OTA bookings are modified at the OTA (spec 08 §8.4). */
-export const DIRECT_SOURCES = ["direct", "staff", "phone", "walk_in"];
+export { DIRECT_SOURCES };
 
 /** The sellability check and price the staff form shows before saving; the same check the create runs. */
 export async function staffCheck(

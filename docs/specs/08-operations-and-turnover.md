@@ -108,7 +108,9 @@ names the consequence; an action that is off says why under it, not only in a ho
 - Raw payload viewable by `property_manager`+ for disputes.
 - An unacknowledged-change indicator until a human confirms they saw it.
 - **RES-4** A date or unit change automatically regenerates turnover tasks and
-  revokes/reissues access credentials (INV-14), and says so in the timeline.
+  revokes/reissues access credentials (INV-14), and says so in the timeline. A stay that only grew
+  keeps its door code with new hours; hours that were agreed for a day it no longer has lapse
+  ([10 §10.5a](./10-booking-engine.md#105a-extras-around-a-stay), UP-6).
 
 ## 8.4 Actions
 
@@ -164,6 +166,10 @@ reservation lists (Arrivals, Departures) rather than on this board.
 - **OPS-1** Tasks generate automatically from booking diffs the moment a revision
   lands: departure clean on checkout date, changeover when a same-day arrival
   exists, mid-stay per configured cadence for long stays.
+- **OPS-1a** Hours agreed with a guest ([10 §10.5a](./10-booking-engine.md#105a-extras-around-a-stay))
+  are the clean's hours: a later check-out opens its window later, an earlier check-in closes it
+  earlier, and the assignee is told like for any other change (OPS-3). When two promises leave less
+  than the clean needs, the window keeps its full length and the team gets a notice (UP-5).
 - **OPS-2** Assignment: manual drag, or **suggested routing** that orders each
   cleaner's day by geography and deadline (simple greedy + travel estimates in v1 —
   no route-optimisation research project).

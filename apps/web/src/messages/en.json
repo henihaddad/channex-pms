@@ -1219,7 +1219,8 @@
       "saveNote": "Save keeps markup, rounding, discounts, price tips and price limits. Prices and stay limits apply with their own preview above."
     },
     "whyPrice": "Why this price?",
-    "suggestPrice": "Suggest a price"
+    "suggestPrice": "Suggest a price",
+    "block_guest_extra": "Agreed with a guest"
   },
   "channels": {
     "title": "Channels",
@@ -1542,7 +1543,8 @@
     "tabs": {
       "checkIn": "Online check-in",
       "guests": "Guests",
-      "requests": "Requests"
+      "requests": "Requests",
+      "extras": "Extras"
     },
     "pills": {
       "arriving_this_week": "Arriving this week",
@@ -2017,7 +2019,8 @@
       "owner_stay": "Owner stay",
       "maintenance": "Maintenance",
       "staff": "Staff use",
-      "renovation": "Renovation"
+      "renovation": "Renovation",
+      "guest_extra": "Agreed with a guest"
     },
     "nights": "Nights",
     "blockNights": "{from} to {to}",
@@ -2399,7 +2402,8 @@
       "after_departure": "After departure",
       "inquiry_received": "Inquiry received",
       "message_outside_hours": "Message outside business hours",
-      "booking_cancelled": "Booking cancelled"
+      "booking_cancelled": "Booking cancelled",
+      "before_departure": "Before check-out"
     },
     "medianFirstResponse": "Median first response, last {days} days",
     "kpiCols": {
@@ -2547,7 +2551,8 @@
         "inquiry": "When an inquiry arrives",
         "outside": "Guest writes outside your hours",
         "cancelled": "When a booking is cancelled",
-        "at": "{when}, {time}"
+        "at": "{when}, {time}",
+        "daysBeforeLeaving": "{n, plural, one {1 day before check-out} other {# days before check-out}}"
       },
       "via": "Channel message",
       "allProperties": "all properties",
@@ -2571,7 +2576,25 @@
       "when2": "When",
       "offsetHint": "Days before arrival (−) or after departure (+)",
       "safety": "Safety",
-      "pickRule": "Pick a rule on the left, or add one."
+      "pickRule": "Pick a rule on the left, or add one.",
+      "run": {
+        "sent": "Sent",
+        "skipped": "Held back",
+        "failed": "Failed"
+      },
+      "why": {
+        "off": "The rule was switched off",
+        "stopped": "Automation is stopped for this property",
+        "replied": "The guest replied, so a person takes over",
+        "daily": "The guest already had {n, plural, one {# automatic message} other {# automatic messages}} that day",
+        "stay": "The guest already had {n, plural, one {# automatic message} other {# automatic messages}} during the stay",
+        "noCode": "There is no door code yet",
+        "tooEarly": "Too early: a door code goes out from the day before",
+        "noText": "The message or the booking no longer exists",
+        "nothing": "The calendar left nothing to offer for this stay",
+        "noPage": "This channel does not allow the link to the guest page",
+        "missing": "No value yet for: {fields}"
+      }
     },
     "rev": {
       "rating12": "Rating · 12 months",
@@ -3505,7 +3528,16 @@
     "holdsLive": "Live holds",
     "directBookings": "Direct bookings (90 days)",
     "commissionSaved": "Commission saved",
-    "commissionNote": "Commission saved counts what a channel taking {pct} would have kept from the same revenue."
+    "commissionNote": "Commission saved counts what a channel taking {pct} would have kept from the same revenue.",
+    "extraText": "What the guest gets",
+    "extraTextHint": "One line, shown under the name.",
+    "extraHow": "When a guest picks it",
+    "extraNow": "Add it at once",
+    "extraAsk": "Ask me first",
+    "extraOff": "Not on sale",
+    "extraEdit": "Change",
+    "extraSave": "Save",
+    "extraHowHint": "With “Ask me first” guests find it on the page of their stay, after booking."
   },
   "billing": {
     "title": "Plan and billing",
@@ -4887,8 +4919,8 @@
     },
     "promise": {
       "title": "What you can count on",
-      "words": "It only sends sentences you wrote, plus the time, the address and the door code from your settings.",
-      "person": "Refunds, complaints, cancellations, prices and changes always come to you.",
+      "words": "It only sends sentences you wrote, plus what your settings and your calendar say: the times, the address, the door code, and what an earlier or a later hour costs.",
+      "person": "Refunds, complaints, cancellations and changes to a booking always come to you.",
       "steps": "The moment you answer in a conversation, it steps back.",
       "log": "Every message has its line in the log, with the reason."
     },
@@ -4931,7 +4963,7 @@
       "sub": "Write what a guest might write. Nothing is sent.",
       "listing": "Listing",
       "moment": "When they write",
-      "before": "Weeks before they arrive",
+      "before": "Before they arrive",
       "during": "During the stay",
       "message": "The guest’s message",
       "placeholder": "Hi! What’s the wifi password, and is there somewhere to park?",
@@ -4948,7 +4980,8 @@
       "partial": "It would keep this ready for you, because it answers only part of the message",
       "firstTells": "First it tells the guest",
       "issue": "It opens a maintenance issue: {category}",
-      "code": "0000 stands for the real door code."
+      "code": "0000 stands for the real door code.",
+      "ex4": "Is an early check-in possible?"
     },
     "reading": {
       "talk": "nothing to answer",
@@ -4984,7 +5017,9 @@
       "saving": "Saving…",
       "saved": "Saved",
       "from": "From",
-      "to": "Until"
+      "to": "Until",
+      "notOffered": "not offered yet",
+      "offer": "Offer it"
     },
     "listings": {
       "title": "Listing by listing",
@@ -5056,7 +5091,8 @@
       "settings": "your settings",
       "listing": "the listing",
       "booking": "the booking",
-      "code": "the door code"
+      "code": "the door code",
+      "offers": "your calendar"
     },
     "topics": {
       "check_in_time": "Check-in time",
@@ -5073,7 +5109,9 @@
       "arrival_time": "“We arrive at 10 pm”",
       "emergency_contact": "Who to call",
       "stay": "Dates of the booking",
-      "hello": "A first hello"
+      "hello": "A first hello",
+      "early_check_in": "Coming earlier",
+      "late_check_out": "Leaving later"
     },
     "about": {
       "check_in_time": "the check-in time",
@@ -5090,7 +5128,9 @@
       "arrival_time": "the arrival time",
       "emergency_contact": "who to call in an emergency",
       "stay": "the booking",
-      "hello": "a first hello"
+      "hello": "a first hello",
+      "early_check_in": "an early check-in",
+      "late_check_out": "a late check-out"
     },
     "persons": {
       "emergency": "This sounds like an emergency.",
@@ -5151,7 +5191,8 @@
       "paused": "You paused it in this conversation.",
       "topic_off": "Your rules leave {thing} to you.",
       "team_hours": "At this hour you answer yourselves.",
-      "drafts_only": "For now it only writes drafts."
+      "drafts_only": "For now it only writes drafts.",
+      "paid_there": "{channel} wants the money for an extra asked for there, so this one is yours to send."
     },
     "categories": {
       "plumbing": "water and pipes",
@@ -5228,6 +5269,255 @@
       "title": "Add a listing first",
       "body": "The autopilot answers from a listing’s guide and settings, so it needs one to start with.",
       "action": "Add a listing"
+    }
+  },
+  "stayExtras": {
+    "kind": {
+      "early_check_in": "Early check-in",
+      "late_check_out": "Late check-out",
+      "extra_night": "Extra nights",
+      "extra": "Extras"
+    },
+    "wish": {
+      "early_check_in": "check-in from {time} on {day}",
+      "late_check_out": "check-out by {time} on {day}",
+      "extra_night": "{nights, plural, one {# more night} other {# more nights}}"
+    },
+    "why": {
+      "agreed": "Agreed for {at}.",
+      "cancelled": "The booking is cancelled.",
+      "over": "The moment for it has passed.",
+      "off": "Not offered for this listing.",
+      "too_early": "Guests can choose it from {opens}.",
+      "guests_leave": "Other guests leave at {at} that day, and the place is ready at {ready}.",
+      "guests_arrive": "Other guests arrive at {at} that day, so the cleaning has to start by {latest}.",
+      "blocked": "The calendar is closed next to this stay.",
+      "nights_taken": "The nights next to this stay are taken.",
+      "currency": "The price is set in another currency than this booking.",
+      "no_price": "The price of a night of this booking is not known, so an hour has no price either.",
+      "no_hours": "The limit leaves no hour to offer."
+    },
+    "guest": {
+      "title": "Come earlier, stay longer",
+      "sub": "Worked out from the calendar, so what you can pick here is really possible. Prices include taxes.",
+      "early_check_in": "Check-in is from {time} on {day}. Would you like to come sooner?",
+      "late_check_out": "Check-out is by {time} on {day}. Would you like more time?",
+      "extra_night": "These nights next to your stay are still free.",
+      "pickTime": "Pick a time",
+      "pickNights": "Pick your nights",
+      "free": "free",
+      "before": "From {day}",
+      "after": "Until {day}",
+      "moreNights": "{nights, plural, one {# more night} other {# more nights}}",
+      "full": "instead of {price}",
+      "confirm": "Confirm",
+      "ask": "Ask {host}",
+      "sending": "One moment…",
+      "howConfirm": "Confirmed at once and added to your bill.",
+      "howConfirmFree": "Confirmed at once.",
+      "howAsk": "It goes on your bill only if {host} says yes.",
+      "howAskFree": "{host} answers here and by message.",
+      "howChannel": "{channel} changes the dates of its own bookings: if {host} says yes, you get the new dates there.",
+      "howPaidOn": "{host} asks for the money on {channel}, nothing is charged here.",
+      "agreed": {
+        "early_check_in": "Agreed: you can come in from {time}.",
+        "late_check_out": "Agreed: you can stay until {time}.",
+        "extra_night": "Added: {nights, plural, one {# night} other {# nights}}.",
+        "extra_night_channel": "{host} said yes to {nights, plural, one {# more night} other {# more nights}}. You get the new dates on {channel}."
+      },
+      "agreedChange": "Something changed? Message {host}.",
+      "waiting": "You asked for {what}. {host} answers here and by message.",
+      "takeBack": "Take it back",
+      "takingBack": "Taking it back…",
+      "declined": "Not possible: {what}.",
+      "too_early": "You can choose this from {opens}.",
+      "blocked": "Not possible this time: the calendar is closed next to your stay.",
+      "nights_taken": "The nights next to your stay are already booked.",
+      "gone": "That is no longer possible. Here is what is possible now.",
+      "extras": "Add to your stay",
+      "add": "Add",
+      "addNamed": "Add {extra}",
+      "askFor": "Ask for it",
+      "askForNamed": "Ask for {extra}",
+      "extraAsked": "Asked for",
+      "extraAdded": "{n, plural, one {Added} other {Added # times}}"
+    },
+    "page": {
+      "title": "Extras",
+      "lead": "Early check-in, late check-out and extra nights, offered only when your calendar can keep the promise.",
+      "noListings": "Add a listing first",
+      "noListingsHint": "Extras are offered on the stays of your listings.",
+      "addListing": "Add a listing"
+    },
+    "requests": {
+      "title": "Waiting for your answer",
+      "sub": "Checked against the calendar just now. The guest gets your answer in their language.",
+      "yes": "Say yes",
+      "no": "Say no",
+      "saidYes": "Agreed. The guest gets a message.",
+      "saidNo": "The guest gets a message that it is not possible.",
+      "asked": "asked {ago} ago",
+      "others": "That time is gone. Still possible: {times}.",
+      "gone": "No longer possible",
+      "afterNight": "A yes changes the dates of the stay, the bill, the clean and the door code.",
+      "afterNightChannel": "A yes keeps the nights for this guest in your calendar. Then change the dates on {channel}: that is where the guest pays for them.",
+      "afterExtra": "A yes puts it on the bill.",
+      "afterFree": "A yes tells the guest. Nothing goes on the bill.",
+      "afterHours": "A yes moves the clean and the hours of the door code, and puts the price on the bill.",
+      "afterHoursClosed": "A yes moves the clean and the door code, and takes the free night next to this stay off sale.",
+      "failed": {
+        "not_offered": "The calendar has changed and this is no longer possible.",
+        "answered": "Somebody has already answered this.",
+        "other": "That did not work. Please try again."
+      },
+      "thenAirbnb": "Then ask for the money in Airbnb’s Resolution Center."
+    },
+    "toChange": {
+      "title": "Agreed here, still to change on the channel",
+      "line": "{nights, plural, one {# more night} other {# more nights}} ({days}): change the dates of the booking on {channel}."
+    },
+    "sold": {
+      "title": "The last {days} days",
+      "none": "Nothing yet. What guests ask for and what you agree on shows up here.",
+      "agreed": "{n, plural, one {# extra agreed} other {# extras agreed}}"
+    },
+    "states": {
+      "requested": "Waiting for you",
+      "confirmed": "Agreed",
+      "declined": "Said no",
+      "withdrawn": "Taken back by the guest",
+      "cancelled": "Called off",
+      "lapsed": "Not answered in time"
+    },
+    "own": {
+      "title": "Your own extras",
+      "sub": "Breakfast, a transfer, a cot: guests add them while booking and on the page of their stay.",
+      "add": "Add one",
+      "count": "{n, plural, one {# extra} other {# extras}}"
+    },
+    "messages": {
+      "title": "Tell guests about it",
+      "sub": "Only guests who can really have something get the message, with what is possible and what it costs.",
+      "failed": "That did not work. Please try again.",
+      "isOn": "Switched on",
+      "isOff": "Switched off",
+      "change": "Change the words or the moment",
+      "templateName": "What guests can add",
+      "arrival": {
+        "name": "Before they arrive",
+        "when": "Earlier hours and extra nights, {days, plural, =0 {the same day} one {# day before} other {# days before}} at {at}",
+        "rule": "Extras, before arrival"
+      },
+      "departure": {
+        "name": "Before they leave",
+        "when": "Later hours and extra nights, {days, plural, =0 {the same day} one {# day before} other {# days before}} at {at}",
+        "rule": "Extras, before departure"
+      }
+    },
+    "form": {
+      "title": "What you offer",
+      "for": "Settings for",
+      "all": "All listings",
+      "ownMark": "{listing} (its own settings)",
+      "isOwn": "This listing has its own settings.",
+      "isShared": "This listing follows the settings of all listings. Saving here gives it its own.",
+      "follow": "Follow all listings again",
+      "follows": "This listing follows the others again.",
+      "saved": "Saved. Guests see it from now on.",
+      "failed": "That did not work. Please try again.",
+      "noPast": "There are no past stays to compare with yet.",
+      "could": "<b>{n} of {total}</b> stays of the last {days} days could have had it.",
+      "earlyLimit": "This has to be earlier than your check-in time.",
+      "lateLimit": "This has to be later than your check-out time.",
+      "discount": "Discount on the usual price",
+      "atMost": "At most",
+      "nights": "{n, plural, one {night} other {nights}}",
+      "nightNote": "Each night has the price it has in your calendar, minus the discount.",
+      "clean": "Time to get a home ready",
+      "mode": {
+        "off": "Off",
+        "ask": "Ask me first",
+        "instant": "Right away"
+      },
+      "modeText": {
+        "off": "Guests do not see it.",
+        "ask": "Guests ask and you say yes or no. Nothing is promised before that.",
+        "instant": "Agreed on the spot, and only when the calendar allows it.",
+        "instantNight": "Agreed on the spot for direct bookings. For a channel’s booking you say yes first, because its dates are changed on the channel."
+      },
+      "fix": "One of the numbers does not work yet",
+      "unsavedOwn": "{listing} gets its own settings",
+      "unsaved": "You have changes that are not saved",
+      "discard": "Undo",
+      "saving": "Saving…",
+      "save": "Save",
+      "opens": {
+        "early": "Guests see it from",
+        "late": "Guests see it from",
+        "night": "Guests see it from"
+      },
+      "daysBefore": "{n, plural, one {day before} other {days before}}",
+      "limit": {
+        "early": "Not before",
+        "late": "Not after"
+      },
+      "hour": "Price of an hour",
+      "unit": "How the price is worked out",
+      "share": "% of a night",
+      "tenth": {
+        "hour": "If one in ten had taken an hour: about {amount}.",
+        "night": "If one in ten had stayed a night more: about {amount}."
+      }
+    },
+    "preview": {
+      "title": "What your next guests would see",
+      "sub": "The next arrivals with the settings above. Nothing is sent from here.",
+      "none": "No stays in the next 30 days.",
+      "stay": "Stay",
+      "guest": "Guest",
+      "direct": "Direct",
+      "opens": "shown from {day}",
+      "both": "{before} before, {after} after",
+      "before": "{n, plural, one {# night before} other {# nights before}}",
+      "after": "{n, plural, one {# night after} other {# nights after}}",
+      "from": "from {price}",
+      "asEarly": "from {time}",
+      "asLate": "until {time}",
+      "today": "Today"
+    },
+    "short": {
+      "off": "Not offered",
+      "cancelled": "Cancelled",
+      "over": "Too late for this stay",
+      "guests_leave": "Guests leave that day, ready at {ready}",
+      "guests_arrive": "Guests arrive that day, clean from {latest}",
+      "blocked": "Calendar closed next to it",
+      "nights_taken": "Nights next to it are taken",
+      "currency": "Priced in another currency",
+      "no_price": "No price for a night",
+      "no_hours": "The limit leaves no hour"
+    },
+    "card": {
+      "title": "Extras",
+      "none": "Nothing added to this stay yet.",
+      "give": "Add something",
+      "calledOff": "Called off. The guest gets a message.",
+      "offTitle": "Call off {what}?",
+      "offHours": "The clean and the door code go back to their usual hours, what was charged comes off the bill, and the guest gets a message.",
+      "offExtra": "What was charged comes off the bill and the guest gets a message.",
+      "offConfirm": "Call it off",
+      "offKeep": "Keep it",
+      "off": "Call off",
+      "askOnAirbnb": "Ask for the money in Airbnb’s Resolution Center, then record the payment here.",
+      "changeThere": "Change the dates on {channel}: that is where the guest pays for the nights.",
+      "given": "Added to the stay",
+      "nothing": "The calendar leaves nothing to add to this stay right now.",
+      "what": "What",
+      "price": "Price in {currency}, taxes included",
+      "priceHint": "The usual price is {price}.",
+      "tell": "Send the guest a message in their language",
+      "add": "Add to the stay",
+      "close": "Close"
     }
   }
 }

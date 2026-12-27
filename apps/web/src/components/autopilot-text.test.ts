@@ -59,6 +59,7 @@ const REASONS: HoldReason[] = [
   { kind: "no_stay", why: "inquiry" },
   { kind: "no_stay", why: "cancelled" },
   { kind: "no_stay", why: "over" },
+  { kind: "paid_there", topic: "late_check_out", channel: "Airbnb" },
   { kind: "too_many" },
   { kind: "team_is_talking" },
   { kind: "paused" },
@@ -155,5 +156,6 @@ describe("the autopilot in words", () => {
   it("opens the place where the answer belongs", () => {
     expect(writeHref("p1", "wifi", "fr")).toBe("/properties/p1/guide?locale=fr&section=wifi");
     expect(writeHref("p1", "address", "fr")).toBe("/properties/p1");
+    expect(writeHref("p1", "early_check_in", "fr")).toBe("/reservations/extras");
   });
 });

@@ -291,7 +291,7 @@ export const TOPICS: ReadonlyArray<readonly [AutopilotTopic, Lexeme]> = [
         fr: "voiture louee laisser place places proximite pres proche rue",
         es: "coche alquiler alquilado dejar plaza cerca calle carro sitio",
         pt: "carro alugado deixar lugar perto rua",
-        ar: "السيارة سيارتنا سيارتي سيارات سيارة قريب قريبة مكان لركن ركن",
+        ar: "السيارة سيارتنا سيارتي سيارات سيارة قريب قريبة مكان لركن ركن ايقاف نوقف اوقف",
       },
     ),
   ],
@@ -1405,20 +1405,20 @@ export const PERSON: ReadonlyArray<readonly [PersonTopic, Lexeme]> = [
     "early_check_in",
     person(
       `early (check in|checkin|arrival|access|check), (check in|checkin|arrive|arriving|come|get in|enter|access|arrival|in|there) ~ (early|earlier|sooner|before), (earlier|sooner) ~ (check in|checkin|arrive|come|arrival), before (the )?(official |normal )?(check in|checkin), (arrive|arriving|land|landing|come|coming|be there|flight) ~ (in the|early|that|this|tomorrow|next) morning`,
-      `(arriver|arriverons|arrivons|arrive|entrer|venir|check in|checkin|arrivee|rentrer) ~ (plus tot|avant|en avance|tot|le matin|dans la matinee), arrivee anticipee, early check in, (plus tot|en avance) ~ (arriver|check in|entrer), (plus tot|en avance)`,
+      `(arriver|arriverons|arrivons|arrive|entrer|venir|check in|checkin|arrivee|rentrer) ~ (plus tot|avant|en avance|tot|le matin|dans la matinee), arrivee anticipee, early check in, check in anticipe, (plus tot|en avance) ~ (arriver|check in|entrer), (plus tot|en avance)`,
       `(llegar|llegamos|llegaremos|entrar|check in|checkin|entrada|llegada) ~ (antes|temprano|pronto|por la manana), (entrada|llegada|check in) (anticipad*|temprana), (antes|temprano) ~ (check in|entrar|llegar), early check in, mas temprano`,
       `(chegar|chegamos|chegaremos|entrar|check in|checkin|entrada|chegada) ~ (antes|mais cedo|cedo|de manha|pela manha), (entrada|chegada|check in) antecipad*, (antes|mais cedo) ~ (check in|entrar|chegar), early check in, mais cedo`,
-      `(الدخول|الوصول|نصل|سنصل|ندخل|دخول|وصول) ~ (مبكر|مبكرا|قبل|صباحا|باكرا|بكير), (مبكر|مبكرا) ~ (الدخول|الوصول)`,
+      `(الدخول|الوصول|نصل|سنصل|ندخل|دخول|وصول) ~ (مبكر|مبكرا|ابكر|قبل|صباحا|باكرا|بكير), (مبكر|مبكرا) ~ (الدخول|الوصول)`,
     ),
   ],
   [
     "late_check_out",
     person(
       `late (check out|checkout|departure), (check out|checkout|leave|leaving|departure) ~ (late|later|after|longer), (later|longer) ~ (check out|checkout|leave), extend ~ (check out|checkout)`,
-      `(depart|check out|checkout|partir|quitter|rester|liberer) ~ (plus tard|tard|tardif*|apres), late check out, plus tard`,
+      `(depart|check out|checkout|partir|quitter|rester|liberer) ~ (plus tard|tard|tardif*|apres), late check out, check out tardif, plus tard`,
       `(salida|check out|checkout|salir|dejar|irnos|quedarnos) ~ (mas tarde|tarde|despues), salida tardia, late check out, mas tarde`,
       `(saida|check out|checkout|sair|deixar|ficar) ~ (mais tarde|tarde|depois), saida tardia, late check out, mais tarde`,
-      `(الخروج|المغادرة|نغادر|نخرج|خروج|مغادرة) ~ (متاخر|متاخرة|لاحقا|بعد|متاخرا)`,
+      `(الخروج|المغادرة|نغادر|نخرج|خروج|مغادرة) ~ (متاخر|متاخرة|لاحقا|لاحق|بعد|متاخرا), البقاء ~ (بعد|اطول)`,
     ),
   ],
   [

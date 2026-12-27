@@ -1,4 +1,6 @@
 import type { AutopilotLanguage, AutopilotPhrases } from "@pms/core";
+import { englishTime, GUEST_LOCALES, guestDay, time } from "./guest-format.js";
+import { offerText } from "./stay-offer-text.js";
 
 /**
  * The few sentences the autopilot has of its own (spec 09 §9.11), in the languages a guide
@@ -6,34 +8,8 @@ import type { AutopilotLanguage, AutopilotPhrases } from "@pms/core";
  * the console's catalogues do not have Spanish or Portuguese, so the words live here.
  */
 
-const LOCALES: Record<AutopilotLanguage, string> = {
-  en: "en-GB",
-  fr: "fr-FR",
-  es: "es-ES",
-  pt: "pt-PT",
-  // Western digits, as in the codes and prices around them
-  ar: "ar-u-nu-latn",
-};
-
-const day = (language: AutopilotLanguage, iso: string): string =>
-  new Intl.DateTimeFormat(LOCALES[language], {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  }).format(new Date(`${iso}T00:00:00Z`));
-
 const list = (language: AutopilotLanguage, things: readonly string[]): string =>
-  new Intl.ListFormat(LOCALES[language], { type: "conjunction" }).format(things);
-
-/** "15:00 (3 pm)": both ways of telling the time are in use among people who write English. */
-const englishTime = (time: string): string => {
-  const [h = 0, m = 0] = time.split(":").map(Number);
-  const clock = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-  const hour = h % 12 === 0 ? 12 : h % 12;
-  return `${clock} (${hour}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"})`;
-};
-const time = (t: string): string => t.slice(0, 5);
+  new Intl.ListFormat(GUEST_LOCALES[language], { type: "conjunction" }).format(things);
 
 const arabicCount = (n: number, one: string, two: string, few: string, many: string): string =>
   n === 1 ? one : n === 2 ? two : n % 100 >= 3 && n % 100 <= 10 ? `${n} ${few}` : `${n} ${many}`;
@@ -93,11 +69,12 @@ const EN: AutopilotPhrases = {
     smoking: "Yes, smoking is allowed.",
   },
   stay: ({ arrivalDate, departureDate, nights, guests }) =>
-    `Your booking is confirmed: ${day("en", arrivalDate)} to ${day("en", departureDate)}, ${nights} ${nights === 1 ? "night" : "nights"}, ${guests} ${guests === 1 ? "guest" : "guests"}.`,
+    `Your booking is confirmed: ${guestDay("en", arrivalDate)} to ${guestDay("en", departureDate)}, ${nights} ${nights === 1 ? "night" : "nights"}, ${guests} ${guests === 1 ? "guest" : "guests"}.`,
   arrivalNoted: (t) => `Thank you, we have noted that you arrive around ${englishTime(t)}.`,
+  offer: (o, how) => offerText("en", o, how),
   hello: (arrival) =>
     arrival
-      ? `Thank you for your message. We look forward to welcoming you on ${day("en", arrival)}. If you have a question before then, just write to us here.`
+      ? `Thank you for your message. We look forward to welcoming you on ${guestDay("en", arrival)}. If you have a question before then, just write to us here.`
       : "Thank you for your message. If you have a question, just write to us here.",
   acknowledged:
     "Thank you for telling us. We have passed this on to the team, and somebody will answer you here.",
@@ -160,11 +137,12 @@ const FR: AutopilotPhrases = {
     smoking: "Oui, il est permis de fumer.",
   },
   stay: ({ arrivalDate, departureDate, nights, guests }) =>
-    `Votre réservation est confirmée : du ${day("fr", arrivalDate)} au ${day("fr", departureDate)}, ${nights} ${nights < 2 ? "nuit" : "nuits"}, ${guests} ${guests < 2 ? "voyageur" : "voyageurs"}.`,
+    `Votre réservation est confirmée : du ${guestDay("fr", arrivalDate)} au ${guestDay("fr", departureDate)}, ${nights} ${nights < 2 ? "nuit" : "nuits"}, ${guests} ${guests < 2 ? "voyageur" : "voyageurs"}.`,
   arrivalNoted: (t) => `Merci, nous avons noté votre arrivée vers ${time(t)}.`,
+  offer: (o, how) => offerText("fr", o, how),
   hello: (arrival) =>
     arrival
-      ? `Merci pour votre message. Nous nous réjouissons de vous accueillir le ${day("fr", arrival)}. Si vous avez une question d'ici là, écrivez-nous ici.`
+      ? `Merci pour votre message. Nous nous réjouissons de vous accueillir le ${guestDay("fr", arrival)}. Si vous avez une question d'ici là, écrivez-nous ici.`
       : "Merci pour votre message. Si vous avez une question, écrivez-nous ici.",
   acknowledged:
     "Merci de nous avoir prévenus. Nous avons transmis votre message à l'équipe, et quelqu'un vous répondra ici.",
@@ -227,11 +205,12 @@ const ES: AutopilotPhrases = {
     smoking: "Sí, se puede fumar.",
   },
   stay: ({ arrivalDate, departureDate, nights, guests }) =>
-    `La reserva está confirmada: del ${day("es", arrivalDate)} al ${day("es", departureDate)}, ${nights} ${nights === 1 ? "noche" : "noches"}, ${guests} ${guests === 1 ? "huésped" : "huéspedes"}.`,
+    `La reserva está confirmada: del ${guestDay("es", arrivalDate)} al ${guestDay("es", departureDate)}, ${nights} ${nights === 1 ? "noche" : "noches"}, ${guests} ${guests === 1 ? "huésped" : "huéspedes"}.`,
   arrivalNoted: (t) => `Gracias, hemos anotado la llegada sobre las ${time(t)}.`,
+  offer: (o, how) => offerText("es", o, how),
   hello: (arrival) =>
     arrival
-      ? `Gracias por el mensaje. ¡Hasta el ${day("es", arrival)}! Si tiene alguna pregunta antes, escríbanos aquí.`
+      ? `Gracias por el mensaje. ¡Hasta el ${guestDay("es", arrival)}! Si tiene alguna pregunta antes, escríbanos aquí.`
       : "Gracias por el mensaje. Si tiene alguna pregunta, escríbanos aquí.",
   acknowledged:
     "Gracias por avisarnos. Hemos pasado el mensaje al equipo y alguien le responderá aquí.",
@@ -294,11 +273,12 @@ const PT: AutopilotPhrases = {
     smoking: "Sim, é permitido fumar.",
   },
   stay: ({ arrivalDate, departureDate, nights, guests }) =>
-    `A reserva está confirmada: de ${day("pt", arrivalDate)} a ${day("pt", departureDate)}, ${nights} ${nights === 1 ? "noite" : "noites"}, ${guests} ${guests === 1 ? "hóspede" : "hóspedes"}.`,
+    `A reserva está confirmada: de ${guestDay("pt", arrivalDate)} a ${guestDay("pt", departureDate)}, ${nights} ${nights === 1 ? "noite" : "noites"}, ${guests} ${guests === 1 ? "hóspede" : "hóspedes"}.`,
   arrivalNoted: (t) => `Obrigado, registámos a chegada por volta das ${time(t)}.`,
+  offer: (o, how) => offerText("pt", o, how),
   hello: (arrival) =>
     arrival
-      ? `Obrigado pela mensagem. Até ${day("pt", arrival)}! Se tiver alguma pergunta antes, escreva-nos aqui.`
+      ? `Obrigado pela mensagem. Até ${guestDay("pt", arrival)}! Se tiver alguma pergunta antes, escreva-nos aqui.`
       : "Obrigado pela mensagem. Se tiver alguma pergunta, escreva-nos aqui.",
   acknowledged:
     "Obrigado por nos avisar. Passámos a mensagem à equipa e alguém vai responder aqui.",
@@ -361,11 +341,12 @@ const AR: AutopilotPhrases = {
     smoking: "نعم، التدخين مسموح.",
   },
   stay: ({ arrivalDate, departureDate, nights, guests }) =>
-    `الحجز مؤكد: من ${day("ar", arrivalDate)} إلى ${day("ar", departureDate)}، ${arabicCount(nights, "ليلة واحدة", "ليلتان", "ليالٍ", "ليلة")}، ${arabicCount(guests, "ضيف واحد", "ضيفان", "ضيوف", "ضيفًا")}.`,
+    `الحجز مؤكد: من ${guestDay("ar", arrivalDate)} إلى ${guestDay("ar", departureDate)}، ${arabicCount(nights, "ليلة واحدة", "ليلتان", "ليالٍ", "ليلة")}، ${arabicCount(guests, "ضيف واحد", "ضيفان", "ضيوف", "ضيفًا")}.`,
   arrivalNoted: (t) => `شكرًا، سجّلنا وصولكم نحو الساعة ${time(t)}.`,
+  offer: (o, how) => offerText("ar", o, how),
   hello: (arrival) =>
     arrival
-      ? `شكرًا على رسالتكم. يسعدنا استقبالكم يوم ${day("ar", arrival)}. إن كان لديكم أي سؤال قبل ذلك، فاكتبوا إلينا هنا.`
+      ? `شكرًا على رسالتكم. يسعدنا استقبالكم يوم ${guestDay("ar", arrival)}. إن كان لديكم أي سؤال قبل ذلك، فاكتبوا إلينا هنا.`
       : "شكرًا على رسالتكم. إن كان لديكم أي سؤال، فاكتبوا إلينا هنا.",
   acknowledged: "شكرًا على إبلاغنا. نقلنا رسالتكم إلى الفريق، وسيردّ عليكم أحدنا هنا.",
   acknowledgedUrgent: (phone) =>

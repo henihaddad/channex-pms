@@ -9,6 +9,7 @@ import {
   Alert,
   Card,
   Checkbox,
+  Chip,
   Field,
   Input,
   PageTitle,
@@ -26,18 +27,16 @@ import {
   toggleEngineAction,
 } from "./booking-engine.actions";
 
-const loadEngine = withPermission<
-  [{ propertyId: string }],
-  {
-    title: string;
-    currency: string;
-    settings: Awaited<ReturnType<DrizzleBookingEngineRepository["settings"]>>;
-    promos: Awaited<ReturnType<DrizzleBookingEngineRepository["listPromos"]>>;
-    extras: Awaited<ReturnType<DrizzleBookingEngineRepository["extras"]>>;
-    ratePlans: Array<{ id: string; title: string; direct_only: boolean }>;
-    appUrl: string;
-  } | null
->(
+interface Engine {
+  title: string;
+  currency: string;
+  settings: Awaited<ReturnType<DrizzleBookingEngineRepository["settings"]>>;
+  promos: Awaited<ReturnType<DrizzleBookingEngineRepository["listPromos"]>>;
+  extras: Awaited<ReturnType<DrizzleBookingEngineRepository["extras"]>>;
+  ratePlans: Array<{ id: string; title: string; direct_only: boolean }>;
+  appUrl: string;
+}
+const loadEngine = withPermission<[{ propertyId: string }], Engine | null>(
   "channel:read",
   {
     scope: "property",
@@ -104,6 +103,8 @@ export default async function BookingEnginePage({
   const cur = d.currency;
   const bad = invalid && INVALID.includes(invalid) ? invalid : null;
   const err = (field: string) => (bad === field ? t("invalidAmount") : undefined);
+  const per = (p: "stay" | "night" | "person") =>
+    t(p === "night" ? "perNight" : p === "person" ? "perPerson" : "perStay");
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -314,41 +315,35 @@ export default async function BookingEnginePage({
             </div>
           </form>
         </Card>
-        <Card title={t("extras")}>
-          <ul className="mb-3 space-y-1 text-sm" data-testid="extra-list">
+        <Card title={t("extras")} id="extras" className="scroll-mt-24">
+          <ul className="mb-4 divide-y divide-border text-sm" data-testid="extra-list">
             {d.extras.map((e) => (
-              <li key={e.id} data-testid="extra-row">
-                {e.name} · {money(e.priceMinor, cur, locale)} /{" "}
-                {e.per === "night"
-                  ? t("perNight")
-                  : e.per === "person"
-                    ? t("perPerson")
-                    : t("perStay")}
+              <li key={e.id} data-testid="extra-row" data-active={e.active ? "1" : "0"}>
+                <details className="group">
+                  <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 py-2.5 [&::-webkit-details-marker]:hidden">
+                    <span className={e.active ? "font-semibold" : "text-muted"}>
+                      <bdi>{e.name}</bdi>
+                    </span>
+                    <span className="text-muted tabular-nums">
+                      {money(e.priceMinor, cur, locale)} / {per(e.per)}
+                    </span>
+                    {!e.active ? (
+                      <Chip size="sm">{t("extraOff")}</Chip>
+                    ) : e.needsConfirmation ? (
+                      <Chip size="sm" color="accent">
+                        {t("extraAsk")}
+                      </Chip>
+                    ) : null}
+                    <span className="ms-auto text-xs font-semibold text-accent group-open:hidden">
+                      {t("extraEdit")}
+                    </span>
+                  </summary>
+                  <ExtraForm propertyId={id} currency={cur} extra={e} />
+                </details>
               </li>
             ))}
           </ul>
-          <form action={saveExtraAction} className="grid gap-2 sm:grid-cols-3">
-            <input type="hidden" name="propertyId" value={id} />
-            <Field label={t("extraName")} name="name" />
-            <Field
-              label={t("price", { currency: cur })}
-              name="price"
-              inputMode="decimal"
-              error={err("price")}
-            />
-            <div>
-              <Select label={t("per")} name="per" defaultValue="stay">
-                <option value="stay">{t("perStay")}</option>
-                <option value="night">{t("perNight")}</option>
-                <option value="person">{t("perPerson")}</option>
-              </Select>
-            </div>
-            <div>
-              <SubmitButton testId="add-extra" pendingLabel={t("adding")}>
-                {t("addExtra")}
-              </SubmitButton>
-            </div>
-          </form>
+          <ExtraForm propertyId={id} currency={cur} error={err("price")} />
         </Card>
       </div>
       <Card title={t("ratePlans")}>
@@ -392,5 +387,75 @@ export default async function BookingEnginePage({
         </p>
       </Card>
     </div>
+  );
+}
+
+/** One extra: the same fields to add it and to change it later. */
+async function ExtraForm({
+  propertyId,
+  currency,
+  extra,
+  error,
+}: {
+  propertyId: string;
+  currency: string;
+  extra?: Engine["extras"][number];
+  error?: string | undefined;
+}) {
+  const t = await getTranslations("engine");
+  // several of these forms stand on one page, so each names its own fields
+  const at = (field: string) => `extra-${extra?.id ?? "new"}-${field}`;
+  return (
+    <form
+      action={saveExtraAction}
+      className="grid items-start gap-3 pb-4 sm:grid-cols-3"
+      data-testid={extra ? "edit-extra" : "new-extra"}
+    >
+      <input type="hidden" name="propertyId" value={propertyId} />
+      {extra ? <input type="hidden" name="id" value={extra.id} /> : null}
+      <Field id={at("name")} label={t("extraName")} name="name" defaultValue={extra?.name} />
+      <Field
+        id={at("price")}
+        label={t("price", { currency })}
+        name="price"
+        inputMode="decimal"
+        defaultValue={extra ? minorToDecimal(extra.priceMinor, currency) : undefined}
+        error={error}
+      />
+      <Select id={at("per")} label={t("per")} name="per" defaultValue={extra?.per ?? "stay"}>
+        <option value="stay">{t("perStay")}</option>
+        <option value="night">{t("perNight")}</option>
+        <option value="person">{t("perPerson")}</option>
+      </Select>
+      <Field
+        id={at("text")}
+        label={t("extraText")}
+        name="description"
+        required={false}
+        description={t("extraTextHint")}
+        defaultValue={extra?.description ?? undefined}
+        className="sm:col-span-2"
+      />
+      <Select
+        id={at("how")}
+        label={t("extraHow")}
+        description={t("extraHowHint")}
+        name="how"
+        defaultValue={!extra || extra.active ? (extra?.needsConfirmation ? "ask" : "now") : "off"}
+      >
+        <option value="now">{t("extraNow")}</option>
+        <option value="ask">{t("extraAsk")}</option>
+        {extra ? <option value="off">{t("extraOff")}</option> : null}
+      </Select>
+      <div>
+        <SubmitButton
+          testId={extra ? "save-extra" : "add-extra"}
+          pendingLabel={t("adding")}
+          variant={extra ? "secondary" : "primary"}
+        >
+          {t(extra ? "extraSave" : "addExtra")}
+        </SubmitButton>
+      </div>
+    </form>
   );
 }

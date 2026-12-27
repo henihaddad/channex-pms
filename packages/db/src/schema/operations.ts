@@ -39,7 +39,7 @@ export const unitBlock = pgTable(
     dateFrom: date("date_from", { mode: "string" }).notNull(),
     /** Exclusive. */
     dateTo: date("date_to", { mode: "string" }).notNull(),
-    reason: text("reason").notNull(), // maintenance|owner_stay|staff|renovation
+    reason: text("reason").notNull(), // maintenance|owner_stay|staff|renovation|guest_extra
     reducesAvailability: boolean("reduces_availability").notNull().default(true),
     note: text("note"),
     ownerId: uuid("owner_id"),

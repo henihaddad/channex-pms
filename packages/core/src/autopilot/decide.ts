@@ -2,6 +2,7 @@ import { pickGuide, sectionWritten } from "../guides/service.js";
 import type { PropertyGuide } from "../guides/types.js";
 import { inQuietHours } from "../messaging/automation.js";
 import { dayNumber } from "../shared/local-date.js";
+import type { StayOffer, WhyClosed } from "../upsells/types.js";
 import {
   answerAsk,
   startFor,
@@ -46,6 +47,7 @@ const ORDER: readonly HoldKind[] = [
   "team_is_talking",
   "paused",
   "topic_off",
+  "paid_there",
   "team_hours",
   "drafts_only",
 ];
@@ -93,6 +95,37 @@ function withTimes(readings: readonly Reading[], facts: AutopilotFacts): Reading
   });
 }
 
+/** Reasons a guest can be told; "it is switched off" or "no price is set" is for the host. */
+const SAYABLE: readonly WhyClosed["kind"][] = [
+  "agreed",
+  "guests_leave",
+  "guests_arrive",
+  "blocked",
+  "too_early",
+];
+const offerFor = (facts: AutopilotFacts, kind: string): StayOffer | undefined =>
+  facts.offers?.list.find(
+    (o) => o.kind === kind && (o.state === "open" || SAYABLE.includes(o.why.kind)),
+  );
+
+/** "Can we come earlier?" needs no person where the calendar knows the answer. */
+const withOffers = (readings: readonly Reading[], facts: AutopilotFacts): Reading[] =>
+  readings.map((r) =>
+    r.kind === "person" &&
+    (r.topic === "early_check_in" || r.topic === "late_check_out") &&
+    offerFor(facts, r.topic)
+      ? {
+          text: r.text,
+          kind: "ask",
+          topic: r.topic,
+          subject: null,
+          wants: "open",
+          time: null,
+          rest: [],
+        }
+      : r,
+  );
+
 interface Composed {
   language: AutopilotLanguage;
   parts: AnswerPart[];
@@ -111,7 +144,7 @@ export function decide(
   const today = dayIn(facts.nowIso, facts.timezone);
   const phase = phaseOf(facts, today);
   const { readings: raw, language } = readMessages(facts.messages, facts.guestLanguage);
-  const readings = withTimes(raw, facts);
+  const readings = withOffers(withTimes(raw, facts), facts);
   const readable = language === null || isLanguage(language);
   // half a sentence in a language it does not read is worse than none
   const asks = readable
@@ -208,6 +241,12 @@ export function decide(
         gates.push({ kind: "asked_again", topic: a.topic });
       }
       if (!settings.topics.includes(a.topic)) gates.push({ kind: "topic_off", topic: a.topic });
+      const { topic } = a;
+      if ((topic === "early_check_in" || topic === "late_check_out") && facts.offers?.paidOn) {
+        const offer = offerFor(facts, topic);
+        if (offer?.state === "open" && offer.options.some((o) => o.minor > 0))
+          gates.push({ kind: "paid_there", topic, channel: facts.offers.paidOn });
+      }
     }
     if (first && !settings.topics.includes("hello"))
       gates.push({ kind: "topic_off", topic: "hello" });

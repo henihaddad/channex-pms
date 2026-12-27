@@ -292,6 +292,10 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
   | `POST /api/v1/reservations` (direct booking) | `booking:create` | `create_reservation` |
   | `POST /api/v1/reservations/{id}/cancel` (direct only) | `booking:cancel` | `cancel_reservation` |
+  | `GET /api/v1/reservations/{id}/extras` (what the calendar allows for this stay, with prices, or why not, [10 §10.5a](./10-booking-engine.md#105a-extras-around-a-stay)) | `booking:read` | `get_stay_extras` |
+  | `POST /api/v1/reservations/{id}/extras` | `booking:modify` | `add_stay_extra` |
+  | `GET /api/v1/extras` (what guests asked for, checked against the calendar) | `booking:read` | `list_extra_requests` |
+  | `POST /api/v1/extras/{id}/answer` | `booking:modify` | `answer_extra_request` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
   | `POST /api/v1/conversations/{id}/messages` | `message:send` | `send_message` |

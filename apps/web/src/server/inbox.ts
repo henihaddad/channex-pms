@@ -6,6 +6,7 @@ import {
   sql,
   type ThreadDetail,
 } from "@pms/db";
+import type { StayOfferDeps } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -24,6 +25,7 @@ export const TRIGGERS: AutomationTrigger[] = [
   "access_window",
   "checked_in",
   "mid_stay",
+  "before_departure",
   "checkout_day",
   "after_departure",
   "inquiry_received",
@@ -106,6 +108,12 @@ export async function currentUserEmail(ctx: ActorCtx): Promise<string | null> {
     sql`select email from "user" where id = ${ctx.userId}`,
   );
   return u?.email ?? null;
+}
+
+/** What fills a template with real values: the clock, the key and our own address. */
+export async function templateDeps(): Promise<StayOfferDeps> {
+  const { clock, crypto, config } = await container();
+  return { clock, crypto, appUrl: config.NEXT_PUBLIC_APP_URL };
 }
 
 /** A rule's message edited beside the rule: when the body changed, the template is saved with it. */

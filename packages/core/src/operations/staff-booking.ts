@@ -4,6 +4,9 @@ import { bookingReference, Id } from "../shared/id.js";
 import { LocalDate } from "../shared/local-date.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
 
+/** `booking.ota_name` of the bookings made here rather than on a channel. */
+export const DIRECT_SOURCES: readonly string[] = ["direct", "staff", "phone", "walk_in"];
+
 export interface SellCheck {
   ok: boolean;
   reasons: string[];

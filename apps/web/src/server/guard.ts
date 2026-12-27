@@ -19,3 +19,13 @@ export async function guard<T>(fn: () => Promise<T>): Promise<T> {
     throw e;
   }
 }
+
+/** One part of a page: left out when the person may not see it, so that the page still works. */
+export async function partOf<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof HttpProblem && (e.status === 403 || e.status === 404)) return null;
+    throw e;
+  }
+}

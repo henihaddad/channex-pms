@@ -277,6 +277,22 @@ export function answerAsk(ask: Ask, context: AnswerContext): Answered {
       );
       return check([part(lines.join("\n"), "guide", "emergency")]);
     }
+    case "early_check_in":
+    case "late_check_out": {
+      const { offers, stay } = facts;
+      const offer = offers?.list.find((o) => o.kind === topic);
+      const early = topic === "early_check_in";
+      const text =
+        offers && offer && stay
+          ? phrases.offer(offer, {
+              currency: offers.currency,
+              day: early ? stay.arrivalDate : stay.departureDate,
+              standard: early ? offers.times.checkIn : offers.times.checkOut,
+              page: offers.page,
+            })
+          : null;
+      return text ? { parts: [part(text, "offers")], hold: null } : missing;
+    }
     case "stay": {
       const { stay } = facts;
       if (!stay) return { parts: [], hold: { kind: "no_stay", why: "inquiry" } };
@@ -324,6 +340,9 @@ export function knows(
       (g) => g.published && g.sections.some((s) => s.kind === kind && sectionWritten(s)),
     );
   switch (topic) {
+    case "early_check_in":
+    case "late_check_out":
+      return facts.property.offers?.[topic] === true;
     case "check_in_time":
       return facts.property.checkInTime !== null;
     case "check_out_time":

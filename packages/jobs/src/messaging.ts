@@ -43,6 +43,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { stayVariables, type StayOfferDeps } from "./stay-offers.js";
 
 export interface MessagingDeps {
   db: Db;
@@ -389,15 +390,14 @@ async function guestPageLink(
   if (!deps.appUrl || !m.bookingId || !m.departureDate) return null;
   const closes = Date.parse(`${m.departureDate}T00:00:00Z`) + GUEST_PAGE_DAYS * 86_400_000;
   if (closes <= Number(deps.clock.now().epochMilliseconds)) return null;
-  const token = deps.crypto.randomToken(32);
   const bookingId = m.bookingId;
-  await asSystem(deps.db, orgId, (tx) =>
-    new DrizzleBookingEngineRepository(tx, orgId, deps.crypto).createGuestSession(
+  const token = await asSystem(deps.db, orgId, (tx) =>
+    new DrizzleBookingEngineRepository(tx, orgId, deps.crypto).stayToken(
       bookingId,
-      deps.crypto.sha256Hex(token),
-      new Date(closes).toISOString(),
+      deps.clock.now().toString(),
     ),
   );
+  if (!token) return null;
   return `${deps.appUrl}/guest?token=${token}`;
 }
 
@@ -701,15 +701,19 @@ export async function runAutomation(
         ctx.guest.language ?? null,
         tpl.locale,
       );
-      const rendered = interpolate(variant?.body ?? tpl.body, ctx);
-      if (rendered.missing.length > 0) {
-        await repo.recordRun({
-          ...base,
-          state: "failed",
-          reason: `missing variables: ${rendered.missing.join(", ")}`,
-          messageId: null,
-        });
-        out.failed++;
+      const text = variant ?? tpl;
+      const rendered = interpolate(text.body, {
+        ...ctx,
+        ...(await stayVariables(deps, tx, orgId, {
+          body: text.body,
+          bookingId: c.booking.bookingId,
+          language: text.locale,
+        })),
+      });
+      const unsent = whyUnsent(rendered.missing);
+      if (unsent) {
+        await repo.recordRun({ ...base, ...unsent, messageId: null });
+        out[unsent.state]++;
         continue;
       }
       const messageId = await repo.queueGuestMessage(threadId, {
@@ -801,7 +805,24 @@ export async function runAutomation(
             t.guestLanguage,
             tpl.locale,
           );
-          const rendered = interpolate(variant?.body ?? tpl.body, ctx);
+          const text = variant ?? tpl;
+          const rendered = interpolate(text.body, {
+            ...ctx,
+            ...(t.bookingId
+              ? await stayVariables(deps, tx, orgId, {
+                  body: text.body,
+                  bookingId: t.bookingId,
+                  language: text.locale,
+                })
+              : {}),
+          });
+          // a guest never reads a raw {{variable}}, whichever rule the text belongs to
+          const unsent = whyUnsent(rendered.missing);
+          if (unsent) {
+            await repo.recordRun({ ...base, ...unsent, messageId: null });
+            out[unsent.state]++;
+            continue;
+          }
           const messageId = await repo.queueGuestMessage(t.id, {
             authorType: "automation",
             authorId: null,
@@ -820,22 +841,41 @@ export async function runAutomation(
   return out;
 }
 
+/**
+ * Why a text with holes in it is not sent. Nothing to offer is no mistake: the message was
+ * only about what this stay could add (spec 10 §10.5a).
+ */
+function whyUnsent(
+  missing: readonly string[],
+): { state: "failed" | "skipped"; reason: string } | null {
+  const holes = missing.filter((m) => !m.startsWith("stay."));
+  if (holes.length > 0)
+    return { state: "failed", reason: `missing variables: ${holes.join(", ")}` };
+  if (missing.includes("stay.offers"))
+    return { state: "skipped", reason: "nothing to offer for this stay" };
+  return missing.length > 0
+    ? { state: "skipped", reason: "no link to the guest page on this channel" }
+    : null;
+}
+
 /** AUTO-5 preview and the composer's template preview: render against a booking, report missing variables and AUTO-7 warnings. */
 export async function renderTemplate(
+  deps: StayOfferDeps,
   tx: Tx,
   orgId: string,
-  crypto: Crypto,
   templateId: string,
   bookingId: string | null,
 ): Promise<{ text: string; missing: string[]; templateName: string } | null> {
-  const repo = new DrizzleMessagingRepository(tx, orgId, crypto);
+  const repo = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
   const tpl = await repo.template(templateId);
   if (!tpl) return null;
   const ctx = bookingId ? await repo.templateContext(bookingId) : null;
-  const rendered = interpolate(
-    tpl.body,
-    ctx ?? { guest: { first_name: "Guest" }, property: { name: "" } },
-  );
+  const rendered = interpolate(tpl.body, {
+    ...(ctx ?? { guest: { first_name: "Guest" }, property: { name: "" } }),
+    ...(ctx && bookingId
+      ? await stayVariables(deps, tx, orgId, { body: tpl.body, bookingId, language: tpl.locale })
+      : {}),
+  });
   return { text: rendered.text, missing: rendered.missing, templateName: tpl.name };
 }
 

@@ -410,22 +410,16 @@ export const issueCredentialAction = withPermission<
       d.rooms[0]?.assignedUnitId ??
       (await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).unitIds(d.propertyId))[0]?.id ??
       null;
-    const r = await issueCredential(
-      { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log: ctx.log },
-      ctx.tx,
-      ctx.orgId,
-      {
-        propertyId: d.propertyId,
-        bookingId,
-        unitId,
-        type: String(fd.get("type") || "door_code") as
-          "door_code" | "lockbox" | "smart_lock" | "key_handover",
-        timezone: d.timezone,
-        arrivalDate: d.arrivalDate,
-        departureDate: d.departureDate,
-        issuedBy: ctx.userId,
-      },
-    );
+    const r = await issueCredential(c, ctx.tx, ctx.orgId, {
+      propertyId: d.propertyId,
+      bookingId,
+      unitId,
+      type: String(fd.get("type") || "door_code") as
+        "door_code" | "lockbox" | "smart_lock" | "key_handover",
+      arrivalDate: d.arrivalDate,
+      departureDate: d.departureDate,
+      issuedBy: ctx.userId,
+    });
     revalidatePath(`/reservations/${bookingId}`);
     return { value: r.value, validFrom: r.validFrom, validTo: r.validTo };
   },

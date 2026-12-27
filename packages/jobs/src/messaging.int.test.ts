@@ -516,21 +516,15 @@ describe("thread sync (CXMSG-2/3)", () => {
 
     // the door code: nothing before the window even though the credential exists
     await asSystem(handle.db, ORG, (tx) =>
-      issueCredential(
-        { db: handle.db, clock, crypto, lock: new FakeLockProvider(() => 0.3), log },
-        tx,
-        ORG,
-        {
-          propertyId,
-          bookingId: b2!.id,
-          unitId,
-          type: "smart_lock",
-          timezone: "Europe/Lisbon",
-          arrivalDate: "2026-10-12",
-          departureDate: "2026-10-14",
-          issuedBy: "test",
-        },
-      ),
+      issueCredential({ crypto, lock: new FakeLockProvider(() => 0.3) }, tx, ORG, {
+        propertyId,
+        bookingId: b2!.id,
+        unitId,
+        type: "smart_lock",
+        arrivalDate: "2026-10-12",
+        departureDate: "2026-10-14",
+        issuedBy: "test",
+      }),
     );
     expect(await runAutomation({ db: handle.db, ...deps }, ORG)).toEqual({
       sent: 0,
@@ -568,21 +562,15 @@ describe("thread sync (CXMSG-2/3)", () => {
     );
     clock.set("2026-10-12T09:00:00Z");
     await asSystem(handle.db, ORG, (tx) =>
-      issueCredential(
-        { db: handle.db, clock, crypto, lock: new FakeLockProvider(() => 0.9), log },
-        tx,
-        ORG,
-        {
-          propertyId,
-          bookingId: b2!.id,
-          unitId,
-          type: "smart_lock",
-          timezone: "Europe/Lisbon",
-          arrivalDate: "2026-10-12",
-          departureDate: "2026-10-14",
-          issuedBy: "test",
-        },
-      ),
+      issueCredential({ crypto, lock: new FakeLockProvider(() => 0.9) }, tx, ORG, {
+        propertyId,
+        bookingId: b2!.id,
+        unitId,
+        type: "smart_lock",
+        arrivalDate: "2026-10-12",
+        departureDate: "2026-10-14",
+        issuedBy: "test",
+      }),
     );
     expect(await runAutomation({ db: handle.db, ...deps }, ORG)).toEqual({
       sent: 1,
@@ -849,5 +837,49 @@ describe("thread sync (CXMSG-2/3)", () => {
     expect((await repo((r) => r.listReviews({}))).find((r) => r.id === mine!.id)!.hidden).toBe(
       false,
     );
+  });
+
+  it("an answer to an inquiry with a hole in it is not sent, and the run says which field was empty", async () => {
+    const templateId = await repo((r) =>
+      r.saveTemplate({
+        name: "Thanks for asking",
+        category: "other",
+        locale: "en",
+        channelScope: null,
+        body: "Hi {{guest.first_name}}! Your code will be {{access.code}}.",
+        warnings: [],
+        createdBy: STAFF,
+      }),
+    );
+    const ruleId = await repo((r) =>
+      r.saveRule({
+        name: "Inquiry",
+        trigger: "inquiry_received",
+        offsetDays: null,
+        atLocalTime: null,
+        conditions: {},
+        templateId,
+        quietFrom: null,
+        quietTo: null,
+        createdBy: STAFF,
+      }),
+    );
+    await repo((r) => r.setRuleEnabled(ruleId, true));
+    fake.emitGuestMessage({
+      propertyId: remotePropertyId,
+      body: "Is it free in November?",
+      guestName: "Ines Asks",
+    });
+    await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
+    await runAutomation({ db: handle.db, ...deps }, ORG);
+    const mine = (await repo((r) => r.runs())).filter((x) => x.ruleName === "Inquiry");
+    expect(mine.length).toBeGreaterThan(0);
+    for (const x of mine)
+      expect(x).toMatchObject({ state: "failed", reason: "missing variables: access.code" });
+    expect(
+      await asSystem(handle.db, ORG, (tx) =>
+        rawRows(tx, sql`select id from message where automation_rule_name = 'Inquiry'`),
+      ),
+    ).toEqual([]);
   });
 });

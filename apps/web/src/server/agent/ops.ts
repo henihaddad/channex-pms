@@ -34,6 +34,7 @@ import {
 } from "./pricing-ops";
 import { applyOpportunitiesOp, dismissOpportunities, listOpportunities } from "./opportunity-ops";
 import { conversationAutopilot, getAutopilot, setAutopilot } from "./autopilot-ops";
+import { addStayExtra, answerExtraRequest, getStayExtras, listExtraRequests } from "./extras-ops";
 
 // ---- shared bits -------------------------------------------------------------------------
 
@@ -832,6 +833,10 @@ export const OPS: readonly Op[] = [
   getReservation,
   createReservation,
   cancelReservation,
+  getStayExtras,
+  addStayExtra,
+  listExtraRequests,
+  answerExtraRequest,
   listConversations,
   readConversation,
   sendMessage,
