@@ -21,6 +21,7 @@ import {
 } from "@pms/core";
 import {
   DrizzlePropertyRepository,
+  RemotePropertyTaken,
   rawRows,
   sql,
   type PropertySummary,
@@ -394,11 +395,17 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
       local: rp.id,
       remote: imp.ratePlans.find((r) => r.title === rp.title && !r.parentRatePlanId)!.id,
     }));
-    await repo.setRemoteIds({
-      propertyId: { local: created.property.id, remote: remoteId },
-      roomTypes: rtMap,
-      ratePlans: rpMap,
-    });
+    const taken = (await errorsT(ctx))("errors.adoptTaken");
+    await repo
+      .setRemoteIds({
+        propertyId: { local: created.property.id, remote: remoteId },
+        roomTypes: rtMap,
+        ratePlans: rpMap,
+      })
+      .catch((e: unknown) => {
+        // linked by somebody else since we asked: nothing of this import is kept
+        throw e instanceof RemotePropertyTaken ? new HttpProblem(409, "already_linked", taken) : e;
+      });
     await repo.saveProvisioning(created.property.id, {
       step: "webhook",
       attempts: 0,

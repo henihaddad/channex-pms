@@ -33,7 +33,8 @@ All notable changes to this project are documented here. The format follows
   (spec 05 PROV-3). An installation uses one Channex account, and provisioning adopted any
   property there with the same title, so the second "Sea View" was linked to the first one's:
   each saw the other's messages and wrote over its prices. A property is now adopted only when
-  nothing here is linked to it, and adopting one by its ID refuses an ID already in use. To check
+  nothing here is linked to it, adopting one by its ID refuses an ID already in use, and the
+  database refuses a second link even when both are set up in the same moment. To check
   an existing database: `select channex_property_id, count(*) from property where
   channex_property_id is not null group by 1 having count(*) > 1`.
 

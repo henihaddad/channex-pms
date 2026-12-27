@@ -92,7 +92,11 @@ Rules:
   property: two customers may both have a "Sea View". A property found by title is adopted only if
   no other property here is linked to it, in any organization (`remote_property_linked`, a
   `SECURITY DEFINER` function that answers yes or no and nothing else); otherwise a new one is
-  created. Adopting a Channex property by its ID refuses one that is already linked.
+  created. Adopting a Channex property by its ID refuses one that is already linked. Two
+  organizations can ask in the same moment, so the link is checked again when it is written: the
+  `property_remote_once` trigger lets one writer at a time through per Channex property and refuses
+  the second, which then looks again and gets a property of its own. It is a trigger and not a
+  unique index because an old database may already hold such a pair.
 - **PROV-4** We register exactly one webhook endpoint per property, with the full
   event mask we handle (§5.5), and `send_data` enabled where it saves a round
   trip — but handlers never *depend* on payload contents (§5.5.3).

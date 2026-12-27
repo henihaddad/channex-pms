@@ -20,6 +20,15 @@ import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { DrizzleAriStore } from "./ari.js";
 
+/** Another property was linked to the same provider property between asking and writing (PROV-3). */
+export class RemotePropertyTaken extends Error {
+  constructor() {
+    super("this provider property already belongs to another property");
+  }
+}
+const lostTheRace = (e: unknown): boolean =>
+  (e as { cause?: { constraint?: string } } | null)?.cause?.constraint === "property_remote_once";
+
 export interface PropertySummary {
   id: string;
   title: string;
@@ -725,10 +734,14 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     ratePlans?: Array<{ local: string; remote: string }>;
   }): Promise<void> {
     if (input.propertyId)
-      await this.tx
-        .update(s.property)
-        .set({ channexPropertyId: input.propertyId.remote })
-        .where(eq(s.property.id, input.propertyId.local));
+      try {
+        await this.tx
+          .update(s.property)
+          .set({ channexPropertyId: input.propertyId.remote })
+          .where(eq(s.property.id, input.propertyId.local));
+      } catch (e) {
+        throw lostTheRace(e) ? new RemotePropertyTaken() : e;
+      }
     for (const r of input.roomTypes ?? [])
       await this.tx
         .update(s.roomType)

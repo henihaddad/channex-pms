@@ -24,6 +24,7 @@ export {
   type PropertyVitals,
   type PortfolioInventory,
   type PropertyOverviewExtras,
+  RemotePropertyTaken,
 } from "./properties.js";
 export {
   DrizzleChannelRepository,

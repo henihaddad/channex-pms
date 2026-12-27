@@ -13,6 +13,7 @@ import {
   asSystem,
   DrizzlePropertyRepository,
   rawRows,
+  RemotePropertyTaken,
   sql,
   withoutTenant,
   type Db,
@@ -54,6 +55,8 @@ export async function runProvisioning(
     (await asSystem(deps.db, orgId, (tx) =>
       new DrizzlePropertyRepository(tx, orgId).loadProvisioning(propertyId),
     )) ?? initialProvisioning();
+  // how often somebody else linked the property we had just found or made
+  let lost = 0;
   for (let guard = 0; guard < 12 && !isLive(state); guard++) {
     const detail = await asSystem(deps.db, orgId, (tx) =>
       new DrizzlePropertyRepository(tx, orgId).get(propertyId),
@@ -80,19 +83,26 @@ export async function runProvisioning(
               // Channex defaults state_length to 500 days; our calendar is seeded for 730 (docs: Hotels Collection)
               settings: { state_length: DEFAULT_HORIZON_DAYS },
             },
-            meta("property"),
+            // a new key once we lost one: the old one may be answered with the property we lost
+            meta(lost === 0 ? "property" : `property:${String(lost)}:${String(state.attempts)}`),
             (remote) =>
               asSystem(deps.db, orgId, (tx) =>
                 new DrizzlePropertyRepository(tx, orgId).remoteLinkedElsewhere(remote, propertyId),
               ),
           );
-          state = await save(
-            deps,
-            orgId,
-            propertyId,
-            advance(state, { property: ref.id }),
-            (repo) => repo.setRemoteIds({ propertyId: { local: propertyId, remote: ref.id } }),
-          );
+          try {
+            state = await save(
+              deps,
+              orgId,
+              propertyId,
+              advance(state, { property: ref.id }),
+              (repo) => repo.setRemoteIds({ propertyId: { local: propertyId, remote: ref.id } }),
+            );
+          } catch (e) {
+            // a namesake elsewhere was set up in the same moment and has it now: look again (PROV-3)
+            if (!(e instanceof RemotePropertyTaken) || ++lost > 3) throw e;
+            deps.log.warn({ orgId, propertyId, lost }, "provisioning.property.taken");
+          }
           break;
         }
         case "room_types": {
