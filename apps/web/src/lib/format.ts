@@ -148,20 +148,36 @@ export function monthShort(iso: string, locale = "en"): string {
 }
 
 /** Nights as a person says them: "15–23 Mar, 26 Mar". The dates come in order. */
-export function nightRuns(isos: readonly string[], locale = "en"): string {
+export const nightRuns = (isos: readonly string[], locale = "en"): string =>
+  firstNightRuns(isos, Infinity, locale).text;
+
+/** The first few of those runs, and how many nights the rest has: for a sentence of bounded length. */
+export function firstNightRuns(
+  isos: readonly string[],
+  shown: number,
+  locale = "en",
+): { text: string; left: number } {
   const f = new Intl.DateTimeFormat(dateLocale(locale), {
     day: "numeric",
     month: "short",
     timeZone: "UTC",
   });
-  const runs: Array<[Date, Date]> = [];
+  const runs: Array<{ from: Date; to: Date; nights: number }> = [];
   for (const iso of isos) {
     const d = parse(iso);
     const run = runs.at(-1);
-    if (run && d.getTime() - run[1].getTime() === 86_400_000) run[1] = d;
-    else runs.push([d, d]);
+    if (run && d.getTime() - run.to.getTime() === 86_400_000) {
+      run.to = d;
+      run.nights++;
+    } else runs.push({ from: d, to: d, nights: 1 });
   }
-  return runs.map(([a, b]) => (a === b ? f.format(a) : plainRange(f, a, b))).join(", ");
+  return {
+    text: runs
+      .slice(0, shown)
+      .map(({ from, to }) => (from === to ? f.format(from) : plainRange(f, from, to)))
+      .join(", "),
+    left: runs.slice(shown).reduce((sum, r) => sum + r.nights, 0),
+  };
 }
 
 /** The same dates where a column has no room for weekdays: "14–17 Nov". */

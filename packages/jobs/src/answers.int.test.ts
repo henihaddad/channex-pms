@@ -88,16 +88,7 @@ async function sell(from: string, to: string): Promise<string> {
     requestId: "t",
   });
   await asSystem(handle.db, ORG, (tx) =>
-    recomputeAvailability(
-      tx,
-      ORG,
-      propertyId,
-      roomTypeId,
-      from,
-      to,
-      clock.now().epochMilliseconds,
-      "test",
-    ),
+    recomputeAvailability(tx, ORG, roomTypeId, from, to, clock.now().epochMilliseconds, "test"),
   );
   return fake.ledger.emitted.at(-1)!.bookingId;
 }

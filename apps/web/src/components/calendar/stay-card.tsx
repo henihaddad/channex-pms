@@ -9,6 +9,7 @@ import { channelLabel, money, nightsBetween, stay as stayRange } from "@/lib/for
 import type { Stay } from "@/components/calendar-shared";
 import { stayCardAction } from "@/app/(console)/calendar/rooms.actions";
 import type { StayCard as Card } from "@/server/stay-card";
+import { canStillMove, moveHref } from "./model";
 import { StayDates, type DatesChanged } from "./stay-dates";
 import { RoomPicker } from "./room-picker";
 
@@ -47,6 +48,7 @@ export function StayCard({
   const [changing, setChanging] = useState(false);
   const id = stay?.bookingRoomId ?? null;
   const propertyId = stay?.propertyId ?? null;
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
 
   const [seen, setSeen] = useState(id);
   if (seen !== id) {
@@ -221,6 +223,16 @@ export function StayCard({
                 >
                   {t("changeDates")}
                 </Button>
+              ) : null}
+              {canStillMove(stay, today) ? (
+                <LinkButton
+                  href={moveHref(stay)}
+                  variant="secondary"
+                  className="flex-1"
+                  data-testid="stay-move"
+                >
+                  {t("move")}
+                </LinkButton>
               ) : null}
             </div>
           </div>

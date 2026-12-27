@@ -163,6 +163,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       tabs: [
         { href: "/properties/rooms", label: tprop("tabs.rooms") },
         { href: "/properties/rate-plans", label: tprop("tabs.plans") },
+        { href: "/properties/combined", label: tprop("tabs.combined") },
         { href: "/properties/amenities", label: tprop("tabs.amenities") },
         { href: "/properties/getting-in", label: tprop("tabs.gettingIn") },
       ],

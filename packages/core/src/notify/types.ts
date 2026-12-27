@@ -29,6 +29,8 @@ export const NOTICE_KINDS = {
   booking_cancelled: "bookings",
   /** The channel's room is not linked to one here, so nothing holds these nights yet. */
   booking_unplaced: "bookings",
+  /** Two stays are on their way to the same rooms, or one to rooms that are closed. */
+  double_booked: "bookings",
   request_new: "requests",
   request_ending: "requests",
   message_new: "messages",

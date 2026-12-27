@@ -40,7 +40,7 @@ export async function Activity({
                   aria-hidden="true"
                   className={cn(
                     "mt-1.5 h-2 w-2 shrink-0 rounded-full",
-                    r.what === "cancelled"
+                    r.what === "cancelled" || r.double
                       ? "bg-danger"
                       : r.what === "new"
                         ? "bg-success"
@@ -67,6 +67,7 @@ export async function Activity({
                         r.place,
                         channelLabel(r.channel, t("direct")),
                         r.needsRoom ? t("needsRoom") : null,
+                        r.double ? t("double") : null,
                       ]}
                     />
                   </span>

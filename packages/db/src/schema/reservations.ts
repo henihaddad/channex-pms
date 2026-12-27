@@ -145,6 +145,16 @@ export const bookingRevision = pgTable(
   ],
 );
 
+/** What the channel booked, for a stay a person put somewhere else. */
+export interface StayPlacement {
+  /** Null when the channel booked something we have no room type for. */
+  channelRoomTypeId: string | null;
+  channelRatePlanId?: string | null;
+  channelPropertyId: string;
+  by: string | null;
+  at: string;
+}
+
 export const bookingRoom = pgTable(
   "booking_room",
   {
@@ -155,8 +165,19 @@ export const bookingRoom = pgTable(
     bookingId: uuid("booking_id")
       .notNull()
       .references(() => booking.id),
+    /** Where the guest stays. */
     roomTypeId: uuid("room_type_id").references(() => roomType.id),
     ratePlanId: uuid("rate_plan_id").references(() => ratePlan.id),
+    /**
+     * Set when a person put the stay here (BK-9): they mapped a room the channel sent unmapped, or
+     * moved the guest to another place. It holds until the channel itself books something else.
+     */
+    placement: jsonb("placement").$type<StayPlacement | null>(),
+    /**
+     * The first night here for a guest who was moved in the middle of a stay (spec 08 §8.4b); the
+     * nights before it stay where they were slept, in `booking_room_day`. Null for everybody else.
+     */
+    hereSince: date("here_since", { mode: "string" }),
     checkinDate: date("checkin_date", { mode: "string" }).notNull(),
     checkoutDate: date("checkout_date", { mode: "string" }).notNull(),
     occupancy: jsonb("occupancy")
@@ -173,10 +194,53 @@ export const bookingRoom = pgTable(
     index("booking_room_booking_idx").on(t.bookingId),
     // who sleeps in this room, for the room plan and for the clash check on every move
     index("booking_room_unit_idx").on(t.assignedUnitId, t.checkinDate),
+    index("booking_room_here_since_idx")
+      .on(t.id)
+      .where(sql`here_since is not null`),
   ],
 );
 
-/** The basis for revenue reports and owner statements (spec 03 §3.5). */
+/**
+ * Every time a person moved a stay to another room type or listing (spec 08 §8.4b): the timeline
+ * tells it, and "Move back" returns to `from`.
+ */
+export const stayMove = pgTable(
+  "stay_move",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => booking.id),
+    /** Not a foreign key: a room the channel cancels goes, what happened to it stays. */
+    bookingRoomId: uuid("booking_room_id").notNull(),
+    fromRoomTypeId: uuid("from_room_type_id")
+      .notNull()
+      .references(() => roomType.id),
+    fromRatePlanId: uuid("from_rate_plan_id"),
+    fromUnitId: uuid("from_unit_id"),
+    toRoomTypeId: uuid("to_room_type_id")
+      .notNull()
+      .references(() => roomType.id),
+    /** The nights left closed behind the guest, because something is broken there. */
+    blockId: uuid("block_id"),
+    movedBy: uuid("moved_by"),
+    movedAt: ts("moved_at").notNull().default(now()),
+  },
+  (t) => [
+    index("stay_move_booking_idx").on(t.bookingId, t.movedAt),
+    index("stay_move_org_idx").on(t.orgId),
+    index("stay_move_from_idx").on(t.fromRoomTypeId),
+    index("stay_move_to_idx").on(t.toRoomTypeId),
+  ],
+);
+
+/**
+ * Where a guest sleeps, night by night, and what the night brings in: the basis for revenue reports
+ * and owner statements (spec 03 §3.5).
+ */
 export const bookingRoomDay = pgTable(
   "booking_room_day",
   {

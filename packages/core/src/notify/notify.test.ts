@@ -87,6 +87,10 @@ const EVERY: Record<NoticeKind, NoticeFacts[]> = {
   ],
   booking_cancelled: [stay],
   booking_unplaced: [stay],
+  double_booked: [
+    { bookingId: "b2", from: "2027-01-12", to: "2027-01-14" },
+    { bookingId: "b2", from: "2027-01-12", to: "2027-01-14", why: "closed" },
+  ],
   request_new: [
     { ...stay, why: "inquiry", at: "2027-01-06T10:00:00Z" },
     { ...stay, why: "reservation_request", at: "2027-01-06T10:00:00Z" },
@@ -230,6 +234,13 @@ describe("what a notice says", () => {
     );
     expect(say("booking_cancelled").body).toBe(
       "Camille L. · 12–15 January · Booking.com. These nights are free again.",
+    );
+    expect(say("double_booked")).toEqual({
+      title: "Booked twice: Alfama Loft",
+      body: "12–14 January. Move one of the stays before the guests arrive.",
+    });
+    expect(say("double_booked", 1).body).toBe(
+      "Camille L. · 12–14 January. The guest is still coming. Move the stay, or open the nights again.",
     );
     expect(say("request_new")).toEqual({
       title: "Question before booking: Alfama Loft",

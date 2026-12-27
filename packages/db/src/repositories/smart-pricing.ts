@@ -18,6 +18,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { roomsPerNight } from "./inventory.js";
 
 /** A base rate plan as smart pricing sees it, with the settings the host saved for it. */
 export interface SmartPlanRow {
@@ -241,7 +242,8 @@ export class DrizzleSmartPricingRepository {
         select d.date::text as date, (rd.values->>'rate')::bigint as rate, (rd.values->>'minStay')::int as "minStay",
           -- a night the booking rules keep from guests has no price to improve; one that only opens later has
           coalesce((rd.values->>'stopSell')::boolean, false) or coalesce(ad.kept_why in ('notice', 'preparation') and ad.available > 0 and ad.open_direct = 0, false) as closed, rd.source, rd.updated_at::text as "editedAt",
-          coalesce(sold.n, 0) as sold, coalesce(bl.n, 0) as blocked, ps.min_stay_before as "minStayBefore"
+          -- sold through another listing of the same rooms is as full as sold here (spec 06 §6.2a)
+          coalesce(sold.n, 0) + coalesce(ad.taken, 0) as sold, coalesce(bl.n, 0) as blocked, ps.min_stay_before as "minStayBefore"
         from d left join rate_day rd on rd.rate_plan_id = ${plan.ratePlanId} and rd.date = d.date
         left join sold on sold.date = d.date left join bl on bl.date = d.date
         left join price_suggestion ps on ps.rate_plan_id = ${plan.ratePlanId} and ps.date = d.date
@@ -304,12 +306,17 @@ export class DrizzleSmartPricingRepository {
           and x.date >= ${from} and x.date < ${before} and x.status = 'confirmed' and b.status <> 'cancelled'
         group by x.room_type_id, x.date`,
     );
+    // what another listing of the same rooms sold says nothing about the demand for this one
     const blocked = await rawRows<{ id: string; date: string; n: number }>(
       this.tx,
-      sql`select ub.room_type_id as id, g.d::date::text as date, count(*)::int as n from unit_block ub
-        cross join lateral generate_series(greatest(ub.date_from, ${from}::date), least(ub.date_to, ${before}::date) - 1, interval '1 day') g(d)
-        where ub.cancelled_at is null and ub.reduces_availability and ub.date_to > ${from} and ub.date_from < ${before}
-        group by ub.room_type_id, g.d`,
+      sql`select id, date::text as date, sum(n)::int as n from (
+          select ub.room_type_id as id, g.d::date as date, count(*) as n from unit_block ub
+            cross join lateral generate_series(greatest(ub.date_from, ${from}::date), least(ub.date_to, ${before}::date) - 1, interval '1 day') g(d)
+            where ub.cancelled_at is null and ub.reduces_availability and ub.date_to > ${from} and ub.date_from < ${before}
+            group by ub.room_type_id, g.d
+          union all
+          select a.room_type_id, a.date, a.taken from availability_day a where a.taken > 0 and a.date >= ${from} and a.date < ${before}) x
+        group by 1, 2`,
     );
     const key = (id: string, date: string) => `${id}|${date}`;
     const soldBy = new Map(sold.map((r) => [key(r.id, r.date), r]));
@@ -363,14 +370,12 @@ export class DrizzleSmartPricingRepository {
     if (propertyIds.length === 0) return new Map();
     const rows = await rawRows<{ date: string; available: number; sold: number }>(
       this.tx,
-      sql`with d as (select generate_series(${from}::date, ${to}::date, interval '1 day')::date as date),
-        units as (select coalesce(sum(count_of_rooms), 0)::int as n from room_type where property_id in (${list(propertyIds)}) and archived_at is null),
-        sold as (select x.date, count(*)::int as n from booking_room_day x join booking_room br on br.id = x.booking_room_id join booking b on b.id = br.booking_id
-          where x.property_id in (${list(propertyIds)}) and x.date between ${from} and ${to} and x.status = 'confirmed' and b.status <> 'cancelled' group by x.date),
-        bl as (select d.date, count(*)::int as n from unit_block ub join d on d.date >= ub.date_from and d.date < ub.date_to
-          where ub.property_id in (${list(propertyIds)}) and ub.cancelled_at is null and ub.reduces_availability group by d.date)
-        select d.date::text as date, greatest(units.n - coalesce(bl.n, 0), 0) as available, coalesce(sold.n, 0) as sold
-        from d cross join units left join sold on sold.date = d.date left join bl on bl.date = d.date order by d.date`,
+      sql`with ${roomsPerNight({ where: sql`p.id in (${list(propertyIds)})`, from, to, closed: "all" })},
+        sold as (select x.date, sum(coalesce(w.rooms, 1))::int as n from booking_room_day x join booking_room br on br.id = x.booking_room_id join booking b on b.id = br.booking_id
+            left join whole w on w.id = x.room_type_id
+          where x.property_id in (${list(propertyIds)}) and x.date between ${from} and ${to} and x.status = 'confirmed' and b.status <> 'cancelled' group by x.date)
+        select r.date::text as date, sum(r.available)::int as available, coalesce(max(sold.n), 0) as sold
+        from rooms r left join sold on sold.date = r.date group by r.date order by r.date`,
     );
     return new Map(rows.map((r) => [r.date, { available: r.available, sold: r.sold }]));
   }

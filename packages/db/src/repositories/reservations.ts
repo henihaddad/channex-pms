@@ -108,6 +108,12 @@ const LATEST_FIRST: ReadonlySet<string> = new Set([
   "modified_since_yesterday",
 ]);
 
+/**
+ * A virtual card `pi` with money left that nobody can charge after this week. The channel pays the
+ * host through it, so one that runs out uncharged is money lost.
+ */
+export const CARD_RUNS_OUT = sql`(coalesce(pi.vcc_balance_minor, 1) > 0 and pi.vcc_effective_to > now() and pi.vcc_effective_to <= now() + interval '7 days')`;
+
 /** Per room of booking `b`: expected | checked_in | checked_out | no_show. */
 export const STAY_STATES = sql`coalesce((select json_agg(coalesce(ss.state, 'expected'))
   from booking_room br left join stay_state ss on ss.booking_room_id = br.id where br.booking_id = b.id), '[]'::json)`;
@@ -175,7 +181,7 @@ export class DrizzleReservationRepository {
     // a virtual card about to lapse, a payment that is due and did not come, or a guest who left owing
     if (view.view === "payment_action_needed")
       where.push(
-        sql`(exists (select 1 from payment_instrument pi where pi.booking_id = b.id and pi.vcc_effective_to is not null and pi.vcc_effective_to <= now() + interval '3 days')
+        sql`(exists (select 1 from payment_instrument pi where pi.booking_id = b.id and ${CARD_RUNS_OUT})
           or exists (select 1 from payment_schedule ps where ps.booking_id = b.id and b.status <> 'cancelled' and (ps.state = 'failed' or (ps.state = 'scheduled' and ps.due_on < ${today})))
           or (b.status <> 'cancelled' and b.departure_date < ${today} and ${OWED} > 0))`,
       );
@@ -441,7 +447,7 @@ export class DrizzleReservationRepository {
           exists (select 1 from message_thread t where t.booking_id = b.id) as "hasThread"
         from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id
           left join pre_checkin pc on pc.booking_id = b.id
-          left join lateral (select min(c.valid_from) as valid_from from access_credential c where c.booking_id = b.id and c.revoked_at is null) cr on true
+          left join lateral (select min(c.valid_from) as valid_from from access_credential c where c.booking_id = b.id and c.property_id = b.property_id and c.revoked_at is null) cr on true
         where b.status <> 'cancelled' and b.departure_date > ${today} and b.arrival_date <= ${until}
         order by b.arrival_date, b.id limit 300`,
     );
@@ -707,16 +713,19 @@ export class DrizzleReservationRepository {
     }
     return out;
   }
-  async resolveMapping(bookingId: string, roomTypeId: string, ratePlanId: string): Promise<void> {
-    await this.tx
-      .update(s.bookingRoom)
-      .set({ roomTypeId, ratePlanId })
-      .where(
-        and(
-          eq(s.bookingRoom.bookingId, bookingId),
-          sql`(${s.bookingRoom.roomTypeId} is null or ${s.bookingRoom.ratePlanId} is null)`,
-        ),
-      );
+  /** A person says which room and rate an unmapped booking is about; it holds through later changes (BK-9). */
+  async resolveMapping(
+    bookingId: string,
+    roomTypeId: string,
+    ratePlanId: string,
+    by: string | null = null,
+  ): Promise<void> {
+    await this.tx.execute(sql`
+      update booking_room br set room_type_id = ${roomTypeId}, rate_plan_id = ${ratePlanId},
+        placement = case when br.room_type_id is null then jsonb_build_object(
+          'channelRoomTypeId', null, 'channelPropertyId', b.property_id, 'by', ${by}::text, 'at', now()) else br.placement end
+      from booking b where b.id = br.booking_id and br.booking_id = ${bookingId}
+        and (br.room_type_id is null or br.rate_plan_id is null)`);
     await this.tx.execute(
       sql`update booking_room_day d set room_type_id = ${roomTypeId} from booking_room br where br.id = d.booking_room_id and br.booking_id = ${bookingId} and d.room_type_id is null`,
     );

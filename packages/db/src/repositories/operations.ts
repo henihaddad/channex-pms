@@ -4,6 +4,7 @@ import {
   LocalDate,
   planTurnovers,
   reconcileTasks,
+  takenBy,
   transitionTask,
   type CleanedBefore,
   type ExistingTask,
@@ -15,8 +16,10 @@ import {
 } from "@pms/core";
 import { SYSTEM_ROLES, SYSTEM_ROLE_TABLE } from "@pms/authz";
 import * as s from "../schema/index.js";
-import { ACTING_USER, ASKED_BY, rawRows, type Tx } from "../tenant.js";
+import { ACTING_USER, ASKED_BY, rawRows, uuids, type Tx } from "../tenant.js";
 import { DrizzleCleaningRepository, WHOLE_MINUTES } from "./cleaning.js";
+import { loadSharing } from "./inventory.js";
+import { SPENT_ELSEWHERE } from "./moves.js";
 import { askNews } from "./outbox.js";
 
 /** An issue as the operations board lists it: open ones first, then those closed this week. */
@@ -140,26 +143,56 @@ export class DrizzleOperationsRepository {
   // ---- planning (OPS-1, OPS-3) ---------------------------------------------------
 
   /**
-   * The stays a room is used for, by the room the guest has or the only one there is: not one whose
-   * guest never came, which leaves nothing to clean. An owner's own stay, and somebody of the team
-   * sleeping there, leave as much to do as a guest.
+   * The stays that make cleaning work for a property, by the room the guest has or the only one
+   * there is: not one whose guest never came, which leaves nothing to clean. An owner's own stay,
+   * and somebody of the team sleeping there, leave as much to do as a guest. As `elsewhere` come
+   * those of other listings of the same rooms (spec 06 §6.2a), whose guests may walk in the day
+   * ours leave.
    */
   async staysForProperty(propertyId: string, from: string, to: string): Promise<Stay[]> {
-    return rawRows<Stay>(
+    const shared = await loadSharing(this.tx, propertyId);
+    const near = uuids([
+      ...new Set([propertyId, ...(shared?.members ?? []).map((m) => m.propertyId)]),
+    ]);
+    const rows = await rawRows<
+      Omit<Stay, "unitId"> & { unitId: string | null; propertyId: string; roomTypeId: string }
+    >(
       this.tx,
-      sql`select b.id as "bookingId", coalesce(br.assigned_unit_id, su.id) as "unitId", br.checkin_date::text as "arrivalDate", br.checkout_date::text as "departureDate", b.status,
-          case when br.checkin_date = b.arrival_date then b.agreed_checkin end as "checkInTime", case when br.checkout_date = b.departure_date then b.agreed_checkout end as "checkOutTime"
-        from booking b join booking_room br on br.booking_id = b.id
-        left join lateral (select u.id from unit u where u.property_id = b.property_id and u.is_system_managed and u.archived_at is null limit 1) su on true
-        where b.property_id = ${propertyId} and br.checkout_date >= ${from} and br.checkin_date <= ${to} and coalesce(br.assigned_unit_id, su.id) is not null
-          and not exists (select 1 from stay_state ss where ss.booking_room_id = br.id and ss.state = 'no_show')
-        union all
-        select null, coalesce(k.unit_id, ou.id), k.date_from::text, k.date_to::text, 'new', null, null
-        from unit_block k
-        left join lateral (select min(u.id::text)::uuid as id from unit u where u.room_type_id = k.room_type_id and u.archived_at is null having count(*) = 1) ou on true
-        where k.property_id = ${propertyId} and k.reason in ('owner_stay', 'staff') and k.cancelled_at is null
-          and k.date_to >= ${from} and k.date_from <= ${to} and coalesce(k.unit_id, ou.id) is not null`,
+      sql`with stay as (
+          select b.id, br.assigned_unit_id as unit_id, coalesce(br.here_since, br.checkin_date) as "from", br.checkout_date as "to", b.status, b.property_id, br.room_type_id,
+              case when coalesce(br.here_since, br.checkin_date) = b.arrival_date then b.agreed_checkin end as comes, case when br.checkout_date = b.departure_date then b.agreed_checkout end as goes
+            from booking b join booking_room br on br.booking_id = b.id
+            where b.property_id = any(${near}) and br.checkout_date >= ${from} and br.checkin_date <= ${to}
+              and not exists (select 1 from stay_state ss where ss.booking_room_id = br.id and ss.state = 'no_show')
+          union all
+          -- a guest who was moved leaves here on the day of the move
+          select b.id, m.unit_id, e."from", e."to", b.status, e.property_id, e.room_type_id, case when e."from" = b.arrival_date then b.agreed_checkin end, null
+            from ${SPENT_ELSEWHERE} e join booking_room br on br.id = e.booking_room_id join booking b on b.id = br.booking_id
+              left join lateral (select x.from_unit_id as unit_id from stay_move x
+                where x.booking_room_id = br.id and x.from_room_type_id = e.room_type_id order by x.moved_at desc limit 1) m on true
+            where e.property_id = any(${near}) and e."to" >= ${from} and e."from" <= ${to}
+          union all
+          select null, coalesce(k.unit_id, only_one.id), k.date_from, k.date_to, 'new', k.property_id, k.room_type_id, null, null
+            from unit_block k
+              left join lateral (select min(u.id::text)::uuid as id from unit u where u.room_type_id = k.room_type_id and u.archived_at is null having count(*) = 1) only_one on true
+            where k.property_id = any(${near}) and k.reason in ('owner_stay', 'staff') and k.cancelled_at is null and k.date_to >= ${from} and k.date_from <= ${to})
+        select stay.id as "bookingId", coalesce(stay.unit_id, su.id) as "unitId", stay."from"::text as "arrivalDate", stay."to"::text as "departureDate", stay.status,
+          stay.comes as "checkInTime", stay.goes as "checkOutTime", stay.property_id as "propertyId", stay.room_type_id as "roomTypeId"
+        from stay left join lateral (select u.id from unit u where u.property_id = stay.property_id and u.is_system_managed and u.archived_at is null limit 1) su on true`,
     );
+    const counts = new Map((shared?.members ?? []).map((m) => [m.id, m.count]));
+    return rows.flatMap(({ propertyId: at, roomTypeId, unitId, ...stay }) => {
+      const takes = counts.has(roomTypeId) ? [...takenBy(shared!.parts, roomTypeId)] : [];
+      const rooms = takes.length
+        ? {
+            uses: takes.map(([type]) => type),
+            fills: takes.filter(([type, n]) => n >= (counts.get(type) ?? 0)).map(([type]) => type),
+          }
+        : {};
+      if (at !== propertyId)
+        return takes.length ? [{ ...stay, ...rooms, unitId: unitId ?? "", elsewhere: true }] : [];
+      return unitId ? [{ ...stay, ...rooms, unitId }] : [];
+    });
   }
 
   /** Who is in one room from a day on, with the hours they come and leave: for ringing the bell. */

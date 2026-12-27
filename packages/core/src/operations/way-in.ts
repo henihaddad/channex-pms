@@ -67,6 +67,11 @@ export interface CodeInForce {
   setAt: string | null;
   /** The hours the lock was told with it; null where it was told none and just opens. */
   setHours: CredentialWindow | null;
+  /**
+   * The door is of a place the guest was moved away from (§8.4b): `until` is the end of the day they
+   * left it, null when they never slept there.
+   */
+  elsewhere?: { until: string | null } | null;
 }
 
 export type CodeStep =
@@ -153,8 +158,9 @@ export function planCodes(
   }
   const doors = doorsOf(stay, ways);
   const served = new Set<string | null>();
-  const steps: CodeStep[] = [];
+  const steps: CodeStep[] = codes.flatMap((c) => leftBehind(c));
   for (const c of codes) {
+    if (c.elsewhere) continue;
     const door = doors.find((d) => d.unitId === c.unitId);
     // the front door opens for the whole stay, a room for the nights in it
     const window =
@@ -179,7 +185,10 @@ export function planCodes(
     if (served.has(unitId) || Date.parse(window.validTo) <= nowMs) continue;
     const way = doors.find((d) => d.unitId === unitId)?.way;
     const back = was.find(
-      (c) => c.unitId === unitId && (c.madeBy === "hand" || (way && fits(c, way, window))),
+      (c) =>
+        !c.elsewhere &&
+        c.unitId === unitId &&
+        (c.madeBy === "hand" || (way && fits(c, way, window))),
     );
     if (!back) continue;
     served.add(unitId);
@@ -199,6 +208,15 @@ export function planCodes(
     });
   }
   return steps;
+}
+
+/** They pack in the morning and move in the afternoon: the door they left opens until that night. */
+function leftBehind(c: CodeInForce): CodeStep[] {
+  if (!c.elsewhere) return [];
+  const { until } = c.elsewhere;
+  if (until === null) return [{ do: "revoke", id: c.id, why: "room_changed" }];
+  if (Date.parse(c.window.validTo) <= Date.parse(until)) return [];
+  return [{ do: "keep", id: c.id, opens: c.opens, window: { ...c.window, validTo: until } }];
 }
 
 function whyGone(

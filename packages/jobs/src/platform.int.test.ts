@@ -321,7 +321,6 @@ describe("metering and plans (§12.5)", () => {
       await recomputeAvailability(
         tx,
         ORG,
-        propertyId,
         roomTypeId,
         "2026-07-25",
         "2026-07-26",

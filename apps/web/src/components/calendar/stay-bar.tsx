@@ -7,6 +7,7 @@ import Link from "@/components/link";
 import { HATCH, type Stay } from "@/components/calendar-shared";
 import { channelColour, channelInk } from "@/lib/channels";
 import { channelLabel, stay as stayRange } from "@/lib/format";
+import type { RowBar } from "./row-bars";
 import type { DragMode } from "./use-stay-drag";
 
 /** Where a bar lies, in columns: the first night it shows and how many. */
@@ -35,6 +36,17 @@ export function barSpan(
 const isNext = (day: string, next: string): boolean =>
   Date.parse(`${next}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`) === 86_400_000;
 
+const BAR_H = 25;
+/** How far down a row its bar lies: in the middle, or in the middle of its share of the height. */
+export const barTop = (rowH: number, b: Pick<RowBar, "lane" | "of">): number =>
+  ((b.lane + 0.5) * rowH) / b.of - BAR_H / 2;
+
+/** A bar's ends: round where the guest arrives and leaves, cut where the calendar ends. */
+const ends = (span: BarSpan): string =>
+  `${span.cutStart ? "rounded-s-[4px]" : "rounded-s-full"} ${span.cutEnd ? "rounded-e-[4px]" : "rounded-e-full"}`;
+/** Somebody else has one of these nights as well: said in words too, in the bar's name. */
+const DOUBLE = "ring-2 ring-danger";
+
 function LockMark() {
   return (
     <svg
@@ -60,7 +72,9 @@ export function StayBar({
   stay,
   left,
   width,
+  top,
   span,
+  double,
   dimmed,
   onOpen,
   onPick,
@@ -70,7 +84,10 @@ export function StayBar({
   stay: Stay;
   left: number;
   width: number;
+  top: number;
   span: BarSpan;
+  /** The words for a double booking, when it is one. */
+  double: string | null;
   /** Being carried: the bar it came from fades. */
   dimmed: boolean;
   onOpen: (s: Stay) => void;
@@ -83,28 +100,30 @@ export function StayBar({
   const locale = useLocale();
   const guest = stay.guest || t("guest");
   const ch = channelLabel(stay.otaName, t("direct"));
-  const inHouse = stay.state === "checked_in";
-  const over = stay.state === "checked_out" || stay.state === "no_show";
+  const inHouse = stay.state === "checked_in" && !stay.gone;
+  const over = stay.gone || stay.state === "checked_out" || stay.state === "no_show";
+  const locked = stay.locked && !stay.gone;
   const canStretch = onPick !== undefined && soldHere(stay.otaName) && !over;
   const words = [
+    double,
     guest,
     ch,
     stayRange(stay.from, stay.to, locale),
-    stay.state === "expected" ? null : t(`state.${stay.state}`),
-    stay.locked ? t("locked") : null,
+    stay.gone ? t("gone") : stay.state === "expected" ? null : t(`state.${stay.state}`),
+    locked ? t("locked") : null,
   ]
     .filter(Boolean)
     .join(" · ");
   const pick = (mode: DragMode) => (e: PointerEvent) => {
     // the calendar's own drag selects nights; this one carries the stay
     e.stopPropagation();
-    onPick?.(e, stay, mode);
+    if (!stay.gone) onPick?.(e, stay, mode);
   };
   const ink = channelInk(stay.otaName);
   return (
     <div
-      className={`group/bar absolute top-1/2 z-[5] h-[25px] -translate-y-1/2 ${dimmed ? "opacity-40" : ""}`}
-      style={{ insetInlineStart: left, width }}
+      className={`group/bar absolute z-[5] ${dimmed ? "opacity-40" : ""}`}
+      style={{ insetInlineStart: left, width, top, height: BAR_H }}
       onMouseDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.stopPropagation()}
       onMouseEnter={onHover}
@@ -113,20 +132,22 @@ export function StayBar({
         href={`/reservations/${stay.bookingId}`}
         tabIndex={-1}
         draggable={false}
-        className={`flex size-full items-center gap-1.5 px-2.5 text-start text-[11px] font-semibold shadow-sm hover:brightness-110 ${span.cutStart ? "rounded-s-[4px]" : "rounded-s-full"} ${span.cutEnd ? "rounded-e-[4px]" : "rounded-e-full"} ${over ? "opacity-70" : ""} ${onPick && !stay.locked && !over ? "cursor-grab active:cursor-grabbing" : ""}`}
+        className={`flex size-full items-center gap-1.5 px-2.5 text-start text-[11px] font-semibold shadow-sm hover:brightness-110 ${ends(span)} ${double ? DOUBLE : ""} ${over ? "opacity-70" : ""} ${onPick && !locked && !over ? "cursor-grab active:cursor-grabbing" : ""}`}
         style={{ background: channelColour(stay.otaName), color: ink }}
         title={words}
         aria-label={words}
         data-testid="booking-bar"
         data-stay={stay.bookingRoomId}
+        data-double={double ? true : undefined}
         onPointerDown={pick("move")}
         onClick={(e: MouseEvent) => {
           if (justDragged()) {
             e.preventDefault();
             return;
           }
-          // a new tab or window is still the reservation itself
-          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          // a new tab or window is still the reservation itself, and so are nights slept before a
+          // move: the card is about where the guest is now
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || stay.gone) return;
           e.preventDefault();
           onOpen(stay);
         }}
@@ -142,7 +163,7 @@ export function StayBar({
         <span dir="auto" className="truncate">
           {guest} · {ch}
         </span>
-        {stay.locked ? (
+        {locked ? (
           <span className="ms-auto">
             <LockMark />
           </span>
@@ -170,6 +191,69 @@ export function StayBar({
   );
 }
 
+/**
+ * Nights another listing with the same rooms took (spec 06 §6.2a), in outline: press it for the
+ * stay that did. Without one, or for somebody who may not see it, it only says who.
+ */
+export function TakenBar({
+  left,
+  width,
+  top,
+  span,
+  double,
+  label,
+  bookingId,
+  onOpen,
+  onHover,
+}: {
+  left: number;
+  width: number;
+  top: number;
+  span: BarSpan;
+  double: string | null;
+  /** The other place and who is there. */
+  label: string;
+  /** The one stay it is; null for a block, or for several. */
+  bookingId: string | null;
+  /** Its card, when the stay itself is on the calendar as well. */
+  onOpen?: (() => void) | undefined;
+  onHover: () => void;
+}) {
+  const words = double ? `${double} · ${label}` : label;
+  const look = `absolute z-[5] flex items-center border border-dashed border-border-control bg-surface px-2.5 text-start text-[11px] font-semibold text-muted ${ends(span)} ${double ? DOUBLE : ""}`;
+  const common = {
+    style: { insetInlineStart: left, width, top, height: BAR_H, backgroundImage: HATCH },
+    title: words,
+    onMouseDown: (e: MouseEvent) => e.stopPropagation(),
+    onContextMenu: (e: MouseEvent) => e.stopPropagation(),
+    onMouseEnter: onHover,
+    "data-testid": "taken-bar",
+    "data-double": double ? true : undefined,
+  };
+  const text = <span className="truncate">{label}</span>;
+  return bookingId ? (
+    <Link
+      href={`/reservations/${bookingId}`}
+      tabIndex={-1}
+      draggable={false}
+      aria-label={words}
+      className={`${look} hover:text-foreground`}
+      onClick={(e: MouseEvent) => {
+        if (!onOpen || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        onOpen();
+      }}
+      {...common}
+    >
+      {text}
+    </Link>
+  ) : (
+    <span className={look} {...common}>
+      {text}
+    </span>
+  );
+}
+
 /** Nights a room is kept free, as one bar: press it to see why and to put the room back on sale. */
 export function BlockBar({
   left,
@@ -188,7 +272,7 @@ export function BlockBar({
     <button
       type="button"
       tabIndex={-1}
-      className={`absolute top-1/2 z-[4] flex h-[25px] -translate-y-1/2 items-center border border-border-control bg-default px-2.5 text-[11px] font-semibold text-muted hover:text-foreground ${span.cutStart ? "rounded-s-[4px]" : "rounded-s-full"} ${span.cutEnd ? "rounded-e-[4px]" : "rounded-e-full"}`}
+      className={`absolute top-1/2 z-[4] flex h-[25px] -translate-y-1/2 items-center border border-border-control bg-default px-2.5 text-[11px] font-semibold text-muted hover:text-foreground ${ends(span)}`}
       style={{ insetInlineStart: left, width, backgroundImage: HATCH }}
       title={label}
       onMouseDown={(e) => e.stopPropagation()}

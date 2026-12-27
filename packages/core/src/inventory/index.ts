@@ -83,3 +83,21 @@ export {
   type RoomUse,
   type RulesRefusal,
 } from "./booking-rules.js";
+export {
+  competingWith,
+  familyOf,
+  partProblem,
+  sharedNights,
+  takenBy,
+  type PartProblem,
+  type RoomTypePart,
+  type SharedNight,
+} from "./shared.js";
+export {
+  doubleBookings,
+  type ClosedUnits,
+  type DoubleBooking,
+  type PlacedStay,
+  type PlaceState,
+} from "./clash.js";
+export { takenRuns, type NightLeft, type TakenRun } from "./taken.js";

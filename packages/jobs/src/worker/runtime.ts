@@ -32,6 +32,7 @@ import { sendAccountMail } from "../account-mail.js";
 import { sendConfirmation } from "../guest-mail.js";
 import { extendHorizons } from "../horizon.js";
 import { orgsWithAutomation, runAutomation } from "../journey.js";
+import { recountAvailability } from "../recount.js";
 import { runScheduledRateImports } from "../pricing.js";
 import { runSmartPricing, smartPricingWatches } from "../smart-pricing.js";
 import {
@@ -477,6 +478,9 @@ export async function runSystemJob(
     case "booking_rules.tick":
       await moveBookingRules({ db, clock: w.clock, log });
       return;
+    case "availability.recount":
+      await recountAvailability({ db, clock: w.clock, log });
+      return;
     case "rates.import": {
       const runs = await runScheduledRateImports({
         db,
@@ -766,6 +770,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "horizon.extend", pattern: "15 2 * * *" },
   // each place's own midnight, or the hour its host chose, closes a night and opens another
   { name: "booking_rules.tick", pattern: "*/5 * * * *" },
+  // spec 06 §6.2a: before the nightly comparison with the channels, so that compares the truth
+  { name: "availability.recount", pattern: "10 3 * * *" },
   // after the horizon is extended, so an engine's prices land on nights that exist
   { name: "rates.import", pattern: "40 2 * * *" },
   // after the imports, so a night an outside engine priced is not priced twice

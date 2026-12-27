@@ -36,15 +36,18 @@ import { NeedRow } from "./need-row";
 import { PricesPanel } from "./prices";
 import { RoomsPanel } from "./rooms";
 
-/** A thing that is settled on a page of its own: a statement, a payout, an alert. */
+/** A thing that is settled on a page of its own: a double booking, a statement, an alert. */
 export interface LinkNeed {
   key: string;
+  /** What it is, where there can be several of a kind. */
+  id?: string;
   title: string;
   sub: string;
   href: string;
   cta: string;
-  /** Its time runs out today: above everything else. */
+  /** Its time runs out today, or two families are on their way to one door: above everything else. */
   first?: boolean;
+  tone?: "danger" | "warning";
   alert?: boolean;
 }
 
@@ -171,8 +174,8 @@ export function NeedsYou({
     add(
       <NeedRow
         key={l.key}
-        id={l.alert ? "alert" : l.key}
-        tone="warning"
+        id={l.id ?? l.key}
+        tone={l.tone ?? "warning"}
         title={l.title}
         sub={l.sub || null}
         actions={

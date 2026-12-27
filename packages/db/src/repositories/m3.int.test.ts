@@ -91,7 +91,7 @@ async function apply(rev: BookingRevisionPayload): Promise<void> {
   await run(async (tx) => {
     const repo = new DrizzleBookingRepository(tx, ORG, crypto);
     const prev = await repo.loadProjection(rev.bookingId);
-    const next = projectRevision(rev, prev?.bookingId ?? Id.next());
+    const next = projectRevision(rev, prev?.bookingId ?? Id.next(), prev);
     const diff = diffProjection(prev, next);
     await repo.applyRevision({
       revision: rev,
@@ -250,14 +250,15 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
       }),
     );
     const use = () =>
-      run((tx) =>
-        roomUse(tx, {
-          propertyId,
-          roomTypeId,
-          from: "2026-10-31",
-          to: "2026-11-03",
-          nowIso: "2026-10-31T09:00:00Z",
-        }),
+      run(async (tx) =>
+        (
+          await roomUse(tx, {
+            roomTypeIds: [roomTypeId],
+            from: "2026-10-31",
+            to: "2026-11-03",
+            nowIso: "2026-10-31T09:00:00Z",
+          })
+        ).get(roomTypeId),
       );
     expect(await use()).toMatchObject({
       blocks: [{ from: "2026-11-01", to: "2026-11-03", unitId }],
@@ -266,7 +267,8 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
     await run((tx) =>
       new DrizzleOperationsRepository(tx, ORG).setUnitStatus(unitId, "out_of_order"),
     );
-    expect((await use())?.outOfOrder).toBe(1);
+    // blocked and out of order: still one room
+    expect(await use()).toMatchObject({ blocks: [], outOfOrder: 1 });
     // the guest leaves and the room is cleaned: neither puts it back on sale
     for (const found of ["dirty", "clean"] as const)
       await run((tx) => new DrizzleOperationsRepository(tx, ORG).roomIs(unitId, found));

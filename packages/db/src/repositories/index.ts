@@ -42,8 +42,42 @@ export {
   pendingOutboxCount,
   type OutboxPublisher,
 } from "./outbox.js";
-export { DrizzleAriStore, type RoomsLeft } from "./ari.js";
+export { DrizzleAriStore, type CountedNight, type RoomsLeft } from "./ari.js";
 export { DrizzleBookingRepository } from "./bookings.js";
+export {
+  availableAhead,
+  combinables,
+  lastNightOf,
+  linkedPlaces,
+  loadAllSharing,
+  loadDoubleBookings,
+  loadFamilies,
+  loadFamily,
+  loadSharing,
+  lockInventory,
+  lockPlaces,
+  nightsTaken,
+  typesAhead,
+  writeParts,
+  type ClashingStay,
+  type Combinable,
+  type DoubleBookingRow,
+  type FamilyMember,
+  type InventoryFamily,
+} from "./inventory.js";
+export {
+  freeUnit,
+  movesOf,
+  placesOfStay,
+  placesOver,
+  stayToMove,
+  toldSince,
+  writeMove,
+  type MovableStay,
+  type NewPlace,
+  type Place,
+  type StayMoveRow,
+} from "./moves.js";
 export {
   storeInboundWebhook,
   readInboundWebhook,
@@ -80,6 +114,8 @@ export {
   type GridQuery,
   type GridStay,
   type GridBlock,
+  type GridStays,
+  type GridTaken,
   type RateCellWire,
   type AvailCellWire,
   type KeptWire,
@@ -171,7 +207,7 @@ export {
   type HoldRow,
 } from "./booking-engine.js";
 export { DrizzleLetterheadRepository, placeColour } from "./letterhead.js";
-export { DrizzleTermsRepository, type StayMoney } from "./terms.js";
+export { DrizzleTermsRepository, soldAt, type StayMoney } from "./terms.js";
 export { DrizzleChannelReportRepository, type ChannelReport } from "./channel-reports.js";
 export {
   DrizzleStayChargesRepository,
@@ -250,5 +286,5 @@ export {
   roomUse,
   type PlaceRules,
   type RulesPlace,
-  type StaysOfType,
+  type UseOfType,
 } from "./booking-rules.js";

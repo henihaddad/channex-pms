@@ -19,6 +19,26 @@ export {
   type ProvisioningJob,
 } from "./provisioning.js";
 export { extendHorizons } from "./horizon.js";
+export { recountAvailability } from "./recount.js";
+export {
+  combineListings,
+  previewCombine,
+  type CombineRequest,
+  type CombineResult,
+  type ListingChange,
+} from "./combine.js";
+export {
+  moveBack,
+  moveStay,
+  placesFor,
+  wayBackIsFree,
+  type MoveProblem,
+  type MoveRequest,
+  type MoveResult,
+  type NightsLeft,
+  type WhereTo,
+} from "./moves.js";
+export { watchDoubleBookings } from "./double-bookings.js";
 export {
   activateConnection,
   pauseConnection,
@@ -47,12 +67,13 @@ export {
 export {
   nightlyCleans,
   planAllPlaces,
-  planPlace,
+  planAround,
   replanOperations,
   followAgreedTimes,
   followRoomChange,
   type RoomChange,
   escalateTurnovers,
+  followStay,
   runDailyCloses,
   purgeCardMetadata,
   PLAN_WINDOW_DAYS,
@@ -70,11 +91,16 @@ export {
 } from "./notices.js";
 export {
   freeForGuest,
+  freeNights,
   moveBookingRules,
+  offerNow,
   recomputeAvailability,
+  recomputeNights,
+  recountAhead,
   recountNights,
   rulesEffect,
   saveBookingRules,
+  type AvailabilityResult,
   type RulesEffect,
   type SoonNight,
 } from "./availability.js";

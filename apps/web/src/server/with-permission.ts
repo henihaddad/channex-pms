@@ -51,6 +51,11 @@ export interface ActorCtx {
   audit: DrizzleAuditWriter;
   /** Set when the person holds the right for their own rows only; `ownRows` handlers alone see it. */
   rowFilter?: RowFilter;
+  /**
+   * May the same person do this too, in full, there or across the organization? For what a page
+   * offers, and for a step that touches a second place; the button's own action still checks.
+   */
+  can: (permission: Permission, target?: ScopeRef) => boolean;
   requestId: string;
   locale: string;
   log: Logger;
@@ -233,13 +238,12 @@ export function withPermission<A extends unknown[], O>(
           : opts.resolveScope
             ? await opts.resolveScope(...args)
             : { kind: "organization" as const, id: orgId };
-        const decision = evaluate({
-          permission,
-          target,
+        const holds = {
           graph: await scopeGraph(tx, orgId),
           now: c.clock.now().toString(),
           grants: evaluated(grants),
-        });
+        };
+        const decision = evaluate({ permission, target, ...holds });
         if (!decision.allow) throw forbidden(decision.missing, decision.reason);
         if (decision.rowFilter && !opts.ownRows) throw forbidden(permission, "own_rows_only");
         // PMS_STEP_UP=off (a development install) skips only the password re-check
@@ -274,6 +278,11 @@ export function withPermission<A extends unknown[], O>(
           requestId: rid,
           locale,
           log: c.log.child({ requestId: rid, orgId }),
+          can: (other, on = { kind: "organization", id: orgId }) => {
+            if (imp && closedToOperator(other, imp.writeApproved)) return false;
+            const d = evaluate({ permission: other, target: on, ...holds });
+            return d.allow && !d.rowFilter;
+          },
         };
         if (decision.rowFilter) ctx.rowFilter = decision.rowFilter;
         return handler(ctx, ...args);

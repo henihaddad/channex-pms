@@ -3,6 +3,7 @@
  * say what the fixes are and do them; nothing here is done without a person pressing a button,
  * and what a button did can be taken back.
  */
+export type { ClashNeed } from "./clashes";
 export {
   giveCleans,
   takeCleansBack,

@@ -23,6 +23,14 @@ export interface Stay {
   /** "HH:MM" agreed with this guest; the house times apply where there is none. */
   checkInTime?: string | null;
   checkOutTime?: string | null;
+  /**
+   * For places sold in more than one way (spec 06 §6.2a), as room type ids: everything the stay
+   * sleeps in (`uses`), and what of that it takes every unit of (`fills`).
+   */
+  uses?: readonly string[];
+  fills?: readonly string[];
+  /** Booked through a listing somebody else plans the cleaning of: it only gets in the way here. */
+  elsewhere?: boolean;
 }
 
 /** What planning produces: one task per unit, date and kind of clean (spec 03 §3.6 TurnoverTask). */

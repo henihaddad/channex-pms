@@ -83,7 +83,7 @@ async function book(
   await run(async (tx) => {
     const repo = new DrizzleBookingRepository(tx, ORG, crypto);
     const prev = await repo.loadProjection(code);
-    const next = projectRevision(rev, prev?.bookingId ?? Id.next());
+    const next = projectRevision(rev, prev?.bookingId ?? Id.next(), prev);
     await repo.applyRevision({
       revision: rev,
       projection: next,

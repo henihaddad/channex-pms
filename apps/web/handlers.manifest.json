@@ -1381,6 +1381,38 @@
     "scope": "property"
   },
   {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "combineAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:update",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "loadCombined",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "property:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "loadCombineForm",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "property:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "previewCombineAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:update",
+    "scope": "property"
+  },
+  {
     "file": "src/app/(console)/properties/getting-in/getting-in.actions.ts",
     "export": "anotherCodeAction",
     "kind": "action",
@@ -1651,6 +1683,46 @@
     "wrapper": "withPermission",
     "permission": "export:execute",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/move/move.actions.ts",
+    "export": "acceptClashAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/move/move.actions.ts",
+    "export": "loadMove",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/move/move.actions.ts",
+    "export": "moveBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/move/move.actions.ts",
+    "export": "moveStayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/move/move.actions.ts",
+    "export": "tellGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send",
+    "scope": "property"
   },
   {
     "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",

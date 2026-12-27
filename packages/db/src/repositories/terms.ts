@@ -8,6 +8,8 @@ import { moneyInSql } from "./money.js";
 export interface StayMoney {
   bookingId: string;
   propertyId: string;
+  /** The place the guest booked, whose rules and terms hold wherever they were moved since. */
+  soldAt: string;
   timezone: string;
   status: string;
   otaName: string | null;
@@ -31,6 +33,17 @@ export interface StayMoney {
   receivedMinor: number;
   /** Nobody of the party came: every room is marked as a no-show. */
   absent: boolean;
+}
+
+const SOLD_AT = sql`coalesce((select (br.placement ->> 'channelPropertyId')::uuid from booking_room br
+  where br.booking_id = b.id and br.placement is not null order by br.id limit 1), b.property_id)`;
+
+export async function soldAt(tx: Tx, bookingId: string): Promise<string | null> {
+  const [r] = await rawRows<{ id: string }>(
+    tx,
+    sql`select ${SOLD_AT} as id from booking b where b.id = ${bookingId}`,
+  );
+  return r?.id ?? null;
 }
 
 /** The terms a booking was sold on, and the figures its charges and instalments are worked out from. */
@@ -102,7 +115,7 @@ export class DrizzleTermsRepository {
   async stay(bookingId: string): Promise<StayMoney | null> {
     const [r] = await rawRows<StayMoney>(
       this.tx,
-      sql`select b.id as "bookingId", b.property_id as "propertyId", p.timezone, b.status, b.ota_name as "otaName", b.currency,
+      sql`select b.id as "bookingId", b.property_id as "propertyId", ${SOLD_AT} as "soldAt", p.timezone, b.status, b.ota_name as "otaName", b.currency,
             b.payment_collect as "paymentCollect", b.arrival_date::text as "arrivalDate", b.departure_date::text as "departureDate",
             (b.departure_date - b.arrival_date) as nights, b.total_amount_minor as "nightsMinor",
             (coalesce((select nullif(min(r.inserted_at), '')::timestamp at time zone 'UTC' from booking_revision r where r.booking_id = b.id), b.created_at)

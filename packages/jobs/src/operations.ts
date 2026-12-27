@@ -5,7 +5,9 @@ import {
   claimEvent,
   DrizzleBillingRepository,
   DrizzleOperationsRepository,
-  DrizzleRoomsRepository,
+  linkedPlaces,
+  lockPlaces,
+  placesOfStay,
   rawRows,
   sql,
   withoutTenant,
@@ -26,13 +28,35 @@ export interface OpsDeps {
 
 export const PLAN_WINDOW_DAYS = 400;
 
-/** A place's cleans planned again, from yesterday there on, as its bookings and habits say now. */
-export async function planPlace(
+type Planned = Awaited<ReturnType<DrizzleOperationsRepository["replan"]>>;
+
+/**
+ * The cleans of these places planned again, and those of every other listing of the same rooms: a
+ * stay in the villa changes what has to be ready upstairs (spec 06 §6.2a).
+ */
+export async function planAround(
+  tx: Tx,
+  clock: Clock,
+  orgId: string,
+  propertyIds: readonly string[],
+): Promise<Planned> {
+  const all: Planned = { created: 0, cancelled: 0, changed: [] };
+  for (const propertyId of await linkedPlaces(tx, propertyIds)) {
+    const r = await planPlace(tx, clock, orgId, propertyId);
+    all.created += r.created;
+    all.cancelled += r.cancelled;
+    all.changed.push(...r.changed);
+  }
+  return all;
+}
+
+/** One place's cleans planned again, from yesterday there on, as its bookings and habits say now. */
+async function planPlace(
   tx: Tx,
   clock: Clock,
   orgId: string,
   propertyId: string,
-): Promise<Awaited<ReturnType<DrizzleOperationsRepository["replan"]>>> {
+): Promise<Planned> {
   const [prop] = await rawRows<{ timezone: string }>(
     tx,
     sql`select timezone from property where id = ${propertyId}`,
@@ -98,35 +122,60 @@ export async function nightlyCleans(deps: OpsDeps): Promise<{ orgs: number; crea
   return { orgs: orgs.length, created };
 }
 
+/** What followed a stay. */
+export interface Followed {
+  created: number;
+  cancelled: number;
+  changed: number;
+  codes: number;
+}
+const NOTHING_FOLLOWED: Followed = { created: 0, cancelled: 0, changed: 0, codes: 0 };
+
 /**
- * Consumer of booking.revision_applied for operations (RES-4, OPS-1, OPS-3, INV-14):
- * re-plan the property's turnover tasks, have everybody told who has to hear of the booking and
- * of cleans that moved (spec 09 §9.11), and have the money and the door codes follow the stay.
+ * Everything that goes with a stay after it changed or was moved (RES-4, OPS-1, OPS-3, INV-14):
+ * the cleans of every place it has to do with, everybody told who has to hear of it and of cleans
+ * that moved (spec 09 §9.11), the money, and the codes of its doors. Asked twice, the second time
+ * finds nothing to do. `propertyIds` are places the booking no longer says itself.
  */
-export async function replanOperations(
-  deps: OpsDeps,
-  event: DomainEvent,
-): Promise<{ created: number; cancelled: number; changed: number; codes: number }> {
-  const { propertyId, ...payload } = event.payload as { propertyId: string; bookingId?: string };
+export async function followStay(
+  deps: Pick<OpsDeps, "clock" | "crypto">,
+  tx: Tx,
+  orgId: string,
+  i: { bookingId: string | null; propertyIds: readonly string[] },
+): Promise<Followed> {
+  const places = [
+    ...new Set([...i.propertyIds, ...(i.bookingId ? await placesOfStay(tx, i.bookingId) : [])]),
+  ];
+  // the places first, as whoever moves a guest in the console does: nobody waits for the other
+  await lockPlaces(tx, places);
+  const cleans = await planAround(tx, deps.clock, orgId, places);
+  await askNews(tx, orgId);
+  const done = { ...cleans, changed: cleans.changed.length, codes: 0 };
+  if (i.bookingId === null || places[0] === undefined) return done;
+  // PAY-6: the money, for a booking a channel changed: what a no-show it cancelled still owes, and
+  // the amounts still to be paid here
+  await followMoney(deps, tx, orgId, i.bookingId);
+  const codes = await planAccess(deps, tx, orgId, {
+    propertyId: places[0],
+    bookingIds: [i.bookingId],
+  });
+  return { ...done, codes: codes.issued + codes.moved + codes.revoked };
+}
+
+/** Consumer of booking.revision_applied for operations. */
+export async function replanOperations(deps: OpsDeps, event: DomainEvent): Promise<Followed> {
+  const { propertyId, movedFrom, ...payload } = event.payload as {
+    propertyId: string;
+    bookingId?: string;
+    movedFrom?: { propertyId: string };
+  };
   return asSystem(deps.db, event.orgId, async (tx) => {
-    const done = { created: 0, cancelled: 0, changed: 0, codes: 0 };
-    if (!(await claimEvent(tx, event.orgId, "ops.replan", event.dedupeKey))) return done;
-    // the place first, as whoever moves a guest in the console does: nobody waits for the other
-    await new DrizzleRoomsRepository(tx).lockProperty(propertyId);
-    const r = await planPlace(tx, deps.clock, event.orgId, propertyId);
-    Object.assign(done, { ...r, changed: r.changed.length });
-    await askNews(tx, event.orgId);
-    const bookingId = payload.bookingId ?? (await bookingIdFromEvent(tx, event));
-    if (bookingId) {
-      // PAY-6: the money, for a booking a channel changed: what a no-show it cancelled still owes,
-      // and the amounts still to be paid here
-      await followMoney(deps, tx, event.orgId, bookingId);
-      const codes = await planAccess(deps, tx, event.orgId, {
-        propertyId,
-        bookingIds: [bookingId],
-      });
-      done.codes = codes.issued + codes.moved + codes.revoked;
-    }
+    if (!(await claimEvent(tx, event.orgId, "ops.replan", event.dedupeKey)))
+      return NOTHING_FOLLOWED;
+    const done = await followStay(deps, tx, event.orgId, {
+      bookingId: payload.bookingId ?? (await bookingIdFromEvent(tx, event)),
+      propertyIds: [propertyId, ...(movedFrom ? [movedFrom.propertyId] : [])],
+    });
     deps.log.info({ orgId: event.orgId, propertyId, ...done }, "ops.replan.done");
     return done;
   });

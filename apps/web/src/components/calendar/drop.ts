@@ -1,6 +1,8 @@
 import { dropOnRoom, soldHere, stayFixed, type RoomMove, type RoomPlan } from "@pms/core";
-import { addDays, type Stay } from "@/components/calendar-shared";
+import { addDays, type GridRoomType, type Stay } from "@/components/calendar-shared";
 import { channelLabel, nightsBetween, stay as stayRange } from "@/lib/format";
+import { placeName } from "@/lib/place";
+import { canStillMove, moveHref } from "./model";
 import { refusalText } from "./refusal";
 import type { Row } from "./rows";
 import type { StayDrag } from "./use-stay-drag";
@@ -18,11 +20,23 @@ export type Drop =
       to: string;
       unitId?: string | undefined;
     }
+  /** Another listing or another type of room: its own page says what that changes, then moves. */
+  | { kind: "elsewhere"; label: string; href: string }
   | { kind: "refused"; label: string };
 
-/** The nights a stay would have after a drag, never fewer than one. */
-export function draggedDates(d: StayDrag<Stay>): { from: string; to: string } {
+/** The other place under the pointer: another listing, or another type of room of this one. */
+function elsewhere(d: StayDrag<Stay>, row: Row | undefined): GridRoomType | null {
+  if (d.mode !== "move" || !row || row.kind === "property") return null;
+  return row.roomType.id === d.item.roomTypeId ? null : row.roomType;
+}
+
+/**
+ * The nights a stay would have after a drag, never fewer than one. Carried to another place it
+ * keeps its own: nobody holds a straight line over several rows.
+ */
+export function draggedDates(d: StayDrag<Stay>, row?: Row): { from: string; to: string } {
   const { from, to } = d.item;
+  if (elsewhere(d, row)) return { from, to };
   if (d.mode === "start") {
     const next = addDays(from, d.shift);
     return { from: next < to ? next : addDays(to, -1), to };
@@ -42,23 +56,44 @@ function roomAt(d: StayDrag<Stay>, row: Row | undefined): string | null | undefi
   return undefined;
 }
 
+/** What the calendar knows about where a stay could go. */
+export interface Around {
+  /** The rooms and stays of the property it is at. */
+  plan: RoomPlan;
+  today: string;
+  /** Whether another place is free on its nights. */
+  fits: (rt: GridRoomType, stay: Stay) => boolean;
+}
+
 /**
  * The same rules the server applies (core `dropOnRoom`, `stayFixed`), asked while the stay is in
- * the air: another room moves it or trades it, other nights ask for a price first, and anything
- * that cannot be says why.
+ * the air: another room moves it or trades it, another place moves it when it is free, other
+ * nights ask for a price first, and anything that cannot be says why.
  */
 export function evaluateDrop(
   d: StayDrag<Stay>,
   row: Row | undefined,
-  plan: RoomPlan,
+  { plan, today, fits }: Around,
   t: Say,
   locale: string,
 ): Drop {
   const s = d.item;
   const guest = s.guest || t("guest");
   const refused = (label: string): Drop => ({ kind: "refused", label });
-  if (d.mode === "move" && row && row.property.id !== s.propertyId)
-    return refused(t("refused.other_place", { guest }));
+  const other = elsewhere(d, row);
+  if (other) {
+    const place = placeName(row!.property.title, other.title);
+    if (!canStillMove(s, today)) return refused(t("refused.left", { guest }));
+    if (s.locked) return refused(t("refused.locked", { guest }));
+    if (!fits(other, s)) return refused(t("refused.not_free", { place }));
+    return {
+      kind: "elsewhere",
+      label: t("drag.moveTo", { room: place }),
+      href: moveHref(s, other.id),
+    };
+  }
+  // the name of another listing with several types of room is no place to sleep
+  if (d.mode === "move" && row && row.property.id !== s.propertyId) return { kind: "none" };
   const unitId = roomAt(d, row);
   const roomName = row?.kind === "unit" ? row.unit.name : "";
   const { from, to } = draggedDates(d);
@@ -74,8 +109,6 @@ export function evaluateDrop(
     });
     if (why)
       return refused(t(`dates.refused.${why}`, { channel: channelLabel(s.otaName, t("direct")) }));
-    if (row?.kind === "unit" && d.mode === "move" && row.roomType.id !== s.roomTypeId)
-      return refused(t("refused.other_type", { room: roomName }));
     return {
       kind: "dates",
       label: t("drag.dates", {
@@ -92,21 +125,21 @@ export function evaluateDrop(
   if (r.do === "nothing") return { kind: "none" };
   if (r.do === "refuse") {
     const by = r.problem.kind === "taken" ? r.problem.by : "";
-    const other = plan.stays.find((x) => x.bookingRoomId === by) as Stay | undefined;
+    const inTheWay = plan.stays.find((x) => x.bookingRoomId === by) as Stay | undefined;
     return refused(
       refusalText(
-        { problem: r.problem, guest, room: roomName, other: other?.guest ?? "" },
+        { problem: r.problem, guest, room: roomName, other: inTheWay?.guest ?? "" },
         t,
         locale,
       ),
     );
   }
   if (r.do === "swap") {
-    const other = (r.with as Stay).guest || t("guest");
+    const theirs = (r.with as Stay).guest || t("guest");
     return {
       kind: "rooms",
-      label: t("drag.swap", { guest: other }),
-      done: t("swapped", { guest, other }),
+      label: t("drag.swap", { guest: theirs }),
+      done: t("swapped", { guest, other: theirs }),
       moves: r.moves,
       with: r.with.bookingRoomId,
     };

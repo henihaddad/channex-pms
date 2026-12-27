@@ -19,6 +19,7 @@ export interface PropertySpec {
   currency: string;
   timezone: string;
   groupId?: string;
+  /** `street`, `postcode`, `city`, `state`, `country` (ISO 3166-1 alpha-2). */
   address?: Record<string, string>;
   settings?: Record<string, unknown>;
 }

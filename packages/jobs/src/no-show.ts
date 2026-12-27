@@ -4,6 +4,7 @@ import {
   DrizzleReservationRepository,
   DrizzleTermsRepository,
   rawRows,
+  soldAt,
   sql,
   type ReservationDetail,
   type Tx,
@@ -44,7 +45,7 @@ export async function noShowCost(
 ): Promise<NoShowCost | null> {
   const room = d.rooms.find((r) => r.id === bookingRoomId);
   if (!room) return null;
-  const policy = await cancellationPolicy(tx, d.propertyId);
+  const policy = await cancellationPolicy(tx, (await soldAt(tx, d.id)) ?? d.propertyId);
   return {
     policy,
     ...noShowFee(
@@ -155,7 +156,6 @@ async function release(
   return recomputeAvailability(
     tx,
     orgId,
-    d.propertyId,
     room.roomTypeId,
     room.checkinDate > today ? room.checkinDate : today,
     room.checkoutDate,

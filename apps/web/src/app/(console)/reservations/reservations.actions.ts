@@ -48,6 +48,7 @@ import { bookingMoney, type BookingMoney } from "@/server/booking-money";
 import { aboutBooking, assertBookingInProperty, bookingScope } from "@/server/booking-scope";
 import { rightsOf } from "@/server/rights";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { whereabouts, type Whereabouts } from "@/server/moves";
 import { portfolioToday } from "@/server/portfolio-day";
 import { cancelDirectBooking, createStaffBooking } from "@/server/reservations";
 import { assignWaiting, replanProperty, roomChoices, type RoomChoice } from "@/server/rooms";
@@ -130,6 +131,8 @@ export interface ReservationView {
   };
   notes: Awaited<ReturnType<DrizzleOperationsRepository["notesFor"]>>;
   units: Awaited<ReturnType<DrizzleOperationsRepository["unitIds"]>>;
+  /** Where the stay has been, whether it is still elsewhere than sold, and what it collides with. */
+  whereabouts: Whereabouts;
   /** The property-local date. */
   today: string;
 }
@@ -168,6 +171,7 @@ export const loadReservation = withPermission<[string], ReservationView>(
       },
       notes: await ops.notesFor("booking", id),
       units: await ops.unitIds(detail.propertyId),
+      whereabouts: await whereabouts(ctx, { bookingId: id, propertyId: detail.propertyId }),
       today: c.clock.today(detail.timezone).toString(),
     };
   },
@@ -460,13 +464,12 @@ export const resolveUnmappedAction = withPermission<[FormData], void>(
     const [pickedRoom, pickedRate] = String(fd.get("pick") ?? "").split("|");
     const roomTypeId = pickedRoom || String(fd.get("roomTypeId"));
     const ratePlanId = (pickedRoom && pickedRate) || String(fd.get("ratePlanId"));
-    await reservations(ctx, c).resolveMapping(bookingId, roomTypeId, ratePlanId);
+    await reservations(ctx, c).resolveMapping(bookingId, roomTypeId, ratePlanId, ctx.userId);
     const d = (await reservations(ctx, c).detail(bookingId))!;
     await planAccess(c, ctx.tx, ctx.orgId, { propertyId: d.propertyId, bookingIds: [bookingId] });
     await recomputeAvailability(
       ctx.tx,
       ctx.orgId,
-      d.propertyId,
       roomTypeId,
       d.arrivalDate,
       d.departureDate,

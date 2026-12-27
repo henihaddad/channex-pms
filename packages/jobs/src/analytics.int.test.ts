@@ -564,8 +564,10 @@ describe("KPI engine over the rollups", () => {
     const again = await computeAlerts({ db: handle.db, ...deps }, ORG);
     expect(again.raised).toBe(0);
     const open = await repo((x) => x.alerts("open"));
-    const low = open.find((a) => a.type === "low_occupancy");
+    // somebody deals with the other house; this one is left to fill up
+    const low = open.find((a) => a.type === "low_occupancy" && !a.key.startsWith(props[1]!.id));
     expect(low).toBeDefined();
+    expect(open.filter((a) => a.type === "low_occupancy")).toHaveLength(2);
     expect(low!.link).toMatch(/\/calendar\?propertyId=/);
     await repo((x) => x.setAlertState(low!.id, "actioned", STAFF));
     expect(

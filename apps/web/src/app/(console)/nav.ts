@@ -31,6 +31,7 @@ export const PAGE_NEEDS = {
   "/properties": "property:read",
   "/properties/rooms": "property:read",
   "/properties/rate-plans": "property:read",
+  "/properties/combined": "property:read",
   "/properties/amenities": "property:read",
   "/properties/getting-in": "access_credential:read",
   "/channels": "channel:read",

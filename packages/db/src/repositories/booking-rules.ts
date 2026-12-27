@@ -159,59 +159,65 @@ export async function placesWithRules(tx: Tx): Promise<PlaceRules[]> {
   }));
 }
 
-/** A room type's stays, with the booking room each belongs to: some questions leave one out. */
-export type StaysOfType = Array<RoomUse["stays"][number] & { bookingRoomId: string | null }>;
+/** What uses the rooms of a type, with the booking room and the block it is: some questions leave one out. */
+export interface UseOfType extends RoomUse {
+  stays: Array<RoomUse["stays"][number] & { bookingRoomId: string | null }>;
+  blocks: Array<RoomUse["blocks"][number] & { id: string }>;
+}
 
 /**
- * Everything that takes a room of one type between two nights, both included (INV-2): stays, live
- * holds of guests at the checkout, the host's blocks and rooms out of order. One place asks this,
- * so no path can forget one of them.
+ * Everything that takes a room between two nights, both included (INV-2): stays, live holds of
+ * guests at the checkout, the host's blocks and rooms out of order. One place asks this, so no path
+ * can forget one of them. All types that share rooms are asked at once (spec 06 §6.2a); one that is
+ * out of use is among them, because the guests it still has are in the house.
  */
 export async function roomUse(
   tx: Tx,
-  q: { propertyId: string; roomTypeId: string; from: string; to: string; nowIso: string },
-): Promise<(Omit<RoomUse, "stays"> & { stays: StaysOfType }) | null> {
-  const [rt] = await rawRows<{ rooms: number; outOfOrder: number }>(
+  q: { roomTypeIds: readonly string[]; from: string; to: string; nowIso: string },
+): Promise<Map<string, UseOfType>> {
+  const types = uuids(q.roomTypeIds);
+  // the calendar's nights are found by place and date
+  const places = sql`(select property_id from room_type where id = any(${types}))`;
+  const out = new Map<string, UseOfType>();
+  for (const t of await rawRows<{ id: string; rooms: number; outOfOrder: number }>(
     tx,
-    sql`select rt.count_of_rooms as rooms,
+    sql`select rt.id, rt.count_of_rooms as rooms,
           (select count(*)::int from unit u where u.room_type_id = rt.id and u.status = 'out_of_order' and u.archived_at is null) as "outOfOrder"
-        from room_type rt where rt.id = ${q.roomTypeId} and rt.property_id = ${q.propertyId} and rt.archived_at is null`,
-  );
-  if (!rt) return null;
-  const stays = await rawRows<{ bookingRoomId: string; unitId: string | null; nights: string[] }>(
+        from room_type rt where rt.id = any(${types})`,
+  ))
+    out.set(t.id, { rooms: t.rooms, outOfOrder: t.outOfOrder, stays: [], blocks: [] });
+  // a guest who was moved has nights in two places; the room they have now is one of the second
+  for (const { id, ...stay } of await rawRows<
+    { id: string; nights: string[] } & UseOfType["stays"][number]
+  >(
     tx,
-    sql`select d.booking_room_id as "bookingRoomId", br.assigned_unit_id as "unitId", jsonb_agg(d.date::text order by d.date) as nights
+    sql`select d.room_type_id as id, d.booking_room_id as "bookingRoomId", case when br.room_type_id = d.room_type_id then br.assigned_unit_id end as "unitId",
+          jsonb_agg(d.date::text order by d.date) as nights
         from booking_room_day d join booking_room br on br.id = d.booking_room_id
-        where d.property_id = ${q.propertyId} and d.room_type_id = ${q.roomTypeId} and d.status = 'confirmed' and d.date between ${q.from} and ${q.to}
+        where d.property_id in ${places} and d.room_type_id = any(${types}) and d.status = 'confirmed' and d.date between ${q.from} and ${q.to}
           and not exists (select 1 from stay_state ss where ss.booking_room_id = d.booking_room_id and ss.state = 'no_show')
-        group by d.booking_room_id, br.assigned_unit_id`,
-  );
+        group by d.room_type_id, d.booking_room_id, br.room_type_id, br.assigned_unit_id`,
+  ))
+    out.get(id)?.stays.push(stay);
   // BE-5: a live hold is a room we cannot sell twice while a guest types a card number
-  const holds = await rawRows<{ rooms: number; nights: string[] }>(
+  for (const h of await rawRows<{ id: string; rooms: number; nights: string[] }>(
     tx,
-    sql`select h.rooms, (select jsonb_agg(g::date::text order by g) from generate_series(h.arrival_date, h.departure_date - 1, '1 day') g) as nights
+    sql`select h.room_type_id as id, h.rooms, (select jsonb_agg(g::date::text order by g) from generate_series(h.arrival_date, h.departure_date - 1, '1 day') g) as nights
         from booking_hold h
-        where h.property_id = ${q.propertyId} and h.room_type_id = ${q.roomTypeId} and h.state = 'held' and h.expires_at > ${q.nowIso}
+        where h.room_type_id = any(${types}) and h.state = 'held' and h.expires_at > ${q.nowIso}
           and h.arrival_date <= ${q.to} and h.departure_date > ${q.from}`,
-  );
-  const blocks = await rawRows<{ from: string; to: string; unitId: string | null }>(
+  ))
+    out
+      .get(h.id)
+      ?.stays.push({ bookingRoomId: null, unitId: null, nights: h.nights, rooms: h.rooms });
+  // a room that is out of order anyway is counted there
+  for (const { type, ...block } of await rawRows<{ type: string } & UseOfType["blocks"][number]>(
     tx,
-    sql`select date_from::text as "from", date_to::text as "to", unit_id as "unitId" from unit_block
-        where property_id = ${q.propertyId} and room_type_id = ${q.roomTypeId} and reduces_availability and cancelled_at is null
-          and date_from <= ${q.to} and date_to > ${q.from}`,
-  );
-  return {
-    rooms: rt.rooms,
-    outOfOrder: rt.outOfOrder,
-    stays: [
-      ...stays,
-      ...holds.map((h) => ({
-        bookingRoomId: null,
-        unitId: null,
-        nights: h.nights,
-        rooms: h.rooms,
-      })),
-    ],
-    blocks,
-  };
+    sql`select b.room_type_id as type, b.id, b.date_from::text as "from", b.date_to::text as "to", b.unit_id as "unitId" from unit_block b
+        where b.property_id in ${places} and b.room_type_id = any(${types}) and b.reduces_availability and b.cancelled_at is null
+          and b.date_from <= ${q.to} and b.date_to > ${q.from}
+          and not exists (select 1 from unit u where u.id = b.unit_id and u.status = 'out_of_order' and u.archived_at is null)`,
+  ))
+    out.get(type)?.blocks.push(block);
+  return out;
 }

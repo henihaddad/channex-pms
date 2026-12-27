@@ -135,7 +135,7 @@ export interface RoomUse {
   rooms: number;
   /** One entry per booked room, or per hold (which may be for several). */
   stays: ReadonlyArray<{ nights: readonly string[]; unitId: string | null; rooms?: number }>;
-  /** Closed by the host: repairs, the owner's own stay. */
+  /** Closed by the host: repairs, the owner's own stay. Without the rooms counted below. */
   blocks: ReadonlyArray<{ from: string; to: string; unitId: string | null }>;
   /** Rooms out of order until further notice. */
   outOfOrder: number;
@@ -184,8 +184,9 @@ export function nightsOnOffer(
   const shutRooms = new Map<string, Set<number>>();
   for (const b of use.blocks) {
     const nights = b.unitId === null ? new Set<number>() : setIn(shutRooms, b.unitId);
+    // a room closed for two reasons is still one room
     for (let i = 0; i < count; i++)
-      if (dates[i]! >= b.from && dates[i]! < b.to) {
+      if (dates[i]! >= b.from && dates[i]! < b.to && !nights.has(i)) {
         shut[i]! += 1;
         nights.add(i);
       }

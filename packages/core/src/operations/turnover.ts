@@ -36,20 +36,24 @@ export const taskKey = (t: Pick<PlannedTask, "unitId" | "date" | "type">): strin
 /**
  * OPS-1: tasks from stays. A departure clean on every checkout date; a
  * changeover (same-day, hard window) when another stay arrives that day on the
- * same unit; a mid-stay clean per cadence for a guest's long stay, unless they leave
- * the next day. Cancelled stays plan nothing. Deterministic and idempotent: same stays,
- * same tasks.
+ * same unit, or through another listing of the same rooms; a mid-stay clean per cadence
+ * for a guest's long stay, unless they leave the next day. Cancelled stays plan nothing.
+ * Deterministic and idempotent: same stays, same tasks.
  */
 export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}): PlannedTask[] {
   const o = { ...DEFAULTS, ...opts };
   const active = stays.filter((s) => s.status !== "cancelled" && s.arrivalDate < s.departureDate);
   const byUnit = new Map<string, Stay[]>();
-  for (const s of active) byUnit.set(s.unitId, [...(byUnit.get(s.unitId) ?? []), s]);
+  for (const s of active)
+    if (!s.elsewhere) byUnit.set(s.unitId, [...(byUnit.get(s.unitId) ?? []), s]);
+  const shared = active.filter((s) => s.uses !== undefined);
   const out = new Map<string, PlannedTask>();
   for (const [unitId, list] of byUnit) {
     const arrivals = new Map(list.map((s) => [s.arrivalDate, s]));
     for (const s of list) {
-      const arriving = arrivals.get(s.departureDate);
+      const arriving =
+        arrivals.get(s.departureDate) ??
+        shared.find((a) => a.arrivalDate === s.departureDate && sameRooms(a, s));
       const sameDay =
         arriving !== undefined && (s.bookingId === null || arriving.bookingId !== s.bookingId);
       // a late departure or an early arrival agreed with the guest squeezes the clean: the plan
@@ -93,6 +97,13 @@ export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}
       a.date.localeCompare(b.date) ||
       a.unitId.localeCompare(b.unitId) ||
       a.type.localeCompare(b.type),
+  );
+}
+
+/** Whether two stays certainly sleep in the same rooms, whichever listing sold them. */
+function sameRooms(a: Stay, b: Stay): boolean {
+  return (a.uses ?? []).some(
+    (type) => b.uses?.includes(type) && (a.fills?.includes(type) || b.fills?.includes(type)),
   );
 }
 

@@ -16,6 +16,7 @@ import {
   ConfirmSubmit,
   Description,
   Input,
+  LinkButton,
   PageHeader,
   SubmitButton,
   cn,
@@ -35,6 +36,7 @@ import { ClientMessages } from "@/components/client-messages";
 import { Dotted } from "@/components/dotted";
 import { StayDoors } from "@/components/doors/stay-doors";
 import { StayHours } from "@/components/stay-hours";
+import { placeName } from "@/lib/place";
 import { guard } from "@/server/guard";
 import { sendReplyAction } from "../../inbox/inbox.actions";
 import {
@@ -53,6 +55,7 @@ import { BalanceChip, StatusChip, partyWords } from "../words";
 import { Bill } from "./bill";
 import { CancelWords, NoShowWords } from "./consequences";
 import { Bills } from "./folio";
+import { ClashNote, MovedNoteCard } from "./move/notes";
 import { Payments } from "./payments";
 import { ToldCard, ToldNoShow } from "./told";
 import {
@@ -88,14 +91,16 @@ function range(a: string, d: string, locale: string): string {
 /**
  * One reservation (spec 08 §8.2, design canvas November 2026): what the stay is and its four
  * key facts up top, the money, the conversation and the rooms in the wide column; the guest,
- * the actions, a readable timeline and the turnover in the narrow one. Single keys C, D, $ and
- * O press the buttons that carry them.
+ * the actions, a readable timeline and the turnover in the narrow one. Above both, only when there
+ * is something to do: the stay is booked twice, or it moved and the guest may not know. Single
+ * keys C, M, D, $ and O press the buttons that carry them.
  */
 export default async function ReservationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // the reservation and its conversation are separate reads: fetch them together
-  const [t, price, locale, v, convo] = await Promise.all([
+  const [t, tm, price, locale, v, convo] = await Promise.all([
     getTranslations("reservations"),
+    getTranslations("reservations.move"),
     getTranslations("stayPrice"),
     getLocale(),
     reservation(id),
@@ -105,6 +110,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     >,
   ]);
   const { detail: d, money } = v;
+  const { moves, moved, clash, may } = v.whereabouts;
   const direct = money.direct;
   const look = channelLook(d.otaName);
   const ch = { ...look, label: look.direct ? t("direct") : look.label };
@@ -213,6 +219,14 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       ].join(" · "),
       accent: e.kind === "no_show",
     })),
+    ...moves.map((m) => ({
+      at: m.at,
+      title: t("tl.moved", { place: m.to.title }),
+      sub: [m.byName ?? t("tl.byYou"), when(m.at), t("tl.was", { value: m.from.title })].join(
+        " · ",
+      ),
+      accent: true,
+    })),
   ].sort((a, b) => instantOf(b.at) - instantOf(a.at));
 
   const latest = revEvents[revEvents.length - 1];
@@ -240,6 +254,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     </>
   );
   const nobodyCame = d.rooms.length > 0 && d.rooms.every((r) => r.stayState === "no_show");
+  /** Nights are left that could be spent somewhere else. */
+  const canGo = live && !nobodyCame && d.departureDate > v.today;
   // somebody who came leaves early or checks out: there is nothing left to cancel
   const arrived = d.rooms.some((r) => ["checked_in", "checked_out"].includes(r.stayState));
   const told = {
@@ -295,6 +311,29 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             { label: ref },
           ]}
         />
+        {clash ? (
+          <ClashNote
+            clash={clash}
+            bookingId={d.id}
+            guestFallback={t("guest")}
+            open={canGo && may.move}
+            t={tm}
+            locale={locale}
+          />
+        ) : null}
+        {moved && live ? (
+          <MovedNoteCard
+            moved={moved}
+            bookingId={d.id}
+            propertyId={d.propertyId}
+            here={placeName(d.propertyTitle, firstRoom?.roomTypeTitle)}
+            channel={direct ? null : ch.label}
+            name={firstName}
+            may={{ move: canGo && may.move, tell: may.tell }}
+            when={when}
+            t={tm}
+          />
+        ) : null}
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]">
           {/* On a phone the two columns are one: the actions and the guest come right after the
               stay, before the long cards. ------------------------ main column */}
@@ -794,10 +833,16 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     </Button>
                   </form>
                 ) : null}
-                {live && !isSingle && !nobodyCame ? (
-                  <a href="#rooms" className={buttonClasses("secondary", "md", undefined, true)}>
+                {canGo && may.move ? (
+                  <LinkButton
+                    href={`/reservations/${d.id}/move`}
+                    fullWidth
+                    data-testid="move-stay"
+                    data-hotkey="m"
+                  >
                     {t("actions.move")}
-                  </a>
+                    <Kbd>M</Kbd>
+                  </LinkButton>
                 ) : null}
                 {direct && live && d.rooms.length > 0 && !nobodyCame ? (
                   <details className="group">

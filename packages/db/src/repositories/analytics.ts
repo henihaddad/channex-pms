@@ -9,9 +9,11 @@ import {
   type ChannelRow,
   type AlertCandidate,
   type AlertParams,
+  type AlertType,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
+import { roomsPerNight, WHOLES } from "./inventory.js";
 import { askNews } from "./outbox.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
@@ -30,6 +32,9 @@ const USUAL_COMMISSION_SQL = sql`(case ${CHANNEL_SQL} ${sql.join(
   OTA_CHANNELS.map((c) => sql.raw(`when '${c}' then ${String(usualCommissionBps(c))}`)),
   sql` `,
 )} else 0 end)`;
+
+/** Nobody should have to open the alerts page to learn of these: they are told the moment they are raised. */
+const TOLD_WHEN_RAISED: ReadonlySet<AlertType> = new Set(["double_booking", "booked_while_closed"]);
 
 export interface DailyFactRow extends DailyFact {
   propertyId: string;
@@ -84,7 +89,9 @@ export class DrizzleAnalyticsRepository {
     );
     const nights = await this.tx.execute(sql`
       insert into fact_room_night (org_id, property_id, booking_id, date, room_type_id, rooms, channel, status, room_revenue_minor, commission_minor, commission_estimated, withheld_tax_minor, lead_days, is_direct, currency)
-      select b.org_id, b.property_id, b.id, d.date, min(d.room_type_id::text)::uuid, count(*)::int as rooms,
+      with ${WHOLES}
+      -- the property the night was slept in: a guest may have been moved since
+      select b.org_id, min(d.property_id::text)::uuid, b.id, d.date, min(d.room_type_id::text)::uuid, sum(coalesce(w.rooms, 1))::int as rooms,
              ${CHANNEL_SQL} as channel,
              case when b.status = 'cancelled' or bool_and(d.status = 'cancelled') then 'cancelled'
                   when exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show') then 'no_show'
@@ -93,13 +100,14 @@ export class DrizzleAnalyticsRepository {
              case when b.total_amount_minor > 0 then round(sum(d.amount_minor) * coalesce(b.ota_commission_minor, est.minor, 0)::numeric / greatest(b.total_amount_minor, 1)) else 0 end as commission_minor,
              (b.ota_commission_minor is null and est.minor > 0) as commission_estimated,
              case when wt.minor > 0 then coalesce(round(sum(d.amount_minor) * wt.minor / nullif((
-               select sum(w.amount_minor) from booking_room wr join booking_room_day w on w.booking_room_id = wr.id where wr.booking_id = b.id), 0)), 0) else 0 end as withheld_tax_minor,
+               select sum(all_nights.amount_minor) from booking_room wr join booking_room_day all_nights on all_nights.booking_room_id = wr.id where wr.booking_id = b.id), 0)), 0) else 0 end as withheld_tax_minor,
              (b.arrival_date - coalesce((select min(r.inserted_at)::date from booking_revision r where r.booking_id = b.id), b.created_at::date)) as lead_days,
              (${CHANNEL_SQL}) = 'direct' as is_direct,
              b.currency
       from booking b
       join booking_room br on br.booking_id = b.id
       join booking_room_day d on d.booking_room_id = br.id
+      left join whole w on w.id = d.room_type_id
       left join lateral (select round(b.total_amount_minor * ${USUAL_COMMISSION_SQL} / 10000.0) as minor) est on true
       left join lateral (select coalesce(sum((t->>'amount')::numeric), 0) as minor from booking_revision r, jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t
         where r.channex_revision_id = b.last_revision_id::text and (t->>'withheldByOta')::boolean and (t->>'isInclusive')::boolean) wt on true
@@ -127,13 +135,9 @@ export class DrizzleAnalyticsRepository {
     // one pass over each table, then a join per property and day: 200 places × 400 days stay quick
     const days = await this.tx.execute(sql`
       insert into agg_daily_kpi (org_id, property_id, date, rooms_available, rooms_sold, room_revenue_minor, total_revenue_minor, commission_minor, withheld_tax_minor, bookings_created, cancellations, arrivals, no_shows, direct_nights, currency, computed_at)
-      with d as (select generate_series(${from}::date, ${to}::date, interval '1 day')::date as date),
-        rooms as (select property_id, sum(count_of_rooms) as n from room_type where org_id = ${this.orgId} group by 1),
-        closed as (
-          select ub.property_id, d.date, count(*) as n from unit_block ub join d on d.date >= ub.date_from and d.date < ub.date_to
-          where ub.org_id = ${this.orgId} and ub.cancelled_at is null and ub.reduces_availability and ub.reason in ('maintenance', 'renovation') group by 1, 2),
-        night as (
-          select property_id, date, sum(rooms) as sold, sum(room_revenue_minor) as revenue, sum(commission_minor) as commission,
+      with ${roomsPerNight({ where: sql`p.org_id = ${this.orgId} and p.archived_at is null`, from, to, closed: "repairs" })},
+        sold as (
+          select property_id, date, sum(rooms) as n, sum(room_revenue_minor) as revenue, sum(commission_minor) as commission,
             sum(withheld_tax_minor) as withheld, sum(rooms) filter (where is_direct) as direct
           from fact_room_night where org_id = ${this.orgId} and date >= ${from} and date <= ${to} and status = 'confirmed' group by 1, 2),
         extra as (
@@ -148,21 +152,17 @@ export class DrizzleAnalyticsRepository {
         came as (
           select property_id, arrival_date as date, count(*) filter (where status <> 'cancelled') as n, count(*) filter (where status = 'no_show') as absent
           from fact_booking where org_id = ${this.orgId} and arrival_date >= ${from} and arrival_date <= ${to} group by 1, 2)
-      select p.org_id, p.id, d.date,
-             greatest(0, coalesce(rooms.n, 0) - coalesce(closed.n, 0)),
-             coalesce(night.sold, 0), coalesce(night.revenue, 0), coalesce(night.revenue, 0) + coalesce(extra.minor, 0),
-             coalesce(night.commission, 0), coalesce(night.withheld, 0),
+      select p.org_id, p.id, d.date, d.available,
+             coalesce(sold.n, 0), coalesce(sold.revenue, 0), coalesce(sold.revenue, 0) + coalesce(extra.minor, 0),
+             coalesce(sold.commission, 0), coalesce(sold.withheld, 0),
              coalesce(booked.n, 0), coalesce(gone.n, 0), coalesce(came.n, 0), coalesce(came.absent, 0),
-             coalesce(night.direct, 0), p.currency, now()
-      from property p cross join d
-      left join rooms on rooms.property_id = p.id
-      left join closed on closed.property_id = p.id and closed.date = d.date
-      left join night on night.property_id = p.id and night.date = d.date
+             coalesce(sold.direct, 0), p.currency, now()
+      from rooms d join property p on p.id = d.property_id
+      left join sold on sold.property_id = p.id and sold.date = d.date
       left join extra on extra.property_id = p.id and extra.date = d.date
       left join booked on booked.property_id = p.id and booked.date = d.date
       left join gone on gone.property_id = p.id and gone.date = d.date
-      left join came on came.property_id = p.id and came.date = d.date
-      where p.org_id = ${this.orgId} and p.archived_at is null`);
+      left join came on came.property_id = p.id and came.date = d.date`);
     const count = (r: unknown) =>
       num((r as { rowCount?: number }).rowCount ?? (Array.isArray(r) ? r.length : 0));
     return { nights: count(nights), bookings: count(bookings), days: count(days) };
@@ -320,12 +320,13 @@ export class DrizzleAnalyticsRepository {
       currency: string;
     }>(
       this.tx,
-      sql`select dd.date::date::text as date, greatest(0, coalesce((select sum(rt.count_of_rooms) from room_type rt where rt.property_id = ${propertyId}), 0)
-             - coalesce((select count(*) from unit_block ub where ub.property_id = ${propertyId} and ub.cancelled_at is null and ub.reduces_availability and ub.reason in ('maintenance', 'renovation') and ub.date_from <= dd.date and ub.date_to > dd.date), 0))::int as available,
-             coalesce((select count(*) from booking_room_day d join booking_room br on br.id = d.booking_room_id join booking b on b.id = br.booking_id where b.property_id = ${propertyId} and b.status <> 'cancelled' and d.status = 'confirmed' and d.date = dd.date), 0)::int as sold,
-             coalesce((select sum(d.amount_minor) from booking_room_day d join booking_room br on br.id = d.booking_room_id join booking b on b.id = br.booking_id where b.property_id = ${propertyId} and b.status <> 'cancelled' and d.status = 'confirmed' and d.date = dd.date), 0) as revenue,
+      sql`with ${roomsPerNight({ where: sql`p.id = ${propertyId}`, from: from.toString(), to: from.plusDays(days - 1).toString(), closed: "repairs" })},
+          sold as (select d.date, sum(coalesce(w.rooms, 1)) as rooms, sum(d.amount_minor) as revenue
+            from booking_room_day d join booking_room br on br.id = d.booking_room_id join booking b on b.id = br.booking_id left join whole w on w.id = d.room_type_id
+            where b.property_id = ${propertyId} and b.status <> 'cancelled' and d.status = 'confirmed' and d.date >= ${from.toString()} and d.date < ${to} group by 1)
+          select r.date::text as date, r.available, coalesce(s.rooms, 0)::int as sold, coalesce(s.revenue, 0) as revenue,
              (select currency from property where id = ${propertyId}) as currency
-          from (select generate_series(${from.toString()}::date, ${to}::date - 1, interval '1 day')::date as date) dd`,
+          from rooms r left join sold s using (date) order by r.date`,
     );
     return rows.map((r) => ({
       stayDate: LocalDate.parse(r.date),
@@ -586,7 +587,17 @@ export class DrizzleAnalyticsRepository {
 
   async raise(candidates: readonly AlertCandidate[], today: string): Promise<number> {
     let raised = 0;
+    // nights a channel refused and rooms booked twice are told; the other conditions wait on the
+    // alerts page
+    let news = candidates.some((c) => c.type === "sync_degraded" && c.severity === "critical");
     for (const c of candidates) {
+      const said = {
+        severity: c.severity,
+        title: c.title,
+        detail: c.detail,
+        link: c.link,
+        params: c.params ?? null,
+      };
       const [open] = await rawRows<{ id: string }>(
         this.tx,
         sql`select id from alert where org_id = ${this.orgId} and type = ${c.type} and key = ${c.key} and state in ('open', 'acknowledged') limit 1`,
@@ -594,16 +605,7 @@ export class DrizzleAnalyticsRepository {
       if (open) {
         // ALRT-1: one live alert per condition. Its words follow the facts: the empty nights of
         // Monday are not the empty nights of Thursday
-        await this.tx
-          .update(s.alert)
-          .set({
-            severity: c.severity,
-            title: c.title,
-            detail: c.detail,
-            link: c.link,
-            params: c.params ?? null,
-          })
-          .where(eq(s.alert.id, open.id));
+        await this.tx.update(s.alert).set(said).where(eq(s.alert.id, open.id));
         continue;
       }
       const rows = await this.tx
@@ -614,23 +616,46 @@ export class DrizzleAnalyticsRepository {
           propertyId: c.propertyId,
           type: c.type,
           key: c.key,
-          severity: c.severity,
-          title: c.title,
-          detail: c.detail,
-          link: c.link,
-          params: c.params ?? null,
+          ...said,
           raisedOn: today,
         })
-        .onConflictDoNothing({
+        .onConflictDoUpdate({
           target: [s.alert.orgId, s.alert.type, s.alert.key, s.alert.raisedOn],
+          set: { ...said, state: "open", resolvedAt: null },
+          setWhere: sql`${s.alert.state} = 'resolved' and ${s.alert.acknowledgedBy} is null`,
         })
         .returning({ id: s.alert.id });
       raised += rows.length;
+      news ||= rows.length > 0 && TOLD_WHEN_RAISED.has(c.type);
     }
-    // nights a channel refused are told; the other conditions wait on the alerts page
-    if (candidates.some((c) => c.type === "sync_degraded" && c.severity === "critical"))
-      await askNews(this.tx, this.orgId);
+    if (news) await askNews(this.tx, this.orgId);
     return raised;
+  }
+
+  /** The alerts of these types that are not over, by key: whether somebody has looked at one yet. */
+  async standing(types: readonly AlertType[]): Promise<Map<string, { id: string; seen: boolean }>> {
+    const rows = await rawRows<{ id: string; key: string; seen: boolean }>(
+      this.tx,
+      sql`select id, key, state = 'acknowledged' as seen from alert where org_id = ${this.orgId} and state in ('open', 'acknowledged')
+        and type in (${sql.join(
+          types.map((t) => sql`${t}`),
+          sql`, `,
+        )})`,
+    );
+    return new Map(rows.map((r) => [r.key, { id: r.id, seen: r.seen }]));
+  }
+
+  /** Whether any alert of these types still waits for somebody, seen or not. */
+  async hasLiveAlert(types: readonly AlertType[]): Promise<boolean> {
+    const [r] = await rawRows<{ live: boolean }>(
+      this.tx,
+      sql`select exists (select 1 from alert where org_id = ${this.orgId} and state in ('open', 'acknowledged')
+        and type in (${sql.join(
+          types.map((t) => sql`${t}`),
+          sql`, `,
+        )})) as live`,
+    );
+    return r!.live;
   }
 
   async alerts(state: string | null = null, limit = 100): Promise<AlertRow[]> {

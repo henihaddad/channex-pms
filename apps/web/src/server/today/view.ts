@@ -19,6 +19,7 @@ import { doorsNeed, type DoorsNeed } from "../getting-in";
 import { requestsNeed, type RequestsNeed } from "../requests";
 import { rightsOf } from "../rights";
 import { previewWaiting, type RoomPreview } from "../rooms";
+import { clashesNeed, type ClashNeed } from "./clashes";
 import { cleanersNeed, type CleanersNeed } from "./cleans";
 import { guestsNeed, type GuestsNeed } from "./guests";
 import { pricesNeed, type PricesNeed } from "./prices";
@@ -125,12 +126,15 @@ export interface TodayActivity extends BookingChange {
   totalMinor: number;
   currency: string;
   needsRoom: boolean;
+  /** Somebody else has the same rooms: no booking to be glad about yet. */
+  double: boolean;
 }
 
 async function activity(
   repo: DrizzleTodayRepository,
   reservations: DrizzleReservationRepository,
   today: string,
+  doubles: ReadonlySet<string>,
 ): Promise<TodayActivity[]> {
   const changes = await repo.changes(plus(today, -1));
   const { rows } = await reservations.list({ ids: changes.map((c) => c.bookingId) }, today);
@@ -152,6 +156,7 @@ async function activity(
         currency: b.currency,
         needsRoom:
           b.status !== "cancelled" && (b.mappingState !== "mapped" || b.unassignedRooms > 0),
+        double: doubles.has(b.id),
       },
     ];
   });
@@ -164,6 +169,8 @@ const SETTLED_HERE = new Set([
   "unacked_bookings",
   "sla_breaches",
   "price_tips",
+  "double_booking",
+  "booked_while_closed",
 ]);
 
 export interface TodayView {
@@ -173,6 +180,8 @@ export interface TodayView {
   zone: string;
   role: DashboardRole;
   numbers: TodayNumbers;
+  /** Guests on their way to rooms somebody else has, or that are closed. */
+  clashes: ClashNeed[];
   cleaners: CleanersNeed | null;
   rooms: RoomsNeed | null;
   prices: PricesNeed | null;
@@ -212,12 +221,17 @@ export async function loadTodayView(ctx: ActorCtx): Promise<TodayView> {
     ? await new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).totals(today)
     : null;
   const elsewhere = await repo.elsewhere();
+  const clashes = may("booking:read") ? await clashesNeed(ctx) : [];
+  const doubles = new Set(
+    clashes.flatMap((x) => (x.kind === "stays" ? x.stays.map((s) => s.bookingId) : [])),
+  );
   return {
     today,
     now: c.clock.now().toString(),
     zone,
     role: await dashboardRole(ctx),
     numbers: await repo.numbers(today, DAYS),
+    clashes,
     cleaners,
     rooms: may("booking:read") ? await roomsNeed(ctx, today) : null,
     prices: may("ari:read") ? await pricesNeed(ctx, today) : null,
@@ -242,7 +256,7 @@ export async function loadTodayView(ctx: ActorCtx): Promise<TodayView> {
       (a) => !SETTLED_HERE.has(a.type),
     ),
     stays: may("booking:read") ? await todayStays(ctx, reservations, today) : null,
-    activity: may("booking:read") ? await activity(repo, reservations, today) : [],
+    activity: may("booking:read") ? await activity(repo, reservations, today, doubles) : [],
     can: {
       clean: may("turnover:assign"),
       rooms: may("booking:assign_unit"),

@@ -182,6 +182,13 @@ export function noticeText(
         title: say(w.bookingUnplaced.title),
         body: sentence(facts(guest, dates, channel), w.bookingUnplaced.act),
       };
+    case "double_booked":
+      return f.why === "closed"
+        ? {
+            title: say(w.doubleBooked.closed),
+            body: sentence(facts(guest, dates), w.doubleBooked.closedAct),
+          }
+        : { title: say(w.doubleBooked.title), body: sentence(facts(dates), w.doubleBooked.act) };
     case "request_new": {
       const title =
         f.why === "inquiry"
@@ -372,6 +379,9 @@ export function noticePath(
       return booking;
     case "booking_unplaced":
       return "/reservations/unmapped";
+    // straight to the way out: who is on their way, and where one of them could go
+    case "double_booked":
+      return f.bookingId ? `${booking}/move` : "/reservations";
     case "request_new":
     case "request_ending":
       return thread ?? "/reservations/requests";

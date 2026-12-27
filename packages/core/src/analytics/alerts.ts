@@ -12,7 +12,11 @@ export type AlertType =
   /** A scheduled rate import has something for a human to look at (spec 06 §6.5b, YR-4). */
   | "rate_import_pending"
   /** Smart pricing has prices waiting for a yes (spec 06 §6.5c). */
-  | "price_tips";
+  | "price_tips"
+  /** Two stays want the same rooms on the same nights (spec 06 §6.2b). */
+  | "double_booking"
+  /** Somebody is booked on nights that were closed, or in a unit that is out of order. */
+  | "booked_while_closed";
 
 export interface AlertCandidate {
   type: AlertType;
@@ -189,6 +193,47 @@ export function syncDegraded(i: {
       failed: i.failed,
       conflicted: i.conflicted,
       pending: i.pending,
+    },
+  };
+}
+
+/**
+ * Two parties on the way to one door, or one on the way to a closed one. Raised the moment it
+ * happens, not on the hour, and about bookings, not people: names stay in the reservation.
+ */
+export function doubleBooked(i: {
+  kind: "stays" | "closed";
+  /** The same for as long as it is the same stays, whichever of their nights are left. */
+  key: string;
+  /** The stay that was booked last: usually the one that has to move. */
+  bookingId: string;
+  propertyId: string;
+  propertyTitle: string;
+  /** Every booking involved. */
+  bookings: string[];
+  nights: string[];
+}): AlertCandidate {
+  const n = i.bookings.length;
+  return {
+    type: i.kind === "stays" ? "double_booking" : "booked_while_closed",
+    propertyId: i.propertyId,
+    key: i.key,
+    severity: "critical",
+    title:
+      i.kind === "stays"
+        ? `${i.propertyTitle}: ${n > 1 ? `${String(n)} bookings` : "more rooms booked than there are"} on ${nightsText(i.nights)}`
+        : `${i.propertyTitle}: booked on nights that are closed, ${nightsText(i.nights)}`,
+    detail:
+      i.kind === "stays"
+        ? "They cannot all stay there. Move one to another listing before the guests arrive."
+        : "The guest is still expected. Move the stay to another listing, or open the nights again.",
+    // straight to the way out: both stays side by side, and where one of them could go
+    link: `/reservations/${i.bookingId}/move`,
+    params: {
+      place: i.propertyTitle,
+      stays: n,
+      dates: i.nights.join(","),
+      bookings: i.bookings.join(","),
     },
   };
 }

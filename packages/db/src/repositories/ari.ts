@@ -51,6 +51,9 @@ export interface RoomsLeft {
   why: KeptWhy | null;
 }
 
+/** A counted night; `taken` is what other listings of the same rooms took of it (spec 06 §6.2a). */
+export type CountedNight = NightOnOffer & { taken?: number };
+
 /**
  * ARI cell store over availability_day / rate_day (spec 05 §5.4.5). Versions
  * make "edited during flight" safe: an outcome applies only when the version
@@ -106,25 +109,40 @@ export class DrizzleAriStore implements AriCellStore {
 
   /**
    * The counted nights of one room type (INV-2, spec 06 §6.4). Nights somebody asked to count are
-   * always written and sent again. With `onlyChanged`, for the nights around them, a night that
-   * comes out as it was is left alone, and one whose number for the channels stays the same is
-   * stored without being sent.
+   * always written and sent again. With `onlyChanged`, for the nights around them and the listings
+   * of the same rooms, a night that comes out as it was is left alone, and one whose number for the
+   * channels stays the same is stored without being sent. Says how many nights were written.
    */
   async setNights(
     propertyId: string,
     orgId: string,
     roomTypeId: string,
-    nights: readonly NightOnOffer[],
+    nights: readonly CountedNight[],
     updatedBy: string,
     opts: { onlyChanged?: boolean } = {},
-  ): Promise<void> {
-    const columns = sql`date date, available int, kept int, why text, "keptDirect" int`;
-    for (const part of chunks([...nights])) {
+  ): Promise<number> {
+    const columns = sql`date date, available int, kept int, why text, "keptDirect" int, taken int, "overbookedBy" int`;
+    let written = 0;
+    for (const part of chunks(nights.map((n) => ({ taken: 0, ...n })))) {
       const rows = sql`jsonb_to_recordset(${JSON.stringify(part)}::jsonb) as x(${columns})`;
-      if (opts.onlyChanged)
+      if (!opts.onlyChanged) {
         await this.tx.execute(sql`
+          insert into availability_day (org_id, property_id, room_type_id, date, available, kept, kept_why, kept_direct, taken, overbooked, sync_state, version, updated_by, updated_at)
+          select ${orgId}, ${propertyId}, ${roomTypeId}, x.date, x.available, x.kept, x.why, x."keptDirect", x.taken, x."overbookedBy", 'pending', 1, ${updatedBy}, now()
+          from ${rows}
+          on conflict (room_type_id, date) do update set
+            available = excluded.available, kept = excluded.kept, kept_why = excluded.kept_why, kept_direct = excluded.kept_direct,
+            taken = excluded.taken, overbooked = excluded.overbooked,
+            sync_state = 'pending', attempts = 0, version = availability_day.version + 1,
+            updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+        written += part.length;
+        continue;
+      }
+      const changed = await rawRows<{ n: number }>(
+        this.tx,
+        sql`with written as (
           update availability_day a set
-            available = x.available, kept = x.kept, kept_why = x.why, kept_direct = x."keptDirect",
+            available = x.available, kept = x.kept, kept_why = x.why, kept_direct = x."keptDirect", taken = x.taken, overbooked = x."overbookedBy",
             sync_state = case when x.sent = a.open_channels then a.sync_state else 'pending' end,
             last_error = case when x.sent = a.open_channels then a.last_error end,
             attempts = case when x.sent = a.open_channels then a.attempts else 0 end,
@@ -132,17 +150,12 @@ export class DrizzleAriStore implements AriCellStore {
             updated_by = ${updatedBy}, updated_at = now()
           from (select x.*, greatest(x.available - x.kept - x."keptDirect", 0) as sent from ${rows}) x
           where a.room_type_id = ${roomTypeId} and a.date = x.date
-            and (a.available, a.kept, a.kept_why, a.kept_direct) is distinct from (x.available, x.kept, x.why, x."keptDirect")`);
-      else
-        await this.tx.execute(sql`
-          insert into availability_day (org_id, property_id, room_type_id, date, available, kept, kept_why, kept_direct, sync_state, version, updated_by, updated_at)
-          select ${orgId}, ${propertyId}, ${roomTypeId}, x.date, x.available, x.kept, x.why, x."keptDirect", 'pending', 1, ${updatedBy}, now()
-          from ${rows}
-          on conflict (room_type_id, date) do update set
-            available = excluded.available, kept = excluded.kept, kept_why = excluded.kept_why, kept_direct = excluded.kept_direct,
-            sync_state = 'pending', attempts = 0, version = availability_day.version + 1,
-            updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+            and (a.available, a.kept, a.kept_why, a.kept_direct, a.taken, a.overbooked) is distinct from (x.available, x.kept, x.why, x."keptDirect", x.taken, x."overbookedBy")
+          returning 1) select count(*)::int as n from written`,
+      );
+      written += changed[0]!.n;
     }
+    return written;
   }
 
   /**

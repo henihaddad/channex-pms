@@ -83,7 +83,7 @@ async function stay(
       taxes: [],
       raw: {},
     };
-    const projection = projectRevision(revision, prev?.bookingId ?? Id.next());
+    const projection = projectRevision(revision, prev?.bookingId ?? Id.next(), prev);
     await repo.applyRevision({
       revision,
       projection,

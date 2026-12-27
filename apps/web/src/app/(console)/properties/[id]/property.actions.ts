@@ -14,12 +14,16 @@ import {
   type PropertyAttention,
 } from "@pms/core";
 import {
+  combinables,
   DrizzleChannelRepository,
   DrizzlePropertyRepository,
   DrizzleRateImportRepository,
+  loadSharing,
+  lockInventory,
   rawRows,
   sql,
   type ConnectionRow,
+  type InventoryFamily,
   type PortfolioInventory,
   type PropertyDetail,
   type PropertyOverviewExtras,
@@ -72,6 +76,8 @@ export interface PropertyOverview {
   pricing: RateImportSettings;
   /** The guide in the locale with the most written, for the content list. */
   guide: { published: boolean; written: number; total: number; houseRules: boolean } | null;
+  /** Listings that are the same rooms (spec 06 §6.2a), and whether there is any to combine with. */
+  sharing: { family: InventoryFamily | null; possible: boolean };
 }
 
 /** The numbers, people and content status on a property's overview (spec 03 §3.2a). */
@@ -122,6 +128,10 @@ export const loadPropertyOverview = withPermission<[string], PropertyOverview>(
             ),
           }
         : null,
+      sharing: {
+        family: await loadSharing(ctx.tx, id),
+        possible: (await combinables(ctx.tx)).length > 1,
+      },
     };
   },
 );
@@ -215,14 +225,13 @@ export const updateRoomTypeCountAction = withPermission<[FormData], void>(
     const count = Number(fd.get("countOfRooms"));
     if (!Number.isInteger(count) || count < 1)
       throw new HttpProblem(422, "invalid", "count must be a positive integer");
+    await lockInventory(ctx.tx, [roomTypeId]);
     const [rt] = await rawRows<{ property_id: string }>(
       ctx.tx,
-      sql`select rt.property_id from room_type rt where rt.id = ${roomTypeId}`,
+      sql`update room_type set count_of_rooms = ${count}, updated_at = now()
+          where id = ${roomTypeId} and property_id = ${String(fd.get("propertyId"))} returning property_id`,
     );
     if (!rt) throw new HttpProblem(404, "not_found", "Room type not found");
-    await ctx.tx.execute(
-      sql`update room_type set count_of_rooms = ${count}, updated_at = now() where id = ${roomTypeId}`,
-    );
     // counted again, not added to: on an overbooked night one more room is still not a free one
     await recountNights(
       ctx.tx,

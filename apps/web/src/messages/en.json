@@ -97,7 +97,8 @@
       "toggleBody": "Shortcuts without ⌘ or Ctrl react to one key press. Turn them off if you use speech input or press keys by accident. ⌘K keeps working.",
       "toggleLabel": "Use single-key shortcuts on this device",
       "toggleOn": "Single-key shortcuts are on.",
-      "toggleOff": "Single-key shortcuts are off."
+      "toggleOff": "Single-key shortcuts are off.",
+      "moveStay": "Move the stay to another place"
     },
     "contactSupport": "Support access & diagnostics",
     "account": "Account",
@@ -356,6 +357,14 @@
       "vsLastWeek": "{delta} vs last {weekday}",
       "need": {
         "unmapped": "{channel} reservation needs a room",
+        "clash": {
+          "stays": "Booked twice, {nights}: {names}",
+          "closed": "Booked while it was closed, {nights}: {names}",
+          "alone": "More rooms booked than there are, {nights}: {names}",
+          "free": "moving {name} to {place} settles it",
+          "none": "no other place is free on those nights",
+          "several": "it takes more than one move"
+        },
         "unassigned": "{n, plural, one {# arrival this week has} other {# arrivals this week have}} no unit",
         "needsReply": "{n, plural, one {# guest message} other {# guest messages}} to answer",
         "changeover": "Same-day changeover with no cleaner",
@@ -950,6 +959,7 @@
       "plansLead": "Every rate plan with tonight's rate and minimum stay, and the channels it sells on.",
       "plansEmpty": "No rate plans yet. Add a property first.",
       "amenitiesLead": "What each property offers. Guests read it on your booking site in their own language and filter by it. An Airbnb import fills it in.",
+      "combined": "Combined listings",
       "gettingIn": "Getting in"
     },
     "cols": {
@@ -1151,6 +1161,98 @@
       "submit": "Import properties",
       "submitting": "Importing…",
       "done": "{created, plural, one {Created # property} other {Created # properties}}{skipped, plural, =0 {.} one {; # row skipped.} other {; # rows skipped.}}"
+    },
+    "combined": {
+      "title": "Combined listings",
+      "lead": "The same rooms, sold in more than one way: the whole house, or each flat on its own. When one is booked, the others close by themselves on every channel.",
+      "new": "Combine listings",
+      "empty": {
+        "title": "Do you sell a house as a whole and in parts?",
+        "body": "Say which listings are the same rooms. A booking of the whole house closes its flats, and a booking of a flat closes the whole house, so nobody arrives at a taken bed.",
+        "few": "You need at least two listings for this.",
+        "whole": "Whole house",
+        "up": "Upstairs",
+        "down": "Garden flat"
+      },
+      "card": {
+        "takes": "{units} of {count}",
+        "sleeps": "Sleeps {n}",
+        "closed": "{n, plural, one {# night} other {# nights}} closed by the others",
+        "ahead": "Counted over the next {days} days.",
+        "change": "Change",
+        "readOnly": "You can look, but some of these listings are not yours to change."
+      },
+      "same": {
+        "title": "Same address, not combined",
+        "lead": "If guests of one listing would meet guests of the other in the same rooms, combine them. Separate flats in one building are fine as they are.",
+        "go": "Combine",
+        "goLabel": "Combine {names}"
+      },
+      "clash": {
+        "title": "{n, plural, one {One double booking among these listings} other {# double bookings among these listings}}",
+        "row": "{names}: {nights}",
+        "go": "Settle it"
+      },
+      "form": {
+        "new": "Combine listings",
+        "edit": "What {place} is made of",
+        "whole": "The whole place",
+        "wholeHint": "The listing that uses all the rooms.",
+        "choose": "Pick a listing",
+        "parts": "Is made of",
+        "partsHint": "Everything a guest of the whole place would find somebody in, if it were sold as well.",
+        "search": "Search by name or town",
+        "nothing": "Nothing is called “{query}”.",
+        "units": "How many of {place} it takes",
+        "ofCount": "of {count}",
+        "sameAddress": "Same address",
+        "sameProperty": "Same property",
+        "isWhole": "Made of others itself",
+        "effects": "What happens",
+        "pick": "Pick the whole place and at least one part to see what changes.",
+        "counting": "Counting the nights…",
+        "save": "Combine them",
+        "saveChange": "Save",
+        "saving": "Saving…",
+        "cancel": "Cancel",
+        "apart": "Sell them separately again",
+        "apartTitle": "Sell {place} and its parts separately?",
+        "apartBody": "Nights that are closed because of each other open again on every channel. Do this only if they really are different rooms.",
+        "apartGo": "Sell separately"
+      },
+      "effects": {
+        "one": "A booking of {whole} closes {parts}, and a booking of {parts} closes {whole}.",
+        "several": "A booking of {whole} closes {parts}. A booking of any of them closes {whole}.",
+        "counted": "Each {whole} takes {parts}. It can be booked for as long as all of that is free.",
+        "countedPart": "{units} of {count} {place}",
+        "everywhere": "On every channel, on your own site and for bookings you enter yourself.",
+        "closes": "{place} closes on {nights}: the rooms are booked through another listing.",
+        "opens": "{place} opens again on {nights}.",
+        "fewer": "{place} has fewer to sell on {nights}.",
+        "more": "{place} has more to sell on {nights}.",
+        "andMore": "{nights} and {n, plural, one {# more night} other {# more nights}}",
+        "quiet": "No night opens or closes because of this.",
+        "clashTitle": "{n, plural, one {One double booking comes to light} other {# double bookings come to light}}",
+        "clashAfter": "Save, then settle {n, plural, one {it} other {them}} from the list.",
+        "clashMore": "{n, plural, one {and one more} other {and # more}}",
+        "doubt": "That is a lot for one house. Are these really the same rooms?"
+      },
+      "problem": {
+        "itself": "{place} cannot be a part of itself.",
+        "already": "{place} is on the list twice.",
+        "circle": "{place} is made of {whole} already, so it cannot be a part of it.",
+        "never": "{whole} would need more of {place} than there is, so it could never be booked.",
+        "unknown": "One of these listings is gone, or it is not yours to change. Load the page again.",
+        "none": "Pick at least one part."
+      },
+      "onProperty": {
+        "title": "Same rooms, other listings",
+        "partOf": "Part of {place}: when that is booked, this closes, and the other way round.",
+        "madeOf": "Made of {places}: a booking of {n, plural, one {that} other {any of them}} closes this, and the other way round.",
+        "none": "Do you also sell these rooms as part of a bigger place, or in parts?",
+        "go": "Combine it",
+        "change": "Change"
+      }
     },
     "direct": "Direct"
   },
@@ -1418,6 +1520,10 @@
       "roundingHint": "For smart pricing. A price you type stays as it is",
       "roundTo": "To the nearest {price}"
     },
+    "doubleBooking": "Double booking",
+    "legendTaken": "Sold through a linked listing",
+    "takenBy": "{place} · {who}",
+    "takenMany": "{n, plural, one {# stay} other {# stays}} · {place}",
     "seasonWorth": "Price change",
     "seasonWorthAuto": "Learned",
     "seasonWorthHint": "Smart pricing adds or takes this off on the season's nights. Leave it empty and it uses what your bookings show."
@@ -1937,7 +2043,7 @@
       "title": "Actions",
       "checkIn": "Check in guest",
       "checkOut": "Check out guest",
-      "move": "Move to another room",
+      "move": "Move to another place",
       "changeDates": "Change dates",
       "cancel": "Cancel reservation",
       "otaNote": "Change the dates or cancel this booking on {channel}. It follows here by itself.",
@@ -1965,6 +2071,7 @@
       "automation": "Automatic message",
       "guest": "Guest",
       "staff": "Staff",
+      "moved": "Moved to {place}",
       "no_show": "Did not come",
       "told_no_show": "{channel} told about the no-show",
       "told_invalid_card": "{channel} told that the card does not work",
@@ -2230,6 +2337,97 @@
         "audience": "{n, plural, =0 {Nobody to reach yet} one {# guest it would reach} other {# guests it would reach}}"
       },
       "direct": "Direct"
+    },
+    "move": {
+      "title": "Move {name}’s stay",
+      "staying": "{name} has slept here for {slept, plural, one {# night} other {# nights}}. The {left, plural, one {# night} other {# nights}} from today on move.",
+      "whichRoom": "Which room?",
+      "sameKind": "Another room of the same kind? Choose it on the reservation.",
+      "readOnly": "You can look around here, but you may not change reservations of {place}.",
+      "clash": {
+        "stays": "{by, plural, one {One booking too many} other {# bookings too many}}: {nights}",
+        "staysLead": "Move one of them and everybody has a bed.",
+        "closed": "Booked while it was closed: {nights}",
+        "closedLead": "The guest is still coming. Move the stay, or open the nights again in the calendar.",
+        "openCalendar": "Open the calendar",
+        "first": "Booked first, {when}",
+        "last": "Booked last, {when}",
+        "booked": "Booked {when}",
+        "thisOne": "You are moving this one",
+        "instead": "Move {name} instead",
+        "notEnough": "Moving {name} alone does not settle it.",
+        "accept": "It is fine, leave it",
+        "acceptHint": "For two families who share a house, for example. You hear about it again only if the stays change.",
+        "accepted": "Your team said this is fine.",
+        "bannerStays": "{place} is booked twice: {names}, {nights}",
+        "bannerClosed": "{place} is closed on {nights}, but it was booked",
+        "bannerGo": "Settle it",
+        "bannerAlone": "{place}: more rooms booked than there are, {nights}"
+      },
+      "where": {
+        "title": "Where to?",
+        "lead": "Free on {n, plural, one {the night of {nights}} other {all # nights, {nights}}}. The best match comes first.",
+        "search": "Search by name or town",
+        "nothing": "Nothing free is called “{query}”.",
+        "best": "Best match",
+        "same": "Same property",
+        "sleeps": "Sleeps {n}",
+        "left": "{n} free",
+        "small": "Too small for {n, plural, one {# guest} other {# guests}}",
+        "asks": "{amount} for these nights",
+        "even": "what {name} pays",
+        "more": "{amount} more than {name} pays",
+        "less": "{amount} less than {name} pays",
+        "noPrice": "No price for these nights"
+      },
+      "effects": {
+        "title": "What happens",
+        "pick": "Pick a place on the list to see what changes.",
+        "closes": "{place} closes on every channel for these nights.",
+        "oneLess": "{place} has one less to sell on every channel for these nights.",
+        "free": "{from} goes back on sale.",
+        "kept": "{from} stays closed on every channel.",
+        "other": "{from} stays with {names}.",
+        "pays": "{name} keeps the dates and pays the same: {amount}.",
+        "follows": "Cleaning, door code, bill and conversation go along.",
+        "oldKey": "The old door code works until midnight, so there is time to pack.",
+        "tellOta": "{channel} keeps showing {from}. Next, tell {name}: the message is written for you.",
+        "tell": "{name} does not know yet. Write to them next: the message is ready."
+      },
+      "keepClosed": "Keep {from} closed on these nights",
+      "keepClosedHint": "When something is broken there. You open it again under Operations, Blocks.",
+      "go": "Move to {place}",
+      "goNone": "Pick a place first",
+      "going": "Moving…",
+      "back": "Back to the reservation",
+      "none": {
+        "title": "No other place is free on {n, plural, one {that night} other {all # nights}}",
+        "hint": "Free one up by moving somebody else, or agree on another solution with {name}.",
+        "calendar": "See who is where"
+      },
+      "problem": {
+        "unknown_stay": "This stay has changed in the meantime. Open the reservation again.",
+        "cancelled": "This reservation is cancelled, so there is nothing to move.",
+        "over": "The guest has left, so there is nothing to move.",
+        "unmapped": "The channel sold a room we do not know. Say which one it is first.",
+        "locked": "The guest was promised the room they have. Switch “Keep in this room” off on the reservation first.",
+        "unknown_place": "You cannot put a guest there. Pick another place.",
+        "same_place": "The guest is there already.",
+        "other_rooms": "This booking has several rooms. They cannot be split between properties.",
+        "not_free": "Somebody else has it by now on {nights}. Pick another place."
+      },
+      "moved": {
+        "title": "Moved here from {from}",
+        "by": "By {name}, {when}.",
+        "channel": "{channel} still shows {from}.",
+        "tell": "Tell {name}",
+        "told": "You wrote to {name} {when}.",
+        "back": "Move back",
+        "backTitle": "Move {name} back to {place}?",
+        "backBody": "{here} goes back on sale. Cleaning and door code go along again.",
+        "backKeep": "Leave it",
+        "noWayBack": "There is no way back now: somebody else has {place} on these nights."
+      }
     },
     "pay": {
       "title": "Payments",
@@ -3622,6 +3820,8 @@
       "review_score_drop": "Review score dropped",
       "statement_mismatch": "Statement does not match revenue",
       "rate_import_pending": "Price import needs a look",
+      "double_booking": "Double booking",
+      "booked_while_closed": "Booked while closed",
       "price_tips": "Better prices waiting"
     },
     "actionedOf": "actioned",
@@ -3666,6 +3866,14 @@
       "rate_import_pending": {
         "title": "{provider}: {count, plural, one {# new price} other {# new prices}} to look at",
         "detail": "Nothing changes until you say yes.{refused, plural, =0 {} one { # is outside your limits.} other { # are outside your limits.}}{held, plural, =0 {} one { # stays as you set it by hand.} other { # stay as you set them by hand.}}"
+      },
+      "double_booking": {
+        "title": "{place} is booked twice: {nights}",
+        "detail": "{stays, plural, one {One booking needs more rooms than there are.} other {# bookings need the same rooms.}} Move one to another place before the guests arrive."
+      },
+      "booked_while_closed": {
+        "title": "{place} was booked while it was closed: {nights}",
+        "detail": "The guest is still coming. Move the stay, or open the nights again."
       }
     }
   },
@@ -5353,6 +5561,7 @@
     "party": "{adults, plural, one {# adult} other {# adults}}{children, plural, =0 {} one {, # child} other {, # children}}",
     "guest": "Guest",
     "open": "Open reservation",
+    "move": "Move to another place",
     "message": "Message {name}",
     "close": "Close",
     "cancel": "Cancel",
@@ -5380,6 +5589,7 @@
     "lock": "Keep in this room",
     "lockHint": "Nothing moves this stay until you switch it off.",
     "locked": "Kept in this room",
+    "gone": "Slept here before moving",
     "changeDates": "Change dates",
     "channelDates": "The dates of this stay are changed on {channel}. The change then arrives here by itself.",
     "notes": "Notes",
@@ -5456,9 +5666,9 @@
       "locked": "{guest} is kept in this room. Unlock the stay first.",
       "left": "{guest} has left, so the room is history.",
       "other_type": "{room} is another type of room.",
+      "not_free": "{place} is not free on these nights.",
       "out_of_order": "{room} is out of order.",
-      "unknown": "This stay has changed. Reload the calendar.",
-      "other_place": "{guest} is booked at another place. Rooms are traded within one place."
+      "unknown": "This stay has changed. Reload the calendar."
     },
     "moved": "{guest} now stays in {room}.",
     "movedOut": "{guest} waits for a room again.",
@@ -5484,7 +5694,7 @@
       "hint": "Drag a booking to another room to move it. Bookings made here can also change dates.",
       "resizeStart": "Drag to change the check-in",
       "resizeEnd": "Drag to change the check-out",
-      "trick": "**Drag a booking** to another room to move it, or onto another guest to trade rooms · pull its end to change the dates of a booking made here"
+      "trick": "**Drag a booking** to another room or listing to move it, or onto another guest to trade rooms · pull its end to change the dates of a booking made here"
     },
     "block": {
       "title": "{room} · {range}",
@@ -6257,6 +6467,7 @@
       "changed": "changed the booking",
       "was": "{now}, was {was}",
       "needsRoom": "needs a room",
+      "double": "booked twice",
       "yesterday": "yesterday",
       "direct": "Direct"
     },

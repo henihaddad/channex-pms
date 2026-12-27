@@ -342,7 +342,7 @@ export class DrizzleJourneyRepository {
             from booking_room br left join stay_state ss on ss.booking_room_id = br.id where br.booking_id = b.id) rooms on true
           left join lateral (
             select (array_agg(a.id order by a.issued_at desc, a.id desc))[1] as id, min(a.valid_from) as valid_from, max(greatest(a.issued_at, a.set_at)) as at
-            from access_credential a where a.booking_id = b.id and a.revoked_at is null) codes on true
+            from access_credential a where a.booking_id = b.id and a.property_id = b.property_id and a.revoked_at is null) codes on true
           left join lateral (
             select case when bool_and(coalesce(u.status in ('clean', 'inspected') and last.done_at is not null, false)) then max(last.done_at) end as at
             from booking_room br

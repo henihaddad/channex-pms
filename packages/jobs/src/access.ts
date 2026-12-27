@@ -11,7 +11,7 @@ import {
 import {
   doorCodes,
   DrizzleAccessRepository,
-  DrizzleRoomsRepository,
+  lockPlaces,
   rawRows,
   sql,
   wayInNote,
@@ -48,9 +48,10 @@ export interface CodesPlanned {
 
 /**
  * Every stay has exactly the codes of the doors it passes (INV-14, spec 08 §8.4a): all stays of a
- * place, or these bookings. Asked after a booking or a change, another room, other hours, a no-show,
- * another way in, and every night. In the transaction of whoever asks; asked twice, the second time
- * does nothing. The order of two askers is that of the property's row.
+ * place, or these bookings, wherever they are by now. Asked after a booking or a change, another
+ * room or another place, other hours, a no-show, another way in, and every night. In the
+ * transaction of whoever asks; asked twice, the second time does nothing. The order of two askers
+ * is that of the property's row: somebody who touches several places has taken all of them before.
  */
 export async function planAccess(
   deps: AccessDeps,
@@ -58,11 +59,10 @@ export async function planAccess(
   orgId: string,
   at: { propertyId: string; bookingIds?: readonly string[] },
 ): Promise<CodesPlanned> {
-  await new DrizzleRoomsRepository(tx).lockProperty(at.propertyId);
+  await lockPlaces(tx, [at.propertyId]);
   const repo = new DrizzleAccessRepository(tx, orgId, deps.crypto);
   const nowMs = deps.clock.now().epochMilliseconds;
   const nowIso = new Date(nowMs).toISOString();
-  const ways = await repo.openWays(at.propertyId);
   const stays = await repo.stays(
     at.bookingIds ? { bookingIds: at.bookingIds } : { propertyId: at.propertyId },
     nowIso,
@@ -70,36 +70,40 @@ export async function planAccess(
   const issue: NewCode[] = [];
   const move: Parameters<DrizzleAccessRepository["move"]>[0][number][] = [];
   const revoke: Array<{ id: string; why: string }> = [];
-  let taken: Set<string> | null = null;
-  for (const stay of stays)
-    for (const step of planCodes(stay, ways, stay.codes, nowMs, stay.was)) {
-      if (step.do === "revoke") revoke.push(step);
-      else if (step.do !== "issue") move.push(step);
-      else {
-        let code = step.code;
-        if (code === null) {
-          taken ??= await repo.codesSince(
-            at.propertyId,
-            new Date(nowMs - REMEMBERED_MS).toISOString(),
-          );
-          code = guestCode(step.digits, randomBelow, taken);
-          taken.add(code);
+  for (const propertyId of new Set(stays.map((s) => s.propertyId))) {
+    if (propertyId !== at.propertyId) await lockPlaces(tx, [propertyId]);
+    const ways = await repo.openWays(propertyId);
+    let taken: Set<string> | null = null;
+    for (const stay of stays.filter((s) => s.propertyId === propertyId))
+      for (const step of planCodes(stay, ways, stay.codes, nowMs, stay.was)) {
+        if (step.do === "revoke") revoke.push(step);
+        else if (step.do !== "issue") move.push(step);
+        else {
+          let code = step.code;
+          if (code === null) {
+            taken ??= await repo.codesSince(
+              propertyId,
+              new Date(nowMs - REMEMBERED_MS).toISOString(),
+            );
+            code = guestCode(step.digits, randomBelow, taken);
+            taken.add(code);
+          }
+          issue.push({
+            propertyId,
+            bookingId: stay.bookingId,
+            unitId: step.unitId,
+            opens: step.opens,
+            madeBy: step.code === null ? "guest" : "fixed",
+            code,
+            window: step.window,
+            // everybody's code is on the door already; one of their own has to be put there
+            set: step.code !== null,
+            hours: false,
+            issuedBy: BY_US,
+          });
         }
-        issue.push({
-          propertyId: at.propertyId,
-          bookingId: stay.bookingId,
-          unitId: step.unitId,
-          opens: step.opens,
-          madeBy: step.code === null ? "guest" : "fixed",
-          code,
-          window: step.window,
-          // everybody's code is on the door already; one of their own has to be put there
-          set: step.code !== null,
-          hours: false,
-          issuedBy: BY_US,
-        });
       }
-    }
+  }
   await repo.revoke(revoke, nowIso);
   await repo.move(move);
   await repo.issue(issue, nowIso);
@@ -127,7 +131,7 @@ export async function replaceCode(
   at: { propertyId: string; bookingId: string; unitId: string | null },
   own: (OwnCode & { by: string }) | null,
 ): Promise<boolean> {
-  await new DrizzleRoomsRepository(tx).lockProperty(at.propertyId);
+  await lockPlaces(tx, [at.propertyId]);
   const repo = new DrizzleAccessRepository(tx, orgId, deps.crypto);
   const nowIso = new Date(deps.clock.now().epochMilliseconds).toISOString();
   const [stay] = await repo.stays({ bookingIds: [at.bookingId] }, nowIso);
@@ -136,7 +140,9 @@ export async function replaceCode(
     at.unitId === null ? stay.window : stay.rooms.find((r) => r.unitId === at.unitId)?.window;
   if (!window || Date.parse(window.validTo) <= Date.parse(nowIso)) return false;
   await repo.revoke(
-    stay.codes.filter((c) => c.unitId === at.unitId).map((c) => ({ id: c.id, why: "by_hand" })),
+    stay.codes
+      .filter((c) => !c.elsewhere && c.unitId === at.unitId)
+      .map((c) => ({ id: c.id, why: "by_hand" })),
     nowIso,
   );
   if (own) {

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
   checkRoomMoves,
-  continueRooms,
   dropOnRoom,
   packLanes,
   roomsForNew,
@@ -150,40 +149,6 @@ describe("whatever is dragged where", () => {
         expect(lanes).toHaveLength(busiest);
       }),
     );
-  });
-});
-
-describe("a changed booking keeps its rooms", () => {
-  const was = (id: string, roomTypeId: string, from: string, to: string) => ({
-    id,
-    roomTypeId,
-    from,
-    to,
-  });
-  it("continues the same room when the dates move, and tells an added room apart", () => {
-    const before = [was("a", "double", "2027-01-05", "2027-01-08")];
-    expect(
-      continueRooms(before, [{ roomTypeId: "double", from: "2027-01-05", to: "2027-01-10" }]),
-    ).toEqual(["a"]);
-    expect(
-      continueRooms(before, [
-        { roomTypeId: "double", from: "2027-02-01", to: "2027-02-03" },
-        { roomTypeId: "double", from: "2027-01-05", to: "2027-01-08" },
-      ]),
-    ).toEqual([null, "a"]);
-  });
-  it("never reuses a room for another type, or one room twice", () => {
-    const before = [
-      was("a", "double", "2027-01-05", "2027-01-08"),
-      was("b", "suite", "2027-01-05", "2027-01-08"),
-    ];
-    expect(
-      continueRooms(before, [
-        { roomTypeId: "suite", from: "2027-01-06", to: "2027-01-08" },
-        { roomTypeId: "suite", from: "2027-01-05", to: "2027-01-09" },
-        { roomTypeId: "twin", from: "2027-01-05", to: "2027-01-08" },
-      ]),
-    ).toEqual(["b", null, null]);
   });
 });
 

@@ -639,25 +639,31 @@ export class DrizzleOwnerRepository {
   // ---- statement inputs (STMT-1, STMT-3) -----------------------------------------------------
 
   /**
-   * Every confirmed night of every booking touching the property (or the
-   * agreement's units) whose stay overlaps the period. Booking-level amounts
-   * (OTA commission, withheld tax) are allocated over the booking's nights so a
-   * night's share is the same whichever period bills it; the cleaning fee sits on
-   * the first night. No-show stays are not billed (they are not sold nights in the
-   * reports either; a collected no-show fee is a manual adjustment). The engine
-   * then keeps only nights inside the period.
+   * Every confirmed night slept in the property (or the agreement's units) by a
+   * booking that has one in the period. Booking-level amounts (OTA commission,
+   * withheld tax) are allocated over all the booking's nights so a night's share is
+   * the same whichever period bills it, and whichever owner when a guest was moved
+   * in the middle of a stay; the cleaning fee sits on the first night. No-show stays
+   * are not billed (they are not sold nights in the reports either; a collected
+   * no-show fee is a manual adjustment). The engine then keeps only nights inside the
+   * period.
    */
   async nightsFor(
     terms: AgreementTerms,
     period: { from: string; to: string },
   ): Promise<StatementNight[]> {
+    // the unit of that night: a guest who was moved had another one before
+    const unit = sql`case when d.date < br.here_since then (select m.from_unit_id from stay_move m
+        where m.booking_room_id = br.id and m.from_room_type_id = d.room_type_id order by m.moved_at desc limit 1)
+      else br.assigned_unit_id end`;
     const unitFilter =
       terms.unitIds && terms.unitIds.length
-        ? sql`and br.assigned_unit_id = any(${uuids(terms.unitIds)})`
+        ? sql`and ${unit} = any(${uuids(terms.unitIds)})`
         : sql``;
     const rows = await rawRows<{
       booking_id: string;
       unit_id: string | null;
+      property_id: string;
       date: string;
       amount_minor: number;
       ota_name: string | null;
@@ -669,7 +675,7 @@ export class DrizzleOwnerRepository {
       own_cleaning_minor: number;
     }>(
       this.tx,
-      sql`select b.id as booking_id, min(br.assigned_unit_id::text)::uuid as unit_id, d.date::text, sum(d.amount_minor)::bigint as amount_minor,
+      sql`select b.id as booking_id, min((${unit})::text)::uuid as unit_id, min(d.property_id::text) as property_id, d.date::text, sum(d.amount_minor)::bigint as amount_minor,
             b.ota_name, b.ota_commission_minor, b.arrival_date::text, b.departure_date::text,
             coalesce(min(br.guest_names->0->>'name'), 'Guest') || ' ' || left(coalesce(min(br.guest_names->0->>'surname'), ''), 1) || '.' as guest_label,
             r.normalised,
@@ -678,9 +684,10 @@ export class DrizzleOwnerRepository {
           join booking_room br on br.id = d.booking_room_id
           join booking b on b.id = br.booking_id
           left join booking_revision r on r.channex_revision_id = b.last_revision_id::text
-          where b.property_id = ${terms.propertyId} and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed'
-            and not exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show')
-            and b.departure_date > ${period.from} and b.arrival_date < ${period.to} ${unitFilter}
+          where b.id in (select r2.booking_id from booking_room_day x join booking_room r2 on r2.id = x.booking_room_id
+              where x.property_id = ${terms.propertyId} and x.date >= ${period.from} and x.date < ${period.to})
+            and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed'
+            and not exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show') ${unitFilter}
           group by b.id, d.date, r.normalised
           order by b.id, d.date`,
     );
@@ -713,7 +720,8 @@ export class DrizzleOwnerRepository {
       const cleaningMinor = reportedMinor + num(first.own_cleaning_minor);
       const commissionShares = allocateOverNights(commission, amounts, terms.currency);
       const withheldShares = allocateOverNights(withheldMinor, amounts, terms.currency);
-      nights.forEach((n, i) =>
+      nights.forEach((n, i) => {
+        if (n.property_id !== terms.propertyId) return;
         out.push({
           bookingId: n.booking_id,
           roomKey: n.booking_id,
@@ -728,8 +736,8 @@ export class DrizzleOwnerRepository {
           guestLabel: n.guest_label,
           arrivalDate: n.arrival_date,
           departureDate: n.departure_date,
-        }),
-      );
+        });
+      });
     }
     return out;
   }
@@ -839,9 +847,13 @@ export class DrizzleOwnerRepository {
     }));
   }
 
-  /** What the bookings say now for billed nights: confirmed amount per booking-date, or cancelled. */
+  /**
+   * What the bookings say now for nights billed for this property: the confirmed amount per
+   * booking-date, or cancelled, which is also a night the guest spends somewhere else by now.
+   */
   async currentNightStates(
     bookingIds: string[],
+    propertyId: string,
   ): Promise<
     Array<{ roomKey: string; date: string; amountMinor: number; status: "confirmed" | "cancelled" }>
   > {
@@ -853,8 +865,8 @@ export class DrizzleOwnerRepository {
       live: boolean;
     }>(
       this.tx,
-      sql`select b.id as booking_id, d.date::text, coalesce(sum(d.amount_minor) filter (where d.status = 'confirmed'), 0)::bigint as amount_minor,
-            (bool_or(d.status = 'confirmed') and b.status <> 'cancelled') as live
+      sql`select b.id as booking_id, d.date::text, coalesce(sum(d.amount_minor) filter (where d.status = 'confirmed' and d.property_id = ${propertyId}), 0)::bigint as amount_minor,
+            (bool_or(d.status = 'confirmed' and d.property_id = ${propertyId}) and b.status <> 'cancelled') as live
           from booking b join booking_room br on br.booking_id = b.id join booking_room_day d on d.booking_room_id = br.id
           where b.id = any(${uuids(bookingIds)}) group by b.id, d.date`,
     );

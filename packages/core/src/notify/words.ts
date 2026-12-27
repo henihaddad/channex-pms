@@ -15,6 +15,7 @@ export interface NoticeWords {
   bookingChanged: { title: string; dates: string; amount: string };
   bookingCancelled: { title: string; free: string };
   bookingUnplaced: { title: string; act: string };
+  doubleBooked: { title: string; act: string; closed: string; closedAct: string };
   requestNew: { inquiry: string; request: string; change: string; until: string };
   requestEnding: { title: string; body: string };
   message: { title: string; file: string };
@@ -68,6 +69,12 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     bookingUnplaced: {
       title: "Booking without a room: {place}",
       act: "Choose its room, or these nights can be sold twice.",
+    },
+    doubleBooked: {
+      title: "Booked twice: {place}",
+      act: "Move one of the stays before the guests arrive.",
+      closed: "Booked while it was closed: {place}",
+      closedAct: "The guest is still coming. Move the stay, or open the nights again.",
     },
     requestNew: {
       inquiry: "Question before booking: {place}",
@@ -197,6 +204,12 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     bookingUnplaced: {
       title: "Réservation sans chambre : {place}",
       act: "Choisissez sa chambre, sinon ces nuits peuvent être vendues deux fois.",
+    },
+    doubleBooked: {
+      title: "Réservé deux fois : {place}",
+      act: "Déplacez l'un des séjours avant l'arrivée des clients.",
+      closed: "Réservé alors que c'était fermé : {place}",
+      closedAct: "Le client vient quand même. Déplacez le séjour, ou rouvrez les nuits.",
     },
     requestNew: {
       inquiry: "Question avant de réserver : {place}",
@@ -341,6 +354,12 @@ export const NOTICE_WORDS: Record<AccountLanguage, NoticeWords> = {
     bookingUnplaced: {
       title: "حجز بلا غرفة: {place}",
       act: "اختر غرفته، وإلا فقد تُباع هذه الليالي مرتين.",
+    },
+    doubleBooked: {
+      title: "محجوز مرتين: {place}",
+      act: "انقل إحدى الإقامات قبل وصول الضيوف.",
+      closed: "حُجز وهو مغلق: {place}",
+      closedAct: "الضيف قادم رغم ذلك. انقل الإقامة أو أعد فتح الليالي.",
     },
     requestNew: {
       inquiry: "سؤال قبل الحجز: {place}",

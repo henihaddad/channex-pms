@@ -1,10 +1,12 @@
-import { AUTOMATED_RATE_SOURCES, type WayInState } from "@pms/core";
+import { AUTOMATED_RATE_SOURCES, LocalDate, type WayInState } from "@pms/core";
 import { sql } from "drizzle-orm";
 import { rawRows, type Tx } from "../tenant.js";
 import { WAY_IN } from "./access.js";
+import { roomsPerNight } from "./inventory.js";
 import { lastSentAt, ofItsPlaces } from "./its-places.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { payoutStillFailed } from "./owners.js";
+import { CARD_RUNS_OUT } from "./reservations.js";
 
 /** What Today says about a stay beside its name: rooms, hours, cleaning, code, form (spec 11 §11.2a). */
 export interface StayDetail {
@@ -132,21 +134,22 @@ export class DrizzleTodayRepository {
     );
     const full = await rawRows<TodayNumbers["nights"][number]>(
       this.tx,
-      sql`with d as (select generate_series(${today}::date, ${today}::date + ${nights}::int - 1, interval '1 day')::date as date),
-        inventory as (
-          select coalesce(sum(rt.count_of_rooms), 0)::int as n from room_type rt join property p on p.id = rt.property_id
-          where p.org_id = ${this.orgId} and p.archived_at is null and rt.archived_at is null),
+      sql`with ${roomsPerNight({
+        where: sql`p.org_id = ${this.orgId} and p.archived_at is null`,
+        from: today,
+        to: LocalDate.parse(today)
+          .plusDays(nights - 1)
+          .toString(),
+        closed: "repairs",
+      })},
         sold as (
-          select x.date, count(*)::int as n from booking_room_day x join booking_room br on br.id = x.booking_room_id join booking b on b.id = br.booking_id
+          select x.date, sum(coalesce(w.rooms, 1))::int as n from booking_room_day x join booking_room br on br.id = x.booking_room_id join booking b on b.id = br.booking_id
+            left join whole w on w.id = x.room_type_id
           where b.org_id = ${this.orgId} and b.status <> 'cancelled' and x.status = 'confirmed'
             and x.date >= ${today} and x.date < ${today}::date + ${nights}::int
-          group by 1),
-        shut as (
-          select d.date, count(*)::int as n from unit_block ub join d on d.date >= ub.date_from and d.date < ub.date_to
-          where ub.org_id = ${this.orgId} and ub.cancelled_at is null and ub.reduces_availability and ub.reason in ('maintenance', 'renovation')
           group by 1)
-        select d.date::text as date, coalesce(sold.n, 0) as sold, greatest(0, inventory.n - coalesce(shut.n, 0)) as rooms
-        from d cross join inventory left join sold on sold.date = d.date left join shut on shut.date = d.date order by d.date`,
+        select r.date::text as date, coalesce(max(sold.n), 0) as sold, sum(r.available)::int as rooms
+        from rooms r left join sold on sold.date = r.date group by r.date order by r.date`,
     );
     const revenue = await rawRows<{ currency: string; minor: string; last: string }>(
       this.tx,
@@ -204,7 +207,7 @@ export class DrizzleTodayRepository {
         (select count(*) from owner_statement where org_id = ${this.orgId} and state = 'draft')::int as statements,
         (select count(*) from owner_statement where org_id = ${this.orgId} and dispute_state = 'open')::int as disputes,
         (select count(*) from booking_revision where org_id = ${this.orgId} and acked_at is null and received_at < now() - interval '15 minutes')::int as unacked,
-        (select count(*) from payment_instrument where org_id = ${this.orgId} and vcc_effective_to is not null and vcc_effective_to < now() + interval '7 days' and vcc_effective_to > now())::int as cards`,
+        (select count(*) from payment_instrument pi where pi.org_id = ${this.orgId} and ${CARD_RUNS_OUT})::int as cards`,
     );
     const [payout] = await rawRows<{
       owner: string;
@@ -322,18 +325,20 @@ export class DrizzleTodayRepository {
           select ub.room_type_id, d.date, count(*)::int as n from unit_block ub join d on d.date >= ub.date_from and d.date < ub.date_to
           where ub.org_id = ${this.orgId} and ub.cancelled_at is null and ub.reduces_availability group by 1, 2)
         select plan.id as "ratePlanId", plan.room_type_id as "roomTypeId", plan.property_id as "propertyId", d.date::text as date,
-          plan.units, plan.units - coalesce(sold.n, 0) - coalesce(blocked.n, 0) as free, (rd.values->>'rate')::bigint as rate
+          plan.units, left_over.n as free, (rd.values->>'rate')::bigint as rate
         from plan cross join d
         join rate_day rd on rd.rate_plan_id = plan.id and rd.date = d.date
         left join sold on sold.room_type_id = plan.room_type_id and sold.date = d.date
         left join blocked on blocked.room_type_id = plan.room_type_id and blocked.date = d.date
+        -- a night another listing of the same rooms sold is not empty (spec 06 §6.2a)
+        left join availability_day ad on ad.room_type_id = plan.room_type_id and ad.date = d.date
+        cross join lateral (select plan.units - coalesce(sold.n, 0) - coalesce(blocked.n, 0) - coalesce(ad.taken, 0) as n) left_over
         where (rd.values->>'rate') is not null and not coalesce((rd.values->>'stopSell')::boolean, false)
           and not (rd.updated_at > ${nowIso}::timestamptz - interval '1 day' and rd.source not in (${sql.join(
             NOT_A_NEW_PRICE.map((x) => sql`${x}`),
             sql`, `,
           )}))
-          and plan.units - coalesce(sold.n, 0) - coalesce(blocked.n, 0) > 0
-          and (plan.units - coalesce(sold.n, 0) - coalesce(blocked.n, 0)) * 2 >= plan.units
+          and left_over.n > 0 and left_over.n * 2 >= plan.units
         order by plan.property_id, plan.room_type_id, d.date`,
     );
     return rows.map(({ rate, ...r }) => ({ ...r, rateMinor: Number(rate) }));

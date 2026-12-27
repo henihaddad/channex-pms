@@ -1,6 +1,7 @@
 import {
   credentialWindow,
   Id,
+  localToInstant,
   maskCredential,
   pickLanguage,
   readLanguages,
@@ -27,6 +28,9 @@ import { HOUSE_TIMES } from "./operations.js";
 /** The code `ac` opens the door when its guest comes (OPS-15): the door knows it, and early enough. */
 export const DOOR_KNOWS = sql`(ac.set_at is not null and (ac.set_from is null or ac.set_from <= ac.valid_from))`;
 
+/** The code `ac` is in force where its guest is: not one of a place they were moved away from. */
+const OPENS_NOW = sql`(ac.revoked_at is null and ac.property_id = (select h.property_id from booking h where h.id = ac.booking_id))`;
+
 /** Somebody has to put the code `ac` on the door, or give it the hours of the stay: `dueAtDoor` in SQL. */
 const DUE = sql`(ac.set_at is null or ac.set_from > ac.valid_from or ac.set_to < ac.valid_to
   or ac.valid_from - ac.set_from >= interval '12 hours' or ac.set_to - ac.valid_to >= interval '12 hours')`;
@@ -45,7 +49,7 @@ export const WAY_IN: SQL = sql`(select case
       when c.n > 0 then case when c.told then 'told' else 'ready' end
       when w.met then 'met' when w.door then 'not_set' else 'none' end
     from (select count(*) as n, bool_and(${DOOR_KNOWS}) as known, bool_and(ac.delivery_state = 'delivered') as told
-        from access_credential ac where ac.booking_id = b.id and ac.revoked_at is null) c,
+        from access_credential ac where ac.booking_id = b.id and ${OPENS_NOW}) c,
       (select coalesce(bool_or(wi.unit_id is null and wi.way = 'met'), false) as met, coalesce(bool_or(wi.unit_id is null and wi.way <> 'met'), false) as door,
           coalesce(bool_or(wi.unit_id is not null), false) as rooms
         from way_in wi where wi.property_id = b.property_id) w)`;
@@ -405,8 +409,9 @@ export class DrizzleAccessRepository {
     const out = new Map<string, Pick<StayWithCodes, "codes" | "was">>();
     if (bookingIds.length === 0) return out;
     const rows = await rawRows<
-      Omit<CodeInForce, "code" | "window" | "setHours"> &
+      Omit<CodeInForce, "code" | "window" | "setHours" | "elsewhere"> &
         CredentialWindow & {
+          elsewhere: { zone: string; left: string | null } | null;
           bookingId: string;
           codeEnc: string;
           setFrom: string | null;
@@ -417,16 +422,29 @@ export class DrizzleAccessRepository {
       this.tx,
       sql`select ac.id, ac.booking_id as "bookingId", ac.unit_id as "unitId", ac.made_by as "madeBy", ac.opens, ac.value_enc as "codeEnc",
             ${isoAt(sql`ac.valid_from`)} as "validFrom", ${isoAt(sql`ac.valid_to`)} as "validTo", ${isoAt(sql`ac.set_at`)} as "setAt",
-            ${isoAt(sql`ac.set_from`)} as "setFrom", ${isoAt(sql`ac.set_to`)} as "setTo", ac.revoked_at is not null as gone
-          from access_credential ac where ac.booking_id = any(${uuids(bookingIds)})
+            ${isoAt(sql`ac.set_from`)} as "setFrom", ${isoAt(sql`ac.set_to`)} as "setTo", ac.revoked_at is not null as gone,
+            case when ac.property_id <> b.property_id then json_build_object('zone', p.timezone,
+              'left', coalesce(
+                (select max(d.date) + 1 from booking_room br join booking_room_day d on d.booking_room_id = br.id
+                  where br.booking_id = ac.booking_id and d.property_id = ac.property_id),
+                -- moved on the day they came: no night there, and their bags all the same
+                (select (max(m.moved_at) at time zone p.timezone)::date from stay_move m join room_type rt on rt.id = m.from_room_type_id
+                  join stay_state ss on ss.booking_room_id = m.booking_room_id
+                  where m.booking_id = ac.booking_id and rt.property_id = ac.property_id and ss.checked_in_at < m.moved_at))) end as elsewhere
+          from access_credential ac join booking b on b.id = ac.booking_id join property p on p.id = ac.property_id
+          where ac.booking_id = any(${uuids(bookingIds)})
             and (ac.revoked_at is null or (ac.removed_at is null and ac.revoke_reason in ('cancelled', 'no_show', 'room_changed', 'way_changed')
               and not exists (select 1 from access_credential n where n.booking_id = ac.booking_id and n.issued_at > ac.issued_at and n.delivery_state = 'delivered')))
           order by ac.revoked_at desc nulls first, ac.issued_at desc, ac.id desc`,
     );
     for (const { bookingId, codeEnc, validFrom, validTo, setFrom, setTo, gone, ...c } of rows) {
       const of = out.get(bookingId) ?? { codes: [], was: [] };
+      const { left, zone } = c.elsewhere ?? { left: null, zone: "UTC" };
       of[gone ? "was" : "codes"].push({
         ...c,
+        elsewhere: c.elsewhere && {
+          until: left && new Date(localToInstant(left, "23:59", zone)).toISOString(),
+        },
         code: await this.crypto.open(codeEnc),
         window: { validFrom, validTo },
         setHours: setFrom && setTo ? { validFrom: setFrom, validTo: setTo } : null,
@@ -516,7 +534,7 @@ export class DrizzleAccessRepository {
   /** The codes of one stay as they stand, front door first. */
   async ofStay(bookingId: string): Promise<ShownCode[]> {
     return this.shown(
-      sql`ac.booking_id = ${bookingId} and ac.revoked_at is null`,
+      sql`ac.booking_id = ${bookingId} and ${OPENS_NOW}`,
       sql`ac.unit_id is not null, u.name, ac.id`,
     );
   }
@@ -545,7 +563,7 @@ export class DrizzleAccessRepository {
   async markTold(bookingId: string): Promise<void> {
     await this.tx.execute(
       sql`update access_credential ac set delivery_state = 'delivered'
-          where ac.booking_id = ${bookingId} and ac.org_id = ${this.orgId} and ac.revoked_at is null and ac.delivery_state <> 'delivered' and ${DOOR_KNOWS}`,
+          where ac.booking_id = ${bookingId} and ac.org_id = ${this.orgId} and ${OPENS_NOW} and ac.delivery_state <> 'delivered' and ${DOOR_KNOWS}`,
     );
   }
 
@@ -683,12 +701,12 @@ export class DrizzleAccessRepository {
           from turnover_task tt join unit u on u.id = tt.unit_id
           join way_in w on w.property_id = tt.property_id and w.way = 'per_guest' and w.setter = 'cleaner' and (w.unit_id = tt.unit_id or (w.unit_id is null and u.is_system_managed))
           join lateral (
-            select ac.id, ac.value_enc as v, ac.opens, ac.set_at is not null as set, br.checkin_date::text as arrival
+            select ac.id, ac.value_enc as v, ac.opens, ac.set_at is not null as set, coalesce(br.here_since, br.checkin_date)::text as arrival
             from access_credential ac join booking b on b.id = ac.booking_id
             join booking_room br on br.booking_id = b.id and (br.assigned_unit_id = tt.unit_id or (br.assigned_unit_id is null and u.is_system_managed))
             where ac.property_id = tt.property_id and ac.unit_id is not distinct from w.unit_id and ac.opens = w.opens and ac.revoked_at is null and ac.made_by <> 'fixed'
-              and b.status <> 'cancelled' and br.checkin_date >= tt.date
-            order by br.checkin_date, ac.issued_at desc limit 1) c on true
+              and b.status <> 'cancelled' and coalesce(br.here_since, br.checkin_date) >= tt.date
+            order by coalesce(br.here_since, br.checkin_date), ac.issued_at desc limit 1) c on true
           where tt.org_id = ${this.orgId} and tt.id = any(${uuids(taskIds)})
             and not exists (select 1 from turnover_task later where later.unit_id = tt.unit_id and later.id <> tt.id and later.state <> 'cancelled'
               and later.date <= c.arrival::date and (later.date, later.window_from, later.id) > (tt.date, tt.window_from, tt.id))`,
@@ -840,7 +858,7 @@ export async function doorCodes(
     tx,
     sql`select ac.value_enc as v, ac.value_masked as masked, ac.opens, u.name as room, ${isoAt(sql`ac.valid_from`)} as "validFrom", ${isoAt(sql`ac.valid_to`)} as "validTo"
         from access_credential ac left join unit u on u.id = ac.unit_id
-        where ac.booking_id = ${bookingId} and ac.revoked_at is null and ${DOOR_KNOWS} order by ac.unit_id is not null, u.name, ac.id`,
+        where ac.booking_id = ${bookingId} and ${OPENS_NOW} and ${DOOR_KNOWS} order by ac.unit_id is not null, u.name, ac.id`,
   );
   const codes: DoorCode[] = [];
   for (const r of rows)

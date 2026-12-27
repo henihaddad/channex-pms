@@ -288,22 +288,25 @@ export class DrizzleMessagingRepository {
     sla?: { firstResponseMinutes: number; resolutionHours: number },
   ): Promise<{ threadId: string; newInbound: number; created: boolean }> {
     const provider = providerCode(t.provider);
+    // the guest may have been moved to another listing since they booked (spec 08 §8.4b): the
+    // channel still writes to the old one, and it is still the same conversation
     const [booking] = t.bookingId
-      ? await rawRows<{ id: string; guest_id: string | null }>(
+      ? await rawRows<{ id: string; guest_id: string | null; property_id: string }>(
           this.tx,
-          sql`select id, guest_id from booking where property_id = ${propertyId} and channex_booking_id = ${t.bookingId}`,
+          sql`select id, guest_id, property_id from booking where org_id = ${this.orgId} and channex_booking_id = ${t.bookingId}`,
         )
       : [];
+    const at = booking?.property_id ?? propertyId;
     let [existing] = await rawRows<{ id: string; state: string }>(
       this.tx,
-      sql`select id, state from message_thread where property_id = ${propertyId} and provider_thread_id = ${t.id}`,
+      sql`select id, state from message_thread where property_id in (${propertyId}, ${at}) and provider_thread_id = ${t.id} limit 1`,
     );
     if (!existing && booking) {
       // we wrote first through `booking:<id>`: from now on it is the provider's thread, and an
       // answer goes back the way the guest wrote
       const [placeholder] = await rawRows<{ id: string; state: string }>(
         this.tx,
-        sql`select id, state from message_thread where property_id = ${propertyId} and provider_thread_id = ${"booking:" + t.bookingId}`,
+        sql`select id, state from message_thread where property_id in (${propertyId}, ${at}) and provider_thread_id = ${"booking:" + t.bookingId} limit 1`,
       );
       if (placeholder) {
         await this.tx.execute(
@@ -320,7 +323,7 @@ export class DrizzleMessagingRepository {
       await this.tx.insert(s.messageThread).values({
         id: threadId,
         orgId: this.orgId,
-        propertyId,
+        propertyId: at,
         providerThreadId: t.id,
         provider,
         bookingId: booking?.id ?? null,
@@ -1597,16 +1600,18 @@ export class DrizzleMessagingRepository {
     nowIso: string,
     responseSlaHours = 48,
   ): Promise<boolean> {
-    // the stay: by the provider's booking id, else by the OTA's own reservation code
+    // the stay: by the provider's booking id, else by the OTA's own reservation code; a guest who
+    // was moved reviews the listing they booked, not the one they slept in
     const [booking] = r.bookingId
       ? await rawRows<{ id: string }>(
           this.tx,
-          sql`select id from booking where property_id = ${propertyId} and channex_booking_id = ${r.bookingId}`,
+          sql`select id from booking where org_id = ${this.orgId} and channex_booking_id = ${r.bookingId}`,
         )
       : r.otaReservationCode
         ? await rawRows<{ id: string }>(
             this.tx,
-            sql`select id from booking where property_id = ${propertyId} and ota_reservation_code = ${r.otaReservationCode} limit 1`,
+            sql`select b.id from booking b where b.ota_reservation_code = ${r.otaReservationCode} and (b.property_id = ${propertyId}
+                or exists (select 1 from stay_move m join room_type rt on rt.id = m.from_room_type_id where m.booking_id = b.id and rt.property_id = ${propertyId})) limit 1`,
           )
         : [];
     const receivedAt = r.receivedAt ?? r.insertedAt;
@@ -1940,16 +1945,16 @@ export class DrizzleMessagingRepository {
    * state change on the open row; our own decision is never overwritten. Returns true when new.
    */
   async upsertRequest(propertyId: string, e: LiveFeedEvent, nowIso: string): Promise<boolean> {
+    const [booking] = e.bookingId
+      ? await rawRows<{ id: string; property_id: string }>(
+          this.tx,
+          sql`select id, property_id from booking where org_id = ${this.orgId} and channex_booking_id = ${e.bookingId}`,
+        )
+      : [];
     const [thread] = e.threadId
       ? await rawRows<{ id: string; booking_id: string | null }>(
           this.tx,
-          sql`select id, booking_id from message_thread where property_id = ${propertyId} and provider_thread_id = ${e.threadId}`,
-        )
-      : [];
-    const [booking] = e.bookingId
-      ? await rawRows<{ id: string }>(
-          this.tx,
-          sql`select id from booking where property_id = ${propertyId} and channex_booking_id = ${e.bookingId}`,
+          sql`select id, booking_id from message_thread where property_id in (${propertyId}, ${booking?.property_id ?? propertyId}) and provider_thread_id = ${e.threadId} limit 1`,
         )
       : [];
     const respondBy = requestDeadline(e);

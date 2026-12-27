@@ -10,10 +10,11 @@ import {
   cellOn,
   covers,
   keptWhy,
+  NOTHING_BOOKED,
   plural,
-  type Block,
   type GridHoliday,
   type GridProperty,
+  type OnTheBooks,
   type Stay,
   type Values,
 } from "@/components/calendar-shared";
@@ -74,7 +75,7 @@ export function CalendarMonth({
   const [property, setProperty] = useState<GridProperty | null>(null);
   const [holidays, setHolidays] = useState<GridHoliday[]>([]);
   const [typeId, setTypeId] = useState<string | null>(null);
-  const [stays, setStays] = useState<{ stays: Stay[]; blocks: Block[] }>({ stays: [], blocks: [] });
+  const [stays, setStays] = useState<OnTheBooks>(NOTHING_BOOKED);
   /** The two ends picked, in the order they were; `open` while the second is still to come. */
   const [sel, setSel] = useState<{ a: string; b: string; open: boolean } | null>(null);
   const [openStay, setOpenStay] = useState<Stay | null>(null);
@@ -95,10 +96,9 @@ export function CalendarMonth({
     setHolidays(body.holidays ?? []);
     // the bars need booking:read; without it the month still shows prices and availability
     setStays(
-      await loadStaysAction({ from: first, to: last, propertyIds: [pid] }).catch(() => ({
-        stays: [],
-        blocks: [],
-      })),
+      await loadStaysAction({ from: first, to: last, propertyIds: [pid] }).catch(
+        () => NOTHING_BOOKED,
+      ),
     );
   }, [pid, first, last, L.loadFailed, show]);
   useEffect(() => {
@@ -154,6 +154,10 @@ export function CalendarMonth({
   const kept = rt ? ahead.filter((d) => keptWhy(cellOn(rt.cells, d)) !== null).length : 0;
   const tips = plan ? ahead.filter((d) => tipOn(plan, d)) : [];
   const gaps = property && rt && plan ? gapsOf(property, rt, plan, stays.blocks, dates, today) : [];
+
+  /** A stay's card; nights slept here before a move belong to a stay that is elsewhere now. */
+  const openBar = (s: Stay) =>
+    s.gone ? router.push(`/reservations/${s.bookingId}`) : setOpenStay(s);
 
   /** A tap picks a night; the next one closes the range, and a third starts again. */
   const pick = (d: string) =>
@@ -341,15 +345,15 @@ export function CalendarMonth({
             today={today}
             rt={rt}
             plan={plan}
-            stays={stays.stays}
-            blocks={stays.blocks}
+            books={stays}
             holidays={names}
             currency={property.currency}
             label={`${property.title} · ${monthLong}`}
             picked={picked}
             onPick={pick}
             onRange={(a, b) => setSel({ a, b, open: false })}
-            onOpenStay={setOpenStay}
+            onOpenStay={openBar}
+            onOpenTaken={(bookingId) => router.push(`/reservations/${bookingId}`)}
             onOpenBlock={(b) =>
               setOpenBlock({
                 propertyId: b.propertyId,
@@ -411,7 +415,7 @@ export function CalendarMonth({
               await load();
               done(tn("tips.dismissed"));
             }}
-            onOpenStay={setOpenStay}
+            onOpenStay={openBar}
           />
         </Dock>
       ) : null}

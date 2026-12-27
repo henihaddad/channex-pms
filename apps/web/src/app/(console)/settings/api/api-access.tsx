@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Alert, announce, Button, Card, Field, Select } from "@/components/ui";
+import { Alert, announce, Button, Card, Field, KeptForm, Select } from "@/components/ui";
 import { createApiKeyAction, type CreateKeyState } from "./api-keys.actions";
 
 const LEVELS = ["full", "read_only", "messages", "prices"] as const;
@@ -132,7 +132,11 @@ export function ApiAccess({ baseUrl, children }: { baseUrl: string; children: Re
   return (
     <>
       <Card title={t("create")} description={t("createHint")}>
-        <form action={action} className="flex flex-col gap-4">
+        <KeptForm
+          action={action}
+          done={state.secret ? state : null}
+          className="flex flex-col gap-4"
+        >
           {state.error ? (
             <Alert>{state.error === "access" ? t("errorAccess") : t("errorName")}</Alert>
           ) : null}
@@ -167,7 +171,7 @@ export function ApiAccess({ baseUrl, children }: { baseUrl: string; children: Re
               {pending ? t("submitting") : t("submit")}
             </Button>
           </div>
-        </form>
+        </KeptForm>
         {state.secret ? (
           <div className="mt-4 flex flex-col gap-3">
             <Alert tone="warning" title={t("created", { name: state.name ?? "" })}>

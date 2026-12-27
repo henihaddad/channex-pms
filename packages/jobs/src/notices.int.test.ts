@@ -5,6 +5,8 @@ import {
   FakeClock,
   Id,
   ingestProperty,
+  noticePath,
+  noticeText,
   type Crypto,
   type DomainEvent,
   type Mailer,
@@ -34,7 +36,9 @@ import {
   type Tx,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
+import { recomputeAvailability } from "./availability.js";
 import { syncThreads } from "./messaging.js";
+import { moveStay } from "./moves.js";
 import {
   forgetOldNotices,
   lookForNews,
@@ -334,6 +338,50 @@ describe("a look", () => {
     expect(n!.facts.count).toBe(4);
     // told as one of four, they are not told again on their own
     expect(await lookForNews(deps, ORG)).toBe(0);
+  });
+
+  it("tells of rooms booked twice at once, until one of the guests has another place", async () => {
+    await book(loft, 95, 2);
+    await lookForNews(deps, ORG);
+    await clear();
+    const last = await book(loft, 96, 3, "Iris");
+    // the worker counts the rooms again with every booking
+    const now = clock.now().epochMilliseconds;
+    await org((tx) =>
+      recomputeAvailability(tx, ORG, loft.roomTypeId, day(96), day(98), now, "booking"),
+    );
+    await lookForNews(deps, ORG);
+    expect(await told()).toEqual([
+      "Maya booking_new",
+      "Maya double_booked",
+      "Tom booking_new",
+      "Tom double_booked",
+    ]);
+    const double = (userId: string) =>
+      org(async (tx) => {
+        const repo = new DrizzleNoticeRepository(tx, ORG, crypto);
+        const [reader] = await repo.people([userId]);
+        return (await repo.list(reader!, { limit: 10 })).find((n) => n.kind === "double_booked")!;
+      });
+    const n = await double(MAYA);
+    expect(noticePath(n, n.propertyId, () => true)).toBe(`/reservations/${last}/move`);
+    expect(noticeText(n, n.names, "en", now).title).toBe("Booked twice: Alfama Loft");
+    // the one night both are there
+    expect([n.facts.from, n.facts.to]).toEqual([day(96), day(97)]);
+    // told once, however often somebody looks
+    expect(await lookForNews(deps, ORG)).toBe(0);
+
+    const moved = await as(MAYA, (tx) =>
+      moveStay({ db: handle.db, clock, crypto, log }, tx, ORG, {
+        bookingId: last,
+        roomTypeId: flat.roomTypeId,
+        by: MAYA,
+      }),
+    );
+    expect(moved.ok).toBe(true);
+    await lookForNews(deps, ORG);
+    expect((await double(MAYA)).settledAt).not.toBeNull();
+    expect((await double(TOM)).settledAt).not.toBeNull();
   });
 
   it("asks for an answer to a guest, and stops when somebody has given it", async () => {

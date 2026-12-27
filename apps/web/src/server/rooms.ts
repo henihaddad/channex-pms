@@ -19,7 +19,7 @@ import {
   sql,
   type PropertyRoomPlan,
 } from "@pms/db";
-import { planPlace, recomputeAvailability, recountNights, type RoomChange } from "@pms/jobs";
+import { planAround, recomputeAvailability, recountNights, type RoomChange } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -75,8 +75,7 @@ async function followMoves(
 }
 
 export async function replanProperty(ctx: ActorCtx, propertyId: string): Promise<void> {
-  const c = await container();
-  await planPlace(ctx.tx, c.clock, ctx.orgId, propertyId);
+  await planAround(ctx.tx, (await container()).clock, ctx.orgId, [propertyId]);
 }
 
 /**
@@ -337,16 +336,7 @@ export async function blockRoom(ctx: ActorCtx, i: BlockInput): Promise<Blocked> 
     ...(i.issueId ? { maintenanceIssueId: i.issueId } : {}),
     createdBy: ctx.userId,
   });
-  await recomputeAvailability(
-    ctx.tx,
-    ctx.orgId,
-    i.propertyId,
-    unit.roomTypeId,
-    i.from,
-    to,
-    Date.now(),
-    "block",
-  );
+  await recomputeAvailability(ctx.tx, ctx.orgId, unit.roomTypeId, i.from, to, Date.now(), "block");
   if (leavesACleanBehind(i.reason)) await replanProperty(ctx, i.propertyId);
   return { ok: true, blockId };
 }
@@ -371,7 +361,6 @@ export async function unblockRoom(
     await recomputeAvailability(
       ctx.tx,
       ctx.orgId,
-      b.propertyId,
       b.roomTypeId,
       b.dateFrom,
       b.dateTo,
@@ -405,16 +394,7 @@ export async function restoreBlock(
     if (guest !== null) return { ok: false, guest, room: unit.name };
   }
   await ctx.tx.execute(sql`update unit_block set cancelled_at = null where id = ${blockId}`);
-  await recomputeAvailability(
-    ctx.tx,
-    ctx.orgId,
-    propertyId,
-    b.roomTypeId,
-    b.from,
-    b.to,
-    Date.now(),
-    "block",
-  );
+  await recomputeAvailability(ctx.tx, ctx.orgId, b.roomTypeId, b.from, b.to, Date.now(), "block");
   if (leavesACleanBehind(b.reason)) await replanProperty(ctx, propertyId);
   return { ok: true, blockId };
 }

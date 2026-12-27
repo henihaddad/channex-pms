@@ -1,6 +1,7 @@
 import { channelKey } from "../pricing/defaults.js";
 import type { CleanTime, Notice, NoticeFacts, NoticeKind, NoticeTopic } from "./types.js";
 import { NOTICE_KINDS, NOTICE_TOPICS, topicOf } from "./types.js";
+import { LocalDate } from "../shared/local-date.js";
 import { localTime } from "../shared/zone-time.js";
 
 /**
@@ -101,6 +102,46 @@ export function bookingNews(rows: readonly WrittenBooking[], nowMs: number): New
     });
   });
 }
+
+// ---- double bookings -------------------------------------------------------------------------
+
+/** Too many stays for the rooms there are, as their alert tells it (spec 06 §6.2b). */
+export interface DoubleBooked {
+  alertId: string;
+  propertyId: string;
+  zone: string;
+  /** Sold, and the room is out of use. */
+  closed: boolean;
+  /** The nights that are short, first to last. */
+  nights: readonly string[];
+  /** The stay that was booked last: usually the one to move. */
+  bookingId: string;
+  atMs: number;
+}
+
+export const doubleNews = (rows: readonly DoubleBooked[], nowMs: number): News[] =>
+  rows.flatMap((r): News[] => {
+    const [first] = r.nights;
+    if (!first) return [];
+    return [
+      {
+        kind: "double_booked",
+        subjectId: r.alertId,
+        propertyId: r.propertyId,
+        facts: {
+          bookingId: r.bookingId,
+          from: first,
+          to: LocalDate.parse(r.nights.at(-1)!).plusDays(1).toString(),
+          ...(r.closed ? { why: "closed" } : {}),
+        },
+        urgent: soon(first, r.zone, nowMs),
+        key: `double:${r.alertId}`,
+        atMs: r.atMs,
+        only: null,
+        by: null,
+      },
+    ];
+  });
 
 // ---- requests --------------------------------------------------------------------------------
 
@@ -701,6 +742,7 @@ export const disputeNews = (
 /** Everything written since the last look, as the worker reads it. */
 export interface WrittenSince {
   bookings: WrittenBooking[];
+  doubles: DoubleBooked[];
   requests: OpenRequest[];
   threads: WaitingThread[];
   reviews: WrittenReview[];
@@ -728,6 +770,7 @@ export function newsIn(
   const own = ownCleanNews(w.givenCleans, nowMs);
   const news = [
     ...bookingNews(w.bookings, nowMs),
+    ...doubleNews(w.doubles, nowMs),
     ...requestNews(w.requests, sinceMs, nowMs),
     ...messageNews(w.threads, sinceMs, nowMs),
     ...reviewNews(w.reviews, nowMs),

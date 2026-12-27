@@ -87,6 +87,8 @@ export interface Stay {
   unitId: string | null;
   state: "expected" | "checked_in" | "checked_out" | "no_show";
   locked: boolean;
+  /** Nights slept here before the guest was moved elsewhere: over, and nothing to change. */
+  gone: boolean;
   from: string;
   to: string;
   guest: string;
@@ -102,6 +104,28 @@ export interface Block {
   reason: string;
   note: string | null;
 }
+/** Nights others took: the same rooms, sold or closed under another name (spec 06 §6.2a). */
+export interface Taken {
+  propertyId: string;
+  roomTypeId: string;
+  from: string;
+  to: string;
+  places: Array<{ propertyTitle: string; roomTypeTitle: string; nextDoor: boolean }>;
+  count: number;
+  /** The stay or block it is, when it is only one. */
+  only: {
+    bookingId: string | null;
+    bookingRoomId: string | null;
+    guest: string;
+    reason: string | null;
+  } | null;
+}
+export interface OnTheBooks {
+  stays: Stay[];
+  blocks: Block[];
+  taken: Taken[];
+}
+export const NOTHING_BOOKED: OnTheBooks = { stays: [], blocks: [], taken: [] };
 
 export const fmt = (s: string, vars: Record<string, string | number>): string =>
   s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));

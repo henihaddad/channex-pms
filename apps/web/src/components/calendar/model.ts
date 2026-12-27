@@ -17,6 +17,7 @@ import {
   type GridSeason,
   type RateCell,
   type Stay,
+  type Taken,
   type Tip,
 } from "@/components/calendar-shared";
 
@@ -25,7 +26,7 @@ export const hasRooms = (rt: GridRoomType): boolean => rt.units.length > 1;
 
 /** Stays of a room type that wait for a room, in as few rows as they need. */
 export const waitingLanes = (rt: GridRoomType, stays: readonly Stay[]): Stay[][] =>
-  packLanes(stays.filter((s) => s.roomTypeId === rt.id && s.unitId === null));
+  packLanes(stays.filter((s) => s.roomTypeId === rt.id && s.unitId === null && !s.gone));
 
 /** The rooms, stays and blocks of one property as the move rules want them. */
 export const roomPlanOf = (
@@ -33,7 +34,7 @@ export const roomPlanOf = (
   stays: readonly Stay[],
   blocks: readonly Block[],
 ): RoomPlan => ({
-  stays: stays.filter((s) => s.propertyId === p.id),
+  stays: stays.filter((s) => s.propertyId === p.id && !s.gone),
   units: p.roomTypes.flatMap((rt) => rt.units.map((u) => ({ ...u, roomTypeId: rt.id }))),
   blocks: blocks.filter((b) => b.propertyId === p.id),
 });
@@ -101,5 +102,40 @@ export const seasonOf = (p: GridProperty, date: string): GridSeason | undefined 
 /** The stay a card was opened from, as the calendar has it now: a card opened while a change was
  *  still on its way shows the new dates as soon as the calendar does. */
 export function asItIsNow(stays: Stay[], opened: Stay): Stay {
-  return stays.find((s) => s.bookingRoomId === opened.bookingRoomId) ?? opened;
+  return stays.find((s) => s.bookingRoomId === opened.bookingRoomId && !s.gone) ?? opened;
+}
+
+/** Whether a stay can still go to another place: its guest is coming or here, until they leave. */
+export const canStillMove = (s: Stay, today: string): boolean =>
+  !s.gone && s.state !== "checked_out" && s.state !== "no_show" && s.to > today;
+
+/** The page that moves a stay to another place, with one picked when it is known. */
+export const moveHref = (
+  s: Pick<Stay, "bookingId" | "bookingRoomId">,
+  toRoomType?: string,
+): string =>
+  `/reservations/${s.bookingId}/move?room=${s.bookingRoomId}${toRoomType ? `&to=${toRoomType}` : ""}`;
+
+/**
+ * Whether a stay fits into another place, as far as this screen knows: a room is free on each of
+ * its nights from tonight on. Nights only its own guest took are free too, because they would
+ * sleep in the same rooms.
+ */
+export function freeFor(
+  rt: GridRoomType,
+  stay: Stay,
+  taken: readonly Taken[],
+  dates: readonly string[],
+  today: string,
+): boolean {
+  const own = taken.filter(
+    (x) => x.roomTypeId === rt.id && x.only?.bookingRoomId === stay.bookingRoomId,
+  );
+  return dates.every(
+    (d) =>
+      d < today ||
+      !covers(stay, d) ||
+      (cellOn(rt.cells, d)?.[1] ?? 1) > 0 ||
+      own.some((x) => covers(x, d)),
+  );
 }

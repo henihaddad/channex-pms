@@ -183,34 +183,3 @@ export function packLanes<T extends { from: string; to: string }>(items: readonl
   }
   return lanes;
 }
-
-/**
- * Keep the rooms of a booking when a later revision changes it: a room of the same type keeps
- * its identity (and with it the unit, the check-in and the lock), whatever its dates do. Returns
- * for each new room the old one it continues, or null for a room the guest added.
- */
-export function continueRooms(
-  before: ReadonlyArray<{ id: string; roomTypeId: string | null; from: string; to: string }>,
-  after: ReadonlyArray<{ roomTypeId: string | null; from: string; to: string }>,
-): Array<string | null> {
-  const left = [...before];
-  const take = (i: number): string => left.splice(i, 1)[0]!.id;
-  const out: Array<string | null> = after.map(() => null);
-  // same type and same dates first, then same type with the most nights in common
-  after.forEach((a, k) => {
-    const i = left.findIndex(
-      (b) => b.roomTypeId === a.roomTypeId && b.from === a.from && b.to === a.to,
-    );
-    if (i >= 0) out[k] = take(i);
-  });
-  after.forEach((a, k) => {
-    if (out[k] !== null) return;
-    let best = -1;
-    for (let i = 0; i < left.length; i++) {
-      if (left[i]!.roomTypeId !== a.roomTypeId) continue;
-      if (best < 0 || (overlaps(left[i]!, a) && !overlaps(left[best]!, a))) best = i;
-    }
-    if (best >= 0) out[k] = take(best);
-  });
-  return out;
-}

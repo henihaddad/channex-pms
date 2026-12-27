@@ -137,7 +137,7 @@ export async function planBasis(
     rules: rules.map((r) => ({ ...r, channels: r.channels.map(channelKey) })),
     totalMinor: stayCost(stay),
     currency: stay.currency,
-    propertyId: stay.propertyId,
+    propertyId: stay.soldAt,
     channel: soldHere(stay.otaName) ? "direct" : channelKey(stay.otaName),
     arrival: stay.arrivalDate,
     bookedOn: stay.bookedOn,

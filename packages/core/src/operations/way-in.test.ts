@@ -198,6 +198,32 @@ describe("the codes of a stay (OPS-15, INV-14)", () => {
     const box = [perGuest({ unitId: "r3", opens: "key_box" })];
     expect(planCodes(room("r3"), box, [], BEFORE, [r3]).map((s) => s.do)).toEqual(["issue"]);
   });
+  it("a guest moved to another place: a code for the new door, and the old one until that night", () => {
+    const until = "2027-04-12T21:59:00.000Z";
+    const front = guests({ id: "old", elsewhere: { until } });
+    const shorter = { ...front.window, validTo: until };
+    const steps = planCodes(stay(), [perGuest()], [front], BEFORE);
+    expect(steps).toEqual([
+      { do: "keep", id: "old", opens: "door", window: shorter },
+      expect.objectContaining({ do: "issue", unitId: null, window: april(10, 14) }),
+    ]);
+    // the same code of another place is not the code of this one, and asked again nothing is left to do
+    const now = [guests({ id: "new" }), { ...front, window: shorter }];
+    expect(planCodes(stay(), [perGuest()], now, BEFORE)).toEqual([]);
+    // who never slept there has nothing to fetch, and what they had there does not open the new door
+    const never = { ...front, elsewhere: { until: null } };
+    expect(planCodes(stay(), [perGuest()], [never], BEFORE, [never]).map((s) => s.do)).toEqual([
+      "revoke",
+      "issue",
+    ]);
+    // back in the first place its code has the whole stay again
+    expect(
+      planCodes(stay(), [perGuest()], [guests({ id: "old", window: shorter })], BEFORE),
+    ).toEqual([{ do: "keep", id: "old", opens: "door", window: april(10, 14) }]);
+    expect(planCodes(stay({ over: "cancelled" }), [perGuest()], [front], BEFORE)).toEqual([
+      { do: "revoke", id: "old", why: "cancelled" },
+    ]);
+  });
   it("a stay that is over gets nothing new", () => {
     expect(planCodes(stay(), [way()], [], Date.parse("2027-04-14T12:00:00Z"))).toEqual([]);
   });
@@ -243,6 +269,12 @@ describe("the codes of a stay (OPS-15, INV-14)", () => {
         code: fc.constantFrom("4711", "2580", "739154"),
         window,
         set: fc.option(fc.option(window, { nil: null }), { nil: undefined }),
+        elsewhere: fc.constantFrom(
+          null,
+          null,
+          { until: null },
+          { until: "2027-04-09T21:59:00.000Z" },
+        ),
       }),
       { maxLength: 5, selector: (c) => c.id },
     )
@@ -263,12 +295,15 @@ describe("the codes of a stay (OPS-15, INV-14)", () => {
           expect(now).toEqual([]);
           return;
         }
-        const units = now.map((c) => c.unitId);
+        for (const c of now.filter((x) => x.elsewhere))
+          expect(c.window.validTo <= c.elsewhere!.until!).toBe(true);
+        const here = now.filter((c) => !c.elsewhere);
+        const units = here.map((c) => c.unitId);
         expect(new Set(units).size).toBe(units.length);
         for (const door of w.filter((x) => x.way !== "met"))
           if (door.unitId === null || s.rooms.some((r) => r.unitId === door.unitId))
             expect(units).toContain(door.unitId);
-        for (const c of now) {
+        for (const c of here) {
           if (c.unitId !== null) expect(s.rooms.some((r) => r.unitId === c.unitId)).toBe(true);
           // nobody is told the code of another place
           if (c.madeBy === "fixed") expect(w.find((x) => x.unitId === c.unitId)?.code).toBe(c.code);

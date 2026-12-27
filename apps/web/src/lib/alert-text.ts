@@ -1,5 +1,5 @@
 import type { AlertParams } from "@pms/core";
-import { channelLabel, dayMonth, listed, money } from "./format";
+import { channelLabel, dayMonth, listed, money, nightRuns } from "./format";
 
 /** The part of a translator these sentences need: `alertsPage`. */
 type Say = ((key: string, values?: Record<string, string | number>) => string) & {
@@ -33,6 +33,7 @@ export function alertText(
       dates.map((d) => dayMonth(d, locale)),
       locale,
     );
+    values["nights"] = nightRuns(dates, locale);
   }
   if (a.type === "sync_degraded") {
     values["count"] = n("failed") + n("conflicted");

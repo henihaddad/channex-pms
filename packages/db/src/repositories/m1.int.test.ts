@@ -25,8 +25,7 @@ const RT = Id.next();
 const RP = Id.next();
 const actor = { type: "system" as const, id: "t" };
 const OCTOBER = {
-  propertyId: PROP,
-  roomTypeId: RT,
+  roomTypeIds: [RT],
   from: "2026-10-01",
   to: "2026-10-05",
   nowIso: "2026-09-15T12:00:00Z",
@@ -235,7 +234,7 @@ describe("DrizzleBookingRepository", () => {
         customer: { name: "Ana", surname: "Silva" },
       });
       expect(p?.rooms[0]?.days).toEqual({ "2026-10-01": 10000, "2026-10-02": 10000 });
-      expect((await roomUse(tx, OCTOBER))?.stays.map((x) => x.nights)).toEqual([
+      expect((await roomUse(tx, OCTOBER)).get(RT)?.stays.map((x) => x.nights)).toEqual([
         ["2026-10-01", "2026-10-02"],
       ]);
       const [g] = await tx.select().from(s.guest);
@@ -273,7 +272,7 @@ describe("DrizzleBookingRepository", () => {
       ),
     );
     await withTenant(handle.db, { orgId: ORG, actor }, async (tx) => {
-      expect((await roomUse(tx, OCTOBER))?.stays).toEqual([]);
+      expect((await roomUse(tx, OCTOBER)).get(RT)?.stays).toEqual([]);
       const revisions = await tx.select().from(s.bookingRevision);
       expect(revisions).toHaveLength(2);
       await expect(

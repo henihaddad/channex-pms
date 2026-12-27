@@ -8,8 +8,7 @@ import {
   DrizzleSeasonRepository,
   loadStays,
   saveNightNotes,
-  type GridBlock,
-  type GridStay,
+  type GridStays,
 } from "@pms/db";
 import { savePricingRules } from "@/server/fees";
 import { repriceProperty } from "@/server/smart-pricing";
@@ -22,12 +21,12 @@ const staysInput = z.object({
   propertyIds: z.array(z.string().uuid()).max(500),
 });
 
-/** The bookings and blocks behind the calendar's bars (CAL-2a), for the listings on screen. */
-export const loadStaysAction = withPermission<
-  [z.infer<typeof staysInput>],
-  { stays: GridStay[]; blocks: GridBlock[] }
->("booking:read", { scope: "organization", schema: staysInput, audit: false }, async (ctx, q) =>
-  loadStays(ctx.tx, { dateFrom: q.from, dateTo: q.to, propertyIds: q.propertyIds }),
+/** The bookings and blocks behind the calendar's bars (CAL-2a), and what linked listings sold. */
+export const loadStaysAction = withPermission<[z.infer<typeof staysInput>], GridStays>(
+  "booking:read",
+  { scope: "organization", schema: staysInput, audit: false },
+  async (ctx, q) =>
+    loadStays(ctx.tx, { dateFrom: q.from, dateTo: q.to, propertyIds: q.propertyIds }),
 );
 
 const notesInput = z.object({

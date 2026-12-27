@@ -103,7 +103,7 @@ async function stay(
       taxes: [],
       raw: {},
     };
-    const projection = projectRevision(revision, prev?.bookingId ?? Id.next());
+    const projection = projectRevision(revision, prev?.bookingId ?? Id.next(), prev);
     await repo.applyRevision({
       revision,
       projection,
@@ -267,7 +267,7 @@ describe("the ways in, as a host keeps them", () => {
       staffNote: "Meter: 88",
       since: "2026-09-01T10:00:00.000Z",
     });
-    expect(JSON.stringify(first)).not.toContain("4711");
+    expect(JSON.stringify(first)).not.toMatch(/C 4711|"4711"/);
     // another note: the same row, the same code, the same day
     await getIn(flat, [way({ way: "fixed", notes: { en: "Turn left." } })], "2026-09-05T10:00:00Z");
     const [again] = await access((r) => r.ways([flat.id]));

@@ -5,8 +5,10 @@ import {
   type GridRoomType,
   type GridUnit,
   type Stay,
+  type Taken,
 } from "@/components/calendar-shared";
 import { hasRooms, waitingLanes } from "./model";
+import { rowBars, type RowBar } from "./row-bars";
 
 /** One line of the strip: a listing, a room type, a price, a room, or the stays with no room yet. */
 export type Row =
@@ -54,8 +56,14 @@ const ROW_H: Record<RowKind, number> = {
   waiting: 34,
   unit: 34,
 };
-export const rowHeight = (row: Row | undefined): number =>
-  row?.kind === "rate_plan" && row.hero ? 54 : ROW_H[row?.kind ?? "rate_plan"];
+/** What a bar needs of a row's height. */
+const LANE_H = 27;
+/** A row, as high as the bars that share a night on it need. */
+export const rowHeight = (row: Row | undefined, lanes = 1): number =>
+  Math.max(
+    row?.kind === "rate_plan" && row.hero ? 54 : ROW_H[row?.kind ?? "rate_plan"],
+    lanes > 1 ? lanes * LANE_H : 0,
+  );
 
 /** The rows under a room type: first who still waits for a room, then every room. */
 function roomRows(property: GridProperty, roomType: GridRoomType, stays: readonly Stay[]): Row[] {
@@ -147,11 +155,21 @@ export function buildRows(
   return out;
 }
 
-/** The stays drawn on a row, as bars. */
-export function staysOnRow(row: Row, byType: ReadonlyMap<string, Stay[]>): readonly Stay[] {
-  if (row.kind === "unit" || row.kind === "waiting") return row.stays;
+/**
+ * The bars drawn on a row: the stays of a room, or on the row of a place with one room its stays
+ * and what other listings sold of it (spec 06 §6.2a). Where there are several rooms, the row says
+ * how many are left instead.
+ */
+export function barsOnRow(
+  row: Row,
+  stays: ReadonlyMap<string, readonly Stay[]>,
+  taken: ReadonlyMap<string, readonly Taken[]>,
+): readonly RowBar[] {
+  if (row.kind === "unit" || row.kind === "waiting") return rowBars(row.stays, []);
   if (row.kind === "property" || row.roomType.countOfRooms !== 1) return [];
-  return row.kind === "room_type" || row.hero ? (byType.get(row.roomType.id) ?? []) : [];
+  if (row.kind === "rate_plan" && !row.hero) return [];
+  const id = row.roomType.id;
+  return rowBars(stays.get(id) ?? [], taken.get(id) ?? []);
 }
 
 /** Which row this is, for every cell's name: listing, then room type, then plan or room. */

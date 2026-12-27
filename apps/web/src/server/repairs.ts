@@ -209,7 +209,6 @@ export async function roomBackOnSale(
   await recomputeAvailability(
     ctx.tx,
     ctx.orgId,
-    freed.propertyId,
     freed.roomTypeId,
     freed.dateFrom,
     freed.dateTo,

@@ -15,9 +15,20 @@ import { onboarding } from "@/server/onboarding";
 import { currentUserProfile, memberships } from "@/server/auth-flows";
 import type { DoorsNeed } from "@/server/getting-in";
 import type { RequestsNeed } from "@/server/requests";
-import type { TodayView } from "@/server/today";
+import type { ClashNeed, TodayView } from "@/server/today";
 import { alertText } from "@/lib/alert-text";
-import { day, elapsed, exactMoney, money, percent, signed, stay, timeLeft } from "@/lib/format";
+import {
+  day,
+  elapsed,
+  exactMoney,
+  listed,
+  money,
+  nightRuns,
+  percent,
+  signed,
+  stay,
+  timeLeft,
+} from "@/lib/format";
 import { payoutReason } from "@/lib/payout-reason";
 import { placeName } from "@/lib/place";
 import { FirstRun } from "./first-run";
@@ -267,7 +278,7 @@ async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
     getTranslations("owners"),
   ]);
   const { payouts, statements, unacked, disputes, expiringCards } = d.elsewhere;
-  const needs: LinkNeed[] = [];
+  const needs: LinkNeed[] = await clashNeeds(d.clashes, locale);
   if (d.requests) needs.push(await requestNeed(d.requests, locale));
   if (d.doors) needs.push(...(await doorNeeds(d.doors, d.today, locale)));
   if (payouts.first)
@@ -334,6 +345,7 @@ async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
     const { title, detail } = alertText(a, ta, locale);
     needs.push({
       key: `alert-${a.id}`,
+      id: "alert",
       title,
       sub: detail,
       href: a.link,
@@ -342,6 +354,48 @@ async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
     });
   }
   return needs;
+}
+
+/** So many guests are named: more of them are a hotel's, and the number says more than the names. */
+const NAMED = 3;
+
+/** Rooms booked twice come before everything else, with whom to move and where to (spec 06 §6.2b). */
+async function clashNeeds(clashes: readonly ClashNeed[], locale: string): Promise<LinkNeed[]> {
+  if (clashes.length === 0) return [];
+  const [tn, t, tr] = await Promise.all([
+    getTranslations("dashboard.t.need.clash"),
+    getTranslations("reservations.move.clash"),
+    getTranslations("reservations"),
+  ]);
+  return clashes.map((c) => {
+    const nights = nightRuns(c.nights, locale);
+    const guests = new Map(c.stays.map((s) => [s.bookingId, s.guest?.short ?? tr("guest")]));
+    const names = listed([...guests.values()], locale);
+    const places = new Set(c.stays.map((s) => placeName(s.propertyTitle, s.roomTypeTitle)));
+    const what = c.kind === "closed" ? "closed" : guests.size > 1 ? "stays" : "alone";
+    return {
+      key: `clash-${c.key}`,
+      id: "clash",
+      first: true,
+      tone: "danger",
+      title:
+        guests.size > NAMED
+          ? t(c.kind, { by: c.by, nights })
+          : tn(what, { nights, names: names || tr("guest") }),
+      sub: [
+        listed([...places], locale),
+        c.way.kind === "free"
+          ? tn("free", { name: c.move.guest?.short ?? tr("guest"), place: c.way.place })
+          : c.way.kind === "unknown"
+            ? null
+            : tn(c.way.kind),
+      ]
+        .filter((x) => x !== null)
+        .join(" · "),
+      href: `/reservations/${c.move.bookingId}/move?room=${c.move.bookingRoomId}`,
+      cta: t("bannerGo"),
+    };
+  });
 }
 
 /** Airbnb gives a day: who asks, for what, and how long is left (spec 09 §9.12). */

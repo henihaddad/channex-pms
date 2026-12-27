@@ -67,7 +67,6 @@ export {
 } from "./assignment.js";
 export {
   checkRoomMoves,
-  continueRooms,
   dropOnRoom,
   packLanes,
   roomsForNew,

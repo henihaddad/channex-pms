@@ -7,12 +7,15 @@ import {
   type GridProperty,
   type GridRoomType,
   type Stay,
+  type Taken,
 } from "@/components/calendar-shared";
+import type { CalendarLabels } from "@/components/calendar-labels";
 import { draggedDates, evaluateDrop } from "./drop";
-import { asItIsNow, gapFix, gapsOf, roomPlanOf } from "./model";
+import { asItIsNow, canStillMove, freeFor, gapFix, gapsOf, roomPlanOf } from "./model";
 import { weekPiece, weeksOf } from "./month-weeks";
-import { buildRows, staysOnRow } from "./rows";
-import { barSpan } from "./stay-bar";
+import { inLanes, lanesOf, rowBars, takenWords, whoHas, type Span } from "./row-bars";
+import { barsOnRow, buildRows, rowHeight } from "./rows";
+import { barSpan, barTop } from "./stay-bar";
 import type { StayDrag } from "./use-stay-drag";
 
 const say = (key: string, vars?: Record<string, string | number>): string =>
@@ -62,6 +65,7 @@ const stay = (id: string, from: string, to: string, over: Partial<Stay> = {}): S
   unitId: "r1",
   state: "expected",
   locked: false,
+  gone: false,
   from,
   to,
   guest: `Guest ${id}`,
@@ -202,9 +206,148 @@ describe("rows", () => {
       ["suite", all.slice(2)],
     ]);
     const drawn = buildRows([hotel], all, view).flatMap((r) =>
-      staysOnRow(r, byType).map((s) => s.bookingRoomId),
+      barsOnRow(r, byType, new Map()).map((b) => b.stay!.bookingRoomId),
     );
     expect([...drawn].sort()).toEqual(["s1", "s2", "s3"]);
+  });
+
+  it("nights slept before a move stay in their room, and wait for none", () => {
+    const [here, nowhere] = [
+      stay("s1", "2027-01-01", "2027-01-03", { gone: true }),
+      stay("s2", "2027-01-01", "2027-01-03", { gone: true, unitId: null }),
+    ];
+    const rows = buildRows([hotel], [here, nowhere], view);
+    expect(rows.filter((r) => r.kind === "waiting")).toEqual([]);
+    expect(rows.flatMap((r) => (r.kind === "unit" ? r.stays : []))).toEqual([here]);
+    // and nobody has to go around them
+    expect(roomPlanOf(hotel, [here, nowhere], []).stays).toEqual([]);
+  });
+});
+
+describe("bars that share nights", () => {
+  const night = (n: number): string => addDays(D0, n);
+  const span = (from: number, length: number): Span => ({
+    from: night(from),
+    to: night(from + length),
+  });
+  const overlap = (a: Span, b: Span): boolean => a.from < b.to && b.from < a.to;
+
+  it("leaves stays that follow each other on the same day in one lane", () => {
+    const [ana, tom] = [span(0, 3), span(3, 2)];
+    expect(inLanes([tom, ana])).toEqual([
+      { bar: ana, lane: 0, of: 1 },
+      { bar: tom, lane: 0, of: 1 },
+    ]);
+  });
+
+  it("puts two guests in one room above each other, and nobody else", () => {
+    const [ana, tom, later] = [span(0, 3), span(2, 3), span(6, 1)];
+    expect(inLanes([ana, tom, later])).toEqual([
+      { bar: ana, lane: 0, of: 2 },
+      { bar: tom, lane: 1, of: 2 },
+      { bar: later, lane: 0, of: 1 },
+    ]);
+  });
+
+  it("never draws one bar over another, and never makes a bar lower than it has to be", () => {
+    let crowded = 0;
+    fc.assert(
+      fc.property(
+        fc.array(fc.tuple(fc.integer({ min: 0, max: 20 }), fc.integer({ min: 1, max: 6 })), {
+          maxLength: 12,
+        }),
+        (raw) => {
+          const bars = raw.map(([from, length]) => span(from, length));
+          const drawn = inLanes(bars);
+          expect(drawn).toHaveLength(bars.length);
+          const row = { h: 0 };
+          row.h = rowHeight(undefined, Math.max(1, ...drawn.map((d) => d.of)));
+          for (const a of drawn) {
+            expect(a.lane).toBeLessThan(a.of);
+            // inside the row, and clear of the bar above it
+            expect(barTop(row.h, a)).toBeGreaterThanOrEqual(0);
+            expect(barTop(row.h, a) + 25).toBeLessThanOrEqual(row.h);
+            for (const b of drawn)
+              if (a !== b && overlap(a.bar, b.bar)) {
+                expect(b.of).toBe(a.of);
+                expect(Math.abs(barTop(row.h, a) - barTop(row.h, b))).toBeGreaterThanOrEqual(27);
+              }
+          }
+          // as many lanes as guests on the fullest night of the group, which is as few as can be
+          for (const a of drawn) {
+            const most = Math.max(
+              ...Array.from({ length: 27 }, (_, n) => {
+                const here = drawn.filter((d) => overlap(d.bar, span(n, 1)));
+                return here.some((d) => d.of === a.of) ? here.length : 0;
+              }),
+            );
+            expect(a.of).toBeLessThanOrEqual(most);
+            if (a.of > 1) crowded += 1;
+          }
+        },
+      ),
+    );
+    expect(crowded).toBeGreaterThan(50);
+  });
+
+  const L = {
+    guest: "Guest",
+    blocked: "Blocked",
+    block_maintenance: "Maintenance",
+    doubleBooking: "Double booking",
+    takenBy: "{place} · {who}",
+    takenMany: "{n, plural, one {# stay} other {# stays}} · {place}",
+  } as CalendarLabels;
+  const taken = (from: string, to: string, over: Partial<Taken> = {}): Taken => ({
+    propertyId: "flat",
+    roomTypeId: "flat",
+    from,
+    to,
+    places: [{ propertyTitle: "Villa", roomTypeTitle: "Villa", nextDoor: false }],
+    count: 1,
+    only: { bookingId: "b-tom", bookingRoomId: "tom", guest: "Tom Berger", reason: null },
+    ...over,
+  });
+
+  it("says a double booking on both bars, and who has the nights", () => {
+    const ana = stay("ana", "2027-01-01", "2027-01-04");
+    const bars = rowBars([ana], [taken("2027-01-03", "2027-01-06")]);
+    expect(bars.map((b) => [b.double, b.of])).toEqual([
+      [true, 2],
+      [true, 2],
+    ]);
+    expect(lanesOf(bars)).toBe(2);
+    expect(whoHas(bars, L, "Direct", "en")).toBe(
+      "Double booking · Guest ana · Direct · Villa · Tom Berger",
+    );
+    expect(whoHas([], L, "Direct", "en")).toBeNull();
+  });
+
+  it("draws the next guest beside one who never came, without calling it a double booking", () => {
+    const [never, next] = [
+      stay("ana", "2027-01-01", "2027-01-04", { state: "no_show" }),
+      stay("bo", "2027-01-02", "2027-01-04"),
+    ];
+    expect(rowBars([never, next], []).map((b) => [b.of, b.double])).toEqual([
+      [2, false],
+      [2, false],
+    ]);
+  });
+
+  it("names the place that took the nights: a room next door, a block, several stays", () => {
+    expect(
+      takenWords(
+        taken(D0, "2027-01-02", {
+          places: [{ propertyTitle: "Villa", roomTypeTitle: "Garden flat", nextDoor: true }],
+          only: { bookingId: null, bookingRoomId: null, guest: "", reason: "maintenance" },
+        }),
+        L,
+        "en",
+      ),
+    ).toBe("Garden flat · Maintenance");
+    expect(takenWords(taken(D0, "2027-01-02", { count: 3, only: null }), L, "en")).toBe(
+      "3 stays · Villa",
+    );
   });
 });
 
@@ -272,14 +415,17 @@ describe("letting go of a stay", () => {
   const ana = stay("ana", "2027-01-05", "2027-01-08");
   const bo = stay("bo", "2027-01-06", "2027-01-08", { unitId: "r2" });
   const cy = stay("cy", "2027-01-07", "2027-01-09", { unitId: "r2" });
+  const flat = property("flat", [roomType("flat", ["f1"])]);
+  const inn = property("inn", [roomType("attic", ["a1"]), roomType("cellar", ["c1"])]);
   const view = { collapsed: new Set<string>(), expanded: new Set<string>(), rooms: true };
-  const drop = (d: Partial<StayDrag<Stay>>, all: Stay[], onto?: string) => {
-    const rows = buildRows([hotel], all, view);
+  const drop = (d: Partial<StayDrag<Stay>>, all: Stay[], onto?: string, free = true) => {
+    const rows = buildRows([hotel, flat, inn], all, view);
     const row = rows.find((r) => r.key === onto);
+    if (onto) expect(row).toBeDefined();
     return evaluateDrop(
       { item: ana, mode: "move", shift: 0, row: 0, ...d } as StayDrag<Stay>,
       row,
-      roomPlanOf(hotel, all, []),
+      { plan: roomPlanOf(hotel, all, []), today: D0, fits: () => free },
       say,
       "en",
     );
@@ -293,7 +439,75 @@ describe("letting go of a stay", () => {
     });
     expect(drop({}, [ana, bo], "u:r2")).toMatchObject({ kind: "rooms", with: "bo" });
     expect(drop({}, [ana, bo, cy], "u:r2").kind).toBe("refused");
-    expect(drop({}, [ana], "u:r3")).toMatchObject({ kind: "refused" });
+  });
+
+  it("opens the page that moves a stay when it is let go over another place that is free", () => {
+    // a listing with one price is one row; in a hotel, any row of another type will do
+    for (const [onto, to] of [
+      ["flat-plan", "flat"],
+      ["u:r3", "suite"],
+      ["attic", "attic"],
+    ] as const)
+      expect(drop({}, [ana], onto)).toMatchObject({
+        kind: "elsewhere",
+        href: `/reservations/b-ana/move?room=ana&to=${to}`,
+      });
+    expect(drop({}, [ana], "flat-plan", false)).toMatchObject({
+      kind: "refused",
+      label: 'refused.not_free {"place":"flat"}',
+    });
+    // the name of a place with several types of room says nothing about which
+    expect(drop({}, [ana], "inn").kind).toBe("none");
+  });
+
+  it("keeps the nights of a stay that is carried to another place, however the hand drifts", () => {
+    const rows = buildRows([hotel, flat], [ana], view);
+    const drag = { item: ana, mode: "move", shift: 2, row: 0, fromRow: 0 } as StayDrag<Stay>;
+    const over = (key: string) => rows.find((r) => r.key === key);
+    expect(draggedDates(drag, over("flat-plan"))).toEqual({ from: ana.from, to: ana.to });
+    expect(draggedDates(drag, over("u:r2")).from).toBe("2027-01-07");
+    expect(drop({ shift: 2 }, [ana], "flat-plan").kind).toBe("elsewhere");
+  });
+
+  it("leaves a stay where it is that is over, locked, or was slept before a move", () => {
+    for (const [over, why] of [
+      [{ state: "checked_out" }, "left"],
+      [{ state: "no_show" }, "left"],
+      [{ from: "2026-12-28", to: D0 }, "left"],
+      [{ locked: true }, "locked"],
+    ] as const) {
+      const s = { ...ana, ...over };
+      expect(drop({ item: s }, [s], "flat-plan")).toMatchObject({
+        kind: "refused",
+        label: `refused.${why} {"guest":"Guest ana"}`,
+      });
+    }
+    expect(canStillMove(ana, D0)).toBe(true);
+    expect(canStillMove({ ...ana, gone: true }, D0)).toBe(false);
+  });
+
+  it("fits where every night from tonight on is free, its own rooms included", () => {
+    const villa = (left: number[]): GridRoomType =>
+      roomType("villa", ["v1"], {
+        cells: left.map((n, i) => [addDays("2027-01-04", i), n, "synced", 1]),
+      });
+    const dates = days(14);
+    expect(freeFor(villa([0, 1, 1, 1, 0]), ana, [], dates, D0)).toBe(true);
+    expect(freeFor(villa([0, 1, 0, 1, 0]), ana, [], dates, D0)).toBe(false);
+    // tonight is the 7th: the nights before are slept
+    expect(freeFor(villa([0, 1, 0, 1, 0]), ana, [], dates, "2027-01-07")).toBe(true);
+    const by = (bookingRoomId: string | null): Taken => ({
+      propertyId: "villa",
+      roomTypeId: "villa",
+      from: "2027-01-06",
+      to: "2027-01-07",
+      places: [],
+      count: bookingRoomId ? 1 : 2,
+      only: bookingRoomId ? { bookingId: "b", bookingRoomId, guest: "", reason: null } : null,
+    });
+    expect(freeFor(villa([0, 1, 0, 1, 0]), ana, [by("ana")], dates, D0)).toBe(true);
+    expect(freeFor(villa([0, 1, 0, 1, 0]), ana, [by("bo")], dates, D0)).toBe(false);
+    expect(freeFor(villa([0, 1, 0, 1, 0]), ana, [by(null)], dates, D0)).toBe(false);
   });
 
   it("asks about new dates of a stay sold here and leaves a channel's dates to the channel", () => {
@@ -329,5 +543,7 @@ describe("an open card", () => {
     const longer = { ...ana, to: "2027-01-09" };
     expect(asItIsNow([longer], ana)).toBe(longer);
     expect(asItIsNow([], ana)).toBe(ana);
+    // the nights before a move are not where the guest is
+    expect(asItIsNow([{ ...ana, gone: true }, longer], ana)).toBe(longer);
   });
 });

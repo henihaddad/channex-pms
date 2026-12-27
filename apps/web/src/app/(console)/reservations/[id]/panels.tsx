@@ -9,7 +9,7 @@ import { moveRoomsAction, undoStayAction } from "../../calendar/rooms.actions";
 import { RoomPicker } from "@/components/calendar/room-picker";
 import { StayDates } from "@/components/calendar/stay-dates";
 import { usePasswordAgain } from "@/components/password-again";
-import { Button, Select, useToast } from "@/components/ui";
+import { Button, useToast } from "@/components/ui";
 import { money } from "@/lib/format";
 
 /** A small key hint next to a button ("C"); not on a phone, which has no keys to press. */
@@ -22,9 +22,9 @@ export function Kbd({ children }: { children: string }) {
 }
 
 /**
- * The page's single keys (Shortcuts board): C check in, D change dates, $ record a payment,
- * O open the guest portal. Each presses the visible control marked `data-hotkey`, so a key does
- * exactly what the button does. Nothing fires while typing, with a modifier, or as the second
+ * The page's single keys (Shortcuts board): C check in, M move, D change dates, $ record a
+ * payment, O open the guest portal. Each presses the visible control marked `data-hotkey`, so a key
+ * does exactly what the button does. Nothing fires while typing, with a modifier, or as the second
  * key of the console's "g" chord.
  */
 export function ReservationHotkeys() {
@@ -49,7 +49,7 @@ export function ReservationHotkeys() {
         return;
       }
       if (Date.now() - lastG < 1200) return;
-      if (!["c", "d", "$", "o"].includes(k)) return;
+      if (!["c", "m", "d", "$", "o"].includes(k)) return;
       const target = document.querySelector<HTMLElement>(`[data-hotkey="${k}"]`);
       if (!target || target.getAttribute("aria-disabled") === "true") return;
       e.preventDefault();

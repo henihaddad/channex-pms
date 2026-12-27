@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { RoomBlock, RoomMove, RoomPlan, RoomStay, RoomUnit } from "@pms/core";
 import { rawRows, type Tx } from "../tenant.js";
+import { lockPlaces } from "./inventory.js";
 
 export interface PlannedStay extends RoomStay {
   /** For the messages: "Room 3 is taken by Ana Silva". */
@@ -20,12 +21,9 @@ export interface PropertyRoomPlan extends RoomPlan {
 export class DrizzleRoomsRepository {
   constructor(private readonly tx: Tx) {}
 
-  /**
-   * Two people dragging bookings in the same house take turns: without this, both could be told
-   * room 3 is free. Held until the transaction ends; it does not block reads or new bookings.
-   */
-  async lockProperty(propertyId: string): Promise<void> {
-    await this.tx.execute(sql`select 1 from property where id = ${propertyId} for no key update`);
+  /** Two people dragging bookings in the same house take turns, whichever listing they start from. */
+  lockProperty(propertyId: string): Promise<void> {
+    return lockPlaces(this.tx, [propertyId]);
   }
 
   /** Every room of a property with the stays and blocks that touch the nights from `from` to `to`. */

@@ -28,6 +28,18 @@ const FACTS: Record<string, AlertParams> = {
     currency: "EUR",
   },
   price_tips: { place: "Casa do Largo", count: 21 },
+  double_booking: {
+    place: "Casa do Largo",
+    stays: 2,
+    dates: "2026-12-29,2026-12-30,2027-01-03",
+    bookings: "b1,b2",
+  },
+  booked_while_closed: {
+    place: "Casa do Largo",
+    stays: 1,
+    dates: "2026-12-29",
+    bookings: "b1",
+  },
   rate_import_pending: { provider: "PriceLabs", count: 4, nights: 90, refused: 1, held: 2 },
 };
 const words = (type: string, locale: keyof typeof LANGUAGES, params?: AlertParams | null) =>
@@ -69,6 +81,18 @@ describe("an alert in the reader's words", () => {
     );
     expect(words("statement_mismatch", "en", FACTS["statement_mismatch"]).detail).toBe(
       "Statement €1,200, report €1,180.50.",
+    );
+  });
+  it("says which nights are booked twice", () => {
+    expect(words("double_booking", "en", FACTS["double_booking"])).toEqual({
+      title: "Casa do Largo is booked twice: 29–30 Dec, 3 Jan",
+      detail: "2 bookings need the same rooms. Move one to another place before the guests arrive.",
+    });
+    expect(words("double_booking", "en", { ...FACTS["double_booking"], stays: 1 }).detail).toBe(
+      "One booking needs more rooms than there are. Move one to another place before the guests arrive.",
+    );
+    expect(words("booked_while_closed", "en", FACTS["booked_while_closed"]).title).toBe(
+      "Casa do Largo was booked while it was closed: 29 Dec",
     );
   });
   it("tells nights that went wrong from changes still on their way", () => {

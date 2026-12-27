@@ -4,6 +4,7 @@ import {
   bookingNews,
   channelNews,
   doneRepairNews,
+  doubleNews,
   messageNews,
   NOTICE_KINDS,
   openCleanNews,
@@ -130,6 +131,40 @@ describe("bookings", () => {
 
   it("leaves stays alone that are over", () => {
     expect(bookingNews([booking({ from: "2026-12-01", to: "2026-12-04" })], NOW)).toEqual([]);
+  });
+});
+
+describe("double bookings", () => {
+  const double = {
+    alertId: "a1",
+    propertyId: "p1",
+    zone: "Europe/Lisbon",
+    closed: false,
+    nights: ["2027-02-12", "2027-02-13"],
+    bookingId: "b2",
+    atMs: NOW,
+  };
+  const tell = (over: Partial<typeof double> = {}) => doubleNews([{ ...double, ...over }], NOW)[0];
+
+  it("leads to the stay that was booked last, with the nights that are short", () => {
+    expect(tell()).toMatchObject({
+      kind: "double_booked",
+      subjectId: "a1",
+      urgent: false,
+      key: "double:a1",
+      facts: { bookingId: "b2", from: "2027-02-12", to: "2027-02-14" },
+    });
+    expect(tell({ closed: true })!.facts.why).toBe("closed");
+    expect(rightFor("double_booked")).toBe("booking:modify");
+  });
+
+  it("does not wait for the morning when somebody sleeps there today or tomorrow", () => {
+    expect(tell({ nights: ["2027-01-06"] })!.urgent).toBe(true);
+    expect(tell({ nights: ["2027-01-07"] })!.urgent).toBe(false);
+  });
+
+  it("has nothing to tell without a night", () => {
+    expect(tell({ nights: [] })).toBeUndefined();
   });
 });
 

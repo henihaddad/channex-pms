@@ -150,7 +150,7 @@ export class ChannexProvider implements ConnectivityProvider {
             ...(p.address?.street !== undefined ? { address: p.address.street } : {}),
             ...(p.address?.city !== undefined ? { city: p.address.city } : {}),
             ...(p.address?.state !== undefined ? { state: p.address.state } : {}),
-            ...(p.address?.zipCode !== undefined ? { zip_code: p.address.zipCode } : {}),
+            ...(p.address?.postcode !== undefined ? { zip_code: p.address.postcode } : {}),
             ...(p.address?.country !== undefined ? { country: p.address.country } : {}),
             settings: p.settings,
           },

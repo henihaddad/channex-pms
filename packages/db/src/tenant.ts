@@ -97,15 +97,6 @@ export async function rawRows<T = Record<string, unknown>>(
 export const isoAt = (at: SQL): SQL =>
   sql`to_char(${at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
-/** A uuid[] literal: drivers do not encode JS arrays as Postgres arrays. */
-export const uuids = (ids: readonly string[]): SQL =>
-  ids.length === 0
-    ? sql`array[]::uuid[]`
-    : sql`array[${sql.join(
-        ids.map((id) => sql`${id}::uuid`),
-        sql`, `,
-      )}]`;
-
 /**
  * Several questions of one transaction, one after the other. A transaction has one connection:
  * asked together, the driver only queues them today, and refuses them in its next version.
@@ -117,3 +108,12 @@ export async function inTurn<T extends readonly (() => Promise<unknown>)[]>(
   for (const ask of asks) out.push(await ask());
   return out as { -readonly [K in keyof T]: Awaited<ReturnType<T[K]>> };
 }
+
+/** Ids as one array for `= any(...)`; none at all is an empty array, not a broken statement. */
+export const uuids = (ids: readonly string[]): SQL =>
+  ids.length === 0
+    ? sql`array[]::uuid[]`
+    : sql`array[${sql.join(
+        ids.map((id) => sql`${id}`),
+        sql`, `,
+      )}]::uuid[]`;
