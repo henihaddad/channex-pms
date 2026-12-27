@@ -297,6 +297,31 @@ thank you for the information.
 Best regards,
 Thomas
     closed
+What time is check-in?
+Best regards
+Thomas Müller
+    sent   Check-in from 15:00.
+What time is check-in?
+
+Love, Anna and Tom
+    sent   Check-in from 15:00.
+Where can we park?
+The Miller family
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Where can we park?
+Anna & Tom
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Where can we park?
+Stinks
+    held   a person: complaint
+Where can we park?
+TOTAL DISASTER
+    held   unknown words: total, disaster
+Where can we park?
+Revolting apartment
+    held   unknown words: revolting
+Hello revolting flat
+    held   unknown words: revolting
 We just left, the keys are in the box. Thank you!
     closed
 We have checked out. We left the keys on the table.
@@ -705,6 +730,12 @@ Hay una fuga de agua en el baño
     held   a person: price
 Hola, somos una pareja de Madrid.
     closed
+¿Dónde podemos aparcar?
+Un saludo,
+María José
+    held   guide not in es
+Apartamento de mierda
+    held   unknown words: mierda
 ¿Es una zona tranquila?
     held   unknown words: zona, tranquila
 Hola buenas, somos 4 adultos, ¿hay sitio para aparcar cerca?
@@ -806,6 +837,10 @@ Como se liga o esquentador?
 Podem guardar as nossas malas até às 16h?
     held   a person: luggage
 ما هي كلمة السر للواي فاي؟
+    held   guide not in ar
+كلمة سر الواي فاي؟
+شكرا
+محمد
     held   guide not in ar
 مرحبا، هل يوجد واي فاي؟
     sent   Yes, there is Wi-Fi.

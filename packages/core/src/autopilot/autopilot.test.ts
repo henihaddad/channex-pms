@@ -431,10 +431,15 @@ describe("whatever guests write", () => {
   const FIXED =
     /^(?:Network: |Password: |Call: |Check-in from |Check-out by |Address: |Door code: |Yes, there is |Yes, pets|Confirmed: |Noted, you arrive|See you on|Thank you for writing)/u;
 
+  // "How much is it?" alone is for a person; after "Is there parking?" it is about the parking
+  const alone = lines.filter(
+    (l) => !(l.taken === "p:price" && !/\d|\b(?:week|nuit)\b/u.test(l.text)),
+  );
+
   it("never sends when any sentence is for a person", () => {
     fc.assert(
       fc.property(
-        fc.array(fc.constantFrom(...lines), { minLength: 1, maxLength: 4 }),
+        fc.array(fc.constantFrom(...alone), { minLength: 1, maxLength: 4 }),
         fc.constantFrom("\n", " ", "\n\n"),
         fc.boolean(),
         (picked, glue, apart) => {
@@ -452,6 +457,34 @@ describe("whatever guests write", () => {
         },
       ),
       { numRuns: 400 },
+    );
+  });
+
+  it("reads a complaint in a second language as one, wherever the line stands", () => {
+    // found by the property above: the Portuguese line passed for a signature
+    for (const second of ["O apartamento está sujo", "L'appartement est sale", "الشقة وسخة"])
+      for (const text of [
+        `¿Cuál es la dirección exacta?\n${second}`,
+        `Where can we park?\n${second}`,
+      ])
+        expect(run(during(text)).send).toBe(false);
+  });
+
+  it("never sends when there is a line it cannot read, not even the last one", () => {
+    const word = fc.stringMatching(/^[bcdfgklmnprstvz]{2}[aeiou][bcdfgklmnprstvz]{3}$/u);
+    const questions = lines.filter((l) => /^a:/u.test(l.taken) && l.text.endsWith("?"));
+    const shapes = [
+      (w: string) => w,
+      (w: string) => w.toUpperCase(),
+      (w: string) => w[0]!.toUpperCase() + w.slice(1),
+      (w: string) => `the flat ${w}`,
+      (w: string) => `The flat is ${w}.`,
+    ];
+    fc.assert(
+      fc.property(fc.constantFrom(...questions), word, fc.constantFrom(...shapes), (q, w, as) => {
+        expect(run(during(`${q.text}\n${as(w)}`)).send).toBe(false);
+      }),
+      { numRuns: 300 },
     );
   });
 

@@ -73,7 +73,7 @@ export const COMMON = new Lexeme({
     heure heures info infos information informations detail details chose choses tout toute tous sur place nuit nuits jour jours fois
     afin moment part cela apporter lors pendant`,
   es: `el la los las un una unos unas lo al del de a en con por para y e o u pero si como que cual cuales cuando donde quien
-    es son era sera seria ser estar esta estan estoy estamos estaba este estos estas eso esto hay he ha hemos han
+    es son era sera seria ser somos seremos soy estar esta estan estoy estamos estaremos estaba este estos estas eso esto hay he ha hemos han
     tengo tiene tienen tenemos teneis tener tendremos yo tu usted ustedes nosotros vosotros ellos mi mis tu tus su sus nuestro nuestra nuestros nuestras vuestro vuestra me te se nos os le les
     puedo puedes puede pueden podemos podeis podria podrias podrian podriamos poder quiero queremos quisiera quisieramos queria queriamos gustaria necesito necesitamos hacer hace
     hola buenos buenas buen dia dias tardes noches desde estimado estimada gracias muchas muchisimas mucho favor
@@ -87,7 +87,7 @@ export const COMMON = new Lexeme({
     encontrar encuentro ver veo usar utilizar exactamente exacta exacto ya posible quizas vale ok perfecto genial estupendo excelente
     hora horas informacion info detalle detalles algo todo toda todos todas bien vez cosa alguna algun`,
   pt: `o a os as um uma uns umas ao aos do da dos das de em no na nos nas com por pelo pela para pra e ou mas se como que quem qual quais quando onde
-    sao era seria ser estar esta estao estou estamos este esta isso isto ha tem tenho temos ter teremos eu tu voce voces ele ela eles meu minha meus minhas seu sua seus suas vosso vossa nosso nossa nossos nossas me te lhe lhes
+    sao era seria ser somos seremos sou estar esta estao estou estamos estaremos este esta isso isto ha tem tenho temos ter teremos eu tu voce voces ele ela eles meu minha meus minhas seu sua seus suas vosso vossa nosso nossa nossos nossas me te lhe lhes
     posso pode podem podemos podia podiam poderia poderiam poderiamos poder quero queremos queria queriamos gostaria gostava gostariamos gostavamos preciso precisamos fazer faz
     ola oi bom boa dia dias noites caro cara obrigado obrigada muito muita favor
     tambem so pergunta perguntas duvida saber perguntar dizer dizerme diga dar enviar enviarme envie mandar mande partilhar confirmar indicar ajudar ajuda informar
@@ -127,6 +127,15 @@ export const TALK = new Lexeme({
     maravilhoso maravilhosa fantastico fantastica adoramos adorei gostamos gostei bonito bonita lindo linda confortavel acolhedor contente contentes feliz felizes ansioso ansiosos ansiosa
     entendido recebido anotado combinado anfitriao experiencia primeira cidade conhecer resposta rapida limpo limpa tarde noite`,
   ar: `الى اللقاء, مع السلامة, اراكم, نراكم, مع تحياتي, تحياتي, كل التوفيق, في انتظار, نتطلع, متشوقون, متحمسون, سعداء, سعيد, سعيدة, جميل*, رائع*, اعجبنا, احببنا, استمتعنا, فهمت, وصلتني, مشكور, مشكورين, بارك الله فيك*, الله`,
+});
+
+/** How a letter ends: a name on the next line is whoever wrote it. */
+export const CLOSING = new Lexeme({
+  en: "(best |kind |warm |kindest )?regards, best, (all the |very )?best( wishes)?, wishes, cheers, love, yours( sincerely| truly)?, sincerely, take care, see you( soon| then| tomorrow)?, bye, goodbye, (many )?thanks, thank you",
+  fr: "(bien )?cordialement, (bonne|belle) (journee|soiree), bien a (vous|toi), a (bientot|demain|plus), amities, bises, bisous, salutations, au revoir, merci",
+  es: "(un )?(saludo|abrazo), saludos( cordiales)?, abrazos, hasta (pronto|luego|manana), atentamente, cordialmente, nos vemos, (muchas )?gracias",
+  pt: "(um )?abraco, abracos, (com os melhores )?cumprimentos, ate (breve|logo|amanha|ja), atenciosamente, (muito )?obrigad*",
+  ar: "(مع )?تحياتي, مع السلامة, الى اللقاء, شكرا( جزيلا)?",
 });
 
 export const THANKS = new Lexeme({
@@ -246,7 +255,7 @@ export const TOPICS: ReadonlyArray<readonly [AutopilotTopic, Lexeme]> = [
         fr: "wifi, wi fi, internet, mot de passe, code wifi",
         es: "wifi, wi fi, internet, contrasena, clave ~ (wifi|internet|red)",
         pt: "wifi, wi fi, internet, senha, palavra passe, password, rede wifi",
-        ar: "واي فاي, وايفاي, ويفي, انترنت, النت, كلمة السر, كلمة المرور, باسورد, الرقم السري",
+        ar: "واي فاي, وايفاي, ويفي, انترنت, النت, كلمة السر, كلمة سر, كلمة المرور, باسورد, الرقم السري",
       },
       {
         en: "password code name network login connect connecting access router key free included called",
@@ -1189,6 +1198,14 @@ export const COST = new Lexeme({
   es: "gratis, gratuito, gratuita, cuanto cuesta, cuanto, cuesta*, precio*, pagar, de pago",
   pt: "gratis, gratuito, gratuita, quanto custa, quanto, custa*, preco*, pagar, pago, paga",
   ar: "مجاني*, مجانا, بكم, سعر, تكلفة, رسوم, ندفع, كم",
+});
+/** What a price can be asked for without the sentence before it: the stay itself. */
+export const THE_STAY = new Lexeme({
+  en: "night, nights, week, weekend, month, stay, flat, apartment, house, room, place, villa, studio, person, people, guest, guests, adult, adults, child, children",
+  fr: "nuit*, semaine, week end, weekend, mois, sejour, logement, appartement, appart, maison, chambre, villa, studio, personne*, adulte*, enfant*",
+  es: "noche*, semana, fin de semana, mes, estancia, piso, apartamento, casa, habitacion, villa, estudio, persona*, adulto*, nino*",
+  pt: "noite*, semana, fim de semana, mes, estadia, estada, apartamento, casa, quarto, moradia, estudio, pessoa*, adulto*, crianca*",
+  ar: "ليلة, ليالي, اسبوع, شهر, اقامة, شقة, بيت, منزل, غرفة, شخص, اشخاص, طفل, اطفال",
 });
 export const DISTANCE = new Lexeme({
   en: "how (far|close|near|long), (within )?walking distance, distance, far",

@@ -12,8 +12,10 @@ export interface Clause {
   /** Lower case, no accents, one space between words: what the patterns match. */
   words: string;
   question: boolean;
-  /** Starts a new line of the message: where a name on its own is a signature. */
-  ownLine: boolean;
+  /** The same words as they were typed: a name has a capital letter. */
+  typed: readonly string[];
+  /** The last line of the message, with nothing after it: where a name is a signature. */
+  lastLine: boolean;
 }
 
 interface Token {
@@ -87,7 +89,7 @@ export function clausesOf(message: string): Clause[] {
   const out: Clause[] = [];
   let from = 0;
   let ownLine = false;
-  const push = (to: number, asked: boolean, newLine: boolean) => {
+  const push = (to: number, asked: boolean, gap: string) => {
     if (to <= from) return;
     const slice = list.slice(from, to);
     from = to;
@@ -96,9 +98,10 @@ export function clausesOf(message: string): Clause[] {
       text: message.slice(slice[0]!.start, slice.at(-1)!.end).trim() + (asked ? "?" : ""),
       words,
       question: asked || ASKING.test(words),
-      ownLine,
+      typed: slice.map((t) => message.slice(t.start, t.end)),
+      lastLine: ownLine && to === list.length && !/[.!?؟…]/u.test(gap),
     });
-    ownLine = newLine;
+    ownLine = /\n/u.test(gap);
   };
   for (let i = 0; i < list.length; i++) {
     const here = list[i]!;
@@ -111,14 +114,14 @@ export function clausesOf(message: string): Clause[] {
       ((/\d$/u.test(here.word) && /^\d/u.test(next.word)) ||
         (/^[ap]$/u.test(here.word) && next.word === "m"));
     if (!next || (!inside && /[.!?؟…\n]/u.test(gap))) {
-      push(i + 1, /[?؟]/u.test(gap), /\n/u.test(gap));
+      push(i + 1, /[?؟]/u.test(gap), gap);
       continue;
     }
     // mid-sentence: cut where a second question begins
     if (inside || i === from) continue;
     const comma = /[,;:،؛–—(]| - /u.test(gap);
     const joined = JOINERS.has(next.word) && OPENERS.has(list[i + 2]?.word ?? "");
-    if ((comma && OPENERS.has(next.word)) || joined) push(i + 1, false, false);
+    if ((comma && OPENERS.has(next.word)) || joined) push(i + 1, false, "");
   }
   // "Where can we park, and is it free?": the question mark belongs to both halves
   for (let i = out.length - 2; i >= 0; i--) {
@@ -166,7 +169,13 @@ export class Vocabulary {
   }
 
   has(word: string): boolean {
-    return this.#words.has(word) || this.#starts.some((s) => word.startsWith(s));
+    return (
+      this.#words.has(word) ||
+      // an ending, not another word: "keys" and "keypad" for `key*`, but not anything with "key"
+      this.#starts.some(
+        (s) => word.startsWith(s) && word.length <= s.length + (s.length < 5 ? 4 : 8),
+      )
+    );
   }
 }
 

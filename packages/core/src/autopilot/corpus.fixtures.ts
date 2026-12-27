@@ -159,6 +159,15 @@ export const CORPUS: Readonly<Record<string, ReadonlyArray<readonly [string, str
     ["We had a wonderful time, thank you for everything!", "talk"],
     ["Hello! We are a family from Berlin and we are looking forward to our stay.", "talk talk"],
     ["Hi there,\nthank you for the information.\nBest regards,\nThomas", "talk talk talk talk"],
+    ["What time is check-in?\nBest regards\nThomas Müller", "a:check_in_time talk talk"],
+    ["What time is check-in?\n\nLove, Anna and Tom", "a:check_in_time talk"],
+    ["Where can we park?\nThe Miller family", "a:parking talk"],
+    ["Where can we park?\nAnna & Tom", "a:parking talk"],
+    // a last line is a name only when it was typed like one and something says so
+    ["Where can we park?\nStinks", "a:parking p:complaint"],
+    ["Where can we park?\nTOTAL DISASTER", "a:parking ?"],
+    ["Where can we park?\nRevolting apartment", "a:parking ?"],
+    ["Hello revolting flat", "?"],
     ["We just left, the keys are in the box. Thank you!", "left talk"],
     ["We have checked out. We left the keys on the table.", "left left"],
     ["We left our keys at home", "?"],
@@ -283,6 +292,8 @@ export const CORPUS: Readonly<Record<string, ReadonlyArray<readonly [string, str
     ["Hay una fuga de agua en el baño", "p:broken"],
     ["¿Cuánto cuesta?", "p:price"],
     ["Hola, somos una pareja de Madrid.", "talk"],
+    ["¿Dónde podemos aparcar?\nUn saludo,\nMaría José", "a:parking talk talk"],
+    ["Apartamento de mierda", "?"],
     ["¿Es una zona tranquila?", "?"],
   ],
   pt: [
@@ -319,6 +330,7 @@ export const CORPUS: Readonly<Record<string, ReadonlyArray<readonly [string, str
   ],
   ar: [
     ["ما هي كلمة السر للواي فاي؟", "a:wifi"],
+    ["كلمة سر الواي فاي؟\nشكرا\nمحمد", "a:wifi talk talk"],
     ["مرحبا، هل يوجد واي فاي؟", "a:wifi=exists"],
     ["الواي فاي لا يعمل", "p:broken"],
     ["متى يمكننا تسجيل الدخول؟", "a:check_in_time"],

@@ -3,6 +3,7 @@ import {
   AT_HOME,
   BY_CAR,
   CLOCK_WORDS,
+  CLOSING,
   CODE,
   CODE_PLACES,
   COMMON,
@@ -27,6 +28,7 @@ import {
   TAG,
   TALK,
   THANKS,
+  THE_STAY,
   TOPICS,
   URGENT,
   WHEN,
@@ -34,7 +36,7 @@ import {
   WISH,
 } from "./lexicon.js";
 import { languageOf } from "./language.js";
-import { asks, clausesOf, DATE_WORD, type Clause, Lexeme } from "./text.js";
+import { asks, clausesOf, DATE_WORD, type Clause, Lexeme, stem } from "./text.js";
 import {
   AUTOPILOT_LANGUAGES,
   AUTOPILOT_SUBJECTS,
@@ -122,6 +124,10 @@ const HARMLESS_NUMBERS =
 interface Context {
   /** Languages whose patterns count here. */
   languages: readonly AutopilotLanguage[];
+  /** What the guest is called, as far as the booking knows. */
+  guest: string | null;
+  /** The line before was "best regards" or "thank you", so a name may follow. */
+  closed: boolean;
   /** What the sentence before asked about, for "is it free?". */
   before: About | null;
 }
@@ -140,15 +146,20 @@ function restOf(words: string, languages: readonly AutopilotLanguage[], known: r
 }
 
 /** After a hello, one unknown word is a name: "Hi Ana can you send the code". */
-function dropName(words: string, languages: readonly AutopilotLanguage[]): string {
-  if (!GREETING.matches(words, languages)) return words;
+function nameAfterHello(words: string, languages: readonly AutopilotLanguage[]): string | null {
+  if (!GREETING.matches(words, languages)) return null;
   const list = words.split(" ");
   const at = list.findIndex((w) => !COMMON.knows(w, languages));
-  if (at < 1 || at > 3) return words;
+  if (at < 1 || at > 3) return null;
   const word = list[at]!;
-  if (/\d/u.test(word) || isMeaningful(word, languages)) return words;
-  return [...list.slice(0, at), ...list.slice(at + 1)].join(" ");
+  return /\d/u.test(word) || isMeaningful(word, languages) ? null : word;
 }
+
+/** "Anna" or "McKay", but not "ANNA": a word shouted is as likely a complaint as a name. */
+const NAME = /^\p{Lu}\p{M}*(?:['’-]?\p{L}\p{M}*)*\p{Ll}\p{M}*$/u;
+/** Whether the guest typed this word the way one types a name. */
+const typedAsName = (clause: Clause, word: string): boolean =>
+  clause.words.split(" ").some((w, i) => w === word && NAME.test(clause.typed[i] ?? ""));
 
 /** A word some topic is made of cannot be somebody's name. */
 function isMeaningful(word: string, languages: readonly AutopilotLanguage[]): boolean {
@@ -178,7 +189,16 @@ const ask = (
 function readClause(clause: Clause, context: Context): Reading[] {
   const { languages } = context;
   const { text } = clause;
-  const words = PLEASANTRIES.strip(dropName(clause.words, languages), languages);
+  const name = nameAfterHello(clause.words, languages);
+  const words = PLEASANTRIES.strip(
+    name
+      ? clause.words
+          .split(" ")
+          .filter((w, i, all) => i !== all.indexOf(name))
+          .join(" ")
+      : clause.words,
+    languages,
+  );
   if (words === "")
     return [{ text, kind: "talk", thanks: THANKS.matches(clause.words, languages), left: false }];
 
@@ -287,8 +307,10 @@ function readClause(clause: Clause, context: Context): Reading[] {
   }
 
   // "…, is it free?", "…, and what is the code?" are about whatever the sentence before was
+  // but "how much is a night?" after "is there parking?" is not about the parking
   const { before } = context;
-  if (before && (cost || distance || (code && CODED.has(before.topic)))) {
+  const elsewhereCost = cost && is(THE_STAY);
+  if (before && !elsewhereCost && (cost || distance || (code && CODED.has(before.topic)))) {
     const lexeme = cost ? COST : distance ? DISTANCE : CODE;
     if (restOf(bare, languages, [lexeme, EXISTS_WORDS]).length === 0) {
       return [ask(text, before.topic, { subject: before.subject, wants: wantsOf(before) })];
@@ -301,9 +323,13 @@ function readClause(clause: Clause, context: Context): Reading[] {
     const rest = restOf(bare, languages, [LEFT, TALK]);
     if (rest.length === 0) return [{ text, kind: "talk", thanks: false, left: true }];
   }
-  const rest = restOf(withoutOrigin(words, languages), languages, [TALK]);
   const thanks = THANKS.matches(words, languages);
-  const signed = clause.ownLine && rest.length > 0 && isSignature(clause, languages);
+  const rest = [
+    ...restOf(withoutOrigin(words, clause, languages), languages, [TALK]),
+    // "hello smelly flat": only a capital letter makes a name of a word that is not known
+    ...(name && !thanks && !typedAsName(clause, name) ? [name] : []),
+  ];
+  const signed = clause.lastLine && rest.length > 0 && isSignature(clause, context);
   // "Thank you Ana", but not "thanks for nothing"
   const named =
     rest.length > 0 && THANKED.test(words) && !rest.some((w) => isMeaningful(w, languages));
@@ -379,14 +405,19 @@ function covered(
 }
 
 /** "We are from Berlin": where somebody is from is never a question about the flat. */
-function withoutOrigin(words: string, languages: readonly AutopilotLanguage[]): string {
+function withoutOrigin(
+  words: string,
+  clause: Clause,
+  languages: readonly AutopilotLanguage[],
+): string {
   const list = words.split(" ");
   return list
     .filter((w, i) => {
       const after = /^(?:from|de|desde|da|do|من)$/u.test(list[i - 1] ?? "");
       return !(
         after &&
-        !/\d/u.test(w) &&
+        // a place has a capital letter; what follows "un appartement de" may be an insult
+        typedAsName(clause, w) &&
         !COMMON.knows(w, languages) &&
         !isMeaningful(w, languages)
       );
@@ -394,16 +425,29 @@ function withoutOrigin(words: string, languages: readonly AutopilotLanguage[]): 
     .join(" ");
 }
 
-/** A name on its own line, or after "best regards". */
-function isSignature(clause: Clause, languages: readonly AutopilotLanguage[]): boolean {
+/** What stands between two names, or beside the name of a family. */
+const BETWEEN_NAMES = /^(?:and|the|family|et|famille|la|y|familia|e|a|و|عائله)$/u;
+const A_FAMILY = /(?:^| )(?:family|famille|familia|عائله)(?= |$)/u;
+
+/**
+ * Names on the last line of a message, and nothing else. A line in a language this message is
+ * not in looks much the same ("O apartamento está sujo" under a Spanish question), so every
+ * word has to be typed as a name, and one word alone needs a "thank you" before it or to be
+ * what the guest is called.
+ */
+function isSignature(clause: Clause, { languages, guest, closed }: Context): boolean {
   const list = clause.words.split(" ");
-  const names = list.filter((w) => !COMMON.knows(w, languages) && !TALK.knows(w, languages));
-  return (
-    list.length <= 4 &&
-    names.length <= 2 &&
-    /^\p{Lu}/u.test(clause.text) &&
-    names.every((w) => !/\d/u.test(w) && !isMeaningful(w, languages))
-  );
+  const names = list.filter((w) => !BETWEEN_NAMES.test(w) && !CLOSING.knows(w, languages));
+  if (names.length === 0 || names.length > 3) return false;
+  const known = (w: string) => COMMON.knows(w, languages) || isMeaningful(w, languages);
+  const own = guest === null ? null : stem(guest);
+  if (own !== null && names.length === 1 && names[0] === own) return true;
+  const ends = closed || CLOSING.matches(clause.words, languages) || A_FAMILY.test(clause.words);
+  return names.every(
+    (w) => !known(w) && (typedAsName(clause, w) || (ends && /^\p{Script=Arabic}+$/u.test(w))),
+  )
+    ? ends || names.length > 1
+    : false;
 }
 
 /** Faces and hands that say thank you; any other picture is for a person. */
@@ -417,6 +461,7 @@ const isHappy = (text: string): boolean => [...text].every((c) => HAPPY.has(c) |
 export function readMessages(
   messages: ReadonlyArray<{ text: string }>,
   guestLanguage: string | null,
+  guestFirstName: string | null = null,
 ): { readings: Reading[]; language: string | null } {
   const whole = messages.map((m) => m.text).join("\n");
   const given = (guestLanguage ?? "").slice(0, 2).toLowerCase() || null;
@@ -446,7 +491,9 @@ export function readMessages(
         c?.question === true && TAG.whole(c.words, languages);
       if (i > 0 && isTag(clause)) continue;
       if (isTag(clauses[i + 1])) clause.question = true;
-      const found = readClause(clause, { languages, before });
+      const last = clauses[i - 1]?.words ?? "";
+      const closed = THANKS.matches(last, languages) || CLOSING.matches(last, languages);
+      const found = readClause(clause, { languages, before, guest: guestFirstName, closed });
       readings.push(...found);
       const about = found.find((r) => r.kind === "ask");
       if (about?.kind === "ask") before = { topic: about.topic, subject: about.subject };

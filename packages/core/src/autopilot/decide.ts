@@ -134,7 +134,11 @@ export function decide(
 ): AutopilotDecision {
   const today = dayIn(facts.nowIso, facts.timezone);
   const phase = phaseOf(facts, today);
-  const { readings: raw, language } = readMessages(facts.messages, facts.guestLanguage);
+  const { readings: raw, language } = readMessages(
+    facts.messages,
+    facts.guestLanguage,
+    facts.guestFirstName,
+  );
   const readings = withOffers(withTimes(raw, facts), facts);
   const readable = language === null || isLanguage(language);
   // half a sentence in a language it does not read is worse than none
