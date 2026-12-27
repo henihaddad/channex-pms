@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { day, elapsed, money, nightsBetween, percent, stay } from "./format";
+import { day, elapsed, longDay, money, nightsBetween, percent, roughMoney, stay } from "./format";
 
 describe("format", () => {
   it("writes money as the design does", () => {
@@ -34,6 +34,17 @@ describe("format", () => {
     expect(stay("2026-11-14", "2026-11-17")).toMatch(/14 → .* 17 Nov$/);
     expect(stay("2026-11-30", "2026-12-02")).toMatch(/30 Nov → .* 2 Dec$/);
     expect(nightsBetween("2026-11-14", "2026-11-17")).toBe(3);
+  });
+  it("rounds an amount to read at a glance, in the currency's own units", () => {
+    expect(roughMoney(124_049, "EUR", "en")).toBe("€1,240");
+    expect(roughMoney(850, "EUR", "en")).toBe("€8.50");
+    expect(roughMoney(-124_051, "EUR", "en")).toBe("−€1,241");
+    expect(roughMoney(12_345, "JPY", "en")).toBe("¥12,345");
+    expect(roughMoney(45_900, "TND", "en")).toBe("TND\u00a046");
+  });
+  it("starts a day that stands by itself with a capital", () => {
+    expect(longDay("2026-12-27")).toBe("Sunday 27 December");
+    expect(longDay("2026-12-27", "fr")).toBe("Dimanche 27 décembre");
   });
   it("writes elapsed time", () => {
     const now = new Date("2026-11-08T12:00:00Z");

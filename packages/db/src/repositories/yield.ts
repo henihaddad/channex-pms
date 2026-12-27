@@ -52,6 +52,8 @@ export interface YieldProperty {
   title: string;
   currency: string;
   timezone: string;
+  /** draft|syncing|live|suspended */
+  state: string;
   /** Lower case, for comparing; null without an address. */
   city: string | null;
   /** The property's own rounding (spec 06 §6.6) as a step in minor units. */
@@ -322,6 +324,7 @@ export class DrizzleYieldRepository {
       title: string;
       currency: string;
       timezone: string;
+      state: string;
       city: string | null;
       pricing: unknown;
       floor: number | null;
@@ -329,7 +332,7 @@ export class DrizzleYieldRepository {
       max_change: number | null;
     }>(
       this.tx,
-      sql`select p.id, p.title, p.currency, p.timezone, nullif(lower(btrim(p.address->>'city')), '') as city, p.settings->'pricing' as pricing,
+      sql`select p.id, p.title, p.currency, p.timezone, p.state, nullif(lower(btrim(p.address->>'city')), '') as city, p.settings->'pricing' as pricing,
           i.floor_minor as floor, i.ceiling_minor as ceiling, i.max_change_bps as max_change
         from property p left join rate_import_settings i on i.property_id = p.id
         where ${propertyIds ? sql`p.id in (${idList(propertyIds)}) and` : sql``} p.archived_at is null and p.state <> 'archived' order by p.title, p.id`,
@@ -339,6 +342,7 @@ export class DrizzleYieldRepository {
       title: r.title,
       currency: r.currency,
       timezone: r.timezone,
+      state: r.state,
       city: r.city,
       roundTo: roundingStep(parsePricingDefaults(r.pricing).rounding, Money.exponent(r.currency)),
       rails: { floorMinor: r.floor, ceilingMinor: r.ceiling, maxChangeBps: r.max_change },

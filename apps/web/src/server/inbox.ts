@@ -10,13 +10,8 @@ import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
 
-export const PROVIDER_LABELS: Record<string, string> = {
-  booking_com: "Booking.com",
-  airbnb: "Airbnb",
-  expedia: "Expedia",
-  direct: "Direct",
-};
-export const providerLabel = (p: string): string => PROVIDER_LABELS[p] ?? p;
+/** Channels whose guests we can write to, in the order the forms list them. */
+export const MESSAGING_CHANNELS = ["booking_com", "airbnb", "expedia", "direct"] as const;
 
 export const TRIGGERS: AutomationTrigger[] = [
   "booking_confirmed",

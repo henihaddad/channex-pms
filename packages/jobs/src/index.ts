@@ -43,6 +43,7 @@ export {
 } from "./operations.js";
 export { recomputeAvailability } from "./availability.js";
 export { undoBulkOperation, type UndoResult } from "./undo.js";
+export { findOpportunities, type OpportunityScan } from "./opportunities.js";
 export {
   loadYieldViews,
   planRails,

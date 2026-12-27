@@ -13,6 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { AlertFacts } from "@pms/core";
 import { organization, property } from "./identity.js";
 import { booking } from "./reservations.js";
 
@@ -148,6 +149,8 @@ export const alert = pgTable(
     title: text("title").notNull(),
     detail: text("detail").notNull(),
     link: text("link").notNull(),
+    /** What the sentence is made of, so a screen says it in the reader's language. */
+    facts: jsonb("facts").notNull().default({}).$type<AlertFacts>(),
     state: text("state").notNull().default("open"), // open|acknowledged|actioned|resolved
     raisedOn: date("raised_on", { mode: "string" }).notNull(),
     createdAt: ts("created_at").notNull().default(now()),

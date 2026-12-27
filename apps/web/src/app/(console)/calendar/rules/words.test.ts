@@ -1,22 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createTranslator } from "next-intl";
 import { RULE_TEMPLATES, ruleTemplate, type RuleCondition } from "@pms/core";
-import en from "@/messages/en.json";
-import fr from "@/messages/fr.json";
-import ar from "@/messages/ar.json";
 import { signedPercent } from "@/lib/format";
-import { actionWords, conditionWords, nightsWords, type Say } from "./words";
+import { nightsWords } from "@/lib/nights";
+import { say as sayIn } from "@/test/say";
+import { actionWords, conditionWords } from "./words";
 
-const say = (locale: string): Say =>
-  createTranslator({
-    locale,
-    messages: { en, fr, ar }[locale] as unknown as typeof en,
-    namespace: "priceRules",
-    // a phrase that cannot be put together is a bug, not a key on the screen
-    onError: (e) => {
-      throw e;
-    },
-  }) as unknown as Say;
+const say = (locale: string) => sayIn("priceRules", locale);
 const words = (c: RuleCondition, locale = "en") => conditionWords(c, say(locale), locale);
 
 describe("a price rule in words", () => {

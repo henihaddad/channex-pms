@@ -194,21 +194,47 @@ describe("KPI dictionary as code", () => {
         connectionId: "c",
         propertyId: "p",
         propertyTitle: "P",
-        channel: "airbnb",
-        lastBookingAt: "2026-04-01T00:00:00Z",
-        activeSince: "2026-01-01T00:00:00Z",
+        channel: "AirBNB",
+        bookings: 14,
+        firstBookingAt: "2026-01-01T00:00:00Z",
+        lastBookingAt: "2026-04-02T00:00:00Z",
         now: "2026-05-01T00:00:00Z",
-      })?.severity,
-    ).toBe("critical");
+      }),
+    ).toMatchObject({ severity: "critical", title: "P: no Airbnb booking for 29 days" });
     expect(
       zeroBookingChannel({
         connectionId: "c",
         propertyId: "p",
         propertyTitle: "P",
         channel: "airbnb",
+        bookings: 0,
+        firstBookingAt: null,
         lastBookingAt: null,
-        activeSince: "2026-01-01T00:00:00Z",
         now: "2026-05-01T00:00:00Z",
+      }),
+    ).toBeNull();
+    // a booking a month: three quiet weeks mean nothing
+    expect(
+      zeroBookingChannel({
+        connectionId: "c",
+        propertyId: "p",
+        propertyTitle: "P",
+        channel: "airbnb",
+        bookings: 5,
+        firstBookingAt: "2026-01-01T00:00:00Z",
+        lastBookingAt: "2026-05-01T00:00:00Z",
+        now: "2026-05-22T00:00:00Z",
+      }),
+    ).toBeNull();
+    // one guest in five changed their mind
+    expect(
+      cancellationSpike({
+        propertyId: "p",
+        propertyTitle: "P",
+        channel: "airbnb",
+        recentRateBps: 2000,
+        baselineRateBps: 0,
+        recentBookings: 5,
       }),
     ).toBeNull();
     expect(
@@ -231,16 +257,20 @@ describe("KPI dictionary as code", () => {
         recentBookings: 2,
       }),
     ).toBeNull();
-    expect(
-      statementMismatch({
-        statementId: "s",
-        propertyId: "p",
-        propertyTitle: "P",
-        period: "2026-04",
-        statementMinor: 100,
-        reportMinor: 100,
-      }),
-    ).toBeNull();
+    const statement = {
+      statementId: "s",
+      propertyId: "p",
+      propertyTitle: "P",
+      period: "2026-04",
+      statementMinor: 12_300,
+      reportMinor: 12_300,
+      currency: "TND",
+    };
+    expect(statementMismatch(statement)).toBeNull();
+    // a dinar has three decimals: the title says money, not minor units
+    expect(statementMismatch({ ...statement, reportMinor: 11_300 })!.title).toMatch(
+      /12\.300.*11\.300/,
+    );
     expect(
       noisyTypes([
         { type: "low_occupancy", raised: 20, actioned: 1 },

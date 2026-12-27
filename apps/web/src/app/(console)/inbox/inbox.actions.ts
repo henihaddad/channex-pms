@@ -30,9 +30,10 @@ import {
   suggestThreadReply,
   type FirstResponseKpi,
 } from "@pms/jobs";
-import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { goTo, withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
-import { HttpProblem } from "@/server/errors";
+import { HttpProblem, notFound } from "@/server/errors";
+import { askedToStayOn, draftToStayOn } from "@/server/opportunities";
 import {
   assertThreadInProperty,
   capabilitiesFor,
@@ -166,6 +167,40 @@ export interface ComposerState {
   at?: number;
 }
 
+/**
+ * Open the conversation of a booking, starting it when the guest has not written yet: from the
+ * reservation, or to ask somebody to stay longer (spec 11 §11.8).
+ */
+export const writeToGuestAction = withPermission<[FormData], void>(
+  "message:send",
+  {
+    scope: "property",
+    resolveScope: threadScope.resolveScope,
+    subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
+  },
+  async (ctx, fd) => {
+    const repo = await messaging(ctx);
+    const id = await repo.startThread(String(fd.get("bookingId")), String(fd.get("propertyId")));
+    if (!id) throw notFound();
+    const draft = fd.get("write") === "stay-on" ? "&write=stay-on" : "";
+    return goTo(`/inbox?view=all&thread=${id}${draft}`);
+  },
+);
+
+/** The message that asks this guest to stay longer, or null when the nights are gone (spec 11 §11.8). */
+export const stayOnDraft = withPermission<
+  [{ bookingId: string; propertyId: string; firstName: string; language: string | null }],
+  string | null
+>(
+  "message:send",
+  {
+    scope: "property",
+    resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
+    audit: false,
+  },
+  async (ctx, i) => draftToStayOn(ctx, i),
+);
+
 async function queueReply(ctx: ActorCtx, fd: FormData): Promise<ComposerState> {
   const t = await getTranslations({ locale: ctx.locale, namespace: "inbox" });
   const threadId = String(fd.get("threadId"));
@@ -182,6 +217,8 @@ async function queueReply(ctx: ActorCtx, fd: FormData): Promise<ComposerState> {
     templateId,
   });
   await queueDelivery(ctx, id);
+  const asked = String(fd.get("askedToStayOn") ?? "");
+  if (asked) await askedToStayOn(ctx, asked, String(fd.get("propertyId")));
   revalidatePath("/inbox");
   return { ok: true, at: Date.now() };
 }

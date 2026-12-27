@@ -76,16 +76,18 @@ export function ConnectionWizard({
   properties,
   accounts,
   initialPropertyId,
+  initialAdapter = "BookingCom",
   labels: L,
 }: {
   properties: Array<{ id: string; title: string }>;
   accounts: Array<{ id: string; label: string; adapterCode: string }>;
-  initialPropertyId?: string;
+  initialPropertyId?: string | undefined;
+  initialAdapter?: (typeof ADAPTERS)[number] | undefined;
   labels: WizardLabels;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>(1);
-  const [adapterCode, setAdapterCode] = useState<(typeof ADAPTERS)[number]>("BookingCom");
+  const [adapterCode, setAdapterCode] = useState(initialAdapter);
   const [propertyId, setPropertyId] = useState(initialPropertyId ?? properties[0]?.id ?? "");
   const [accountId, setAccountId] = useState<string>("");
   const [descriptor, setDescriptor] = useState<AdapterDescriptor | null>(null);

@@ -780,7 +780,7 @@ export function priceCurve(input: RuleInput, ratePlanId: string): CurveNight[] {
 }
 
 /** Prices per number of guests move with the night's price, in proportion. */
-function scaleRates(
+export function scaleRates(
   rates: Record<string, number>,
   from: number,
   to: number,

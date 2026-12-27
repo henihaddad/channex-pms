@@ -58,5 +58,12 @@ describe("sdk client", () => {
     );
     expect(calls[2]!.url).toBe("https://pms.example/api/v1/conversations/t1/messages");
     expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ propertyId: "p", text: "Hello" });
+    await c.opportunities.list({ kind: "gap", limit: 3 });
+    expect(calls[3]!.url).toBe("https://pms.example/api/v1/opportunities?kind=gap&limit=3");
+    await c.opportunities.take("p", "gap:rt:2027-01-01@2.20000.2.0.4");
+    expect(JSON.parse(calls[4]!.init.body as string)).toEqual({
+      propertyId: "p",
+      opportunityId: "gap:rt:2027-01-01@2.20000.2.0.4",
+    });
   });
 });

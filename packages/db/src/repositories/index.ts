@@ -68,6 +68,7 @@ export {
   type ReservationFilters,
   type ReservationRow,
   type ReservationDetail,
+  type GuestShortName,
   type CheckinRow,
   type GuestListRow,
 } from "./reservations.js";
@@ -97,6 +98,7 @@ export {
   type PropertyLeagueRow,
   type AlertRow,
   type TodayDetails,
+  type TodayStay,
 } from "./analytics.js";
 export {
   DrizzleBookingEngineRepository,
@@ -151,3 +153,11 @@ export {
   type YieldSettings,
   type YieldSummary,
 } from "./yield.js";
+export {
+  DrizzleOpportunityRepository,
+  type FreeNightsPlan,
+  type FreeNightsRoom,
+  type ListingDay,
+  type OpportunityRecord,
+  type WeekShare,
+} from "./opportunities.js";

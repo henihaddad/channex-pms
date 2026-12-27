@@ -14,8 +14,8 @@ import {
   cn,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { providerLabel } from "@/server/inbox";
-import { channelLabel, dayMonth, percent } from "@/lib/format";
+import { channelName } from "@/lib/channels";
+import { dayMonth, percent } from "@/lib/format";
 import {
   listReviews,
   loadAutomation,
@@ -191,7 +191,7 @@ export default async function ReviewsPage({
             </Card>
           ) : null}
           {rows.map((r) => {
-            const channel = channelLabel(providerLabel(r.provider));
+            const channel = channelName(r.provider);
             const first = r.guestName.split(" ")[0] ?? r.guestName;
             return (
               <Card key={r.id} data-testid="review-row" data-state={r.responseState}>

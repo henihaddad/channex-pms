@@ -1,5 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Card, PageHeader } from "@/components/ui";
+import { ADAPTERS } from "@/api/adapters";
+import { channelKey } from "@/lib/channels";
 import { guard } from "@/server/guard";
 import { listProperties } from "../../properties/properties.actions";
 import { loadHealthBoard } from "../channels.actions";
@@ -53,9 +55,9 @@ const PLAIN = [
 export default async function NewChannelPage({
   searchParams,
 }: {
-  searchParams: Promise<{ propertyId?: string }>;
+  searchParams: Promise<{ propertyId?: string; channel?: string }>;
 }) {
-  const { propertyId } = await searchParams;
+  const { propertyId, channel } = await searchParams;
   const t = await getTranslations("channels");
   const tw = await getTranslations("channels.wizard");
   const [properties, board] = await guard(() => Promise.all([listProperties(), loadHealthBoard()]));
@@ -77,6 +79,7 @@ export default async function NewChannelPage({
             adapterCode: a.adapterCode,
           }))}
           initialPropertyId={propertyId}
+          initialAdapter={ADAPTERS.find((a) => channelKey(a) === channel)}
           labels={labels}
         />
       </Card>

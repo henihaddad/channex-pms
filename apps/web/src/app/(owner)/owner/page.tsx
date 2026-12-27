@@ -3,7 +3,8 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Card, Chip, Stat } from "@/components/ui";
 import { Eyebrow } from "@/components/site";
 import { guard } from "@/server/guard";
-import { channelLabel, dayMonth, money, nightsBetween, percent } from "@/lib/format";
+import { dayMonth, money, nightsBetween, percent } from "@/lib/format";
+import { channelName } from "@/lib/channels";
 import {
   loadPortalCalendar,
   loadPortalHome,
@@ -249,7 +250,7 @@ export default async function OwnerHome() {
                       {dayMonth(b.arrivalDate, locale)} → {dayMonth(b.departureDate, locale)} ·{" "}
                       {t("nightsCount", { count: nightsBetween(b.arrivalDate, b.departureDate) })}
                     </span>
-                    <span className="text-muted">{channelLabel(b.channel, t("direct"))}</span>
+                    <span className="text-muted">{channelName(b.channel, t("direct"))}</span>
                   </li>
                 ))}
               </ul>

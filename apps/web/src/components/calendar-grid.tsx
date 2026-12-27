@@ -50,6 +50,7 @@ import { SelectionPanel } from "@/components/calendar-panel";
 import { RuleMark, ruleMove, ruleMoveWords } from "@/components/calendar-why";
 import { channelColour, channelInk, channelName, channelNameOf } from "@/lib/channels";
 import { day as dayLabel, money as moneyText } from "@/lib/format";
+import { undoOperations } from "@/lib/undo";
 import {
   keepNightPricesAction,
   loadStaysAction,
@@ -672,15 +673,9 @@ export function CalendarGrid({
   const undo = async () => {
     const last = undoStack[undoStack.length - 1];
     if (!last) return;
-    for (const u of [...last.ops].reverse()) {
-      const res = await fetch(
-        `/api/v1/ari/bulk/${u.id}/undo?propertyId=${encodeURIComponent(u.propertyId)}`,
-        { method: "POST" },
-      );
-      if (!res.ok) {
-        setMessage(L.editFailed, true);
-        return;
-      }
+    if (!(await undoOperations(last.ops))) {
+      setMessage(L.editFailed, true);
+      return;
     }
     // the old prices first, then the rules: they price from what the night had before
     if (last.kept.length > 0 && !(await keepPrices(last.kept, false))) return;
@@ -699,7 +694,6 @@ export function CalendarGrid({
       dateTo: dates[current.c2],
       ratePlanIds: selectedPlans.filter((p) => p.property.id === pid).map((p) => p.ratePlan.id),
       ops,
-      horizonEnd: addDays(start, 730),
       dryRun,
     };
     const res = await fetch("/api/v1/ari/bulk", {

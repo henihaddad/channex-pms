@@ -84,7 +84,10 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         : null;
 
   const sections: NavSectionDef[] = [
-    { item: { href: "/", label: t("dashboard") }, tabs: [] },
+    {
+      item: { href: "/", label: t("dashboard") },
+      tabs: [{ href: "/opportunities", label: t("tabs.opportunities") }],
+    },
     {
       item: {
         href: "/inbox",
@@ -368,7 +371,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         <Alert tone="info" live={false} data-testid="sample-banner">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <span>
-              <strong className="font-semibold">{t("sample.title")}</strong> {t("sample.body")}
+              <strong className="font-semibold">{t("sample.title")}</strong>{" "}
+              <span className="max-lg:hidden">{t("sample.body")}</span>
             </span>
             <span className="flex shrink-0 gap-2">
               <form action={leaveSampleAction}>

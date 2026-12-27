@@ -573,6 +573,14 @@
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "stayOnDraft",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "suggestReplyAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -601,6 +609,14 @@
     "wrapper": "withPermission",
     "permission": "automation:manage",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/inbox.actions.ts",
+    "export": "writeToGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send",
+    "scope": "property"
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
@@ -760,6 +776,36 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "maintenance:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "hideAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "takeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "takeAllAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "undoAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute",
     "scope": "organization"
   },
   {
@@ -1192,7 +1238,7 @@
   },
   {
     "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "loadDashboard",
+    "export": "loadMonth",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "report:read"
@@ -1931,8 +1977,7 @@
     "export": "POST",
     "kind": "route",
     "wrapper": "withPermission.route",
-    "permission": "ari:bulk_execute",
-    "scope": "property"
+    "permission": "ari:bulk_execute"
   },
   {
     "file": "src/app/api/v1/ari/bulk/route.ts",
@@ -2212,6 +2257,20 @@
     "kind": "route",
     "wrapper": "publicRoute",
     "publicReason": "catalogue"
+  },
+  {
+    "file": "src/app/api/v1/opportunities/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/api/v1/opportunities/take/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:bulk_execute"
   },
   {
     "file": "src/app/api/v1/properties/inventory/route.ts",

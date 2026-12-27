@@ -30,6 +30,7 @@ import { PLAN_WINDOW_DAYS } from "../operations.js";
 import { executePayout, generateStatement, initiatePayout, sendStatement } from "../owners.js";
 import { samplePayouts } from "./sandbox.js";
 import { samplePhotos } from "./cover.js";
+import { NEGLECTED, NOT_ON_BOOKING, sampleOversights } from "./oversights.js";
 import { samplePriceRules } from "./price-rules.js";
 import {
   SAMPLE_CHECKLIST,
@@ -166,7 +167,7 @@ export async function createSampleWorkspace(
   const today = deps.clock.today("Europe/Lisbon");
   const hoursAgo = (h: number): string => new Date(nowMs - h * 3_600_000).toISOString();
 
-  const listings: Array<{ propertyId: string; group: SampleListing["group"] }> = [];
+  const listings: Array<{ propertyId: string } & Pick<SampleListing, "group" | "title">> = [];
   const counts = await asSystem(deps.db, orgId, async (tx) => {
     const identity = new DrizzleIdentityRepository(tx);
     await identity.createOrganization({
@@ -389,10 +390,14 @@ export async function createSampleWorkspace(
 
     // ---- channels ------------------------------------------------------------------------------
     for (const m of made) {
-      const codes = ["AirBNB", "BookingCom", ...(m.listing.sleeps >= 4 ? ["VRBO"] : [])];
+      const codes = [
+        "AirBNB",
+        ...(m.listing.title === NOT_ON_BOOKING ? [] : ["BookingCom"]),
+        ...(m.listing.sleeps >= 4 ? ["VRBO"] : []),
+      ];
       for (const code of codes) {
         const connectionId = Id.next();
-        const broken = m.listing.title === "Tavira Old Town" && code === "BookingCom";
+        const broken = m.listing.title === NEGLECTED && code === "BookingCom";
         await tx.insert(schema.channelConnection).values({
           id: connectionId,
           orgId,
@@ -455,7 +460,11 @@ export async function createSampleWorkspace(
             const bookedOn = d.minusDays(lead);
             const roll = rand() * 100;
             let acc = 0;
-            const channel = CHANNELS.find((c) => (acc += c.share) > roll) ?? CHANNELS[0]!;
+            const from = CHANNELS.find((c) => (acc += c.share) > roll) ?? CHANNELS[0]!;
+            const channel =
+              from.name === "Booking.com" && m.listing.title === NOT_ON_BOOKING
+                ? CHANNELS[0]!
+                : from;
             const nightly: Record<string, number> = {};
             for (let n = d; n.isBefore(departure); n = n.plusDays(1))
               nightly[n.toString()] = Math.round(
@@ -503,7 +512,7 @@ export async function createSampleWorkspace(
           arrival,
           departure: arrival.plusDays(nights),
           nightly,
-          channel: CHANNELS[k]!,
+          channel: CHANNELS[m.listing.title === NOT_ON_BOOKING ? 0 : k]!,
           guest: pick(SAMPLE_GUESTS, rand()),
           bookedOn: arrival.minusDays(30),
           cancelled: true,
@@ -514,6 +523,12 @@ export async function createSampleWorkspace(
     }
     const bookings = await insertStays(tx, deps, orgId, stays, today, nowMs, rand);
     await insertMoney(tx, orgId, bookings, today, nowMs, rand);
+    // two in three of the guests who arrive this week filled in the online check-in already
+    await tx.execute(sql`insert into pre_checkin (booking_id, org_id, arrival_time, guests, completed_at)
+      select b.id, b.org_id, (array['15:00', '16:30', '18:00', '19:15', '21:00'])[1 + abs(hashtext(b.id::text)) % 5], r.guest_names, ${hoursAgo(20)}
+      from booking b join booking_room r on r.booking_id = b.id
+      where b.org_id = ${orgId} and b.status <> 'cancelled' and abs(hashtext(b.id::text)) % 3 < 2
+        and b.arrival_date between ${today.toString()} and ${today.plusDays(7).toString()}`);
 
     // availability = rooms minus booked nights, computed once over the whole horizon
     await tx.execute(sql`
@@ -526,6 +541,9 @@ export async function createSampleWorkspace(
       , (select a2.room_type_id, a2.date, (select count(*)::int from booking_room_day d where d.room_type_id = a2.room_type_id and d.date = a2.date and d.status = 'confirmed') as n
          from availability_day a2 where a2.org_id = ${orgId}) b
       where a.org_id = ${orgId} and rt.id = a.room_type_id and b.room_type_id = a.room_type_id and b.date = a.date`);
+
+    const forgotten = made.find((m) => m.listing.title === NEGLECTED)!;
+    await sampleOversights(tx, forgotten.rooms[0]!, today);
 
     // ---- people who look after the places ------------------------------------------------------
     const ops = new DrizzleOperationsRepository(tx, orgId);
@@ -723,7 +741,7 @@ export async function createSampleWorkspace(
         nowIso,
       );
     }
-    for (const m of made) listings.push({ propertyId: m.propertyId, group: m.listing.group });
+    for (const m of made) listings.push({ propertyId: m.propertyId, ...m.listing });
     return { properties: made.length, bookings: bookings.length, threads };
   });
   await samplePriceRules(deps, orgId, listings, input.userId);

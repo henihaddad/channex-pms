@@ -1,7 +1,8 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { Card, PageTitle } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { channelLabel, dayMonth } from "@/lib/format";
+import { dayMonth } from "@/lib/format";
+import { channelName } from "@/lib/channels";
 import { loadPortalCalendar } from "../portal.actions";
 import { OwnerStayForm } from "../owner-stay-form";
 
@@ -36,7 +37,7 @@ export default async function OwnerCalendar() {
         {v.bookings.map((b) => (
           <p key={b.id} className="border-t border-border py-1 text-xs" data-testid="owner-booking">
             {range(b.arrivalDate, b.departureDate)} · {b.guestFirstName} ·{" "}
-            {channelLabel(b.channel, t("direct"))} · {b.propertyTitle} {b.unit ? `· ${b.unit}` : ""}
+            {channelName(b.channel, t("direct"))} · {b.propertyTitle} {b.unit ? `· ${b.unit}` : ""}
             {b.status === "cancelled" ? ` · ${t("cancelled")}` : ""}
           </p>
         ))}

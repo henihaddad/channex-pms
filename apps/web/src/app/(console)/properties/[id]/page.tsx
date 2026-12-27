@@ -22,7 +22,7 @@ import {
   Tr,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { channelLabel, day, elapsed, money, percent } from "@/lib/format";
+import { day, elapsed, money, percent } from "@/lib/format";
 import {
   addDerivedPlanAction,
   addPolicyAction,
@@ -34,7 +34,8 @@ import {
   type PropertyOverview,
 } from "./property.actions";
 import { AutoRefresh } from "../../auto-refresh";
-import { ChannelDot, channelName } from "../channel-dot";
+import { channelName } from "@/lib/channels";
+import { ChannelDot } from "../channel-dot";
 import { derivedLabel } from "../derived-label";
 
 const stateColor: Record<string, "success" | "accent" | "default" | "warning"> = {
@@ -648,9 +649,7 @@ function Kpis({
         hint={
           next ? (
             <Link href={`/reservations/${next.bookingId}`} className="hover:underline">
-              {[next.guestName, channelName(channelLabel(next.channel, "direct"))]
-                .filter(Boolean)
-                .join(" · ")}
+              {[next.guestName, channelName(next.channel)].filter(Boolean).join(" · ")}
             </Link>
           ) : (
             t("detail.noArrivals")
@@ -740,7 +739,7 @@ function RoomsAndPlans({
         <Td className="tabular-nums">{rp.minStay ?? "—"}</Td>
         <Td>
           {rp.channels.length ? (
-            rp.channels.map(channelName).join(" · ")
+            rp.channels.map((c) => channelName(c)).join(" · ")
           ) : (
             <span className="text-muted">—</span>
           )}

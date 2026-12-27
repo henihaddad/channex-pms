@@ -1,7 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Card, PageHeader, TBody, THead, Table, Td, Th, Tr } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { providerLabel } from "@/server/inbox";
+import { channelName } from "@/lib/channels";
 import { loadKpi } from "../inbox.actions";
 
 const min = (m: number | null) => (m === null ? "—" : `${String(Math.round(m))} min`);
@@ -58,7 +58,7 @@ export default async function KpiPage({
             <TBody>
               {kpi.byChannel.map((r) => (
                 <Tr key={r.provider}>
-                  <Td>{providerLabel(r.provider)}</Td>
+                  <Td>{channelName(r.provider)}</Td>
                   <Td>{min(r.median)}</Td>
                   <Td className="tabular-nums">{r.n}</Td>
                 </Tr>

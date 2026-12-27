@@ -23,9 +23,9 @@ import {
   buttonClasses,
 } from "@/components/ui";
 import { day, dayMonth, money, nightsBetween, stay } from "@/lib/format";
-import { channelLook } from "@/lib/channel";
+import { channelName } from "@/lib/channels";
 import { guard } from "@/server/guard";
-import { sendReplyAction } from "../../inbox/inbox.actions";
+import { sendReplyAction, writeToGuestAction } from "../../inbox/inbox.actions";
 import {
   acknowledgeAction,
   addNoteAction,
@@ -90,7 +90,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     >,
   ]);
   const d = v.detail;
-  const ch = channelLook(d.otaName);
+  const channel = channelName(d.otaName);
   const direct = DIRECT.includes(d.otaName ?? "");
   const lead = d.rooms[0]?.guestNames[0];
   const guestName = lead ? `${lead.name} ${lead.surname}`.trim() : (d.otaReservationCode ?? "—");
@@ -154,9 +154,9 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       }),
     };
   });
-  const by = direct ? t("tl.byYou") : t("tl.by", { channel: ch.label });
+  const by = direct ? t("tl.byYou") : t("tl.by", { channel });
   const revText = (ev: RevisionEvent, at: string): [string, string] => {
-    if (ev.kind === "booked") return [t("tl.booked"), `${ch.label} · ${when(at)} · ${ref}`];
+    if (ev.kind === "booked") return [t("tl.booked"), `${channel} · ${when(at)} · ${ref}`];
     if (ev.kind === "cancelled") return [t("tl.cancelled"), `${by} · ${when(at)}`];
     if (ev.kind === "dates_changed")
       return [
@@ -261,7 +261,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               <div className="flex flex-wrap items-center gap-2">
                 <StatusChip status={status} t={t} />
                 <Chip>
-                  {ch.label}
+                  {channel}
                   {d.otaReservationCode ? ` · ${d.otaReservationCode}` : ""}
                 </Chip>
                 {d.revisions.length > 1 && d.revisions[0] ? (
@@ -269,7 +269,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     {direct
                       ? t("chips.updatedByYou", { when: when(d.revisions[0].insertedAt) })
                       : t("chips.updatedBy", {
-                          channel: ch.label,
+                          channel,
                           when: when(d.revisions[0].insertedAt),
                         })}
                   </Chip>
@@ -380,13 +380,13 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               ) : null}
               {d.financials.otaCommissionMinor > 0 ? (
                 <div className="flex justify-between border-b border-border/70 py-2.5 text-muted">
-                  <dt>{t("money.commission", { channel: ch.label })}</dt>
+                  <dt>{t("money.commission", { channel })}</dt>
                   <dd className="tabular-nums">−{cur(d.financials.otaCommissionMinor)}</dd>
                 </div>
               ) : null}
               {d.financials.withheldTaxesMinor > 0 ? (
                 <div className="flex justify-between border-b border-border/70 py-2.5 text-muted">
-                  <dt>{t("withheldTaxes", { channel: ch.label })}</dt>
+                  <dt>{t("withheldTaxes", { channel })}</dt>
                   <dd className="tabular-nums">−{cur(d.financials.withheldTaxesMinor)}</dd>
                 </div>
               ) : null}
@@ -404,7 +404,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             <div className="flex flex-col gap-3 text-[13px] text-muted">
               <p data-testid="payment-collect" data-collect={d.paymentCollect ?? "unknown"}>
                 {d.paymentCollect === "ota"
-                  ? t("paidAtOta", { ota: ch.label })
+                  ? t("paidAtOta", { ota: channel })
                   : t("money.collected", { paid: cur(paidMinor) })}
                 {d.paymentType ? ` · ${t(`paymentTypes.${d.paymentType}`)}` : ""}
                 {localCharges.length > 0
@@ -436,7 +436,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     to: cur(d.totalAmountMinor),
                   })}{" "}
                   {d.paymentCollect === "ota"
-                    ? t("money.otaPaysDifference", { channel: ch.label })
+                    ? t("money.otaPaysDifference", { channel })
                     : t("money.balanceRecomputed")}
                 </div>
               ) : null}
@@ -518,6 +518,15 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               ) : (
                 <p className="text-sm text-muted">{t("conversation.empty")}</p>
               )}
+              {convo ? null : (
+                <form action={writeToGuestAction} className="mt-3">
+                  <input type="hidden" name="bookingId" value={d.id} />
+                  <input type="hidden" name="propertyId" value={d.propertyId} />
+                  <SubmitButton variant="secondary" testId="write-to-guest">
+                    {t("conversation.start", { name: firstName })}
+                  </SubmitButton>
+                </form>
+              )}
               {convo ? (
                 <form action={sendReplyAction} className="mt-4 flex items-center gap-2">
                   <input type="hidden" name="threadId" value={convo.threadId} />
@@ -525,7 +534,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   <Input
                     name="body"
                     required
-                    placeholder={t("conversation.replyTo", { name: firstName, channel: ch.label })}
+                    placeholder={t("conversation.replyTo", { name: firstName, channel: channel })}
                     aria-label={t("conversation.replyNamed", { name: firstName })}
                     className="flex-1"
                   />
@@ -839,7 +848,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   <Description id="dates-why">
                     {d.status === "cancelled"
                       ? t("actions.cancelledNote")
-                      : t("actions.otaNote", { channel: ch.label })}
+                      : t("actions.otaNote", { channel })}
                   </Description>
                 </div>
               )}
@@ -871,7 +880,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               ) : null}
               {d.status !== "cancelled" ? (
                 <Description id="cancel-effects">
-                  {direct ? t("cancelSideEffects") : t("actions.otaNote", { channel: ch.label })}
+                  {direct ? t("cancelSideEffects") : t("actions.otaNote", { channel })}
                 </Description>
               ) : null}
             </div>

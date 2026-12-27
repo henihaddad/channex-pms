@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { BalanceState, StayPhase, StayStatus } from "@pms/core";
 import { Chip } from "@/components/ui";
 import { money } from "@/lib/format";
-import { channelLook } from "@/lib/channel";
+import { channelColour, channelName } from "@/lib/channels";
 
 /**
  * The words a reservation is shown in, shared by the list, the detail, check-in and guests:
@@ -44,9 +44,7 @@ export function BalanceWords({
 }) {
   if (balance.kind === "ota")
     return (
-      <span className="text-muted">
-        {t("balanceWords.ota", { ota: channelLook(otaName).label })}
-      </span>
+      <span className="text-muted">{t("balanceWords.ota", { ota: channelName(otaName) })}</span>
     );
   if (balance.kind === "paid")
     return <span className="text-success-soft-foreground">{t("balanceWords.paid")}</span>;
@@ -74,9 +72,7 @@ export function BalanceChip({
   locale: string;
 }) {
   if (balance.kind === "ota")
-    return (
-      <Chip color="success">{t("balanceWords.ota", { ota: channelLook(otaName).label })}</Chip>
-    );
+    return <Chip color="success">{t("balanceWords.ota", { ota: channelName(otaName) })}</Chip>;
   if (balance.kind === "paid") return <Chip color="success">{t("balanceWords.paid")}</Chip>;
   if (balance.kind === "due")
     return (
@@ -107,15 +103,14 @@ export function ChannelDot({
   otaName: string | null;
   children?: ReactNode;
 }) {
-  const c = channelLook(otaName);
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
       <span
         aria-hidden="true"
         className="size-2 shrink-0 rounded-full"
-        style={{ background: c.color }}
+        style={{ background: channelColour(otaName) }}
       />
-      {children ?? c.label}
+      {children ?? channelName(otaName)}
     </span>
   );
 }

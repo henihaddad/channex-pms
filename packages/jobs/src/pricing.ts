@@ -198,6 +198,12 @@ async function runOne(
               .filter(Boolean)
               .join("; "),
             link: `/properties/${propertyId}/pricing`,
+            facts: {
+              from: plan.provider,
+              changes: plan.cellCount,
+              refused: plan.refused.length,
+              held: plan.held.length,
+            },
           },
         ],
         today,

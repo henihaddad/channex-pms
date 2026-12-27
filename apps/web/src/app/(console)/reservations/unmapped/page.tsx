@@ -9,7 +9,7 @@ import {
   SubmitButton,
 } from "@/components/ui";
 import { stay } from "@/lib/format";
-import { channelLook } from "@/lib/channel";
+import { channelName } from "@/lib/channels";
 import { guard } from "@/server/guard";
 import { loadUnmappedQueue, resolveUnmappedAction } from "../reservations.actions";
 
@@ -46,7 +46,7 @@ export default async function UnmappedPage() {
             data-testid="unmapped-row"
           >
             <p className="flex flex-wrap items-center gap-2 font-medium">
-              {b.propertyTitle} · {channelLook(b.otaName).label} {b.otaReservationCode} ·{" "}
+              {b.propertyTitle} · {channelName(b.otaName)} {b.otaReservationCode} ·{" "}
               {stay(b.arrivalDate, b.departureDate, locale)}
               <Chip color="warning" size="sm">
                 {t("stayStatus.needs_room_short")}

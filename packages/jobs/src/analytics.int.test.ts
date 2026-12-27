@@ -197,10 +197,14 @@ describe("KPI engine over the rollups", () => {
         Promise.all([r.today(d), r.todayDetails(d), r.actionQueue(d)]),
       );
       expect(details.anyBooking).toBe(true);
-      expect(details.arrivals).toHaveLength(board.arrivals);
+      // one entry per booking that comes or goes today, and nothing sent or filled in yet
+      expect(details.stays.size).toBeGreaterThanOrEqual(Math.max(board.arrivals, board.departures));
+      expect(details.stays.size).toBeLessThanOrEqual(board.arrivals + board.departures);
+      expect([...details.stays.values()].every((s) => !s.codeSent && !s.formDone)).toBe(true);
       expect(details.arrivalsFormsDone).toBe(0);
-      expect(details.arrivals.every((a) => !a.codeSent && !a.formDone)).toBe(true);
-      expect(details.revenueSameDayLastWeekMinor).toBeGreaterThanOrEqual(0);
+      // money of one currency stays one line
+      expect(board.revenue.length).toBeLessThanOrEqual(1);
+      expect(board.revenue.every((r) => r.currency === "EUR" && r.lastWeekMinor >= 0)).toBe(true);
       expect(details.unmapped === null).toBe(queue.unmapped === 0);
       expect(details.unassigned === null).toBe(queue.unassignedArrivals === 0);
       if (details.unassigned) expect(details.unassigned.propertyTitle).toBe("Harbour House");

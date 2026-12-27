@@ -18,7 +18,8 @@ import {
   Th,
   Tr,
 } from "@/components/ui";
-import { channelLabel, money } from "@/lib/format";
+import { channelName } from "@/lib/channels";
+import { money } from "@/lib/format";
 import { deletePaymentRule, savePaymentRule, type PaymentRulesView } from "./payments.actions";
 
 const empty = (): PaymentRule => ({
@@ -231,7 +232,7 @@ export function RulesTable({ view }: { view: PaymentRulesView }) {
   const channels = (r: PaymentRule) =>
     r.channels.length === 0
       ? t("all")
-      : r.channels.map((c) => channelLabel(c, t("directShort"))).join(", ");
+      : r.channels.map((c) => channelName(c, t("directShort"))).join(", ");
   const properties = (r: PaymentRule) =>
     r.propertyIds.length === 0
       ? t("all")

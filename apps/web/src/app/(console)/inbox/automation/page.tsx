@@ -14,7 +14,8 @@ import {
   cn,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { PROVIDER_LABELS, TRIGGERS } from "@/server/inbox";
+import { channelName } from "@/lib/channels";
+import { MESSAGING_CHANNELS, TRIGGERS } from "@/server/inbox";
 import { clock, dayMonth } from "@/lib/format";
 import {
   killSwitchAction,
@@ -104,7 +105,7 @@ export default async function AutomationPage({
         ? r.conditions.propertyIds.map(titleOf).filter(Boolean).join(", ")
         : ta("allProperties"),
       r.conditions?.providers?.length
-        ? r.conditions.providers.map((p) => PROVIDER_LABELS[p] ?? p).join(", ")
+        ? r.conditions.providers.map((p) => channelName(p)).join(", ")
         : ta("allChannels"),
       r.conditions?.minNights ? ta("minNights", { n: r.conditions.minNights }) : null,
       r.quietHours ? `${t("quietHours")} ${r.quietHours.from}–${r.quietHours.to}` : null,
@@ -391,7 +392,7 @@ export default async function AutomationPage({
               <fieldset className="flex flex-col gap-1.5">
                 <legend className="mb-1 text-[13px] font-semibold">{ta("channels")}</legend>
                 <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
-                  {Object.entries(PROVIDER_LABELS).map(([code, label]) => (
+                  {MESSAGING_CHANNELS.map((code) => (
                     <label key={code} className="flex items-center gap-1.5">
                       <input
                         type="checkbox"
@@ -402,7 +403,7 @@ export default async function AutomationPage({
                         }
                         className="accent-[var(--accent)]"
                       />
-                      {label}
+                      {channelName(code)}
                     </label>
                   ))}
                 </div>

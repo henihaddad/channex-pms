@@ -14,11 +14,11 @@ import {
   SubmitButton,
   cn,
 } from "@/components/ui";
-import { channelLabel, clock, dayMonth, elapsed, nightsBetween } from "@/lib/format";
+import { clock, dayMonth, elapsed, nightsBetween } from "@/lib/format";
 import { InboxKeys } from "./inbox-keys";
 import { presetDate, SNOOZE_TIME } from "./snooze";
 import { guard } from "@/server/guard";
-import { providerLabel } from "@/server/inbox";
+import { channelName } from "@/lib/channels";
 import { RequestCard } from "../reservations/requests/request-card";
 import { Composer } from "./composer";
 import {
@@ -29,6 +29,7 @@ import {
   retryMessageAction,
   setThreadStateAction,
   snoozeThreadAction,
+  stayOnDraft,
   tagThreadAction,
 } from "./inbox.actions";
 
@@ -81,6 +82,17 @@ export default async function InboxPage({
     // CXMSG-1: a property whose channel manager has no Messages app is named here, never a silent empty inbox
     guard(() => messagingGaps()),
   ]);
+  const stayOn =
+    sp.write === "stay-on" && open?.detail.bookingId
+      ? await guard(() =>
+          stayOnDraft({
+            bookingId: open.detail.bookingId!,
+            propertyId: open.detail.propertyId,
+            firstName: open.detail.guestName.split(" ")[0] ?? "",
+            language: open.detail.guestLanguage,
+          }),
+        )
+      : null;
   const keep = `${sp.property ? `&property=${sp.property}` : ""}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`;
   const qs = (view: string) =>
     `/inbox?view=${view}${keep}${sp.thread ? `&thread=${sp.thread}` : ""}`;
@@ -377,7 +389,7 @@ export default async function InboxPage({
                     <p className="mt-0.5 truncate text-[13px] text-muted">
                       {[
                         r.propertyTitle,
-                        channelLabel(providerLabel(r.provider)),
+                        channelName(r.provider),
                         stayWord(r.arrivalDate, r.departureDate),
                       ].join(" · ")}
                       {r.assigneeName ? ` · ${r.assigneeName}` : ""}
@@ -436,7 +448,7 @@ export default async function InboxPage({
                     booking
                       ? `${dayMonth(booking.arrivalDate, locale)}–${dayMonth(booking.departureDate, locale)} · ${t("nightsCount", { n: nightsBetween(booking.arrivalDate, booking.departureDate) })}`
                       : t("inquiry"),
-                    t("viaChannel", { channel: channelLabel(providerLabel(open.detail.provider)) }),
+                    t("viaChannel", { channel: channelName(open.detail.provider) }),
                   ].join(" · ")}
                 </p>
               </div>
@@ -701,13 +713,14 @@ export default async function InboxPage({
             </div>
             <div className="border-t border-default px-5 pt-3.5 pb-4.5">
               <Composer
-                key={open.detail.id}
+                key={`${open.detail.id}:${stayOn ? "stay-on" : ""}`}
+                stayOn={stayOn}
                 threadId={open.detail.id}
                 propertyId={open.detail.propertyId}
                 bookingId={open.detail.bookingId}
                 guestFirstName={open.detail.guestName.split(" ")[0] ?? "guest"}
                 guestLanguage={open.detail.guestLanguage}
-                providerLabel={providerLabel(open.detail.provider)}
+                providerLabel={channelName(open.detail.provider)}
                 provider={open.detail.provider}
                 templates={open.templates}
                 canSend={open.capabilities.messaging && open.detail.state !== "closed"}
@@ -730,7 +743,7 @@ export default async function InboxPage({
                   noteMode: t("noteMode"),
                   sendButton: t("sendToVia", {
                     name: open.detail.guestName.split(" ")[0] ?? "",
-                    channel: providerLabel(open.detail.provider),
+                    channel: channelName(open.detail.provider),
                   }),
                   sending: t("sending"),
                   placeholder: t("writeTo", { name: open.detail.guestName.split(" ")[0] ?? "" }),

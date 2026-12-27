@@ -18,7 +18,8 @@ import { ModeSwitch } from "../../mode-switch";
 import { Notice, Runs } from "../../parts";
 import { PriceChart } from "../../price-chart";
 import { applyRulesAction, keepNightsAction } from "../../rules.actions";
-import { agoWords, estimate, listWords, nightsWords } from "../../words";
+import { listWords, nightsWords } from "@/lib/nights";
+import { agoWords, estimate } from "../../words";
 import { LimitsForm } from "./limits-form";
 
 const load = withPermission<[string], ListingPricing & { back: RuleSimulation | null }>(

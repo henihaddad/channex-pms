@@ -1,3 +1,6 @@
+import { channelKey, channelName } from "../pricing/defaults.js";
+import { Money } from "../shared/money.js";
+
 /** Spec 11 §11.4: threshold and anomaly rules, pure; the job supplies the numbers and applies ALRT-1 rate limits. */
 export type AlertType =
   | "low_occupancy"
@@ -19,16 +22,26 @@ export interface AlertCandidate {
   /** Stable key per subject so the same condition is raised once per day (ALRT-1). */
   key: string;
   severity: "info" | "warning" | "critical";
+  /** In English, for an email or a log line; a screen says it from `facts`, in the reader's language. */
   title: string;
   detail: string;
   link: string;
+  facts: AlertFacts;
 }
+
+/** The numbers and names in an alert's sentence, by name. */
+export type AlertFacts = Record<string, string | number | string[]>;
 
 export const ALERT_DEFAULTS = {
   lowOccupancyBps: 4000,
   lowOccupancyDaysOut: 7,
   zeroBookingDays: 14,
+  /** Quiet for this many times its usual pause between two bookings, on a channel that sells. */
+  zeroBookingFactor: 4,
+  zeroBookingMin: 5,
   cancellationSpikeFactor: 2,
+  /** One guest who changed their mind is not a spike. */
+  cancellationSpikeMin: 2,
   slaBreaches: 3,
   reviewDropPoints: 1,
 };
@@ -96,32 +109,43 @@ export function lowOccupancy(i: {
         : `${i.propertyTitle}: ${String(weak.length)} of the next ${String(ALERT_DEFAULTS.lowOccupancyDaysOut)} nights under ${pctText}`,
     detail: `Below ${pctText} on ${nightsText(weak.map((n) => n.date))}. A lower price or a shorter minimum stay may fill them.`,
     link: `/calendar?propertyId=${i.propertyId}&from=${first.date}`,
+    facts: { nights: weak.map((n) => n.date), pct: threshold / 100 },
   };
 }
 
+/**
+ * A channel that sold and has gone quiet. Quiet compares with its own rhythm: three weeks without
+ * a booking is normal where one comes a month, and a broken mapping where three come a week.
+ */
 export function zeroBookingChannel(i: {
   connectionId: string;
   propertyId: string;
   propertyTitle: string;
   channel: string;
+  /** Bookings of the last year, and the first and last of them. */
+  bookings: number;
+  firstBookingAt: string | null;
   lastBookingAt: string | null;
-  activeSince: string;
   now: string;
-  days?: number;
 }): AlertCandidate | null {
-  const days = i.days ?? ALERT_DEFAULTS.zeroBookingDays;
-  const since = i.lastBookingAt ?? i.activeSince;
-  const silentDays = Math.floor((Date.parse(i.now) - Date.parse(since)) / 86_400_000);
-  if (i.lastBookingAt === null || silentDays < days) return null;
+  if (!i.firstBookingAt || !i.lastBookingAt || channelKey(i.channel) === "direct") return null;
+  if (i.bookings < ALERT_DEFAULTS.zeroBookingMin) return null;
+  const last = Date.parse(i.lastBookingAt);
+  const pause = (last - Date.parse(i.firstBookingAt)) / (i.bookings - 1);
+  const silence = Date.parse(i.now) - last;
+  const silentDays = Math.floor(silence / 86_400_000);
+  if (silentDays < ALERT_DEFAULTS.zeroBookingDays) return null;
+  if (silence < pause * ALERT_DEFAULTS.zeroBookingFactor) return null;
   return {
     type: "zero_booking_channel",
     propertyId: i.propertyId,
     key: i.connectionId,
     severity: "critical",
-    title: `${i.propertyTitle}: no ${i.channel} booking for ${String(silentDays)} days`,
+    title: `${i.propertyTitle}: no ${channelName(i.channel)} booking for ${String(silentDays)} days`,
     detail:
-      "This channel produced bookings before and has gone quiet: usually a silent mapping or connectivity failure.",
+      "This channel booked regularly and has gone quiet: usually a silent mapping or connectivity failure.",
     link: `/channels/${i.connectionId}`,
+    facts: { channel: channelKey(i.channel), days: silentDays },
   };
 }
 
@@ -136,15 +160,20 @@ export function cancellationSpike(i: {
   if (i.recentRateBps === null || i.baselineRateBps === null || i.recentBookings < 5) return null;
   if (i.recentRateBps < Math.max(1000, i.baselineRateBps * ALERT_DEFAULTS.cancellationSpikeFactor))
     return null;
+  const cancelled = Math.round((i.recentRateBps * i.recentBookings) / 10_000);
+  if (cancelled < ALERT_DEFAULTS.cancellationSpikeMin) return null;
+  const pct = Math.round(i.recentRateBps / 100);
+  const usual = Math.round(i.baselineRateBps / 100);
   return {
     type: "cancellation_spike",
     propertyId: i.propertyId,
     key: `${i.propertyId}:${i.channel}`,
     severity: "warning",
-    title: `${i.propertyTitle}: ${i.channel} cancellations at ${String(Math.round(i.recentRateBps / 100))}% (baseline ${String(Math.round(i.baselineRateBps / 100))}%)`,
+    title: `${i.propertyTitle}: ${channelName(i.channel)} cancellations at ${String(pct)}% (usually ${String(usual)}%)`,
     detail:
       "Cancellations over the last 30 days are at least twice the 12-month baseline. Check the non-refundable mix and rate parity.",
     link: `/reservations?view=cancelled_this_week`,
+    facts: { channel: channelKey(i.channel), cancelled, pct, usual },
   };
 }
 
@@ -165,6 +194,7 @@ export function syncDegraded(i: {
     detail:
       "Rates or availability are not what the channels show. Open Sync Health and force a resync if needed.",
     link: `/sync-health`,
+    facts: { failed: i.failed, differ: i.conflicted, waiting: i.pending },
   };
 }
 
@@ -182,6 +212,7 @@ export function unackedBookings(i: {
     title: `${String(i.count)} booking revision(s) not acknowledged for ${String(i.oldestMinutes)} min`,
     detail: "Channex re-sends until we acknowledge; the worker's ack sweep may be down.",
     link: `/sync-health`,
+    facts: { n: i.count, minutes: i.oldestMinutes },
   };
 }
 
@@ -195,6 +226,7 @@ export function slaBreaches(i: { orgId: string; breaching: number }): AlertCandi
     title: `${String(i.breaching)} guest conversations past their first-response SLA`,
     detail: "Booking.com scores response time; Airbnb inquiries expire.",
     link: `/inbox?view=breaching_sla`,
+    facts: { n: i.breaching },
   };
 }
 
@@ -218,6 +250,7 @@ export function reviewScoreDrop(i: {
     title: `${i.propertyTitle}: review score ${i.recentAvg.toFixed(1)} vs ${i.baselineAvg.toFixed(1)} baseline`,
     detail: "The last 30 days of reviews score a full point below the previous year.",
     link: `/reviews?property=${i.propertyId}`,
+    facts: { recent: i.recentAvg.toFixed(1), usual: i.baselineAvg.toFixed(1) },
   };
 }
 
@@ -228,17 +261,25 @@ export function statementMismatch(i: {
   period: string;
   statementMinor: number;
   reportMinor: number;
+  currency: string;
 }): AlertCandidate | null {
   if (i.statementMinor === i.reportMinor) return null;
+  const text = (minor: number) => Money.of(minor, i.currency).toString();
   return {
     type: "statement_mismatch",
     propertyId: i.propertyId,
     key: i.statementId,
     severity: "critical",
-    title: `${i.propertyTitle} ${i.period}: statement revenue ${String(i.statementMinor)} ≠ report ${String(i.reportMinor)}`,
+    title: `${i.propertyTitle} ${i.period}: the statement says ${text(i.statementMinor)}, the report ${text(i.reportMinor)}`,
     detail:
       "The sum of statement booking-revenue lines must equal the revenue report on the same basis (spec 11 §11.3).",
     link: `/owners/statements/${i.statementId}`,
+    facts: {
+      period: i.period,
+      statementMinor: i.statementMinor,
+      reportMinor: i.reportMinor,
+      currency: i.currency,
+    },
   };
 }
 

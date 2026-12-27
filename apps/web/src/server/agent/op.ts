@@ -59,17 +59,24 @@ export function invoke<S extends z.ZodObject, O>(o: Op<S, O>, raw: unknown): Pro
   );
 }
 
+function jsonObject(body: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(body) as unknown;
+    if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>;
+  } catch {
+    // not JSON at all: the same answer as JSON that is not an object
+  }
+  throw badRequest("Body must be a JSON object");
+}
+
 /** What a REST route spreads into `withPermission.route`: the op's options and its input parser. */
 export function restOptions<S extends z.ZodObject, O>(o: Op<S, O>) {
   return {
     ...options(o),
     input: async (req: NextRequest, params: RouteParams): Promise<z.output<S>> => {
-      const raw: Record<string, unknown> =
-        o.rest.method === "GET"
-          ? Object.fromEntries(req.nextUrl.searchParams)
-          : ((await req.json().catch(() => {
-              throw badRequest("Body must be JSON");
-            })) as Record<string, unknown>);
+      // a write without a body has its input in the query, like a read
+      const body = o.rest.method === "GET" ? "" : await req.text();
+      const raw = body.trim() ? jsonObject(body) : Object.fromEntries(req.nextUrl.searchParams);
       if (o.rest.idKey && typeof params.id === "string") raw[o.rest.idKey] = params.id;
       return parse(o.schema, raw);
     },

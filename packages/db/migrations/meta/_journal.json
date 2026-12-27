@@ -239,6 +239,20 @@
       "when": 1798372915905,
       "tag": "0033_yield_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798378108746,
+      "tag": "0034_opportunities",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798379424973,
+      "tag": "0035_alert_facts",
+      "breakpoints": true
     }
   ]
 }

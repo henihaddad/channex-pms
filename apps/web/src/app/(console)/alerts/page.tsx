@@ -5,6 +5,7 @@ import { Card, EmptyState, PageHeader, SubmitButton, cn } from "@/components/ui"
 import { guard } from "@/server/guard";
 import { day } from "@/lib/format";
 import { alertStateAction, listAlerts } from "../reports/reports.actions";
+import { alertWords } from "./words";
 
 export async function generateMetadata() {
   const t = await getTranslations("alertsPage");
@@ -32,6 +33,10 @@ export default async function AlertsPage({
   const severity = (k: string) => (t.has(`severity.${k}`) ? t(`severity.${k}`) : k);
   const raised = (iso: string) =>
     /^\d{4}-\d{2}-\d{2}/.test(iso) ? day(iso.slice(0, 10), locale) : iso;
+  const rows = v.rows.map((a) => ({
+    ...a,
+    ...alertWords(a, t as unknown as Parameters<typeof alertWords>[1], locale),
+  }));
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t("title")} description={t("lead")} />
@@ -51,14 +56,14 @@ export default async function AlertsPage({
         ))}
       </nav>
       <Card>
-        {v.rows.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyState
             title={
               current === "open" ? t("empty") : t("emptyState", { state: t(`states.${current}`) })
             }
           />
         ) : null}
-        {v.rows.map((a) => (
+        {rows.map((a) => (
           <div
             key={a.id}
             className="flex flex-wrap items-start justify-between gap-2 border-t border-border py-3 text-sm first:border-t-0"
@@ -77,7 +82,7 @@ export default async function AlertsPage({
                   {a.title}
                 </Link>
                 <span className="ms-2 text-xs text-muted">
-                  {raised(a.raisedOn)} · {type(a.type)}
+                  {[a.propertyTitle, raised(a.raisedOn), type(a.type)].filter(Boolean).join(" · ")}
                   {noisy.has(a.type as AlertType) ? ` · ${t("noisy")}` : ""}
                 </span>
               </p>

@@ -701,15 +701,8 @@ async function finalize(
     bookingId,
     propertyId: hold.propertyId,
     provider: "direct",
-    arrivalDate: hold.arrivalDate,
-    departureDate: hold.departureDate,
-    status: "new",
-    timezone: prop?.timezone ?? "UTC",
     channexBookingId: rev.value.bookingId,
     guestId: b?.guest_id ?? null,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-    propertyTitle: prop?.title ?? "",
   });
   await issueCredential(
     { db: deps.db, clock: deps.clock, crypto: deps.crypto, lock: deps.lock, log: deps.log },
@@ -1076,35 +1069,17 @@ export async function guestMessage(
   const messaging = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
   let thread = await messaging.threadForBooking(bookingId);
   if (!thread) {
-    const [b] = await rawRows<{
-      property_id: string;
-      channex_booking_id: string;
-      guest_id: string | null;
-      arrival_date: string;
-      departure_date: string;
-      status: "new" | "modified" | "cancelled";
-      timezone: string;
-      title: string;
-    }>(
+    const [b] = await rawRows<{ property_id: string; code: string; guest_id: string | null }>(
       tx,
-      sql`select b.property_id, b.channex_booking_id, b.guest_id, b.arrival_date::text, b.departure_date::text, b.status, p.timezone, p.title
-          from booking b join property p on p.id = b.property_id where b.id = ${bookingId}`,
+      sql`select property_id, channex_booking_id as code, guest_id from booking where id = ${bookingId}`,
     );
     if (!b) throw new EngineError("not_found", "Booking not found");
-    const now = deps.clock.now().toString();
     const id = await messaging.ensureThreadForBooking({
       bookingId,
       propertyId: b.property_id,
       provider: "direct",
-      arrivalDate: b.arrival_date,
-      departureDate: b.departure_date,
-      status: b.status,
-      timezone: b.timezone,
-      channexBookingId: b.channex_booking_id,
+      channexBookingId: b.code,
       guestId: b.guest_id,
-      createdAt: now,
-      updatedAt: now,
-      propertyTitle: b.title,
     });
     thread = { id, providerThreadId: "", automationHandover: false, state: "open" };
   }

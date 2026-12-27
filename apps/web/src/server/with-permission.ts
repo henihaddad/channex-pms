@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import type { ZodType } from "zod";
+import { ZodError, type ZodType } from "zod";
 import {
   evaluate,
   type Permission,
@@ -81,6 +81,11 @@ export interface ActorCtx {
   audit: DrizzleAuditWriter;
   /** Row filter the repository must honour (`⊙` cells), if any. */
   rowFilter?: RowFilter;
+  /**
+   * Would the same person get this permission too? For a page that hides a button they may not
+   * press. The button's own action still checks: this only decides what is drawn.
+   */
+  can: (permission: Permission, target?: ScopeRef) => boolean;
   requestId: string;
   locale: string;
   log: Logger;
@@ -245,12 +250,9 @@ export function withPermission<A extends unknown[], O>(
               },
             ]
           : await repo.listGrantsForSubject(key ? "service_account" : "user", subjectId);
-        const target = opts.resolveScope
-          ? await opts.resolveScope(...args)
-          : { kind: "organization" as const, id: orgId };
-        const decision = evaluate({
-          permission,
-          target,
+        const organization = { kind: "organization" as const, id: orgId };
+        const target = opts.resolveScope ? await opts.resolveScope(...args) : organization;
+        const holds: Omit<Parameters<typeof evaluate>[0], "permission" | "target"> = {
           graph: await scopeGraph(tx, orgId),
           now: c.clock.now().toString(),
           grants: grants.map((g) => ({
@@ -277,7 +279,8 @@ export function withPermission<A extends unknown[], O>(
               : {}),
             expiresAt: g.expiresAt,
           })),
-        });
+        };
+        const decision = evaluate({ permission, target, ...holds });
         if (!decision.allow) throw forbidden(decision.missing, decision.reason);
         // PMS_STEP_UP=off (a development install) skips only the password re-check
         // an API key never meets step-up: what needs it for a person is never on a key (NEVER_ON_A_KEY)
@@ -311,6 +314,13 @@ export function withPermission<A extends unknown[], O>(
           requestId: rid,
           locale,
           log: c.log.child({ requestId: rid, orgId }),
+          can: (other, on = organization) =>
+            !(
+              imp &&
+              (IMPERSONATION_BLOCKED.has(other) || !(imp.writeApproved || isReadPermission(other)))
+            ) &&
+            !(orgRow?.sample && SAMPLE_BLOCKED.has(other)) &&
+            evaluate({ permission: other, target: on, ...holds }).allow,
         };
         if (decision.rowFilter) ctx.rowFilter = decision.rowFilter;
         return handler(ctx, ...args);
@@ -356,7 +366,8 @@ withPermission.route = function route<I>(
   );
   const routeFn: RouteHandler = async (req, { params }) => {
     try {
-      return await inner(await opts.input(req, await params), req);
+      const from = await params;
+      return await inner(await readInput(() => opts.input(req, from)), req);
     } catch (e) {
       // a browser navigation that needs step-up goes to the re-authentication page and comes back (spec 02 §2.6)
       if (
@@ -373,6 +384,17 @@ withPermission.route = function route<I>(
   };
   return Object.assign(routeFn, { [WRAPPED]: permission });
 };
+
+/** What a caller sent and we cannot read is their mistake (400), never ours (500). */
+async function readInput<I>(read: () => I | Promise<I>): Promise<I> {
+  try {
+    return await read();
+  } catch (e) {
+    if (e instanceof ZodError) throw badRequest("Validation failed", e.issues);
+    if (e instanceof SyntaxError) throw badRequest("Body must be JSON");
+    throw e;
+  }
+}
 
 export function problemResponse(e: unknown): Response {
   if (e instanceof HttpProblem) return e.toResponse();

@@ -100,7 +100,6 @@ export const bulkSchema = z.object({
   days: z.array(z.enum(["mo", "tu", "we", "th", "fr", "sa", "su"])).optional(),
   ratePlanIds: z.array(z.string()).min(1),
   ops: z.array(bulkOp).min(1),
-  horizonEnd: z.string(),
   override: z.boolean().optional(),
   dryRun: z.boolean().default(true),
 });

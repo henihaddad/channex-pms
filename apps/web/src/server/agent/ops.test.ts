@@ -4,8 +4,11 @@ import { describe, expect, it } from "vitest";
 import { isPermission } from "@pms/authz";
 import { apiKeyPermissions, API_KEY_ACCESS_LEVELS } from "@pms/core";
 import { PERMISSIONS } from "@pms/authz";
-import { OPS } from "./ops";
+import { NextRequest } from "next/server";
+import { restOptions } from "./op";
+import { OPS, undoChange } from "./ops";
 import { opPaths } from "../../api/openapi";
+import { POST as bulk } from "../../app/api/v1/ari/bulk/route";
 import { HttpProblem } from "../errors";
 import { toolError } from "./mcp";
 
@@ -21,6 +24,50 @@ const routeFile = (path: string) => `src/app${path.replace(/\{id\}/g, "[id]")}/r
  * The op table is the contract behind both doors (spec 04 §4.7a): every MCP tool has a REST
  * route with the same permission, and the OpenAPI document lists it.
  */
+describe("the input of a REST door (spec 04 §4.7a)", () => {
+  const read = (path: string, init?: RequestInit) => {
+    const { input } = restOptions(undoChange);
+    return input(new NextRequest(`https://pms.example${path}`, init as never), { id: "op1" });
+  };
+  it("comes from the query when a write has no body, and from the body when it has one", async () => {
+    const want = { undoId: "op1", propertyId: "p1" };
+    expect(await read("/x?propertyId=p1", { method: "POST" })).toEqual(want);
+    const body = JSON.stringify({ propertyId: "p1" });
+    expect(await read("/x", { method: "POST", body })).toEqual(want);
+    // the body wins: one request never mixes two sources
+    expect(await read("/x?propertyId=other", { method: "POST", body })).toEqual(want);
+  });
+  it("refuses a body that is not a JSON object, and a missing property", async () => {
+    for (const body of ["not json", "[1]", '"text"', "null"])
+      await expect(read("/x?propertyId=p1", { method: "POST", body })).rejects.toMatchObject({
+        status: 400,
+      });
+    await expect(read("/x", { method: "POST" })).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("a request a route cannot read", () => {
+  const ask = async (body: string) => {
+    const res = await bulk(
+      new NextRequest("https://pms.example/api/v1/ari/bulk", { method: "POST", body }),
+      { params: Promise.resolve({}) },
+    );
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  it("is the caller's mistake, with what is wrong in it, and never an internal error", async () => {
+    const missing = await ask(JSON.stringify({ propertyId: "p1" }));
+    expect(missing.status).toBe(400);
+    expect(missing.body).toMatchObject({ code: "bad_request", detail: "Validation failed" });
+    expect((missing.body.issues as Array<{ path: string[] }>).map((i) => i.path[0])).toContain(
+      "ratePlanIds",
+    );
+    expect(await ask("not json")).toMatchObject({
+      status: 400,
+      body: { detail: "Body must be JSON" },
+    });
+  });
+});
+
 describe("agent operations", () => {
   it("has the tools the host's assistant needs, uniquely named", () => {
     const names = OPS.map((o) => o.name);
@@ -46,6 +93,9 @@ describe("agent operations", () => {
         "list_channels",
         "get_sync_health",
         "get_today",
+        "list_opportunities",
+        "take_opportunity",
+        "undo_change",
         "connect_airbnb",
         "list_airbnb_listings",
         "import_airbnb_listing",

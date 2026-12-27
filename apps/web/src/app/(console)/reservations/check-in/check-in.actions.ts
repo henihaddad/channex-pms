@@ -13,18 +13,10 @@ import {
 } from "@pms/db";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { portfolioToday } from "@/server/portfolio-day";
 import { queueDelivery } from "@/server/inbox";
 
 const WINDOW_DAYS = 7;
-
-async function propertyToday(ctx: ActorCtx): Promise<string> {
-  const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return c.clock.today(tz?.timezone ?? "UTC").toString();
-}
 
 const formDone = (r: CheckinRow) =>
   checkinFormState({
@@ -50,7 +42,7 @@ export const loadCheckinBoard = withPermission<[], CheckinBoard>(
   async (ctx) => {
     const c = await container();
     const repo = new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto);
-    const today = await propertyToday(ctx);
+    const today = await portfolioToday(ctx);
     const rows = await repo.checkinBoard(today, WINDOW_DAYS);
     const rules = await repo.beforeArrivalRules();
     const [hotel] = await rawRows<{ n: number }>(
@@ -81,7 +73,7 @@ export const sendCheckinRemindersAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     const c = await container();
     const ids = new Set(fd.getAll("bookingId").map(String));
-    const today = await propertyToday(ctx);
+    const today = await portfolioToday(ctx);
     const messaging = new DrizzleMessagingRepository(ctx.tx, ctx.orgId, c.crypto);
     const engine = new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto);
     const bookings = await messaging.bookingsForAutomation(today, 1, WINDOW_DAYS + 1);

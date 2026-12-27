@@ -168,7 +168,9 @@
       "connections": "Connexions",
       "overview": "Vue d'ensemble",
       "calendar": "Calendrier",
-      "priceRules": "Règles de prix"
+      "priceRules": "Règles de prix",
+      "opportunities": "Opportunités",
+      "today": "Aujourd’hui"
     },
     "switchOrg": "Changer d’espace",
     "bookings": "Réservations",
@@ -325,7 +327,7 @@
     "noArrivalsToday": "Personne n'arrive aujourd'hui.",
     "activity": "Activité",
     "allActivity": "Tout",
-    "nothingYet": "Rien pour l'instant. Les nouvelles réservations, modifications et alertes apparaissent ici.",
+    "nothingYet": "Rien pour l'instant. Les nouvelles réservations et les changements apparaissent ici.",
     "booked": "Nouvelle réservation",
     "things": "{n} éléments",
     "balanceDue": "{amount} à encaisser",
@@ -396,7 +398,19 @@
           "unacked": "Voir les changements",
           "disputes": "Vérifier",
           "expiringCards": "Voir les cartes",
-          "alert": "Ouvrir l'alerte"
+          "alert": "Ouvrir",
+          "alerts": "Tout voir"
+        },
+        "unmappedMore": "{n} réservations sans logement attribué",
+        "more": "{n} autres",
+        "alert": {
+          "pickup_behind_stly": "Réservations en retard sur l'an dernier dans {n} logements",
+          "cancellation_spike": "Plus d'annulations que d'habitude à {n} endroits",
+          "zero_booking_channel": "{n} canaux ne réservent plus",
+          "sync_degraded": "Les changements tardent à arriver sur les canaux pour {n} logements",
+          "review_score_drop": "Les avis baissent dans {n} logements",
+          "statement_mismatch": "{n} relevés de propriétaire diffèrent du rapport de revenus",
+          "rate_import_pending": "Prix importés à vérifier dans {n} logements"
         }
       },
       "adults": "{n, plural, one {# adulte} other {# adultes}}",
@@ -445,8 +459,23 @@
         "sampleCta": "Explorer avec des données d’exemple",
         "samplePending": "Préparation de 11 logements et d’un an de réservations…"
       },
-      "noChannel": "Aucun canal connecté pour l’instant"
-    }
+      "noChannel": "Aucun canal connecté pour l’instant",
+      "synced": "Tous les canaux sont synchronisés",
+      "allN": "Voir les {n}",
+      "leaving": {
+        "title": "Départs du jour",
+        "next": "Voyageur suivant aujourd'hui"
+      },
+      "clean": {
+        "nobody": "Pas de ménage prévu",
+        "by": "{who}, avant {time}",
+        "now": "{who} fait le ménage",
+        "nowNobody": "Ménage en cours",
+        "done": "Propre"
+      },
+      "sameAsLastWeek": "Comme {weekday} dernier"
+    },
+    "urgent": "Urgent :"
   },
   "members": {
     "title": "Équipe et rôles",
@@ -1716,7 +1745,8 @@
       "reply": "Réponse",
       "replyNamed": "Répondre à {name}",
       "send": "Envoyer",
-      "sending": "Envoi…"
+      "sending": "Envoi…",
+      "start": "Écrire à {name}"
     },
     "rooms": {
       "title": "Séjour et logements",
@@ -3206,15 +3236,15 @@
     "filter": "Afficher les alertes",
     "states": {
       "open": "Ouvertes",
-      "acknowledged": "Prises en compte",
+      "acknowledged": "Vues",
       "actioned": "Traitées",
-      "resolved": "Résolues"
+      "resolved": "Disparues"
     },
     "empty": "Aucune alerte ouverte. Les problèmes de synchronisation ou de paiement apparaîtront ici.",
     "emptyState": "Rien dans « {state} ».",
-    "acknowledge": "Prendre en compte",
+    "acknowledge": "Vu",
     "acknowledgeLabel": "Prendre en compte : {title}",
-    "actioned": "Traitée",
+    "actioned": "Traité",
     "actionedLabel": "Marquer comme traité : {title}",
     "noisy": "bruyante : moins de 20 % traitées",
     "actionRates": "Fréquence à laquelle chaque alerte a mené à une action (90 derniers jours)",
@@ -3236,7 +3266,45 @@
       "statement_mismatch": "Relevé différent des revenus",
       "rate_import_pending": "Import de prix à vérifier"
     },
-    "actionedOf": "traitées"
+    "actionedOf": "traitées",
+    "text": {
+      "low_occupancy": {
+        "title": "{n, plural, one {# des 7 prochaines nuits est presque vide} other {# des 7 prochaines nuits sont presque vides}}",
+        "detail": "Moins de {pct} réservé : {nights}. Un prix plus bas ou un séjour minimum plus court peut les remplir."
+      },
+      "cancellation_spike": {
+        "title": "{pct} des réservations {channel} récentes ont été annulées",
+        "detail": "Sur les 30 derniers jours ; d'habitude {usual}. Regardez vos tarifs non remboursables et votre prix sur les autres sites."
+      },
+      "zero_booking_channel": {
+        "title": "Aucune réservation {channel} depuis {days} jours",
+        "detail": "Ce canal réservait régulièrement ici. Le plus souvent, une chambre ou un tarif a perdu son lien avec le canal : vérifiez la connexion."
+      },
+      "sync_degraded": {
+        "title": "Les prix ou disponibilités diffèrent de ce que montrent les canaux",
+        "detail": "Nuits refusées : {failed}. Différentes : {differ}. En cours d'envoi : {waiting}."
+      },
+      "unacked_bookings": {
+        "title": "{n, plural, one {# changement de réservation n'est pas confirmé} other {# changements de réservation ne sont pas confirmés}} au canal",
+        "detail": "En attente depuis {minutes} minutes. Rien n'est perdu : le canal les renvoie jusqu'à confirmation."
+      },
+      "sla_breaches": {
+        "title": "{n, plural, one {# client attend} other {# clients attendent}} au-delà de votre délai de réponse",
+        "detail": "Booking.com note votre rapidité de réponse, et les demandes Airbnb expirent."
+      },
+      "review_score_drop": {
+        "title": "Les avis sont passés de {usual} à {recent}",
+        "detail": "Les 30 derniers jours sont un point entier sous l'année précédente."
+      },
+      "statement_mismatch": {
+        "title": "Le relevé de propriétaire de {period} diffère du rapport de revenus",
+        "detail": "Le relevé indique {statement}, le rapport {report}. Vérifiez avant de payer le propriétaire."
+      },
+      "rate_import_pending": {
+        "title": "{changes, plural, one {# changement de prix} other {# changements de prix}} de {from} à vérifier",
+        "detail": "Refusés par vos limites : {refused}. Gardés car fixés à la main : {held}."
+      }
+    }
   },
   "book": {
     "title": "Réserver en direct",
@@ -4797,5 +4865,143 @@
       "doing": "{n, plural, =0 {Aucune nuit ne correspond à vos règles pour l’instant} one {# nuit fixée par vos règles} other {# nuits fixées par vos règles}}",
       "doingLead": "{amount} sur les 12 prochains mois si toutes se vendent, par rapport à vos propres prix."
     }
+  },
+  "opportunities": {
+    "title": "Opportunités",
+    "lead": "Ce qui vaut la peine d’être fait maintenant, trouvé dans vos propres réservations et prix. Chaque bouton fait une seule chose, et vous pouvez l’annuler.",
+    "nights": "{n, plural, one {# nuit} other {# nuits}}",
+    "listings": "{n, plural, one {# logement} other {# logements}}",
+    "upTo": "jusqu’à {amount}",
+    "moreNights": "+{n} autres",
+    "stat": {
+      "free": "À portée",
+      "freeHint": "{n, plural, one {# nuit libre, si elle se vend} other {# nuits libres, si toutes se vendent}}",
+      "owed": "On vous doit encore",
+      "owedHint": "{n, plural, one {# voyageur sur place ou qui arrive sous trois jours} other {# voyageurs sur place ou qui arrivent sous trois jours}}",
+      "came": "Vendu depuis vos actions",
+      "cameHint": "{n, plural, one {# nuit sur les 90 derniers jours} other {# nuits sur les 90 derniers jours}}",
+      "cameNone": "Les nuits vendues après l’un de vos clics sont comptées ici"
+    },
+    "all": "Tout faire ({n})",
+    "firstN": "Faire les {n} premiers",
+    "showAll": "Tout afficher ({n})",
+    "rest": "{n, plural, one {# autre apparaîtra quand ceux-ci seront faits.} other {# autres apparaîtront quand ceux-ci seront faits.}}",
+    "hide": "Pas maintenant : {what}",
+    "hideTip": "Pas maintenant",
+    "working": "En cours…",
+    "perNight": "{from} → {to} la nuit",
+    "theGuest": "Le voyageur",
+    "kind": {
+      "gap": {
+        "title": "Des trous que personne ne peut réserver",
+        "why": "Moins de nuits libres entre deux séjours que votre séjour minimum. Acceptez un séjour plus court sur ces nuits seulement.",
+        "detail": "Séjour minimum {from} → {to}",
+        "act": "Accepter {nights}",
+        "did": "{n, plural, one {# nuit ouverte aux séjours plus courts} other {# nuits ouvertes aux séjours plus courts}}"
+      },
+      "late_stay": {
+        "title": "Séjour minimum trop long pour les réservations tardives",
+        "why": "Les voyageurs qui réservent la dernière semaine restent en général moins longtemps que ce que vous demandez sur ces nuits.",
+        "detail": "Les tardifs restent {usual}, vous en demandez {min}",
+        "act": "Accepter {nights}",
+        "did": "{n, plural, one {# nuit ouverte aux séjours plus courts} other {# nuits ouvertes aux séjours plus courts}}"
+      },
+      "closed": {
+        "title": "Des nuits fermées sans raison notée",
+        "why": "Quelqu’un les a fermées à la main, rien n’est réservé et aucune note ne dit pourquoi. Ouvrez-les, ou masquez-les ici si elles doivent rester fermées.",
+        "act": "Ouvrir {nights}",
+        "did": "{n, plural, one {# nuit rouverte} other {# nuits rouvertes}}"
+      },
+      "soon": {
+        "title": "Encore libres cette semaine",
+        "why": "Un prix plus bas maintenant vaut en général mieux qu’une nuit vide.",
+        "chance": "Sur vos six derniers mois, {pct} des nuits encore libres aussi tard ont fini par se vendre.",
+        "act": "{n, plural, one {Baisser le prix} other {Baisser # prix}}",
+        "did": "{n, plural, one {# prix baissé} other {# prix baissés}}",
+        "rule": "Le faire chaque semaine avec une règle de prix"
+      },
+      "low_price": {
+        "title": "Moins cher que l’an dernier",
+        "why": "Les mêmes semaines se sont vendues nettement plus cher il y a un an.",
+        "detail": "{from} la nuit aujourd’hui, vendue {last} il y a un an",
+        "act": "{n, plural, one {Augmenter le prix} other {Augmenter # prix}}",
+        "did": "{n, plural, one {# prix augmenté} other {# prix augmentés}}"
+      },
+      "busy": {
+        "title": "Dernières nuits libres sur des dates très demandées",
+        "why": "Presque tout autour est vendu, et leur prix n’a pas bougé.",
+        "city": "{pct} de vos logements dans cette ville sont réservés",
+        "property": "{pct} des chambres sont réservées",
+        "act": "{n, plural, one {Augmenter le prix} other {Augmenter # prix}}",
+        "did": "{n, plural, one {# prix augmenté} other {# prix augmentés}}",
+        "rule": "Le faire à mesure que ça se remplit avec une règle de prix"
+      },
+      "weekend": {
+        "title": "Des week-ends au prix de la semaine",
+        "why": "Vendredi et samedi se vendent en premier et coûtent pareil. Un prix week-end rapporte plus sur des nuits qui se vendent de toute façon.",
+        "detail": "Week-ends réservés à {weekend}, semaine à {weekday}",
+        "act": "Ajouter un prix week-end"
+      },
+      "extend": {
+        "title": "Des voyageurs qui pourraient rester plus longtemps",
+        "why": "Ils partent bientôt et les nuits suivantes sont libres. Le message est déjà écrit, dans leur langue.",
+        "detail": "{guest} part le {day}, puis {nights} libres",
+        "act": "Leur écrire",
+        "actName": "Écrire à {name}",
+        "did": "{guest} invité à rester plus longtemps"
+      },
+      "rules": {
+        "title": "Des changements de prix qui vous attendent",
+        "why": "Vos règles de prix les proposent. Rien ne change tant que vous n’avez pas dit oui.",
+        "act": "Vérifier",
+        "detail": "{nights}, {amount} si toutes se vendent"
+      },
+      "channel_off": {
+        "title": "Des canaux qui ne vendent plus",
+        "why": "Ils ont apporté des réservations ces six derniers mois et sont désactivés ou en panne.",
+        "detail": "{channel} rapportait environ {amount} par mois",
+        "act": "Vérifier la connexion"
+      },
+      "channel_missing": {
+        "title": "Des canaux à ajouter",
+        "why": "Vos autres logements y gagnent de l’argent.",
+        "detail": "Des logements comparables font environ {amount} par mois sur {channel}",
+        "act": "Connecter {channel}"
+      },
+      "unpaid": {
+        "title": "De l’argent à encaisser",
+        "why": "Ces voyageurs sont sur place, ou arrivent sous trois jours, et vous doivent encore de l’argent.",
+        "arrives": "{guest} arrive le {day}",
+        "here": "{guest} est là depuis le {day}",
+        "act": "Ouvrir la réservation"
+      }
+    },
+    "notice": {
+      "did": "{what} : {where}.",
+      "sent": "Les sites de réservation sont en cours de mise à jour.",
+      "changed": "{n, plural, one {# avait changé depuis l’affichage de la page et n’a pas été touché.} other {# avaient changé depuis l’affichage de la page et n’ont pas été touchés.}}",
+      "gone": "Quelque chose a changé depuis l’affichage de la page, rien n’a donc été écrit. Voici la situation actuelle.",
+      "hidden": "Masqué définitivement.",
+      "hiddenUntil": "Masqué jusqu’au {day}.",
+      "undone": "Annulé. Tout est revenu comme avant.",
+      "undo": "Annuler"
+    },
+    "done": {
+      "title": "Ce que vous avez fait, et ce que ça a donné",
+      "sold": "{sold, plural, =0 {aucune vendue pour l’instant} other {{sold} sur {total} vendues depuis, {amount}}}"
+    },
+    "empty": {
+      "title": "Rien à récupérer pour l’instant",
+      "body": "Chaque nuit libre est réservable et à un prix cohérent avec les nuits voisines. Cette page regarde de nouveau à chaque ouverture.",
+      "new": "Aucun logement n’est encore en vente. Dès qu’il y en aura un, cette page vous dira quoi faire.",
+      "calendar": "Ouvrir le calendrier"
+    },
+    "source": "Chaque chiffre vient de votre propre compte : comment vos nuits se sont vendues ces six derniers mois, ce que les mêmes semaines ont rapporté il y a un an, et le remplissage de vos autres logements. Un montant est le maximum possible, pas une prévision.",
+    "today": {
+      "title": "À faire pour gagner plus",
+      "all": "Tout voir",
+      "guests": "{n, plural, one {# voyageur} other {# voyageurs}}"
+    },
+    "aMonth": "environ {amount} par mois"
   }
 }

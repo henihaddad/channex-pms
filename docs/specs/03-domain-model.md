@@ -328,6 +328,8 @@ by test.
 | Entity | Notes |
 |---|---|
 | `Review` / `ReviewResponse` | Mirrors the Channex reviews collection; responds where the OTA allows. |
+| `Alert` | `property_id?`, `type`, `key`, `severity`, `title`, `detail`, `facts`, `link`, `state` (`open`\|`acknowledged`\|`actioned`\|`resolved`), `raised_on` | One live alert per condition. `facts` holds what was found (nights, channel, amounts), so everybody reads it in their own language ([11 §11.4](./11-dashboards-and-analytics.md#114-alerts-and-anomalies)). |
+| `OpportunityDecision` | `property_id`, `room_type_id?`, `kind`, `key`, `nights[]`, `facts`, `amount_minor`, `currency`, `decision` (`done`\|`hidden`), `hidden_until?`, `operation_id?`, `decided_by`, `decided_at`, `undone_at?` | What a person did about something the opportunities page found ([11 §11.8](./11-dashboards-and-analytics.md#118-opportunities)). The findings themselves are never stored. `nights` lets a later look leave them out one by one and count which of them sold; `operation_id` is what Undo takes back. |
 | `AuditLog` | `org_id`, `actor`, `action`, `subject`, `before`, `after`, `surface`, `ip`, `request_id`, `occurred_at`. Append-only, hash-chained per org. |
 | `OutboxEvent` | Transactional outbox: domain events written in the same transaction as the state change, then published. How "no silently lost booking" is guaranteed. |
 | `Notification` / `NotificationPreference` | Per user, per channel (in-app, email, push, Slack/webhook), with digests and severity routing. |

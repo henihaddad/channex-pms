@@ -14,12 +14,32 @@ All notable changes to this project are documented here. The format follows
   Every listing is off, only gets suggestions, or prices itself every five minutes within your
   lowest and highest price. Every night on the calendar says why it costs what it costs, a price
   you set by hand is left alone, `K` keeps it for good, and every run can be undone.
+- Opportunities (personas: the owner-operator, the property manager and the revenue manager, spec 02;
+  spec 11 §11.8). One page lists what would make money on your own calendar and has the button that
+  does it: gaps nobody can book because of the minimum stay, nights closed and forgotten, this
+  week's free nights at full price, prices under last year's, the last free nights of a busy week,
+  guests who could stay on, a channel that is off or missing, money a guest still owes. Every amount
+  is the most a thing can bring, next to how such nights sold here before. "Do all" does up to 25,
+  one press undoes them, and the page counts what sold afterwards. The message asking a guest to
+  stay longer is written in their language (eight of them) and sent only when you press Send.
+- Three tools for the API and AI assistants (spec 04 §4.7a): `list_opportunities`,
+  `take_opportunity` and `undo_change`, which takes back any calendar change by its id. The SDK has
+  `client.opportunities`.
 - Explore with sample data (persona: the host deciding whether to move, spec 02). One press opens a
   separate workspace with eleven listings, their bookings, messages, owners and cleanings, where
   nothing reaches a channel, a guest or a bank.
 
 ### Changed
 
+- Today groups problems of one kind into one row, says who leaves and who cleans by when, shows the
+  four most useful opportunities, and writes amounts of two currencies side by side instead of
+  adding them (personas: the property manager and the owner-operator; spec 11 §11.7).
+- Alerts are written in your language and keep their numbers current while the problem lasts. A
+  channel counts as quiet by its own rhythm, not after a fixed fourteen days, and one cancelled
+  booking is no longer a "spike" (spec 11 §11.4).
+- `POST /api/v1/ari/bulk` works out how far ahead the calendar reaches by itself; `horizonEnd` is no
+  longer needed and is ignored. A request body that cannot be read is answered 400 with what is
+  wrong in it, on every route, instead of 500.
 - The calendar's editing panel opens beside the nights it changes instead of far below them, keeps
   them in view and keeps Save in reach. The night card shows what each guest sees in one list, and
   Undo is offered only for what it can take back (spec 06, CAL-2).
@@ -45,6 +65,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Closing a night for every channel from the calendar's day view works again, and so does its Undo:
+  the first always failed, the second said "Undone" and changed nothing (persona: the property
+  manager; spec 06, CAL-2). An Undo that is refused now says so, everywhere on the calendar.
+- Cancelled bookings no longer show as arriving or leaving today (persona: the front desk, spec 02).
 - A card saved on the payment provider's page is kept. Coming back from it undid the save,
   so Billing kept asking for a card. A build check now refuses the mistake behind it (`goTo` in
   `with-permission.ts`; persona: the host paying for OTAbridge, spec 02).

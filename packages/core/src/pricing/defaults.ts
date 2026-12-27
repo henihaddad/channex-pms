@@ -101,6 +101,12 @@ export function parsePercentBps(text: string | null | undefined): number | null 
   return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : null;
 }
 
+/** Our own sources: a colleague, the phone, the website, the booking engine. */
+const OWN_CHANNELS = new Set([
+  ...["", "direct", "staff", "manual", "website", "phone", "walkin", "offline"],
+  ...["be", "bookingengine"],
+]);
+
 /**
  * Which channel a booking or connection belongs to, from whatever name the OTA or the
  * adapter uses ("Booking.com", "BookingCom", "AirBNB", "Offline"...). Staff, website and
@@ -108,13 +114,33 @@ export function parsePercentBps(text: string | null | undefined): number | null 
  */
 export function channelKey(raw: string | null | undefined): ChannelKey {
   const s = (raw ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (["", "direct", "staff", "manual", "website", "phone", "walkin", "offline", "be"].includes(s))
-    return "direct";
+  if (OWN_CHANNELS.has(s)) return "direct";
   if (s.includes("booking")) return "booking_com";
   if (s.includes("airbnb")) return "airbnb";
   if (s.includes("vrbo") || s.includes("homeaway")) return "vrbo";
   if (s.includes("expedia") || s.includes("hotelscom")) return "expedia";
   return "other";
+}
+
+const CHANNEL_NAMES: Record<ChannelKey, string> = {
+  airbnb: "Airbnb",
+  booking_com: "Booking.com",
+  vrbo: "Vrbo",
+  expedia: "Expedia",
+  direct: "Direct",
+  other: "Other",
+};
+export const channelNameOf = (k: ChannelKey): string => CHANNEL_NAMES[k];
+
+/**
+ * A channel as people write it, from whatever code the OTA, the adapter or a booking carries:
+ * "Airbnb", "Booking.com"; an unknown one keeps its own name. `direct` is the reader's word for
+ * bookings that came without a channel.
+ */
+export function channelName(raw: string | null | undefined, direct = CHANNEL_NAMES.direct): string {
+  const k = channelKey(raw);
+  if (k === "direct") return direct;
+  return k === "other" && raw ? raw : CHANNEL_NAMES[k];
 }
 
 /**

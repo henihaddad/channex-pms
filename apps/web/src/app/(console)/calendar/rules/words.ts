@@ -8,7 +8,7 @@ import {
   type Weekday,
 } from "@pms/core";
 import { money, signedPercent } from "@/lib/format";
-import type { NightGroup } from "@/lib/smart-pricing";
+import { listWords } from "@/lib/nights";
 
 /**
  * A price rule in words (spec 06 §6.5): "Friday and Saturday nights" and "+12%". Whole phrases per
@@ -33,9 +33,6 @@ export const weekdayName = (day: Weekday, locale: string, style: "long" | "short
   new Intl.DateTimeFormat(tag(locale), { weekday: style, timeZone: "UTC" }).format(
     new Date(Date.UTC(2024, 0, 1 + WEEKDAYS.indexOf(day))),
   );
-
-export const listWords = (items: readonly string[], locale: string): string =>
-  new Intl.ListFormat(tag(locale), { type: "conjunction" }).format(items);
 
 /** "2,064": a count as it reads on screen. */
 export const countWords = (n: number, locale: string): string =>
@@ -113,20 +110,6 @@ export function actionWords(
         ? say("then.stayFits")
         : null,
   };
-}
-
-/** "Fri 2 Jan", "Fri 2 to Sat 3 Jan": the nights of one line. */
-export function nightsWords(g: Pick<NightGroup, "from" | "to">, locale: string): string {
-  const f = new Intl.DateTimeFormat(tag(locale), {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
-  const from = new Date(`${g.from}T00:00:00Z`);
-  const to = new Date(`${g.to}T00:00:00Z`);
-  // browsers and the server put different spaces around the dash of a range
-  return (g.from === g.to ? f.format(from) : f.formatRange(from, to)).replace(/\s/g, " ");
 }
 
 /** "5 min ago", "yesterday": when something happened. */

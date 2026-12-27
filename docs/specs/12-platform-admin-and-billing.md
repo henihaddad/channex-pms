@@ -95,6 +95,12 @@ colleague (spec 02).
   which the mailer drops. The worker's polls skip it, and the public storefront does not list it.
 - **What only makes sense for a real business is refused** (`sample_portfolio`, 409): billing, API
   keys, plugins, webhooks and transferring ownership.
+- **It has what a real business has, oversights included** (`sample/oversights.ts`), because a
+  workspace where everything is right shows nothing of what the product finds. One listing in the
+  Algarve has its price rules off, a minimum stay of three nights, prices left where they were two
+  years ago and four nights closed without a reason; one house is not on a channel the others earn
+  on. Five listings price themselves, four get suggestions, two are off. The opportunities page
+  ([11 §11.8](./11-dashboards-and-analytics.md#118-opportunities)) finds these on the first visit.
 - **It ends.** A banner says where you are, with "Back to my workspace" and "Delete the sample".
   A sample nobody deletes is purged after 60 days by `tenants.purge`.
 - The same builder seeds a local database: `pnpm --filter @pms/testkit seed:sample`.

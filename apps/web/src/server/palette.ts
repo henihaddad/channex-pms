@@ -1,5 +1,6 @@
 import type { ReservationRow } from "@pms/db";
-import { channelLabel, daysFrom, dayMonth, money } from "@/lib/format";
+import { channelName } from "@/lib/channels";
+import { daysFrom, dayMonth, money } from "@/lib/format";
 
 export interface PaletteHit {
   id: string;
@@ -58,7 +59,7 @@ export function paletteRows(
                 ? L.inHouse
                 : L.checkedOut;
       const bits = [
-        channelLabel(r.otaName, L.direct),
+        channelName(r.otaName, L.direct),
         r.otaReservationCode,
         r.status === "cancelled" ? L.cancelled : L.confirmed,
         r.balanceMinor > 0 ? L.due(money(r.balanceMinor, r.currency, locale)) : when,

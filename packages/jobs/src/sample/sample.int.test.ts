@@ -24,6 +24,7 @@ import {
 import { createLogger, QUEUES } from "@pms/runtime";
 import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
 import { queueAriPush } from "../ari-events.js";
+import { findOpportunities } from "../opportunities.js";
 import { purgeOffboardedTenants, SAMPLE_KEPT_DAYS } from "../platform.js";
 import { livePropertyIds } from "../worker/booking-process.js";
 import { memoryLease } from "../worker/lease.js";
@@ -111,6 +112,7 @@ describe("sample portfolio", () => {
           (select count(*)::int from owner_statement where state = 'paid') as paid_statements,
           (select count(*)::int from owner_statement where state = 'draft') as draft_statements,
           (select count(*)::int from payment) as payments,
+          (select count(*)::int from pre_checkin) as checkins,
           (select count(*)::int from fact_room_night) as facts`,
       ),
     );
@@ -151,9 +153,46 @@ describe("sample portfolio", () => {
     const by = Object.fromEntries(rows.map((r) => [r.mode, r]));
     expect(by.auto).toMatchObject({ listings: 5, waiting: 0 });
     expect(by.auto!.ruled).toBeGreaterThan(100);
-    expect(by.suggest).toMatchObject({ listings: 5, ruled: 0 });
+    expect(by.suggest).toMatchObject({ listings: 4, ruled: 0 });
     expect(by.suggest!.waiting).toBeGreaterThan(100);
-    expect(by.off!.listings).toBe(1);
+    expect(by.off!.listings).toBe(2);
+  });
+
+  it("has something to find on the opportunities page, and every night of it is free", async () => {
+    const { opportunities, listings } = await inOrg((tx) =>
+      findOpportunities(tx, made.orgId, clock),
+    );
+    const of = (kind: string) => opportunities.filter((o) => o.kind === kind);
+    for (const kind of [
+      "gap",
+      "closed",
+      "extend",
+      "rules",
+      "channel_off",
+      "channel_missing",
+      "unpaid",
+    ])
+      expect(of(kind).length, kind).toBeGreaterThan(0);
+    const title = (o: { propertyId: string }) => listings.get(o.propertyId)!.title;
+    expect(of("closed").map((o) => [title(o), o.nights.length])).toEqual([["Tavira Old Town", 4]]);
+    expect([...new Set(of("gap").map(title))]).toEqual(["Tavira Old Town"]);
+    expect(of("channel_missing").map((o) => [title(o), o.facts])).toEqual([
+      ["Foz Beach House", { kind: "channel_missing", channel: "booking_com" }],
+    ]);
+    // a gap or a closed night that somebody already sleeps in would be nonsense
+    const [taken] = await inOrg((tx) =>
+      rawRows<{ n: number }>(
+        tx,
+        sql`select count(*)::int as n from booking_room_day d join booking_room r on r.id = d.booking_room_id
+          join jsonb_to_recordset(${JSON.stringify(
+            [...of("gap"), ...of("closed")].flatMap((o) =>
+              o.nights.map((date) => ({ id: o.roomTypeId, date })),
+            ),
+          )}::jsonb) as f(id uuid, date date) on f.id = d.room_type_id and f.date = d.date
+          where d.status = 'confirmed'`,
+      ),
+    );
+    expect(taken!.n).toBe(0);
   });
 
   it("every address in it is reserved, so no mail can leave", async () => {

@@ -13,10 +13,14 @@ import {
 import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
-import { applyCellEdits } from "../ari";
-import { assertThreadInProperty, messaging, providerLabel, queueDelivery } from "../inbox";
+import { applyCellEdits, undoOperation } from "../ari";
+import { channelName } from "@/lib/channels";
+import { assertThreadInProperty, messaging, queueDelivery } from "../inbox";
+import { askedToStayOn } from "../opportunities";
+import { portfolioToday } from "../portfolio-day";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
 import { op, type Op } from "./op";
+import { listOpportunities, takeOpportunity } from "./opportunity-ops";
 import {
   activateChannel,
   connectAirbnb,
@@ -33,16 +37,6 @@ const id = z.string().min(1).max(64);
 const limit = (max: number, dflt: number) => z.coerce.number().int().min(1).max(max).default(dflt);
 const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
 const MAX_CALENDAR_NIGHTS = 62;
-
-/** "Today" is a property-local date (spec 08): the portfolio takes its oldest property's zone. */
-async function portfolioToday(ctx: ActorCtx): Promise<string> {
-  const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return c.clock.today(tz?.timezone ?? "UTC").toString();
-}
 
 /** The rate plans a range edit touches: the ones named, else every base plan of the property. */
 async function ratePlansFor(ctx: ActorCtx, propertyId: string, named?: string[]) {
@@ -95,6 +89,25 @@ const nightsInput = {
   firstNight: day.describe("First night to change, YYYY-MM-DD"),
   lastNight: day.describe("Last night to change (included), YYYY-MM-DD"),
 };
+
+/** The way back for every calendar write here, and for what a person did on the calendar. */
+export const undoChange = op({
+  name: "undo_change",
+  title: "Undo a calendar change",
+  description:
+    "Take back one change to prices, availability or minimum stays: pass the undoId that set_prices, set_availability, set_min_stay or take_opportunity returned. Every night gets back what it had before that change, on every connected channel, even if it changed again since: undo the newest change first. Returns redoId, which undoes the undo.",
+  permission: "ari:bulk_execute",
+  scope: "property",
+  resolveScope: byProperty,
+  subject: (i) => ({ kind: "bulk_operation", id: i.undoId }),
+  write: true,
+  schema: z.object({
+    propertyId: id.describe("The property the change was made on"),
+    undoId: id.describe("undoId of the change"),
+  }),
+  rest: { method: "POST", path: "/api/v1/ari/bulk/{id}/undo", idKey: "undoId" },
+  run: (ctx, i) => undoOperation(ctx, i.undoId, i.propertyId),
+});
 
 // ---- properties and calendar ---------------------------------------------------------------
 
@@ -503,7 +516,7 @@ export const listConversations = op({
         id: t.id,
         propertyId: t.propertyId,
         property: t.propertyTitle,
-        channel: providerLabel(t.provider),
+        channel: channelName(t.provider),
         guest: t.guestName,
         language: t.guestLanguage,
         kind: t.kind,
@@ -538,7 +551,7 @@ export const readConversation = op({
       id: d.id,
       propertyId: d.propertyId,
       property: d.propertyTitle,
-      channel: providerLabel(d.provider),
+      channel: channelName(d.provider),
       guest: d.guestName,
       language: d.guestLanguage,
       state: d.state,
@@ -576,7 +589,14 @@ export const sendMessage = op({
   ...threadWrite,
   write: true,
   destructive: true,
-  schema: z.object(threadInput),
+  schema: z.object({
+    ...threadInput,
+    askedToStayLongerFor: id
+      .optional()
+      .describe(
+        "When this message asks a guest to stay longer: the reservationId of that `extend` opportunity, so it is not suggested again",
+      ),
+  }),
   rest: { method: "POST", path: "/api/v1/conversations/{id}/messages", idKey: "conversationId" },
   run: async (ctx, i) => {
     const t = await assertThreadInProperty(ctx, i.conversationId, i.propertyId);
@@ -589,7 +609,8 @@ export const sendMessage = op({
       sentAt: new Date().toISOString(),
     });
     await queueDelivery(ctx, messageId);
-    return { messageId, delivery: "queued", channel: providerLabel(t.provider) };
+    if (i.askedToStayLongerFor) await askedToStayOn(ctx, i.askedToStayLongerFor, i.propertyId);
+    return { messageId, delivery: "queued", channel: channelName(t.provider) };
   },
 });
 
@@ -650,7 +671,7 @@ export const listReviews = op({
         id: r.id,
         propertyId: r.propertyId,
         property: r.propertyTitle,
-        channel: providerLabel(r.provider),
+        channel: channelName(r.provider),
         rating: r.rating,
         guest: r.guestName,
         text: r.body,
@@ -804,11 +825,14 @@ export const getToday = op({
 /** Every operation, in the order the MCP server lists them. */
 export const OPS: readonly Op[] = [
   getToday,
+  listOpportunities,
+  takeOpportunity,
   listProperties,
   getCalendar,
   setPrices,
   setAvailability,
   setMinStay,
+  undoChange,
   listReservations,
   getReservation,
   createReservation,

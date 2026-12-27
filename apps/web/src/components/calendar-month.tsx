@@ -21,6 +21,7 @@ import {
 import { parsePrice, priceInput } from "@/components/calendar-price";
 import { KeepPrice, RuleMark, ruleMove, ruleMoveWords, WhyPanel } from "@/components/calendar-why";
 import { day, money } from "@/lib/format";
+import { undoOperations } from "@/lib/undo";
 import {
   keepNightPricesAction,
   loadStaysAction,
@@ -199,10 +200,10 @@ export function CalendarMonth({
     await load();
   };
   const undo = async () => {
-    for (const id of [...undoIds].reverse())
-      await fetch(`/api/v1/ari/bulk/${id}/undo?propertyId=${encodeURIComponent(pid)}`, {
-        method: "POST",
-      });
+    if (!(await undoOperations(undoIds.map((id) => ({ id, propertyId: pid }))))) {
+      setMessage(L.editFailed, true);
+      return;
+    }
     setUndoIds([]);
     setMessage(L.undone);
     await load();

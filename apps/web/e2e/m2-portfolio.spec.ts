@@ -218,4 +218,15 @@ test("20 listings from a template connect Airbnb and Booking.com, map, and sync 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("status")).toContainText("Undone");
   await expect(page.locator(`[data-cell="${firstKey}"]`)).toContainText("100");
+
+  // the day view closes a listing for one night, and its Undo opens it again on the server
+  await page.goto(`/calendar?propertyId=${propertyId}&view=day&date=${plusDays(day0, 3)}`);
+  await page.getByTestId("day-close-out").click();
+  await page.getByTestId("day-close-out-confirm").click();
+  await expect(page.getByTestId("day-stopped")).toBeVisible();
+  await page.getByTestId("day-undo").click();
+  await expect(page.getByTestId("day-stopped")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("day-property")).toBeVisible();
+  await expect(page.getByTestId("day-stopped")).toHaveCount(0);
 });

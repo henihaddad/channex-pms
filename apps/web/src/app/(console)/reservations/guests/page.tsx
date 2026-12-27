@@ -17,7 +17,7 @@ import {
   cn,
 } from "@/components/ui";
 import { dayMonth, money, percent } from "@/lib/format";
-import { channelLook } from "@/lib/channel";
+import { channelName } from "@/lib/channels";
 import { guard } from "@/server/guard";
 import { loadGuests, type GuestPill } from "./guests.actions";
 
@@ -171,7 +171,7 @@ export default async function GuestsPage({
                   <Chip color="success">★ {g.lastRating.toFixed(1)}</Chip>
                 ) : null}
               </Td>
-              <Td>{[...new Set(g.channels.map((c) => channelLook(c).label))].join(", ") || "—"}</Td>
+              <Td>{[...new Set(g.channels.map((c) => channelName(c)))].join(", ") || "—"}</Td>
             </Tr>
           ))}
         </TBody>

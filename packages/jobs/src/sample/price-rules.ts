@@ -2,6 +2,7 @@ import { Id, ruleTemplate, type Clock, type Crypto, type RuleTemplate } from "@p
 import { asSystem, DrizzleYieldRepository, type Db } from "@pms/db";
 import { loadYieldViews, runYield } from "../yield.js";
 import type { SampleListing } from "./data.js";
+import { NEGLECTED } from "./oversights.js";
 
 /** The rules a small manager starts with: the ready-made ones, as they come (spec 06 §6.5). */
 const RULES: ReadonlyArray<[RuleTemplate, string]> = [
@@ -13,6 +14,8 @@ const RULES: ReadonlyArray<[RuleTemplate, string]> = [
 
 /** One region per way of working, so every state of the switch has something to show. */
 const MODE = { Lisbon: "auto", Porto: "suggest", Algarve: "suggest", Évora: "off" } as const;
+type Listed = { propertyId: string } & Pick<SampleListing, "group" | "title">;
+const modeOf = (l: Listed) => (l.title === NEGLECTED ? "off" : MODE[l.group]);
 
 /**
  * Price rules on the sample portfolio: Lisbon prices itself, Porto and the Algarve wait for a yes.
@@ -21,7 +24,7 @@ const MODE = { Lisbon: "auto", Porto: "suggest", Algarve: "suggest", Évora: "of
 export async function samplePriceRules(
   deps: { db: Db; clock: Clock; crypto: Crypto },
   orgId: string,
-  listings: ReadonlyArray<{ propertyId: string; group: SampleListing["group"] }>,
+  listings: readonly Listed[],
   userId: string,
 ): Promise<void> {
   const { clock } = deps;
@@ -39,13 +42,13 @@ export async function samplePriceRules(
       );
     for (const mode of ["auto", "suggest"] as const)
       await repo.setMode(
-        listings.filter((l) => MODE[l.group] === mode).map((l) => l.propertyId),
+        listings.filter((l) => modeOf(l) === mode).map((l) => l.propertyId),
         mode,
       );
     return repo.rules();
   });
   const by = { sha256Hex: (s: string) => deps.crypto.sha256Hex(s), surface: "worker" };
-  const ids = listings.filter((l) => MODE[l.group] !== "off").map((l) => l.propertyId);
+  const ids = listings.filter((l) => modeOf(l) !== "off").map((l) => l.propertyId);
   await asSystem(deps.db, orgId, async (tx) => {
     for (const view of await loadYieldViews(tx, orgId, ids, clock, rules))
       await runYield(tx, orgId, view, rules, clock, by);

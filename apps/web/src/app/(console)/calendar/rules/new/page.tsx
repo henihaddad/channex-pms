@@ -23,10 +23,11 @@ export default async function NewRulePage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { template, propertyId } = await searchParams;
+  // `listing` is the one the rule is for (an opportunity's link), `propertyId` only the preview's
+  const { template, propertyId, listing } = await searchParams;
   const [t, view] = await Promise.all([
     getTranslations("priceRules"),
-    guard(() => load(propertyId)),
+    guard(() => load(listing ?? propertyId)),
   ]);
   const key = RULE_TEMPLATES.find((k): k is RuleTemplate => k === template);
   return (
@@ -43,7 +44,7 @@ export default async function NewRulePage({
             ? {
                 name: t(`templates.${key}.name`),
                 ...ruleTemplate(key, view.today),
-                propertyIds: null,
+                propertyIds: view.listings.some((l) => l.id === listing) ? [listing!] : null,
               }
             : null
         }

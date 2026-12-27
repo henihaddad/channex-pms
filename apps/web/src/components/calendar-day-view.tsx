@@ -14,6 +14,7 @@ import {
   type SyncState,
 } from "@/components/calendar-shared";
 import { day, money as moneyText } from "@/lib/format";
+import { undoOperations, type Undoable } from "@/lib/undo";
 
 type DayProperty = Pick<GridProperty, "id" | "title" | "kind" | "currency" | "state" | "roomTypes">;
 
@@ -51,7 +52,7 @@ export function CalendarDayView({
   const [data, setData] = useState<DayProperty[] | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState("");
-  const [undo, setUndo] = useState<{ id: string; propertyId: string } | null>(null);
+  const [undo, setUndo] = useState<Undoable | null>(null);
   const [confirming, setConfirming] = useState<DayProperty | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
@@ -116,11 +117,10 @@ export function CalendarDayView({
 
   const undoLast = async () => {
     if (!undo) return;
-    await fetch(`/api/v1/ari/bulk/${undo.id}/undo`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ propertyId: undo.propertyId }),
-    });
+    if (!(await undoOperations([undo]))) {
+      say(L.editFailed, true);
+      return;
+    }
     setUndo(null);
     say(L.undone);
     await load();

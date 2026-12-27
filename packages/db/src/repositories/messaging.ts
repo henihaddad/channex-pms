@@ -1109,8 +1109,29 @@ export class DrizzleMessagingRepository {
       : null;
   }
 
+  /** The conversation of a booking, started when the guest has not written yet. */
+  async startThread(bookingId: string, propertyId: string): Promise<string | null> {
+    const [b] = await rawRows<{ code: string; guest: string | null; ota: string | null }>(
+      this.tx,
+      sql`select channex_booking_id as code, guest_id as guest, ota_name as ota from booking where id = ${bookingId} and property_id = ${propertyId}`,
+    );
+    if (!b) return null;
+    return this.ensureThreadForBooking({
+      bookingId,
+      propertyId,
+      provider: providerCode(b.ota),
+      channexBookingId: b.code,
+      guestId: b.guest,
+    });
+  }
+
   /** A thread addressed to the booking until the provider opens its own (adopted on the next sync). */
-  async ensureThreadForBooking(b: AutomationBooking): Promise<string> {
+  async ensureThreadForBooking(
+    b: Pick<
+      AutomationBooking,
+      "bookingId" | "propertyId" | "provider" | "channexBookingId" | "guestId"
+    >,
+  ): Promise<string> {
     const existing = await this.threadForBooking(b.bookingId);
     if (existing) return existing.id;
     const id = Id.next();

@@ -4,6 +4,7 @@ import {
   planRateImport,
   type BulkInput,
   type PricingGuardRails,
+  type RateCell,
   type RateImportRow,
   type RestrictionValues,
 } from "@pms/core";
@@ -26,6 +27,35 @@ export interface EditResult {
 }
 
 /**
+ * Every change to prices and restrictions a person makes goes through here: what was there is kept
+ * as the undo, the change is applied with its derived plans, and the push is queued. `touched`
+ * names the fields to remember when the change clears some that `changes` leaves out.
+ */
+export async function writeReversibly(
+  ctx: ActorCtx,
+  propertyId: string,
+  changes: readonly RateCell[],
+  source: string,
+  input: unknown = { kind: source },
+  touched: readonly RateCell[] = changes,
+): Promise<string> {
+  const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
+  const inverse = await repo.snapshot(touched);
+  await repo.applyRateCells(propertyId, changes, source, ctx.userId);
+  const id = Id.next();
+  await repo.insertBulkOperation({
+    id,
+    propertyId,
+    input,
+    cellCount: changes.length,
+    inverse,
+    createdBy: ctx.userId,
+  });
+  await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), source);
+  return id;
+}
+
+/**
  * Calendar edits (CAL-3, CAL-4, CAL-5): version-checked, applied with derived
  * recompute, recorded as a reversible operation, and queued for push.
  */
@@ -43,36 +73,22 @@ export async function applyCellEdits(
   const outcomes = await checkCellVersions(ctx.tx, edits);
   const conflicts = outcomes.filter((o) => !o.ok);
   if (conflicts.length > 0) return { outcomes, undoId: null };
-  const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const inverse = await repo.snapshot(edits);
-  await repo.applyRateCells(
-    propertyId,
-    edits.map((e) => ({ ratePlanId: e.ratePlanId, date: e.date, values: e.values })),
-    source,
-    ctx.userId,
-  );
-  const undoId = Id.next();
-  await repo.insertBulkOperation({
-    id: undoId,
-    propertyId,
-    input: { kind: "cell_edit", edits },
-    cellCount: edits.length,
-    inverse,
-    createdBy: ctx.userId,
-  });
-  await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), source);
-  return { outcomes, undoId };
+  const changes = edits.map(({ ratePlanId, date, values }) => ({ ratePlanId, date, values }));
+  const input = { kind: "cell_edit", edits };
+  return { outcomes, undoId: await writeReversibly(ctx, propertyId, changes, source, input) };
 }
 
 /** BULK-1..4: dry run or apply; the plan's inverse is the undo. */
 export async function runBulk(
   ctx: ActorCtx,
   propertyId: string,
-  input: BulkInput,
+  asked: Omit<BulkInput, "horizonEnd">,
   dryRun: boolean,
   today: string,
 ) {
-  await assertPlansInProperty(ctx, propertyId, input.ratePlanIds);
+  await assertPlansInProperty(ctx, propertyId, asked.ratePlanIds);
+  // how far the calendar goes is for the server to know, never for a caller to claim
+  const input: BulkInput = { ...asked, horizonEnd: await horizonEnd(ctx, propertyId) };
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
   const current = new Map<string, RestrictionValues>();
   for (const id of input.ratePlanIds)
@@ -87,18 +103,7 @@ export async function runBulk(
   };
   if (dryRun || (plan.blocked.length > 0 && !input.override))
     return { ...summary, applied: false, id: null };
-  const inverse = await repo.snapshot(plan.inverse);
-  await repo.applyRateCells(propertyId, plan.changes, "bulk", ctx.userId);
-  const id = Id.next();
-  await repo.insertBulkOperation({
-    id,
-    propertyId,
-    input,
-    cellCount: plan.cellCount,
-    inverse,
-    createdBy: ctx.userId,
-  });
-  await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "bulk");
+  const id = await writeReversibly(ctx, propertyId, plan.changes, "bulk", input, plan.inverse);
   return { ...summary, applied: true, id };
 }
 
@@ -149,18 +154,15 @@ export async function runRateImport(
     outsideHorizon: plan.outsideHorizon,
   };
   if (dryRun || plan.cellCount === 0) return { ...summary, applied: false, id: null };
-  const inverse = await repo.snapshot(plan.inverse);
-  await repo.applyRateCells(propertyId, plan.changes, "rate_import", ctx.userId);
-  const id = Id.next();
-  await repo.insertBulkOperation({
-    id,
+  const input = { kind: "rate_import", rows: plan.cellCount, guardRails: args.guardRails ?? {} };
+  const id = await writeReversibly(
+    ctx,
     propertyId,
-    input: { kind: "rate_import", rows: plan.cellCount, guardRails: args.guardRails ?? {} },
-    cellCount: plan.cellCount,
-    inverse,
-    createdBy: ctx.userId,
-  });
-  await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "rate_import");
+    plan.changes,
+    "rate_import",
+    input,
+    plan.inverse,
+  );
   return { ...summary, applied: true, id };
 }
 

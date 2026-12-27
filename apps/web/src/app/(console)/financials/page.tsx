@@ -3,7 +3,8 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { channelBucket } from "@pms/core";
 import { Card, DataTable, LinkButton, PageHeader, SectionTitle, Stat } from "@/components/ui";
 import { BUCKET_COLOR, Legend, StackedBars, amounts } from "@/components/finance";
-import { channelLabel, dayMonth, money } from "@/lib/format";
+import { channelName } from "@/lib/channels";
+import { dayMonth, money } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { loadFinancialOverview, loadFinancials } from "./financials.actions";
 import { TransactionsTable } from "./transactions-table";
@@ -221,7 +222,7 @@ export default async function FinancialsPage() {
                         : channelBucket(f.channel) === "booking_com"
                           ? t("bookingCommission")
                           : t("channelCommission", {
-                              channel: channelLabel(f.channel, t("direct")),
+                              channel: channelName(f.channel, t("direct")),
                             })}
                     </dt>
                     <dd className="text-end tabular-nums">{fmt(f.commissionMinor, f.currency)}</dd>

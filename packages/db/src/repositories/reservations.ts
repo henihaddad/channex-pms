@@ -56,8 +56,8 @@ export interface ReservationRow {
 }
 
 export const SHIPPED_VIEWS: Record<string, (today: string) => Partial<ReservationFilters>> = {
-  arrivals_today: (t) => ({ dateType: "arrival", from: t, to: t }),
-  departures_today: (t) => ({ dateType: "departure", from: t, to: t }),
+  arrivals_today: (t) => ({ dateType: "arrival", from: t, to: t, status: "active" }),
+  departures_today: (t) => ({ dateType: "departure", from: t, to: t, status: "active" }),
   in_stay: (t) => ({ dateType: "stay", from: t, to: t, status: "active" }),
   same_day_changeovers: () => ({ view: "same_day_changeovers" }),
   unassigned: () => ({ unassigned: true }),
@@ -84,7 +84,15 @@ function shift(iso: string, days: number): string {
 const ROOM_CHARGES = sql`coalesce((select sum(l.amount_minor) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id and l.kind = 'room'), 0)`;
 const OTHER_CHARGES = sql`coalesce((select sum(l.amount_minor) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id and l.kind <> 'room'), 0)`;
 const PAID = sql`coalesce((select sum(case when pm.state = 'captured' then pm.amount_minor when pm.state = 'refunded' then -pm.amount_minor else 0 end) from payment pm join folio f on f.id = pm.folio_id where f.booking_id = b.id), 0)`;
-const DUE = sql`((case when b.payment_collect = 'ota' then 0 when b.status = 'cancelled' then ${ROOM_CHARGES} else greatest(b.total_amount_minor, ${ROOM_CHARGES}) end) + ${OTHER_CHARGES} - ${PAID})`;
+/** What the guest of booking `b` owes the host. */
+export const BALANCE_DUE = sql`((case when b.payment_collect = 'ota' then 0 when b.status = 'cancelled' then ${ROOM_CHARGES} else greatest(b.total_amount_minor, ${ROOM_CHARGES}) end) + ${OTHER_CHARGES} - ${PAID})`;
+
+export interface GuestShortName {
+  first: string;
+  short: string;
+  /** As the channel gave it, or null. */
+  language: string | null;
+}
 
 /** Reservation list, detail, timeline and actions (spec 08 §8.1–8.5). PII stays sealed until a `booking:read_pii` reader opens it. */
 export class DrizzleReservationRepository {
@@ -142,7 +150,7 @@ export class DrizzleReservationRepository {
       where.push(
         sql`exists (select 1 from payment_instrument pi where pi.booking_id = b.id and pi.vcc_effective_to is not null and pi.vcc_effective_to <= now() + interval '3 days') or (b.status <> 'cancelled' and b.departure_date < ${today} and (select coalesce(sum(l.amount_minor),0) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id) > (select coalesce(sum(pm.amount_minor),0) from payment pm join folio f on f.id = pm.folio_id where f.booking_id = b.id and pm.state = 'captured'))`,
       );
-    if (view.view === "balance_due") where.push(sql`${DUE} > 0`);
+    if (view.view === "balance_due") where.push(sql`${BALANCE_DUE} > 0`);
     if (view.q)
       where.push(
         sql`(b.ota_reservation_code ilike ${"%" + view.q + "%"} or g.dedupe_hash = ${this.crypto.sha256Hex(view.q.toLowerCase())} or exists (select 1 from booking_room br where br.booking_id = b.id and br.guest_names::text ilike ${"%" + view.q + "%"}))`,
@@ -209,6 +217,35 @@ export class DrizzleReservationRepository {
       });
     }
     return { rows: out, total };
+  }
+
+  /** "Ana S." and what to call the guest, by booking id: for a line that is about their stay. */
+  async shortNames(bookingIds: readonly string[]): Promise<Map<string, GuestShortName>> {
+    if (bookingIds.length === 0) return new Map();
+    const rows = await rawRows<{
+      id: string;
+      name: string;
+      surname: string | null;
+      language: string | null;
+    }>(
+      this.tx,
+      sql`select b.id, g.name_enc as name, g.surname_enc as surname, g.language from booking b join guest g on g.id = b.guest_id
+        where b.id in (${sql.join(
+          bookingIds.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )}) and g.name_enc is not null`,
+    );
+    const out = new Map<string, GuestShortName>();
+    for (const r of rows) {
+      const first = await this.crypto.open(r.name);
+      const last = r.surname ? await this.crypto.open(r.surname) : "";
+      out.set(r.id, {
+        first,
+        short: last ? `${first} ${last.slice(0, 1)}.` : first,
+        language: r.language,
+      });
+    }
+    return out;
   }
 
   async detail(id: string): Promise<ReservationDetail | null> {

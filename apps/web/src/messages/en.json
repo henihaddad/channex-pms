@@ -176,7 +176,9 @@
       "connections": "Connections",
       "overview": "Overview",
       "calendar": "Calendar",
-      "priceRules": "Price rules"
+      "priceRules": "Price rules",
+      "opportunities": "Opportunities",
+      "today": "Today"
     },
     "switchOrg": "Switch workspace",
     "bookings": "Reservations",
@@ -325,7 +327,7 @@
     "noArrivalsToday": "Nobody arrives today.",
     "activity": "Activity",
     "allActivity": "All",
-    "nothingYet": "Nothing yet today. New bookings, changes and alerts show up here.",
+    "nothingYet": "Nothing yet today. New reservations and changes show up here.",
     "booked": "New reservation",
     "things": "{n} things",
     "balanceDue": "{amount} due",
@@ -396,7 +398,19 @@
           "unacked": "See changes",
           "disputes": "Review",
           "expiringCards": "See cards",
-          "alert": "Open alert"
+          "alert": "Open",
+          "alerts": "See all"
+        },
+        "unmappedMore": "{n} reservations need a room",
+        "more": "{n} more",
+        "alert": {
+          "pickup_behind_stly": "Booking slower than last year at {n} listings",
+          "cancellation_spike": "More cancellations than usual, {n} times over",
+          "zero_booking_channel": "{n} channels have gone quiet",
+          "sync_degraded": "Changes are slow to reach the channels at {n} listings",
+          "review_score_drop": "Reviews are dropping at {n} listings",
+          "statement_mismatch": "{n} owner statements differ from the revenue report",
+          "rate_import_pending": "Price imports to check at {n} listings"
         }
       },
       "adults": "{n, plural, one {# adult} other {# adults}}",
@@ -445,8 +459,23 @@
         "sampleCta": "Explore with sample data",
         "samplePending": "Preparing 11 listings and a year of bookings…"
       },
-      "noChannel": "No channel connected yet"
-    }
+      "noChannel": "No channel connected yet",
+      "synced": "All channels in sync",
+      "allN": "All {n}",
+      "leaving": {
+        "title": "Leaving today",
+        "next": "Next guest today"
+      },
+      "clean": {
+        "nobody": "No cleaner",
+        "by": "{who}, by {time}",
+        "now": "{who} is cleaning",
+        "nowNobody": "Being cleaned",
+        "done": "Clean"
+      },
+      "sameAsLastWeek": "Same as last {weekday}"
+    },
+    "urgent": "Urgent:"
   },
   "members": {
     "title": "Team & roles",
@@ -1716,7 +1745,8 @@
       "reply": "Reply",
       "replyNamed": "Reply to {name}",
       "send": "Send",
-      "sending": "Sending…"
+      "sending": "Sending…",
+      "start": "Write to {name}"
     },
     "rooms": {
       "title": "Stay and rooms",
@@ -3206,15 +3236,15 @@
     "filter": "Show alerts",
     "states": {
       "open": "Open",
-      "acknowledged": "Acknowledged",
-      "actioned": "Actioned",
-      "resolved": "Resolved"
+      "acknowledged": "Seen",
+      "actioned": "Done",
+      "resolved": "Went away"
     },
     "empty": "No open alerts. We'll flag sync or payment problems here.",
     "emptyState": "Nothing under “{state}”.",
-    "acknowledge": "Acknowledge",
+    "acknowledge": "I have seen it",
     "acknowledgeLabel": "Acknowledge: {title}",
-    "actioned": "Actioned",
+    "actioned": "Done",
     "actionedLabel": "Mark handled: {title}",
     "noisy": "noisy: under 20% actioned",
     "actionRates": "How often each alert led to action (last 90 days)",
@@ -3236,7 +3266,45 @@
       "statement_mismatch": "Statement does not match revenue",
       "rate_import_pending": "Price import needs a look"
     },
-    "actionedOf": "actioned"
+    "actionedOf": "actioned",
+    "text": {
+      "low_occupancy": {
+        "title": "{n, plural, one {# of the next 7 nights is nearly empty} other {# of the next 7 nights are nearly empty}}",
+        "detail": "Less than {pct} booked: {nights}. A lower price or a shorter minimum stay may fill them."
+      },
+      "cancellation_spike": {
+        "title": "{pct} of recent {channel} reservations were cancelled",
+        "detail": "Over the last 30 days; usually it is {usual}. Look at your non-refundable rates and at your price on the other sites."
+      },
+      "zero_booking_channel": {
+        "title": "No {channel} reservation for {days} days",
+        "detail": "It used to book here regularly. Usually a room or a rate has lost its link to the channel: check the connection."
+      },
+      "sync_degraded": {
+        "title": "Prices or availability differ from what the channels show",
+        "detail": "Nights refused: {failed}. Different: {differ}. Still being sent: {waiting}."
+      },
+      "unacked_bookings": {
+        "title": "{n, plural, one {# reservation change is} other {# reservation changes are}} not confirmed to the channel",
+        "detail": "Waiting for {minutes} minutes. Nothing is lost: the channel sends them again until they are confirmed."
+      },
+      "sla_breaches": {
+        "title": "{n, plural, one {# guest is} other {# guests are}} waiting past your reply time",
+        "detail": "Booking.com scores how fast you answer, and Airbnb requests expire."
+      },
+      "review_score_drop": {
+        "title": "Reviews down to {recent} from {usual}",
+        "detail": "The last 30 days score a full point below the year before."
+      },
+      "statement_mismatch": {
+        "title": "The {period} owner statement differs from the revenue report",
+        "detail": "The statement says {statement}, the report {report}. Check it before you pay the owner."
+      },
+      "rate_import_pending": {
+        "title": "{changes, plural, one {# price change} other {# price changes}} from {from} to check",
+        "detail": "Refused by your limits: {refused}. Kept because you set them by hand: {held}."
+      }
+    }
   },
   "book": {
     "title": "Book direct",
@@ -4797,5 +4865,143 @@
       "doing": "{n, plural, =0 {No night fits your rules right now} one {# night priced by your rules} other {# nights priced by your rules}}",
       "doingLead": "{amount} over the next 12 months if they all sell, against your own prices."
     }
+  },
+  "opportunities": {
+    "title": "Opportunities",
+    "lead": "What is worth doing next, found in your own bookings and prices. Each button does one thing, and you can undo it.",
+    "nights": "{n, plural, one {# night} other {# nights}}",
+    "listings": "{n, plural, one {# listing} other {# listings}}",
+    "upTo": "up to {amount}",
+    "moreNights": "+{n} more",
+    "stat": {
+      "free": "Within reach",
+      "freeHint": "{n, plural, one {# free night, if it sells} other {# free nights, if they all sell}}",
+      "owed": "Still owed to you",
+      "owedHint": "{n, plural, one {# guest who is in or arrives within three days} other {# guests who are in or arrive within three days}}",
+      "came": "Sold since you acted",
+      "cameHint": "{n, plural, one {# night in the last 90 days} other {# nights in the last 90 days}}",
+      "cameNone": "Nights that sell after you press a button are counted here"
+    },
+    "all": "Do all {n}",
+    "firstN": "Do the first {n}",
+    "showAll": "Show all {n}",
+    "rest": "{n, plural, one {# more shows up when these are done.} other {# more show up when these are done.}}",
+    "hide": "Not now: {what}",
+    "hideTip": "Not now",
+    "working": "Working…",
+    "perNight": "{from} → {to} a night",
+    "theGuest": "The guest",
+    "kind": {
+      "gap": {
+        "title": "Gaps nobody can book",
+        "why": "Fewer free nights between two stays than your minimum stay. Accept a shorter stay on these nights only.",
+        "detail": "Minimum stay {from} → {to}",
+        "act": "Accept {nights}",
+        "did": "{n, plural, one {# night opened to shorter stays} other {# nights opened to shorter stays}}"
+      },
+      "late_stay": {
+        "title": "Minimum stay too long for late bookers",
+        "why": "Guests who book in the last week usually stay shorter than you ask for on these nights.",
+        "detail": "Late guests stay {usual}, you ask for {min}",
+        "act": "Accept {nights}",
+        "did": "{n, plural, one {# night opened to shorter stays} other {# nights opened to shorter stays}}"
+      },
+      "closed": {
+        "title": "Closed nights with no reason noted",
+        "why": "Somebody closed them by hand, nothing is booked and no note says why. Open them, or hide them here if they should stay closed.",
+        "act": "Open {nights}",
+        "did": "{n, plural, one {# night opened again} other {# nights opened again}}"
+      },
+      "soon": {
+        "title": "Still free this week",
+        "why": "A lower price now usually beats an empty night.",
+        "chance": "In your last six months, {pct} of the nights still free this late went on to sell.",
+        "act": "{n, plural, one {Lower the price} other {Lower # prices}}",
+        "did": "{n, plural, one {# price lowered} other {# prices lowered}}",
+        "rule": "Do this every week with a price rule"
+      },
+      "low_price": {
+        "title": "Cheaper than last year",
+        "why": "The same weeks sold for clearly more a year ago.",
+        "detail": "{from} a night now, sold for {last} a year ago",
+        "act": "{n, plural, one {Raise the price} other {Raise # prices}}",
+        "did": "{n, plural, one {# price raised} other {# prices raised}}"
+      },
+      "busy": {
+        "title": "Last free nights on busy dates",
+        "why": "Nearly everything around them is sold, and their price has not moved.",
+        "city": "{pct} of your listings in this city are booked",
+        "property": "{pct} of the rooms are booked",
+        "act": "{n, plural, one {Raise the price} other {Raise # prices}}",
+        "did": "{n, plural, one {# price raised} other {# prices raised}}",
+        "rule": "Do this as you fill up with a price rule"
+      },
+      "weekend": {
+        "title": "Weekends at weekday prices",
+        "why": "Friday and Saturday sell first here and cost the same. A weekend price earns more on nights that sell anyway.",
+        "detail": "Weekends {weekend} booked, weekdays {weekday}",
+        "act": "Add a weekend price"
+      },
+      "extend": {
+        "title": "Guests who could stay longer",
+        "why": "They leave soon and the nights after are free. The message is written for you, in their language.",
+        "detail": "{guest} leaves on {day}, then {nights} free",
+        "act": "Write to them",
+        "actName": "Write to {name}",
+        "did": "{guest} asked to stay longer"
+      },
+      "rules": {
+        "title": "Price changes waiting for you",
+        "why": "Your price rules suggest these. Nothing changes until you say yes.",
+        "act": "Review",
+        "detail": "{nights}, {amount} if they all sell"
+      },
+      "channel_off": {
+        "title": "Channels that stopped selling",
+        "why": "They brought bookings in the last six months and are switched off or broken now.",
+        "detail": "{channel} brought about {amount} a month",
+        "act": "Check the connection"
+      },
+      "channel_missing": {
+        "title": "Channels you could add",
+        "why": "Your other listings earn there.",
+        "detail": "Similar listings make about {amount} a month on {channel}",
+        "act": "Connect {channel}"
+      },
+      "unpaid": {
+        "title": "Money to collect",
+        "why": "These guests are in, or arrive within three days, and still owe you.",
+        "arrives": "{guest} arrives on {day}",
+        "here": "{guest} is here since {day}",
+        "act": "Open the booking"
+      }
+    },
+    "notice": {
+      "did": "{what} at {where}.",
+      "sent": "The booking sites are being updated.",
+      "changed": "{n, plural, one {# had changed since this page was drawn and was left alone.} other {# had changed since this page was drawn and were left alone.}}",
+      "gone": "Something changed since this page was drawn, so nothing was written. This is how it stands now.",
+      "hidden": "Hidden for good.",
+      "hiddenUntil": "Hidden until {day}.",
+      "undone": "Undone. Everything is back as it was.",
+      "undo": "Undo"
+    },
+    "done": {
+      "title": "What you did, and what came of it",
+      "sold": "{sold, plural, =0 {none sold yet} other {{sold} of {total} sold since, {amount}}}"
+    },
+    "empty": {
+      "title": "Nothing to win back right now",
+      "body": "Every free night can be booked and is priced like the nights around it. This page looks again each time you open it.",
+      "new": "There are no listings on sale yet. Once one is, this page tells you what to do next.",
+      "calendar": "Open the calendar"
+    },
+    "source": "Every number comes from your own account: how your nights sold in the last six months, what the same weeks earned a year ago, and how full your other listings are. An amount is the most it can bring, not a forecast.",
+    "today": {
+      "title": "Worth doing",
+      "all": "See all",
+      "guests": "{n, plural, one {# guest} other {# guests}}"
+    },
+    "aMonth": "about {amount} a month"
   }
 }

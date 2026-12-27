@@ -276,11 +276,14 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | Method and path | Permission | MCP tool |
   |---|---|---|
   | `GET /api/v1/today` | `booking:read` | `get_today` |
+  | `GET /api/v1/opportunities?propertyId&kind&limit` ([11 §11.8](./11-dashboards-and-analytics.md#118-opportunities)) | `report:read` | `list_opportunities` |
+  | `POST /api/v1/opportunities/take` | `ari:bulk_execute` | `take_opportunity` |
   | `GET /api/v1/properties/inventory` | `property:read` | `list_properties` |
   | `GET /api/v1/ari/calendar?firstNight&lastNight&propertyId` (≤ 62 nights) | `ari:read` | `get_calendar` |
   | `PUT /api/v1/ari/prices` | `ari:update_rate` | `set_prices` |
   | `PUT /api/v1/ari/availability` (open/close = stop-sell) | `ari:update_restriction` | `set_availability` |
   | `PUT /api/v1/ari/min-stay` | `ari:update_restriction` | `set_min_stay` |
+  | `POST /api/v1/ari/bulk/{id}/undo` (`propertyId` in the query or the body) | `ari:bulk_execute` | `undo_change` |
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
   | `POST /api/v1/reservations` (direct booking) | `booking:create` | `create_reservation` |

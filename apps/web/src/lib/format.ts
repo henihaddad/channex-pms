@@ -38,6 +38,13 @@ export function money(minor: number | null | undefined, currency: string, locale
   return minor < 0 ? `−${n}` : n;
 }
 
+/** An amount to read at a glance, without cents from ten units up: "€1,240", "€8.50". */
+export function roughMoney(minor: number, currency: string, locale: string): string {
+  const unit = 10 ** Money.exponent(currency.toUpperCase());
+  const whole = Math.round(minor / unit) * unit;
+  return money(Math.abs(minor) >= 10 * unit ? whole : minor, currency, locale);
+}
+
 /** Whole percent from a ratio (0.82 → "82%") or from a percentage (82.4 → "82%"). */
 export function percent(
   value: number | null | undefined,
@@ -69,6 +76,17 @@ export function day(iso: string, locale = "en"): string {
     month: "short",
     timeZone: "UTC",
   }).format(parse(iso));
+}
+
+/** "Sunday 27 December", "Dimanche 27 décembre": a day that stands by itself. */
+export function longDay(iso: string, locale = "en"): string {
+  const text = new Intl.DateTimeFormat(dateLocale(locale), {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(parse(iso));
+  return text.charAt(0).toLocaleUpperCase(dateLocale(locale)) + text.slice(1);
 }
 
 /** "14 Nov" */
@@ -129,14 +147,4 @@ export function clock(value: string, timeZone = "UTC", locale = "en"): string {
     hourCycle: "h23",
     timeZone,
   }).format(new Date(value));
-}
-
-/** Our own sources (staff, phone, walk-in, the booking site) read as "Direct", as the design writes it. */
-export function channelLabel(ota: string | null | undefined, direct = "Direct"): string {
-  if (!ota) return direct;
-  return ["direct", "staff", "phone", "walk_in", "walk-in", "booking_engine", "website"].includes(
-    ota.toLowerCase(),
-  )
-    ? direct
-    : ota;
 }

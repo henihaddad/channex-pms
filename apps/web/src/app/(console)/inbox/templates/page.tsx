@@ -10,7 +10,8 @@ import {
   TextareaField,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { PROVIDER_LABELS } from "@/server/inbox";
+import { channelName } from "@/lib/channels";
+import { MESSAGING_CHANNELS } from "@/server/inbox";
 import { archiveTemplateAction, listTemplates, saveTemplateAction } from "../inbox.actions";
 
 export async function generateMetadata() {
@@ -41,7 +42,7 @@ export default async function TemplatesPage() {
                 <span className="text-xs text-muted">{tpl.category}</span>
                 {tpl.channelScope ? (
                   <span className="ms-1 text-xs text-muted">
-                    ({tpl.channelScope.map((c) => PROVIDER_LABELS[c] ?? c).join(", ")})
+                    ({tpl.channelScope.map((c) => channelName(c)).join(", ")})
                   </span>
                 ) : null}
               </p>
@@ -78,9 +79,9 @@ export default async function TemplatesPage() {
             />
             <fieldset className="text-xs">
               <legend className="font-medium">{t("channelScope")}</legend>
-              {Object.entries(PROVIDER_LABELS).map(([code, label]) => (
+              {MESSAGING_CHANNELS.map((code) => (
                 <Label key={code}>
-                  <input type="checkbox" name="channelScope" value={code} /> {label}
+                  <input type="checkbox" name="channelScope" value={code} /> {channelName(code)}
                 </Label>
               ))}
             </fieldset>

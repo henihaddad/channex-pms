@@ -23,7 +23,8 @@ import { previewRule, type PreviewPlan, type Spread } from "@/lib/smart-pricing"
 import { PriceChart } from "./price-chart";
 import { draftOf, readDraft, type RangeDraft, type RuleDraft, type RuleFields } from "./rule-draft";
 import { createRuleAction, previewListingAction, updateRuleAction } from "./rules.actions";
-import { actionWords, conditionWords, estimate, nightsWords, weekdayName, type Say } from "./words";
+import { nightsWords } from "@/lib/nights";
+import { actionWords, conditionWords, estimate, weekdayName, type Say } from "./words";
 
 /** Which part of the form a problem belongs to, so it shows next to its field. */
 const PART = {

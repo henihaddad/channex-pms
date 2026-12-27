@@ -136,7 +136,7 @@ export function ConsoleShell({
         <ul className="flex flex-col gap-0.5">
           {sections.map((s) => (
             <li key={s.item.href}>
-              <NavLink {...s.item} />
+              <NavLink {...s.item} inside={s === current} />
             </li>
           ))}
         </ul>
@@ -145,7 +145,7 @@ export function ConsoleShell({
         <ul className="flex flex-col gap-0.5">
           {footerSections.map((s) => (
             <li key={s.item.href}>
-              <NavLink {...s.item} />
+              <NavLink {...s.item} inside={s === current} />
             </li>
           ))}
         </ul>

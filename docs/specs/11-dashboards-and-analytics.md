@@ -142,9 +142,20 @@ Slack/webhook), each with a link to the drill-down:
 - sync degradation, drift growth, unacked bookings;
 - SLA breaches and review-score drops.
 
+**ALRT-0** An alert is about something unusual *for this business*. A channel counts as quiet only
+when it brought at least five bookings in the last year and has now been silent for four times its
+usual pause, never less than two weeks: a channel that books once a month is not broken after
+fourteen days. Direct bookings have no connection that could break. One cancelled booking is not a
+spike; two or more are.
+
 **ALRT-1** Alerts must be actionable and rate-limited. An alert nobody acts on is
 trained-ignored within a week, so each alert type tracks its own action rate and
 noisy types are flagged for tuning.
+
+**ALRT-2** An alert stores what it found as facts (`alert.facts`: the nights, the channel, the
+amounts), not only an English sentence, so everybody reads it in their own language with their own
+way of writing money and dates. While the condition lasts, its numbers follow it: an alert that said
+"3 nights nearly empty" on Monday does not still say three on Thursday.
 
 ## 11.5 Data architecture
 
@@ -260,14 +271,18 @@ expense and payout that needs them, and every guest who still owes.
   one row per thing that names the booking, owner or property and carries the button that
   clears it; "Arriving today" shows each guest's arrival time, form, balance and door-code
   state; Activity lists new, changed and cancelled bookings and alerts since yesterday; the next
-  seven nights end with which nights are soft. Until the organization's first booking, and while
+  seven nights end with which nights are soft. "Leaving today" says who cleans, by when, and which
+  door has a guest the same day. "Worth doing" names the four most useful opportunities (§11.8).
+  Problems of one kind are one row ("8 guest messages past the reply target"), so ten warnings about
+  one cause never push the others off the screen. Money in two currencies is written side by side
+  and never added. Until the organization's first booking, and while
   its channel is not connected, Today is the first-run checklist instead. The month's KPIs and the
   league table moved to Reports, where the design puts occupancy, ADR and RevPAR.
 - **Reports.** Seventeen catalogue reports run through one `runReport`, export as CSV or PDF (the
   dependency-free writer; XLSX deferred) with the basis printed on every file, and can be
   scheduled daily, weekly or monthly by email. Financial reports need `report:read_financial`;
   every export is audited under `export:execute`.
-- **Alerts.** Hourly rules (low occupancy within 7 days, zero-booking channel after 14 quiet days,
+- **Alerts.** Hourly rules (low occupancy within 7 days, a channel quiet for longer than its own rhythm,
   cancellation spike, sync degradation, unacked revisions, SLA breaches, review-score drop,
   statement mismatch) raise one live alert per condition, resolve automatically when the condition
   clears, and track the action rate per type; types under 20 % are flagged noisy (ALRT-1).
@@ -280,3 +295,63 @@ expense and payout that needs them, and every guest who still owes.
   (`daily_kpi`, `room_night`, `booking` views) for Metabase or Superset.
 - **Perf.** The portfolio dashboard on the 200-listing seed loads under 2 s in the e2e budget.
   Materialised views are not needed at this size and are deferred.
+
+## 11.8 Opportunities
+
+*Personas: the owner-operator with an hour a week for revenue, and the `property_manager` and
+`revenue_manager` ([02 §2.2](./02-personas-and-rbac.md)) who look after more listings than they can
+read night by night.*
+
+An alert says something is wrong. An opportunity says what would make money, how much at most, and
+has the button that does it. Everything is found in the organization's own calendar, bookings and
+channels; there is no market data here to be wrong about, and nothing leaves the account.
+
+| Kind | What it finds | What the press does |
+|---|---|---|
+| `gap` | Free nights between two stays, fewer than the minimum stay: nobody can book them | Accepts a stay that fits, on those nights only |
+| `late_stay` | Nights within reach of late bookers, who usually stay shorter than the minimum | Lowers the minimum stay to what late guests stay |
+| `closed` | Nights closed by hand, with no private note saying why | Opens them |
+| `soon` | This week's free nights at their full price | Lowers them by 15 %, never under the plan's floor |
+| `low_price` | Nights under four fifths of what the same weeks sold for a year ago | Raises them to last year's price, never over the ceiling |
+| `busy` | The last free nights when four fifths of the city or the property is sold, at their usual price | Raises them by 10 % |
+| `weekend` | Weekends that sell well ahead of weekdays at the same price | Opens the weekend rule, filled in ([06 §6.5](./06-inventory-and-rates.md)) |
+| `extend` | A guest leaves and up to three nights after are free | Opens the conversation with the question written, in the guest's language |
+| `rules` | Changes the price rules propose and nobody has looked at | Opens them |
+| `channel_off` | A channel this listing earned on is switched off or broken | Opens the connection |
+| `channel_missing` | A channel most of the other listings earn on | Opens the wizard with listing and channel chosen |
+| `unpaid` | A guest who is in, or arrives within three days, owes the host money | Opens the reservation |
+
+- **OPP-1** Every number says what it is. The amount is the most a thing can bring: what the free
+  rooms cost over those nights, or the difference the change makes; per month for a channel. It is
+  never called a forecast. How likely it is comes separately, from what happened here: "In your last
+  six months, 16 % of the nights still free this late went on to sell". With fewer than 30 nights of
+  history the sentence is left out.
+- **OPP-2** A night is in one kind at most, so the total on the page adds up. Amounts of two
+  currencies are listed side by side.
+- **OPP-3** One press does one thing on one listing; "Do all" does one kind on up to 25. Before
+  writing, everything is found again: a row whose nights, amount or values no longer match what the
+  person saw is left alone and counted ("2 others had changed"). The write goes through the
+  calendar's own path (undo record, derived plans, push queue).
+- **OPP-4** One press is one undo, on the page or with the calendar's Undo. Either way the
+  opportunity comes back.
+- **OPP-5** "Not now" holds: for good for nights, 7 days for price rule suggestions, 30 for a broken
+  channel, 90 for a weekend rule or a missing channel. What a listing's price rules already look
+  after is not brought up at all.
+- **OPP-6** The page says what came of it: nights sold after somebody acted on them, once per night
+  whatever the number of presses, and only while the booking stands.
+- **OPP-7** Asking a guest to stay longer is always a message a person reads and sends. Once sent, the
+  same guest is not suggested again.
+
+**How it is built.** Finders are pure functions over positions in a calendar
+(`packages/core/src/opportunities`), property-tested on random calendars against `checkSellable`:
+what a press writes makes a stay possible that was not, never touches a sold night, and never
+crosses a floor or ceiling. `findOpportunities` in `@pms/jobs` reads the calendar ahead (200 nights),
+the last half year and last year's prices in a handful of set-based queries; nothing about an
+opportunity is stored, so nothing can go stale. Only decisions are kept
+(`opportunity_decision`, [03](./03-domain-model.md)). Evidence is always read over the whole
+organization, also when one listing is asked about. The page needs `report:read`, the buttons
+`ari:bulk_execute`, writing to a guest `message:send`, adding a rule `yield_rule:create`; a button a
+role may not use is not shown.
+
+The same three operations serve the API and the assistant ([04 §4.7a](./04-architecture.md)):
+`list_opportunities`, `take_opportunity` and `undo_change`.

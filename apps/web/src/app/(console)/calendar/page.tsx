@@ -1,9 +1,10 @@
 import { headers } from "next/headers";
-import { getTranslations } from "next-intl/server";
-import { rawRows, sql } from "@pms/db";
+import { getLocale, getTranslations } from "next-intl/server";
+import { rawRows, sql, type AlertRow } from "@pms/db";
 import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
+import { alertWords } from "../alerts/words";
 import { listGroups } from "../properties/properties.actions";
 import { CalendarView, type CalendarMode } from "@/components/calendar-view";
 import { CALENDAR_LABEL_KEYS, type CalendarLabels } from "@/components/calendar-labels";
@@ -19,7 +20,9 @@ const loadCalendarContext = withPermission<
   [],
   {
     properties: Array<{ id: string; title: string }>;
-    tips: Tip[];
+    imports: Array<
+      Pick<AlertRow, "type" | "facts" | "title" | "detail" | "link"> & { propertyId: string }
+    >;
     suggested: Array<{ propertyId: string; title: string; nights: number }>;
   }
 >("ari:read", { scope: "organization", audit: false }, async (ctx) => ({
@@ -27,9 +30,9 @@ const loadCalendarContext = withPermission<
     ctx.tx,
     sql`select id, title from property where archived_at is null and state <> 'archived' order by title, id`,
   ),
-  tips: await rawRows<Tip>(
+  imports: await rawRows(
     ctx.tx,
-    sql`select property_id as "propertyId", title, link from alert where type = 'rate_import_pending' and state = 'open' order by created_at desc limit 20`,
+    sql`select property_id as "propertyId", type, facts, title, detail, link from alert where type = 'rate_import_pending' and state = 'open' order by created_at desc limit 20`,
   ),
   suggested: await rawRows<{ propertyId: string; title: string; nights: number }>(
     ctx.tx,
@@ -103,7 +106,16 @@ export default async function CalendarPage({
   const labels = Object.fromEntries(
     CALENDAR_LABEL_KEYS.map((k) => [k, t.raw(k) as string]),
   ) as CalendarLabels;
-  const tips = [...ruleTips(ctx.suggested, t), ...ctx.tips];
+  const ta = (await getTranslations("alertsPage")) as unknown as Parameters<typeof alertWords>[1];
+  const locale = await getLocale();
+  const tips: Tip[] = [
+    ...ruleTips(ctx.suggested, t),
+    ...ctx.imports.map((a) => ({
+      propertyId: a.propertyId,
+      title: alertWords(a, ta, locale).title,
+      link: a.link,
+    })),
+  ];
   const propertyId = sp.propertyId ?? sp.property;
   const fromParam = sp.from ?? sp.date;
   const from = fromParam && ISO.test(fromParam) ? fromParam : today;

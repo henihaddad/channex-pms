@@ -138,7 +138,7 @@ test("API keys, the public API and the MCP server, permission-checked and audite
   const names = (listed.body.result.tools ?? []).map((t) => t.name);
   for (const n of ["get_today", "set_prices", "get_calendar", "send_message", "cancel_reservation"])
     expect(names).toContain(n);
-  expect(names).toHaveLength(24);
+  expect(names).toHaveLength(27);
 
   const firstNight = isoIn(40);
   const lastNight = isoIn(42);
@@ -174,6 +174,30 @@ test("API keys, the public API and the MCP server, permission-checked and audite
     open: false,
   });
   expect(closed.isError, closed.text).toBe(false);
+
+  // ---- what is worth doing: the night closed a moment ago, opened with one call and closed again
+  const worth = await callTool(request, full, "list_opportunities", { propertyId, kind: "closed" });
+  expect(worth.isError, worth.text).toBe(false);
+  const { opportunities, about } = JSON.parse(worth.text) as {
+    opportunities: Array<{ opportunityId: string; nights: string[]; doneWith: string }>;
+    about: Record<string, string>;
+  };
+  expect(about.closed).toContain("closed by hand");
+  expect(opportunities.map((o) => [o.nights, o.doneWith])).toEqual([
+    [[lastNight], "take_opportunity"],
+  ]);
+  const take = { propertyId, opportunityId: opportunities[0]!.opportunityId };
+  const taken = await callTool(request, full, "take_opportunity", take);
+  expect(taken.isError, taken.text).toBe(false);
+  // the same thing again: it is gone, and the answer says what to do next
+  const gone = await callTool(request, full, "take_opportunity", take);
+  expect(gone.isError).toBe(true);
+  expect(gone.text).toContain("list_opportunities");
+  const { undoId } = JSON.parse(taken.text) as { undoId: string };
+  const undone = await callTool(request, full, "undo_change", { propertyId, undoId });
+  expect(undone.isError, undone.text).toBe(false);
+  const reclosed = await callTool(request, full, "list_opportunities", { kind: "closed" });
+  expect(reclosed.text).toContain(lastNight);
 
   // ---- a direct booking, the guest writes, Claude answers through the channel ---------
   const booked = await callTool(request, full, "create_reservation", {

@@ -143,7 +143,8 @@ export interface BulkRequest {
   days?: Array<"mo" | "tu" | "we" | "th" | "fr" | "sa" | "su">;
   ratePlanIds: string[];
   ops: BulkOp[];
-  horizonEnd: string;
+  /** @deprecated Ignored: the server knows how far the calendar goes. */
+  horizonEnd?: string;
   override?: boolean;
   dryRun?: boolean;
 }
@@ -336,6 +337,32 @@ export interface Today {
   };
 }
 
+export interface Opportunity {
+  /** What `opportunities.take` takes. It changes when the calendar does. */
+  opportunityId: string;
+  kind: string;
+  propertyId: string;
+  property: string | null;
+  roomType: string | null;
+  nights: string[];
+  currency: string;
+  /** At most, never a forecast. Per month for a channel. */
+  amountMinor: number;
+  /** How many such nights went on to sell in the past, in percent. */
+  stillSellPercent: number | null;
+  /** `take_opportunity` when `opportunities.take` does it; null when a person decides at `link`. */
+  doneWith: "take_opportunity" | null;
+  link: string;
+  [fact: string]: unknown;
+}
+export interface Opportunities {
+  total: number;
+  freeNightsAreWorthAtMost: Array<{ currency: string; amountMinor: number }>;
+  /** What each kind in the list means. */
+  about: Record<string, string>;
+  opportunities: Opportunity[];
+}
+
 export function createClient(opts: ClientOptions) {
   const f = opts.fetch ?? fetch;
   async function call<T>(
@@ -373,6 +400,24 @@ export function createClient(opts: ClientOptions) {
       inventory: () => call<InventoryProperty[]>("GET", "/api/v1/properties/inventory"),
     },
     today: () => call<Today>("GET", "/api/v1/today"),
+    opportunities: {
+      /** What is worth doing next, most useful first. */
+      list: (q: { propertyId?: string; kind?: string; limit?: number } = {}) =>
+        call<Opportunities>(
+          "GET",
+          "/api/v1/opportunities",
+          undefined,
+          Object.fromEntries(
+            Object.entries(q).map(([k, v]) => [k, v === undefined ? undefined : String(v)]),
+          ),
+        ),
+      /** Do one. `undoId` goes to `ari.undo`. A 409 body (`code: "opportunity_changed"`) means list again. */
+      take: (propertyId: string, opportunityId: string) =>
+        call<
+          | { done: true; kind: string; nights: string[]; cells: number; undoId: string }
+          | (Problem & { done?: undefined })
+        >("POST", "/api/v1/opportunities/take", { propertyId, opportunityId }),
+    },
     reservations: {
       list: (q: ReservationQuery = {}) =>
         call<{ today: string; total: number; reservations: ReservationSummary[] }>(
