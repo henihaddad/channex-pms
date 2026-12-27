@@ -4,7 +4,9 @@
  * Every export of app/**\/route.ts must be `withPermission.route(...)` or `publicRoute(...)`.
  * Every export of a `'use server'` file must be `withPermission(...)`, `publicAction(...)` or
  * `withGuestSession(...)`; server files must be named *.actions.ts; inline `'use server'`
- * directives inside functions are errors. Emits handlers.manifest.json for the isolation suites.
+ * directives inside functions are errors. A `redirect()` inside a `withPermission(...)` handler is
+ * one too: it throws, and the wrapper rolls back whatever the handler has written. Emits
+ * handlers.manifest.json for the isolation suites.
  */
 import { writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
@@ -114,6 +116,17 @@ function written(node: Node | undefined, option: string): Node | undefined {
 const bare = (node: Node | undefined): Node | undefined =>
   node && Node.isAsExpression(node) ? bare(node.getExpression()) : node;
 
+/** A `redirect(` call in the handler, the last argument of the wrapper. */
+function redirectsInside(init: Node): boolean {
+  if (!Node.isCallExpression(init)) return false;
+  const handler = init.getArguments().at(-1);
+  return (
+    handler
+      ?.getDescendantsOfKind(SyntaxKind.CallExpression)
+      .some((c) => c.getExpression().getText() === "redirect") ?? false
+  );
+}
+
 function hasUseServerDirective(sf: SourceFile): boolean {
   const first = sf.getStatements()[0];
   return (
@@ -171,6 +184,10 @@ function checkExports(sf: SourceFile, kind: "route" | "action"): void {
               `${file}: "${name}" opens for a right to own rows only; say in OWN_ROWS what keeps it to them`,
             );
         }
+        if (redirectsInside(init))
+          errors.push(
+            `${file}: "${name}" calls redirect() in its handler, which rolls the action back; return goTo(path) instead`,
+          );
       }
       manifest.push(entry);
     }

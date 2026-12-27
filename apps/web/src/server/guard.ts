@@ -1,6 +1,6 @@
 import { forbidden, notFound, redirect } from "next/navigation";
 import { askedPath, via } from "./asked";
-import { HttpProblem } from "./errors";
+import { HttpProblem, isMalformedId } from "./errors";
 
 /**
  * Server components cannot set status codes, so a permission failure inside a
@@ -21,6 +21,7 @@ export async function guard<T>(fn: () => Promise<T>): Promise<T> {
       if (e.status === 403) forbidden();
       if (e.status === 404) notFound();
     }
+    if (isMalformedId(e)) notFound();
     throw e;
   }
 }

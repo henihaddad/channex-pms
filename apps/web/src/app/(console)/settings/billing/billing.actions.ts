@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { DrizzlePlatformRepository, type InvoiceRow, type SubscriptionRow } from "@pms/db";
 import {
   attachPaymentMethod,
@@ -11,7 +10,7 @@ import {
   type TxRunner,
 } from "@pms/jobs";
 import { stateHere, type Plan, type QuotaMeter } from "@pms/core";
-import { withPermission } from "@/server/with-permission";
+import { goTo, withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
 export interface BillingView {
@@ -128,7 +127,7 @@ export const attachCardAction = withPermission<[FormData], void>(
     if (str(fd, "cardToken") === "hosted") {
       const saved = await saveHostedCard(deps, ctx.orgId, run);
       revalidatePath("/settings/billing");
-      redirect(saved ? "/settings/billing" : "/settings/billing?card=failed");
+      return goTo(saved ? "/settings/billing" : "/settings/billing?card=failed");
     }
     await attachPaymentMethod(deps, ctx.orgId, str(fd, "cardToken"), run);
     revalidatePath("/settings/billing");

@@ -27,6 +27,8 @@ import {
   badRequest,
   forbidden,
   HttpProblem,
+  isMalformedId,
+  notFound,
   Refusal,
   stepUpRequired,
   unauthorized,
@@ -53,6 +55,17 @@ export interface ActorCtx {
   locale: string;
   log: Logger;
 }
+
+/** What a handler returns to send the browser to another page once its work is committed. */
+class GoTo {
+  constructor(readonly path: string) {}
+}
+
+/**
+ * Send the browser to `path` after the action. A handler returns this instead of calling
+ * `redirect()`: that one throws, and a throw rolls back what the handler has just written.
+ */
+export const goTo = (path: string): GoTo => new GoTo(path);
 
 export interface PermissionOptions<A extends unknown[]> {
   scope: ScopeKind;
@@ -124,12 +137,13 @@ const STEP_UP_WINDOW_MS = 5 * 60 * 1000;
 /**
  * The single authorization chokepoint (spec 14 §14.3, C2; spec 02 RBAC-1..7).
  * Order: parse input → session → tenant transaction → grants → evaluate →
- * step-up → audit (same transaction) → handler. A throw anywhere rolls back.
+ * step-up → audit (same transaction) → handler. A throw anywhere rolls back, `redirect()`
+ * included: a handler that ends on another page returns `goTo(path)`.
  */
 export function withPermission<A extends unknown[], O>(
   permission: Permission,
   opts: PermissionOptions<A> & InPlace<O>,
-  handler: (ctx: ActorCtx, ...args: A) => Promise<O>,
+  handler: (ctx: ActorCtx, ...args: A) => Promise<O | GoTo>,
 ): (...args: A) => Promise<O> {
   const wrapped = async (...rawArgs: A): Promise<O> => {
     const args = rawArgs;
@@ -176,8 +190,9 @@ export function withPermission<A extends unknown[], O>(
       );
     }
 
+    let result: O | GoTo;
     try {
-      const result = await withTenant(c.db.db, { orgId, actor, requestId: rid }, async (tx) => {
+      result = await withTenant(c.db.db, { orgId, actor, requestId: rid }, async (tx) => {
         const repo = new DrizzleIdentityRepository(tx);
         // spec 12 §12.3: a suspended or expired tenant keeps syncing but the console closes, except billing
         const [orgRow] = await rawRows<{ state: TenantState }>(
@@ -264,7 +279,6 @@ export function withPermission<A extends unknown[], O>(
         return handler(ctx, ...args);
       });
       if (opts.kick !== false) await kickOutbox();
-      return result;
     } catch (e) {
       // a form action that needs step-up sends the browser to re-authenticate and back (spec 02 §2.6)
       if (e instanceof HttpProblem && e.code === "step_up_required" && !opts.routeFlavour) {
@@ -274,6 +288,8 @@ export function withPermission<A extends unknown[], O>(
       if (e instanceof Refusal && opts.refused) return opts.refused(e.words);
       throw e;
     }
+    if (result instanceof GoTo) redirect(result.path);
+    return result;
   };
   return Object.assign(wrapped, { [WRAPPED]: permission });
 }
@@ -379,6 +395,7 @@ export function problemResponse(e: unknown): Response {
   if (e instanceof Error && e.name === "DomainError") {
     return new HttpProblem(422, (e as Error & { code: string }).code, e.message).toResponse();
   }
+  if (isMalformedId(e)) return notFound().toResponse();
   // Unexpected: log with stack (never the request body), answer generically.
   console.error(
     "[pms] unhandled error in handler",
