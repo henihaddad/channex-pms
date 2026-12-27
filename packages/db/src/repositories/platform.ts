@@ -1739,12 +1739,14 @@ export class DrizzleOperatorRepository {
       order.push(t);
     };
     for (const t of tables) visit(t, new Set());
+    // the triggers that keep history honest let this one organization go (migration 0032)
+    await this.tx.execute(sql`select set_config('app.purge_org', ${orgId}, true)`);
     for (const t of order)
       await this.tx.execute(
         sql.raw(`delete from "${t}" where org_id = '${orgId.replace(/[^0-9a-f-]/gi, "")}'`),
       );
     await this.tx.execute(
-      sql`update organization set archived_at = now(), state = 'offboarding', name = 'purged', slug = ${"purged-" + orgId.slice(0, 8)} where id = ${orgId}`,
+      sql`update organization set archived_at = now(), state = 'offboarding', name = 'purged', slug = ${"purged-" + orgId.replace(/-/g, "")} where id = ${orgId}`,
     );
     return { tables: order.length };
   }

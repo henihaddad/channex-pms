@@ -86,6 +86,10 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Provider call logs (redacted) | 30 days | |
 | Backups | 35 days PITR | Erasure requests are re-applied after any restore, tracked as a task. |
 
+A tenant's purge (spec 12 §12.3) also removes append-only history: the guards on booking revisions,
+invoiced folio lines and sent statements yield to that job for that one organization and to nothing
+else, so "we erased it" is true and "nobody can rewrite it" stays true.
+
 ## 13.5 Application security
 
 - OWASP ASVS L2 as the baseline; the OWASP Top 10 covered by explicit tests.
