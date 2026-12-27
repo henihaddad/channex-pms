@@ -19,7 +19,7 @@ import { CardField } from "@/components/card-field";
 import { container } from "@/server/container";
 import { HostedCardButton, SaveHostedCard } from "./hosted-card";
 import { money } from "@/server/booking-engine";
-import { percent } from "@/lib/format";
+import { arrow, colon, percent } from "@/lib/format";
 import {
   attachCardAction,
   cancelSubscriptionAction,
@@ -80,7 +80,9 @@ export default async function BillingPage({
       {v.hosted ? (
         <Card data-testid="billing-plan" data-state={v.state}>
           <h2 className="font-semibold">
-            {t("currentPlan")}: {sub ? sub.plan.name : t("noPlan")}{" "}
+            {t("currentPlan")}
+            {colon(locale)}
+            {sub ? sub.plan.name : t("noPlan")}{" "}
             <span
               className="ms-2 rounded bg-background px-2 py-0.5 text-xs"
               data-testid="tenant-state"
@@ -247,7 +249,7 @@ export default async function BillingPage({
               {v.invoices.map((i) => (
                 <Tr key={i.id} data-testid="invoice-row" data-state={i.state}>
                   <Td>
-                    {i.periodFrom} → {i.periodTo}
+                    {i.periodFrom} {arrow(locale)} {i.periodTo}
                   </Td>
                   <Td className="text-end">{money(i.totalMinor, i.currency)}</Td>
                   <Td>{i.state}</Td>
@@ -272,7 +274,9 @@ export default async function BillingPage({
                           ).lines ?? []
                         ).map((l) => (
                           <li key={l.key}>
-                            {l.description}: {money(l.amountMinor, i.currency)}
+                            {l.description}
+                            {colon(locale)}
+                            {money(l.amountMinor, i.currency)}
                           </li>
                         ))}
                         <li>

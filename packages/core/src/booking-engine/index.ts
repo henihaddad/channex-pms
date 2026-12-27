@@ -23,6 +23,7 @@ export {
   type KeptCard,
   type KeptCardCharge,
 } from "./payment-port.js";
+export { cardName } from "./card-name.js";
 export {
   planFor,
   planPayments,

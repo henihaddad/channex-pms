@@ -190,7 +190,7 @@ export default async function ChannelsPage({
                       data-state={c.state}
                       className="flex items-center justify-between gap-2"
                     >
-                      <Link href={`/channels/${c.id}`} className="truncate hover:underline">
+                      <Link href={`/channels/${c.id}`} className="truncate-name hover:underline">
                         {c.propertyTitle}
                       </Link>
                       <span className="shrink-0 text-muted">

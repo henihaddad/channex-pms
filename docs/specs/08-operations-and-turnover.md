@@ -22,20 +22,29 @@ access-credential state · flagged · free text (guest, email, OTA reference, ph
 
 Shipped views: **Arrivals today**, **Departures today**, **In stay**,
 **Same-day changeovers**, **Unassigned**, **Unmapped**, **No access code issued**,
-**Cancelled this week**, **Modified since yesterday**, **Payment action needed**.
+**Cancelled this week**, **Modified since yesterday**, **Not fully paid**, **Payments to follow up**.
 
 The list leads with four filters and their counts: **Arriving this week**, **In house**,
-**Balance due** and **Cancelled**; the other shipped views, the date and channel filters,
-free-text search and saved views sit behind **More filters**, next to **Export CSV**. Each row
+**Payments to follow up** and **Cancelled**; the other shipped views, the date and channel filters,
+free-text search and saved views sit behind **More filters**, next to **Export CSV**. Payments to
+follow up are the stays whose money needs a look today: something is due by now, a virtual card is
+about to run out, a guest has paid too much, or a deposit has to be handed back (§8.9b). A payment
+whose day is still to come is not one of them. Stays that are going on or still to come stand first,
+the next arrival on top; what is over follows, the latest first; a list by the day of booking starts
+with the newest. Each row
 reads in words, never in codes or ISO dates: the guest with "2 adults · reference", the
 property (or **Needs a room** in amber when the booking is unmapped or unassigned), the stay
 ("Fri 14 → Mon 17 Nov" over "3 nights · arrives in 11 days"), the channel with its colour
 dot, one status word (**Confirmed**, **Checked in**, **Checked out**, **Assign a room**,
 **Changed · check** until acknowledged, **No-show**, **Cancelled**), the total and the balance
-in words (**Paid by Airbnb** when the channel collected, **Paid**, **€450 due**). The room is
-owed from the moment of booking, not from the daily close that posts it; a channel-collected
-booking owes only what was charged locally; a cancelled one only its fees (core
-`bookingBalance`, `stayStatus`, `stayPhase`). The list shows 50 rows and loads 50 more on
+in words (**Paid by Airbnb** when the channel collected, **Paid**, **€450 due** in amber once its
+day has come and in grey before, **€120 to give back**). A flat with one unit is named once, not as
+property, room type and unit. The room is owed from the moment of booking, not from the daily close
+that posts it; a stay costs its price or the nights already posted, whichever is more, plus what was
+added; a channel-collected booking owes only what was charged locally; a cancelled one the nights
+that were slept, its fees and what was added (core `bookingBalance`, `stayStatus`, `stayPhase`). The
+list, the reservation, the check-in board, Today, Financials, the export and the API all read this
+one function, so no two of them disagree. The list shows 50 rows and loads 50 more on
 request. On a phone each reservation is a card (guest, property, stay, status, balance); the
 table starts at tablet width. The channel filter lists the organization's own channels, and an
 empty result offers **Clear filters**. Persona: `reservations_agent`, `property_manager`.
@@ -69,8 +78,8 @@ links to Automation. **Export** includes contact details and so needs `booking:r
 | **Stay** | Room/unit, rate plan, occupancy (with children's ages), assigned unit, nightly price breakdown from `BookingRoomDay`. |
 | **Access** | Issued credentials: type, validity window, delivery state, rotate/revoke actions. Gated by `access_credential:read`; values masked by default. |
 | **Guest** | Contact, language, country, stay history, notes, preferences. Gated by `booking:read_pii`. |
-| **Financials** | Room revenue, extras, taxes, **OTA-withheld taxes separately**, OTA commission, who collects the payment (Channex `payment_collect`: the guest paid the OTA and there is nothing to collect, or we collect, by card on the booking or by bank transfer from the channel; `payment_type`), expected payout, folio balance, **owner attribution** (which agreement this revenue flows to). A booking the OTA collected never gets a payment schedule (spec 10 §10.4). |
-| **Payment** | Instrument metadata (masked card / VCC balance and window). Step-up gated, audited per view. |
+| **Money** | What the stay costs and is made of, **OTA-withheld taxes separately**, OTA commission, who collects the payment (Channex `payment_collect`: the guest paid the OTA and there is nothing to collect, or we collect, by card on the booking or by bank transfer from the channel; `payment_type`), every payment that came in, went back or is still to come with its day, what happens next and by whom, the damage deposit (§8.9b), **owner attribution** (which agreement this revenue flows to). A booking the OTA collected never follows a payment plan (spec 10 §10.4c). |
+| **Payment** | Metadata of the card the channel sent (masked card / VCC balance and window). Step-up gated, audited per view. The card a guest let us keep is not one of these: it is named on the Money card and can only be charged or forgotten. |
 | **Operations** | The linked turnover tasks: previous departure clean, pre-arrival inspection, states and photos. |
 | **Revisions** | The timeline (§8.3). |
 | **Messages** | The linked thread inline, sendable without leaving. |
@@ -81,9 +90,10 @@ On screen (design canvas, November 2026) the detail is two columns under the cru
 status chips: status, channel and reference, "Updated by Airbnb today", "Check-in form done",
 and the acknowledge button while a change is unacknowledged) with four tiles (**Check-in** with
 the policy time, **Check-out**, **Room**, **Door code**: masked until revealed, issued from the
-tile when there is none); **Money** (nights × price, extras, taxes, commission, expected payout,
-what was collected and charged here, a "Dates changed" callout after a date revision, and the
-folio operations behind **Record payment**); **Conversation** (the last messages of the
+tile when there is none); **Money** (nights × price, extras, taxes, commission, what was added, the
+bill; the payments as a list with their days; one box that says what happens next; the buttons, the
+first of which is the one that moves this stay on; the damage deposit; a "Dates changed" callout after
+a date revision; and **Charges and invoices** folded away, §8.9); **Conversation** (the last messages of the
 booking's thread, read under `message:read` without marking it read, a reply box and "Open in
 inbox"); **Stay and rooms** (rate plan, nightly prices, unit assignment, no-show, issued
 credentials) and **Notes**. The narrow column holds **Guest** (stays count, country, language,
@@ -93,13 +103,15 @@ hash, and the check-in form state), **Actions** (Check in / Check out, Move to a
 Change dates, Cancel reservation, with the OTA note when the change belongs to the channel),
 a readable **Timeline** (revisions and local events in words with dot bullets, never ISO
 timestamps or staff ids) and **Turnover**. Single keys work when focus is not in a field:
-**C** check in (or out), **D** change dates, **$** record a payment, **O** open the portal; each
-presses the button that shows it. Direct bookings change dates here: the nights the booking holds
+**C** check in (or out), **D** change dates, **M** move the stay, **$** record a payment, **O** open
+the portal; each presses the button that shows it. On a phone the stay comes first, then the money,
+the actions, the guest and the conversation. Direct bookings change dates here: the nights the booking holds
 count as free for itself, new nights are priced from the rate plan, kept nights keep their price
 (`booking:modify`, one booking path); dates that cannot be sold come back on the form with the
-reasons in words, not as an error page. Cancel reservation, a refund (amount and method named,
-reason typed in the dialog), a no-show and revoking a door code each ask first in a dialog that
-names the consequence; an action that is off says why under it, not only in a hover title.
+reasons in words, not as an error page. Cancel reservation, a no-show and revoking a door code each
+ask first in a dialog that names the consequence, with the fee and what goes back (§8.4); giving
+money back and settling a deposit are pages of their own (§8.9); an action that is off says why
+under it, not only in a hover title.
 
 ## 8.3 Revision timeline
 
@@ -119,15 +131,29 @@ names the consequence; an action that is off says why under it, not only in a ho
 | Auto-assign | For `multi_unit`/`hotel`: keeps stays contiguous, minimises moves; previewable. |
 | Issue / rotate / revoke access | Generates a `AccessCredential` via the `LockProvider` port or manual code entry; schedules delivery by automation. |
 | Check in / out | `hotel` kind: full desk flow. STR kinds: an arrival/departure confirmation that flips unit state and starts the turnover clock. |
-| No-show | Applies policy fee, releases the unit, records the reason. |
+| No-show | From the day of arrival on, for each room whose guests have not come. Charges the fee of the policy, which staff can change or waive before confirming, releases the nights that are left, and gives back what was paid beyond it. |
 | Modify (direct bookings) | Dates, occupancy, rate plan, extras — reprices and recalculates availability. **OTA bookings are modified at the OTA**; we say so plainly. |
-| Cancel | Policy-driven fees, releases availability, notifies guest, revokes access, cancels turnover tasks. |
-| Add charge / payment, split folio | See §8.8. |
+| Cancel | Charges what the policy asks for on that day (staff can change or waive it), gives the rest back by the way it came, releases the nights, revokes access, cancels turnover tasks. Only for bookings made here: see RES-7. |
+| Add charge / payment, split folio, give money back | See §8.9. |
 | Resolve unmapped | See §8.5. |
 
 - **RES-5** Every action states its side effects before committing ("releases 2
   nights on Alfama 2B, revokes the door code, cancels Thursday's clean").
 - **RES-6** Permission-blocked actions are visible but disabled with the reason.
+- **RES-7** An action that makes no sense any more is not offered, and one sentence says why (core
+  `stayChoices`, used by the page, the actions and the API alike). Moving and cancelling need nights
+  that are left; dates can change until the guest has left; a door code can be issued only while
+  somebody may still use it. A guest who leaves early is a change of dates, not a cancellation. A
+  request to cancel a stay whose nights are over is refused with 409 `stay_over`.
+- **RES-8** A reservation that a channel sold is cancelled and changed on that channel, by us and by
+  the guest: the page names the channel instead of showing a button (core `ownBooking`). Cancelled
+  only here, the channel would still send the guest.
+
+Cancelling and marking a no-show happen in one dialog. It says what the policy asks for today, lets
+staff type another amount, and says under it, with every key, what follows: how much goes back to the
+card by itself, how much somebody has to hand over because it came in cash or by bank transfer, and
+what is still to be paid. The same function decides it on the page, in the action and for the guest
+who cancels on their own page (`cancellationFee`, `stayEnding`).
 
 ### 8.4b Moving a stay
 
@@ -264,21 +290,85 @@ Native to us; Channex has no billing concept.
   fees, damage charges, cancellation and no-show fees.
 - **Payments**: card via `PaymentProvider`, cash, bank transfer, OTA-collected,
   virtual cards. OTA-collected amounts and commission reconcile to expected payout.
-- **Security deposits**: pre-authorisation hold via the payment provider, release
-  or capture with a reason; the STR damage-deposit flow, first-class.
+- **Damage deposits**: §8.9b.
 - **Virtual cards**: balance and charge window surfaced with a deadline reminder —
   a missed VCC window is unrecoverable revenue.
 - **Invoices**: gapless sequential numbering per property (a legal requirement in
   most of Europe), templates, credit notes, PDF + email, multi-currency with the
   rate recorded at posting.
-- **Refunds** require step-up auth and a reason.
+- **Refunds** require step-up auth, and a reason unless the guest simply paid too much; see FOL-3.
 - **Night audit** (`hotel` kind) / **daily close** (STR kinds): posts revenue,
   rolls the business date, flags unbalanced folios, feeds the daily report.
   Idempotent and re-runnable.
 
+**What the desk does with money** (personas: `reservations_agent`, `finance`, owner-operator). What a
+guest agreed to pay, when, and how it is collected by itself is
+[10 §10.4c and §10.4d](./10-booking-engine.md#104c-payment-plans); this is what a person does on the
+reservation.
+
+- **FOL-1 One box says what happens next, and whose turn it is.** "We charge €210.00 to Visa ••••
+  4242 on Mon 11 May. Ana hears about it on Fri 8 May." It turns amber when it is a person's turn, and
+  says why: the guest was asked three times, there is no address to write to, reminders are switched
+  off. The first button is the one that moves this stay on: give back what is theirs before collecting
+  what is ours, charge a kept card before asking.
+- **FOL-2 Collecting.** Charge the kept card (the dialog names the card and the amount; a receipt goes
+  out), ask the guest with one press (a message in their language with a link to their payment page),
+  copy that link, record cash, a bank transfer or a card terminal, or put a stay from a channel on the
+  payment plan that covers it. An amount above what is open is saved only after a tick that says it
+  is right. Asked for before its day, the message says that it is still open, not that it is due, and
+  the guest's page opens with the payment.
+- **FOL-3 Giving back** is a page, not a dialog. It says how much can go back and which payments it is
+  from. The money goes to the card it came from, the latest payment first; what came in cash, by bank
+  transfer or through a terminal is handed back by a person, and the page says how much of each
+  before anything happens. "The stay gets cheaper" lowers the price so that nobody asks for the money
+  again; "the price stays" is for a guest who used the wrong card. Money that belongs to a channel
+  cannot be given back here. A refund the processor refuses stays owed to the guest and is said so on
+  the reservation, on Today and in Financials.
+- **FOL-4 Nothing is lost on the way.** A refund is written down before the processor is asked and is
+  finished by the sweep when the answer got lost, with the same key, once
+  ([10 §10.4d](./10-booking-engine.md#104d-collecting), COL-3).
+- **FOL-5 Charges and invoices** are folded away under the money. A guest reads "Breakfast × 2" as one
+  line, however often it was pressed; a discount and its reason are lines too, so the bill explains
+  its own total. An invoice names what is on it before it is issued.
+
+### 8.9b Damage deposits
+
+**Personas:** the owner-operator asks, the guest leaves it, whoever looks at the place after them
+settles it.
+
+- **DEP-1 It is the guest's money the whole time.** A deposit is never counted as paid, never in the
+  revenue, never in the balance. Only what is kept for damage becomes a payment, beside the charge it
+  pays.
+- **DEP-2 The host never has to choose between a hold and a charge.** A bank keeps a hold for about a
+  week, so we count on six days (`HOLD_DAYS`): when that lasts until the day the deposit goes back, the
+  card is only blocked and nothing is taken; for a longer stay the amount is charged and given back.
+  The editor says how long a stay can be before that changes (three nights with the days we start
+  from), and the guest reads which of the two it is before they leave it.
+- **DEP-3 It opens and goes back by itself.** The guest can leave it from two days before arrival and
+  gets it back the day after departure; both days can be changed. Where no card processor is connected,
+  or the guest prefers, it is left in cash and given back by hand.
+- **DEP-4 Keeping some of it needs an amount and a reason,** which the guest reads. Damage that costs
+  more than the deposit goes on the bill, and the rest is asked for like any other money. Settling is
+  final and needs step-up auth.
+- **DEP-5 A deposit is never forgotten.** One in cash whose day has come, and one the processor did not
+  return (tried again every day), stand under "Money to give back" in Financials, on Today and under
+  "Payments to follow up" in the list of reservations.
+- **DEP-6 Airbnb guests are never asked for one.** "Most hosts are not allowed to charge a security
+  deposit or credit card hold for incidentals"
+  ([Airbnb help article 2799](https://www.airbnb.com/help/article/2799), text of October 2026).
+
+A deposit comes with the payment plan (PAY-1) or is asked of one guest from their reservation. A
+cancelled stay and a no-show need none any more. Core `operations/deposit.ts` holds the rules, table
+`deposit` the state (`asked`, `held`, `settling`, `returned`, `part_kept`, `kept`, `waived`, `lapsed`).
+
 ## 8.10 Front desk (hotel-kind properties)
 
-Everything above applies; additionally, `hotel` properties get:
+Everything above applies; additionally, `hotel` properties get the following. A guest who does not come
+is marked as a no-show per room, at a hotel as in a flat: where we collect the price, the nights of that
+room come off the bill and the fee of the policy goes on it, so nobody owes both, and what was paid
+beyond the fee goes back. When it was the last room of the stay, extras, tax and cleaning that were
+never used come off too, and the nights that are left are open again. What a channel collected is
+between it and its guest.
 
 - **Today board**: arrivals, departures, in-house, with one-click check-in/out.
 - **Room rack**: rooms × 14 days, occupied/arriving/departing/blocked/dirty, with
@@ -300,8 +390,10 @@ when** (property, room / unit with its sleeping capacity, dates, party), **2 · 
 **Full name** box split server-side into given name and surname, email, phone, language) and
 **3 · Price and payment** (rate plan, a **Total** that overrides the rate plan's price, spread
 over the nights in proportion and in whole minor units, the source, whether the money is
-already in, recorded on the folio as a payment, and an internal note), with a summary that
-stays in view: nightly lines, total, what the payment rules ask for now, **Create
+already in, recorded on the folio as a payment, or how it comes in: by the payment plan of the
+listing, whose days and amounts are written out under the choice, or collected by hand; and an
+internal note), with a summary that
+stays in view: nightly lines, total, what the plan asks for now, **Create
 reservation** and **Cancel**. The availability check under section 1 is the same check the
 create runs ("Available. 3 nights · minimum stay 2 · …" or the reasons it is not). Typing a
 name looks up returning guests (sealed names, so `booking:read_pii`, audited) and picking one

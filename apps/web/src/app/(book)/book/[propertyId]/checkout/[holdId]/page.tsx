@@ -6,12 +6,12 @@ import { parsePolicy } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand, orgForHold } from "@/server/booking-engine";
 import { orgPayments } from "@/server/org-provider";
-import { clock, day, dayMonth, money } from "@/lib/format";
+import { clock, day, dayMonth, dotted, money } from "@/lib/format";
 import { paymentSentences, type SayBook } from "@/lib/payment-sentences";
 import { Photo, SiteMain } from "@/components/site";
 import { cn } from "@/components/ui";
 import { BookFooter, BookHeader } from "../../../chrome";
-import { money2 } from "../../../labels";
+import { money2, stayRange } from "../../../labels";
 import { CheckoutForm } from "./checkout-form";
 import { EmbedResizer } from "../../embed-resizer";
 
@@ -132,6 +132,39 @@ export default async function CheckoutPage({
                 ? t("holdExpired")
                 : t("holdUntil", { time: clock(hold.expiresAt, p?.timezone ?? "UTC", locale) })}
             </p>
+            {/* on a phone the summary comes after the form: the essentials go first */}
+            <div
+              className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 lg:hidden"
+              data-testid="stay-short"
+            >
+              <Photo
+                src={p?.photos[0]?.storageKey}
+                seed={propertyId}
+                alt=""
+                priority
+                className="size-14 shrink-0 rounded-xl"
+              />
+              <p className="min-w-0 flex-1 text-xs leading-snug text-muted">
+                <strong className="truncate-name block text-[15px] text-foreground">
+                  {p?.title}
+                </strong>
+                <span className="block">
+                  {stayRange(hold.arrivalDate, hold.departureDate, locale)}
+                </span>
+                <span className="block">{guests}</span>
+              </p>
+              <p className="shrink-0 text-end text-xs">
+                <strong className="block text-[17px] text-foreground tabular-nums">
+                  {cash(q.totalMinor)}
+                </strong>
+                <a
+                  href="#price"
+                  className="-my-1 inline-block py-1.5 font-semibold text-accent hover:text-accent-soft-foreground"
+                >
+                  {t("priceDetails")}
+                </a>
+              </p>
+            </div>
             {!expired ? (
               <CheckoutForm
                 holdId={holdId}
@@ -181,7 +214,10 @@ export default async function CheckoutPage({
               />
             ) : null}
           </div>
-          <aside className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 lg:sticky lg:top-5">
+          <aside
+            id="price"
+            className="flex scroll-mt-4 flex-col gap-4 rounded-2xl border border-border bg-surface p-5 lg:sticky lg:top-5"
+          >
             <div className="flex items-center gap-3 border-b border-border pb-3.5">
               <Photo
                 src={p?.photos[0]?.storageKey}
@@ -193,20 +229,26 @@ export default async function CheckoutPage({
               <div className="min-w-0">
                 <strong className="block text-[15px] text-foreground">{p?.title}</strong>
                 <span className="text-xs text-muted">
-                  {[p?.kind === "multi_unit" ? labels.roomType : null, where]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {dotted(locale, p?.kind === "multi_unit" ? labels.roomType : null, where)}
                 </span>
               </div>
             </div>
             <dl className="flex flex-col gap-2 border-b border-border pb-3.5 text-sm">
               <Fact
                 label={t("checkIn")}
-                value={`${day(hold.arrivalDate, locale)}${p?.policy ? ` · ${t("fromTime", { time: p.policy.checkInTime.slice(0, 5) })}` : ""}`}
+                value={dotted(
+                  locale,
+                  day(hold.arrivalDate, locale),
+                  p?.policy && t("fromTime", { time: p.policy.checkInTime.slice(0, 5) }),
+                )}
               />
               <Fact
                 label={t("checkOut")}
-                value={`${day(hold.departureDate, locale)}${p?.policy ? ` · ${t("byTime", { time: p.policy.checkOutTime.slice(0, 5) })}` : ""}`}
+                value={dotted(
+                  locale,
+                  day(hold.departureDate, locale),
+                  p?.policy && t("byTime", { time: p.policy.checkOutTime.slice(0, 5) }),
+                )}
               />
               <Fact label={t("guests")} value={guests} />
               {labels.ratePlan ? <Fact label={t("rate")} value={labels.ratePlan} /> : null}

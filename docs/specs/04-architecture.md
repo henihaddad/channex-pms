@@ -216,7 +216,7 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | `automation.run` | medium | Scheduled guest messaging. Price rules run on the `system` queue (`yield.evaluate`, [06 §6.5](./06-inventory-and-rates.md)). |
 | `reconcile.ari` | low | Nightly drift detection per property. |
 | `reports.build` | low | Aggregate rollups, scheduled exports. |
-| `system` | low | What runs on the clock: `yield.evaluate`, `alerts.compute`, `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), `ops.replan` (03:20, every turnover planned again, [08 OPS-3](./08-operations-and-turnover.md#86-the-turnover-board)). |
+| `system` | low | What runs on the clock: `yield.evaluate`, `alerts.compute`, `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), `ops.replan` (03:20, every turnover planned again, [08 OPS-3](./08-operations-and-turnover.md#86-the-turnover-board)), `payments.collect` (hourly, :15) and `payments.sweep` (every minute, [10 §10.4d](./10-booking-engine.md#104d-collecting)). |
 | `notify.deliver` | high | Email/push/webhook fan-out. |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
 
@@ -288,7 +288,9 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
   | `POST /api/v1/reservations` (direct booking) | `booking:create` | `create_reservation` |
-  | `POST /api/v1/reservations/{id}/cancel` (direct only) | `booking:cancel` | `cancel_reservation` |
+  | `POST /api/v1/reservations/{id}/cancel` (direct only; 409 `stay_over` once its nights are over) | `booking:cancel` | `cancel_reservation` |
+  | `GET /api/v1/money-due?propertyId&limit` ([11 §11.5b](./11-dashboards-and-analytics.md#115b-the-financials-page) FIN-7) | `folio:read` | `list_money_due` |
+  | `POST /api/v1/reservations/{id}/ask-to-pay` ([10 §10.4d](./10-booking-engine.md#104d-collecting)) | `message:send` | `ask_guest_to_pay` |
   | `GET /api/v1/double-bookings` ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)) | `booking:read` | `list_double_bookings` |
   | `GET /api/v1/reservations/{id}/places` ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)) | `booking:read` | `find_other_places` |
   | `POST /api/v1/reservations/{id}/move` (`roomTypeId`, or `back`) | `booking:modify` | `move_reservation` |
@@ -322,6 +324,14 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   and its plans exist on the channel manager. The connection tools take `propertyId` with the
   connection id, and refuse a connection of another property, so a key scoped to one property
   cannot reach another.
+
+  Money can be read and asked for, never moved. `get_reservation` answers with `money` for a key that
+  holds `folio:read`: the balance, what is due now, the next payment and its day, whose turn it is,
+  what gets paid back and the deposit; `get_today` counts `paymentsToFollowUp`. A key learns that a
+  card is kept, not which one. Charging a card, recording a payment, giving money back and settling a
+  deposit have no operation: they stay with a person who proves who they are (step-up,
+  [02 §2.8](./02-personas-and-rbac.md#28-service-accounts)), and every answer carries the link to the
+  page where that is done.
 
   Range edits take `firstNight` and `lastNight`, both included, because that is how a host
   says it; core `nightRange` turns them into the half-open `DateRange` (rule 5), refuses

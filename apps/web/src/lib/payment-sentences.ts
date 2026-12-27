@@ -23,6 +23,26 @@ export const PAYMENT_SENTENCE_KEYS = [
   "cardSafe",
 ] as const;
 
+/** The deposit a stay asks for, as the guest reads it when they book: how, from when, and back. */
+export function depositSentence(
+  d: {
+    amountMinor: number;
+    /** Null when no card can be charged here: the host settles it by hand. */
+    how: "hold" | "charge" | null;
+    /** The first day it can be left. */
+    from: string;
+  },
+  currency: string,
+  say: SayBook,
+  locale: string,
+): string {
+  const key = { hold: "depositHold", charge: "depositCharge" };
+  return say(d.how ? key[d.how] : "depositByHand", {
+    amount: exactMoney(d.amountMinor, currency, locale),
+    date: dayInText(d.from, locale),
+  });
+}
+
 /**
  * What a guest reads about paying right above the button that agrees to it (spec 10 §10.4c): what
  * is taken today, what comes later and from where, and the deposit. The checkout says it, and the
@@ -88,16 +108,15 @@ export function paymentSentences(i: {
       ? say("payRestArrival", { amount: cash(days.arrivalMinor) })
       : null,
     q.deposit && deposit
-      ? say(
-          !cards.online
-            ? "depositByHand"
-            : deposit.how === "hold"
-              ? "depositHold"
-              : "depositCharge",
+      ? depositSentence(
           {
-            amount: cash(q.deposit.amountMinor),
-            date: dayInText(deposit.open ? stay.today : deposit.opensOn, locale),
+            amountMinor: q.deposit.amountMinor,
+            how: cards.online ? deposit.how : null,
+            from: deposit.open ? stay.today : deposit.opensOn,
           },
+          q.currency,
+          say,
+          locale,
         )
       : null,
     takesCard && !cards.redirect ? say("cardSafe") : null,

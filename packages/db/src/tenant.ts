@@ -66,6 +66,19 @@ export function withoutTenant<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T>
   return db.transaction(async (tx) => fn(tx as unknown as Tx));
 }
 
+/**
+ * One read after the other. A transaction is one connection, which does one thing at a time: reads
+ * sent side by side only queue up there, and the driver stops accepting them in its next version.
+ */
+export async function inTurn<T, R>(
+  items: Iterable<T>,
+  read: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out: R[] = [];
+  for (const item of items) out.push(await read(item));
+  return out;
+}
+
 /** Rows of a raw `execute` result, whichever driver produced it. */
 export function rowsOf<T = Record<string, unknown>>(result: unknown): T[] {
   if (Array.isArray(result)) return result as T[];

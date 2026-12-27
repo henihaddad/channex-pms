@@ -368,7 +368,7 @@ function Readout({
             .filter((s) => s.adjustBps !== 0)
             .map((s) => (
               <div key={s.ruleId} className="contents">
-                <dt className="truncate text-muted">{s.name}</dt>
+                <dt className="truncate-name text-muted">{s.name}</dt>
                 <dd className="m-0 text-end">{signedPercent(s.adjustBps, locale)}</dd>
               </div>
             ))}

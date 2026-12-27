@@ -7,6 +7,8 @@ import {
   FakePaymentProvider,
   FakePayoutProvider,
   Id,
+  nextSteps,
+  stayMoney,
   type ConnectivityProvider,
   type Crypto,
 } from "@pms/core";
@@ -15,6 +17,7 @@ import {
   asSystem,
   DrizzleIdentityRepository,
   DrizzleMessagingRepository,
+  DrizzlePaymentPlanRepository,
   rawRows,
   sql,
   withoutTenant,
@@ -24,6 +27,8 @@ import {
 import { createLogger, QUEUES } from "@pms/runtime";
 import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
 import { queueAriPush } from "../ari-events.js";
+import { collectPayments } from "../guest-money/collect.js";
+import { moneyRepo } from "../guest-money/shared.js";
 import { findOpportunities } from "../opportunities.js";
 import { purgeOffboardedTenants, SAMPLE_KEPT_DAYS } from "../platform.js";
 import { livePropertyIds } from "../worker/booking-process.js";
@@ -195,6 +200,114 @@ describe("sample portfolio", () => {
       ),
     );
     expect(taken!.n).toBe(0);
+  });
+
+  it("whoever came on an earlier day is checked in, and out again when they left", async () => {
+    const today = clock.today("Europe/Lisbon").toString();
+    const rows = await inOrg((tx) =>
+      rawRows<{ state: string; from: number; to: number; ordered: boolean; n: number }>(
+        tx,
+        sql`select coalesce(ss.state, 'expected') as state,
+              min(b.arrival_date - ${today}::date)::int as from,
+              max(b.departure_date - ${today}::date)::int as to,
+              bool_and(coalesce(ss.checked_in_at < coalesce(ss.checked_out_at, ${clock.now().toString()}::timestamptz), true)) as ordered,
+              count(*)::int as n
+            from booking b join booking_room br on br.booking_id = b.id
+            left join stay_state ss on ss.booking_room_id = br.id
+            where b.status <> 'cancelled' group by 1`,
+      ),
+    );
+    const of = (state: string) => rows.find((r) => r.state === state)!;
+    expect(rows).toHaveLength(3);
+    expect(rows.every((r) => r.ordered)).toBe(true);
+    expect(of("expected").from).toBeGreaterThanOrEqual(0);
+    expect(of("checked_in").to).toBeGreaterThanOrEqual(0);
+    expect(of("checked_out").to).toBeLessThan(0);
+  });
+
+  it("guests pay by their plan, and only the ones with a story owe or are owed anything", async () => {
+    const now = clock.now().toString();
+    const read = () =>
+      inOrg(async (tx) => {
+        const money = moneyRepo(tx, made.orgId);
+        const owing = await money.owing(now);
+        const history = await money.history(owing);
+        return {
+          back: await money.owedBack(now),
+          plans: await new DrizzlePaymentPlanRepository(tx, made.orgId).list(),
+          owing: owing.map((o) => {
+            const m = stayMoney(o, o.today);
+            const h = history.get(o.bookingId)!;
+            return {
+              id: o.bookingId,
+              ota: o.otaName,
+              inDays: Math.round((Date.parse(o.arrival) - Date.parse(o.today)) / 86_400_000),
+              nowMinor: m.owed.nowMinor,
+              late: m.instalmentsMinor,
+              asks: h.asks,
+              refusals: h.refusals,
+              failure: h.lastFailure,
+              next: nextSteps(m, h, { charge: h.refusals > 0, write: true }),
+            };
+          }),
+        };
+      });
+    const before = await read();
+    expect(before.plans.map((p) => [p.name, p.channels])).toEqual([
+      ["Booked with us", ["direct"]],
+      ["Booking.com, a week before", ["booking_com"]],
+    ]);
+
+    const by = (ok: (o: (typeof before.owing)[number]) => boolean) => before.owing.filter(ok);
+    const [refused, ...noOther] = by((o) => o.refusals > 0);
+    expect(noOther).toEqual([]);
+    expect(refused).toMatchObject({ ota: "direct", failure: "insufficient_funds" });
+    expect(refused!.inDays).toBeGreaterThan(7);
+    expect(refused!.asks).toBeGreaterThan(0);
+    const [waiting] = by((o) => o.ota === "Booking.com" && o.inDays > 0 && o.asks === 2);
+    expect(waiting!.next?.askOn).not.toBeNull();
+    // asked three times and in the house by now: nothing more happens by itself
+    const [unpaid] = by((o) => o.asks === 3);
+    expect(unpaid).toMatchObject({ next: { askOn: null, chargeOn: null } });
+    expect(unpaid!.inDays).toBeLessThan(0);
+    const [tax] = by((o) => o.late === 0);
+    expect(tax!.inDays).toBeLessThan(0);
+    expect(tax!.nowMinor).toBeLessThan(5_000);
+    // everybody else was asked this morning, for a stay in a week, and has the day to answer
+    const known = [refused, waiting, unpaid, tax].map((o) => o!.id);
+    for (const o of by((x) => !known.includes(x.id)))
+      expect(o).toMatchObject({ ota: "Booking.com", inDays: 7, asks: 1 });
+
+    // cancelled in time, paid by bank transfer: a person sends it back
+    expect(before.back).toHaveLength(1);
+    expect(before.back[0]).toMatchObject({ status: "cancelled", otaName: "direct" });
+
+    const [n] = await inOrg((tx) =>
+      rawRows<Record<string, number>>(
+        tx,
+        sql`select
+          (select count(*)::int from deposit where state = 'asked') as asked,
+          (select count(*)::int from deposit where state = 'held') as held,
+          (select count(*)::int from deposit where state = 'returned') as returned,
+          (select count(*)::int from deposit where state = 'part_kept') as "partKept",
+          (select count(*)::int from payment where state = 'refunded') as refunds,
+          (select count(*)::int from payment_instrument where customer_ref is not null) as cards,
+          (select count(*)::int from payment where received_at > ${now}::timestamptz) as "inTheFuture"`,
+      ),
+    );
+    expect(n).toMatchObject({ partKept: 1, refunds: 1, inTheFuture: 0 });
+    for (const k of ["asked", "held", "returned", "cards"]) expect(n![k], k).toBeGreaterThan(0);
+
+    // the hourly round goes on from there: the bank says no again, and nobody is written to twice
+    const round = { db: handle.db, clock, log, crypto, payments: w.payments, appUrl: w.appUrl };
+    const first = await collectPayments(round);
+    expect(first.charged).toBe(0);
+    const again = await collectPayments(round);
+    expect(again).toMatchObject({ charged: 0, refused: 0, asked: 0, noticed: 0 });
+    expect((await read()).owing.map((o) => o.nowMinor)).toEqual(
+      before.owing.map((o) => o.nowMinor),
+    );
+    expect(touched).toEqual([]);
   });
 
   it("every address in it is reserved, so no mail can leave", async () => {

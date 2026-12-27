@@ -24,7 +24,12 @@ import {
   type CancellationPolicy,
 } from "./billing.js";
 import { autoAssign } from "./assignment.js";
-import { checkSellable, directBookingChange, directBookingRevision } from "./staff-booking.js";
+import {
+  checkSellable,
+  directBookingChange,
+  directBookingRevision,
+  ownBooking,
+} from "./staff-booking.js";
 import type { ExistingTask, Stay } from "./types.js";
 import { Id } from "../shared/id.js";
 import { LocalDate } from "../shared/local-date.js";
@@ -609,6 +614,13 @@ describe("auto-assignment (spec 08 §8.4)", () => {
 });
 
 describe("staff booking on the single creation path (spec 08 §8.11, BE-2)", () => {
+  it("only what was booked here is changed and cancelled here (spec 08 §8.4)", () => {
+    expect(["direct", "staff", "phone", "walk_in"].every(ownBooking)).toBe(true);
+    // a channel would not hear of it, and the guest would stand before a closed door
+    for (const channel of ["Airbnb", "BookingCom", "Booking.com", "Expedia", "Vrbo", "", null])
+      expect(ownBooking(channel)).toBe(false);
+  });
+
   const cells = (
     over: Partial<
       Record<

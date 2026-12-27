@@ -15,7 +15,7 @@ import {
 import { OperationsPreview } from "@/components/previews";
 import { guard } from "@/server/guard";
 import { currentSession } from "@/server/session";
-import { day } from "@/lib/format";
+import { arrow, day } from "@/lib/format";
 import {
   assignTaskAction,
   loadWeekBoard,
@@ -80,7 +80,7 @@ export default async function OperationsPage({
       ? `${x.propertyTitle} · ${x.unitName}`
       : x.propertyTitle;
   const what = (x: TaskRow) =>
-    `${tb(`type.${x.type}`)} · ${x.windowFrom}${x.isSameDay ? ` → ${x.windowTo}` : ""}${
+    `${tb(`type.${x.type}`)} · ${x.windowFrom}${x.isSameDay ? ` ${arrow(locale)} ${x.windowTo}` : ""}${
       x.type === "inspection" && x.arrivalTime ? ` ${tb("arrival", { time: x.arrivalTime })}` : ""
     }`;
   const href = (p: Record<string, string>) => {

@@ -8,6 +8,7 @@ import { Amount, ListingPicker, PartBox, Tick } from "@/components/editor-parts"
 import { Button, Card, Input, LinkButton, Segments, Select } from "@/components/ui";
 import { channelName } from "@/lib/channels";
 import { listWords } from "@/lib/nights";
+import { capital } from "@/lib/format";
 import { planWords, type SayPlan } from "@/lib/payment-words";
 import {
   cardUse,
@@ -92,7 +93,7 @@ export function PlanEditor({
   const currency = currencyOf(covered, own);
   const others = [...new Set(covered.map((l) => l.currency))].filter((c) => c !== currency);
   const words = (p: Pick<PlanFields, "parts" | "deposit">) =>
-    planWords(p, say, currency, locale).slice(0, MAX_NAME);
+    capital(planWords(p, say, currency, locale), locale).slice(0, MAX_NAME);
   const read = readPlan(draft, currency, words);
   const terms = read.problems.some((p) => PART[p] === "what" || PART[p] === "deposit")
     ? null
@@ -160,6 +161,7 @@ export function PlanEditor({
               </ol>
             ) : null}
             <Button
+              variant="secondary"
               size="sm"
               className="self-start"
               disabled={draft.parts.length >= MAX_PARTS}

@@ -18,7 +18,7 @@ import {
   Td,
   Tr,
 } from "@/components/ui";
-import { dayMonth, money as fmtMoney, nightsBetween, stay } from "@/lib/format";
+import { arrow, dayMonth, money as fmtMoney, nightsBetween, stay } from "@/lib/format";
 import { guard } from "@/server/guard";
 // the totals table matches the owner portal to the character (the portal prints the same figure)
 import { money } from "@/server/owners";
@@ -251,7 +251,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
               )
                 .map(
                   (s) =>
-                    `v${String(s.version)} ${s.from}→${s.to} · ${t(`splitBasis.${s.commissionBasis}`)}`,
+                    `v${String(s.version)} ${s.from} ${arrow(locale)} ${s.to} · ${t(`splitBasis.${s.commissionBasis}`)}`,
                 )
                 .join(" · ")}
             </p>

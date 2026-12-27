@@ -230,6 +230,9 @@ erDiagram
   BOOKING ||--o{ BOOKING_SERVICE : extras
   BOOKING ||--o{ BOOKING_TAX : taxes
   BOOKING ||--o| PAYMENT_INSTRUMENT : guaranteed_by
+  BOOKING ||--o{ PAYMENT_SCHEDULE : "agreed to pay"
+  BOOKING ||--o{ PAYMENT_ATTEMPT : "tried to pay"
+  BOOKING ||--o{ DEPOSIT : "leaves against damage"
 ```
 
 | Entity | Key fields | Notes |
@@ -239,9 +242,14 @@ erDiagram
 | `BookingRoom` | `booking_id`, `room_type_id?`, `rate_plan_id?`, `checkin_date`, `checkout_date`, `occupancy` (adults/children/infants + `ages[]`), `guest_names`, `amount`, `assigned_unit_id?`, `placement?`, `here_since?` | Nullable inventory refs — Channex sends `null` when unmapped. `placement` is what the channel sold when a person put the guest somewhere else; `here_since` the first night there for a guest who was moved mid-stay ([05 BK-9](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | `BookingRoomDay` | `booking_room_id`, `date`, `property_id`, `room_type_id`, `amount` | The nightly breakdown; the basis for revenue reports **and owner statements**. Each night names where it was slept, which need not be where the guest is now. |
 | `StayMove` | `booking_id`, `booking_room_id`, `from_room_type_id`, `from_rate_plan_id?`, `from_unit_id?`, `to_room_type_id`, `block_id?`, `moved_by`, `moved_at` | Each time a person moved a stay ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)); what "Move back" restores. `block_id` is the block that keeps the old place closed. |
-| `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `company` | PII: encrypted, access-logged, erasable. Deduplicated per org by email+phone hash. |
+| `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `company` | PII: encrypted, access-logged, erasable. Deduplicated per org by email+phone hash. `language` follows the latest booking that names one: it is the language we write to them in. |
 | `AccessCredential` | `booking_id`, `unit_id`, `type` (`door_code`\|`lockbox`\|`smart_lock`\|`key_handover`), `value_encrypted`, `valid_from`, `valid_to`, `issued_at`, `revoke_after?`, `revoked_at`, `provider_ref` | **STR-critical.** Generated per booking, time-boxed by the house's own hours, revoked on cancellation, delivered by automated message. `revoke_after` ends the code of a place the guest is still leaving. Never logged. |
-| `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `cardholder`, `vcc_balance`, `vcc_effective_from/to`, `provider_token_ref` | **Never a raw PAN.** Metadata plus a provider token reference. |
+| `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `cardholder`, `vcc_balance`, `vcc_effective_from/to`, `provider`, `customer_ref`, `provider_token_ref`, `consent_at` | **Never a raw PAN.** Metadata plus a provider token reference. A row with a `customer_ref` is a card the guest let us keep for the rest of what they owe, and `consent_at` says when; the others came with the booking from a channel. |
+| `PaymentPlan` | `name`, `parts[]` (what: share, fixed or rest; when: at booking, days before arrival, on arrival, days after), `keep_card`, `deposit?`, `property_ids[]`, `channels[]`, `currency?`, `position`, `enabled` | What guests pay and when, for the stays it covers ([10 §10.4c](./10-booking-engine.md#104c-payment-plans)). |
+| `PaymentSchedule` | `booking_id`, `name`, `due_on`, `amount_minor`, `state` (`scheduled`\|`paid`\|`failed`\|`cancelled`), the terms it came from | The agreement of one booking: written when it is booked, so a plan that changes later changes nothing for it. |
+| `PaymentAttempt` | `booking_id`, `purpose` (`stay`\|`deposit`), `amount_minor`, `provider`, `intent_ref`, `state` (`open`\|`paid`\|`failed`\|`dropped`), `source` (`guest`\|`auto`\|`staff`), `keep_card` | One try at taking money, written before the processor is asked, so that nothing is lost and nothing is taken twice. |
+| `PaymentRequest` | `booking_id`, `kind` (`ask`\|`notice`\|`deposit`), `amount_minor`, `message_id`, `created_by?` | Each time a guest was asked for money or told that their card will be charged. |
+| `Deposit` | `booking_id`, `amount_minor`, `opens_days_before`, `return_days_after`, `how` (`hold`\|`charge`\|`cash`), `state`, `return_on`, `kept_minor`, `damage_minor`, `reason`, `last_error` | The guest's money, never a payment for the stay ([08 §8.9b](./08-operations-and-turnover.md#89b-damage-deposits)). At most one is asked for at a time. |
 | `BookingService` / `BookingTax` | `name`, `amount`, `is_inclusive`, `withheld_by_ota` | Channex distinguishes taxes from *collected* (OTA-withheld) taxes; the flag changes both payout and statement maths. |
 | `Folio` / `FolioLine` / `Payment` / `Invoice` | see [08](./08-operations-and-turnover.md) | Native. Channex has no billing concept. |
 

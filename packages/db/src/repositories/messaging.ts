@@ -52,7 +52,8 @@ export interface ThreadRow {
   arrivalDate: string | null;
   departureDate: string | null;
   bookingStatus: string | null;
-  opsState: string | null;
+  /** They are staying right now: checked in, or arrived on an earlier day and nobody said otherwise. */
+  inHouse: boolean;
   sla: SlaState;
 }
 
@@ -82,7 +83,6 @@ export interface ThreadDetail extends ThreadRow {
     arrivalDate: string;
     departureDate: string;
     status: string;
-    opsState: string;
     currency: string;
     totalMinor: number;
     balanceMinor: number;
@@ -411,14 +411,19 @@ export class DrizzleMessagingRepository {
       arrival_date: string | null;
       departure_date: string | null;
       booking_status: string | null;
-      ops_state: string | null;
+      in_house: boolean;
       preview_enc: string | null;
     }>(
       this.tx,
       sql`select t.id, t.property_id, p.title as property_title, p.timezone, t.provider, t.provider_thread_id, t.kind, t.state,
             t.guest_name_enc, t.guest_language, t.unread_count, t.last_message_at::text, t.last_inbound_at::text, t.last_outbound_at::text,
             t.first_response_due_at::text, t.assignee_id, u.name as assignee_name, t.snoozed_until::text, t.tags, t.automation_handover,
-            t.booking_id, b.arrival_date::text, b.departure_date::text, b.status as booking_status, b.ops_state,
+            t.booking_id, b.arrival_date::text, b.departure_date::text, b.status as booking_status,
+            exists (select 1 from booking_room br left join stay_state ss on ss.booking_room_id = br.id
+              where br.booking_id = b.id and b.status <> 'cancelled' and (ss.state = 'checked_in'
+                or (coalesce(ss.state, 'expected') = 'expected'
+                  and (${nowIso}::timestamptz at time zone p.timezone)::date > b.arrival_date
+                  and (${nowIso}::timestamptz at time zone p.timezone)::date < b.departure_date))) as in_house,
             (select m.body_enc from message m where m.thread_id = t.id and m.kind = 'guest_message' order by m.sent_at desc limit 1) as preview_enc
           from message_thread t
           join property p on p.id = t.property_id
@@ -456,7 +461,7 @@ export class DrizzleMessagingRepository {
         arrivalDate: r.arrival_date,
         departureDate: r.departure_date,
         bookingStatus: r.booking_status,
-        opsState: r.ops_state,
+        inHouse: r.in_house,
       };
       out.push({ ...base, sla: slaState(toThread(base), nowIso) });
     }
@@ -488,8 +493,8 @@ export class DrizzleMessagingRepository {
           nowIso: f.nowIso,
           userId: f.userId,
           arrivalWindow: { from: f.today, to: tomorrow },
-          arrivalDate: r.arrivalDate,
-          inHouse: r.opsState === "in_house",
+          arrivalDate: r.bookingStatus === "cancelled" ? null : r.arrivalDate,
+          inHouse: r.inHouse,
         })
       )
         return false;
@@ -593,7 +598,6 @@ export class DrizzleMessagingRepository {
         arrival_date: string;
         departure_date: string;
         status: string;
-        ops_state: string;
         currency: string;
         total_amount_minor: number;
         balance_minor: number | null;
@@ -602,7 +606,7 @@ export class DrizzleMessagingRepository {
         previous_stays: number;
       }>(
         this.tx,
-        sql`select b.id, b.ota_reservation_code, b.arrival_date::text, b.departure_date::text, b.status, b.ops_state, b.currency, b.total_amount_minor,
+        sql`select b.id, b.ota_reservation_code, b.arrival_date::text, b.departure_date::text, b.status, b.currency, b.total_amount_minor,
               ${balanceSql()}::int as balance_minor,
               (select rt.title from booking_room br join room_type rt on rt.id = br.room_type_id where br.booking_id = b.id limit 1) as room_type,
               (select u.name from booking_room br join unit u on u.id = br.assigned_unit_id where br.booking_id = b.id limit 1) as unit,
@@ -616,7 +620,6 @@ export class DrizzleMessagingRepository {
           arrivalDate: b.arrival_date,
           departureDate: b.departure_date,
           status: b.status,
-          opsState: b.ops_state,
           currency: b.currency,
           totalMinor: Number(b.total_amount_minor),
           balanceMinor: Number(b.balance_minor ?? 0),

@@ -3,7 +3,6 @@ import {
   planDeposit,
   providerCode,
   refundable,
-  stayMoney,
   type BalanceState,
   type CollectionHistory,
   type DepositHow,
@@ -16,7 +15,7 @@ import {
 } from "@pms/core";
 import { DrizzlePaymentPlanRepository, type PaymentRow, type StayFacts, type Tx } from "@pms/db";
 import { paymentsFor } from "../sample/sandbox.js";
-import { outlook } from "./owing.js";
+import { outlook, type Outlook } from "./owing.js";
 import { guestContact, moneyRepo, type GuestMoneyDeps } from "./shared.js";
 import { mayAskForMoney } from "./write.js";
 
@@ -64,9 +63,18 @@ export interface GuestMoneyView {
   billMinor: number;
   paidMinor: number;
   owed: Owed;
+  /** Somebody asked for all of it before its day, and no money has come in since. */
+  askedEarly: { on: string } | null;
   moves: MoneyMove[];
   /** The card they let us keep for what is still to come. */
-  card: { label: string; expiry: string | null } | null;
+  card: {
+    label: string;
+    expiry: string | null;
+    /** The bank said no when it was charged for what is due now. */
+    refused: { on: string; reason: string } | null;
+    /** What it is charged by itself for what is due now, and the day. */
+    charge: { on: string; amountMinor: number } | null;
+  } | null;
   deposit: DepositView | null;
   /** How a card is taken here; null when none can be. */
   online: { checkout: "fields" | "redirect"; canKeep: boolean } | null;
@@ -156,8 +164,8 @@ async function read(
   view: GuestMoneyView;
   stay: StayFacts;
   payments: PaymentRow[];
-  provider: PaymentProvider;
   plans: DrizzlePaymentPlanRepository;
+  ahead: Outlook;
 } | null> {
   const repo = moneyRepo(tx, orgId);
   const stay = await repo.facts(bookingId, deps.clock.now().toString());
@@ -165,13 +173,14 @@ async function read(
   const provider = await paymentsFor(tx, orgId, deps.payments);
   const payments = await repo.payments(bookingId);
   const plans = new DrizzlePaymentPlanRepository(tx, orgId);
-  const { balance, billMinor, owed } = stayMoney(stay, stay.today);
-  const card = provider.chargeKept ? await repo.keptCard(bookingId) : null;
+  const [ahead] = await outlook(deps, tx, orgId, [stay], { provider });
+  const { money, card, history, next } = ahead!;
+  const due = money.owed.nowMinor > 0;
   return {
     stay,
     payments,
-    provider,
     plans,
+    ahead: ahead!,
     view: {
       stay: {
         place: stay.propertyTitle,
@@ -182,12 +191,24 @@ async function read(
       },
       currency: stay.currency,
       today: stay.today,
-      balance,
-      billMinor,
+      balance: money.balance,
+      billMinor: money.billMinor,
       paidMinor: stay.paidMinor,
-      owed,
+      owed: money.owed,
+      askedEarly:
+        !due && money.balance.kind === "due" && history.lastAskOn
+          ? { on: history.lastAskOn }
+          : null,
       moves: payments.map((p) => move(p, stay.timezone)).filter((m) => m !== null),
-      card: card?.provider === provider.kind ? { label: card.label, expiry: card.expiry } : null,
+      card: card && {
+        label: card.label,
+        expiry: card.expiry,
+        refused:
+          due && history.refusals > 0 && history.lastTryOn
+            ? { on: history.lastTryOn, reason: history.lastFailure ?? "" }
+            : null,
+        charge: due && next?.chargeOn ? { on: next.chargeOn, amountMinor: next.amountMinor } : null,
+      },
       deposit: await depositView(tx, orgId, stay, provider),
       online:
         provider.kind === "unconfigured"
@@ -218,9 +239,8 @@ export async function staffMoneyView(
 ): Promise<StaffMoneyView | null> {
   const r = await read(deps, tx, orgId, bookingId);
   if (!r) return null;
-  const { stay, payments, plans, provider, view } = r;
+  const { stay, payments, plans, ahead, view } = r;
   const repo = moneyRepo(tx, orgId);
-  const [ahead] = await outlook(deps, tx, orgId, [stay], { provider });
   const mayAsk = mayAskForMoney(stay);
   const payable = view.online !== null || view.howToPay !== null;
   const reachable =
@@ -232,8 +252,8 @@ export async function staffMoneyView(
   return {
     ...view,
     bookingId,
-    history: ahead!.history,
-    next: ahead!.next,
+    history: ahead.history,
+    next: ahead.next,
     back: {
       cardMinor: left.reduce((n, p) => n + (p.toCard ? p.leftMinor : 0), 0),
       handMinor: left.reduce((n, p) => n + (p.toCard ? 0 : p.leftMinor), 0),
@@ -251,7 +271,7 @@ export async function staffMoneyView(
         ? "no_way_to_pay"
         : !reachable
           ? "no_address"
-          : ahead!.write
+          : ahead.write
             ? null
             : "off",
     underWay: (await repo.openAttempts({ bookingId })).length > 0,

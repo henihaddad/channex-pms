@@ -8,6 +8,7 @@ import {
   channelKey,
   channelName,
   channelNameOf,
+  sameChannel,
   guestPrice,
   parsePricingDefaults,
   parsePercentBps,
@@ -63,6 +64,14 @@ describe("pricing defaults (spec 06 §6.6)", () => {
     expect(channelName("Offline", "Réservation directe")).toBe("Réservation directe");
     expect(channelName(null, "Direct")).toBe("Direct");
     expect(channelNameOf("vrbo")).toBe("Vrbo");
+  });
+  it("knows a booking's channel and its connection as one, and two unknown channels as two", () => {
+    expect(sameChannel("Booking.com", "BookingCom")).toBe(true);
+    expect(sameChannel("AirBNB", "airbnb")).toBe(true);
+    expect(sameChannel("Agoda", "agoda")).toBe(true);
+    expect(sameChannel("Agoda", "Trip.com")).toBe(false);
+    expect(sameChannel("Booking.com", "Agoda")).toBe(false);
+    expect(sameChannel("staff", "direct")).toBe(true);
   });
 
   it("adds the markup and rounds up to the next whole unit", () => {

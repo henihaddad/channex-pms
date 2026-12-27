@@ -24,6 +24,7 @@ import {
 } from "@pms/db";
 import { moneyRepo } from "./guest-money/shared.js";
 import { paymentsFor } from "./sample/sandbox.js";
+import { transactions, type TransactionRow } from "./transactions.js";
 
 /**
  * The Financials overview (spec 11 §11.5b, design board "Financials"): how money is doing
@@ -32,24 +33,6 @@ import { paymentsFor } from "./sample/sandbox.js";
  * received from folio payments, what guests owe from the one definition every other screen uses
  * (`stayMoney`), expenses and owner payables from the owner ledger. Sums are kept per currency and never added across currencies (rule 4).
  */
-
-export interface TransactionRow {
-  id: string;
-  kind: "payment" | "refund" | "expense" | "owner_payout";
-  /** A calendar day for expenses, the day of the instant for payments and payouts. */
-  date: string;
-  /** "card", "cash", "ota_collected"…; the expense category; the payout method. */
-  method: string;
-  /** Who: the vendor of an expense, the owner of a payout. */
-  party: string | null;
-  propertyTitle: string | null;
-  reference: string | null;
-  bookingId: string | null;
-  /** Signed: money in positive, money out negative. */
-  amountMinor: number;
-  currency: string;
-  state: string;
-}
 
 export interface FinancialOverview {
   today: string;
@@ -80,36 +63,6 @@ const nextMonth = (iso: string): string => {
   return m === 12 ? `${String(y + 1)}-01-01` : `${String(y)}-${String(m + 1).padStart(2, "0")}-01`;
 };
 const prevMonth = (iso: string): string => monthStart(shiftDate(monthStart(iso), -1));
-
-/** Payments, refunds, expenses and owner payouts, newest first. */
-export async function transactions(tx: Tx, limit: number): Promise<TransactionRow[]> {
-  return rawRows<TransactionRow>(
-    tx,
-    sql`select * from (
-          select p.id, case when p.amount_minor < 0 or p.state = 'refunded' then 'refund' else 'payment' end as kind,
-                 p.received_at::date::text as date, p.method, null::text as party,
-                 pr.title as "propertyTitle",
-                 coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-                 b.id as "bookingId", p.amount_minor::int as "amountMinor", f.currency, p.state,
-                 p.received_at as at
-          from payment p join folio f on f.id = p.folio_id
-            join property pr on pr.id = f.property_id
-            left join booking b on b.id = f.booking_id
-          union all
-          select e.id, 'expense', e.date::text, e.category, e.vendor, pr.title, e.description, null,
-                 -e.amount_minor::int, e.currency, e.state, e.date::timestamptz
-          from owner_expense e join property pr on pr.id = e.property_id
-          where e.state <> 'rejected'
-          union all
-          select op.id, 'owner_payout', coalesce(op.paid_at, op.created_at)::date::text, op.method,
-                 o.name, pr.title, op.reference, null, -op.amount_minor::int, op.currency, op.state,
-                 coalesce(op.paid_at, op.created_at)
-          from owner_payout op join owner o on o.id = op.owner_id
-            join owner_statement st on st.id = op.statement_id
-            join property pr on pr.id = st.property_id
-        ) t order by at desc, id limit ${limit}`,
-  );
-}
 
 export async function financialOverview(
   deps: { crypto: Crypto; clock: Clock },
@@ -170,10 +123,8 @@ export async function financialOverview(
         where state <> 'rejected' and date >= ${from} and date < ${to} group by 1`,
   );
   const owners = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
-  const [drafts, approved] = await Promise.all([
-    owners.statements({ state: "draft" }),
-    owners.statements({ state: "approved" }),
-  ]);
+  const drafts = await owners.statements({ state: "draft" });
+  const approved = await owners.statements({ state: "approved" });
   const tax = await rawRows<{ currency: string; minor: number; stays: number }>(
     tx,
     sql`select f.currency, sum(l.amount_minor)::int as minor, count(distinct f.id)::int as stays
@@ -216,7 +167,7 @@ export async function financialOverview(
     ),
     draftStatements: drafts.length,
     revenueByMonth: revenueByMonth(monthly, months, currency),
-    transactions: await transactions(tx, 8),
+    transactions: (await transactions(deps, tx, orgId, { limit: 8 })).rows,
     touristTax: {
       amounts: sumByCurrency(tax),
       stays: tax.reduce((a, r) => a + r.stays, 0),

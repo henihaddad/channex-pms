@@ -162,7 +162,7 @@ export function ListingPicker({
               checked={ids.has(l.id)}
               onChange={(on) => onChange(on ? [...chosen, l.id] : chosen.filter((x) => x !== l.id))}
             >
-              <span className="truncate py-1">{l.title}</span>
+              <span className="truncate-name py-1">{l.title}</span>
             </Tick>
           </li>
         ))}

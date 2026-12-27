@@ -97,7 +97,7 @@ export function SearchForm({
               aria-label={labels.arrival}
               className={cn(bare, "w-auto min-w-0 flex-1")}
             />
-            <span aria-hidden="true" className="text-muted">
+            <span aria-hidden="true" className="text-muted rtl:-scale-x-100">
               →
             </span>
             <DateInput

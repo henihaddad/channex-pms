@@ -15,6 +15,7 @@ export {
   withTenant,
   asSystem,
   withoutTenant,
+  inTurn,
   rowsOf,
   rawRows,
   type Actor,

@@ -1,9 +1,17 @@
-import { and, eq, sql } from "drizzle-orm";
-import type { BookingRevisionPayload, Crypto, RevisionDiff } from "@pms/core";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import {
+  balanceMinor,
+  bookingBalance,
+  shortName,
+  type BookingRevisionPayload,
+  type Crypto,
+  type RevisionDiff,
+} from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import {
   balanceSql,
+  depositWaitsSql,
   dueByNowSql,
   otherChargesSql,
   paidSql,
@@ -49,6 +57,7 @@ export interface ReservationRow {
   unitNames: string | null;
   unassignedRooms: number;
   credentials: number;
+  /** Still owed by the guest; below zero what they have to get back. */
   balanceMinor: number;
   /** For the balance in words (core `bookingBalance`). */
   paymentCollect: string | null;
@@ -80,7 +89,12 @@ export const SHIPPED_VIEWS: Record<string, (today: string) => Partial<Reservatio
   cancelled: () => ({ status: "cancelled" }),
 };
 /** The four filters the list leads with (design canvas, November 2026), each with its count. */
-export const LIST_PILLS = ["arriving_this_week", "in_stay", "balance_due", "cancelled"] as const;
+export const LIST_PILLS = [
+  "arriving_this_week",
+  "in_stay",
+  "payment_action_needed",
+  "cancelled",
+] as const;
 export type ListPill = (typeof LIST_PILLS)[number];
 function shift(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -116,11 +130,25 @@ export class DrizzleReservationRepository {
     private readonly crypto: Crypto,
   ) {}
 
+  /** The filters with what the chosen view stands for. */
+  private meant(f: ReservationFilters, today: string): ReservationFilters {
+    return f.view && SHIPPED_VIEWS[f.view]
+      ? { ...SHIPPED_VIEWS[f.view]!(today), ...f, view: f.view }
+      : f;
+  }
+
+  /**
+   * What comes next first: today's stays and the coming ones by arrival, then those that are over,
+   * the latest first. Somebody who looks by booking date reads the newest bookings first.
+   */
+  private order(f: ReservationFilters, today: string) {
+    if (this.meant(f, today).dateType === "booked") return sql`b.created_at desc, b.id`;
+    const coming = sql`b.departure_date >= ${today}::date`;
+    return sql`(${coming}) desc, case when ${coming} then b.arrival_date end, b.arrival_date desc, b.id`;
+  }
+
   private where(f: ReservationFilters, today: string) {
-    const view =
-      f.view && SHIPPED_VIEWS[f.view]
-        ? { ...SHIPPED_VIEWS[f.view]!(today), ...f, view: f.view }
-        : f;
+    const view = this.meant(f, today);
     const dateCol =
       view.dateType === "departure"
         ? sql`b.departure_date`
@@ -162,7 +190,7 @@ export class DrizzleReservationRepository {
       where.push(sql`b.status = 'modified' and b.updated_at >= ${shift(today, -1)}::date`);
     if (view.view === "payment_action_needed")
       where.push(
-        sql`(exists (select 1 from payment_instrument pi where pi.booking_id = b.id and ${CARD_RUNS_OUT}) or (b.departure_date < ${today} and ${BALANCE_DUE} > 0))`,
+        sql`(exists (select 1 from payment_instrument pi where pi.booking_id = b.id and ${CARD_RUNS_OUT}) or (${BALANCE_DUE} > 0 and ${dueByNowSql(today)}) or (${BALANCE_DUE} < 0 and b.payment_collect is distinct from 'ota') or ${depositWaitsSql(today)})`,
       );
     if (view.view === "balance_due") where.push(sql`${BALANCE_DUE} > 0`);
     if (view.q)
@@ -193,7 +221,7 @@ export class DrizzleReservationRepository {
   ): Promise<{ rows: ReservationRow[]; total: number }> {
     const cond = this.where(f, today);
     const rows = await rawRows<
-      Omit<ReservationRow, "guestName" | "guestFullName"> & {
+      Omit<ReservationRow, "guestName" | "guestFullName" | "balanceMinor"> & {
         guestNameEnc: string;
         guestSurnameEnc: string;
       }
@@ -206,27 +234,31 @@ export class DrizzleReservationRepository {
         (select string_agg(u.name, ', ') from booking_room br join unit u on u.id = br.assigned_unit_id where br.booking_id = b.id) as "unitNames",
         (select count(*)::int from booking_room br where br.booking_id = b.id and br.assigned_unit_id is null and p.kind <> 'single_unit') as "unassignedRooms",
         (select count(*)::int from access_credential c where c.booking_id = b.id and c.revoked_at is null) as credentials,
-        (coalesce((select sum(l.amount_minor) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id), 0) - ${PAID})::bigint as "balanceMinor",
         b.payment_collect as "paymentCollect", ${ROOM_CHARGES}::bigint as "roomChargesMinor", ${OTHER_CHARGES}::bigint as "otherChargesMinor", ${PAID}::bigint as "paidMinor", ${dueByNowSql(today)} as "dueNow",
         coalesce((select json_agg(coalesce(ss.state, 'expected')) from booking_room br left join stay_state ss on ss.booking_room_id = br.id where br.booking_id = b.id), '[]'::json) as "stayStates",
         (b.status = 'modified' and not exists (select 1 from booking_acknowledgement a where a.booking_id = b.id and a.revision_id = b.last_revision_id::text)) as unacknowledged,
         b.created_at as "createdAt", b.updated_at as "updatedAt"
         from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id
-        where ${cond} order by b.arrival_date desc, b.id limit ${f.limit ?? 200} offset ${f.offset ?? 0}`,
+        where ${cond} order by ${this.order(f, today)} limit ${f.limit ?? 200} offset ${f.offset ?? 0}`,
     );
     const total = await this.count(f, today);
     const out: ReservationRow[] = [];
     for (const r of rows) {
       const { guestNameEnc, guestSurnameEnc, ...rest } = r;
+      const charged = {
+        roomChargesMinor: Number(rest.roomChargesMinor),
+        otherChargesMinor: Number(rest.otherChargesMinor),
+        paidMinor: Number(rest.paidMinor),
+      };
       const name = guestNameEnc ? await this.crypto.open(guestNameEnc) : "";
       const surname = guestSurnameEnc ? await this.crypto.open(guestSurnameEnc) : "";
       out.push({
         ...rest,
-        balanceMinor: Number(rest.balanceMinor),
-        roomChargesMinor: Number(rest.roomChargesMinor),
-        otherChargesMinor: Number(rest.otherChargesMinor),
-        paidMinor: Number(rest.paidMinor),
-        guestName: guestNameEnc ? `${name} ${surname.slice(0, 1)}.` : "—",
+        ...charged,
+        balanceMinor: balanceMinor(
+          bookingBalance({ ...rest, ...charged, totalMinor: Number(rest.totalAmountMinor) }),
+        ),
+        guestName: guestNameEnc ? shortName(name, surname) : "—",
         guestFullName: guestNameEnc ? `${name} ${surname}`.trim() : "—",
       });
     }
@@ -255,7 +287,7 @@ export class DrizzleReservationRepository {
       const last = r.surname ? await this.crypto.open(r.surname) : "";
       out.set(r.id, {
         first,
-        short: last ? `${first} ${last.slice(0, 1)}.` : first,
+        short: shortName(first, last),
         language: r.language,
       });
     }
@@ -296,23 +328,25 @@ export class DrizzleReservationRepository {
     const guest = b.guestId
       ? (await this.tx.select().from(s.guest).where(eq(s.guest.id, b.guestId)).limit(1))[0]
       : undefined;
+    // cards that came with the booking; the one a guest let us keep belongs to the Money card
     const instruments = await this.tx
       .select()
       .from(s.paymentInstrument)
-      .where(eq(s.paymentInstrument.bookingId, id));
+      .where(and(eq(s.paymentInstrument.bookingId, id), isNull(s.paymentInstrument.customerRef)));
     // what happened to the stay besides revisions, for the readable timeline (spec 08 §8.3)
     const events = await rawRows<ReservationDetail["events"][number]>(
       this.tx,
       sql`select * from (
           select 'form_done' as kind, pc.completed_at::text as at, null as detail, null::float8 as "amountMinor", false as "byStaff" from pre_checkin pc where pc.booking_id = ${id} and pc.completed_at is not null
-          union all select 'code_issued', c.issued_at::text, c.type, null, true from access_credential c where c.booking_id = ${id}
-          union all select 'code_revoked', c.revoked_at::text, c.type, null, true from access_credential c where c.booking_id = ${id} and c.revoked_at is not null
+          union all select 'code_issued', c.issued_at::text, c.type, null, coalesce(c.issued_by, '') !~ '^(booking_engine|system:|$)' from access_credential c where c.booking_id = ${id}
+          union all select 'code_revoked', c.revoked_at::text, c.type, null, coalesce(c.revoke_reason, '') !~ '^(booking cancelled|dates changed|stay moved|over)$' from access_credential c where c.booking_id = ${id} and c.revoked_at is not null
           union all select 'checked_in', ss.checked_in_at::text, null, null, true from stay_state ss where ss.booking_id = ${id} and ss.checked_in_at is not null
           union all select 'checked_out', ss.checked_out_at::text, null, null, true from stay_state ss where ss.booking_id = ${id} and ss.checked_out_at is not null
           union all select 'message_sent', ar.executed_at::text, coalesce(r.name, ''), null, false from automation_run ar left join automation_rule r on r.id = ar.rule_id where ar.booking_id = ${id} and ar.state = 'sent'
           union all select case q.kind when 'notice' then 'told_of_charge' when 'deposit' then 'asked_deposit' else 'asked_to_pay' end, q.created_at::text, null, q.amount_minor::float8, q.created_by is not null from payment_request q where q.booking_id = ${id}
           union all select case when pm.amount_minor > 0 then 'paid' else 'gave_back' end, pm.received_at::text, pm.method, abs(pm.amount_minor)::float8, pm.provider_ref is null
             from payment pm join folio f on f.id = pm.folio_id where f.booking_id = ${id} and ((pm.state = 'captured' and pm.amount_minor > 0) or (pm.state = 'refunded' and pm.amount_minor < 0))
+          union all select 'card_refused', x.created_at::text, x.failure, x.amount_minor::float8, x.source = 'staff' from payment_attempt x where x.booking_id = ${id} and x.state = 'failed'
           union all select 'deposit_left', d.held_at::text, d.how, d.amount_minor::float8, d.how = 'cash' from deposit d where d.booking_id = ${id} and d.held_at is not null
           union all select case when d.kept_minor > 0 then 'deposit_kept' else 'deposit_back' end, d.settled_at::text, d.reason, (case when d.kept_minor > 0 then d.kept_minor else d.amount_minor end)::float8, true
             from deposit d where d.booking_id = ${id} and d.state in ('returned', 'kept', 'part_kept') and d.settled_at is not null
@@ -390,7 +424,7 @@ export class DrizzleReservationRepository {
       })),
       financials: {
         roomRevenueMinor: rooms.reduce((a, r) => a + Number(r.amountMinor), 0),
-        extrasMinor: services.reduce((a, x) => a + x.amount, 0),
+        services: services.map((x) => ({ name: x.name, amountMinor: x.amount })),
         taxesMinor: taxes.filter((t) => !t.withheldByOta).reduce((a, t) => a + t.amount, 0),
         withheldTaxesMinor: taxes.filter((t) => t.withheldByOta).reduce((a, t) => a + t.amount, 0),
         otaCommissionMinor: b.otaCommissionMinor ?? 0,
@@ -911,6 +945,7 @@ export interface ReservationDetail {
       | "asked_deposit"
       | "paid"
       | "gave_back"
+      | "card_refused"
       | "deposit_left"
       | "deposit_kept"
       | "deposit_back";
@@ -949,7 +984,8 @@ export interface ReservationDetail {
   }>;
   financials: {
     roomRevenueMinor: number;
-    extrasMinor: number;
+    /** What was booked with the room, as the booking names it: cleaning, breakfast, a cot. */
+    services: Array<{ name: string; amountMinor: number }>;
     taxesMinor: number;
     withheldTaxesMinor: number;
     otaCommissionMinor: number;

@@ -165,6 +165,8 @@ export function ConfirmSubmit({
   cancelLabel,
   pendingLabel,
   variant = "danger",
+  // a trigger may be as quiet as a link; the button that takes something away is not
+  confirmVariant = variant === "ghost" ? "danger" : variant,
   size = "sm",
   className,
   testId,
@@ -181,6 +183,8 @@ export function ConfirmSubmit({
   cancelLabel: ReactNode;
   pendingLabel?: ReactNode;
   variant?: ButtonVariant;
+  /** The button in the dialog, where the trigger is quieter than what it does. */
+  confirmVariant?: ButtonVariant;
   size?: ButtonSize;
   className?: string;
   testId?: string;
@@ -212,7 +216,7 @@ export function ConfirmSubmit({
         body={body}
         confirmLabel={confirmLabel}
         cancelLabel={cancelLabel}
-        variant={variant}
+        variant={confirmVariant}
         blocked={blocked ?? false}
         {...(testId ? { testId: `${testId}-confirm` } : {})}
         {...(name ? { name } : {})}

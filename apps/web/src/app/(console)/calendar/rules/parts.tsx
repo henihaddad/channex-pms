@@ -114,7 +114,7 @@ export async function Runs({
         <li key={r.id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
           <div className="min-w-0 text-sm">
             <p className="font-semibold">
-              {back ? null : <span className="block truncate">{r.title}</span>}
+              {back ? null : <span className="truncate-name block">{r.title}</span>}
               <span className={back ? undefined : "font-normal"}>
                 {t("nightCount", { n: r.nights })}
               </span>

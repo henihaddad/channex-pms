@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
   clock,
+  colon,
   day,
   dayThere,
+  dotted,
   elapsed,
+  exactMoney,
   instant,
   longDay,
   moment,
@@ -12,6 +15,7 @@ import {
   nightsBetween,
   percent,
   roughMoney,
+  signedMoney,
   stay,
 } from "./format";
 
@@ -118,5 +122,34 @@ describe("instant", () => {
         },
       ),
     );
+  });
+});
+
+describe("Arabic among Latin names", () => {
+  const isolated = (s: string) => `\u2068${s}\u2069`;
+
+  it("keeps each fact of a line in its own direction", () => {
+    expect(dotted("en", "Direct", null, "20 Oct", false, "OB-30FF3A")).toBe(
+      "Direct · 20 Oct · OB-30FF3A",
+    );
+    expect(dotted("ar", "Direct", undefined, "20 أكتوبر")).toBe(
+      `${isolated("Direct")} · ${isolated("20 أكتوبر")}`,
+    );
+  });
+  it("points from the first day to the last the way the language is read", () => {
+    expect(stay("2026-10-20", "2026-10-22", "en")).toBe("Tue 20 → Thu 22 Oct");
+    expect(stay("2026-10-20", "2026-10-22", "ar")).toContain("←");
+  });
+  it("writes the sign in front of the digits in every language", () => {
+    expect(signedMoney(800, "EUR", "en")).toBe("+€8.00");
+    expect(signedMoney(-3260, "EUR", "en")).toBe("−€32.60");
+    expect(signedMoney(0, "EUR", "en")).toBe("€0.00");
+    expect(signedMoney(-800, "EUR", "fr").replace(/\s/g, " ")).toBe("−8,00 €");
+    // the left-to-right mark keeps the sign with its number in a line read from the right
+    expect(signedMoney(800, "EUR", "ar")).toContain("\u200e+8.00");
+    expect(exactMoney(-800, "EUR", "ar")).toContain("\u200e−8.00");
+  });
+  it("puts a no-break space before a French colon only", () => {
+    expect([colon("en"), colon("fr"), colon("ar")]).toEqual([": ", "\u00a0: ", ": "]);
   });
 });

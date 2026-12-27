@@ -1,4 +1,5 @@
 import Link from "@/components/link";
+import { LinkedText } from "@/components/linked-text";
 import { getLocale, getTranslations } from "next-intl/server";
 import { DEFAULT_SLA, type InboxView } from "@pms/core";
 import {
@@ -13,8 +14,9 @@ import {
   Select,
   SubmitButton,
   cn,
+  pillClasses,
 } from "@/components/ui";
-import { clock, dayMonth, elapsed, nightsBetween } from "@/lib/format";
+import { arrow, clock, colon, dayMonth, dotted, elapsed, nightsBetween } from "@/lib/format";
 import { InboxKeys } from "./inbox-keys";
 import { presetDate, SNOOZE_TIME } from "./snooze";
 import { guard } from "@/server/guard";
@@ -134,15 +136,6 @@ export default async function InboxPage({
       ? t("row.yesterday")
       : dayMonth(iso, locale);
   };
-  const pill = (active: boolean, tone: "dark" | "amber" | "plain") =>
-    cn(
-      "inline-flex h-8 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition-colors",
-      active
-        ? "bg-foreground text-background"
-        : tone === "amber"
-          ? "bg-warning-soft text-warning-soft-foreground"
-          : "border border-border-control text-muted hover:text-foreground",
-    );
   const openRow = open ? listing.rows.find((r) => r.id === open.detail.id) : undefined;
   const booking = open?.detail.booking ?? null;
   const lastInbound = open
@@ -247,7 +240,10 @@ export default async function InboxPage({
                 <Link
                   key={v}
                   href={qs(v)}
-                  className={pill(listing.view === v, v === "breaching_sla" ? "amber" : "plain")}
+                  className={pillClasses(
+                    listing.view === v,
+                    v === "breaching_sla" ? "warning" : "plain",
+                  )}
                 >
                   {t(`views.${v}`)}
                   {v === "needs_reply" && listing.counts.needsReply
@@ -375,7 +371,7 @@ export default async function InboxPage({
                       <span className="inline-flex min-w-0 items-center gap-1.5">
                         <strong
                           className={cn(
-                            "truncate text-sm",
+                            "truncate-name text-sm",
                             r.unreadCount > 0 ? "font-bold" : "font-medium",
                           )}
                         >
@@ -413,21 +409,22 @@ export default async function InboxPage({
                       )}
                     </div>
                     <p className="mt-0.5 truncate text-[13px] text-muted">
-                      {[
+                      {dotted(
+                        locale,
                         r.propertyTitle,
-                        channelName(r.provider),
+                        channelName(r.provider, t("direct")),
                         stayWord(r.arrivalDate, r.departureDate),
-                      ].join(" · ")}
-                      {r.assigneeName ? ` · ${r.assigneeName}` : ""}
-                      {r.state !== "open" ? ` · ${t(`states.${r.state}`)}` : ""}
+                        r.assigneeName,
+                        r.state !== "open" && t(`states.${r.state}`),
+                      )}
                     </p>
                     <p
                       className={cn(
-                        "mt-1.5 truncate text-[13px]",
+                        "mt-1.5 truncate-name text-[13px]",
                         youLast ? "text-muted" : "text-foreground",
                       )}
                     >
-                      {youLast ? `${t("row.you")}: ` : ""}
+                      {youLast ? `${t("row.you")}${colon(locale)}` : ""}
                       {r.preview}
                     </p>
                     {r.tags.length > 0 ? (
@@ -472,13 +469,18 @@ export default async function InboxPage({
                   data-arrival={booking?.arrivalDate ?? ""}
                   data-departure={booking?.departureDate ?? ""}
                 >
-                  {[
+                  {dotted(
+                    locale,
                     open.detail.propertyTitle,
                     booking
-                      ? `${dayMonth(booking.arrivalDate, locale)}–${dayMonth(booking.departureDate, locale)} · ${t("nightsCount", { n: nightsBetween(booking.arrivalDate, booking.departureDate) })}`
+                      ? `${dayMonth(booking.arrivalDate, locale)}–${dayMonth(booking.departureDate, locale)}`
                       : t("inquiry"),
-                    t("viaChannel", { channel: channelName(open.detail.provider) }),
-                  ].join(" · ")}
+                    booking &&
+                      t("nightsCount", {
+                        n: nightsBetween(booking.arrivalDate, booking.departureDate),
+                      }),
+                    t("viaChannel", { channel: channelName(open.detail.provider, t("direct")) }),
+                  )}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -644,7 +646,8 @@ export default async function InboxPage({
                   >
                     <p className="font-semibold">{t(`inquiryKinds.${open.inquiry.kind}`)}</p>
                     <p>
-                      {open.inquiry.checkIn ? dayMonth(open.inquiry.checkIn, locale) : "?"} →{" "}
+                      {open.inquiry.checkIn ? dayMonth(open.inquiry.checkIn, locale) : "?"}{" "}
+                      {arrow(locale)}{" "}
                       {open.inquiry.checkOut ? dayMonth(open.inquiry.checkOut, locale) : "?"} ·{" "}
                       {t("guestsCount", { n: open.inquiry.guests ?? 0 })}
                       {open.inquiry.priceText ? ` · ${open.inquiry.priceText}` : ""}
@@ -696,7 +699,9 @@ export default async function InboxPage({
                       data-kind={m.kind}
                       data-delivery={m.deliveryState ?? ""}
                     >
-                      <p className="whitespace-pre-wrap">{m.body}</p>
+                      <p className="wrap-break-word whitespace-pre-wrap">
+                        <LinkedText>{m.body}</LinkedText>
+                      </p>
                       {m.attachments.map((a) => (
                         <p key={a.id} className="text-xs underline">
                           📎 {a.filename}
@@ -766,7 +771,7 @@ export default async function InboxPage({
                 bookingId={open.detail.bookingId}
                 guestFirstName={open.detail.guestName.split(" ")[0] ?? "guest"}
                 guestLanguage={open.detail.guestLanguage}
-                providerLabel={channelName(open.detail.provider)}
+                providerLabel={channelName(open.detail.provider, t("direct"))}
                 provider={open.detail.provider}
                 templates={open.templates}
                 canSend={open.capabilities.messaging && open.detail.state !== "closed"}
@@ -789,7 +794,7 @@ export default async function InboxPage({
                   noteMode: t("noteMode"),
                   sendButton: t("sendToVia", {
                     name: open.detail.guestName.split(" ")[0] ?? "",
-                    channel: channelName(open.detail.provider),
+                    channel: channelName(open.detail.provider, t("direct")),
                   }),
                   sending: t("sending"),
                   placeholder: t("writeTo", { name: open.detail.guestName.split(" ")[0] ?? "" }),

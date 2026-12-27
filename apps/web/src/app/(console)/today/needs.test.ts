@@ -14,10 +14,25 @@ const booking = {
   nights: 3,
 };
 
+const owedBack: TodayView["toGiveBack"]["rows"][number] = {
+  bookingId: "b2",
+  propertyId: "p1",
+  reference: "OB-1",
+  guest: "Ingrid Larsen",
+  property: "Garden Flat",
+  channel: "direct",
+  arrival: "2027-01-19",
+  departure: "2027-01-23",
+  amountMinor: 21_950,
+  currency: "EUR",
+  why: "paid_too_much",
+};
+
 const quiet: Day = {
   today: "2026-12-27",
   inbox: { needsReply: 0, breaching: 0 },
   alerts: [],
+  toGiveBack: { rows: [], total: 0 },
   queue: {
     unmapped: 0,
     failedCells: 0,
@@ -49,6 +64,7 @@ const quiet: Day = {
 const everything: Day = {
   ...quiet,
   inbox: { needsReply: 5, breaching: 2 },
+  toGiveBack: { rows: [owedBack], total: 1 },
   queue: {
     ...quiet.queue,
     unmapped: 1,
@@ -134,6 +150,7 @@ describe("what needs a person today", () => {
       "alert-zero_booking_channel",
       "unassigned",
       "expiringCards",
+      "giveBack",
       "payout",
       "alert-review_score_drop",
       "statement",
@@ -149,6 +166,24 @@ describe("what needs a person today", () => {
       title: "November statement for Rui ready",
       href: "/owners/statements/s1",
     });
+  });
+
+  it("says to whom money goes back, why, and leads to the place where it is given back", () => {
+    const back = (rows: TodayView["toGiveBack"]["rows"], total = rows.length) =>
+      needs({ toGiveBack: { rows, total } })[0];
+    expect(back([owedBack])).toMatchObject({
+      title: "Give €219.50 back to a guest",
+      sub: "Ingrid Larsen · Garden Flat",
+      href: "/reservations/b2#money",
+    });
+    expect(back([{ ...owedBack, why: "deposit_in_cash", guest: null }])!.sub).toBe(
+      "OB-1 · Garden Flat · deposit, in cash",
+    );
+    expect(back([owedBack], 4)).toMatchObject({
+      title: "4 guests get money back",
+      href: "/financials#guests-owe",
+    });
+    expect(back([])).toBeUndefined();
   });
 
   it("has one row per kind of alert and names the places", () => {
@@ -191,6 +226,10 @@ describe("what needs a person today", () => {
       for (const day of [
         everything,
         { ...everything, inbox: { needsReply: 5, breaching: 0 } },
+        ...(["deposit_in_cash", "deposit_refused"] as const).map((why) => ({
+          ...quiet,
+          toGiveBack: { rows: [{ ...owedBack, why }], total: 3 },
+        })),
         { ...quiet, alerts: kinds.flatMap((k) => ["A", "B", "C", "D"].map((p) => alert(k, p))) },
       ])
         for (const n of needs(day, locale))

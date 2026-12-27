@@ -5,7 +5,7 @@ import Link from "@/components/link";
 import { Card } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { channelName } from "@/lib/channels";
-import { clock, dayMonth, money } from "@/lib/format";
+import { clock, dayMonth, dotted, money } from "@/lib/format";
 
 const SHOWN = 6;
 
@@ -83,7 +83,7 @@ export async function Activity({
               <Link href={`/reservations/${r.id}`} className="min-w-0 flex-1 hover:underline">
                 <strong className="font-semibold">{x.lead}</strong> {x.text}
                 <span className="block truncate text-xs text-muted">
-                  {[channelName(r.otaName), r.propertyTitle, x.note].filter(Boolean).join(" · ")}
+                  {dotted(locale, channelName(r.otaName, tt("direct")), r.propertyTitle, x.note)}
                 </span>
               </Link>
               <span className="shrink-0 text-xs text-muted tabular-nums">{when(r.updatedAt)}</span>

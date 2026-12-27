@@ -58,6 +58,11 @@ export function bookingBalance(i: BalanceInput): BalanceState {
   return { kind: "none" };
 }
 
+/** The same as one figure, for a file or another program: owed by the guest above zero, to them below. */
+export function balanceMinor(b: BalanceState): number {
+  return b.kind === "due" ? b.dueMinor : b.kind === "back" ? -b.backMinor : 0;
+}
+
 export type StayStatus =
   "cancelled" | "needs_room" | "changed" | "no_show" | "checked_out" | "checked_in" | "confirmed";
 
@@ -99,6 +104,35 @@ export function stayPhase(today: string, arrival: string, departure: string): St
   if (t.isBefore(d)) return { kind: "in_house", nightsLeft: t.daysUntil(d) };
   if (t.equals(d)) return { kind: "departs_today" };
   return { kind: "departed", daysAgo: d.daysUntil(t) };
+}
+
+/** What can still be done to a stay, by its dates and by who has come and gone (spec 08 §8.4). */
+export interface StayChoices {
+  /** Move it to another place, or cancel it: only while there are nights left. */
+  move: boolean;
+  cancel: boolean;
+  /** Until the guest has left. Somebody who stays on past the last day has their dates changed. */
+  dates: boolean;
+  /** A code for a door that somebody may still walk through. */
+  code: boolean;
+}
+
+export function stayChoices(i: {
+  status: string;
+  /** Today on the property's calendar. */
+  today: string;
+  departureDate: string;
+  stayStates: readonly string[];
+}): StayChoices {
+  const live = i.status !== "cancelled";
+  const inHouse = i.stayStates.includes("checked_in");
+  const here = i.today <= i.departureDate || inHouse;
+  const gone =
+    !inHouse &&
+    i.stayStates.length > 0 &&
+    i.stayStates.every((s) => s === "checked_out" || s === "no_show");
+  const nightsLeft = live && i.today < i.departureDate;
+  return { move: nightsLeft, cancel: nightsLeft, dates: live && here, code: live && here && !gone };
 }
 
 /** The online check-in form (spec 10 §10.6): done, short of guests, or not started. */

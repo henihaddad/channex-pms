@@ -23,7 +23,7 @@ import { takenWords } from "@/components/calendar-row-bars";
 import { parsePrice, priceInput } from "@/components/calendar-price";
 import { KeepPrice, RuleMark, ruleMove, ruleMoveWords, WhyPanel } from "@/components/calendar-why";
 import { channelName } from "@/lib/channels";
-import { day, money, stay as stayDates } from "@/lib/format";
+import { arrow, day, money, stay as stayDates } from "@/lib/format";
 import { undoOperations } from "@/lib/undo";
 import {
   keepNightPricesAction,
@@ -458,7 +458,7 @@ export function CalendarMonth({
           href="/calendar?view=day"
           className="self-start text-xs font-semibold text-accent hover:underline"
         >
-          {L.closeOutLink} →
+          {L.closeOutLink} {arrow(locale)}
         </Link>
       </div>
       {picked.length > 0 && plan && property ? (

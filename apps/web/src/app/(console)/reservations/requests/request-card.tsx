@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import type { BookingRequestRow } from "@pms/db";
 import { Chip, Input, Select, SubmitButton } from "@/components/ui";
-import { clock } from "@/lib/format";
+import { arrow, clock, dotted } from "@/lib/format";
 import { resolveRequestAction } from "./requests.actions";
 
 /** "Tue 24 Nov, 14:00" in the given time zone (the property's when known; spec 08). */
@@ -61,12 +61,15 @@ export async function RequestCard({
         {!compact ? <span className="font-normal text-muted">· {r.propertyTitle}</span> : null}
       </p>
       <p>
-        {r.guestName ? `${r.guestName} · ` : ""}
-        {d.checkIn ?? "?"} → {d.checkOut ?? "?"}
-        {d.nights ? ` · ${t("nightsCount", { n: d.nights })}` : ""} ·{" "}
-        {d.guests ? t("guestsCount", { n: d.guests }) : `? ${t("guests")}`}
-        {d.payoutText ? ` · ${d.payoutText}` : ""}
-        {d.listingName ? ` · ${d.listingName}` : ""}
+        {dotted(
+          locale,
+          r.guestName,
+          `${d.checkIn ?? "?"} ${arrow(locale)} ${d.checkOut ?? "?"}`,
+          d.nights ? t("nightsCount", { n: d.nights }) : null,
+          d.guests ? t("guestsCount", { n: d.guests }) : `? ${t("guests")}`,
+          d.payoutText,
+          d.listingName,
+        )}
       </p>
       {r.state === "open" && r.respondBy ? (
         <p className="text-danger">

@@ -36,6 +36,7 @@ import {
   sendStatement,
 } from "./owners.js";
 import { moneyQueue } from "./financials.js";
+import { guestsToChase } from "./guest-money/index.js";
 import { financialOverview, guestPaymentStats } from "./financial-overview.js";
 import { textPdf } from "./statement-pdf.js";
 
@@ -554,7 +555,7 @@ describe("what money needs from a person today", () => {
 
   it("finds a guest who still owes something, and drops them once they have paid", async () => {
     const b = await owes(4500);
-    const row = (await queue()).guestsOwing.find((g) => g.bookingId === b.id);
+    const row = (await queue()).guestsOwing.rows.find((g) => g.bookingId === b.id);
     // nobody agreed a day for it, so it is for a person to ask
     expect(row).toMatchObject({ amountMinor: 4500, currency: b.currency, asks: 0, next: "person" });
     const pay = (minor: number, state: string) =>
@@ -564,16 +565,23 @@ describe("what money needs from a person today", () => {
               values (${Id.next()}, ${ORG}, ${b.folioId}, 'card', ${minor}, ${state}, 'pi_1', '2026-05-03T08:00:00Z')`,
         ),
       );
+    // the host's assistant reads the same list, for one listing when it wants
+    const listed = (q: { limit: number; propertyId?: string }) =>
+      asSystem(handle.db, ORG, (tx) => guestsToChase({ crypto, clock, payments }, tx, ORG, q));
+    const first = await listed({ limit: 1, propertyId: row!.propertyId });
+    expect(first.rows).toHaveLength(1);
+    expect(first.total).toBeGreaterThanOrEqual(1);
+    expect(await listed({ limit: 5, propertyId: Id.next() })).toEqual({ rows: [], total: 0 });
     await pay(4500, "captured");
-    expect((await queue()).guestsOwing.find((g) => g.bookingId === b.id)).toBeUndefined();
-    expect((await queue()).toGiveBack.find((g) => g.bookingId === b.id)).toBeUndefined();
+    expect((await queue()).guestsOwing.rows.find((g) => g.bookingId === b.id)).toBeUndefined();
+    expect((await queue()).toGiveBack.rows.find((g) => g.bookingId === b.id)).toBeUndefined();
     // paid twice: now the host owes the guest, and says so until it is on its way back
     await pay(4500, "captured");
-    expect((await queue()).toGiveBack.find((g) => g.bookingId === b.id)).toMatchObject({
+    expect((await queue()).toGiveBack.rows.find((g) => g.bookingId === b.id)).toMatchObject({
       amountMinor: 4500,
     });
     await pay(-4500, "refunding");
-    expect((await queue()).toGiveBack.find((g) => g.bookingId === b.id)).toBeUndefined();
+    expect((await queue()).toGiveBack.rows.find((g) => g.bookingId === b.id)).toBeUndefined();
   });
 
   it("lists an instalment due today, says it is asked for by itself, and ignores one due later", async () => {
@@ -597,7 +605,7 @@ describe("what money needs from a person today", () => {
     const today = clock.today("UTC").toString();
     await add(today, 1200, 0);
     await add("2099-01-01", 9900, 1);
-    expect((await queue()).guestsOwing.find((g) => g.bookingId === b!.id)).toMatchObject({
+    expect((await queue()).guestsOwing.rows.find((g) => g.bookingId === b!.id)).toMatchObject({
       amountMinor: 1200,
       currency: b!.currency,
       since: today,
@@ -617,8 +625,8 @@ describe("the financials overview", () => {
       moneyQueue({ crypto, clock, payments }, tx, ORG),
     );
     expect(o.balanceDueCount).toBeGreaterThan(0);
-    expect(o.balanceDueCount).toBe(q.guestsOwing.length);
-    const owed = q.guestsOwing.reduce((a, g) => a + g.amountMinor, 0);
+    expect(o.balanceDueCount).toBe(q.guestsOwing.total);
+    const owed = q.guestsOwing.rows.reduce((a, g) => a + g.amountMinor, 0);
     expect(o.balanceDue.reduce((a, c) => a + c.minor, 0)).toBe(owed);
     const open = [
       ...(await repo((r) => r.statements({ state: "draft" }))),

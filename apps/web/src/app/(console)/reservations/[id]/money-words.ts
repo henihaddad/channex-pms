@@ -8,6 +8,10 @@ import { dayInText, dayMonth, exactMoney } from "@/lib/format";
  * promise what the hourly job does not do.
  */
 
+/** How money goes from hand to hand here: what the desk can choose when no processor is involved. */
+export const handWay = (method: string | undefined): "cash" | "bank_transfer" | "card" =>
+  method === "card" || method === "bank_transfer" ? method : "cash";
+
 /** What `getTranslations("reservations.money")` can do. */
 export type SayMoney = (key: string, values?: Record<string, string | number>) => string;
 
@@ -75,7 +79,7 @@ const quietWords = (m: StaffMoneyView, channel: string, say: SayMoney): string =
  */
 export function whatNext(
   m: StaffMoneyView,
-  who: { name: string; channel: string },
+  who: { name: string; channel: string; payout?: string | null },
   say: SayMoney,
   locale: string,
 ): { text: string[]; turn: "ours" | "itself" | "nobody" } {
@@ -84,7 +88,16 @@ export function whatNext(
   const cash = (minor: number) => exactMoney(minor, m.currency, locale);
   const on = (iso: string) => dayInText(iso, locale);
   const card = m.card?.label ?? "";
-  if (balance.kind === "ota") return { text: [say("next.channel", { channel })], turn: "nobody" };
+  if (balance.kind === "ota")
+    return {
+      text: [
+        say("next.channel", { channel }),
+        ...(who.payout === "bank_transfer" || who.payout === "credit_card"
+          ? [say(`next.payout.${who.payout}`)]
+          : []),
+      ],
+      turn: "nobody",
+    };
   if (balance.kind === "back") {
     const sending = sendingMinor(m);
     const left = leftToGiveBack(m);
@@ -149,6 +162,7 @@ export function whatNext(
     if (next.chargeOn)
       return {
         text: [
+          ...asked,
           say("next.chargeLater", { card, amount, date: on(next.chargeOn) }),
           ...(next.noticeOn && next.noticeOn > m.today
             ? [say("next.tell", { name, date: on(next.noticeOn) })]
@@ -158,13 +172,13 @@ export function whatNext(
       };
     if (next.askOn)
       return {
-        text: [say("next.askLater", { name, amount, date: on(next.askOn) })],
+        text: [...asked, say("next.askLater", { name, amount, date: on(next.askOn) })],
         turn: "itself",
       };
     return { text: [quietWords(m, channel, say)], turn: "ours" };
   }
   return {
-    text: [say("next.arrival", { name, amount: cash(owed.onArrivalMinor) })],
+    text: [...asked, say("next.arrival", { name, amount: cash(owed.onArrivalMinor) })],
     turn: "nobody",
   };
 }

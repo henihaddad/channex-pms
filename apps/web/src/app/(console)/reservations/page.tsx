@@ -20,11 +20,13 @@ import {
   Th,
   Tr,
   cn,
+  pillClasses,
 } from "@/components/ui";
 import { money, nightsBetween, stay } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { listReservations, saveViewAction } from "./reservations.actions";
 import { channelName } from "@/lib/channels";
+import { placeName } from "@/lib/place-name";
 import { BalanceWords, ChannelDot, StatusChip, partyWords, phaseWords } from "./words";
 
 const PAGE = 50;
@@ -87,13 +89,6 @@ export default async function ReservationsPage({
   ).toString();
   const filtersOpen =
     sp.filters === "1" || Boolean(sp.dateType ?? sp.from ?? sp.to ?? sp.channel ?? sp.q);
-  const pill = (active: boolean) =>
-    cn(
-      "inline-flex h-8.5 items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors",
-      active
-        ? "bg-foreground text-background"
-        : "border border-border bg-surface text-muted hover:text-foreground",
-    );
 
   return (
     <div className="flex flex-col gap-5">
@@ -110,7 +105,7 @@ export default async function ReservationsPage({
             <Link
               key={v}
               href={sp.view === v ? "/reservations" : `/reservations?view=${v}`}
-              className={pill(sp.view === v)}
+              className={pillClasses(sp.view === v)}
               aria-current={sp.view === v ? "true" : undefined}
               data-pill={v}
             >
@@ -123,7 +118,7 @@ export default async function ReservationsPage({
           {sp.view && !(LIST_PILLS as readonly string[]).includes(sp.view) ? (
             <Link
               href="/reservations"
-              className={pill(true)}
+              className={pillClasses(true)}
               aria-label={t("removeFilter", { name: t(`views.${sp.view}`) })}
             >
               {t(`views.${sp.view}`)} <span aria-hidden="true">✕</span>
@@ -132,7 +127,7 @@ export default async function ReservationsPage({
           {sp.q ? (
             <Link
               href={params({ q: undefined })}
-              className={pill(true)}
+              className={pillClasses(true)}
               aria-label={t("removeFilter", { name: `“${sp.q}”` })}
             >
               “{sp.q}” <span aria-hidden="true">✕</span>
@@ -306,10 +301,12 @@ export default async function ReservationsPage({
               >
                 <span className="flex items-start justify-between gap-2">
                   <span className="min-w-0">
-                    <strong className="block truncate font-semibold">{r.guestFullName}</strong>
+                    <strong className="truncate-name block font-semibold">{r.guestFullName}</strong>
                     <span className="block truncate text-xs text-muted">
-                      {r.propertyTitle}
-                      {r.unitNames ? ` · ${r.unitNames}` : ""}
+                      {placeName({
+                        propertyTitle: r.propertyTitle,
+                        roomTypeTitle: r.unitNames ?? "",
+                      })}
                     </span>
                   </span>
                   <StatusChip status={status} t={t} />
@@ -401,7 +398,12 @@ export default async function ReservationsPage({
                     </span>
                     <span className="block text-xs text-muted">
                       {partyWords(r.adults, r.children, t)}
-                      {r.otaReservationCode ? ` · ${r.otaReservationCode}` : ""}
+                      {r.otaReservationCode ? (
+                        <>
+                          {" · "}
+                          <bdi className="whitespace-nowrap">{r.otaReservationCode}</bdi>
+                        </>
+                      ) : null}
                     </span>
                   </Td>
                   <Td>
@@ -413,10 +415,10 @@ export default async function ReservationsPage({
                         <span className="block text-xs text-muted">{r.propertyTitle}</span>
                       </>
                     ) : (
-                      <>
-                        {r.propertyTitle}
-                        {r.unitNames ? ` · ${r.unitNames}` : ""}
-                      </>
+                      placeName({
+                        propertyTitle: r.propertyTitle,
+                        roomTypeTitle: r.unitNames ?? "",
+                      })
                     )}
                   </Td>
                   <Td className="whitespace-nowrap">
@@ -431,7 +433,7 @@ export default async function ReservationsPage({
                     </span>
                   </Td>
                   <Td>
-                    <ChannelDot otaName={r.otaName} />
+                    <ChannelDot otaName={r.otaName} direct={t("direct")} />
                   </Td>
                   <Td>
                     <StatusChip status={status} t={t} />

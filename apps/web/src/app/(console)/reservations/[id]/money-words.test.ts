@@ -26,6 +26,7 @@ const view = (over: Partial<StaffMoneyView> = {}): StaffMoneyView => ({
     onArrivalMinor: 0,
     lines: [],
   },
+  askedEarly: null,
   moves: [],
   card: null,
   deposit: null,
@@ -51,7 +52,7 @@ const view = (over: Partial<StaffMoneyView> = {}): StaffMoneyView => ({
 const owes = (nowMinor: number, since: string | null): Partial<StaffMoneyView> => ({
   owed: { nowMinor, since, laterMinor: 0, nextOn: null, onArrivalMinor: 0, lines: [] },
 });
-const CARD = { label: "visa •••• 4242", expiry: "12/28" };
+const CARD = { label: "visa •••• 4242", expiry: "12/28", refused: null, charge: null };
 const who = { name: "Ana", channel: "Booking.com" };
 const words = (v: StaffMoneyView, locale = "en") =>
   whatNext(v, who, say("reservations.money", locale), locale);
@@ -69,6 +70,11 @@ describe("a stay's money in one line and what happens next (spec 08 §8.9)", () 
       text: ["Ana gets a message with a link to pay €210.00 on Mon 11 May."],
       turn: "itself",
     });
+    // somebody asked before that day: the page remembers
+    const { history } = view();
+    expect(words(view({ history: { ...history, asks: 1, lastAskOn: "2026-04-01" } })).text).toEqual(
+      ["Asked once, on Wed 1 Apr.", "Ana gets a message with a link to pay €210.00 on Mon 11 May."],
+    );
     const kept = view({
       card: CARD,
       next: { amountMinor: 21_000, chargeOn: "2026-05-11", noticeOn: "2026-05-08", askOn: null },

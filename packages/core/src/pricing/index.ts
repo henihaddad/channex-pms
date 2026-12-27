@@ -14,6 +14,7 @@ export {
   channelKey,
   channelName,
   channelNameOf,
+  sameChannel,
   guestPrice,
   channelComparison,
   type OtaChannel,

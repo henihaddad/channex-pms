@@ -6,7 +6,8 @@ import { asSystem } from "@pms/db";
 import { guestPortal, type GuestMoneyView } from "@pms/jobs";
 import { engineDeps, orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
-import { clock, day, dayInText, daysFrom, exactMoney, money } from "@/lib/format";
+import { clock, colon, day, dayInText, daysFrom, dotted, exactMoney, money } from "@/lib/format";
+import { LinkedText } from "@/components/linked-text";
 import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import { cn, ConfirmSubmit, Input, LinkButton, SubmitButton, Textarea } from "@/components/ui";
 import { PayLines } from "./money";
@@ -77,7 +78,9 @@ export async function generateMetadata() {
 async function PaymentTile({ money: m }: { money: GuestMoneyView }) {
   const [t, locale] = await Promise.all([getTranslations("guest.pay"), getLocale()]);
   const cash = (minor: number) => exactMoney(minor, m.currency, locale);
-  const now = m.owed.nowMinor;
+  // asked for by a person before its day: then it is what they came for
+  const asked = m.askedEarly && m.balance.kind === "due" ? m.balance.dueMinor : 0;
+  const now = m.owed.nowMinor || asked;
   const line = m.owed.lines.find((l) => l.openMinor > 0);
   const d = m.deposit?.state === "asked" && !m.stay.cancelled ? m.deposit : null;
   const leave = d?.open && d.willBe !== null;
@@ -91,11 +94,18 @@ async function PaymentTile({ money: m }: { money: GuestMoneyView }) {
       data-due={now}
     >
       <div className="flex flex-col gap-1.5 text-[13px] text-muted">
+        {m.card?.refused ? (
+          <p className="text-foreground">
+            {t("refused", { card: m.card.label, date: dayInText(m.card.refused.on, locale) })}
+          </p>
+        ) : null}
         {now > 0 ? (
           <p className="text-foreground">
-            {line?.state === "late"
-              ? t("tileLate", { amount: cash(now), date: dayInText(line.dueOn, locale) })
-              : t("tileDue", { amount: cash(now) })}
+            {asked > 0
+              ? t("tileAsked", { amount: cash(now) })
+              : line?.state === "late"
+                ? t("tileLate", { amount: cash(now), date: dayInText(line.dueOn, locale) })
+                : t("tileDue", { amount: cash(now) })}
           </p>
         ) : line ? (
           <p>
@@ -114,7 +124,7 @@ async function PaymentTile({ money: m }: { money: GuestMoneyView }) {
               ? t("tileDeposit", { amount: cash(d.amountMinor) })
               : d.willBe === null
                 ? t("deposit.askHand", { amount: cash(d.amountMinor) })
-                : `${t("deposit.title")}: ${cash(d.amountMinor)}. ${t("deposit.early", { date: dayInText(d.opensOn, locale) })}`}
+                : `${t("deposit.title")}${colon(locale)}${cash(d.amountMinor)}. ${t("deposit.early", { date: dayInText(d.opensOn, locale) })}`}
           </p>
         ) : null}
       </div>
@@ -205,10 +215,20 @@ export default async function GuestPortalPage({
     reference: p.reference,
     portalUrl: `${c.appUrl ?? ""}/guest`,
   });
-  // a line and its reversal say nothing together
-  const bill = p.folio.lines.filter((l) => l.kind !== "room" && l.amountMinor !== 0);
-  const lineWords = (l: (typeof bill)[number]) =>
-    l.kind in BILL_WORDS ? t(BILL_WORDS[l.kind as keyof typeof BILL_WORDS]) : l.description;
+  const lineWords = (l: (typeof p.charges)[number]) => {
+    const what =
+      l.kind in BILL_WORDS ? t(BILL_WORDS[l.kind as keyof typeof BILL_WORDS]) : l.description;
+    return l.times > 1 ? `${what} × ${l.times}` : what;
+  };
+  const booked = [
+    { name: t("stayNights", { count: p.nights }), amountMinor: p.price.nightsMinor },
+    ...p.price.services,
+  ];
+  const taken = new Set(p.charges.filter((c) => c.kind === "extra").map((c) => c.description));
+  const leaving = {
+    date: dayInText(p.departureDate, locale),
+    time: clock(p.property.checkOutTime),
+  };
   const cancelFee = money(p.cancellation.feeNowMinor, cur, locale);
   const city = p.property.address.city;
   return (
@@ -225,7 +245,7 @@ export default async function GuestPortalPage({
             <div className="bridge-rail absolute inset-x-0 top-0 h-[3px]" aria-hidden="true" />
             <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-2">
               <p className="text-xs font-semibold tracking-[0.08em] text-accent-soft uppercase">
-                {[p.property.title, city].filter(Boolean).join(" · ")}
+                {dotted(locale, p.property.title, city)}
               </p>
               <h1 className="font-display text-[26px] leading-tight font-extrabold tracking-[-0.025em] sm:text-[34px]">
                 {greeting}
@@ -391,9 +411,12 @@ export default async function GuestPortalPage({
                     <code className="rounded bg-background px-1.5 py-0.5">{value}</code>
                   </p>
                 ))}
+                {section.kind === "departure" ? (
+                  <p className="text-[13px]">{t("checkOutWhen", leaving)}</p>
+                ) : null}
                 {section.body ? (
                   <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
-                    {section.body}
+                    <LinkedText>{section.body}</LinkedText>
                   </p>
                 ) : null}
               </Tile>
@@ -401,18 +424,17 @@ export default async function GuestPortalPage({
             {p.property.houseManual ? (
               <Tile title={t("houseManual")}>
                 <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
-                  {p.property.houseManual}
+                  <LinkedText>{p.property.houseManual}</LinkedText>
                 </p>
               </Tile>
             ) : null}
-            <Tile title={t("checkOutTitle")}>
-              <p className="text-[13px] leading-relaxed text-muted">
-                {t("checkOutLine", {
-                  date: day(p.departureDate, locale),
-                  time: clock(p.property.checkOutTime),
-                })}
-              </p>
-            </Tile>
+            {p.guide.some((s) => s.kind === "departure") ? null : (
+              <Tile title={t("checkOutTitle")}>
+                <p className="text-[13px] leading-relaxed text-muted">
+                  {t("checkOutLine", leaving)}
+                </p>
+              </Tile>
+            )}
           </div>
 
           {/* the bill and the conversation */}
@@ -420,15 +442,15 @@ export default async function GuestPortalPage({
             <Tile title={t("yourBooking")} className="p-5">
               <table className="w-full text-sm" data-testid="guest-folio">
                 <tbody>
-                  {cancelled || p.money.balance.kind === "ota" ? null : (
-                    <tr>
-                      <td className="py-1.5">{t("stayNights", { count: p.nights })}</td>
+                  {(cancelled || p.money.balance.kind === "ota" ? [] : booked).map((l, i) => (
+                    <tr key={i}>
+                      <td className="py-1.5">{l.name}</td>
                       <td className="py-1.5 text-end tabular-nums">
-                        {exactMoney(p.totalMinor, cur, locale)}
+                        {exactMoney(l.amountMinor, cur, locale)}
                       </td>
                     </tr>
-                  )}
-                  {bill.map((l, i) => (
+                  ))}
+                  {p.charges.map((l, i) => (
                     <tr key={i} data-kind={l.kind}>
                       <td className="py-1.5">{lineWords(l)}</td>
                       <td className="py-1.5 text-end tabular-nums">
@@ -466,9 +488,11 @@ export default async function GuestPortalPage({
                             variant="secondary"
                             size="sm"
                             testId="add-extra"
-                            aria-label={t("addExtraNamed", { extra: e.name })}
+                            aria-label={t(taken.has(e.name) ? "addAnotherNamed" : "addExtraNamed", {
+                              extra: e.name,
+                            })}
                           >
-                            {t("addExtra")}
+                            {t(taken.has(e.name) ? "addAnother" : "addExtra")}
                           </SubmitButton>
                         </form>
                       </li>
@@ -482,6 +506,7 @@ export default async function GuestPortalPage({
                     <form action={cancelBookingAction}>
                       <ConfirmSubmit
                         variant="secondary"
+                        confirmVariant="danger"
                         title={t("cancelTitle")}
                         body={[
                           p.cancellation.feeNowMinor > 0
@@ -506,7 +531,11 @@ export default async function GuestPortalPage({
                       </ConfirmSubmit>
                     </form>
                   ) : (
-                    <p className="text-[13px] text-muted">{t("cancelNotAllowed")}</p>
+                    <p className="text-[13px] text-muted" data-testid="cancel-elsewhere">
+                      {p.cancellation.channel
+                        ? t("cancelThere", { channel: p.cancellation.channel })
+                        : t("cancelNotAllowed")}
+                    </p>
                   )}
                 </div>
               ) : null}
@@ -527,7 +556,9 @@ export default async function GuestPortalPage({
                         : "self-start bg-default",
                     )}
                   >
-                    <p className="whitespace-pre-wrap">{m.body}</p>
+                    <p className="wrap-break-word whitespace-pre-wrap">
+                      <LinkedText>{m.body}</LinkedText>
+                    </p>
                     <span className="mt-0.5 block text-[11px] text-muted">
                       {m.direction === "inbound" ? t("you") : host} · {day(m.sentAt, locale)}
                     </span>

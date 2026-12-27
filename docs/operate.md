@@ -32,7 +32,9 @@ What to watch, what runs when, and where to look when something is off.
 | `alerts.compute`                                               | hourly, :40  | Raise and close alerts from the fresh numbers              |
 | `statements.sweep`, `statements.autosend`, `retention.purge`   | 04:00–04:40  | Owner statements, retention                                |
 | `statements.reconcile`                                         | 04:50        | Check sent statements against their bookings               |
-| `reports.scheduled`, `payments.collect`                        | 06:00        | Reports by email; card payments due today                  |
+| `reports.scheduled`                                            | 06:00        | Reports by email                                           |
+| `payments.collect`                                             | hourly, :15  | Payments due today, reminders, deposits (9 to 20 h local)  |
+| `payments.sweep`                                               | every minute | Card payments and refunds whose answer never came          |
 | `billing.close`, `dunning.run`                                 | 05:00, 05:30 | Period invoices, dunning and trial expiry (hosted)         |
 
 On Cloudflare (ADR-0008) the same table applies with one difference: the worker has a single

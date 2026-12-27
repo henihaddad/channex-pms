@@ -103,9 +103,12 @@ export function phaseWords(p: StayPhase, t: T): string {
 
 export function ChannelDot({
   otaName,
+  direct,
   children,
 }: {
   otaName: string | null;
+  /** The language's own word for a stay no channel sold. */
+  direct?: string;
   children?: ReactNode;
 }) {
   return (
@@ -115,7 +118,7 @@ export function ChannelDot({
         className="size-2 shrink-0 rounded-full"
         style={{ background: channelColour(otaName) }}
       />
-      {children ?? channelName(otaName)}
+      {children ?? channelName(otaName, direct)}
     </span>
   );
 }

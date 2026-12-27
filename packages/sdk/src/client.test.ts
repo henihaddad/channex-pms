@@ -77,5 +77,16 @@ describe("sdk client", () => {
     expect(calls[7]!.url).toBe("https://pms.example/api/v1/combined-listings");
     await c.conversations.start("b1", "p");
     expect(calls[8]!.url).toBe("https://pms.example/api/v1/reservations/b1/conversation");
+    calls.length = 0;
+    await c.moneyDue({ limit: 5 });
+    await c.reservations.askToPay("r1", "p");
+    await c.reservations.cancel("r1", "p", { feeMinor: 0 });
+    expect(calls.map((x) => x.url)).toEqual([
+      "https://pms.example/api/v1/money-due?limit=5",
+      "https://pms.example/api/v1/reservations/r1/ask-to-pay",
+      "https://pms.example/api/v1/reservations/r1/cancel",
+    ]);
+    expect(JSON.parse(calls[1]!.init.body as string)).toEqual({ propertyId: "p" });
+    expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ propertyId: "p", feeMinor: 0 });
   });
 });

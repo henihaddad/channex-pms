@@ -22,6 +22,12 @@ function inSection(pathname: string, s: NavSectionDef): boolean {
 }
 
 /**
+ * A piece the layout draws on the server. It can arrive after the frame around it, and React then
+ * takes it for a list item without a key when it stands among siblings; here it stands alone.
+ */
+const Slot = ({ children }: { children: ReactNode }) => <>{children}</>;
+
+/**
  * The console frame (design canvas, November 2026): a dark rail of ten
  * destinations with Settings and the account at its foot, a white header with
  * the one search box, help, language, alerts and the primary action, and the
@@ -131,7 +137,7 @@ export function ConsoleShell({
 
   const rail = (
     <>
-      {brand}
+      <Slot>{brand}</Slot>
       <nav className="scrollbar flex-1 overflow-y-auto px-3 pt-1 pb-4" aria-label="Main">
         <ul className="flex flex-col gap-0.5">
           {sections.map((s) => (
@@ -149,7 +155,7 @@ export function ConsoleShell({
             </li>
           ))}
         </ul>
-        {footer}
+        <Slot>{footer}</Slot>
       </div>
     </>
   );
@@ -225,12 +231,12 @@ export function ConsoleShell({
                 <path d="m20 20-3.5-3.5" />
               </svg>
             </button>
-            {bell}
+            <Slot>{bell}</Slot>
           </div>
           <div className="hidden items-center gap-4 px-8 py-2.5 lg:flex">
-            {search}
+            <Slot>{search}</Slot>
             <span className="flex-1" />
-            {actions}
+            <Slot>{actions}</Slot>
           </div>
         </header>
         <main

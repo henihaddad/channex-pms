@@ -155,27 +155,32 @@ export async function MoneyCard({
   stay,
   name,
   channel,
+  payout,
   rights,
   folios,
   price,
+  className,
   children,
 }: {
   money: StaffMoneyView;
   stay: { bookingId: string; propertyId: string };
   name: string;
   channel: string;
+  /** How a channel that collects pays the host: `bank_transfer` or a virtual `credit_card`. */
+  payout: string | null;
   rights: MoneyRights;
   /** More than one when the bill was split between two people who pay. */
   folios: ReadonlyArray<{ id: string; label: string }>;
   /** What the price is made of. */
   price: ReactNode;
+  className?: string;
   /** The bill in detail: charges, invoices, splitting it. */
   children: ReactNode;
 }) {
   const [t, locale] = await Promise.all([getTranslations("reservations.money"), getLocale()]);
   const say = t as unknown as SayMoney;
   const head = headline(m, channel, say, locale);
-  const next = whatNext(m, { name, channel }, say, locale);
+  const next = whatNext(m, { name, channel, payout }, say, locale);
   const rows = rowsOf(m, say, locale);
   return (
     <Card
@@ -186,7 +191,7 @@ export async function MoneyCard({
           {head.text}
         </Chip>
       }
-      className="flex scroll-mt-20 flex-col gap-5"
+      className={cn("flex scroll-mt-20 flex-col gap-5", className)}
     >
       <MoneyDesk labels={{ link: t("link"), copy: t("copy"), copied: t("copied") }}>
         {price}
@@ -334,6 +339,7 @@ function Buttons({
             <ConfirmSubmit
               size="md"
               variant={first === "charge" ? "primary" : "secondary"}
+              confirmVariant="primary"
               title={say("chargeTitle", { amount, card: card.label })}
               body={say("chargeBody", { name })}
               confirmLabel={say("charge", { amount, card: card.label })}
@@ -488,8 +494,9 @@ function Buttons({
             confirmLabel={say("forgetConfirm")}
             cancelLabel={say("notNow")}
             testId="forget-card"
+            aria-label={say("forget", { card: m.card.label })}
           >
-            {say("forget", { card: m.card.label })}
+            {say("forgetIt")}
           </ConfirmSubmit>
         </MoneyForm>
       ) : null}

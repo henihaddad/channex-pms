@@ -197,13 +197,15 @@ Financials is a section of its own; we have more to put in it than they do, and 
 scattered.
 
 - **FIN-1 An action queue, not a dashboard.** Six lists, each one thing waiting on a
-  person: statements to approve, statements approved but not sent, owners owed money,
-  expenses to approve, instalments due today or earlier, and stays whose folio still owes.
-  Every row links to the page that clears it; nothing is actioned from here, so there is
-  one place each decision is made.
+  person: guests who should have paid by now, money to give back, statements to approve, statements
+  approved but not sent, owners owed money, and expenses to approve. Every row links to the page
+  that clears it; nothing is actioned from here, so there is one place each decision is made. Only
+  lists with something in them are shown. One sentence names the ones without, so an empty page
+  still says what was looked at.
 - **FIN-2 No second source of truth.** Every figure is read from the repository the linked
-  page reads — a statement's net is its own `netDue`, a folio balance is charged minus
-  received with the same arithmetic as the guest portal. A number here can disagree with
+  page reads — a statement's net is its own `netDue`, and what a guest owes comes from the one
+  definition every screen, message and job uses (`stayMoney`,
+  [10 §10.4c](./10-booking-engine.md#104c-payment-plans)). A number here can disagree with
   its own page only if the page is wrong.
 - **FIN-3 Currencies are not added.** A portfolio in one currency gets a total; a mixed
   one gets a count of stays, because adding EUR to GBP is the bug rule 4 exists to
@@ -214,21 +216,33 @@ scattered.
 
 - **FIN-5 How money is doing, first (design canvas, November 2026).** The page opens with
   five tiles for the current month — room revenue for nights stayed (against the same days
-  of the previous month), payments received, balance due from guests, expenses and what
-  owners are owed — then revenue by month for seven months stacked by channel (Airbnb,
+  of the previous month), payments received, what guests owe by now (a payment whose day is still to
+  come is not owed yet), expenses and what owners are owed — then "Waiting on you", the lists of
+  FIN-1, because it is what the page is opened for; then revenue by month for seven months stacked by channel (Airbnb,
   Booking.com, direct, the rest), the latest transactions (payments, refunds, expenses and
-  owner payouts, signed: money in positive), and on the right who owes what, the month's
-  tourist tax as charged on folios and the commission each channel took. The six lists of
-  FIN-1 follow under "Waiting on you". Revenue comes from `fact_room_night`, the same
+  owner payouts, signed: money in positive), and on the right the month's
+  tourist tax as charged on folios and the commission each channel took. Revenue comes from `fact_room_night`, the same
   rows as Reports; every sum is per currency (FIN-3). Composed in `@pms/jobs`
   (`financialOverview`), bucketed in core (`revenueByMonth`, `sumByCurrency`).
-- **FIN-6 Tabs.** Overview, Transactions (every movement, newest first), Payment rules
-  (§10.4b, moved here from the booking site; the old address redirects), Payouts and
+- **FIN-6 Tabs.** Overview, Transactions (FIN-8), Payment plans
+  ([10 §10.4c](./10-booking-engine.md#104c-payment-plans); the old addresses redirect), Payouts and
   Expenses. Card processing fees are not recorded yet, so the fees card lists channel
   commission only; a tax report per municipality is not built.
+- **FIN-7 Whose turn it is.** "Should have been paid" says for every guest since when it is due, how
+  often they were asked, and what happens next: their card is tried on Tuesday, they get a message on
+  Wednesday, or it is your turn because nobody asks by itself any more. A person's turn stands first.
+  "Money to give back" says why: paid too much, a deposit in cash whose day has come, or a deposit the
+  card processor did not return ([08 §8.9b](./08-operations-and-turnover.md#89b-damage-deposits)).
+  Today, the list of reservations ("Payments to follow up") and the API's `GET /money-due` read the
+  same two functions (`guestsToChase`, `guestsToPayBack`).
+- **FIN-8 Transactions add up.** Every payment, refund, expense and owner payout, newest first, by
+  kind, listing and month, with a search over guests, booking codes, suppliers and owners. Above the
+  list stands what came in and what went out for exactly the rows of the filter, per currency; what
+  was refused, is only blocked on a card or is still on its way moves nothing. **Export CSV** gives
+  the same rows with the same filter under `export:execute`.
 
 Acceptance: a manager opens one page on the first of the month and knows every statement,
-expense and payout that needs them, and every guest who still owes.
+expense and payout that needs them, every guest who still owes, and every guest who gets money back.
 
 ## 11.6 Acceptance criteria
 
@@ -279,7 +293,8 @@ expense and payout that needs them, and every guest who still owes.
   seven nights end with which nights are soft. "Leaving today" says who cleans, by when, and which
   door has a guest the same day. "Worth doing" names the four most useful opportunities (§11.8).
   Problems of one kind are one row ("8 guest messages past the reply target"), so ten warnings about
-  one cause never push the others off the screen. Money in two currencies is written side by side
+  one cause never push the others off the screen. A guest who gets money back is named with the
+  amount and the reason. Money in two currencies is written side by side
   and never added. Until the organization's first booking, and while
   its channel is not connected, Today is the first-run checklist instead. The month's KPIs and the
   league table moved to Reports, where the design puts occupancy, ADR and RevPAR.

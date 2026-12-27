@@ -21,6 +21,7 @@ import {
   DrizzleGuideRepository,
   DrizzleMessagingRepository,
   DrizzlePropertyRepository,
+  DrizzleReservationRepository,
   rawRows,
   schema,
   sql,
@@ -195,6 +196,32 @@ describe("thread sync (CXMSG-2/3)", () => {
     expect(rows[0]!.sla.remainingMinutes).toBe(30);
     expect(rows[0]!.arrivalDate).toBe("2026-10-05");
     expect(await messages(threadId)).toHaveLength(1);
+  });
+
+  it("finds the conversations of the guests who are staying right now", async () => {
+    const found = (view: "in_house" | "arriving", nowIso: string) =>
+      repo((r) => r.list({ view, userId: STAFF, nowIso, today: nowIso.slice(0, 10) })).then((x) =>
+        x.map((row) => row.id),
+      );
+    const mark = (state: "expected" | "checked_in" | "checked_out" | "no_show") =>
+      asSystem(handle.db, ORG, async (tx) => {
+        const r = new DrizzleReservationRepository(tx, ORG, crypto);
+        await r.setStayState((await r.detail(bookingId))!.rooms[0]!.id, state, STAFF);
+      });
+    // Mon 5 to Thu 8 October
+    expect(await found("in_house", "2026-10-04T12:00:00Z")).toEqual([]);
+    expect(await found("arriving", "2026-10-04T12:00:00Z")).toEqual([threadId]);
+    // not in yet on the day itself, unless somebody checked them in
+    expect(await found("in_house", "2026-10-05T12:00:00Z")).toEqual([]);
+    expect(await found("in_house", "2026-10-06T12:00:00Z")).toEqual([threadId]);
+    await mark("checked_in");
+    expect(await found("in_house", "2026-10-05T12:00:00Z")).toEqual([threadId]);
+    await mark("checked_out");
+    expect(await found("in_house", "2026-10-07T12:00:00Z")).toEqual([]);
+    await mark("no_show");
+    expect(await found("in_house", "2026-10-06T12:00:00Z")).toEqual([]);
+    await mark("expected");
+    expect(await found("in_house", "2026-10-08T12:00:00Z")).toEqual([]);
   });
 
   it("a staff reply is queued, delivered through the provider and matched on the next sync; the KPI sees it", async () => {

@@ -117,7 +117,8 @@ export function BookingPanel({
   };
   return (
     <aside
-      className="flex flex-col gap-3.5 rounded-2xl border border-border bg-surface p-[22px] shadow-[0_12px_32px_rgba(20,23,22,0.06)] lg:sticky lg:top-5"
+      id="book"
+      className="flex scroll-mt-4 flex-col gap-3.5 rounded-2xl border border-border bg-surface p-[22px] shadow-[0_12px_32px_rgba(20,23,22,0.06)] lg:sticky lg:top-5"
       aria-label={labels.bookTitle}
     >
       <div className="flex items-baseline gap-2">

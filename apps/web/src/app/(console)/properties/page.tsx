@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { Card, Chip, EmptyState, LinkButton, PageHeader, Stat, cn } from "@/components/ui";
+import { Card, Chip, EmptyState, LinkButton, PageHeader, Stat, pillClasses } from "@/components/ui";
 import { PropertiesPreview } from "@/components/previews";
 import { guard } from "@/server/guard";
 import { elapsed, percent } from "@/lib/format";
@@ -15,16 +15,6 @@ export async function generateMetadata() {
   return { title: t("title") };
 }
 type Filter = "all" | "attention" | (typeof KINDS)[number];
-
-const pill = (active: boolean, tone: "default" | "warning" = "default") =>
-  cn(
-    "inline-flex h-8 items-center rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors",
-    active
-      ? "border-foreground bg-foreground text-background"
-      : tone === "warning"
-        ? "border-warning/60 bg-warning-soft text-warning-soft-foreground hover:border-warning"
-        : "border-border bg-surface text-foreground hover:border-muted",
-  );
 
 /**
  * The portfolio (spec 03 §3.2a, design "Properties"): one card per property with how full
@@ -91,7 +81,7 @@ export default async function PropertiesPage({
           <nav aria-label={t("filterLabel")} className="flex flex-wrap items-center gap-2">
             <Link
               href="/properties"
-              className={pill(filter === "all")}
+              className={pillClasses(filter === "all")}
               aria-current={filter === "all" ? "page" : undefined}
             >
               {t("filters.all")} · {rows.length}
@@ -100,7 +90,7 @@ export default async function PropertiesPage({
               <Link
                 key={k}
                 href={`/properties?show=${k}`}
-                className={pill(filter === k)}
+                className={pillClasses(filter === k)}
                 aria-current={filter === k ? "page" : undefined}
               >
                 {t(`filters.${k}`)} · {n}
@@ -109,7 +99,7 @@ export default async function PropertiesPage({
             {attention.length > 0 ? (
               <Link
                 href="/properties?show=attention"
-                className={pill(filter === "attention", "warning")}
+                className={pillClasses(filter === "attention", "warning")}
                 aria-current={filter === "attention" ? "page" : undefined}
                 data-testid="filter-attention"
               >
@@ -117,7 +107,7 @@ export default async function PropertiesPage({
               </Link>
             ) : null}
             <span className="flex-1" />
-            <Link href="/properties/import" className={pill(false)}>
+            <Link href="/properties/import" className={pillClasses(false)}>
               {t("importAirbnb")}
             </Link>
           </nav>
@@ -301,7 +291,7 @@ function PropertyCard({ p, t, locale }: { p: PortfolioRow; t: T; locale: string 
         </span>
       </div>
       <div className="flex flex-1 flex-col gap-1.5 px-4 pt-3.5 pb-4">
-        <strong className="truncate text-[15px] text-foreground">{p.title}</strong>
+        <strong className="truncate-name text-[15px] text-foreground">{p.title}</strong>
         <span className="truncate text-xs text-muted">
           {[where, t(`count.${unitWord}`, { count: p.vitals.units })].filter(Boolean).join(" · ")}
         </span>

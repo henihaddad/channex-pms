@@ -28,6 +28,12 @@ describe("what a guest reads about money (spec 10 §10.4d)", () => {
     );
   });
 
+  it("does not call it due when somebody asks before the day that was agreed", () => {
+    const m = payNowMessage({ ...stay, since: null, early: true });
+    expect(m).toContain("There is €312.50 left to pay.");
+    expect(m).not.toContain("due");
+  });
+
   it("says since when, the next time, and that messages can cross", () => {
     const m = payNowMessage({ ...stay, since: "2027-05-05" });
     expect(m).toContain("€312.50 has been due since Wednesday 5 May and has not reached us yet.");
@@ -87,6 +93,7 @@ describe("what a guest reads about money (spec 10 §10.4d)", () => {
     for (const language of GUEST_LANGUAGES) {
       const all = [
         payNowMessage({ ...stay, language, since: null }),
+        payNowMessage({ ...stay, language, since: null, early: true }),
         payNowMessage({ ...stay, language, since: "2027-05-05" }),
         payNowMessage({ ...stay, language, since: null, refusedCard: "visa •••• 4242" }),
         chargeNoticeMessage({ ...stay, language, on: "2027-05-05", card: "visa •••• 4242" }),

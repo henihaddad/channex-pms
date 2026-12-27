@@ -84,7 +84,7 @@ export function NightCard({
         <strong className="text-[13px]">{dayLabel(date, locale)}</strong>
         {isWeekend(date) ? <span className="text-muted">{L.weekend}</span> : null}
       </div>
-      <p className="truncate text-muted">{row.property.title}</p>
+      <p className="truncate-name text-muted">{row.property.title}</p>
       <table className="mt-2 w-full border-collapse [&_td]:py-[3px] [&_td+td]:text-end [&_td+td]:whitespace-nowrap [&_td+td]:tabular-nums">
         <tbody>
           <tr>

@@ -175,7 +175,7 @@ export default async function AutomationPage({
                         >
                           <span className="text-xs font-semibold text-muted">{when(r)}</span>
                           <span className="min-w-0">
-                            <strong className="block truncate font-semibold">{r.name}</strong>
+                            <strong className="truncate-name block font-semibold">{r.name}</strong>
                             <span className="block truncate text-xs text-muted">{detail(r)}</span>
                           </span>
                           <form action={toggleRuleAction}>
@@ -271,7 +271,7 @@ export default async function AutomationPage({
                   data-state={r.state}
                 >
                   <span className="min-w-0">
-                    <span className="block truncate font-medium">{r.ruleName}</span>
+                    <span className="truncate-name block font-medium">{r.ruleName}</span>
                     <span className="block truncate text-xs text-muted">
                       {[r.propertyTitle, r.reason].filter(Boolean).join(" · ")}
                     </span>

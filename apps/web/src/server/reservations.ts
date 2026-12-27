@@ -3,10 +3,14 @@ import {
   directBookingChange,
   directBookingRevision,
   Id,
+  LocalDate,
+  ownBooking,
   paymentDays,
   quotePayment,
   spreadTotal,
+  stayChoices,
   type BookingRevisionPayload,
+  type StayChoices,
   type StayEnding,
 } from "@pms/core";
 import {
@@ -39,9 +43,6 @@ import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
 import { outside, type Outside } from "./outside";
-
-/** Bookings this system owns end to end; OTA bookings are modified at the OTA (spec 08 §8.4). */
-export const DIRECT_SOURCES = ["direct", "staff", "phone", "walk_in"];
 
 /** The sellability check and price the staff form shows before saving; the same check the create runs. */
 export async function staffCheck(
@@ -248,6 +249,15 @@ export interface CancelledBooking {
   currency: string;
 }
 
+/** What can still be done to a stay on this day of the property's calendar (spec 08 §8.4). */
+export const choicesOf = (d: ReservationDetail, today: string): StayChoices =>
+  stayChoices({
+    status: d.status,
+    today,
+    departureDate: d.departureDate,
+    stayStates: d.rooms.map((r) => r.stayState),
+  });
+
 /**
  * A direct booking cancels here (spec 08 §8.4, 10 §10.6): with the policy's fee, or the one somebody
  * decided on. What the guest paid beyond it goes back to their card once this is committed. An OTA
@@ -264,7 +274,7 @@ export async function cancelDirectBooking(
   );
   if (!d || d.propertyId !== i.propertyId)
     throw new HttpProblem(404, "not_found", "Reservation not found in this property");
-  if (!DIRECT_SOURCES.includes(d.otaName ?? ""))
+  if (!ownBooking(d.otaName))
     throw new HttpProblem(
       409,
       "ota_booking",
@@ -273,6 +283,13 @@ export async function cancelDirectBooking(
     );
   if (d.status === "cancelled")
     throw new HttpProblem(409, "already_cancelled", "This reservation is already cancelled");
+  if (!choicesOf(d, LocalDate.at(deps.clock.now().toString(), d.timezone).toString()).cancel)
+    throw new HttpProblem(
+      409,
+      "stay_over",
+      "The last night of this stay is over",
+      "Give money back, or mark a guest who never came as a no-show",
+    );
   // the policy counts the nights, so it is asked before they are gone
   const terms = (await cancellationToday(deps, ctx.tx, ctx.orgId, bookingId))!;
   const feeMinor = i.feeMinor ?? terms.feeMinor;
@@ -305,9 +322,10 @@ export async function cancelDirectBooking(
 /** What cancelling would leave of a direct stay today; null when it cannot be cancelled here. */
 export async function cancelTerms(
   ctx: ActorCtx,
-  d: Pick<ReservationDetail, "id" | "otaName" | "status">,
+  d: ReservationDetail,
+  today: string,
 ): Promise<StayEnding | null> {
-  if (d.status === "cancelled" || !DIRECT_SOURCES.includes(d.otaName ?? "")) return null;
+  if (!choicesOf(d, today).cancel || !ownBooking(d.otaName)) return null;
   return cancellationToday(await engineDeps(), ctx.tx, ctx.orgId, d.id);
 }
 

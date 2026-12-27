@@ -414,6 +414,14 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       unacknowledged: true,
       credentials: 0,
     });
+    // what comes next first; once a stay is over it goes under the ones to come, the latest first
+    const order = async (today: string) =>
+      (
+        await run((tx) => new DrizzleReservationRepository(tx, ORG, crypto).list({}, today))
+      ).rows.map((r) => r.arrivalDate);
+    expect(await order("2026-10-04")).toEqual(["2026-10-04", "2026-10-08"]);
+    expect(await order("2026-10-09")).toEqual(["2026-10-08", "2026-10-04"]);
+    expect(await order("2026-12-01")).toEqual(["2026-10-08", "2026-10-04"]);
     const arrivals = await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).list(
         { view: "arrivals_today" },

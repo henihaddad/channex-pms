@@ -1,5 +1,5 @@
 import { channelName } from "@/lib/channels";
-import { day, elapsed, money } from "@/lib/format";
+import { day, dotted, elapsed, money } from "@/lib/format";
 import { listWords } from "@/lib/nights";
 import type { TodayView } from "@/server/today";
 
@@ -27,7 +27,7 @@ const NAMED = 2;
  * for an alert that repeats a row that is here anyway.
  */
 export function needsOf(
-  d: Pick<TodayView, "queue" | "details" | "inbox" | "alerts" | "today">,
+  d: Pick<TodayView, "queue" | "details" | "inbox" | "alerts" | "today" | "toGiveBack">,
   say: Say,
   alertText: (a: Alert) => { title: string; detail: string },
   locale: string,
@@ -114,6 +114,21 @@ export function needsOf(
       say("need.expiringCards", { n: q.expiringCards }),
       say("need.expiringCardsSub"),
       "/reservations?view=payment_action_needed",
+    );
+  const [back] = d.toGiveBack.rows;
+  if (back)
+    add(
+      "giveBack",
+      d.toGiveBack.total === 1
+        ? say("need.giveBack", { amount: money(back.amountMinor, back.currency, locale) })
+        : say("need.giveBackMore", { n: d.toGiveBack.total }),
+      dotted(
+        locale,
+        back.guest ?? back.reference,
+        back.property,
+        back.why === "paid_too_much" ? null : say(`need.giveBackWhy.${back.why}`),
+      ),
+      d.toGiveBack.total === 1 ? `/reservations/${back.bookingId}#money` : "/financials#guests-owe",
     );
   const { count: failed, first: payout } = det.failedPayouts;
   if (failed > 0 && payout)

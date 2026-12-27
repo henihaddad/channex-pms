@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState, useTransition } from "react";
+import { cardName } from "@pms/core";
 import {
   assignUnitAction,
   changeDatesAction,
@@ -20,12 +21,12 @@ import {
   Select,
   SubmitButton,
 } from "@/components/ui";
-import { day, moment, money } from "@/lib/format";
+import { colon, day, moment, money } from "@/lib/format";
 
-/** A small key hint next to a button ("C"). */
+/** A small key hint next to a button ("C"); not on a screen used with a finger. */
 export function Kbd({ children }: { children: string }) {
   return (
-    <kbd className="ms-1 rounded-md border border-current/25 px-1.5 py-px font-sans text-[11px] font-semibold opacity-70">
+    <kbd className="ms-1 rounded-md border border-current/25 px-1.5 py-px font-sans text-[11px] font-semibold opacity-70 pointer-coarse:hidden">
       {children}
     </kbd>
   );
@@ -75,7 +76,7 @@ export function DoorCodeTile({
   bookingId,
   propertyId,
   credential,
-  status,
+  open,
   labels,
   locale,
   timeZone,
@@ -83,7 +84,8 @@ export function DoorCodeTile({
   bookingId: string;
   propertyId: string;
   credential: { id: string; valueMasked: string; validity: string } | null;
-  status: string;
+  /** Whether anybody may still need a code for this stay. */
+  open: boolean;
   labels: {
     title: string;
     issue: string;
@@ -148,7 +150,7 @@ export function DoorCodeTile({
       ) : (
         <>
           <strong className="font-display text-lg font-bold text-muted">{labels.notIssued}</strong>
-          {status !== "cancelled" ? (
+          {open ? (
             <div className="mt-1 flex flex-col items-start gap-1.5">
               <Button
                 size="sm"
@@ -173,7 +175,9 @@ export function DoorCodeTile({
                 {labels.issue}
               </Button>
               <details className="text-xs text-muted">
-                <summary className="cursor-pointer hover:text-foreground">
+                <summary className="cursor-pointer list-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+                  {labels.kind}
+                  {colon(locale)}
                   {labels.kinds[type] ?? type} <span aria-hidden="true">▾</span>
                 </summary>
                 <Select
@@ -328,7 +332,8 @@ export function InstrumentPanel({
       {rows ? (
         rows.map((i) => (
           <p key={i.id} className="font-mono text-xs">
-            {i.cardType} {i.maskedNumber} · {words.expires.replace("{expiry}", i.expiry ?? "?")}
+            {cardName(i.cardType, i.maskedNumber)} ·{" "}
+            {words.expires.replace("{expiry}", i.expiry ?? "?")}
             {i.vccBalanceMinor !== null
               ? ` · ${words.vcc
                   .replace("{amount}", money(i.vccBalanceMinor, currency, locale))

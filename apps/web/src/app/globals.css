@@ -175,6 +175,18 @@
 }
 
 /* Thin scrollbars inside panes; none on horizontal tab strips. */
+/* One name or message that somebody typed, cut to one line. Its own letters decide which end is cut:
+   on an Arabic page a Latin name keeps its beginning. Not for a line made of several facts. */
+@utility truncate-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+  text-align: left;
+  [dir="rtl"] & {
+    text-align: right;
+  }
+}
 @utility scrollbar {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;

@@ -134,6 +134,7 @@ export async function askToPay(
     ...(await letter(deps, tx, orgId, stay)),
     amountMinor,
     since: asked > 0 ? owed.since : null,
+    early: owed.nowMinor === 0,
     ...(input.refusedCard ? { refusedCard: input.refusedCard } : {}),
   });
   const messageId = await send(deps, tx, orgId, stay, body, input.by);

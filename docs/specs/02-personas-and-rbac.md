@@ -252,6 +252,8 @@ access).
   are always audited with actor, reason and IP: payment capture/refund, **executing
   an owner payout**, reading card metadata or channel credentials, deleting a
   property or org, transferring ownership, removing the last owner's access.
+  After typing the password the person is back on the page they were on, with nothing done yet: an
+  action is never repeated by itself behind a password, least of all one that moves money.
   An install still in development can set `PMS_STEP_UP=off` to skip the password
   re-check (the permission, scope and audit checks still run); the default is on, and it
   must be on before real customers sign in.

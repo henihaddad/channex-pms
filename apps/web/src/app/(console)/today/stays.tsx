@@ -4,7 +4,7 @@ import type { ReservationRow, TodayStay } from "@pms/db";
 import Link from "@/components/link";
 import { Card, Chip, EmptyState } from "@/components/ui";
 import { channelName } from "@/lib/channels";
-import { money } from "@/lib/format";
+import { dotted, money } from "@/lib/format";
 import { partyWords } from "../reservations/words";
 
 type Stays = { rows: readonly ReservationRow[]; stays: ReadonlyMap<string, TodayStay> };
@@ -134,7 +134,7 @@ async function Cleaning({ c }: { c: NonNullable<TodayStay["cleaning"]> }) {
   return <Chip size="sm">{time < "23:00" ? tt("clean.by", { who, time }) : who}</Chip>;
 }
 
-function Stay({
+async function Stay({
   r,
   party,
   children,
@@ -143,6 +143,7 @@ function Stay({
   party?: string;
   children: React.ReactNode;
 }) {
+  const [tt, locale] = await Promise.all([getTranslations("dashboard.t"), getLocale()]);
   return (
     <li
       data-testid="today-stay"
@@ -153,15 +154,14 @@ function Stay({
           <bdi>{r.guestName}</bdi>
         </Link>
         <span className="block truncate text-xs text-muted">
-          {[
+          {dotted(
+            locale,
             r.unitNames && r.unitNames !== r.propertyTitle
               ? `${r.propertyTitle}, ${r.unitNames}`
               : r.propertyTitle,
-            channelName(r.otaName),
+            channelName(r.otaName, tt("direct")),
             party,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          )}
         </span>
       </span>
       <span className="flex shrink-0 flex-wrap items-center gap-1.5 empty:hidden sm:justify-end">

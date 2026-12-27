@@ -7,7 +7,9 @@ import {
   type ReservationRow,
   type TodayDetails,
 } from "@pms/db";
+import { guestsToPayBack, type GuestGetsBack, type Listed } from "@pms/jobs";
 import { analytics, dashboardRole, type DashboardRole } from "./analytics";
+import { engineDeps } from "./booking-engine";
 import { container } from "./container";
 import { portfolioDay } from "./portfolio-day";
 import type { ActorCtx } from "./with-permission";
@@ -25,6 +27,8 @@ export interface TodayView {
   next7: Array<{ date: string; occupancyBps: number | null }>;
   alerts: AlertRow[];
   inbox: { needsReply: number; breaching: number };
+  /** Guests who get money back; empty for somebody who may not read the money. */
+  toGiveBack: Listed<GuestGetsBack>;
   /** Null for somebody who may not read bookings. */
   stays: {
     arriving: ReservationRow[];
@@ -60,6 +64,9 @@ export async function todayView(ctx: ActorCtx, propertyId: string | null): Promi
       .map(([date, rows]) => ({ date, occupancyBps: kpis(rows).occupancyBps })),
     alerts: await repo.alerts("open"),
     inbox: { needsReply: inbox.needsReply, breaching: inbox.breaching },
+    toGiveBack: ctx.can("folio:read")
+      ? await guestsToPayBack(await engineDeps(), ctx.tx, ctx.orgId, { limit: 1, propertyId })
+      : { rows: [], total: 0 },
     stays: ctx.can("booking:read") ? await staysOf(ctx, today, propertyId) : null,
   };
 }

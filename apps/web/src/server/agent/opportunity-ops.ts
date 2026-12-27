@@ -45,7 +45,7 @@ const ABOUT: Record<OpportunityKind, string> = {
   channel_missing:
     "The other listings earn on a channel this one is not on; amountMinor is what they make there per month. Connect it on the page at link.",
   unpaid:
-    "A guest who is in, or about to arrive, still owes the host amountMinor. The reservation at link says for what, and takes the payment.",
+    "A guest who is in, or about to arrive, still owes the host amountMinor. The reservation at link says for what, and takes the payment; ask_guest_to_pay writes to them with a link.",
 };
 
 export const listOpportunities = op({

@@ -215,7 +215,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       </Link>
       <div className="bridge-rail mt-4 h-px w-full opacity-60" />
       {org ? (
-        <p className="mt-3 truncate text-xs font-semibold text-muted" data-testid="org-name">
+        <p className="truncate-name mt-3 text-xs font-semibold text-muted" data-testid="org-name">
           {org.name}
         </p>
       ) : null}
@@ -267,7 +267,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
                 className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-start text-foreground hover:bg-default disabled:cursor-default disabled:hover:bg-transparent"
                 data-testid="switch-org"
               >
-                <span className="truncate">{o.name}</span>
+                <span className="truncate-name">{o.name}</span>
                 {o.orgId === org?.orgId ? (
                   <span aria-hidden="true" className="text-accent">
                     ✓

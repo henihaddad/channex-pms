@@ -187,7 +187,10 @@ test("direct booking → OTA availability → door code → portal → owner sta
     guest.locator('[data-testid="guest-messages"] li[data-direction="inbound"]'),
   ).toHaveCount(1);
   await guest.getByTestId("add-extra").click();
-  await expect(guest.locator('[data-testid="guest-folio"] tr[data-kind="extra"]')).toHaveCount(2);
+  // the same extra twice, at the checkout and here, is one line on the bill
+  await expect(guest.locator('[data-testid="guest-folio"] tr[data-kind="extra"]')).toHaveText(
+    /Breakfast × 2/,
+  );
   await page.goto("/inbox?view=all");
   await expect(page.getByTestId("thread-row").first()).toContainText("Ana Silva");
 

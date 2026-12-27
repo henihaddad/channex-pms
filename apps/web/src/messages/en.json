@@ -400,7 +400,8 @@
           "disputes": "Review",
           "expiringCards": "See cards",
           "alert": "Open",
-          "alerts": "See all"
+          "alerts": "See all",
+          "giveBack": "Give it back"
         },
         "unmappedMore": "{n} reservations need a room",
         "more": "{n} more",
@@ -414,6 +415,12 @@
           "rate_import_pending": "Price imports to check at {n} listings",
           "double_booking": "{n} double bookings to settle",
           "booked_while_closed": "{n} stays on nights that were closed"
+        },
+        "giveBack": "Give {amount} back to a guest",
+        "giveBackMore": "{n, plural, one {# guest gets} other {# guests get}} money back",
+        "giveBackWhy": {
+          "deposit_in_cash": "deposit, in cash",
+          "deposit_refused": "deposit the card processor did not return"
         }
       },
       "adults": "{n, plural, one {# adult} other {# adults}}",
@@ -476,7 +483,8 @@
         "nowNobody": "Being cleaned",
         "done": "Clean"
       },
-      "sameAsLastWeek": "Same as last {weekday}"
+      "sameAsLastWeek": "Same as last {weekday}",
+      "direct": "Direct"
     },
     "urgent": "Urgent:"
   },
@@ -1658,12 +1666,11 @@
     "revealPii": "Show contact details (audited)",
     "financials": "Financials",
     "roomRevenue": "Room revenue",
-    "extras": "Extras",
     "taxes": "Taxes",
     "withheldTaxes": "Taxes withheld by {channel}",
     "otaCommission": "Channel commission",
     "expectedPayout": "Expected payout",
-    "revealInstrument": "Show payment instrument (step-up)",
+    "revealInstrument": "Show the card from {channel}",
     "folios": "Folios",
     "addCharge": "Add charge",
     "split": "Make a second bill",
@@ -1688,9 +1695,9 @@
       "no_access_code": "No access code issued",
       "cancelled_this_week": "Cancelled this week",
       "modified_since_yesterday": "Modified since yesterday",
-      "payment_action_needed": "Payment action needed",
+      "payment_action_needed": "Payments to follow up",
       "arriving_this_week": "Arriving this week",
-      "balance_due": "Balance due",
+      "balance_due": "Not fully paid",
       "cancelled": "Cancelled"
     },
     "dateType": "Date",
@@ -1709,15 +1716,11 @@
     "paymentCollection": "Payment",
     "paidAtOta": "Guest paid {ota}: nothing to collect",
     "collectFromGuest": "Collect from the guest",
-    "paymentTypes": {
-      "credit_card": "card on the booking",
-      "bank_transfer": "bank transfer from the channel"
-    },
     "moreFilters": "More filters",
     "newReservation": "New reservation",
     "exportCsv": "Export CSV",
     "stayColumn": "Stay",
-    "showing": "Showing {shown} of {total}",
+    "showing": "Showing {shown, number} of {total, number}",
     "loadMore": "Load more",
     "nights": "{n, plural, one {# night} other {# nights}}",
     "tabs": {
@@ -1728,8 +1731,8 @@
     "pills": {
       "arriving_this_week": "Arriving this week",
       "in_stay": "In house",
-      "balance_due": "Balance due",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "payment_action_needed": "Payments to follow up"
     },
     "stayStatus": {
       "confirmed": "Confirmed",
@@ -1832,6 +1835,10 @@
           "no_address": "There is no email address to write to, so nobody can be asked. Send the link yourself, or collect it here.",
           "no_way_to_pay": "Guests cannot pay from home yet: no card processor is connected, and nothing says how to pay another way.",
           "off": "Reminders are switched off, so somebody here has to ask."
+        },
+        "payout": {
+          "bank_transfer": "It pays you by bank transfer.",
+          "credit_card": "It pays you with a virtual card; its details are on the booking."
         }
       },
       "refusal": {
@@ -1979,7 +1986,7 @@
         "sameHint": "It is still to be paid, another way: they used the wrong card, for example.",
         "how": "How you hand it over",
         "toCard": "{amount} goes back to the card. The bank can take a few days to show it.",
-        "byHand": "{amount} did not come in by card here, so you hand it over yourself.",
+        "byHand": "{amount} did not come in online, so you give it back yourself.",
         "submit": "Give back {amount}",
         "sending": "Giving it back…",
         "nothing": "There is nothing to give back: {name} has not paid anything here.",
@@ -1987,7 +1994,8 @@
         "home": "Back to the reservation",
         "came": "{method}, {date}",
         "itself": "goes back to the card by itself",
-        "yourself": "you hand it back"
+        "yourself": "you hand it back",
+        "reasonFree": "You can leave this empty: this money was theirs to have back anyway."
       },
       "settle": {
         "title": "Damage deposit of {name}",
@@ -2005,10 +2013,13 @@
         "submitAll": "Give back {amount}",
         "submitSome": "Keep {amount}",
         "saving": "Settling it…",
-        "gone": "There is no deposit to settle here any more."
+        "gone": "There is no deposit to settle here any more.",
+        "submitOpen": "Settle the deposit"
       },
       "bill": "The bill",
-      "whose": "On which bill"
+      "whose": "On which bill",
+      "commissionNote": "{channel} charges you {amount} commission, so {left} of it is yours.",
+      "forgetIt": "Forget it"
     },
     "folio": {
       "title": "Bill for {label}",
@@ -2108,7 +2119,9 @@
       "changeDatesHint": "New nights are priced from the rate plan and closed on every channel; nights you drop are released.",
       "otaNote": "{channel} sold this stay, so dates and price are changed there. OTAbridge follows as soon as the channel confirms.",
       "cancelledNote": "This reservation is cancelled.",
-      "otaCancel": "Cancel it on {channel}; the reservation here follows."
+      "otaCancel": "Cancel it on {channel}; the reservation here follows.",
+      "overNote": "This stay is over, and its nights and price are in the accounts. You can still record a payment, give money back or write to the guest.",
+      "nightsOver": "The last night is over, so there is nothing left to move or cancel. If the guest stays longer, change the dates."
     },
     "tl": {
       "booked": "Booked",
@@ -2138,7 +2151,8 @@
       "gave_back": "{amount} given back",
       "deposit_left": "Deposit of {amount} left",
       "deposit_kept": "{amount} of the deposit kept",
-      "deposit_back": "Deposit of {amount} given back"
+      "deposit_back": "Deposit of {amount} given back",
+      "card_refused": "{amount} refused by the bank"
     },
     "turnover": {
       "title": "Turnover",
@@ -2322,7 +2336,8 @@
         "source": "Pick where the reservation came from.",
         "other": "Check this field."
       },
-      "fee": "Enter an amount from 0 to {most}."
+      "fee": "Enter an amount from 0 to {most}.",
+      "stayOver": "This stay is over, so its dates stay as they are."
     },
     "sellReasons": {
       "departure_before_arrival": "Check-out must be after check-in.",
@@ -2374,7 +2389,7 @@
         "note": "Note: {note}"
       },
       "empty": "No guests match.",
-      "showing": "Showing {shown} of {total}",
+      "showing": "Showing {shown, number} of {total, number}",
       "loadMore": "Load more",
       "winBack": {
         "title": "Win them back direct",
@@ -2452,7 +2467,7 @@
       "problem": {
         "unknown_stay": "This stay has changed in the meantime. Open the reservation again.",
         "cancelled": "This reservation is cancelled, so there is nothing to move.",
-        "over": "The guest has left, so there is nothing to move.",
+        "over": "The last night is over, so there is nothing left to move.",
         "unmapped": "The channel sold a room we do not know. Say which one it is first.",
         "unknown_place": "You cannot put a guest there. Pick another place.",
         "same_place": "The guest is there already.",
@@ -2485,7 +2500,8 @@
       "cancelled": "The reservation is cancelled.",
       "marked": "Marked as a no-show.",
       "marking": "Saving…"
-    }
+    },
+    "direct": "Direct"
   },
   "operations": {
     "title": "Turnover board",
@@ -3110,7 +3126,8 @@
       "yesterday": "yesterday",
       "daysAgo": "{n} days ago"
     },
-    "automationPayments": "Payments"
+    "automationPayments": "Payments",
+    "direct": "Direct"
   },
   "owners": {
     "title": "Owners",
@@ -3942,7 +3959,10 @@
     "confirmedMailPlain": "A letter with a calendar file and the link to your stay page is on its way to your e-mail.",
     "paidSoFar": "Paid",
     "confirmedNext": "What comes next",
-    "keepCardGuaranteePay": "The card is also your guarantee: if you cancel late or do not come, the cancellation fee can be taken from it."
+    "keepCardGuaranteePay": "The card is also your guarantee: if you cancel late or do not come, the cancellation fee can be taken from it.",
+    "notFree": "Not free on these dates",
+    "changeDates": "Change dates",
+    "priceDetails": "Price details"
   },
   "guest": {
     "title": "Your stay",
@@ -4081,15 +4101,25 @@
         "remove": "Remove this card",
         "removeTitle": "Remove this card?",
         "removeBody": "We forget it at once. When a payment is due, we write to you and you pay here.",
-        "keep": "Keep it"
+        "keep": "Keep it",
+        "idle": "Nothing is taken from {card} by itself at the moment."
       },
       "restOnArrival": "You pay {amount} when you arrive.",
       "tileDue": "{amount} is due today.",
       "tileLate": "{amount} has been due since {date}.",
       "tileDeposit": "Your host asks for a deposit of {amount} before you arrive.",
-      "tileOpen": "See your payments"
+      "tileOpen": "See your payments",
+      "refused": "Your bank refused {card} on {date}.",
+      "refusedAgain": "We try it again {when, select, today {today} other {on {date}}}. You can also pay now, with this card or another one.",
+      "refusedOver": "We do not try it again. Please pay here with another card, or message your host.",
+      "askedOn": "Your host asked you for {amount} on {date}.",
+      "tileAsked": "Your host asks you to pay {amount}."
     },
-    "noShowFee": "No-show fee"
+    "noShowFee": "No-show fee",
+    "addAnother": "Add another",
+    "addAnotherNamed": "Add another {extra}",
+    "checkOutWhen": "{date}, by {time}.",
+    "cancelThere": "You booked this stay on {channel}. To cancel it, go to {channel}: we hear of it from there."
   },
   "engine": {
     "title": "Booking site",
@@ -4717,7 +4747,6 @@
   },
   "financials": {
     "title": "Financials",
-    "lead": "What money needs from you today. Folios belong to a stay and statements belong to an owner; this is the one page that asks across both.",
     "statementsToApprove": "Statements waiting for approval",
     "statementsToApproveHint": "A draft reaches no owner until someone has read it.",
     "statementsToSend": "Approved, not yet sent",
@@ -4726,18 +4755,7 @@
     "payoutsToRecordHint": "A statement an owner has seen, with nothing recorded against it.",
     "expensesToApprove": "Expenses waiting for approval",
     "expensesToApproveHint": "An expense reaches a statement only once it is approved.",
-    "nothingWaiting": "Nothing waiting.",
-    "owner": "Owner",
-    "period": "Period",
-    "net": "Net due",
-    "amount": "Amount",
-    "state": "State",
     "property": "Property",
-    "what": "What",
-    "reference": "Reference",
-    "review": "Review",
-    "open": "Open",
-    "actions": "Actions",
     "payoutState": {
       "pending": "To initiate",
       "awaiting_approval": "Awaiting a second pair of eyes",
@@ -4763,9 +4781,6 @@
     "transactionsLead": "Every payment, refund, expense and owner payout, newest first.",
     "expense": "Expense",
     "seeAll": "See all",
-    "balanceDueTitle": "Should have been paid",
-    "nobodyOwes": "Nobody owes anything.",
-    "andMore": "and {n} more",
     "touristTax": "Tourist tax · {month}",
     "touristTaxHint": "{n, plural, one {charged on # stay} other {charged on # stays}} this month",
     "touristTaxNone": "No tourist tax charged this month.",
@@ -4777,10 +4792,6 @@
     "channelCommission": "{channel} commission",
     "feesHint": "Commission is what the channel reported, or the channel's rate where it did not.",
     "waiting": "Waiting on you",
-    "date": "Date",
-    "type": "Type",
-    "reservationProperty": "Reservation / property",
-    "status": "Status",
     "noTransactions": "No payments, expenses or payouts yet.",
     "method": {
       "card": "Card",
@@ -4796,7 +4807,7 @@
     "tx": {
       "payment": "Payment · {method}",
       "refund": "Refund · {method}",
-      "payout": "Owner payout · {owner}"
+      "payout": "Owner payout"
     },
     "category": {
       "cleaning": "Cleaning",
@@ -4816,7 +4827,8 @@
       "released": "Released",
       "received": "Received",
       "refunding": "On its way back",
-      "refused": "Refused by the bank"
+      "refused": "Refused by the bank",
+      "sending": "On its way"
     },
     "since": "due since {day}",
     "next": {
@@ -4829,12 +4841,45 @@
       "person": "Your turn",
       "asked": "Your turn: asked {n, plural, one {once} other {# times}} already"
     },
-    "yourTurn": "Guests to talk to",
-    "yourTurnHint": "What nobody asks for by itself: money due on arrival, a cancellation fee, a guest asked three times already.",
     "toGiveBack": "Money to give back",
-    "toGiveBackHint": "Paid more than the stay costs, or a refund the bank refused.",
-    "guest": "Guest",
-    "dueSince": "Due since"
+    "toGiveBackHint": "Paid more than the stay costs, a refund the bank refused, or a deposit to hand back.",
+    "calm": "Nothing needs you here today.",
+    "noneWaiting": "Checked, with nothing waiting: {what}.",
+    "none": {
+      "toGiveBack": "money to give back",
+      "statementsToApprove": "statements to approve",
+      "statementsToSend": "statements to send",
+      "payoutsToRecord": "payouts to owners",
+      "expensesToApprove": "expenses to approve",
+      "owing": "guests who are late"
+    },
+    "owing": "Should have been paid",
+    "owingHint": "“Your turn” means that nobody asks for it by itself any more: write or call.",
+    "seeAllN": "See all {n}",
+    "kinds": {
+      "all": "Everything",
+      "payment": "Guest payments",
+      "refund": "Refunds",
+      "expense": "Expenses",
+      "owner_payout": "Owner payouts"
+    },
+    "month": "Month",
+    "anyMonth": "Any month",
+    "everyProperty": "Every property",
+    "searchTransactions": "Guest, booking code, supplier or owner",
+    "search": "Search",
+    "nothingFits": "No money moved that fits these filters",
+    "nothingFitsHint": "Try another month, or look at everything again.",
+    "clearFilters": "Show everything",
+    "moneyIn": "In",
+    "moneyOut": "Out",
+    "showing": "{shown, number} of {total, number}",
+    "showMore": "Show more",
+    "exportCsv": "Export CSV",
+    "giveBackWhy": {
+      "deposit_in_cash": "deposit, in cash",
+      "deposit_refused": "deposit the card processor did not return"
+    }
   },
   "syncHealth": {
     "title": "Sync health",

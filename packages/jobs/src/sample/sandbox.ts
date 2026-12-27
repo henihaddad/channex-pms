@@ -11,6 +11,9 @@ import type {
 import { asSystem, DrizzlePropertyRepository, rawRows, sql, type Db, type Tx } from "@pms/db";
 import { SampleProvider } from "./provider.js";
 
+/** A card with this in its name is refused, however often it is tried. */
+export const REFUSED_CARD = "decline";
+
 /**
  * The walls of a sample portfolio (spec 12 §12.3b). Its organization is flagged
  * `settings.sample`; everything that reaches outside asks one of the functions below which
@@ -33,13 +36,13 @@ export async function isSampleOrg(q: Db | Tx, orgId: string): Promise<boolean> {
   return r?.sample === true;
 }
 
-/** Cards are always accepted and nothing is charged; nothing to remember between processes. */
+/** Cards are accepted, but for one that shows what a refusal looks like. Nothing is ever charged. */
 class SamplePaymentProvider implements PaymentProvider {
   readonly kind = "sample";
   readonly checkout = "fields" as const;
   async createIntent(req: PaymentIntentRequest): Promise<PaymentIntent> {
     const intentId = `sample:${req.idempotencyKey}`;
-    if (req.paymentMethodToken.includes("decline"))
+    if (req.paymentMethodToken.includes(REFUSED_CARD))
       return { intentId, status: "failed", failureReason: "card_declined" };
     return {
       intentId,
@@ -49,7 +52,8 @@ class SamplePaymentProvider implements PaymentProvider {
             kept: {
               customerRef: req.keepFor.customerRef ?? `sample:customer:${req.idempotencyKey}`,
               methodRef: `sample:card:${req.idempotencyKey}`,
-              label: "visa •••• 4242",
+              brand: "visa",
+              last4: "4242",
               expiry: "12/34",
             },
           }
@@ -69,7 +73,10 @@ class SamplePaymentProvider implements PaymentProvider {
     return { released: true };
   }
   async chargeKept(req: KeptCardCharge): Promise<PaymentIntent> {
-    return { intentId: `sample:${req.idempotencyKey}`, status: "succeeded" };
+    const intentId = `sample:${req.idempotencyKey}`;
+    return req.methodRef.includes(REFUSED_CARD)
+      ? { intentId, status: "failed", failureReason: "insufficient_funds" }
+      : { intentId, status: "succeeded" };
   }
   async refund(
     _intentId: string,

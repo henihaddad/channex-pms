@@ -102,6 +102,12 @@ colleague (spec 02).
   on. The guesthouse in Évora is also sold as a whole, and a party that has it one weekend shows
   what combined listings do ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)). Five listings price themselves, four get suggestions, two are off. The opportunities page
   ([11 §11.8](./11-dashboards-and-analytics.md#118-opportunities)) finds these on the first visit.
+- **Its money is as real as its bookings** (`sample/guest-money.ts`): two payment plans (guests who
+  book here pay in two parts, let their card be kept and leave a deposit; Booking.com's pay a week
+  before they arrive), and guests in every state a host meets: paid, still to pay, a card the
+  bank refused that is tried again on Tuesday, one who was asked three times and needs a call, a
+  deposit held and one of which a part was kept, and one who gets money back. The sample's card
+  processor takes and returns money like the real one, so every button works.
 - **It ends.** A banner says where you are, with "Back to my workspace" and "Delete the sample".
   A sample nobody deletes is purged after 60 days by `tenants.purge`.
 - The same builder seeds a local database: `pnpm --filter @pms/testkit seed:sample`.
@@ -156,7 +162,7 @@ and version already attached.
 
 ## 12.7 Plugins and extensibility
 
-The pressure valve that keeps core small ([01 §1.4](./01-vision-and-scope.md#14-what-we-are-explicitly-not)).
+The pressure valve that keeps core small ([01 §1.5](./01-vision-and-scope.md#15-what-we-are-explicitly-not)).
 
 - **Extension points:** domain event subscribers, scheduled jobs, custom dashboard
   widgets, report definitions, message-template functions, provider

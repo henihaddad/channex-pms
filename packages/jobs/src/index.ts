@@ -243,6 +243,8 @@ export {
   GuestMoneyError,
   guestMoneyView,
   guestsOwing,
+  guestsToChase,
+  guestsToPayBack,
   mayAskForMoney,
   noShowToday,
   parsePolicy,
@@ -266,9 +268,12 @@ export {
   type GiveBackRequest,
   type GiveBackResult,
   type GuestContact,
+  type GuestGetsBack,
   type GuestMoneyDeps,
   type GuestMoneyView,
+  type GuestOwes,
   type GuestOwing,
+  type Listed,
   type MoneyActor,
   type MoneyMove,
   type MoneyProblem,
@@ -276,6 +281,7 @@ export {
   type PayRequest,
   type PayResult,
   type StaffMoneyView,
+  type StayRow,
   type WrittenRefund,
 } from "./guest-money/index.js";
 export { runScheduledRateImports, type RateImportDeps, type RateImportRun } from "./pricing.js";
@@ -284,12 +290,18 @@ export {
   financialOverview,
   guestPaymentStats,
   paymentPlansView,
-  transactions,
   type FinancialOverview,
   type GuestPaymentStats,
   type PaymentPlansView,
-  type TransactionRow,
 } from "./financial-overview.js";
+export {
+  transactions,
+  TRANSACTION_KINDS,
+  type TransactionFilter,
+  type TransactionKind,
+  type TransactionList,
+  type TransactionRow,
+} from "./transactions.js";
 export { integrationUsage, type IntegrationUsage } from "./integrations.js";
 export { reportsOverview, type ReportsOverview } from "./reports-overview.js";
 export {

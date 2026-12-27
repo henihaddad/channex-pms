@@ -40,6 +40,7 @@ import {
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import {
+  addGuestExtra,
   confirmBooking,
   createHold,
   expireHolds,
@@ -48,6 +49,7 @@ import {
   saveHoldGuest,
   type EngineDeps,
 } from "./booking-engine.js";
+import { paymentPlansView } from "./financial-overview.js";
 import {
   askDeposit,
   askToPay,
@@ -63,6 +65,7 @@ import {
   giveBack,
   guestMoneyView,
   guestsOwing,
+  guestsToPayBack,
   noShowToday,
   payByGuest,
   recordPayment,
@@ -400,7 +403,7 @@ describe("the checkout agrees a plan and keeps the card (spec 10 §10.4c)", () =
       balance: { kind: "due", dueMinor: 21_000 },
       billMinor: 30_000,
       paidMinor: 9_000,
-      card: { label: "visa •••• 4242", expiry: "12/34" },
+      card: { label: "Visa •••• 4242", expiry: "12/34" },
       agreed: true,
       plan: null,
       next: {
@@ -429,7 +432,7 @@ describe("the checkout agrees a plan and keeps the card (spec 10 §10.4c)", () =
     at("2026-03-08T10:00:00Z");
     expect(await collectPayments(deps)).toEqual(only({ noticed: 1 }));
     expect(await collectPayments(deps)).toEqual(only({}));
-    expect(await lastMessage(id)).toMatch(/visa •••• 4242/);
+    expect(await lastMessage(id)).toMatch(/Visa •••• 4242/);
     expect(await lastMessage(id)).toMatch(/€210/);
     expect(await lastMessage(id)).toMatch(/https:\/\/pms\.example\/guest\?token=\w+&to=pay/);
     at("2026-03-11T10:00:00Z");
@@ -451,7 +454,7 @@ describe("the checkout agrees a plan and keeps the card (spec 10 §10.4c)", () =
     const id = await book("2026-04-10", { token: "tok_once" });
     at("2026-03-11T10:00:00Z");
     expect(await collectPayments(deps)).toEqual(only({ refused: 1 }));
-    expect(await lastMessage(id)).toMatch(/visa •••• 4242/);
+    expect(await lastMessage(id)).toMatch(/Visa •••• 4242/);
     const told = (await messages(id)).length;
     // an hour later nothing new happens
     at("2026-03-11T11:00:00Z");
@@ -641,7 +644,7 @@ describe("the guest pays from their own page (spec 10 §10.4d)", () => {
     expect(await view(id)).toMatchObject({
       moves: [],
       paidMinor: 0,
-      card: { label: "visa •••• 4242" },
+      card: { label: "Visa •••• 4242" },
       next: { amountMinor: 30_000, chargeOn: "2026-05-27" },
     });
     expect(payments.netMinor).toBe(0);
@@ -682,14 +685,81 @@ describe("the guest pays from their own page (spec 10 §10.4d)", () => {
     expect((await view(id)).balance).toEqual({ kind: "paid" });
   });
 
+  it("says which card was refused and when it is tried again, until something is paid", async () => {
+    await usePlan({});
+    const id = await book("2026-04-10", { token: "tok_once" });
+    const mine = async () => (await run((tx) => guestMoneyView(deps, tx, ORG, id)))!;
+    expect((await mine()).card).toMatchObject({ refused: null, charge: null });
+    at("2026-03-11T10:00:00Z");
+    await collectPayments(deps);
+    expect((await mine()).card).toEqual({
+      label: "Visa •••• 4242",
+      expiry: expect.any(String),
+      refused: { on: "2026-03-11", reason: "card_declined" },
+      charge: { on: "2026-03-12", amountMinor: 21_000 },
+    });
+    at("2026-03-11T10:20:00Z");
+    await pay(id);
+    expect((await mine()).card).toMatchObject({ refused: null, charge: null });
+    // the reservation tells the same story, the latest first
+    const detail = await run((tx) => new DrizzleReservationRepository(tx, ORG, crypto).detail(id));
+    const events = detail!.events.filter((e) => e.amountMinor !== null);
+    expect(events.map((e) => [e.kind, e.amountMinor, e.byStaff])).toEqual([
+      ["paid", 21_000, false],
+      ["asked_to_pay", 21_000, false],
+      ["card_refused", 21_000, false],
+      ["paid", 9_000, false],
+    ]);
+    expect(events[2]!.detail).toBe("card_declined");
+    // nobody here pressed a button for the door code: it came with the booking
+    expect(detail!.events.find((e) => e.kind === "code_issued")).toMatchObject({ byStaff: false });
+  });
+
+  it("an extra they add costs what it costs at the checkout, goes on the bill, and is due like the rest", async () => {
+    await usePlan({ parts: READY_PLANS.all_now, keepCard: false });
+    const breakfast = await run((tx) =>
+      new DrizzleBookingEngineRepository(tx, ORG, crypto).saveExtra({
+        propertyId,
+        name: "Breakfast",
+        description: null,
+        priceMinor: 900,
+        per: "person",
+        active: true,
+      }),
+    );
+    const add = (bookingId: string, extraId = breakfast) =>
+      run((tx) => addGuestExtra(deps, tx, ORG, { bookingId, extraId }));
+    const id = await book("2026-04-10");
+    // two guests, three nights
+    const { amountMinor } = await add(id);
+    expect(amountMinor % 1_800).toBe(0);
+    await add(id);
+    const v = await view(id);
+    expect(v.billMinor).toBe(30_000 + 2 * amountMinor);
+    expect(v.balance).toEqual({ kind: "due", dueMinor: 2 * amountMinor });
+    // on their page it is one line, however often they pressed
+    const page = (await run((tx) => guestPortal(deps, tx, ORG, id)))!;
+    expect(page.charges.filter((l) => l.kind === "extra")).toMatchObject([
+      { description: "Breakfast", amountMinor: 2 * amountMinor },
+    ]);
+    await expect(add(id, Id.next())).rejects.toMatchObject({ code: "not_found" });
+    at("2026-04-13T10:00:00Z");
+    await expect(add(id)).rejects.toMatchObject({ code: "not_available" });
+  });
+
   it("staff ask for it with one press, in the guest's language, and never on Airbnb", async () => {
     await usePlan({ keepCard: false });
     const id = await book("2026-06-10", { language: "pt" });
+    at("2026-01-12T10:00:00Z");
     const r = await run((tx) => askToPay(deps, tx, ORG, { bookingId: id, by: STAFF }));
     expect(r.amountMinor).toBe(21_000);
-    expect(await lastMessage(id)).toMatch(/Ana/);
-    expect(await lastMessage(id)).toMatch(/210/);
+    // its day is in May: the letter does not call it due, and their page opens with it all the same
+    expect(await lastMessage(id)).toMatch(/Ana[\s\S]+Falta pagar[^.]+210/);
     expect((await messages(id)).at(-1)).toMatchObject({ author: "staff", rule: null });
+    const early = async () => (await run((tx) => guestMoneyView(deps, tx, ORG, id)))!.askedEarly;
+    expect(await early()).toEqual({ on: "2026-01-12" });
+    await pay(id, { all: true });
+    expect(await early()).toBeNull();
     const airbnb = await bookOn("Airbnb", "2026-07-10", "property");
     await expect(
       run((tx) => askToPay(deps, tx, ORG, { bookingId: airbnb.id, by: STAFF })),
@@ -703,7 +773,7 @@ describe("the guest pays from their own page (spec 10 §10.4d)", () => {
     expect(await chargeByHand(deps, ORG, { bookingId: id, by: STAFF }, run)).toMatchObject({
       state: "paid",
       amountMinor: 21_000,
-      card: "visa •••• 4242",
+      card: "Visa •••• 4242",
     });
     expect((await view(id)).moves.at(-1)).toMatchObject({ amountMinor: 21_000, state: "done" });
     expect(await messages(id)).toHaveLength(1);
@@ -828,6 +898,27 @@ describe("money goes back (spec 08 §8.9)", () => {
     const id = await paid();
     await back(id, 5_000, false);
     expect((await view(id)).balance).toEqual({ kind: "due", dueMinor: 5_000 });
+  });
+
+  it("needs a reason, unless it is only what the guest paid too much", async () => {
+    const id = await paid();
+    const silent = (amountMinor: number, lowerPrice: boolean) =>
+      giveBack(deps, ORG, { bookingId: id, amountMinor, reason: "  ", lowerPrice, by: STAFF }, run);
+    await expect(silent(1_000, true)).rejects.toMatchObject({ code: "reason" });
+    await expect(silent(1_000, false)).rejects.toMatchObject({ code: "reason" });
+    expect(payments.refunds).toEqual([]);
+    await run((tx) =>
+      recordPayment(deps, tx, ORG, {
+        bookingId: id,
+        method: "cash",
+        amountMinor: 3_000,
+        by: STAFF,
+      }),
+    );
+    expect((await view(id)).balance).toEqual({ kind: "back", backMinor: 3_000 });
+    await expect(silent(3_001, true)).rejects.toMatchObject({ code: "reason" });
+    expect(await silent(3_000, true)).toMatchObject({ toCardMinor: 3_000, discountMinor: 0 });
+    expect((await view(id)).balance).toEqual({ kind: "paid" });
   });
 
   it("cannot be more than was paid, however often it is pressed", async () => {
@@ -1009,6 +1100,53 @@ describe("money goes back (spec 08 §8.9)", () => {
     expect(payments.netMinor).toBe(10_000);
   });
 
+  it("one of two rooms that never came does not end the stay of the other", async () => {
+    const id = await paid();
+    const first = await roomOf(id);
+    const second = Id.next();
+    await run(async (tx) => {
+      await tx.execute(
+        sql`insert into booking_room select (jsonb_populate_record(br, jsonb_build_object('id', ${second}::text, 'channex_booking_room_id', 'second'))).* from booking_room br where br.id = ${first}`,
+      );
+      await tx.execute(
+        sql`insert into booking_room_day select (jsonb_populate_record(d, jsonb_build_object('booking_room_id', ${second}::text))).* from booking_room_day d where d.booking_room_id = ${first}`,
+      );
+      await tx.execute(sql`update booking set total_amount_minor = 60000 where id = ${id}`);
+      await askDeposit(deps, tx, ORG, {
+        bookingId: id,
+        by: STAFF,
+        terms: { amountMinor: 20_000, opensDaysBefore: 2, returnDaysAfter: 1 },
+      });
+    });
+    at("2026-04-11T10:00:00Z");
+    const never = async (bookingRoomId: string) => {
+      await run((tx) =>
+        new DrizzleReservationRepository(tx, ORG, crypto).setStayState(
+          bookingRoomId,
+          "no_show",
+          STAFF.id,
+        ),
+      );
+      const terms = (await run((tx) =>
+        noShowToday(deps, tx, ORG, { bookingId: id, bookingRoomId }),
+      ))!;
+      return run((tx) =>
+        writeNoShow(deps, tx, ORG, {
+          bookingId: id,
+          bookingRoomId,
+          roomMinor: terms.roomMinor,
+          feeMinor: 10_000,
+          by: STAFF,
+        }),
+      );
+    };
+    expect(await never(second)).toMatchObject({ over: false });
+    // the other room is still paid for in full, and its deposit still asked for
+    expect(await view(id)).toMatchObject({ billMinor: 40_000, deposit: { state: "asked" } });
+    expect(await never(first)).toMatchObject({ over: true });
+    expect(await view(id)).toMatchObject({ billMinor: 20_000, deposit: { state: "waived" } });
+  });
+
   it("a no-show the channel collects for is between the channel and its guest", async () => {
     const b = await bookOn("Booking.com", "2026-04-10", "ota");
     const room = await markRoom(b.id, "no_show");
@@ -1037,6 +1175,17 @@ describe("damage deposits (spec 08 §8.9b)", () => {
   };
   const close = (id: string, damageMinor: number, reason = "") =>
     closeDeposit(deps, ORG, { bookingId: id, damageMinor, reason, by: STAFF }, run);
+  /** Who somebody here has to give something back to, and whether the reservations list agrees. */
+  const toHandBack = (today: string) =>
+    run(async (tx) => {
+      const { rows } = await guestsToPayBack(deps, tx, ORG, { limit: 10 });
+      const listed = await new DrizzleReservationRepository(tx, ORG, crypto).list(
+        { view: "payment_action_needed", limit: 10 },
+        today,
+      );
+      expect(listed.rows.map((r) => r.id)).toEqual(rows.map((r) => r.bookingId));
+      return rows.map((r) => [r.why, r.amountMinor]);
+    });
 
   it("is asked for when it can be left, held on the card for a short stay, and let go by itself", async () => {
     const id = await stay(2);
@@ -1087,9 +1236,11 @@ describe("damage deposits (spec 08 §8.9b)", () => {
       problem: "refused",
       returnOn: "2026-04-23",
     });
+    expect(await toHandBack("2026-04-22")).toEqual([["deposit_refused", 20_000]]);
     payments.refuseRefunds = false;
     at("2026-04-23T10:00:00Z");
     expect(await collectPayments(deps)).toEqual(only({ returned: 1 }));
+    expect(await toHandBack("2026-04-23")).toEqual([]);
     expect(payments.refunds.map((r) => r.amountMinor)).toEqual([20_000]);
   });
 
@@ -1138,9 +1289,15 @@ describe("damage deposits (spec 08 §8.9b)", () => {
   it("in cash is given back by whoever has it", async () => {
     const id = await stay(2);
     await run((tx) => takeDepositInCash(deps, tx, ORG, { bookingId: id, by: STAFF }));
+    // it goes back two days after they leave
+    at("2026-04-13T10:00:00Z");
+    expect(await toHandBack("2026-04-13")).toEqual([]);
+    at("2026-04-14T10:00:00Z");
+    expect(await toHandBack("2026-04-14")).toEqual([["deposit_in_cash", 20_000]]);
     at("2026-04-20T10:00:00Z");
     expect(await collectPayments(deps)).toEqual(only({}));
     expect(await close(id, 0)).toMatchObject({ state: "returned", backMinor: 20_000 });
+    expect(await toHandBack("2026-04-20")).toEqual([]);
     expect(payments.calls).toBe(1);
   });
 
@@ -1289,5 +1446,106 @@ describe("a paid checkout never ends in nothing (spec 10 §10.4)", () => {
     await run((tx) =>
       tx.execute(sql`update rate_day set values = jsonb_set(values, '{stopSell}', 'false')`),
     );
+  });
+});
+
+describe("the same figure in every list (spec 08 §8.1)", () => {
+  const listed = async (view?: string, today = "2026-01-10") =>
+    (
+      await run((tx) =>
+        new DrizzleReservationRepository(tx, ORG, crypto).list(view ? { view } : {}, today),
+      )
+    ).rows;
+  const figure = async (id: string) => (await listed()).find((r) => r.id === id)?.balanceMinor;
+
+  it("counts the nights from the moment of booking, and what has to go back below zero", async () => {
+    await usePlan({ parts: READY_PLANS.part_now });
+    const id = await book("2026-04-10");
+    // three nights at 100.00, 90.00 of them paid; none of them posted to the bill yet
+    expect(await figure(id)).toBe(21_000);
+    const airbnb = await bookOn("Airbnb", "2026-05-10", "ota");
+    expect(await figure(airbnb.id)).toBe(0);
+    await run((tx) => tx.execute(sql`update booking set status = 'cancelled' where id = ${id}`));
+    expect(await figure(id)).toBe(-9_000);
+  });
+
+  it("“payments to follow up” holds whoever is late, a card that runs out and money to give back", async () => {
+    await usePlan({ parts: READY_PLANS.on_arrival });
+    const waiting = async (today?: string) =>
+      (await listed("payment_action_needed", today)).map((r) => r.id);
+    const door = await book("2026-04-10");
+    // nothing is late before they stand at the door
+    expect(await waiting()).toEqual([]);
+    expect(await waiting("2026-04-10")).toEqual([door]);
+    await usePlan({ parts: READY_PLANS.part_now });
+    const booking = await bookOn("Booking.com", "2026-05-10", "property");
+    // the first part was due the day they booked
+    expect(await waiting()).toEqual([booking.id]);
+    await run((tx) =>
+      recordPayment(deps, tx, ORG, {
+        bookingId: booking.id,
+        method: "bank_transfer",
+        amountMinor: 9_000,
+        by: STAFF,
+      }),
+    );
+    expect(await waiting()).toEqual([]);
+    await run((tx) =>
+      tx.execute(sql`update booking set status = 'cancelled' where id = ${booking.id}`),
+    );
+    expect(await waiting()).toEqual([booking.id]);
+    // what the channel collected is between the channel and its guest
+    const airbnb = await bookOn("Airbnb", "2026-06-10", "ota");
+    expect(await waiting()).not.toContain(airbnb.id);
+  });
+});
+
+describe("a stay from a channel is cancelled on the channel (spec 10 §10.6)", () => {
+  const portal = (id: string) => run((tx) => guestPortal(deps, tx, ORG, id));
+
+  it("the guest's page says where, and pressing on regardless changes nothing", async () => {
+    await usePlan({ parts: READY_PLANS.part_now });
+    const airbnb = await bookOn("Airbnb", "2026-04-10", "ota");
+    expect((await portal(airbnb.id))!.cancellation).toMatchObject({
+      allowed: false,
+      channel: "Airbnb",
+    });
+    await expect(guestCancel(deps, ORG, airbnb.id, run)).rejects.toMatchObject({
+      code: "not_cancellable",
+    });
+    expect((await listedStatus(airbnb.id))?.status).toBe("new");
+    // their own booking they cancel here
+    const own = await book("2026-05-10");
+    expect((await portal(own))!.cancellation).toMatchObject({ allowed: true, channel: null });
+  });
+
+  const listedStatus = async (id: string) =>
+    (
+      await run((tx) =>
+        rawRows<{ status: string }>(tx, sql`select status from booking where id = ${id}`),
+      )
+    )[0];
+});
+
+describe("the payment plans page (spec 10 §10.4c)", () => {
+  it("says how many listings really follow each plan, and shows an example like the stays here", async () => {
+    const page = () => run((tx) => paymentPlansView(deps, tx, ORG));
+    expect((await page()).plans).toEqual([]);
+    await usePlan({ name: "Everybody", position: 1 });
+    await usePlan({ id: Id.next(), name: "Never reached", position: 2 });
+    await usePlan({ id: Id.next(), name: "Booking.com", channels: ["booking_com"], position: 3 });
+    await usePlan({ id: Id.next(), name: "Switched off", enabled: false, position: 0 });
+    const v = await page();
+    expect(Object.fromEntries(v.plans.map((p) => [p.name, p.used]))).toEqual({
+      Everybody: 1,
+      "Never reached": 0,
+      // a plan for one channel is asked before the one for all of them
+      "Booking.com": 1,
+      "Switched off": 0,
+    });
+    await book("2026-04-10");
+    await book("2026-05-10");
+    expect((await page()).usual).toEqual({ totalMinor: 30_000, nights: 3, leadDays: 90 });
+    expect((await page()).processor).toMatchObject({ keeps: true, holds: true });
   });
 });

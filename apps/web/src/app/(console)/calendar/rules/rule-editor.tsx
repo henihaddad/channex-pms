@@ -17,7 +17,7 @@ import { Amount, ListingPicker, PartBox, Tick } from "@/components/editor-parts"
 import { Button, Card, Input, LinkButton, Segments, Select } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { controlClasses } from "@/components/ui/controls";
-import { money, signedPercent } from "@/lib/format";
+import { arrow, money, signedPercent } from "@/lib/format";
 import { previewRule, type PreviewPlan, type Spread } from "@/lib/smart-pricing";
 import { PriceChart } from "./price-chart";
 import { draftOf, readDraft, type RangeDraft, type RuleDraft, type RuleFields } from "./rule-draft";
@@ -612,7 +612,7 @@ function Preview({
                     <span>{nightsWords(g, locale)}</span>
                     <span className="text-end">
                       <span className="text-muted">{price(g.before)}</span>
-                      {" → "}
+                      {` ${arrow(locale)} `}
                       <span className="font-semibold">{price(g.after)}</span>
                       {g.minStay.was === g.minStay.now ? null : (
                         <span className="block text-xs text-muted">

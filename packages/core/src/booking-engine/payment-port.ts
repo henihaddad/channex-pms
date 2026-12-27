@@ -22,8 +22,9 @@ export type PaymentIntentStatus = "succeeded" | "requires_action" | "requires_ca
 export interface KeptCard {
   customerRef: string;
   methodRef: string;
-  /** What the guest recognises it by: "visa •••• 4242". */
-  label: string;
+  /** The processor's word for the network ("visa"); with the last digits, what `cardName` reads. */
+  brand: string;
+  last4: string;
   /** "MM/YY", when the provider says. */
   expiry: string | null;
 }
@@ -148,7 +149,8 @@ export class FakePaymentProvider implements PaymentProvider {
             kept: {
               customerRef: req.keepFor.customerRef ?? `cus_fake_${String(this.seq)}`,
               methodRef: req.paymentMethodToken || "pm_fake",
-              label: "visa •••• 4242",
+              brand: "visa",
+              last4: "4242",
               expiry: "12/34",
             },
           }

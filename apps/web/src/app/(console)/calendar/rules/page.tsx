@@ -286,7 +286,7 @@ async function ListingRow({ listing: l, locale }: { listing: PricingListing; loc
       data-testid="listing-row"
       className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 py-3.5 last:pb-0 md:col-span-full md:grid-cols-subgrid"
     >
-      <Link href={href} className="truncate text-sm font-semibold hover:underline">
+      <Link href={href} className="truncate-name text-sm font-semibold hover:underline">
         {l.title}
       </Link>
       <div className="order-3 col-span-2 md:order-none md:col-span-1">

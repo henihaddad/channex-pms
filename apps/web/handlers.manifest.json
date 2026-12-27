@@ -2446,6 +2446,13 @@
     "publicReason": "calendar_export"
   },
   {
+    "file": "src/app/api/v1/money-due/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "folio:read"
+  },
+  {
     "file": "src/app/api/v1/openapi.json/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2496,6 +2503,13 @@
     "wrapper": "withPermission.route",
     "permission": "export:execute",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/ask-to-pay/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "message:send"
   },
   {
     "file": "src/app/api/v1/reservations/[id]/cancel/route.ts",
@@ -2716,6 +2730,14 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "booking:read"
+  },
+  {
+    "file": "src/app/api/v1/transactions/export/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "export:execute",
+    "scope": "organization"
   },
   {
     "file": "src/app/oauth/metadata/resource/route.ts",

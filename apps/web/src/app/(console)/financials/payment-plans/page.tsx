@@ -14,6 +14,7 @@ import {
 } from "@/components/ui";
 import { channelName } from "@/lib/channels";
 import { listWords } from "@/lib/nights";
+import { capital, dotted } from "@/lib/format";
 import { planWords, type SayPlan } from "@/lib/payment-words";
 import { guard } from "@/server/guard";
 import { HowToPayForm } from "./how-to-pay";
@@ -134,7 +135,7 @@ async function Plans({ view: v, locale }: { view: PaymentPlansView; locale: stri
     <Card title={t("list.title")} {...(v.plans.length > 1 ? { description: t("list.hint") } : {})}>
       <ul className="flex flex-col divide-y divide-border">
         {v.plans.map((p) => {
-          const words = planWords(p, say, p.currency ?? v.currency, locale);
+          const words = capital(planWords(p, say, p.currency ?? v.currency, locale), locale);
           const unused = p.enabled && p.used === 0 && v.properties.length > 0;
           return (
             <li
@@ -158,18 +159,17 @@ async function Plans({ view: v, locale }: { view: PaymentPlansView; locale: stri
                 </Link>
                 {words === p.name ? null : <p className="mt-0.5 text-[13px]">{words}</p>}
                 <p className="mt-0.5 text-[13px] text-muted">
-                  {[
+                  {dotted(
+                    locale,
                     p.propertyIds.length > 0
                       ? t("list.some", { n: p.propertyIds.length })
                       : t("list.all"),
                     p.channels.length > 0
                       ? listWords(p.channels.map(channel), locale)
                       : t("list.anyChannel"),
-                    ...(p.keepCard && v.processor.keeps && p.parts.length > 0
-                      ? [t("list.card")]
-                      : []),
-                    ...(p.enabled ? [] : [t("list.off")]),
-                  ].join(" · ")}
+                    p.keepCard && v.processor.keeps && p.parts.length > 0 && t("list.card"),
+                    !p.enabled && t("list.off"),
+                  )}
                 </p>
                 {unused ? (
                   <p className="mt-1 text-[13px] text-warning" data-testid="plan-unused">

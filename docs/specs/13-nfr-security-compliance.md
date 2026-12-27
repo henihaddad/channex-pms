@@ -38,6 +38,10 @@ permanently, so this spec is a gate, not a wish list.
 - **PCI-5** Every read of payment metadata is audited with actor, reason, IP, and
   is rate-limited per subject. Bulk export of payment metadata is not possible
   through any interface.
+- **PCI-7** A card is kept only after the guest agreed to a sentence that names what it will pay and
+  when. We keep the processor's reference, the brand, the last four digits, the expiry and the moment
+  of the yes. The guest can take it back on their own page at any time, and the retention job forgets
+  it like every other card.
 - **PCI-6** CI blocks merges on secret-scanning and PAN-pattern hits in fixtures,
   seeds and tests.
 
@@ -97,6 +101,9 @@ else, so "we erased it" is true and "nobody can rewrite it" stays true.
 - Input validation on every boundary via a shared schema library; output encoding by
   default in the view layer.
 - Parameterised queries only; no string-built SQL, enforced by lint.
+- A spreadsheet export never carries a formula: a cell that begins with `=`, `+`, `-`, `@`, a tab or a
+  carriage return and is no plain number is written with an apostrophe in front, because a guest chooses
+  their own name. Every CSV goes through one function (core `csvText`).
 - File uploads: type and size limits, malware scanning, stored off the app domain,
   served via short-lived signed URLs, never executed.
 - Secrets in environment or a secret manager — never in the repo. Pre-commit and CI

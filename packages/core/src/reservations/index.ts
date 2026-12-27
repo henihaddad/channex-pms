@@ -23,8 +23,10 @@ export {
 } from "./ingest.js";
 export { MemoryBookingRepository } from "./memory-repo.js";
 export {
+  balanceMinor,
   bookingBalance,
   stayBill,
+  stayChoices,
   stayStatus,
   stayPhase,
   checkinFormState,
@@ -35,6 +37,7 @@ export {
   type BalanceInput,
   type StayStatus,
   type StayPhase,
+  type StayChoices,
   type CheckinFormState,
   type RevisionEvent,
 } from "./front-office.js";

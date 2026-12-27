@@ -3,7 +3,8 @@ import { asSystem, DrizzleReservationRepository } from "@pms/db";
 import { guestContact, guestMoneyView } from "@pms/jobs";
 import { engineDeps, orgBrand, orgForBooking } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
-import { exactMoney } from "@/lib/format";
+import { colon, dotted, exactMoney } from "@/lib/format";
+import { depositSentence, type SayBook } from "@/lib/payment-sentences";
 import { SiteMain } from "@/components/site";
 import { LinkButton } from "@/components/ui";
 import { PayLines } from "../../../../(guest)/guest/money";
@@ -69,11 +70,12 @@ export default async function ConfirmedPage({
           <p className="text-sm">
             {m ? (
               <>
-                {m.stay.place} · {stayRange(m.stay.arrival, m.stay.departure, locale)}
+                {dotted(locale, m.stay.place, stayRange(m.stay.arrival, m.stay.departure, locale))}
                 <br />
               </>
             ) : null}
-            {t("reference")}:{" "}
+            {t("reference")}
+            {colon(locale)}
             <strong data-testid="booking-reference">
               {m?.stay.reference ?? sp.ref ?? bookingId.slice(0, 8)}
             </strong>
@@ -84,8 +86,17 @@ export default async function ConfirmedPage({
                 <PayLines money={m} />
               </div>
               {m.deposit ? (
-                <p className="text-sm text-muted">
-                  {t("depositLine")}: {exactMoney(m.deposit.amountMinor, m.currency, locale)}
+                <p className="text-sm text-muted" data-testid="deposit-line">
+                  {depositSentence(
+                    {
+                      amountMinor: m.deposit.amountMinor,
+                      how: m.deposit.willBe,
+                      from: m.deposit.open ? m.today : m.deposit.opensOn,
+                    },
+                    m.currency,
+                    t as unknown as SayBook,
+                    locale,
+                  )}
                 </p>
               ) : null}
               {!m.online && m.howToPay && m.balance.kind === "due" ? (

@@ -1,7 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Card } from "@/components/ui";
 import { dayInText, exactMoney } from "@/lib/format";
-import { leftToGiveBack } from "../money-words";
+import { handWay, leftToGiveBack } from "../money-words";
 import { MoneyOutPage } from "../money-out-page";
 import { GiveBackForm } from "./give-back-form";
 
@@ -26,6 +26,7 @@ export default async function GiveBackPage({ params }: { params: Promise<{ id: s
               overMinor={leftToGiveBack(m)}
               cardMinor={m.back.cardMinor}
               handMinor={m.back.handMinor}
+              handWay={handWay(m.back.from.find((p) => !p.toCard)?.method)}
             />
           </Card>
           {m.back.from.length > 0 ? (

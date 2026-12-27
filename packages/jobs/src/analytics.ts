@@ -1,6 +1,7 @@
 import {
   cancellationSpike,
   channelMix,
+  csvText,
   kpis,
   lowOccupancy,
   median,
@@ -930,19 +931,8 @@ export async function runReport(
   }
 }
 
-export function toCsv(r: ReportResult): string {
-  const esc = (v: string | number | null) => {
-    const s = v === null ? "" : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return (
-    [
-      `# ${r.name} · generated ${r.generatedAt} · basis: ${r.basis}`,
-      r.columns.join(","),
-      ...r.rows.map((row) => row.map(esc).join(",")),
-    ].join("\n") + "\n"
-  );
-}
+export const toCsv = (r: ReportResult): string =>
+  csvText([[`# ${r.name} · generated ${r.generatedAt} · basis: ${r.basis}`], r.columns, ...r.rows]);
 
 export function toPdf(r: ReportResult): Uint8Array {
   const widths = r.columns.map((c, i) =>

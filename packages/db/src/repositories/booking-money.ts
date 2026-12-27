@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 
 /**
  * The SQL twins of core's money definitions (spec 08 §8.9): `countsFor` and `bookingBalance`. Any
@@ -42,3 +42,11 @@ export const dueByNowSql = (today: string, b = "b") => {
   const at = sql.raw(b);
   return sql`(${at}.status = 'cancelled' or ${at}.arrival_date <= ${today}::date or exists (select 1 from payment_schedule ps where ps.booking_id = ${at}.id and ps.state in ('scheduled', 'failed') and ps.due_on <= ${today}::date))`;
 };
+
+/**
+ * Whether somebody here has to give the damage deposit of booking `b` back: it is in cash and its day
+ * has come, or the card processor refused to return it. The others go back by themselves.
+ */
+export const depositWaitsSql = (today: string | SQL, b = "b") =>
+  sql`exists (select 1 from deposit d where d.booking_id = ${sql.raw(b)}.id and d.state = 'held'
+        and (d.last_error is not null or (d.how = 'cash' and (d.return_on <= ${today}::date or ${sql.raw(b)}.status = 'cancelled'))))`;

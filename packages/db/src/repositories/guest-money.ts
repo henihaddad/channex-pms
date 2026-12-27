@@ -1,19 +1,28 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
+  cardName,
   Id,
+  sameChannel,
   stayMoney,
   type AgreedInstalment,
   type CollectionHistory,
   type DepositHow,
   type DepositState,
   type Instalment,
+  type KeptCard,
   type Payment,
   type PaymentMethod,
   type StayMoneyFacts,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, uuids, type Tx } from "../tenant.js";
-import { balanceSql, otherChargesSql, paidSql, roomChargesSql } from "./booking-money.js";
+import {
+  balanceSql,
+  depositWaitsSql,
+  otherChargesSql,
+  paidSql,
+  roomChargesSql,
+} from "./booking-money.js";
 
 /** A stay's money as stored, with what a message or a list says next to it. */
 export interface StayFacts extends StayMoneyFacts {
@@ -244,6 +253,30 @@ export class DrizzleGuestMoneyRepository {
     });
   }
 
+  /** Deposits somebody here has to give back (`depositWaitsSql`), the longest waiting first. */
+  async depositsToHandBack(nowIso: string): Promise<Array<StayFacts & { deposit: DepositRow }>> {
+    const stays = await this.read(
+      depositWaitsSql(sql`(${nowIso}::timestamptz at time zone p.timezone)`),
+      nowIso,
+    );
+    if (stays.length === 0) return [];
+    const rows = await this.tx
+      .select()
+      .from(s.deposit)
+      .where(
+        and(
+          eq(s.deposit.state, "held"),
+          inArray(
+            s.deposit.bookingId,
+            stays.map((r) => r.bookingId),
+          ),
+        ),
+      )
+      .orderBy(asc(s.deposit.returnOn));
+    const byStay = new Map(stays.map((r) => [r.bookingId, r]));
+    return rows.map((r) => ({ ...byStay.get(r.bookingId)!, deposit: toDeposit(r) }));
+  }
+
   /** Stays with a kept card and an instalment that falls due in the next days: the guest is told first. */
   async dueSoon(nowIso: string, days: number): Promise<StayFacts[]> {
     const today = sql`(${nowIso}::timestamptz at time zone p.timezone)::date`;
@@ -271,15 +304,16 @@ export class DrizzleGuestMoneyRepository {
    * for this listing before that day, and the connection is young. Its guest booked long ago.
    */
   async cameWithConnection(bookingId: string): Promise<boolean> {
-    const rows = await rawRows<{ one: number }>(
+    const young = await rawRows<{ channel: string | null; code: string }>(
       this.tx,
-      sql`select 1 as one from booking b where b.id = ${bookingId}
-          and not exists (select 1 from booking x where x.property_id = b.property_id
-                and x.ota_name is not distinct from b.ota_name and x.created_at < b.created_at - interval '1 day')
-          and exists (select 1 from channel_connection c where c.property_id = b.property_id
-                and c.adapter_code <> 'direct' and c.created_at > b.created_at - interval '14 days')`,
+      sql`select b.ota_name as channel, c.adapter_code as code
+          from booking b join channel_connection c on c.property_id = b.property_id
+          where b.id = ${bookingId} and c.adapter_code <> 'direct'
+            and c.created_at > b.created_at - interval '14 days'
+            and not exists (select 1 from booking x where x.property_id = b.property_id
+                  and x.ota_name is not distinct from b.ota_name and x.created_at < b.created_at - interval '1 day')`,
     );
-    return rows.length > 0;
+    return young.some((c) => sameChannel(c.channel, c.code));
   }
 
   /** The agreement of a booking, written once when it is made. */
@@ -537,8 +571,7 @@ export class DrizzleGuestMoneyRepository {
         provider: r.provider ?? "",
         customerRef: r.customerRef!,
         methodRef: r.providerTokenRef!,
-        label:
-          [r.cardType, r.maskedNumber?.replaceAll("*", "•")].filter(Boolean).join(" ") || "card",
+        label: cardName(r.cardType, r.maskedNumber),
         expiry: r.expiry,
         consentAt: r.consentAt,
       });
@@ -549,11 +582,10 @@ export class DrizzleGuestMoneyRepository {
   async keepCard(
     bookingId: string,
     provider: string,
-    card: { customerRef: string; methodRef: string; label: string; expiry: string | null },
+    card: KeptCard,
     nowIso: string,
   ): Promise<void> {
     await this.forgetCard(bookingId);
-    const [brand = "", ...rest] = card.label.split(" ");
     await this.tx.insert(s.paymentInstrument).values({
       id: Id.next(),
       orgId: this.orgId,
@@ -562,9 +594,9 @@ export class DrizzleGuestMoneyRepository {
       provider,
       customerRef: card.customerRef,
       providerTokenRef: card.methodRef,
-      cardType: brand,
+      cardType: card.brand,
       // stored the way the table insists on (payment_instrument_no_pan): stars, never a whole number
-      maskedNumber: rest.join(" ").replaceAll("•", "*") || null,
+      maskedNumber: card.last4 ? `**** ${card.last4}` : null,
       expiry: card.expiry,
       consentAt: nowIso,
     });

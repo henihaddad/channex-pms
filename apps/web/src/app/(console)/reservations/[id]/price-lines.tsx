@@ -1,24 +1,10 @@
+import { chargesThatCount, type Charge } from "@pms/core";
 import type { FolioView, ReservationDetail } from "@pms/db";
 import { cn } from "@/components/ui";
 import { exactMoney } from "@/lib/format";
 
 type T = (key: string, values?: Record<string, string | number>) => string;
 type Line = FolioView["lines"][number];
-
-/** Charges without what was taken off again: a line and its reversal say nothing together. */
-export function chargesThatCount(
-  lines: readonly Pick<Line, "kind" | "description" | "amountMinor">[],
-): Array<{ kind: string; description: string; amountMinor: number }> {
-  const sums = new Map<string, { kind: string; description: string; amountMinor: number }>();
-  for (const l of lines) {
-    if (l.kind === "room") continue;
-    const key = `${l.kind} ${l.description}`;
-    const sum = sums.get(key);
-    if (sum) sum.amountMinor += l.amountMinor;
-    else sums.set(key, { kind: l.kind, description: l.description, amountMinor: l.amountMinor });
-  }
-  return [...sums.values()].filter((l) => l.amountMinor !== 0);
-}
 
 /**
  * What the stay costs, line by line, down to the number everything else on the card is measured
@@ -28,7 +14,6 @@ export function PriceLines({
   detail: d,
   nights,
   channel,
-  direct,
   lines,
   billMinor,
   t,
@@ -37,7 +22,6 @@ export function PriceLines({
   detail: ReservationDetail;
   nights: number;
   channel: string;
-  direct: boolean;
   lines: readonly Line[];
   /** What the guest is charged for here, all in all. */
   billMinor: number;
@@ -50,7 +34,13 @@ export function PriceLines({
   const price = nightly[0] ? Number(nightly[0].amountMinor) : null;
   const uniform = price !== null && nightly.every((x) => Number(x.amountMinor) === price);
   const charges = chargesThatCount(lines);
+  const services = chargesThatCount(
+    f.services.map((x) => ({ kind: "service", description: x.name, amountMinor: x.amountMinor })),
+  );
+  const words = (c: Charge) => (c.times > 1 ? `${c.description} × ${c.times}` : c.description);
   const gone = d.status === "cancelled";
+  // a channel that collects keeps its part first; otherwise the guest pays all of it here
+  const collected = d.paymentCollect === "ota";
   const row = (
     key: string,
     label: string,
@@ -74,40 +64,54 @@ export function PriceLines({
     </div>
   );
   return (
-    <dl className="flex flex-col text-sm" data-testid="money">
-      {row(
-        "nights",
-        uniform
-          ? t("money.nightsTimes", { n: nights, price: cash(price) })
-          : t("nights", { n: nights }),
-        f.roomRevenueMinor,
-        undefined,
-        gone,
-      )}
-      {f.extrasMinor > 0 ? row("extras", t("extras"), f.extrasMinor, undefined, gone) : null}
-      {f.taxesMinor > 0 ? row("taxes", t("taxes"), f.taxesMinor, undefined, gone) : null}
-      {f.otaCommissionMinor > 0
-        ? row("commission", t("money.commission", { channel }), f.otaCommissionMinor, "less", gone)
-        : null}
-      {f.withheldTaxesMinor > 0
-        ? row("withheld", t("withheldTaxes", { channel }), f.withheldTaxesMinor, "less", gone)
-        : null}
-      {row(
-        "total",
-        direct ? t("money.total") : t("expectedPayout"),
-        d.totalAmountMinor - f.withheldTaxesMinor - f.otaCommissionMinor,
-        "sum",
-        gone,
-      )}
-      {charges.map((c) => row(`${c.kind} ${c.description}`, c.description, c.amountMinor))}
-      {charges.length > 0 || gone
-        ? row(
-            "bill",
-            t(d.paymentCollect === "ota" ? "money.chargedHere" : "money.bill"),
-            billMinor,
-            "bill",
-          )
-        : null}
-    </dl>
+    <div>
+      <dl className="flex flex-col text-sm" data-testid="money">
+        {row(
+          "nights",
+          uniform
+            ? t("money.nightsTimes", { n: nights, price: cash(price) })
+            : t("nights", { n: nights }),
+          f.roomRevenueMinor,
+          undefined,
+          gone,
+        )}
+        {services.map((x) =>
+          row(`service ${x.description}`, words(x), x.amountMinor, undefined, gone),
+        )}
+        {f.taxesMinor > 0 ? row("taxes", t("taxes"), f.taxesMinor, undefined, gone) : null}
+        {collected && f.otaCommissionMinor > 0
+          ? row(
+              "commission",
+              t("money.commission", { channel }),
+              f.otaCommissionMinor,
+              "less",
+              gone,
+            )
+          : null}
+        {f.withheldTaxesMinor > 0
+          ? row("withheld", t("withheldTaxes", { channel }), f.withheldTaxesMinor, "less", gone)
+          : null}
+        {row(
+          "total",
+          collected ? t("expectedPayout") : t("money.total"),
+          d.totalAmountMinor - f.withheldTaxesMinor - (collected ? f.otaCommissionMinor : 0),
+          "sum",
+          gone,
+        )}
+        {charges.map((c) => row(`${c.kind} ${c.description}`, words(c), c.amountMinor))}
+        {charges.length > 0 || gone
+          ? row("bill", t(collected ? "money.chargedHere" : "money.bill"), billMinor, "bill")
+          : null}
+      </dl>
+      {!collected && !gone && f.otaCommissionMinor > 0 ? (
+        <p className="mt-1 text-xs text-muted" data-testid="commission">
+          {t("money.commissionNote", {
+            channel,
+            amount: cash(f.otaCommissionMinor),
+            left: cash(billMinor - f.otaCommissionMinor),
+          })}
+        </p>
+      ) : null}
+    </div>
   );
 }

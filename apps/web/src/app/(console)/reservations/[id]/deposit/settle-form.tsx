@@ -34,6 +34,8 @@ export function SettleForm({
   const damageMinor = keep === "some" ? (parsePrice(damage, currency) ?? 0) : 0;
   const kept = Math.min(damageMinor, amountMinor);
   const back = amountMinor - kept;
+  /** Something is to be kept, and nobody has said how much: there is nothing to announce yet. */
+  const open = keep === "some" && kept <= 0;
   const goesBack =
     how === "hold" ? "settle.letGo" : how === "charge" ? "settle.toCard" : "settle.byHand";
   return (
@@ -84,7 +86,7 @@ export function SettleForm({
         testId="deposit-effects"
         lines={[
           ...(kept > 0 ? [t("settle.kept", { amount: cash(kept) })] : []),
-          ...(back > 0 ? [t(goesBack, { amount: cash(back) })] : []),
+          ...(back > 0 && !open ? [t(goesBack, { amount: cash(back) })] : []),
           ...(damageMinor > amountMinor
             ? [t("settle.more", { amount: cash(damageMinor - amountMinor) })]
             : []),
@@ -92,9 +94,11 @@ export function SettleForm({
       />
       <div className="flex flex-wrap gap-2">
         <SubmitButton pendingLabel={t("settle.saving")} testId="settle-submit">
-          {kept > 0
-            ? t("settle.submitSome", { amount: cash(kept) })
-            : t("settle.submitAll", { amount: cash(amountMinor) })}
+          {open
+            ? t("settle.submitOpen")
+            : kept > 0
+              ? t("settle.submitSome", { amount: cash(kept) })
+              : t("settle.submitAll", { amount: cash(amountMinor) })}
         </SubmitButton>
         <LinkButton href={`/reservations/${stay.bookingId}#money`}>{t("give.home")}</LinkButton>
       </div>

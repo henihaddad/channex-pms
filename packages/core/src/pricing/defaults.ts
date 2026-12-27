@@ -143,6 +143,12 @@ export function channelName(raw: string | null | undefined, direct = CHANNEL_NAM
   return k === "other" && raw ? raw : CHANNEL_NAMES[k];
 }
 
+/** Whether two names mean one channel: a booking says "Booking.com", its connection "BookingCom". */
+export function sameChannel(a: string | null | undefined, b: string | null | undefined): boolean {
+  const plain = (raw: string) => raw.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return plain(channelName(a)) === plain(channelName(b));
+}
+
 /**
  * What the guest sees on a channel: the local rate plus that channel's markup, rounded
  * the way the property asked. Half-up, so a markup never rounds a price below the local

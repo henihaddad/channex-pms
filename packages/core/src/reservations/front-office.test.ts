@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { LocalDate } from "../shared/local-date.js";
 import {
+  balanceMinor,
   bookingBalance,
   checkinFormState,
   revisionEvent,
   splitFullName,
   spreadTotal,
+  stayChoices,
   stayPhase,
   stayStatus,
 } from "./front-office.js";
@@ -102,6 +104,28 @@ describe("bookingBalance", () => {
   });
 });
 
+describe("balanceMinor", () => {
+  it("is what the guest owes above zero, what they have to get back below it, and nothing else", () => {
+    const stay = {
+      status: "new",
+      paymentCollect: "property",
+      totalMinor: 30_000,
+      roomChargesMinor: 0,
+      otherChargesMinor: 2_500,
+      paidMinor: 0,
+    };
+    const of = (i: Partial<typeof stay>) => balanceMinor(bookingBalance({ ...stay, ...i }));
+    // the nights count from the moment of booking, before any of them was posted
+    expect(of({})).toBe(32_500);
+    expect(of({ paidMinor: 9_000 })).toBe(23_500);
+    expect(of({ paidMinor: 32_500 })).toBe(0);
+    expect(of({ status: "cancelled", otherChargesMinor: 0, paidMinor: 9_000 })).toBe(-9_000);
+    // the channel has it: only what was added here is owed here
+    expect(of({ paymentCollect: "ota" })).toBe(2_500);
+    expect(of({ paymentCollect: "ota", otherChargesMinor: 0, paidMinor: 30_000 })).toBe(0);
+  });
+});
+
 describe("stayStatus", () => {
   const s = {
     status: "new",
@@ -119,6 +143,34 @@ describe("stayStatus", () => {
     expect(stayStatus({ ...s, unassignedRooms: 1, unacknowledged: true })).toBe("needs_room");
     expect(stayStatus({ ...s, mappingState: "unmapped_room" })).toBe("needs_room");
     expect(stayStatus({ ...s, status: "cancelled", unassignedRooms: 1 })).toBe("cancelled");
+  });
+});
+
+describe("stayChoices", () => {
+  const at = (today: string, stayStates: string[] = ["expected"], status = "new") =>
+    stayChoices({ status, today, departureDate: "2026-11-17", stayStates });
+  const all = { move: true, cancel: true, dates: true, code: true };
+  const none = { move: false, cancel: false, dates: false, code: false };
+
+  it("leaves everything open while there are nights left", () => {
+    expect(at("2026-11-01")).toEqual(all);
+    expect(at("2026-11-16", ["checked_in"])).toEqual(all);
+  });
+  it("lets a guest stay on, on the day they leave and after it", () => {
+    const longer = { move: false, cancel: false, dates: true, code: true };
+    expect(at("2026-11-17", ["checked_in"])).toEqual(longer);
+    expect(at("2026-11-19", ["checked_in"])).toEqual(longer);
+    expect(at("2026-11-19", ["checked_out", "checked_in"])).toEqual(longer);
+  });
+  it("closes a stay whose guests have left or never came, and a cancelled one", () => {
+    expect(at("2026-11-18")).toEqual(none);
+    expect(at("2026-11-18", ["checked_out"])).toEqual(none);
+    expect(at("2026-11-18", ["no_show"])).toEqual(none);
+    expect(at("2026-11-01", ["expected"], "cancelled")).toEqual(none);
+  });
+  it("has no use for a door code once everybody has gone home early", () => {
+    expect(at("2026-11-16", ["checked_out"])).toEqual({ ...all, code: false });
+    expect(at("2026-11-16", ["checked_out", "expected"])).toEqual(all);
   });
 });
 

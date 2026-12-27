@@ -77,6 +77,17 @@ export interface StaffBookingInput {
   nowIso: string;
 }
 
+/** Where a booking made here says it came from. */
+const OWN_SOURCES: readonly string[] = ["direct", "staff", "phone", "walk_in"];
+
+/**
+ * Whether this system owns a booking end to end, so that it is changed and cancelled here. A
+ * channel's booking is changed on the channel and comes back as a revision (spec 08 §8.4): to
+ * cancel it here would leave the guest with a stay that nobody expects.
+ */
+export const ownBooking = (otaName: string | null | undefined): boolean =>
+  OWN_SOURCES.includes(otaName ?? "");
+
 /**
  * Staff and direct bookings are revisions like any other (spec 08 §8.11): the
  * result goes through the same apply path as an OTA revision, so availability,

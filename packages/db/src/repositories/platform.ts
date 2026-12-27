@@ -765,9 +765,8 @@ export class DrizzlePlatformRepository {
 
   /** The documented JSON export (§12.3): bookings, guests, ARI history, messages, invoices; the tenant owns all of it. */
   async exportTables(): Promise<Record<string, unknown[]>> {
-    const q = async (name: string, query: ReturnType<typeof sql>) =>
-      [name, await rawRows<Record<string, unknown>>(this.tx, query)] as const;
-    const parts = await Promise.all([
+    const q = (name: string, query: ReturnType<typeof sql>) => ({ name, query });
+    const tables = [
       q(
         "organization",
         sql`select id, name, slug, country, default_currency, locale, created_at from organization where id = ${this.orgId}`,
@@ -832,9 +831,10 @@ export class DrizzlePlatformRepository {
         "audit_log",
         sql`select seq, actor, action, subject, occurred_at from audit_log where org_id = ${this.orgId} order by seq`,
       ),
-    ]);
+    ];
     const out: Record<string, unknown[]> = {};
-    for (const [name, rows] of parts) out[name] = rows;
+    for (const { name, query } of tables)
+      out[name] = await rawRows<Record<string, unknown>>(this.tx, query);
     // sealed columns are opened so the tenant leaves with readable data, not ciphertext
     for (const g of out.guests as Array<Record<string, unknown>>)
       for (const k of ["name_enc", "surname_enc", "email_enc", "phone_enc"])

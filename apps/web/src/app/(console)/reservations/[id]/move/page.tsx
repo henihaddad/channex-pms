@@ -1,12 +1,12 @@
 import { cache } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
+import { ownBooking } from "@pms/core";
 import { Alert, Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { channelName } from "@/lib/channels";
-import { money, nightsBetween, stay as stayDates } from "@/lib/format";
+import { dotted, money, nightsBetween, stay as stayDates } from "@/lib/format";
 import { listWords } from "@/lib/nights";
 import { guard } from "@/server/guard";
 import type { MoveView } from "@/server/moves";
-import { DIRECT_SOURCES } from "@/server/reservations";
 import { ClashCard, clashNights } from "./clash-card";
 import { loadMove } from "./move.actions";
 import { MoveForm, type PlaceCard } from "./move-form";
@@ -74,7 +74,13 @@ export default async function MovePage({
         description={
           <>
             <bdi>{from}</bdi>
-            {` · ${stayDates(stay.arrivalDate, stay.departureDate, locale)} · ${tr("nights", { n: total })} · ${channelName(stay.otaName)}`}
+            {" · "}
+            {dotted(
+              locale,
+              stayDates(stay.arrivalDate, stay.departureDate, locale),
+              tr("nights", { n: total }),
+              channelName(stay.otaName, tr("direct")),
+            )}
           </>
         }
       />
@@ -193,13 +199,12 @@ async function Choice({
     return {
       roomTypeId: p.roomTypeId,
       name: place,
-      facts: [
+      facts: dotted(
+        locale,
         p.city,
         t("where.sleeps", { n: p.maxOccupancy }),
-        p.left > 1 ? t("where.left", { n: p.left }) : null,
-      ]
-        .filter(Boolean)
-        .join(" · "),
+        p.left > 1 && t("where.left", { n: p.left }),
+      ),
       best: i === 0 && !tooSmall ? t("where.best") : null,
       sameProperty: p.propertyId === stay.propertyId ? t("where.same") : null,
       tooSmall: tooSmall ? t("where.small", { n: stay.guests }) : null,
@@ -238,7 +243,7 @@ async function Choice({
         t("effects.pays", { name, amount: pays }),
         t("effects.follows"),
         ...(nights.from > stay.arrivalDate ? [t("effects.oldKey")] : []),
-        DIRECT_SOURCES.includes(stay.otaName)
+        ownBooking(stay.otaName)
           ? t("effects.tell", { name })
           : t("effects.tellOta", { name, channel, from }),
       ]}

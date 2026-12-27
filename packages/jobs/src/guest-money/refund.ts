@@ -15,6 +15,7 @@ import {
 export interface GiveBackRequest {
   bookingId: string;
   amountMinor: number;
+  /** Read by the guest on the bill. Needed for more than was theirs to have back already. */
   reason: string;
   /**
    * What goes back beyond what the guest had paid too much is taken off the price. Without it the
@@ -24,7 +25,7 @@ export interface GiveBackRequest {
   /** Only what the card processor can give back by itself; the rest is left for a person. */
   cardOnly?: boolean;
   /** How somebody hands back what was not paid by card. */
-  how?: Extract<PaymentMethod, "cash" | "bank_transfer">;
+  how?: Extract<PaymentMethod, "cash" | "bank_transfer" | "card">;
   by: MoneyActor;
 }
 
@@ -64,7 +65,6 @@ export async function writeRefund(
   const reason = req.reason.trim();
   if (!Number.isInteger(req.amountMinor) || req.amountMinor <= 0)
     throw new GuestMoneyError("amount", "an amount to give back is required");
-  if (!reason) throw new GuestMoneyError("reason", "a reason is required");
   const repo = moneyRepo(tx, orgId);
   const stay = await repo.facts(req.bookingId, nowIso, true);
   if (!stay) throw new GuestMoneyError("not_found", "booking not found");
@@ -75,6 +75,13 @@ export async function writeRefund(
     throw new GuestMoneyError("too_much", "more than the guest ever paid");
   const none = { bookingId: req.bookingId, cards: [], byHandMinor: 0, discountMinor: 0 };
   if (parts.length === 0) return none;
+  const total = parts.reduce((n, p) => n + p.amountMinor, 0);
+  const { balance } = stayMoney(stay, stay.today);
+  // what is on its way to a card already is not still to be given back
+  const underWay = payments.reduce((n, p) => n + (p.state === "refunding" ? -p.amountMinor : 0), 0);
+  const owedBack = (balance.kind === "back" ? balance.backMinor : 0) - underWay;
+  const beyond = discountIn(total, owedBack);
+  if (beyond > 0 && !reason) throw new GuestMoneyError("reason", "a reason is required");
   if (parts.some((p) => p.toCard)) {
     const provider = await paymentsFor(tx, orgId, deps.payments);
     if (provider.kind === "unconfigured") {
@@ -94,7 +101,7 @@ export async function writeRefund(
         method: part.toCard ? "card" : (req.how ?? part.method),
         amountMinor: -part.amountMinor,
         state: part.toCard ? "refunding" : "refunded",
-        reason,
+        ...(reason ? { reason } : {}),
         refundOf: from.id,
         receivedAt: nowIso,
       },
@@ -105,12 +112,7 @@ export async function writeRefund(
     else written.byHandMinor += part.amountMinor;
   }
 
-  const total = parts.reduce((n, p) => n + p.amountMinor, 0);
-  const { balance } = stayMoney(stay, stay.today);
-  // what is on its way to a card already is not still to be given back
-  const underWay = payments.reduce((n, p) => n + (p.state === "refunding" ? -p.amountMinor : 0), 0);
-  const owedBack = (balance.kind === "back" ? balance.backMinor : 0) - underWay;
-  written.discountMinor = req.lowerPrice ? discountIn(total, owedBack) : 0;
+  written.discountMinor = req.lowerPrice ? beyond : 0;
   if (written.discountMinor > 0)
     await billing.addLine(
       payments.find((p) => p.id === parts[0]!.paymentId)!.folioId,

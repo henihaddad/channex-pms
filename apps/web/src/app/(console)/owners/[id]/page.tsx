@@ -15,7 +15,7 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { EXPENSE_CATEGORIES } from "@/server/owners";
-import { money, percent } from "@/lib/format";
+import { arrow, colon, dotted, money, percent } from "@/lib/format";
 import {
   addDocumentAction,
   generateStatementAction,
@@ -24,6 +24,7 @@ import {
   saveAgreementAction,
   setPayoutDetailsAction,
 } from "../owners.actions";
+import { languageItself } from "@/lib/iso";
 
 /** One load per request: the title and the page read the same owner. */
 const ownerFor = cache((id: string) => guard(() => loadOwner({ id })));
@@ -33,16 +34,6 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const [v, t] = await Promise.all([ownerFor(id), getTranslations("owners")]);
   return { title: v?.owner.name ?? t("owner") };
 }
-
-/** A language named in itself ("Français"); the code when the runtime does not know it. */
-const languageName = (code: string): string => {
-  try {
-    const n = new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
-    return n.charAt(0).toLocaleUpperCase(code) + n.slice(1);
-  } catch {
-    return code;
-  }
-};
 
 /**
  * Owner detail: agreements with every term visible, portal access, payout destination, documents,
@@ -85,7 +76,7 @@ export default async function OwnerPage({ params }: { params: Promise<{ id: stri
         <Card className="space-y-3 text-sm">
           <p>
             {label("ownerType", v.owner.type)} · {v.owner.email ?? "—"} · {v.owner.phone ?? "—"} ·{" "}
-            {languageName(v.owner.locale)}
+            {languageItself(v.owner.locale)}
           </p>
           <p>
             {t("payoutDestination")}:{" "}
@@ -170,16 +161,24 @@ export default async function OwnerPage({ params }: { params: Promise<{ id: stri
               data-testid="agreement-row"
             >
               <p className="font-medium">
-                {a.propertyTitle} · {t("version", { n: a.version })} · {a.effectiveFrom} →{" "}
-                {a.effectiveTo ?? t("openEnded")}
+                {dotted(
+                  locale,
+                  a.propertyTitle,
+                  t("version", { n: a.version }),
+                  `${a.effectiveFrom} ${arrow(locale)} ${a.effectiveTo ?? t("openEnded")}`,
+                )}
               </p>
               <p>
                 {describeModel(
                   a.model as { kind: string; rateBps?: number; amountMinor?: number },
                   a.currency,
                 )}{" "}
-                · {t("basis")}: <strong>{label("basisLabel", a.commissionBasis)}</strong> ·{" "}
-                {t("cleaning")}: {label("cleaningKind", a.cleaningFees.kind)} · {t("ownerStays")}:{" "}
+                · {t("basis")}
+                {colon(locale)}
+                <strong>{label("basisLabel", a.commissionBasis)}</strong> · {t("cleaning")}
+                {colon(locale)}
+                {label("cleaningKind", a.cleaningFees.kind)} · {t("ownerStays")}
+                {colon(locale)}
                 {label("ownerStayKind", a.ownerStays.kind)}
                 {a.ownerStayAllowanceNights !== null
                   ? ` (${t("nightsFreeN", { n: a.ownerStayAllowanceNights })})`

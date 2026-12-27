@@ -1,8 +1,13 @@
 import { cache } from "react";
 import Link from "@/components/link";
+import { LinkedText } from "@/components/linked-text";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
+  bookingReference,
+  cardRefusal,
+  cardName,
   checkinFormState,
+  ownBooking,
   revisionEvent,
   stayStatus,
   type RevisionEvent,
@@ -27,6 +32,7 @@ import {
   day,
   dayMonth,
   dayThere,
+  dotted,
   exactMoney,
   instant,
   moment,
@@ -34,9 +40,9 @@ import {
   nightsBetween,
   stay,
 } from "@/lib/format";
+import { codeName } from "@/lib/iso";
 import { channelName } from "@/lib/channels";
 import { guard } from "@/server/guard";
-import { DIRECT_SOURCES } from "@/server/reservations";
 import { sendReplyAction, writeToGuestAction } from "../../inbox/inbox.actions";
 import {
   acknowledgeAction,
@@ -108,12 +114,12 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
   ]);
   const d = v.detail;
   const { moves, moved, clash } = v.whereabouts;
-  const channel = channelName(d.otaName);
-  const direct = DIRECT_SOURCES.includes(d.otaName ?? "");
+  const channel = channelName(d.otaName, t("direct"));
+  const direct = ownBooking(d.otaName);
   const lead = d.rooms[0]?.guestNames[0];
   const guestName = lead ? `${lead.name} ${lead.surname}`.trim() : (d.otaReservationCode ?? "—");
   const firstName = lead?.name ?? guestName;
-  const ref = d.otaReservationCode ?? d.id.slice(0, 8).toUpperCase();
+  const ref = d.otaReservationCode ?? bookingReference(d.id);
   const isSingle = d.propertyKind === "single_unit";
   const nights = nightsBetween(d.arrivalDate, d.departureDate);
   const adults = d.rooms.reduce((a, r) => a + r.occupancy.adults, 0);
@@ -166,34 +172,45 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
   });
   const by = direct ? t("tl.byYou") : t("tl.by", { channel });
   const revText = (ev: RevisionEvent, at: string): [string, string] => {
-    if (ev.kind === "booked") return [t("tl.booked"), `${channel} · ${when(at)} · ${ref}`];
-    if (ev.kind === "cancelled") return [t("tl.cancelled"), `${by} · ${when(at)}`];
+    if (ev.kind === "booked") return [t("tl.booked"), dotted(locale, channel, when(at), ref)];
+    if (ev.kind === "cancelled") return [t("tl.cancelled"), dotted(locale, by, when(at))];
     if (ev.kind === "dates_changed")
       return [
         t("tl.datesChanged", { range: range(ev.to.arrival, ev.to.departure, locale) }),
-        `${by} · ${when(at)} · ${t("tl.was", { value: range(ev.from.arrival, ev.from.departure, locale) })}`,
+        dotted(
+          locale,
+          by,
+          when(at),
+          t("tl.was", { value: range(ev.from.arrival, ev.from.departure, locale) }),
+        ),
       ];
     if (ev.kind === "guests_changed")
       return [
         t("tl.guestsChanged", { n: ev.to }),
-        `${by} · ${when(at)} · ${t("tl.was", { value: ev.from })}`,
+        dotted(locale, by, when(at), t("tl.was", { value: ev.from })),
       ];
     if (ev.kind === "amount_changed")
       return [
         t("tl.totalChanged", { amount: cur(ev.toMinor) }),
-        `${by} · ${when(at)}${ev.fromMinor !== null ? ` · ${t("tl.was", { value: cur(ev.fromMinor) })}` : ""}`,
+        dotted(
+          locale,
+          by,
+          when(at),
+          ev.fromMinor !== null && t("tl.was", { value: cur(ev.fromMinor) }),
+        ),
       ];
-    return [t("tl.updated"), `${by} · ${when(at)}`];
+    return [t("tl.updated"), dotted(locale, by, when(at))];
   };
   const eventBy = (e: (typeof d.events)[number]) => {
     if (e.kind === "paid" || e.kind === "gave_back") return t(`money.list.method.${e.detail}`);
+    if (e.kind === "card_refused") return t(`money.refusal.${cardRefusal(e.detail ?? "")}`);
     if (e.kind === "form_done" || (e.kind === "deposit_left" && !e.byStaff)) return t("tl.guest");
     return t(e.byStaff ? "tl.staff" : "tl.automation");
   };
   const timeline = [
     ...revEvents.map(({ at, ev }) => {
       const [title, sub] = revText(ev, at);
-      return { at, title, sub, accent: ev.kind !== "booked" };
+      return { at, title, sub, accent: ev.kind !== "booked", first: ev.kind === "booked" };
     }),
     ...d.events.map((e) => ({
       at: e.at,
@@ -205,18 +222,28 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           : t(`tl.${e.kind}`, {
               amount: e.amountMinor === null ? "" : exactMoney(e.amountMinor, d.currency, locale),
             }),
-      sub: `${eventBy(e)} · ${when(e.at)}`,
+      sub: dotted(locale, eventBy(e), when(e.at)),
       accent: false,
+      first: false,
     })),
     ...moves.map((m) => ({
       at: m.at,
       title: t("tl.moved", { place: m.to.title }),
-      sub: [m.byName ?? t("tl.byYou"), when(m.at), t("tl.was", { value: m.from.title })].join(
-        " · ",
+      sub: dotted(
+        locale,
+        m.byName ?? t("tl.byYou"),
+        when(m.at),
+        t("tl.was", { value: m.from.title }),
       ),
       accent: true,
+      first: false,
     })),
-  ].sort((a, b) => instant(b.at).getTime() - instant(a.at).getTime());
+  ].sort(
+    (a, b) =>
+      instant(b.at).getTime() - instant(a.at).getTime() ||
+      // paid in the second it was booked: the booking still came first
+      Number(a.first) - Number(b.first),
+  );
 
   const latest = revEvents[revEvents.length - 1];
   const datesChange =
@@ -264,8 +291,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     none: t("ending.ota", { channel }),
   });
   const disabledBtn = buttonClasses("secondary", "md", "cursor-not-allowed opacity-50", true);
-  const over = d.departureDate <= v.today;
-  const canGo = d.status !== "cancelled" && !over;
+  const open = v.open;
   const tile = (label: string, value: string, sub: string) => (
     <div className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-4">
       <span className="text-xs font-semibold text-muted">{label}</span>
@@ -300,7 +326,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           clash={clash}
           bookingId={d.id}
           guestFallback={t("guest")}
-          open={canGo}
+          open={open.move}
           t={tm}
           locale={locale}
         />
@@ -321,17 +347,25 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
           otaName={d.otaName}
           direct={direct}
           name={firstName}
-          canMoveBack={canGo && v.can.move}
+          canMoveBack={open.move && v.can.move}
           when={when}
           t={tm}
         />
       ) : null}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]">
+        {/* On a phone the two columns are one, in the order a colleague needs it: who comes and when,
+            how to reach them, the money, then what to do. `contents` lets the cards mix. */}
         {/* ------------------------------------------------ main column */}
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-5 max-lg:contents">
           <Card
+            className="max-lg:order-1"
             title={d.propertyTitle}
-            description={`${stay(d.arrivalDate, d.departureDate, locale)} · ${t("nights", { n: nights })} · ${partyWords(adults, children, t)}`}
+            description={dotted(
+              locale,
+              stay(d.arrivalDate, d.departureDate, locale),
+              t("nights", { n: nights }),
+              partyWords(adults, children, t),
+            )}
           >
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-2">
@@ -364,66 +398,70 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   </form>
                 ) : null}
               </div>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                {tile(
-                  t("tiles.checkIn"),
-                  day(d.arrivalDate, locale).split(" ").slice(0, 2).join(" "),
-                  t("tiles.from", { time: d.checkInTime }),
-                )}
-                {tile(
-                  t("tiles.checkOut"),
-                  day(d.departureDate, locale).split(" ").slice(0, 2).join(" "),
-                  t("tiles.by", { time: d.checkOutTime }),
-                )}
-                {tile(
-                  t("tiles.room"),
-                  unitLabel,
-                  firstRoom?.maxOccupancy
-                    ? t("tiles.sleeps", { units: d.rooms.length, n: firstRoom.maxOccupancy })
-                    : t("tiles.units", { units: d.rooms.length }),
-                )}
-                <DoorCodeTile
-                  bookingId={d.id}
-                  propertyId={d.propertyId}
-                  status={d.status}
-                  credential={
-                    cred
-                      ? {
-                          id: cred.id,
-                          valueMasked: cred.valueMasked,
-                          validity: t("tiles.validity", {
-                            from: moment(cred.validFrom, d.timezone, locale),
-                            to: moment(cred.validTo, d.timezone, locale),
-                          }),
-                        }
-                      : null
-                  }
-                  labels={{
-                    title: t("tiles.doorCode"),
-                    issue: t("issueCode"),
-                    reveal: t("reveal"),
-                    notIssued: t("tiles.notIssued"),
-                    validity: t("tiles.validity", { from: "{from}", to: "{to}" }),
-                    kind: t("tiles.accessKind"),
-                    kinds: {
-                      door_code: t("rooms.credential.door_code"),
-                      smart_lock: t("rooms.credential.smart_lock"),
-                      lockbox: t("rooms.credential.lockbox"),
-                      key_handover: t("rooms.credential.key_handover"),
-                    },
-                  }}
-                  locale={locale}
-                  timeZone={d.timezone}
-                />
+              <div className="@container">
+                <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-4">
+                  {tile(
+                    t("tiles.checkIn"),
+                    day(d.arrivalDate, locale).split(" ").slice(0, 2).join(" "),
+                    t("tiles.from", { time: d.checkInTime }),
+                  )}
+                  {tile(
+                    t("tiles.checkOut"),
+                    day(d.departureDate, locale).split(" ").slice(0, 2).join(" "),
+                    t("tiles.by", { time: d.checkOutTime }),
+                  )}
+                  {tile(
+                    t("tiles.room"),
+                    unitLabel,
+                    firstRoom?.maxOccupancy
+                      ? t("tiles.sleeps", { units: d.rooms.length, n: firstRoom.maxOccupancy })
+                      : t("tiles.units", { units: d.rooms.length }),
+                  )}
+                  <DoorCodeTile
+                    bookingId={d.id}
+                    propertyId={d.propertyId}
+                    open={open.code}
+                    credential={
+                      cred
+                        ? {
+                            id: cred.id,
+                            valueMasked: cred.valueMasked,
+                            validity: t("tiles.validity", {
+                              from: moment(cred.validFrom, d.timezone, locale),
+                              to: moment(cred.validTo, d.timezone, locale),
+                            }),
+                          }
+                        : null
+                    }
+                    labels={{
+                      title: t("tiles.doorCode"),
+                      issue: t("issueCode"),
+                      reveal: t("reveal"),
+                      notIssued: t("tiles.notIssued"),
+                      validity: t("tiles.validity", { from: "{from}", to: "{to}" }),
+                      kind: t("tiles.accessKind"),
+                      kinds: {
+                        door_code: t("rooms.credential.door_code"),
+                        smart_lock: t("rooms.credential.smart_lock"),
+                        lockbox: t("rooms.credential.lockbox"),
+                        key_handover: t("rooms.credential.key_handover"),
+                      },
+                    }}
+                    locale={locale}
+                    timeZone={d.timezone}
+                  />
+                </div>
               </div>
             </div>
           </Card>
 
           <MoneyCard
+            className="max-lg:order-3"
             money={v.money}
             stay={{ bookingId: d.id, propertyId: d.propertyId }}
             name={firstName}
             channel={channel}
+            payout={d.paymentCollect === "ota" ? d.paymentType : null}
             rights={v.can}
             folios={v.folios}
             price={
@@ -432,15 +470,11 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   detail={d}
                   nights={nights}
                   channel={channel}
-                  direct={direct}
                   lines={lines}
                   billMinor={v.money.billMinor}
                   t={t}
                   locale={locale}
                 />
-                {d.paymentType ? (
-                  <p className="text-[13px] text-muted">{t(`paymentTypes.${d.paymentType}`)}</p>
-                ) : null}
                 {datesChange ? (
                   <div
                     className="rounded-control border border-accent/30 bg-accent-soft/50 px-4 py-3 text-[13px] text-accent-soft-foreground"
@@ -469,7 +503,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 <InstrumentPanel
                   bookingId={d.id}
                   count={d.instruments.length}
-                  label={t("revealInstrument")}
+                  label={t("revealInstrument", { channel })}
                   currency={d.currency}
                   locale={locale}
                   words={{
@@ -504,6 +538,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
 
           {convo !== undefined ? (
             <Card
+              className="max-lg:order-5"
               title={t("conversation.title")}
               actions={
                 convo ? (
@@ -528,7 +563,9 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                           : "self-end bg-accent text-accent-foreground",
                       )}
                     >
-                      <p className="whitespace-pre-wrap">{m.body}</p>
+                      <p className="wrap-break-word whitespace-pre-wrap">
+                        <LinkedText>{m.body}</LinkedText>
+                      </p>
                       <p
                         className={cn(
                           "mt-1 text-[11px]",
@@ -576,9 +613,10 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
 
           <Card
             id="rooms"
+            className="max-lg:order-6"
             title={t("rooms.title")}
             actions={
-              !isSingle && d.status !== "cancelled" ? (
+              !isSingle && open.move ? (
                 <form action={autoAssignAction}>
                   {hidden()}
                   <SubmitButton variant="secondary" size="sm">
@@ -600,22 +638,30 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                       <span className="text-warning">{t("stayStatus.needs_room_short")}</span>
                     )}
                     {r.ratePlanTitle ? (
-                      <span className="font-normal text-muted"> · {r.ratePlanTitle}</span>
+                      <span className="font-normal text-muted">
+                        {" · "}
+                        <bdi>{r.ratePlanTitle}</bdi>
+                      </span>
                     ) : null}
                     <span className="font-normal text-muted">
-                      {" "}
-                      · {partyWords(r.occupancy.adults, r.occupancy.children, t)}
-                      {r.occupancy.ages?.length
-                        ? ` (${t("rooms.ages", { ages: r.occupancy.ages.join(", ") })})`
-                        : ""}
+                      {" · "}
+                      <bdi>
+                        {partyWords(r.occupancy.adults, r.occupancy.children, t)}
+                        {r.occupancy.ages?.length
+                          ? ` (${t("rooms.ages", { ages: r.occupancy.ages.join(", ") })})`
+                          : ""}
+                      </bdi>
                     </span>
                   </p>
                   <p className="text-xs text-muted">
-                    {r.days
-                      .map((x) => `${day(x.date, locale)} ${cur(Number(x.amountMinor))}`)
-                      .join(" · ")}
+                    {dotted(
+                      locale,
+                      ...r.days.map((x) => `${day(x.date, locale)} ${cur(Number(x.amountMinor))}`),
+                    )}
                   </p>
-                  {!isSingle ? (
+                  {!isSingle && !open.move ? (
+                    <p className="text-xs text-muted">{r.unitName ?? t("rooms.noUnit")}</p>
+                  ) : !isSingle ? (
                     <AssignUnit
                       bookingId={d.id}
                       propertyId={d.propertyId}
@@ -632,11 +678,13 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                         go: r.assignedUnitId ? t("rooms.move") : t("assign"),
                       }}
                     />
-                  ) : (
+                  ) : open.move ? (
                     <p className="text-xs text-muted">{t("singleUnitNoAssign")}</p>
-                  )}
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <Chip size="sm">{t(`rooms.state.${r.stayState}`)}</Chip>
+                  ) : null}
+                  <div className="flex flex-wrap items-center gap-2 text-xs empty:hidden">
+                    {d.status === "cancelled" ? null : (
+                      <Chip size="sm">{t(`rooms.state.${r.stayState}`)}</Chip>
+                    )}
                     {v.noShow.has(r.id) && v.can.checkIn ? (
                       <EndStayForm
                         action={noShowAction}
@@ -698,7 +746,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             ) : null}
           </Card>
 
-          <Card title={t("notes")}>
+          <Card title={t("notes")} className="max-lg:order-8">
             {v.notes.length > 0 ? (
               <ul className="mb-3 flex flex-col gap-2 text-sm">
                 {v.notes.map((n) => (
@@ -730,8 +778,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
         </div>
 
         {/* ------------------------------------------------ side column */}
-        <div className="flex min-w-0 flex-col gap-5">
-          <Card title={t("guest")}>
+        <div className="flex min-w-0 flex-col gap-5 max-lg:contents">
+          <Card title={t("guest")} className="max-lg:order-2">
             <div className="flex items-center gap-3">
               <span
                 aria-hidden="true"
@@ -747,15 +795,15 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               <div className="min-w-0">
                 <p className="font-semibold">{guestName}</p>
                 <p className="text-xs text-muted">
-                  {[
-                    d.guestStays > 0 ? t("guestCard.nthStay", { n: d.guestStays }) : null,
-                    d.guest?.country ?? null,
-                    d.guest?.language
-                      ? t("guestCard.speaks", { language: d.guest.language })
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {dotted(
+                    locale,
+                    d.guestStays > 0 && t("guestCard.nthStay", { n: d.guestStays }),
+                    d.guest?.country && codeName("region", d.guest.country, locale),
+                    d.guest?.language &&
+                      t("guestCard.speaks", {
+                        language: codeName("language", d.guest.language, locale),
+                      }),
+                  )}
                 </p>
               </div>
             </div>
@@ -799,12 +847,18 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             </dl>
           </Card>
 
-          <Card title={t("actions.title")}>
+          <Card title={t("actions.title")} className="max-lg:order-4">
             <div className="flex flex-col gap-2.5">
               {inHouseRoom ? (
                 <form action={stayStateAction}>
                   {hidden({ bookingRoomId: inHouseRoom.id, state: "checked_out" })}
-                  <Button type="submit" fullWidth data-testid="check-out" data-hotkey="c">
+                  <Button
+                    type="submit"
+                    fullWidth
+                    variant={d.departureDate <= v.today ? "primary" : "secondary"}
+                    data-testid="check-out"
+                    data-hotkey="c"
+                  >
                     {t("actions.checkOut")}
                     <Kbd>C</Kbd>
                   </Button>
@@ -812,13 +866,19 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
               ) : expectedRoom && d.status !== "cancelled" ? (
                 <form action={stayStateAction}>
                   {hidden({ bookingRoomId: expectedRoom.id, state: "checked_in" })}
-                  <Button type="submit" fullWidth data-testid="check-in" data-hotkey="c">
+                  <Button
+                    type="submit"
+                    fullWidth
+                    variant={d.arrivalDate <= v.today ? "primary" : "secondary"}
+                    data-testid="check-in"
+                    data-hotkey="c"
+                  >
                     {t("actions.checkIn")}
                     <Kbd>C</Kbd>
                   </Button>
                 </form>
               ) : null}
-              {canGo ? (
+              {open.move ? (
                 <LinkButton
                   href={`/reservations/${d.id}/move`}
                   fullWidth
@@ -828,20 +888,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   {t("actions.move")}
                   <Kbd>M</Kbd>
                 </LinkButton>
-              ) : (
-                <div className="flex flex-col gap-1">
-                  <span className={disabledBtn} aria-disabled="true" aria-describedby="move-why">
-                    {t("actions.move")}
-                  </span>
-                  {/* why it is off, in words on the page, not only in a hover title */}
-                  <Description id="move-why">
-                    {tm(d.status === "cancelled" ? "problem.cancelled" : "problem.over", {
-                      nights: "",
-                    })}
-                  </Description>
-                </div>
-              )}
-              {direct && d.status !== "cancelled" ? (
+              ) : null}
+              {!open.dates ? null : direct ? (
                 <details className="group">
                   <summary
                     className={cn(buttonClasses("secondary", "md", undefined, true), "list-none")}
@@ -876,14 +924,24 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     {t("actions.changeDates")}
                     <Kbd>D</Kbd>
                   </span>
-                  <Description id="dates-why">
-                    {d.status === "cancelled"
-                      ? t("actions.cancelledNote")
-                      : t("actions.otaNote", { channel })}
-                  </Description>
+                  {/* why it is off, in words on the page, not only in a hover title */}
+                  <Description id="dates-why">{t("actions.otaNote", { channel })}</Description>
                 </div>
               )}
-              {v.cancelling && v.can.cancel ? (
+              {!open.cancel ? (
+                // on its last day a channel's stay has its own note above: longer is agreed there
+                open.dates && !direct ? null : (
+                  <p className="text-sm text-muted" data-testid="stay-closed">
+                    {t(
+                      d.status === "cancelled"
+                        ? "actions.cancelledNote"
+                        : open.dates
+                          ? "actions.nightsOver"
+                          : "actions.overNote",
+                    )}
+                  </p>
+                )
+              ) : v.cancelling && v.can.cancel ? (
                 <EndStayForm
                   action={cancelDirectBookingAction}
                   hidden={{ bookingId: d.id, propertyId: d.propertyId }}
@@ -903,7 +961,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   testId="cancel-reservation"
                   label={t("cancelNamed", { name: guestName })}
                 />
-              ) : d.status !== "cancelled" ? (
+              ) : (
                 <span
                   className={cn(disabledBtn, "text-danger")}
                   aria-disabled="true"
@@ -911,8 +969,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 >
                   {t("actions.cancel")}
                 </span>
-              ) : null}
-              {d.status !== "cancelled" ? (
+              )}
+              {open.cancel ? (
                 <Description id="cancel-effects">
                   {direct ? t("cancelSideEffects") : t("actions.otaCancel", { channel })}
                 </Description>
@@ -920,7 +978,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             </div>
           </Card>
 
-          <Card title={t("timeline")}>
+          <Card title={t("timeline")} className="max-lg:order-9">
             <ol className="flex flex-col gap-3.5" data-testid="timeline">
               {timeline.map((e, i) => (
                 <li key={i} className="flex gap-3 text-sm">
@@ -933,14 +991,14 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   />
                   <span className="min-w-0">
                     <strong className="block font-semibold">{e.title}</strong>
-                    <span className="text-xs text-muted">{e.sub}</span>
+                    <span className="block text-xs text-muted first-letter:uppercase">{e.sub}</span>
                   </span>
                 </li>
               ))}
             </ol>
           </Card>
 
-          <Card title={t("turnover.title")}>
+          <Card title={t("turnover.title")} className="max-lg:order-7">
             {v.tasks.length === 0 ? (
               <p className="text-sm text-muted">{t("turnover.none")}</p>
             ) : (

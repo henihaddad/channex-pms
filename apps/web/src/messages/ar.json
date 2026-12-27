@@ -111,7 +111,7 @@
       "actions": "إجراءات",
       "footer": "↑↓ تنقّل · ↵ فتح · Esc إغلاق · ⌘K من أي مكان",
       "rows": {
-        "arrivesIn": "{n, plural, one {يصل غدًا} other {يصل بعد # أيام}}",
+        "arrivesIn": "{n, plural, one {يصل غدًا} two {يصل بعد يومين} few {يصل بعد # أيام} many {يصل بعد # يومًا} other {يصل بعد # يوم}}",
         "arrivesToday": "يصل اليوم",
         "inHouse": "مقيم",
         "checkedOut": "غادر",
@@ -360,15 +360,15 @@
       "dateLine": "{date} · {place}",
       "syncedAgo": "كل القنوات متزامنة · منذ {ago}",
       "formsDone": "{n} أكملوا نموذج الوصول",
-      "changeovers": "{n, plural, one {# تبديل في اليوم نفسه} other {# تبديلات في اليوم نفسه}}",
+      "changeovers": "{n, plural, one {تبديل واحد في اليوم نفسه} two {تبديلان في اليوم نفسه} few {# تبديلات في اليوم نفسه} many {# تبديلًا في اليوم نفسه} other {# تبديل في اليوم نفسه}}",
       "vsLastWeek": "{delta} مقارنة بـ{weekday} الماضي",
       "need": {
         "unmapped": "حجز {channel} يحتاج إلى وحدة",
-        "unmappedSub": "{property} · يصل {day} · {nights, plural, one {# ليلة} other {# ليالٍ}}",
-        "unassigned": "{n, plural, one {# وصول هذا الأسبوع بلا وحدة} other {# وصولات هذا الأسبوع بلا وحدة}}",
-        "breaching": "{n, plural, one {# رسالة ضيف تجاوزت مهلة الرد} other {# رسائل ضيوف تجاوزت مهلة الرد}}",
+        "unmappedSub": "{property} · يصل {day} · {nights, plural, one {ليلة واحدة} two {ليلتان} few {# ليالٍ} many {# ليلة} other {# ليلة}}",
+        "unassigned": "{n, plural, one {وصول واحد هذا الأسبوع بلا وحدة} two {وصولان هذا الأسبوع بلا وحدة} few {# وصولات هذا الأسبوع بلا وحدة} many {# وصولًا هذا الأسبوع بلا وحدة} other {# وصول هذا الأسبوع بلا وحدة}}",
+        "breaching": "{n, plural, one {رسالة ضيف واحدة تجاوزت مهلة الرد} two {رسالتا ضيوف تجاوزتا مهلة الرد} few {# رسائل ضيوف تجاوزت مهلة الرد} many {# رسالة ضيف تجاوزت مهلة الرد} other {# رسالة ضيف تجاوزت مهلة الرد}}",
         "breachingSub": "أقدمها ينتظر منذ {ago}",
-        "needsReply": "{n, plural, one {# رسالة ضيف بانتظار الرد} other {# رسائل ضيوف بانتظار الرد}}",
+        "needsReply": "{n, plural, one {رسالة ضيف واحدة بانتظار الرد} two {رسالتا ضيوف بانتظار الرد} few {# رسائل ضيوف بانتظار الرد} many {# رسالة ضيف بانتظار الرد} other {# رسالة ضيف بانتظار الرد}}",
         "needsReplySub": "ضمن مهلة الرد",
         "changeover": "تبديل في اليوم نفسه بلا عامل تنظيف",
         "changeoverMore": "{n} تبديلات في اليوم نفسه بلا عامل تنظيف",
@@ -380,12 +380,12 @@
         "statement": "كشف {period} للمالك {owner} جاهز",
         "statementMore": "{n} كشوف ملاك جاهزة للمراجعة",
         "statementSub": "حصة المالك {amount}",
-        "failedSync": "{n, plural, one {# ليلة لم تقبلها قناة} other {# ليالٍ لم تقبلها قناة}}",
+        "failedSync": "{n, plural, one {ليلة واحدة لم تقبلها قناة} two {ليلتان لم تقبلهما قناة} few {# ليالٍ لم تقبلها قناة} many {# ليلة لم تقبلها قناة} other {# ليلة لم تقبلها قناة}}",
         "failedSyncSub": "صحة المزامنة تبين أيها ولماذا",
         "unacked": "{n, plural, zero {لا تغييرات} one {تغيير واحد في حجز} two {تغييران في الحجوزات} few {# تغييرات في الحجوزات} many {# تغييرًا في الحجوزات} other {# تغيير في الحجوزات}} لم يُؤكَّد للقناة",
         "unackedSub": "منذ أكثر من 15 دقيقة",
-        "disputes": "{n, plural, one {# مالك يعترض على كشف} other {# ملاك يعترضون على كشوف}}",
-        "expiringCards": "{n, plural, one {# بطاقة افتراضية تنتهي} other {# بطاقات افتراضية تنتهي}} هذا الأسبوع",
+        "disputes": "{n, plural, one {مالك واحد يعترض على كشف} two {مالكان يعترضان على كشفين} few {# ملاك يعترضون على كشوف} many {# مالكًا يعترضون على كشوف} other {# مالك يعترضون على كشوف}}",
+        "expiringCards": "{n, plural, one {بطاقة افتراضية واحدة تنتهي} two {بطاقتان افتراضيتان تنتهيان} few {# بطاقات افتراضية تنتهي} many {# بطاقة افتراضية تنتهي} other {# بطاقة افتراضية تنتهي}} هذا الأسبوع",
         "expiringCardsSub": "حصّل المبلغ قبل توقف البطاقة",
         "cta": {
           "unmapped": "تعيين غرفة",
@@ -400,7 +400,8 @@
           "disputes": "مراجعة",
           "expiringCards": "عرض البطاقات",
           "alert": "فتح",
-          "alerts": "عرض الكل"
+          "alerts": "عرض الكل",
+          "giveBack": "إعادة المبلغ"
         },
         "unmappedMore": "{n} حجوزات تحتاج إلى غرفة",
         "more": "{n} أخرى",
@@ -414,9 +415,15 @@
           "rate_import_pending": "أسعار مستوردة تحتاج إلى مراجعة في {n} أماكن إقامة",
           "double_booking": "{n, plural, two {حجزان مزدوجان بحاجة إلى حل} few {# حجوزات مزدوجة بحاجة إلى حل} many {# حجزًا مزدوجًا بحاجة إلى حل} other {# حجز مزدوج بحاجة إلى حل}}",
           "booked_while_closed": "{n, plural, two {إقامتان في ليالٍ مغلقة} few {# إقامات في ليالٍ مغلقة} many {# إقامة في ليالٍ مغلقة} other {# إقامة في ليالٍ مغلقة}}"
+        },
+        "giveBack": "إعادة {amount} إلى ضيف",
+        "giveBackMore": "{n, plural, one {ضيف واحد ينتظر} two {ضيفان ينتظران} few {# ضيوف ينتظرون} many {# ضيفًا ينتظرون} other {# ضيف ينتظرون}} استرداد المال",
+        "giveBackWhy": {
+          "deposit_in_cash": "تأمين الأضرار، نقدًا",
+          "deposit_refused": "تأمين لم يُرجعه معالج البطاقات"
         }
       },
-      "adults": "{n, plural, one {# بالغ} other {# بالغين}}",
+      "adults": "{n, plural, one {بالغ واحد} two {بالغان} few {# بالغين} many {# بالغًا} other {# بالغ}}",
       "from": "من {time}",
       "late": "متأخر، {time}",
       "formDone": "نموذج الوصول مكتمل",
@@ -430,7 +437,7 @@
         "reopened": "أُعيد فتح الليالي",
         "yesterday": "أمس"
       },
-      "soft": "{days} {n, plural, one {هادئ} other {هادئة}}.",
+      "soft": "{days} {n, plural, one {هادئ} two {هادئان} other {هادئة}}.",
       "softNone": "لا ليالٍ هادئة هذا الأسبوع.",
       "openCalendar": "فتح التقويم",
       "and": "و",
@@ -440,7 +447,7 @@
         "lead": "معظم المضيفين يتزامنون في أقل من 15 دقيقة. لا رسوم لمدة 14 يومًا، ولا بطاقة مسجلة.",
         "of": "{done} من {total}",
         "orgCreated": "إنشاء مؤسستك",
-        "minutes": "· {n, plural, one {# دقيقة} other {# دقائق}}",
+        "minutes": "· {n, plural, one {دقيقة واحدة} two {دقيقتان} few {# دقائق} many {# دقيقة} other {# دقيقة}}",
         "start": "ابدأ",
         "done": "تم",
         "locked": "يُفتح بعد الخطوة السابقة",
@@ -476,7 +483,8 @@
         "nowNobody": "التنظيف جارٍ",
         "done": "نظيف"
       },
-      "sameAsLastWeek": "مثل {weekday} الماضي"
+      "sameAsLastWeek": "مثل {weekday} الماضي",
+      "direct": "مباشر"
     },
     "urgent": "عاجل:"
   },
@@ -745,13 +753,13 @@
     "addCardHint": "3 دقائق، أو استورد من Airbnb",
     "occupancy30": "الإشغال (30 يومًا)",
     "count": {
-      "units": "{count, plural, one {وحدة واحدة} other {# وحدات}}",
-      "rooms": "{count, plural, one {غرفة واحدة} other {# غرف}}"
+      "units": "{count, plural, one {وحدة واحدة} two {وحدتان} few {# وحدات} many {# وحدة} other {# وحدة}}",
+      "rooms": "{count, plural, one {غرفة واحدة} two {غرفتان} few {# غرف} many {# غرفة} other {# غرفة}}"
     },
     "chip": {
-      "unmapped": "{count, plural, one {حجز واحد بلا غرفة} other {# حجوزات بلا غرفة}}",
+      "unmapped": "{count, plural, one {حجز واحد بلا غرفة} two {حجزان بلا غرفة} few {# حجوزات بلا غرفة} many {# حجزًا بلا غرفة} other {# حجز بلا غرفة}}",
       "setupFailed": "الإعداد يحتاج إعادة محاولة",
-      "syncFailed": "{count, plural, one {ليلة واحدة لم تُرسل} other {# ليالٍ لم تُرسل}}",
+      "syncFailed": "{count, plural, one {ليلة واحدة لم تُرسل} two {ليلتان لم تُرسلا} few {# ليالٍ لم تُرسل} many {# ليلة لم تُرسل} other {# ليلة لم تُرسل}}",
       "sending": "جارٍ الإرسال إلى القنوات",
       "synced": "تمت المزامنة منذ {ago}",
       "inSync": "متزامن",
@@ -799,7 +807,7 @@
       "channels": "القنوات"
     },
     "wholeProperty": "العقار بالكامل",
-    "sleeps": "{count, plural, one {يتسع لشخص} other {يتسع لـ #}}",
+    "sleeps": "{count, plural, one {يتسع لشخص} two {يتسع لشخصين} few {يتسع لـ# أشخاص} many {يتسع لـ# شخصًا} other {يتسع لـ# شخص}}",
     "derived": "{change} مشتق",
     "amenitiesCount": "{count, plural, =0 {لا شيء} one {عنصر واحد} other {# عناصر}}",
     "noAmenities": "لا توجد مرافق مدرجة بعد.",
@@ -1484,8 +1492,8 @@
       "statusOff": "متوقف",
       "statusNone": "غير متصل",
       "statusAttention": "يحتاج انتباهًا",
-      "propsRooms": "{p, plural, one {# عقار} other {# عقارات}} · {r, plural, one {# غرفة} other {# غرف}}",
-      "props": "{p, plural, one {# عقار} other {# عقارات}}",
+      "propsRooms": "{p, plural, one {عقار واحد} two {عقاران} few {# عقارات} many {# عقارًا} other {# عقار}} · {r, plural, one {غرفة واحدة} two {غرفتان} few {# غرف} many {# غرفة} other {# غرفة}}",
+      "props": "{p, plural, one {عقار واحد} two {عقاران} few {# عقارات} many {# عقارًا} other {# عقار}}",
       "notAssigned": "غير معيّن بعد: {rooms}.",
       "blurb": {
         "airbnb": "الرسائل والتقييمات والمدفوعات تصل هنا.",
@@ -1658,12 +1666,11 @@
     "revealPii": "إظهار بيانات الاتصال (مسجّل)",
     "financials": "المالية",
     "roomRevenue": "إيراد الغرف",
-    "extras": "الإضافات",
     "taxes": "الضرائب",
     "withheldTaxes": "ضرائب تحتجزها {channel}",
     "otaCommission": "عمولة القناة",
     "expectedPayout": "الدفعة المتوقعة",
-    "revealInstrument": "إظهار وسيلة الدفع (تحقق إضافي)",
+    "revealInstrument": "عرض البطاقة الواردة من {channel}",
     "folios": "الفواتير",
     "addCharge": "إضافة رسم",
     "split": "إنشاء فاتورة ثانية",
@@ -1688,9 +1695,9 @@
       "no_access_code": "بدون رمز دخول",
       "cancelled_this_week": "ملغاة هذا الأسبوع",
       "modified_since_yesterday": "معدّلة منذ الأمس",
-      "payment_action_needed": "تحتاج إجراء دفع",
+      "payment_action_needed": "مدفوعات للمتابعة",
       "arriving_this_week": "يصلون هذا الأسبوع",
-      "balance_due": "رصيد مستحق",
+      "balance_due": "غير مدفوعة بالكامل",
       "cancelled": "ملغاة"
     },
     "dateType": "التاريخ",
@@ -1709,15 +1716,11 @@
     "paymentCollection": "الدفع",
     "paidAtOta": "دفع الضيف عبر {ota}: لا شيء للتحصيل",
     "collectFromGuest": "يُحصَّل من الضيف",
-    "paymentTypes": {
-      "credit_card": "بطاقة على الحجز",
-      "bank_transfer": "تحويل بنكي من القناة"
-    },
     "moreFilters": "مزيد من عوامل التصفية",
     "newReservation": "حجز جديد",
     "exportCsv": "تصدير CSV",
     "stayColumn": "الإقامة",
-    "showing": "عرض {shown} من {total}",
+    "showing": "عرض {shown, number} من {total, number}",
     "loadMore": "عرض المزيد",
     "nights": "{n, plural, one {ليلة واحدة} two {ليلتان} few {# ليالٍ} other {# ليلة}}",
     "tabs": {
@@ -1728,8 +1731,8 @@
     "pills": {
       "arriving_this_week": "يصلون هذا الأسبوع",
       "in_stay": "مقيمون الآن",
-      "balance_due": "رصيد مستحق",
-      "cancelled": "ملغاة"
+      "cancelled": "ملغاة",
+      "payment_action_needed": "مدفوعات للمتابعة"
     },
     "stayStatus": {
       "confirmed": "مؤكد",
@@ -1751,11 +1754,11 @@
     "phase": {
       "arrivesToday": "يصل اليوم",
       "arrivesTomorrow": "يصل غدًا",
-      "arrivesIn": "يصل بعد {days} أيام",
+      "arrivesIn": "{days, plural, one {يصل بعد يوم واحد} two {يصل بعد يومين} few {يصل بعد # أيام} many {يصل بعد # يومًا} other {يصل بعد # يوم}}",
       "inHouse": "مقيم الآن",
       "departsToday": "يغادر اليوم",
       "leftYesterday": "غادر أمس",
-      "leftAgo": "غادر منذ {days} أيام"
+      "leftAgo": "{days, plural, one {غادر منذ يوم واحد} two {غادر منذ يومين} few {غادر منذ # أيام} many {غادر منذ # يومًا} other {غادر منذ # يوم}}"
     },
     "party": {
       "adults": "{n, plural, one {بالغ واحد} two {بالغان} few {# بالغين} other {# بالغ}}",
@@ -1780,8 +1783,8 @@
       "doorCode": "رمز الباب",
       "from": "من {time}",
       "by": "قبل {time}",
-      "sleeps": "{units, plural, one {وحدة واحدة} other {# وحدات}} · تتسع لـ {n}",
-      "units": "{units, plural, one {وحدة واحدة} other {# وحدات}}",
+      "sleeps": "{units, plural, one {وحدة واحدة} two {وحدتان} few {# وحدات} many {# وحدة} other {# وحدة}} · تتسع لـ{n}",
+      "units": "{units, plural, one {وحدة واحدة} two {وحدتان} few {# وحدات} many {# وحدة} other {# وحدة}}",
       "validity": "صالح {from} ← {to}",
       "notIssued": "لم يُصدر",
       "accessKind": "نوع الوصول"
@@ -1832,6 +1835,10 @@
           "no_address": "لا يوجد بريد إلكتروني للكتابة إليه. أرسلوا الرابط بأنفسكم أو حصّلوا المبلغ هنا.",
           "no_way_to_pay": "لا يستطيع الضيوف الدفع عن بُعد بعد: لا يوجد معالج بطاقات متصل، ولا شرح لطريقة أخرى للدفع.",
           "off": "التذكيرات متوقفة، لذا على أحدكم أن يطلب المبلغ."
+        },
+        "payout": {
+          "bank_transfer": "يصلك المبلغ بتحويل مصرفي.",
+          "credit_card": "يصلك المبلغ ببطاقة افتراضية، وبياناتها مع الحجز."
         }
       },
       "refusal": {
@@ -1979,7 +1986,7 @@
         "sameHint": "يبقى المبلغ مستحقًا بطريقة أخرى: دُفع ببطاقة خاطئة مثلًا.",
         "how": "كيف تُعيده",
         "toCard": "يعود مبلغ {amount} إلى البطاقة. قد يحتاج البنك بضعة أيام لإظهاره.",
-        "byHand": "لم يصل مبلغ {amount} ببطاقة هنا، لذا تُعيده بنفسك.",
+        "byHand": "لم يُدفع مبلغ {amount} عبر الإنترنت، لذا تُعيده بنفسك.",
         "submit": "إرجاع {amount}",
         "sending": "جارٍ الإرجاع…",
         "nothing": "لا شيء لإرجاعه: لم يُدفع شيء هنا من {name}.",
@@ -1987,7 +1994,8 @@
         "home": "العودة إلى الحجز",
         "came": "{method}، {date}",
         "itself": "يعود إلى البطاقة تلقائيًا",
-        "yourself": "تُعيده بنفسك"
+        "yourself": "تُعيده بنفسك",
+        "reasonFree": "اختياري: هذا المبلغ مستحق الإعادة على أي حال."
       },
       "settle": {
         "title": "تأمين الأضرار من {name}",
@@ -2005,10 +2013,13 @@
         "submitAll": "إرجاع {amount}",
         "submitSome": "الاحتفاظ بمبلغ {amount}",
         "saving": "جارٍ التنفيذ…",
-        "gone": "لم يعد هنا تأمين لتسويته."
+        "gone": "لم يعد هنا تأمين لتسويته.",
+        "submitOpen": "تسوية التأمين"
       },
       "bill": "الفاتورة",
-      "whose": "على أي فاتورة"
+      "whose": "على أي فاتورة",
+      "commissionNote": "تفرض {channel} عليك عمولة قدرها {amount}، فيبقى لك {left}.",
+      "forgetIt": "نسيانها"
     },
     "folio": {
       "title": "فاتورة {label}",
@@ -2108,7 +2119,9 @@
       "changeDatesHint": "تُسعَّر الليالي الجديدة من خطة الأسعار وتُغلق على كل القنوات؛ وتُحرَّر الليالي المحذوفة.",
       "otaNote": "باعت {channel} هذه الإقامة، لذلك تُعدَّل التواريخ والسعر هناك. يتبع OTAbridge التغيير فور تأكيد القناة.",
       "cancelledNote": "هذا الحجز ملغى.",
-      "otaCancel": "ألغه على {channel}، ويتبعه الحجز هنا."
+      "otaCancel": "ألغه على {channel}، ويتبعه الحجز هنا.",
+      "overNote": "انتهت هذه الإقامة، ولياليها وسعرها مسجّلان في الحسابات. ما زال بإمكانك تسجيل دفعة أو إرجاع مبلغ أو مراسلة الضيف.",
+      "nightsOver": "انقضت الليلة الأخيرة، فلم يبقَ ما يُنقل أو يُلغى. إذا أراد الضيف البقاء مدة أطول، فغيّر التواريخ."
     },
     "tl": {
       "booked": "حُجز",
@@ -2138,7 +2151,8 @@
       "gave_back": "أُعيد {amount}",
       "deposit_left": "أُودع تأمين بمبلغ {amount}",
       "deposit_kept": "احتُفظ بمبلغ {amount} من التأمين",
-      "deposit_back": "أُعيد التأمين بمبلغ {amount}"
+      "deposit_back": "أُعيد التأمين بمبلغ {amount}",
+      "card_refused": "رفض المصرف خصم {amount}"
     },
     "turnover": {
       "title": "التنظيف",
@@ -2322,7 +2336,8 @@
         "source": "اختر مصدر الحجز.",
         "other": "تحقق من هذا الحقل."
       },
-      "fee": "أدخل مبلغًا بين 0 و{most}."
+      "fee": "أدخل مبلغًا بين 0 و{most}.",
+      "stayOver": "انتهت هذه الإقامة، فلا تتغير تواريخها."
     },
     "sellReasons": {
       "departure_before_arrival": "يجب أن يكون تاريخ المغادرة بعد تاريخ الوصول.",
@@ -2374,13 +2389,13 @@
         "note": "ملاحظة: {note}"
       },
       "empty": "لا ضيوف مطابقون.",
-      "showing": "عرض {shown} من {total}",
+      "showing": "عرض {shown, number} من {total, number}",
       "loadMore": "عرض المزيد",
       "winBack": {
         "title": "استعدهم بالحجز المباشر",
         "lead": "يمكن للضيوف الذين حجزوا عبر Airbnb أو Booking.com ووافقوا على الأخبار تلقي رسالة بعد المغادرة بعرض للحجز المباشر. اضبطها في الأتمتة؛ هذه الصفحة تعرض فقط من ستصلهم.",
         "open": "فتح الأتمتة",
-        "audience": "{n, plural, =0 {لا أحد بعد} one {ضيف واحد ستصله} other {# ضيوف ستصلهم}}"
+        "audience": "{n, plural, =0 {لا أحد بعد} one {ضيف واحد ستصله} two {ضيفان ستصلهما} few {# ضيوف ستصلهم} many {# ضيفًا ستصلهم} other {# ضيف ستصلهم}}"
       }
     },
     "move": {
@@ -2452,7 +2467,7 @@
       "problem": {
         "unknown_stay": "تغيّرت هذه الإقامة في هذه الأثناء. افتح الحجز من جديد.",
         "cancelled": "هذا الحجز ملغى، فلا شيء لنقله.",
-        "over": "غادر الضيف، فلا شيء لنقله.",
+        "over": "انقضت الليلة الأخيرة، فلم يبقَ شيء لنقله.",
         "unmapped": "باعت القناة غرفة لا نعرفها. حدّد أولًا أي غرفة هي.",
         "unknown_place": "لا يمكنك وضع ضيف هناك. اختر مكانًا آخر.",
         "same_place": "الضيف هناك بالفعل.",
@@ -2485,7 +2500,8 @@
       "cancelled": "أُلغي الحجز.",
       "marked": "سُجّل عدم الحضور.",
       "marking": "جارٍ الحفظ…"
-    }
+    },
+    "direct": "مباشر"
   },
   "operations": {
     "title": "لوحة التنظيف",
@@ -3040,14 +3056,14 @@
       },
       "when": {
         "immediately": "فورًا",
-        "daysBefore": "{n, plural, one {قبل يوم} other {قبل # أيام}}",
+        "daysBefore": "{n, plural, one {قبل يوم} two {قبل يومين} few {قبل # أيام} many {قبل # يومًا} other {قبل # يوم}}",
         "dayOf": "يوم الوصول",
         "access": "عند تفعيل رمز الباب",
         "checkIn": "عند الوصول",
         "midStay": "منتصف الإقامة",
         "checkout": "يوم المغادرة",
         "after": "بعد المغادرة",
-        "daysAfter": "{n, plural, one {بعد يوم} other {بعد # أيام}}",
+        "daysAfter": "{n, plural, one {بعد يوم} two {بعد يومين} few {بعد # أيام} many {بعد # يومًا} other {بعد # يوم}}",
         "inquiry": "عند وصول استفسار",
         "outside": "رسالة خارج ساعات العمل",
         "cancelled": "عند الإلغاء",
@@ -3079,7 +3095,7 @@
     },
     "rev": {
       "rating12": "التقييم · 12 شهرًا",
-      "acrossChannels": "{n, plural, one {# تقييم} other {# تقييمات}} عبر القنوات",
+      "acrossChannels": "{n, plural, one {تقييم واحد} two {تقييمان} few {# تقييمات} many {# تقييمًا} other {# تقييم}} عبر القنوات",
       "replyRate": "نسبة الرد",
       "replied": "{n} تم الرد",
       "awaiting": "بانتظار ردك",
@@ -3110,7 +3126,8 @@
       "daysAgo": "منذ {n} أيام"
     },
     "guestReplied": "ردّ الضيف {ago} · الهدف {target} دقيقة",
-    "automationPayments": "المدفوعات"
+    "automationPayments": "المدفوعات",
+    "direct": "مباشر"
   },
   "owners": {
     "title": "المالكون",
@@ -3307,7 +3324,7 @@
     "addOwner": "إضافة مالك",
     "withAgreements": "{n, plural, =0 {لا عقود بعد} other {# لديهم عقد}}",
     "periodStatements": "كشوف {month}",
-    "draftsN": "{n, plural, other {# مسودة}}",
+    "draftsN": "{n, plural, one {مسودة واحدة} two {مسودتان} few {# مسودات} many {# مسودة} other {# مسودة}}",
     "sentOf": "أُرسل {sent} من {total}",
     "ownerPayable": "المستحق للملاك",
     "afterExpenses": "لم يُرسل بعد، بعد المصاريف",
@@ -3333,7 +3350,7 @@
     "channelFee": "رسوم القناة",
     "net": "الصافي",
     "noRevenue": "لا ليالي مقضية في هذه الفترة.",
-    "nightsN": "{n, plural, other {# ليلة}}",
+    "nightsN": "{n, plural, one {ليلة واحدة} two {ليلتان} few {# ليالٍ} many {# ليلة} other {# ليلة}}",
     "nightsPartial": "{n} ليلة ({inPeriod} ضمن الفترة)",
     "expensesAndFees": "المصاريف والسطور الأخرى",
     "item": "البند",
@@ -3373,7 +3390,7 @@
     "noPrevious": "هذا أول كشف لهذا العقد.",
     "compareWith": "كل الإجماليات بجانب {period}",
     "allTotals": "كل الإجماليات",
-    "flags": "{n, plural, other {# تنبيه}}"
+    "flags": "{n, plural, one {تنبيه واحد} two {تنبيهان} few {# تنبيهات} many {# تنبيهًا} other {# تنبيه}}"
   },
   "owner": {
     "loginTitle": "تسجيل دخول المالك",
@@ -3483,7 +3500,7 @@
     "stayBlocked": "تم حجب الليالي من {from} إلى {to}. يجري تحديث جميع القنوات.",
     "noProperties": "لا يوجد عقار مرتبط بك بعد.",
     "upcoming": "الإقامات القادمة",
-    "nightsCount": "{count} ليلة",
+    "nightsCount": "{count, plural, one {ليلة واحدة} two {ليلتان} few {# ليالٍ} many {# ليلة} other {# ليلة}}",
     "direct": "مباشر",
     "questions": "أسئلة؟",
     "questionsBody": "راسل {manager} بالرد على أي بريد كشف، أو افتح اعتراضًا من الكشف نفسه."
@@ -3646,9 +3663,9 @@
       "alos": "الليالي ÷ الحجوزات",
       "pace": "المحجوز الآن مقارنة بالتاريخ نفسه من العام الماضي"
     },
-    "roomsSold": "{n, plural, other {# ليلة مباعة}}",
+    "roomsSold": "{n, plural, one {ليلة مباعة واحدة} two {ليلتان مباعتان} few {# ليالٍ مباعة} many {# ليلة مباعة} other {# ليلة مباعة}}",
     "leadTime": "متوسط مهلة الحجز",
-    "daysN": "{n, plural, other {# يوم}}",
+    "daysN": "{n, plural, one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}",
     "leadTimeHint": "الوسيط، من الحجز إلى الوصول",
     "occupancyByWeek": "الإشغال حسب الأسبوع",
     "weekShort": "أ{n}",
@@ -3836,7 +3853,7 @@
     "why3Body": "رمز الباب والواي فاي ودليل المكان في بوابتك قبل وصولك.",
     "sleeps": "يتسع لـ {count}",
     "sleepsCap": "يتسع لـ {count}",
-    "ratingLine": "★ {rating} ({count} تقييم)",
+    "ratingLine": "★ {rating} ({count, plural, one {تقييم واحد} two {تقييمان} few {# تقييمات} many {# تقييمًا} other {# تقييم}})",
     "onChannel": "{price} على {channel}",
     "channel": {
       "airbnb": "Airbnb",
@@ -3847,7 +3864,7 @@
     "termsNonRefundable": "غير قابل للاسترداد: لا يُعاد شيء عند الإلغاء",
     "termsFirstNight": "عند الإلغاء تُحتسب الليلة الأولى",
     "termsFreeUntil": "إلغاء مجاني حتى {date}",
-    "termsFreeDays": "إلغاء مجاني حتى {days} يوم قبل الوصول",
+    "termsFreeDays": "إلغاء مجاني حتى {days, plural, one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}} قبل الوصول",
     "allPhotos": "{count, plural, zero {لا صور} one {صورة واحدة} two {صورتان} few {كل الصور (#)} many {كل الصور (#)} other {كل الصور (#)}}",
     "whatsHere": "ما الموجود هنا",
     "pricesByNight": "الأسعار حسب الليلة · {month}",
@@ -3867,7 +3884,7 @@
     "taken": "محجوزة",
     "goodToKnow": "معلومات مفيدة",
     "goodCheckTimes": "الوصول من {in}، والمغادرة قبل {out}.",
-    "goodCancelFlexible": "إلغاء مجاني حتى {days} يوم قبل الوصول.",
+    "goodCancelFlexible": "إلغاء مجاني حتى {days, plural, one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}} قبل الوصول.",
     "goodCityTax": "ضريبة سياحية {amount} لكل بالغ في الليلة، مشمولة في السعر عند الدفع.",
     "goodVat": "تشمل الأسعار ضريبة القيمة المضافة {percent}% عند الدفع.",
     "bookTitle": "احجز إقامتك",
@@ -3942,7 +3959,10 @@
     "confirmedMailPlain": "رسالة فيها ملف للتقويم ورابط صفحة إقامتك في طريقها إلى بريدك الإلكتروني.",
     "paidSoFar": "المدفوع",
     "confirmedNext": "ما التالي",
-    "keepCardGuaranteePay": "البطاقة هي أيضًا ضمانك: إذا ألغيت متأخرًا أو لم تحضر يمكن خصم رسوم الإلغاء منها."
+    "keepCardGuaranteePay": "البطاقة هي أيضًا ضمانك: إذا ألغيت متأخرًا أو لم تحضر يمكن خصم رسوم الإلغاء منها.",
+    "notFree": "غير متاح في هذه التواريخ",
+    "changeDates": "تغيير التواريخ",
+    "priceDetails": "تفاصيل السعر"
   },
   "guest": {
     "title": "إقامتك",
@@ -3989,7 +4009,7 @@
     "greetStaying": "أهلًا {name}. أنت معنا حتى {date}.",
     "greetAfter": "شكرًا لإقامتك، {name}.",
     "greetCancelled": "{name}، هذا الحجز ملغى.",
-    "stayLine": "{arrival} من {in} ← {departure} قبل {out} · {nights} ليلة",
+    "stayLine": "{arrival} من {in} ← {departure} قبل {out} · {nights, plural, one {ليلة واحدة} two {ليلتان} few {# ليالٍ} many {# ليلة} other {# ليلة}}",
     "messageHost": "راسل {host}",
     "directions": "الاتجاهات",
     "addToCalendar": "أضف إلى التقويم",
@@ -4081,15 +4101,25 @@
         "remove": "إزالة هذه البطاقة",
         "removeTitle": "إزالة هذه البطاقة؟",
         "removeBody": "ننساها فورًا. عندما تستحق دفعة نكتب إليك وتدفع هنا.",
-        "keep": "الاحتفاظ بها"
+        "keep": "الاحتفاظ بها",
+        "idle": "لا يُخصم شيء تلقائيًا من {card} حاليًا."
       },
       "restOnArrival": "تدفع {amount} عند وصولك.",
       "tileDue": "{amount} مستحق اليوم.",
       "tileLate": "{amount} مستحق منذ {date}.",
       "tileDeposit": "يطلب مضيفك مبلغ تأمين قدره {amount} قبل وصولك.",
-      "tileOpen": "عرض دفعاتك"
+      "tileOpen": "عرض دفعاتك",
+      "refused": "رفض مصرفك {card} يوم {date}.",
+      "refusedAgain": "سنحاول مجددًا {when, select, today {اليوم} other {يوم {date}}}. يمكنك أيضًا الدفع الآن بهذه البطاقة أو بغيرها.",
+      "refusedOver": "لن نحاول مجددًا. يُرجى الدفع هنا ببطاقة أخرى أو مراسلة المضيف.",
+      "askedOn": "طُلب منك دفع {amount} يوم {date}.",
+      "tileAsked": "يُرجى دفع {amount}."
     },
-    "noShowFee": "رسوم عدم الحضور"
+    "noShowFee": "رسوم عدم الحضور",
+    "addAnother": "إضافة أخرى",
+    "addAnotherNamed": "إضافة {extra} مرة أخرى",
+    "checkOutWhen": "{date}، قبل {time}.",
+    "cancelThere": "حجزتم هذه الإقامة عبر {channel}. لإلغائها انتقلوا إلى {channel} وسيصلنا ذلك من هناك."
   },
   "engine": {
     "title": "موقع الحجز",
@@ -4717,7 +4747,6 @@
   },
   "financials": {
     "title": "المالية",
-    "lead": "ما يحتاجه المال منك اليوم. الفواتير تتبع الإقامة والكشوف تتبع المالك؛ هذه الصفحة تسأل عنهما معًا.",
     "statementsToApprove": "كشوف تنتظر الموافقة",
     "statementsToApproveHint": "المسودة لا تصل أي مالك قبل أن يقرأها أحد.",
     "statementsToSend": "مُوافق عليها ولم تُرسل",
@@ -4726,18 +4755,7 @@
     "payoutsToRecordHint": "كشف رآه المالك ولا شيء مسجّل مقابله.",
     "expensesToApprove": "مصروفات تنتظر الموافقة",
     "expensesToApproveHint": "المصروف لا يصل الكشف إلا بعد الموافقة.",
-    "nothingWaiting": "لا شيء في الانتظار.",
-    "owner": "المالك",
-    "period": "الفترة",
-    "net": "الصافي المستحق",
-    "amount": "المبلغ",
-    "state": "الحالة",
     "property": "العقار",
-    "what": "البند",
-    "reference": "المرجع",
-    "review": "راجع",
-    "open": "افتح",
-    "actions": "إجراءات",
     "payoutState": {
       "pending": "للبدء",
       "awaiting_approval": "بانتظار مراجعة ثانية",
@@ -4748,13 +4766,13 @@
     "revenueMtdHint": "إيراد الإقامة عن الليالي المقضية",
     "vsSameDays": "{change} مقارنة بنفس أيام {month}",
     "received": "المدفوعات المستلمة",
-    "receivedHint": "{n, plural, =0 {لا شيء بعد} other {# دفعة}} · {scheduled} مجدولة",
+    "receivedHint": "{n, plural, =0 {لا شيء بعد} one {دفعة واحدة} two {دفعتان} few {# دفعات} many {# دفعة} other {# دفعة}} · {scheduled} مجدولة",
     "balanceDue": "مستحق على الضيوف الآن",
-    "reservationsCount": "{n, plural, =0 {لا أحد مدين} other {# حجز}}",
+    "reservationsCount": "{n, plural, =0 {لا أحد مدين} one {حجز واحد} two {حجزان} few {# حجوزات} many {# حجزًا} other {# حجز}}",
     "expenses": "المصاريف",
-    "expensesHint": "{n, plural, =0 {لا شيء في {month}} other {# مصروف في {month}}}",
+    "expensesHint": "{n, plural, =0 {لا شيء في {month}} one {مصروف واحد في {month}} two {مصروفان في {month}} few {# مصاريف في {month}} many {# مصروفًا في {month}} other {# مصروف في {month}}}",
     "ownerPayable": "المستحق للملاك",
-    "draftsCount": "{n, plural, =0 {لا كشوف في المسودة} other {# كشف في المسودة}}",
+    "draftsCount": "{n, plural, =0 {لا كشوف في المسودة} one {كشف واحد في المسودة} two {كشفان في المسودة} few {# كشوف في المسودة} many {# كشفًا في المسودة} other {# كشف في المسودة}}",
     "revenueByMonth": "الإيراد حسب الشهر",
     "direct": "مباشر",
     "otherChannels": "قنوات أخرى",
@@ -4763,11 +4781,8 @@
     "transactionsLead": "كل دفعة واسترداد ومصروف وتحويل للمالك، الأحدث أولاً.",
     "expense": "مصروف",
     "seeAll": "عرض الكل",
-    "balanceDueTitle": "كان يجب أن يُدفع",
-    "nobodyOwes": "لا أحد مدين بشيء.",
-    "andMore": "و{n} آخرون",
     "touristTax": "ضريبة السياحة · {month}",
-    "touristTaxHint": "{n, plural, other {محتسبة على # إقامة}} هذا الشهر",
+    "touristTaxHint": "{n, plural, one {محتسبة على إقامة واحدة} two {محتسبة على إقامتين} few {محتسبة على # إقامات} many {محتسبة على # إقامة} other {محتسبة على # إقامة}} هذا الشهر",
     "touristTaxNone": "لم تُحتسب ضريبة سياحة هذا الشهر.",
     "taxReport": "تقرير الإيراد اليومي",
     "feesThisMonth": "رسوم هذا الشهر",
@@ -4777,10 +4792,6 @@
     "channelCommission": "عمولة {channel}",
     "feesHint": "العمولة كما صرّحت بها القناة، أو نسبة القناة إن لم تصرّح.",
     "waiting": "بانتظارك",
-    "date": "التاريخ",
-    "type": "النوع",
-    "reservationProperty": "الحجز / العقار",
-    "status": "الحالة",
     "noTransactions": "لا مدفوعات ولا مصاريف ولا تحويلات بعد.",
     "method": {
       "card": "بطاقة",
@@ -4796,7 +4807,7 @@
     "tx": {
       "payment": "دفعة · {method}",
       "refund": "استرداد · {method}",
-      "payout": "تحويل للمالك · {owner}"
+      "payout": "تحويل للمالك"
     },
     "category": {
       "cleaning": "تنظيف",
@@ -4816,7 +4827,8 @@
       "released": "مُفرج عنه",
       "received": "مستلم",
       "refunding": "في طريق العودة",
-      "refused": "رفضه المصرف"
+      "refused": "رفضه المصرف",
+      "sending": "قيد الإرسال"
     },
     "since": "مستحق منذ {day}",
     "next": {
@@ -4829,12 +4841,45 @@
       "person": "دورك",
       "asked": "دورك: طُلب منهم {n, plural, one {مرة واحدة} two {مرتين} few {# مرات} many {# مرة} other {# مرة}}"
     },
-    "yourTurn": "ضيوف عليك التحدث معهم",
-    "yourTurnHint": "ما لا يُطلب تلقائيًا: المبالغ المستحقة عند الوصول، ورسوم الإلغاء، وضيف طُلب منه ثلاث مرات.",
     "toGiveBack": "مبالغ يجب إعادتها",
-    "toGiveBackHint": "دُفع أكثر من سعر الإقامة، أو رفض المصرف إعادة المبلغ.",
-    "guest": "الضيف",
-    "dueSince": "مستحق منذ"
+    "toGiveBackHint": "دُفع أكثر من سعر الإقامة، أو رفض المصرف إعادة المبلغ، أو تأمين يجب تسليمه.",
+    "calm": "لا شيء يحتاج إلى تدخلك اليوم.",
+    "noneWaiting": "فُحص ولا شيء في الانتظار: {what}.",
+    "none": {
+      "toGiveBack": "مبالغ يجب إعادتها",
+      "statementsToApprove": "كشوف للموافقة",
+      "statementsToSend": "كشوف للإرسال",
+      "payoutsToRecord": "تحويلات للمالكين",
+      "expensesToApprove": "مصروفات للموافقة",
+      "owing": "ضيوف متأخرون عن الدفع"
+    },
+    "owing": "كان يجب أن يُدفع",
+    "owingHint": "«دوركم» تعني أن المطالبة التلقائية انتهت: راسلوا الضيف أو اتصلوا به.",
+    "seeAllN": "عرض الكل ({n})",
+    "kinds": {
+      "all": "الكل",
+      "payment": "مدفوعات الضيوف",
+      "refund": "مبالغ مُعادة",
+      "expense": "مصروفات",
+      "owner_payout": "تحويلات للمالكين"
+    },
+    "month": "الشهر",
+    "anyMonth": "كل الأشهر",
+    "everyProperty": "كل العقارات",
+    "searchTransactions": "ضيف أو رمز حجز أو مورّد أو مالك",
+    "search": "بحث",
+    "nothingFits": "لا توجد حركة أموال تطابق هذه المرشحات",
+    "nothingFitsHint": "جرّبوا شهرًا آخر أو اعرضوا الكل من جديد.",
+    "clearFilters": "عرض الكل",
+    "moneyIn": "الوارد",
+    "moneyOut": "الصادر",
+    "showing": "{shown, number} من {total, number}",
+    "showMore": "عرض المزيد",
+    "exportCsv": "تصدير CSV",
+    "giveBackWhy": {
+      "deposit_in_cash": "تأمين الأضرار، نقدًا",
+      "deposit_refused": "تأمين لم يُرجعه معالج البطاقات"
+    }
   },
   "syncHealth": {
     "title": "صحة المزامنة",
@@ -4842,7 +4887,7 @@
     "status": "الحالة",
     "healthy": "سليمة",
     "attention": "تحتاج نظرة",
-    "statusSub": "{n, plural, one {# عقار منشور} other {# عقارات منشورة}}",
+    "statusSub": "{n, plural, one {عقار واحد منشور} two {عقاران منشوران} few {# عقارات منشورة} many {# عقارًا منشورًا} other {# عقار منشور}}",
     "drift": "ليالٍ مختلفة",
     "verified": "آخر تحقق قبل {ago}",
     "notVerified": "لم يُتحقق بعد",

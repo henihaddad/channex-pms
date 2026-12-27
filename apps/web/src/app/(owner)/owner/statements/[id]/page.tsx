@@ -13,7 +13,7 @@ import {
   Tr,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { day, money } from "@/lib/format";
+import { colon, day, money } from "@/lib/format";
 import { disputeStatementAction, loadPortalStatement } from "../../portal.actions";
 import { periodLabel } from "../../period";
 
@@ -45,11 +45,14 @@ export default async function OwnerStatement({ params }: { params: Promise<{ id:
         {periodLabel(st.periodFrom, locale)} · {st.propertyTitle}
       </PageTitle>
       <p className="text-sm">
-        {t("netDue")}:{" "}
+        {t("netDue")}
+        {colon(locale)}
         <strong data-testid="owner-net-due">
           {money(Number(st.totals.netDue ?? 0), st.currency, locale)}
         </strong>{" "}
-        · {t("state")}: {st.state === "paid" ? t("statePaid") : t("stateReady")}
+        · {t("state")}
+        {colon(locale)}
+        {st.state === "paid" ? t("statePaid") : t("stateReady")}
         {st.pdfRef ? (
           <a
             className="ms-2 underline"

@@ -1626,7 +1626,7 @@ export function CalendarGrid({
                           }
                           aria-expanded={!collapsed.has(row.roomType.id)}
                         >
-                          <span className="truncate font-semibold">{row.roomType.title}</span>
+                          <span className="truncate-name font-semibold">{row.roomType.title}</span>
                           <span className="text-[11px] text-muted">
                             · {plural(L.rooms, { n: row.roomType.countOfRooms }, locale)}
                           </span>
@@ -1680,7 +1680,7 @@ export function CalendarGrid({
                         </>
                       ) : (
                         <>
-                          <span className="truncate">{row.ratePlan.title}</span>
+                          <span className="truncate-name">{row.ratePlan.title}</span>
                           {row.derived ? (
                             <span className="rounded-full bg-default px-1.5 text-[10px]">
                               {L.derived}
@@ -2171,7 +2171,7 @@ function ListingLabel({
     <>
       <ListingThumb property={property} />
       <span className="min-w-0">
-        <strong className="block truncate text-[13px]">{property.title}</strong>
+        <strong className="truncate-name block text-[13px]">{property.title}</strong>
         <span className="block truncate text-[11px] font-normal text-muted">
           {subtitle.filter(Boolean).join(" · ")}
         </span>

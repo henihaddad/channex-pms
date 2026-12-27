@@ -33,7 +33,7 @@ import {
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { channelName, channelNameOf } from "@/lib/channels";
-import { money } from "@/lib/format";
+import { arrow, money } from "@/lib/format";
 import { derivedChange } from "../../properties/derived-label";
 import { savePricingDefaultsAction } from "../calendar.actions";
 import { FutureNights } from "./future-nights";
@@ -410,7 +410,7 @@ export default async function PricingSettingsPage({
               const bps = d.defaults.markupBps[ch];
               const shown =
                 example != null && bps
-                  ? `${money(example, cur, locale)} → ${money(guestPrice(Money.of(example, cur), bps, d.defaults.rounding).minor, cur, locale)}`
+                  ? `${money(example, cur, locale)} ${arrow(locale)} ${money(guestPrice(Money.of(example, cur), bps, d.defaults.rounding).minor, cur, locale)}`
                   : null;
               return (
                 <div key={ch} className={row}>
@@ -563,7 +563,7 @@ export default async function PricingSettingsPage({
                         <Td className="font-semibold">{p.code}</Td>
                         <Td>
                           {p.stayFrom || p.stayTo
-                            ? `${p.stayFrom ? short(p.stayFrom) : "…"} → ${p.stayTo ? short(p.stayTo) : "…"}`
+                            ? `${p.stayFrom ? short(p.stayFrom) : "…"} ${arrow(locale)} ${p.stayTo ? short(p.stayTo) : "…"}`
                             : t("anyNight")}
                         </Td>
                         <Td>

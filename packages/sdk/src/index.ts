@@ -447,6 +447,39 @@ export interface Moved {
   tellTheGuest: { conversationId: string | null; suggestedMessage: string } | null;
 }
 
+/** A guest who owes money, or gets some back. */
+export interface GuestMoney {
+  reservationId: string;
+  code: string;
+  propertyId: string;
+  property: string;
+  guest: string | null;
+  /** Null for a stay booked with the host. */
+  channel: string | null;
+  arrival: string;
+  departure: string;
+  currency: string;
+  amountMinor: number;
+  /** The reservation, where a person takes, records or gives back money. */
+  link: string;
+}
+export interface MoneyDue {
+  /** A person's turn first, then the longest overdue. */
+  guestsOwe: Array<
+    GuestMoney & {
+      dueSince: string | null;
+      timesAsked: number;
+      /** `host`: nothing more happens by itself. The others happen on `nextOn`. */
+      whoseTurn: "card_is_charged" | "guest_is_asked" | "host";
+      nextOn: string | null;
+    }
+  >;
+  /** `deposit_in_cash`: its day has come. `deposit_refused`: the card processor did not return it. */
+  toGiveBack: Array<GuestMoney & { why: "paid_too_much" | "deposit_in_cash" | "deposit_refused" }>;
+  /** How many there are of both, when the lists are cut at `limit`. */
+  inAll: { guestsOwe: number; toGiveBack: number };
+}
+
 export interface CombineInput {
   /** The property of the whole. */
   propertyId: string;
@@ -531,6 +564,16 @@ export function createClient(opts: ClientOptions) {
           | (Problem & { done?: undefined })
         >("POST", "/api/v1/opportunities/take", { propertyId, opportunityId }),
     },
+    /** Guests who should have paid by now, and guests who get money back. */
+    moneyDue: (q: { propertyId?: string; limit?: number } = {}) =>
+      call<MoneyDue>(
+        "GET",
+        "/api/v1/money-due",
+        undefined,
+        Object.fromEntries(
+          Object.entries(q).map(([k, v]) => [k, v === undefined ? undefined : String(v)]),
+        ),
+      ),
     reservations: {
       list: (q: ReservationQuery = {}) =>
         call<{ today: string; total: number; reservations: ReservationSummary[] }>(
@@ -544,12 +587,22 @@ export function createClient(opts: ClientOptions) {
       get: (id: string) => call<Record<string, unknown>>("GET", `/api/v1/reservations/${id}`),
       create: (input: DirectReservationInput) =>
         call<{ reservationId: string; status: string }>("POST", "/api/v1/reservations", input),
-      cancel: (id: string, propertyId: string) =>
+      /** The fee is the cancellation policy's, unless `feeMinor` says another one (0: none). */
+      cancel: (id: string, propertyId: string, terms: { feeMinor?: number } = {}) =>
         call<{ reservationId: string; status: string; cancellationFeeMinor: number }>(
           "POST",
           `/api/v1/reservations/${id}/cancel`,
-          { propertyId },
+          { propertyId, ...terms },
         ),
+      /**
+       * Write to the guest with a link to pay what is due. A 409 body says why nobody was asked:
+       * nothing is due, no address, or a channel that collects the money itself.
+       */
+      askToPay: (id: string, propertyId: string) =>
+        call<
+          | { messageId: string; currency: string; amountMinor: number; timesAsked: number }
+          | (Problem & { messageId?: undefined })
+        >("POST", `/api/v1/reservations/${id}/ask-to-pay`, { propertyId }),
       /** Guests who have the same rooms on the same nights, from today on. */
       doubleBookings: () =>
         call<{ total: number; doubleBookings: DoubleBooking[] }>("GET", "/api/v1/double-bookings"),

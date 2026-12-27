@@ -8,9 +8,11 @@ import {
   checkSellable,
   directBookingChange,
   Id,
+  ownBooking,
   splitFullName,
   spreadTotal,
   type BookingRevisionPayload,
+  type StayChoices,
   type StayEnding,
 } from "@pms/core";
 import {
@@ -49,8 +51,8 @@ import {
   cancelDirectBooking,
   cancelTerms,
   chargeNoShow,
+  choicesOf,
   createStaffBooking,
-  DIRECT_SOURCES,
   staffCheck,
   staffPlan,
   type StaffPlan,
@@ -164,7 +166,9 @@ export interface ReservationView {
   whereabouts: Whereabouts;
   /** What it costs, what came in, and what happens next (spec 08 §8.9). */
   money: StaffMoneyView;
-  /** What cancelling it today comes to; null when that is done at the channel, or was done. */
+  /** What can still be done to it: nothing but its money once the guest has left. */
+  open: StayChoices;
+  /** What cancelling it today comes to; null when that is done at the channel, or no longer is. */
   cancelling: StayEnding | null;
   /** The same for each room whose guests are expected; null where the channel collects. */
   noShow: Map<string, StayEnding | null>;
@@ -210,7 +214,8 @@ export const loadReservation = withPermission<[string], ReservationView>(
       today,
       whereabouts: await whereabouts(ctx, id),
       money,
-      cancelling: await cancelTerms(ctx, detail),
+      open: choicesOf(detail, today),
+      cancelling: await cancelTerms(ctx, detail, today),
       noShow,
       can: {
         move: may("booking:modify"),
@@ -949,7 +954,8 @@ export const changeDatesAction = withPermission<[ChangeDatesState, FormData], Ch
     const bookingId = await assertBookingInProperty(ctx, fd);
     const c = await container();
     const d = (await reservations(ctx, c).detail(bookingId))!;
-    if (!DIRECT_SOURCES.includes(d.otaName ?? "")) return { error: t("channelBooking") };
+    if (!ownBooking(d.otaName)) return { error: t("channelBooking") };
+    if (!choicesOf(d, c.clock.today(d.timezone).toString()).dates) return { error: t("stayOver") };
     const arrivalDate = String(fd.get("arrivalDate"));
     const departureDate = String(fd.get("departureDate"));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(arrivalDate) || !/^\d{4}-\d{2}-\d{2}$/.test(departureDate))

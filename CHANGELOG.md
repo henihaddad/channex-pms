@@ -45,6 +45,34 @@ All notable changes to this project are documented here. The format follows
   `move_reservation`, `combine_listings` (which shows what it would do unless told otherwise) and
   `start_conversation`. `get_reservation` says where a stay was moved from. The SDK has a method for
   each.
+- Payment plans that collect by themselves (personas: the owner-operator, finance and the guest, spec
+  02; spec 10 §10.4c, §10.4d). One plan says what a guest pays and when: all at once, part now and
+  the rest before arrival, some at the door, with a damage deposit if you like. The guest reads every
+  day and amount before booking and, with one yes, lets the card be kept for the rest. A kept card is
+  charged on its day after a notice three days before, a refused one is tried again five times and
+  the guest is asked for another; guests without a card get a message with a link, twice more, and
+  then it is said to be your turn. When the stay changes, what is due changes with it. Bookings from
+  Booking.com, Vrbo and Expedia follow a plan where the guest pays you; Airbnb guests are never asked.
+- The guest's own payment page: what the stay costs, what came in, what is due and when, a card for
+  what is due or for all of it, the deposit, the card we keep and a way to take it back. In the
+  guest's language, and the messages that lead there are written in eight.
+- Refunds that reach the card (personas: finance, the front desk; spec 08 §8.9 FOL-3). Giving money
+  back has a page that says how much can go back, which payments it is from, what the bank does by
+  itself and what somebody has to hand over. Cancelling and no-shows charge the fee of the policy,
+  which you can change or waive, and show what goes back before you confirm.
+- Damage deposits (personas: the owner-operator, the guest; spec 08 §8.9b). Blocked on the card for a
+  short stay, charged and given back for a long one, in cash if you prefer. It opens and goes back by
+  itself, is never counted as revenue, and one that has to be handed back is never forgotten.
+- The money of a reservation on one card: what the stay is made of, every payment with its day, and
+  one box that says what happens next and whose turn it is.
+- Transactions: every payment, refund, expense and owner payout with a search, a filter by kind,
+  listing and month, sums per currency for exactly what you see, and a CSV of the same rows (spec 11
+  FIN-8). Financials lists who should have paid by now, how often they were asked and what happens
+  next, and who gets money back and why.
+- Two more tools for the API and AI assistants (spec 04 §4.7a): `list_money_due` and
+  `ask_guest_to_pay`; `get_reservation` says what is paid, what is due and when. Taking, recording and
+  giving back money stays with people. The SDK has `client.moneyDue` and
+  `client.reservations.askToPay`.
 - Explore with sample data (persona: the host deciding whether to move, spec 02). One press opens a
   separate workspace with eleven listings, their bookings, messages, owners and cleanings, where
   nothing reaches a channel, a guest or a bank.
@@ -57,6 +85,13 @@ All notable changes to this project are documented here. The format follows
 - The inbox opens with the first conversation beside the list, at its newest message, with the box to
   write in always on the screen, also on a phone (persona: guest relations; spec 09 §9.1). The number
   in the menu counts conversations that wait for a reply, the same as "Needs reply" (MSG-2).
+- The list of reservations starts with the stays that are going on or come next instead of the last
+  ones that left, says in words what is still to be paid and since when, and "Payments to follow up"
+  is only what needs somebody today (persona: the reservations agent; spec 08 §8.1).
+- What a guest owes is worked out in one place for every screen, message, export and the API. The
+  room is owed from the moment of booking, a stay the channel collected owes only what was added, and
+  a cancelled one its fee and the nights that were slept (spec 08 §8.1).
+- Payment rules became payment plans; the old addresses lead to the new page (spec 10 §10.4b).
 - Forms keep what you filled in when something is wrong with it (every persona; spec 14 §14.4).
   Before, a choice quietly jumped back to the first one, so an invitation could go out with the
   wrong role on the second try.
@@ -93,6 +128,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- "In house" in the inbox shows the guests who are there; it never showed anybody (persona: guest
+  relations; spec 09 §9.1).
+- A guest who booked on Airbnb or another channel can no longer cancel only on our own page, which
+  left the channel sending them anyway (persona: the guest; spec 08 RES-8).
+- Guests who come back are written to in the language of their latest booking, not of their first
+  (persona: the guest; spec 03 §3.5).
+- A discount reason, an extra bought twice and a cancelled extra read as one line each on the bill,
+  and the bill adds up (persona: the guest; spec 08 FOL-5).
+- A spreadsheet opened from an export never runs a guest's name as a formula (spec 13 §13.5).
 - Two guests who book the last room in the same second no longer both get it from us: whoever counts
   holds the rooms until the booking is written (personas: the guest booking direct and the property
   manager; spec 05 §5.4.2). A room taken out of use closes its nights to the end of the calendar, not

@@ -1,7 +1,7 @@
 import { Id, ruleTemplate, type Clock, type Crypto, type RuleTemplate } from "@pms/core";
 import { asSystem, DrizzleYieldRepository, type Db } from "@pms/db";
 import { loadYieldViews, runYield } from "../yield.js";
-import type { SampleListing } from "./data.js";
+import { SAMPLE_ZONE, type SampleListing } from "./data.js";
 import { NEGLECTED } from "./oversights.js";
 
 /** The rules a small manager starts with: the ready-made ones, as they come (spec 06 §6.5). */
@@ -36,7 +36,7 @@ export async function samplePriceRules(
           id: Id.next(),
           name,
           propertyIds: null,
-          ...ruleTemplate(template, clock.today("Europe/Lisbon").toString()),
+          ...ruleTemplate(template, clock.today(SAMPLE_ZONE).toString()),
         },
         userId,
       );

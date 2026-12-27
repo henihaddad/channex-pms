@@ -18,10 +18,10 @@ import {
   SubmitButton,
 } from "@/components/ui";
 import { BUCKET_COLOR, Columns, Donut } from "@/components/finance";
+import { QuerySelect } from "@/components/query-select";
 import { dayMonth, money } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { MonthOverview } from "./month-overview";
-import { OverviewFilters } from "./overview-filters";
 import {
   deleteScheduleAction,
   listReports,
@@ -136,17 +136,25 @@ export default async function ReportsPage({
       <PageHeader title={t("title")} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <OverviewFilters
-          days={days}
-          propertyId={sp.property ?? ""}
-          periods={PERIODS.map((p) => ({ value: p, label: t("lastDays", { n: p }) }))}
-          properties={v.properties}
-          labels={{
-            period: t("period"),
-            property: t("property"),
-            allProperties: t("allProperties"),
-          }}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <QuerySelect
+            name="days"
+            label={t("period")}
+            value={String(days)}
+            options={PERIODS.map((p) => ({ value: String(p), label: t("lastDays", { n: p }) }))}
+            className="w-40"
+          />
+          <QuerySelect
+            name="property"
+            label={t("property")}
+            value={sp.property ?? ""}
+            options={[
+              { value: "", label: t("allProperties") },
+              ...v.properties.map((p) => ({ value: p.id, label: p.title })),
+            ]}
+            className="w-48"
+          />
+        </div>
         <AnchorButton
           href={`/api/v1/reports/kpi_summary.csv?from=${o.window.from}&to=${o.window.to}${sp.property ? `&property=${sp.property}` : ""}`}
           size="sm"

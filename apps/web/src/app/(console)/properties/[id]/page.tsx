@@ -22,7 +22,7 @@ import {
   Tr,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { day, elapsed, money, percent } from "@/lib/format";
+import { colon, day, elapsed, money, percent } from "@/lib/format";
 import {
   addDerivedPlanAction,
   addPolicyAction,
@@ -789,7 +789,7 @@ function RoomsAndPlans({
           variant="ghost"
           size="sm"
           pendingLabel={t("saving")}
-          aria-label={`${t("setCount")}: ${rt.title}`}
+          aria-label={`${t("setCount")}${colon(locale)}${rt.title}`}
         >
           {t("setCount")}
         </SubmitButton>

@@ -150,18 +150,22 @@ export function Panel({ name, children }: { name: string; children: ReactNode })
   );
 }
 
-/** One thing to do about this stay's money. Says what went wrong right here; see `MoneyDesk`. */
+/**
+ * One thing to do about this stay's money. Says what went wrong right here; see `MoneyDesk`. A form
+ * that is only a button in a row takes no box of its own, so what it says stands under the row.
+ */
 export function MoneyForm({
   action,
   stay,
   children,
-  className,
+  className = "contents",
   sure,
   testId,
 }: {
   action: (prev: MoneyAnswer, fd: FormData) => Promise<MoneyAnswer>;
   stay: { bookingId: string; propertyId: string };
   children: ReactNode;
+  /** Left out for a form that is one button in a row. */
   className?: string;
   /** The box that says "yes, it is right" when more than is open was typed. */
   sure?: string;
@@ -184,7 +188,7 @@ export function MoneyForm({
       <input type="hidden" name="propertyId" value={stay.propertyId} />
       {children}
       {answer.error ? (
-        <Alert className="w-full" data-testid="money-problem">
+        <Alert className="order-last w-full" data-testid="money-problem">
           {answer.error}
           {answer.unsure && sure ? (
             <span className="mt-2 block">

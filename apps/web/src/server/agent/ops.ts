@@ -5,6 +5,7 @@ import {
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   DrizzleSyncHealthRepository,
+  inTurn,
   loadAllSharing,
   loadGrid,
   rawRows,
@@ -24,6 +25,7 @@ import { outside } from "../outside";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
 import { op, type Op } from "./op";
 import { listOpportunities, takeOpportunity } from "./opportunity-ops";
+import { askGuestToPay, listMoneyDue, moneyFor } from "./money-ops";
 import {
   combineListingsOp,
   findOtherPlaces,
@@ -302,7 +304,7 @@ export const listReservations = op({
   name: "list_reservations",
   title: "List or search reservations",
   description:
-    "List reservations, newest arrival first. Use a view for the usual questions (arrivals_today, departures_today, in_stay, arriving_this_week, balance_due, cancelled), or filter by property, dates and status, or search by guest name or booking code with q. Amounts are integers in minor units.",
+    "List reservations: today's stays and the coming ones first, by arrival, then the past ones, latest first. Use a view for the usual questions (arrivals_today, departures_today, in_stay, arriving_this_week, cancelled; payment_action_needed: money that should have come in by now, that goes back, or a channel's card about to run out; balance_due: every stay not fully paid, also when its day is still to come), or filter by property, dates and status, or search by guest name or booking code with q. Amounts are integers in minor units.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -367,7 +369,7 @@ export const getReservation = op({
   name: "get_reservation",
   title: "Read a reservation",
   description:
-    "Read one reservation: guest names, party, room and rate plan, nightly amounts, payment collection, whether it was moved away from the place the channel sold, and its history of changes from the channel.",
+    "Read one reservation: guest names, party, room and rate plan, nightly amounts, its money (what is paid, what is due now and later, the damage deposit), whether it was moved away from the place the channel sold, and its history of changes from the channel.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -391,6 +393,7 @@ export const getReservation = op({
       totalMinor: d.totalAmountMinor,
       commissionMinor: d.otaCommissionMinor,
       paymentCollect: d.paymentCollect,
+      money: await moneyFor(ctx, d.id),
       // the channel sold another place than the one the guest is in
       moved: moved && {
         channelStillShows: moved.soldAs,
@@ -821,10 +824,8 @@ export const getSyncHealth = op({
   rest: { method: "GET", path: "/api/v1/sync-health" },
   run: async (ctx) => {
     const repo = new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId);
-    const [summary, differing] = await Promise.all([
-      repo.summary(new Date().toISOString()),
-      repo.differing(),
-    ]);
+    const summary = await repo.summary(new Date().toISOString());
+    const differing = await repo.differing();
     const { perHour, ...rest } = summary;
     void perHour;
     return {
@@ -839,7 +840,7 @@ export const getToday = op({
   name: "get_today",
   title: "Today at a glance",
   description:
-    "The day's summary: who arrives and leaves today, how many are in house, and what needs the host (conversations waiting for a reply, changed or unmapped reservations, nights a channel refused).",
+    "The day's summary: who arrives and leaves today, how many are in house, and what needs the host (conversations waiting for a reply, changed or unmapped reservations, payments to follow up: list_money_due says which, nights a channel refused).",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -857,13 +858,12 @@ export const getToday = op({
       nights: r.nights,
       unit: r.unitNames,
     });
-    const [arrivals, departures, inStay, modified, unmapped] = await Promise.all([
-      repo.list({ view: "arrivals_today", limit: 50 }, today),
-      repo.list({ view: "departures_today", limit: 50 }, today),
-      repo.count({ view: "in_stay" }, today),
-      repo.count({ view: "modified_since_yesterday" }, today),
-      repo.count({ view: "unmapped" }, today),
-    ]);
+    const arrivals = await repo.list({ view: "arrivals_today", limit: 50 }, today);
+    const departures = await repo.list({ view: "departures_today", limit: 50 }, today);
+    const [inStay, modified, unmapped, money] = await inTurn(
+      ["in_stay", "modified_since_yesterday", "unmapped", "payment_action_needed"],
+      (view) => repo.count({ view }, today),
+    );
     const counts = await (await messaging(ctx)).counts(ctx.userId, new Date().toISOString());
     const sync = await new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId).summary(
       new Date().toISOString(),
@@ -878,6 +878,7 @@ export const getToday = op({
         conversationsPastDue: counts.breaching,
         reservationsChanged: modified,
         reservationsUnmapped: unmapped,
+        paymentsToFollowUp: money,
         nightsRefusedByChannel: sync.failedCells + sync.conflictedCells,
       },
     };
@@ -899,6 +900,8 @@ export const OPS: readonly Op[] = [
   getReservation,
   createReservation,
   cancelReservation,
+  listMoneyDue,
+  askGuestToPay,
   listDoubleBookings,
   findOtherPlaces,
   moveReservation,

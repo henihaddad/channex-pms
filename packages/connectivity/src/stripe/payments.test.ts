@@ -182,7 +182,8 @@ describe("StripePaymentProvider", () => {
       kept: {
         customerRef: "cus_1",
         methodRef: "pm_1",
-        label: "visa •••• 4242",
+        brand: "visa",
+        last4: "4242",
         expiry: "04/29",
       },
     });
@@ -229,7 +230,8 @@ describe("StripePaymentProvider", () => {
     const label = {
       customerRef: "cus_1",
       methodRef: "pm_card_visa",
-      label: "visa •••• 4242",
+      brand: "visa",
+      last4: "4242",
       expiry: "04/31",
     };
     expect(await p.createIntent(nothing)).toEqual({

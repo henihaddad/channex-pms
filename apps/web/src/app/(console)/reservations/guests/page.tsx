@@ -14,9 +14,9 @@ import {
   Td,
   Th,
   Tr,
-  cn,
+  pillClasses,
 } from "@/components/ui";
-import { dayMonth, money, percent } from "@/lib/format";
+import { dayMonth, dotted, money, percent } from "@/lib/format";
 import { channelName } from "@/lib/channels";
 import { guard } from "@/server/guard";
 import { loadGuests, type GuestPill } from "./guests.actions";
@@ -53,13 +53,6 @@ export default async function GuestsPage({
     ).toString();
     return p ? `/reservations/guests?${p}` : "/reservations/guests";
   };
-  const pillClass = (active: boolean) =>
-    cn(
-      "inline-flex h-8.5 items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap",
-      active
-        ? "bg-foreground text-background"
-        : "border border-border bg-surface text-muted hover:text-foreground",
-    );
   const share = (n: number) => (v.kpi.guests > 0 ? percent(n / v.kpi.guests) : "—");
 
   return (
@@ -81,7 +74,7 @@ export default async function GuestsPage({
           <Link
             key={p}
             href={qs({ pill: p === "all" ? undefined : p, limit: undefined })}
-            className={pillClass(pill === p)}
+            className={pillClasses(pill === p)}
             aria-current={pill === p ? "true" : undefined}
           >
             {t(`pills.${p}`)}
@@ -134,7 +127,8 @@ export default async function GuestsPage({
                   {g.name}
                 </Link>
                 <span className="block text-xs text-muted">
-                  {[
+                  {dotted(
+                    locale,
                     g.hasEmail || g.hasPhone
                       ? t(
                           g.hasEmail && g.hasPhone
@@ -145,10 +139,8 @@ export default async function GuestsPage({
                         )
                       : t("contact.none"),
                     g.country,
-                    g.language ? t("speaks", { language: g.language }) : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                    g.language && t("speaks", { language: g.language }),
+                  )}
                 </span>
               </Td>
               <Td className="tabular-nums">{g.stays}</Td>

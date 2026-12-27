@@ -21,6 +21,7 @@ export function MoveBack({
       <input type="hidden" name="propertyId" value={propertyId} />
       <ConfirmSubmit
         variant="outline"
+        confirmVariant="primary"
         size="sm"
         title={labels.title}
         body={labels.body}

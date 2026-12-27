@@ -373,7 +373,7 @@ export function CommandPalette({
         {goTo.length > 0 ? (
           <Group heading={L.pages}>
             {goTo.map((it) => (
-              <Row key={it.id} item={{ ...it, initials: "→" }} onSelect={select} />
+              <Row key={it.id} item={it} arrow onSelect={select} />
             ))}
           </Group>
         ) : null}
@@ -418,10 +418,13 @@ function Row({
   item,
   onSelect,
   avatar = false,
+  arrow = false,
 }: {
   item: PaletteItem;
   onSelect: (item: PaletteItem) => void;
   avatar?: boolean;
+  /** a page to go to */
+  arrow?: boolean;
 }) {
   return (
     <Command.Item
@@ -438,7 +441,7 @@ function Row({
         }
         aria-hidden="true"
       >
-        {item.initials ?? "→"}
+        {(arrow ? null : item.initials) ?? <span className="inline-block rtl:-scale-x-100">→</span>}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate">
@@ -450,7 +453,7 @@ function Row({
         ) : null}
       </span>
       {item.hint ? (
-        <span className="flex shrink-0 gap-1">
+        <span className="flex shrink-0 gap-1 pointer-coarse:hidden">
           {item.hint.split(" ").map((k, i) => (
             <Kbd key={i}>{k}</Kbd>
           ))}

@@ -1,6 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "@/components/link";
 import { Alert, Card, LinkButton, PageHeader } from "@/components/ui";
+import { colon } from "@/lib/format";
 import { listWords } from "@/lib/nights";
 import { NIGHTS_AHEAD, type Combination, type CombinedPlace } from "@/server/combined";
 import { guard } from "@/server/guard";
@@ -134,7 +135,7 @@ export default async function CombinedPage() {
                               size="sm"
                               variant="outline"
                               href={`/properties/combined/edit?whole=${c.whole.id}`}
-                              aria-label={`${t("card.change")}: ${nameOf(c.whole)}`}
+                              aria-label={`${t("card.change")}${colon(locale)}${nameOf(c.whole)}`}
                             >
                               {t("card.change")}
                             </LinkButton>

@@ -4,6 +4,8 @@ import NextLink from "@/components/link";
 import { cn } from "./cn";
 import { buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
 import { controlClasses, controlHeight } from "./controls";
+
+export { pillClasses } from "./controls";
 import { DateInput as DateInputField } from "./date-input";
 
 /**
@@ -557,20 +559,17 @@ export function Card({
   return (
     <section className={cn("flex flex-col gap-4 rounded-card p-5", frame, own.join(" "))} {...rest}>
       {title || actions ? (
-        // with a sentence under the title, the actions move below it when there is no room beside it
-        <header
-          className={cn(
-            "flex items-start justify-between gap-x-4 gap-y-3",
-            description && "flex-wrap",
-          )}
-        >
+        // the actions move below the title when there is no room beside it
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div className={cn("min-w-0", description && "flex-[1_1_16rem]")}>
             {title ? (
               <h2 className="font-sans text-base font-bold text-foreground">{title}</h2>
             ) : null}
             {description ? <p className="mt-0.5 text-sm text-muted">{description}</p> : null}
           </div>
-          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+          {actions ? (
+            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
+          ) : null}
         </header>
       ) : null}
       {children === null || children === undefined || children === false ? null : (

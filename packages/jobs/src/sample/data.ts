@@ -36,6 +36,9 @@ export interface SampleListing {
 
 const COMMON = ["Wi-Fi", "Kitchen", "Washing machine", "Hair dryer", "Iron", "Heating"];
 
+/** The clock on the wall of every sample property. */
+export const SAMPLE_ZONE = "Europe/Lisbon";
+
 export const SAMPLE_LISTINGS: readonly SampleListing[] = [
   {
     title: "Alfama Terrace",

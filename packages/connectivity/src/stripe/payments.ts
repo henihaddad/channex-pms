@@ -291,7 +291,8 @@ function keptCard(pi: StripeIntent): KeptCard | null {
   return {
     customerRef: pi.customer,
     methodRef: m.id,
-    label: last4 ? `${brand} •••• ${last4}` : brand,
+    brand,
+    last4,
     expiry: month && year ? `${String(month).padStart(2, "0")}/${String(year).slice(-2)}` : null,
   };
 }

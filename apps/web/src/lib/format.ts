@@ -5,6 +5,7 @@
  */
 
 import { Money } from "@pms/core";
+import { isRtl } from "@/i18n/direction";
 
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
 const dateLocale = (locale: string): string => (locale === "en" ? "en-GB" : locale);
@@ -17,6 +18,13 @@ const dateLocale = (locale: string): string => (locale === "en" ? "en-GB" : loca
 /** Currencies whose short symbol is unambiguous to hosts; the rest show their ISO code. */
 const SYMBOLIC = new Set(["EUR", "USD", "GBP", "JPY", "INR"]);
 
+/** The locale's currency format with a real minus, the sign where that language writes it. */
+function currencyText(value: number, locale: string, options: Intl.NumberFormatOptions): string {
+  return new Intl.NumberFormat(dateLocale(locale), { style: "currency", ...options })
+    .format(value)
+    .replace("-", "−");
+}
+
 export function money(minor: number | null | undefined, currency: string, locale: string): string {
   if (minor === null || minor === undefined) return "—";
   const code = (currency ?? "").toUpperCase();
@@ -28,31 +36,37 @@ export function money(minor: number | null | undefined, currency: string, locale
   const exp = Money.exponent(code);
   const unit = 10 ** exp;
   const whole = minor % unit === 0;
-  const n = new Intl.NumberFormat(dateLocale(locale), {
-    style: "currency",
+  return currencyText(minor / unit, locale, {
     currency: code,
     currencyDisplay: SYMBOLIC.has(code) ? "narrowSymbol" : "code",
     minimumFractionDigits: whole ? 0 : exp,
     maximumFractionDigits: whole ? 0 : exp,
-  }).format(Math.abs(minor) / unit);
-  return minor < 0 ? `−${n}` : n;
+  });
 }
 
 /**
  * Line items read to the minor unit ("€330.00", "330,00 €", "¥12,000"), as a receipt does: the
  * locale's currency format with every decimal the currency has (ISO 4217 exponent).
  */
-export function exactMoney(minor: number, currency: string, locale: string): string {
+export function exactMoney(
+  minor: number,
+  currency: string,
+  locale: string,
+  signDisplay: "auto" | "exceptZero" = "auto",
+): string {
   const code = currency.toUpperCase();
   const exp = Money.exponent(code);
-  const n = new Intl.NumberFormat(dateLocale(locale), {
-    style: "currency",
+  return currencyText(minor / 10 ** exp, locale, {
     currency: code,
+    signDisplay,
     minimumFractionDigits: exp,
     maximumFractionDigits: exp,
-  }).format(Math.abs(minor) / 10 ** exp);
-  return minor < 0 ? `−${n}` : n;
+  });
 }
+
+/** Money in and money out, both with their sign: "+€8.00", "−€32.60". */
+export const signedMoney = (minor: number, currency: string, locale: string): string =>
+  exactMoney(minor, currency, locale, "exceptZero");
 
 /** An amount to read at a glance, without cents from ten units up: "€1,240", "€8.50". */
 export function roughMoney(minor: number, currency: string, locale: string): string {
@@ -82,6 +96,26 @@ export function signedPercent(bps: number, locale: string): string {
     .replace("-", "−");
 }
 
+/**
+ * Facts on one line with dots between them: "Direct · 20 Oct · OB-30FF3A". Read from right to left,
+ * each keeps its own direction, or the day would join the Latin name before it.
+ */
+export function dotted(
+  locale: string,
+  ...parts: ReadonlyArray<string | null | undefined | false>
+): string {
+  const said = parts.filter((p): p is string => Boolean(p));
+  return (isRtl(locale) ? said.map((p) => `\u2068${p}\u2069`) : said).join(" · ");
+}
+
+/** The arrow from one day to the next, pointing the way the language is read. */
+export const arrow = (locale: string): string => (isRtl(locale) ? "←" : "→");
+
+/** What stands between a label and its value: French puts a no-break space before the colon. */
+export function colon(locale: string): string {
+  return locale.startsWith("fr") ? "\u00a0: " : ": ";
+}
+
 const parse = (iso: string): Date => new Date(`${iso.slice(0, 10)}T00:00:00Z`);
 
 /** "Fri 14 Nov" */
@@ -109,6 +143,11 @@ export function dayInText(iso: string, locale = "en"): string {
   }).format(parse(iso));
 }
 
+/** The first letter up, for words that stand by themselves: a name, a heading, a day. */
+export function capital(text: string, locale = "en"): string {
+  return text.charAt(0).toLocaleUpperCase(dateLocale(locale)) + text.slice(1);
+}
+
 /** "Sunday 27 December", "Dimanche 27 décembre": a day that stands by itself. */
 export function longDay(iso: string, locale = "en"): string {
   const text = new Intl.DateTimeFormat(dateLocale(locale), {
@@ -117,7 +156,7 @@ export function longDay(iso: string, locale = "en"): string {
     month: "long",
     timeZone: "UTC",
   }).format(parse(iso));
-  return text.charAt(0).toLocaleUpperCase(dateLocale(locale)) + text.slice(1);
+  return capital(text, locale);
 }
 
 /** "14 Nov" */
@@ -138,9 +177,10 @@ export function stay(arrival: string, departure: string, locale = "en"): string 
   const mon = (x: Date) =>
     new Intl.DateTimeFormat(dateLocale(locale), { month: "short", timeZone: "UTC" }).format(x);
   const sameMonth = a.getUTCMonth() === d.getUTCMonth();
+  const to = arrow(locale);
   return sameMonth
-    ? `${wd(a)} ${a.getUTCDate()} → ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
-    : `${wd(a)} ${a.getUTCDate()} ${mon(a)} → ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
+    ? `${wd(a)} ${a.getUTCDate()} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
+    : `${wd(a)} ${a.getUTCDate()} ${mon(a)} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
 }
 
 /** Whole nights between two dates. */

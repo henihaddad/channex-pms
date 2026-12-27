@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import type { PayState } from "@/server/guest-pay";
 import { CardChallenge, CardField } from "@/components/card-field";
 import { HostedPayment, ResumeOnReturn } from "@/components/hosted-payment";
-import { Alert, Button, SubmitButton } from "@/components/ui";
+import { Alert, Button, cn, SubmitButton } from "@/components/ui";
 import { payAction } from "./pay.actions";
 
 export interface PayOption {
@@ -91,11 +91,13 @@ export function PayForm({
           ? labels[state.state]
           : null;
 
+  // it stays on the page with nothing to say, so that the next answer finds it, and takes no room
+  const empty = !said && !busy && !chosen;
   return (
     <form
       id={formId}
       action={action}
-      className="flex flex-col gap-3.5"
+      className={cn("flex flex-col gap-3.5", empty && "hidden")}
       data-testid={formId}
       data-state={state.state ?? "ready"}
     >

@@ -6,10 +6,11 @@ import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
 import { directTerms, parsePolicy, searchProperty, type PropertySearch } from "@pms/jobs";
 import { container } from "@/server/container";
 import { propertySite } from "@/server/booking-engine";
-import { dayMonth, money } from "@/lib/format";
+import { dayMonth, dotted, money } from "@/lib/format";
 import { Eyebrow, Photo, SiteMain } from "@/components/site";
 import { cn } from "@/components/ui";
 import { BookFooter, BookHeader } from "../chrome";
+import { stayRange } from "../labels";
 import type { SearchParams } from "../search-form";
 import { BookingPanel, type PanelOffer } from "./booking-panel";
 import { EmbedResizer } from "./embed-resizer";
@@ -114,13 +115,18 @@ export default async function PropertyBookingPage({
         terms,
       }))
     : null;
+  // what the booking card shows first, for the bar on a phone
+  const barPrice = offers?.[0]
+    ? Math.round(offers[0].offer.roomMinor / offers[0].offer.nights)
+    : p.minRateMinor;
   const where = [p.address.city, p.address.country].filter(Boolean).join(", ");
   const rating =
     p.reviews.count > 0 ? (p.reviews.ratingSum / p.reviews.count / 2).toFixed(2) : null;
-  const facts = [
+  const facts = dotted(
+    locale,
     p.sleeps ? t("sleepsCap", { count: p.sleeps }) : null,
     rating ? t("ratingLine", { rating, count: p.reviews.count }) : null,
-  ].filter(Boolean);
+  );
   const query = (extra: Record<string, string>) =>
     new URLSearchParams(
       Object.entries({ ...sp, ...extra }).filter(([, v]) => typeof v === "string" && v) as [
@@ -219,9 +225,7 @@ export default async function PropertyBookingPage({
               <h1 className="mt-1.5 font-display text-[32px] leading-[1.05] font-extrabold tracking-[-0.025em] text-foreground sm:text-[40px]">
                 {p.title}
               </h1>
-              {facts.length ? (
-                <p className="mt-2 text-[15px] text-muted">{facts.join(" · ")}</p>
-              ) : null}
+              {facts ? <p className="mt-2 text-[15px] text-muted">{facts}</p> : null}
             </div>
             {p.settings.description ? (
               <p className="max-w-[640px] text-base leading-relaxed whitespace-pre-line">
@@ -253,7 +257,7 @@ export default async function PropertyBookingPage({
                       className="text-accent"
                       scroll={false}
                     >
-                      ← {t("earlier")}
+                      <Arrow back /> {t("earlier")}
                     </Link>
                   ) : null}
                   <Link
@@ -261,7 +265,7 @@ export default async function PropertyBookingPage({
                     className="text-accent"
                     scroll={false}
                   >
-                    {t("later")} →
+                    {t("later")} <Arrow />
                   </Link>
                 </span>
               </div>
@@ -331,6 +335,27 @@ export default async function PropertyBookingPage({
                 </ul>
               </section>
             ) : null}
+            {embed ? null : (
+              <PhoneBar
+                price={barPrice === null ? null : money(barPrice, cur, locale)}
+                from={offers?.[0] ? null : t("from")}
+                night={t("night")}
+                note={
+                  offers && sp.arrival && sp.departure
+                    ? offers.length > 0
+                      ? stayRange(sp.arrival, sp.departure, locale)
+                      : t("notFree")
+                    : null
+                }
+                action={
+                  offers === null
+                    ? t("checkPrices")
+                    : offers.length > 0
+                      ? t("book")
+                      : t("changeDates")
+                }
+              />
+            )}
           </div>
           <BookingPanel
             propertyId={propertyId}
@@ -422,6 +447,57 @@ export default async function PropertyBookingPage({
       </SiteMain>
       <BookFooter org={org} embed={embed} />
     </>
+  );
+}
+
+/**
+ * On a phone the booking card comes after everything there is to read about the place:
+ * until it is reached, its price and the way to it stay at the bottom of the screen.
+ */
+function PhoneBar({
+  price,
+  from,
+  night,
+  note,
+  action,
+}: {
+  price: string | null;
+  from: string | null;
+  night: string;
+  note: string | null;
+  action: string;
+}) {
+  return (
+    <div
+      className="sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface py-2.5 ps-4 pe-2.5 shadow-[0_12px_32px_rgba(20,23,22,0.16)] lg:hidden"
+      data-testid="phone-bar"
+    >
+      <p className="min-w-0 text-[13px] leading-tight text-muted">
+        {price ? (
+          <span className="block">
+            {from ? `${from} ` : null}
+            <strong className="font-display text-lg font-bold text-foreground">
+              {price}
+            </strong> / {night}
+          </span>
+        ) : null}
+        {note ? <span className="mt-0.5 block truncate">{note}</span> : null}
+      </p>
+      <a
+        href="#book"
+        className="inline-flex h-11 shrink-0 items-center rounded-full bg-accent px-5 text-[15px] font-bold text-accent-foreground hover:bg-accent/90"
+      >
+        {action}
+      </a>
+    </div>
+  );
+}
+
+function Arrow({ back }: { back?: boolean }) {
+  return (
+    <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
+      {back ? "←" : "→"}
+    </span>
   );
 }
 

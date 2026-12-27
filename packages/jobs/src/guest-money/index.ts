@@ -47,6 +47,14 @@ export { askForDeposit, askToPay, mayAskForMoney } from "./write.js";
 export { chargeByHand, collectPayments, sweepGuestMoney, type CollectResult } from "./collect.js";
 export { guestsOwing, outlook, type GuestOwing, type Outlook } from "./owing.js";
 export {
+  guestsToChase,
+  guestsToPayBack,
+  type GuestGetsBack,
+  type GuestOwes,
+  type Listed,
+  type StayRow,
+} from "./queue.js";
+export {
   guestMoneyView,
   staffMoneyView,
   type DepositView,

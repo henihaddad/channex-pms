@@ -2,7 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import type { RuleSimulation } from "@pms/core";
 import { Alert, Card, LinkButton, PageHeader, SubmitButton } from "@/components/ui";
 import { minorToDecimal } from "@/lib/amounts";
-import { money, signedPercent } from "@/lib/format";
+import { arrow, money, signedPercent } from "@/lib/format";
 import {
   curveChanges,
   groupByReason,
@@ -246,7 +246,7 @@ async function Reason({
                   ) : null}
                 </span>
                 <span className="col-start-1 row-start-2 tabular-nums sm:col-start-auto sm:row-start-auto sm:text-end">
-                  <span className="text-muted">{amount(g.before)}</span> →{" "}
+                  <span className="text-muted">{amount(g.before)}</span> {arrow(locale)}{" "}
                   <strong className="font-semibold">{amount(g.after)}</strong>
                   {g.minStay.was === g.minStay.now ? null : (
                     <span className="block text-xs text-muted">

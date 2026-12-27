@@ -4,12 +4,13 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { asSystem } from "@pms/db";
 import { guestMoneyView, type DepositView, type GuestMoneyView } from "@pms/jobs";
 import { engineDeps, orgBrand } from "@/server/booking-engine";
+import { refusalWords } from "@/server/guest-pay";
 import { currentGuest } from "@/server/guest-session";
-import { dayInText, exactMoney } from "@/lib/format";
+import { dayInText, dotted, exactMoney } from "@/lib/format";
 import { listWords } from "@/lib/nights";
 import Link from "@/components/link";
 import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
-import { ConfirmSubmit } from "@/components/ui";
+import { Alert, ConfirmSubmit } from "@/components/ui";
 import { stayRange } from "../../../(book)/book/labels";
 import { PayLines } from "../money";
 import { forgetCardAction } from "./pay.actions";
@@ -55,6 +56,11 @@ function standing(m: GuestMoneyView, t: PayT, cash: (n: number) => string, local
   if (m.balance.kind === "ota") return t("elsewhere");
   if (m.balance.kind !== "due") return m.stay.cancelled ? null : t("allPaid");
   if (m.owed.nowMinor > 0) return null;
+  if (m.askedEarly)
+    return t("askedOn", {
+      amount: cash(m.balance.dueMinor),
+      date: dayInText(m.askedEarly.on, locale),
+    });
   const next = m.owed.lines.find((l) => l.openMinor > 0);
   const values = next && {
     amount: cash(next.openMinor),
@@ -68,6 +74,22 @@ function standing(m: GuestMoneyView, t: PayT, cash: (n: number) => string, local
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/** Their bank said no to the card we keep: why, and what happens next. Null when it did not. */
+async function refusedWords(m: GuestMoneyView, t: PayT, locale: string) {
+  if (!m.card?.refused) return null;
+  const { label, refused, charge } = m.card;
+  return [
+    t("refused", { card: label, date: dayInText(refused.on, locale) }),
+    await refusalWords(refused.reason),
+    charge
+      ? t("refusedAgain", {
+          when: charge.on <= m.today ? "today" : "later",
+          date: dayInText(charge.on, locale),
+        })
+      : t("refusedOver"),
+  ].join(" ");
 }
 
 /** The deposit in one sentence: what will happen to it, or what has become of it. */
@@ -120,15 +142,19 @@ export default async function GuestPayPage({
   ]);
   if (!m) redirect("/guest?error=invalid");
   const cash = (minor: number) => exactMoney(minor, m.currency, locale);
+  const part = (amountMinor: number, on: string) =>
+    tb("payPart", { amount: cash(amountMinor), date: dayInText(on, locale) });
+  const later = m.owed.lines
+    .filter((l) => l.openMinor > 0 && l.state === "later")
+    .map((l) => part(l.openMinor, l.dueOn));
   // "€350.00 on Sat 3 Jan and €100.00 on Mon 5 Jan": what a kept card still pays by itself
-  const later = listWords(
-    m.owed.lines
-      .filter((l) => l.openMinor > 0 && l.state === "later")
-      .map((l) => tb("payPart", { amount: cash(l.openMinor), date: dayInText(l.dueOn, locale) })),
+  const byItself = listWords(
+    [...(m.card?.charge ? [part(m.card.charge.amountMinor, m.card.charge.on)] : []), ...later],
     locale,
   );
-  const options = optionsOf(m, t, cash, later);
+  const options = optionsOf(m, t, cash, listWords(later, locale));
   const sentence = standing(m, t, cash, locale);
+  const refused = await refusedWords(m, t, locale);
   const d = m.deposit;
   const aboutDeposit =
     d && !(m.stay.cancelled && d.state === "asked") ? depositWords(d, t, cash, locale) : null;
@@ -174,22 +200,28 @@ export default async function GuestPayPage({
             {t("title")}
           </h1>
           <p className="text-sm text-muted">
-            {[
+            {dotted(
+              locale,
               m.stay.place,
               stayRange(m.stay.arrival, m.stay.departure, locale),
               m.stay.reference,
-            ].join(" · ")}
+            )}
           </p>
         </div>
 
         <Panel title={t("plan")} data-testid="pay-plan">
           {m.balance.kind === "ota" ? null : <PayLines money={m} />}
+          {refused ? (
+            <Alert tone="warning" live={false} data-testid="card-refused">
+              {refused}
+            </Alert>
+          ) : null}
           {sentence ? <p className="text-sm text-muted">{sentence}</p> : null}
           {m.online ? (
             <PayForm
               purpose="stay"
               options={options}
-              early={m.owed.nowMinor > 0 ? null : t("early")}
+              early={m.owed.nowMinor > 0 || m.askedEarly ? null : t("early")}
               returning={back === "stay" ? sp.attempt! : null}
               labels={labels}
               {...form}
@@ -245,13 +277,14 @@ export default async function GuestPayPage({
         {m.card ? (
           <Panel title={t("kept.title")} data-testid="kept-card">
             <p className="text-sm">
-              {later
-                ? t("kept.pays", { card: m.card.label, what: later })
-                : t("kept.guarantee", { card: m.card.label })}
+              {byItself
+                ? t("kept.pays", { card: m.card.label, what: byItself })
+                : t(m.owed.nowMinor > 0 ? "kept.idle" : "kept.guarantee", { card: m.card.label })}
             </p>
             <form action={forgetCardAction}>
               <ConfirmSubmit
                 variant="secondary"
+                confirmVariant="danger"
                 title={t("kept.removeTitle")}
                 body={t("kept.removeBody")}
                 confirmLabel={t("kept.remove")}

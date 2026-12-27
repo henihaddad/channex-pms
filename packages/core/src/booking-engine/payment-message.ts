@@ -16,6 +16,8 @@ interface Words {
   /** For which stay: the first line of every message. */
   stay: (place: string, arrival: string, departure: string) => string;
   due: (amount: string) => string;
+  /** Asked for before the day it was agreed for. */
+  open: (amount: string) => string;
   /** Asked before: since when it has been due. */
   still: (amount: string, since: string) => string;
   /** The kept card said no. */
@@ -47,6 +49,7 @@ const WORDS: Record<GuestLanguage, Words> = {
   en: {
     stay: (p, a, d) => `This is about your stay at ${p} from ${a} to ${d}.`,
     due: (x) => `${x} is due now.`,
+    open: (x) => `There is ${x} left to pay.`,
     still: (x, s) => `${x} has been due since ${s} and has not reached us yet.`,
     refused: (x, c) => `Your bank did not accept the payment of ${x} from your card ${c}.`,
     payHere: "You can pay here, it takes a minute:",
@@ -74,6 +77,7 @@ const WORDS: Record<GuestLanguage, Words> = {
   fr: {
     stay: (p, a, d) => `Ce message concerne votre séjour à ${p} du ${a} au ${d}.`,
     due: (x) => `Il reste ${x} à régler maintenant.`,
+    open: (x) => `Il reste ${x} à régler.`,
     still: (x, s) => `${x} sont à régler depuis le ${s} et ne nous sont pas encore parvenus.`,
     refused: (x, c) => `Votre banque n’a pas accepté le paiement de ${x} avec votre carte ${c}.`,
     payHere: "Vous pouvez payer ici, cela prend une minute :",
@@ -101,6 +105,7 @@ const WORDS: Record<GuestLanguage, Words> = {
   es: {
     stay: (p, a, d) => `Este mensaje es sobre su estancia en ${p} del ${a} al ${d}.`,
     due: (x) => `Ahora quedan por pagar ${x}.`,
+    open: (x) => `Quedan por pagar ${x}.`,
     still: (x, s) => `${x} están pendientes de pago desde el ${s} y aún no nos han llegado.`,
     refused: (x, c) => `Su banco no aceptó el pago de ${x} con su tarjeta ${c}.`,
     payHere: "Puede pagar aquí, tarda un minuto:",
@@ -128,6 +133,7 @@ const WORDS: Record<GuestLanguage, Words> = {
   pt: {
     stay: (p, a, d) => `Esta mensagem é sobre a sua estadia em ${p} de ${a} a ${d}.`,
     due: (x) => `Falta pagar agora ${x}.`,
+    open: (x) => `Falta pagar ${x}.`,
     still: (x, s) => `${x} estão por pagar desde ${s} e ainda não chegaram até nós.`,
     refused: (x, c) => `O seu banco não aceitou o pagamento de ${x} com o seu cartão ${c}.`,
     payHere: "Pode pagar aqui, demora um minuto:",
@@ -155,6 +161,7 @@ const WORDS: Record<GuestLanguage, Words> = {
   de: {
     stay: (p, a, d) => `Es geht um Ihren Aufenthalt in ${p} von ${a} bis ${d}.`,
     due: (x) => `Jetzt sind ${x} fällig.`,
+    open: (x) => `Es sind noch ${x} offen.`,
     still: (x, s) => `${x} sind seit ${s} fällig und noch nicht bei uns angekommen.`,
     refused: (x, c) => `Ihre Bank hat die Zahlung von ${x} mit Ihrer Karte ${c} nicht angenommen.`,
     payHere: "Hier können Sie bezahlen, es dauert eine Minute:",
@@ -182,6 +189,7 @@ const WORDS: Record<GuestLanguage, Words> = {
   it: {
     stay: (p, a, d) => `Le scriviamo per il suo soggiorno presso ${p} da ${a} a ${d}.`,
     due: (x) => `Ora restano da pagare ${x}.`,
+    open: (x) => `Restano da pagare ${x}.`,
     still: (x, s) => `${x} sono da pagare da ${s} e non ci sono ancora arrivati.`,
     refused: (x, c) => `La sua banca non ha accettato il pagamento di ${x} con la sua carta ${c}.`,
     payHere: "Può pagare qui, ci vuole un minuto:",
@@ -209,6 +217,7 @@ const WORDS: Record<GuestLanguage, Words> = {
   nl: {
     stay: (p, a, d) => `Dit gaat over uw verblijf in ${p} van ${a} tot ${d}.`,
     due: (x) => `Er staat nu ${x} open.`,
+    open: (x) => `Er staat nog ${x} open.`,
     still: (x, s) => `Er staat sinds ${s} ${x} open en het is nog niet bij ons binnen.`,
     refused: (x, c) => `Uw bank heeft de betaling van ${x} met uw kaart ${c} niet geaccepteerd.`,
     payHere: "U kunt hier betalen, het duurt een minuut:",
@@ -236,6 +245,7 @@ const WORDS: Record<GuestLanguage, Words> = {
   ar: {
     stay: (p, a, d) => `هذه الرسالة بخصوص إقامتك في \u2068${p}\u2069 من ${a} إلى ${d}.`,
     due: (x) => `المبلغ المستحق الآن هو \u2068${x}\u2069.`,
+    open: (x) => `بقي مبلغ \u2068${x}\u2069 للدفع.`,
     still: (x, s) => `مبلغ \u2068${x}\u2069 مستحق منذ ${s} ولم يصلنا بعد.`,
     refused: (x, c) => `لم يقبل بنكك دفع مبلغ \u2068${x}\u2069 ببطاقتك \u2068${c}\u2069.`,
     payHere: "يمكنك الدفع هنا، ولن يستغرق الأمر أكثر من دقيقة:",
@@ -279,11 +289,13 @@ export interface PaymentMessageStay {
 const paragraphs = (...parts: Array<string | null>): string =>
   parts.filter((p) => p !== null).join("\n\n");
 
-/** Something is due and has to be paid by the guest. */
+/** Something is due and has to be paid by the guest, or somebody here asks for it before its day. */
 export function payNowMessage(
   i: PaymentMessageStay & {
     /** The day it fell due, when they were asked before; null the first time. */
     since: string | null;
+    /** Nothing is due yet by what was agreed: then the message does not say that it is. */
+    early?: boolean;
     /** The kept card that was just refused. */
     refusedCard?: string | null;
   },
@@ -295,7 +307,9 @@ export function payNowMessage(
     ? w.refused(amount, i.refusedCard)
     : i.since
       ? w.still(amount, guestDay(l, i.since))
-      : w.due(amount);
+      : i.early
+        ? w.open(amount)
+        : w.due(amount);
   return paragraphs(
     helloTo(l, i.firstName),
     `${w.stay(i.place, guestDay(l, i.arrivalDate), guestDay(l, i.departureDate))} ${what}`,

@@ -2,6 +2,7 @@ import {
   createProperty,
   Id,
   LocalDate,
+  localToInstant,
   projectRevision,
   type BookingRevisionPayload,
   type Clock,
@@ -30,8 +31,10 @@ import { nightlyRollups, computeAlerts } from "../analytics.js";
 import { recountAhead } from "../availability.js";
 import { PLAN_WINDOW_DAYS } from "../operations.js";
 import { executePayout, generateStatement, initiatePayout, sendStatement } from "../owners.js";
+import { chunked } from "./bulk.js";
 import { samplePayouts } from "./sandbox.js";
 import { samplePhotos } from "./cover.js";
+import { sampleGuestMoney } from "./guest-money.js";
 import { NEGLECTED, NOT_ON_BOOKING, sampleOversights } from "./oversights.js";
 import { samplePriceRules } from "./price-rules.js";
 import {
@@ -43,6 +46,7 @@ import {
   SAMPLE_LISTINGS,
   SAMPLE_OWNERS,
   SAMPLE_REVIEWS,
+  SAMPLE_ZONE,
   type SampleListing,
 } from "./data.js";
 
@@ -126,10 +130,6 @@ function partyWeekend(today: LocalDate): { arrival: LocalDate; departure: LocalD
   return { arrival, departure: arrival.plusDays(2) };
 }
 
-async function chunked<T>(rows: T[], size: number, write: (part: T[]) => Promise<unknown>) {
-  for (let i = 0; i < rows.length; i += size) await write(rows.slice(i, i + size));
-}
-
 interface Stay {
   propertyId: string;
   listing: SampleListing;
@@ -147,7 +147,21 @@ interface Stay {
   children: number;
 }
 
-interface SeededBooking {
+/** One listing with the rooms that were made for it. */
+interface Made {
+  listing: SampleListing;
+  propertyId: string;
+  rooms: Array<{
+    roomTypeId: string;
+    ratePlanId: string;
+    unitIds: string[];
+    baseMinor: number;
+    sleeps: number;
+    whole: boolean;
+  }>;
+}
+
+export interface SeededBooking {
   id: string;
   channexBookingId: string;
   stay: Stay;
@@ -173,7 +187,7 @@ export async function createSampleWorkspace(
   const future = input.futureDays ?? FUTURE_DAYS;
   const nowMs = deps.clock.now().epochMilliseconds;
   const nowIso = deps.clock.now().toString();
-  const today = deps.clock.today("Europe/Lisbon");
+  const today = deps.clock.today(SAMPLE_ZONE);
   const hoursAgo = (h: number): string => new Date(nowMs - h * 3_600_000).toISOString();
 
   const listings: Array<{ propertyId: string } & Pick<SampleListing, "group" | "title">> = [];
@@ -215,24 +229,13 @@ export async function createSampleWorkspace(
     const repo = new DrizzlePropertyRepository(tx, orgId);
     const engine = new DrizzleBookingEngineRepository(tx, orgId, deps.crypto);
     const guides = new DrizzleGuideRepository(tx, orgId);
-    const made: Array<{
-      listing: SampleListing;
-      propertyId: string;
-      rooms: Array<{
-        roomTypeId: string;
-        ratePlanId: string;
-        unitIds: string[];
-        baseMinor: number;
-        sleeps: number;
-        whole: boolean;
-      }>;
-    }> = [];
+    const made: Made[] = [];
     for (const [i, l] of SAMPLE_LISTINGS.entries()) {
       const spec: PropertyInput = {
         title: l.title,
         kind: l.kind,
         currency: "EUR",
-        timezone: "Europe/Lisbon",
+        timezone: SAMPLE_ZONE,
         address: { street: l.address, postcode: l.zip, city: l.city, country: l.country },
         sleeps: l.sleeps,
         settings: {
@@ -330,12 +333,11 @@ export async function createSampleWorkspace(
         const cells: Array<{ date: string; rate: number; minStay: number }> = [];
         for (let k = 0; k < HORIZON_DAYS; k++) {
           const d = today.plusDays(k);
-          const weekend = d.dayOfWeek === 5 || d.dayOfWeek === 6;
           const summer = d.month >= 7 && d.month <= 8;
           cells.push({
             date: d.toString(),
             rate: ownPriceMinor(r.baseMinor, d, rand),
-            minStay: r.whole ? 2 : l.kind === "multi_unit" ? 1 : summer ? 4 : weekend ? 2 : 2,
+            minStay: r.whole ? 2 : l.kind === "multi_unit" ? 1 : summer ? 4 : 2,
           });
         }
         await tx.execute(
@@ -580,8 +582,9 @@ export async function createSampleWorkspace(
         });
       }
     }
+    stays.push(changedTheirMind(made[3]!, today));
     const bookings = await insertStays(tx, deps, orgId, stays, today, nowMs, rand);
-    await insertMoney(tx, orgId, bookings, today, nowMs, rand);
+    await sampleGuestMoney(tx, orgId, bookings, { today, nowMs, rand });
     // two in three of the guests who arrive this week filled in the online check-in already
     await tx.execute(sql`insert into pre_checkin (booking_id, org_id, arrival_time, guests, completed_at)
       select b.id, b.org_id, (array['15:00', '16:30', '18:00', '19:15', '21:00'])[1 + abs(hashtext(b.id::text)) % 5], r.guest_names, ${hoursAgo(20)}
@@ -866,6 +869,15 @@ async function insertStatements(
       if (payout) await executePayout(owner, orgId, payout.payoutId);
     }
   }
+  // sent and paid in the first days of the month after, not all of them the minute this ran
+  await asSystem(deps.db, orgId, async (tx) => {
+    await tx.execute(
+      sql`update owner_statement set generated_at = period_to + interval '1 day 8 hours', approved_at = period_to + interval '2 days 9 hours', sent_at = period_to + interval '2 days 9 hours', paid_at = period_to + interval '4 days 10 hours' where state = 'paid'`,
+    );
+    await tx.execute(
+      sql`update owner_payout p set created_at = st.period_to + interval '2 days 10 hours', paid_at = st.period_to + interval '4 days 10 hours' from owner_statement st where st.id = p.statement_id and p.state = 'paid'`,
+    );
+  });
 }
 
 const firstOfPreviousMonth = (d: LocalDate): LocalDate =>
@@ -873,88 +885,28 @@ const firstOfPreviousMonth = (d: LocalDate): LocalDate =>
 const firstOfNextMonth = (d: LocalDate): LocalDate =>
   LocalDate.parse(`${d.plusDays(32).toString().slice(0, 7)}-01`);
 
-/** City tax per adult and night, the first seven nights (Lisbon 4, Porto 3, elsewhere 2 euros). */
-const cityTaxMinor = (s: Stay): number =>
-  (s.listing.city === "Lisbon" ? 400 : s.listing.city === "Porto" ? 300 : 200) *
-  s.adults *
-  Math.min(7, s.arrival.daysUntil(s.departure));
-
-/**
- * What guests paid: stays that started are settled (two are not, as in real life), a direct
- * booking left its deposit when it was made, and city tax was taken at the door.
- */
-async function insertMoney(
-  tx: Tx,
-  orgId: string,
-  bookings: SeededBooking[],
-  today: LocalDate,
-  nowMs: number,
-  rand: () => number,
-): Promise<void> {
-  const folios: Array<typeof schema.folio.$inferInsert> = [];
-  const lines: Array<typeof schema.folioLine.$inferInsert> = [];
-  const payments: Array<typeof schema.payment.$inferInsert> = [];
-  let unpaid = 2;
-  for (const b of bookings) {
-    const s = b.stay;
-    if (s.cancelled) continue;
-    const started = !s.arrival.isAfter(today);
-    const direct = s.channel.name === "direct";
-    if (!started && !direct) continue;
-    const folioId = Id.next();
-    folios.push({
-      id: folioId,
-      orgId,
-      propertyId: s.propertyId,
-      bookingId: b.id,
-      currency: "EUR",
-      createdAt: b.bookedAt,
-    });
-    const tax = cityTaxMinor(s);
-    lines.push({
-      id: Id.next(),
-      orgId,
-      folioId,
-      kind: "tourist_tax",
-      description: "City tax",
-      date: s.arrival.toString(),
-      amountMinor: tax,
-    });
-    const owed = (s.channel.collect === "ota" ? 0 : b.totalMinor) + tax;
-    const deposit = direct ? Math.round((b.totalMinor * 3) / 10) : 0;
-    if (deposit > 0)
-      payments.push({
-        id: Id.next(),
-        orgId,
-        folioId,
-        method: "card",
-        amountMinor: deposit,
-        state: "captured",
-        receivedAt: b.bookedAt,
-      });
-    if (!started) continue;
-    // two guests in the house have not paid the rest yet: someone has to ask them
-    if (unpaid > 0 && s.departure.isAfter(today) && s.channel.collect === "property") {
-      unpaid--;
-      continue;
-    }
-    const at = Math.min(
-      nowMs - 60_000,
-      Date.parse(`${s.arrival.toString()}T15:00:00Z`) + Math.floor(rand() * 5 * 3_600_000),
-    );
-    payments.push({
-      id: Id.next(),
-      orgId,
-      folioId,
-      method: rand() < 0.8 ? "card" : "cash",
-      amountMinor: owed - deposit,
-      state: "captured",
-      receivedAt: new Date(at).toISOString(),
-    });
-  }
-  await chunked(folios, 300, (x) => tx.insert(schema.folio).values(x));
-  await chunked(lines, 300, (x) => tx.insert(schema.folioLine).values(x));
-  await chunked(payments, 300, (x) => tx.insert(schema.payment).values(x));
+/** Booked on the own site, paid the first part by bank transfer, and cancelled while it was free. */
+function changedTheirMind(m: Made, today: LocalDate): Stay {
+  const r = m.rooms[0]!;
+  const arrival = today.plusDays(23);
+  return {
+    propertyId: m.propertyId,
+    listing: m.listing,
+    roomTypeId: r.roomTypeId,
+    ratePlanId: r.ratePlanId,
+    unitId: r.unitIds[0]!,
+    arrival,
+    departure: arrival.plusDays(4),
+    nightly: Object.fromEntries(
+      [0, 1, 2, 3].map((n) => [arrival.plusDays(n).toString(), r.baseMinor]),
+    ),
+    channel: CHANNELS.at(-1)!,
+    guest: SAMPLE_GUESTS.find((g) => g.surname === "Larsen")!,
+    bookedOn: today.minusDays(20),
+    cancelled: true,
+    adults: 2,
+    children: 0,
+  };
 }
 
 /** Bookings, their revision, room, nights and guest, in bulk: a few statements, not thousands. */
@@ -972,6 +924,7 @@ async function insertStays(
   const revisions: Array<typeof schema.bookingRevision.$inferInsert> = [];
   const rooms: Array<typeof schema.bookingRoom.$inferInsert> = [];
   const nights: Array<typeof schema.bookingRoomDay.$inferInsert> = [];
+  const visits: Array<typeof schema.stayState.$inferInsert> = [];
   const out: SeededBooking[] = [];
   const sealed = new Map<string, Promise<string>>();
   /** The same forty guests come back: seal each name once. */
@@ -1079,7 +1032,6 @@ async function insertStays(
       paymentType: p.paymentType,
       guestId,
       mappingState: "mapped",
-      opsState: s.departure.isAfter(today) ? "expected" : "checked_out",
       lastRevisionId: rev.revisionId,
       lastRevisionInsertedAt: insertedAt,
       lastSystemId: rev.systemId,
@@ -1127,6 +1079,22 @@ async function insertStays(
         amountMinor,
         status: s.cancelled ? "cancelled" : "confirmed",
       });
+    // whoever came on an earlier day was checked in, and out again; today is for whoever tries this
+    if (!s.cancelled && s.arrival.isBefore(today)) {
+      const left = s.departure.isBefore(today);
+      const at = (day: LocalDate, hhmm: string, spreadMin: number) =>
+        new Date(
+          localToInstant(day.toString(), hhmm, SAMPLE_ZONE) + ((i * 37) % spreadMin) * 60_000,
+        ).toISOString();
+      visits.push({
+        orgId,
+        bookingRoomId: roomId,
+        bookingId: id,
+        state: left ? "checked_out" : "checked_in",
+        checkedInAt: at(s.arrival, "15:00", 330),
+        ...(left ? { checkedOutAt: at(s.departure, "09:10", 110) } : {}),
+      });
+    }
     out.push({ id, channexBookingId, stay: s, totalMinor: total, bookedAt: insertedAt });
   }
   await chunked(guests, 200, (x) => tx.insert(schema.guest).values(x));
@@ -1134,5 +1102,6 @@ async function insertStays(
   await chunked(revisions, 200, (x) => tx.insert(schema.bookingRevision).values(x));
   await chunked(rooms, 200, (x) => tx.insert(schema.bookingRoom).values(x));
   await chunked(nights, 1_000, (x) => tx.insert(schema.bookingRoomDay).values(x));
+  await chunked(visits, 500, (x) => tx.insert(schema.stayState).values(x));
   return out;
 }

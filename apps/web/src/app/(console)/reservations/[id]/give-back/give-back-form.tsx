@@ -21,6 +21,7 @@ export function GiveBackForm({
   overMinor,
   cardMinor,
   handMinor,
+  handWay,
 }: {
   stay: { bookingId: string; propertyId: string };
   name: string;
@@ -30,6 +31,8 @@ export function GiveBackForm({
   overMinor: number;
   cardMinor: number;
   handMinor: number;
+  /** How the part for somebody's own hands came in: it most likely goes back the same way. */
+  handWay: "cash" | "bank_transfer" | "card";
 }) {
   const t = useTranslations("reservations.money");
   const locale = useLocale();
@@ -44,6 +47,8 @@ export function GiveBackForm({
   const card = Math.min(minor, cardMinor);
   const hand = minor - card;
   const discount = discountIn(minor, overMinor);
+  /** Their own money goes back without a reason; anything else needs one. */
+  const theirs = overMinor > 0 && discount === 0;
   const quick = [
     ...(overMinor > 0 && overMinor < most
       ? [{ minor: overMinor, text: t("give.quickBack", { amount: cash(overMinor) }) }]
@@ -90,7 +95,8 @@ export function GiveBackForm({
         label={t("give.reason")}
         name="reason"
         maxLength={200}
-        description={t("give.reasonHint", { name })}
+        required={!theirs}
+        description={t(theirs ? "give.reasonFree" : "give.reasonHint", { name })}
         testId="give-back-reason"
       />
       {discount > 0 ? (
@@ -120,10 +126,11 @@ export function GiveBackForm({
           <Segments
             name="how"
             label={t("give.how")}
-            defaultValue="cash"
+            defaultValue={handWay}
             options={[
               { value: "cash", label: t("byCash") },
               { value: "bank_transfer", label: t("byTransfer") },
+              { value: "card", label: t("byTerminal") },
             ]}
           />
         </div>

@@ -415,7 +415,10 @@ describe("confirm (BE-6, BE-7)", () => {
     const cancel = await guestCancel(deps, ORG, bookingId, run);
     expect(cancel.feeMinor).toBe(0);
     // everything the card paid comes back: room nights plus the city tax
-    expect(cancel.refundedMinor).toBe(before!.totalMinor + 800);
+    expect(before!.charges).toEqual([
+      { kind: "tourist_tax", description: expect.any(String), times: 1, amountMinor: 800 },
+    ]);
+    expect(cancel.refundedMinor).toBe(before!.price.nightsMinor + 800);
     expect(payments.refunds).toHaveLength(1);
     expect(await availability("2026-05-10")).toBe(1);
     const gone = await run((tx) => guestPortal(deps, tx, ORG, bookingId));

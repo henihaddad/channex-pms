@@ -2,6 +2,8 @@ import {
   addressLine,
   baseUrl,
   bookingReference,
+  channelName,
+  chargesThatCount,
   confirmationMail,
   unfinishedBookingMail,
   accessRevealOpen,
@@ -13,12 +15,14 @@ import {
   icsFor,
   Id,
   LocalDate,
+  ownBooking,
   projectRevision,
   promoDiscount,
   quote as buildQuote,
   searchOffers,
   type BookingRevisionPayload,
   type CancellationPolicy,
+  type Charge,
   type Clock,
   type Crypto,
   type Extra,
@@ -1078,9 +1082,11 @@ export interface GuestPortal {
   departureDate: string;
   nights: number;
   guestName: string;
-  totalMinor: number;
   currency: string;
-  folio: { lines: Array<{ kind: string; description: string; amountMinor: number }> };
+  /** The price as it was booked: the nights, and what was booked with them, by name. */
+  price: { nightsMinor: number; services: Array<{ name: string; amountMinor: number }> };
+  /** What was charged here since, and taxes the price does not hold. */
+  charges: Charge[];
   /** What is due and when, what was paid, the card they let us keep, their deposit. */
   money: GuestMoneyView;
   access:
@@ -1104,6 +1110,8 @@ export interface GuestPortal {
     /** What comes back to them of what they have paid, the fee taken off. */
     backMinor: number;
     allowed: boolean;
+    /** The channel that sold the stay, as it calls itself: that is where it is cancelled. */
+    channel: string | null;
   };
 }
 
@@ -1194,9 +1202,7 @@ export async function guestPortal(
   }
   const pre = await repo.preCheckin(bookingId);
   const folios = await new DrizzleBillingRepository(tx, orgId).foliosForBooking(bookingId);
-  const lines = folios.flatMap((f) =>
-    f.lines.map((l) => ({ kind: l.kind, description: l.description, amountMinor: l.amountMinor })),
-  );
+  const { services } = detail.financials;
   const messaging = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
   const thread = await messaging.threadForBooking(bookingId);
   const td = thread ? await messaging.detail(thread.id, nowIso) : null;
@@ -1229,6 +1235,7 @@ export async function guestPortal(
   const guestNames = room?.guestNames[0];
   const party = partyOf(detail);
   const moneyView = (await guestMoneyView(deps, tx, orgId, bookingId))!;
+  const own = ownBooking(detail.otaName);
   return {
     bookingId,
     reference: detail.otaReservationCode ?? bookingReference(bookingId),
@@ -1246,9 +1253,12 @@ export async function guestPortal(
     departureDate: detail.departureDate,
     nights: party.nights,
     guestName: guestNames ? `${guestNames.name} ${guestNames.surname}`.trim() : "Guest",
-    totalMinor: detail.totalAmountMinor,
     currency: detail.currency,
-    folio: { lines },
+    price: {
+      nightsMinor: detail.totalAmountMinor - services.reduce((n, x) => n + x.amountMinor, 0),
+      services,
+    },
+    charges: chargesThatCount(folios.flatMap((f) => f.lines)),
     money: moneyView,
     access,
     preCheckin: {
@@ -1272,7 +1282,8 @@ export async function guestPortal(
       policy: ending.policy,
       feeNowMinor: ending.feeMinor,
       backMinor: Math.max(0, moneyView.paidMinor - ending.feeMinor - ending.restMinor),
-      allowed: detail.status !== "cancelled" && today < detail.arrivalDate,
+      allowed: own && detail.status !== "cancelled" && today < detail.arrivalDate,
+      channel: own ? null : channelName(detail.otaName),
     },
   };
 }
@@ -1320,6 +1331,7 @@ export async function guestMessage(
 /**
  * Self-service cancellation where the policy allows it (spec 10 §10.6): the fee goes on the bill,
  * what the guest never had comes off it, and the rest of what they paid goes back to their card.
+ * A stay that a channel sold is cancelled there, never here: the channel would not hear of it.
  */
 export async function guestCancel(
   deps: EngineDeps,

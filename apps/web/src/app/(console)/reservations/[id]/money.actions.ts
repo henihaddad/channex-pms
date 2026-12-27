@@ -29,6 +29,7 @@ import {
   type MoneyPage,
 } from "@/server/guest-money";
 import { exactMoney } from "@/lib/format";
+import { handWay } from "./money-words";
 
 /**
  * What the team does about a guest's money (spec 08 §8.9, 10 §10.4d; persona: whoever is at the
@@ -141,7 +142,7 @@ export const recordPaymentAction = withPermission<[MoneyAnswer, FormData], Money
       return { error: desk.say("tooMuch", { amount: cash(open) }), unsure: true };
     await recordPayment(desk.deps, ctx.tx, ctx.orgId, {
       ...desk,
-      method: paidBy(field(fd, "method")),
+      method: handWay(field(fd, "method")),
       amountMinor,
       on: isDay(field(fd, "date")) ? field(fd, "date") : null,
       folioId: field(fd, "folioId") || null,
@@ -186,7 +187,7 @@ export const giveBackAction = withPermission<[MoneyAnswer, FormData], MoneyAnswe
           amountMinor,
           reason: field(fd, "reason"),
           lowerPrice: fd.get("price") !== "same",
-          how: fd.get("how") === "bank_transfer" ? "bank_transfer" : "cash",
+          how: handWay(field(fd, "how")),
         },
         run,
       );
@@ -305,5 +306,3 @@ export const settleDepositAction = withPermission<[MoneyAnswer, FormData], Money
 );
 
 const isDay = (text: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(text);
-const paidBy = (method: string): "card" | "cash" | "bank_transfer" =>
-  method === "card" || method === "bank_transfer" ? method : "cash";

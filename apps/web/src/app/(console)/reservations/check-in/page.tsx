@@ -16,7 +16,7 @@ import {
   Tr,
   cn,
 } from "@/components/ui";
-import { day, dayMonth } from "@/lib/format";
+import { arrow, day, dayMonth, dotted } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { BalanceChip } from "../words";
 import { loadCheckinBoard, sendCheckinRemindersAction } from "./check-in.actions";
@@ -58,7 +58,7 @@ export default async function CheckInPage() {
         actions={
           b.hasHotel ? (
             <Link href="/front-desk" className="text-sm font-semibold text-accent hover:underline">
-              {t("frontDesk")} →
+              {t("frontDesk")} {arrow(locale)}
             </Link>
           ) : null
         }
@@ -150,7 +150,7 @@ export default async function CheckInPage() {
                       {r.guestName}
                     </Link>
                     <span className="block text-xs text-muted">
-                      {r.propertyTitle} · {when}
+                      {dotted(locale, r.propertyTitle, when)}
                     </span>
                   </Td>
                   <Td>

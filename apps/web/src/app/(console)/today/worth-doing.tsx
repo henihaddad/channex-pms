@@ -2,6 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { groupOpportunities, type OpportunityGroup } from "@pms/core";
 import Link from "@/components/link";
 import { Card } from "@/components/ui";
+import { dotted } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { scanFor } from "@/server/opportunities";
 import { withPermission } from "@/server/with-permission";
@@ -55,14 +56,13 @@ export async function WorthDoing() {
                     {t(`kind.${g.kind}.title`)}
                   </span>
                   <span className="block text-xs text-muted">
-                    {[
+                    {dotted(
+                      locale,
                       g.kind === "unpaid"
                         ? t("today.guests", { n: g.items.length })
                         : t("listings", { n: listings }),
-                      nights > 0 && g.kind !== "extend" ? t("nights", { n: nights }) : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                      nights > 0 && g.kind !== "extend" && t("nights", { n: nights }),
+                    )}
                   </span>
                 </span>
                 <span className="shrink-0 font-semibold tabular-nums">
