@@ -294,9 +294,7 @@ export function CalendarMonth({
         ) : null}
         <div className="flex items-center gap-1.5 max-sm:w-full">
           <button type="button" aria-label={L.prevMonth} className={arrow} onClick={() => go(-1)}>
-            <span aria-hidden="true" className="rtl:-scale-x-100">
-              ‹
-            </span>
+            <span aria-hidden="true">‹</span>
           </button>
           <h2
             className="min-w-32 flex-1 text-center font-sans text-[15px] font-bold"
@@ -305,9 +303,7 @@ export function CalendarMonth({
             {monthLong}
           </h2>
           <button type="button" aria-label={L.nextMonth} className={arrow} onClick={() => go(1)}>
-            <span aria-hidden="true" className="rtl:-scale-x-100">
-              ›
-            </span>
+            <span aria-hidden="true">›</span>
           </button>
         </div>
       </div>

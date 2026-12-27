@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { useLocale, useTranslations } from "next-intl";
 import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
 import { day } from "@/lib/format";
+import { placeName } from "@/lib/place";
 
 type Progress = { key: string; done: boolean; photoRef?: string };
 interface Task {
@@ -22,6 +23,8 @@ interface Task {
   progress: Progress[];
   photos: Array<{ ref: string; takenAt: string }>;
   checklist: Array<{ key: string; label: string; requiresPhoto: boolean }>;
+  /** Minutes from the place before; a day cached by an older version has none. */
+  travel?: number | null;
 }
 interface Queued {
   id: string;
@@ -345,15 +348,16 @@ export function CleanerApp({ today }: { today: string }) {
                 ) : null}
               </div>
               <h2 className="mt-1 text-xl font-bold">
-                {task.unitName && task.unitName !== task.propertyTitle
-                  ? `${task.propertyTitle} · ${task.unitName}`
-                  : task.propertyTitle}
+                {placeName(task.propertyTitle, task.unitName)}
               </h2>
               <p className="mt-1 text-xs text-background/75">
                 {typeLabel(task.type)}
                 {task.isSameDay && task.type !== "changeover" ? ` · ${t("sameDay")}` : ""}
                 {task.arrivalTime ? ` · ${t("nextArrives", { time: task.arrivalTime })}` : ""}
               </p>
+              {task.travel ? (
+                <p className="mt-1 text-xs text-background/75">{t("way", { n: task.travel })}</p>
+              ) : null}
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-info-soft px-2 py-0.5 text-xs font-medium text-info-soft-foreground">
                   {stateLabel(task.state)}

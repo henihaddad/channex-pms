@@ -641,7 +641,7 @@ async function seedOperations(
   await ops.insertCrew({
     id: lisbon,
     name: "Lisbon crew",
-    serviceArea: "Lisbon",
+    serviceArea: "Lisbon, Cascais, Sintra, Ericeira",
     lat: "38.7223",
     lng: "-9.1393",
   });

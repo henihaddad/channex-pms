@@ -64,35 +64,6 @@ export interface ChecklistProgress {
   photoRef?: string;
 }
 
-export interface RoutePoint {
-  id: string;
-  lat: number;
-  lng: number;
-  /** ISO instant by which the task must be done. */
-  deadline: string;
-  durationMinutes: number;
-}
-export interface RouteWorker {
-  id: string;
-  lat: number;
-  lng: number;
-  /** ISO instant the worker can start. */
-  startsAt: string;
-  capacityMinutes: number;
-}
-export interface RouteStop {
-  taskId: string;
-  sequence: number;
-  travelMinutesEstimate: number;
-  etaStart: string;
-  etaEnd: string;
-  late: boolean;
-}
-export interface RoutePlan {
-  workerId: string;
-  stops: RouteStop[];
-}
-
 export type CredentialType = "door_code" | "lockbox" | "smart_lock" | "key_handover";
 export interface CredentialWindow {
   validFrom: string;

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { kpis, KPI_DICTIONARY, type KpiDefinition, type KpiKey } from "@pms/core";
-import { DrizzleMessagingRepository, type AlertRow, type PropertyLeagueRow } from "@pms/db";
+import type { AlertRow, PropertyLeagueRow } from "@pms/db";
 import {
   dashboardKpis,
   REPORT_CATALOGUE,
@@ -19,39 +19,25 @@ import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import { analytics, dashboardRole, monthWindow, type DashboardRole } from "@/server/analytics";
+import { portfolioToday } from "@/server/portfolio-day";
 
 const org = { scope: "organization" as const, audit: false };
-const today = () => new Date().toISOString().slice(0, 10);
 
-export interface DashboardData {
+export interface MonthData {
   role: DashboardRole;
-  today: string;
   month: DashboardKpis;
-  board: Awaited<ReturnType<ReturnType<typeof analytics>["today"]>>;
-  queue: Awaited<ReturnType<ReturnType<typeof analytics>["actionQueue"]>>;
-  details: Awaited<ReturnType<ReturnType<typeof analytics>["todayDetails"]>>;
-  next7: Array<{ date: string; occupancyBps: number | null }>;
   league: Array<PropertyLeagueRow & { kpi: ReturnType<typeof kpis>; outlier: boolean }>;
-  alerts: AlertRow[];
-  inbox: { needsReply: number; breaching: number };
-  dictionary: Record<KpiKey, KpiDefinition>;
-  properties: Array<{ id: string; title: string }>;
 }
 
-/** Every role dashboard reads the same rollups (spec 11 §11.2); widgets the role cannot see are simply not rendered. */
-export const loadDashboard = withPermission<[{ propertyId?: string | null }], DashboardData>(
+/** This month's numbers and the property league table (spec 11 §11.2), off the rollups. */
+export const loadMonth = withPermission<[{ propertyId?: string | null }], MonthData>(
   "report:read",
   org,
   async (ctx, f) => {
-    const c = await container();
     const repo = analytics(ctx);
-    const t = today();
+    const t = await portfolioToday(ctx);
     const w = monthWindow(t);
     const ids = f.propertyId ? [f.propertyId] : null;
-    const month = await dashboardKpis(ctx.tx, ctx.orgId, { ...w, propertyIds: ids, today: t });
-    const next = await repo.daily({ from: t, to: shift(t, 7), propertyIds: ids });
-    const byDate = new Map<string, typeof next>();
-    for (const r of next) byDate.set(r.date, [...(byDate.get(r.date) ?? []), r]);
     const league = (await repo.league(w.from, w.to)).map((p) => ({
       ...p,
       kpi: kpis(p.facts),
@@ -62,23 +48,10 @@ export const loadDashboard = withPermission<[{ propertyId?: string | null }], Da
       const ly = kpis(lastYear.filter((x) => x.propertyId === p.propertyId));
       p.outlier = ly.roomRevenueMinor > 0 && p.kpi.roomRevenueMinor < ly.roomRevenueMinor * 0.9;
     }
-    const msgs = new DrizzleMessagingRepository(ctx.tx, ctx.orgId, c.crypto);
-    const counts = await msgs.counts(ctx.userId, new Date().toISOString());
     return {
       role: await dashboardRole(ctx),
-      today: t,
-      month,
-      board: await repo.today(t, ids),
-      queue: await repo.actionQueue(t),
-      details: await repo.todayDetails(t, ids),
-      next7: [...byDate.entries()]
-        .sort()
-        .map(([date, rows]) => ({ date, occupancyBps: kpis(rows).occupancyBps })),
+      month: await dashboardKpis(ctx.tx, ctx.orgId, { ...w, propertyIds: ids, today: t }),
       league: league.sort((a, b) => (b.kpi.revparMinor ?? -1) - (a.kpi.revparMinor ?? -1)),
-      alerts: await repo.alerts("open", 10),
-      inbox: { needsReply: counts.needsReply, breaching: counts.breaching },
-      dictionary: KPI_DICTIONARY as Record<KpiKey, KpiDefinition>,
-      properties: league.map((p) => ({ id: p.propertyId, title: p.title })),
     };
   },
 );
@@ -95,7 +68,7 @@ export const loadReportsOverview = withPermission<
   ReportsOverview & { dictionary: Record<KpiKey, KpiDefinition> }
 >("report:read", org, async (ctx, f) => ({
   ...(await reportsOverview(ctx.tx, ctx.orgId, {
-    today: today(),
+    today: await portfolioToday(ctx),
     days: [7, 30, 90, 365].includes(f.days) ? f.days : 30,
     propertyIds: f.propertyId ? [f.propertyId] : null,
   })),
@@ -107,7 +80,7 @@ export const refreshRollupsAction = withPermission<[FormData], void>(
   "report:read",
   { scope: "organization" },
   async (ctx) => {
-    const t = today();
+    const t = await portfolioToday(ctx);
     await rollup(
       {
         db: (await container()).db.db,
@@ -134,7 +107,8 @@ export const listReports = withPermission<
   }
 >("report:read", org, async (ctx) => {
   const repo = analytics(ctx);
-  const league = await repo.league(today(), today());
+  const t = await portfolioToday(ctx);
+  const league = await repo.league(t, t);
   return {
     catalogue: REPORT_CATALOGUE,
     schedules: await repo.schedules(),

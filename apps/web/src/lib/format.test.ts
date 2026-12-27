@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { day, elapsed, money, nightsBetween, percent, stay } from "./format";
+import {
+  channelLabel,
+  day,
+  elapsed,
+  languageName,
+  listed,
+  money,
+  nightsBetween,
+  percent,
+  stay,
+} from "./format";
+import { placeName } from "./place";
 
 describe("format", () => {
   it("writes money as the design does", () => {
@@ -46,5 +57,25 @@ describe("format", () => {
 describe("money without a currency", () => {
   it("shows the number instead of throwing", () => {
     expect(money(8050, "", "en")).toBe("80.5");
+  });
+  it("spells a channel one way, however the channel manager wrote it", () => {
+    for (const ota of ["AirBNB", "airbnb", "Airbnb"]) expect(channelLabel(ota)).toBe("Airbnb");
+    for (const ota of ["BookingCom", "booking.com"]) expect(channelLabel(ota)).toBe("Booking.com");
+    expect(channelLabel("homeaway")).toBe("Vrbo");
+    expect(channelLabel("Hostelworld")).toBe("Hostelworld");
+    for (const ours of ["walk_in", "staff", null])
+      expect(channelLabel(ours, "En direct")).toBe("En direct");
+  });
+  it("joins a list and names a language as the reader would", () => {
+    expect(listed(["a", "b", "c"], "en")).toBe("a, b and c");
+    expect(listed(["a", "b"], "fr")).toBe("a et b");
+    expect(listed([], "en")).toBe("");
+    expect(languageName("fr", "en")).toBe("French");
+    expect(languageName("fr", "fr")).toBe("français");
+  });
+  it("names a place once when it has a single room", () => {
+    expect(placeName("Alfama Loft", "Alfama Loft")).toBe("Alfama Loft");
+    expect(placeName("Alfama Loft", null)).toBe("Alfama Loft");
+    expect(placeName("Casa do Fado", "Room 3")).toBe("Casa do Fado · Room 3");
   });
 });

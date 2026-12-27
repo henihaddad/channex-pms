@@ -1,6 +1,8 @@
 import { getTranslations } from "next-intl/server";
+import { coveredTowns } from "@pms/core";
 import {
   Card,
+  Checkbox,
   EmptyState,
   Field,
   PageHeader,
@@ -14,6 +16,7 @@ import {
   createChecklistAction,
   createCrewAction,
   loadCrewsAndChecklists,
+  setCrewAreaAction,
 } from "../operations.actions";
 
 export async function generateMetadata() {
@@ -24,39 +27,42 @@ export async function generateMetadata() {
 /** The task types a checklist can be written for (spec 08 §8.7). */
 const CHECKLIST_TYPES = ["changeover", "departure", "mid_stay", "deep"] as const;
 
+/** The towns a crew works in: cleans elsewhere are never suggested to them (OPS-9). */
+async function Towns({ towns, area }: { towns: readonly string[]; area: string | null }) {
+  const t = await getTranslations("operations");
+  // with everything in one town there is nothing to choose
+  if (towns.length < 2) return null;
+  const ticked = new Set(coveredTowns(area, towns));
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium">{t("towns")}</legend>
+      <p className="mt-0.5 text-xs text-muted">{t("townsHint")}</p>
+      <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+        {towns.map((town) => (
+          <Checkbox key={town} name="town" value={town} defaultChecked={ticked.has(town)}>
+            <span dir="auto">{town}</span>
+          </Checkbox>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /** Crews & checklists (spec 08 §8.6–8.7). Persona: the operations coordinator. */
 export default async function CrewsPage() {
   const t = await getTranslations("operations");
   const tb = await getTranslations("operations.board");
-  const { crews, checklists } = await guard(() => loadCrewsAndChecklists());
+  const { crews, checklists, towns } = await guard(() => loadCrewsAndChecklists());
   const type = (k: string) => (tb.has(`type.${k}`) ? tb(`type.${k}`) : k);
   const crewRole = (k: string) => (t.has(`crewRole.${k}`) ? t(`crewRole.${k}`) : k);
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t("crewsTitle")} description={t("crewsLead")} />
       <Card title={t("addCrew")}>
-        <form
-          action={createCrewAction}
-          className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-5"
-        >
-          <Field label={t("crewName")} name="name" />
-          <Field label={t("serviceArea")} name="serviceArea" required={false} />
-          <Field
-            label={t("baseLat")}
-            name="lat"
-            required={false}
-            defaultValue="38.72"
-            inputMode="decimal"
-          />
-          <Field
-            label={t("baseLng")}
-            name="lng"
-            required={false}
-            defaultValue="-9.14"
-            inputMode="decimal"
-          />
+        <form action={createCrewAction} className="flex flex-col items-start gap-4">
+          <Field label={t("crewName")} name="name" className="w-full sm:max-w-sm" />
+          <Towns towns={towns} area={null} />
           <SubmitButton pendingLabel={t("adding")}>{t("addCrew")}</SubmitButton>
-          <p className="text-xs text-muted sm:col-span-2 lg:col-span-5">{t("baseHint")}</p>
         </form>
       </Card>
       {crews.length === 0 ? (
@@ -65,7 +71,7 @@ export default async function CrewsPage() {
         </Card>
       ) : null}
       {crews.map((c) => (
-        <Card key={c.id} title={c.name} description={c.serviceArea ?? undefined}>
+        <Card key={c.id} title={c.name} description={c.serviceArea ?? t("townsAnywhere")}>
           {c.members.length === 0 ? (
             <p className="text-sm text-muted">{t("noMembers")}</p>
           ) : (
@@ -77,6 +83,24 @@ export default async function CrewsPage() {
               ))}
             </ul>
           )}
+          {towns.length > 1 ? (
+            <details className="mb-4 text-sm">
+              <summary className="w-fit cursor-pointer font-medium text-accent hover:underline pointer-coarse:py-2.5">
+                {t("townsChange")}
+              </summary>
+              <form
+                key={c.serviceArea ?? ""}
+                action={setCrewAreaAction}
+                className="mt-3 flex flex-col items-start gap-3"
+              >
+                <input type="hidden" name="crewId" value={c.id} />
+                <Towns towns={towns} area={c.serviceArea} />
+                <SubmitButton variant="secondary" size="sm">
+                  {t("townsSave")}
+                </SubmitButton>
+              </form>
+            </details>
+          ) : null}
           <form action={addCrewMemberAction} className="flex flex-wrap items-end gap-3">
             <input type="hidden" name="crewId" value={c.id} />
             <Field

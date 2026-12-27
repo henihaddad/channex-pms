@@ -15,6 +15,7 @@ import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { applyCellEdits } from "../ari";
 import { assertThreadInProperty, messaging, providerLabel, queueDelivery } from "../inbox";
+import { portfolioToday } from "../portfolio-day";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
 import { op, type Op } from "./op";
 import {
@@ -42,16 +43,6 @@ const id = z.string().min(1).max(64);
 const limit = (max: number, dflt: number) => z.coerce.number().int().min(1).max(max).default(dflt);
 const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
 const MAX_CALENDAR_NIGHTS = 62;
-
-/** "Today" is a property-local date (spec 08): the portfolio takes its oldest property's zone. */
-async function portfolioToday(ctx: ActorCtx): Promise<string> {
-  const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return c.clock.today(tz?.timezone ?? "UTC").toString();
-}
 
 /** The rate plans a range edit touches: the ones named, else every base plan of the property. */
 async function ratePlansFor(ctx: ActorCtx, propertyId: string, named?: string[]) {

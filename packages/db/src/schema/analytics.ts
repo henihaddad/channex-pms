@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { AlertParams } from "@pms/core";
 import {
   bigint,
   boolean,
@@ -34,6 +35,8 @@ export const factRoomNight = pgTable(
       .references(() => booking.id),
     date: date("date", { mode: "string" }).notNull(),
     roomTypeId: uuid("room_type_id"),
+    /** How many rooms the booking holds that night: this, not the number of rows, is what is sold. */
+    rooms: integer("rooms").notNull().default(1),
     channel: text("channel").notNull(),
     status: text("status").notNull(), // confirmed|cancelled|no_show
     roomRevenueMinor: bigint("room_revenue_minor", { mode: "number" }).notNull(),
@@ -148,6 +151,8 @@ export const alert = pgTable(
     title: text("title").notNull(),
     detail: text("detail").notNull(),
     link: text("link").notNull(),
+    /** What the title and detail are made of, so a screen can write them in the reader's language. */
+    params: jsonb("params").$type<AlertParams>(),
     state: text("state").notNull().default("open"), // open|acknowledged|actioned|resolved
     raisedOn: date("raised_on", { mode: "string" }).notNull(),
     createdAt: ts("created_at").notNull().default(now()),

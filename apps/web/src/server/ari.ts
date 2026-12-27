@@ -75,6 +75,45 @@ export async function applyCellEdits(
   return { outcomes, undoId };
 }
 
+/** A price somebody saw beside a better one, and said yes to. */
+export interface PriceChange {
+  ratePlanId: string;
+  date: string;
+  /** The price the page showed as today's. */
+  nowMinor: number;
+  toMinor: number;
+  /** A new minimum stay, where that changes with it. */
+  minStay: number | null;
+}
+
+/**
+ * Write prices from a preview (spec 11 §11.2a). A night whose price is no longer what the person
+ * saw is left alone and counted, so an old page never undoes a colleague's work.
+ */
+export async function applyPrices(
+  ctx: ActorCtx,
+  propertyId: string,
+  changes: readonly PriceChange[],
+  source: string,
+): Promise<{ nights: number; changed: number; undoId: string | null }> {
+  const current = await currentValues(new DrizzlePropertyRepository(ctx.tx, ctx.orgId), changes);
+  const still = changes.filter(
+    (c) => current.get(`${c.ratePlanId}|${c.date}`)?.rate === c.nowMinor,
+  );
+  if (still.length === 0) return { nights: 0, changed: changes.length, undoId: null };
+  const { undoId } = await applyCellEdits(
+    ctx,
+    propertyId,
+    still.map((c) => ({
+      ratePlanId: c.ratePlanId,
+      date: c.date,
+      values: { rate: c.toMinor, ...(c.minStay ? { minStay: c.minStay } : {}) },
+    })),
+    source,
+  );
+  return { nights: still.length, changed: changes.length - still.length, undoId };
+}
+
 /** BULK-1..4: dry run or apply; the plan's inverse is the undo. */
 export async function runBulk(
   ctx: ActorCtx,

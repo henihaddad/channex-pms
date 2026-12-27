@@ -552,6 +552,7 @@ async function raiseTips(tx: Tx, orgId: string, clock: Clock): Promise<void> {
       title: `${t.title}: ${String(t.open)} price ${t.open === 1 ? "tip" : "tips"}`,
       detail: "Smart pricing suggests other prices for these nights. Each one says why.",
       link: `/calendar/pricing?propertyId=${propertyId}`,
+      params: { place: t.title, count: t.open },
     })),
     today,
   );

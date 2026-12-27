@@ -2,183 +2,40 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { dueEscalations, Id, suggestRoute, type TaskState } from "@pms/core";
-import {
-  DrizzleOperationsRepository,
-  DrizzleReservationRepository,
-  rawRows,
-  sql,
-  type RecentIssue,
-  type TaskRow,
-} from "@pms/db";
+import { z } from "zod";
+import { Id, type TaskState } from "@pms/core";
+import { DrizzleOperationsRepository, DrizzleReservationRepository, rawRows, sql } from "@pms/db";
 import { recomputeAvailability } from "@pms/jobs";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import { myDay, updateTask, type MyDay, type TaskUpdate } from "@/server/ops";
+import { giveClean } from "@/server/today/cleans";
+import { weekBoard, type WeekBoard } from "@/server/cleaning-board";
 import { checklistItemsFrom, parseUnitChoice } from "@/lib/checklist";
 
-export interface Board {
-  date: string;
-  tasks: TaskRow[];
-  departures: Array<{
-    bookingId: string;
-    propertyTitle: string;
-    unitName: string | null;
-    guest: string;
-    checkOutTime: string;
-  }>;
-  arrivals: Array<{
-    bookingId: string;
-    propertyTitle: string;
-    unitName: string | null;
-    guest: string;
-    checkInTime: string;
-    credentials: number;
-    unitStatus: string | null;
-  }>;
-  escalations: Array<{ taskId: string; level: string; minutesLeft: number }>;
-  crews: Awaited<ReturnType<DrizzleOperationsRepository["listCrews"]>>;
-}
-
-/** The turnover board (spec 08 §8.6): departures, turnovers with countdowns, arrivals, one day at a time. */
-export const loadBoard = withPermission<[string], Board>(
+/** Operations: a week of turnovers from a day (today when null), the issues and the people. */
+export const loadWeekBoard = withPermission<[string | null], WeekBoard>(
   "turnover:read",
   { scope: "organization", audit: false },
-  async (ctx, date) => {
-    const c = await container();
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const tasks = await ops.tasksOn(date);
-    const departures = await rawRows<Board["departures"][number]>(
-      ctx.tx,
-      sql`select b.id as "bookingId", p.title as "propertyTitle", u.name as "unitName", coalesce(br.guest_names->0->>'surname', '') as guest, coalesce(b.agreed_checkout, (select check_out_time from policy where property_id = p.id limit 1), '11:00') as "checkOutTime"
-    from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id where b.departure_date = ${date} and b.status <> 'cancelled' order by p.title`,
-    );
-    const arrivals = await rawRows<Board["arrivals"][number]>(
-      ctx.tx,
-      sql`select b.id as "bookingId", p.title as "propertyTitle", u.name as "unitName", coalesce(br.guest_names->0->>'surname', '') as guest, coalesce(b.agreed_checkin, (select check_in_time from policy where property_id = p.id limit 1), '15:00') as "checkInTime",
-    (select count(*)::int from access_credential ac where ac.booking_id = b.id and ac.revoked_at is null) as credentials, coalesce(u.status, su.status) as "unitStatus"
-    from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id left join lateral (select status from unit where property_id = p.id and is_system_managed limit 1) su on true where b.arrival_date = ${date} and b.status <> 'cancelled' order by p.title`,
-    );
-    const open = await ops.openSameDayTasks();
-    const escalations = dueEscalations(open, c.clock.now().toString()).map((e) => ({
-      taskId: e.task.id,
-      level: e.level,
-      minutesLeft: e.minutesLeft,
-    }));
-    return { date, tasks, departures, arrivals, escalations, crews: await ops.listCrews() };
-  },
+  async (ctx, from) => weekBoard(ctx, from),
 );
 
-export interface WeekBoard {
-  from: string;
-  /** Tasks for the seven days from `from`; the board shows the first four, the tiles count all seven. */
-  tasks: TaskRow[];
-  issues: RecentIssue[];
-  cleaners: string[];
-  members: Array<{ userId: string; name: string; crewName: string }>;
-  escalations: Board["escalations"];
-}
-
-const plusDays = (iso: string, n: number): string => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
-
-/** Operations (design canvas board): a week of turnovers, open issues and the team doing them. */
-export const loadWeekBoard = withPermission<[string], WeekBoard>(
-  "turnover:read",
-  { scope: "organization", audit: false },
-  async (ctx, from) => {
-    const c = await container();
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const [tasks, issues, crews, open] = await Promise.all([
-      ops.tasksBetween(from, plusDays(from, 6)),
-      ops.recentIssues(),
-      ops.listCrews(),
-      ops.openSameDayTasks(from),
-    ]);
-    const members = crews.flatMap((cr) =>
-      cr.members.map((m) => ({ userId: m.userId, name: m.name, crewName: cr.name })),
-    );
-    const escalations = dueEscalations(open, c.clock.now().toString()).map((e) => ({
-      taskId: e.task.id,
-      level: e.level,
-      minutesLeft: e.minutesLeft,
-    }));
-    return {
-      from,
-      tasks,
-      issues,
-      cleaners: [...new Set(members.map((m) => m.name))],
-      members,
-      escalations,
-    };
-  },
-);
-
-export const assignTaskAction = withPermission<[FormData], void>(
+/** One clean to one person, or back to nobody; null when somebody was faster (OPS-2). */
+export const assignCleanAction = withPermission<
+  [{ taskId: string; cleanerId: string | null }],
+  { was: string | null } | null
+>(
   "turnover:assign",
   {
     scope: "organization",
-    subject: (fd) => ({ kind: "turnover_task", id: String(fd.get("taskId")) }),
+    schema: z.object({ taskId: z.uuid(), cleanerId: z.uuid().nullable() }),
+    subject: (i) => ({ kind: "turnover_task", id: i.taskId }),
   },
-  async (ctx, fd) => {
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).assign(
-      String(fd.get("taskId")),
-      String(fd.get("assigneeId") || "") || null,
-      String(fd.get("crewId") || "") || null,
-    );
+  async (ctx, i) => {
+    const r = await giveClean(ctx, i.taskId, i.cleanerId);
     revalidatePath("/operations");
-  },
-);
-
-/** OPS-2: greedy routing for the day's open tasks over the crews' members; applied as sequences with travel estimates. */
-export const suggestRouteAction = withPermission<[FormData], void>(
-  "turnover:assign",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "turnover_board", id: String(fd.get("date")) }),
-  },
-  async (ctx, fd) => {
-    const date = String(fd.get("date"));
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const tasks = (await ops.tasksOn(date)).filter(
-      (t) => t.state === "planned" || t.state === "assigned",
-    );
-    const crews = await ops.listCrews();
-    const workers = crews.flatMap((cr) =>
-      cr.members.map((m) => ({
-        id: m.userId,
-        lat: Number(cr.lat ?? 38.72),
-        lng: Number(cr.lng ?? -9.14),
-        startsAt: `${date}T08:00:00Z`,
-        capacityMinutes: 480,
-      })),
-    );
-    if (workers.length === 0) {
-      const t = await getTranslations("operations.errors");
-      throw new HttpProblem(422, "no_crews", t("noCrews"), t("noCrews"));
-    }
-    const points = tasks.map((t) => ({
-      id: t.id,
-      lat: Number(t.lat ?? 38.72),
-      lng: Number(t.lng ?? -9.14),
-      deadline: `${t.date}T${t.windowTo}:00Z`,
-      durationMinutes: t.type === "changeover" ? 120 : 90,
-    }));
-    const plan = suggestRoute(points, workers);
-    for (const p of plan.plans)
-      for (const s of p.stops)
-        await ops.assign(
-          s.taskId,
-          p.workerId,
-          crews.find((cr) => cr.members.some((m) => m.userId === p.workerId))?.id ?? null,
-          s.sequence,
-          s.travelMinutesEstimate,
-        );
-    revalidatePath("/operations");
+    return r;
   },
 );
 
@@ -204,10 +61,26 @@ export const createCrewAction = withPermission<[FormData], void>(
     await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).insertCrew({
       id: Id.next(),
       name: String(fd.get("name")),
-      serviceArea: String(fd.get("serviceArea") || "") || undefined,
-      lat: String(fd.get("lat") || "") || undefined,
-      lng: String(fd.get("lng") || "") || undefined,
+      ...areaOf(fd),
     });
+    revalidatePath("/operations/crews");
+  },
+);
+
+/** Where a crew works: the towns ticked, as words ("Lisbon, Sintra"); none ticked is anywhere. */
+const areaOf = (fd: FormData): { serviceArea?: string } => {
+  const towns = fd.getAll("town").map(String).filter(Boolean);
+  return towns.length > 0 ? { serviceArea: towns.join(", ") } : {};
+};
+
+export const setCrewAreaAction = withPermission<[FormData], void>(
+  "turnover:assign",
+  { scope: "organization", subject: (fd) => ({ kind: "crew", id: String(fd.get("crewId")) }) },
+  async (ctx, fd) => {
+    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).setCrewArea(
+      String(fd.get("crewId")),
+      areaOf(fd).serviceArea ?? null,
+    );
     revalidatePath("/operations/crews");
   },
 );
@@ -257,10 +130,16 @@ export const loadCrewsAndChecklists = withPermission<
   {
     crews: Awaited<ReturnType<DrizzleOperationsRepository["listCrews"]>>;
     checklists: Awaited<ReturnType<DrizzleOperationsRepository["listChecklists"]>>;
+    /** The towns there are places in. */
+    towns: string[];
   }
 >("turnover:read", { scope: "organization", audit: false }, async (ctx) => {
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-  return { crews: await ops.listCrews(), checklists: await ops.listChecklists() };
+  return {
+    crews: await ops.listCrews(),
+    checklists: await ops.listChecklists(),
+    towns: await ops.towns(),
+  };
 });
 
 // ---- blocks, owner stays, OOO/OOS (spec 08 §8.11, spec 03 §3.6) ---------------------------
@@ -330,7 +209,7 @@ export const createBlockAction = withPermission<[FormData], void>(
     const iso = /^\d{4}-\d{2}-\d{2}$/;
     if (!iso.test(dateFrom) || !iso.test(lastNight) || lastNight < dateFrom)
       throw new HttpProblem(422, "invalid_range", t("lastNight"), t("lastNight"));
-    const dateTo = plusDays(lastNight, 1);
+    const dateTo = addDays(lastNight, 1);
     const reduces = fd.get("reducesAvailability") !== "off";
     await ops.insertBlock({
       id: Id.next(),
@@ -574,11 +453,26 @@ export const reportIssueFromTaskAction = withPermission<
 
 // ---- front desk (spec 08 §8.10) -----------------------------------------------------------
 
+interface DeskGuest {
+  bookingId: string;
+  propertyTitle: string;
+  unitName: string | null;
+  guest: string;
+}
+export interface DeskArrival extends DeskGuest {
+  checkInTime: string;
+  credentials: number;
+  unitStatus: string | null;
+}
+export interface DeskDeparture extends DeskGuest {
+  checkOutTime: string;
+}
+
 export const loadFrontDesk = withPermission<
   [{ propertyId: string; date: string }],
   {
     rack: Awaited<ReturnType<DrizzleReservationRepository["roomRack"]>>;
-    today: { arrivals: Board["arrivals"]; departures: Board["departures"]; inHouse: number };
+    today: { arrivals: DeskArrival[]; departures: DeskDeparture[]; inHouse: number };
   }
 >(
   "booking:read",
@@ -600,11 +494,11 @@ export const loadFrontDesk = withPermission<
 );
 
 async function loadBoardFor(tx: Parameters<typeof rawRows>[0], propertyId: string, date: string) {
-  const arrivals = await rawRows<Board["arrivals"][number]>(
+  const arrivals = await rawRows<DeskArrival>(
     tx,
     sql`select b.id as "bookingId", p.title as "propertyTitle", u.name as "unitName", coalesce(br.guest_names->0->>'surname', '') as guest, coalesce(b.agreed_checkin, (select check_in_time from policy where property_id = p.id limit 1), '15:00') as "checkInTime", 0 as credentials, u.status as "unitStatus" from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id where b.property_id = ${propertyId} and b.arrival_date = ${date} and b.status <> 'cancelled'`,
   );
-  const departures = await rawRows<Board["departures"][number]>(
+  const departures = await rawRows<DeskDeparture>(
     tx,
     sql`select b.id as "bookingId", p.title as "propertyTitle", u.name as "unitName", coalesce(br.guest_names->0->>'surname', '') as guest, coalesce(b.agreed_checkout, (select check_out_time from policy where property_id = p.id limit 1), '11:00') as "checkOutTime" from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id where b.property_id = ${propertyId} and b.departure_date = ${date} and b.status <> 'cancelled'`,
   );

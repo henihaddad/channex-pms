@@ -5,6 +5,7 @@ import {
   planTurnovers,
   reconcileTasks,
   transitionTask,
+  type CleanedBefore,
   type CredentialType,
   type CredentialWindow,
   type ExistingTask,
@@ -44,7 +45,6 @@ export interface TaskRow {
   assigneeId: string | null;
   assigneeName: string | null;
   crewId: string | null;
-  sequence: number | null;
   departingBookingId: string | null;
   arrivingBookingId: string | null;
   arrivalTime: string | null;
@@ -249,10 +249,11 @@ export class DrizzleOperationsRepository {
 
   private taskSelect() {
     return sql`select t.id, t.property_id as "propertyId", p.title as "propertyTitle", p.timezone, t.unit_id as "unitId", u.name as "unitName", t.date::text, t.type, t.window_from as "windowFrom", t.window_to as "windowTo",
-      t.is_same_day as "isSameDay", t.state, t.assignee_id as "assigneeId", usr.name as "assigneeName", t.crew_id as "crewId", t.sequence, t.departing_booking_id as "departingBookingId", t.arriving_booking_id as "arrivingBookingId",
+      t.is_same_day as "isSameDay", t.state, t.assignee_id as "assigneeId", usr.name as "assigneeName", t.crew_id as "crewId", t.departing_booking_id as "departingBookingId", t.arriving_booking_id as "arrivingBookingId",
       coalesce((select ab.agreed_checkin from booking ab where ab.id = t.arriving_booking_id), (select pol.check_in_time from policy pol where pol.property_id = t.property_id limit 1), ${HOUSE_TIMES.checkIn}) as "arrivalTime",
-      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, t.checklist_id as "checklistId", p.address, (u.attributes->>'lat') as lat, (u.attributes->>'lng') as lng
-      from turnover_task t join property p on p.id = t.property_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id`;
+      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, t.checklist_id as "checklistId", p.address, spot.lat, spot.lng
+      from turnover_task t join property p on p.id = t.property_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id
+        left join booking_engine_settings spot on spot.property_id = t.property_id`;
   }
   async tasksOn(
     date: string,
@@ -261,7 +262,7 @@ export class DrizzleOperationsRepository {
     return rawRows<TaskRow>(
       this.tx,
       sql`${this.taskSelect()} where t.date = ${date} ${opts.propertyId ? sql`and t.property_id = ${opts.propertyId}` : sql``} ${opts.assigneeId ? sql`and t.assignee_id = ${opts.assigneeId}` : sql``} ${opts.includeCancelled ? sql`` : sql`and t.state <> 'cancelled'`}
-        order by t.is_same_day desc, t.window_to, t.sequence nulls last, t.id`,
+        order by t.is_same_day desc, t.window_to, t.id`,
     );
   }
   /** Tasks from `from` to `to` inclusive, by day then deadline: the multi-day turnover board. */
@@ -269,7 +270,7 @@ export class DrizzleOperationsRepository {
     return rawRows<TaskRow>(
       this.tx,
       sql`${this.taskSelect()} where t.date between ${from}::date and ${to}::date and t.state <> 'cancelled'
-        order by t.date, t.is_same_day desc, t.window_to, t.sequence nulls last, t.id`,
+        order by t.date, t.is_same_day desc, t.window_to, t.id`,
     );
   }
   async tasksForBooking(bookingId: string): Promise<TaskRow[]> {
@@ -334,13 +335,7 @@ export class DrizzleOperationsRepository {
 
   // ---- assignment and state (OPS-2, spec 08 §8.7) -----------------------------------
 
-  async assign(
-    id: string,
-    assigneeId: string | null,
-    crewId: string | null,
-    sequence?: number,
-    travelMinutesEstimate?: number,
-  ): Promise<void> {
+  async assign(id: string, assigneeId: string | null, crewId: string | null): Promise<void> {
     const [cur] = await this.tx
       .select({ state: s.turnoverTask.state })
       .from(s.turnoverTask)
@@ -355,13 +350,81 @@ export class DrizzleOperationsRepository {
         assigneeId,
         crewId,
         state: next.value,
-        sequence: sequence ?? null,
-        travelMinutesEstimate: travelMinutesEstimate ?? null,
         escalatedLevel: null,
         updatedAt: sql`now()`,
       })
       .where(eq(s.turnoverTask.id, id));
   }
+  /**
+   * Give one clean to somebody else, or to nobody, and say who had it. Null, and nothing changed,
+   * when it is gone, already begun, or accepted and would be left with nobody.
+   */
+  async reassign(
+    id: string,
+    assigneeId: string | null,
+    crewId: string | null,
+  ): Promise<{ was: string | null } | null> {
+    const [cur] = await this.tx
+      .select({ state: s.turnoverTask.state, assigneeId: s.turnoverTask.assigneeId })
+      .from(s.turnoverTask)
+      .where(and(eq(s.turnoverTask.id, id), eq(s.turnoverTask.orgId, this.orgId)))
+      .limit(1)
+      .for("update");
+    if (!cur) return null;
+    if (cur.assigneeId === assigneeId) return { was: cur.assigneeId };
+    if (!transitionTask(cur.state as TaskState, assigneeId ? "assigned" : "planned").ok)
+      return null;
+    await this.assign(id, assigneeId, crewId);
+    return { was: cur.assigneeId };
+  }
+  /**
+   * Give cleans that have nobody to people, many at once. One that somebody else filled in the
+   * meantime is left alone. Returns the ones that were given.
+   */
+  async assignOpen(
+    picks: ReadonlyArray<{ taskId: string; cleanerId: string; crewId: string | null }>,
+  ): Promise<string[]> {
+    if (picks.length === 0) return [];
+    const rows = await rawRows<{ id: string }>(
+      this.tx,
+      sql`update turnover_task t set assignee_id = x.cleaner, crew_id = x.crew, state = 'assigned', escalated_level = null, updated_at = now()
+        from jsonb_to_recordset(${JSON.stringify(
+          picks.map((x) => ({ task: x.taskId, cleaner: x.cleanerId, crew: x.crewId })),
+        )}::jsonb) as x(task uuid, cleaner uuid, crew uuid)
+        where t.id = x.task and t.org_id = ${this.orgId} and t.assignee_id is null and t.state = 'planned'
+        returning t.id`,
+    );
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * The undo of an assignment: back to nobody, but only while the clean is still that person's and
+   * they have not said yes to it. Returns the ones that were taken back.
+   */
+  async takeBack(picks: ReadonlyArray<{ taskId: string; cleanerId: string }>): Promise<string[]> {
+    if (picks.length === 0) return [];
+    const rows = await rawRows<{ id: string }>(
+      this.tx,
+      sql`update turnover_task t set assignee_id = null, crew_id = null, state = 'planned', updated_at = now()
+        from jsonb_to_recordset(${JSON.stringify(
+          picks.map((x) => ({ task: x.taskId, cleaner: x.cleanerId })),
+        )}::jsonb) as x(task uuid, cleaner uuid)
+        where t.id = x.task and t.org_id = ${this.orgId} and t.assignee_id = x.cleaner and t.state = 'assigned'
+        returning t.id`,
+    );
+    return rows.map((r) => r.id);
+  }
+
+  /** How often each person has had each unit since a day: the best guess of who does it next (OPS-9). */
+  async cleaningHistory(since: string): Promise<CleanedBefore[]> {
+    return rawRows<{ cleanerId: string; unitId: string; propertyId: string; times: number }>(
+      this.tx,
+      sql`select assignee_id as "cleanerId", unit_id as "unitId", property_id as "propertyId", count(*)::int as times
+        from turnover_task where org_id = ${this.orgId} and assignee_id is not null and state <> 'cancelled' and date >= ${since}
+        group by 1, 2, 3 order by 1, 2, 3`,
+    );
+  }
+
   async setState(
     id: string,
     to: TaskState,
@@ -429,6 +492,19 @@ export class DrizzleOperationsRepository {
       lat: c.lat ?? null,
       lng: c.lng ?? null,
     });
+  }
+  /** The towns this crew works in, as words; null for anywhere. */
+  async setCrewArea(id: string, serviceArea: string | null): Promise<void> {
+    await this.tx.update(s.crew).set({ serviceArea }).where(eq(s.crew.id, id));
+  }
+  /** The towns of the organization's places, as their addresses say them. */
+  async towns(): Promise<string[]> {
+    const rows = await rawRows<{ town: string }>(
+      this.tx,
+      sql`select distinct trim(address->>'city') as town from property
+        where org_id = ${this.orgId} and archived_at is null and coalesce(trim(address->>'city'), '') <> '' order by 1`,
+    );
+    return rows.map((r) => r.town);
   }
   async addCrewMember(crewId: string, userId: string, role = "cleaner"): Promise<void> {
     await this.tx

@@ -1,8 +1,9 @@
 import { getTranslations } from "next-intl/server";
-import { checklistBlockers, type TaskState } from "@pms/core";
+import { checklistBlockers, dayRoute, type TaskState } from "@pms/core";
 import { DrizzleOperationsRepository, rawRows, sql, type TaskRow } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { HttpProblem } from "./errors";
+import { cleaningJob } from "./today/cleans";
 
 export interface TaskUpdate {
   taskId: string;
@@ -58,7 +59,11 @@ async function isCoordinator(ctx: ActorCtx): Promise<boolean> {
 export interface MyDay {
   date: string;
   tasks: Array<
-    TaskRow & { checklist: Array<{ key: string; label: string; requiresPhoto: boolean }> }
+    TaskRow & {
+      checklist: Array<{ key: string; label: string; requiresPhoto: boolean }>;
+      /** Minutes from the place before; null for the first, and where nobody can tell. */
+      travel: number | null;
+    }
   >;
 }
 
@@ -70,5 +75,13 @@ export async function myDay(ctx: ActorCtx, date: string): Promise<MyDay> {
   const types = [...new Set(tasks.map((t) => t.type))];
   const lists = await Promise.all(types.map((type) => ops.checklistFor(type)));
   const byType = new Map(types.map((type, i) => [type, lists[i]?.items ?? []]));
-  return { date, tasks: tasks.map((t) => ({ ...t, checklist: byType.get(t.type) ?? [] })) };
+  // OPS-2: the order that works best, by deadline and by the way there
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  return {
+    date,
+    tasks: dayRoute(tasks.map(cleaningJob)).map((stop) => {
+      const t = byId.get(stop.jobId)!;
+      return { ...t, travel: stop.travel, checklist: byType.get(t.type) ?? [] };
+    }),
+  };
 }

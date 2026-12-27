@@ -26,10 +26,10 @@ export function AnswerCards({
   answers: ThreadAnswers;
   choices: Choices;
   onChoose: (card: number, key: string | null) => void;
-  /** Opens the repair form for a problem. */
-  onReport: (card: Card) => void;
+  /** Opens the repair form for a problem; without it there is no button for one. */
+  onReport?: (card: Card) => void;
   /** A repair job from this conversation is already open. */
-  reported: boolean;
+  reported?: boolean;
   propertyId: string;
   bookingId: string | null;
 }) {
@@ -135,7 +135,7 @@ export function AnswerCards({
                   </button>
                 );
               })}
-              {c.ask.kind === "problem" && !reported ? (
+              {c.ask.kind === "problem" && onReport && !reported ? (
                 <button
                   type="button"
                   onClick={() => onReport(c)}

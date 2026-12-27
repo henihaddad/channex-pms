@@ -5,6 +5,7 @@
  */
 
 import { Money } from "@pms/core";
+import { channelLook } from "./channel";
 
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
 const dateLocale = (locale: string): string => (locale === "en" ? "en-GB" : locale);
@@ -83,6 +84,11 @@ export function stay(arrival: string, departure: string, locale = "en"): string 
     : `${wd(a)} ${a.getUTCDate()} ${mon(a)} → ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
 }
 
+/** "Ana, Rui and Inês", in the locale's own way. */
+export function listed(parts: readonly string[], locale = "en"): string {
+  return new Intl.ListFormat(dateLocale(locale), { type: "conjunction" }).format(parts);
+}
+
 /** Whole nights between two dates. */
 export function nightsBetween(arrival: string, departure: string): number {
   return Math.round((parse(departure).getTime() - parse(arrival).getTime()) / 86_400_000);
@@ -131,14 +137,13 @@ export function moment(iso: string, locale = "en"): string {
   }).format(new Date(iso));
 }
 
-/** Our own sources (staff, phone, walk-in, the booking site) read as "Direct", as the design writes it. */
+/**
+ * A channel's name as it writes it itself, whatever spelling its bookings carry ("AirBNB" from
+ * Channex is Airbnb); our own sources (staff, phone, walk-in, the booking site) read as "Direct".
+ */
 export function channelLabel(ota: string | null | undefined, direct = "Direct"): string {
-  if (!ota) return direct;
-  return ["direct", "staff", "phone", "walk_in", "walk-in", "booking_engine", "website"].includes(
-    ota.toLowerCase(),
-  )
-    ? direct
-    : ota;
+  const look = channelLook(ota || null);
+  return look.direct ? direct : look.label;
 }
 
 /** A language in the reader's own words: "French", "français", "الفرنسية". */

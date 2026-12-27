@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { revalidatePath } from "next/cache";
-import { SYSTEM_ROLE_TABLE, type Permission } from "@pms/authz";
+import type { Permission } from "@pms/authz";
 import {
   assistantAddress,
   assistantSettings,
@@ -20,14 +20,11 @@ import {
   type Written,
   type WritingStyle,
 } from "@pms/core";
-import {
-  DrizzleAssistantRepository,
-  DrizzleIdentityRepository,
-  type AssistantConnection,
-} from "@pms/db";
+import { DrizzleAssistantRepository, type AssistantConnection } from "@pms/db";
 import { draftMaterial, type DraftMaterial } from "@pms/jobs";
 import { container } from "./container";
 import { notFound } from "./errors";
+import { rightsOf } from "./rights";
 import { assertThreadInProperty, messaging } from "./inbox";
 import { testHooksEnabled } from "./test-hooks";
 import type { ActorCtx, AfterCtx } from "./with-permission";
@@ -223,18 +220,8 @@ export async function translateMessageOutside(
 }
 
 /** Whether to offer somebody a setting they could actually change. */
-export async function mayDo(ctx: ActorCtx, permission: Permission): Promise<boolean> {
-  const grants = await new DrizzleIdentityRepository(ctx.tx).listGrantsForSubject(
-    "user",
-    ctx.userId,
-  );
-  return grants.some(
-    (g) =>
-      g.scopeType === "organization" &&
-      g.roleKey !== null &&
-      SYSTEM_ROLE_TABLE[g.roleKey as keyof typeof SYSTEM_ROLE_TABLE]?.allow.has(permission),
-  );
-}
+export const mayDo = async (ctx: ActorCtx, permission: Permission): Promise<boolean> =>
+  (await rightsOf(ctx))(permission);
 
 // ---- Settings → AI assistant ---------------------------------------------------------------
 

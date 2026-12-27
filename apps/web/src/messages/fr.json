@@ -276,13 +276,11 @@
     "revenueMtd": "Revenu hébergement ce mois-ci à ce jour",
     "nights": "nuits",
     "paceUnavailable": "n/d : un an d'instantanés requis",
-    "actionQueue": "À traiter",
     "queueEmpty": "Rien ne vous attend pour l'instant.",
     "queue": {
       "unmapped": "Réservations sans logement attribué",
       "failedSync": "Nuits refusées ou affichées autrement par un canal",
       "unassigned": "Chambres non attribuées (7 jours)",
-      "breaching": "Messages au-delà du délai de réponse",
       "unacked": "Révisions non acquittées",
       "alerts": "Alertes ouvertes",
       "disputes": "Relevés contestés",
@@ -307,28 +305,23 @@
     "stay": "Séjour",
     "total": "Total",
     "today": "Aujourd’hui",
-    "needsYou": "À traiter",
     "allMetrics": "Tous les indicateurs",
     "moreAlerts": "{n} de plus",
     "inSync": "Tous les canaux sont synchronisés",
     "syncIssues": "{n} nuits à vérifier",
     "revenueToday": "Revenu du jour",
-    "unitsTonight": "{sold} unités sur {total}",
-    "arrivingToday": "Arrivées du jour",
-    "noArrivalsToday": "Personne n'arrive aujourd'hui.",
+    "unitsTonight": "{sold} sur {total, plural, one {# unité} other {# unités}}",
     "activity": "Activité",
     "allActivity": "Tout",
     "nothingYet": "Rien pour l'instant. Les nouvelles réservations, modifications et alertes apparaissent ici.",
     "booked": "Nouvelle réservation",
     "things": "{n} éléments",
     "balanceDue": "{amount} à encaisser",
-    "needsRoomChip": "Chambre à attribuer",
     "paid": "Payé",
     "actions": {
       "unmapped": "Attribuer une chambre",
       "failedSync": "Voir la synchronisation",
       "unassigned": "Attribuer",
-      "breaching": "Ouvrir la messagerie",
       "unacked": "Voir les changements",
       "disputes": "Examiner",
       "expiringCards": "Examiner",
@@ -354,15 +347,9 @@
       "vsLastWeek": "{delta} vs {weekday} dernier",
       "need": {
         "unmapped": "Réservation {channel} sans logement",
-        "unmappedSub": "{property} · arrive {day} · {nights, plural, one {# nuit} other {# nuits}}",
         "unassigned": "{n, plural, one {# arrivée cette semaine n'a} other {# arrivées cette semaine n'ont}} pas de logement attribué",
-        "breaching": "{n, plural, one {# message client hors délai} other {# messages clients hors délai}}",
-        "breachingSub": "Le plus ancien attend depuis {ago}",
         "needsReply": "{n, plural, one {# message client} other {# messages clients}} à traiter",
-        "needsReplySub": "Dans le délai de réponse",
         "changeover": "Rotation le même jour sans personne de ménage",
-        "changeoverMore": "{n} rotations le même jour sans personne de ménage",
-        "changeoverSub": "{property} · départ {from}, arrivée {to}",
         "payout": "Le virement au propriétaire {owner} a échoué",
         "payoutMore": "{n} virements aux propriétaires ont échoué",
         "payoutSub": "{amount} · {reason}",
@@ -371,7 +358,6 @@
         "statementMore": "{n} relevés propriétaires à vérifier",
         "statementSub": "Part du propriétaire {amount}",
         "failedSync": "{n, plural, one {# nuit refusée} other {# nuits refusées}} par un canal",
-        "failedSyncSub": "La santé de la synchronisation montre lesquelles et pourquoi",
         "unacked": "{n, plural, one {# changement de réservation} other {# changements de réservation}} non confirmé(s) au canal",
         "unackedSub": "Depuis plus de 15 minutes",
         "disputes": "{n, plural, one {# propriétaire conteste} other {# propriétaires contestent}} un relevé",
@@ -380,7 +366,6 @@
         "cta": {
           "unmapped": "Attribuer une chambre",
           "unassigned": "Attribuer",
-          "breaching": "Ouvrir la boîte",
           "needsReply": "Répondre",
           "changeover": "Attribuer",
           "payout": "Corriger et relancer",
@@ -397,9 +382,7 @@
       "late": "tard, {time}",
       "formDone": "Formulaire d'arrivée rempli",
       "due": "{amount} dû",
-      "codeSent": "code envoyé ✓",
       "act": {
-        "newBooking": "Nouvelle réservation",
         "cancelled": "Annulée",
         "changed": "a modifié la réservation",
         "needsRoom": "chambre à attribuer",
@@ -407,7 +390,6 @@
         "yesterday": "hier"
       },
       "soft": "{days} {n, plural, one {est calme} other {sont calmes}}.",
-      "softNone": "Pas de nuit calme cette semaine.",
       "openCalendar": "Ouvrir le calendrier",
       "and": "et",
       "all": "Tout",
@@ -1436,7 +1418,6 @@
   "reservations": {
     "title": "Réservations",
     "reservation": "Réservation",
-    "newBooking": "Nouvelle réservation",
     "unmappedQueue": "Chambre à attribuer",
     "unmappedLead": "Réservations envoyées par un canal pour une chambre ou un tarif qu’OTAbridge ne connaît pas encore. Donnez une chambre à chacune, puis faites correspondre les chambres pour que cela ne se reproduise pas.",
     "channelCodes": "Codes de chambre et de tarif du canal : chambre {room} · tarif {rate}",
@@ -2004,8 +1985,7 @@
     "maintenance": "Maintenance",
     "maintenanceLead": "Problèmes signalés par les voyageurs, le personnel et l'équipe. Bloquez le logement pendant la réparation, notez le coût, refacturez le propriétaire.",
     "cleanerApp": "App ménage",
-    "suggestRouting": "Suggérer un itinéraire",
-    "escalation": "Rotation le jour même non attribuée, escaladée au {level} : {minutes} minutes restantes",
+    "escalation": "{place} : un client arrive aujourd’hui et personne ne fait le ménage. {minutes, plural, =0 {L’heure prévue est passée} one {Il reste # minute} many {Il reste # minutes} other {Il reste # minutes}} ; prévenu : {level}.",
     "escalationLevel": {
       "property_manager": "gestionnaire du bien",
       "coordinator": "coordinateur des opérations"
@@ -2017,8 +1997,6 @@
     "countdown": "{minutes} min restantes",
     "overdue": "créneau dépassé",
     "unassigned": "Non attribuée",
-    "me": "Moi",
-    "assign": "Attribuer",
     "inspect": "Marquer inspectée",
     "addBlock": "Ajouter un blocage",
     "blockHint": "Les séjours du propriétaire et les blocages retirent les nuits de tous les canaux ; les séjours du propriétaire figurent aussi sur son relevé.",
@@ -2062,10 +2040,6 @@
     "saving": "Enregistrement…",
     "addCrew": "Ajouter une équipe",
     "crewName": "Nom de l'équipe",
-    "serviceArea": "Secteur couvert",
-    "baseLat": "Latitude de la base",
-    "baseLng": "Longitude de la base",
-    "baseHint": "Là où l'équipe commence sa journée. « Suggérer un itinéraire » s'en sert pour ordonner les ménages du jour.",
     "adding": "Ajout…",
     "noCrews": "Aucune équipe pour l'instant",
     "noCrewsHint": "Ajoutez une équipe ci-dessus, puis le personnel invité dans Équipe et rôles.",
@@ -2150,14 +2124,14 @@
       "cleanerPreview": "Aperçu de l’app ménage",
       "nothing": "Rien de prévu.",
       "cleaner": "Agent",
-      "change": "Changer d’agent",
       "arrival": "(arrivée {time})",
       "state": {
         "needsCleaner": "Sans agent de ménage",
         "scheduled": "Prévu",
         "inProgress": "En cours",
         "done": "Fait",
-        "inspected": "Inspecté"
+        "inspected": "Inspecté",
+        "accepted": "Accepté"
       },
       "type": {
         "changeover": "Rotation le jour même",
@@ -2193,15 +2167,25 @@
       },
       "tabIssues": "Incidents",
       "tabTeam": "Équipes et listes",
-      "restock": "À réapprovisionner : {items}"
+      "restock": "À réapprovisionner : {items}",
+      "nobodyYet": "Personne pour l’instant",
+      "nobody": "personne pour l’instant",
+      "given": "{place}, {day} : {who}.",
+      "tooLate": "Ce ménage a déjà commencé, ou quelqu’un vient de le modifier. Vous voyez maintenant où il en est.",
+      "way": "environ {n} min de trajet",
+      "tooFull": "{n, plural, one {Trop pour une journée : # ménage serait prêt trop tard.} many {Trop pour une journée : # ménages seraient prêts trop tard.} other {Trop pour une journée : # ménages seraient prêts trop tard.}}"
     },
     "errors": {
       "unit": "Choisissez un logement dans la liste, puis réessayez.",
       "lastNight": "La dernière nuit doit être identique ou postérieure à la première.",
-      "noCrews": "Ajoutez une équipe avec au moins un agent dans Équipes et listes avant de suggérer un itinéraire.",
       "notMember": "Invitez d'abord cette personne dans Équipe et rôles, puis ajoutez-la à l'équipe.",
       "taskGone": "Cette tâche n'existe plus. Rechargez la page."
-    }
+    },
+    "towns": "Où elle travaille",
+    "townsHint": "Les ménages dans d’autres villes ne lui sont jamais proposés. Sans aucune ville cochée, elle est sollicitée partout.",
+    "townsAnywhere": "Travaille dans toutes les villes",
+    "townsChange": "Modifier où elle travaille",
+    "townsSave": "Enregistrer les villes"
   },
   "cleaner": {
     "title": "Ma journée",
@@ -2267,7 +2251,8 @@
       "taskGone": "Le bureau a supprimé cette tâche.",
       "notYours": "Cette tâche est maintenant attribuée à quelqu'un d'autre.",
       "checklist": "Reste à faire : {items}."
-    }
+    },
+    "way": "à environ {n} min du logement précédent"
   },
   "inbox": {
     "title": "Boîte de réception",
@@ -3207,7 +3192,50 @@
       "rate_import_pending": "Import de prix à vérifier",
       "price_tips": "Meilleurs prix en attente"
     },
-    "actionedOf": "traitées"
+    "actionedOf": "traitées",
+    "text": {
+      "low_occupancy": {
+        "title": "{place} : {count, plural, one {# nuit} other {# nuits}} de la semaine à venir sous {percent} % de vente",
+        "detail": "{dates}. Un prix plus bas ou un séjour minimum plus court peut {count, plural, one {la} other {les}} remplir."
+      },
+      "zero_booking_channel": {
+        "title": "{place} : aucune réservation {channel} depuis {days, plural, one {# jour} other {# jours}}",
+        "detail": "Ce canal en apportait avant. En général, c’est l’annonce ou la connexion qui a un problème."
+      },
+      "cancellation_spike": {
+        "title": "{place} : {percent} % des réservations {channel} annulées, d’habitude {usual} %",
+        "detail": "Sur les 30 derniers jours. Vérifiez les conditions d’annulation, et que votre prix est le même partout."
+      },
+      "sync_degraded": {
+        "title": "{place} : {count, plural, one {# nuit n’est pas juste} other {# nuits ne sont pas justes}} sur un canal",
+        "waiting": "{place} : {count, plural, one {# changement attend} other {# changements attendent}} d’être envoyés aux canaux",
+        "detail": "Ce que les clients y voient diffère de votre calendrier. La santé de la synchronisation montre quelles nuits et pourquoi."
+      },
+      "unacked_bookings": {
+        "title": "{count, plural, one {# changement de réservation n’est pas confirmé} other {# changements de réservation ne sont pas confirmés}} à un canal depuis {minutes, plural, one {# minute} other {# minutes}}",
+        "detail": "Le canal renvoie jusqu’à notre confirmation. Si cela dure, le programme d’arrière-plan s’est peut-être arrêté."
+      },
+      "sla_breaches": {
+        "title": "{count, plural, one {# client attend} other {# clients attendent}} depuis plus que le délai de réponse",
+        "detail": "Booking.com note votre rapidité de réponse, et les demandes Airbnb expirent."
+      },
+      "review_score_drop": {
+        "title": "{place} : avis à {score}, d’habitude {usual}",
+        "detail": "Les 30 derniers jours sont notés un point entier sous l’année précédente."
+      },
+      "statement_mismatch": {
+        "title": "{place}, {period} : le relevé ne correspond pas au rapport de revenus",
+        "detail": "Relevé {statement}, rapport {report}."
+      },
+      "price_tips": {
+        "title": "{place} : {count, plural, one {# conseil de prix} other {# conseils de prix}}",
+        "detail": "Les prix intelligents suggèrent d’autres prix pour ces nuits. Chacun dit pourquoi."
+      },
+      "rate_import_pending": {
+        "title": "{provider} : {count, plural, one {# nouveau prix} other {# nouveaux prix}} à regarder",
+        "detail": "Rien ne change sans votre accord.{refused, plural, =0 {} one { # est hors de vos limites.} other { # sont hors de vos limites.}}{held, plural, =0 {} one { # reste comme vous l’avez fixé.} other { # restent comme vous les avez fixés.}}"
+      }
+    }
   },
   "book": {
     "title": "Réserver en direct",
@@ -5373,6 +5401,193 @@
       "off": "Aucune IA n'est connectée pour cela.",
       "failed": "Cela n'a pas fonctionné. Réessayez dans un instant.",
       "address": "Cette adresse n'est pas utilisable. Elle commence par http:// ou https://."
+    }
+  },
+  "today": {
+    "undo": "Annuler",
+    "close": "Fermer",
+    "look": "Voir et modifier",
+    "working": "Un instant…",
+    "failed": "Cela n’a pas fonctionné. Réessayez dans un instant.",
+    "undone": "C’est annulé.",
+    "you": "{name} (vous)",
+    "notToday": "Pas aujourd’hui",
+    "hidden": "{n, plural, one {# point masqué jusqu’à demain.} other {# points masqués jusqu’à demain.}}",
+    "showHidden": "Afficher",
+    "allGood": "Rien ne vous attend pour l’instant.",
+    "allGoodSub": "Ménages, chambres, prix et clients de la semaine à venir : tout est en ordre.",
+    "settle": {
+      "open": "Régler {n} points d’un coup",
+      "title": "Tout régler d’un coup",
+      "lead": "Chaque point peut être annulé ensuite. Décochez ce que vous préférez regarder d’abord.",
+      "go": "Régler {n, plural, one {# point} other {# points}}",
+      "cancel": "Pas maintenant",
+      "prices": "{n, plural, one {Baisser # nuit vide au prix suggéré} other {Baisser # nuits vides au prix suggéré}}",
+      "pricesNone": "Aucun prix plus bas n’a de sens pour les nuits vides."
+    },
+    "cleaners": {
+      "title": "{n, plural, one {# ménage cette semaine n’a personne} other {# ménages cette semaine n’ont personne}}",
+      "sameDay": "{n, plural, one {# avec une arrivée le jour même} other {# avec une arrivée le jour même}}",
+      "suggested": "Suggestion : {who}",
+      "assign": "{n, plural, one {Attribuer # ménage} other {Attribuer # ménages}}",
+      "window": "{from} à {to}",
+      "after": "dès {from}",
+      "arrives": "un client arrive ce jour-là",
+      "reason": {
+        "usual": "y fait d’habitude le ménage",
+        "there": "y est déjà ce jour-là",
+        "near": "travaille tout près",
+        "free": "a du temps ce jour-là",
+        "none": "aucune journée n’a de place pour lui",
+        "yours": "votre choix",
+        "full": "sa journée est déjà pleine",
+        "far": "aucune équipe ne travaille à {town}"
+      },
+      "who": "Qui fait le ménage : {place}, {day}",
+      "nobody": "Personne pour l’instant",
+      "noCrew": "Ajoutez les personnes qui font le ménage : vous verrez ici qui peut prendre quoi.",
+      "addPeople": "Ajouter des personnes",
+      "board": "Ouvrir le tableau du ménage",
+      "done": "{n, plural, one {# ménage confié à {names}.} other {# ménages confiés à {names}.}}",
+      "gone": "{n, plural, one {# avait déjà quelqu’un.} other {# avaient déjà quelqu’un.}}",
+      "kept": "{n, plural, one {# reste : la personne l’a déjà accepté.} other {# restent : la personne les a déjà acceptés.}}",
+      "unsure": "personne à proposer pour {n}"
+    },
+    "rooms": {
+      "title": "{n, plural, one {# client cette semaine n’a pas encore de chambre} other {# clients cette semaine n’ont pas encore de chambre}}",
+      "in": "{guest} : {room}",
+      "give": "{n, plural, one {Donner la chambre} other {Donner # chambres}}",
+      "left": "Aucune chambre libre pour tout le séjour",
+      "calendar": "Voir le calendrier",
+      "done": "{n, plural, one {# client a maintenant une chambre.} other {# clients ont maintenant une chambre.}}",
+      "more": "{n, plural, one {# autre lieu a aussi besoin de chambres.} other {# autres lieux ont aussi besoin de chambres.}}",
+      "refused": "Quelque chose a changé à {place} entre-temps : rien n’y a été déplacé."
+    },
+    "prices": {
+      "title": "{n, plural, one {# nuit vide dans les 7 prochains jours} other {# nuits vides dans les 7 prochains jours}}",
+      "places": "{first} et {n, plural, one {# autre lieu} other {# autres lieux}}",
+      "see": "Voir de meilleurs prix",
+      "loading": "Calcul des prix…",
+      "how": "De combien baisser",
+      "tips": "Suggéré",
+      "ten": "10 % de moins",
+      "twenty": "20 % de moins",
+      "stays": "reste à {price}",
+      "insteadOf": "{next} au lieu de {now}",
+      "minStay": "séjour minimum {next} au lieu de {now}",
+      "free": "{free} sur {units} libres",
+      "apply": "{n, plural, one {Modifier # nuit} other {Modifier # nuits}}",
+      "done": "{n, plural, one {# nuit a un nouveau prix. Les canaux le reçoivent en quelques minutes.} other {# nuits ont un nouveau prix. Les canaux les reçoivent en quelques minutes.}}",
+      "changed": "{n, plural, one {# nuit avait changé entre-temps et n’a pas été touchée.} other {# nuits avaient changé entre-temps et n’ont pas été touchées.}}",
+      "none": "Les prix conviennent déjà. Nous ne conseillerions pas de baisser.",
+      "floor": "jamais sous {price}",
+      "off": "Calculé à l’instant. Les prix intelligents peuvent le faire chaque jour.",
+      "setup": "L’activer"
+    },
+    "guests": {
+      "title": "{n, plural, =0 {Chaque client a une réponse} one {# client attend une réponse} other {# clients attendent une réponse}}",
+      "late": "{n} hors délai",
+      "longest": "attente la plus longue : {ago}",
+      "answer": "Répondre ici",
+      "loading": "Chargement des conversations…",
+      "ago": "il y a {ago}",
+      "reply": "Réponse à {name}",
+      "send": "Envoyer à {name}",
+      "yours": "Rien de ce que nous savons n’y répond : à vous les mots.",
+      "written": "Rédigé à partir de votre calendrier et de votre guide, en {language}. Vérifiez, puis envoyez.",
+      "leaving": "Part vers {name} dans une demi-minute.",
+      "sent": "Envoyé à {name}.",
+      "back": "Repris. Votre texte est de nouveau dans le champ.",
+      "tooLate": "Le message était déjà parti.",
+      "open": "Ouvrir la conversation",
+      "more": "{n, plural, one {# autre dans la messagerie} other {# autres dans la messagerie}}"
+    },
+    "sync": {
+      "title": "{n, plural, one {# nuit n’est pas juste sur un canal} other {# nuits ne sont pas justes sur un canal}}",
+      "refused": "{place} : {n} refusées",
+      "different": "{place} : {n} différentes",
+      "again": "Renvoyer",
+      "see": "Voir lesquelles",
+      "done": "{n, plural, one {# nuit est repartie.} other {# nuits sont reparties.}} Si un canal refuse encore, cela revient ici avec la raison."
+    },
+    "repairs": {
+      "give": "Confier à…",
+      "who": "Qui s’en charge : {what}",
+      "done": "{name} s’en charge : {what}",
+      "gone": "Quelqu’un s’en charge déjà.",
+      "see": "Voir les réparations"
+    },
+    "unmapped": {
+      "title": "Réservation {channel} sans logement",
+      "sub": "{place} · arrive {day} · {nights, plural, one {# nuit} other {# nuits}}",
+      "put": "La placer : {room}",
+      "done": "La réservation est maintenant ici : {room}.",
+      "choose": "Choisir le logement"
+    },
+    "tips": {
+      "title": "{n, plural, one {# conseil de prix attend votre accord} other {# conseils de prix attendent votre accord}}",
+      "sub": "Les prix intelligents expliquent chacun d’eux.",
+      "see": "Les voir"
+    },
+    "stays": {
+      "title": "Clients du jour",
+      "show": "Quels clients afficher",
+      "arriving": "Arrivées {n}",
+      "leaving": "Départs {n}",
+      "staying": "Sur place {n}",
+      "none": {
+        "arriving": "Personne n’arrive aujourd’hui.",
+        "leaving": "Personne ne part aujourd’hui.",
+        "staying": "Personne ne reste aujourd’hui."
+      },
+      "from": "dès {time}",
+      "by": "avant {time}",
+      "agreed": "convenu",
+      "said": "arrive à {time}",
+      "until": "jusqu’au {day}",
+      "people": "{adults, plural, one {# adulte} other {# adultes}}{children, plural, =0 {} one {, # enfant} other {, # enfants}}",
+      "nights": "{n, plural, one {# nuit} other {# nuits}}",
+      "clean": {
+        "ready": "Ménage fait",
+        "now": "Ménage en cours",
+        "who": "Ménage : {name}, {from} à {to}",
+        "nobody": "Ménage sans personne"
+      },
+      "code": {
+        "sent": "Code envoyé",
+        "made": "Code pas encore envoyé"
+      },
+      "form": "Formulaire rempli",
+      "due": "{amount} à payer",
+      "needsRoom": "Chambre à attribuer",
+      "arrived": "Noter l’arrivée",
+      "left": "Noter le départ",
+      "here": "Arrivé",
+      "gone": "Parti",
+      "noShow": "Pas venu",
+      "write": "Écrire à {name}",
+      "arrivedDone": "Arrivée de {name} notée.",
+      "leftDone": "Départ de {name} noté. La chambre attend le ménage.",
+      "all": "Tout voir ({n})"
+    },
+    "week": {
+      "soft": "{days} : plus de la moitié de vos logements sont encore libres.",
+      "softMany": "Pour {n} de ces nuits, plus de la moitié de vos logements sont encore libres.",
+      "fine": "{n, plural, =0 {Tout est vendu pour la semaine.} one {Il reste # nuit à vendre.} other {Il reste # nuits à vendre.}}"
+    },
+    "title": "À traiter",
+    "things": "{n, plural, =0 {tout est réglé} one {# point} other {# points}}",
+    "moreAlerts": "{n, plural, one {# autre alerte} other {# autres alertes}}",
+    "news": {
+      "title": "Depuis hier",
+      "none": "Ni réservation, ni changement, ni annulation depuis hier.",
+      "new": "a réservé",
+      "cancelled": "a annulé",
+      "moved": "a changé les dates",
+      "changed": "a modifié la réservation",
+      "was": "{now}, au lieu de {was}",
+      "needsRoom": "sans chambre",
+      "yesterday": "hier"
     }
   }
 }

@@ -29,14 +29,13 @@ import { AssistantMenu } from "./assistant-menu";
 import { AssistantLine, AssistantNote, Meaning } from "./assistant-note";
 import {
   addNoteAction,
-  agreeHoursAction,
-  houseAnswerAction,
   previewTemplateAction,
   saveDraftAction,
   sendReplyFormAction,
   type ComposerState,
 } from "./inbox.actions";
 import { InsertMenu } from "./insert-menu";
+import { keepPromises } from "./keep-promises";
 import {
   composed,
   deskKey,
@@ -179,16 +178,16 @@ export function Conversation(p: Props) {
 
   const writeDown = useCallback(
     async (x: Promises) => {
-      const bookingId = p.bookingId;
       try {
-        for (const h of x.house) await houseAnswerAction({ propertyId: p.propertyId, ...h });
-        if ((x.checkIn || x.checkOut) && bookingId) {
-          const was = await agreeHoursAction({
+        const kept = await keepPromises(
+          {
             propertyId: p.propertyId,
-            bookingId,
-            ...(x.checkIn ? { checkIn: x.checkIn } : {}),
-            ...(x.checkOut ? { checkOut: x.checkOut } : {}),
-          });
+            bookingId: p.bookingId,
+            known: p.desk.settings.houseAnswers,
+          },
+          x,
+        );
+        if (kept.hours)
           show({
             text: x.checkIn
               ? t("agreedIn", { time: x.checkIn })
@@ -196,22 +195,17 @@ export function Conversation(p: Props) {
             action: {
               label: t("undo"),
               run: async () => {
-                await agreeHoursAction({
-                  propertyId: p.propertyId,
-                  bookingId,
-                  ...(x.checkIn ? { checkIn: was.checkIn } : {}),
-                  ...(x.checkOut ? { checkOut: was.checkOut } : {}),
-                });
+                await kept.undo();
                 show({ text: t("undone") });
               },
             },
           });
-        } else if (x.house.length > 0) show({ text: t("remembered") });
+        else if (x.house.length > 0) show({ text: t("remembered") });
       } catch {
         show({ text: t("notWritten"), error: true });
       }
     },
-    [p.bookingId, p.propertyId, show, t],
+    [p.bookingId, p.propertyId, p.desk.settings.houseAnswers, show, t],
   );
 
   // clear the box only after the server said yes, once per send; a failed send keeps the text

@@ -168,9 +168,13 @@ The `ops_coordinator`'s home screen. Portfolio-wide, realtime.
 
 As drawn on the design canvas, the board shows four days side by side from the chosen date
 (today by default), one card per task with its status ("Needs cleaner", "Scheduled", "In
-progress", "Done"), what it is and its window, and who does it. Tiles above count the week's
-turnovers and how many are unassigned, open issues, inspections and the team. "List" and "By
-cleaner" show the same seven days as a table and grouped per cleaner. Open issues, and those
+progress", "Done"), what it is and its window, and who does it. Choosing a person on a card saves
+itself, with an undo; a clean somebody has accepted can go to somebody else but not to nobody.
+Tiles above count the week's turnovers and how many are unassigned, open issues, inspections and
+the team; under them one line offers people for every clean without anybody (OPS-9), the same line
+as on Today. "List" shows the same seven days as a table. "By cleaner" shows each person's days in
+the best order, with when to start, the minutes on the way, and "Too much for one day" where no
+order fits. Open issues, and those
 closed in the last week, sit below the board. Departures and arrivals for a day live on the
 reservation lists (Arrivals, Departures) rather than on this board.
 
@@ -190,22 +194,34 @@ reservation lists (Arrivals, Departures) rather than on this board.
 - **OPS-1** Tasks generate automatically from booking diffs the moment a revision
   lands: departure clean on checkout date, changeover when a same-day arrival
   exists, mid-stay per configured cadence for long stays.
-- **OPS-2** Assignment: manual drag, or **suggested routing** that orders each
-  cleaner's day by geography and deadline (simple greedy + travel estimates in v1 —
-  no route-optimisation research project).
+- **OPS-2** A cleaner's day is put in order when it is read, never stored: among all
+  orders of the day's cleans (every one of them up to six, greedy by deadline beyond),
+  the one that misses no deadline and spends least time on the way. Travel is an
+  estimate from the places' positions (20 km/h for the first 8 km, 60 km/h beyond, five
+  minutes to park and walk); unknown positions cost nothing and change no order. The
+  coordinator sees that order in "By cleaner", the cleaner in their own day.
 - **OPS-3** A booking modification or cancellation **re-plans affected tasks and
   notifies the assignee** of exactly what changed.
 - **OPS-4** Unassigned same-day changeovers within N hours escalate: push to the
   coordinator, then to the property manager.
 - **OPS-5** Crews (external cleaning companies) receive tasks under their own
   grants; their members see only their own assignments (`turnover:read_own`).
+- **OPS-9** Every clean without anybody comes with a person who suits it, and the reason
+  in words: they usually clean that place (from the last months), they are there that
+  day, they are near, or they are free. Only somebody whose crew works in that town is
+  suggested, and only while their day still has an order that meets every deadline
+  within eight hours. When nobody fits, the line says which: no crew works there, or
+  every day there is full. One press gives them all, any of them can be changed first,
+  and it can be undone: only cleans still with that person and not accepted yet are
+  taken back. A crew's towns are ticked from the towns the portfolio has; none ticked
+  means anywhere. Persona `ops_coordinator` ([02](./02-personas-and-permissions.md)).
 
 ## 8.7 The cleaner app
 
 A PWA designed for a phone in a stairwell, in the cleaner's language.
 
-- **My day**: an ordered route of tasks with addresses, access instructions, and
-  time windows. One tap to navigate.
+- **My day**: an ordered route of tasks (OPS-2) with addresses, access instructions,
+  time windows and the minutes from the place before. One tap to navigate.
 - Per task: a header with the place, the window and the next arrival, the manager's note,
   big checklist rows, one-tap "supplies to restock" chips (saved with the task's progress as
   `restock:<item>`, the item in the words the cleaner saw, and shown on the coordinator's card),

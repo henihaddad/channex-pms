@@ -276,13 +276,11 @@
     "revenueMtd": "Room revenue this month so far",
     "nights": "nights",
     "paceUnavailable": "n/a: needs a year of snapshots",
-    "actionQueue": "Action queue",
     "queueEmpty": "Nothing needs you right now.",
     "queue": {
       "unmapped": "Reservations that need a room",
       "failedSync": "Nights a channel refused or shows differently",
       "unassigned": "Unassigned rooms (7 days)",
-      "breaching": "Messages past the reply target",
       "unacked": "Unacknowledged revisions",
       "alerts": "Open alerts",
       "disputes": "Open statement disputes",
@@ -307,28 +305,23 @@
     "stay": "Stay",
     "total": "Total",
     "today": "Today",
-    "needsYou": "Needs you",
     "allMetrics": "All metrics",
     "moreAlerts": "{n} more",
     "inSync": "All channels in sync",
     "syncIssues": "{n} nights need a look",
     "revenueToday": "Revenue today",
-    "unitsTonight": "{sold} of {total} units",
-    "arrivingToday": "Arriving today",
-    "noArrivalsToday": "Nobody arrives today.",
+    "unitsTonight": "{sold} of {total, plural, one {# unit} other {# units}}",
     "activity": "Activity",
     "allActivity": "All",
     "nothingYet": "Nothing yet today. New bookings, changes and alerts show up here.",
     "booked": "New reservation",
     "things": "{n} things",
     "balanceDue": "{amount} due",
-    "needsRoomChip": "Needs a room",
     "paid": "Paid",
     "actions": {
       "unmapped": "Assign a room",
       "failedSync": "Open sync health",
       "unassigned": "Assign",
-      "breaching": "Open inbox",
       "unacked": "See changes",
       "disputes": "Review",
       "expiringCards": "Review",
@@ -354,15 +347,9 @@
       "vsLastWeek": "{delta} vs last {weekday}",
       "need": {
         "unmapped": "{channel} reservation needs a room",
-        "unmappedSub": "{property} · arrives {day} · {nights, plural, one {# night} other {# nights}}",
         "unassigned": "{n, plural, one {# arrival this week has} other {# arrivals this week have}} no unit",
-        "breaching": "{n, plural, one {# guest message} other {# guest messages}} past the reply target",
-        "breachingSub": "Oldest waiting {ago}",
         "needsReply": "{n, plural, one {# guest message} other {# guest messages}} to answer",
-        "needsReplySub": "Within the reply target",
         "changeover": "Same-day changeover with no cleaner",
-        "changeoverMore": "{n} same-day changeovers with no cleaner",
-        "changeoverSub": "{property} · out {from}, in {to}",
         "payout": "Owner payout to {owner} failed",
         "payoutMore": "{n} owner payouts failed",
         "payoutSub": "{amount} · {reason}",
@@ -371,7 +358,6 @@
         "statementMore": "{n} owner statements ready to review",
         "statementSub": "Owner share {amount}",
         "failedSync": "{n, plural, one {# night} other {# nights}} a channel did not accept",
-        "failedSyncSub": "Sync health shows which and why",
         "unacked": "{n, plural, one {# reservation change} other {# reservation changes}} not confirmed to the channel",
         "unackedSub": "Older than 15 minutes",
         "disputes": "{n, plural, one {# owner disputes} other {# owners dispute}} a statement",
@@ -380,7 +366,6 @@
         "cta": {
           "unmapped": "Assign a room",
           "unassigned": "Assign",
-          "breaching": "Open inbox",
           "needsReply": "Reply",
           "changeover": "Assign",
           "payout": "Fix and retry",
@@ -397,9 +382,7 @@
       "late": "late, {time}",
       "formDone": "Check-in form done",
       "due": "{amount} due",
-      "codeSent": "code sent ✓",
       "act": {
-        "newBooking": "New reservation",
         "cancelled": "Cancelled",
         "changed": "changed the reservation",
         "needsRoom": "needs a room",
@@ -407,7 +390,6 @@
         "yesterday": "yesterday"
       },
       "soft": "{days} {n, plural, one {is} other {are}} soft.",
-      "softNone": "No soft nights this week.",
       "openCalendar": "Open the calendar",
       "and": "and",
       "all": "All",
@@ -1436,7 +1418,6 @@
   "reservations": {
     "title": "Reservations",
     "reservation": "Reservation",
-    "newBooking": "New reservation",
     "unmappedQueue": "Needs a room",
     "unmappedLead": "Reservations a channel sent for a room or rate OTAbridge does not know yet. Give each one a room, then match rooms so it does not happen again.",
     "channelCodes": "Channel room and rate codes: room {room} · rate {rate}",
@@ -2004,8 +1985,7 @@
     "maintenance": "Maintenance",
     "maintenanceLead": "Problems reported by guests, cleaners and the team. Block the unit while it is fixed, record the cost, rebill the owner.",
     "cleanerApp": "Cleaner app",
-    "suggestRouting": "Suggest routing",
-    "escalation": "Unassigned same-day changeover escalated to the {level}: {minutes} minutes left",
+    "escalation": "{place}: a guest arrives today and nobody is cleaning it. {minutes, plural, =0 {The time for it has passed} one {# minute left} other {# minutes left}}, and the {level} has been told.",
     "escalationLevel": {
       "property_manager": "property manager",
       "coordinator": "operations coordinator"
@@ -2017,8 +1997,6 @@
     "countdown": "{minutes} min left",
     "overdue": "window passed",
     "unassigned": "Unassigned",
-    "me": "Me",
-    "assign": "Assign",
     "inspect": "Mark inspected",
     "addBlock": "Add block",
     "blockHint": "Owner stays and staff blocks take the nights off every channel; owner stays also appear on the owner's statement.",
@@ -2062,10 +2040,6 @@
     "saving": "Saving…",
     "addCrew": "Add crew",
     "crewName": "Crew name",
-    "serviceArea": "Area they cover",
-    "baseLat": "Base latitude",
-    "baseLng": "Base longitude",
-    "baseHint": "Where the crew starts its day. Suggest routing uses it to order the day's cleans.",
     "adding": "Adding…",
     "noCrews": "No crews yet",
     "noCrewsHint": "Add a crew above, then add the cleaners you invited under Team & roles.",
@@ -2150,14 +2124,14 @@
       "cleanerPreview": "Cleaner app preview",
       "nothing": "Nothing planned.",
       "cleaner": "Cleaner",
-      "change": "Change cleaner",
       "arrival": "(arrival {time})",
       "state": {
         "needsCleaner": "Needs a cleaner",
         "scheduled": "Scheduled",
         "inProgress": "In progress",
         "done": "Done",
-        "inspected": "Inspected"
+        "inspected": "Inspected",
+        "accepted": "Accepted"
       },
       "type": {
         "changeover": "Same-day turnover",
@@ -2193,15 +2167,25 @@
       },
       "tabIssues": "Issues",
       "tabTeam": "Crews & checklists",
-      "restock": "Restock: {items}"
+      "restock": "Restock: {items}",
+      "nobodyYet": "Nobody yet",
+      "nobody": "nobody yet",
+      "given": "{place}, {day}: {who}.",
+      "tooLate": "This clean has already begun, or somebody changed it a moment ago. You now see how it stands.",
+      "way": "about {n} min on the way",
+      "tooFull": "{n, plural, one {Too much for one day: # clean would be ready too late.} other {Too much for one day: # cleans would be ready too late.}}"
     },
     "errors": {
       "unit": "Choose a unit from the list, then try again.",
       "lastNight": "The last night must be on or after the first night.",
-      "noCrews": "Add a crew with at least one cleaner under Crews & checklists before suggesting routes.",
       "notMember": "Invite this person under Team & roles first, then add them to the crew.",
       "taskGone": "This task no longer exists. Reload the page."
-    }
+    },
+    "towns": "Where they work",
+    "townsHint": "Cleans in other towns are never suggested to them. Tick none and they are asked anywhere.",
+    "townsAnywhere": "Works in every town",
+    "townsChange": "Change where they work",
+    "townsSave": "Save towns"
   },
   "cleaner": {
     "title": "My day",
@@ -2267,7 +2251,8 @@
       "taskGone": "This task was removed by the office.",
       "notYours": "This task is assigned to someone else now.",
       "checklist": "Still to do: {items}."
-    }
+    },
+    "way": "about {n} min from the place before"
   },
   "inbox": {
     "title": "Inbox",
@@ -3207,7 +3192,50 @@
       "rate_import_pending": "Price import needs a look",
       "price_tips": "Better prices waiting"
     },
-    "actionedOf": "actioned"
+    "actionedOf": "actioned",
+    "text": {
+      "low_occupancy": {
+        "title": "{place}: {count, plural, one {# night} other {# nights}} of the coming week under {percent}% sold",
+        "detail": "{dates}. A lower price or a shorter minimum stay may fill {count, plural, one {it} other {them}}."
+      },
+      "zero_booking_channel": {
+        "title": "{place}: no booking from {channel} for {days, plural, one {# day} other {# days}}",
+        "detail": "It brought bookings before. Usually something is wrong with the listing or the connection."
+      },
+      "cancellation_spike": {
+        "title": "{place}: {percent}% of {channel} bookings cancelled, usually {usual}%",
+        "detail": "Over the last 30 days. Check the cancellation terms, and that your price is the same everywhere."
+      },
+      "sync_degraded": {
+        "title": "{place}: {count, plural, one {# night is} other {# nights are}} not right on a channel",
+        "waiting": "{place}: {count, plural, one {# change waits} other {# changes wait}} to be sent to the channels",
+        "detail": "What guests see there differs from your calendar. Sync health shows which nights and why."
+      },
+      "unacked_bookings": {
+        "title": "{count, plural, one {# reservation change has} other {# reservation changes have}} not been confirmed to a channel for {minutes, plural, one {# minute} other {# minutes}}",
+        "detail": "The channel keeps sending it until we confirm. If this stays, the background worker may have stopped."
+      },
+      "sla_breaches": {
+        "title": "{count, plural, one {# guest has} other {# guests have}} waited longer than the reply time",
+        "detail": "Booking.com scores how fast you answer, and Airbnb inquiries expire."
+      },
+      "review_score_drop": {
+        "title": "{place}: reviews at {score}, usually {usual}",
+        "detail": "The last 30 days score a full point below the year before."
+      },
+      "statement_mismatch": {
+        "title": "{place}, {period}: the statement does not match the revenue report",
+        "detail": "Statement {statement}, report {report}."
+      },
+      "price_tips": {
+        "title": "{place}: {count, plural, one {# price tip} other {# price tips}}",
+        "detail": "Smart pricing suggests other prices for these nights. Each one says why."
+      },
+      "rate_import_pending": {
+        "title": "{provider}: {count, plural, one {# new price} other {# new prices}} to look at",
+        "detail": "Nothing changes until you say yes.{refused, plural, =0 {} one { # is outside your limits.} other { # are outside your limits.}}{held, plural, =0 {} one { # stays as you set it by hand.} other { # stay as you set them by hand.}}"
+      }
+    }
   },
   "book": {
     "title": "Book direct",
@@ -5373,6 +5401,193 @@
       "off": "No AI is connected for this.",
       "failed": "That did not work. Try again in a moment.",
       "address": "That is not an address we can use. It starts with http:// or https://."
+    }
+  },
+  "today": {
+    "undo": "Undo",
+    "close": "Close",
+    "look": "See and change",
+    "working": "One moment…",
+    "failed": "That did not work. Try again in a moment.",
+    "undone": "Undone.",
+    "you": "{name} (you)",
+    "notToday": "Not today",
+    "hidden": "{n, plural, one {# thing hidden until tomorrow.} other {# things hidden until tomorrow.}}",
+    "showHidden": "Show",
+    "allGood": "Nothing needs you right now.",
+    "allGoodSub": "Cleans, rooms, prices and guests of the coming week are in order.",
+    "settle": {
+      "open": "Settle {n} at once",
+      "title": "Settle these at once",
+      "lead": "Each one can be undone afterwards. Untick what you would rather look at first.",
+      "go": "Settle {n}",
+      "cancel": "Not now",
+      "prices": "{n, plural, one {Lower # empty night to the suggested price} other {Lower # empty nights to the suggested price}}",
+      "pricesNone": "No lower price makes sense for the empty nights."
+    },
+    "cleaners": {
+      "title": "{n, plural, one {# clean this week has nobody} other {# cleans this week have nobody}}",
+      "sameDay": "{n, plural, one {# with a guest arriving the same day} other {# with guests arriving the same day}}",
+      "suggested": "Suggested: {who}",
+      "assign": "{n, plural, one {Assign # clean} other {Assign # cleans}}",
+      "window": "{from} to {to}",
+      "after": "from {from}",
+      "arrives": "a guest arrives that day",
+      "reason": {
+        "usual": "usually cleans here",
+        "there": "is there that day anyway",
+        "near": "works nearby",
+        "free": "has time that day",
+        "none": "nobody’s day has room for it",
+        "yours": "your choice",
+        "full": "their day is full already",
+        "far": "no crew works in {town}"
+      },
+      "who": "Who cleans {place} on {day}",
+      "nobody": "Nobody yet",
+      "noCrew": "Add the people who clean, and you see here who can take which.",
+      "addPeople": "Add people",
+      "board": "Open the cleaning board",
+      "done": "{n, plural, one {# clean given to {names}.} other {# cleans given to {names}.}}",
+      "gone": "{n, plural, one {# already had somebody.} other {# already had somebody.}}",
+      "kept": "{n, plural, one {# stays: the person has already accepted it.} other {# stay: the person has already accepted them.}}",
+      "unsure": "nobody to suggest for {n}"
+    },
+    "rooms": {
+      "title": "{n, plural, one {# guest this week has no room yet} other {# guests this week have no room yet}}",
+      "in": "{guest}: {room}",
+      "give": "{n, plural, one {Give the room} other {Give # rooms}}",
+      "left": "No room is free for the whole stay",
+      "calendar": "Look on the calendar",
+      "done": "{n, plural, one {# guest has a room now.} other {# guests have a room now.}}",
+      "more": "{n, plural, one {# more place needs rooms too.} other {# more places need rooms too.}}",
+      "refused": "Something changed at {place} in the meantime, so nothing was moved there."
+    },
+    "prices": {
+      "title": "{n, plural, one {# empty night in the next 7 days} other {# empty nights in the next 7 days}}",
+      "places": "{first} and {n, plural, one {# more place} other {# more places}}",
+      "see": "See better prices",
+      "loading": "Working out the prices…",
+      "how": "How much lower",
+      "tips": "Suggested",
+      "ten": "10% less",
+      "twenty": "20% less",
+      "stays": "stays {price}",
+      "insteadOf": "{next} instead of {now}",
+      "minStay": "minimum stay {next} instead of {now}",
+      "free": "{free} of {units} free",
+      "apply": "{n, plural, one {Change # night} other {Change # nights}}",
+      "done": "{n, plural, one {# night has a new price. The channels get it within minutes.} other {# nights have a new price. The channels get them within minutes.}}",
+      "changed": "{n, plural, one {# night had changed in the meantime and was left alone.} other {# nights had changed in the meantime and were left alone.}}",
+      "none": "The prices already fit. A lower one would not be our advice.",
+      "floor": "never below {price}",
+      "off": "Worked out just now. Smart pricing can do this every day.",
+      "setup": "Set it up"
+    },
+    "guests": {
+      "title": "{n, plural, =0 {Every guest has an answer} one {# guest waits for an answer} other {# guests wait for an answer}}",
+      "late": "{n} past the reply time",
+      "longest": "longest wait {ago}",
+      "answer": "Answer here",
+      "loading": "Fetching the conversations…",
+      "ago": "{ago} ago",
+      "reply": "Reply to {name}",
+      "send": "Send to {name}",
+      "yours": "Nothing we know settles this one, so the words are yours.",
+      "written": "Written from your calendar and guide, in {language}. Check it, then send.",
+      "leaving": "Leaves for {name} in half a minute.",
+      "sent": "Sent to {name}.",
+      "back": "Taken back. Your text is in the box again.",
+      "tooLate": "It had already left.",
+      "open": "Open the conversation",
+      "more": "{n, plural, one {# more in the inbox} other {# more in the inbox}}"
+    },
+    "sync": {
+      "title": "{n, plural, one {# night is not right on a channel} other {# nights are not right on a channel}}",
+      "refused": "{place}: {n} refused",
+      "different": "{place}: {n} different",
+      "again": "Send again",
+      "see": "See which",
+      "done": "{n, plural, one {# night is on its way again.} other {# nights are on their way again.}} If a channel refuses once more, it comes back here with the reason."
+    },
+    "repairs": {
+      "give": "Give it to…",
+      "who": "Who takes it: {what}",
+      "done": "{name} takes care of it: {what}",
+      "gone": "Somebody already has it.",
+      "see": "See the repairs"
+    },
+    "unmapped": {
+      "title": "{channel} reservation needs a room",
+      "sub": "{place} · arrives {day} · {nights, plural, one {# night} other {# nights}}",
+      "put": "Put it in {room}",
+      "done": "The reservation is in {room} now.",
+      "choose": "Choose the room"
+    },
+    "tips": {
+      "title": "{n, plural, one {# price tip waits for your yes} other {# price tips wait for your yes}}",
+      "sub": "Smart pricing says why for each one.",
+      "see": "See them"
+    },
+    "stays": {
+      "title": "Guests today",
+      "show": "Which guests to show",
+      "arriving": "Arriving {n}",
+      "leaving": "Leaving {n}",
+      "staying": "Staying {n}",
+      "none": {
+        "arriving": "Nobody arrives today.",
+        "leaving": "Nobody leaves today.",
+        "staying": "Nobody is staying over today."
+      },
+      "from": "from {time}",
+      "by": "by {time}",
+      "agreed": "agreed",
+      "said": "comes at {time}",
+      "until": "until {day}",
+      "people": "{adults, plural, one {# adult} other {# adults}}{children, plural, =0 {} one {, # child} other {, # children}}",
+      "nights": "{n, plural, one {# night} other {# nights}}",
+      "clean": {
+        "ready": "Room ready",
+        "now": "Being cleaned",
+        "who": "{name} cleans {from} to {to}",
+        "nobody": "Nobody cleans it yet"
+      },
+      "code": {
+        "sent": "Code sent",
+        "made": "Code not sent yet"
+      },
+      "form": "Form done",
+      "due": "{amount} due",
+      "needsRoom": "Needs a room",
+      "arrived": "Check in",
+      "left": "Check out",
+      "here": "Checked in",
+      "gone": "Checked out",
+      "noShow": "Did not come",
+      "write": "Write to {name}",
+      "arrivedDone": "{name} is checked in.",
+      "leftDone": "{name} is checked out. The room is marked for cleaning.",
+      "all": "All {n}"
+    },
+    "week": {
+      "soft": "{days}: more than half your rooms are still free.",
+      "softMany": "On {n} of these nights more than half your rooms are still free.",
+      "fine": "{n, plural, =0 {Every room is sold for the week.} one {# room night is still free.} other {# room nights are still free.}}"
+    },
+    "title": "Needs you",
+    "things": "{n, plural, =0 {all settled} one {# thing} other {# things}}",
+    "moreAlerts": "{n, plural, one {# more alert} other {# more alerts}}",
+    "news": {
+      "title": "Since yesterday",
+      "none": "No bookings, changes or cancellations since yesterday.",
+      "new": "booked",
+      "cancelled": "cancelled",
+      "moved": "changed the dates",
+      "changed": "changed the booking",
+      "was": "{now}, was {was}",
+      "needsRoom": "needs a room",
+      "yesterday": "yesterday"
     }
   }
 }

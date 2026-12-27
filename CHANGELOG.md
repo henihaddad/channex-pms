@@ -40,6 +40,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- "Rooms sold", occupancy and revenue per night count rooms. A booking of several rooms counted
+  as one room in the nightly rollup, so a guesthouse read emptier than it was. The next nightly
+  run corrects the last weeks; `rollup` over a longer range corrects the rest.
+
+- Alerts are written in the reader's language, and an open alert keeps up with the facts instead
+  of naming last week's nights.
+
+- "Suggest routing" thought every place was in Lisbon, because it read positions from a field
+  nothing fills in. Order and travel times now use the position of the place, and a crew's area is
+  a list of towns to tick instead of a latitude and a longitude to type.
+
 - Door codes work during the hours the property really has. They were always valid from 15:00 to
   11:00, whatever the check-in and check-out times said; so were the hours in message templates,
   on the turnover board and in the same-day squeeze.
@@ -82,6 +93,20 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- Today fixes things instead of listing them (spec 11 §11.2a, personas `property_manager`,
+  `front_desk` and `ops_coordinator`, spec 02). Each matter is one line with its fix beside it:
+  give the cleans to people who suit them, give the stays a room, lower the price of the week's
+  empty nights, answer the guests who wait with the reply already written, give a repair to
+  somebody, send refused nights again, put a stray booking where it belongs. Look first and change
+  any piece, or settle the safe ones together. Every fix says what it did and can be undone.
+  "Arrived" and "Left" are on the guest's line.
+
+- The cleaning plan knows who should clean what (spec 08 OPS-2, OPS-9, persona `ops_coordinator`):
+  a person for every open clean, with the reason (they usually clean there, they are there that
+  day, they are near, they are free), never more than fits in their day and only in the towns
+  their crew works in. Choosing somebody on a card saves itself, with an undo. "By cleaner" and
+  the cleaner's phone show the day in the best order, with the minutes on the way.
 
 - The inbox reads the message and writes the answer (spec 09 §9.2a, MSG-7 to MSG-13, persona
   `guest_relations`, spec 02). Every guest message is read on arrival by rules in eight languages,

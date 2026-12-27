@@ -2,7 +2,7 @@ import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Card, Chip, DataTable, SubmitButton } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { loadDashboard, refreshRollupsAction } from "./reports.actions";
+import { loadMonth, refreshRollupsAction } from "./reports.actions";
 import { money as fmtMoney } from "@/lib/format";
 import { Kpi, pct } from "./kpi";
 
@@ -14,7 +14,7 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
   const t = await getTranslations("dashboard");
   const tr = await getTranslations("reports");
   const locale = await getLocale();
-  const d = await guard(() => loadDashboard({ propertyId }));
+  const d = await guard(() => loadMonth({ propertyId }));
   const money = (minor: number | null, currency: string) => fmtMoney(minor, currency, locale);
   // plain words on the tile, the formula in the tooltip; the acronym stays in the formula
   const name = (k: string) => tr(`metric.${k}`);
@@ -171,7 +171,10 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
                 className="inline-flex items-center gap-2"
                 data-outlier={p.outlier ? "1" : "0"}
               >
-                <Link className="font-medium hover:underline" href={`/?property=${p.propertyId}`}>
+                <Link
+                  className="font-medium hover:underline"
+                  href={`/reports?property=${p.propertyId}`}
+                >
                   {p.title}
                 </Link>
                 {p.outlier ? (

@@ -7,7 +7,7 @@ import {
   taskKey,
   transitionTask,
 } from "./turnover.js";
-import { dueEscalations, localToInstant, suggestRoute } from "./routing.js";
+import { dueEscalations, localToInstant } from "./routing.js";
 import {
   credentialActionForDiff,
   credentialWindow,
@@ -167,28 +167,7 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
   });
 });
 
-describe("routing and escalation (OPS-2, OPS-4)", () => {
-  it("orders each cleaner's day by deadline and geography and never exceeds capacity", () => {
-    const tasks = [
-      { id: "t1", lat: 38.71, lng: -9.13, deadline: "2026-10-04T14:00:00Z", durationMinutes: 90 },
-      { id: "t2", lat: 38.72, lng: -9.14, deadline: "2026-10-04T12:00:00Z", durationMinutes: 90 },
-      { id: "t3", lat: 38.75, lng: -9.2, deadline: "2026-10-04T16:00:00Z", durationMinutes: 90 },
-      { id: "t4", lat: 38.7, lng: -9.1, deadline: "2026-10-04T18:00:00Z", durationMinutes: 400 },
-    ];
-    const workers = [
-      { id: "w1", lat: 38.71, lng: -9.13, startsAt: "2026-10-04T09:00:00Z", capacityMinutes: 300 },
-      { id: "w2", lat: 38.75, lng: -9.2, startsAt: "2026-10-04T09:00:00Z", capacityMinutes: 300 },
-    ];
-    const r = suggestRoute(tasks, workers);
-    expect(r.unassigned).toEqual(["t4"]);
-    for (const p of r.plans) {
-      expect(p.stops.map((s) => s.sequence)).toEqual(p.stops.map((_, i) => i + 1));
-      expect(
-        p.stops.reduce((a, s) => a + s.travelMinutesEstimate, 0) + p.stops.length * 90,
-      ).toBeLessThanOrEqual(300);
-    }
-    expect(r.plans.flatMap((p) => p.stops).every((s) => !s.late)).toBe(true);
-  });
+describe("escalation (OPS-4)", () => {
   it("escalates unassigned same-day changeovers by time left", () => {
     const base: ExistingTask & { timezone: string } = {
       id: "t",

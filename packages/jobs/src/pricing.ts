@@ -200,6 +200,13 @@ async function runOne(
               .filter(Boolean)
               .join("; "),
             link: `/properties/${propertyId}/pricing`,
+            params: {
+              provider: plan.provider,
+              count: plan.cellCount,
+              nights: plan.fetched,
+              refused: plan.refused.length,
+              held: plan.held.length,
+            },
           },
         ],
         today,

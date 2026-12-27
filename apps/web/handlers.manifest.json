@@ -745,7 +745,7 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "assignTaskAction",
+    "export": "assignCleanAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "turnover:assign",
@@ -809,14 +809,6 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "loadBoard",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "turnover:read",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "loadCrewsAndChecklists",
     "kind": "action",
     "wrapper": "withPermission",
@@ -865,18 +857,18 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "setUnitStatusAction",
+    "export": "setCrewAreaAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "unit:update_status",
+    "permission": "turnover:assign",
     "scope": "organization"
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "suggestRouteAction",
+    "export": "setUnitStatusAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "turnover:assign",
+    "permission": "unit:update_status",
     "scope": "organization"
   },
   {
@@ -1325,7 +1317,7 @@
   },
   {
     "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "loadDashboard",
+    "export": "loadMonth",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "report:read"
@@ -1900,6 +1892,83 @@
     "wrapper": "withPermission",
     "permission": "ari:force_resync",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/today.actions.ts",
+    "export": "answerGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/today.actions.ts",
+    "export": "emptyNightsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:read"
+  },
+  {
+    "file": "src/app/(console)/today.actions.ts",
+    "export": "giveCleansAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/(console)/today.actions.ts",
+    "export": "giveRepairAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:update"
+  },
+  {
+    "file": "src/app/(console)/today.actions.ts",
+    "export": "loadTodayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/today.actions.ts",
+    "export": "markStayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:check_in_out"
+  },
+  {
+    "file": "src/app/(console)/today.actions.ts",
+    "export": "restoreStayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:check_in_out"
+  },
+  {
+    "file": "src/app/(console)/today.actions.ts",
+    "export": "sendAgainAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:force_resync"
+  },
+  {
+    "file": "src/app/(console)/today.actions.ts",
+    "export": "setEmptyNightsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:update_rate"
+  },
+  {
+    "file": "src/app/(console)/today.actions.ts",
+    "export": "takeCleansBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/(console)/today.actions.ts",
+    "export": "waitingGuestsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:read"
   },
   {
     "file": "src/app/(guest)/guest/guest.actions.ts",

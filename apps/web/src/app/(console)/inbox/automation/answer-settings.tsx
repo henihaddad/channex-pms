@@ -80,7 +80,7 @@ export function AnswerSettings({ properties }: { properties: PropertyAnswerSetti
                 <summary className="flex cursor-pointer list-none items-center gap-3 py-2.5 text-sm pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
                   <span
                     aria-hidden="true"
-                    className="text-muted transition-transform group-open:rotate-90 rtl:-scale-x-100 rtl:group-open:-rotate-90"
+                    className="text-muted transition-transform group-open:rotate-90 rtl:group-open:-rotate-90"
                   >
                     ›
                   </span>

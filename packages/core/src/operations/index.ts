@@ -8,7 +8,6 @@ export {
   TASK_TYPES,
 } from "./turnover.js";
 export {
-  suggestRoute,
   dueEscalations,
   haversineKm,
   travelMinutes,
@@ -52,6 +51,20 @@ export {
   type RoomStay,
   type RoomUnit,
 } from "./rooms.js";
+export {
+  cleanMinutes,
+  coveredTowns,
+  dayFits,
+  dayRoute,
+  planCleaners,
+  type CleanedBefore,
+  type Cleaner,
+  type CleanerReason,
+  type CleanerSuggestion,
+  type CleaningJob,
+  type DayStop,
+  type TakenJob,
+} from "./cleaners.js";
 export { priceStayChange, stayFixed, type StayFixed, type StayPrice } from "./stay-change.js";
 export {
   checkSellable,

@@ -11,6 +11,8 @@ export interface ReservationFilters {
   to?: string;
   /** One booking, in the shape of the list. */
   bookingId?: string;
+  /** These bookings and no other. */
+  ids?: readonly string[];
   propertyId?: string;
   groupId?: string;
   channel?: string;
@@ -110,6 +112,15 @@ export class DrizzleReservationRepository {
           : sql`b.arrival_date`;
     const where = [sql`true`];
     if (view.bookingId) where.push(sql`b.id = ${view.bookingId}`);
+    if (view.ids)
+      where.push(
+        view.ids.length === 0
+          ? sql`false`
+          : sql`b.id in (${sql.join(
+              view.ids.map((id) => sql`${id}`),
+              sql`, `,
+            )})`,
+      );
     if (view.propertyId) where.push(sql`b.property_id = ${view.propertyId}`);
     if (view.groupId)
       where.push(

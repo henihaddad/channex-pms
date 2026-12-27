@@ -37,6 +37,19 @@ export async function markAllPending(tx: Tx, propertyId: string): Promise<number
   );
 }
 
+/**
+ * "Send again" for the nights a channel refused or shows differently, and only those. A refused
+ * night otherwise waits until somebody edits it; the person asking has seen the reason.
+ */
+export async function markBrokenPending(tx: Tx, propertyId: string): Promise<number> {
+  const again = (table: "rate_day" | "availability_day") =>
+    tx.execute(
+      sql`update ${sql.identifier(table)} set sync_state = 'pending', last_error = null, version = version + 1, updated_at = now() where property_id = ${propertyId} and sync_state in ('failed', 'conflicted')`,
+    );
+  const done = [await again("rate_day"), await again("availability_day")];
+  return done.reduce((n, r) => n + Number((r as { rowCount?: number }).rowCount ?? 0), 0);
+}
+
 export async function pendingCellCount(tx: Tx, propertyId: string): Promise<number> {
   const [r] = await rawRows<{ n: number }>(
     tx,

@@ -1,4 +1,4 @@
-import type { ExistingTask, RoutePlan, RoutePoint, RouteWorker } from "./types.js";
+import type { ExistingTask } from "./types.js";
 
 const R = 6371;
 export function haversineKm(
@@ -14,69 +14,18 @@ export function haversineKm(
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-/** City travel estimate: 20 km/h door to door plus 5 minutes of parking and stairs. */
+/**
+ * Travel estimate, door to door: 20 km/h across town, 60 km/h for what lies beyond, and five
+ * minutes for parking and stairs.
+ */
 export const travelMinutes = (
   a: { lat: number; lng: number },
   b: { lat: number; lng: number },
-): number => Math.round((haversineKm(a, b) / 20) * 60) + 5;
-
-const addMin = (iso: string, m: number): string =>
-  new Date(new Date(iso).getTime() + m * 60_000).toISOString();
-
-/**
- * OPS-2: suggested routing. Greedy, in the spec's words "no route-optimisation
- * research project": tasks sorted by deadline, each given to the worker who can
- * reach it soonest without breaking their capacity; each worker's day is then the
- * order of their pickups. Deterministic for equal inputs.
- */
-export function suggestRoute(
-  tasks: readonly RoutePoint[],
-  workers: readonly RouteWorker[],
-): { plans: RoutePlan[]; unassigned: string[] } {
-  const state = workers.map((w) => ({
-    w,
-    at: { lat: w.lat, lng: w.lng },
-    time: w.startsAt,
-    used: 0,
-    stops: [] as RoutePlan["stops"],
-  }));
-  const unassigned: string[] = [];
-  const ordered = [...tasks].sort(
-    (a, b) => a.deadline.localeCompare(b.deadline) || a.id.localeCompare(b.id),
-  );
-  for (const t of ordered) {
-    let best: (typeof state)[number] | null = null;
-    let bestArrival = "";
-    let bestTravel = 0;
-    for (const s of state) {
-      const travel = travelMinutes(s.at, t);
-      if (s.used + travel + t.durationMinutes > s.w.capacityMinutes) continue;
-      const arrival = addMin(s.time, travel);
-      if (!best || arrival < bestArrival || (arrival === bestArrival && s.w.id < best.w.id)) {
-        best = s;
-        bestArrival = arrival;
-        bestTravel = travel;
-      }
-    }
-    if (!best) {
-      unassigned.push(t.id);
-      continue;
-    }
-    const end = addMin(bestArrival, t.durationMinutes);
-    best.stops.push({
-      taskId: t.id,
-      sequence: best.stops.length + 1,
-      travelMinutesEstimate: bestTravel,
-      etaStart: bestArrival,
-      etaEnd: end,
-      late: end > t.deadline,
-    });
-    best.at = { lat: t.lat, lng: t.lng };
-    best.time = end;
-    best.used += bestTravel + t.durationMinutes;
-  }
-  return { plans: state.map((s) => ({ workerId: s.w.id, stops: s.stops })), unassigned };
-}
+): number => {
+  const km = haversineKm(a, b);
+  const inTown = Math.min(km, 8);
+  return Math.round((inTown / 20) * 60 + ((km - inTown) / 60) * 60) + 5;
+};
 
 export type EscalationLevel = "coordinator" | "property_manager";
 

@@ -122,6 +122,7 @@ export const turnoverTask = pgTable(
     state: text("state").notNull().default("planned"),
     assigneeId: uuid("assignee_id"),
     crewId: uuid("crew_id"),
+    /** Not used any more: the order of a day is worked out when it is read (OPS-2). */
     sequence: integer("sequence"),
     travelMinutesEstimate: integer("travel_minutes_estimate"),
     checklistId: uuid("checklist_id"),

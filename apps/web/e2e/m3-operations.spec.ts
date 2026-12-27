@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { hydrated } from "./sample";
 import { fillDate } from "./ui";
 
 /**
@@ -85,8 +86,9 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   const lane = page.locator(`[data-lane="${d2}"]`);
   await expect(lane.locator("[data-task]")).toHaveCount(1);
   await expect(lane).toContainText("Same-day turnover");
-  await lane.getByTestId("assignee").selectOption({ label: "Me" });
-  await lane.getByRole("button", { name: "Assign", exact: true }).click();
+  // choosing saves by itself
+  await hydrated(lane.getByTestId("assignee"));
+  await lane.getByTestId("assignee").selectOption({ label: "Ops (you)" });
   await expect(lane.locator('[data-state="assigned"]')).toHaveCount(1);
 
   // the cleaner app: accept, go offline, complete with a photo, come back online, nothing lost

@@ -22,6 +22,7 @@ import {
 } from "@pms/db";
 import { issueCredential, recomputeAvailability } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { portfolioToday } from "@/server/portfolio-day";
 import { cancelDirectBooking, createStaffBooking, staffCheck } from "@/server/reservations";
 import { assignWaiting, replanProperty, roomChoices, type RoomChoice } from "@/server/rooms";
 import { sellReasonWords } from "@/server/stays";
@@ -95,16 +96,6 @@ export const listReservations = withPermission<
     ).map((r) => r.ota_name),
   };
 });
-
-/** "Today" is a property-local date (spec 08): the portfolio takes its oldest property's zone. */
-async function portfolioToday(ctx: ActorCtx): Promise<string> {
-  const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return c.clock.today(tz?.timezone ?? "UTC").toString();
-}
 
 export const saveViewAction = withPermission<[FormData], void>(
   "booking:read",

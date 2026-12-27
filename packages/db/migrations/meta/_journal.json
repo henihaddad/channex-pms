@@ -267,6 +267,20 @@
       "when": 1798385581721,
       "tag": "0037_remote_property_once",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798387459338,
+      "tag": "0038_alert_params",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798388797648,
+      "tag": "0039_room_nights",
+      "breakpoints": true
     }
   ]
 }

@@ -19,6 +19,7 @@ import {
   DrizzleSyncHealthRepository,
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
+  DrizzleTodayRepository,
   rawRows,
   schema,
   sql,
@@ -37,6 +38,7 @@ import {
   snapshotSource,
   toCsv,
 } from "./analytics.js";
+import { markBrokenPending } from "./ari-events.js";
 import { generateStatement, sendStatement } from "./owners.js";
 import { reportsOverview } from "./reports-overview.js";
 
@@ -191,22 +193,69 @@ describe("KPI engine over the rollups", () => {
     expect(rooms.every((r) => r.adapterCode === null && r.otaRoomCodes.length === 0)).toBe(true);
   });
 
-  it("Today's details agree with Today's counts and point at real bookings", async () => {
+  it("Today counts the arrivals the bookings say, and tonight's rooms are the rollup's rooms", async () => {
+    await rollup({ db: handle.db, ...deps }, ORG, "2026-06-01", "2026-06-30");
     for (const d of [day(3), day(10), day(17)]) {
-      const [board, details, queue] = await repo((r) =>
-        Promise.all([r.today(d), r.todayDetails(d), r.actionQueue(d)]),
+      const n = await asSystem(handle.db, ORG, (tx) =>
+        new DrizzleTodayRepository(tx, ORG).numbers(d),
       );
-      expect(details.anyBooking).toBe(true);
-      expect(details.arrivals).toHaveLength(board.arrivals);
-      expect(details.arrivalsFormsDone).toBe(0);
-      expect(details.arrivals.every((a) => !a.codeSent && !a.formDone)).toBe(true);
-      expect(details.revenueSameDayLastWeekMinor).toBeGreaterThanOrEqual(0);
-      expect(details.unmapped === null).toBe(queue.unmapped === 0);
-      expect(details.unassigned === null).toBe(queue.unassignedArrivals === 0);
-      if (details.unassigned) expect(details.unassigned.propertyTitle).toBe("Harbour House");
-      expect(details.failedPayouts.count).toBe(0);
-      expect(details.statementsToReview.count).toBe(0);
+      const [real] = await asSystem(handle.db, ORG, (tx) =>
+        rawRows<{ arrivals: number; departures: number; absent: number }>(
+          tx,
+          sql`select count(*) filter (where arrival_date = ${d})::int as arrivals, count(*) filter (where departure_date = ${d})::int as departures,
+              (select count(*)::int from booking_room_day x join stay_state s on s.booking_room_id = x.booking_room_id
+                where x.date = ${d} and x.status <> 'cancelled' and s.state = 'no_show') as absent
+            from booking where status <> 'cancelled'`,
+        ),
+      );
+      expect(n).toMatchObject({
+        anyBooking: true,
+        formsDone: 0,
+        arrivals: real!.arrivals,
+        departures: real!.departures,
+      });
+      expect(n.nights).toHaveLength(7);
+      const facts = await repo((x) => x.daily({ from: d, to: n.nights[1]!.date }));
+      const sum = (k: "roomsSold" | "roomsAvailable") => facts.reduce((a, f) => a + f[k], 0);
+      expect(n.nights[0]!.rooms).toBe(sum("roomsAvailable"));
+      // a no-show still holds its room on Today; the rollup does not count it as sold
+      expect(n.nights[0]!.sold).toBe(sum("roomsSold") + real!.absent);
     }
+  });
+
+  it("a booking of two rooms counts as two rooms sold", async () => {
+    const one = async () =>
+      (
+        await repo((x) =>
+          x.daily({ from: "2026-08-10", to: "2026-08-11", propertyIds: [props[1]!.id] }),
+        )
+      )[0]!;
+    const [seed] = await asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ id: string }>(
+        tx,
+        sql`select br.id from booking_room br join booking b on b.id = br.booking_id
+          where b.property_id = ${props[1]!.id} and b.status <> 'cancelled' limit 1`,
+      ),
+    );
+    const night = (roomId: string) => sql`
+      insert into booking_room_day (org_id, property_id, booking_room_id, room_type_id, date, amount_minor)
+      values (${ORG}, ${props[1]!.id}, ${roomId}, ${props[1]!.roomTypeId}, '2026-08-10', 9000)`;
+    const extra = Id.next();
+    await asSystem(handle.db, ORG, async (tx) => {
+      await tx.execute(night(seed!.id));
+      await tx.execute(
+        sql`insert into booking_room select (jsonb_populate_record(br, jsonb_build_object('id', ${extra}::text))).* from booking_room br where br.id = ${seed!.id}`,
+      );
+      await tx.execute(night(extra));
+    });
+    await rollup({ db: handle.db, ...deps }, ORG, "2026-08-10", "2026-08-10");
+    expect(await one()).toMatchObject({ roomsSold: 2, roomRevenueMinor: 18000 });
+    await asSystem(handle.db, ORG, async (tx) => {
+      await tx.execute(sql`delete from booking_room_day where date = '2026-08-10'`);
+      await tx.execute(sql`delete from booking_room where id = ${extra}`);
+    });
+    await rollup({ db: handle.db, ...deps }, ORG, "2026-08-10", "2026-08-10");
+    expect((await one()).roomsSold).toBe(0);
   });
 
   it("occupancy agrees between the KPI function, the SQL aggregate and the CSV export (spec 11 §11.6)", async () => {
@@ -515,6 +564,53 @@ describe("KPI engine over the rollups", () => {
           a.key < `${props[1]!.id}:2026-07-04`,
       ),
     ).toHaveLength(0);
+  });
+
+  it("an open alert keeps up with the facts instead of being raised twice (ALRT-1)", async () => {
+    const tips = (count: number) => ({
+      type: "price_tips" as const,
+      key: "facts",
+      propertyId: props[0]!.id,
+      severity: "info" as const,
+      title: `${String(count)} tips`,
+      detail: "d",
+      link: "/calendar/pricing",
+      params: { place: "Sea View", count },
+    });
+    const mine = async () =>
+      (await repo((x) => x.alerts("open"))).filter((a) => a.key === "facts").map((a) => a.params);
+    expect(await repo((x) => x.raise([tips(12)], "2026-06-26"))).toBe(1);
+    expect(await repo((x) => x.raise([tips(9)], "2026-06-28"))).toBe(0);
+    expect(await mine()).toEqual([{ place: "Sea View", count: 9 }]);
+    await repo((x) => x.resolveStale("price_tips", []));
+    expect(await mine()).toEqual([]);
+  });
+
+  it("Send again takes the refused and differing nights, and leaves the others alone", async () => {
+    const state = () =>
+      asSystem(handle.db, ORG, (tx) =>
+        rawRows<{ sync_state: string; n: number }>(
+          tx,
+          sql`select sync_state, count(*)::int as n from rate_day where rate_plan_id = ${props[0]!.ratePlanId} and date between '2026-07-20' and '2026-07-23' group by 1 order by 1`,
+        ),
+      );
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(sql`update rate_day set last_error = case when date = '2026-07-20' then 'validation' end,
+          sync_state = case date when '2026-07-20' then 'failed' when '2026-07-21' then 'conflicted' else 'synced' end
+        where property_id = ${props[0]!.id}`),
+    );
+    expect(await state()).toEqual([
+      { sync_state: "conflicted", n: 1 },
+      { sync_state: "failed", n: 1 },
+      { sync_state: "synced", n: 2 },
+    ]);
+    const again = () => asSystem(handle.db, ORG, (tx) => markBrokenPending(tx, props[0]!.id));
+    expect(await again()).toBe(2);
+    expect(await state()).toEqual([
+      { sync_state: "pending", n: 2 },
+      { sync_state: "synced", n: 2 },
+    ]);
+    expect(await again()).toBe(0);
   });
 
   it("a scheduled report goes out by mail with its CSV", async () => {

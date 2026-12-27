@@ -209,6 +209,49 @@ export async function assignWaiting(
   };
 }
 
+export interface RoomPreview {
+  /** What `moveRooms` would be asked to do. */
+  moves: Array<
+    RoomMove & { unitId: string; guest: string; room: string; from: string; to: string }
+  >;
+  /** Guests no room of their type is free for, for the whole stay. */
+  left: Array<{ bookingId: string; guest: string; from: string; to: string }>;
+}
+
+/**
+ * The same choice of rooms, only looked at: for stays that start before `until`. `through` is the
+ * last night any of them sleeps, so a stay further ahead still counts as in the way.
+ */
+export async function previewWaiting(
+  ctx: ActorCtx,
+  propertyId: string,
+  at: { from: string; until: string; through: string },
+): Promise<RoomPreview> {
+  const plan = await new DrizzleRoomsRepository(ctx.tx).plan(propertyId, at.from, at.through);
+  const soon = (s: { from: string }): boolean => s.from < at.until;
+  const moves = placeWaiting(plan, soon);
+  const stays = new Map(plan.stays.map((s) => [s.bookingRoomId, s]));
+  const rooms = new Map(plan.units.map((u) => [u.id, u.name]));
+  const placed = new Set(moves.map((m) => m.bookingRoomId));
+  const several = roomTypesWithRooms(plan);
+  return {
+    moves: moves.map((m) => {
+      const s = stays.get(m.bookingRoomId)!;
+      return { ...m, guest: s.guest, room: rooms.get(m.unitId) ?? "", from: s.from, to: s.to };
+    }),
+    left: plan.stays
+      .filter(
+        (s) =>
+          soon(s) &&
+          s.unitId === null &&
+          s.state !== "no_show" &&
+          several.has(s.roomTypeId ?? "") &&
+          !placed.has(s.bookingRoomId),
+      )
+      .map((s) => ({ bookingId: s.bookingId, guest: s.guest, from: s.from, to: s.to })),
+  };
+}
+
 /** Room types where a room has to be chosen at all. */
 function roomTypesWithRooms(plan: RoomPlan): Set<string> {
   const n = new Map<string, number>();
@@ -219,7 +262,7 @@ function roomTypesWithRooms(plan: RoomPlan): Set<string> {
 function placeWaiting(
   plan: PropertyRoomPlan,
   wanted: (s: PropertyRoomPlan["stays"][number]) => boolean,
-): RoomMove[] {
+): Array<RoomMove & { unitId: string }> {
   const waiting = plan.stays.filter(
     (s) => wanted(s) && s.unitId === null && s.roomTypeId !== null && s.state !== "no_show",
   );
