@@ -190,6 +190,42 @@ export class DrizzleBillingRepository {
     return { chargedMinor: Number(r?.charged ?? 0), reducedMinor: Number(r?.reduced ?? 0) };
   }
 
+  /**
+   * The nights already on the bill at another price than the booking has for them now, or that
+   * are no longer part of the stay, and what each is off by. A cancelled stay owes the nights it
+   * used, and a room nobody came to has rules of its own (`noShowLines`).
+   */
+  async nightsOff(bookingId: string): Promise<
+    Array<{
+      bookingRoomId: string;
+      date: string;
+      description: string;
+      minor: number;
+      lines: number;
+    }>
+  > {
+    const rows = await rawRows<{
+      bookingRoomId: string;
+      date: string;
+      description: string;
+      minor: string;
+      lines: number;
+    }>(
+      this.tx,
+      sql`select n.room as "bookingRoomId", n.date::text, n.description, coalesce(d.amount_minor, 0) - n.posted as minor, n.lines
+        from (select split_part(l.posting_key, ':', 2)::uuid as room, split_part(l.posting_key, ':', 3)::date as date,
+                (array_agg(l.description order by l.created_at, l.id))[1] as description, sum(l.amount_minor) as posted, count(*)::int as lines
+              from folio_line l join folio f on f.id = l.folio_id
+              where f.booking_id = ${bookingId} and l.posting_key like 'room:%' group by 1, 2) n
+        join booking_room br on br.id = n.room join booking b on b.id = br.booking_id
+        left join booking_room_day d on d.booking_room_id = n.room and d.date = n.date and d.status = 'confirmed'
+        left join stay_state ss on ss.booking_room_id = n.room
+        where b.status <> 'cancelled' and coalesce(ss.state, 'expected') <> 'no_show' and coalesce(d.amount_minor, 0) <> n.posted
+        order by n.date`,
+    );
+    return rows.map((r) => ({ ...r, minor: Number(r.minor) }));
+  }
+
   /** Write what `followLines` found: new charges, changed ones, and those the stay no longer owes. */
   async writeStayCharges(bookingId: string, changes: LineChanges, date: string): Promise<void> {
     for (const id of changes.remove)

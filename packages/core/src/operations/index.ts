@@ -68,7 +68,15 @@ export {
   type DayStop,
   type TakenJob,
 } from "./cleaners.js";
-export { priceStayChange, stayFixed, type StayFixed, type StayPrice } from "./stay-change.js";
+export {
+  agreeStayChange,
+  priceStayChange,
+  stayFixed,
+  type StayChangeInput,
+  type StayChangePrice,
+  type StayFixed,
+  type StaySum,
+} from "./stay-change.js";
 export {
   checkSellable,
   directBookingRevision,

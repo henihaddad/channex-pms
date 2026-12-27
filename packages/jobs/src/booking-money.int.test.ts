@@ -1,13 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  agreeStayChange,
   createProperty,
   directBookingChange,
   FakeClock,
   FakeLockProvider,
   FakePaymentProvider,
+  followPlan,
   Id,
   LocalDate,
+  priceStayChange,
   type BookingRevisionPayload,
   type Crypto,
   type DomainEvent,
@@ -20,6 +23,7 @@ import {
   drainOutbox,
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
+  DrizzleMessagingRepository,
   DrizzleOperationsRepository,
   DrizzlePaymentRuleRepository,
   DrizzlePaymentScheduleRepository,
@@ -36,6 +40,7 @@ import {
   type ScheduledPayment,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
+import { answersFor } from "./answers.js";
 import {
   applyDirectRevision,
   cancelFeeNow,
@@ -45,6 +50,7 @@ import {
   enableDirectChannel,
   expireHolds,
   guestCancel,
+  guestMessage,
   guestPortal,
   saveHoldGuest,
   type EngineDeps,
@@ -63,6 +69,7 @@ import {
 import { markNoShow, noShowCost, undoNoShow } from "./no-show.js";
 import { giveBack, refundAsked, settleHeld } from "./refunds.js";
 import { sendConfirmation } from "./guest-mail.js";
+import { rememberDiscount, stayChangeBasis } from "./stay-change.js";
 import {
   bookStaffStay,
   priceStaffStay,
@@ -188,8 +195,13 @@ async function book(
   return r.bookingId;
 }
 
-/** The stay moves; every night, old or new, costs €100. */
-async function move(bookingId: string, from: string, to: string): Promise<void> {
+/** The stay moves; every night, old or new, costs €100 unless told otherwise. */
+async function move(
+  bookingId: string,
+  from: string,
+  to: string,
+  agreed?: Record<string, number>,
+): Promise<void> {
   await run(async (tx) => {
     const [last] = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
       tx,
@@ -198,7 +210,7 @@ async function move(bookingId: string, from: string, to: string): Promise<void> 
     );
     const nightly: Record<string, number> = {};
     for (let d = LocalDate.parse(from); d.isBefore(LocalDate.parse(to)); d = d.plusDays(1))
-      nightly[d.toString()] = 10_000;
+      nightly[d.toString()] = agreed?.[d.toString()] ?? 10_000;
     clock.advance({ minutes: 1 });
     await applyDirectRevision(
       deps,
@@ -332,7 +344,7 @@ beforeEach(() => {
 /** The other tests' bookings must not fall due when this one moves the clock. */
 const alone = () => run((tx) => tx.execute(sql`delete from payment_schedule`));
 
-describe("a direct booking's own charges (BE-9, BE-10, BE-11)", () => {
+describe("a direct booking's own charges (BE-12, BE-13, BE-14)", () => {
   let bookingId: string;
 
   it("puts the fees and the city tax on the folio, and the discount in the nights", async () => {
@@ -1272,5 +1284,134 @@ describe("a deposit held on a card (spec 08 §8.9)", () => {
       ),
     ).toEqual({ ok: true });
     expect(await paid(id)).toBe(before + 5_000);
+  });
+});
+
+describe("other dates for a stay sold here (spec 08 §8.4, RES-8)", () => {
+  const rates = (from: string, to: string) =>
+    run((tx) => new DrizzlePropertyRepository(tx, ORG).rateCells(ratePlanId, from, to)).then(
+      (cells) => new Map(cells.map((c) => [c.date, c.values.rate!])),
+    );
+  const sold = (bookingId: string) =>
+    run((tx) =>
+      rawRows<{ date: string; minor: string }>(
+        tx,
+        sql`select d.date::text, d.amount_minor as minor from booking_room_day d join booking_room br on br.id = d.booking_room_id where br.booking_id = ${bookingId}`,
+      ),
+    ).then((rows) => Object.fromEntries(rows.map((r) => [r.date, Number(r.minor)])));
+  const basis = async (bookingId: string, from: string, to: string) => {
+    const change = { bookingId, nightly: await sold(bookingId), rates: await rates(from, to) };
+    return run((tx) => stayChangeBasis(deps, tx, ORG, { ...change, from, to }));
+  };
+
+  it("says beforehand what the booking and its payments say afterwards, to the cent", async () => {
+    // five nights: 5 × €100, €60 cleaning, €2 × 2 guests × 5; 30 % paid with a card that is kept
+    const id = await book("2026-11-02", "2026-11-07");
+    expect([stayCost(await stay(id)), await paid(id)]).toEqual([58_000, 17_400]);
+    await run((tx) =>
+      tx.execute(
+        sql`update rate_day set values = jsonb_build_object('rate', 12000) where date between '2026-11-07' and '2026-11-08'`,
+      ),
+    );
+    const b = await basis(id, "2026-11-02", "2026-11-09");
+    const p = priceStayChange(b.price);
+    expect(p.before.totalMinor).toBe(58_000);
+    // two more nights at €120 less the week's 10 %, and the city tax of seven nights
+    expect(p.after).toMatchObject({
+      nightsMinor: 50_000 + 2 * 10_800,
+      feesMinor: 6_000,
+      cityTaxMinor: 2_800,
+      totalMinor: 80_400,
+    });
+    expect(b.freshMinor).toBe(74_000 - 7_400 + 6_000 + 2_800);
+    expect([b.asks, b.canTell]).toEqual(["card", true]);
+    const plan = followPlan({ ...b.payment, totalMinor: p.after.totalMinor });
+    expect(plan.map((i) => [i.name, i.dueOn, i.amountMinor])).toEqual([
+      ["Balance", "2026-10-19", 63_000],
+    ]);
+
+    await move(id, "2026-11-02", "2026-11-09", p.nightly);
+    expect(stayCost(await stay(id))).toBe(80_400);
+    expect(await open(id)).toEqual([["Balance", "2026-10-19", 63_000]]);
+    // what the bill shows as off the nights, and what it was before, for the undo
+    const was = await run((tx) => rememberDiscount(tx, ORG, id, p.discount));
+    expect([was, p.discount]).toEqual([
+      null,
+      { kind: "weekly", bps: 1000, code: null, amountMinor: 2_400 },
+    ]);
+    const terms = await run((tx) => new DrizzleTermsRepository(tx, ORG).get(id));
+    expect(terms).toMatchObject({ discount: p.discount, fees: b.price.terms!.fees });
+  });
+
+  it("counts what was written on the bill by hand, and says who asks the guest for the rest", async () => {
+    const id = await book("2026-11-16", "2026-11-18", { token: "tok_visa" });
+    await run(async (tx) => {
+      const billing = new DrizzleBillingRepository(tx, ORG);
+      const folio = await billing.ensureFolio(id);
+      const line = { kind: "extra", description: "Parking", date: "2026-11-16" } as const;
+      await billing.addLine(folio, { ...line, amountMinor: 1_500 });
+      await billing.addLine(folio, { ...line, kind: "adjustment", amountMinor: -500 });
+      await tx.execute(sql`delete from payment_instrument where booking_id = ${id}`);
+    });
+    const b = await basis(id, "2026-11-16", "2026-11-19");
+    const p = priceStayChange(b.price);
+    expect(p.before.totalMinor).toBe(stayCost(await stay(id)));
+    expect(p.after.totalMinor).toBe(p.before.totalMinor + 10_000 + 400);
+    expect(b.asks).toBe("mail");
+    // the total agreed on the phone is everything, the parking too
+    const agreed = agreeStayChange(b.price, 30_000)!;
+    await move(id, "2026-11-16", "2026-11-19", agreed.nightly);
+    expect(stayCost(await stay(id))).toBe(30_000);
+  });
+
+  it("tells a guest who asks what one more night adds to everything they pay", async () => {
+    // six nights; the seventh earns the week's 10 % on itself, and the city tax of two adults
+    const id = await book("2026-12-07", "2026-12-13");
+    const say = (body: string) =>
+      run(async (tx) => {
+        await guestMessage(deps, tx, ORG, id, body);
+        const inbox = new DrizzleMessagingRepository(tx, ORG, crypto);
+        const thread = (await inbox.threadForBooking(id))!;
+        const detail = (await inbox.detail(thread.id, clock.now().toString()))!;
+        return answersFor({ tx, orgId: ORG, crypto, clock }, detail);
+      });
+    const a = await say("Hi! Could we stay one more night?");
+    expect(a.stay!.extraNight).toEqual({ free: true, priceMinor: 9_000 + 400 });
+    expect(a.draft).toContain("costs €94, taxes and fees included. Shall I add it");
+    const b = await basis(id, "2026-12-07", "2026-12-14");
+    const p = priceStayChange(b.price);
+    expect(p.after.totalMinor - p.before.totalMinor).toBe(9_400);
+  });
+
+  it("corrects a night already on the bill, beside its line and once", async () => {
+    clock.set("2026-11-23T10:00:00Z");
+    const id = await book("2026-11-23", "2026-11-27");
+    const close = (date: string) =>
+      run((tx) => new DrizzleBillingRepository(tx, ORG).closeDay(propertyId, date));
+    const rooms = async () => (await lines(id)).filter(([kind]) => kind === "room");
+    await close("2026-11-23");
+    await close("2026-11-24");
+    clock.set("2026-11-25T10:00:00Z");
+    // one night more for the same price: every night is worth €80 now, the two slept ones too
+    const b = await basis(id, "2026-11-23", "2026-11-28");
+    const p = agreeStayChange(b.price, priceStayChange(b.price).before.totalMinor + 400)!;
+    expect(Object.values(p.nightly)).toEqual([8_000, 8_000, 8_000, 8_000, 8_000]);
+    await move(id, "2026-11-23", "2026-11-28", p.nightly);
+    expect((await rooms()).sort()).toEqual([
+      ["room", -2_000, "2026-11-23"],
+      ["room", -2_000, "2026-11-24"],
+      ["room", 10_000, "2026-11-23"],
+      ["room", 10_000, "2026-11-24"],
+    ]);
+    await run((tx) => followMoney(deps, tx, ORG, id));
+    expect(await rooms()).toHaveLength(4);
+    for (const date of ["2026-11-25", "2026-11-26", "2026-11-27"]) await close(date);
+    const posted = (await rooms()).reduce((n, [, minor]) => n + Number(minor), 0);
+    expect(posted).toBe(40_000);
+    expect(stayCost(await stay(id))).toBe(p.after.totalMinor);
+
+    // the guest leaves after three nights and pays for three: the last two come off again
+    await move(id, "2026-11-23", "2026-11-26", p.nightly);
+    expect((await rooms()).reduce((n, [, minor]) => n + Number(minor), 0)).toBe(24_000);
   });
 });

@@ -43,7 +43,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       late_no_arrival: "I'm sorry, another guest arrives that day, so check-out stays at {time}.",
       late_no: "I'm sorry, a later check-out is not possible. Check-out is at {time}.",
       night_yes_direct:
-        "Yes, the night of {date} is free and costs {price}. Shall I add it to your booking?",
+        "Yes, the night of {date} is free and costs {price}, taxes and fees included. Shall I add it to your booking?",
       night_yes_no_price:
         "Yes, the night of {date} is free. I will send you the price in a moment.",
       night_yes_channel:
@@ -95,7 +95,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Je suis désolé, d'autres voyageurs arrivent ce jour-là : le départ reste à {time}.",
       late_no: "Je suis désolé, un départ plus tard n'est pas possible. Le départ est à {time}.",
       night_yes_direct:
-        "Oui, la nuit du {date} est libre et coûte {price}. Voulez-vous que je l'ajoute à votre réservation ?",
+        "Oui, la nuit du {date} est libre et coûte {price}, taxes et frais compris. Voulez-vous que je l'ajoute à votre réservation ?",
       night_yes_no_price:
         "Oui, la nuit du {date} est libre. Je vous envoie le prix dans un instant.",
       night_yes_channel:
@@ -151,7 +151,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Lo siento, ese día llegan otros huéspedes, así que la salida sigue siendo a las {time}.",
       late_no: "Lo siento, no es posible salir más tarde. La salida es a las {time}.",
       night_yes_direct:
-        "Sí, la noche del {date} está libre y cuesta {price}. ¿Quiere que la añada a su reserva?",
+        "Sí, la noche del {date} está libre y cuesta {price}, impuestos y gastos incluidos. ¿Quiere que la añada a su reserva?",
       night_yes_no_price: "Sí, la noche del {date} está libre. Enseguida le envío el precio.",
       night_yes_channel:
         "Sí, la noche del {date} está libre. Añádala a su reserva en {channel} y es suya.",
@@ -204,7 +204,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Lamento, nesse dia chegam outros hóspedes, por isso a saída mantém-se às {time}.",
       late_no: "Lamento, não é possível sair mais tarde. A saída é às {time}.",
       night_yes_direct:
-        "Sim, a noite de {date} está livre e custa {price}. Quer que a junte à sua reserva?",
+        "Sim, a noite de {date} está livre e custa {price}, com impostos e taxas incluídos. Quer que a junte à sua reserva?",
       night_yes_no_price: "Sim, a noite de {date} está livre. Já lhe envio o preço.",
       night_yes_channel:
         "Sim, a noite de {date} está livre. Junte-a à sua reserva em {channel} e fica sua.",
@@ -254,7 +254,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Mi dispiace, quel giorno arrivano altri ospiti, quindi il check-out resta alle {time}.",
       late_no: "Mi dispiace, non è possibile uscire più tardi. Il check-out è alle {time}.",
       night_yes_direct:
-        "Sì, la notte del {date} è libera e costa {price}. La aggiungo alla prenotazione?",
+        "Sì, la notte del {date} è libera e costa {price}, tasse e costi inclusi. La aggiungo alla prenotazione?",
       night_yes_no_price: "Sì, la notte del {date} è libera. Vi mando subito il prezzo.",
       night_yes_channel:
         "Sì, la notte del {date} è libera. Aggiungetela alla prenotazione su {channel} ed è vostra.",
@@ -308,7 +308,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       late_no:
         "Es tut mir leid, ein späterer Check-out ist nicht möglich. Check-out ist um {time} Uhr.",
       night_yes_direct:
-        "Ja, die Nacht vom {date} ist frei und kostet {price}. Soll ich sie zu Ihrer Buchung hinzufügen?",
+        "Ja, die Nacht vom {date} ist frei und kostet {price}, inklusive Steuern und Gebühren. Soll ich sie zu Ihrer Buchung hinzufügen?",
       night_yes_no_price: "Ja, die Nacht vom {date} ist frei. Den Preis schicke ich Ihnen gleich.",
       night_yes_channel:
         "Ja, die Nacht vom {date} ist frei. Fügen Sie sie in Ihrer Buchung bei {channel} hinzu, dann gehört sie Ihnen.",
@@ -362,7 +362,7 @@ const BOOKS: Record<ReplyLanguage, Book> = {
         "Het spijt me, die dag komen er andere gasten, dus uitchecken blijft om {time} uur.",
       late_no: "Het spijt me, later uitchecken kan niet. Uitchecken is om {time} uur.",
       night_yes_direct:
-        "Ja, de nacht van {date} is vrij en kost {price}. Zal ik die aan uw boeking toevoegen?",
+        "Ja, de nacht van {date} is vrij en kost {price}, inclusief belastingen en kosten. Zal ik die aan uw boeking toevoegen?",
       night_yes_no_price: "Ja, de nacht van {date} is vrij. Ik stuur u zo de prijs.",
       night_yes_channel:
         "Ja, de nacht van {date} is vrij. Voeg die toe aan uw boeking op {channel}, dan is hij van u.",
@@ -412,7 +412,8 @@ const BOOKS: Record<ReplyLanguage, Book> = {
       late_yes: "نعم، يمكنكم البقاء حتى الساعة {time} في اليوم الأخير.",
       late_no_arrival: "نعتذر، يصل ضيوف آخرون في ذلك اليوم، لذلك يبقى موعد المغادرة الساعة {time}.",
       late_no: "نعتذر، لا يمكن تأخير المغادرة. موعد المغادرة الساعة {time}.",
-      night_yes_direct: "نعم، ليلة {date} متاحة وسعرها {price}. هل أضيفها إلى حجزكم؟",
+      night_yes_direct:
+        "نعم، ليلة {date} متاحة وسعرها {price} شاملًا الضرائب والرسوم. هل أضيفها إلى حجزكم؟",
       night_yes_no_price: "نعم، ليلة {date} متاحة. سأرسل لكم السعر بعد قليل.",
       night_yes_channel: "نعم، ليلة {date} متاحة. أضيفوها إلى حجزكم على {channel} وتصبح لكم.",
       night_no: "نعتذر، ليلة {date} غير متاحة.",

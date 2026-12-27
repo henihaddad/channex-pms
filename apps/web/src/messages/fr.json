@@ -5004,7 +5004,7 @@
       "more": "{amount} de plus pour le client",
       "less": "{amount} de moins pour le client",
       "same": "Le client paie la même chose",
-      "split": "{kept, plural, =0 {Toutes les nuits au prix du jour.} one {# nuit garde le prix convenu, {added, plural, =0 {aucune nouvelle nuit} one {# nouvelle nuit} other {# nouvelles nuits}} au prix du jour.} other {# nuits gardent le prix convenu, {added, plural, =0 {aucune nouvelle nuit} one {# nouvelle nuit} other {# nouvelles nuits}} au prix du jour.}}",
+      "split": "{kept, plural, one {# nuit garde} other {# nuits gardent}} le prix convenu, {added, plural, one {# nouvelle nuit} other {# nouvelles nuits}} au prix du jour.",
       "unpriced": "Aucun prix n’est fixé pour {dates} : c’est la nuit moyenne du séjour qui est utilisée.",
       "rules": "Ces dates vont contre vos propres règles. Vous pouvez continuer quand même :",
       "newRoom": "{before} est occupée à ces dates : le séjour passe en {after}.",
@@ -5025,9 +5025,37 @@
         "several_rooms": "Cette réservation compte plusieurs chambres. Ouvrez-la pour la modifier.",
         "no_room_type": "Associez d’abord cette réservation à une chambre.",
         "full": "Aucune chambre n’est libre à ces dates.",
-        "room": "Cette chambre est occupée à ces dates."
+        "room": "Cette chambre est occupée à ces dates.",
+        "least": "Les frais et taxes de ce séjour font déjà {amount}. Convenez d’un total plus élevé."
       },
-      "label": "Dates"
+      "label": "Dates",
+      "sum": {
+        "nights": "Nuits",
+        "fees": "Frais",
+        "extras": "Suppléments",
+        "vat": "TVA",
+        "cityTax": "Taxe de séjour",
+        "other": "Ajouté ou déduit à la main"
+      },
+      "earned": "Déduit des nouvelles nuits : {discount}.",
+      "outgrown": "Les nuits gardent une remise qu’un séjour aussi court ne donne plus : {discount}.",
+      "fresh": "Réservé aujourd’hui, le séjour entier coûterait {total}.",
+      "useFresh": "Demander ce prix",
+      "inside": "Tout ce que paie le client, frais et taxes compris.",
+      "least": "{amount} au moins : les frais et taxes de ce séjour.",
+      "tell": "Envoyer les nouvelles dates et le prix à {guest} par e-mail",
+      "paid": {
+        "title": "Comment c’est payé",
+        "received": "Déjà payé",
+        "requested": "Déjà demandé",
+        "card": "Chaque montant est débité de la carte enregistrée le jour venu.",
+        "mail": "Le client reçoit chaque fois un lien de paiement par e-mail, le jour venu.",
+        "nobody": "Aucune demande automatique.",
+        "tooMuch": "Le client aura alors payé {amount} en trop. Vous pourrez le rembourser depuis la réservation.",
+        "askedTooMuch": "Vous avez demandé au client {amount} de plus que le reste à payer. Retirez cette demande depuis la réservation."
+      },
+      "allKept": "Les nuits gardent le prix convenu.",
+      "allNew": "Toutes les nuits au prix du jour."
     },
     "refused": {
       "taken": "{room} est occupée par {other}, {range}.",
@@ -5211,7 +5239,7 @@
       "stay_started": "Le client est déjà sur place.",
       "nobody_arrives": "Personne n’arrive ce jour-là.",
       "arriving_that_day": "Le client suivant arrive ce jour-là à {time}.",
-      "night_free": "{priced, select, yes {Libre le {date} : {price}.} other {Libre le {date}, sans prix défini.}}",
+      "night_free": "{priced, select, yes {Libre le {date} : {price}.} other {Libre le {date}. À vous de donner le prix.}}",
       "night_taken": "Déjà prise le {date}.",
       "night_closed": "Fermée à la vente le {date}.",
       "sleeps": "Accueille {n} personnes : une de plus est possible.",
@@ -5381,7 +5409,7 @@
         "blocked": "La chambre est bloquée dès le jour du départ.",
         "unknown": "Pas encore de chambre : la prochaine arrivée est inconnue."
       },
-      "nightFree": "{priced, select, yes {Une nuit de plus, {date} : {price}.} other {Une nuit de plus, {date} : libre, sans prix.}}",
+      "nightFree": "{priced, select, yes {Une nuit de plus, {date} : {price}.} other {Une nuit de plus, {date} : libre.}}",
       "nightTaken": "Une nuit de plus, {date} : pas libre.",
       "repairs": "Réparations",
       "repairState": {

@@ -253,6 +253,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     <ClientMessages
       namespaces={[
         "stays",
+        "stayPrice",
         "replies.hours",
         "reservations.pay",
         "reservations.folio",

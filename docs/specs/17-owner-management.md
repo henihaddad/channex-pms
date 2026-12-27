@@ -168,7 +168,10 @@ Deferred, but the statement data model already supports it.
   same whichever period bills it; the cleaning fee (a service named "clean…") sits on the first
   night. Commission is `actual` when the booking reports it; otherwise an `estimate` at the
   channel's usual rate (Booking.com 15 %, Airbnb 3 %, Expedia 18 %), labelled on the line and
-  counted in the review flags.
+  counted in the review flags. For a stay sold here the cleaning fee and the taxes are read from the
+  booking's own terms ([10 §10.2b](./10-booking-engine.md#102b-what-a-direct-stay-costs)). Until
+  December 2026 no statement carried a cleaning fee or a withheld tax; the next statement of a period
+  that was already sent says the difference as a restatement (STMT-4).
 - **Basis.** `net_of_tax` uses the taxes the OTA withheld; inclusive taxes are not yet separated.
 - **Models.** `fixed_fee` and `guaranteed_rent` are prorated by the segment's share of the period's
   days; under guaranteed rent the fee line is whatever keeps the owner at the rent, positive when
@@ -188,7 +191,9 @@ Deferred, but the statement data model already supports it.
 - **Payouts.** `PayoutProvider` port with `FakePayoutProvider` and a Stripe Connect adapter over
   the REST API (unit-tested with a fake transport; no live account). `payout:execute` is step-up
   gated by the matrix; above `payout_four_eyes_minor` (default 5,000.00) the payout waits for a
-  second person. Manual bank transfers record a reference and mark the statement paid.
+  second person. Manual bank transfers record a reference and mark the statement paid. The worker
+  carries out an approved payout and tries again for half an hour when the provider cannot be
+  reached (`payout.execute`); a payout that is no longer pending is left alone.
 - **Portal.** The `owner` role on the owner's own group (spec 02 §2.1), magic-link sign-in, every
   read scoped through `owner.user_id` (OWN-3). Owner stays go through `unit_block` and the ARI
   pipeline (PORT-3); disputes open an inbox thread tagged `dispute` and set `dispute_state`

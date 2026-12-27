@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import {
+  agreeStayChange,
   autoAssign,
   checkRoomMoves,
   checkSellable,
@@ -7,9 +8,10 @@ import {
   LocalDate,
   priceStayChange,
   soldHere,
-  spreadTotal,
   stayFixed,
   type BookingRevisionPayload,
+  type StayChangePrice,
+  type StayDiscount,
   type StayFixed,
 } from "@pms/core";
 import {
@@ -20,8 +22,14 @@ import {
   sql,
   type PropertyRoomPlan,
 } from "@pms/db";
+import {
+  askConfirmation,
+  rememberDiscount,
+  stayChangeBasis,
+  type StayChangeBasis,
+} from "@pms/jobs";
 import { groupSellReasons } from "@/app/(console)/reservations/sell-reasons";
-import { nightRuns } from "@/lib/format";
+import { exactMoney, nightRuns } from "@/lib/format";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -60,13 +68,15 @@ interface Side {
   from: string;
   to: string;
   nights: number;
-  totalMinor: number;
 }
 export type StayQuote =
   | {
       ok: false;
-      /** `full`: no room of this type is free on every night. `room`: the room asked for is not. */
-      why: StayFixed | "full" | "room";
+      /**
+       * `full`: no room of this type is free on every night. `room`: the room asked for is not.
+       * `least`: the total agreed does not cover the fees and taxes.
+       */
+      why: StayFixed | "full" | "room" | "least";
       /** The channel that sold the stay, when the dates are changed there. */
       channel: string | null;
       words: string[];
@@ -77,12 +87,15 @@ export type StayQuote =
       guest: string;
       before: Side;
       after: Side;
-      kept: number;
-      added: number;
+      /** The new price, all in, next to the one agreed. */
+      price: StayChangePrice;
+      /**
+       * What another total and the payments are worked out from, so the form can show both while
+       * the host is on the phone (`agreeStayChange`, `followPlan`).
+       */
+      basis: StayChangeBasis;
       /** Rules of the rate plan the new dates break: the host may go ahead, and knows. */
       warnings: string[];
-      /** Nights without a price, given the stay's average night. */
-      unpriced: string[];
       /** What happens to the room, for a room type with several. */
       room: { before: string | null; after: string | null; unitId: string | null } | null;
     };
@@ -170,7 +183,6 @@ type Planned =
       ok: true;
       quote: Offer;
       bookingId: string;
-      nightly: Record<string, number>;
       /** The room before the change, for the undo. */
       wasUnitId: string | null;
     };
@@ -219,13 +231,14 @@ async function planChange(ctx: ActorCtx, change: StayChange): Promise<Planned> {
   });
   const full = check.reasons.filter((r) => r.startsWith("no availability"));
   if (full.length > 0) return refuse("full", await sellReasonWords(ctx, full));
-  const price = priceStayChange({
-    before: held,
-    from: change.from,
-    to: change.to,
+  const basis = await stayChangeBasis(await container(), ctx.tx, ctx.orgId, {
+    bookingId: stay.bookingId,
+    nightly: held,
     rates: new Map(
       cells.flatMap((c) => (c.values.rate === undefined ? [] : [[c.date, c.values.rate] as const])),
     ),
+    from: change.from,
+    to: change.to,
   });
   const rooms = await new DrizzleRoomsRepository(ctx.tx).plan(
     change.propertyId,
@@ -240,7 +253,6 @@ async function planChange(ctx: ActorCtx, change: StayChange): Promise<Planned> {
   return {
     ok: true,
     bookingId: stay.bookingId,
-    nightly: price.nightly,
     wasUnitId: room?.was ?? null,
     quote: {
       ok: true,
@@ -250,21 +262,18 @@ async function planChange(ctx: ActorCtx, change: StayChange): Promise<Planned> {
         from: stay.from,
         to: stay.to,
         nights: nightsBetween(stay.from, stay.to),
-        totalMinor: Object.values(held).reduce((a, b) => a + b, 0),
       },
       after: {
         from: change.from,
         to: change.to,
         nights: nightsBetween(change.from, change.to),
-        totalMinor: price.totalMinor,
       },
-      kept: price.kept,
-      added: price.added,
+      price: priceStayChange(basis.price),
+      basis,
       warnings: await sellReasonWords(
         ctx,
         check.reasons.filter((r) => !r.startsWith("no rate")),
       ),
-      unpriced: price.unpriced,
       room: room
         ? { before: nameOf(room.was), after: nameOf(room.unitId), unitId: room.unitId }
         : null,
@@ -285,6 +294,10 @@ export interface StayUndo {
   /** The revision the change wrote: the undo is refused when the booking has changed again since. */
   revisionId: string;
   unitId: string | null;
+  /** What was off the nights before, for the bill. */
+  discount: StayDiscount | null;
+  /** The guest was mailed the new dates, so they are mailed the old ones when they come back. */
+  told: boolean;
 }
 export type StayChanged =
   | { ok: true; undo: StayUndo; totalMinor: number; currency: string; waiting: boolean }
@@ -340,24 +353,41 @@ async function settle(
 
 /**
  * Change the dates of a stay sold here, on the path every booking takes (spec 08 §8.4, §8.11):
- * a new revision, and availability, turnovers, door codes and the channels follow. `totalMinor`
- * is the total the host agreed with the guest; null takes the quoted one.
+ * a new revision, and availability, turnovers, door codes, the bill, the payments and the
+ * channels follow. `totalMinor` is everything the guest pays, as agreed with them; null takes the
+ * quoted price. `tell` mails them the new confirmation.
  */
 export async function changeStay(
   ctx: ActorCtx,
   change: StayChange,
   totalMinor: number | null,
+  tell = false,
 ): Promise<StayChanged> {
   await new DrizzleRoomsRepository(ctx.tx).lockProperty(change.propertyId);
   const p = await planChange(ctx, change);
   if (!p.ok) return { ok: false, quote: p.quote };
+  const { basis, currency } = p.quote;
+  const price = totalMinor === null ? p.quote.price : agreeStayChange(basis.price, totalMinor);
+  if (!price)
+    return {
+      ok: false,
+      quote: {
+        ok: false,
+        why: "least",
+        channel: null,
+        words: [exactMoney(p.quote.price.leastMinor, currency, ctx.locale)],
+      },
+    };
   const [last] = await lastRevisions(ctx, p.bookingId);
-  const total = totalMinor ?? p.quote.after.totalMinor;
   const revisionId = await writeDates(ctx, last!, {
     from: change.from,
     to: change.to,
-    nightly: total === p.quote.after.totalMinor ? p.nightly : spreadTotal(p.nightly, total),
+    nightly: price.nightly,
   });
+  const discount = await rememberDiscount(ctx.tx, ctx.orgId, p.bookingId, price.discount);
+  const told = tell && basis.canTell;
+  if (told)
+    await askConfirmation(await container(), ctx.tx, ctx.orgId, p.bookingId, { changed: true });
   const settled = p.quote.room
     ? await settle(ctx, change.propertyId, change.bookingRoomId, p.quote.room.unitId)
     : true;
@@ -369,9 +399,11 @@ export async function changeStay(
       bookingRoomId: change.bookingRoomId,
       revisionId,
       unitId: p.wasUnitId,
+      discount,
+      told,
     },
-    totalMinor: total,
-    currency: p.quote.currency,
+    totalMinor: price.after.totalMinor,
+    currency,
     waiting: !settled && p.wasUnitId !== null,
   };
 }
@@ -401,6 +433,9 @@ export async function undoStayChange(ctx: ActorCtx, undo: StayUndo): Promise<{ o
     to: room.checkoutDate,
     nightly: room.days,
   });
+  await rememberDiscount(ctx.tx, ctx.orgId, stay.bookingId, undo.discount);
   await settle(ctx, undo.propertyId, undo.bookingRoomId, undo.unitId);
+  if (undo.told)
+    await askConfirmation(await container(), ctx.tx, ctx.orgId, stay.bookingId, { changed: true });
   return { ok: true };
 }

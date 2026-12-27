@@ -5004,7 +5004,7 @@
       "more": "{amount} more for the guest",
       "less": "{amount} less for the guest",
       "same": "The guest pays the same",
-      "split": "{kept, plural, =0 {All nights at today’s price.} one {# night keeps the agreed price, {added, plural, =0 {none is new} one {# new night} other {# new nights}} at today’s.} other {# nights keep the agreed price, {added, plural, =0 {none is new} one {# new night} other {# new nights}} at today’s.}}",
+      "split": "{kept, plural, one {# night keeps} other {# nights keep}} the agreed price, {added, plural, one {# new night} other {# new nights}} at today’s.",
       "unpriced": "No price is set for {dates}, so this uses the average night of the stay.",
       "rules": "These dates go against your own rules. You can go ahead anyway:",
       "newRoom": "{before} is taken on these dates, so the stay moves to {after}.",
@@ -5025,9 +5025,37 @@
         "several_rooms": "This booking has several rooms. Open the reservation to change it.",
         "no_room_type": "Match this reservation to a room first.",
         "full": "No room is free on these dates.",
-        "room": "That room is taken on these dates."
+        "room": "That room is taken on these dates.",
+        "least": "The fees and taxes of this stay alone come to {amount}. Agree on a higher total."
       },
-      "label": "Dates"
+      "label": "Dates",
+      "sum": {
+        "nights": "Nights",
+        "fees": "Fees",
+        "extras": "Extras",
+        "vat": "VAT",
+        "cityTax": "City tax",
+        "other": "Added or taken off by hand"
+      },
+      "earned": "Taken off the new nights: {discount}.",
+      "outgrown": "The nights keep a discount that a stay this short no longer earns: {discount}.",
+      "fresh": "Booked today, the whole stay would cost {total}.",
+      "useFresh": "Ask for that",
+      "inside": "Everything the guest pays, fees and taxes included.",
+      "least": "{amount} at least: the fees and taxes of this stay.",
+      "tell": "Email {guest} the new dates and price",
+      "paid": {
+        "title": "How it is paid",
+        "received": "Paid so far",
+        "requested": "Already asked for",
+        "card": "Each amount is charged to the card on file on its day.",
+        "mail": "The guest gets a link to pay by email on each day.",
+        "nobody": "Nobody is asked automatically.",
+        "tooMuch": "The guest has then paid {amount} too much. You can give it back on the reservation.",
+        "askedTooMuch": "You have asked the guest for {amount} more than is left to pay. Remove that request on the reservation."
+      },
+      "allKept": "The nights keep the agreed price.",
+      "allNew": "All nights at today’s price."
     },
     "refused": {
       "taken": "{room} is taken by {other}, {range}.",
@@ -5211,7 +5239,7 @@
       "stay_started": "The guest is already here.",
       "nobody_arrives": "Nobody arrives that day.",
       "arriving_that_day": "The next guest arrives that day at {time}.",
-      "night_free": "{priced, select, yes {Free on {date}: {price}.} other {Free on {date}, with no price set.}}",
+      "night_free": "{priced, select, yes {Free on {date}: {price}.} other {Free on {date}. The price is yours to say.}}",
       "night_taken": "Already taken on {date}.",
       "night_closed": "Closed for sale on {date}.",
       "sleeps": "Sleeps {n}, so one more fits.",
@@ -5381,7 +5409,7 @@
         "blocked": "The room is blocked from the day they leave.",
         "unknown": "No room yet, so the next arrival is not known."
       },
-      "nightFree": "{priced, select, yes {One more night, {date}: {price}.} other {One more night, {date}: free, no price set.}}",
+      "nightFree": "{priced, select, yes {One more night, {date}: {price}.} other {One more night, {date}: free.}}",
       "nightTaken": "One more night, {date}: not free.",
       "repairs": "Repairs",
       "repairState": {

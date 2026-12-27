@@ -168,7 +168,6 @@ export const logoutAction = publicAction<[], void>("auth", async () => {
   redirect("/login");
 });
 
-/** Step-up re-authentication, then back to where the sensitive action lives. */
 /** The password again, asked over the page somebody is on (`usePasswordAgain`): null when it is right. */
 export const confirmPasswordAction = publicAction<[FormData], string | null>("auth", async (fd) => {
   const state = await guarded(() => stepUpFlow(field(fd, "password")), {
@@ -177,6 +176,7 @@ export const confirmPasswordAction = publicAction<[FormData], string | null>("au
   return state.error ?? Object.values(state.fieldErrors ?? {})[0] ?? null;
 });
 
+/** Step-up re-authentication, then back to where the sensitive action lives. */
 export const stepUpAction = publicAction<[FormState, FormData], FormState>(
   "auth",
   async (_prev, fd) => {

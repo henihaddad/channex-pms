@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Alert, Button, cn, Input, Segmented } from "@/components/ui";
+import { agreeStayChange } from "@pms/core";
+import { Alert, Button, Checkbox, FieldError, Input, Segmented } from "@/components/ui";
 import { parsePrice, priceInput } from "@/components/calendar-price";
 import { channelName } from "@/lib/channels";
-import { dayMonth, money, stay as stayRange } from "@/lib/format";
+import { exactMoney, money, stay as stayRange } from "@/lib/format";
 import { changeStayAction, quoteStayAction } from "@/app/(console)/calendar/rooms.actions";
 import type { StayQuote, StayUndo } from "@/server/stays";
+import { PaymentPlan, PriceNotes, PriceTable } from "./stay-dates-price";
 
 export interface DatesChanged {
   undo: StayUndo;
@@ -19,8 +21,9 @@ type PriceChoice = "new" | "keep" | "other";
 
 /**
  * Other dates for a stay sold here (spec 08 §8.4): what they cost next to what the guest agreed,
- * the rules they break and what happens to the room, before anything is saved. Opened by a drag
- * on the calendar, by "Change dates" on the stay's card, and on the reservation itself.
+ * fees and taxes included, how that is paid, the rules they break and what happens to the room,
+ * before anything is saved. Opened by a drag on the calendar, by "Change dates" on the stay's
+ * card, and on the reservation itself.
  */
 export function StayDates({
   propertyId,
@@ -45,6 +48,7 @@ export function StayDates({
   const [answer, setAnswer] = useState<{ key: string; quote: StayQuote | null } | null>(null);
   const [choice, setChoice] = useState<PriceChoice>("new");
   const [other, setOther] = useState("");
+  const [tell, setTell] = useState(true);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const asked = useRef("");
@@ -71,16 +75,27 @@ export function StayDates({
 
   const quote = answer?.key === key ? answer.quote : undefined;
   const offer = quote?.ok ? quote : null;
+  const wasMinor = offer?.price.before.totalMinor ?? 0;
   const typed = offer ? parsePrice(other, offer.currency) : null;
-  const total = !offer
+  const wanted = choice === "keep" ? wasMinor : typed;
+  // the same rule the save applies, so the parts and the payments follow while the host types
+  const price = !offer
     ? null
     : choice === "new"
-      ? offer.after.totalMinor
-      : choice === "keep"
-        ? offer.before.totalMinor
-        : typed;
+      ? offer.price
+      : wanted === null
+        ? null
+        : agreeStayChange(offer.basis.price, wanted);
+  const total = price?.after.totalMinor ?? null;
   const cur = (minor: number) => money(minor, offer?.currency ?? "", locale);
-  const nights = (n: number) => t("nights", { n });
+  const least = offer ? exactMoney(offer.price.leastMinor, offer.currency, locale) : "";
+  const canTell = offer?.basis.canTell ?? false;
+  const guest = offer?.guest || t("guest");
+
+  const typeOther = (minor: number, currency: string) => {
+    setChoice("other");
+    setOther(priceInput(minor, currency, locale));
+  };
 
   const save = async () => {
     if (!offer || total === null) return;
@@ -92,7 +107,8 @@ export function StayDates({
       from,
       to,
       unitId,
-      totalMinor: total,
+      totalMinor: choice === "new" ? offer.price.after.totalMinor : wanted,
+      tell: tell && canTell,
     }).catch(() => null);
     setSaving(false);
     if (!r) setFailed(true);
@@ -101,10 +117,7 @@ export function StayDates({
       onDone({
         undo: r.undo,
         waiting: r.waiting,
-        message: t("dates.done", {
-          guest: offer.guest || t("guest"),
-          range: stayRange(from, to, locale),
-        }),
+        message: t("dates.done", { guest, range: stayRange(from, to, locale) }),
       });
   };
 
@@ -145,8 +158,11 @@ export function StayDates({
         <Alert>{t("failed")}</Alert>
       ) : !quote.ok ? (
         <Alert data-testid="stay-dates-refused">
-          {t(`dates.refused.${quote.why}`, { channel: channelName(quote.channel) })}
-          {quote.words.length > 0 ? (
+          {t(`dates.refused.${quote.why}`, {
+            channel: channelName(quote.channel),
+            amount: quote.words[0] ?? "",
+          })}
+          {quote.words.length > 0 && quote.why !== "least" ? (
             <ul className="mt-1 list-disc ps-4">
               {quote.words.map((w) => (
                 <li key={w}>{w}</li>
@@ -156,40 +172,27 @@ export function StayDates({
         </Alert>
       ) : (
         <>
-          <table className="w-full border-collapse text-start tabular-nums">
-            <tbody>
-              {(
-                [
-                  ["now", quote.before],
-                  ["new", quote.after],
-                ] as const
-              ).map(([k, side]) => (
-                <tr key={k} className={cn("border-t border-border", k === "new" && "font-bold")}>
-                  <th scope="row" className="py-2 pe-3 text-start font-normal text-muted">
-                    {t(`dates.${k}`)}
-                  </th>
-                  <td className="py-2 pe-3">
-                    {stayRange(side.from, side.to, locale)}
-                    <span className="font-normal text-muted"> · {nights(side.nights)}</span>
-                  </td>
-                  <td className="py-2 text-end">{cur(side.totalMinor)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <PriceTable quote={quote} price={price} />
+          <PriceNotes quote={quote} onFresh={(minor) => typeOther(minor, quote.currency)} />
 
           <div className="flex flex-col gap-2.5">
             <Segmented<PriceChoice>
               label={t("dates.priceLabel")}
               value={choice}
               onChange={(v) => {
-                setChoice(v);
-                if (v === "other" && other === "")
-                  setOther(priceInput(quote.after.totalMinor, quote.currency, locale));
+                if (v === "other") typeOther(total ?? quote.price.after.totalMinor, quote.currency);
+                else setChoice(v);
               }}
               options={[
-                { value: "new", label: `${t("dates.newPrice")} ${cur(quote.after.totalMinor)}` },
-                { value: "keep", label: `${t("dates.keepPrice")} ${cur(quote.before.totalMinor)}` },
+                {
+                  value: "new",
+                  label: `${t("dates.newPrice")} ${cur(quote.price.after.totalMinor)}`,
+                },
+                {
+                  value: "keep",
+                  label: `${t("dates.keepPrice")} ${cur(wasMinor)}`,
+                  disabled: wasMinor < quote.price.leastMinor,
+                },
                 { value: "other", label: t("dates.otherPrice") },
               ]}
               size="sm"
@@ -202,39 +205,34 @@ export function StayDates({
                   inputMode="decimal"
                   value={other}
                   onChange={(e) => setOther(e.target.value)}
-                  aria-invalid={typed === null || undefined}
+                  aria-invalid={price === null || undefined}
+                  aria-describedby="stay-total-hint"
                   data-testid="stay-total"
                 />
-                {typed === null ? (
-                  <span role="alert" className="text-xs font-medium text-danger">
-                    {t("dates.amount")}
+                {price === null ? (
+                  <FieldError id="stay-total-hint">
+                    {typed === null ? t("dates.amount") : t("dates.least", { amount: least })}
+                  </FieldError>
+                ) : (
+                  <span id="stay-total-hint" className="text-xs font-normal text-muted">
+                    {t("dates.inside")}
                   </span>
-                ) : null}
+                )}
               </label>
             ) : null}
             {total !== null ? (
               <p className="font-semibold" data-testid="stay-difference">
-                {total === quote.before.totalMinor
+                {total === wasMinor
                   ? t("dates.same")
-                  : t(total > quote.before.totalMinor ? "dates.more" : "dates.less", {
-                      amount: cur(Math.abs(total - quote.before.totalMinor)),
+                  : t(total > wasMinor ? "dates.more" : "dates.less", {
+                      amount: exactMoney(Math.abs(total - wasMinor), quote.currency, locale),
                     })}
-              </p>
-            ) : null}
-            {choice === "new" ? (
-              <p className="text-xs text-muted">
-                {t("dates.split", { kept: quote.kept, added: quote.added })}
               </p>
             ) : null}
           </div>
 
-          {quote.unpriced.length > 0 ? (
-            <p className="text-xs text-warning-soft-foreground">
-              {t("dates.unpriced", {
-                dates: quote.unpriced.map((d) => dayMonth(d, locale)).join(", "),
-              })}
-            </p>
-          ) : null}
+          {total !== null ? <PaymentPlan quote={quote} totalMinor={total} /> : null}
+
           {quote.room && quote.room.before !== quote.room.after ? (
             <p data-testid="stay-new-room">
               {quote.room.after === null
@@ -254,6 +252,11 @@ export function StayDates({
               </ul>
             </div>
           ) : null}
+          {canTell ? (
+            <Checkbox checked={tell} onChange={setTell} testId="stay-tell">
+              {t("dates.tell", { guest })}
+            </Checkbox>
+          ) : null}
         </>
       )}
 
@@ -272,7 +275,7 @@ export function StayDates({
         >
           {saving
             ? t("dates.saving")
-            : offer && total !== null
+            : total !== null
               ? t("dates.confirm", { total: cur(total) })
               : t("changeDates")}
         </Button>

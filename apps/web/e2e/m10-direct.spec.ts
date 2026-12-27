@@ -74,7 +74,11 @@ test("a phone booking: a link, cash, a deposit, something given back, and the re
 
   // 2. the rest in cash: the amount is there already
   await hydrated(page.getByTestId("record-payment"));
-  await page.keyboard.press("$");
+  // the keys listen a moment after the buttons do
+  await expect(async () => {
+    await page.keyboard.press("$");
+    await expect(dialog(page)).toBeVisible({ timeout: 1_000 });
+  }).toPass();
   await expect(dialog(page).getByTestId("money-amount")).toHaveValue(
     ((total - 10_000) / 100).toFixed(2).replace(/\.00$/, ""),
   );
@@ -125,7 +129,38 @@ test("a phone booking: a link, cash, a deposit, something given back, and the re
   await expect(page.getByTestId("bill-total")).toHaveText(euros(total - 4_000));
   await expect(main(page).getByText("Paid", { exact: true })).toBeVisible();
 
-  // 6. cancelled in time: the card gets its money by itself, the cash is handed over and written down
+  // 6. one night more: the form says what it comes to and what is left to pay, and so does the bill
+  const agreed = total - 4_000;
+  await hydrated(page.getByTestId("change-dates"));
+  await page.getByTestId("change-dates").click();
+  const form = page.getByTestId("stay-dates");
+  await form.getByTestId("stay-checkOut").fill(lisbonDay(45));
+  const sums = form.locator('[data-part="total"] td');
+  await expect(sums.first()).toHaveText(euros(agreed));
+  const longer = minor((await sums.last().textContent()) ?? "");
+  expect(longer).toBeGreaterThan(agreed);
+  await expect(form.getByTestId("stay-plan")).toContainText(euros(longer - agreed));
+  // a total agreed on the phone is everything the guest pays
+  await form.getByRole("radio", { name: "Other" }).check({ force: true });
+  await form.getByTestId("stay-total").fill("a lot");
+  await expect(form.getByTestId("stay-dates-save")).toBeDisabled();
+  await form.getByTestId("stay-total").fill(String(agreed / 100 + 50));
+  await expect(form.getByTestId("stay-difference")).toHaveText("€50.00 more for the guest");
+  await form.getByTestId("stay-dates-save").click();
+  await expect(page.getByTestId("bill-total")).toHaveText(euros(agreed + 5_000));
+  await expect(moves(page, "unplanned")).toContainText("€50.00");
+  await page.getByTestId("toast-action").click();
+  await expect(page.getByTestId("bill-total")).toHaveText(euros(agreed));
+  await expect(moves(page, "unplanned")).toHaveCount(0);
+  await drain();
+  const { mail } = (await (
+    await request.get(
+      `/api/v1/test/last-mail?template=booking_confirmation&to=clara-${slug}@example.com`,
+    )
+  ).json()) as { mail: { params: Record<string, string> } };
+  expect(mail.params).toMatchObject({ changed: "1", departure: lisbonDay(44) });
+
+  // 7. cancelled in time: the card gets its money by itself, the cash is handed over and written down
   await page.getByTestId("cancel-reservation").click();
   await expect(page.getByTestId("cancel-money")).toContainText("free");
   await page.getByTestId("cancel-reservation-confirm").click();

@@ -121,6 +121,14 @@ export function nightRuns(isos: readonly string[], locale = "en"): string {
   return runs.map(([a, b]) => (a === b ? f.format(a) : f.formatRange(a, b))).join(", ");
 }
 
+/** The same dates where a column has no room for weekdays: "14–17 Nov". */
+export const shortStay = (arrival: string, departure: string, locale = "en"): string =>
+  new Intl.DateTimeFormat(dateLocale(locale), {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).formatRange(parse(arrival), parse(departure));
+
 /** "Fri 14 → Mon 17 Nov", with the month once when both ends share it. */
 export function stay(arrival: string, departure: string, locale = "en"): string {
   const a = parse(arrival);

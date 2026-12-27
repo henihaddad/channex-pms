@@ -276,10 +276,12 @@ export {
   directRules,
   followMoney,
   followPayments,
+  planBasis,
   stayCost,
   todaysTerms,
   writeCharges,
 } from "./booking-money.js";
+export { rememberDiscount, stayChangeBasis, type StayChangeBasis } from "./stay-change.js";
 export { amountText } from "./amount-text.js";
 export { runScheduledRateImports, type RateImportDeps, type RateImportRun } from "./pricing.js";
 export { moneyQueue, type MoneyQueue } from "./financials.js";

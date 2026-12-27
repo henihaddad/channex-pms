@@ -33,6 +33,7 @@ import {
 } from "@pms/db";
 import { deliverOutbound, type MessagingDeps } from "./messaging.js";
 import { replyGlue, replyLanguage, sayToGuest, type ReplyLanguage } from "./reply-phrases.js";
+import { datesDifference } from "./stay-change.js";
 
 /**
  * The facts behind an answer, gathered for one conversation (spec 09 §9.2a): the guest's hours,
@@ -68,6 +69,7 @@ export function waitingMessages(messages: readonly MessageRow[]): MessageRow[] {
 }
 
 interface RoomRow {
+  id: string;
   roomTypeId: string | null;
   ratePlanId: string | null;
   from: string;
@@ -90,10 +92,10 @@ const channelNames: Record<string, string> = {
 };
 
 async function stayFacts(
+  deps: { crypto: Crypto; clock: Clock },
   tx: Tx,
   orgId: string,
   detail: ThreadDetail,
-  clock: Clock,
 ): Promise<StayFacts | null> {
   const booking = detail.booking;
   if (!booking) return null;
@@ -101,7 +103,7 @@ async function stayFacts(
   const times = await ops.stayTimes(detail.propertyId, booking.id);
   const rooms = await rawRows<RoomRow>(
     tx,
-    sql`select br.room_type_id as "roomTypeId", br.rate_plan_id as "ratePlanId", br.checkin_date::text as "from", br.checkout_date::text as "to",
+    sql`select br.id, br.room_type_id as "roomTypeId", br.rate_plan_id as "ratePlanId", br.checkin_date::text as "from", br.checkout_date::text as "to",
         br.occupancy, br.amount_minor::float8 as "amountMinor", rt.max_occupancy as sleeps
       from booking_room br left join room_type rt on rt.id = br.room_type_id where br.booking_id = ${booking.id} order by br.id`,
   );
@@ -124,7 +126,7 @@ async function stayFacts(
   );
   const mine = plan.stays.filter((s) => s.bookingId === booking.id);
   const hoursOf = async (bookingId: string) => ops.stayTimes(detail.propertyId, bookingId);
-  const today = clock.today(detail.timezone).toString();
+  const today = deps.clock.today(detail.timezone).toString();
   const otaName = b?.otaName ?? null;
   return {
     arrivalDate: booking.arrivalDate,
@@ -134,7 +136,7 @@ async function stayFacts(
     house: times.house,
     before: await beside(plan, mine, oneRoom, booking.arrivalDate, "before", hoursOf),
     after: await beside(plan, mine, oneRoom, booking.departureDate, "after", hoursOf),
-    extraNight: await extraNight(tx, orgId, detail, rooms),
+    extraNight: await extraNight(deps, tx, orgId, detail, rooms, soldHere(otaName)),
     guests: rooms.reduce(
       (n, r) => n + (r.occupancy?.adults ?? 0) + (r.occupancy?.children ?? 0),
       0,
@@ -208,12 +210,18 @@ async function beside<S extends "before" | "after">(
   return out as StayFacts[S];
 }
 
-/** The night after the last one, in every room that leaves then: free on the calendar, and its price. */
+/**
+ * The night after the last one, in every room that leaves then: free on the calendar, and its
+ * price. A guest who booked here is told what it adds to everything they pay, fees and taxes
+ * inside; for a channel's guest the calendar's price is for the host to know.
+ */
 async function extraNight(
+  deps: { crypto: Crypto; clock: Clock },
   tx: Tx,
   orgId: string,
   detail: ThreadDetail,
   rooms: readonly RoomRow[],
+  ours: boolean,
 ): Promise<StayFacts["extraNight"]> {
   const night = detail.booking!.departureDate;
   const leaving = rooms.filter((r) => r.to === night);
@@ -240,7 +248,28 @@ async function extraNight(
     const price = cell?.values.rate ?? (average > 0 ? average : null);
     priceMinor = priceMinor === null || price === null ? null : priceMinor + price;
   }
-  return closed ? { free: false, priceMinor, reason: "closed" } : { free: true, priceMinor };
+  if (closed) return { free: false, priceMinor, reason: "closed" };
+  if (!ours || priceMinor === null) return { free: true, priceMinor };
+  const [room] = rooms;
+  // several rooms are priced one by one on the reservation: no single figure is promised here
+  if (rooms.length !== 1 || !room) return { free: true, priceMinor: null };
+  const days = await rawRows<{ date: string; amountMinor: number }>(
+    tx,
+    sql`select date::text as date, amount_minor::int as "amountMinor" from booking_room_day
+        where booking_room_id = ${room.id} and status = 'confirmed' order by date`,
+  );
+  return {
+    free: true,
+    priceMinor: await datesDifference(deps, tx, orgId, {
+      bookingId: detail.booking!.id,
+      nightly: Object.fromEntries(
+        days.map((d): [string, number] => [d.date, Number(d.amountMinor)]),
+      ),
+      rates: new Map([[night, priceMinor]]),
+      from: room.from,
+      to: day(night, 1),
+    }),
+  };
 }
 
 export interface AnswerChoice extends AnswerOption {
@@ -295,7 +324,7 @@ export async function answersFor(
     unwritten: guest && guest.slice(0, 2).toLowerCase() !== language ? guest : null,
     guideLocale: null,
     currency: detail.booking?.currency ?? "EUR",
-    stay: await stayFacts(tx, orgId, detail, clock),
+    stay: await stayFacts({ crypto, clock }, tx, orgId, detail),
     greeting: glue.greeting,
     closing: glue.closing,
     cards: [],

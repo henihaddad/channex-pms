@@ -41,7 +41,7 @@ function write(
   return [...kept, ...added].map((p) => (invoice ? { ...p, invoiced: true } : p));
 }
 
-describe("a booking's charges on its folio (BE-11)", () => {
+describe("a booking's charges on its folio (BE-14)", () => {
   it("makes one line per charge, with a key that outlives a change of dates", () => {
     const fees: StayFee[] = [
       {

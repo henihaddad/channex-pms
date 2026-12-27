@@ -10,6 +10,7 @@ import {
   type BookedExtra,
   type Clock,
   type Extra,
+  type FollowPlanInput,
   type PaymentRule,
   type StayTerms,
 } from "@pms/core";
@@ -61,8 +62,10 @@ export function directRules(rules: readonly PaymentRule[], propertyId: string): 
 }
 
 /**
- * Put the stay's own charges on its folio and take off what no longer applies (BE-11): what its
- * terms say, for a booking that has any, and what a room nobody came to comes down to.
+ * Put the stay's own charges on its folio and take off what no longer applies (BE-14): what its
+ * terms say, for a booking that has any, and what a room nobody came to comes down to. A night
+ * the daily close has posted keeps its line, and one beside it says what it is worth now: the
+ * guest who agreed another price, or left early, does not find the old one on the bill.
  */
 export async function writeCharges(tx: Tx, orgId: string, bookingId: string): Promise<void> {
   const repo = new DrizzleTermsRepository(tx, orgId);
@@ -90,6 +93,14 @@ export async function writeCharges(tx: Tx, orgId: string, bookingId: string): Pr
         );
   const wanted = [...own, ...noShowLines(await repo.absentRooms(stay), cancelled)];
   const billing = new DrizzleBillingRepository(tx, orgId);
+  for (const n of await billing.nightsOff(bookingId))
+    await billing.addLine(await billing.ensureFolio(bookingId), {
+      kind: "room",
+      description: `${n.description}, new price`,
+      date: n.date,
+      amountMinor: n.minor,
+      postingKey: `room:${n.bookingRoomId}:${n.date}:${String(n.lines)}`,
+    });
   const changes = followLines(wanted, await billing.stayCharges(bookingId), stay.arrivalDate);
   if (changes.add.length + changes.update.length + changes.remove.length > 0)
     await billing.writeStayCharges(bookingId, changes, stay.arrivalDate);
@@ -108,9 +119,40 @@ export const stayCost = (stay: StayMoney): number =>
   });
 
 /**
+ * What a live booking's instalments are worked out from (`followPlan`). A direct booking keeps
+ * the rules it was sold with; a channel's booking that is paid here follows the ones in force.
+ * A quote for other dates asks the same of another total and another arrival.
+ */
+export async function planBasis(
+  deps: { clock: Clock },
+  tx: Tx,
+  orgId: string,
+  stay: StayMoney,
+  terms: StayTerms | null,
+): Promise<FollowPlanInput> {
+  const rules = terms?.rules ?? (await new DrizzlePaymentRuleRepository(tx, orgId).listRules());
+  const rows = await new DrizzlePaymentScheduleRepository(tx, orgId).list(stay.bookingId);
+  const open = rows.filter((p) => p.state === "scheduled");
+  return {
+    rules: rules.map((r) => ({ ...r, channels: r.channels.map(channelKey) })),
+    totalMinor: stayCost(stay),
+    currency: stay.currency,
+    propertyId: stay.propertyId,
+    channel: soldHere(stay.otaName) ? "direct" : channelKey(stay.otaName),
+    arrival: stay.arrivalDate,
+    bookedOn: stay.bookedOn,
+    paymentCollect: stay.paymentCollect,
+    today: deps.clock.today(stay.timezone).toString(),
+    receivedMinor: stay.receivedMinor,
+    requestedMinor: spoken(open.filter((p) => p.kind === "request").map((p) => p.amountMinor)),
+    open: open.filter((p) => p.kind === "rule").map((p) => ({ ruleId: p.ruleId, dueOn: p.dueOn })),
+    planned: rows.some((p) => p.kind === "rule"),
+  };
+}
+
+/**
  * Make the open instalments ask for what the rules expect on what the stay costs now, less
- * what was received or asked for by hand (PAY-6). A direct booking keeps the rules it was sold
- * with; a channel's booking that is paid here follows the ones in force.
+ * what was received or asked for by hand (PAY-6).
  */
 export async function followPayments(
   deps: { clock: Clock },
@@ -126,27 +168,8 @@ export async function followPayments(
     await schedule.cancelOpen(bookingId);
     return;
   }
-  const rules =
-    (await terms.get(bookingId))?.rules ??
-    (await new DrizzlePaymentRuleRepository(tx, orgId).listRules());
-  const rows = await schedule.list(bookingId);
-  const open = rows.filter((p) => p.state === "scheduled");
-  const plan = followPlan({
-    rules: rules.map((r) => ({ ...r, channels: r.channels.map(channelKey) })),
-    totalMinor: stayCost(stay),
-    currency: stay.currency,
-    propertyId: stay.propertyId,
-    channel: soldHere(stay.otaName) ? "direct" : channelKey(stay.otaName),
-    arrival: stay.arrivalDate,
-    bookedOn: stay.bookedOn,
-    paymentCollect: stay.paymentCollect,
-    today: deps.clock.today(stay.timezone).toString(),
-    receivedMinor: stay.receivedMinor,
-    requestedMinor: spoken(open.filter((p) => p.kind === "request").map((p) => p.amountMinor)),
-    open: open.filter((p) => p.kind === "rule"),
-    planned: rows.some((p) => p.kind === "rule"),
-  });
-  await schedule.follow(bookingId, stay.currency, plan);
+  const basis = await planBasis(deps, tx, orgId, stay, await terms.get(bookingId));
+  await schedule.follow(bookingId, stay.currency, followPlan(basis));
 }
 
 /** Both, after anything that changes what a booking costs. */

@@ -486,11 +486,60 @@ export interface StayDatesInput {
   arrivalDate: string;
   departureDate: string;
   room?: string;
-  /** The total agreed with the guest; omit for the quoted price. */
+  /** Everything the guest pays, fees and taxes included; omit for the quoted price. */
   totalMinor?: number;
   /** false (default) quotes and changes nothing. */
   confirm?: boolean;
+  /** With `confirm`: email the guest the new dates, price and payment dates. */
+  sendConfirmation?: boolean;
 }
+/** What a direct stay comes to on some dates, part by part. */
+export interface StayDatesSide {
+  from: string;
+  to: string;
+  nights: number;
+  /** Everything the guest pays. */
+  totalMinor: number;
+  nightsMinor: number;
+  feesMinor: number;
+  extrasMinor: number;
+  /** 0 when the prices contain it. */
+  vatOnTopMinor: number;
+  cityTaxMinor: number;
+  /** Added to the bill or taken off it by hand. */
+  byHandMinor: number;
+}
+export type StayDatesResult =
+  | {
+      changed: false;
+      reservationId: string;
+      currency: string;
+      before: StayDatesSide;
+      after: StayDatesSide;
+      /** Nights that keep the agreed price, and new ones at today's. */
+      nightsKept: number;
+      nightsAdded: number;
+      nightsWithoutPrice: string[];
+      discountOnAddedNights: { kind: string; percent: number } | null;
+      /** The same stay booked today; null when a night has no price. */
+      asNewBookingMinor: number | null;
+      /** The least `totalMinor` can be: the fees and taxes. */
+      leastTotalMinor: number;
+      paidMinor: number;
+      payments: Array<{ dueOn: string; amountMinor: number; for: string }>;
+      rulesBroken: string[];
+      room: { before: string | null; after: string | null } | null;
+    }
+  | {
+      changed: true;
+      reservationId: string;
+      arrivalDate: string;
+      departureDate: string;
+      currency: string;
+      totalMinor: number;
+      needsRoom: boolean;
+      confirmationSent: boolean;
+    };
 export interface Review {
   id: string;
   propertyId: string;
@@ -601,11 +650,7 @@ export function createClient(opts: ClientOptions) {
         ),
       /** Direct reservations only. Quotes the change; `confirm: true` makes it. */
       changeDates: (id: string, input: StayDatesInput) =>
-        call<Record<string, unknown> & { changed: boolean; reservationId: string }>(
-          "POST",
-          `/api/v1/reservations/${id}/dates`,
-          input,
-        ),
+        call<StayDatesResult>("POST", `/api/v1/reservations/${id}/dates`, input),
       /** "HH:MM"; null goes back to the house time, an hour left out stays as it is. */
       agreeHours: (
         id: string,

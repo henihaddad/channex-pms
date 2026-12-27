@@ -255,6 +255,11 @@ access).
   An install still in development can set `PMS_STEP_UP=off` to skip the password
   re-check (the permission, scope and audit checks still run); the default is on, and it
   must be on before real customers sign in.
+- **The password is asked where the work is.** Holding a deposit, charging a card, refunding and
+  reading card details ask for it in a dialog over the page and then carry on with what was typed;
+  an action without such a dialog goes to `/step-up` and comes back. Writing down money that came
+  another way (cash, a transfer) and asking a guest to pay touch no card: they need `folio:update`
+  and no password.
 - **Optional four-eyes mode** (per org) for bulk ARI operations above a configurable
   blast radius, and for owner payouts above a configurable amount.
 - Enforceable IP allowlists per grant for `service_account` and `platform_operator`.

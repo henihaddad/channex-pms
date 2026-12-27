@@ -45,8 +45,9 @@ flowchart LR
 
 Requirements:
 
-- **BE-1** Availability and price shown must be the price charged. Taxes and fees
-  are itemised before payment, never revealed at the last step.
+- **BE-1** Availability and price shown must be the price charged, from the first card of the
+  results to the receipt: the total with fees and taxes, never a nightly price that grows. The
+  lines are itemised before payment, never revealed at the last step.
 - **BE-2** Restrictions are honoured in search: min/max stay, CTA/CTD, stop-sell,
   cut-off and release rules.
 - **BE-3** Multi-room and multi-room-type bookings in one transaction.
@@ -60,6 +61,48 @@ Requirements:
 - **BE-7** Confirmation email in the guest's language with a portal magic link and
   an `.ics` attachment.
 - **BE-8** Full audit trail from search to confirmation for dispute resolution.
+
+## 10.2b What a direct stay costs
+
+**Personas:** the guest who wants the whole price before booking, and the owner-operator who is
+tired of adding the cleaning fee by hand.
+
+One function in `packages/core` prices every direct stay (`priceStay`): the nights, one discount,
+the property's fees, the extras and the taxes. The booking site, the staff form, a change of dates,
+the answers in the inbox, `quote_stay` and the calendar's example all call it, so a guest is never
+quoted one figure and charged another.
+
+- **BE-12 Fees.** A property has up to twelve: cleaning, linen, pets, extra guests above a number
+  the price covers, and any others by name. Each is charged per stay, night, guest or guest and
+  night, as its kind allows, and can be kept to stays from or up to a number of nights (a smaller
+  cleaning fee for one or two). A stored fee that does not read is dropped, never guessed at.
+- **BE-13 One discount.** A stay earns the largest discount that applies: seven nights, 28 nights,
+  booked early, or booked late. They never add up, and a promo code counts instead of them when it
+  is worth more, so an owner who offers 10 % for a week and 15 % for booking early never finds a
+  guest paying 25 % less. A code worth no more than the stay's own discount says so. The discount
+  comes off the nights, which are stored with it already off.
+- **Taxes.** VAT on nights, fees and extras, on top or already inside the prices; city tax per adult
+  and night, up to a number of nights, which a booking can be exempt from.
+- **BE-14 Sold on its own terms.** A booking keeps the fees, taxes, discount and payment rules it was
+  sold with (`booking_terms`), so a price change next month never reprices a stay that is sold. Its
+  charges are lines on its folio from the first day and follow the stay (BILL-1,
+  [08 §8.9](./08-operations-and-turnover.md#89-folios-charges-and-invoices)). A channel booking has
+  no such terms: what the channel charged is what the channel says.
+
+**One page for all of it.** Calendar › Fees & discounts lists every place with what it charges in
+words and what an example stay comes to. A panel per place edits fees, discounts and taxes beside a
+worked example that follows what is typed; "Use for other places" copies the parts that are ticked;
+every save can be undone, and a panel closed by accident keeps what was typed. Fees and discounts
+need `yield_rule:update`, taxes `tax:manage`.
+
+**The same on Airbnb.** A switch per place keeps the listing's cleaning, short-stay cleaning, linen,
+pet and extra-guest fees and its weekly, monthly, early and last-minute discounts the same as ours.
+What Airbnb cannot charge the way we do is named with the reason before saving (a fee with a name of
+its own, cents, only some lengths of stay, a second fee of one kind), never bent into something
+close. Changes go out with every save, are read back and compared, and the page says "the same",
+"being sent" or why Airbnb refused. An imported listing brings its fees and discounts along. Taxes
+stay as they are on Airbnb, where the host attests to them, and the other channels keep the fees set
+there: their prices are matched with a markup ([06 §6.6](./06-inventory-and-rates.md)).
 
 ## 10.3 Distribution and embedding
 
@@ -106,15 +149,16 @@ available" (pay-at-property rates still book); the demo's fake provider never ru
 
 - Policy-driven guarantee: card-on-file, deposit (fixed or %), full prepayment, or
   pay-at-property. The settings form takes amounts in the property currency and
-  percentages in % (deposit, VAT, city tax, extras, amount promo codes); the action converts
+  percentages in % (deposit, extras, amount promo codes); the action converts
   them exactly to minor units and basis points, and a value that does not read is refused
-  with the field named, before anything is saved.
+  with the field named, before anything is saved. Fees, discounts and taxes are set on their own
+  page (§10.2b); the booking site's settings show what they come to and link there.
 - SCA / 3-D Secure where applicable; failures surface as recoverable, with a retry
   that does not lose the booking form.
 - **We never see a PAN.** Card fields are provider-hosted elements; our servers
   receive a token ([13](./13-nfr-security-compliance.md)).
 - Refunds and cancellation fees are computed from the policy and executed under
-  step-up auth.
+  step-up auth; the money goes back to the card it came from (PAY-9).
 - Multi-currency: display currency vs charge currency always stated explicitly.
 - The checkout ("Almost there") is numbered sections — who is staying, payment, and
   the guest ticking that they accept the rate's cancellation policy, written out
@@ -130,21 +174,50 @@ rule never overshoots the stay: each takes at most what is unallocated, and a `r
 closes the plan exactly. A moment already past is due on the day of booking, never in the past.
 
 `planPayments()` in `packages/core/src/booking-engine/payment-rules.ts` is the pure function,
-covered by property tests; confirmation writes the instalments due after today into
-`payment_schedule`, and the daily `payments.collect` job charges each one through the
-`PaymentProvider` with `schedule:<id>` as the idempotency key, records it on the folio, and
-cancels the rest when a booking is cancelled. Attempts stop after six failures. The console page
-is Financials → Payment rules (the design canvas puts it with money; `/booking-engine/payments`
-redirects there): what the rules collected and refunded in 30 days, failed charges and deposits
-held, the rules in the order they run with an editor under each row, and the rules worked on a
-1 000.00 stay and on the same stay grown to 1 500.00, instalment by instalment. Recomputing the
-schedule of a booking whose total changes after confirmation is not built yet; the page shows
-what the rules would ask for, not a recomputation that happened.
+covered by property tests. The guest sees the whole plan before booking: what is taken today, what
+on which day, what at the property.
+
+- **PAY-6 The plan follows the booking.** The amounts still to come (`payment_schedule`) are worked
+  out again whenever the stay or its money changes: new dates, an extra, a charge written by hand,
+  cash taken at the desk, a refund, a no-show. They are the rules read on what the stay costs now,
+  less what was received or asked for in the meantime. A cheaper stay asks for less, a dearer one for
+  more, and a guest who paid cash is not charged the same money again a week later. What a settled
+  instalment lacks on the new price is asked for with the next one, not as eight euros today.
+- **PAY-7 A page to pay on.** Every open amount has an address of its own (`/pay/<token>`, the same
+  each time it is asked for): what for, how much, what is still to come, and the card form or the
+  hosted checkout. The token is stored hashed and sealed. It is mailed when an amount falls due,
+  copied by the host, or opened from the guest page. The host can ask for an amount by hand at any
+  time, with a note; what the rules still expect is asked for less it. An amount that is no longer
+  owed says so on its page instead of taking money.
+- **PAY-8 A card kept for the rest.** When something is due later, or the property only wants a card
+  as a guarantee, the checkout says so and keeps the guest's card at the processor (a Stripe
+  customer; only the reference is stored, sealed). It is charged on the day. A refused card is tried
+  on three days, and the guest is told at the first refusal with the link to pay another way. Where
+  the processor cannot keep cards (Whop) the guest gets the link.
+- **PAY-9 Money back.** A refund is an entry of its own beside the payment it returns, never a change
+  to it, so a part can go back today and the rest next week. Money that came by card goes back to
+  that card through the processor, outside any transaction and once, whatever is retried; money that
+  came another way is given back by hand and written down. The host says whether the stay costs that
+  much less from now on (goodwill) or the guest pays it another way.
+
+The `payments.collect` job runs every quarter of an hour. It finishes payments guests completed
+without coming back, charges kept cards, and mails links, twice at most, three days apart and
+between nine and eight in the evening where the stay is; after that the amount waits for the host
+as overdue. A channel's guest is never written to by it. Without a payment processor nobody is
+asked for money online.
+
+The console page is Financials → Payment rules (the design canvas puts it with money;
+`/booking-engine/payments` redirects there): what the rules collected and refunded in 30 days,
+failed charges and deposits held, the rules in the order they run with an editor under each row,
+and the rules worked on a 1 000.00 stay and on the same stay grown to 1 500.00, instalment by
+instalment.
 
 ## 10.5 Direct-only commercial tools
 
 - **Promo codes** — percentage or amount, date and stay constraints, usage caps,
-  single-use codes.
+  single-use codes. A code counts instead of the discount a stay earns by itself, never on top
+  (BE-13).
+- **Stay discounts** — a week, a month, booked early, booked late (§10.2b).
 - **Direct-only rate plans** — mapped to the direct channel and nowhere else, which
   is the entire point of parity-compliant direct discounting.
 - **Upsells and extras** — breakfast, parking, transfers, early/late checkout,
@@ -159,6 +232,9 @@ what the rules would ask for, not a recomputation that happened.
 Magic-link authenticated, scoped to one booking, no account required.
 
 - View and download the reservation and invoice.
+- **The bill**: everything the stay costs line by line, what was paid, what is due when, whether the
+  kept card will be charged, and "Pay now" for each open amount (PAY-7). A guest who booked through a
+  channel that took the money sees only what was added here.
 - **Online pre-check-in**: guest details, ID/passport upload where legally
   required, arrival time, preferences — feeding the front desk board and cutting
   arrival queues.
@@ -166,8 +242,9 @@ Magic-link authenticated, scoped to one booking, no account required.
 - **Access code reveal** at the configured time before arrival, plus arrival
   instructions and house manual — the portal is how guests reach an empty flat.
 - Message the property (creating a `direct` thread in the unified inbox).
-- Self-service cancellation or date change **only where the policy allows it**,
-  with the fee shown before confirming.
+- Self-service cancellation until the day of arrival, with the fee and what goes back shown before
+  confirming; the money goes back to the card (PAY-9). A change of dates is asked for in a message,
+  and the host answers with a price (RES-8).
 - Post-stay: invoice, review link.
 
 Security: single-use, short-lived, rate-limited links; no enumeration of other
@@ -304,9 +381,9 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   back still gets the booking: the hold sweep reads the payment of an expired hold before
   giving the room back, converts a paid one at the price it quoted, and keeps one still being
   paid for 30 minutes past its expiry.
-  *Deferred:* card-on-file vaulting through a SetupIntent (the guarantee is accepted, no
-  instrument is stored in v0.6); multi-room bookings in one transaction (BE-3, one room type
-  per hold today).
+  A card for later amounts is kept through a Stripe customer (`setup_future_usage`, or a
+  SetupIntent when nothing is due today) and charged with `off_session` (PAY-8, December 2026).
+  *Deferred:* multi-room bookings in one transaction (BE-3, one room type per hold today).
 - **Confirmation (BE-7).** Mail template `booking_confirmation` in the guest's locale with an
   `.ics` (`icsFor`) and the portal link. **Audit (BE-8):** hold, confirm, portal messages and
   cancellations are `actor_type = guest` audit entries on the org chain.
@@ -318,7 +395,8 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   navigation-timing budget on the storefront; BE-10 by a keyboard-only run of the funnel (an
   axe audit is on the M8 list, the tool is not vendored yet).
 - **Direct-only tools (§10.5).** Promo codes (`promo_code`, percent or amount, validity, caps,
-  single use), extras posted to the folio at confirm and from the portal, abandonment mails
+  single use), extras posted to the folio at confirm and from the portal (priced for the party and
+  the nights, with VAT, and followed when the stay changes, BE-14), abandonment mails
   (`holds.abandoned`, hourly, consent and per-property opt-in required, one mail per checkout,
   `recovery_mailed_at`). Best-rate messaging against OTA parity is deferred.
 - **Guest portal (§10.6).** `guest_session` tokens from the confirmation mail, cookie `pms_guest`,

@@ -8,6 +8,36 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Direct bookings charge the whole price** (spec 10 §10.2b, §10.4b, BE-12 to BE-14, PAY-6 to PAY-9;
+  personas: the guest and the owner-operator, spec 02). Fees (cleaning, linen, pets, extra guests and
+  your own), stay discounts (a week, a month, early, late; the largest one counts) and taxes are
+  worked out once and are the same on the booking site, by phone, in the inbox and on the bill. The
+  site shows the total from the first card on.
+  - Payments follow the booking: a longer stay, an extra, cash at the desk or a refund changes what is
+    asked next. Every amount has a page of its own to pay on, mailed when it falls due or copied by
+    you, and a card can be kept at the processor for the rest.
+  - "Fees & discounts" is one page for all places, with a worked example, "Use for other places" and
+    undo, and can keep the listing on Airbnb the same. An imported listing brings its fees along.
+    Weekly and other discounts moved there from "Prices & rules", VAT and city tax from the booking
+    site's settings.
+  - The staff form prices a stay as the website does and lets you leave a charge off, agree a total
+    (everything the guest pays) and say when it is paid.
+  - Dates of a stay sold here change with everything the guest pays side by side: keep the old total,
+    take the new one or agree another, see what is due when, and mail the guest. All undoable (RES-8).
+  - API and assistants: `quote_stay`, `get_fees`, `set_fees`; `create_reservation` and
+    `cancel_reservation` say what the guest pays and gets back; `change_reservation_dates` answers
+    every part of the price before and after, takes `totalMinor` as everything the guest pays and
+    `sendConfirmation`.
+  Migrations 0040 and 0042.
+
+- **A booking's money on one card** (spec 08 §8.9 BILL-1 to BILL-3, persona `front_desk`): what the
+  stay costs and why, what was paid, what is still to come, and what can be done about it, with the
+  password asked over the page only when money moves.
+
+- **No-shows by your policy, and Booking.com told** (spec 08 RES-10, RES-12): a guest who never came
+  owes what the policy says, their nights go back on sale at once, and Booking.com can be told of the
+  no-show or of a card that does not work. Its answer is kept. Migration 0041.
+
 - **Channel markups reach the channel** (spec 06 §6.6 MARKUP-1..5, spec 07 §7.4b CH-10; personas:
   the owner-operator and the revenue manager, spec 02). What Airbnb, Booking.com, Vrbo and Expedia
   add to the calendar's price is set on "Fees & discounts", per place or for many at once, and sent
@@ -21,6 +51,20 @@ All notable changes to this project are documented here. The format follows
   `set_fees` takes `channelMarkups`. Migration 0043.
 
 ### Changed
+
+- A total typed by staff, and `totalMinor` in the API, mean everything the guest pays: nights, fees
+  and taxes. It used to mean the nights alone.
+
+- Recording a payment that came another way needs `folio:update` and no password; it needed
+  `payment:capture`. Taking, holding and refunding card money ask for the password in place.
+
+- A guest who has checked in cannot be cancelled any more (409 `already_arrived`): shorten the stay
+  or check them out. A reduction given on nights that are then cancelled ends with them.
+
+- *After upgrading:* the next statement of an owner whose period was already sent carries corrections,
+  because statements had left out cleaning fees and the taxes channels withheld. Look at it before you
+  send it. Owner payouts approved before stay "pending": none of them was carried out (see Fixed), and
+  none is sent by itself now.
 
 - The hosted database moved to Neon in Frankfurt (AWS eu-central-1) with all its data, and both
   Workers (`otabridge-app` and `otabridge-jobs`) are placed there (`placement.region` =
@@ -53,6 +97,36 @@ All notable changes to this project are documented here. The format follows
   channex_property_id is not null group by 1 having count(*) > 1`.
 
 ### Fixed
+
+- Approved owner payouts are carried out. The event that starts one was read by nothing but the test
+  hook, so a payout stayed "pending" for ever.
+
+- "Refund" on the reservation page returns the money. It wrote the refund down and never told the card
+  processor.
+
+- Owner statements carry cleaning fees and the taxes a channel withheld. Refunds count the same in the
+  bill, the reports and the statements; three places counted them in three ways.
+
+- Instalments due after the booking are collected. The amounts were written down and never charged.
+
+- A no-show frees its nights and costs what the policy says. It kept them closed on every channel and
+  owed every night plus a fee.
+
+- The price of a night already on the bill follows a new total. After another total was agreed during
+  a stay, or a guest left early, the bill kept what the nights had cost before.
+
+- A price reduction no longer survives a cancellation, which paid guests back more than they had paid.
+
+- A mail server that is down no longer undoes a booking the guest has paid for.
+
+- Saving "Prices & rules" no longer deletes a place's fees, and saving the booking site's settings no
+  longer forgets that VAT is inside the prices.
+
+- Prices imported from Airbnb follow the currency's own decimals: yen came out a hundred times too
+  high.
+
+- A guest's payment link opens for a guest; `/booking-engine` asks for a sign-in like every console
+  page.
 
 - "Rooms sold", occupancy and revenue per night count rooms. A booking of several rooms counted
   as one room in the nightly rollup, so a guesthouse read emptier than it was. The next nightly

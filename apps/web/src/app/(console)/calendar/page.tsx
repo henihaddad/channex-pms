@@ -106,7 +106,9 @@ export default async function CalendarPage({
           labels={labels}
         />
       ) : (
-        <ClientMessages namespaces={["stays", "nightCard", "smartPricing", "holidays"]}>
+        <ClientMessages
+          namespaces={["stays", "stayPrice", "nightCard", "smartPricing", "holidays"]}
+        >
           <CalendarView
             view={view}
             start={from}

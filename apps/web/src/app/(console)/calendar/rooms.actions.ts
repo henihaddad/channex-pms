@@ -82,14 +82,19 @@ export const quoteStayAction = withPermission<[z.infer<typeof changeInput>], Sta
   async (ctx, i) => quoteStayChange(ctx, i),
 );
 
-const changeWithTotal = changeInput.and(
-  z.object({ totalMinor: z.number().int().min(0).max(1_000_000_000).nullable() }),
+const changeAgreed = changeInput.and(
+  z.object({
+    /** Everything the guest pays, fees and taxes inside. */
+    totalMinor: z.number().int().min(0).max(1_000_000_000).nullable(),
+    /** Mail the guest their new confirmation. */
+    tell: z.boolean(),
+  }),
 );
 
-export const changeStayAction = withPermission<[z.infer<typeof changeWithTotal>], StayChanged>(
+export const changeStayAction = withPermission<[z.infer<typeof changeAgreed>], StayChanged>(
   "booking:modify",
-  { ...inProperty, schema: changeWithTotal },
-  async (ctx, { totalMinor, ...change }) => changeStay(ctx, change, totalMinor),
+  { ...inProperty, schema: changeAgreed },
+  async (ctx, { totalMinor, tell, ...change }) => changeStay(ctx, change, totalMinor, tell),
 );
 
 const undoInput = z.object({
@@ -98,6 +103,15 @@ const undoInput = z.object({
   bookingRoomId: uuid,
   revisionId: z.string().min(1).max(100),
   unitId: uuid.nullable(),
+  discount: z
+    .object({
+      kind: z.enum(["monthly", "weekly", "early_bird", "last_minute", "code"]),
+      bps: z.number().int().min(0).max(10_000).nullable(),
+      code: z.string().max(60).nullable(),
+      amountMinor: z.number().int().min(0),
+    })
+    .nullable(),
+  told: z.boolean(),
 });
 
 export const undoStayAction = withPermission<[z.infer<typeof undoInput>], { ok: boolean }>(

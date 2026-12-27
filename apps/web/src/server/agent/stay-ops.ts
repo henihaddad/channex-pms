@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agreeStayChange, followPlan, type StaySum } from "@pms/core";
 import { DrizzleRoomsRepository, rawRows, sql } from "@pms/db";
 import type { ActorCtx } from "../with-permission";
 import { HttpProblem } from "../errors";
@@ -109,13 +110,25 @@ const WHY_DATES: Record<Extract<StayQuote, { ok: false }>["why"], string> = {
   no_room_type: "This reservation has no room type or rate plan yet; map it first",
   full: "No room of this type is free on every night",
   room: "That room is not free on these dates",
+  least: "The fees and taxes of this stay alone come to more than that total; they are at least",
 };
+
+/** What a stay comes to, part by part, all of it paid by the guest. */
+const parts = (s: StaySum) => ({
+  totalMinor: s.totalMinor,
+  nightsMinor: s.nightsMinor,
+  feesMinor: s.feesMinor,
+  extrasMinor: s.extrasMinor,
+  vatOnTopMinor: s.vatMinor,
+  cityTaxMinor: s.cityTaxMinor,
+  byHandMinor: s.otherMinor,
+});
 
 export const changeReservationDates = op({
   name: "change_reservation_dates",
   title: "Change a direct reservation's dates",
   description:
-    "Move or extend a reservation sold here (phone, walk-in, booking site). First call it without confirm: it answers with the old and the new price, the nights kept at the agreed price and the nights added at today's, any stay rule the dates break, and the room the guest would have, and changes nothing. After the host agrees, call it again with confirm true, and totalMinor if they agreed another total. Airbnb, Booking.com and other channel reservations change on the channel.",
+    "Move, extend or shorten a reservation sold here (phone, walk-in, booking site). First call it without confirm: it changes nothing and answers with the old and the new price, fees and taxes included (nights kept at the agreed price, nights added at today's), what the same stay would cost as a new booking, what is paid and what falls due when, any stay rule the dates break, and the room the guest would have. After the host agrees, call it again with confirm true, and totalMinor if they agreed another total. The bill and the payments follow. Writes to the guest only when sendConfirmation is true: ask the host before setting it. Airbnb, Booking.com and other channel reservations change on the channel.",
   permission: "booking:modify",
   scope: "property",
   write: true,
@@ -132,8 +145,14 @@ export const changeReservationDates = op({
       .int()
       .min(0)
       .optional()
-      .describe("Total agreed with the guest, in minor units; omit for the quoted price"),
+      .describe(
+        "Everything the guest pays, fees and taxes included, in minor units; omit for the quoted price",
+      ),
     confirm: z.boolean().default(false).describe("false: only quote. true: make the change"),
+    sendConfirmation: z
+      .boolean()
+      .default(false)
+      .describe("With confirm: email the guest the new dates, price and payment dates"),
   }),
   rest: { method: "POST", path: "/api/v1/reservations/{id}/dates", idKey: "reservationId" },
   run: async (ctx, i) => {
@@ -161,25 +180,48 @@ export const changeReservationDates = op({
         409,
         "dates_refused",
         "These dates cannot be set",
-        [WHY_DATES[q.why], ...q.words].join(". "),
+        [WHY_DATES[q.why], ...q.words].join(q.why === "least" ? " " : ". "),
       );
     };
     if (!i.confirm) {
       const q = await quoteStayChange(ctx, change);
       if (!q.ok) return refuse(q);
+      const { basis } = q;
+      const price =
+        i.totalMinor === undefined ? q.price : agreeStayChange(basis.price, i.totalMinor);
+      if (!price)
+        return refuse({
+          ok: false,
+          why: "least",
+          channel: null,
+          words: [String(q.price.leastMinor)],
+        });
       return {
         changed: false,
         reservationId: i.reservationId,
         currency: q.currency,
-        before: q.before,
-        after: q.after,
-        nightsKept: q.kept,
-        nightsAdded: q.added,
+        before: { ...q.before, ...parts(price.before) },
+        after: { ...q.after, ...parts(price.after) },
+        nightsKept: price.kept,
+        nightsAdded: price.added,
+        nightsWithoutPrice: price.unpriced,
+        discountOnAddedNights:
+          i.totalMinor === undefined && price.earned
+            ? { kind: price.earned.kind, percent: price.earned.bps / 100 }
+            : null,
+        asNewBookingMinor: basis.freshMinor,
+        leastTotalMinor: price.leastMinor,
+        paidMinor: basis.payment.receivedMinor,
+        payments: followPlan({ ...basis.payment, totalMinor: price.after.totalMinor }).map((p) => ({
+          dueOn: p.dueOn,
+          amountMinor: p.amountMinor,
+          for: p.name,
+        })),
         rulesBroken: q.warnings,
         room: q.room ? { before: q.room.before, after: q.room.after } : null,
       };
     }
-    const r = await changeStay(ctx, change, i.totalMinor ?? null);
+    const r = await changeStay(ctx, change, i.totalMinor ?? null, i.sendConfirmation);
     if (!r.ok) return refuse(r.quote);
     return {
       changed: true,
@@ -189,6 +231,7 @@ export const changeReservationDates = op({
       currency: r.currency,
       totalMinor: r.totalMinor,
       needsRoom: r.waiting,
+      confirmationSent: r.undo.told,
     };
   },
 });

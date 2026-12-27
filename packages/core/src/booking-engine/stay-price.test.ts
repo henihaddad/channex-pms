@@ -44,7 +44,7 @@ const base: StayPriceInput = {
   taxes: NO_TAX,
 };
 
-describe("fees (BE-9)", () => {
+describe("fees (BE-12)", () => {
   it("charges cleaning once, a pet fee per pet and an extra-guest fee per guest above the number included", () => {
     const fees = [
       fee({ id: "c", kind: "cleaning", amountMinor: 6_000 }),
@@ -110,7 +110,7 @@ describe("fees (BE-9)", () => {
   });
 });
 
-describe("one discount per stay, the largest (BE-10)", () => {
+describe("one discount per stay, the largest (BE-13)", () => {
   const all = discounts({
     weeklyBps: 1_000,
     monthlyBps: 2_500,

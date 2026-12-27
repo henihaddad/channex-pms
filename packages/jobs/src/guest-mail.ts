@@ -55,6 +55,8 @@ export async function confirmationMail(
   orgId: string,
   bookingId: string,
   portalUrl: string,
+  /** They knew about the booking already: this mail says what it is now. */
+  changed = false,
 ): Promise<GuestMail | null> {
   const who = await guestContact(deps, tx, orgId, bookingId);
   const stay = await new DrizzleTermsRepository(tx, orgId).stay(bookingId);
@@ -83,6 +85,7 @@ export async function confirmationMail(
       checkIn: times.checkIn,
       checkOut: times.checkOut,
       reference: who.reference,
+      ...(changed ? { changed: "1" } : {}),
       total: price(total),
       ...(stay.receivedMinor > 0 ? { paid: price(stay.receivedMinor) } : {}),
       ...(open[0] ? { nextAmount: price(open[0].amountMinor), nextDate: open[0].dueOn } : {}),
@@ -104,19 +107,23 @@ export async function confirmationMail(
   };
 }
 
-/** Send the guest their confirmation once this transaction is committed: a booking taken by staff, or "send it again". */
+/**
+ * Send the guest their confirmation once this transaction is committed: a booking taken by staff,
+ * one whose dates changed, or "send it again".
+ */
 export async function askConfirmation(
   deps: { clock: Clock },
   tx: Tx,
   orgId: string,
   bookingId: string,
+  about: { changed?: boolean } = {},
 ): Promise<void> {
   const now = deps.clock.now();
   await enqueueOutbox(tx, {
     type: "guest.confirmation",
     orgId: orgId as Id,
     aggregate: { kind: "booking", id: bookingId as Id },
-    payload: { bookingId },
+    payload: { bookingId, ...(about.changed ? { changed: true } : {}) },
     occurredAt: now.toString(),
     dedupeKey: `guest.confirmation:${bookingId}:${String(now.epochMilliseconds)}`,
   });
@@ -127,12 +134,12 @@ export async function sendConfirmation(
   deps: GuestMailDeps & { db: Db; mailer: Mailer; log: Logger },
   event: DomainEvent,
 ): Promise<boolean> {
-  const { bookingId } = event.payload as { bookingId: string };
+  const { bookingId, changed } = event.payload as { bookingId: string; changed?: boolean };
   const mail = await asSystem(deps.db, event.orgId, async (tx) => {
     const stay = await new DrizzleTermsRepository(tx, event.orgId).stay(bookingId);
     if (!stay || stay.status === "cancelled") return null;
     const { url } = await guestPageLink(deps, tx, event.orgId, bookingId, stay.departureDate);
-    return confirmationMail(deps, tx, event.orgId, bookingId, url);
+    return confirmationMail(deps, tx, event.orgId, bookingId, url, changed === true);
   });
   if (!mail) {
     deps.log.info({ bookingId }, "guest.confirmation.nobody_to_write_to");

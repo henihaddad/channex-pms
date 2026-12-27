@@ -56,10 +56,10 @@ describe("what guests read", () => {
 
   it("writes dates, amounts and names the guest's way", () => {
     expect(sayToGuest("night_yes_direct", FULL, { language: "en", currency: "EUR" })).toBe(
-      "Yes, the night of 7 January is free and costs €85. Shall I add it to your booking?",
+      "Yes, the night of 7 January is free and costs €85, taxes and fees included. Shall I add it to your booking?",
     );
     expect(sayToGuest("night_yes_direct", FULL, { language: "fr", currency: "EUR" })).toMatch(
-      /^Oui, la nuit du 7 janvier est libre et coûte 85\s€\./,
+      /^Oui, la nuit du 7 janvier est libre et coûte 85\s€, taxes et frais compris\./,
     );
     expect(
       sayToGuest("night_yes_direct", { date: "2027-01-07" }, { language: "de", currency: "EUR" }),

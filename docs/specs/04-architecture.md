@@ -303,7 +303,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/pricing/quote` (what a direct stay costs, all in, and what stands in the way) | `ari:read` | `quote_stay` |
   | `POST /api/v1/reservations` (direct booking, priced like the website) | `booking:create` | `create_reservation` |
   | `POST /api/v1/reservations/{id}/room` (a room by its name) | `booking:assign_unit` | `move_reservation` |
-  | `POST /api/v1/reservations/{id}/dates` (direct only; quotes unless `confirm`) | `booking:modify` | `change_reservation_dates` |
+  | `POST /api/v1/reservations/{id}/dates` (direct only; quotes everything the guest pays, now and after, unless `confirm`; `totalMinor` is everything the guest pays, `sendConfirmation` mails them the new dates) | `booking:modify` | `change_reservation_dates` |
   | `POST /api/v1/reservations/{id}/hours` (an agreed arrival or departure hour) | `booking:modify` | `agree_hours` |
   | `POST /api/v1/reservations/{id}/cancel` (direct only; `waiveFee`) | `booking:cancel` | `cancel_reservation` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |

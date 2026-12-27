@@ -129,9 +129,9 @@ code's window. The hours stay with the booking when its dates change.
 | Auto-assign | For `multi_unit`/`hotel`: gives a room to every stay that waits for one, back to back so long free stretches survive; nobody who has a room is moved; undoable. |
 | Issue / rotate / revoke access | Generates a `AccessCredential` via the `LockProvider` port or manual code entry; schedules delivery by automation. |
 | Check in / out | `hotel` kind: full desk flow. STR kinds: an arrival/departure confirmation that flips unit state and starts the turnover clock. |
-| No-show | Applies policy fee, releases the unit, records the reason. |
-| Modify (direct bookings) | Dates: built (RES-8). Occupancy, rate plan and extras: cancel and book again for now. **OTA bookings are modified at the OTA**; we say so plainly. |
-| Cancel | Policy-driven fees, releases availability, notifies guest, revokes access, cancels turnover tasks. |
+| No-show | The policy's fee and nothing else, the nights left back on sale, Booking.com told on request, undo (RES-10, RES-12). |
+| Modify (direct bookings) | Dates: built, priced with everything the guest pays (RES-8). Extras and charges: on the bill. Occupancy and rate plan: cancel and book again for now. **OTA bookings are modified at the OTA**; we say so plainly. |
+| Cancel | The policy's fee, waived on request; the rest goes back to the guest's card (RES-11). Releases availability, notifies the guest, revokes access, cancels turnover tasks. |
 | Add charge / payment, split folio | See §8.8. |
 | Resolve unmapped | See §8.5. |
 
@@ -143,16 +143,47 @@ code's window. The hours stay with the booking when its dates change.
   rooms in one step. A refusal names the guest or the block in the way. The turnover, its
   same-day window and the door code follow the guest: the code of the old room is revoked and
   the new one issued (INV-14), and the timeline says so.
-- **RES-8** New dates for a stay sold here are quoted first: nights the guest already had keep
-  their agreed price, new nights take today's; the host sees both totals, chooses the new
-  price, the old one or another, and is told which rules of the rate plan the dates break and
-  whether the room changes. Saving writes a revision like any booking change, so availability,
-  turnovers, door codes and every channel follow. Refused when the type is full on a night.
-  Undo puts dates, price and room back unless the booking changed again or a night was sold.
+- **RES-8** New dates for a stay sold here are quoted first, with everything the guest pays:
+  nights, fees, extras and taxes, now and after, side by side. Nights the guest already had keep
+  their agreed price; added nights take today's, less the discount the new length earns. Fees,
+  extras and taxes are counted again on the terms the booking was sold on (BE-14), not on today's.
+  The host takes the new price, keeps the old one or types another: a total is always everything
+  the guest pays, is spread back over the nights to the cent, and cannot be less than what the stay
+  owes besides its nights. The form says what the whole stay would cost booked today when that
+  differs, the discount a shorter stay no longer earns, the rules of the rate plan the dates break,
+  whether the room changes, what is due next, on which day and who asks for it (the kept card, a
+  mail, nobody), and what has been paid too much. Saving writes a revision like any booking change,
+  so availability, turnovers, door codes, the bill, the payments and every channel follow, and mails
+  the guest the new dates and price when the box says so. Refused when the type is full on a night.
+  Undo puts dates, price, discount and room back unless the booking changed again or a night was
+  sold, and tells the guest again if they had been told. Persona: `reservations_agent`, with the
+  guest on the phone.
 - **RES-9** A revision from a channel keeps what belongs to the property: the room, its lock
   and the check-in state stay with each stay as long as its dates and room type still allow it.
   A stay whose new dates clash with the next guest gives up its room and waits for one, in
   sight, instead of overlapping silently.
+- **RES-10** A guest who never came is marked room by room, from the day of arrival on. They owe
+  what the property's policy asks of a cancellation once the arrival has passed, never more than
+  their nights, and nothing when the host waives it; the nights not charged come off the bill on a
+  line of their own. The nights left go back on sale on every channel at once, nobody cleans after
+  them, and the door code stops with the last room of the booking. The dialog says the fee, what
+  goes back to the guest and what stays owed before anything happens. When the channel took the
+  money, any fee is between the guest and the channel, and nothing changes here. One press puts a
+  guest who turns up at two in the morning back; if the room was sold meanwhile the stay waits for
+  another one, in sight.
+- **RES-11** Cancelling a stay sold here costs what the policy says of the nights not slept yet, or
+  nothing when the host waives it. The stay's own fees, extras and taxes come off with it; what
+  somebody charged by hand stays owed; a reduction given on nights that are cancelled ends with
+  them, so a stay never costs more cancelled than kept. Whatever was paid beyond that goes back to
+  the card it came from (PAY-9). Once a guest has checked in, a stay is shortened (RES-8) or checked
+  out, never cancelled: the API answers 409 `already_arrived`.
+- **RES-12** Booking.com can be told from the reservation page that a guest never came, that a
+  guest's own card does not work, and, once the guest has had Booking.com's time to give another,
+  that the booking is cancelled for it. Each appears only while Booking.com takes it (a no-show from
+  midnight of the arrival day for 48 hours; a card until the end of the arrival day). The report is
+  written down, sent, retried for half an hour when Booking.com cannot be reached, and its answer
+  kept: accepted, or refused with the reason and a way to send it again. Told that no fee is asked
+  for, Booking.com takes no commission on a no-show.
 
 ## 8.5 Mapping resolution queue
 
@@ -262,6 +293,21 @@ A PWA designed for a phone in a stairwell, in the cleaner's language.
 Native to us; Channex has no billing concept.
 
 - **Folio per booking**, splittable, transferable between folios.
+- **BILL-1 The bill follows the stay.** For a stay sold here, its fees, extras and taxes are lines
+  of their own from the day it is booked. When its dates, party or terms change, the open lines
+  change with them. A line that is on an invoice is never touched: a second line carries the
+  difference.
+- **BILL-2 A night is posted once.** The daily close posts each night as it passes, under a key of
+  its own. When the price of a posted night changes afterwards (another total is agreed during the
+  stay, a guest leaves early, a channel corrects a booking), the line stays and a second line for
+  the same night says the difference, so yesterday's report still adds up.
+- **BILL-3 One card for the money.** The reservation page says what the stay costs and why, what was
+  paid, what is still to come and when, and what can be done about it, with the reason when
+  something cannot: record a payment, send a payment link, hold a deposit, give a part back, add a
+  charge, take something off. Lines the product writes are named in the reader's language; words
+  somebody typed stand as typed. Writing down money that arrived another way, and asking for money,
+  need `folio:update`; moving money on a card needs `payment:capture` or `payment:refund` and the
+  password again, asked over the page ([02 §2.6](./02-personas-and-rbac.md#26-authentication-and-step-up)).
 - **Charges**: nightly room revenue posting, extras, **tourist/city tax with
   per-jurisdiction rules** (per person per night, age exemptions, caps), cleaning
   fees, damage charges, cancellation and no-show fees.
@@ -274,7 +320,8 @@ Native to us; Channex has no billing concept.
 - **Invoices**: gapless sequential numbering per property (a legal requirement in
   most of Europe), templates, credit notes, PDF + email, multi-currency with the
   rate recorded at posting.
-- **Refunds** require step-up auth and a reason.
+- **Refunds** require step-up auth and a reason, and are entries of their own beside the payment
+  they return ([10 §10.4b](./10-booking-engine.md#104b-payment-rules), PAY-9).
 - **Night audit** (`hotel` kind) / **daily close** (STR kinds): posts revenue,
   rolls the business date, flags unbalanced folios, feeds the daily report.
   Idempotent and re-runnable.
@@ -301,11 +348,14 @@ one booking-creation code path, ever.
 The staff form (design canvas, November 2026) has three numbered sections, **1 · Where and
 when** (property, room / unit with its sleeping capacity, dates, party), **2 · Guest** (one
 **Full name** box split server-side into given name and surname, email, phone, language) and
-**3 · Price and payment** (rate plan, a **Total** that overrides the rate plan's price, spread
-over the nights in proportion and in whole minor units, the source, whether the money is
-already in, recorded on the folio as a payment, and an internal note), with a summary that
-stays in view: nightly lines, total, what the payment rules ask for now, **Create
-reservation** and **Cancel**. The availability check under section 1 is the same check the
+**3 · Price and payment** (rate plan, every fee, tax and discount the website would charge, each of
+which can be left off this booking, a **Total** that stands for everything the guest pays and is
+spread back over the nights in whole minor units, the source, how it is paid, and an internal
+note), with a summary that stays in view: nightly lines, charges, total, when each amount is due,
+**Create reservation** and **Cancel**. It is paid by the payment rules, all at once or not at all
+until arrival, with a payment link mailed when an amount falls due or not, or it is written down as
+already paid. The guest gets the same confirmation a booking on the website gets (BE-7), and
+`quote_stay` gives Claude and the API the same price. The availability check under section 1 is the same check the
 create runs ("Available. 3 nights · minimum stay 2 · …" or the reasons it is not). Typing a
 name looks up returning guests (sealed names, so `booking:read_pii`, audited) and picking one
 fills the contact and language (an ARIA combobox: Up/Down, Enter, Esc). Create is off while
