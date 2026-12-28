@@ -5,6 +5,7 @@ const PUBLIC_PREFIXES = [
   "/owner-login",
   "/book",
   "/guest",
+  "/pay/",
   "/widget.js",
   "/signup",
   "/totp",

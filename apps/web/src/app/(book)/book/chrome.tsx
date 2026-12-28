@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { Logo, LogoMark } from "@/components/logo";
-import { Brand, SiteFooter, SiteHeader, SiteLink } from "@/components/site";
+import { Brand, SecureLine, SiteFooter, SiteHeader, SiteLink } from "@/components/site";
 
 /**
  * The booking site's header and footer. With one organization the site wears its
@@ -23,21 +23,7 @@ export async function BookHeader({
   return (
     <SiteHeader brand={org ? <Brand name={org.name} href={home} /> : <Logo size={30} />}>
       {secure ? (
-        <span className="inline-flex items-center gap-1.5 text-muted">
-          <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true" fill="none">
-            <rect
-              x="3"
-              y="7"
-              width="10"
-              height="7"
-              rx="1.5"
-              stroke="currentColor"
-              strokeWidth="1.4"
-            />
-            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" strokeWidth="1.4" />
-          </svg>
-          {t("secureCheckout")}
-        </span>
+        <SecureLine>{t("secureCheckout")}</SecureLine>
       ) : (
         <>
           <SiteLink href={`${home}#stays`} className="hidden sm:inline">

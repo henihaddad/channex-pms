@@ -198,7 +198,29 @@ export {
   type Enqueue,
   type EnqueueOptions,
 } from "./worker/runtime.js";
-export { collectDuePayments, type PaymentsDeps } from "./payments.js";
+export { collectDuePayments, type Collected } from "./payments.js";
+export { followBill, instalmentsNow, paymentsAhead, refreshInstalments } from "./instalments.js";
+export {
+  askForPayment,
+  canWriteTo,
+  checkAsk,
+  checkPaymentAttempts,
+  followUpPaymentLinks,
+  linkOpened,
+  linkText,
+  noLinkFor,
+  PaymentLinkError,
+  paymentUrl,
+  payRequest,
+  payView,
+  sendPaymentLink,
+  withdrawPaymentLink,
+  type AskInput,
+  type PaymentLinkDeps,
+  type PaymentLinkProblem,
+  type PayOutcome,
+  type PayView,
+} from "./payment-requests.js";
 export { runScheduledRateImports, type RateImportDeps, type RateImportRun } from "./pricing.js";
 export {
   applySmartPrices,

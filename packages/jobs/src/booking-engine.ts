@@ -35,7 +35,7 @@ import {
   type Quote,
   type SearchQuery,
   type StayOffer,
-  planPayments,
+  planAfterCheckout,
   guestGuide,
   type GuestGuideSection,
 } from "@pms/core";
@@ -723,19 +723,22 @@ async function finalize(
       providerRef: intent.intentId,
     });
 
-  // what the rules still expect to collect after today's payment (spec 10 §10.4)
+  // what the rules still expect to collect after today's payment (spec 10 §10.4b)
   const rules = new DrizzlePaymentRuleRepository(tx, orgId);
-  const plan = planPayments({
-    rules: await rules.listRules(),
-    totalMinor: Math.max(0, quoteNow.totalMinor - quoteNow.dueNowMinor),
-    currency: quoteNow.currency,
-    propertyId: hold.propertyId,
-    channel: "direct",
-    arrival: hold.arrivalDate,
-    bookedOn: nowIso.slice(0, 10),
-  });
-  const later = plan.filter((i) => i.dueOn > nowIso.slice(0, 10));
-  if (later.length > 0) await rules.saveSchedule(bookingId, quoteNow.currency, later);
+  await rules.saveSchedule(
+    bookingId,
+    quoteNow.currency,
+    planAfterCheckout({
+      rules: await rules.listRules(),
+      totalMinor: quoteNow.totalMinor,
+      paidMinor: quoteNow.dueNowMinor,
+      currency: quoteNow.currency,
+      propertyId: hold.propertyId,
+      channel: "direct",
+      arrival: hold.arrivalDate,
+      bookedOn: deps.clock.today(prop?.timezone ?? "UTC").toString(),
+    }),
+  );
 
   // the direct thread (spec 10 §10.6), the door code (spec 15 M7 exit), the portal link, the mail (BE-7)
   const [b] = await rawRows<{ guest_id: string | null; code: string | null }>(

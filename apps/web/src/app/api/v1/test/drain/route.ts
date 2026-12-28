@@ -1,4 +1,4 @@
-import { FakePayoutProvider, type DomainEvent } from "@pms/core";
+import { FakeClock, FakePayoutProvider, type DomainEvent } from "@pms/core";
 import {
   AriStorePerCall,
   asSystem,
@@ -11,13 +11,17 @@ import {
 } from "@pms/db";
 import { withIdMap } from "@pms/connectivity";
 import {
+  checkPaymentAttempts,
   closeThreadRemote,
+  collectDuePayments,
   deliverRequestDecision,
   computeAlerts,
   deliverNotice,
   deliverOutbound,
   deriveAvailability,
   carryOutPayout,
+  followBill,
+  followUpPaymentLinks,
   nightlyRollups,
   generateDueStatements,
   judgeCalendarsAgain,
@@ -80,6 +84,8 @@ export const POST = publicRoute("test_hook", async (req) => {
     expireHoldsNow?: boolean;
     /** Test-only: read every linked calendar now instead of within ten minutes (LINK-1). */
     calendarsNow?: boolean;
+    /** Test-only: ask for what is due, and remind, as on this day at noon (spec 10 §10.4c). */
+    paymentsOn?: string;
     /** spec 12: metering, billing close, dunning, plugin deliveries and exports for the org. */
     platform?: boolean;
   };
@@ -114,6 +120,7 @@ export const POST = publicRoute("test_hook", async (req) => {
       await deriveAvailability(c.db.db, e, log, Date.now());
       await replanOperations(opsDeps, e);
       await judgeCalendarsAgain(calendarDeps, e);
+      await followBill(opsDeps, e);
       replanned++;
     } else if (e.type === "booking.unmapped") await tellOfUnmappedBooking(opsDeps, e);
     else if (e.type === "booking.extra_agreed") await replanForExtra(opsDeps, e);
@@ -140,6 +147,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     log,
     mailer: c.mailer,
     appUrl: c.config.NEXT_PUBLIC_APP_URL,
+    payments: c.payments,
   };
   const closeRemote = async (e: DomainEvent) => {
     if (e.type !== "thread.close") return;
@@ -159,6 +167,17 @@ export const POST = publicRoute("test_hook", async (req) => {
   const messages = await pollThreads(messagingDeps, body.orgId);
   const reviews = await pollReviews(messagingDeps, body.orgId);
   const requests = await pollRequests(messagingDeps, body.orgId);
+  // spec 10 §10.4c: payments begun elsewhere, instalments whose day has come, one reminder
+  const onDay = {
+    ...messagingDeps,
+    clock: body.paymentsOn ? new FakeClock(`${body.paymentsOn}T12:00:00Z`) : c.clock,
+  };
+  const payments = {
+    checked: await checkPaymentAttempts(messagingDeps),
+    ...(body.paymentsOn
+      ? { collected: await collectDuePayments(onDay), links: await followUpPaymentLinks(onDay) }
+      : {}),
+  };
   const automation = { sent: 0, skipped: 0, failed: 0 };
   for (const orgId of await orgsWithAutomation(c.db.db)) {
     if (body.orgId && orgId !== body.orgId) continue;
@@ -282,6 +301,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     messages,
     reviews,
     requests,
+    payments,
     automation,
     autopilot,
     delivered,

@@ -26,6 +26,8 @@ import { overduePushes } from "../ari-events.js";
 import { orgsWithAutopilot, runAutopilot } from "../autopilot.js";
 import { forgetAnswers } from "../check-in.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
+import { followBill } from "../instalments.js";
+import { checkPaymentAttempts, followUpPaymentLinks } from "../payment-requests.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
 import { pushChannelPrices } from "../channel-prices.js";
@@ -169,7 +171,13 @@ export function buildWorkerDeps(w: WorkerWiring) {
     ops: { ...base, lock: w.lock },
     calendars: { ...base, lock: w.lock, calendars: w.calendars },
     // spec 09: threads and reviews mirrored from the provider; direct threads go out over mail
-    messaging: { ...base, provider: w.provider, mailer: w.mailer, appUrl: w.appUrl },
+    messaging: {
+      ...base,
+      provider: w.provider,
+      mailer: w.mailer,
+      appUrl: w.appUrl,
+      payments: w.payments,
+    },
     // the team hears about it by mail, in their own language
     notice: { db: w.db, clock: w.clock, log: w.log, mailer: w.mailer, appUrl: w.appUrl },
     // spec 17: statements, PDFs and payouts
@@ -258,6 +266,8 @@ export async function handleQueueJob(
           // something else now, and two guests for one bed are told about at once
           await judgeCalendarsAgain(d.calendars, ev);
           await watchDoubleBookings(d.ops, ev.orgId);
+          // §10.4b: what the guest still has to pay, and when, follows the stay
+          await followBill(d.ops, ev);
           // YR-1: a booking or a cancellation changes demand and opens or closes gaps
           const { propertyId } = ev.payload as { propertyId?: string };
           if (propertyId)
@@ -601,13 +611,16 @@ export async function runSystemJob(
       return;
     }
     case "payments.collect": {
-      const r = await collectDuePayments({
-        db,
-        payments: d.engine.payments,
-        clock: w.clock,
-        log,
-      });
-      if (r.charged + r.failed + r.cancelled > 0) log.info(r, "payments.collect.run");
+      const r = {
+        ...(await collectDuePayments(d.engine)),
+        ...(await followUpPaymentLinks(d.engine)),
+      };
+      if (Object.values(r).some((n) => n > 0)) log.info(r, "payments.collect.run");
+      return;
+    }
+    case "payments.check": {
+      const r = await checkPaymentAttempts(d.engine);
+      if (r.paid > 0) log.info(r, "payments.check.run");
       return;
     }
     case "holds.abandoned": {
@@ -735,7 +748,9 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "daily_close", pattern: "20 * * * *" },
   { name: "retention.purge", pattern: "40 4 * * *" },
   { name: "holds.expire", every: 60_000 },
-  { name: "payments.collect", pattern: "0 6 * * *" },
+  // every hour, because it is morning somewhere: each listing is served in its own daytime
+  { name: "payments.collect", pattern: "5 * * * *" },
+  { name: "payments.check", every: 300_000 },
   { name: "usage.meter", pattern: "45 2 * * *" },
   { name: "billing.close", pattern: "0 5 * * *" },
   { name: "dunning.run", pattern: "30 5 * * *" },

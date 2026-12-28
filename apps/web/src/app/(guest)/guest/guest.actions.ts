@@ -3,9 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
+  askForPayment,
   guestCancel,
   guestMessage,
   orderStayExtra,
+  PaymentLinkError,
+  paymentUrl,
   StayExtraError,
   withdrawStayExtra,
 } from "@pms/jobs";
@@ -58,6 +61,23 @@ export const withdrawExtraAction = withGuestSession<[FormData], void>(async (ctx
     withdrawStayExtra(await extraDeps(), ctx.tx, ctx.orgId, ctx.bookingId, str(fd, "id")),
   );
   ctx.goTo(`/guest#offer-${str(fd, "kind")}`);
+});
+
+/** Pays what is open now instead of waiting to be asked (spec 10 §10.4c): the page of a payment link. */
+export const payNowAction = withGuestSession<[], void>(async (ctx) => {
+  const deps = await engineDeps();
+  try {
+    const link = await askForPayment(deps, ctx.tx, ctx.orgId, {
+      bookingId: ctx.bookingId,
+      kind: "balance",
+    });
+    const url = await paymentUrl({ ...deps, appUrl: "" }, ctx.tx, ctx.orgId, link);
+    ctx.goTo(url!);
+  } catch (e) {
+    // paid meanwhile, on another device or at the door: the bill says so
+    if (!(e instanceof PaymentLinkError)) throw e;
+    ctx.goTo("/guest");
+  }
 });
 
 /** Self-service cancellation where the policy allows it, fee shown first (spec 10 §10.6). */

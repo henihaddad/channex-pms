@@ -9,7 +9,6 @@ import {
   checkSellable,
   directBookingChange,
   Id,
-  planPayments,
   splitFullName,
   spreadTotal,
   type BookingRevisionPayload,
@@ -20,7 +19,6 @@ import {
   DrizzleBookingEngineRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
-  DrizzlePaymentRuleRepository,
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   type FolioView,
@@ -32,12 +30,13 @@ import {
   sql,
   type TaskRow,
 } from "@pms/db";
-import { issueCredential, recomputeAvailability, replanProperty } from "@pms/jobs";
+import { issueCredential, noLinkFor, recomputeAvailability, replanProperty } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import {
   applyDirect,
   cancelDirectBooking,
   createStaffBooking,
+  ruledPayments,
   DIRECT_SOURCES,
   staffCheck,
 } from "@/server/reservations";
@@ -214,6 +213,8 @@ export interface BookingConversation {
     id: string;
     direction: "inbound" | "outbound";
     author: string | null;
+    /** Written by a rule, the autopilot, a payment or a check-in, not by a person. */
+    automatic: boolean;
     body: string;
     sentAt: string;
   }>;
@@ -241,6 +242,7 @@ export const loadBookingConversation = withPermission<[string], BookingConversat
           id: m.id,
           direction: m.direction === "inbound" ? "inbound" : "outbound",
           author: m.authorName,
+          automatic: m.authorType === "automation",
           body: m.body,
           sentAt: m.sentAt,
         })),
@@ -731,6 +733,11 @@ const staffSchema = z.object({
   source: z.enum(["staff", "phone", "walk_in", "direct"]).default("staff"),
   /** The closed nights that are kept free for this guest: they open with the booking. */
   kept: z.string().optional(),
+  /** A checkbox: the payment rules ask the guest on their days. */
+  byRules: z
+    .string()
+    .optional()
+    .transform((v) => v === "1"),
 });
 
 export interface StaffBookingState {
@@ -750,8 +757,10 @@ export interface StaffQuote {
   nightly: Array<{ date: string; amountMinor: number }>;
   /** The longest minimum stay that applies on arrival, when one does. */
   minStay: number | null;
-  /** What the payment rules ask for at booking (spec 10 §10.4), when they ask for anything. */
-  dueNow: { name: string; amountMinor: number } | null;
+  /** What the payment rules ask of this stay (spec 10 §10.4b); `dueOn` null is right away. */
+  asks: Array<{ name: string; dueOn: string | null; amountMinor: number }>;
+  /** Whether a guest can be asked by a payment link at all. */
+  byLink: boolean;
 }
 
 export const quoteStaffBookingAction = withPermission<
@@ -782,16 +791,7 @@ export const quoteStaffBookingAction = withPermission<
         ? spreadTotal(check.nightly, i.totalMinor)
         : check.nightly;
     const totalMinor = Object.values(nightly).reduce((a, b) => a + b, 0);
-    const today = c.clock.today("UTC").toString();
-    const due = planPayments({
-      rules: await new DrizzlePaymentRuleRepository(ctx.tx, ctx.orgId).listRules(),
-      totalMinor,
-      currency,
-      propertyId: i.propertyId,
-      channel: "direct",
-      arrival: i.arrivalDate,
-      bookedOn: today,
-    }).filter((x) => x.dueOn <= today);
+    const asks = await ruledPayments(ctx, { ...i, totalMinor, currency });
     return {
       ok: check.ok,
       reasons: await sellReasonWords(ctx, check.reasons),
@@ -802,13 +802,12 @@ export const quoteStaffBookingAction = withPermission<
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([date, amountMinor]) => ({ date, amountMinor })),
       minStay,
-      dueNow:
-        due.length > 0
-          ? {
-              name: due.map((x) => x.name).join(", "),
-              amountMinor: due.reduce((a, x) => a + x.amountMinor, 0),
-            }
-          : null,
+      asks: asks.list.map((a) => ({
+        name: a.name,
+        dueOn: a.dueOn <= asks.today ? null : a.dueOn,
+        amountMinor: a.amountMinor,
+      })),
+      byLink: noLinkFor(c, null) === null,
     };
   },
 );

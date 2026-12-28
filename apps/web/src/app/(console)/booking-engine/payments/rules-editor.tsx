@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, useTransition } from "react";
+import { Fragment, useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import type { PaymentRule } from "@pms/core";
@@ -18,6 +18,7 @@ import {
   Th,
   Tr,
 } from "@/components/ui";
+import { bpsToPercent, decimalToMinor, minorToDecimal, percentToBps } from "@/lib/amounts";
 import { channelLabel, money } from "@/lib/format";
 import { deletePaymentRule, savePaymentRule, type PaymentRulesView } from "./payments.actions";
 
@@ -33,33 +34,53 @@ const empty = (): PaymentRule => ({
   position: 10,
 });
 
+/** What the form starts with for each way to say how much. */
+const typedOf = (amount: PaymentRule["amount"], currency: string): string =>
+  amount.kind === "percent"
+    ? bpsToPercent(amount.percentBps)
+    : amount.kind === "fixed"
+      ? minorToDecimal(amount.amountMinor, currency)
+      : "";
+
 /** One rule's form; the same shape edits an existing rule and creates a new one. */
 function RuleForm({
   rule,
   properties,
+  currency,
   onDone,
 }: {
   rule: PaymentRule;
   properties: PaymentRulesView["properties"];
+  currency: string;
   onDone: () => void;
 }) {
   const t = useTranslations("payments");
+  const id = useId();
   const [r, setR] = useState(rule);
+  const [typed, setTyped] = useState(() => typedOf(rule.amount, currency));
   const [pending, start] = useTransition();
+  const kind = r.amount.kind;
+  // basis points or minor units; null and undefined are "not a number yet"
   const value =
-    r.amount.kind === "percent"
-      ? r.amount.percentBps / 100
-      : r.amount.kind === "fixed"
-        ? r.amount.amountMinor / 100
-        : 0;
+    kind === "remainder"
+      ? 0
+      : kind === "percent"
+        ? percentToBps(typed)
+        : decimalToMinor(typed, currency);
+  const wrong = value == null || (kind === "percent" && value > 10_000);
+  const take = (next: PaymentRule["amount"]) => {
+    setR({ ...r, amount: next });
+    setTyped(typedOf(next, currency));
+  };
   const submit = () =>
     start(async () => {
+      if (value == null) return;
       await savePaymentRule({
         id: r.id || undefined,
         name: r.name,
         trigger: r.trigger,
         offsetDays: r.offsetDays,
-        amountKind: r.amount.kind,
+        amountKind: kind,
         amountValue: value,
         propertyIds: r.propertyIds,
         channels: r.channels,
@@ -73,9 +94,10 @@ function RuleForm({
       className="grid items-end gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-[2fr_1.4fr_1fr_1.4fr_1fr]"
       data-testid="payment-rule"
     >
-      <div>
-        <Label>{t("name")}</Label>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${id}-name`}>{t("name")}</Label>
         <Input
+          id={`${id}-name`}
           value={r.name}
           onChange={(e) => setR({ ...r, name: e.target.value })}
           placeholder={t("namePlaceholder")}
@@ -93,9 +115,10 @@ function RuleForm({
       {r.trigger === "confirmation" ? (
         <span />
       ) : (
-        <div>
-          <Label>{t("days")}</Label>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${id}-days`}>{t("days")}</Label>
           <Input
+            id={`${id}-days`}
             type="number"
             min={0}
             value={String(r.offsetDays)}
@@ -105,52 +128,46 @@ function RuleForm({
       )}
       <Select
         label={t("take")}
-        value={r.amount.kind}
+        value={kind}
         onChange={(v) =>
-          setR({
-            ...r,
-            amount:
-              v === "percent"
-                ? { kind: "percent", percentBps: 3000 }
-                : v === "fixed"
-                  ? { kind: "fixed", amountMinor: 10_000 }
-                  : { kind: "remainder" },
-          })
+          take(
+            v === "percent"
+              ? { kind: "percent", percentBps: 3000 }
+              : v === "fixed"
+                ? { kind: "fixed", amountMinor: decimalToMinor("100", currency) ?? 0 }
+                : { kind: "remainder" },
+          )
         }
       >
         <option value="percent">{t("percent")}</option>
         <option value="fixed">{t("fixed")}</option>
         <option value="remainder">{t("remainder")}</option>
       </Select>
-      {r.amount.kind === "remainder" ? (
+      {kind === "remainder" ? (
         <span />
       ) : (
-        <div>
-          <Label>{t("value")}</Label>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${id}-value`}>
+            {kind === "percent" ? "%" : t("valueIn", { currency })}
+          </Label>
           <Input
-            type="number"
-            min={0}
-            step="0.01"
-            value={String(value)}
-            onChange={(e) =>
-              setR({
-                ...r,
-                amount:
-                  r.amount.kind === "percent"
-                    ? { kind: "percent", percentBps: Math.round(Number(e.target.value) * 100) }
-                    : { kind: "fixed", amountMinor: Math.round(Number(e.target.value) * 100) },
-              })
-            }
+            id={`${id}-value`}
+            inputMode="decimal"
+            value={typed}
+            aria-invalid={wrong || undefined}
+            onChange={(e) => setTyped(e.target.value)}
           />
         </div>
       )}
-      <div className="sm:col-span-5">
-        <Label>{t("properties")}</Label>
-        <div className="flex flex-wrap gap-3 text-sm">
+      <div className="sm:col-span-5" role="group" aria-labelledby={`${id}-where`}>
+        <span id={`${id}-where`} className="text-sm font-semibold text-foreground">
+          {t("properties")}
+        </span>
+        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-2 text-sm">
           <Label>
             <input
               type="checkbox"
-              className="me-1"
+              className="me-1.5 accent-accent"
               checked={r.propertyIds.length === 0}
               onChange={() => setR({ ...r, propertyIds: [] })}
             />
@@ -160,7 +177,7 @@ function RuleForm({
             <Label key={p.id}>
               <input
                 type="checkbox"
-                className="me-1"
+                className="me-1.5 accent-accent"
                 checked={r.propertyIds.includes(p.id)}
                 onChange={(e) =>
                   setR({
@@ -174,24 +191,24 @@ function RuleForm({
               {p.title}
             </Label>
           ))}
-          <Label>
-            <input
-              type="checkbox"
-              className="me-1"
-              checked={r.enabled}
-              onChange={(e) => setR({ ...r, enabled: e.target.checked })}
-            />
-            {t("enabled")}
-          </Label>
         </div>
       </div>
-      <div className="flex gap-2 sm:col-span-5">
-        <Button onClick={submit} disabled={pending || r.name.trim() === ""} size="sm">
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-5">
+        <Button onClick={submit} disabled={pending || wrong || r.name.trim() === ""} size="sm">
           {t("save")}
         </Button>
         <Button variant="ghost" size="sm" disabled={pending} onClick={onDone}>
           {t("cancel")}
         </Button>
+        <Label className="ms-2">
+          <input
+            type="checkbox"
+            className="me-1.5 accent-accent"
+            checked={r.enabled}
+            onChange={(e) => setR({ ...r, enabled: e.target.checked })}
+          />
+          {t("enabled")}
+        </Label>
         {r.id ? (
           <Button
             variant="danger"
@@ -211,17 +228,26 @@ function RuleForm({
 /**
  * The organisation's payment rules as the design lists them (board "Payment rules"): one row
  * per rule in the order they run, with when, which channels and properties, how much and
- * whether it is on. Editing opens the rule's form under its row.
+ * whether it is on. Editing opens the rule's form under its row; which one is in the address
+ * (`editing`), so that the page can ask for the password before the form opens.
  */
-export function RulesTable({ view }: { view: PaymentRulesView }) {
+export function RulesTable({
+  view,
+  editing,
+}: {
+  view: PaymentRulesView;
+  /** The id of the rule whose form is open, or "new". */
+  editing: string | null;
+}) {
   const t = useTranslations("payments");
   const locale = useLocale();
   const router = useRouter();
-  const [editing, setEditing] = useState<string | null>(null);
-  const done = () => {
-    setEditing(null);
-    router.refresh();
-  };
+  const [opening, open] = useTransition();
+  const edit = (rule: string | null) =>
+    open(() =>
+      router.push(`/financials/payment-rules${rule ? `?edit=${rule}` : ""}`, { scroll: false }),
+    );
+  const done = () => edit(null);
   const when = (r: PaymentRule) =>
     r.trigger === "confirmation"
       ? t("whenConfirmed")
@@ -252,7 +278,8 @@ export function RulesTable({ view }: { view: PaymentRulesView }) {
         <Button
           variant="secondary"
           size="sm"
-          onClick={() => setEditing("new")}
+          disabled={opening}
+          onClick={() => edit("new")}
           data-testid="add-payment-rule"
         >
           + {t("add")}
@@ -294,7 +321,8 @@ export function RulesTable({ view }: { view: PaymentRulesView }) {
                     variant="ghost"
                     size="sm"
                     className="ms-2"
-                    onClick={() => setEditing(editing === r.id ? null : r.id)}
+                    disabled={opening}
+                    onClick={() => edit(editing === r.id ? null : r.id)}
                   >
                     {t("edit")}
                   </Button>
@@ -303,7 +331,12 @@ export function RulesTable({ view }: { view: PaymentRulesView }) {
               {editing === r.id ? (
                 <Tr className="hover:bg-transparent">
                   <Td colSpan={6} className="bg-surface-secondary">
-                    <RuleForm rule={r} properties={view.properties} onDone={done} />
+                    <RuleForm
+                      rule={r}
+                      properties={view.properties}
+                      currency={view.currency}
+                      onDone={done}
+                    />
                   </Td>
                 </Tr>
               ) : null}
@@ -312,7 +345,12 @@ export function RulesTable({ view }: { view: PaymentRulesView }) {
           {editing === "new" ? (
             <Tr className="hover:bg-transparent">
               <Td colSpan={6} className="bg-surface-secondary">
-                <RuleForm rule={empty()} properties={view.properties} onDone={done} />
+                <RuleForm
+                  rule={empty()}
+                  properties={view.properties}
+                  currency={view.currency}
+                  onDone={done}
+                />
               </Td>
             </Tr>
           ) : null}

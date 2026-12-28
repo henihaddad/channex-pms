@@ -112,8 +112,8 @@ export async function currentUserEmail(ctx: ActorCtx): Promise<string | null> {
 
 /** What fills a template with real values: the clock, the key and our own address. */
 export async function templateDeps(): Promise<StayOfferDeps> {
-  const { clock, crypto, config } = await container();
-  return { clock, crypto, appUrl: config.NEXT_PUBLIC_APP_URL };
+  const { clock, crypto, config, payments } = await container();
+  return { clock, crypto, payments, appUrl: config.NEXT_PUBLIC_APP_URL };
 }
 
 /** A rule's message edited beside the rule: when the body changed, the template is saved with it. */

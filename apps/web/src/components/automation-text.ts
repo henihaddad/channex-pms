@@ -13,6 +13,7 @@ const PLAIN: Record<string, string> = {
   "no link to the guest page on this channel": "noPage",
   "the door code waits for the online check-in": "waits",
   "no online check-in for this stay": "noCheckIn",
+  "nothing to pay by a link for this stay": "noPay",
 };
 
 /**

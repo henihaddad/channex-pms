@@ -53,6 +53,8 @@ describe("agent operations", () => {
         "add_stay_extra",
         "list_extra_requests",
         "answer_extra_request",
+        "list_payment_requests",
+        "request_payment",
         "get_check_in",
         "send_check_in_link",
         "let_guest_in",

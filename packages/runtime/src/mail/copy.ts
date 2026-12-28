@@ -318,6 +318,21 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "Booking {reference}, {from} to {to}, was cancelled. This part of what they paid could not be sent back online. Pay it back yourself, then record the refund on the booking.",
         button: "Open the booking",
       },
+      payment_received: {
+        subject: "{amount} received for {property}",
+        text: "The guest of booking {reference}, {from} to {to}, paid by your link. It is on the bill already.",
+        button: "Open the booking",
+      },
+      payment_unpaid: {
+        subject: "{amount} for {property} is still not paid",
+        text: "The guest of booking {reference}, {from} to {to}, has a payment link and has not paid by it. A word from you helps now. If they pay another way, record it on the booking.",
+        button: "Open the booking",
+      },
+      payment_by_hand: {
+        subject: "Collect {amount} for {property}",
+        text: "This payment of booking {reference}, {from} to {to}, is due and could not be collected online: {detail}. Collect it another way, then record it on the booking.",
+        button: "Open the booking",
+      },
       payout_failed: {
         subject: "{amount} did not reach {owner}",
         text: "The payout for {period} failed: {detail}. The statement is still open, so you can start the payout again.",
@@ -452,6 +467,21 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "La réservation {reference}, du {from} au {to}, a été annulée. Cette part de ce qui a été payé n’a pas pu être renvoyée en ligne. Remboursez-la vous-même, puis notez-le sur la réservation.",
         button: "Ouvrir la réservation",
       },
+      payment_received: {
+        subject: "{amount} reçus pour {property}",
+        text: "Le voyageur de la réservation {reference}, du {from} au {to}, a payé avec votre lien. Le paiement est déjà sur la facture.",
+        button: "Ouvrir la réservation",
+      },
+      payment_unpaid: {
+        subject: "{amount} pour {property} : toujours impayé",
+        text: "Le voyageur de la réservation {reference}, du {from} au {to}, a reçu un lien de paiement et n’a pas encore payé. Un mot de votre part peut aider. S’il paie autrement, notez-le sur la réservation.",
+        button: "Ouvrir la réservation",
+      },
+      payment_by_hand: {
+        subject: "{amount} à encaisser pour {property}",
+        text: "Ce paiement de la réservation {reference}, du {from} au {to}, est dû et n’a pas pu être encaissé en ligne : {detail}. Encaissez-le autrement, puis notez-le sur la réservation.",
+        button: "Ouvrir la réservation",
+      },
       payout_failed: {
         subject: "{amount} : le versement à {owner} a échoué",
         text: "Il s’agit du versement de {period}. Motif donné : {detail}. Le relevé reste à payer : vous pouvez relancer le versement.",
@@ -582,6 +612,21 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
       refund_by_hand: {
         subject: "أعيدوا {amount} إلى ضيف {property}",
         text: "أُلغي الحجز {reference}، من {from} إلى {to}. تعذّر إرسال هذا الجزء من المبلغ المدفوع عبر الإنترنت. أعيدوه بأنفسكم، ثم سجّلوا ذلك على الحجز.",
+        button: "فتح الحجز",
+      },
+      payment_received: {
+        subject: "وصل مبلغ {amount} عن {property}",
+        text: "دفع ضيف الحجز {reference}، من {from} إلى {to}، عبر الرابط الذي أرسلتموه. المبلغ مسجّل في الحساب.",
+        button: "فتح الحجز",
+      },
+      payment_unpaid: {
+        subject: "لم يُدفع بعد مبلغ {amount} عن {property}",
+        text: "لدى ضيف الحجز {reference}، من {from} إلى {to}، رابط للدفع ولم يدفع به بعد. قد تفيد كلمة منكم الآن. وإذا دفع بطريقة أخرى فسجّلوا ذلك على الحجز.",
+        button: "فتح الحجز",
+      },
+      payment_by_hand: {
+        subject: "حصّلوا {amount} عن {property}",
+        text: "حان موعد هذه الدفعة من الحجز {reference}، من {from} إلى {to}، وتعذّر تحصيلها عبر الإنترنت: {detail}. حصّلوها بطريقة أخرى ثم سجّلوها على الحجز.",
         button: "فتح الحجز",
       },
       payout_failed: {

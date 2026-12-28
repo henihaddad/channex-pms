@@ -164,7 +164,8 @@ export async function financialOverview(
   );
   const [scheduled] = await rawRows<{ n: number }>(
     tx,
-    sql`select count(*)::int as n from payment_schedule where state = 'scheduled'`,
+    sql`select count(*)::int as n from payment_schedule
+        where state = 'scheduled' and amount_minor > 0`,
   );
   const due = await rawRows<{
     bookingId: string;

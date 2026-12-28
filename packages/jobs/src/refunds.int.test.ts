@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FakePaymentProvider, Id, paidOf } from "@pms/core";
+import { FakePaymentProvider, Id, paidOf, type FolioLineKind, type PaymentMethod } from "@pms/core";
 import {
   DrizzleBillingRepository,
   DrizzlePropertyRepository,
@@ -73,7 +73,7 @@ async function paidByCard(stay: string, amountMinor: number): Promise<string> {
   });
   return pay(stay, "card", amountMinor, intent.intentId);
 }
-const pay = (stay: string, method: string, amountMinor: number, providerRef?: string) =>
+const pay = (stay: string, method: PaymentMethod, amountMinor: number, providerRef?: string) =>
   billing(async (b) =>
     b.addPayment(await b.ensureFolio(stay), {
       method,
@@ -81,7 +81,7 @@ const pay = (stay: string, method: string, amountMinor: number, providerRef?: st
       ...(providerRef ? { providerRef } : {}),
     }),
   );
-const charge = (stay: string, kind: string, description: string, amountMinor: number) =>
+const charge = (stay: string, kind: FolioLineKind, description: string, amountMinor: number) =>
   billing(async (b) =>
     b.addLine(await b.ensureFolio(stay), { kind, description, date: "2026-11-01", amountMinor }),
   );
@@ -211,7 +211,7 @@ describe("a stay that the channel collected", () => {
 const engine = () => ({
   ...deps(),
   db: h.handle.db,
-  mailer: { send: async () => ({ id: "m" }) },
+  mailer: { send: () => Promise.resolve() },
 });
 
 describe("a cancellation", () => {

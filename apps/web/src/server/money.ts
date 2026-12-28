@@ -8,7 +8,7 @@ import {
   RefundError,
   type CancellationPreview,
 } from "@pms/jobs";
-import { decimalToMinor } from "@/lib/amounts";
+import { decimalToMinor } from "../lib/amounts";
 import { container } from "./container";
 import { HttpProblem, notFound } from "./errors";
 import type { ActorCtx } from "./with-permission";

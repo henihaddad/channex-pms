@@ -314,7 +314,8 @@ when** (property, room / unit with its sleeping capacity, dates, party), **2 · 
 **3 · Price and payment** (rate plan, a **Total** that overrides the rate plan's price, spread
 over the nights in proportion and in whole minor units, the source, whether the money is
 already in, recorded on the folio as a payment, and an internal note), with a summary that
-stays in view: nightly lines, total, what the payment rules ask for now, **Create
+stays in view: nightly lines, total, what the payment rules ask for and when, with a box that lets
+them ask the guest by themselves ([10 §10.4b](./10-booking-engine.md#104b-payment-rules)), **Create
 reservation** and **Cancel**. The availability check under section 1 is the same check the
 create runs ("Available. 3 nights · minimum stay 2 · …" or the reasons it is not). Typing a
 name looks up returning guests (sealed names, so `booking:read_pii`, audited) and picking one

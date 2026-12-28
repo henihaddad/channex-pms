@@ -83,6 +83,11 @@ export interface PermissionOptions<A extends unknown[]> {
   auditInput?: (...args: A) => unknown;
   /** Force step-up even when the role table does not mark the permission `!`. */
   stepUp?: boolean;
+  /**
+   * Set by what a page asks before it opens: the page itself, where the password leads. Without
+   * it somebody goes back to the page whose button they pressed, and presses it once more.
+   */
+  opens?: (...args: A) => string;
   /** Redact these input keys from the audit `after` payload. */
   redact?: readonly string[];
   /** Reads of non-PII data are permission-checked but not written to the audit log. Default true. */
@@ -290,6 +295,7 @@ export function withPermission<A extends unknown[], O>(
     } catch (e) {
       // a form action that needs step-up sends the browser to re-authenticate and back (spec 02 §2.6)
       if (e instanceof HttpProblem && e.code === "step_up_required" && !opts.routeFlavour) {
+        if (opts.opens) redirect(`/step-up?next=${encodeURIComponent(opts.opens(...args))}`);
         const referer = (await headers()).get("referer");
         let next = "/";
         if (referer) {

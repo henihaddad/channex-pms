@@ -235,6 +235,39 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("asks a guest for a payment and sees who has not paid", async () => {
+    const calls: Array<[string, string, unknown]> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push([
+        init?.method ?? "GET",
+        input instanceof Request ? input.url : input.toString(),
+        init?.body ? JSON.parse(init.body as string) : undefined,
+      ]);
+      return new Response(JSON.stringify({ payments: [] }), { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", token: "t", fetch: fake });
+    await c.payments.waiting();
+    await c.reservations.payments("r");
+    await c.reservations.requestPayment("r", { propertyId: "p", send: true });
+    await c.reservations.requestPayment("r", {
+      propertyId: "p",
+      amountMinor: 4_500,
+      label: "Taxi",
+      addToBill: true,
+    });
+    const api = "https://pms.example/api/v1";
+    expect(calls).toEqual([
+      ["GET", `${api}/payment-requests`, undefined],
+      ["GET", `${api}/payment-requests?reservationId=r`, undefined],
+      ["POST", `${api}/reservations/r/payment-requests`, { propertyId: "p", send: true }],
+      [
+        "POST",
+        `${api}/reservations/r/payment-requests`,
+        { propertyId: "p", amountMinor: 4_500, label: "Taxi", addToBill: true },
+      ],
+    ]);
+  });
+
   it("follows a check-in, sends its link, lets a guest in and keeps the record of a report", async () => {
     const calls: Array<[string, string, unknown]> = [];
     const fake: typeof fetch = async (input, init) => {

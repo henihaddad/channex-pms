@@ -32,6 +32,7 @@ import { createLogger } from "@pms/runtime";
 import { applyDirectRevision } from "./booking-engine.js";
 import { judgeCalendarsAgain } from "./calendar-links.js";
 import { watchDoubleBookings } from "./double-bookings.js";
+import { followBill } from "./instalments.js";
 import { deriveAvailability } from "./worker/availability-derive.js";
 import { syncThreads } from "./messaging.js";
 import { issueCredential, replanForExtra, replanOperations } from "./operations.js";
@@ -113,6 +114,7 @@ export async function openTestHouse(slug: string) {
           await replanOperations(d, e);
           await judgeCalendarsAgain(d, e);
           await watchDoubleBookings(d, ORG);
+          await followBill(d, e);
         }
         if (e.type === "booking.extra_agreed") await replanForExtra(d, e);
         if (e.type === "booking.unmapped") await tellOfUnmappedBooking(d, e);

@@ -49,6 +49,19 @@ export function SiteHeader({
   );
 }
 
+/** The padlock line of a page that takes a card, in place of the site's navigation. */
+export function SecureLine({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-muted">
+      <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true" fill="none">
+        <rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
+        <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" strokeWidth="1.4" />
+      </svg>
+      {children}
+    </span>
+  );
+}
+
 /** A header link: muted text, or the outlined pill for the one action ("Manage a booking"). */
 export function SiteLink({
   href,

@@ -809,10 +809,9 @@ export default async function InboxPage({
                             t("automation"),
                             `${m.automationRuleName}${m.automationRuleVersion ? ` v${m.automationRuleVersion}` : ""}`,
                           ]
-                        : [
-                            ta("title"),
-                            answer && ta("thread.from", { sources: sourcesOf(answer.parts) }),
-                          ]
+                        : answer
+                          ? [ta("title"), ta("thread.from", { sources: sourcesOf(answer.parts) })]
+                          : [t("automation")]
                       : m.authorType === "system"
                         ? [t("system")]
                         : m.authorType === "guest"
@@ -834,7 +833,7 @@ export default async function InboxPage({
                       data-kind={m.kind}
                       data-delivery={m.deliveryState ?? ""}
                     >
-                      <p dir="auto" className="whitespace-pre-wrap">
+                      <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">
                         {m.body}
                       </p>
                       {m.attachments.map((a) => (

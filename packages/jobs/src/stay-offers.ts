@@ -17,8 +17,10 @@ import {
   type OfferChoice,
   type OfferMoment,
   type OfferPrice,
+  type PaymentProvider,
   type StayOffer,
   type StayOfferSettings,
+  type TemplateContext,
   type WhyClosed,
 } from "@pms/core";
 import {
@@ -32,6 +34,7 @@ import {
 } from "@pms/db";
 import { autopilotPhrases } from "./autopilot-phrases.js";
 import { checkInFor, checkInLink } from "./check-in.js";
+import { balanceLink } from "./payment-requests.js";
 import { guestLanguageOf } from "./stay-extra-phrases.js";
 import { offersText } from "./stay-offer-text.js";
 
@@ -44,6 +47,8 @@ export interface StayOfferDeps {
   crypto: Crypto;
   /** Where the guest page lives; without it nothing can link there. */
   appUrl?: string;
+  /** Which payment service there is; without one no message can carry a payment link. */
+  payments?: Pick<PaymentProvider, "kind">;
 }
 
 export interface StayExtrasView {
@@ -278,18 +283,19 @@ export async function sampleStay(
 }
 
 /**
- * `{{stay.offers}}`, `{{stay.page}}` and `{{stay.check_in}}` of a template, worked out only for
- * a text that uses them: the first reads the calendar, all open the guest's link. Nothing to
- * offer or to ask leaves the variable out, so the message that was only about it is not sent.
+ * `{{stay.offers}}`, `{{stay.page}}`, `{{stay.check_in}}` and `{{stay.pay}}` of a template, worked
+ * out only for a text that uses them: the first reads the calendar, the next two open the guest's
+ * link, the last one asks for what is open. Nothing to offer or to ask leaves the variable out, so
+ * the message that was only about it is not sent.
  */
 export async function stayVariables(
   deps: StayOfferDeps,
   tx: Tx,
   orgId: string,
-  i: { body: string; bookingId: string; language: string | null },
-): Promise<{ stay?: { offers?: string; page?: string; check_in?: string } }> {
+  i: { body: string; bookingId: string; language: string | null; sample?: boolean },
+): Promise<Pick<TemplateContext, "stay">> {
   const used = new Set(variablesIn(i.body));
-  const stay: { offers?: string; page?: string; check_in?: string } = {};
+  const stay: NonNullable<TemplateContext["stay"]> = {};
   if (used.has("stay.offers") || used.has("stay.page")) {
     const view = await stayExtras(deps, tx, orgId, i.bookingId);
     if (!view) return {};
@@ -305,6 +311,11 @@ export async function stayVariables(
     const checkIn = await checkInFor(deps, tx, orgId, i.bookingId);
     const link = checkIn && (await checkInLink(deps, tx, orgId, checkIn));
     if (link) stay.check_in = link;
+  }
+  if (used.has("stay.pay") && deps.payments) {
+    const pay = { ...deps, payments: deps.payments };
+    const link = await balanceLink(pay, tx, orgId, i.bookingId, i.sample);
+    if (link) stay.pay = link;
   }
   return { stay };
 }

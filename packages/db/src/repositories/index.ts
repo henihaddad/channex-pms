@@ -158,7 +158,8 @@ export {
 export {
   DrizzleBookingEngineRepository,
   DrizzlePaymentRuleRepository,
-  duePayments,
+  staysWithDuePayments,
+  type ScheduledBill,
   type ScheduledPayment,
   type EngineSettings,
   type StorefrontProperty,
@@ -208,3 +209,11 @@ export {
   type FreeListing,
   type KeptPlace,
 } from "./double-bookings.js";
+export {
+  DrizzlePaymentRequestRepository,
+  attemptsToCheck,
+  linksToFollowUp,
+  type PaymentAttemptRow,
+  type PaymentRequestRow,
+  type StayMoney,
+} from "./payment-requests.js";

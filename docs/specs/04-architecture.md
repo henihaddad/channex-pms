@@ -308,6 +308,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/reservations/{id}/extras` | `booking:modify` | `add_stay_extra` |
   | `GET /api/v1/extras` (what guests asked for, checked against the calendar) | `booking:read` | `list_extra_requests` |
   | `POST /api/v1/extras/{id}/answer` | `booking:modify` | `answer_extra_request` |
+  | `GET /api/v1/payment-requests?reservationId` (who was asked for money and has not paid; with a reservation, its links and instalments, [10 §10.4c](./10-booking-engine.md#104c-payment-links)) | `folio:read` | `list_payment_requests` |
+  | `POST /api/v1/reservations/{id}/payment-requests` (a link for what is open, a part of it, or something new; `send` writes to the guest) | `charge:create` | `request_payment` |
   | `GET /api/v1/reservations/{id}/check-in` (what is done, whose answers are missing, whether the door code waits; never an answer, [10 §10.6a](./10-booking-engine.md#106a-online-check-in)) | `booking:read` | `get_check_in` |
   | `POST /api/v1/reservations/{id}/check-in/link` (writes to the guest) | `message:send` | `send_check_in_link` |
   | `POST /api/v1/reservations/{id}/check-in/let-in` | `booking:modify` | `let_guest_in` |

@@ -563,6 +563,7 @@ export const testSendAction = withPermission<
       ctx.orgId,
       rule.templateId,
       next?.id ?? null,
+      true,
     );
     if (!rendered) throw new HttpProblem(404, "not_found", "Template not found");
     const to = await currentUserEmail(ctx);

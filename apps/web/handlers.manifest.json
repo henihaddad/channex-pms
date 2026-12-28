@@ -95,6 +95,14 @@
   },
   {
     "file": "src/app/(console)/booking-engine/payments/payments.actions.ts",
+    "export": "mayEditPaymentRules",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/booking-engine/payments/payments.actions.ts",
     "export": "savePaymentRule",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1441,6 +1449,41 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/reservations/[id]/payment-links.actions.ts",
+    "export": "askForPaymentAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "charge:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/payment-links.actions.ts",
+    "export": "loadPaymentPanel",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "charge:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/payment-links.actions.ts",
+    "export": "previewAskAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "charge:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/payment-links.actions.ts",
+    "export": "sendLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "charge:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/payment-links.actions.ts",
+    "export": "withdrawLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "charge:create"
+  },
+  {
     "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
     "export": "askGuestsAction",
     "kind": "action",
@@ -2194,6 +2237,12 @@
   },
   {
     "file": "src/app/(guest)/guest/guest.actions.ts",
+    "export": "payNowAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/guest.actions.ts",
     "export": "sendGuestMessageAction",
     "kind": "action",
     "wrapper": "withGuestSession"
@@ -2203,6 +2252,20 @@
     "export": "withdrawExtraAction",
     "kind": "action",
     "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/pay/[token]/pay.actions.ts",
+    "export": "linkOpenedAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "payment_link"
+  },
+  {
+    "file": "src/app/(guest)/pay/[token]/pay.actions.ts",
+    "export": "payLinkAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "payment_link"
   },
   {
     "file": "src/app/(owner)/owner/portal.actions.ts",
@@ -2696,6 +2759,13 @@
     "permission": "report:read"
   },
   {
+    "file": "src/app/api/v1/payment-requests/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "folio:read"
+  },
+  {
     "file": "src/app/api/v1/pricing/channels/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2838,6 +2908,13 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/payment-requests/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "charge:create"
   },
   {
     "file": "src/app/api/v1/reservations/[id]/registration/route.ts",

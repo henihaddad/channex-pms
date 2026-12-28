@@ -1,5 +1,12 @@
 import type { Clock, Crypto } from "@pms/core";
-import { BOOKING_DUE, DrizzleOwnerRepository, rawRows, sql, type Tx } from "@pms/db";
+import {
+  BOOKING_DUE,
+  DrizzleOwnerRepository,
+  DrizzlePaymentRequestRepository,
+  rawRows,
+  sql,
+  type Tx,
+} from "@pms/db";
 
 /**
  * Everything about money that is waiting on a person (spec 11 §11.5b).
@@ -41,11 +48,25 @@ export interface MoneyQueue {
   /** Direct-booking instalments the payment rules want charged today or earlier. */
   instalmentsDue: Array<{
     id: string;
+    bookingId: string;
     reference: string;
     dueOn: string;
     amountMinor: number;
     currency: string;
     attempts: number;
+  }>;
+  /** Payment links that guests were sent and did not pay yet, the longest waiting first. */
+  paymentLinks: Array<{
+    id: string;
+    bookingId: string;
+    reference: string;
+    /** What it is for; null is whatever is open on the bill. */
+    label: string | null;
+    amountMinor: number;
+    currency: string;
+    /** Null for a link that the team passed on by itself. */
+    sentAt: string | null;
+    seenAt: string | null;
   }>;
   /** Stays whose folio still owes, most owed first. */
   unpaidFolios: Array<{
@@ -123,13 +144,26 @@ export async function moneyQueue(
     instalmentsDue: await rawRows(
       tx,
       // the instalment's own currency, not the booking's: a rule states the amount it takes
-      sql`select ps.id, coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
+      sql`select ps.id, b.id as "bookingId",
+                 coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
                  ps.due_on::text as "dueOn", ps.amount_minor as "amountMinor",
                  ps.currency, ps.attempts
           from payment_schedule ps join booking b on b.id = ps.booking_id
-          where ps.state = 'scheduled' and ps.due_on <= ${today}
+          where ps.state = 'scheduled' and ps.amount_minor > 0 and ps.due_on <= ${today}
           order by ps.due_on limit 25`,
     ),
+    paymentLinks: (
+      await new DrizzlePaymentRequestRepository(tx, orgId, deps.crypto).waiting(25)
+    ).map((r) => ({
+      id: r.id,
+      bookingId: r.bookingId,
+      reference: r.reference,
+      label: r.label,
+      amountMinor: Math.min(r.amountMinor ?? r.openMinor, r.openMinor),
+      currency: r.currency,
+      sentAt: r.sentAt,
+      seenAt: r.seenAt,
+    })),
     // a room is owed from the booking on, and a stay that the channel collected owes only what was charged here
     unpaidFolios: await rawRows(
       tx,

@@ -184,9 +184,19 @@ export const paymentSchedule = pgTable(
     name: text("name").notNull(),
     dueOn: date("due_on", { mode: "string" }).notNull(),
     amountMinor: integer("amount_minor").notNull(),
+    /**
+     * What the rule said when the stay was booked, so that the amount and the day can follow the
+     * bill (spec 10 §10.4b). A fixed sum without a value is the amount it started with.
+     */
+    trigger: text("trigger").notNull().default("confirmation"),
+    offsetDays: integer("offset_days").notNull().default(0),
+    amountKind: text("amount_kind").notNull().default("fixed"),
+    amountValue: integer("amount_value"),
     currency: text("currency").notNull(),
     state: text("state").notNull().default("scheduled"), // scheduled|paid|failed|cancelled
     attempts: integer("attempts").notNull().default(0),
+    /** The day it was last tried, on the clock of the listing: once a day is enough. */
+    triedOn: date("tried_on", { mode: "string" }),
     lastError: text("last_error"),
     paymentId: uuid("payment_id"),
     createdAt: ts("created_at").notNull().default(now()),

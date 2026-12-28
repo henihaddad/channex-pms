@@ -44,6 +44,7 @@ import {
   sendCheckInLink,
 } from "./check-in-ops";
 import { addStayExtra, answerExtraRequest, getStayExtras, listExtraRequests } from "./extras-ops";
+import { listPaymentRequests, requestPayment } from "./payment-ops";
 import {
   addCalendarLink,
   listCalendarLinks,
@@ -441,6 +442,12 @@ export const createReservation = op({
       .optional()
       .describe("Total for the stay in minor units, overriding the rate plan's price"),
     note: z.string().max(2000).optional().describe("Internal note on the reservation"),
+    askByRules: z
+      .boolean()
+      .default(false)
+      .describe(
+        "Let the host's payment rules ask the guest for the money on their days, by a payment link in the guest's language (email needed)",
+      ),
   }),
   rest: { method: "POST", path: "/api/v1/reservations", status: 201 },
   run: async (ctx, i) => {
@@ -452,6 +459,7 @@ export const createReservation = op({
       totalMinor: i.totalMinor ?? null,
       payment: "later",
       source: "staff",
+      byRules: i.askByRules,
     });
     if (!r.ok) throw new HttpProblem(422, "not_sellable", r.error, r.reasons.join("; "));
     return { reservationId: r.bookingId, status: "new" };
@@ -863,6 +871,8 @@ export const OPS: readonly Op[] = [
   addStayExtra,
   listExtraRequests,
   answerExtraRequest,
+  listPaymentRequests,
+  requestPayment,
   getCheckIn,
   sendCheckInLink,
   letGuestInOp,

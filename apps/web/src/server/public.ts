@@ -8,6 +8,8 @@ export type PublicReason =
   | "webhook"
   | "booking_engine"
   | "guest_portal"
+  /** The page behind a payment link: the token in the address names one link of one booking. */
+  | "payment_link"
   | "catalogue"
   | "calendar_export"
   | "test_hook"

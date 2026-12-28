@@ -130,6 +130,7 @@ export function StaffBookingForm({
   const [phone, setPhone] = useState("");
   const [language, setLanguage] = useState("");
   const [total, setTotal] = useState(initial.total ?? "");
+  const [payment, setPayment] = useState("later");
   const [quote, setQuote] = useState<StaffQuote | null>(null);
   const [matches, setMatches] = useState<ReturningGuest[]>([]);
   const [active, setActive] = useState(-1);
@@ -557,7 +558,7 @@ export function StaffBookingForm({
               </Select>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Select label={tr("payment")} name="payment" defaultValue="later">
+              <Select label={tr("payment")} name="payment" value={payment} onChange={setPayment}>
                 <option value="later">{tr("payLater")}</option>
                 <option value="card">{tr("payCard")}</option>
                 <option value="cash">{tr("payCash")}</option>
@@ -608,13 +609,43 @@ export function StaffBookingForm({
                 <dt>{tr("totalLabel")}</dt>
                 <dd className="tabular-nums">{cur(quote.totalMinor)}</dd>
               </div>
-              {quote.dueNow ? (
-                <div className="flex justify-between py-1.5">
-                  <dt>{tr("dueNow", { name: quote.dueNow.name })}</dt>
-                  <dd className="tabular-nums">{cur(quote.dueNow.amountMinor)}</dd>
-                </div>
-              ) : null}
             </dl>
+          ) : null}
+          {quote?.ok && quote.asks.length > 0 && payment === "later" ? (
+            <div className="flex flex-col gap-2 rounded-xl bg-default p-3" data-testid="ruled">
+              <p className="font-semibold">{tr("rules")}</p>
+              <dl className="flex flex-col gap-1">
+                {quote.asks.map((a) => (
+                  <div
+                    key={`${a.name}:${a.dueOn ?? ""}`}
+                    className="flex justify-between gap-3"
+                    data-testid="ruled-payment"
+                  >
+                    <dt>
+                      <bdi>{a.name}</bdi>{" "}
+                      <span className="text-muted">
+                        {a.dueOn ? day(a.dueOn, locale) : tr("rulesToday")}
+                      </span>
+                    </dt>
+                    <dd className="tabular-nums">{cur(a.amountMinor)}</dd>
+                  </div>
+                ))}
+              </dl>
+              <label className="flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  name="byRules"
+                  value="1"
+                  defaultChecked
+                  aria-describedby={`${listId}-by-rules`}
+                  className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
+                />
+                <span>{tr("rulesAsk")}</span>
+              </label>
+              <p id={`${listId}-by-rules`} className="text-xs text-muted">
+                {quote.byLink && email.includes("@") ? tr("rulesByLink") : tr("rulesByHand")}
+              </p>
+            </div>
           ) : null}
           {state.error ? (
             <Alert ref={errorRef} tabIndex={-1} data-testid="create-error">

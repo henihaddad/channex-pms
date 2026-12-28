@@ -109,6 +109,7 @@ const STAY_VARIABLES = [
   "stay.offers",
   "stay.page",
   "stay.check_in",
+  "stay.pay",
 ] as const;
 
 /**

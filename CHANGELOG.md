@@ -48,6 +48,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Payment rules never collected anything (personas: finance and the owner-operator, spec 10 §10.4b).
+  The daily run stopped with an error at the first instalment that was due, so no balance was ever
+  charged; one refused card gave an instalment up although six tries were promised; an instalment
+  whose day had already passed when the guest booked was dropped, and so was the part of a rule at
+  booking that the checkout did not take. Instalments are collected every day now, and follow the
+  bill and the dates of the stay.
+
 - Money that goes back to a guest (personas: finance, the owner-operator and the guest, spec 02 and
   08 §8.9). A refund by the team sent nothing: it only marked the payment, and what the guest owed
   went up by twice the sum. It goes back through the payment service now, whole or in part, or is
@@ -56,6 +63,10 @@ All notable changes to this project are documented here. The format follows
   their cards are refunded, the bill is put right, and finance hears of what is left to do by hand.
   The team's cancellation charges the fee of the home's own policy instead of a fixed one, says what
   goes back before the button is pressed, and can leave the fee out.
+
+- A new payment rule was lost when "Save" asked for the password; it is asked before the form opens
+  now, and fixed amounts are right in currencies without cents or with three decimals (persona:
+  finance, spec 02). On a direct stay what was charged on top is part of the total.
 
 - What a guest owes was worked out in six ways that disagreed (personas: everybody who asks a guest
   for money, and the guest). Airbnb stays looked unpaid, because Channex leaves open who collected
@@ -185,6 +196,16 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- Payment links (personas: reservations, finance, the owner-operator and the guest, spec 02 and
+  10 §10.4c). Ask a guest for everything that is open, a part of it, or something new that goes on
+  the bill, and see the message in their language before it goes. The link asks for what is open at
+  the moment it is paid, shows when it was sent, opened and paid, reminds once and then tells you.
+  Instalments of the payment rules ask for themselves the same way, also for reservations your team
+  makes, and guests can pay what is open from their own page, where they see what comes next.
+  `{{stay.pay}}` puts the link into your own messages, which then only go to guests who still owe
+  something. In the API and for assistants: `list_payment_requests`, `request_payment`, and `askByRules` when a
+  reservation is made.
 
 - **Calendar links** (spec 06 §6.7a; personas: the owner-operator who also sells on a site without
   a connection, and the reservations agent). *Channels → Calendar links* reads the calendar of any

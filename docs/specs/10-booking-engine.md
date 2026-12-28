@@ -130,17 +130,83 @@ before or after arrival, scoped to properties and channels and applied in `posit
 rule never overshoots the stay: each takes at most what is unallocated, and a `remainder` rule
 closes the plan exactly. A moment already past is due on the day of booking, never in the past.
 
-`planPayments()` in `packages/core/src/booking-engine/payment-rules.ts` is the pure function,
-covered by property tests; confirmation writes the instalments due after today into
-`payment_schedule`, and the daily `payments.collect` job charges each one through the
-`PaymentProvider` with `schedule:<id>` as the idempotency key, records it on the folio, and
-cancels the rest when a booking is cancelled. Attempts stop after six failures. The console page
-is Financials → Payment rules (the design canvas puts it with money; `/booking-engine/payments`
-redirects there): what the rules collected and refunded in 30 days, failed charges and deposits
-held, the rules in the order they run with an editor under each row, and the rules worked on a
-1 000.00 stay and on the same stay grown to 1 500.00, instalment by instalment. Recomputing the
-schedule of a booking whose total changes after confirmation is not built yet; the page shows
-what the rules would ask for, not a recomputation that happened.
+*Personas: the owner-operator and `finance`, who otherwise chase the balance by hand, and the
+guest, who should be asked once, for the right sum, before arrival
+([02 §2.2](./02-personas-and-rbac.md#22-personas-and-system-roles)). Reworked 2026-12.*
+
+- **RULE-1 The checkout decides what is paid at the checkout.** On the booking site that is the
+  listing's own guarantee (§10.4), because that is what the guest was told; rules "at booking
+  confirmation" have had their turn there. The other rules take their share of the *whole* stay out
+  of what was not paid yet (`planAfterCheckout`), and one whose day has passed is due on the day of
+  booking. A reservation the team makes has no checkout: the form shows what every rule asks and
+  when, with a box, ticked, to **ask the guest for them on these days** (`askByRules` in the API,
+  off there unless asked for).
+- **RULE-2 Instalments follow the bill and the dates.** Each keeps the terms it came from (trigger,
+  days, share or sum). When the stay is changed, or something is added, taken off or paid another
+  way, `replanInstalments` works out what they ask now: a share and the remainder follow the new
+  bill, days counted from the arrival move with it, and money that came in otherwise covers the
+  earliest instalments first. Together they never ask for more than is open. It runs on
+  `booking.revision_applied`, before anything is collected, and before anybody pays.
+- **RULE-3 They ask for themselves.** `payments.collect` runs every hour and takes a stay between
+  9:00 and 20:00 at the listing. With a stored card it charges it (`schedule:<id>:<try>` as the
+  idempotency key), once a day and at most six times. Without one, which is every booking of our own
+  checkout, the guest gets a **payment link** (§10.4c) in their language. What neither can do (no
+  payment service, no email address, Airbnb, six refusals) goes to finance as a notice that names
+  the sum, the stay and the reason, once.
+- **RULE-4** A cancelled stay has no instalments left.
+
+`planPayments()`, `planAfterCheckout()` and `replanInstalments()` in
+`packages/core/src/booking-engine/payment-rules.ts` are pure and covered by property tests;
+`packages/jobs/src/{instalments,payments}.ts` do the rest. The console page is Financials → Payment
+rules (`/booking-engine/payments` redirects there): what the rules collected and refunded in 30
+days, failed charges and deposits held, the rules in the order they run with an editor under each
+row, how the money is collected, and the rules worked on a 1 000.00 stay and on the same stay grown
+to 1 500.00, instalment by instalment.
+
+## 10.4c Payment links
+
+*Personas: the `reservations_agent` and the owner-operator, who are asked "how can I pay the rest?"
+every day, `finance`, and the guest ([02 §2.2](./02-personas-and-rbac.md#22-personas-and-system-roles)).
+Status: shipped, 2026-12.*
+
+A balance, a deposit, an instalment, a broken lamp: one link the guest opens on their phone and
+pays. It asks for what is **open now**, not for what was open when it was sent. The established
+tools freeze the sum when the link is made
+([research](../research/2026-12-competitor-landscape.md#quotes-and-payment-links)).
+
+- **PAY-1 Three things to ask for.** Everything that is open on the bill (the sum follows the bill
+  until it is paid; there is one such link for a stay, and asking again gives the same address), a
+  part of it, or something new that is put on the bill first. Never more than is open (`askedNow`).
+- **PAY-2 See it before it goes.** The form on the reservation shows the very message, in the
+  guest's language, while it is typed, and says what is wrong before the button is pressed. The
+  host sends it in the conversation of the booking, copies the address and passes it on, or writes
+  `{{stay.pay}}` into their own templates ([09 §9.3](./09-messaging-and-inbox.md)); a message that
+  was delivered with the address in it counts as sent.
+- **PAY-3 What became of it.** Sent, opened, reminded, paid, each with its day on the listing's
+  calendar. *Opened* means that a person's browser opened it: a link preview and the team's own
+  look do not count. One reminder goes out after three days unless it was switched off; two days
+  later, or the day before arrival, whoever asked is told that it is still open. Whoever asked is
+  also told when it is paid, and the guest gets a receipt with what is still open.
+- **PAY-4 The guest's own page.** `/pay/<token>`, no sign-in, in the guest's language: the sum, what
+  it is for, the whole bill and what is open after it. Paid, settled another way, taken back and
+  unknown each say so, and what to do. The guest portal has the same thing as a button, **Pay
+  €290.00 now**, and says on which days the next instalments are asked for.
+- **PAY-5 Paid once.** The same card for the same sum is the same payment however often the button
+  is pressed; while one card is being charged, another one has to wait; a try whose guest never came
+  back from their bank is looked up again (`payments.check`), and money that arrives through an old
+  page is always recorded. If two did pay, the reservation says that the guest paid too much. A
+  link takes at most ten tries a day.
+- **PAY-6 Not on Airbnb.** Airbnb wants money for a stay asked for in its
+  [Resolution Center](https://www.airbnb.com/help/article/3591); the reservation says so and links
+  there.
+- **PAY-7 Taking one back** closes the address; what the guest owes stays on the bill.
+
+Permissions: `charge:create` to ask, send and take back (an ask can put a charge on the bill),
+`folio:read` to list. The token is stored as a hash and sealed; the page is not indexed and passes no
+referrer on. Data: `payment_request` and `payment_attempt`. Core decides
+(`booking-engine/payment-requests.ts`), `packages/jobs/src/payment-requests.ts` carries out, and the
+payment service is never called inside a tenant transaction. API and assistant:
+`list_payment_requests`, `request_payment` ([04 §4.7a](./04-architecture.md#47a-api-keys-and-the-operations-api)).
 
 ## 10.5 Direct-only commercial tools
 
@@ -272,7 +338,8 @@ Magic-link authenticated, scoped to one booking, no account required.
 - The bill: the nights, or *Paid on Airbnb* when the channel has the money (what a channel pays the
   host is not the guest's price, so it is not shown), what was added, what was paid and given back,
   and one last line: still to pay, all paid, or what comes back to the guest. Lines the software
-  writes (VAT, city tax, fees, agreed hours) are in the guest's language.
+  writes (VAT, city tax, fees, agreed hours) are in the guest's language. What is open can be paid
+  there and then, and the days of the next instalments are listed (§10.4c).
 - Self-service cancellation or date change **only where the policy allows it**, with the fee and
   what comes back shown before confirming, and whether that goes to the card or through the host.
   **Only a booking made here can be cancelled here**: a guest who booked on a channel is told to go

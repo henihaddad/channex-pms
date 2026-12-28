@@ -24,6 +24,7 @@ import {
   type GuardContext,
   type LlmProvider,
   type Mailer,
+  type PaymentProvider,
   type ReplyDraft,
   type ReplyPhrases,
   type SlaTargets,
@@ -47,6 +48,7 @@ import {
 import type { Logger } from "@pms/runtime";
 import { checkInStates, keepsCodes, type CheckInState } from "./check-in.js";
 import { inWords } from "./guest-format.js";
+import { linksSentIn } from "./payment-requests.js";
 import { stayVariables, type StayOfferDeps } from "./stay-offers.js";
 
 export interface MessagingDeps {
@@ -59,6 +61,8 @@ export interface MessagingDeps {
   mailer?: Mailer;
   /** Where the guest page lives, so that a guest who gets a mail can answer it. */
   appUrl?: string;
+  /** Which payment service there is, for messages with a payment link in them. */
+  payments?: Pick<PaymentProvider, "kind">;
   sla?: SlaTargets;
 }
 
@@ -478,6 +482,7 @@ export async function deliverOutbound(
       const repo = repoFor(deps, tx, orgId);
       if (providerMessageId !== undefined) {
         await repo.markDelivery(m.id, "sent", { providerMessageId });
+        await linksSentIn(deps, tx, orgId, m.body);
         out.sent++;
       } else if (retryable) {
         await repo.markDelivery(m.id, "queued", { error: error ?? "retry" });
@@ -918,7 +923,8 @@ const heldFor = async (
 
 /**
  * Why a text with holes in it is not sent. Nothing to offer is no mistake: the message was
- * only about what this stay could add (spec 10 §10.5a), or about its check-in (§10.6a).
+ * only about what this stay could add (spec 10 §10.5a), about its check-in (§10.6a) or about what
+ * is still to pay (§10.4c).
  */
 function whyUnsent(
   missing: readonly string[],
@@ -933,6 +939,8 @@ function whyUnsent(
     return { state: "skipped", reason: "nothing to offer for this stay" };
   if (missing.includes("stay.check_in"))
     return { state: "skipped", reason: "no online check-in for this stay" };
+  if (missing.includes("stay.pay"))
+    return { state: "skipped", reason: "nothing to pay by a link for this stay" };
   return missing.length > 0
     ? { state: "skipped", reason: "no link to the guest page on this channel" }
     : null;
@@ -945,6 +953,8 @@ export async function renderTemplate(
   orgId: string,
   templateId: string,
   bookingId: string | null,
+  /** Only to look at: nothing is made for the guest it is shown for. */
+  sample = false,
 ): Promise<{
   text: string;
   /** Variables with no value, but for the ones that wait. */
@@ -963,7 +973,12 @@ export async function renderTemplate(
       ? inWords(ctx, tpl.locale)
       : { guest: { first_name: "Guest" }, property: { name: "" } }),
     ...(ctx && bookingId
-      ? await stayVariables(deps, tx, orgId, { body: tpl.body, bookingId, language: tpl.locale })
+      ? await stayVariables(deps, tx, orgId, {
+          body: tpl.body,
+          bookingId,
+          language: tpl.locale,
+          sample,
+        })
       : {}),
   });
   const waits = new Set(held && bookingId ? await wayInOf(tx, orgId, bookingId) : []);

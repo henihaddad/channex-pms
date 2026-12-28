@@ -118,7 +118,7 @@ export interface TemplateContext {
    * (spec 10 §10.5a) and the online check-in on it (§10.6a). Worked out only for a text that
    * uses them.
    */
-  stay?: { offers?: string; page?: string; check_in?: string };
+  stay?: { offers?: string; page?: string; check_in?: string; pay?: string };
   /** The property's guest guide, flattened by `guideVariables` (spec 10 §10.6b). */
   guide?: Readonly<Record<string, string>>;
   /**

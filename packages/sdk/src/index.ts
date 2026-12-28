@@ -264,6 +264,8 @@ export interface DirectReservationInput {
   /** Overrides the rate plan's price, minor units. */
   totalMinor?: number;
   note?: string;
+  /** The payment rules ask the guest for the money on their days, by a payment link. */
+  askByRules?: boolean;
 }
 export type StayExtraKind = "early_check_in" | "late_check_out" | "extra_night" | "extra";
 /** Something that was asked for or agreed on top of a stay. */
@@ -333,6 +335,65 @@ export interface ExtraRequest extends StayExtra {
   because?: string;
   /** Hours that would still do. */
   stillPossible?: string[];
+}
+/** One payment a guest was asked for, or that a payment rule will ask for on its day. */
+export interface StayPayment {
+  id: string;
+  for: string;
+  amountMinor: number;
+  state: string;
+  /** The day a payment rule asks for it. */
+  dueOn: string | null;
+  sentOn: string | null;
+  openedOn: string | null;
+  remindedOn: string | null;
+  /** The day of the one reminder that is still to come. */
+  remindsOn: string | null;
+  paidOn: string | null;
+}
+export interface StayPayments {
+  reservationId: string;
+  propertyId: string;
+  currency: string;
+  /** What the guest still owes on the bill. */
+  openMinor: number;
+  payments: StayPayment[];
+}
+export interface PaymentRequestInput {
+  propertyId: string;
+  /** Leave out for everything that is open; the link then follows the bill. */
+  amountMinor?: number;
+  /** What it is for; the guest reads it. Needed with `addToBill`. */
+  label?: string;
+  /** It is not on the bill yet: adds it as a charge. */
+  addToBill?: boolean;
+  /** One reminder after three days; on unless switched off. */
+  remind?: boolean;
+  /** Writes to the guest in their language. Without it, pass the address on yourself. */
+  send?: boolean;
+  /** A line of your own in that message. */
+  note?: string;
+}
+export interface PaymentLink {
+  id: string;
+  reservationId: string;
+  url: string;
+  amountMinor: number;
+  currency: string;
+  sent: boolean;
+}
+export interface WaitingPayment {
+  id: string;
+  reservationId: string;
+  reference: string;
+  propertyId: string;
+  property: string;
+  for: string;
+  amountMinor: number;
+  currency: string;
+  sentAt: string | null;
+  openedAt: string | null;
+  remindedAt: string | null;
 }
 /** Somebody whose answers are not complete: which ones, never what was answered. */
 export interface MissingAnswers {
@@ -828,6 +889,12 @@ export function createClient(opts: ClientOptions) {
       /** Moves the clean, the door code and the bill, and tells the guest. */
       addExtra: (id: string, input: StayExtraInput) =>
         call<StayExtra>("POST", `/api/v1/reservations/${id}/extras`, input),
+      /** Links that asked for money, paid ones too, and the instalments that ask by themselves. */
+      payments: (id: string) =>
+        call<StayPayments>("GET", "/api/v1/payment-requests", undefined, { reservationId: id }),
+      /** A link for everything that is open, a part of it, or something new on the bill. */
+      requestPayment: (id: string, input: PaymentRequestInput) =>
+        call<PaymentLink>("POST", `/api/v1/reservations/${id}/payment-requests`, input),
       /** The online check-in: what is done, what is missing and whether the door code waits. */
       checkIn: (id: string) => call<CheckIn>("GET", `/api/v1/reservations/${id}/check-in`),
       /** Writes to the guest in their language, with their own link. */
@@ -861,6 +928,10 @@ export function createClient(opts: ClientOptions) {
       requests: () => call<{ total: number; requests: ExtraRequest[] }>("GET", "/api/v1/extras"),
       answer: (requestId: string, propertyId: string, yes: boolean) =>
         call<StayExtra>("POST", `/api/v1/extras/${requestId}/answer`, { propertyId, yes }),
+    },
+    payments: {
+      /** Links that guests were sent and did not pay yet, the longest waiting first. */
+      waiting: () => call<{ payments: WaitingPayment[] }>("GET", "/api/v1/payment-requests"),
     },
     conversations: {
       list: (q: { filter?: string; propertyId?: string; q?: string; limit?: number } = {}) =>

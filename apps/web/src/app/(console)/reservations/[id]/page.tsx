@@ -47,6 +47,7 @@ import { StayExtrasSection } from "../extras/section";
 import { CancelStay } from "./cancel-stay";
 import { FolioOperations } from "./folio";
 import { GiveBack, MoneyNews } from "./give-back";
+import { PaymentLinks } from "./payment-links";
 import {
   ChangeDatesForm,
   DoorCodeTile,
@@ -91,7 +92,7 @@ export default async function ReservationPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ money?: string; folio?: string }>;
+  searchParams: Promise<{ money?: string; folio?: string; pay?: string; link?: string }>;
 }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   // the reservation and its conversation are separate reads: fetch them together
@@ -228,6 +229,8 @@ export default async function ReservationPage({
     nightly.length > 0 &&
     nightly.every((x) => Number(x.amountMinor) === Number(nightly[0]!.amountMinor));
   const localCharges = lines.filter((l) => l.kind !== "room");
+  // on a direct stay everything on the bill is one sum; a channel's payout is a sum of its own
+  const billed = direct && d.status !== "cancelled" ? localCharges : [];
   const expectedRoom = d.rooms.find((r) => r.stayState === "expected");
   const inHouseRoom = d.rooms.find((r) => r.stayState === "checked_in");
   const hidden = (extra: Record<string, string> = {}) => (
@@ -405,6 +408,17 @@ export default async function ReservationPage({
                   <dd className="tabular-nums">{cur(d.financials.taxesMinor)}</dd>
                 </div>
               ) : null}
+              {billed.map((l) => (
+                <div
+                  key={l.id}
+                  className="flex justify-between gap-3 border-b border-border/70 py-2.5"
+                >
+                  <dt className="min-w-0">
+                    <bdi>{chargeText(l.description, tc)}</bdi>
+                  </dt>
+                  <dd className="tabular-nums">{cur(l.amountMinor)}</dd>
+                </div>
+              ))}
               {d.financials.otaCommissionMinor > 0 ? (
                 <div className="flex justify-between border-b border-border/70 py-2.5 text-muted">
                   <dt>{t("money.commission", { channel: ch.label })}</dt>
@@ -423,7 +437,8 @@ export default async function ReservationPage({
                   {cur(
                     d.totalAmountMinor -
                       d.financials.withheldTaxesMinor -
-                      d.financials.otaCommissionMinor,
+                      d.financials.otaCommissionMinor +
+                      billed.reduce((a, l) => a + l.amountMinor, 0),
                   )}
                 </dd>
               </div>
@@ -434,7 +449,7 @@ export default async function ReservationPage({
                   ? t("paidAtOta", { ota: ch.label })
                   : t("money.collected", { paid: cur(paidMinor) })}
                 {d.paymentType ? ` · ${t(`paymentTypes.${d.paymentType}`)}` : ""}
-                {localCharges.length > 0
+                {localCharges.length > billed.length
                   ? ` ${t("money.chargedHere", {
                       list: localCharges
                         .map((l) => `${chargeText(l.description, tc)} ${cur(l.amountMinor)}`)
@@ -479,6 +494,12 @@ export default async function ReservationPage({
                 }}
               />
             </div>
+            <PaymentLinks
+              propertyId={d.propertyId}
+              bookingId={d.id}
+              outcome={sp.pay}
+              linkId={sp.link}
+            />
             <details
               id="folio"
               open={sp.folio === "open" || undefined}
@@ -540,7 +561,7 @@ export default async function ReservationPage({
                           : "self-end bg-accent text-accent-foreground",
                       )}
                     >
-                      <p dir="auto" className="whitespace-pre-wrap">
+                      <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">
                         {m.body}
                       </p>
                       <p
@@ -551,7 +572,9 @@ export default async function ReservationPage({
                       >
                         {m.direction === "inbound"
                           ? firstName
-                          : (m.author ?? t("conversation.you"))}{" "}
+                          : m.automatic
+                            ? t("conversation.automatic")
+                            : (m.author ?? t("conversation.you"))}{" "}
                         · {when(m.sentAt)}
                       </p>
                     </li>

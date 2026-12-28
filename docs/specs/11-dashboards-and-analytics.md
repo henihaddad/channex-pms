@@ -180,9 +180,10 @@ From the Guesty Lite walk ([research](../research/2026-09-competitors.md)), wher
 Financials is a section of its own; we have more to put in it than they do, and it was
 scattered.
 
-- **FIN-1 An action queue, not a dashboard.** Six lists, each one thing waiting on a
+- **FIN-1 An action queue, not a dashboard.** Seven lists, each one thing waiting on a
   person: statements to approve, statements approved but not sent, owners owed money,
-  expenses to approve, instalments due today or earlier, and stays whose folio still owes.
+  expenses to approve, instalments due today or earlier, payment links that are not paid yet with
+  the day they were sent or opened, and stays whose folio still owes.
   Every row links to the page that clears it; nothing is actioned from here, so there is
   one place each decision is made.
 - **FIN-2 No second source of truth.** Every figure is read from the repository the linked
@@ -203,7 +204,7 @@ scattered.
   owners are owed — then revenue by month for seven months stacked by channel (Airbnb,
   Booking.com, direct, the rest), the latest transactions (payments, refunds, expenses and
   owner payouts, signed: money in positive), and on the right who owes what, the month's
-  tourist tax as charged on folios and the commission each channel took. The six lists of
+  tourist tax as charged on folios and the commission each channel took. The seven lists of
   FIN-1 follow under "Waiting on you". Revenue comes from `fact_room_night`, the same
   rows as Reports; every sum is per currency (FIN-3). Composed in `@pms/jobs`
   (`financialOverview`), bucketed in core (`revenueByMonth`, `sumByCurrency`).

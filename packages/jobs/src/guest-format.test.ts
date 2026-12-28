@@ -13,7 +13,7 @@ const stay = (over: Partial<TemplateContext> = {}): TemplateContext => ({
   },
   property: { name: "Alfama Loft" },
   access: { code: "4711", valid_from: "2026-10-10T14:00:00Z", valid_to: "2026-10-14T10:00:00Z" },
-  facts: { totalMinor: 41_250, currency: "EUR", timezone: "Europe/Lisbon" },
+  facts: { totalMinor: 41_250, dueMinor: 41_250, currency: "EUR", timezone: "Europe/Lisbon" },
   ...over,
 });
 
@@ -46,7 +46,8 @@ describe("inWords", () => {
 
   it("writes an amount with the decimals its currency has", () => {
     const total = (totalMinor: number, currency: string) =>
-      inWords(stay({ facts: { totalMinor, currency, timezone: "UTC" } }), "en").booking!.total;
+      inWords(stay({ facts: { totalMinor, dueMinor: 0, currency, timezone: "UTC" } }), "en")
+        .booking!.total;
     expect(total(41_200, "EUR")).toBe("€412");
     expect(total(41_200, "JPY")).toBe("JP¥41,200");
     expect(total(412_345, "TND")).toMatch(/^TND\s412\.345$/);

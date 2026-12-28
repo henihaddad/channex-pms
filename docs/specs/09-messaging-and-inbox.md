@@ -115,6 +115,10 @@ internal note to a guest.** Therefore:
 - **What a guest still has to answer** — `{{stay.check_in}}` is the guest's own link to the online
   check-in ([10 §10.6a](./10-booking-engine.md#106a-online-check-in)), with nothing around it, and
   has a value only while something is missing and the channel allows the link.
+- **What is still to pay** — `{{stay.pay}}` is the link that asks for everything open on the bill
+  ([10 §10.4c](./10-booking-engine.md#104c-payment-links)). A text that needs it is not sent when
+  nothing is open or the guest pays on their channel. Testing a rule only shows what the address
+  looks like and makes no link.
 - **Values are worded for people, in the language of the template.** `{{booking.arrival}}` reads
   "Monday 12 October", `{{access.valid_from}}` "Monday 12 October at 14:00" in the listing's time
   zone, `{{booking.total}}` "€412.50", and `{{property.address}}` is written as on an envelope, with

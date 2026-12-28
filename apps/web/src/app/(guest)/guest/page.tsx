@@ -2,11 +2,12 @@ import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { addressLine, icsFor } from "@pms/core";
 import { asSystem } from "@pms/db";
-import { guestPortal } from "@pms/jobs";
+import { guestPortal, noLinkFor, paymentsAhead } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
 import { clock, day, daysFrom, money } from "@/lib/format";
+import { MessageText } from "@/components/message-text";
 import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import type { SayExtras } from "@/components/stay-extras-text";
 import { cn, Input, SubmitButton } from "@/components/ui";
@@ -14,6 +15,7 @@ import Link from "@/components/link";
 import { Bill, cancelWords } from "./bill";
 import { CheckInCard } from "./check-in-card";
 import { cancelBookingAction, sendGuestMessageAction } from "./guest.actions";
+import { PayNow } from "./pay-now";
 import { offersShown, StayOffers } from "./stay-offers";
 import { Tile } from "./tile";
 import { localWhen } from "./when";
@@ -61,9 +63,10 @@ export default async function GuestPortalPage({
       </>
     );
   const c = await container();
-  const [p, org] = await Promise.all([
+  const [p, org, ahead] = await Promise.all([
     asSystem(c.db.db, guest.orgId, (tx) => guestPortal(c, tx, guest.orgId, guest.bookingId)),
     orgBrand(guest.orgId),
+    asSystem(c.db.db, guest.orgId, (tx) => paymentsAhead(c, tx, guest.orgId, guest.bookingId)),
   ]);
   if (!p) redirect("/guest?error=invalid");
   const cur = p.currency;
@@ -274,6 +277,15 @@ export default async function GuestPortalPage({
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <Tile title={t("yourBooking")} className="p-5">
               <Bill p={p} locale={locale} t={t} tc={tc} />
+              {p.folio.balanceMinor > 0 && noLinkFor(c, p.cancellation.onChannel) === null ? (
+                <PayNow
+                  openMinor={p.folio.balanceMinor}
+                  ahead={ahead}
+                  currency={cur}
+                  locale={locale}
+                  t={t}
+                />
+              ) : null}
               {!cancelled ? (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {p.cancellation.allowed ? (
@@ -332,7 +344,9 @@ export default async function GuestPortalPage({
                         : "self-start bg-default",
                     )}
                   >
-                    <p className="whitespace-pre-wrap">{m.body}</p>
+                    <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      {m.direction === "inbound" ? m.body : <MessageText text={m.body} />}
+                    </p>
                     <span className="mt-0.5 block text-[11px] text-muted">
                       {m.direction === "inbound" ? t("you") : host} · {day(m.sentAt, locale)}
                     </span>

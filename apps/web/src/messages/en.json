@@ -1693,7 +1693,8 @@
       "reply": "Reply",
       "replyNamed": "Reply to {name}",
       "send": "Send",
-      "sending": "Sending…"
+      "sending": "Sending…",
+      "automatic": "Sent automatically"
     },
     "rooms": {
       "title": "Stay and rooms",
@@ -1842,7 +1843,6 @@
       "adultsN": "{n, plural, one {# adult} other {# adults}}",
       "pickDates": "Pick the dates to see the price.",
       "totalLabel": "Total",
-      "dueNow": "Due now ({name})",
       "create": "Create reservation",
       "creating": "Creating…",
       "pickOtherDates": "Pick other dates or another room to create it.",
@@ -1850,7 +1850,12 @@
       "sideEffects": "Saving closes these nights on every channel within a minute, plans the turnover and puts the stay on the calendar.",
       "keptTitle": "This home is kept free for this stay",
       "keptBody": "The nights open the moment you create the reservation, so nobody else can take them in between.",
-      "keptTotal": "The price they already have · edit to change it"
+      "keptTotal": "The price they already have · edit to change it",
+      "rules": "Payments by your payment rules",
+      "rulesToday": "today",
+      "rulesAsk": "Ask the guest for them on these days",
+      "rulesByLink": "By a payment link, sent to their email address in their language.",
+      "rulesByHand": "Without an email address or a payment service, someone on your team is told on the day instead."
     },
     "errors": {
       "checkFields": "Check the fields marked below.",
@@ -2555,7 +2560,8 @@
         "noPage": "This channel does not allow the link to the guest page",
         "missing": "No value yet for: {fields}",
         "waits": "The door code waits for the online check-in",
-        "noCheckIn": "This stay has no online check-in"
+        "noCheckIn": "This stay has no online check-in",
+        "noPay": "Nothing to pay by a link for this stay"
       },
       "checkInOpen": "only while the check-in is not done",
       "onlyCheckIn": "Only while the online check-in is not done",
@@ -3417,7 +3423,10 @@
     "cancelBackBoth": "{amount} goes back to you: {online} to the card you paid with, and the rest through your host.",
     "cancelStillDue": "You would still owe {amount}.",
     "cancelOnChannel": "You booked this stay on {channel}. To change or cancel it, go to {channel}.",
-    "nothingToPay": "Nothing to pay"
+    "nothingToPay": "Nothing to pay",
+    "payNow": "Pay {amount} now",
+    "openingPayment": "Opening the payment…",
+    "paymentsAhead": "What comes when"
   },
   "engine": {
     "title": "Booking site",
@@ -3804,7 +3813,7 @@
   },
   "payments": {
     "title": "Payment rules",
-    "lead": "What a direct booking is charged, and when. Rules apply in order; the first that matches takes its share of what is left.",
+    "lead": "What a direct booking pays after it was made, and when. What it pays at the checkout is set on each listing's booking site.",
     "add": "Add a rule",
     "name": "Name",
     "when": "When",
@@ -3816,7 +3825,6 @@
     "percent": "Percent of the stay",
     "fixed": "Fixed amount",
     "remainder": "Everything still owed",
-    "value": "Value",
     "properties": "Properties",
     "allProperties": "All properties",
     "channels": "Channels",
@@ -3839,10 +3847,10 @@
     "directShort": "Direct",
     "amountPercent": "{pct}% of total",
     "amountRemainder": "Remaining balance",
-    "order": "Rules run in this order. Bookings the channel collects, such as Airbnb's, are never charged here.",
+    "order": "Rules run in this order. What a guest pays at the checkout is set on each listing's booking site (Payment at booking). Bookings the channel collects, such as Airbnb's, are never charged here.",
     "rule": "Rule",
     "amount": "Amount",
-    "noRules": "No rules yet: direct bookings are not charged automatically.",
+    "noRules": "No rules yet: what is not paid at the checkout stays open until you ask for it.",
     "on": "On",
     "off": "Off",
     "edit": "Edit",
@@ -3866,19 +3874,22 @@
     "dropped": "Dropped",
     "rescheduled": "Changes",
     "notCollected": "Not collected",
-    "whenFails": "When a charge fails",
-    "retry": "Retry",
-    "retryValue": "An error at the processor is retried by the next daily run, up to 6 tries.",
-    "declined": "Declined",
-    "declinedValue": "The instalment is marked failed and counted above; the stay's folio still shows what is owed.",
+    "whenFails": "How it is collected",
+    "retry": "Card refused",
+    "retryValue": "Tried again once a day, in the daytime at the listing, up to 6 times. Then someone on your team is told.",
+    "declined": "The stay changes",
+    "declinedValue": "What was not paid yet follows the new dates and the new bill, and money that came in another way counts.",
     "cancelledStay": "Cancelled stay",
-    "cancelledStayValue": "Instalments not yet charged are cancelled, never charged.",
+    "cancelledStayValue": "What was not paid yet is called off.",
     "processor": "Processor",
     "connected": "Connected",
     "testMode": "Not configured: test mode, no real charges",
     "channelCollected": "Channel-collected",
     "channelCollectedValue": "Paid out by the channel; never charged here.",
-    "manageInSettings": "Manage in Settings"
+    "manageInSettings": "Manage in Settings",
+    "noCard": "No card on file",
+    "noCardValue": "The guest gets a payment link in their language, and one reminder. If it stays open, someone on your team is told.",
+    "valueIn": "Amount in {currency}"
   },
   "guides": {
     "title": "Guest guide",
@@ -4244,7 +4255,13 @@
       "refunded": "Refunded",
       "released": "Released",
       "received": "Received"
-    }
+    },
+    "paymentLinks": "Payment links not paid yet",
+    "paymentLinksHint": "Guests you or a payment rule asked for money, the longest waiting first.",
+    "wholeBalance": "Everything still open",
+    "linkSent": "Sent on {day}",
+    "linkOpened": "Opened on {day}",
+    "linkMade": "Not sent"
   },
   "syncHealth": {
     "title": "Sync health",
@@ -6665,5 +6682,115 @@
     "owes": "the guest still owes {amount}",
     "even": "nothing goes back and nothing is owed",
     "next": "No money moves yet. After this, the reservation offers to send it back."
+  },
+  "pay": {
+    "title": "Payment",
+    "secure": "Secure payment",
+    "toPay": "To pay",
+    "forStay": "For your stay, {dates}",
+    "forCancelled": "For your cancelled booking, {dates}",
+    "billTotal": "The whole bill",
+    "billPaid": "Paid so far",
+    "billNow": "This payment",
+    "billAfter": "Still open after it",
+    "billOpen": "Still open",
+    "pay": "Pay {amount}",
+    "paying": "Paying…",
+    "safe": "Your card details go straight to the payment service. {host} never sees them.",
+    "hosted": "You pay on the secure page of the payment service and come straight back here. {host} never sees your card.",
+    "notFinished": "Your payment is not finished yet. You can go back to it here.",
+    "unavailable": "Online payment is switched off right now, and nothing was charged. Write to {host} to pay another way.",
+    "toStay": "Back to your stay",
+    "invalidTitle": "This link does not work",
+    "invalidLine": "Open the link in the newest message from your host once more, or write to them. Nothing was charged.",
+    "paid": {
+      "title": "Paid. Thank you!",
+      "line": "{host} received {amount} on {date}."
+    },
+    "settled": {
+      "title": "Nothing left to pay",
+      "line": "This bill is already settled with {host}. There is nothing more to do here."
+    },
+    "withdrawn": {
+      "title": "This link is no longer in use",
+      "line": "{host} has taken it back, so there is nothing to pay here. If you expected to pay something, write to them."
+    },
+    "errors": {
+      "card": "Enter your card details first.",
+      "too_many": "This link was tried too often today. Try again tomorrow, or write to your host.",
+      "service": "The payment service did not answer. Press the button once more: the same card is not charged twice for the same amount.",
+      "busy": "Another payment of this link is being made right now, maybe on another device. Wait a minute and look here again before you pay."
+    }
+  },
+  "payLinks": {
+    "title": "Payments asked for",
+    "ask": "Ask for a payment",
+    "all": "Everything still open",
+    "nothingOpen": "Nothing is open",
+    "other": "Another amount",
+    "amount": "Amount in {currency}",
+    "label": "What is it for? The guest reads this",
+    "labelExample": "Pool heating, 3 days",
+    "addToBill": "Put it on the bill: it is not there yet",
+    "addToBillHint": "Without this it is a part of the {amount} that is open already.",
+    "remind": "{days, plural, one {Remind the guest once after a day} other {Remind the guest once after # days}} if it is not paid",
+    "note": "A line of your own, if you like",
+    "preview": "What the guest reads, in {language}",
+    "previewEmpty": "The message appears here once there is an amount.",
+    "noAddress": "This booking has no email address, so give the link to the guest yourself.",
+    "send": "Send to the guest",
+    "sending": "Sending…",
+    "onlyLink": "Only make a link",
+    "making": "Making it…",
+    "airbnb": "Airbnb wants the money for a stay to be asked for in its Resolution Center, so there is no link for this guest.",
+    "airbnbOpen": "Open the Resolution Center",
+    "noPayments": "No payment service is connected, so a link could not take any money.",
+    "connect": "Connect one",
+    "address": "Payment link",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "again": "Remind now",
+    "takeBack": "Take back",
+    "takeBackTitle": "Take this link back?",
+    "takeBackBody": "The address stops working. What the guest owes stays on the bill.",
+    "takeBackConfirm": "Take it back",
+    "keep": "Keep it",
+    "state": {
+      "open": "Not paid yet",
+      "opened": "Opened",
+      "planned": "Planned",
+      "failed": "Not collected",
+      "paid": "Paid",
+      "settled": "Nothing open"
+    },
+    "line": {
+      "made": "Not sent: give it to the guest yourself",
+      "sent": "Sent on {date}",
+      "opened": "opened on {date}",
+      "reminded": "reminded on {date}",
+      "reminds": "reminder on {date}",
+      "paid": "Paid on {date}",
+      "planned": "The guest gets a link by itself on {date}",
+      "plannedCard": "The card of the booking is charged on {date}",
+      "plannedByHand": "You are told on {date} to collect it yourself",
+      "failed": "Could not be collected by itself: ask for it here, or note how it was paid",
+      "settled": "The bill was paid another way, so this link asks for nothing"
+    },
+    "outcome": {
+      "sent": "The payment link is on its way to the guest.",
+      "linked": "The link is ready to copy. It never asks for more than is open when it is paid.",
+      "again": "The guest is reminded.",
+      "withdrawn": "The link no longer works.",
+      "paid": "The guest has paid this link already, so it stays.",
+      "unsent": "Nothing was sent: there is nothing left to pay, or no address to write to."
+    },
+    "problems": {
+      "amount": "Type an amount above zero.",
+      "too_much": "Only {amount} is open. If this is something new, tick the box that puts it on the bill.",
+      "nothing_due": "Nothing is open on the bill. If this is something new, tick the box that puts it on the bill.",
+      "label": "Say what it is for, so that the bill and the guest can tell.",
+      "no_address": "This booking has no email address. Make a link and give it to the guest yourself.",
+      "failed": "That did not work. Load the page again and try once more."
+    }
   }
 }

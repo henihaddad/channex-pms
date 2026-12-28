@@ -14,8 +14,8 @@ const ruleSchema = z.object({
   trigger: z.enum(["confirmation", "before_arrival", "after_arrival"]),
   offsetDays: z.coerce.number().int().min(0).max(365),
   amountKind: z.enum(["percent", "fixed", "remainder"]),
-  /** Percent as people write it (30 = 30%), or an amount in the plan's currency. */
-  amountValue: z.coerce.number().min(0),
+  /** Basis points of the stay, or minor units of the organization's currency. */
+  amountValue: z.number().int().min(0),
   propertyIds: z.array(z.string()).default([]),
   channels: z.array(z.string()).default([]),
   enabled: z.coerce.boolean().default(true),
@@ -36,6 +36,20 @@ export const loadPaymentRules = withPermission<[], PaymentRulesView>(
     ),
 );
 
+/**
+ * Asked before the form of a rule opens: the password comes first, because a form that sends
+ * somebody away when they press Save has lost what they typed.
+ */
+export const mayEditPaymentRules = withPermission<[string], true>(
+  "payment:capture",
+  {
+    scope: "organization",
+    audit: false,
+    opens: (rule) => `/financials/payment-rules?edit=${encodeURIComponent(rule)}`,
+  },
+  () => Promise.resolve(true),
+);
+
 export const savePaymentRule = withPermission<[z.input<typeof ruleSchema>], void>(
   "payment:capture",
   {
@@ -52,9 +66,9 @@ export const savePaymentRule = withPermission<[z.input<typeof ruleSchema>], void
       offsetDays: r.offsetDays,
       amount:
         r.amountKind === "percent"
-          ? { kind: "percent", percentBps: Math.round(r.amountValue * 100) }
+          ? { kind: "percent", percentBps: Math.min(r.amountValue, 10_000) }
           : r.amountKind === "fixed"
-            ? { kind: "fixed", amountMinor: Math.round(r.amountValue * 100) }
+            ? { kind: "fixed", amountMinor: r.amountValue }
             : { kind: "remainder" },
       propertyIds: r.propertyIds,
       channels: r.channels,

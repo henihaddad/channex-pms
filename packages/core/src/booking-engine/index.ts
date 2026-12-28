@@ -22,6 +22,8 @@ export {
 } from "./payment-port.js";
 export {
   planPayments,
+  planAfterCheckout,
+  replanInstalments,
   uncoveredMinor,
   defaultPaymentRules,
   type PaymentRule,
@@ -29,4 +31,20 @@ export {
   type PaymentAmount,
   type PaymentPlanInput,
   type Instalment,
+  type InstalmentTerms,
+  type WaitingInstalment,
+  type BillNow,
 } from "./payment-rules.js";
+export {
+  askedNow,
+  attemptFor,
+  lookAgainAt,
+  remindsOn,
+  linkFollowUp,
+  REMIND_AFTER_DAYS,
+  type AskedNow,
+  type PaymentRequestKind,
+  type PaymentRequestState,
+  type PaymentAttempt,
+  type SentLink,
+} from "./payment-requests.js";

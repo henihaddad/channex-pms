@@ -1693,7 +1693,8 @@
       "reply": "Réponse",
       "replyNamed": "Répondre à {name}",
       "send": "Envoyer",
-      "sending": "Envoi…"
+      "sending": "Envoi…",
+      "automatic": "Envoyé automatiquement"
     },
     "rooms": {
       "title": "Séjour et logements",
@@ -1842,7 +1843,6 @@
       "adultsN": "{n, plural, one {# adulte} other {# adultes}}",
       "pickDates": "Choisissez les dates pour voir le prix.",
       "totalLabel": "Total",
-      "dueNow": "À payer maintenant ({name})",
       "create": "Créer la réservation",
       "creating": "Création…",
       "pickOtherDates": "Choisissez d’autres dates ou une autre chambre pour la créer.",
@@ -1850,7 +1850,12 @@
       "sideEffects": "L’enregistrement ferme ces nuits sur tous les canaux en moins d’une minute, planifie le ménage et place le séjour au calendrier.",
       "keptTitle": "Ce logement est gardé libre pour ce séjour",
       "keptBody": "Les nuits s’ouvrent au moment où vous créez la réservation : personne d’autre ne peut les prendre entre-temps.",
-      "keptTotal": "Le prix convenu avec le voyageur · modifiable"
+      "keptTotal": "Le prix convenu avec le voyageur · modifiable",
+      "rules": "Paiements selon vos règles",
+      "rulesToday": "aujourd’hui",
+      "rulesAsk": "Les demander au voyageur à ces dates",
+      "rulesByLink": "Par un lien de paiement, envoyé à son adresse e-mail dans sa langue.",
+      "rulesByHand": "Sans adresse e-mail ou sans service de paiement, quelqu’un de votre équipe est prévenu le jour même."
     },
     "errors": {
       "checkFields": "Vérifiez les champs signalés ci-dessous.",
@@ -2554,7 +2559,8 @@
         "noPage": "Ce canal n’autorise pas le lien vers la page du voyageur",
         "missing": "Pas encore de valeur pour : {fields}",
         "waits": "Le code de la porte attend l’enregistrement en ligne",
-        "noCheckIn": "Ce séjour n’a pas d’enregistrement en ligne"
+        "noCheckIn": "Ce séjour n’a pas d’enregistrement en ligne",
+        "noPay": "Rien à payer par lien pour ce séjour"
       },
       "checkInOpen": "seulement si l’enregistrement n’est pas terminé",
       "onlyCheckIn": "Seulement si l’enregistrement en ligne n’est pas terminé",
@@ -3417,7 +3423,10 @@
     "cancelBackBoth": "{amount} vous reviennent : {online} sur la carte avec laquelle vous avez payé, et le reste par votre hôte.",
     "cancelStillDue": "Il vous resterait {amount} à payer.",
     "cancelOnChannel": "Vous avez réservé ce séjour sur {channel}. Pour le modifier ou l’annuler, allez sur {channel}.",
-    "nothingToPay": "Rien à payer"
+    "nothingToPay": "Rien à payer",
+    "payNow": "Payer {amount} maintenant",
+    "openingPayment": "Ouverture du paiement…",
+    "paymentsAhead": "Prochaines échéances"
   },
   "engine": {
     "title": "Site de réservation",
@@ -3804,7 +3813,7 @@
   },
   "payments": {
     "title": "Règles de paiement",
-    "lead": "Ce qu'une réservation directe paie, et quand. Les règles s'appliquent dans l'ordre ; la première qui correspond prend sa part de ce qui reste.",
+    "lead": "Ce qu’une réservation directe paie après avoir été faite, et quand. Ce qu’elle paie au moment de réserver se règle sur le site de réservation de chaque logement.",
     "add": "Ajouter une règle",
     "name": "Nom",
     "when": "Quand",
@@ -3816,7 +3825,6 @@
     "percent": "Pourcentage du séjour",
     "fixed": "Montant fixe",
     "remainder": "Tout le reste dû",
-    "value": "Valeur",
     "properties": "Biens",
     "allProperties": "Tous les biens",
     "channels": "Canaux",
@@ -3839,10 +3847,10 @@
     "directShort": "Direct",
     "amountPercent": "{pct} % du total",
     "amountRemainder": "Solde restant",
-    "order": "Les règles s'appliquent dans cet ordre. Les réservations encaissées par le canal, comme celles d'Airbnb, ne sont jamais débitées ici.",
+    "order": "Les règles s’appliquent dans cet ordre. Ce qu’un voyageur paie au moment de réserver se règle sur le site de réservation de chaque logement (Paiement à la réservation). Les réservations encaissées par le canal, comme celles d’Airbnb, ne sont jamais débitées ici.",
     "rule": "Règle",
     "amount": "Montant",
-    "noRules": "Aucune règle : les réservations directes ne sont pas débitées automatiquement.",
+    "noRules": "Aucune règle : ce qui n’est pas payé à la réservation reste ouvert jusqu’à ce que vous le demandiez.",
     "on": "Active",
     "off": "Inactive",
     "edit": "Modifier",
@@ -3866,19 +3874,22 @@
     "dropped": "Retiré",
     "rescheduled": "Modifié",
     "notCollected": "Non encaissé",
-    "whenFails": "Quand un débit échoue",
-    "retry": "Relance",
-    "retryValue": "Une erreur du prestataire est relancée au passage quotidien suivant, jusqu'à 6 essais.",
-    "declined": "Refusé",
-    "declinedValue": "L'échéance est marquée échouée et comptée ci-dessus ; le folio du séjour montre toujours le dû.",
+    "whenFails": "Comment l’argent est encaissé",
+    "retry": "Carte refusée",
+    "retryValue": "Nouvel essai une fois par jour, en journée au logement, jusqu’à 6 fois. Ensuite, quelqu’un de votre équipe est prévenu.",
+    "declined": "Le séjour change",
+    "declinedValue": "Ce qui n’est pas encore payé suit les nouvelles dates et la nouvelle facture, et l’argent reçu autrement est compté.",
     "cancelledStay": "Séjour annulé",
-    "cancelledStayValue": "Les échéances non encore débitées sont annulées, jamais débitées.",
+    "cancelledStayValue": "Ce qui n’a pas encore été payé est abandonné.",
     "processor": "Prestataire de paiement",
     "connected": "Connecté",
     "testMode": "Non configuré : mode test, aucun débit réel",
     "channelCollected": "Encaissé par le canal",
     "channelCollectedValue": "Versé par le canal ; jamais débité ici.",
-    "manageInSettings": "Gérer dans les paramètres"
+    "manageInSettings": "Gérer dans les paramètres",
+    "noCard": "Aucune carte enregistrée",
+    "noCardValue": "Le voyageur reçoit un lien de paiement dans sa langue, puis une relance. S’il ne paie pas, quelqu’un de votre équipe est prévenu.",
+    "valueIn": "Montant en {currency}"
   },
   "guides": {
     "title": "Livret d'accueil",
@@ -4244,7 +4255,13 @@
       "refunded": "Remboursé",
       "released": "Libéré",
       "received": "Reçu"
-    }
+    },
+    "paymentLinks": "Liens de paiement pas encore payés",
+    "paymentLinksHint": "Les voyageurs à qui vous ou une règle avez demandé de l’argent, les plus anciens d’abord.",
+    "wholeBalance": "Tout ce qui reste à régler",
+    "linkSent": "Envoyé le {day}",
+    "linkOpened": "Ouvert le {day}",
+    "linkMade": "Pas envoyé"
   },
   "syncHealth": {
     "title": "Santé de la synchronisation",
@@ -6665,5 +6682,115 @@
     "owes": "le voyageur doit encore {amount}",
     "even": "rien à rendre et rien à payer",
     "next": "Aucun argent ne bouge encore. La réservation propose ensuite de le renvoyer."
+  },
+  "pay": {
+    "title": "Paiement",
+    "secure": "Paiement sécurisé",
+    "toPay": "À régler",
+    "forStay": "Pour votre séjour, {dates}",
+    "forCancelled": "Pour votre réservation annulée, {dates}",
+    "billTotal": "Total de la facture",
+    "billPaid": "Déjà réglé",
+    "billNow": "Ce paiement",
+    "billAfter": "Restera à régler",
+    "billOpen": "Reste à régler",
+    "pay": "Payer {amount}",
+    "paying": "Paiement en cours…",
+    "safe": "Vos données de carte vont directement au service de paiement. {host} ne les voit jamais.",
+    "hosted": "Vous payez sur la page sécurisée du service de paiement, puis vous revenez ici. {host} ne voit jamais votre carte.",
+    "notFinished": "Votre paiement n’est pas encore terminé. Vous pouvez le reprendre ici.",
+    "unavailable": "Le paiement en ligne est désactivé pour le moment et rien ne vous a été débité. Écrivez à {host} pour régler autrement.",
+    "toStay": "Retour à votre séjour",
+    "invalidTitle": "Ce lien ne fonctionne pas",
+    "invalidLine": "Ouvrez à nouveau le lien du dernier message de votre hôte, ou écrivez-lui. Rien ne vous a été débité.",
+    "paid": {
+      "title": "C’est réglé. Merci !",
+      "line": "{host} a reçu {amount} le {date}."
+    },
+    "settled": {
+      "title": "Il ne reste rien à régler",
+      "line": "Cette facture est déjà réglée auprès de {host}. Vous n’avez plus rien à faire ici."
+    },
+    "withdrawn": {
+      "title": "Ce lien n’est plus utilisé",
+      "line": "{host} l’a retiré : il n’y a rien à payer ici. Si vous pensiez devoir régler quelque chose, écrivez-lui."
+    },
+    "errors": {
+      "card": "Saisissez d’abord votre carte.",
+      "too_many": "Ce lien a été essayé trop souvent aujourd’hui. Réessayez demain, ou écrivez à votre hôte.",
+      "service": "Le service de paiement n’a pas répondu. Appuyez encore une fois : la même carte n’est pas débitée deux fois du même montant.",
+      "busy": "Un autre paiement de ce lien est en cours, peut-être sur un autre appareil. Attendez une minute et regardez à nouveau ici avant de payer."
+    }
+  },
+  "payLinks": {
+    "title": "Paiements demandés",
+    "ask": "Demander un paiement",
+    "all": "Tout ce qui reste à régler",
+    "nothingOpen": "Rien ne reste à régler",
+    "other": "Un autre montant",
+    "amount": "Montant en {currency}",
+    "label": "Pour quoi ? Le voyageur le lit",
+    "labelExample": "Chauffage de la piscine, 3 jours",
+    "addToBill": "L’ajouter à la facture : ce n’y est pas encore",
+    "addToBillHint": "Sinon, c’est une partie des {amount} qui restent déjà à régler.",
+    "remind": "{days, plural, one {Relancer le voyageur une fois après un jour} other {Relancer le voyageur une fois après # jours}} si ce n’est pas payé",
+    "note": "Une phrase de votre part, si vous voulez",
+    "preview": "Ce que lit le voyageur, en {language}",
+    "previewEmpty": "Le message s’affiche ici dès qu’il y a un montant.",
+    "noAddress": "Cette réservation n’a pas d’adresse e-mail : donnez le lien vous-même au voyageur.",
+    "send": "Envoyer au voyageur",
+    "sending": "Envoi…",
+    "onlyLink": "Créer seulement un lien",
+    "making": "Création…",
+    "airbnb": "Airbnb veut que l’argent d’un séjour soit demandé dans son Centre de résolution : il n’y a donc pas de lien pour ce voyageur.",
+    "airbnbOpen": "Ouvrir le Centre de résolution",
+    "noPayments": "Aucun service de paiement n’est connecté : un lien ne pourrait rien encaisser.",
+    "connect": "En connecter un",
+    "address": "Lien de paiement",
+    "copy": "Copier le lien",
+    "copied": "Copié",
+    "again": "Relancer maintenant",
+    "takeBack": "Retirer",
+    "takeBackTitle": "Retirer ce lien ?",
+    "takeBackBody": "L’adresse ne fonctionnera plus. Ce que doit le voyageur reste sur la facture.",
+    "takeBackConfirm": "Le retirer",
+    "keep": "Le garder",
+    "state": {
+      "open": "Pas encore payé",
+      "opened": "Ouvert",
+      "planned": "Prévu",
+      "failed": "Non encaissé",
+      "paid": "Payé",
+      "settled": "Rien à régler"
+    },
+    "line": {
+      "made": "Pas envoyé : donnez-le vous-même au voyageur",
+      "sent": "Envoyé le {date}",
+      "opened": "ouvert le {date}",
+      "reminded": "relancé le {date}",
+      "reminds": "relance le {date}",
+      "paid": "Payé le {date}",
+      "planned": "Le voyageur reçoit un lien tout seul le {date}",
+      "plannedCard": "La carte de la réservation est débitée le {date}",
+      "plannedByHand": "Le {date}, vous êtes prévenu qu’il faut l’encaisser vous-même",
+      "failed": "N’a pas pu être encaissé tout seul : demandez-le ici, ou notez comment il a été payé",
+      "settled": "La facture a été réglée autrement : ce lien ne demande plus rien"
+    },
+    "outcome": {
+      "sent": "Le lien de paiement part vers le voyageur.",
+      "linked": "Le lien est prêt à être copié. Il ne demande jamais plus que ce qui reste à régler au moment du paiement.",
+      "again": "Le voyageur est relancé.",
+      "withdrawn": "Le lien ne fonctionne plus.",
+      "paid": "Le voyageur a déjà payé ce lien : il reste.",
+      "unsent": "Rien n’a été envoyé : il ne reste rien à régler, ou il n’y a pas d’adresse où écrire."
+    },
+    "problems": {
+      "amount": "Saisissez un montant supérieur à zéro.",
+      "too_much": "Il ne reste que {amount} à régler. Si c’est quelque chose de nouveau, cochez la case qui l’ajoute à la facture.",
+      "nothing_due": "Rien ne reste à régler sur la facture. Si c’est quelque chose de nouveau, cochez la case qui l’ajoute à la facture.",
+      "label": "Dites pour quoi c’est, pour la facture et pour le voyageur.",
+      "no_address": "Cette réservation n’a pas d’adresse e-mail. Créez un lien et donnez-le vous-même au voyageur.",
+      "failed": "Cela n’a pas fonctionné. Rechargez la page et réessayez."
+    }
   }
 }

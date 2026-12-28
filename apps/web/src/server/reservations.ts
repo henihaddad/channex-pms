@@ -4,13 +4,16 @@ import {
   directBookingRevision,
   Id,
   LocalDate,
+  planPayments,
   spreadTotal,
   type BookingRevisionPayload,
+  type Instalment,
 } from "@pms/core";
 import {
   DrizzleAriStore,
   DrizzleBillingRepository,
   DrizzleOperationsRepository,
+  DrizzlePaymentRuleRepository,
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   rawRows,
@@ -113,6 +116,34 @@ export interface StaffBookingInput {
   source: "staff" | "phone" | "walk_in" | "direct";
   /** The closed nights that were kept free for this guest: they open with the booking. */
   kept?: string | undefined;
+  /** The payment rules ask for the money on their days (spec 10 §10.4b). */
+  byRules?: boolean | undefined;
+}
+
+/**
+ * What the payment rules ask of a stay that the team books. Nobody paid at a checkout, so the
+ * rules "at booking confirmation" count as well, and are due today.
+ */
+export async function ruledPayments(
+  ctx: ActorCtx,
+  stay: { propertyId: string; arrivalDate: string; totalMinor: number; currency: string },
+): Promise<{ today: string; list: Instalment[] }> {
+  const c = await container();
+  const [p] = await rawRows<{ timezone: string }>(
+    ctx.tx,
+    sql`select timezone from property where id = ${stay.propertyId}`,
+  );
+  const today = c.clock.today(p?.timezone ?? "UTC").toString();
+  const list = planPayments({
+    rules: await new DrizzlePaymentRuleRepository(ctx.tx, ctx.orgId).listRules(),
+    totalMinor: stay.totalMinor,
+    currency: stay.currency,
+    propertyId: stay.propertyId,
+    channel: "direct",
+    arrival: stay.arrivalDate,
+    bookedOn: today,
+  });
+  return { today, list };
 }
 
 /**
@@ -165,7 +196,12 @@ export async function createStaffBooking(
       { method: input.payment, amountMinor: priced.totalMinor, state: "captured" },
       ctx.userId,
     );
-  }
+  } else if (input.byRules)
+    await new DrizzlePaymentRuleRepository(ctx.tx, ctx.orgId).saveSchedule(
+      id,
+      currency,
+      (await ruledPayments(ctx, { ...input, totalMinor: priced.totalMinor, currency })).list,
+    );
   if (input.note?.trim())
     await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addNote({
       subjectType: "booking",

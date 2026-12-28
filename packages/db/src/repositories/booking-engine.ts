@@ -14,11 +14,14 @@ import {
   type Quote,
   type SearchableRoomType,
   type TaxRules,
+  type BillNow,
   type Instalment,
+  type InstalmentTerms,
   type PaymentRule,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { BOOKING_DUE, PAID } from "./booking-money.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
 
@@ -901,9 +904,86 @@ export class DrizzlePaymentRuleRepository {
           name: i.name,
           dueOn: i.dueOn,
           amountMinor: i.amountMinor,
+          trigger: i.terms.trigger,
+          offsetDays: i.terms.offsetDays,
+          amountKind: i.terms.amount.kind,
+          amountValue:
+            i.terms.amount.kind === "percent"
+              ? i.terms.amount.percentBps
+              : i.terms.amount.kind === "fixed"
+                ? i.terms.amount.amountMinor
+                : null,
           currency,
         })
         .onConflictDoNothing();
+  }
+
+  /** The bill that the instalments of a stay follow (core `replanInstalments`). */
+  async billOf(bookingId: string): Promise<ScheduledBill | null> {
+    const [r] = await rawRows<{
+      status: string;
+      currency: string;
+      arrival: string;
+      timezone: string;
+      due: string;
+      paid: string;
+      extra: string;
+    }>(
+      this.tx,
+      sql`select b.status, b.currency, b.arrival_date::text as arrival, p.timezone,
+            ${BOOKING_DUE}::bigint as due, ${PAID}::bigint as paid,
+            coalesce((select sum(m.amount_minor) from payment m join folio o on o.id = m.folio_id
+              where o.booking_id = b.id and m.state in ('captured', 'refunded')
+                and m.received_at > (select min(x.created_at) from payment_schedule x where x.booking_id = b.id)
+                and not exists (select 1 from payment_schedule x
+                  where x.booking_id = b.id and x.payment_id = coalesce(m.refund_of, m.id))), 0)::bigint as extra
+          from booking b join property p on p.id = b.property_id where b.id = ${bookingId}`,
+    );
+    if (!r) return null;
+    const open = num(r.due);
+    return {
+      cancelled: r.status === "cancelled",
+      currency: r.currency,
+      arrival: r.arrival,
+      timezone: r.timezone,
+      openMinor: open,
+      totalMinor: open + num(r.paid),
+      extraPaidMinor: num(r.extra),
+    };
+  }
+
+  /** Its new sum and day; an open payment link of it asks for the same. */
+  async moveInstalment(id: string, to: { dueOn: string; amountMinor: number }): Promise<void> {
+    await this.tx.execute(
+      sql`update payment_schedule set amount_value = case when amount_kind = 'fixed' then coalesce(amount_value, amount_minor) else amount_value end,
+            due_on = ${to.dueOn}, amount_minor = ${to.amountMinor} where id = ${id}`,
+    );
+    await this.tx.execute(
+      sql`update payment_request set amount_minor = ${to.amountMinor}, updated_at = now()
+          where schedule_id = ${id} and state = 'open'`,
+    );
+  }
+
+  /** What came of trying to collect an instalment. */
+  async settleInstalment(
+    id: string,
+    o: {
+      state: "scheduled" | "paid" | "failed" | "cancelled";
+      triedOn?: string;
+      declined?: boolean;
+      error?: string | null;
+      paymentId?: string;
+    },
+  ): Promise<void> {
+    await this.tx.execute(
+      sql`update payment_schedule set state = ${o.state},
+            tried_on = coalesce(${o.triedOn ?? null}::date, tried_on),
+            attempts = attempts + ${o.declined ? 1 : 0},
+            last_error = ${o.error ?? null},
+            payment_id = coalesce(${o.paymentId ?? null}::uuid, payment_id),
+            settled_at = ${o.state === "scheduled" ? null : sql`now()`}
+          where id = ${id}`,
+    );
   }
 
   async listSchedule(bookingId: string): Promise<ScheduledPayment[]> {
@@ -936,7 +1016,15 @@ export interface ScheduledPayment {
   currency: string;
   state: "scheduled" | "paid" | "failed" | "cancelled";
   attempts: number;
+  /** The day it was last tried, on the listing's clock. */
+  triedOn: string | null;
   lastError: string | null;
+  terms: InstalmentTerms;
+}
+
+export interface ScheduledBill extends Omit<BillNow, "today"> {
+  cancelled: boolean;
+  timezone: string;
 }
 
 const toScheduled = (r: typeof s.paymentSchedule.$inferSelect): ScheduledPayment => ({
@@ -949,22 +1037,37 @@ const toScheduled = (r: typeof s.paymentSchedule.$inferSelect): ScheduledPayment
   currency: r.currency,
   state: r.state as ScheduledPayment["state"],
   attempts: r.attempts,
+  triedOn: r.triedOn,
   lastError: r.lastError,
+  terms: {
+    trigger: r.trigger as InstalmentTerms["trigger"],
+    offsetDays: r.offsetDays,
+    amount:
+      r.amountKind === "percent"
+        ? { kind: "percent", percentBps: r.amountValue ?? 0 }
+        : r.amountKind === "remainder"
+          ? { kind: "remainder" }
+          : { kind: "fixed", amountMinor: r.amountValue ?? r.amountMinor },
+  },
 });
 
-/** Instalments due on or before a date, across tenants: the collection job's queue. */
-export async function duePayments(
+/**
+ * Stays with an instalment that is due and that nobody was asked for yet, across tenants: the
+ * queue of the collection job. The caller compares the day with the clock of each listing.
+ */
+export async function staysWithDuePayments(
   tx: Tx,
   onOrBefore: string,
-  limit = 200,
-): Promise<Array<ScheduledPayment & { orgId: string }>> {
-  const rows = await rawRows<typeof s.paymentSchedule.$inferSelect & { org_id: string }>(
+  limit = 500,
+): Promise<Array<{ orgId: string; bookingId: string; timezone: string; dueOn: string }>> {
+  return rawRows(
     tx,
-    sql`select * from payment_schedule
-      where state = 'scheduled' and due_on <= ${onOrBefore} and attempts < 6
-      order by due_on limit ${limit}`,
+    sql`select ps.org_id as "orgId", ps.booking_id as "bookingId", p.timezone, min(ps.due_on)::text as "dueOn"
+        from payment_schedule ps join booking b on b.id = ps.booking_id join property p on p.id = b.property_id
+        where ps.state = 'scheduled' and ps.due_on <= ${onOrBefore}
+          and not exists (select 1 from payment_request r where r.schedule_id = ps.id and r.state <> 'withdrawn')
+        group by ps.org_id, ps.booking_id, p.timezone order by min(ps.due_on) limit ${limit}`,
   );
-  return rows.map((r) => ({ ...toScheduled(r), orgId: r.org_id }));
 }
 
 /**

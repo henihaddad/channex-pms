@@ -20,3 +20,4 @@ export * from "./autopilot.js";
 export * from "./upsells.js";
 export * from "./check-in.js";
 export * from "./calendar-links.js";
+export * from "./payment-requests.js";

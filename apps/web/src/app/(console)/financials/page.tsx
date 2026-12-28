@@ -327,10 +327,43 @@ export default async function FinancialsPage() {
               String(i.attempts),
               <Link
                 key={i.id}
-                href="/financials/payment-rules"
+                href={`/reservations/${i.bookingId}#payment-links`}
                 className="text-accent hover:underline"
               >
-                {t("rules")}
+                {t("open")}
+              </Link>,
+            ])}
+          />
+        </Card>
+
+        <Card title={t("paymentLinks")} description={t("paymentLinksHint")}>
+          <DataTable
+            testId="payment-links-waiting"
+            columns={[
+              t("reference"),
+              t("what"),
+              { label: t("amount"), align: "end" },
+              t("state"),
+              actionsCol,
+            ]}
+            empty={t("nothingWaiting")}
+            rows={d.paymentLinks.map((r) => [
+              r.reference,
+              <bdi key="for">{r.label ?? t("wholeBalance")}</bdi>,
+              fmt(r.amountMinor, r.currency),
+              <span key="state" className="whitespace-nowrap">
+                {r.seenAt
+                  ? t("linkOpened", { day: dayMonth(r.seenAt, locale) })
+                  : r.sentAt
+                    ? t("linkSent", { day: dayMonth(r.sentAt, locale) })
+                    : t("linkMade")}
+              </span>,
+              <Link
+                key={r.id}
+                href={`/reservations/${r.bookingId}#payment-links`}
+                className="text-accent hover:underline"
+              >
+                {t("open")}
               </Link>,
             ])}
           />
