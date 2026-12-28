@@ -202,13 +202,15 @@ export class DrizzleOwnerHomesRepository {
       description: string;
       state: string;
       createdAt: string;
+      /** Its cost is on a statement they have been sent. */
       rebilled: boolean;
     }>
   > {
     return rawRows(
       this.tx,
       sql`select m.id, p.title as "propertyTitle", m.description, m.state, m.created_at::text as "createdAt",
-            m.rebill_to_owner as rebilled
+            exists (select 1 from owner_expense e join owner_statement st on st.id = e.statement_id
+              where e.id = m.owner_expense_id and st.owner_id = ${ownerId} and st.state in ('sent', 'paid')) as rebilled
           from maintenance_issue m join property p on p.id = m.property_id
           where m.reported_by = ${userId}
             or ${theirs(ownerId, { property: sql`m.property_id`, unit: sql`m.unit_id`, from: sql`m.created_at::date`, to: sql`(m.created_at::date + 1)` })}

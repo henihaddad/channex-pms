@@ -60,15 +60,19 @@ const NEEDS: Readonly<Record<string, Permission>> = {
   "/settings/audit": "audit:read",
   "/settings/support": "org:read",
 };
-/** Pages that show somebody their own part when they have no right to the whole. */
-const OWN_PART: ReadonlySet<string> = new Set(["/maintenance"]);
+/** Pages with something for somebody who has no right to the whole of them. */
+const A_PART: Readonly<Record<string, (r: MyRights) => boolean>> = {
+  // the repairs they were given, or the form to report one
+  "/maintenance": (r) =>
+    r.own("maintenance:read") || (r.may("maintenance:create") && r.may("unit:read")),
+};
 
 /** Whether a page opens for them; any address of the console, with or without its question. */
 export function opens(rights: MyRights, href: string): boolean {
   let path = href.split(/[?#]/)[0]!.replace(/\/[0-9a-f]{8}-[0-9a-f-]{27}(?=\/)/, "/*");
   while (path !== "" && !(path in NEEDS)) path = path.slice(0, path.lastIndexOf("/"));
   const right = NEEDS[path];
-  return !right || rights.may(right) || (OWN_PART.has(path) && rights.own(right));
+  return !right || rights.may(right) || (A_PART[path]?.(rights) ?? false);
 }
 
 /** The settings pages in their order; the section opens on the first that opens for them. */

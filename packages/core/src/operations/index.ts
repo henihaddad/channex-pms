@@ -20,6 +20,18 @@ export {
   type CleanerLanguage,
 } from "./cleaning.js";
 export {
+  billsOwner,
+  changeRepair,
+  nextEmptyDays,
+  repairStep,
+  REPAIR_STEPS,
+  type EmptyDays,
+  type Repair,
+  type RepairChange,
+  type RepairState,
+  type RepairStep,
+} from "./maintenance.js";
+export {
   suggestRoute,
   dueEscalations,
   haversineKm,

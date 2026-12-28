@@ -570,10 +570,18 @@ export class DrizzleOwnerRepository {
   }
 
   /** The agreement's deductible rule suggests `rebillable`; an override needs a reason. */
-  async suggestRebillable(propertyId: string, category: string, date: string): Promise<boolean> {
+  async suggestRebillable(
+    propertyId: string,
+    category: string,
+    date: string,
+    unitId: string | null = null,
+  ): Promise<boolean> {
     const [a] = await rawRows<{ deductibles: Record<string, { kind?: string }> }>(
       this.tx,
-      sql`select deductibles from owner_agreement where property_id = ${propertyId} and effective_from <= ${date} and (effective_to is null or effective_to > ${date}) limit 1`,
+      sql`select deductibles from owner_agreement where property_id = ${propertyId}
+            and effective_from <= ${date} and (effective_to is null or effective_to > ${date})
+            and (${unitId}::text is null or unit_ids is null or jsonb_typeof(unit_ids) = 'null' or unit_ids @> to_jsonb(${unitId}::text))
+          order by effective_from desc limit 1`,
     );
     const rule = a?.deductibles[category];
     return rule ? rule.kind !== "absorbed" : true;

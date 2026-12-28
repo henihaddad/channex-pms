@@ -805,6 +805,38 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/maintenance/maintenance.actions.ts",
+    "export": "loadRepairPlaces",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:create",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/maintenance/maintenance.actions.ts",
+    "export": "loadRepairs",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/maintenance/maintenance.actions.ts",
+    "export": "reportRepairAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:create",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/maintenance/maintenance.actions.ts",
+    "export": "saveRepairAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:update",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
     "export": "loadCleaners",
     "kind": "action",
@@ -875,14 +907,6 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "completeTaskAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "turnover:complete",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "createBlockAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -907,14 +931,6 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "createIssueAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "maintenance:create",
-    "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "finishCleanAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -927,14 +943,6 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "block:manage",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "loadBoard",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "turnover:read",
     "scope": "organization"
   },
   {
@@ -960,22 +968,6 @@
     "wrapper": "withPermission",
     "permission": "booking:read",
     "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "loadIssues",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "maintenance:read",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "loadMyDay",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "turnover:read_own",
-    "scope": "organization"
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
@@ -1023,14 +1015,6 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "turnover:update",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "updateIssueAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "maintenance:update",
     "scope": "organization"
   },
   {
@@ -1272,7 +1256,7 @@
     "export": "paletteSearch",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "booking:read",
+    "permission": "property:read",
     "scope": "organization"
   },
   {
@@ -1601,7 +1585,7 @@
     "export": "deleteScheduleAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "report:read",
+    "permission": "export:execute",
     "scope": "organization"
   },
   {
@@ -1642,14 +1626,7 @@
   },
   {
     "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "runFinancialReport",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "report:read_financial"
-  },
-  {
-    "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "runOperationalReport",
+    "export": "runCatalogueReport",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "report:read"
@@ -1667,7 +1644,7 @@
     "export": "saveScheduleAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "report:read",
+    "permission": "export:execute",
     "scope": "organization"
   },
   {
@@ -2357,6 +2334,14 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/settings/billing/billing.actions.ts",
+    "export": "stayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "billing:manage",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/settings/members/members.actions.ts",
     "export": "inviteMember",
     "kind": "action",
@@ -2471,6 +2456,13 @@
   {
     "file": "src/app/(console)/shell.actions.ts",
     "export": "setLocaleAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "auth"
+  },
+  {
+    "file": "src/app/(console)/shell.actions.ts",
+    "export": "switchOrgAction",
     "kind": "action",
     "wrapper": "publicAction",
     "publicReason": "auth"
@@ -3662,8 +3654,7 @@
     "export": "keepMyPhoneAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "turnover:read_own",
-    "scope": "organization"
+    "permission": "turnover:read_own"
   },
   {
     "file": "src/app/cleaner/phone.actions.ts",

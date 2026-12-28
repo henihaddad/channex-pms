@@ -357,7 +357,7 @@ export const cancelBlockAction = withPermission<[FormData], void>(
         Date.now(),
         "block_cancelled",
       );
-    revalidatePath("/operations/blocks");
+    for (const p of ["/operations/blocks", "/maintenance", "/calendar"]) revalidatePath(p);
   },
 );
 
@@ -393,114 +393,6 @@ export const setUnitStatusAction = withPermission<[FormData], void>(
     }
     revalidatePath("/operations/blocks");
     revalidatePath("/front-desk");
-  },
-);
-
-// ---- maintenance (spec 08 §8.8) ------------------------------------------------------------
-
-export const loadIssues = withPermission<
-  [],
-  Awaited<ReturnType<DrizzleOperationsRepository["listIssues"]>>
->("maintenance:read", { scope: "organization", audit: false }, (ctx) =>
-  new DrizzleOperationsRepository(ctx.tx, ctx.orgId).listIssues(),
-);
-
-/** The issue form's unit picker sends "property:unit", so the issue lands on the unit chosen. */
-const issueTarget = (fd: FormData) => {
-  const [propertyId = "", unitId = ""] = parseUnitChoice(String(fd.get("unit") ?? ""), 2);
-  return { propertyId, unitId: unitId || null };
-};
-
-export const createIssueAction = withPermission<[FormData], void>(
-  "maintenance:create",
-  {
-    scope: "property",
-    resolveScope: (fd) => ({ kind: "property", id: issueTarget(fd).propertyId }),
-    subject: (fd) => ({ kind: "maintenance_issue", id: issueTarget(fd).unitId ?? "property" }),
-  },
-  async (ctx, fd) => {
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const id = Id.next();
-    const { propertyId, unitId } = issueTarget(fd);
-    if (unitId) {
-      const [unit] = await rawRows<{ id: string }>(
-        ctx.tx,
-        sql`select id from unit where id = ${unitId} and property_id = ${propertyId}`,
-      );
-      if (!unit) {
-        const t = await getTranslations("operations.errors");
-        throw new HttpProblem(422, "unit_mismatch", t("unit"), t("unit"));
-      }
-    }
-    const blocks = fd.get("blocksAvailability") === "on";
-    await ops.insertIssue({
-      id,
-      propertyId,
-      unitId,
-      taskId: String(fd.get("taskId") || "") || undefined,
-      reportedBy: ctx.userId,
-      reportedVia: String(fd.get("reportedVia") || "staff"),
-      severity: String(fd.get("severity") || "normal"),
-      category: String(fd.get("category") || "general"),
-      description: String(fd.get("description")),
-      photos: fd.getAll("photo").map(String).filter(Boolean),
-      blocksAvailability: blocks,
-    });
-    if (blocks && unitId) {
-      const c = await container();
-      const [u] = await rawRows<{ room_type_id: string; timezone: string }>(
-        ctx.tx,
-        sql`select u.room_type_id, p.timezone from unit u join property p on p.id = u.property_id where u.id = ${unitId}`,
-      );
-      if (u) {
-        const today = c.clock.today(u.timezone);
-        await ops.insertBlock({
-          id: Id.next(),
-          propertyId,
-          roomTypeId: u.room_type_id,
-          unitId,
-          dateFrom: today.toString(),
-          dateTo: today.plusDays(Number(fd.get("blockDays") || 3)).toString(),
-          reason: "maintenance",
-          reducesAvailability: true,
-          maintenanceIssueId: id,
-          createdBy: ctx.userId,
-        });
-        await recomputeAvailability(
-          ctx.tx,
-          ctx.orgId,
-          propertyId,
-          u.room_type_id,
-          today.toString(),
-          today.plusDays(Number(fd.get("blockDays") || 3)).toString(),
-          Date.now(),
-          "maintenance_block",
-        );
-      }
-    }
-    revalidatePath("/maintenance");
-  },
-);
-
-export const updateIssueAction = withPermission<[FormData], void>(
-  "maintenance:update",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "maintenance_issue", id: String(fd.get("issueId")) }),
-  },
-  async (ctx, fd) => {
-    const cost = fd.get("cost") ? Math.round(Number(fd.get("cost")) * 100) : null;
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).updateIssue(
-      String(fd.get("issueId")),
-      {
-        state: String(fd.get("state") || "open"),
-        vendor: String(fd.get("vendor") || "") || null,
-        costMinor: cost,
-        rebillToOwner: fd.get("rebillToOwner") === "on",
-        ...(fd.get("assigneeId") ? { assigneeId: String(fd.get("assigneeId")) } : {}),
-      },
-    );
-    revalidatePath("/maintenance");
   },
 );
 

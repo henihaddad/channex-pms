@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Repairs (personas: the operations coordinator and the maintenance technician, spec 02 and 08 §8.8): one is
+  given to somebody of the team, who gets a mail about it, or to a company, or to both. Every repair says
+  when nobody sleeps in the home, a technician finds their own ones with the address, and a whole house can
+  be taken off sale and put back on sale from the same page.
+
 - The console shows each role its own part (personas: everybody who works in it without owning the business,
   spec 02 §2.4a). The menu, the tabs, the settings and the search list the pages that open for whoever is signed
   in, a cleaner starts on the day's cleans and a technician on the repairs, Today lists what the reader can
@@ -80,6 +85,15 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+
+- A repair that was to be billed to the owner never reached a statement, although their portal said so
+  (personas: finance and the property owner, spec 02 and 08 §8.8). Ticking the box before the repair was done
+  made no expense, and neither did ticking it afterwards. The cost disappeared with the next save, and was
+  read with two decimals whatever the currency. The cost stays now, and once the repair is done it becomes
+  one expense that waits for approval, where the agreement lets the owner pay for repairs.
+
+- The repairs page refused the technician it was made for, and no screen could give a repair to anybody
+  (persona: the maintenance technician, spec 02 and 08 §8.8).
 
 - A right to one's own rows opens only what narrows to them (personas: the cleaner, the maintenance
   technician, the viewer and the property owner, spec 02 §2.4, RBAC-10). Handlers that never applied that

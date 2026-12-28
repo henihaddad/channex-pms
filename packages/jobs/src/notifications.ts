@@ -102,6 +102,12 @@ const NEAREST: Record<string, readonly (readonly string[])[]> = {
     ["portfolio_manager"],
     ["org_admin", "org_owner"],
   ],
+  problem_reported: [
+    ["ops_coordinator"],
+    ["property_manager"],
+    ["portfolio_manager"],
+    ["org_admin", "org_owner"],
+  ],
 };
 const NEAREST_DEFAULT: readonly (readonly string[])[] = [
   ["property_manager", "ops_coordinator"],

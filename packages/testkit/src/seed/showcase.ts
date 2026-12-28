@@ -67,6 +67,7 @@ import {
   SHOWCASE_TAXES,
 } from "./showcase-money.js";
 import { ownerDeps, seedStatements } from "./showcase-owners.js";
+import { seedRepairs } from "./showcase-repairs.js";
 import {
   pagesToTry,
   seedAirbnbRequests,
@@ -430,6 +431,7 @@ export async function seedShowcase(
   await seedReviews(db, orgId, crypto, made, today, nowMs, rand);
   await seedOwners(db, orgId, crypto, listings, today, people.owner.id);
   await seedOwnerPortal(kit);
+  await seedRepairs(kit);
   await seedPriceHistory(kit);
 
   const analytics = { db, clock, crypto, log, mailer };
@@ -908,28 +910,6 @@ async function seedOperations(
         sql`update booking set ops_state = 'checked_in' where property_id = ${l.id} and status <> 'cancelled' and arrival_date < ${today.toString()} and departure_date > ${today.toString()}`,
       );
     }
-    const cascais = listings.find((l) => l.spec.key === "cascais")!;
-    const alfama = listings.find((l) => l.spec.key === "alfama")!;
-    await ops.insertIssue({
-      id: Id.next(),
-      propertyId: cascais.id,
-      unitId: cascais.roomTypes[0]!.unitIds[0]!,
-      reportedBy: people.team.nuno!.id,
-      reportedVia: "cleaner",
-      severity: "high",
-      category: "pool",
-      description: "The pool pump stops after an hour and the water is getting cloudy.",
-    });
-    await ops.insertIssue({
-      id: Id.next(),
-      propertyId: alfama.id,
-      unitId: alfama.roomTypes[0]!.unitIds[0]!,
-      reportedBy: people.team.dulce!.id,
-      reportedVia: "cleaner",
-      severity: "normal",
-      category: "furniture",
-      description: "One terrace chair is broken, the left back leg is loose.",
-    });
   });
 }
 

@@ -123,6 +123,7 @@ export {
   expenseFromIssue,
   type OwnerDeps,
 } from "./owners.js";
+export { updateRepair, type RepairSaved } from "./maintenance.js";
 export { bookOwnerStay, giveOwnerStayBack, type OwnerStayAsk } from "./owner-stays.js";
 export { payoutReason } from "./payout-reasons.js";
 export { tellOfUnmappedBooking } from "./unmapped.js";

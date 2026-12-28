@@ -525,6 +525,7 @@ export const SHOWCASE_TEAM = [
   { role: "finance", name: "Ivone Prates", email: "ivone" },
   { role: "cleaner", name: "Dulce Amaral", email: "dulce" },
   { role: "cleaner", name: "Nuno Bastos", email: "nuno" },
+  { role: "maintenance_tech", name: "Tiago Moura", email: "tiago" },
 ] as const;
 
 /** Cleaners without an account: each works from a link, in their own language. */

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Id, type DomainEvent, type Mailer } from "@pms/core";
 import {
   DrizzleCleaningRepository,
+  DrizzleMaintenanceRepository,
   DrizzleOperationsRepository,
   eraseOldCleanPhotos,
   schema,
@@ -427,8 +428,10 @@ describe("a cleaner without an account", () => {
     expect(await post()).toEqual([["ana@example.com", "staff_notice", "cleaner_problem"]]);
     const [job] = (await page(rosa)).jobs;
     expect(job).toMatchObject({ problems: ["A stain on the sofa"], photos: [room] });
-    const ops = await h.run((tx) => new DrizzleOperationsRepository(tx, h.ORG).listIssues());
-    expect(ops.find((x) => x.id === issue)).toMatchObject({
+    const repairs = <T>(fn: (r: DrizzleMaintenanceRepository) => Promise<T>) =>
+      h.run((tx) => fn(new DrizzleMaintenanceRepository(tx, h.ORG)));
+    const todo = await repairs((r) => r.list({ done: false, today: "2026-10-01" }));
+    expect(todo.find((x) => x.id === issue)).toMatchObject({
       reportedVia: "cleaner",
       photos: [`/api/v1/cleans/photos/${stain}`],
     });
@@ -437,9 +440,10 @@ describe("a cleaner without an account", () => {
     const erase = () => h.run((tx) => eraseOldCleanPhotos(tx, later));
     await erase();
     expect(await cleaning((r) => r.photos([taskId]))).toMatchObject([{ id: stain }]);
-    await h.run((tx) =>
-      new DrizzleOperationsRepository(tx, h.ORG).updateIssue(issue!, { state: "closed" }),
-    );
+    await repairs(async (r) => {
+      const done = { ...(await r.take(issue!))!, state: "closed" as const };
+      await r.save(issue!, done, h.clock.now().toString());
+    });
     await erase();
     expect(await cleaning((r) => r.photos([taskId]))).toEqual([]);
   });

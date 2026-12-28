@@ -549,19 +549,20 @@ nobody wrote a guide in, and learning from what people change in its drafts.
 
 ## 9.12 Team notices and emails
 
-*Personas: `cleaner`, `ops_coordinator`, `property_manager`, `finance`.*
+*Personas: `cleaner`, `maintenance_tech`, `ops_coordinator`, `property_manager`, `finance`.*
 
 Whatever the worker wants a colleague to know goes through one function, `notifyTeam`, as an outbox
 event `notify.<kind>` in the same transaction as the thing it tells about; the worker mails it
 (`deliverNotice`). The kinds are a problem a guest reported, guests who left, a cleaning job that is
 new, moved, was cancelled or went to somebody else (OPS-3, CLN-3), what there is to clean tomorrow,
-a cleaner who cannot come (CLN-5) or who found a problem, a changeover without a cleaner (OPS-4), an owner's stay, an issue an
-owner reported, a disputed statement (PORT-2), a payout that failed (PAY-2), a booking a channel sent
+a cleaner who cannot come (CLN-5) or who found a problem, a repair somebody was given and a problem the desk
+wrote down ([08 §8.8](./08-operations-and-turnover.md#88-maintenance), MNT-1), a changeover without a cleaner
+(OPS-4), an owner's stay, an issue an owner reported, a disputed statement (PORT-2), a payout that failed (PAY-2), a booking a channel sent
 for a room it does not know here ([05 §5.7](./05-channex-integration.md)), two stays in one bed
 ([08 §8.11a](./08-operations-and-turnover.md#811a-double-bookings-and-the-way-out), DBL-1) and a linked calendar that cannot
 be read ([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection), LINK-6).
 
-- A notice goes to the person it names (the assigned cleaner), or to the people closest to the
+- A notice goes to the person it names (the assigned cleaner, the technician), or to the people closest to the
   property: its own managers and coordinators first, then portfolio managers, and the owner of the
   account only when there is nobody else. One leak does not wake ten people.
 - Each person gets it once, in the language of their account (English, French, Arabic;

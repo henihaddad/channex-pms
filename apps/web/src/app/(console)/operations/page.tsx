@@ -474,7 +474,7 @@ export default async function OperationsPage({
       <Card
         title={tb("issuesTitle")}
         actions={
-          <LinkButton href="/maintenance" size="sm" variant="secondary">
+          <LinkButton href="/maintenance#report" size="sm" variant="secondary">
             {tb("reportIssue")}
           </LinkButton>
         }

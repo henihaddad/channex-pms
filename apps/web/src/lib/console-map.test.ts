@@ -28,7 +28,14 @@ describe("which pages open for whom (spec 02 §2.4a)", () => {
     for (const key of ["cleaner", "maintenance_tech", "viewer"] as const)
       expect(opens(role(key), "/reservations"), key).toBe(false);
     expect(opens(role("cleaner"), "/properties")).toBe(false);
+  });
+
+  it("opens the repairs to whoever has some, or may report one", () => {
     expect(opens(role("maintenance_tech"), "/maintenance")).toBe(true);
+    expect(opens(role("reservations_agent"), "/maintenance")).toBe(true);
+    // a cleaner reports from their own page, about the home they are in
+    expect(opens(role("cleaner"), "/maintenance")).toBe(false);
+    expect(opens(role("revenue_manager"), "/maintenance")).toBe(false);
   });
 
   it("starts everybody on a page that opens for them", () => {

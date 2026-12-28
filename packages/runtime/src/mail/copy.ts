@@ -437,6 +437,16 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "The payout for {period} failed: {detail}. The statement is still open, so you can start the payout again.",
         button: "Open the statement",
       },
+      repair_given: {
+        subject: "{property}: a repair for you",
+        text: "“{what}”\nThe list says when the home is empty and where it is.",
+        button: "See the repair",
+      },
+      problem_reported: {
+        subject: "{name} reports a problem at {property}",
+        text: "“{what}”\nNobody has it yet.",
+        button: "Give it to somebody",
+      },
       owner_issue: {
         subject: "{owner} reports a problem at {property}",
         text: "It is on your maintenance list.",
@@ -605,6 +615,16 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "Il s’agit du versement de {period}. Motif donné : {detail}. Le relevé reste à payer : vous pouvez relancer le versement.",
         button: "Ouvrir le relevé",
       },
+      repair_given: {
+        subject: "{property} : une réparation pour vous",
+        text: "« {what} »\nLa liste indique quand le logement est vide et où il se trouve.",
+        button: "Voir la réparation",
+      },
+      problem_reported: {
+        subject: "{name} signale un problème à {property}",
+        text: "« {what} »\nPersonne ne s’en occupe encore.",
+        button: "Le confier à quelqu’un",
+      },
       owner_issue: {
         subject: "{owner} signale un problème à {property}",
         text: "C’est dans votre liste de maintenance.",
@@ -768,6 +788,16 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         subject: "لم يصل مبلغ {amount} إلى {owner}",
         text: "يتعلق الأمر بدفعة {period}. السبب المذكور: {detail}. ما زال الكشف غير مدفوع، ويمكنكم بدء الدفعة من جديد.",
         button: "فتح الكشف",
+      },
+      repair_given: {
+        subject: "{property}: إصلاح مسند إليكم",
+        text: "«{what}»\nتبيّن القائمة متى يكون العقار خاليًا وأين يقع.",
+        button: "عرض الإصلاح",
+      },
+      problem_reported: {
+        subject: "{name} يبلّغ عن مشكلة في {property}",
+        text: "«{what}»\nلم يتولّها أحد بعد.",
+        button: "تكليف شخص بها",
       },
       owner_issue: {
         subject: "{owner} يبلّغ عن مشكلة في {property}",

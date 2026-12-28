@@ -267,6 +267,12 @@ export {
   type OwnerHome,
   type OwnerMonthFigures,
 } from "./owner-homes.js";
+export {
+  DrizzleMaintenanceRepository,
+  type RepairBill,
+  type RepairPerson,
+  type RepairRow,
+} from "./maintenance.js";
 export { ownerThread, type OwnerThread } from "./owner-threads.js";
 export { rightsHere, rightsOf, type Rights, type RightsHere } from "./rights.js";
 export {

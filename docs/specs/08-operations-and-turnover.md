@@ -305,15 +305,37 @@ or how to get in.
 
 ## 8.8 Maintenance
 
+*Personas: the `ops_coordinator`, who gives repairs out and decides who pays; the `maintenance_tech`, who
+does them; `finance`, who approves what an owner is billed; and whoever at the desk hears of a problem.*
+
 - Issues from cleaners, guests (via portal), owners (via portal) or staff, with
-  severity, category, photos.
-- Triage on the coordinator's board: assign to `maintenance_tech` or vendor, block
-  availability if needed (`UnitBlock`, pushed to channels), track cost.
+  severity, category, photos. All of them come together on `/maintenance`, the urgent and the oldest first.
+- **MNT-1 With somebody.** A repair is given to somebody of the team who may say how it goes
+  (`maintenance:update`; technicians first), to a company that comes, or to both. It is to do, in progress or
+  done, and one that is with nobody says so. Whoever gets one hears of it at once, in their language
+  (`notify.repair_given`, [09 §9.12](./09-messaging-and-inbox.md#912-team-notices-and-emails)), unless they
+  took it themselves. A problem written down by somebody who may not give repairs out is told to whoever may
+  (`notify.problem_reported`).
+- **MNT-2 A technician sees their own**: what is wrong, where it is with a map, and when nobody is there, with
+  one press to start and one when it is done. Nobody else's, and nothing about the owner or a bill.
+- **MNT-3 When nobody sleeps there.** A repair in one home says until when the home is empty, or until when
+  guests are there and how long it is empty after them. Stays of that unit count, nights taken on another
+  site and nights the owner keeps; guests who change on the same day leave no day between.
+- **MNT-4 Off sale until it is repaired.** Whoever holds `block:manage` takes the home off sale from tonight
+  on while they write the problem down, for so many nights, or a whole house with all its units
+  (`UnitBlock`, pushed to channels). The repair says until when, with a button that puts it back on sale.
+  Nights that are still closed when the repair is done are named, not freed: only a person knows whether the
+  paint is dry.
+- **MNT-5 The cost reaches the owner once.** It is written in the currency of the listing and stays as it was
+  written until somebody changes it. "Bill it to …" is offered where today's agreement lets the owner pay
+  for repairs; where it does not, the repair says that the cost stays with the manager. Once the repair is
+  done, the cost becomes an `OwnerExpense` that waits for approval (EXP-1), and its receipt is added there
+  (EXP-3). From then on the amount is changed under Expenses, not behind the back of whoever approves it. A
+  bill that was refused goes out again when the cost was put right. The owner reads "billed to you" once it
+  stands on a statement they were sent, not before.
 - Blocks are entered as first and last night (the block is stored half-open, ending the morning
   after) on the unit picked, whose property and room type travel with the choice; removing a
   block asks first.
-- Closing an issue with a cost prompts: **rebill to owner?** → creates an
-  `OwnerExpense` with the receipt attached, flowing to the next statement.
 - Recurring preventive tasks (boiler service, filter change) on a schedule. v1.1.
 
 ## 8.9 Folios, charges and invoices
