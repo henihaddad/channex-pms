@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { createTranslator } from "next-intl";
+import type { NightRules, SmartPricingMode } from "@pms/core";
 
 /** The wire shapes of `/api/v1/ari/grid` and the stays action, shared by every calendar view. */
 export type Values = {
@@ -11,7 +12,8 @@ export type Values = {
   stopSell?: boolean;
 };
 export type SyncState = "pending" | "in_flight" | "synced" | "failed" | "conflicted";
-export type RateCell = [string, Values, SyncState, number];
+/** The fifth part is there only when the price rules or a person had a say: why it costs that. */
+export type RateCell = [string, Values, SyncState, number, NightRules?];
 export type AvailCell = [string, number, SyncState, number];
 export interface GridRatePlan {
   id: string;
@@ -38,11 +40,13 @@ export interface GridProperty {
   city: string | null;
   channels: string[];
   pricing: { markupBps: Record<string, number | undefined>; rounding: "none" | "unit" | "five" };
+  smartPricing: { mode: SmartPricingMode; holdHours: number | null };
   notes: Record<string, string>;
   roomTypes: GridRoomType[];
 }
 export interface Stay {
   bookingId: string;
+  bookingRoomId: string;
   propertyId: string;
   roomTypeId: string | null;
   from: string;
@@ -57,6 +61,28 @@ export interface Block {
   to: string;
   reason: string;
 }
+/** Nights others took: the same rooms, sold or closed under another name (spec 06 §6.2a). */
+export interface Taken {
+  propertyId: string;
+  roomTypeId: string;
+  from: string;
+  to: string;
+  places: Array<{ propertyTitle: string; roomTypeTitle: string; nextDoor: boolean }>;
+  count: number;
+  /** The stay or block it is, when it is only one. */
+  only: {
+    bookingId: string | null;
+    bookingRoomId: string | null;
+    guest: string;
+    reason: string | null;
+  } | null;
+}
+export interface OnTheBooks {
+  stays: Stay[];
+  blocks: Block[];
+  taken: Taken[];
+}
+export const NOTHING_BOOKED: OnTheBooks = { stays: [], blocks: [], taken: [] };
 
 export const fmt = (s: string, vars: Record<string, string | number>): string =>
   s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
@@ -89,6 +115,9 @@ export function plural(message: string, vars: Record<string, string | number>, l
   }
   return t("m", vars);
 }
+
+/** "Airbnb, Booking.com and Vrbo". */
+export { listWords as listOf } from "@/lib/nights";
 
 /** One cell lookup per night: each cells array is indexed once and kept while it lives. */
 const byDate = new WeakMap<readonly unknown[], Map<string, unknown>>();
@@ -169,6 +198,9 @@ export function addDays(iso: string, n: number): string {
 export const mondayIndex = (iso: string): number =>
   (new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7;
 
+/** Friday and Saturday nights, the ones a weekend is made of. */
+export const isWeekend = (iso: string): boolean => mondayIndex(iso) >= 4 && mondayIndex(iso) <= 5;
+
 /** The base plan a one-row listing shows: its only non-derived plan, when there is exactly one. */
 export function heroPlan(p: GridProperty): { rt: GridRoomType; plan: GridRatePlan } | null {
   if (p.roomTypes.length !== 1) return null;
@@ -231,3 +263,6 @@ export function ListingThumb({ property }: { property: Pick<GridProperty, "photo
 /** Blocked and stop-sold nights read as unavailable at a glance: a light hatch. */
 export const HATCH =
   "repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in oklab, currentColor 12%, transparent) 6px 7px)";
+/** The same hatch, closer and darker, so it can be told from white at the size of a legend. */
+export const HATCH_SWATCH =
+  "repeating-linear-gradient(135deg, transparent 0 2px, color-mix(in oklab, currentColor 55%, transparent) 2px 3px)";

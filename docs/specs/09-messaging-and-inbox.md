@@ -17,7 +17,10 @@ expire within hours. So the inbox is not a nice-to-have — it is revenue.
 Two panes (design canvas, November 2026): the **thread list** with four views in
 front as chips (Needs reply · n, Past target · n, Arriving, All; the other views
 behind "⋯"), a search box and the property filter above the list, and the
-**conversation** beside it. A row shows the guest, how long they have waited (a chip in
+**conversation** beside it. The first conversation of the view is open beside the list from the
+start, still unread until somebody clicks it or answers, so the inbox never greets anybody with an
+empty half. A conversation opens at its newest message, and the box to write in is always on the
+screen: list and conversation each scroll inside the page, on a phone too. A row shows the guest, how long they have waited (a chip in
 words, "Overdue" or "20 min left", amber past the target), property ·
 channel · where they are in the stay, and the last line ("You: …" when we wrote
 last). The conversation header carries the booking in one line (property, dates,
@@ -54,24 +57,34 @@ OTA references.
 
 - **MSG-1** Portfolio roles get a **cross-property inbox** with a property column;
   property roles see only theirs.
-- **MSG-2** Unread and SLA counts appear in the global nav badge and are pushed in
-  realtime.
+- **MSG-2** The number of conversations that wait for a reply appears in the global nav badge,
+  red once one of them is past its target, and is pushed in realtime. It counts conversations, not
+  messages, and is the same number as the "Needs reply" chip: a guest who writes five times is one
+  person to answer.
 
 ## 9.2 Conversation view
 
 - Chronological messages with clear authorship: **guest**, **staff** (named),
   **system** (OTA notices), **automation** (rule name shown).
-- A **booking context sidebar**: dates, room, rate plan, total, balance, arrival
-  status, special requests, previous stays, and quick actions (assign room, add
-  note, view booking). Answering "can I check in early" should not require opening
-  another tab.
+- A **booking context sidebar**: dates, room, rate plan, total, balance, when they
+  arrive and what they asked for ([05
+  BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)),
+  previous stays, and quick actions (assign room, add note, view booking). Answering
+  "can I check in early" should not require opening another tab.
 - **Airbnb request cards**: an inquiry, reservation request or alteration request rendered as a
   structured card (requested dates, guests, payout, the OTA's deadline) with the answers Airbnb
   accepts for that kind: pre-approve or send a special offer, accept or decline with a reason,
   accept, decline or cancel an alteration. The same cards form the requests queue under
   Reservations, oldest deadline first.
-- Attachments inline (images previewed, documents downloadable), stored in our
-  object store and pushed to the provider.
+- **MSG-7** A photo a guest sends stands in the conversation as a picture and opens
+  in full beside it; anything else is a download under its own name. The list says
+  "Photo" or "File" when the last message had no words. The file stays with the
+  channel manager and is asked for when somebody looks at it, for whoever may read
+  the conversation: our key goes to the channel manager and nowhere else, and there
+  is no copy to forget when the guest is. What a file is, its first bytes say and
+  not its name: only a JPEG, PNG, GIF or WebP is ever shown, so nothing a guest
+  sends can run as a page of the console. When the channel does not hand it over,
+  its name stays, with a way to try again.
 - Delivery states per message: `queued`, `sent`, `failed` with a retry button. A
   failed OTA send is shown as failed. We never render an undelivered message as
   delivered.
@@ -178,9 +191,12 @@ Requirements:
 
 - **AUTO-1** Quiet hours in **property-local** time; nothing sends at 03:00.
 - **AUTO-2** Rate limits per guest (default max 1 automated message per day, 4 per
-  stay) — automation must never feel like spam.
+  stay) — automation must never feel like spam. Two things do not wait for it: the way
+  in (the door-code message, once the access window is open), because one message too
+  many is better than a guest at a locked door, and messages about the guest's own money
+  (§10.4d), which have a rhythm of their own and never use up the allowance.
 - **AUTO-3** Automation pauses on a thread the moment a guest replies, handing over
-  to a human, until a human closes the loop.
+  to a human, until a human closes the loop. The door-code message goes out all the same.
 - **AUTO-4** Every automated message is labelled in the thread with its rule and
   version, and is fully audited.
 - **AUTO-5** Test-send to a staff address before enabling, plus a preview against a
@@ -190,6 +206,10 @@ Requirements:
   the reservation; direct-marketing consent lives with the guest's own contact
   details and email channel, never inside a Booking.com thread. The template
   editor warns on obvious promotional patterns.
+- **AUTO-8** Nobody is asked how a stay was that never took place: once every room of a
+  booking is a no-show ([08 §8.4c](./08-operations-and-turnover.md#84c-a-guest-who-never-came))
+  only the message that a booking is cancelled still goes out. Rules start again when the
+  guest comes after all.
 
 ## 9.6 Beyond OTA channels (v2)
 
@@ -216,11 +236,19 @@ reputation feed [11](./11-dashboards-and-analytics.md).
 
 - Message bodies and attachments are **guest PII**: encrypted at rest, gated by
   `message:read`, excluded from logs, and never sent to analytics.
-- Configurable retention (default: 25 months after departure) with automatic
-  purge; a GDPR erasure request removes bodies while retaining the non-personal
-  metadata needed for aggregate reporting.
-- Attachment scanning for malware before staff download.
-- An exportable per-guest conversation transcript for data-subject access requests.
+- Words go with their guest: when the guest is erased, or their time is over (25 months after
+  the last stay or message unless the host chose otherwise, [13
+  §13.4](./13-nfr-security-compliance.md#134-retention-schedule)). When a message was written
+  and how fast it was answered stays for the numbers. A conversation that was emptied says so,
+  and takes back nothing the channel still shows from before; a guest who writes again is
+  there again, with what they write from then on.
+- Above a conversation stands who it is with: which of their stays this is, what the team
+  noted about them, and whether they are not wanted back, with the reason ([08
+  §8.12](./08-operations-and-turnover.md#812-guests)).
+- Attachments are not scanned for malware yet: nothing but a picture opens in the
+  browser, the rest is a download (MSG-7).
+- A guest's copy of their data holds every message in both directions ([08
+  GST-7](./08-operations-and-turnover.md#812-guests)).
 
 ## 9.9 Acceptance criteria
 
@@ -243,7 +271,9 @@ What the code does, where it refines the text above:
   paginated) and hands it over oldest first; an Airbnb thread's `title` is the guest's name and
   its booking, when there is one, sits under `relationships.booking` (an inquiry has none).
   Guest names and bodies are sealed with the org key; the thread row keeps only counts and
-  timestamps in the clear.
+  timestamps in the clear. A file is kept under its message. Those that came in before migration
+  0045 were not: while a property has one, its next poll reads every conversation from the start,
+  once, and a file whose message is no longer there is given up (`scan_state` `lost`).
 - **Delivery.** The console never calls the provider inside a transaction (ADR-0007). A reply is
   stored `queued`, an outbox event `message.deliver` wakes the worker, and the worker marks the row
   `sent` with the provider id or `failed` with the error after five transient attempts. A failed
@@ -289,7 +319,7 @@ What the code does, where it refines the text above:
   `requests.sync` runs on the `inquiry`, `reservation_request`, `alteration_request`,
   `accepted_reservation` and `declined_reservation` webhooks and every two minutes, reads from the
   newest event we hold (or the oldest still open) minus slack, and mirrors each event into
-  `booking_request` with its stay, guest first name, payout text and `respond_by` (Airbnb's
+  `booking_request` with its stay, guest first name (encrypted), payout text and `respond_by` (Airbnb's
   `non_response_at`, else the end of the arrival day). A decision taken on Airbnb closes the open
   row with the OTA's own word (`accepted`, `declined`, `expired`, `resolved_elsewhere`); a row we
   decided keeps our record and who made it. The console records a decision as `deciding` and
@@ -315,8 +345,8 @@ What the code does, where it refines the text above:
 - **Suggested replies (§9.3).** `packages/core/src/replies` holds the keyword intents (English,
   French, Arabic, Spanish and Portuguese, with accents and Arabic diacritics folded before
   matching), the draft composition and the `LlmProvider` port with `NoLlmProvider` as the
-  default. `suggestThreadReply` in `packages/jobs` reads the thread's last inbound message, the
-  property's published guides and the same access window the portal uses, and returns text for
+  default. `suggestThreadReply` in `packages/jobs` reads what the guest wrote last (a photo by
+  itself asks nothing, the words before it do), the property's published guides and the same access window the portal uses, and returns text for
   the composer. Glue phrases are passed in from the web layer's i18n, so core holds no copy.
   *Deferred:* a concrete model adapter (it is a plugin, per the bullet above), ranking by past
   replies, and drafting for a thread with no inbound message.

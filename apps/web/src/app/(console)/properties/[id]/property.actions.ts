@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   averageDailyRateMinor,
+  DomainError,
   guideCompleteness,
   Id,
   normaliseSections,
@@ -14,23 +15,33 @@ import {
   type PropertyAttention,
 } from "@pms/core";
 import {
-  applyCountChange,
+  combinables,
   DrizzleChannelRepository,
   DrizzlePropertyRepository,
   DrizzleRateImportRepository,
+  loadSharing,
+  lockInventory,
   rawRows,
   sql,
   type ConnectionRow,
+  type InventoryFamily,
   type PortfolioInventory,
   type PropertyDetail,
   type PropertyOverviewExtras,
   type PropertyVitals,
   type RateImportSettings,
 } from "@pms/db";
-import { markAllPending, queueAriPush, reopenProvisioningForPlans } from "@pms/jobs";
+import {
+  markAllPending,
+  queueAriPush,
+  recomputeAhead,
+  reopenProvisioningForPlans,
+} from "@pms/jobs";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+import { amountOf, percentOf } from "@/server/fields";
+import { propertyCurrency } from "@/server/property-currency";
 
 const byProperty = {
   scope: "property" as const,
@@ -73,6 +84,8 @@ export interface PropertyOverview {
   pricing: RateImportSettings;
   /** The guide in the locale with the most written, for the content list. */
   guide: { published: boolean; written: number; total: number; houseRules: boolean } | null;
+  /** Listings that are the same rooms (spec 06 §6.2a), and whether there is any to combine with. */
+  sharing: { family: InventoryFamily | null; possible: boolean };
 }
 
 /** The numbers, people and content status on a property's overview (spec 03 §3.2a). */
@@ -123,6 +136,10 @@ export const loadPropertyOverview = withPermission<[string], PropertyOverview>(
             ),
           }
         : null,
+      sharing: {
+        family: await loadSharing(ctx.tx, id),
+        possible: (await combinables(ctx.tx)).length > 1,
+      },
     };
   },
 );
@@ -164,7 +181,6 @@ const derivedSchema = z.object({
   title: z.string().min(1),
   kind: z.enum(["percent", "amount"]),
   direction: z.enum(["increase", "decrease"]),
-  value: z.coerce.number().min(0),
 });
 
 /** Derived rate plan (spec 06 §6.1, INV-6): seeded from the parent for the whole horizon, then follows every parent edit. */
@@ -179,21 +195,23 @@ export const addDerivedPlanAction = withPermission<[FormData], void>(
     const p = derivedSchema.safeParse(Object.fromEntries(fd.entries()));
     if (!p.success)
       throw new HttpProblem(422, "invalid", p.error.issues.map((i) => i.message).join("; "));
+    const { kind, direction, propertyId } = p.data;
+    // a percentage in basis points, or an amount in minor units of the property's currency
+    const value =
+      kind === "percent"
+        ? percentOf(fd, "value")
+        : amountOf(fd, "value", await propertyCurrency(ctx, propertyId));
     try {
       await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).addDerivedRatePlan({
         id: Id.next(),
         propertyId: p.data.propertyId,
         parentRatePlanId: p.data.parentRatePlanId,
         title: p.data.title,
-        // typed as a percentage or an amount in the property's currency; stored in basis points or minor units
-        option: {
-          kind: p.data.kind,
-          direction: p.data.direction,
-          value: Math.round(p.data.value * 100),
-        },
+        option: { kind, direction, value: value ?? 0 },
       });
     } catch (e) {
       if (e instanceof RangeError) throw new HttpProblem(422, "derivation", e.message);
+      if (e instanceof DomainError) throw new HttpProblem(422, e.code, e.message);
       throw e;
     }
     // a plan added after setup finished needs its provider counterpart: reopen setup for it
@@ -216,21 +234,22 @@ export const updateRoomTypeCountAction = withPermission<[FormData], void>(
     const count = Number(fd.get("countOfRooms"));
     if (!Number.isInteger(count) || count < 1)
       throw new HttpProblem(422, "invalid", "count must be a positive integer");
-    const [rt] = await rawRows<{ count_of_rooms: number; timezone: string; property_id: string }>(
+    await lockInventory(ctx.tx, [roomTypeId]);
+    const [rt] = await rawRows<{ timezone: string; property_id: string }>(
       ctx.tx,
-      sql`select rt.count_of_rooms, p.timezone, rt.property_id from room_type rt join property p on p.id = rt.property_id where rt.id = ${roomTypeId}`,
+      sql`update room_type rt set count_of_rooms = ${count}, updated_at = now() from property p
+        where rt.id = ${roomTypeId} and p.id = rt.property_id and p.id = ${String(fd.get("propertyId"))}
+        returning p.timezone, rt.property_id`,
     );
     if (!rt) throw new HttpProblem(404, "not_found", "Room type not found");
-    await ctx.tx.execute(
-      sql`update room_type set count_of_rooms = ${count}, updated_at = now() where id = ${roomTypeId}`,
-    );
-    await applyCountChange(
+    await recomputeAhead(
       ctx.tx,
+      ctx.orgId,
       roomTypeId,
-      count - rt.count_of_rooms,
       c.clock.today(rt.timezone).toString(),
+      Date.now(),
+      "room_type.count",
     );
-    await queueAriPush(ctx.tx, ctx.orgId, rt.property_id, Date.now(), "room_type.count");
     revalidatePath(`/properties/${rt.property_id}`);
   },
 );

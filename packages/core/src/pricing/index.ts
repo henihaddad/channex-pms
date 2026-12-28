@@ -1,6 +1,6 @@
 export type * from "./types.js";
-export { AUTOMATED_RATE_SOURCES } from "./types.js";
-export { parseMinor, parseRateImportCsv, splitCsvLine, type CsvParseResult } from "./csv.js";
+export { AUTOMATED_RATE_SOURCES, isManualRateSource } from "./types.js";
+export { parseRateImportCsv, type CsvParseResult, type UnreadLine } from "./csv.js";
 export { importRates, planRateImport, railBreach } from "./service.js";
 export { FakeRateImportProvider } from "./fake.js";
 export {
@@ -11,7 +11,11 @@ export {
   MAX_DISCOUNT_BPS,
   parsePricingDefaults,
   parsePercentBps,
+  channelCode,
   channelKey,
+  channelName,
+  channelNameOf,
+  sameChannel,
   guestPrice,
   channelComparison,
   type OtaChannel,
@@ -19,4 +23,9 @@ export {
   type PriceRounding,
   type PricingDiscounts,
   type PricingDefaults,
+  OWN_CHANNELS,
+  USUAL_COMMISSION,
+  usualCommissionBps,
 } from "./defaults.js";
+export * from "./rules.js";
+export { matchListings } from "./match.js";

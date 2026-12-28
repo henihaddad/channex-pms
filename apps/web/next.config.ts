@@ -1,5 +1,10 @@
+import { existsSync } from "node:fs";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+
+// one .env for the whole repository: `pnpm dev`, the worker, the migrations and the sample read it
+const dotenv = "../../.env";
+if (process.env.NODE_ENV === "development" && existsSync(dotenv)) process.loadEnvFile(dotenv);
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 

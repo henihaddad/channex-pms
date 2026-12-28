@@ -1,9 +1,13 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   allocateOverNights,
+  channelCode,
   Id,
-  providerCode,
+  keptMinor,
+  usualCommissionBps,
   type AgreementTerms,
+  type BookingServiceLine,
+  type BookingTaxLine,
   type Crypto,
   type OwnerStayNight,
   type StatementExpense,
@@ -11,7 +15,9 @@ import {
   type StatementResult,
 } from "@pms/core";
 import * as s from "../schema/index.js";
-import { rawRows, type Tx } from "../tenant.js";
+import { rawRows, uuids, type Tx } from "../tenant.js";
+import { comesSql } from "./absent.js";
+import { BOOKED_AT } from "./booked-at.js";
 
 export interface OwnerRow {
   id: string;
@@ -118,13 +124,6 @@ export interface PayoutRow {
 }
 
 /** A uuid[] literal: drivers do not encode JS arrays as Postgres arrays. */
-const uuids = (ids: readonly string[]) =>
-  ids.length === 0
-    ? sql`array[]::uuid[]`
-    : sql`array[${sql.join(
-        ids.map((id) => sql`${id}::uuid`),
-        sql`, `,
-      )}]`;
 const mask = (v: string): string => (v.length <= 4 ? "••••" : `••••${v.slice(-4)}`);
 const num = (v: unknown): number => Number(v ?? 0);
 
@@ -605,11 +604,11 @@ export class DrizzleOwnerRepository {
   // ---- statement inputs (STMT-1, STMT-3) -----------------------------------------------------
 
   /**
-   * Every confirmed night of every booking touching the property (or the
-   * agreement's units) whose stay overlaps the period. Booking-level amounts
-   * (OTA commission, withheld tax) are allocated over the booking's nights so a
-   * night's share is the same whichever period bills it; the cleaning fee sits on
-   * the first night. No-show stays are not billed (they are not sold nights in the
+   * Every confirmed night slept in the property (or the agreement's units) by a
+   * booking that has one in the period. Booking-level amounts (OTA commission,
+   * withheld tax) are allocated over all the booking's nights so a night's share is
+   * the same whichever period bills it, and whichever owner when a guest was moved
+   * in the middle of a stay; the cleaning fee sits on the first night. No-show stays are not billed (they are not sold nights in the
    * reports either; a collected no-show fee is a manual adjustment). The engine
    * then keeps only nights inside the period.
    */
@@ -617,37 +616,44 @@ export class DrizzleOwnerRepository {
     terms: AgreementTerms,
     period: { from: string; to: string },
   ): Promise<StatementNight[]> {
+    // the unit of that night: a guest who was moved had another one before
+    const unit = sql`case when d.date < br.here_since then (select m.from_unit_id from stay_move m
+        where m.booking_room_id = br.id and m.from_room_type_id = d.room_type_id order by m.moved_at desc limit 1)
+      else br.assigned_unit_id end`;
     const unitFilter =
       terms.unitIds && terms.unitIds.length
-        ? sql`and br.assigned_unit_id = any(${uuids(terms.unitIds)})`
+        ? sql`and ${unit} = any(${uuids(terms.unitIds)})`
         : sql``;
     const rows = await rawRows<{
       booking_id: string;
       unit_id: string | null;
+      property_id: string;
       date: string;
       amount_minor: number;
       ota_name: string | null;
       ota_commission_minor: number | null;
+      booked_on: string;
       arrival_date: string;
       departure_date: string;
       guest_label: string;
       normalised: {
-        taxes?: Array<{ amount: number; withheldByOta?: boolean; name: string }>;
-        services?: Array<{ amount: number; name: string }>;
+        taxes?: BookingTaxLine[];
+        services?: BookingServiceLine[];
       } | null;
     }>(
       this.tx,
-      sql`select b.id as booking_id, min(br.assigned_unit_id::text)::uuid as unit_id, d.date::text, sum(d.amount_minor)::bigint as amount_minor,
+      sql`select b.id as booking_id, min((${unit})::text)::uuid as unit_id, min(d.property_id::text) as property_id, d.date::text, sum(d.amount_minor)::bigint as amount_minor,
             b.ota_name, b.ota_commission_minor, b.arrival_date::text, b.departure_date::text,
-            coalesce(min(br.guest_names->0->>'name'), 'Guest') || ' ' || left(coalesce(min(br.guest_names->0->>'surname'), ''), 1) || '.' as guest_label,
+            (${BOOKED_AT} at time zone (select p.timezone from property p where p.id = b.property_id))::date::text as booked_on,
+            coalesce(nullif(min(br.guest_names->0->>'name'), ''), 'Guest') || coalesce(' ' || nullif(left(min(br.guest_names->0->>'surname'), 1), '') || '.', '') as guest_label,
             r.normalised
           from booking_room_day d
           join booking_room br on br.id = d.booking_room_id
           join booking b on b.id = br.booking_id
-          left join booking_revision r on r.id = b.last_revision_id
-          where b.property_id = ${terms.propertyId} and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed'
-            and not exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show')
-            and b.departure_date > ${period.from} and b.arrival_date < ${period.to} ${unitFilter}
+          left join booking_revision r on r.booking_id = b.id and r.channex_revision_id = b.last_revision_id::text
+          where b.id in (select r2.booking_id from booking_room_day x join booking_room r2 on r2.id = x.booking_room_id
+              where x.property_id = ${terms.propertyId} and x.date >= ${period.from} and x.date < ${period.to})
+            and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed' ${unitFilter}
           group by b.id, d.date, r.normalised
           order by b.id, d.date`,
     );
@@ -659,21 +665,14 @@ export class DrizzleOwnerRepository {
       const amounts = nights.map((n) => num(n.amount_minor));
       const commissionTotal =
         first.ota_commission_minor === null ? null : num(first.ota_commission_minor);
-      const channel = providerCode(first.ota_name);
+      const channel = channelCode(first.ota_name);
       const gross = amounts.reduce((a, b) => a + b, 0);
-      // no reported commission on an OTA booking: label an estimate at the channel's usual rate (spec 17 §17.2)
-      const estimateBps =
-        channel === "booking_com"
-          ? 1500
-          : channel === "airbnb"
-            ? 300
-            : channel === "expedia"
-              ? 1800
-              : 0;
+      // no commission reported on a channel's booking: an estimate at what it usually takes (spec 17 §17.2)
+      const estimateBps = usualCommissionBps(channel, first.booked_on);
       const kind: StatementNight["otaCommissionKind"] =
         commissionTotal !== null && commissionTotal > 0
           ? "actual"
-          : channel === "direct" || estimateBps === 0
+          : estimateBps === 0
             ? "none"
             : "estimate";
       const commission =
@@ -682,15 +681,14 @@ export class DrizzleOwnerRepository {
           : kind === "estimate"
             ? Math.round((gross * estimateBps) / 10_000)
             : 0;
-      const withheld = (first.normalised?.taxes ?? [])
-        .filter((t) => t.withheldByOta)
-        .reduce((a, t) => a + Math.round(t.amount * 100), 0);
+      const withheld = keptMinor(first.normalised?.taxes ?? []);
       const cleaning = (first.normalised?.services ?? [])
         .filter((x) => /clean/i.test(x.name))
-        .reduce((a, x) => a + Math.round(x.amount * 100), 0);
+        .reduce((a, x) => a + x.amount, 0);
       const commissionShares = allocateOverNights(commission, amounts, terms.currency);
       const withheldShares = allocateOverNights(withheld, amounts, terms.currency);
-      nights.forEach((n, i) =>
+      nights.forEach((n, i) => {
+        if (n.property_id !== terms.propertyId) return;
         out.push({
           bookingId: n.booking_id,
           roomKey: n.booking_id,
@@ -705,8 +703,8 @@ export class DrizzleOwnerRepository {
           guestLabel: n.guest_label,
           arrivalDate: n.arrival_date,
           departureDate: n.departure_date,
-        }),
-      );
+        });
+      });
     }
     return out;
   }
@@ -816,9 +814,14 @@ export class DrizzleOwnerRepository {
     }));
   }
 
-  /** What the bookings say now for billed nights: confirmed amount per booking-date, or cancelled. */
+  /**
+   * What the bookings say now for nights billed for this property: the confirmed amount per
+   * booking-date, or cancelled, which is also a night the guest spends somewhere else by now, or one
+   * they never came for.
+   */
   async currentNightStates(
     bookingIds: string[],
+    propertyId: string,
   ): Promise<
     Array<{ roomKey: string; date: string; amountMinor: number; status: "confirmed" | "cancelled" }>
   > {
@@ -830,8 +833,8 @@ export class DrizzleOwnerRepository {
       live: boolean;
     }>(
       this.tx,
-      sql`select b.id as booking_id, d.date::text, coalesce(sum(d.amount_minor) filter (where d.status = 'confirmed'), 0)::bigint as amount_minor,
-            (bool_or(d.status = 'confirmed') and b.status <> 'cancelled') as live
+      sql`select b.id as booking_id, d.date::text, coalesce(sum(d.amount_minor) filter (where d.status = 'confirmed' and d.property_id = ${propertyId}), 0)::bigint as amount_minor,
+            (bool_or(d.status = 'confirmed' and d.property_id = ${propertyId}) and b.status <> 'cancelled') as live
           from booking b join booking_room br on br.booking_id = b.id join booking_room_day d on d.booking_room_id = br.id
           where b.id = any(${uuids(bookingIds)}) group by b.id, d.date`,
     );
@@ -1319,7 +1322,7 @@ export class DrizzleOwnerRepository {
       status: string;
     }>(
       this.tx,
-      sql`select b.id, b.property_id, p.title as property_title, u.name as unit, coalesce(br.guest_names->0->>'name', 'Guest') as first, b.arrival_date::text, b.departure_date::text, b.ota_name, b.status
+      sql`select b.id, b.property_id, p.title as property_title, u.name as unit, coalesce(br.guest_names->0->>'name', 'Guest') as first, b.arrival_date::text, b.departure_date::text, b.ota_name, case when ${comesSql()} then b.status else 'no_show' end as status
           from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id
           where b.property_id = any(${uuids(ids)}) and b.departure_date > ${from} and b.arrival_date < ${to} ${unitFilter} order by b.arrival_date`,
     );
@@ -1331,7 +1334,7 @@ export class DrizzleOwnerRepository {
       guestFirstName: r.first,
       arrivalDate: r.arrival_date,
       departureDate: r.departure_date,
-      channel: providerCode(r.ota_name),
+      channel: channelCode(r.ota_name),
       status: r.status,
       nights: Math.round((Date.parse(r.departure_date) - Date.parse(r.arrival_date)) / 86_400_000),
     }));
@@ -1482,7 +1485,7 @@ export class DrizzleOwnerRepository {
     const next = await rawRows<{ first: string; arrival_date: string; property_title: string }>(
       this.tx,
       sql`select coalesce(br.guest_names->0->>'name', 'Guest') as first, b.arrival_date::text, p.title as property_title from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id
-          where b.property_id = any(${uuids(ids)}) and b.status <> 'cancelled' and b.arrival_date >= current_date order by b.arrival_date limit 5`,
+          where b.property_id = any(${uuids(ids)}) and b.status <> 'cancelled' and ${comesSql()} and b.arrival_date >= current_date order by b.arrival_date limit 5`,
     );
     return {
       nightsSold: agg?.nights ?? 0,

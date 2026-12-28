@@ -164,7 +164,10 @@ describe("computeStatement", () => {
     expect(hb.amountMinor).toBe(-Math.round((20000 - 3000 - 3400 - 8000) * 0.1));
     expect(r.totals.payable).toBe(0);
     expect(r.totals.carriedForward).toBe(r.totals.netDue);
-    expect(r.warnings.some((w) => w.includes("minimum payout"))).toBe(true);
+    // in words an owner can read, not in cents
+    expect(r.warnings.find((w) => w.includes("minimum payout"))).toMatch(
+      /^net due \d+\.\d\d EUR is below the minimum payout \d+\.\d\d EUR;/,
+    );
   });
 
   it("guaranteed rent: the owner nets the rent; the manager's share is an explained fee line", () => {

@@ -147,7 +147,9 @@ offline/push limits bite. Confirm.
 
 ### Q14 — Small technical items
 
-- ✅ On-the-books snapshots start at **M0** (decided with D2 — cannot be backfilled).
+- ✅ On-the-books snapshots start at **M0** (decided with D2). Since December 2026 the past is worked
+  out from the reservations where no night was counted; only stays whose dates changed are missed
+  ([11 §11.5](./11-dashboards-and-analytics.md#115-data-architecture)).
 - Direct booking engine: purely local (assumed) vs also registered as a Channex
   Open Channel. Revisit at M7.
 - Availability keep-back default for new properties: **off** for `single_unit`

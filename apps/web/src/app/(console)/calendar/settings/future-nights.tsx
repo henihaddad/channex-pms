@@ -1,9 +1,10 @@
 "use client";
 
+import { parseAmount } from "@pms/core";
 import { useState } from "react";
 import { useLocale } from "next-intl";
-import { parsePrice } from "@/components/calendar-price";
 import { plural } from "@/components/calendar-shared";
+import { undoOperations } from "@/lib/undo";
 
 type Weekday = "mo" | "tu" | "we" | "th" | "fr" | "sa" | "su";
 type Op =
@@ -74,7 +75,7 @@ export function FutureNights({
     const raw = values[f.name] ?? "";
     if (raw.trim() === f.value.trim()) return null;
     if (f.kind === "money") {
-      const v = parsePrice(raw, currency);
+      const v = parseAmount(raw, currency);
       return v === null ? "invalid" : [{ op: "set_rate", rateMinor: v }];
     }
     const n = raw.trim() === "" || raw.trim() === "—" ? null : Number(raw);
@@ -110,7 +111,6 @@ export function FutureNights({
           ...(f.days ? { days: f.days } : {}),
           ratePlanIds: [ratePlanId],
           ops,
-          horizonEnd: to,
           dryRun,
         }),
       });
@@ -140,10 +140,10 @@ export function FutureNights({
     }
   };
   const undo = async () => {
-    for (const id of [...undoIds].reverse())
-      await fetch(`/api/v1/ari/bulk/${id}/undo?propertyId=${encodeURIComponent(propertyId)}`, {
-        method: "POST",
-      });
+    if (!(await undoOperations(undoIds.map((id) => ({ id, propertyId }))))) {
+      setMessage(L.failed);
+      return;
+    }
     setUndoIds([]);
     setMessage(L.undone);
   };

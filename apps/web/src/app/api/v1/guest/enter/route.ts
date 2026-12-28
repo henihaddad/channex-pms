@@ -3,9 +3,13 @@ import { enterGuestPortal } from "@/server/guest-session";
 import { HttpProblem } from "@/server/errors";
 import { publicRoute } from "@/server/public";
 
-/** The confirmation mail's portal link lands here: cookie set, then the portal (spec 10 §10.6). */
+/**
+ * Every link we write to a guest lands here: cookie set, then their page (spec 10 §10.6). A message
+ * about money leads straight to the payment; `to` names a page of ours, never an address.
+ */
 export const GET = publicRoute("guest_portal", async (req) => {
-  const token = new URL(req.url).searchParams.get("token") ?? "";
+  const { searchParams } = new URL(req.url);
+  const token = searchParams.get("token") ?? "";
   try {
     await enterGuestPortal(token);
   } catch (e) {
@@ -13,5 +17,6 @@ export const GET = publicRoute("guest_portal", async (req) => {
       return NextResponse.redirect(new URL("/guest?error=invalid", req.url));
     throw e;
   }
-  return NextResponse.redirect(new URL("/guest", req.url));
+  const page = searchParams.get("to") === "pay" ? "/guest/pay" : "/guest";
+  return NextResponse.redirect(new URL(page, req.url));
 });

@@ -24,6 +24,16 @@ const sizes: Record<ButtonSize, string> = {
   lg: "h-11 px-5 text-sm",
 };
 
+/** Across the whole width, a long name breaks into two lines instead of running off a phone. */
+const wide: Record<ButtonSize, string> = {
+  sm: "h-auto min-h-8 w-full py-1 text-center whitespace-normal",
+  md: "h-auto min-h-9.5 w-full py-1.5 text-center whitespace-normal",
+  lg: "h-auto min-h-11 w-full py-2 text-center whitespace-normal",
+};
+
+/** For a label with a name somebody typed: as wide as its words, and in two lines before it is wider than its place. */
+export const longLabel = "h-auto min-h-9.5 max-w-full py-1.5 text-center whitespace-normal";
+
 /** The one set of classes a button, a link that looks like one, and an anchor share. */
 export function buttonClasses(
   variant: ButtonVariant = "primary",
@@ -31,5 +41,5 @@ export function buttonClasses(
   className?: string,
   fullWidth?: boolean,
 ): string {
-  return cn(base, variants[variant], sizes[size], fullWidth && "w-full", className);
+  return cn(base, variants[variant], sizes[size], fullWidth && wide[size], className);
 }

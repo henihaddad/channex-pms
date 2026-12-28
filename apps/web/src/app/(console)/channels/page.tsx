@@ -13,7 +13,7 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { container } from "@/server/container";
-import { day, elapsed } from "@/lib/format";
+import { dayInText, elapsed } from "@/lib/format";
 import { acknowledgeEventAction, loadChannelsOverview, loadHealthBoard } from "./channels.actions";
 import { CHANNELS, channelOf, type ChannelKey } from "./channel-meta";
 import { IcalCopy } from "./copy-link";
@@ -190,7 +190,7 @@ export default async function ChannelsPage({
                       data-state={c.state}
                       className="flex items-center justify-between gap-2"
                     >
-                      <Link href={`/channels/${c.id}`} className="truncate hover:underline">
+                      <Link href={`/channels/${c.id}`} className="truncate-name hover:underline">
                         {c.propertyTitle}
                       </Link>
                       <span className="shrink-0 text-muted">
@@ -200,7 +200,9 @@ export default async function ChannelsPage({
                       </span>
                       {c.expectedRemovalDate ? (
                         <span className="text-danger" data-testid="removal-scheduled">
-                          {t("removalScheduled", { date: day(c.expectedRemovalDate, locale) })}
+                          {t("removalScheduled", {
+                            date: dayInText(c.expectedRemovalDate, locale),
+                          })}
                         </span>
                       ) : null}
                     </li>

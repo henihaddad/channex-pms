@@ -2,12 +2,12 @@
 
 import { useActionState } from "react";
 import { installPluginAction } from "./plugins.actions";
-import { Alert, Button, Field, Label, Textarea } from "@/components/ui";
+import { Alert, Button, Field, KeptForm, Label, Textarea } from "@/components/ui";
 
 export function InstallForm({ labels }: { labels: Record<string, string> }) {
   const [state, action, pending] = useActionState(installPluginAction, {});
   return (
-    <form action={action} className="space-y-2">
+    <KeptForm action={action} done={state.secret ? state : null} className="space-y-2">
       {state.error ? <Alert>{state.error}</Alert> : null}
       {state.secret ? (
         <Alert tone="success">
@@ -29,6 +29,6 @@ export function InstallForm({ labels }: { labels: Record<string, string> }) {
       <Button type="submit" disabled={pending} data-testid="install-plugin">
         {labels.install}
       </Button>
-    </form>
+    </KeptForm>
   );
 }

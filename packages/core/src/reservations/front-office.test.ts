@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { LocalDate } from "../shared/local-date.js";
 import {
+  balanceMinor,
   bookingBalance,
   checkinFormState,
   revisionEvent,
   splitFullName,
   spreadTotal,
+  stayChoices,
   stayPhase,
   stayStatus,
 } from "./front-office.js";
@@ -15,6 +17,7 @@ const base = {
   status: "new",
   paymentCollect: null,
   totalMinor: 24_000,
+  unusedMinor: 0,
   roomChargesMinor: 0,
   otherChargesMinor: 0,
   paidMinor: 0,
@@ -57,20 +60,60 @@ describe("bookingBalance", () => {
       dueMinor: 8_000,
     });
   });
+  it("charges nobody for a room whose guests never came, only the fee that was agreed", () => {
+    const fee = { otherChargesMinor: 8_000 };
+    // one of two rooms: the other one is still paid for
+    expect(bookingBalance({ ...base, unusedMinor: 12_000, ...fee })).toEqual({
+      kind: "due",
+      dueMinor: 20_000,
+    });
+    const gone = { ...base, unusedMinor: 24_000, ...fee };
+    expect(bookingBalance(gone)).toEqual({ kind: "due", dueMinor: 8_000 });
+    // the channel cancels it a day later: the same bill
+    expect(bookingBalance({ ...gone, status: "cancelled" })).toEqual(bookingBalance(gone));
+    // or takes the room off the booking, and lowers the price by it
+    expect(bookingBalance({ ...base, totalMinor: 12_000, ...fee })).toEqual({
+      kind: "due",
+      dueMinor: 20_000,
+    });
+  });
+  it("says what the host has to give back, but never of what the channel paid", () => {
+    expect(bookingBalance({ ...base, paidMinor: 30_000 })).toEqual({
+      kind: "back",
+      backMinor: 6_000,
+    });
+    // cancelled with a fee: the rest of what was paid goes back
+    expect(
+      bookingBalance({ ...base, status: "cancelled", otherChargesMinor: 8_000, paidMinor: 24_000 }),
+    ).toEqual({ kind: "back", backMinor: 16_000 });
+    expect(bookingBalance({ ...base, paymentCollect: "ota", paidMinor: 24_000 })).toEqual({
+      kind: "ota",
+    });
+  });
   it("never reports a due amount that is not positive, in whole minor units", () => {
     fc.assert(
       fc.property(
         fc.constantFrom("new", "modified", "cancelled"),
         fc.constantFrom(null, "ota", "property"),
         fc.nat(1_000_000),
+        fc.double({ min: 0, max: 1, noNaN: true }),
         fc.nat(1_000_000),
         fc.integer({ min: -50_000, max: 200_000 }),
         fc.nat(2_000_000),
-        (status, paymentCollect, totalMinor, roomChargesMinor, otherChargesMinor, paidMinor) => {
+        (
+          status,
+          paymentCollect,
+          totalMinor,
+          gone,
+          roomChargesMinor,
+          otherChargesMinor,
+          paidMinor,
+        ) => {
           const b = bookingBalance({
             status,
             paymentCollect,
             totalMinor,
+            unusedMinor: Math.round(totalMinor * gone),
             roomChargesMinor,
             otherChargesMinor,
             paidMinor,
@@ -79,9 +122,36 @@ describe("bookingBalance", () => {
             expect(b.dueMinor).toBeGreaterThan(0);
             expect(Number.isInteger(b.dueMinor)).toBe(true);
           }
+          if (b.kind === "back") {
+            expect(b.backMinor).toBeGreaterThan(0);
+            expect(b.backMinor).toBeLessThanOrEqual(paidMinor + Math.max(0, -otherChargesMinor));
+          }
         },
       ),
     );
+  });
+});
+
+describe("balanceMinor", () => {
+  it("is what the guest owes above zero, what they have to get back below it, and nothing else", () => {
+    const stay = {
+      status: "new",
+      paymentCollect: "property",
+      totalMinor: 30_000,
+      unusedMinor: 0,
+      roomChargesMinor: 0,
+      otherChargesMinor: 2_500,
+      paidMinor: 0,
+    };
+    const of = (i: Partial<typeof stay>) => balanceMinor(bookingBalance({ ...stay, ...i }));
+    // the nights count from the moment of booking, before any of them was posted
+    expect(of({})).toBe(32_500);
+    expect(of({ paidMinor: 9_000 })).toBe(23_500);
+    expect(of({ paidMinor: 32_500 })).toBe(0);
+    expect(of({ status: "cancelled", otherChargesMinor: 0, paidMinor: 9_000 })).toBe(-9_000);
+    // the channel has it: only what was added here is owed here
+    expect(of({ paymentCollect: "ota" })).toBe(2_500);
+    expect(of({ paymentCollect: "ota", otherChargesMinor: 0, paidMinor: 30_000 })).toBe(0);
   });
 });
 
@@ -97,11 +167,53 @@ describe("stayStatus", () => {
     expect(stayStatus(s)).toBe("confirmed");
     expect(stayStatus({ ...s, stayStates: ["checked_in"] })).toBe("checked_in");
     expect(stayStatus({ ...s, stayStates: ["checked_out", "checked_out"] })).toBe("checked_out");
-    expect(stayStatus({ ...s, stayStates: ["no_show"] })).toBe("no_show");
     expect(stayStatus({ ...s, unacknowledged: true, stayStates: ["checked_in"] })).toBe("changed");
     expect(stayStatus({ ...s, unassignedRooms: 1, unacknowledged: true })).toBe("needs_room");
     expect(stayStatus({ ...s, mappingState: "unmapped_room" })).toBe("needs_room");
     expect(stayStatus({ ...s, status: "cancelled", unassignedRooms: 1 })).toBe("cancelled");
+  });
+  it("calls a guest who never came that, also when the channel cancels the stay for it", () => {
+    const gone = { ...s, stayStates: ["no_show"] };
+    expect(stayStatus(gone)).toBe("no_show");
+    expect(stayStatus({ ...gone, status: "cancelled" })).toBe("no_show");
+    expect(stayStatus({ ...gone, unassignedRooms: 1, unacknowledged: true })).toBe("no_show");
+    // one of two rooms: the others are what the day is about
+    const half = { ...s, stayStates: ["no_show", "checked_in"] };
+    expect(stayStatus(half)).toBe("checked_in");
+    expect(stayStatus({ ...half, status: "cancelled" })).toBe("cancelled");
+  });
+});
+
+describe("stayChoices", () => {
+  const at = (today: string, stayStates: string[] = ["expected"], status = "new") =>
+    stayChoices({ status, today, departureDate: "2026-11-17", stayStates });
+  const all = { move: true, cancel: true, dates: true, code: true };
+  const none = { move: false, cancel: false, dates: false, code: false };
+
+  it("leaves everything open while there are nights left", () => {
+    expect(at("2026-11-01")).toEqual(all);
+    expect(at("2026-11-16", ["checked_in"])).toEqual(all);
+  });
+  it("lets a guest stay on, on the day they leave and after it", () => {
+    const longer = { move: false, cancel: false, dates: true, code: true };
+    expect(at("2026-11-17", ["checked_in"])).toEqual(longer);
+    expect(at("2026-11-19", ["checked_in"])).toEqual(longer);
+    expect(at("2026-11-19", ["checked_out", "checked_in"])).toEqual(longer);
+  });
+  it("closes a stay whose guests have left or never came, and a cancelled one", () => {
+    expect(at("2026-11-18")).toEqual(none);
+    expect(at("2026-11-18", ["checked_out"])).toEqual(none);
+    expect(at("2026-11-18", ["no_show"])).toEqual(none);
+    expect(at("2026-11-01", ["expected"], "cancelled")).toEqual(none);
+  });
+  it("has nothing left to do for guests who never came, with nights still ahead", () => {
+    expect(at("2026-11-15", ["no_show"])).toEqual(none);
+    expect(at("2026-11-15", ["no_show", "no_show"])).toEqual(none);
+    expect(at("2026-11-15", ["no_show", "expected"])).toEqual(all);
+  });
+  it("has no use for a door code once everybody has gone home early", () => {
+    expect(at("2026-11-16", ["checked_out"])).toEqual({ ...all, code: false });
+    expect(at("2026-11-16", ["checked_out", "expected"])).toEqual(all);
   });
 });
 
@@ -210,7 +322,15 @@ describe("revisionEvent", () => {
       fromMinor: 26_500,
       toMinor: 37_500,
     });
-    expect(revisionEvent({ ...r, previousAmountMinor: 37_500, diff })).toEqual({ kind: "updated" });
+    const same = { ...r, previousAmountMinor: 37_500 };
+    expect(revisionEvent({ ...same, diff })).toEqual({ kind: "updated" });
+    const arrivalHourChanged = { from: null, to: "22:00" };
+    expect(
+      revisionEvent({ ...same, diff: { ...diff, arrivalHourChanged, wishesChanged: true } }),
+    ).toEqual({ kind: "arrival_changed", ...arrivalHourChanged });
+    expect(revisionEvent({ ...same, diff: { ...diff, wishesChanged: true } })).toEqual({
+      kind: "wishes_changed",
+    });
   });
 });
 

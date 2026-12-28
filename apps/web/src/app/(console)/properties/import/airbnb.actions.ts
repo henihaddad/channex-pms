@@ -8,8 +8,10 @@ import {
   Id,
   listingImportPreview,
   LocalDate,
+  Money,
   nameSimilarity,
   normaliseAmenities,
+  startingPrice,
   type ImportNight,
   type ImportPreview,
   type ListingSnapshot,
@@ -18,7 +20,9 @@ import {
 import { DrizzleAriStore, DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
 import { queueAriPush } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { listingCurrency } from "@/server/airbnb";
 import { container } from "@/server/container";
+import { orgProvider } from "@/server/org-provider";
 import { HttpProblem } from "@/server/errors";
 
 /** Nights read from Airbnb's calendar and compared: the coming year, as the CH-5 import reads it. */
@@ -61,19 +65,22 @@ async function airbnbChannel(ctx: ActorCtx, connectionId: string) {
 
 /** Airbnb's listing as the preview compares it, prices turned into minor units once, here. */
 async function readListing(ctx: ActorCtx, channelId: string, listingId: string, today: LocalDate) {
-  const c = await container();
-  const details = await c.provider.getChannelListingDetails(
+  const details = await (
+    await orgProvider(ctx)
+  ).getChannelListingDetails(
     { id: channelId },
     listingId,
     meta(ctx, `airbnb.listing:${listingId}`),
   );
-  const calendar = await c.provider.getChannelListingCalendar(
+  const calendar = await (
+    await orgProvider(ctx)
+  ).getChannelListingCalendar(
     { id: channelId },
     listingId,
     { from: today.toString(), to: today.plusDays(HORIZON_DAYS).toString() },
     meta(ctx, `airbnb.calendar:${listingId}`),
   );
-  const currency = /^[A-Z]{3}$/.test(calendar.currency) ? calendar.currency : "EUR";
+  const currency = listingCurrency(calendar);
   const snapshot: ListingSnapshot = {
     title: details.title,
     ...(details.city ? { city: details.city } : {}),
@@ -87,7 +94,7 @@ async function readListing(ctx: ActorCtx, channelId: string, listingId: string, 
     nights: calendar.days.map((d) => ({
       date: d.date,
       available: d.available,
-      priceMinor: d.price === null ? null : Math.round(d.price * 100),
+      priceMinor: d.price === null ? null : Money.fromUnits(d.price, currency).minor,
       ...(d.minNights !== undefined ? { minNights: d.minNights } : {}),
     })),
   };
@@ -152,7 +159,6 @@ export const loadAirbnbImport = withPermission<
   "channel_account:manage",
   { scope: "organization", audit: false, stepUp: false },
   async (ctx, input) => {
-    const c = await container();
     const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);
     const seen = new Set<string>();
     const connections = (await ch.listConnections())
@@ -168,7 +174,9 @@ export const loadAirbnbImport = withPermission<
     if (!conn) return { ...empty, connectionId: null, preview: null };
     const { channelId, mapped } = await airbnbChannel(ctx, conn.id);
     const listings = (
-      await c.provider.listChannelListings({ id: channelId }, meta(ctx, "airbnb.listings"))
+      await (
+        await orgProvider(ctx)
+      ).listChannelListings({ id: channelId }, meta(ctx, "airbnb.listings"))
     )
       .filter((l) => !mapped.has(l.id))
       .map((l) => {
@@ -284,7 +292,9 @@ export const runAirbnbImportAction = withPermission<[RunImportState, FormData], 
             {
               title: "Standard",
               baseRateMinor:
-                apply.has("prices") && prices?.kind === "prices" ? prices.medianMinor : 10000,
+                apply.has("prices") && prices?.kind === "prices"
+                  ? prices.medianMinor
+                  : startingPrice(snapshot.currency),
               minStay: apply.has("minStay") && minStay?.kind === "nights" ? minStay.value : 1,
             },
           ],

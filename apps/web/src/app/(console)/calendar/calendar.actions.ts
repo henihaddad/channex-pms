@@ -2,24 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import {
-  Id,
-  Money,
-  OTA_CHANNELS,
-  parseMinor,
-  parsePercentBps,
-  parsePricingDefaults,
-  validateSeason,
-} from "@pms/core";
+import { Id, OTA_CHANNELS, parsePercentBps, parsePricingDefaults, validateSeason } from "@pms/core";
 import {
   DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
   DrizzleSeasonRepository,
   loadStays,
   saveNightNotes,
-  type GridBlock,
-  type GridStay,
+  type GridStays,
 } from "@pms/db";
+import { limitsOf } from "@/server/fields";
+import { propertyCurrency } from "@/server/property-currency";
+import { keepPrices } from "@/server/smart-pricing";
 import { withPermission } from "@/server/with-permission";
 
 const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -29,12 +23,12 @@ const staysInput = z.object({
   propertyIds: z.array(z.string().uuid()).max(500),
 });
 
-/** The bookings and blocks behind the calendar's bars (CAL-2a), for the listings on screen. */
-export const loadStaysAction = withPermission<
-  [z.infer<typeof staysInput>],
-  { stays: GridStay[]; blocks: GridBlock[] }
->("booking:read", { scope: "organization", schema: staysInput, audit: false }, async (ctx, q) =>
-  loadStays(ctx.tx, { dateFrom: q.from, dateTo: q.to, propertyIds: q.propertyIds }),
+/** The bookings and blocks behind the calendar's bars (CAL-2a), and what linked listings sold. */
+export const loadStaysAction = withPermission<[z.infer<typeof staysInput>], GridStays>(
+  "booking:read",
+  { scope: "organization", schema: staysInput, audit: false },
+  async (ctx, q) =>
+    loadStays(ctx.tx, { dateFrom: q.from, dateTo: q.to, propertyIds: q.propertyIds }),
 );
 
 const notesInput = z.object({
@@ -53,6 +47,24 @@ export const saveNightNotesAction = withPermission<[z.infer<typeof notesInput>],
     resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
   },
   async (ctx, i) => saveNightNotes(ctx.tx, i.propertyId, i.notes),
+);
+
+const keepInput = z.object({
+  propertyId: z.uuid(),
+  nights: z.array(z.object({ ratePlanId: z.uuid(), date: iso })).max(5000),
+  keep: z.boolean(),
+});
+/** "Keep this price" on the selected nights, or hand them back to the price rules (YR-5). */
+export const keepNightPricesAction = withPermission<[z.infer<typeof keepInput>], void>(
+  "ari:update_rate",
+  {
+    scope: "property",
+    schema: keepInput,
+    resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
+  },
+  async (ctx, i) => {
+    await keepPrices(ctx, i.propertyId, i.nights, i.keep);
+  },
 );
 
 const propertyScope = {
@@ -76,10 +88,6 @@ function pricingFromForm(fd: FormData) {
     },
   });
 }
-/** A price field in the form's currency, with that currency's exponent (yen have none). */
-const minorOrNull = (fd: FormData, k: string): number | null =>
-  parseMinor(String(fd.get(k) ?? ""), Money.exponent(String(fd.get("currency") ?? "EUR")));
-
 /**
  * "Pricing & availability" (spec 06 §6.6): channel markup, rounding and discounts, plus the
  * price-tips mode and the floor and ceiling, which are the rate import's own settings.
@@ -99,8 +107,7 @@ export const savePricingDefaultsAction = withPermission<[FormData], void>(
       autoApply: mode === "auto",
       guardRails: {
         ...stored.guardRails,
-        floorMinor: minorOrNull(fd, "floor"),
-        ceilingMinor: minorOrNull(fd, "ceiling"),
+        ...limitsOf(fd, await propertyCurrency(ctx, propertyId)),
       },
     });
     revalidatePath("/calendar/settings");

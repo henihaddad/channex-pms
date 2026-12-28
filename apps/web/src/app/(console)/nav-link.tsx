@@ -21,13 +21,24 @@ function isActive(pathname: string, href: string): boolean {
 }
 
 /** A rail entry: a label, filled when active so "you are here" never needs guessing. */
-export function NavLink({ href, label, badge, alert, badgeLabel, testId }: NavItem) {
-  const pathname = usePathname();
-  const active = isActive(pathname, href);
+export function NavLink({
+  href,
+  label,
+  badge,
+  alert,
+  badgeLabel,
+  testId,
+  inside,
+}: NavItem & {
+  /** On a page of this section that has an address of its own (Reviews, under Inbox). */
+  inside: boolean;
+}) {
+  const here = isActive(usePathname(), href);
+  const active = here || inside;
   return (
     <Link
       href={href}
-      aria-current={active ? "page" : undefined}
+      aria-current={here ? "page" : active ? "true" : undefined}
       data-testid={testId}
       className={`flex items-center gap-3 rounded-[10px] px-3 py-2.25 text-sm font-medium transition-colors ${
         active

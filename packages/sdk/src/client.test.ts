@@ -58,5 +58,56 @@ describe("sdk client", () => {
     );
     expect(calls[2]!.url).toBe("https://pms.example/api/v1/conversations/t1/messages");
     expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ propertyId: "p", text: "Hello" });
+
+    calls.length = 0;
+    await c.guests.find({ q: "ana silva", show: "returning" });
+    await c.guests.doNotHostAgain("g1", "Smoked in the room");
+    await c.guests.doNotHostAgain("g1", null);
+    expect(calls.map((x) => [x.init.method, x.url.replace("https://pms.example", "")])).toEqual([
+      ["GET", "/api/v1/guests?q=ana+silva&show=returning"],
+      ["PUT", "/api/v1/guests/g1/do-not-host-again"],
+      ["PUT", "/api/v1/guests/g1/do-not-host-again"],
+    ]);
+    expect(calls.slice(1).map((x) => JSON.parse(x.init.body as string) as unknown)).toEqual([
+      { doNotHostAgain: true, why: "Smoked in the room" },
+      { doNotHostAgain: false },
+    ]);
+    await c.opportunities.list({ kind: "gap", limit: 3 });
+    expect(calls[3]!.url).toBe("https://pms.example/api/v1/opportunities?kind=gap&limit=3");
+    await c.opportunities.take("p", "gap:rt:2027-01-01@2.20000.2.0.4");
+    expect(JSON.parse(calls[4]!.init.body as string)).toEqual({
+      propertyId: "p",
+      opportunityId: "gap:rt:2027-01-01@2.20000.2.0.4",
+    });
+    await c.reservations.places("b1", { roomStayId: "r1" });
+    expect(calls[5]!.url).toBe("https://pms.example/api/v1/reservations/b1/places?roomStayId=r1");
+    await c.reservations.move("b1", { propertyId: "p", roomTypeId: "rt2" });
+    expect(calls[6]!.url).toBe("https://pms.example/api/v1/reservations/b1/move");
+    expect(JSON.parse(calls[6]!.init.body as string)).toEqual({
+      propertyId: "p",
+      roomTypeId: "rt2",
+    });
+    await c.properties.combine({ propertyId: "p", roomTypeId: "villa", madeOf: [] });
+    expect(calls[7]!.url).toBe("https://pms.example/api/v1/combined-listings");
+    await c.conversations.start("b1", "p");
+    expect(calls[8]!.url).toBe("https://pms.example/api/v1/reservations/b1/conversation");
+    calls.length = 0;
+    await c.moneyDue({ limit: 5 });
+    await c.reservations.askToPay("r1", "p");
+    await c.reservations.cancel("r1", "p", { feeMinor: 0 });
+    expect(calls.map((x) => x.url)).toEqual([
+      "https://pms.example/api/v1/money-due?limit=5",
+      "https://pms.example/api/v1/reservations/r1/ask-to-pay",
+      "https://pms.example/api/v1/reservations/r1/cancel",
+    ]);
+    expect(JSON.parse(calls[1]!.init.body as string)).toEqual({ propertyId: "p" });
+    expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ propertyId: "p", feeMinor: 0 });
+    calls.length = 0;
+    await c.reports.list();
+    await c.reports.run("city_tax", { period: "last_month", sort: "city_tax_here.desc" });
+    expect(calls.map((x) => x.url)).toEqual([
+      "https://pms.example/api/v1/reports",
+      "https://pms.example/api/v1/reports/city_tax/rows?period=last_month&sort=city_tax_here.desc",
+    ]);
   });
 });

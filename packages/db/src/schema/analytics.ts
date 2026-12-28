@@ -13,6 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { AlertFacts } from "@pms/core";
 import { organization, property } from "./identity.js";
 import { booking } from "./reservations.js";
 
@@ -34,6 +35,8 @@ export const factRoomNight = pgTable(
       .references(() => booking.id),
     date: date("date", { mode: "string" }).notNull(),
     roomTypeId: uuid("room_type_id"),
+    /** How many rooms the booking slept in: a villa sold whole is the rooms it is made of. */
+    rooms: integer("rooms").notNull().default(1),
     channel: text("channel").notNull(),
     status: text("status").notNull(), // confirmed|cancelled|no_show
     roomRevenueMinor: bigint("room_revenue_minor", { mode: "number" }).notNull(),
@@ -148,6 +151,8 @@ export const alert = pgTable(
     title: text("title").notNull(),
     detail: text("detail").notNull(),
     link: text("link").notNull(),
+    /** What the sentence is made of, so a screen says it in the reader's language. */
+    facts: jsonb("facts").notNull().default({}).$type<AlertFacts>(),
     state: text("state").notNull().default("open"), // open|acknowledged|actioned|resolved
     raisedOn: date("raised_on", { mode: "string" }).notNull(),
     createdAt: ts("created_at").notNull().default(now()),
@@ -171,10 +176,13 @@ export const reportSchedule = pgTable(
       .references(() => organization.id),
     reportKey: text("report_key").notNull(),
     name: text("name").notNull(),
-    filters: jsonb("filters").notNull().default({}).$type<Record<string, unknown>>(),
+    filters: jsonb("filters").notNull().default({}).$type<{ propertyId?: string }>(),
     recipients: jsonb("recipients").notNull().default([]).$type<string[]>(),
     cadence: text("cadence").notNull(), // daily|weekly|monthly
-    format: text("format").notNull().default("csv"), // csv|pdf
+    format: text("format").notNull().default("csv"), // csv|xlsx|pdf
+    /** The language of whoever set it up: nobody is there to ask when it goes out. */
+    language: text("language").notNull().default("en"),
+    /** False when whoever set it up may no longer see what it says. */
     enabled: boolean("enabled").notNull().default(true),
     lastSentAt: ts("last_sent_at"),
     createdBy: uuid("created_by"),

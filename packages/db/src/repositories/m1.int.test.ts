@@ -14,7 +14,8 @@ import { sql } from "drizzle-orm";
 import { withoutTenant, withTenant } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzleAriStore } from "./ari.js";
-import { bookedNightsByRoomType, DrizzleBookingRepository } from "./bookings.js";
+import { DrizzleBookingRepository } from "./bookings.js";
+import { inventoryUse, loadFamily } from "./inventory.js";
 import { storeInboundWebhook, resolveWebhookToken } from "./webhooks.js";
 
 let handle: DbHandle;
@@ -26,6 +27,7 @@ const actor = { type: "system" as const, id: "t" };
 const crypto: Crypto = {
   randomToken: () => randomBytes(8).toString("hex"),
   sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `sealed:${p}`,
   open: async (p) => p.replace("sealed:", ""),
 };
@@ -151,7 +153,6 @@ describe("DrizzleBookingRepository", () => {
       cardType: "VI",
       maskedNumber: "411111******1111",
       expiry: "10/2030",
-      cardholder: "Ana Silva",
     },
     raw: { fake: true },
     ...over,
@@ -187,17 +188,28 @@ describe("DrizzleBookingRepository", () => {
         customer: { name: "Ana", surname: "Silva" },
       });
       expect(p?.rooms[0]?.days).toEqual({ "2026-10-01": 10000, "2026-10-02": 10000 });
-      const nights = await bookedNightsByRoomType(tx, PROP, "2026-10-01", "2026-10-05");
-      expect(nights.get(`${RT}|2026-10-01`)).toBe(1);
+      const nights = await inventoryUse(
+        tx,
+        await loadFamily(tx, RT),
+        "2026-10-01",
+        "2026-10-05",
+        clock.now().toString(),
+      );
+      expect([...nights].sort()).toEqual([
+        [`${RT}|2026-10-01`, 1],
+        [`${RT}|2026-10-02`, 1],
+      ]);
       const [g] = await tx.select().from(s.guest);
       expect(g?.nameEnc).toBe("sealed:Ana");
       expect(g?.emailEnc).toBe("sealed:ana@example.com");
       const [pi] = await tx.select().from(s.paymentInstrument);
       expect(pi?.maskedNumber).toBe("411111******1111");
-      expect(await repo.findRevisionBySystemId("5001")).toMatchObject({
+      expect(await repo.findRevision({ systemId: "5001", revisionId: "" })).toMatchObject({
         channexRevisionId: first.revisionId,
       });
-      expect((await repo.findRevisionBySystemId("5001"))?.ackedAt).not.toBeNull();
+      expect(
+        (await repo.findRevision({ systemId: "5001", revisionId: "" }))?.ackedAt,
+      ).not.toBeNull();
       const outbox = await tx.select().from(s.outboxEvent);
       expect(outbox.map((e) => e.type)).toEqual(["booking.revision_applied"]);
     });
@@ -224,7 +236,9 @@ describe("DrizzleBookingRepository", () => {
       ),
     );
     await withTenant(handle.db, { orgId: ORG, actor }, async (tx) => {
-      expect((await bookedNightsByRoomType(tx, PROP, "2026-10-01", "2026-10-05")).size).toBe(0);
+      const family = await loadFamily(tx, RT);
+      const now = clock.now().toString();
+      expect((await inventoryUse(tx, family, "2026-10-01", "2026-10-05", now)).size).toBe(0);
       const revisions = await tx.select().from(s.bookingRevision);
       expect(revisions).toHaveLength(2);
       await expect(

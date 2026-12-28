@@ -1,10 +1,11 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { noisyTypes, type AlertType } from "@pms/core";
-import { Card, EmptyState, PageHeader, SubmitButton, cn } from "@/components/ui";
+import { Card, Chip, EmptyState, PageHeader, SubmitButton, cn } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { day } from "@/lib/format";
+import { day, dotted } from "@/lib/format";
 import { alertStateAction, listAlerts } from "../reports/reports.actions";
+import { alertWords } from "./words";
 
 export async function generateMetadata() {
   const t = await getTranslations("alertsPage");
@@ -12,6 +13,10 @@ export async function generateMetadata() {
 }
 
 const STATES = ["open", "acknowledged", "actioned", "resolved"] as const;
+const SEVERITY: Record<string, "danger" | "warning" | "default"> = {
+  critical: "danger",
+  warning: "warning",
+};
 
 /**
  * Alerts (spec 11 §11.4): actionable, linked to the drill-down, with the action rate per type.
@@ -32,6 +37,10 @@ export default async function AlertsPage({
   const severity = (k: string) => (t.has(`severity.${k}`) ? t(`severity.${k}`) : k);
   const raised = (iso: string) =>
     /^\d{4}-\d{2}-\d{2}/.test(iso) ? day(iso.slice(0, 10), locale) : iso;
+  const rows = v.rows.map((a) => ({
+    ...a,
+    ...alertWords(a, t as unknown as Parameters<typeof alertWords>[1], locale),
+  }));
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t("title")} description={t("lead")} />
@@ -51,14 +60,14 @@ export default async function AlertsPage({
         ))}
       </nav>
       <Card>
-        {v.rows.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyState
             title={
               current === "open" ? t("empty") : t("emptyState", { state: t(`states.${current}`) })
             }
           />
         ) : null}
-        {v.rows.map((a) => (
+        {rows.map((a) => (
           <div
             key={a.id}
             className="flex flex-wrap items-start justify-between gap-2 border-t border-border py-3 text-sm first:border-t-0"
@@ -66,22 +75,19 @@ export default async function AlertsPage({
             data-type={a.type}
             data-state={a.state}
           >
-            <div>
-              <p>
-                <span
-                  className={`me-1 rounded px-1 text-xs ${a.severity === "critical" ? "bg-danger-soft text-danger" : a.severity === "warning" ? "bg-warning-soft text-warning-soft-foreground" : "bg-background"}`}
-                >
+            <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <Chip size="sm" color={SEVERITY[a.severity] ?? "default"}>
                   {severity(a.severity)}
-                </span>
-                <Link className="underline" href={a.link}>
+                </Chip>
+                <Link className="font-medium underline" href={a.link}>
                   {a.title}
                 </Link>
-                <span className="ms-2 text-xs text-muted">
-                  {raised(a.raisedOn)} · {type(a.type)}
-                  {noisy.has(a.type as AlertType) ? ` · ${t("noisy")}` : ""}
-                </span>
               </p>
-              <p className="text-xs text-muted">{a.detail}</p>
+              <p className="text-xs text-muted">
+                {dotted(locale, a.propertyTitle, raised(a.raisedOn))}
+              </p>
+              <p className="text-muted">{a.detail}</p>
             </div>
             {a.state === "open" || a.state === "acknowledged" ? (
               <div className="flex gap-2">

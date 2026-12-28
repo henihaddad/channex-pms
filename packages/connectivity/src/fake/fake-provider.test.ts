@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ThrottleError, TransientError } from "@pms/core";
+import {
+  roomTerms,
+  ThrottleError,
+  toldWhenBooking,
+  TransientError,
+  whereFrom,
+  type BookingRevisionPayload,
+} from "@pms/core";
 import { FakeProvider } from "./fake-provider.js";
 
 const meta = { dedupeKey: "k", requestId: "r" };
@@ -27,6 +34,108 @@ describe("FakeProvider", () => {
     fake.cancelBooking(rev.bookingId);
     expect(fake.ledger.emitted.map((r) => r.status)).toEqual(["new", "modified", "cancelled"]);
     expect(fake.pendingWebhookCount).toBe(3);
+  });
+
+  it("lists bookings whether they are acknowledged or not, and names what cannot be read", async () => {
+    const fake = new FakeProvider();
+    const emit = (night: number) =>
+      fake.emitBooking({
+        ...{ propertyId: "p", roomTypeId: "rt", ratePlanId: "rp" },
+        arrivalDate: `2026-10-${String(night).padStart(2, "0")}`,
+        departureDate: `2026-10-${String(night + 1).padStart(2, "0")}`,
+        days: { [`2026-10-${String(night).padStart(2, "0")}`]: 100 },
+      });
+    const revs = Array.from({ length: 12 }, (_, i) => emit(i + 1));
+    fake.acknowledgeElsewhere(revs[0]!);
+    fake.emitUnreadable("p", { revisionId: "odd", reason: "no arrival date" });
+    const feed = await fake.listBookingRevisions("p", undefined, meta);
+    expect(feed.revisions[0]!.revisionId).toBe(revs[1]!.revisionId);
+    expect(feed.unreadable).toEqual([{ revisionId: "odd", reason: "no arrival date" }]);
+    // the list turns pages, and leaves out what is over
+    const query = { propertyId: "p", departureFrom: "2026-10-03" };
+    const first = await fake.listBookings(query, undefined, meta);
+    const rest = await fake.listBookings(query, first.nextCursor, meta);
+    expect([...first.bookings, ...rest.bookings].map((b) => b.id)).toEqual(
+      revs.slice(1).map((r) => r.bookingId),
+    );
+    expect(rest.nextCursor).toBeUndefined();
+  });
+
+  it("writes a booking as Channex does: read again, it says the same (BK-12)", () => {
+    const fake = new FakeProvider();
+    const guest = {
+      ...{ name: "Ines", surname: "Marques", email: "ines@example.com" },
+      address: { line: "Rua do Sol 5", postcode: "4000-123", city: "Porto" },
+      company: { name: "Marques Lda", number: "PT501", numberKind: "VAT" },
+    };
+    const terms: BookingRevisionPayload["rooms"][number]["meta"] = {
+      ...{ mealPlan: "Breakfast included", promotions: ["genius rate", "Early booker"] },
+      ...{ paymentInstruction: "Hotel Collects Payment", roomTypeCode: "77", ratePlanCode: "9" },
+      cancelling: [
+        { from: "2026-09-01", amountMinor: 0 },
+        { from: "2026-09-28", amountMinor: 12_345 },
+      ],
+    };
+    const told = { arrivalHour: "22:00", wishes: ["A quiet room", "A cot"] };
+    const rev = fake.emitBooking({
+      ...{ propertyId: "p", roomTypeId: "rt", ratePlanId: "rp", currency: "KWD" },
+      ...{ arrivalDate: "2026-10-01", departureDate: "2026-10-02", days: { "2026-10-01": 12_345 } },
+      ...{ guest, told, terms },
+    });
+    const { attributes } = rev.raw as {
+      attributes: { customer: Record<string, unknown>; rooms: Array<{ meta: unknown }> };
+    };
+    expect(toldWhenBooking(attributes)).toEqual(told);
+    expect(whereFrom(attributes.customer)).toEqual({
+      ...{ address: guest.address, company: guest.company },
+    });
+    expect(roomTerms(attributes.rooms[0]!.meta, "KWD")).toEqual(terms);
+    // a change says it all again, unless the channel leaves it out this time
+    expect(fake.modifyBooking(rev.bookingId, {})).toMatchObject(told);
+    expect(fake.modifyBooking(rev.bookingId, { told: {} })).not.toHaveProperty("wishes");
+  });
+
+  it("listens to what is said about a booking as Booking.com does (BK-13)", async () => {
+    const fake = new FakeProvider();
+    const stay = {
+      ...{ propertyId: "p", roomTypeId: "rt", ratePlanId: "rp", days: { "2026-10-01": 10000 } },
+      ...{ arrivalDate: "2026-10-01", departureDate: "2026-10-02" },
+    };
+    const card = (maskedNumber: string) => ({
+      ...{ cardType: "visa", maskedNumber, expiry: "10/2030", cardholder: "", isVirtual: false },
+    });
+    const { bookingId: id } = fake.emitBooking({ ...stay, guarantee: card("**** 1111") });
+    await fake.reportBooking({ id }, { kind: "invalid_card" }, meta);
+    await expect(fake.reportBooking({ id }, { kind: "invalid_card" }, meta)).rejects.toThrow(
+      "Card is already marked as invalid",
+    );
+    fake.modifyBooking(id, { guarantee: card("**** 4242") });
+    await fake.reportBooking({ id }, { kind: "invalid_card" }, meta);
+    const gone = { kind: "no_show", waivedFees: true } as const;
+    await fake.reportBooking({ id }, gone, meta);
+    expect(fake.ledger.emitted.map((r) => r.status)).toEqual(["new", "modified", "cancelled"]);
+    expect(fake.ledger.bookingReports.at(-1)).toMatchObject({ bookingId: id, report: gone });
+    await expect(fake.reportBooking({ id }, gone, meta)).rejects.toThrow("unmodifiable booking");
+    const airbnb = fake.emitBooking({ ...stay, otaName: "Airbnb" });
+    await expect(fake.reportBooking({ id: airbnb.bookingId }, gone, meta)).rejects.toThrow(
+      "Method Not Supported",
+    );
+  });
+
+  it("makes another property for another request, unless the answer to it was lost", async () => {
+    const fake = new FakeProvider({
+      seed: 1,
+      rules: [{ op: "ensureProperty", times: 1, fault: "lost_answer" }],
+    });
+    const spec = { title: "Loft", currency: "EUR", timezone: "UTC" };
+    await expect(fake.ensureProperty(spec, meta)).rejects.toBeInstanceOf(TransientError);
+    const taken = new Set<string>();
+    const isFree = async (id: string) => !taken.has(id);
+    const again = await fake.ensureProperty({ ...spec, isFree }, meta);
+    taken.add(again.id);
+    const other = await fake.ensureProperty(spec, meta);
+    const third = await fake.ensureProperty({ ...spec, isFree: async () => false }, meta);
+    expect(new Set([again.id, other.id, third.id]).size).toBe(3);
   });
 
   it("injects faults deterministically from the seed", async () => {
@@ -103,7 +212,7 @@ describe("FakeProvider", () => {
     });
     const seen: string[] = [];
     fake.webhookSink = async (w) => {
-      seen.push(String(w.payload.revision_id));
+      seen.push(String((w.payload as { revision_id?: string }).revision_id));
     };
     const a = fake.emitBooking({
       propertyId: "p",

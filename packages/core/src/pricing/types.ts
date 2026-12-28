@@ -13,10 +13,25 @@ import type { RateCell, RestrictionValues } from "../inventory/ari.js";
 
 /**
  * The `rate_day.source` values written by us rather than by a person. Every other source
- * counts as a hand edit and holds the cell against an import for the hold window (YR-5),
- * so a new automated writer must be listed here or it will fight itself.
+ * counts as a hand edit and holds the cell against automation for the hold window (YR-5),
+ * so a new automated writer must be listed here or it will fight itself. Prices read from
+ * Airbnb when a listing is imported are the starting point, not somebody's decision about
+ * one night.
  */
-export const AUTOMATED_RATE_SOURCES = ["seed", "derived", "horizon", "rate_import"] as const;
+export const AUTOMATED_RATE_SOURCES = [
+  "seed",
+  "derived",
+  "horizon",
+  "rate_import",
+  "airbnb_import",
+  "yield_rule",
+  /** A night a person kept and then handed back to the rules. */
+  "released",
+] as const;
+
+/** Was this night last priced by a person? An unknown writer counts as one. */
+export const isManualRateSource = (source: string): boolean =>
+  !(AUTOMATED_RATE_SOURCES as readonly string[]).includes(source);
 
 /** One recommendation: a price for one night on one of the engine's listings. */
 export interface RateImportRow {
@@ -47,17 +62,27 @@ export interface RateImportInput {
   /** Furthest date cells may be written (the seeded horizon end). */
   horizonEnd: string;
   guardRails?: PricingGuardRails;
+  /** A rate plan's own lowest and highest price, which win over the property's (YR-2). */
+  planLimits?: ReadonlyMap<string, { floorMinor: number | null; ceilingMinor: number | null }>;
   /** YR-5: a cell a human touched recently is left alone. Key `${ratePlanId}|${date}`. */
   manualEditedAt?: ReadonlyMap<string, string>;
   holdHours?: number;
   nowIso: string;
   /** Explicit override of the guard rails, recorded in the audit log (BULK-4). */
   override?: boolean;
+  /** The person at the page said that these prices replace the ones set by hand (YR-5). */
+  replaceHeld?: boolean;
 }
+
+/** Which guard rail stops a price (YR-2), with the figure it stops at. */
+export type RailBreach =
+  | { kind: "negative" }
+  | { kind: "floor" | "ceiling"; limitMinor: number }
+  | { kind: "move"; moveBps: number; limitBps: number };
 
 export interface RefusedRow {
   row: RateImportRow;
-  reason: string;
+  reason: RailBreach;
 }
 
 export interface RateImportPlan {
@@ -67,10 +92,14 @@ export interface RateImportPlan {
   cellCount: number;
   /** Refused by a guard rail, with the reason (YR-2). */
   refused: readonly RefusedRow[];
+  /** Outside a guard rail and written all the same, because a person said so (BULK-4). */
+  overridden: readonly RefusedRow[];
   /** The engine priced a listing we have no rate plan for. */
   unmapped: readonly RateImportRow[];
   /** Held back because a human edited the cell inside the hold window (YR-5). */
   held: readonly RateImportRow[];
+  /** Set by hand inside the hold window and written all the same, because a person said so. */
+  replaced: readonly RateImportRow[];
   /** Beyond the seeded horizon, so there is no cell to write. */
   outsideHorizon: readonly RateImportRow[];
   samples: Array<{
@@ -79,7 +108,6 @@ export interface RateImportPlan {
     before: RestrictionValues;
     after: RestrictionValues;
   }>;
-  warnings: string[];
 }
 
 /**

@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { DrizzleBillingRepository, DrizzleBookingEngineRepository } from "@pms/db";
-import { guestCancel, guestMessage } from "@pms/jobs";
+import { timeOfDay } from "@pms/core";
+import { DrizzleBookingEngineRepository } from "@pms/db";
+import { addGuestExtra, guestCancel, guestMessage } from "@pms/jobs";
 import { engineDeps } from "@/server/booking-engine";
 import { withGuestSession } from "@/server/guest-session";
 import { HttpProblem } from "@/server/errors";
+import { outside } from "@/server/outside";
 
 const str = (fd: FormData, k: string): string => String(fd.get(k) ?? "").trim();
 
@@ -20,12 +22,16 @@ export const savePreCheckinAction = withGuestSession<[FormData], void>(async (ct
       const [name = "", ...rest] = l.split(" ");
       return { name, surname: rest.join(" ") };
     });
+  const time = str(fd, "arrivalTime");
+  const arrivalTime = timeOfDay(time);
   await new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto).savePreCheckin(
     ctx.bookingId,
     {
-      arrivalTime: str(fd, "arrivalTime") || null,
+      arrivalTime,
       idDocumentRef: null,
-      preferences: str(fd, "preferences") || null,
+      // an old browser lets them write "after midnight": no time, and still something they said
+      preferences:
+        [arrivalTime ? "" : time, str(fd, "preferences")].filter(Boolean).join("\n") || null,
       guests,
     },
   );
@@ -40,28 +46,22 @@ export const sendGuestMessageAction = withGuestSession<[FormData], void>(async (
   revalidatePath("/guest");
 });
 
-/** Extras after booking post straight to the folio (spec 10 §10.5). */
+/** Extras after booking go straight on the bill, at the checkout's price (spec 10 §10.5). */
 export const addExtraAction = withGuestSession<[FormData], void>(async (ctx, fd) => {
-  const c = await engineDeps();
-  const extra = (
-    await new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto).extras(
-      str(fd, "propertyId"),
-    )
-  ).find((e) => e.id === str(fd, "extraId") && e.active);
-  if (!extra) throw new HttpProblem(404, "not_found", "Extra not found");
-  const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
-  await billing.addLine(await billing.ensureFolio(ctx.bookingId), {
-    kind: "extra",
-    description: extra.name,
-    date: c.clock.today("UTC").toString(),
-    amountMinor: extra.priceMinor,
+  await addGuestExtra(await engineDeps(), ctx.tx, ctx.orgId, {
+    bookingId: ctx.bookingId,
+    extraId: str(fd, "extraId"),
   });
-  revalidatePath("/guest");
+  revalidatePath("/guest", "layout");
 });
 
-/** Self-service cancellation where the policy allows it, fee shown first (spec 10 §10.6). */
-export const cancelBookingAction = withGuestSession<[], void>(async (ctx) => {
-  const deps = await engineDeps();
-  await guestCancel(deps, ctx.orgId, ctx.bookingId, (fn) => fn(ctx.tx));
-  revalidatePath("/guest");
-});
+/**
+ * Self-service cancellation where the policy allows it, fee shown first (spec 10 §10.6). What they
+ * paid too much goes back to their card, which nobody waits for inside a transaction.
+ */
+export const cancelBookingAction = withGuestSession<[], void>((ctx) =>
+  outside(async (run) => {
+    await guestCancel(await engineDeps(), ctx.orgId, ctx.bookingId, run);
+    revalidatePath("/guest", "layout");
+  }),
+);

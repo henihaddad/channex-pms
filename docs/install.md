@@ -40,6 +40,10 @@ console tracks the five steps to the first pushed rate.
 | `PMS_MODE`                       | `hosted` turns on plans, quotas and billing; unset means self-hosted with everything included       |
 | `PMS_SELLER_COUNTRY`             | Hosted mode: the operator's VAT country                                                             |
 
+`web` and `worker` read the same file. Without `WHOP_API_KEY` or `STRIPE_SECRET_KEY` no card is
+charged and no payout is sent: guests are told how to pay you, and you record what came in. The
+services that only pretend to charge a card never run with `PMS_ENV=production`.
+
 ## Vercel (fallback, ADR-0009)
 
 Until 2026-11-26 the hosted web app ran on Vercel (ADR-0009); it now runs on Cloudflare
@@ -126,3 +130,10 @@ procedure is known to work with the current schema.
 
 Releases are tagged. `docs/runbooks/upgrade-and-rollback.md` is the procedure; every release
 notes its migration duration in the CHANGELOG.
+
+**Coming from a version before the calendar sync fix (CHANGELOG, "The self-hosted worker").** The
+job queue of the self-hosted worker refused most events, bookings among them, and kept them in the
+database. The first start after the upgrade sends them, oldest first; stopping the worker in between
+does no harm. Afterwards press "Verify now" on Sync health: it compares every calendar and every
+booking with Channex and corrects what differs. The log line `outbox.publish.refused` must not appear
+any more.

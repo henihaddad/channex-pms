@@ -1,8 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-import { DrizzlePlatformRepository, type InvoiceRow, type SubscriptionRow } from "@pms/db";
+import {
+  DrizzlePlatformRepository,
+  portfolioZone,
+  type ExportRow,
+  type InvoiceRow,
+  type SubscriptionRow,
+} from "@pms/db";
 import {
   attachPaymentMethod,
   choosePlan,
@@ -10,26 +15,27 @@ import {
   transitionTenant,
   type TxRunner,
 } from "@pms/jobs";
-import type { Plan } from "@pms/core";
-import { withPermission } from "@/server/with-permission";
+import { purgedOn, type Plan, type TenantState } from "@pms/core";
+import { goTo, withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
 export interface BillingView {
   hosted: boolean;
-  state: string;
+  name: string;
+  state: TenantState;
+  /** The day everything is deleted, once somebody closed the account (spec 12 §12.3). */
+  purgedOn: string | null;
+  /** The sample portfolio is thrown away from its own banner, not closed here. */
+  sample: boolean;
   createdAt: string;
   plans: Plan[];
   subscription: SubscriptionRow | null;
   usage: { activeUnits: number; properties: number; users: number };
   peak: number;
   invoices: InvoiceRow[];
-  exports: Array<{
-    id: string;
-    state: string;
-    bytes: number | null;
-    readyAt: string | null;
-    createdAt: string;
-  }>;
+  exports: ExportRow[];
+  /** Where the times on the page are. */
+  timezone: string;
   quota: { warnings: string[]; exceeded: string | null };
 }
 
@@ -58,14 +64,18 @@ export const loadBilling = withPermission<[], BillingView>(
       : { allow: true as const, warnings: [] };
     return {
       hosted: c.hosted,
+      name: org.name,
       state: org.state,
+      purgedOn: org.closing ? purgedOn(org.closing) : null,
+      sample: org.sample,
       createdAt: org.createdAt,
       plans: await repo.plans(),
       subscription,
       usage: { activeUnits: usage.activeUnits, properties: usage.properties, users: usage.users },
       peak,
       invoices: await repo.invoices(),
-      exports: await repo.exports(),
+      exports: await repo.exports(c.clock.now().toString()),
+      timezone: await portfolioZone(ctx.tx),
       quota: { warnings: q.warnings, exceeded: q.allow ? null : q.reason },
     };
   },
@@ -129,7 +139,7 @@ export const attachCardAction = withPermission<[FormData], void>(
     if (str(fd, "cardToken") === "hosted") {
       const saved = await saveHostedCard(deps, ctx.orgId, run);
       revalidatePath("/settings/billing");
-      redirect(saved ? "/settings/billing" : "/settings/billing?card=failed");
+      return goTo(saved ? "/settings/billing" : "/settings/billing?card=failed");
     }
     await attachPaymentMethod(deps, ctx.orgId, str(fd, "cardToken"), run);
     revalidatePath("/settings/billing");
@@ -159,16 +169,30 @@ export const requestExportAction = withPermission<[FormData], void>(
   },
 );
 
-/** Leaving: the console closes, sync stops, purge after 30 days. Step-up: this is the one irreversible button. */
+const wholeAccount = {
+  scope: "organization",
+  subject: () => ({ kind: "organization", id: "current" }),
+} as const;
+
+/** Leaving (§12.3): the console closes, sync stops, everything is deleted after `CLOSING_DAYS`. */
 export const leavePlatformAction = withPermission<[FormData], void>(
   "org:delete",
-  { scope: "organization", subject: () => ({ kind: "organization", id: "current" }) },
+  wholeAccount,
   async (ctx) => {
-    const c = await container();
-    await transitionTenant(c, ctx.tx, ctx.orgId, "offboarding_requested", {
-      type: "user",
-      id: ctx.userId,
-    });
-    revalidatePath("/settings/billing");
+    const by = { type: "user", id: ctx.userId } as const;
+    await transitionTenant(await container(), ctx.tx, ctx.orgId, "offboarding_requested", by);
+    revalidatePath("/", "layout");
+  },
+);
+
+/** Changing one's mind gives everything back and needs no password: nothing is lost by it. */
+export const keepAccountAction = withPermission<[FormData], void>(
+  "org:delete",
+  { ...wholeAccount, stepUp: false },
+  async (ctx) => {
+    const by = { type: "user", id: ctx.userId } as const;
+    await transitionTenant(await container(), ctx.tx, ctx.orgId, "stayed", by);
+    revalidatePath("/", "layout");
+    return goTo("/settings/billing?kept=1");
   },
 );

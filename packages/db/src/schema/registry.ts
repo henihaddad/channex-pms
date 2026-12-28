@@ -3,7 +3,7 @@
  * enumerates the Drizzle schema and fails on any table missing here, and on any
  * `org` table without `org_id NOT NULL` and a policy.
  *
- * - `org`: has `org_id`, RLS forced, policy `org_id = current_setting('app.org_id')`
+ * - `org`: has `org_id`, RLS forced, policy `org_id = (SELECT app_org_id())`: in a select of its own (PERF-1)
  * - `org-root`: the organization table itself; policy on `id`
  * - `global`: no tenant column (users, sessions); access is mediated by the application
  */
@@ -25,17 +25,21 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   processed_event: "org",
   otb_snapshot: "org",
   room_type: "org",
+  room_type_part: "org",
+  stay_move: "org",
   rate_plan: "org",
   availability_day: "org",
   rate_day: "org",
   sync_operation: "org",
   inbound_webhook: "org",
   guest: "org",
+  guest_apart: "org",
   booking: "org",
   booking_revision: "org",
   booking_room: "org",
   booking_room_day: "org",
   payment_instrument: "org",
+  channel_report: "org",
   unit: "org",
   property_template: "org",
   property_provisioning: "org",
@@ -45,6 +49,9 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   photo: "org",
   availability_rule: "org",
   bulk_operation: "org",
+  yield_rule: "org",
+  yield_settings: "org",
+  opportunity_decision: "org",
   channel_account: "org",
   channel_connection: "org",
   channel_mapping: "org",
@@ -60,6 +67,9 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   folio: "org",
   folio_line: "org",
   payment: "org",
+  deposit: "org",
+  payment_attempt: "org",
+  payment_request: "org",
   invoice_sequence: "org",
   invoice: "org",
   daily_close: "org",
@@ -92,6 +102,7 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   booking_engine_settings: "org",
   booking_hold: "org",
   promo_code: "org",
+  payment_plan: "org",
   payment_rule: "org",
   payment_schedule: "org",
   extra: "org",

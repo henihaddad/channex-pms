@@ -6,13 +6,7 @@ import { withoutTenant, withTenant } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzlePropertyRepository } from "./properties.js";
 import { DrizzleChannelRepository } from "./channels.js";
-import {
-  applyCountChange,
-  checkCellVersions,
-  cellStatesSince,
-  loadGrid,
-  medianRate,
-} from "./calendar.js";
+import { checkCellVersions, cellStatesSince, loadGrid, medianRate } from "./calendar.js";
 
 let handle: DbHandle;
 const ORG = Id.next();
@@ -147,6 +141,57 @@ describe("properties repository", () => {
     ).rejects.toThrow(/INV-6/);
   });
 
+  it("a room has one rate of a name: the channels would be given a single one for both (spec 05 §5.3)", async () => {
+    await expect(
+      run((tx) =>
+        new DrizzlePropertyRepository(tx, ORG).addDerivedRatePlan({
+          id: Id.next(),
+          propertyId,
+          parentRatePlanId: standardId,
+          title: " non-Refundable ",
+          option: { kind: "percent", direction: "decrease", value: 500 },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "rate_plan.same_name" });
+  });
+
+  it("a copy starts with the prices and minimum stays of the original, not with its closed nights", async () => {
+    const cells = await run(async (tx) => {
+      const repo = new DrizzlePropertyRepository(tx, ORG);
+      await repo.applyRateCells(
+        propertyId,
+        [
+          { ratePlanId: standardId, date: "2026-09-12", values: { rate: 31000, minStay: 5 } },
+          { ratePlanId: standardId, date: "2026-09-13", values: { stopSell: true } },
+        ],
+        "manual",
+        actor.id,
+      );
+      const copy = await createProperty(
+        {
+          repo,
+          clock,
+          orgId: ORG,
+          horizonDays: 40,
+          webhookCredentials: async () => ({ token: "tok-2", secretSealed: "sealed" }),
+        },
+        { title: "Twin", kind: "single_unit", currency: "JPY", timezone: "Asia/Tokyo" },
+      );
+      if (!copy.ok) throw copy.error;
+      const plan = copy.value.ratePlans[0]!.id;
+      const before = await repo.rateCells(plan, "2026-09-12", "2026-09-12");
+      // nobody gave a price yet: ten thousand yen, not a hundred
+      expect(before[0]?.values.rate).toBe(10_000);
+      await repo.copyPrices(standardId, plan);
+      return repo.rateCells(plan, "2026-09-12", "2026-09-14");
+    });
+    expect(cells.map((c) => [c.date, c.values.rate, c.values.minStay, c.values.stopSell])).toEqual([
+      ["2026-09-12", 31000, 5, false],
+      ["2026-09-13", 12000, 2, false],
+      ["2026-09-14", 12000, 2, false],
+    ]);
+  });
+
   it("expected_version mismatch reports both values (CAL-5) and the realtime feed sees the change (CAL-3)", async () => {
     const before = await run((tx) =>
       checkCellVersions(tx, [
@@ -172,15 +217,6 @@ describe("properties repository", () => {
       ),
     ).toBe(true);
     expect(await run((tx) => medianRate(tx, propertyId, "2026-09-10"))).toBe(12000);
-  });
-
-  it("capacity changes flow into availability from a date (availability is derived)", async () => {
-    const n = await run((tx) => applyCountChange(tx, roomTypeId, 1, "2026-09-20"));
-    expect(n).toBe(21);
-    const grid = await run((tx) =>
-      loadGrid(tx, { dateFrom: "2026-09-19", dateTo: "2026-09-20", propertyIds: [propertyId] }),
-    );
-    expect(grid[0]?.roomTypes[0]?.cells.map((c) => c[1])).toEqual([1, 2]);
   });
 
   it("provisioning state and remote ids persist; id map reflects them (PROV-1, PROV-2)", async () => {

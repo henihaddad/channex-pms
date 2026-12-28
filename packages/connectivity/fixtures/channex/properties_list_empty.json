@@ -1,0 +1,24 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "GET /properties per docs.channex.io Hotels Collection (List properties), an account with nothing in it yet."
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/properties",
+    "query": { "pagination[page]": "1", "pagination[limit]": "100" }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "data": [],
+      "meta": {
+        "total": 0,
+        "limit": 100,
+        "page": 1,
+        "order_by": "title",
+        "order_direction": "asc"
+      }
+    }
+  }
+}

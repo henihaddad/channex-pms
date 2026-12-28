@@ -11,6 +11,7 @@ import {
   OAUTH_REGISTRATIONS_PER_IP_PER_HOUR,
   OAUTH_SCOPE,
   apiKeyVisiblePrefix,
+  baseUrl,
   checkAuthorizationCode,
   checkRefreshToken,
   constantTimeEqual,
@@ -41,7 +42,7 @@ import { clientIp } from "./session";
 
 /** Every URL a client discovers, from `NEXT_PUBLIC_APP_URL` (the issuer). */
 export async function oauthUrls() {
-  const base = (await container()).config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+  const base = baseUrl((await container()).config.NEXT_PUBLIC_APP_URL);
   return {
     issuer: base,
     resource: mcpResource(base),

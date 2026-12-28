@@ -102,7 +102,7 @@ worst at. So:
 |---|---|
 | Calendar cell and bulk ARI writes | Route handlers (`/api/v1/…`) + TanStack Query mutations with optimistic cache updates; realtime channel confirms per-cell sync state |
 | Inbox send, thread actions | Route handlers + TanStack Query (same reason: optimistic, high frequency) |
-| Everything else in the console (forms, settings, wizards, assignments) | Server Actions — they are genuinely nicer here |
+| Everything else in the console (forms, settings, wizards, assignments) | Server Actions — they are genuinely nicer here. A form that shows an error uses `KeptForm`: React empties a form after its action, also when the answer is an error, and a select that quietly jumps back to its first choice sends the wrong thing on the second try. A form whose action needs the password says `password` on `KeptForm` or `ConfirmSubmit` ([02 §2.6](./02-personas-and-rbac.md#26-authentication-and-step-up)). What somebody types before a slow page is awake is given back to it afterwards (`EarlyTyping` in the root layout): React sets a controlled field to its first value when it wakes up |
 | Reads for console pages | Server Components querying `packages/core` directly |
 | Booking engine, guest portal, owner portal | Server Components + Server Actions |
 | Third-party / partner access | Public REST API v1, route handlers, OpenAPI generated from Zod |
@@ -170,6 +170,18 @@ a Postgres pool. Therefore:
 - **Strict TypeScript**; no `any` outside typed boundary adapters.
 - **`packages/core` imports no framework.** Enforced by lint, checked in CI.
 - **No cross-module table access** — modules own their vertical slice.
+- **An amount is never multiplied by 100.** How many decimals a currency has is known in one place
+  (`Money`). What a person or a file writes goes through `parseAmount`, a channel's decimal number
+  through `Money.fromUnits`. A field for an amount says its currency and takes its smallest coin
+  (`Field unit`), and an amount, percentage or limit nobody can read is refused by name
+  (`server/fields.ts`): it is never taken for an empty field, which would remove the limit. Nor is an
+  empty value taken for zero: an API body or a form sends digits or a number (`api/whole.ts`), and
+  `null` or "" is refused, because `z.coerce` would sell a night for nothing.
+- **A file is read by `readCsv`** (`packages/core/src/shared/csv.ts`), which separates with whatever
+  the file's first row separates with. Splitting a line on every comma and semicolon at once turns
+  "210,50;2" into three cells.
+- **A bigint is a number**, whichever database is behind it (`packages/db/src/client.ts`): the
+  driver's own way, text, made amounts fail on a real server that added up in the tests.
 - **Every exported action/handler is permission-wrapped** — build-time enforced.
 - **Every PR:** tests for new behaviour, migration reviewed, spec updated if
   behaviour changed, CHANGELOG entry.

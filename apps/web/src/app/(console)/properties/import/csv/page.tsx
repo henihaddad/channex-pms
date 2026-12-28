@@ -1,5 +1,7 @@
+import { forbidden } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Card, PageHeader } from "@/components/ui";
+import { currentAccess } from "@/server/access";
 import { guard } from "@/server/guard";
 import { listTemplates } from "../../properties.actions";
 import { TabsOverride } from "../../tabs-override";
@@ -12,6 +14,7 @@ export async function generateMetadata() {
 
 /** Bulk CSV import (spec 03 §3.2): one row per listing, optionally from a template. */
 export default async function ImportCsvPage() {
+  if (!(await currentAccess())?.can("property:create")) forbidden();
   const t = await getTranslations("properties");
   const templates = await guard(() => listTemplates());
   return (

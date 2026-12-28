@@ -2,7 +2,7 @@ import { cache } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Card, Chip, PageTitle } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { day } from "@/lib/format";
+import { dayInText } from "@/lib/format";
 import { listPropertiesBrief, loadConnection } from "../channels.actions";
 import { channelOf } from "../channel-meta";
 import { mappingLabels } from "../mapping-labels";
@@ -68,7 +68,7 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
         </p>
         {c.expectedRemovalDate ? (
           <p className="mt-2 text-sm text-danger" data-testid="removal-scheduled">
-            {t("removalScheduled", { date: day(c.expectedRemovalDate, locale) })}
+            {t("removalScheduled", { date: dayInText(c.expectedRemovalDate, locale) })}
           </p>
         ) : null}
         <details className="mt-3 text-xs text-muted">

@@ -172,7 +172,8 @@ Non-negotiables in this flow:
 
 - **Acknowledge the HTTP request before doing work.** A slow webhook handler
   causes retries and duplicates.
-- **Persist the raw payload before parsing it.** A parse bug must never lose data.
+- **Persist before working on it.** What a notice is about is stored first, a booking's message
+  together with what we read in it (sealed, [13 §13.3](./13-nfr-security-compliance.md#133-privacy-gdpr-and-equivalents)). A parse bug must never lose data.
 - **Treat the webhook as a trigger, not as truth** — Channex documents that
   webhooks can arrive out of order, so we always pull current state.
 - **Ack only after the transaction commits.** Channex stops re-serving an
@@ -209,13 +210,14 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | Queue | Concurrency | Notes |
 |---|---|---|
 | `webhook.ingest` | high | Tiny, fast, never calls Channex synchronously. |
-| `ari.push` | **1 per property** | Serialised per property so pushes cannot race. Coalescing window 2–5 s. |
-| `booking.process` | medium | Revision application + ack. |
+| `ari.push` | **1 per property** | Serialised per property so pushes cannot race. Changes made before a push goes out share it, there is no waiting window ([05 §5.4.4](./05-channex-integration.md#544-concurrency-ordering-and-rate-limits)). |
+| `booking.process` | medium | Revision application + ack. `booking.compare` runs here too: every hour at :50 for the listings that need it, for all of them at 02:50 ([05 BK-11](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | `booking.ack_sweep` | 1 | Safety net: re-ack anything unacked after 5 min. |
 | `messages.sync` | medium | Thread/message pull, send retries. |
-| `automation.run` | medium | Scheduled guest messaging, yield rules. |
-| `reconcile.ari` | low | Nightly drift detection per property. |
-| `reports.build` | low | Aggregate rollups, scheduled exports. |
+| `automation.run` | medium | Scheduled guest messaging. Price rules run on the `system` queue (`yield.evaluate`, [06 §6.5](./06-inventory-and-rates.md)). |
+| `reconcile.ari` | low | Comparing a property's calendar with the channel's: every night, on request, and when a webhook reports a change that was not ours. |
+| `reports.build` | low | Aggregate rollups and reports by email: `reports.scheduled` runs every hour and sends those whose morning has come where the property is ([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue) REP-6). |
+| `system` | low | What runs on the clock: `yield.evaluate`, `alerts.compute`, `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), `ops.replan` (03:20, every turnover planned again, [08 OPS-3](./08-operations-and-turnover.md#86-the-turnover-board)), `payments.collect` (hourly, :15) and `payments.sweep` (every minute, [10 §10.4d](./10-booking-engine.md#104d-collecting)). Also the net under the other queues: `ari.sweep` (every five minutes) and `events.sweep` (every fifteen, [05 §5.4.4](./05-channex-integration.md#544-concurrency-ordering-and-rate-limits)), and `channel_reports.send` (every five minutes: what Booking.com has not answered yet, [05 BK-13](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | `notify.deliver` | high | Email/push/webhook fan-out. |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
 
@@ -223,12 +225,27 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 outranks anything cosmetic (reports, thumbnails). Under saturation we shed
 report jobs, never sync jobs.
 
+**From the outbox to a queue.** A job is named after the `dedupe_key` of its event, so the
+queue does nothing with a second one. BullMQ builds its Redis keys with colons and refuses most
+names that have one, so the Node worker writes `_` instead (`jobIdOf`). An event that a queue
+refuses is logged (`outbox.publish.refused`: the first time, the tenth, the hundredth), offered
+again and stands behind the rest: a batch full of events that nobody can publish must not stop
+every booking that comes after them.
+
+**Two workers, one behaviour.** `apps/worker` (BullMQ, self-hosted) and `apps/worker-cf` (Queues,
+hosted) wire the same handlers (`packages/jobs`) with the same choice of providers
+(`selectProvider`, `selectMoneyProviders`). A job that asks for later is given back with a delay
+and loses no attempt. Finished jobs stay in Redis to be looked at, but only the latest ones: a
+queue never grows without end. `start.int.test.ts` runs the whole self-hosted worker against a real Redis and
+Postgres: a booking on one channel takes its nights off the others.
+
 ## 4.6 Multi-tenancy enforcement
 
 Defence in depth, because a cross-tenant leak is the one bug that ends the project:
 
 1. **Postgres row-level security** on every tenant table, keyed on `org_id` from a
-   session variable set per transaction.
+   session variable set per transaction. How the rule is written decides how fast a new
+   customer's pages are ([PERF-1](./13-nfr-security-compliance.md#137-performance-budgets)).
 2. **A repository layer** that refuses to build a query without a tenant context.
 3. **A CI test** that enumerates routes and asserts each rejects a foreign-tenant
    ID with `403`/`404`.
@@ -276,17 +293,37 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | Method and path | Permission | MCP tool |
   |---|---|---|
   | `GET /api/v1/today` | `booking:read` | `get_today` |
+  | `GET /api/v1/opportunities?propertyId&kind&limit` ([11 §11.8](./11-dashboards-and-analytics.md#118-opportunities)) | `report:read` | `list_opportunities` |
+  | `POST /api/v1/opportunities/take` | `ari:bulk_execute` | `take_opportunity` |
+  | `GET /api/v1/reports` (the ones this key may read) | `report:read` | `list_reports` |
+  | `GET /api/v1/reports/{id}/rows?period\|firstDay&lastDay&propertyId&sort&limit` ([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue)) | `report:read`, and the report's own | `run_report` |
   | `GET /api/v1/properties/inventory` | `property:read` | `list_properties` |
   | `GET /api/v1/ari/calendar?firstNight&lastNight&propertyId` (≤ 62 nights) | `ari:read` | `get_calendar` |
   | `PUT /api/v1/ari/prices` | `ari:update_rate` | `set_prices` |
   | `PUT /api/v1/ari/availability` (open/close = stop-sell) | `ari:update_restriction` | `set_availability` |
   | `PUT /api/v1/ari/min-stay` | `ari:update_restriction` | `set_min_stay` |
-  | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
-  | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
-  | `POST /api/v1/reservations` (direct booking) | `booking:create` | `create_reservation` |
-  | `POST /api/v1/reservations/{id}/cancel` (direct only) | `booking:cancel` | `cancel_reservation` |
+  | `POST /api/v1/ari/bulk/{id}/undo` (`propertyId` in the query or the body) | `ari:bulk_execute` | `undo_change` |
+  | `GET /api/v1/reservations` (views, filters, `q`; `nobodyCame` on each, `status=no_show` for those) | `booking:read` | `list_reservations` |
+  | `GET /api/v1/reservations/{id}` (with when the guests come, what they asked for, on which terms they booked, and what Booking.com knows about a no-show or their card, [05 BK-12, BK-13](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop); `guest` with who they are here) | `booking:read` | `get_reservation` |
+  | `POST /api/v1/reservations` (direct booking; `expectedAt`, `askedFor`, `guestId` for a guest on file; 409 `guest_not_wanted` with the reason unless `evenIfNotWanted`) | `booking:create` | `create_reservation` |
+  | `PUT /api/v1/reservations/{id}/arrival-time` (`expectedAt` "HH:MM", or null) | `note:create` | `set_arrival_time` |
+  | `POST /api/v1/reservations/{id}/cleaner-notes` ([08 OPS-9](./08-operations-and-turnover.md#86-the-turnover-board)) | `note:create` | `tell_cleaners` |
+  | `POST /api/v1/reservations/{id}/cancel` (direct only; 409 `stay_over` once its nights are over) | `booking:cancel` | `cancel_reservation` |
+  | `GET /api/v1/guests?q&show&sort&limit&offset` ([08 §8.12](./08-operations-and-turnover.md#812-guests)) | `booking:read` | `find_guests` |
+  | `GET /api/v1/guests/{id}` (stays, notes, reviews, whether they are wanted back; no address and no number) | `booking:read` | `get_guest` |
+  | `GET /api/v1/guests/{id}/contact` (audited) | `booking:read_pii` | `get_guest_contact` |
+  | `POST /api/v1/guests/{id}/notes` | `note:create` | `add_guest_note` |
+  | `PUT /api/v1/guests/{id}/do-not-host-again` (`doNotHostAgain`, `why`) | `booking:modify` | `set_do_not_host_again` |
+  | `GET /api/v1/money-due?propertyId&limit` ([11 §11.5b](./11-dashboards-and-analytics.md#115b-the-financials-page) FIN-7) | `folio:read` | `list_money_due` |
+  | `POST /api/v1/reservations/{id}/ask-to-pay` ([10 §10.4d](./10-booking-engine.md#104d-collecting)) | `message:send` | `ask_guest_to_pay` |
+  | `GET /api/v1/double-bookings` ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)) | `booking:read` | `list_double_bookings` |
+  | `GET /api/v1/reservations/{id}/places` ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)) | `booking:read` | `find_other_places` |
+  | `POST /api/v1/reservations/{id}/move` (`roomTypeId`, or `back`) | `booking:modify` | `move_reservation` |
+  | `POST /api/v1/combined-listings` (`dryRun` by default, [06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)) | `room_type:update` | `combine_listings` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
+  | `GET /api/v1/attachments/{id}`, a photo or a document out of a conversation | `message:read` | |
+  | `POST /api/v1/reservations/{id}/conversation` (a guest who has not written yet) | `message:send` | `start_conversation` |
   | `POST /api/v1/conversations/{id}/messages` | `message:send` | `send_message` |
   | `POST /api/v1/conversations/{id}/notes` | `message:send` | `add_note` |
   | `GET /api/v1/reviews?filter=needs_reply\|all` | `review:read` | `list_reviews` |
@@ -300,6 +337,13 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/channels/{id}/pause` | `channel:deactivate` | `pause_channel` |
   | `POST /api/v1/channels/{id}/resume` | `channel:activate` | `resume_channel` |
 
+  `run_report` answers "how was last month?" with the same rows and totals as the page, so an
+  assistant does not add reservations up by itself. Every column says its unit (minor units of the
+  row's currency, basis points, minutes), totals come per currency, `countedAs` says what is in the
+  numbers, and `link` is the page to show the host. What a page would quietly correct (a day that
+  does not exist, a column the report does not have) is refused here with what is allowed. The same
+  report as a file is `GET /api/v1/reports/{id}.xlsx`, `.csv` or `.pdf` (`export:execute`).
+
   The channel operations (added 2026-11-11) let the assistant run the whole Airbnb path.
   Airbnb's consent is the one step it cannot take: `connect_airbnb` returns a console link
   (`/channels/airbnb/connect`, so a lapsed session signs in first) that the host opens in their
@@ -307,12 +351,29 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   needs `channel_account:manage`. `list_airbnb_listings` shows every listing on the account,
   which property links it and with what connection state, and the closest property by name.
   `import_airbnb_listing` is the console's match-or-create import (shared code,
-  `server/airbnb.ts`) for one listing, and the only write landing on the organization rather
-  than one property (`orgWide`); a new property is provisioned by the worker, so
-  `activate_channel` answers "still being set up, try again in a minute" until the property
+  `server/airbnb.ts`) for one listing. It lands on the organization rather than one property
+  (`orgWide`), as only what is said about a guest does besides; a new property is provisioned
+  by the worker, so `activate_channel` answers "still being set up, try again in a minute" until the property
   and its plans exist on the channel manager. The connection tools take `propertyId` with the
   connection id, and refuse a connection of another property, so a key scoped to one property
   cannot reach another.
+
+  Money can be read and asked for, never moved. `get_reservation` answers with `money` for a key that
+  holds `folio:read`: the balance, what is due now, the next payment and its day, whose turn it is,
+  what gets paid back and the deposit; `get_today` counts `paymentsToFollowUp`. A key learns that a
+  card is kept, not which one. Charging a card, recording a payment, giving money back and settling a
+  deposit have no operation: they stay with a person who proves who they are (step-up,
+  [02 §2.8](./02-personas-and-rbac.md#28-service-accounts)), and every answer carries the link to the
+  page where that is done. Telling Booking.com that a guest never came or that a card does not work
+  has none either, because nobody can take it back: `channelKnows` says what it knows and until when it
+  can be told.
+
+  A guest is a person, not a stay: `find_guests` finds them by a name, a whole address or number, or
+  a reservation code, and by a part of an address or number only for a key that may read them. Their
+  address and number have an operation of their own, so that an answer never carries them unasked and
+  each look is written down. Joining two guests, writing down that somebody wants no news, and erasing
+  somebody have no operation: they are said by a person, on the guest's page (`guest:erase` is one of
+  the permissions a key can never hold).
 
   Range edits take `firstNight` and `lastNight`, both included, because that is how a host
   says it; core `nightRange` turns them into the half-open `DateRange` (rule 5), refuses

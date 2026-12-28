@@ -28,8 +28,9 @@ export interface JobControl {
 }
 
 /**
- * ari.push processor: serialised per property, coalesced by the outbox dedupe
- * key, retried via delayed re-enqueue on throttle/outage (spec 05 §5.4.4).
+ * ari.push processor: serialised per property, retried via delayed re-enqueue on throttle/outage
+ * (spec 05 §5.4.4). It sends whatever waits when it runs, so of two jobs for one property the second
+ * finds nothing to do.
  */
 export async function processAriPush(
   deps: AriPushDeps,
@@ -44,6 +45,12 @@ export async function processAriPush(
   }
   try {
     const plans = await ratePlans(deps.db, orgId, propertyId);
+    // While a property is being set up its calendar here is not the truth yet: a price somebody
+    // changes meanwhile goes out with everything else, once setup says so (spec 05 §5.3).
+    if (!plans.selling) {
+      deps.log.info({ orgId, propertyId }, "ari.push.not_set_up");
+      return;
+    }
     const summary = await pushProperty({
       orgId,
       propertyId,
@@ -55,7 +62,7 @@ export async function processAriPush(
       meta: { dedupeKey: `ari.push:${ctl.id}`, requestId: `job:${ctl.id}` },
       verifySampleRate: deps.verifySampleRate ?? 0.05,
       ...(plans.timezone ? { today: deps.clock.today(plans.timezone).toString() } : {}),
-      currencies: Object.fromEntries(plans.rows.map((r) => [r.id, r.currency])),
+      currencies: currenciesOf(plans),
       log: deps.log,
     });
     deps.log.info({ orgId, propertyId, ...summary }, "ari.push.done");
@@ -71,33 +78,40 @@ export async function processAriPush(
   }
 }
 
-interface PlanRows {
+export interface PlanRows {
   timezone: string | null;
+  /** Set up, and not put away since. */
+  selling: boolean;
   rows: Array<{ id: string; currency: string; known: boolean }>;
 }
 
 /** The property's plans with their currency (read-back parsing) and provider id, plus its time zone (today). */
-async function ratePlans(db: Db, orgId: string, propertyId: string): Promise<PlanRows> {
+export async function ratePlans(db: Db, orgId: string, propertyId: string): Promise<PlanRows> {
   return asSystem(db, orgId, async (tx) => {
     const rows = await rawRows<{ id: string; currency: string; known: boolean }>(
       tx,
       sql`select id, currency, channex_rate_plan_id is not null as known from rate_plan where property_id = ${propertyId} and archived_at is null`,
     );
-    const [prop] = await rawRows<{ timezone: string | null }>(
+    const [prop] = await rawRows<{ timezone: string | null; selling: boolean }>(
       tx,
-      sql`select timezone from property where id = ${propertyId}`,
+      sql`select timezone, state in ('syncing', 'live') and archived_at is null as selling from property where id = ${propertyId}`,
     );
-    return { timezone: prop?.timezone ?? null, rows };
+    return { timezone: prop?.timezone ?? null, selling: prop?.selling ?? false, rows };
   });
 }
+
+/** The currency each plan's prices are read back in. */
+export const currenciesOf = (plans: PlanRows): Record<string, string> =>
+  Object.fromEntries(plans.rows.map((r) => [r.id, r.currency]));
 
 /**
  * A rate plan added after setup finished has no provider id until the setup sweep
  * creates it; pushing its cells would make the provider refuse the whole batch and
  * hold every other plan hostage. Those cells stay pending and are pushed once the
- * plan exists. Properties that were never provisioned (tests, fakes) are left alone.
+ * plan exists. A comparison leaves out what the provider cannot have either: such a plan, and one
+ * that was put away. Properties that were never provisioned (tests, fakes) are left alone.
  */
-function knownPlansOnly(
+export function knownPlansOnly(
   propertyId: string,
   store: AriCellStore,
   plans: PlanRows,
@@ -106,15 +120,20 @@ function knownPlansOnly(
   const rows = plans.rows;
   const known = new Set(rows.filter((r) => r.known).map((r) => r.id));
   const unknown = rows.filter((r) => !r.known).map((r) => r.id);
-  if (known.size === 0 || unknown.length === 0) return store;
-  log.warn({ propertyId, unknown }, "ari.push.plans_not_provisioned");
+  if (known.size === 0) return store;
+  if (unknown.length > 0) log.warn({ propertyId, unknown }, "ari.push.plans_not_provisioned");
+  const there = <T extends { rate: Array<{ ratePlanId: string }> }>(cells: T): T => ({
+    ...cells,
+    rate: cells.rate.filter((c) => known.has(c.ratePlanId)),
+  });
   return new Proxy(store, {
     get(target, prop, receiver) {
-      if (prop !== "loadPending") return Reflect.get(target, prop, receiver) as unknown;
-      return async (id: string): Promise<PendingAri> => {
-        const pending = await target.loadPending(id);
-        return { ...pending, rate: pending.rate.filter((c) => known.has(c.ratePlanId)) };
-      };
+      if (prop === "loadPending")
+        return async (id: string): Promise<PendingAri> => there(await target.loadPending(id));
+      if (prop === "loadDesired")
+        return async (...range: Parameters<AriCellStore["loadDesired"]>) =>
+          there(await target.loadDesired(...range));
+      return Reflect.get(target, prop, receiver) as unknown;
     },
   });
 }

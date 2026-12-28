@@ -22,6 +22,31 @@ describe("crypto adapters", () => {
     await expect(createCrypto("cd".repeat(32)).open(sealed)).rejects.toThrow();
   });
 
+  it("opens an empty text again: a guest with one name, a photo sent without a word", async () => {
+    const c = createCrypto("ab".repeat(32));
+    const sealed = await c.seal("");
+    expect(await c.open(sealed)).toBe("");
+    // it is no way around the seal: the tag still has to fit, and the value has to be whole
+    const [v, iv, tag] = sealed.split(".") as [string, string, string];
+    const other = (await c.seal("")).split(".")[2]!;
+    await expect(c.open([v, iv, other, ""].join("."))).rejects.toThrow();
+    await expect(c.open([v, iv, tag].join("."))).rejects.toThrow("malformed");
+    await expect(c.open("")).rejects.toThrow("malformed");
+    await expect(createCrypto("cd".repeat(32)).open(sealed)).rejects.toThrow();
+  });
+
+  it("marks the same text alike, and says nothing about it without the master key", () => {
+    const c = createCrypto("ab".repeat(32));
+    const mark = c.fingerprint("ana@example.com");
+    expect(c.fingerprint("ana@example.com")).toBe(mark);
+    expect(createCrypto("ab".repeat(32)).fingerprint("ana@example.com")).toBe(mark);
+    expect(c.fingerprint("ann@example.com")).not.toBe(mark);
+    expect(createCrypto("cd".repeat(32)).fingerprint("ana@example.com")).not.toBe(mark);
+    // nobody who guesses the address can check the guess
+    expect(mark).not.toBe(Buffer.from(c.sha256Hex("ana@example.com"), "hex").toString("base64url"));
+    expect(mark).toMatch(/^[\w-]{43}$/);
+  });
+
   it("verifies TOTP codes against the current step", () => {
     const secret = totpVerifier.generateSecret();
     const now = 1_780_000_000;

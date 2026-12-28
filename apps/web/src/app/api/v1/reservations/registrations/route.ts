@@ -1,4 +1,6 @@
+import { bookingReference } from "@pms/core";
 import { DrizzleReservationRepository, rawRows, sql } from "@pms/db";
+import { csvFile } from "@/server/csv";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
@@ -26,36 +28,23 @@ export const GET = withPermission.route<Record<string, never>>(
       booking_id: string;
       guests: Array<{ name: string; surname: string }>;
     }>(ctx.tx, sql`select booking_id, guests from pre_checkin where completed_at is not null`);
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const lines = [
-      ["property", "arrival", "departure", "reference", "guest", "lead guest", "id on file"].join(
-        ",",
-      ),
-    ];
-    for (const r of rows) {
+    const people = rows.flatMap((r) => {
       const named = forms.find((f) => f.booking_id === r.id)?.guests ?? [];
-      const people =
+      const names =
         named.length > 0 ? named.map((g) => `${g.name} ${g.surname}`.trim()) : [r.guestName];
-      for (const p of people)
-        lines.push(
-          [
-            r.propertyTitle,
-            r.arrivalDate,
-            r.departureDate,
-            r.id.slice(0, 8).toUpperCase(),
-            p,
-            r.guestName,
-            r.idOnFile ? "yes" : "no",
-          ]
-            .map(esc)
-            .join(","),
-        );
-    }
-    return new Response(lines.join("\n"), {
-      headers: {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="registrations-${today}.csv"`,
-      },
+      return names.map((name) => [
+        r.propertyTitle,
+        r.arrivalDate,
+        r.departureDate,
+        bookingReference(r.id),
+        name,
+        r.guestName,
+        r.idOnFile ? "yes" : "no",
+      ]);
     });
+    return csvFile(`registrations-${today}`, [
+      ["property", "arrival", "departure", "reference", "guest", "lead guest", "id on file"],
+      ...people,
+    ]);
   },
 );

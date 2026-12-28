@@ -9,6 +9,7 @@ import {
   acceptInviteFlow,
   loginFlow,
   logoutFlow,
+  passwordFreshFor,
   signUpFlow,
   stepUpFlow,
   totpFlow,
@@ -168,13 +169,26 @@ export const logoutAction = publicAction<[], void>("auth", async () => {
   redirect("/login");
 });
 
-/** Step-up re-authentication, then back to where the sensitive action lives. */
+const stepUp = (fd: FormData): Promise<FormState> =>
+  guarded(() => stepUpFlow(field(fd, "password")), {
+    "identity.invalid_credentials": "passwordWrong",
+    "identity.locked": "passwordLocked",
+  });
+
+/** The password again, without leaving the page (spec 02 §2.6): the form that asked goes on by itself. */
+export const confirmIdentityAction = publicAction<
+  [FormData],
+  { error: string | null; freshFor: number }
+>("auth", async (fd) => {
+  const state = await stepUp(fd);
+  return { error: state.error ?? null, freshFor: (await passwordFreshFor()) ?? 0 };
+});
+
+/** The same on a page of its own, then back to where the sensitive action lives. */
 export const stepUpAction = publicAction<[FormState, FormData], FormState>(
   "auth",
   async (_prev, fd) => {
-    const state = await guarded(() => stepUpFlow(field(fd, "password")), {
-      "identity.invalid_credentials": "passwordWrong",
-    });
+    const state = await stepUp(fd);
     if (failed(state)) return state;
     redirect(safeNext(field(fd, "next")));
   },

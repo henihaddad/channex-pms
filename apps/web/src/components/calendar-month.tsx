@@ -1,5 +1,6 @@
 "use client";
 
+import { parseAmount } from "@pms/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
@@ -9,17 +10,27 @@ import {
   addDays,
   cellOn,
   covers,
-  heroPlan,
+  fmt,
   HATCH,
   mondayIndex,
+  NOTHING_BOOKED,
   plural,
   type GridProperty,
-  type Stay,
+  type OnTheBooks,
+  type RateCell,
   type Values,
 } from "@/components/calendar-shared";
-import { parsePrice, priceInput } from "@/components/calendar-price";
-import { day, money } from "@/lib/format";
-import { loadStaysAction, saveNightNotesAction } from "@/app/(console)/calendar/calendar.actions";
+import { takenWords } from "@/components/calendar-row-bars";
+import { priceInput } from "@/components/calendar-price";
+import { KeepPrice, RuleMark, ruleMove, ruleMoveWords, WhyPanel } from "@/components/calendar-why";
+import { channelName } from "@/lib/channels";
+import { arrow, day, money, stay as stayDates } from "@/lib/format";
+import { undoOperations } from "@/lib/undo";
+import {
+  keepNightPricesAction,
+  loadStaysAction,
+  saveNightNotesAction,
+} from "@/app/(console)/calendar/calendar.actions";
 
 const monthStart = (iso: string): string => `${iso.slice(0, 7)}-01`;
 const monthEnd = (first: string): string => {
@@ -36,7 +47,8 @@ const shiftMonth = (first: string, n: number): string => {
 
 /**
  * One listing, one month (CAL-9, design "Calendar · phone"): a tile per night with its
- * price, booked nights dark, the selection teal. Tap a night and tap or swipe to another to
+ * price, booked nights dark, the selection teal. A listing with several kinds of room shows one
+ * kind at a time; of a kind with several rooms each night says how many are left. Tap a night and tap or swipe to another to
  * select the nights between; the sheet sets price, open or blocked, minimum stay and a note
  * and saves them in one press, through the same ARI path, undo and push as the strip.
  */
@@ -59,7 +71,8 @@ export function CalendarMonth({
   const [pid, setPid] = useState(initialProperty ?? properties[0]?.id ?? "");
   const [first, setFirst] = useState(monthStart(start));
   const [property, setProperty] = useState<GridProperty | null>(null);
-  const [stays, setStays] = useState<Stay[]>([]);
+  const [planId, setPlanId] = useState<string | null>(null);
+  const [books, setBooks] = useState<OnTheBooks>(NOTHING_BOOKED);
   const [sel, setSel] = useState<{ a: string; b: string; open: boolean } | null>(null);
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
   const setMessage = useCallback((text: string, error = false) => {
@@ -82,8 +95,8 @@ export function CalendarMonth({
         const body = (await res.json()) as { properties: GridProperty[] };
         setProperty(body.properties[0] ?? null);
         loadStaysAction({ from: first, to: last, propertyIds: [pid] })
-          .then((r) => setStays(r.stays))
-          .catch(() => setStays([]));
+          .then(setBooks)
+          .catch(() => setBooks(NOTHING_BOOKED));
       })
       .catch(() => setMessage(L.loadFailed, true));
   }, [pid, first, last, L.loadFailed, setMessage]);
@@ -91,13 +104,25 @@ export function CalendarMonth({
     void load();
   }, [load]);
 
-  const plan = property
-    ? (heroPlan(property)?.plan ??
-      property.roomTypes[0]?.ratePlans.find((rp) => rp.parentRatePlanId === null))
-    : undefined;
-  const rt = property
-    ? (heroPlan(property)?.rt ?? property.roomTypes.find((r) => r.ratePlans.includes(plan!)))
-    : undefined;
+  /** What a month can show: each kind of room, at each price of its own. */
+  const views = (property?.roomTypes ?? []).flatMap((rt) => {
+    const plans = rt.ratePlans.filter((rp) => rp.parentRatePlanId === null);
+    return plans.map((plan) => ({
+      rt,
+      plan,
+      name: [
+        rt.title,
+        plans.length > 1 ? plan.title : null,
+        rt.countOfRooms > 1 ? plural(L.rooms, { n: rt.countOfRooms }, locale) : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    }));
+  });
+  const { rt, plan } = views.find((v) => v.plan.id === planId) ??
+    views[0] ?? { rt: undefined, plan: undefined };
+  /** Several rooms sold under one name: a guest in one of them leaves the others free. */
+  const many = rt !== undefined && rt.countOfRooms > 1;
   const dates = useMemo(() => {
     const out: string[] = [];
     for (let d = first; d <= last; d = addDays(d, 1)) out.push(d);
@@ -107,11 +132,30 @@ export function CalendarMonth({
   const hi = sel ? (sel.a < sel.b ? sel.b : sel.a) : null;
   const picked = lo && hi ? dates.filter((d) => d >= lo && d <= hi) : [];
   const cellOf = (d: string) => (plan ? cellOn(plan.cells, d) : undefined);
-  const stayOn = (d: string) => stays.find((s) => (!rt || s.roomTypeId === rt.id) && covers(s, d));
-  const soldOut = (d: string) => {
-    const av = rt ? cellOn(rt.cells, d) : undefined;
-    return av !== undefined && av[1] <= 0;
-  };
+  const here = <T extends { roomTypeId: string | null; from: string; to: string }>(
+    all: readonly T[],
+    d: string,
+  ): T[] => all.filter((x) => (!rt || x.roomTypeId === rt.id) && covers(x, d));
+  const leftOn = (d: string): number | undefined => (rt ? cellOn(rt.cells, d)?.[1] : undefined);
+  /** Who sleeps there on the picked nights, or took them under another name. */
+  const staying = [
+    ...books.stays
+      .filter((x) => x.roomTypeId === rt?.id && picked.some((d) => covers(x, d)))
+      .map((x) => ({
+        key: x.bookingRoomId,
+        bookingId: x.bookingId as string | null,
+        words: `${x.guest || L.guest} · ${channelName(x.otaName)}`,
+        dates: stayDates(x.from, x.to, locale),
+      })),
+    ...books.taken
+      .filter((x) => x.roomTypeId === rt?.id && picked.some((d) => covers(x, d)))
+      .map((x) => ({
+        key: `${x.from}|${x.to}`,
+        bookingId: x.only?.bookingId ?? null,
+        words: takenWords(x, L, locale),
+        dates: stayDates(x.from, x.to, locale),
+      })),
+  ];
 
   const tileAt = (x: number, y: number): string | null =>
     (document.elementFromPoint(x, y)?.closest("[data-day]") as HTMLElement | null)?.dataset.day ??
@@ -156,7 +200,7 @@ export function CalendarMonth({
     return body.undoId ?? null;
   };
 
-  const save = async (s: { rate?: number; values: Values; note: string | null }) => {
+  const save = async (s: SheetSave) => {
     if (!plan) return;
     const ids: string[] = [];
     const rate = s.rate;
@@ -181,16 +225,22 @@ export function CalendarMonth({
         propertyId: pid,
         notes: picked.map((date) => ({ ratePlanId: plan.id, date, body: s.note! })),
       });
+    if (s.keep !== null)
+      await keepNightPricesAction({
+        propertyId: pid,
+        nights: picked.map((date) => ({ ratePlanId: plan.id, date })),
+        keep: s.keep,
+      });
     setUndoIds(ids);
     setMessage(plural(L.savedNights, { n: picked.length }, locale));
     setSel(null);
     await load();
   };
   const undo = async () => {
-    for (const id of [...undoIds].reverse())
-      await fetch(`/api/v1/ari/bulk/${id}/undo?propertyId=${encodeURIComponent(pid)}`, {
-        method: "POST",
-      });
+    if (!(await undoOperations(undoIds.map((id) => ({ id, propertyId: pid }))))) {
+      setMessage(L.editFailed, true);
+      return;
+    }
     setUndoIds([]);
     setMessage(L.undone);
     await load();
@@ -222,6 +272,7 @@ export function CalendarMonth({
                 return;
               }
               setSel(null);
+              setPlanId(null);
               setPid(e.target.value);
             }}
           >
@@ -256,6 +307,24 @@ export function CalendarMonth({
             ›
           </button>
         </div>
+        {views.length > 1 ? (
+          <select
+            aria-label={L.roomType}
+            className="h-9 w-full rounded-full border border-border bg-surface px-3.5 text-[13px]"
+            value={plan?.id}
+            onChange={(e) => {
+              setSel(null);
+              setPlanId(e.target.value);
+            }}
+            data-testid="month-room-type"
+          >
+            {views.map((v) => (
+              <option key={v.plan.id} value={v.plan.id}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
         <div
           className="grid grid-cols-7 gap-1 text-center text-[10px] text-muted"
           aria-hidden="true"
@@ -278,15 +347,38 @@ export function CalendarMonth({
           ))}
           {dates.map((d) => {
             const cell = cellOf(d);
-            const stay = stayOn(d);
-            const booked = !!stay || soldOut(d);
+            const guests = here(books.stays, d);
+            const taken = here(books.taken, d);
+            /** The reservation a press on the night opens. */
+            const opens = many ? undefined : (guests[0]?.bookingId ?? taken[0]?.only?.bookingId);
+            // gone, and nobody to look up: only its place in the month is left
+            if (d < today && !opens)
+              return (
+                <span
+                  key={d}
+                  className="flex aspect-square items-center justify-center text-[13px] text-muted"
+                >
+                  {Number(d.slice(8))}
+                </span>
+              );
+            const left = leftOn(d);
+            const booked =
+              (!many && guests.length + taken.length > 0) || (left !== undefined && left <= 0);
+            // two that want the same rooms on one night
+            const double = many ? left !== undefined && left < 0 : guests.length + taken.length > 1;
+            const free = many && left !== undefined ? fmt(L.left, { n: left }) : null;
             const blocked = cell?.[1].stopSell === true;
             const isSel = lo !== null && hi !== null && d >= lo && d <= hi;
+            const ruled = cell && !booked && !blocked ? ruleMove(cell[1], cell[4]) : null;
             const tone = isSel
               ? "bg-accent text-accent-foreground border-accent"
-              : booked
-                ? "bg-foreground text-background border-foreground"
-                : "bg-surface border-default";
+              : double
+                ? "bg-danger-soft text-danger border-danger"
+                : booked && !many && guests.length === 0 && taken.length > 0
+                  ? "bg-default text-muted border-dashed border-border-control"
+                  : booked
+                    ? "bg-foreground text-background border-foreground"
+                    : "bg-surface border-default";
             const inner = (
               <>
                 <span
@@ -294,32 +386,50 @@ export function CalendarMonth({
                 >
                   {Number(d.slice(8))}
                 </span>
-                <span className="text-[9px] opacity-80">
-                  {booked && !isSel
-                    ? ""
-                    : blocked
-                      ? L.blocked
-                      : money(cell?.[1].rate, currency, locale)}
+                <span className="flex items-center gap-0.5 text-[9px]">
+                  <span className="opacity-80">
+                    {booked && !isSel
+                      ? ""
+                      : blocked
+                        ? L.blocked
+                        : money(cell?.[1].rate, currency, locale)}
+                  </span>
+                  {ruled && !isSel ? <RuleMark move={ruled} /> : null}
                 </span>
+                {free ? <span className="text-[9px] leading-none">{free}</span> : null}
               </>
             );
-            const cls = `flex aspect-square flex-col items-center justify-center gap-0.5 rounded-[10px] border focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:outline-none ${tone}`;
+            const cls = `flex aspect-square flex-col items-center justify-center ${free ? "leading-4" : "gap-0.5"} rounded-[10px] border focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:outline-none ${tone}`;
             // the whole night in words: the tile's figures alone do not say which night or why
             const name = [
               day(d, locale),
               booked
-                ? [L.booked, stay?.guest].filter(Boolean).join(" · ")
+                ? [
+                    double ? L.doubleBooking : null,
+                    ...(guests.length > 0
+                      ? [L.booked, ...guests.map((s) => s.guest || L.guest)]
+                      : taken.length > 0
+                        ? []
+                        : [L.booked]),
+                    ...taken.map((x) => takenWords(x, L, locale)),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
                 : blocked
                   ? L.blocked
                   : money(cell?.[1].rate, currency, locale),
-            ].join(" · ");
-            return booked && stay && !isSel ? (
+              free,
+              ruleMoveWords(ruled, L),
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return booked && opens && !isSel ? (
               <Link
                 key={d}
-                href={`/reservations/${stay.bookingId}`}
+                href={`/reservations/${opens}`}
                 className={cls}
                 data-day={d}
-                title={stay.guest}
+                title={name}
                 aria-label={name}
               >
                 {inner}
@@ -349,7 +459,7 @@ export function CalendarMonth({
           href="/calendar?view=day"
           className="self-start text-xs font-semibold text-accent hover:underline"
         >
-          {L.closeOutLink} →
+          {L.closeOutLink} {arrow(locale)}
         </Link>
       </div>
       {picked.length > 0 && plan && property ? (
@@ -360,7 +470,8 @@ export function CalendarMonth({
           planId={plan.id}
           dates={picked}
           currency={currency}
-          cells={picked.map((d) => cellOf(d)?.[1] ?? {})}
+          cells={picked.map((d) => cellOf(d) ?? [d, {}, "synced", 0])}
+          staying={staying}
           onClose={() => setSel(null)}
           onSave={save}
         />
@@ -404,6 +515,14 @@ export function CalendarMonth({
   );
 }
 
+type SheetSave = {
+  rate?: number;
+  values: Values;
+  note: string | null;
+  /** "Keep my price": out of the price rules' reach, back to them, or null to leave it. */
+  keep: boolean | null;
+};
+
 /** The bottom sheet (design): dates and nights, price, open or block, minimum stay and note, save. */
 function MonthSheet({
   L,
@@ -411,7 +530,8 @@ function MonthSheet({
   planId,
   dates,
   currency,
-  cells,
+  cells: nights,
+  staying,
   onClose,
   onSave,
 }: {
@@ -420,11 +540,14 @@ function MonthSheet({
   planId: string;
   dates: string[];
   currency: string;
-  cells: Values[];
+  cells: RateCell[];
+  /** The guests on these nights, each with the way to their reservation. */
+  staying: Array<{ key: string; bookingId: string | null; words: string; dates: string }>;
   onClose: () => void;
-  onSave: (s: { rate?: number; values: Values; note: string | null }) => Promise<void>;
+  onSave: (s: SheetSave) => Promise<void>;
 }) {
   const locale = useLocale();
+  const cells = nights.map((c) => c[1]);
   const same = <K extends keyof Values>(k: K) =>
     cells.every((c) => c[k] === cells[0]?.[k]) ? cells[0]?.[k] : undefined;
   const rate0 = same("rate");
@@ -437,6 +560,9 @@ function MonthSheet({
   const [more, setMore] = useState(false);
   const [min, setMin] = useState(min0 !== undefined ? String(min0) : "");
   const [note, setNote] = useState(note0);
+  const rulesReach = property.smartPricing.mode !== "off" || nights.some((c) => c[4] !== undefined);
+  const keep0 = nights.every((c) => c[4]?.pinned === true);
+  const [keep, setKeep] = useState(keep0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const symbol = money(0, currency, locale).replace(/[\d.,\s−-]/g, "") || currency;
@@ -453,7 +579,7 @@ function MonthSheet({
   const n = dates.length;
 
   const save = async () => {
-    const r = price.trim() === "" ? undefined : parsePrice(price, currency);
+    const r = price.trim() === "" ? undefined : parseAmount(price, currency);
     if (r === null) {
       setError(L.priceUnreadable);
       return;
@@ -471,13 +597,14 @@ function MonthSheet({
       rate: r !== undefined && r !== rate0 ? r : undefined,
       values,
       note: note !== note0 ? note : null,
+      keep: keep !== keep0 ? keep : null,
     });
     setBusy(false);
   };
 
   return (
     <section
-      className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2.5 rounded-t-[20px] bg-surface px-4 pt-2.5 pb-7 shadow-[0_-12px_32px_rgba(20,23,22,.12)] lg:static lg:rounded-card lg:border lg:border-border lg:pb-5 lg:shadow-none"
+      className="fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col gap-2.5 overflow-y-auto rounded-t-[20px] bg-surface px-4 pt-2.5 pb-[calc(env(safe-area-inset-bottom)+4.25rem)] shadow-[0_-12px_32px_rgba(20,23,22,.12)] lg:static lg:max-h-none lg:rounded-card lg:border lg:border-border lg:pb-5 lg:shadow-none"
       data-testid="month-sheet"
       aria-label={range}
     >
@@ -494,6 +621,28 @@ function MonthSheet({
           {L.close}
         </button>
       </div>
+      {staying.length > 0 ? (
+        <section aria-label={L.guestsOnNights} data-testid="month-staying">
+          <h3 className="text-xs font-semibold text-muted">{L.guestsOnNights}</h3>
+          <ul className="mt-1 max-h-36 overflow-y-auto text-[13px]">
+            {staying.map((x) => (
+              <li key={x.key} className="flex items-baseline justify-between gap-3 py-1">
+                {x.bookingId ? (
+                  <Link
+                    href={`/reservations/${x.bookingId}`}
+                    className="min-w-0 truncate font-semibold hover:underline pointer-coarse:py-1.5"
+                  >
+                    <bdi>{x.words}</bdi>
+                  </Link>
+                ) : (
+                  <bdi className="min-w-0 truncate">{x.words}</bdi>
+                )}
+                <span className="shrink-0 text-xs text-muted">{x.dates}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <label className="flex items-center overflow-hidden rounded-xl border border-border focus-within:ring-2 focus-within:ring-accent">
         <span className="px-3 text-muted">{symbol}</span>
         <input
@@ -508,6 +657,22 @@ function MonthSheet({
           }}
         />
       </label>
+      <WhyPanel
+        nights={nights.map((c) => ({ values: c[1], rules: c[4] }))}
+        currency={currency}
+        href={`/calendar/rules/listing/${property.id}`}
+        L={L}
+        locale={locale}
+      />
+      {rulesReach ? (
+        <KeepPrice
+          checked={keep}
+          onChange={setKeep}
+          holdHours={property.smartPricing.holdHours}
+          L={L}
+          locale={locale}
+        />
+      ) : null}
       <div className="flex gap-1.5">
         <button
           type="button"

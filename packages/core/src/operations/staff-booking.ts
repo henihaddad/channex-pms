@@ -1,5 +1,6 @@
 import type { BookingRevisionPayload } from "../connectivity/port.js";
 import type { RateCell, RestrictionValues } from "../inventory/ari.js";
+import type { Told } from "../reservations/told.js";
 import { bookingReference, Id } from "../shared/id.js";
 import { LocalDate } from "../shared/local-date.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
@@ -73,9 +74,22 @@ export interface StaffBookingInput {
     language?: string;
     country?: string;
   };
+  /** When they come and what they ask for, as far as they said so. */
+  told?: Told;
   source: "direct" | "staff" | "phone" | "walk_in";
   nowIso: string;
 }
+
+/** Where a booking made here says it came from. */
+const OWN_SOURCES: readonly string[] = ["direct", "staff", "phone", "walk_in"];
+
+/**
+ * Whether this system owns a booking end to end, so that it is changed and cancelled here. A
+ * channel's booking is changed on the channel and comes back as a revision (spec 08 §8.4): to
+ * cancel it here would leave the guest with a stay that nobody expects.
+ */
+export const ownBooking = (otaName: string | null | undefined): boolean =>
+  OWN_SOURCES.includes(otaName ?? "");
 
 /**
  * Staff and direct bookings are revisions like any other (spec 08 §8.11): the
@@ -116,9 +130,10 @@ export function directBookingRevision(
       },
     ],
     customer: input.customer,
+    ...input.told,
     services: [],
     taxes: [],
-    raw: { source: input.source },
+    raw: null,
   });
 }
 

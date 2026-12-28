@@ -1,23 +1,23 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHash, randomBytes } from "node:crypto";
 import {
   createProperty,
   FakeClock,
   FakeLockProvider,
   FakePaymentProvider,
   Id,
-  type Crypto,
+  type Mailer,
   type PaymentIntent,
   type PaymentIntentRequest,
   type PaymentProvider,
 } from "@pms/core";
-import { createTestDb } from "@pms/db/testing";
+import { columnsWith, createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   DrizzleBookingEngineRepository,
   DrizzleChannelRepository,
   DrizzleGuideRepository,
   DrizzlePropertyRepository,
+  DrizzleReservationRepository,
   rawRows,
   schema,
   sql,
@@ -25,7 +25,7 @@ import {
   withTenant,
   type DbHandle,
 } from "@pms/db";
-import { createLogger } from "@pms/runtime";
+import { createCrypto, createLogger, DEV_MASTER_KEY } from "@pms/runtime";
 import {
   confirmBooking,
   createHold,
@@ -52,14 +52,9 @@ let handle: DbHandle;
 const ORG = Id.next();
 const log = createLogger({ level: "silent", service: "test" });
 const clock = new FakeClock("2026-05-03T09:00:00Z");
-const crypto: Crypto = {
-  randomToken: () => randomBytes(8).toString("hex"),
-  sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
-  seal: async (p) => `s:${p}`,
-  open: async (p) => p.slice(2),
-};
+const crypto = createCrypto(DEV_MASTER_KEY);
 const payments = new FakePaymentProvider();
-const mails: Array<{ to: string; template: string; params: Record<string, string> }> = [];
+const mails: Array<Parameters<Mailer["send"]>[0]> = [];
 let deps: EngineDeps;
 let propertyId: string;
 let roomTypeId: string;
@@ -81,7 +76,7 @@ const guest = {
   email: "ana@example.com",
   phone: null,
   language: "pt",
-  requests: null,
+  requests: "A cot for the baby, please",
 };
 const holdInput = (arrival: string, departure: string) => ({
   propertyId,
@@ -201,7 +196,13 @@ describe("holds (BE-5)", () => {
     await expireHolds(deps);
     expect(await sendAbandonmentMails(deps, ORG)).toBe(1);
     expect(await sendAbandonmentMails(deps, ORG)).toBe(0);
-    expect(mails.filter((m) => m.template === "booking_abandoned")).toHaveLength(1);
+    const sent = mails.filter((m) => m.template === "booking_abandoned");
+    expect(sent).toHaveLength(1);
+    // the letter names the nights, and its link opens exactly that search
+    expect(sent[0]?.params.text).toContain("those nights are still free");
+    expect(sent[0]?.params.text).toContain(
+      `/book/${propertyId}?arrival=2026-05-20&departure=2026-05-21&adults=2&children=0`,
+    );
   });
 });
 
@@ -303,11 +304,28 @@ describe("confirm (BE-6, BE-7)", () => {
       ),
     );
     expect(thread?.provider).toBe("direct");
+    // what they asked for at the checkout waits in the inbox as their first message
+    const asked = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
+    expect(asked?.messages.map((m) => [m.direction, m.body])).toEqual([
+      ["inbound", "A cot for the baby, please"],
+    ]);
+    // and it stands on the reservation, where whoever prepares the place looks (BK-12)
+    expect(asked?.preCheckin.askedBefore).toEqual(["A cot for the baby, please"]);
+    const detail = await run((tx) =>
+      new DrizzleReservationRepository(tx, ORG, crypto).detail(bookingId),
+    );
+    expect(detail?.wishes).toEqual({ booking: ["A cot for the baby, please"], form: [] });
     const mail = mails.find((m) => m.template === "booking_confirmation");
     expect(mail?.to).toBe("ana@example.com");
-    expect(mail?.params.ics).toContain("BEGIN:VEVENT");
-    expect(mail?.params.ics).toContain("DTSTART:20260510T");
+    expect(mail?.files?.map((f) => f.name)).toEqual(["stay.ics"]);
+    expect(mail?.files?.[0]?.content).toContain("BEGIN:VEVENT");
+    expect(mail?.files?.[0]?.content).toContain("DTSTART:20260510T");
     expect(mail?.params.portalUrl).toMatch(/^https:\/\/pms\.example\/guest\?token=/);
+    // a letter, not a list of field names, and the calendar file is no part of its text
+    expect(mail?.params.subject).toBe("Your stay at Douro Flat is booked");
+    expect(mail?.params.text).toContain("Arrival: Sunday 10 May, from ");
+    expect(mail?.params.text).toContain(mail!.params.portalUrl!);
+    expect(mail?.params.text).not.toContain("BEGIN:");
     const audit = await run((tx) =>
       rawRows<{ action: string; actor_type: string }>(
         tx,
@@ -357,6 +375,7 @@ describe("confirm (BE-6, BE-7)", () => {
     expect(pt?.guide.find((g) => g.kind === "parking")?.body).toBe("Lugar 4, na garagem.");
 
     // inside the window the code appears, and the English guide's Wi-Fi with it
+    const before = clock.now();
     clock.set("2026-05-09T15:00:00Z");
     await run((tx) => guideRepo(tx).setPublished(propertyId, "pt", false));
     const open = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
@@ -365,26 +384,31 @@ describe("confirm (BE-6, BE-7)", () => {
       name: "Loft-Guest",
       password: "tejo2026",
     });
-    clock.set("2026-05-03T09:00:00Z");
+    clock.set(before);
     await run((tx) => guideRepo(tx).setPublished(propertyId, "en", false));
   });
 
   it("the portal hides the code until the window, takes a message into the inbox and cancels under the policy with a refund", async () => {
     const before = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
     expect(before?.access.state).toBe("hidden");
-    expect(before?.folio.balanceMinor).toBe(0);
+    expect(before?.money.balance).toEqual({ kind: "paid" });
     expect(before?.cancellation.allowed).toBe(true);
     expect(before?.cancellation.feeNowMinor).toBe(0);
+    clock.advance({ minutes: 5 });
     await run((tx) => guestMessage(deps, tx, ORG, bookingId, "What time can we arrive?"));
     const after = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
-    expect(after?.messages.map((m) => m.direction)).toEqual(["inbound"]);
+    // after the request from the checkout
+    expect(after?.messages.map((m) => [m.direction, m.body])).toEqual([
+      ["inbound", "A cot for the baby, please"],
+      ["inbound", "What time can we arrive?"],
+    ]);
     const [t] = await run((tx) =>
       rawRows<{ unread_count: number }>(
         tx,
         sql`select unread_count from message_thread where booking_id = ${bookingId}`,
       ),
     );
-    expect(t?.unread_count).toBe(1);
+    expect(t?.unread_count).toBe(2);
     // the day before arrival at 16:00 local: 23 h before check-in, inside the 24 h window
     clock.set("2026-05-09T15:00:00Z");
     const open = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
@@ -393,12 +417,25 @@ describe("confirm (BE-6, BE-7)", () => {
     const cancel = await guestCancel(deps, ORG, bookingId, run);
     expect(cancel.feeMinor).toBe(0);
     // everything the card paid comes back: room nights plus the city tax
-    expect(cancel.refundedMinor).toBe(before!.totalMinor + 800);
+    expect(before!.charges).toEqual([
+      { kind: "tourist_tax", description: expect.any(String), times: 1, amountMinor: 800 },
+    ]);
+    expect(cancel.refundedMinor).toBe(before!.price.nightsMinor + 800);
     expect(payments.refunds).toHaveLength(1);
     expect(await availability("2026-05-10")).toBe(1);
     const gone = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
     expect(gone?.status).toBe("cancelled");
     expect(gone?.cancellation.allowed).toBe(false);
+  });
+
+  it("no longer says how to get in on the days of a stay that was cancelled (GUIDE-3)", async () => {
+    clock.set("2026-05-10T15:00:00Z");
+    await run((tx) => new DrizzleGuideRepository(tx, ORG).setPublished(propertyId, "en", true));
+    const gone = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
+    expect(gone?.off).toBe("cancelled");
+    expect(gone?.guide).toEqual([]);
+    expect(gone?.property.houseManual).toBeNull();
+    await run((tx) => new DrizzleGuideRepository(tx, ORG).setPublished(propertyId, "en", false));
   });
 });
 
@@ -470,6 +507,9 @@ class RedirectPayments implements PaymentProvider {
   }
   async confirmIntent(intentId: string): Promise<PaymentIntent> {
     return this.outcome.get(intentId) ?? { intentId, status: "requires_action" };
+  }
+  read(intentId: string): Promise<PaymentIntent> {
+    return this.confirmIntent(intentId);
   }
   capture(intentId: string): Promise<PaymentIntent> {
     return this.confirmIntent(intentId);
@@ -571,5 +611,12 @@ describe("hosted checkout (spec 10 §10.4, ADR-0014)", () => {
     } finally {
       clock.set(start);
     }
+  });
+});
+
+describe("who the guests are, at rest (spec 13 PRIV-1)", () => {
+  it("is readable nowhere but where a room says who sleeps in it", async () => {
+    const names = ["Silva", "ana@example.com", "cot for the baby"];
+    expect(await columnsWith(handle.db, names)).toEqual(["booking_room.guest_names"]);
   });
 });

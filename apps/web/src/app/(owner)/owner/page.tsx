@@ -3,7 +3,8 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Card, Chip, Stat } from "@/components/ui";
 import { Eyebrow } from "@/components/site";
 import { guard } from "@/server/guard";
-import { channelLabel, dayMonth, money, nightsBetween, percent } from "@/lib/format";
+import { dayMonth, dotted, money, nightsBetween, percent, stay } from "@/lib/format";
+import { channelName } from "@/lib/channels";
 import {
   loadPortalCalendar,
   loadPortalHome,
@@ -55,17 +56,16 @@ export default async function OwnerHome() {
   const cur = d.currency;
   const mon = monthName(v.monthFrom, "short", locale);
   const nextPayout = statements.find((s) => s.state === "sent");
+  // a guest who cancelled or never came leaves the nights free
+  const stays = cal.bookings.filter((b) => b.status !== "cancelled" && b.status !== "no_show");
   const booked = new Set<string>();
   const blocked = new Set<string>();
-  for (const b of cal.bookings)
-    if (b.status !== "cancelled")
-      for (const date of days.dates)
-        if (date >= b.arrivalDate && date < b.departureDate) booked.add(date);
+  for (const b of stays)
+    for (const date of days.dates)
+      if (date >= b.arrivalDate && date < b.departureDate) booked.add(date);
   for (const b of cal.blocks)
     for (const date of days.dates) if (date >= b.dateFrom && date < b.dateTo) blocked.add(date);
-  const upcoming = cal.bookings
-    .filter((b) => b.status !== "cancelled" && b.departureDate > days.from)
-    .slice(0, 5);
+  const upcoming = stays.filter((b) => b.departureDate > days.from).slice(0, 5);
   const titles = [...new Set(cal.properties.map((p) => p.title))];
   return (
     <div className="flex flex-col gap-5" data-testid="owner-dashboard">
@@ -246,10 +246,13 @@ export default async function OwnerHome() {
                 {upcoming.map((b) => (
                   <li key={b.id} className="flex justify-between gap-3">
                     <span>
-                      {dayMonth(b.arrivalDate, locale)} → {dayMonth(b.departureDate, locale)} ·{" "}
-                      {t("nightsCount", { count: nightsBetween(b.arrivalDate, b.departureDate) })}
+                      {dotted(
+                        locale,
+                        stay(b.arrivalDate, b.departureDate, locale),
+                        t("nightsCount", { count: nightsBetween(b.arrivalDate, b.departureDate) }),
+                      )}
                     </span>
-                    <span className="text-muted">{channelLabel(b.channel, t("direct"))}</span>
+                    <span className="text-muted">{channelName(b.channel, t("direct"))}</span>
                   </li>
                 ))}
               </ul>

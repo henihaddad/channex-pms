@@ -1,4 +1,6 @@
 import type { RateCell } from "../inventory/ari.js";
+import type { DepositTerms } from "../operations/deposit.js";
+import type { Instalment } from "./payment-plans.js";
 
 /** Spec 10 §10.2: what the guest asked for. */
 export interface SearchQuery {
@@ -43,6 +45,17 @@ export interface PromoCode {
   propertyId: string | null;
 }
 
+/** Why a promo code does nothing for a stay; the page says it in the guest's language. */
+export type PromoProblem =
+  | "unknown"
+  | "other_place"
+  | "not_yet"
+  | "expired"
+  /** The code does not cover these nights. */
+  | "dates"
+  | "min_nights"
+  | "used_up";
+
 export interface Extra {
   id: string;
   name: string;
@@ -79,8 +92,32 @@ export interface Quote {
   cityTaxMinor: number;
   totalMinor: number;
   dueNowMinor: number;
-  dueNowLabel: string;
+  /** What the amount due now is, for the words around it. Absent on a quote from before it was kept. */
+  dueNowKind?: DueNowKind;
+  /**
+   * Every payment the payment plan asks for, today's first (spec 10 §10.4c); empty when the
+   * property's own guarantee decides. What no part covers is paid on arrival.
+   */
+  plan?: Instalment[];
+  /**
+   * No card can be charged here: what the plan asks for today is paid another way, and the booking
+   * is made without waiting for it.
+   */
+  byHand?: boolean;
+  /**
+   * A card is taken when booking and kept: it pays the later parts on their day, or stands as the
+   * guarantee. With nothing due now it is only checked. Never true where no card can be kept.
+   */
+  keepCard?: boolean;
+  /** A damage deposit asked for before arrival; never part of the price. */
+  deposit?: DepositTerms | null;
 }
+
+/**
+ * `prepay` everything now, `deposit` a part now, `later` nothing now and the rest on days of its
+ * own, `card_on_file` nothing now but a card is kept, `pay_at_property` nothing before arrival.
+ */
+export type DueNowKind = "prepay" | "deposit" | "later" | "card_on_file" | "pay_at_property";
 
 export interface Hold {
   id: string;

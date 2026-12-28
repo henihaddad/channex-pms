@@ -20,11 +20,14 @@ import {
   Th,
   Tr,
   cn,
+  pillClasses,
 } from "@/components/ui";
 import { money, nightsBetween, stay } from "@/lib/format";
+import { guestNames } from "@/server/guest-name";
 import { guard } from "@/server/guard";
 import { listReservations, saveViewAction } from "./reservations.actions";
-import { channelLook } from "@/lib/channel";
+import { channelName } from "@/lib/channels";
+import { placeName } from "@/lib/place-name";
 import { BalanceWords, ChannelDot, StatusChip, partyWords, phaseWords } from "./words";
 
 const PAGE = 50;
@@ -54,6 +57,7 @@ export default async function ReservationsPage({
 }) {
   const sp = await searchParams;
   const t = await getTranslations("reservations");
+  const { named } = await guestNames();
   const locale = await getLocale();
   const limit = Math.min(Math.max(Number(sp.limit) || PAGE, PAGE), 1000);
   const filters: ReservationFilters = {
@@ -87,13 +91,6 @@ export default async function ReservationsPage({
   ).toString();
   const filtersOpen =
     sp.filters === "1" || Boolean(sp.dateType ?? sp.from ?? sp.to ?? sp.channel ?? sp.q);
-  const pill = (active: boolean) =>
-    cn(
-      "inline-flex h-8.5 items-center rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors",
-      active
-        ? "bg-foreground text-background"
-        : "border border-border bg-surface text-muted hover:text-foreground",
-    );
 
   return (
     <div className="flex flex-col gap-5">
@@ -110,7 +107,7 @@ export default async function ReservationsPage({
             <Link
               key={v}
               href={sp.view === v ? "/reservations" : `/reservations?view=${v}`}
-              className={pill(sp.view === v)}
+              className={pillClasses(sp.view === v)}
               aria-current={sp.view === v ? "true" : undefined}
               data-pill={v}
             >
@@ -123,19 +120,20 @@ export default async function ReservationsPage({
           {sp.view && !(LIST_PILLS as readonly string[]).includes(sp.view) ? (
             <Link
               href="/reservations"
-              className={pill(true)}
+              className={pillClasses(true)}
               aria-label={t("removeFilter", { name: t(`views.${sp.view}`) })}
             >
-              {t(`views.${sp.view}`)} <span aria-hidden="true">✕</span>
+              {t(`views.${sp.view}`)}
+              <span aria-hidden="true">&nbsp;✕</span>
             </Link>
           ) : null}
           {sp.q ? (
             <Link
               href={params({ q: undefined })}
-              className={pill(true)}
+              className={pillClasses(true)}
               aria-label={t("removeFilter", { name: `“${sp.q}”` })}
             >
-              “{sp.q}” <span aria-hidden="true">✕</span>
+              “{sp.q}”<span aria-hidden="true">&nbsp;✕</span>
             </Link>
           ) : null}
           <span className="flex-1" />
@@ -204,7 +202,7 @@ export default async function ReservationsPage({
                   <option key={c} value={c}>
                     {DIRECT_WORDS[c.toLowerCase()]
                       ? t(DIRECT_WORDS[c.toLowerCase()]!)
-                      : channelLook(c).label}
+                      : channelName(c)}
                   </option>
                 ))}
               </Select>
@@ -291,6 +289,7 @@ export default async function ReservationsPage({
             status: r.status,
             paymentCollect: r.paymentCollect,
             totalMinor: Number(r.totalAmountMinor),
+            unusedMinor: r.unusedMinor,
             roomChargesMinor: r.roomChargesMinor,
             otherChargesMinor: r.otherChargesMinor,
             paidMinor: r.paidMinor,
@@ -306,10 +305,14 @@ export default async function ReservationsPage({
               >
                 <span className="flex items-start justify-between gap-2">
                   <span className="min-w-0">
-                    <strong className="block truncate font-semibold">{r.guestFullName}</strong>
+                    <strong className="truncate-name block font-semibold">
+                      {named(r.guestFullName)}
+                    </strong>
                     <span className="block truncate text-xs text-muted">
-                      {r.propertyTitle}
-                      {r.unitNames ? ` · ${r.unitNames}` : ""}
+                      {placeName({
+                        propertyTitle: r.propertyTitle,
+                        roomTypeTitle: r.unitNames ?? "",
+                      })}
                     </span>
                   </span>
                   <StatusChip status={status} t={t} />
@@ -322,6 +325,7 @@ export default async function ReservationsPage({
                   <span className="text-end tabular-nums">
                     <BalanceWords
                       balance={balance}
+                      dueNow={r.dueNow}
                       currency={r.currency}
                       otaName={r.otaName}
                       t={t}
@@ -378,6 +382,7 @@ export default async function ReservationsPage({
                 status: r.status,
                 paymentCollect: r.paymentCollect,
                 totalMinor: Number(r.totalAmountMinor),
+                unusedMinor: r.unusedMinor,
                 roomChargesMinor: r.roomChargesMinor,
                 otherChargesMinor: r.otherChargesMinor,
                 paidMinor: r.paidMinor,
@@ -395,12 +400,17 @@ export default async function ReservationsPage({
                         href={`/reservations/${r.id}`}
                         className="font-semibold text-foreground hover:underline"
                       >
-                        {r.guestFullName}
+                        {named(r.guestFullName)}
                       </Link>
                     </span>
                     <span className="block text-xs text-muted">
                       {partyWords(r.adults, r.children, t)}
-                      {r.otaReservationCode ? ` · ${r.otaReservationCode}` : ""}
+                      {r.otaReservationCode ? (
+                        <>
+                          {" · "}
+                          <bdi className="whitespace-nowrap">{r.otaReservationCode}</bdi>
+                        </>
+                      ) : null}
                     </span>
                   </Td>
                   <Td>
@@ -412,17 +422,17 @@ export default async function ReservationsPage({
                         <span className="block text-xs text-muted">{r.propertyTitle}</span>
                       </>
                     ) : (
-                      <>
-                        {r.propertyTitle}
-                        {r.unitNames ? ` · ${r.unitNames}` : ""}
-                      </>
+                      placeName({
+                        propertyTitle: r.propertyTitle,
+                        roomTypeTitle: r.unitNames ?? "",
+                      })
                     )}
                   </Td>
                   <Td className="whitespace-nowrap">
                     {stay(r.arrivalDate, r.departureDate, locale)}
                     <span className="block text-xs text-muted">
                       {t("nights", { n: nights })}
-                      {status === "cancelled"
+                      {status === "cancelled" || status === "no_show"
                         ? ""
                         : status === "checked_in"
                           ? ` · ${t("phase.inHouse")}`
@@ -430,7 +440,7 @@ export default async function ReservationsPage({
                     </span>
                   </Td>
                   <Td>
-                    <ChannelDot otaName={r.otaName} />
+                    <ChannelDot otaName={r.otaName} direct={t("direct")} />
                   </Td>
                   <Td>
                     <StatusChip status={status} t={t} />
@@ -441,6 +451,7 @@ export default async function ReservationsPage({
                   <Td className="text-end tabular-nums">
                     <BalanceWords
                       balance={balance}
+                      dueNow={r.dueNow}
                       currency={r.currency}
                       otaName={r.otaName}
                       t={t}

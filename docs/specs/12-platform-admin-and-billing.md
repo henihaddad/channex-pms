@@ -21,12 +21,12 @@ audited into both the operator log and the affected tenant's log.
 | **Tenants** | Search, plan, property count, state, connectivity provider and environment, last activity, open incidents. |
 | **Sync inspector** | Per property: recent provider calls with redacted payloads, response codes, timings; retry, force-resync, replay-webhook actions. This is the tool that resolves 80% of support tickets. |
 | **DLQ management** | Inspect, requeue, bulk-replay, discard with a reason. |
-| **Webhook explorer** | Inbound webhooks with dedupe keys and processing state; replay individual events. |
+| **Webhook explorer** | Inbound webhooks of the last 90 days with dedupe keys and processing state; replay individual events. A replayed `ari` notice has given up its list of nights, so it compares the calendar as a whole. |
 | **Provider status** | Circuit-breaker state per org, adaptive rate-limit level, credential validity. |
 | **Feature flags** | Per-tenant and percentage rollout, with an audit of who flipped what. |
 | **Announcements** | In-app banners for maintenance and incidents, targetable by tenant. |
 | **Impersonation** | Request, approval state, active sessions, full transcript ([02 §2.7](./02-personas-and-rbac.md#27-impersonation-and-break-glass)). |
-| **Jobs** | Manually trigger reconciliation, rollups, night audit, retention purges. |
+| **Jobs** | Manually trigger reconciliation, rollups, night audit, retention purges ([13 §13.4](./13-nfr-security-compliance.md#134-retention-schedule)). |
 
 **OPCON-1** No operator screen may display guest PII or message bodies by default.
 Reaching that data requires an approved impersonation session, and the screens are
@@ -58,7 +58,12 @@ stateDiagram-v2
   expired --> active: converts
   suspended --> active: reactivated
   suspended --> offboarding: requested or retention expired
-  offboarding --> [*]: data exported then purged
+  trial --> offboarding: requested
+  active --> offboarding: requested
+  past_due --> offboarding: requested
+  expired --> offboarding: requested or retention expired
+  offboarding --> trial: stays, back to what it was
+  offboarding --> [*]: purged after 30 days
 ```
 
 - **Onboarding** — sign-up, org creation, Channex credential entry (or a guided
@@ -69,10 +74,80 @@ stateDiagram-v2
   keep being ingested and acknowledged**, while UI access is restricted. Suspending
   sync would cause overbookings and harm guests who did nothing wrong. This is a
   deliberate, non-negotiable choice.
-- **Offboarding** — full data export (bookings, guests, ARI history, messages,
-  invoices) in documented JSON + CSV, a 30-day grace period, then hard purge with a
+- **A closed console leads to the page that opens it.** When a trial is over, an account is suspended
+  or closing, every page goes to Settings › Billing, which says why and has the button, instead of
+  "You don't have access to this page".
+- **Offboarding** — a full data export, a 30-day grace period, then hard purge with a
   certificate of deletion. **No hostage data, ever** — it is the reason to choose an
   open platform.
+
+  The export (Settings › Billing) is one JSON file with a list per kind of record: everything the
+  host made or received, from properties, prices and bookings to guests, messages, folios, payments,
+  owners, tasks and the activity log. Encrypted columns come out readable, because the host takes them
+  somewhere else. What stays behind, and why, stands beside the list in `account-export.ts`: what signs
+  somebody in, opens a door or charges a card; what is worked out from the rest; how this product does
+  its work. A table in neither list fails a test. The file is kept encrypted, can be downloaded for
+  30 days, and is then deleted.
+
+  "Close this account" (Settings › Billing, the owner only, with their password) works in every state,
+  the free trial and an unpaid account included. It says what follows before it is pressed: the
+  channels hear nothing from us any more, so a night sold on one stays open on the others; the team is
+  locked out; nothing is charged. From then on every page leads to one that says the day on which
+  everything is deleted, with the export and **"Keep the account"**, which gives back exactly the
+  state the account had: a suspended one is suspended again, so closing is no way around an unpaid
+  invoice. What it was and since when stand in `organization.settings.closing`. A sample portfolio
+  (§12.3b) is deleted from its own banner instead.
+
+  Erasure is complete: the triggers that keep booking revisions, invoiced folio lines and sent
+  statements immutable let the purge job, and only it, remove the rows of the one organization it
+  names (`app.purge_org`, set outside every tenant). The audit chain and a tombstone stay.
+
+## 12.3b Sample portfolio
+
+A new user judges a PMS by what it looks like with their business in it, and on the first day it is
+empty. "Explore with sample data" on the first-run screen (and in Settings › Organization) opens a
+complete, invented business in under ten seconds: 11 listings in Lisbon, Porto and the Algarve, a
+year of past bookings and the ones ahead, guest conversations, cleaning, owners with statements,
+money and reviews. Personas: the host deciding whether to move here, the manager training a new
+colleague (spec 02).
+
+- **It is an organization like any other**, flagged `settings.sample`. No screen has a special case,
+  so what a visitor tries is the product, not a demo. One per person; opening it again returns to it.
+- **Nothing leaves it** (`packages/jobs/src/sample/sandbox.ts`). Its connectivity, payment and payout
+  providers are sample ones: replies and prices are accepted and recorded, connecting a channel or a
+  bank is refused with a sentence that says why. Guests and owners have reserved `example` addresses,
+  which the mailer drops. The worker's polls skip it, and the public storefront does not list it.
+- **What only makes sense for a real business is refused** (`sample_portfolio`, 409): billing, API
+  keys, plugins, webhooks and transferring ownership.
+- **It has what a real business has, oversights included** (`sample/oversights.ts`), because a
+  workspace where everything is right shows nothing of what the product finds. One listing in the
+  Algarve has its price rules off, a minimum stay of three nights, prices left where they were two
+  years ago and four nights closed without a reason; one house is not on a channel the others earn
+  on. The guesthouse in Évora is also sold as a whole, and a party that has it one weekend shows
+  what combined listings do ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)). Five listings price themselves, four get suggestions, two are off. The opportunities page
+  ([11 §11.8](./11-dashboards-and-analytics.md#118-opportunities)) finds these on the first visit.
+- **Its money is as real as its bookings** (`sample/guest-money.ts`): two payment plans (guests who
+  book here pay in two parts, let their card be kept and leave a deposit; Booking.com's pay a week
+  before they arrive), and guests in every state a host meets: paid, still to pay, a card the
+  bank refused that is tried again on Tuesday, one who was asked three times and needs a call, a
+  deposit held and one of which a part was kept, and one who gets money back. The sample's card
+  processor takes and returns money like the real one, so every button works.
+- **Booking.com answers in it** (`sample/booking-com.ts`): one of its guests was to come yesterday
+  and never did, and nobody has told it yet; the card of another was reported and no new one came.
+  Both can be taken to the end ([05
+  BK-13](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)): the sample
+  plays Booking.com's part, and the reservation comes back cancelled.
+- **Its guests come back** (`sample/guests.ts`): some have stayed several times, on other channels
+  than the first, a few now book direct, and notes say what they like. One of them is not wanted
+  back, and has just booked again on a channel ([08
+  §8.12](./08-operations-and-turnover.md#812-guests)).
+- **It ends.** A banner says where you are, with "Back to my workspace" and "Delete the sample".
+  A sample nobody deletes is purged after 60 days by `tenants.purge`.
+- The same builder seeds a local database: `pnpm sample`. **`pnpm demo`** goes from a copy of the
+  repository to this portfolio in one command, without Docker, a database or an account anywhere: it
+  builds the web app, lets it keep its data in a file (`data/demo`, PGlite) and prints an address and
+  a login. The worker is not part of it, so what waits to be sent keeps waiting. Persona: whoever
+  looks at the product before they decide to install it (spec 01).
 
 ## 12.4 Quotas and fair use (SaaS mode)
 
@@ -124,7 +199,7 @@ and version already attached.
 
 ## 12.7 Plugins and extensibility
 
-The pressure valve that keeps core small ([01 §1.4](./01-vision-and-scope.md#14-what-we-are-explicitly-not)).
+The pressure valve that keeps core small ([01 §1.5](./01-vision-and-scope.md#15-what-we-are-explicitly-not)).
 
 - **Extension points:** domain event subscribers, scheduled jobs, custom dashboard
   widgets, report definitions, message-template functions, provider
@@ -241,7 +316,10 @@ product and is not shown.
   cross-cutting audit search stays the tenant audit page.
 - **Plugins** (§12.7, ADR-0004): out-of-process signed webhooks with manifest, permission display,
   per-plugin cursor over the outbox, timeouts, exponential retries, a circuit breaker and a
-  dedicated job (`plugins.deliver`), so a slow plugin never touches `ari.push`. Reference plugins
+  dedicated job (`plugins.deliver`), so a slow plugin never touches `ari.push`. The cursor follows
+  the time an event was published, not the time it happened, and reads the last five minutes
+  again: an event that waited in a queue still arrives, and arrives once (`plugin_delivery` is
+  unique per plugin and event). Reference plugins
   `plugins/accounting-csv` and `plugins/slack-notify`; verification helpers in `@channex-pms/sdk`.
 - **Operations** (§12.8): backup and restore scripts, the drills workflow (backup → restore,
   upgrade from the previous tag → rollback, `docker compose up` from the README), the security

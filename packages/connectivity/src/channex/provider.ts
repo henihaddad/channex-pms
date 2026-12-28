@@ -1,16 +1,22 @@
 import {
   AuthError,
   AuthorizationError,
+  byText,
   ContractError,
+  maskCardNumbers,
   Money,
+  roomTerms,
   ThrottleError,
+  toldWhenBooking,
   TransientError,
   ValidationError,
+  whoBooked,
   type AdapterDescriptor,
   type AriQuery,
   type AriSnapshot,
   type AttachmentUpload,
   type AvailabilityBatch,
+  type BookingReport,
   type BookingRevisionPage,
   type BookingRevisionPayload,
   type BookingServiceLine,
@@ -30,6 +36,7 @@ import {
   type RatePlanSpec,
   type Readiness,
   type RestrictionBatch,
+  type RestrictionValues,
   type ReviewPage,
   type ReviewQuery,
   type RoomTypeSpec,
@@ -38,7 +45,11 @@ import {
   type ThreadQuery,
   type WebhookSpec,
   type ImportedProperty,
+  type RemoteBooking,
+  type RemoteBookingPage,
   type RemoteChannel,
+  type RemoteFile,
+  type UnreadableRevision,
   type AirbnbConnectionLinkSpec,
   type RemoteListing,
   type RemoteListingCalendar,
@@ -116,14 +127,9 @@ export class ChannexProvider implements ConnectivityProvider {
   }
 
   async ensureProperty(p: PropertySpec, meta: CallMeta): Promise<ProviderRef> {
-    const existing = await this.findExisting(
-      "properties.list",
-      "/api/v1/properties",
-      {},
-      (a) => a.title === p.title,
-      meta,
-    );
-    if (existing) return { id: existing };
+    // one account holds the properties of many: a name is nobody's key (PROV-3)
+    const left = p.isFree ? await this.propertyLeftBehind(p, p.isFree, meta) : null;
+    if (left) return { id: left };
     // docs: hotels-collection (Create a property)
     const body = await this.call(
       "properties.create",
@@ -140,7 +146,7 @@ export class ChannexProvider implements ConnectivityProvider {
             ...(p.address?.street !== undefined ? { address: p.address.street } : {}),
             ...(p.address?.city !== undefined ? { city: p.address.city } : {}),
             ...(p.address?.state !== undefined ? { state: p.address.state } : {}),
-            ...(p.address?.zipCode !== undefined ? { zip_code: p.address.zipCode } : {}),
+            ...(p.address?.postcode !== undefined ? { zip_code: p.address.postcode } : {}),
             ...(p.address?.country !== undefined ? { country: p.address.country } : {}),
             settings: p.settings,
           },
@@ -149,6 +155,38 @@ export class ChannexProvider implements ConnectivityProvider {
       meta,
     );
     return { id: idOf(body) };
+  }
+
+  /**
+   * What an earlier create left behind when its answer got lost: this very name and currency, no
+   * rooms yet, and nobody's.
+   */
+  private async propertyLeftBehind(
+    p: PropertySpec,
+    isFree: NonNullable<PropertySpec["isFree"]>,
+    meta: CallMeta,
+  ): Promise<string | null> {
+    // docs: hotels-collection (List properties: filter[title] is an exact match)
+    const named = await this.listAll(
+      "properties.list",
+      "/api/v1/properties",
+      { "filter[title]": p.title },
+      meta,
+    );
+    for (const row of named) {
+      const a = obj(obj(row).attributes);
+      const id = String(obj(row).id);
+      if (a.title !== p.title || a.currency !== p.currency || !(await isFree(id))) continue;
+      // docs: room-types-collection (Room Types List)
+      const rooms = await this.listAll(
+        "room_types.list",
+        "/api/v1/room_types",
+        { "filter[property_id]": id },
+        { ...meta, dedupeKey: `${meta.dedupeKey}:${id}:rooms` },
+      );
+      if (rooms.length === 0) return id;
+    }
+    return null;
   }
 
   async ensureRoomType(rt: RoomTypeSpec, meta: CallMeta): Promise<ProviderRef> {
@@ -271,7 +309,14 @@ export class ChannexProvider implements ConnectivityProvider {
     const rels = obj(obj(obj(p).data).relationships);
     const groupId = groupIdOf(rels);
     const roomTypes = // docs: room-types-collection (Room Types List)
-      (await this.listAll("room_types.list", "/api/v1/room_types", ref.id, meta)).map((r) => {
+      (
+        await this.listAll(
+          "room_types.list",
+          "/api/v1/room_types",
+          { "filter[property_id]": ref.id },
+          meta,
+        )
+      ).map((r) => {
         const a = obj(obj(r).attributes);
         return {
           id: String(obj(r).id),
@@ -302,7 +347,14 @@ export class ChannexProvider implements ConnectivityProvider {
       );
     }
     const ratePlans = // docs: rate-plans-collection (Rate Plans List)
-      (await this.listAll("rate_plans.list", "/api/v1/rate_plans", ref.id, meta)).map((r) => {
+      (
+        await this.listAll(
+          "rate_plans.list",
+          "/api/v1/rate_plans",
+          { "filter[property_id]": ref.id },
+          meta,
+        )
+      ).map((r) => {
         const a = obj(obj(r).attributes);
         const rl = obj(obj(r).relationships);
         const id = String(obj(r).id);
@@ -366,7 +418,7 @@ export class ChannexProvider implements ConnectivityProvider {
   private async listAll(
     op: string,
     path: string,
-    propertyId: string,
+    filter: Record<string, string>,
     meta: CallMeta,
   ): Promise<unknown[]> {
     const out: unknown[] = [];
@@ -377,7 +429,7 @@ export class ChannexProvider implements ConnectivityProvider {
           method: "GET",
           path,
           query: {
-            "filter[property_id]": propertyId,
+            ...filter,
             "pagination[page]": String(page),
             "pagination[limit]": String(PAGE_LIMIT),
           },
@@ -490,10 +542,12 @@ export class ChannexProvider implements ConnectivityProvider {
     meta: CallMeta,
   ): Promise<Record<string, string>> {
     // docs: rate-plans-collection (Rate Plans List)
-    const rows = await this.listAll("rate_plans.list", "/api/v1/rate_plans", propertyId, {
-      ...meta,
-      dedupeKey: `${meta.dedupeKey}:plans`,
-    });
+    const rows = await this.listAll(
+      "rate_plans.list",
+      "/api/v1/rate_plans",
+      { "filter[property_id]": propertyId },
+      { ...meta, dedupeKey: `${meta.dedupeKey}:plans` },
+    );
     const out: Record<string, string> = {};
     for (const r of rows) {
       const a = obj(obj(r).attributes);
@@ -754,7 +808,12 @@ export class ChannexProvider implements ConnectivityProvider {
 
   async listChannels(propertyId: string, meta: CallMeta): Promise<RemoteChannel[]> {
     // docs: channel-api (List channel connections)
-    const rows = await this.listAll("channels.list", "/api/v1/channels", propertyId, meta);
+    const rows = await this.listAll(
+      "channels.list",
+      "/api/v1/channels",
+      { "filter[property_id]": propertyId },
+      meta,
+    );
     return rows.map((raw) => {
       const r = obj(raw);
       const a = obj(r.attributes);
@@ -1011,11 +1070,19 @@ export class ChannexProvider implements ConnectivityProvider {
       meta,
     );
     const data = arr(obj(body).data);
-    const revisions = data.map((d) => parseRevision(obj(d)));
-    const metaObj = obj(obj(body).meta);
-    const total = Number(metaObj.total ?? revisions.length);
-    const hasMore = page * PAGE_LIMIT < total;
-    return { revisions, ...(hasMore ? { nextCursor: String(page + 1) } : {}) };
+    const revisions: BookingRevisionPayload[] = [];
+    const unreadable: UnreadableRevision[] = [];
+    for (const d of data)
+      try {
+        revisions.push(parseRevision(obj(d)));
+      } catch (e) {
+        unreadable.push(unreadableRevision(obj(d), e));
+      }
+    return {
+      revisions,
+      ...(unreadable.length > 0 ? { unreadable } : {}),
+      ...nextPage(body, page, data.length),
+    };
   }
 
   async ackBookingRevisions(ids: string[], meta: CallMeta): Promise<void> {
@@ -1026,6 +1093,51 @@ export class ChannexProvider implements ConnectivityProvider {
         { method: "POST", path: `/api/v1/booking_revisions/${id}/ack` },
         { ...meta, dedupeKey: `${meta.dedupeKey}:${id}` },
       );
+  }
+
+  async listBookings(
+    query: { propertyId: string; departureFrom: string },
+    cursor: string | undefined,
+    meta: CallMeta,
+  ): Promise<RemoteBookingPage> {
+    const page = cursor ? Number(cursor) : 1;
+    // docs: bookings-collection (Bookings List), api-reference (Filtering data arguments)
+    const body = await this.call(
+      "bookings.list",
+      {
+        method: "GET",
+        path: "/api/v1/bookings",
+        query: {
+          "filter[property_id]": query.propertyId,
+          "filter[departure_date][gte]": query.departureFrom,
+          "pagination[page]": String(page),
+          "pagination[limit]": String(PAGE_LIMIT),
+        },
+      },
+      meta,
+    );
+    const data = arr(obj(body).data);
+    const bookings = data.flatMap((d): RemoteBooking[] => {
+      const a = obj(obj(d).attributes);
+      const property = String(a.property_id ?? relationshipId(d, "property") ?? "");
+      // "Most endpoints" read filters (docs: api-reference). Were this not one of them, every
+      // listing would page through the bookings of all of them: better no answer than that.
+      if (property && property !== query.propertyId)
+        throw new ContractError("bookings list: filter[property_id] is not applied", { property });
+      const id = obj(d).id ?? a.id;
+      if (!property || !id || !a.revision_id) return [];
+      return [
+        {
+          id: String(id),
+          revisionId: String(a.revision_id),
+          status: String(a.status),
+          arrivalDate: String(a.arrival_date),
+          departureDate: String(a.departure_date),
+          ...(typeof a.inserted_at === "string" ? { bookedAt: utc(a.inserted_at) } : {}),
+        },
+      ];
+    });
+    return { bookings, ...nextPage(body, page, data.length) };
   }
 
   async getBooking(ref: ProviderRef, meta: CallMeta): Promise<BookingRevisionPayload> {
@@ -1047,6 +1159,23 @@ export class ChannexProvider implements ConnectivityProvider {
       meta,
     );
     return parseRevision(obj(obj(body).data));
+  }
+
+  async reportBooking(ref: ProviderRef, report: BookingReport, meta: CallMeta): Promise<void> {
+    const action = REPORT_ACTION[report.kind];
+    // docs: bookings-collection (Reporting API)
+    await this.call(
+      `bookings.${action}`,
+      {
+        method: "POST",
+        path: `/api/v1/bookings/${ref.id}/${action}`,
+        // "Payload should be empty" for the two about a card
+        ...(report.kind === "no_show"
+          ? { body: { no_show_report: { waived_fees: report.waivedFees } } }
+          : {}),
+      },
+      meta,
+    );
   }
 
   // ---- messaging + reviews -----------------------------------------------------------
@@ -1166,6 +1295,23 @@ export class ChannexProvider implements ConnectivityProvider {
       meta,
     );
     return { id: idOf(body) };
+  }
+
+  /**
+   * The file behind a message's link (MSG-7). Only a link into Channex's own API is followed:
+   * our key goes along.
+   */
+  async downloadAttachment(ref: ProviderRef, meta: CallMeta): Promise<RemoteFile> {
+    const link = attachmentLink(ref.id, this.baseUrl);
+    if (!link?.href.startsWith(`${this.baseUrl}/api/v1/`))
+      throw new ValidationError("attachments.read: the link leads away from Channex");
+    // docs: messages-collection (Get Message for Message Thread: a relative URL under /api/v1/)
+    const file = await this.call(
+      "attachments.read",
+      { method: "GET", path: link.pathname + link.search, file: true },
+      meta,
+    );
+    return file as RemoteFile;
   }
 
   /**
@@ -1333,6 +1479,15 @@ export class ChannexProvider implements ConnectivityProvider {
   }
 }
 
+const REPORT_ACTION: Record<BookingReport["kind"], string> = {
+  no_show: "no_show",
+  invalid_card: "invalid_card",
+  cancel_invalid_card: "cancel_due_invalid_card",
+};
+
+/** "Pause updates for the property for 1 minute and try again" (docs: rate-limits). */
+const THROTTLED_FOR_MS = 60_000;
+
 /** Map HTTP outcomes to the taxonomy (spec 05 §5.10). 2xx returns the body. */
 export function classify(op: string, res: HttpResponse): unknown {
   if (res.status >= 200 && res.status < 300) return res.body;
@@ -1362,7 +1517,7 @@ export function classify(op: string, res: HttpResponse): unknown {
       });
     case 429: {
       const ra = Number(res.headers["retry-after"] ?? res.headers["Retry-After"]);
-      throw new ThrottleError(Number.isFinite(ra) && ra > 0 ? ra * 1000 : undefined);
+      throw new ThrottleError(Number.isFinite(ra) && ra > 0 ? ra * 1000 : THROTTLED_FOR_MS);
     }
     default:
       if (res.status >= 500)
@@ -1474,6 +1629,27 @@ export function pushResult(body: unknown, sent: Array<Record<string, unknown>>):
   };
 }
 
+/** What Channex says about one night of one rate plan, in our words. */
+function restrictionsFromWire(o: Record<string, unknown>, currency: string): RestrictionValues {
+  return {
+    ...(o.rate !== undefined ? { rate: minorFromWire(o.rate, currency) } : {}),
+    // canonical minStay: the explicit field, else arrival and through when they agree
+    ...(o.min_stay !== undefined
+      ? { minStay: Number(o.min_stay) }
+      : o.min_stay_arrival !== undefined && o.min_stay_arrival === o.min_stay_through
+        ? { minStay: Number(o.min_stay_arrival) }
+        : {}),
+    ...(o.min_stay_arrival !== undefined ? { minStayArrival: Number(o.min_stay_arrival) } : {}),
+    ...(o.min_stay_through !== undefined ? { minStayThrough: Number(o.min_stay_through) } : {}),
+    ...(o.max_stay !== undefined ? { maxStay: Number(o.max_stay) } : {}),
+    ...(o.closed_to_arrival !== undefined ? { closedToArrival: Boolean(o.closed_to_arrival) } : {}),
+    ...(o.closed_to_departure !== undefined
+      ? { closedToDeparture: Boolean(o.closed_to_departure) }
+      : {}),
+    ...(o.stop_sell !== undefined ? { stopSell: Boolean(o.stop_sell) } : {}),
+  };
+}
+
 function parseAriSnapshot(
   avail: unknown,
   restr: unknown,
@@ -1487,41 +1663,56 @@ function parseAriSnapshot(
   const restrictions: AriSnapshot["restrictions"] = [];
   for (const [ratePlanId, byDate] of Object.entries(obj(obj(restr).data))) {
     for (const [date, v] of Object.entries(obj(byDate))) {
-      const o = obj(v);
       const currency = currencies[ratePlanId] ?? "EUR";
-      restrictions.push({
-        ratePlanId,
-        date,
-        ...(o.rate !== undefined ? { rate: minorFromWire(o.rate, currency) } : {}),
-        // canonical minStay: the explicit field, else arrival and through when they agree
-        ...(o.min_stay !== undefined
-          ? { minStay: Number(o.min_stay) }
-          : o.min_stay_arrival !== undefined && o.min_stay_arrival === o.min_stay_through
-            ? { minStay: Number(o.min_stay_arrival) }
-            : {}),
-        ...(o.min_stay_arrival !== undefined ? { minStayArrival: Number(o.min_stay_arrival) } : {}),
-        ...(o.min_stay_through !== undefined ? { minStayThrough: Number(o.min_stay_through) } : {}),
-        ...(o.max_stay !== undefined ? { maxStay: Number(o.max_stay) } : {}),
-        ...(o.closed_to_arrival !== undefined
-          ? { closedToArrival: Boolean(o.closed_to_arrival) }
-          : {}),
-        ...(o.closed_to_departure !== undefined
-          ? { closedToDeparture: Boolean(o.closed_to_departure) }
-          : {}),
-        ...(o.stop_sell !== undefined ? { stopSell: Boolean(o.stop_sell) } : {}),
-      });
+      restrictions.push({ ratePlanId, date, ...restrictionsFromWire(obj(v), currency) });
     }
   }
   return { availability, restrictions };
 }
 
+/**
+ * What an `ari` webhook says about each night, in the shape of a read-back (docs: webhook-collection,
+ * ARI). Only what changed is in it. Null when there is no list to read, such as a body that was too
+ * long to keep: then nobody can say what changed.
+ */
+export function parseReportedAri(
+  payload: unknown,
+  currencies: Record<string, string>,
+): AriSnapshot | null {
+  if (!Array.isArray(payload)) return null;
+  const out: AriSnapshot = { availability: [], restrictions: [] };
+  for (const raw of payload) {
+    const told = Object.fromEntries(Object.entries(obj(raw)).filter(([, v]) => v !== null));
+    const date = dayOf(told.date);
+    if (!date) continue;
+    if (typeof told.room_type_id === "string" && told.availability !== undefined)
+      out.availability.push({
+        roomTypeId: told.room_type_id,
+        date,
+        availability: Number(told.availability),
+      });
+    if (typeof told.rate_plan_id === "string")
+      out.restrictions.push({
+        ratePlanId: told.rate_plan_id,
+        date,
+        ...restrictionsFromWire(told, currencies[told.rate_plan_id] ?? "EUR"),
+      });
+  }
+  return out;
+}
+
+const dayOf = (v: unknown): string | undefined =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined;
+
 /** Channex sends amounts as decimal strings ("200.00"); integers are already minor units. */
 function minorFromWire(v: unknown, currency = "EUR"): number {
-  if (typeof v === "number")
-    return Number.isInteger(v)
-      ? v
-      : Money.parse(v.toFixed(Money.exponent(currency)), currency).minor;
-  return Money.parse(String(v), currency).minor;
+  if (typeof v === "number") return Number.isInteger(v) ? v : Money.fromUnits(v, currency).minor;
+  const text = String(v).trim();
+  const decimals = text.split(".")[1]?.length ?? 0;
+  // "20000.00" yen, or a night's share with three decimals: an amount, only written longer
+  return decimals > Money.exponent(currency)
+    ? Money.fromUnits(Number(text), currency).minor
+    : Money.parse(text, currency).minor;
 }
 
 /**
@@ -1537,8 +1728,7 @@ export function parseRevision(
   const a = obj(d.attributes);
   const currency = String(a.currency ?? "EUR");
   const money = (v: unknown): number =>
-    v === undefined || v === null ? 0 : minorFromWire(v, currency);
-  const customer = obj(a.customer);
+    v === undefined || v === null || v === "" ? 0 : minorFromWire(v, currency);
   const guarantee = a.guarantee ? obj(a.guarantee) : null;
   const status = String(a.status);
   if (status !== "new" && status !== "modified" && status !== "cancelled")
@@ -1549,6 +1739,7 @@ export function parseRevision(
     shape === "booking"
       ? String(d.id ?? a.id)
       : String(a.booking_id ?? relationshipId(d, "booking") ?? "");
+  if (!bookingId) throw new ContractError("revision without a booking", { revisionId });
   const propertyId = String(a.property_id ?? relationshipId(d, "property") ?? "");
   const service = (s: unknown): BookingServiceLine => {
     const o = obj(s);
@@ -1572,7 +1763,6 @@ export function parseRevision(
   const rooms = arr(a.rooms).map((r) => {
     const o = obj(r);
     const occ = obj(o.occupancy);
-    const meta = obj(o.meta);
     // taxes live on the room (docs: Booking Room › taxes, collected_taxes); withheld ones are
     // what the OTA collected and keeps
     const taxes = [
@@ -1580,6 +1770,7 @@ export function parseRevision(
       ...arr(o.collected_taxes).map((t) => ({ withheldByOta: true, ...tax(t) })),
     ];
     const services = arr(o.services).map(service);
+    const terms = roomTerms(o.meta, currency);
     return {
       roomTypeId: o.room_type_id ? String(o.room_type_id) : null,
       ratePlanId: o.rate_plan_id ? String(o.rate_plan_id) : null,
@@ -1598,42 +1789,36 @@ export function parseRevision(
       })),
       ...(services.length ? { services } : {}),
       ...(taxes.length ? { taxes } : {}),
-      ...(meta.parent_rate_plan_id || typeof meta.payment_instruction === "string"
-        ? {
-            meta: {
-              ...(meta.parent_rate_plan_id
-                ? { parentRatePlanId: String(meta.parent_rate_plan_id) }
-                : {}),
-              ...(typeof meta.payment_instruction === "string"
-                ? { paymentInstruction: meta.payment_instruction }
-                : {}),
-            },
-          }
-        : {}),
+      ...(Object.keys(terms).length ? { meta: terms } : {}),
     };
   });
+  const nights = {
+    arrivalDate: dayOf(a.arrival_date) ?? rooms.map((r) => r.checkinDate).sort(byText)[0],
+    departureDate:
+      dayOf(a.departure_date) ??
+      rooms
+        .map((r) => r.checkoutDate)
+        .sort(byText)
+        .at(-1),
+  };
+  if (!dayOf(nights.arrivalDate) || !dayOf(nights.departureDate))
+    throw new ContractError("revision without its dates", { revisionId });
   return {
     revisionId,
     bookingId,
     systemId: String(a.system_id ?? a.revision_id ?? d.id),
     propertyId,
     status,
-    arrivalDate: String(a.arrival_date),
-    departureDate: String(a.departure_date),
+    arrivalDate: nights.arrivalDate!,
+    departureDate: nights.departureDate!,
     currency,
     amount: money(a.amount),
     otaName: String(a.ota_name ?? ""),
     otaReservationCode: String(a.ota_reservation_code ?? a.unique_id ?? ""),
     insertedAt: String(a.inserted_at ?? ""),
     rooms,
-    customer: {
-      name: String(customer.name ?? ""),
-      surname: String(customer.surname ?? ""),
-      ...(customer.mail ? { email: String(customer.mail) } : {}),
-      ...(customer.phone ? { phone: String(customer.phone) } : {}),
-      ...(customer.country ? { country: String(customer.country) } : {}),
-      ...(customer.language ? { language: String(customer.language) } : {}),
-    },
+    customer: whoBooked(obj(a.customer)),
+    ...toldWhenBooking(a),
     // booking-level lines first, then each room's (docs: services at both levels; taxes per room)
     services: [...arr(a.services).map(service), ...rooms.flatMap((r) => r.services ?? [])],
     taxes: [...arr(a.taxes).map(tax), ...rooms.flatMap((r) => r.taxes ?? [])],
@@ -1653,7 +1838,6 @@ export function parseRevision(
             cardType: String(guarantee.card_type ?? ""),
             maskedNumber: maskPan(String(guarantee.card_number ?? "")),
             expiry: String(guarantee.expiration_date ?? ""),
-            cardholder: String(guarantee.cardholder_name ?? ""),
             ...(guarantee.is_virtual !== undefined
               ? { isVirtual: Boolean(guarantee.is_virtual) }
               : {}),
@@ -1663,6 +1847,32 @@ export function parseRevision(
       : {}),
     raw: d,
   };
+}
+
+/** Channex writes UTC without saying so: "2019-04-23T10:03:29.335485". */
+const utc = (at: string): string => (/(?:Z|[+-]\d{2}:?\d{2})$/.test(at) ? at : `${at}Z`);
+
+/** What a person can still find it by, when a revision does not read as one. */
+function unreadableRevision(d: Record<string, unknown>, e: unknown): UnreadableRevision {
+  const a = obj(d.attributes);
+  const text = (key: string, as: string) =>
+    typeof a[key] === "string" && a[key] !== "" ? { [as]: a[key] } : {};
+  return {
+    revisionId: String(d.id ?? a.id),
+    reason: e instanceof Error ? e.message : String(e),
+    ...text("booking_id", "bookingId"),
+    ...text("status", "status"),
+    ...text("ota_name", "otaName"),
+    ...text("ota_reservation_code", "otaReservationCode"),
+    ...text("arrival_date", "arrivalDate"),
+    ...text("departure_date", "departureDate"),
+  };
+}
+
+/** Lists page by number, and `meta.total` says how many there are (docs: API Reference › Pagination). */
+function nextPage(body: unknown, page: number, rows: number): { nextCursor?: string } {
+  const total = Number(obj(obj(body).meta).total ?? rows);
+  return page * PAGE_LIMIT < total ? { nextCursor: String(page + 1) } : {};
 }
 
 /**
@@ -1771,13 +1981,14 @@ function parseAttachment(
   baseUrl: string,
 ): NonNullable<ThreadPage["threads"][number]["messages"][number]["attachments"]>[number] {
   if (typeof x === "string") {
-    const url = /^https?:\/\//.test(x)
-      ? x
-      : x.startsWith("/api/")
-        ? `${baseUrl}${x}`
-        : `${baseUrl}/api/v1/${x.replace(/^\/+/, "")}`;
-    const filename = decodeURIComponent(x.split("?")[0]!.split("/").filter(Boolean).at(-1) ?? "");
-    return { id: x, filename, contentType: contentTypeOf(filename), url };
+    const url = attachmentLink(x, baseUrl);
+    const filename = readable(url?.pathname.split("/").filter(Boolean).at(-1) ?? "");
+    return {
+      id: x,
+      filename,
+      contentType: contentTypeOf(filename),
+      ...(url ? { url: url.href } : {}),
+    };
   }
   const o = obj(x);
   const id = String(o.id ?? o.url ?? "");
@@ -1787,6 +1998,23 @@ function parseAttachment(
     contentType: String(o.content_type ?? o.file_type ?? contentTypeOf(String(o.filename ?? ""))),
     ...(typeof o.url === "string" ? { url: o.url } : {}),
   };
+}
+
+/** A link as Channex gives it: relative to `/api/v1/`, or, as nothing forbids, a whole address. */
+function attachmentLink(link: string, baseUrl: string): URL | null {
+  const relative = link.startsWith("/api/") ? link : link.replace(/^\/+/, "");
+  return URL.canParse(relative, `${baseUrl}/api/v1/`)
+    ? new URL(relative, `${baseUrl}/api/v1/`)
+    : null;
+}
+
+/** A name out of an address; a lone "%" in it is a percent sign. */
+function readable(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
 }
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -1821,7 +2049,8 @@ function parseMessage(
         : sender === "system"
           ? ("system" as const)
           : ("staff" as const),
-    body: String(f.message ?? f.body ?? ""),
+    // guests type their card into a message; it must not reach our database (PCI-1)
+    body: maskCardNumbers(String(f.message ?? f.body ?? "")),
     sentAt: String(f.inserted_at ?? ""),
     ...(arr(f.attachments).length
       ? { attachments: arr(f.attachments).map((x) => parseAttachment(x, baseUrl)) }

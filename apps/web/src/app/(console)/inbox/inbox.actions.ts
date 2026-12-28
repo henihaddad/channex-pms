@@ -30,9 +30,14 @@ import {
   suggestThreadReply,
   type FirstResponseKpi,
 } from "@pms/jobs";
-import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { goTo, withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
-import { HttpProblem } from "@/server/errors";
+import { HttpProblem, notFound } from "@/server/errors";
+import { guestHere, type GuestHere } from "@/server/guests";
+import { firstOf } from "@/server/guest-name";
+import { draftAboutMove } from "@/server/moves";
+import { askedToStayOn, draftToStayOn } from "@/server/opportunities";
+import { isWritten, type Written } from "./written";
 import {
   assertThreadInProperty,
   capabilitiesFor,
@@ -127,19 +132,24 @@ export interface ThreadView {
   inquiry: ReturnType<typeof parseInquiry> | null;
   /** The Airbnb request this conversation is about, with its decision buttons (spec 09 §9.8). */
   request: BookingRequestRow | null;
+  /** What is known about whoever writes, once they have booked (spec 08 §8.12). */
+  guest: GuestHere | null;
   /** The property's time zone: deadlines and snooze times read in it. */
   timeZone: string;
 }
 
-/** Opening a thread marks it read; bodies are opened under `message:read` and audited. */
-export const loadThread = withPermission<[{ threadId: string }], ThreadView | null>(
+/**
+ * Opening a thread marks it read; bodies are opened under `message:read` and audited. `peek` is the
+ * conversation a wide screen shows beside the list before anybody chose one: it stays unread.
+ */
+export const loadThread = withPermission<[{ threadId: string; peek?: boolean }], ThreadView | null>(
   "message:read",
   { scope: "organization", subject: (i) => ({ kind: "message_thread", id: i.threadId }) },
-  async (ctx, { threadId }) => {
+  async (ctx, { threadId, peek }) => {
     const repo = await messaging(ctx);
     const detail = await repo.detail(threadId, new Date().toISOString());
     if (!detail) return null;
-    if (detail.unreadCount > 0) await repo.markRead(threadId);
+    if (detail.unreadCount > 0 && !peek) await repo.markRead(threadId);
     const system = detail.messages.find((m) => m.authorType === "system");
     const [zone] = await rawRows<{ timezone: string }>(
       ctx.tx,
@@ -152,6 +162,8 @@ export const loadThread = withPermission<[{ threadId: string }], ThreadView | nu
       templates: await repo.listTemplates(),
       users: await repo.users(),
       request: await repo.requestForThread(threadId),
+      guest:
+        detail.guestId && ctx.can("booking:read") ? await guestHere(ctx, detail.guestId) : null,
       inquiry:
         detail.kind === "inquiry" && system ? parseInquiry(system.body, system.sentAt) : null,
     };
@@ -165,6 +177,53 @@ export interface ComposerState {
   /** A fresh value per success, so two sends in a row each clear the box. */
   at?: number;
 }
+
+/**
+ * Open the conversation of a booking, starting it when the guest has not written yet: from the
+ * reservation, or to ask somebody to stay longer (spec 11 §11.8).
+ */
+export const writeToGuestAction = withPermission<[FormData], void>(
+  "message:send",
+  {
+    scope: "property",
+    resolveScope: threadScope.resolveScope,
+    subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
+  },
+  async (ctx, fd) => {
+    const repo = await messaging(ctx);
+    const id = await repo.startThread(String(fd.get("bookingId")), String(fd.get("propertyId")));
+    if (!id) throw notFound();
+    const write = String(fd.get("write") ?? "");
+    return goTo(`/inbox?view=all&thread=${id}${isWritten(write) ? `&write=${write}` : ""}`);
+  },
+);
+
+/**
+ * A message somebody came to the inbox to send, already written in the guest's language: the
+ * question to stay longer (spec 11 §11.8) or the news that the stay has moved (spec 08 §8.4b).
+ * Null when there is nothing to say any more.
+ */
+export const writtenDraft = withPermission<
+  [
+    {
+      write: Written;
+      bookingId: string;
+      propertyId: string;
+      firstName: string;
+      language: string | null;
+    },
+  ],
+  string | null
+>(
+  "message:send",
+  {
+    scope: "property",
+    resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
+    audit: false,
+  },
+  async (ctx, { write, ...i }) =>
+    write === "moved" ? draftAboutMove(ctx, i) : draftToStayOn(ctx, i),
+);
 
 async function queueReply(ctx: ActorCtx, fd: FormData): Promise<ComposerState> {
   const t = await getTranslations({ locale: ctx.locale, namespace: "inbox" });
@@ -182,6 +241,10 @@ async function queueReply(ctx: ActorCtx, fd: FormData): Promise<ComposerState> {
     templateId,
   });
   await queueDelivery(ctx, id);
+  // whoever answers has read it, also from the conversation that was merely shown (`peek`)
+  await repo.markRead(threadId);
+  const asked = String(fd.get("askedToStayOn") ?? "");
+  if (asked) await askedToStayOn(ctx, asked, String(fd.get("propertyId")));
   revalidatePath("/inbox");
   return { ok: true, at: Date.now() };
 }
@@ -666,6 +729,6 @@ export const interpolatePreview = withPermission<
   [{ body: string; guestName: string; propertyTitle: string }],
   { text: string; missing: string[] }
 >("template:read", { scope: "organization", audit: false }, async (_ctx, i) => {
-  const first = i.guestName.split(" ")[0] ?? "there";
+  const first = firstOf(i.guestName) || "there";
   return interpolate(i.body, { guest: { first_name: first }, property: { name: i.propertyTitle } });
 });

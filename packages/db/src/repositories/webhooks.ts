@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { Id } from "@pms/core";
+import { Id, readNotice } from "@pms/core";
 import { rawRows, type Tx } from "../tenant.js";
 
 /** Persist-first webhook store (HOOK-1, HOOK-2). Returns false when the dedupe key was already seen. */
@@ -18,7 +18,7 @@ export async function storeInboundWebhook(
   return rows.length ? { id, fresh: true } : { id: "", fresh: false };
 }
 
-/** The stored webhook body, for processors that need what the provider said (a removal date, a channel id). */
+/** What is kept of a webhook, for the few whose text is the news (a removal date, a channel's id). */
 export async function readInboundWebhook(
   tx: Tx,
   id: string,
@@ -31,6 +31,10 @@ export async function readInboundWebhook(
   return r ? { event: r.event, propertyId: r.property_id, payload: r.payload } : null;
 }
 
+/**
+ * What an `ari` notice listed has been held against our own calendar once it is processed; the lists
+ * are long and there is one for every push, so they go.
+ */
 export async function markWebhook(
   tx: Tx,
   id: string,
@@ -38,8 +42,33 @@ export async function markWebhook(
   error?: string,
 ): Promise<void> {
   await tx.execute(
-    sql`update inbound_webhook set state = ${state}, attempts = attempts + 1, last_error = ${error ?? null}, processed_at = case when ${state} = 'processed' then now() else processed_at end where id = ${id}`,
+    sql`update inbound_webhook set state = ${state}, attempts = attempts + 1, last_error = ${error ?? null},
+          processed_at = case when ${state} = 'processed' then now() else processed_at end,
+          payload = case when ${state} = 'processed' and event = 'ari' then payload - 'payload' else payload end
+        where id = ${id}`,
   );
+}
+
+/**
+ * Notices from before 0040 were kept whole, a guest's words and all. At most `limit` of them are made
+ * like the ones received today; how many they were.
+ */
+export async function trimOldWebhooks(tx: Tx, limit: number): Promise<number> {
+  const old = await rawRows<{ id: string; state: string; body: string }>(
+    tx,
+    sql`select id, state, payload::text as body from inbound_webhook where payload ? 'property_id' limit ${limit} for update skip locked`,
+  );
+  if (old.length === 0) return 0;
+  const rows = old.map(({ id, state, body }) => {
+    const notice = readNotice(body, Buffer.byteLength(body));
+    const { payload, ...rest } = notice?.kept ?? {};
+    const over = state === "processed" && notice?.kind === "ari";
+    return { id, payload: over || payload === undefined ? rest : { ...rest, payload } };
+  });
+  await tx.execute(sql`
+    update inbound_webhook w set payload = x.payload
+    from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as x(id uuid, payload jsonb) where w.id = x.id`);
+  return old.length;
 }
 
 /** Resolve the receiver path token to (org, property, secret). Runs without a tenant (the token is the credential). */

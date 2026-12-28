@@ -3,22 +3,38 @@ import type React from "react";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { REPORT_KEYS, reportLanguage, reportWords } from "@pms/core";
 import { LOCALES } from "@/i18n/request";
 import { currentOrgId, currentSession } from "@/server/session";
 import { inboxBadge } from "@/server/inbox-badge";
 import { reservationBadges } from "@/server/reservation-badges";
 import { consoleContext } from "@/server/console-context";
-import { currentRoleKey, currentUserProfile, memberships } from "@/server/auth-flows";
-import { logoutAction } from "../(auth)/auth.actions";
+import { currentAccess } from "@/server/access";
+import {
+  currentRoleKey,
+  currentUserProfile,
+  memberships,
+  passwordFreshFor,
+} from "@/server/auth-flows";
+import { confirmIdentityAction, logoutAction } from "../(auth)/auth.actions";
 import { setLocaleAction } from "./shell.actions";
+import { deleteSampleAction, leaveSampleAction, switchOrgAction } from "./workspace.actions";
 import { Logo } from "@/components/logo";
-import { Alert, LinkButton, type PaletteItem } from "@/components/ui";
+import {
+  Alert,
+  ConfirmSubmit,
+  IdentityProvider,
+  LinkButton,
+  SubmitButton,
+  type PaletteItem,
+} from "@/components/ui";
 import { ConsoleHotkeys } from "@/components/ui/hotkeys";
 import { paletteSearch } from "./palette.actions";
 import { ConsoleShell, type NavSectionDef } from "./console-shell";
 import { BellLink, HeaderMenu, MenuButton, MenuLink } from "./header-menus";
 import { navIcons } from "./nav-icons";
-import { clock } from "@/lib/format";
+import { homeOf, opens, openSections } from "./places";
+import { clock, longDay } from "@/lib/format";
 
 /**
  * The console shell (design canvas, November 2026). Ten destinations in one
@@ -51,8 +67,12 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tch,
     tprop,
     tfin,
+    tcal,
+    tauth,
+    freshFor,
+    access,
   ] = await Promise.all([
-    orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
+    orgId ? inboxBadge(orgId, session.userId) : { waiting: 0, breaching: 0, reviewsToAnswer: 0 },
     orgId ? reservationBadges(orgId) : { requests: 0, needsRoom: 0 },
     orgId ? consoleContext(orgId) : null,
     memberships(session.userId),
@@ -66,10 +86,14 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     getTranslations("inbox"),
     getTranslations("operations"),
     getTranslations("owners"),
-    getTranslations("payments"),
+    getTranslations("paymentPlans"),
     getTranslations("channels"),
     getTranslations("properties"),
     getTranslations("financials"),
+    getTranslations("calendar"),
+    getTranslations("auth"),
+    passwordFreshFor(),
+    currentAccess(),
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
   // the role in the org from the cookie came with the rest; only a fallback org needs its own read
@@ -80,18 +104,24 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         ? await currentRoleKey(session.userId, org.orgId)
         : null;
 
-  const sections: NavSectionDef[] = [
-    { item: { href: "/", label: t("dashboard") }, tabs: [] },
+  // what is drawn around the page fits the person (RBAC-11); with no organization chosen, all of it
+  const may = (href: string) => !access || opens(access, href);
+  const mayBook = !access || access.can("booking:create");
+  const every: NavSectionDef[] = [
+    {
+      item: { href: "/", label: t("dashboard") },
+      tabs: [{ href: "/opportunities", label: t("tabs.opportunities") }],
+    },
     {
       item: {
         href: "/inbox",
         label: t("inbox"),
-        badge: badge.unread,
+        badge: badge.waiting,
         alert: badge.breaching > 0,
         badgeLabel:
           badge.breaching > 0
-            ? t("inboxBadgeLate", { unread: badge.unread, late: badge.breaching })
-            : t("inboxBadge", { unread: badge.unread }),
+            ? t("inboxBadgeLate", { waiting: badge.waiting, late: badge.breaching })
+            : t("inboxBadge", { waiting: badge.waiting }),
         testId: "nav-inbox",
       },
       firstTab: t("tabs.conversations"),
@@ -102,7 +132,14 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         { href: "/inbox/kpi", label: ti("kpi") },
       ],
     },
-    { item: { href: "/calendar", label: t("calendar") }, tabs: [] },
+    {
+      item: { href: "/calendar", label: t("calendar") },
+      firstTab: t("tabs.calendar"),
+      tabs: [
+        { href: "/calendar/rules", label: t("tabs.priceRules") },
+        { href: "/calendar/settings", label: tcal("settings.title") },
+      ],
+    },
     {
       item: { href: "/reservations", label: t("reservations") },
       firstTab: t("tabs.all"),
@@ -135,6 +172,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       item: { href: "/properties", label: t("properties") },
       tabs: [
         { href: "/properties/rooms", label: tprop("tabs.rooms") },
+        { href: "/properties/combined", label: tprop("tabs.combined") },
         { href: "/properties/rate-plans", label: tprop("tabs.plans") },
         { href: "/properties/amenities", label: tprop("tabs.amenities") },
       ],
@@ -153,7 +191,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       firstTab: t("tabs.overview"),
       tabs: [
         { href: "/financials/transactions", label: tfin("transactions") },
-        { href: "/financials/payment-rules", label: tpay("title") },
+        { href: "/financials/payment-plans", label: tpay("title") },
         { href: "/owners/payouts", label: to2("payouts") },
         { href: "/owners/expenses", label: to2("expenses") },
       ],
@@ -166,10 +204,14 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     {
       item: { href: "/reports", label: t("reports") },
       firstTab: t("tabs.overview"),
-      tabs: [{ href: "/alerts", label: t("alerts") }],
+      tabs: [
+        { href: "/reports/budgets", label: t("tabs.budgets") },
+        { href: "/alerts", label: t("alerts") },
+      ],
     },
   ];
-  const footerSections: NavSectionDef[] = [
+  const sections = access ? openSections(access, every) : every;
+  const settings: NavSectionDef[] = [
     {
       item: {
         href: "/settings",
@@ -180,6 +222,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       tabs: [],
     },
   ];
+  const footerSections = settings.filter((s) => may(s.item.href));
 
   const nameParts = (me?.name ?? "").trim().split(/\s+/).filter(Boolean);
   // "Heni H.": first name and the initial of the last, as the design writes it
@@ -196,12 +239,16 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
 
   const brand = (
     <div className="px-5 pt-5 pb-3">
-      <Link href="/" className="inline-flex text-foreground" aria-label="OTAbridge">
+      <Link
+        href={(access && homeOf(access)) ?? "/"}
+        className="inline-flex text-foreground"
+        aria-label="OTAbridge"
+      >
         <Logo size={28} />
       </Link>
       <div className="bridge-rail mt-4 h-px w-full opacity-60" />
       {org ? (
-        <p className="mt-3 truncate text-xs font-semibold text-muted" data-testid="org-name">
+        <p className="truncate-name mt-3 text-xs font-semibold text-muted" data-testid="org-name">
           {org.name}
         </p>
       ) : null}
@@ -219,7 +266,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           {initials}
         </span>
         <span className="min-w-0 flex-1 text-sm leading-tight font-medium">
-          <span className="block truncate">{shortName}</span>
+          <span className="block truncate">
+            <bdi>{shortName}</bdi>
+          </span>
           <span className="block truncate text-[11px] font-normal text-muted">
             {[roleLabel, org?.name].filter(Boolean).join(" · ")}
           </span>
@@ -236,12 +285,30 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           </Link>
         ) : null}
         {orgs.length > 1 ? (
-          <Link
-            href="/settings/organization"
-            className="rounded-lg px-3 py-2 text-foreground hover:bg-default"
-          >
-            {t("switchOrg")}
-          </Link>
+          <form action={switchOrgAction} className="flex flex-col border-b border-border pb-1">
+            <p className="px-3 pt-1.5 pb-1 text-[11px] font-bold tracking-wider text-muted uppercase">
+              {t("switchOrg")}
+            </p>
+            {orgs.map((o) => (
+              <button
+                key={o.orgId}
+                type="submit"
+                name="orgId"
+                value={o.orgId}
+                disabled={o.orgId === org?.orgId}
+                aria-current={o.orgId === org?.orgId ? "true" : undefined}
+                className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-start text-foreground hover:bg-default disabled:cursor-default disabled:hover:bg-transparent"
+                data-testid="switch-org"
+              >
+                <span className="truncate-name">{o.name}</span>
+                {o.orgId === org?.orgId ? (
+                  <span aria-hidden="true" className="text-accent">
+                    ✓
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </form>
         ) : null}
         <form action={logoutAction}>
           <button
@@ -283,7 +350,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     </form>
   );
 
-  const bell = <BellLink href="/alerts" count={badge.breaching} label={t("activity")} />;
+  const bell = may("/alerts") ? (
+    <BellLink href="/alerts" count={badge.breaching} label={t("activity")} />
+  ) : null;
   const actions = (
     <>
       <HeaderMenu label={t("help")} testId="help-menu">
@@ -294,7 +363,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         >
           {t("operateGuide")}
         </MenuLink>
-        <MenuLink href="/settings/support">{t("contactSupport")}</MenuLink>
+        {may("/settings/support") ? (
+          <MenuLink href="/settings/support">{t("contactSupport")}</MenuLink>
+        ) : null}
         <MenuLink href="/shortcuts" hint="?">
           {t("shortcuts.title")}
         </MenuLink>
@@ -312,7 +383,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           ))}
         </form>
       </HeaderMenu>
-      {cx?.plan && (cx.plan.trialDaysLeft !== null || cx.plan.key === "starter") ? (
+      {cx?.plan &&
+      may("/settings/billing") &&
+      (cx.plan.trialDaysLeft !== null || cx.plan.key === "starter") ? (
         // the upgrade pill: always in view during the trial and on the entry plan (spec 12 §12.5)
         <Link
           href="/settings/billing"
@@ -328,14 +401,47 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         </Link>
       ) : null}
       {bell}
-      <LinkButton href="/reservations/new" variant="primary" className="hidden sm:inline-flex">
-        + {t("newReservation")}
-      </LinkButton>
+      {mayBook ? (
+        <LinkButton href="/reservations/new" variant="primary" className="hidden sm:inline-flex">
+          + {t("newReservation")}
+        </LinkButton>
+      ) : null}
     </>
   );
 
   const banners = (
     <>
+      {org?.sample ? (
+        <Alert tone="info" live={false} data-testid="sample-banner">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <span>
+              <strong className="font-semibold">{t("sample.title")}</strong>{" "}
+              <span className="max-lg:hidden">{t("sample.body")}</span>
+            </span>
+            <span className="flex shrink-0 gap-2">
+              {orgs.some((o) => !o.sample) ? (
+                <form action={leaveSampleAction}>
+                  <SubmitButton variant="secondary" size="sm" testId="sample-leave">
+                    {t("sample.leave")}
+                  </SubmitButton>
+                </form>
+              ) : null}
+              <form action={deleteSampleAction}>
+                <ConfirmSubmit
+                  variant="ghost"
+                  title={t("sample.deleteTitle")}
+                  body={t("sample.deleteBody")}
+                  confirmLabel={t("sample.delete")}
+                  cancelLabel={t("sample.keep")}
+                  testId="sample-delete"
+                >
+                  {t("sample.delete")}
+                </ConfirmSubmit>
+              </form>
+            </span>
+          </div>
+        </Alert>
+      ) : null}
       {cx?.impersonation ? (
         <Alert tone="warning" live={false} data-testid="impersonation-banner">
           {to("banner", {
@@ -369,7 +475,11 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       ))}
       {cx?.access === "billing_only" ? (
         <Alert tone="error" live={false} data-testid="tenant-banner" data-state={cx.state}>
-          {cx.state === "expired" ? tb("expired") : tb("suspended")}{" "}
+          {cx.purgedOn
+            ? tb("closing.banner", { date: longDay(cx.purgedOn, locale) })
+            : cx.state === "expired"
+              ? tb("expired")
+              : tb("suspended")}{" "}
           <Link href="/settings/billing" className="font-medium underline">
             {t("billing")}
           </Link>
@@ -378,21 +488,53 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     </>
   );
 
-  const pages: PaletteItem[] = [...sections, ...footerSections].flatMap((s) => [
-    { id: s.item.href, title: s.item.label, href: s.item.href },
-    ...s.tabs.map((tab) => ({
-      id: tab.href,
-      title: `${s.item.label} · ${tab.label}`,
-      href: tab.href,
+  const reports = reportWords(reportLanguage(locale)).reports;
+  const pages: PaletteItem[] = [
+    ...[...sections, ...footerSections].flatMap((s) => [
+      { id: s.item.href, title: s.item.label, href: s.item.href },
+      ...s.tabs.map((tab) => ({
+        id: tab.href,
+        title: `${s.item.label} · ${tab.label}`,
+        href: tab.href,
+      })),
+    ]),
+    // "city tax" finds the report of that name
+    ...REPORT_KEYS.map((key) => ({
+      id: `report ${key}`,
+      title: `${t("reports")} · ${reports[key].name}`,
+      subtitle: reports[key].about,
+      href: `/reports/${key}`,
+      onlyFound: true,
     })),
-  ]);
-  const paletteActions: PaletteItem[] = [
-    { id: "new-reservation", title: t("newReservation"), href: "/reservations/new", hint: "N" },
-    { id: "import", title: t("importAirbnb"), href: "/properties/import" },
-    { id: "block", title: t("blockNights"), href: "/operations/blocks" },
-    { id: "new-property", title: t("addProperty"), href: "/properties/new" },
   ];
-  const goTo = {
+  const paletteActions: PaletteItem[] = [
+    {
+      id: "new-reservation",
+      title: t("newReservation"),
+      href: "/reservations/new",
+      hint: "N",
+      may: mayBook,
+    },
+    {
+      id: "import",
+      title: t("importAirbnb"),
+      href: "/properties/import",
+      may: !access || access.can("channel_account:manage"),
+    },
+    {
+      id: "block",
+      title: t("blockNights"),
+      href: "/operations/blocks",
+      may: may("/operations/blocks"),
+    },
+    {
+      id: "new-property",
+      title: t("addProperty"),
+      href: "/properties/new",
+      may: !access || access.can("property:create"),
+    },
+  ].flatMap(({ may: open, ...action }) => (open ? [action] : []));
+  const everyKey = {
     t: "/",
     i: "/inbox",
     c: "/calendar",
@@ -401,33 +543,38 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     p: "/properties",
     s: "/settings",
   };
+  const goTo = {
+    ...Object.fromEntries(Object.entries(everyKey).filter(([, href]) => may(href))),
+    ...(mayBook ? { n: "/reservations/new" } : {}),
+  };
   const tp = await getTranslations("nav.palette");
+  // raw: the palette puts in the name or the day itself, while somebody types
+  const word = (key: Parameters<typeof tp.raw>[0]) => tp.raw(key) as string;
   const paletteLabels = {
-    placeholder: tp("placeholder"),
-    empty: tp("empty"),
-    reservations: tp("reservations"),
-    properties: tp("properties"),
-    pages: tp("pages"),
-    actions: tp("actions"),
-    footer: tp("footer"),
-    keys: tp("keys"),
-    replyTo: tp("replyTo"),
-    replySub: tp("replySub"),
-    newFor: tp("newFor"),
-    newForSub: tp("newForSub"),
-    block: tp("block"),
-    blockSub: tp("blockSub"),
-    calendarOf: tp("calendarOf"),
-    calendarOfSub: tp("calendarOfSub"),
-    try: tp("try"),
-    blockCmd: tp("blockCmd"),
-    blockCmdSub: tp("blockCmdSub"),
-    fromDay: tp("fromDay"),
-    priceCmd: tp("priceCmd"),
-    priceCmdSub: tp("priceCmdSub"),
-    switchCmd: tp("switchCmd"),
-    switchCmdSub: tp("switchCmdSub"),
-    examples: [tp("example1"), tp("example2"), tp("example3")],
+    placeholder: word("placeholder"),
+    empty: word("empty"),
+    guests: word("guests"),
+    reservations: word("reservations"),
+    properties: word("properties"),
+    pages: word("pages"),
+    actions: word("actions"),
+    footer: word("footer"),
+    keys: word("keys"),
+    replyTo: word("replyTo"),
+    replySub: word("replySub"),
+    newFor: word("newFor"),
+    newForSub: word("newForSub"),
+    calendarOf: word("calendarOf"),
+    calendarOfSub: word("calendarOfSub"),
+    try: word("try"),
+    blockCmd: word("blockCmd"),
+    blockCmdSub: word("blockCmdSub"),
+    fromDay: word("fromDay"),
+    priceCmd: word("priceCmd"),
+    priceCmdSub: word("priceCmdSub"),
+    switchCmd: word("switchCmd"),
+    switchCmdSub: word("switchCmdSub"),
+    examples: [word("example1"), word("example2"), word("example3")],
     languages: Object.fromEntries(LOCALES.map((l) => [l, t(`languages.${l}`)])),
   };
 
@@ -459,14 +606,29 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           skip: t("skipToContent"),
         }}
         bell={bell}
-        phoneTabs={[
-          { href: "/", label: t("dashboard") },
-          { href: "/inbox", label: t("inbox"), badge: badge.unread },
-          { href: "/calendar", label: t("calendar") },
-          { href: "/reservations", label: t("bookings") },
-        ]}
+        // four places at most, "More" opens the rest; "Bookings" is the word that fits there
+        phoneTabs={sections.slice(0, 4).map(({ item }) => ({
+          href: item.href,
+          label: item.href === "/reservations" ? t("bookings") : item.label,
+          badge: item.badge,
+        }))}
       >
-        {children}
+        <IdentityProvider
+          freshFor={freshFor}
+          confirm={confirmIdentityAction}
+          email={me?.email ?? ""}
+          words={{
+            title: tauth("stepUpTitle"),
+            password: tauth("yourPassword"),
+            hint: tauth("identityHint"),
+            confirm: tauth("stepUpSubmit"),
+            checking: tauth("checking"),
+            cancel: tauth("notNow"),
+            empty: tauth("errors.passwordMissing"),
+          }}
+        >
+          {children}
+        </IdentityProvider>
       </ConsoleShell>
     </>
   );

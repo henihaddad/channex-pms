@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
-import { AuthError, ThrottleError, TransientError } from "@pms/core";
-import { ChannexProvider, maskPan, parseTestResult, pushResult } from "./provider.js";
+import {
+  AuthError,
+  ContractError,
+  ThrottleError,
+  TransientError,
+  type PropertySpec,
+} from "@pms/core";
+import {
+  ChannexProvider,
+  classify,
+  maskPan,
+  parseReportedAri,
+  parseTestResult,
+  pushResult,
+} from "./provider.js";
 import { loadFixtures, ReplayTransport } from "../transport/fixtures.js";
 
 const fixtures = loadFixtures(resolve(import.meta.dirname, "../../fixtures/channex"));
@@ -205,7 +218,6 @@ describe("ChannexProvider contract (fixtures)", () => {
       cardType: "VI",
       maskedNumber: "411111******1111",
       expiry: "10/2020",
-      cardholder: "Channex User",
       isVirtual: true,
       // "6755" with two decimal places is 67.55: already minor units (docs: Guarantee › meta)
       virtualCard: {
@@ -216,7 +228,13 @@ describe("ChannexProvider contract (fixtures)", () => {
       },
     });
     expect(JSON.stringify(rev.guarantee)).not.toMatch(/\d{13,}/);
-    expect(rev.customer).toMatchObject({ email: "user@channex.io", country: "NL" });
+    expect(rev.customer).toMatchObject({
+      ...{ email: "user@channex.io", country: "NL" },
+      address: { line: "JW Lucasweg 35", postcode: "2031 BE", city: "Haarlem" },
+    });
+    expect(rev.customer.company).toBeUndefined();
+    // what they asked for, and when they come
+    expect(rev).toMatchObject({ arrivalHour: "10:00", wishes: ["Free parking please"] });
     await p.ackBookingRevisions([rev.revisionId], meta);
     expect(http.calls.at(-1)?.path).toBe(
       "/api/v1/booking_revisions/03dd7198-c5b7-493c-a889-74d0c2211de7/ack",
@@ -241,6 +259,255 @@ describe("ChannexProvider contract (fixtures)", () => {
       systemId: "12331233123",
       propertyId: PROPERTY,
     });
+  });
+
+  it("tells Booking.com about a guest who never came and a card that does not work", async () => {
+    const { p, http } = provider();
+    const booking = { id: "603e8e9e-cc67-4ca7-bd13-3c407c6c3bbd" };
+    await p.reportBooking(booking, { kind: "no_show", waivedFees: true }, meta);
+    await p.reportBooking(booking, { kind: "no_show", waivedFees: false }, meta);
+    await p.reportBooking(booking, { kind: "invalid_card" }, meta);
+    await p.reportBooking(booking, { kind: "cancel_invalid_card" }, { ...meta, dedupeKey: "one" });
+    const path = `/api/v1/bookings/${booking.id}`;
+    expect(http.calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      ["POST", `${path}/no_show`, { no_show_report: { waived_fees: true } }],
+      ["POST", `${path}/no_show`, { no_show_report: { waived_fees: false } }],
+      // "Payload should be empty."
+      ["POST", `${path}/invalid_card`, undefined],
+      ["POST", `${path}/cancel_due_invalid_card`, undefined],
+    ]);
+    expect(http.calls.at(-1)?.headers).toMatchObject({ "idempotency-key": "one" });
+    // a channel that does not listen says so
+    const other = { id: "0f6b1c5e-0000-4000-8000-0000000a1b0b" };
+    await expect(
+      p.reportBooking(other, { kind: "no_show", waivedFees: true }, meta),
+    ).rejects.toThrow("bookings.no_show: Method Not Supported");
+  });
+
+  /** The documented feed with its one revision replaced by variations of it. */
+  function feedOf(...rows: Array<{ id: string; attributes: Record<string, unknown> }>) {
+    const key = [...fixtures.keys()].find((k) => k.includes("/booking_revisions/feed"))!;
+    const fx = structuredClone(fixtures.get(key)!);
+    const body = fx.response.body as { data: Array<{ id: string; attributes: object }> };
+    const [row] = body.data;
+    body.data = rows.map((r) => ({
+      ...row,
+      ...r,
+      attributes: { ...row!.attributes, id: r.id, ...r.attributes },
+    }));
+    return new ChannexProvider(new ReplayTransport(new Map([[key, fx]])));
+  }
+
+  it("names a revision that does not read as one, and hands over the others (BK-10)", async () => {
+    const p = feedOf(
+      { id: "r-status", attributes: { status: "on_request" } },
+      { id: "r-good", attributes: { system_id: "2" } },
+      { id: "r-dates", attributes: { arrival_date: null, rooms: [], status: "modified" } },
+      { id: "r-nobody", attributes: { booking_id: null } },
+    );
+    const page = await p.listBookingRevisions(PROPERTY, undefined, meta);
+    expect(page.revisions.map((r) => r.revisionId)).toEqual(["r-good"]);
+    const known = {
+      otaName: "Booking.com",
+      otaReservationCode: "9996013801",
+      departureDate: "2019-04-27",
+    };
+    const bookingId = "cfa33f3b-bd32-4b90-8ef9-bde2bfe986cd";
+    const arrivalDate = "2019-04-26";
+    expect(page.unreadable).toEqual([
+      {
+        ...{ ...known, arrivalDate, bookingId, revisionId: "r-status", status: "on_request" },
+        reason: "unknown booking status on_request",
+      },
+      {
+        ...{ ...known, bookingId, revisionId: "r-dates", status: "modified" },
+        reason: "revision without its dates",
+      },
+      {
+        ...{ ...known, arrivalDate, revisionId: "r-nobody", status: "new" },
+        reason: "revision without a booking",
+      },
+    ]);
+  });
+
+  it("reads an amount written with more decimals than its currency has, and dates from the rooms", async () => {
+    const room = (days: Record<string, string>, checkin_date: string, checkout_date: string) => ({
+      ...{ checkin_date, checkout_date, days, rate_plan_id: null, room_type_id: null },
+      occupancy: { adults: 2, children: 0, infants: 0 },
+    });
+    const p = feedOf(
+      {
+        id: "yen",
+        attributes: {
+          ...{ currency: "JPY", amount: "20000.00", ota_commission: "", services: [] },
+          rooms: [room({ "2019-04-26": "20000.00" }, "2019-04-26", "2019-04-27")],
+        },
+      },
+      {
+        id: "share",
+        attributes: {
+          ...{ currency: "EUR", amount: "37.515", services: [] },
+          ...{ arrival_date: null, departure_date: null },
+          rooms: [
+            room({ "2019-04-27": "12.505" }, "2019-04-27", "2019-04-28"),
+            room({ "2019-04-26": "25.01" }, "2019-04-26", "2019-04-27"),
+          ],
+        },
+      },
+    );
+    const { revisions, unreadable } = await p.listBookingRevisions(PROPERTY, undefined, meta);
+    expect(unreadable).toBeUndefined();
+    expect(revisions[0]).toMatchObject({ amount: 20_000, otaCommission: 0 });
+    expect(revisions[0]!.rooms[0]!.days).toEqual({ "2019-04-26": 20_000 });
+    expect(revisions[1]).toMatchObject({
+      ...{ arrivalDate: "2019-04-26", departureDate: "2019-04-28", amount: 3752 },
+    });
+    expect(revisions[1]!.rooms.map((r) => Object.values(r.days))).toEqual([[1251], [2501]]);
+  });
+
+  it("keeps what the channel calls each room and its rate, whether it writes text or a number", async () => {
+    const said = [
+      { room_type_code: "3636404", rate_plan_code: 117855, room_remarks: [] }, // Booking.com
+      { room_type_code: "15200264119", rate_plan_code: "910020446642" }, // Goibibo
+      { room_remarks: [], smoking_preferences: null },
+    ];
+    const rooms = said.map((m) => ({
+      ...{ checkin_date: "2019-04-26", checkout_date: "2019-04-27", days: {} },
+      ...{ rate_plan_id: null, room_type_id: null, meta: m },
+    }));
+    const p = feedOf({ id: "codes", attributes: { rooms } });
+    const { revisions } = await p.listBookingRevisions(PROPERTY, undefined, meta);
+    expect(revisions[0]!.rooms.map((r) => r.meta)).toEqual([
+      { roomTypeCode: "3636404", ratePlanCode: "117855" },
+      { roomTypeCode: "15200264119", ratePlanCode: "910020446642" },
+      undefined,
+    ]);
+  });
+
+  it("reads what the guest asked for, and on which terms each room was sold (BK-12)", async () => {
+    // the documented Booking.com and Expedia examples (docs: Bookings Collection)
+    const room = (more: object) => ({
+      ...{ checkin_date: "2019-04-26", checkout_date: "2019-04-27", days: {} },
+      ...{ rate_plan_id: null, room_type_id: null },
+      ...more,
+    });
+    const p = feedOf(
+      {
+        id: "booking-com",
+        attributes: {
+          notes:
+            "You have a booker that would like free parking. (based on availability)\nYou have a booker that would prefer a quiet room. (based on availability)",
+          customer: { name: "John", surname: "Doe", city: ".", company: null, address: null },
+          rooms: [
+            room({
+              meta: {
+                ...{ meal_plan: "Breakfast is included in the room rate." },
+                promotion: [{ from_name: "genius rate", promotion_id: "71591484" }],
+                cancel_penalties: [
+                  { amount: "0.00", currency: "GBP", from: "2019-04-20T17:32:51" },
+                  { amount: "76.50", currency: "GBP", from: "2019-04-24T00:00:00" },
+                ],
+              },
+            }),
+          ],
+        },
+      },
+      {
+        id: "expedia",
+        attributes: {
+          ...{ notes: "Room with View please", arrival_hour: null },
+          customer: {
+            ...{ name: "Jane", surname: "Roe" },
+            company: { title: "Company Name", number: "1123331", number_type: "VAT" },
+          },
+          rooms: [
+            room({
+              meta: {
+                ...{ bed_preferences: "1 Double Bed", smoking_preferences: "Non-Smoking" },
+                free_text: "Room with View please",
+                payment_instruction:
+                  "Expedia Collect Booking. Hotel Collects Payment From Expedia Virtual Card",
+              },
+            }),
+          ],
+        },
+      },
+    );
+    const { revisions } = await p.listBookingRevisions(PROPERTY, undefined, meta);
+    expect(revisions[0]).toMatchObject({
+      wishes: [
+        "You have a booker that would like free parking. (based on availability)",
+        "You have a booker that would prefer a quiet room. (based on availability)",
+      ],
+      rooms: [
+        {
+          meta: {
+            mealPlan: "Breakfast is included in the room rate.",
+            promotions: ["genius rate"],
+            cancelling: [
+              { from: "2019-04-20", amountMinor: 0 },
+              { from: "2019-04-24", amountMinor: 7_650 },
+            ],
+          },
+        },
+      ],
+    });
+    expect(revisions[0]!.customer).toEqual({ name: "John", surname: "Doe" });
+    expect(revisions[1]).toMatchObject({
+      wishes: ["Room with View please", "1 Double Bed · Non-Smoking"],
+      customer: { company: { name: "Company Name", number: "1123331", numberKind: "VAT" } },
+      rooms: [
+        {
+          meta: {
+            paymentInstruction:
+              "Expedia Collect Booking. Hotel Collects Payment From Expedia Virtual Card",
+          },
+        },
+      ],
+    });
+    expect(revisions[1]).not.toHaveProperty("arrivalHour");
+  });
+
+  it("lists the bookings of one property that are not over yet, with their latest revision (BK-11)", async () => {
+    const { p, http } = provider();
+    const query = { propertyId: PROPERTY, departureFrom: "2019-04-20" };
+    expect(await p.listBookings(query, undefined, meta)).toEqual({
+      bookings: [
+        {
+          id: "603e8e9e-cc67-4ca7-bd13-3c407c6c3bbd",
+          revisionId: "03dd7198-c5b7-493c-a889-74d0c2211de7",
+          status: "new",
+          arrivalDate: "2019-04-26",
+          departureDate: "2019-04-27",
+          // Channex writes instants in UTC without saying so
+          bookedAt: "2019-04-23T10:03:29.335485Z",
+        },
+      ],
+    });
+    expect(http.calls).toEqual([
+      expect.objectContaining({
+        method: "GET",
+        path: "/api/v1/bookings",
+        query: {
+          "filter[property_id]": PROPERTY,
+          "filter[departure_date][gte]": "2019-04-20",
+          "pagination[page]": "1",
+          "pagination[limit]": "100",
+        },
+      }),
+    ]);
+  });
+
+  it("stops when the list answers with another property's bookings: the filter was not read", async () => {
+    const key = [...fixtures.keys()].find((k) => k.startsWith("GET /api/v1/bookings?"))!;
+    const fx = structuredClone(fixtures.get(key)!);
+    const [row] = (fx.response.body as { data: Array<{ attributes: Record<string, unknown> }> })
+      .data;
+    row!.attributes.property_id = "somebody-elses";
+    const p = new ChannexProvider(new ReplayTransport(new Map([[key, fx]])));
+    await expect(
+      p.listBookings({ propertyId: PROPERTY, departureFrom: "2019-04-20" }, undefined, meta),
+    ).rejects.toBeInstanceOf(ContractError);
   });
 
   it("classifies errors per spec 05 §5.10", async () => {
@@ -274,6 +541,75 @@ describe("ChannexProvider contract (fixtures)", () => {
     await expect(throttle).rejects.toBeInstanceOf(ThrottleError);
     await throttle.catch((e: ThrottleError) => expect(e.retryAfterMs).toBe(2000));
     await expect(p.getAdapterDescriptor("BookingCom", meta)).rejects.toBeInstanceOf(TransientError);
+  });
+
+  it("waits a minute when Channex says too much without saying until when (docs: rate-limits)", () => {
+    const refused = () =>
+      classify("restrictions.push", {
+        status: 429,
+        headers: {},
+        body: { errors: { code: "http_too_many_requests", title: "Too Many Requests" } },
+      });
+    expect(refused).toThrow(ThrottleError);
+    try {
+      refused();
+    } catch (e) {
+      expect((e as ThrottleError).retryAfterMs).toBe(60_000);
+    }
+  });
+
+  it("says a maximum stay that was taken away as 0, which is Channex's word for none (docs: ari)", async () => {
+    const { p, http } = provider();
+    await p.pushRatesAndRestrictions(
+      {
+        propertyId: PROPERTY,
+        entries: [
+          { ratePlanId: "rp", dateFrom: "2028-03-01", dateTo: "2028-03-05", maxStay: 0 },
+          { ratePlanId: "rp", dateFrom: "2028-03-08", dateTo: "2028-03-09", minStay: 1 },
+        ],
+      },
+      meta,
+    );
+    const { values } = http.calls[0]?.body as { values: Array<Record<string, unknown>> };
+    expect(values[0]).toMatchObject({ max_stay: 0 });
+    expect(values[1]).toMatchObject({ min_stay_arrival: 1, min_stay_through: 1 });
+    for (const v of values) expect(Object.values(v)).not.toContain(null);
+  });
+
+  it("reads which nights an ari webhook reports, and only what changed (docs: webhook-collection)", () => {
+    const [plan, room] = [
+      "04c607e4-644d-45ea-ab1a-da920ee36e50",
+      "27e24739-239c-4619-9c30-0dc390f5d7ac",
+    ];
+    expect(
+      parseReportedAri(
+        [
+          // the documented example
+          {
+            availability: 5,
+            booked: 7,
+            date: "2021-12-02",
+            rate_plan_id: plan,
+            room_type_id: room,
+            stop_sell: false,
+          },
+          { date: "2021-12-03", rate_plan_id: plan, rate: "11500", min_stay_arrival: 2 },
+          { date: "2021-12-04", rate_plan_id: plan, rate: null, max_stay: 0 },
+          { date: "not a date", rate_plan_id: plan, stop_sell: true },
+        ],
+        { [plan]: "JPY" },
+      ),
+    ).toEqual({
+      availability: [{ roomTypeId: room, date: "2021-12-02", availability: 5 }],
+      restrictions: [
+        { ratePlanId: plan, date: "2021-12-02", stopSell: false },
+        { ratePlanId: plan, date: "2021-12-03", rate: 11_500, minStayArrival: 2 },
+        { ratePlanId: plan, date: "2021-12-04", maxStay: 0 },
+      ],
+    });
+    // a body too long to keep: nobody can say what changed
+    expect(parseReportedAri(undefined, {})).toBeNull();
+    expect(parseReportedAri({ rate_plan_id: plan }, {})).toBeNull();
   });
 
   it("masks PANs defensively (INV-7)", () => {
@@ -341,6 +677,79 @@ describe("ChannexProvider contract: provisioning and adoption", () => {
           c.query?.["pagination[limit]"] === "100",
       ),
     ).toBe(true);
+  });
+
+  it("creates a property with the whole address, postcode included: channels ask for it later", async () => {
+    const { p, http } = provider();
+    const ref = await p.ensureProperty(
+      {
+        title: "Chiado Loft",
+        currency: "EUR",
+        timezone: "Europe/Lisbon",
+        // the keys the property forms store
+        address: { street: "Rua do Duque 21", postcode: "1200-159", city: "Lisbon", country: "PT" },
+        settings: { state_length: 730 },
+      },
+      meta,
+    );
+    expect(ref).toEqual({ id: "5c4f0f2e-9d2b-4f0e-8f6b-0c1d2e3f4a5b" });
+    // it does not look for one of that name: such a property is somebody else's (PROV-3)
+    expect(http.calls).toHaveLength(1);
+    expect(http.calls[0]).toMatchObject({
+      method: "POST",
+      path: "/api/v1/properties",
+      body: {
+        property: {
+          title: "Chiado Loft",
+          currency: "EUR",
+          timezone: "Europe/Lisbon",
+          address: "Rua do Duque 21",
+          zip_code: "1200-159",
+          city: "Lisbon",
+          country: "PT",
+          settings: { state_length: 730 },
+        },
+      },
+    });
+  });
+
+  it("takes up what a lost answer left behind: this name, no rooms, and nobody's (PROV-3)", async () => {
+    const spec = { title: "Chiado Loft", currency: "EUR", timezone: "Europe/Lisbon" };
+    const [theirs, left] = [
+      "11111111-aaaa-4aaa-8aaa-000000000001",
+      "22222222-bbbb-4bbb-8bbb-000000000002",
+    ];
+    const resume = async (over: Partial<PropertySpec>, taken: string[]) => {
+      const { p, http } = provider();
+      const isFree = async (id: string) => !taken.includes(id);
+      const ref = await p.ensureProperty({ ...spec, ...over, isFree }, meta);
+      return { id: ref.id, calls: http.calls };
+    };
+    const found = await resume({}, [theirs]);
+    expect(found.id).toBe(left);
+    expect(found.calls.map((c) => [c.method, c.path, c.query?.["filter[title]"]])).toEqual([
+      ["GET", "/api/v1/properties", "Chiado Loft"],
+      ["GET", "/api/v1/room_types", undefined],
+    ]);
+    // all of that name belong to somebody, or are in another currency: a new one
+    const made = "5c4f0f2e-9d2b-4f0e-8f6b-0c1d2e3f4a5b";
+    expect((await resume({}, [theirs, left])).id).toBe(made);
+    expect((await resume({ currency: "GBP" }, [])).id).toBe(made);
+  });
+
+  it("leaves alone one of that name that has rooms: it was set up by somebody", async () => {
+    const rooms = [...fixtures.keys()].find((k) => /room_types\?.*22222222/.test(k))!;
+    const fx = structuredClone(fixtures.get(rooms)!);
+    fx.response.body = { data: [{ id: "rt", attributes: {} }], meta: { total: 1 } };
+    const p = new ChannexProvider(new ReplayTransport(new Map([...fixtures, [rooms, fx]])));
+    const ref = await p.ensureProperty(
+      {
+        ...{ title: "Chiado Loft", currency: "EUR", timezone: "Europe/Lisbon" },
+        isFree: async (id) => id.startsWith("2222"),
+      },
+      meta,
+    );
+    expect(ref.id).toBe("5c4f0f2e-9d2b-4f0e-8f6b-0c1d2e3f4a5b");
   });
 
   it("creates a derived plan with every inherit flag off and matches an existing plan by any of its titles", async () => {
@@ -680,6 +1089,18 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
     });
   });
 
+  it("a card number typed into a message never gets past this point (PCI-1)", async () => {
+    const [key, said] = [...fixtures].find(([k]) => k.includes("b77ae4d8") && /messages/.test(k))!;
+    const typed = structuredClone(said);
+    const { data } = typed.response.body as { data: Array<{ attributes: { message: string } }> };
+    data[1]!.attributes.message = "Take it from 4111 1111 1111 1111, ring +351 911 222 333";
+    const p = new ChannexProvider(new ReplayTransport(new Map([...fixtures, [key, typed]])));
+    const page = await p.listThreads({ propertyId: PROPERTY }, meta);
+    expect(page.threads[0]!.messages[0]!.body).toBe(
+      "Take it from **** 1111, ring +351 911 222 333",
+    );
+  });
+
   it("sends text and attachments as separate messages, uploads through /attachments", async () => {
     const { p, http } = provider();
     const up = await p.uploadAttachment(
@@ -704,6 +1125,59 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
     expect(http.calls.slice(1).map((c) => c.body)).toEqual([
       { message: { message: "Check-in is from 15:00." } },
       { message: { attachment_id: "c40a00f9-d3d3-4809-8d46-adc378c95f20" } },
+    ]);
+  });
+
+  it("reads the file behind a message's link, and nothing that lies elsewhere (MSG-7)", async () => {
+    const { p, http } = provider();
+    const page = await p.listThreads({ propertyId: PROPERTY }, meta);
+    const [plan] = page.threads[0]!.messages[0]!.attachments!;
+    http.calls.length = 0;
+    const file = await p.downloadAttachment({ id: plan!.id }, meta);
+    expect(new TextDecoder().decode(file.bytes)).toBe("%PDF-1.4");
+    expect(file.contentType).toBe("application/pdf");
+    expect(http.calls).toEqual([
+      expect.objectContaining({
+        method: "GET",
+        path: "/api/v1/attachments/2f1c3e4d-0000-4000-8000-0000000000aa/plan.pdf",
+        file: true,
+      }),
+    ]);
+    // our key goes along with the call: a link to anybody else is not followed
+    http.calls.length = 0;
+    for (const id of [
+      "https://files.example.com/a.jpg",
+      "http://app.channex.io/api/v1/a.jpg",
+      "https://app.channex.io@files.example.com/api/v1/a.jpg",
+      "//files.example.com/../../a.jpg",
+    ])
+      await expect(p.downloadAttachment({ id }, meta), id).rejects.toThrow(/leads away/);
+    expect(http.calls).toEqual([]);
+  });
+
+  it("a file may be called anything", async () => {
+    const [key, said] = [...fixtures].find(([k]) => k.includes("b77ae4d8") && /messages/.test(k))!;
+    const sent = structuredClone(said);
+    const { data } = sent.response.body as { data: Array<{ attributes: Record<string, unknown> }> };
+    data[1]!.attributes.attachments = [
+      "attachments/1/100%.jpg",
+      "attachments/2/fuite%20d%E2%80%99eau.png?x=1",
+      "https://files.example.com/photo.webp",
+      "attachments/3/",
+    ];
+    const p = new ChannexProvider(new ReplayTransport(new Map([...fixtures, [key, sent]])));
+    const page = await p.listThreads({ propertyId: PROPERTY }, meta);
+    expect(
+      page.threads[0]!.messages[0]!.attachments!.map((a) => [a.filename, a.contentType, a.url]),
+    ).toEqual([
+      ["100%.jpg", "image/jpeg", "https://app.channex.io/api/v1/attachments/1/100%.jpg"],
+      [
+        "fuite d’eau.png",
+        "image/png",
+        "https://app.channex.io/api/v1/attachments/2/fuite%20d%E2%80%99eau.png?x=1",
+      ],
+      ["photo.webp", "image/webp", "https://files.example.com/photo.webp"],
+      ["3", "application/octet-stream", "https://app.channex.io/api/v1/attachments/3/"],
     ]);
   });
 

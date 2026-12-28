@@ -1,6 +1,6 @@
 import { LocalDate } from "../shared/local-date.js";
 import type { RateCell, RestrictionValues, Weekday } from "./ari.js";
-import { WEEKDAYS } from "./ari.js";
+import { NO_RESTRICTION, WEEKDAYS } from "./ari.js";
 
 /** One bulk-update operation (spec 06 §6.3). Amounts in minor units; percent in basis points. */
 export type BulkOp =
@@ -94,9 +94,10 @@ export function planBulkUpdate(
       const date = d.toString();
       const before = current.get(`${ratePlanId}|${date}`) ?? {};
       const after = applyOps(before, input.ops);
-      if (JSON.stringify(after) === JSON.stringify(before)) continue;
-      plan.changes.push({ ratePlanId, date, values: diffValues(before, after) });
-      plan.inverse.push({ ratePlanId, date, values: inverseValues(before, after) });
+      const { values, inverse } = difference(before, after);
+      if (Object.keys(values).length === 0) continue;
+      plan.changes.push({ ratePlanId, date, values });
+      plan.inverse.push({ ratePlanId, date, values: inverse });
       plan.cellCount += 1;
       if (plan.samples.length < 5) plan.samples.push({ ratePlanId, date, before, after });
     }
@@ -127,12 +128,10 @@ export function applyOps(values: RestrictionValues, ops: readonly BulkOp[]): Res
         if (v.rate !== undefined) v.rate = Math.max(0, v.rate + op.deltaMinor);
         break;
       case "set_min_stay":
-        if (op.minStay === null) delete v.minStay;
-        else v.minStay = op.minStay;
+        v.minStay = op.minStay ?? NO_RESTRICTION.minStay;
         break;
       case "set_max_stay":
-        if (op.maxStay === null) delete v.maxStay;
-        else v.maxStay = op.maxStay;
+        v.maxStay = op.maxStay ?? NO_RESTRICTION.maxStay;
         break;
       case "set_cta":
         v.closedToArrival = op.closed;
@@ -154,23 +153,22 @@ function roundTo(x: number, mode: "nearest" | "up" | "down", step: number): numb
   return Math.max(0, r * step);
 }
 
-/** Only the fields that changed, so the push carries exactly the delta. */
-function diffValues(before: RestrictionValues, after: RestrictionValues): RestrictionValues {
-  const out: RestrictionValues = {};
-  for (const k of Object.keys(after) as (keyof RestrictionValues)[])
-    if (JSON.stringify(after[k]) !== JSON.stringify(before[k]))
-      (out as Record<string, unknown>)[k] = after[k];
-  return out;
-}
-
-/** The previous value of every changed field (a cleared field cannot be expressed on the wire; it restores to the previous value). */
-function inverseValues(before: RestrictionValues, after: RestrictionValues): RestrictionValues {
-  const out: RestrictionValues = {};
-  for (const k of new Set([...Object.keys(after), ...Object.keys(before)]) as Set<
-    keyof RestrictionValues
-  >) {
-    if (JSON.stringify(after[k]) !== JSON.stringify(before[k]) && before[k] !== undefined)
-      (out as Record<string, unknown>)[k] = before[k];
+/**
+ * Only the fields that changed, so the push carries exactly the delta, and what each said before. A
+ * night that never had a restriction says none: taking a maximum stay away where there is none
+ * changes nothing, and undoing a first one takes it away again.
+ */
+function difference(
+  before: RestrictionValues,
+  after: RestrictionValues,
+): { values: RestrictionValues; inverse: RestrictionValues } {
+  const was: RestrictionValues = { ...NO_RESTRICTION, ...before };
+  const values: Record<string, unknown> = {};
+  const inverse: Record<string, unknown> = {};
+  for (const k of Object.keys(after) as (keyof RestrictionValues)[]) {
+    if (JSON.stringify(after[k]) === JSON.stringify(was[k])) continue;
+    values[k] = after[k];
+    if (was[k] !== undefined) inverse[k] = was[k];
   }
-  return out;
+  return { values, inverse };
 }

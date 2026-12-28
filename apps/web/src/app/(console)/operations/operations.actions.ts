@@ -2,20 +2,28 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { dueEscalations, Id, suggestRoute, type TaskState } from "@pms/core";
 import {
+  crewPeople,
+  dueEscalations,
+  Id,
+  suggestRoute,
+  whereabouts,
+  type TaskState,
+} from "@pms/core";
+import {
+  comesSql,
   DrizzleOperationsRepository,
   DrizzleReservationRepository,
+  nobodyCameSql,
   rawRows,
   sql,
   type RecentIssue,
   type TaskRow,
 } from "@pms/db";
-import { recomputeAvailability } from "@pms/jobs";
+import { recomputeAhead, recomputeAvailability } from "@pms/jobs";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
-import { myDay, updateTask, type MyDay, type TaskUpdate } from "@/server/ops";
 import { checklistItemsFrom, parseUnitChoice } from "@/lib/checklist";
 
 export interface Board {
@@ -52,13 +60,13 @@ export const loadBoard = withPermission<[string], Board>(
     const departures = await rawRows<Board["departures"][number]>(
       ctx.tx,
       sql`select b.id as "bookingId", p.title as "propertyTitle", u.name as "unitName", coalesce(br.guest_names->0->>'surname', '') as guest, coalesce((select check_out_time from policy where property_id = p.id limit 1), '10:00') as "checkOutTime"
-    from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id where b.departure_date = ${date} and b.status <> 'cancelled' order by p.title`,
+    from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id where b.departure_date = ${date} and b.status <> 'cancelled' and ${comesSql()} order by p.title`,
     );
     const arrivals = await rawRows<Board["arrivals"][number]>(
       ctx.tx,
       sql`select b.id as "bookingId", p.title as "propertyTitle", u.name as "unitName", coalesce(br.guest_names->0->>'surname', '') as guest, coalesce((select check_in_time from policy where property_id = p.id limit 1), '15:00') as "checkInTime",
     (select count(*)::int from access_credential ac where ac.booking_id = b.id and ac.revoked_at is null) as credentials, coalesce(u.status, su.status) as "unitStatus"
-    from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id left join lateral (select status from unit where property_id = p.id and is_system_managed limit 1) su on true where b.arrival_date = ${date} and b.status <> 'cancelled' order by p.title`,
+    from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id left join lateral (select status from unit where property_id = p.id and is_system_managed limit 1) su on true where b.arrival_date = ${date} and b.status <> 'cancelled' and ${comesSql()} order by p.title`,
     );
     const open = await ops.openSameDayTasks();
     const escalations = dueEscalations(open, c.clock.now().toString()).map((e) => ({
@@ -75,8 +83,8 @@ export interface WeekBoard {
   /** Tasks for the seven days from `from`; the board shows the first four, the tiles count all seven. */
   tasks: TaskRow[];
   issues: RecentIssue[];
-  cleaners: string[];
-  members: Array<{ userId: string; name: string; crewName: string }>;
+  /** Everybody in the crews, once: one person may clean for several. */
+  cleaners: Array<{ userId: string; name: string; crews: string[] }>;
   escalations: Board["escalations"];
 }
 
@@ -93,15 +101,10 @@ export const loadWeekBoard = withPermission<[string], WeekBoard>(
   async (ctx, from) => {
     const c = await container();
     const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const [tasks, issues, crews, open] = await Promise.all([
-      ops.tasksBetween(from, plusDays(from, 6)),
-      ops.recentIssues(),
-      ops.listCrews(),
-      ops.openSameDayTasks(from),
-    ]);
-    const members = crews.flatMap((cr) =>
-      cr.members.map((m) => ({ userId: m.userId, name: m.name, crewName: cr.name })),
-    );
+    const tasks = await ops.tasksBetween(from, plusDays(from, 6));
+    const issues = await ops.recentIssues();
+    const people = crewPeople(await ops.listCrews());
+    const open = await ops.openSameDayTasks(from);
     const escalations = dueEscalations(open, c.clock.now().toString()).map((e) => ({
       taskId: e.task.id,
       level: e.level,
@@ -111,8 +114,7 @@ export const loadWeekBoard = withPermission<[string], WeekBoard>(
       from,
       tasks,
       issues,
-      cleaners: [...new Set(members.map((m) => m.name))],
-      members,
+      cleaners: people.map((p) => ({ ...p, crews: p.crews.map((crew) => crew.name) })),
       escalations,
     };
   },
@@ -147,24 +149,23 @@ export const suggestRouteAction = withPermission<[FormData], void>(
     const tasks = (await ops.tasksOn(date)).filter(
       (t) => t.state === "planned" || t.state === "assigned",
     );
-    const crews = await ops.listCrews();
-    const workers = crews.flatMap((cr) =>
-      cr.members.map((m) => ({
-        id: m.userId,
-        lat: Number(cr.lat ?? 38.72),
-        lng: Number(cr.lng ?? -9.14),
+    const people = crewPeople(await ops.listCrews());
+    const workers = people.map((p) => {
+      const places = p.crews.map((crew) => whereabouts(crew.lat, crew.lng));
+      return {
+        id: p.userId,
+        ...(places.find((at) => at.lat !== null) ?? whereabouts(null, null)),
         startsAt: `${date}T08:00:00Z`,
         capacityMinutes: 480,
-      })),
-    );
+      };
+    });
     if (workers.length === 0) {
       const t = await getTranslations("operations.errors");
       throw new HttpProblem(422, "no_crews", t("noCrews"), t("noCrews"));
     }
     const points = tasks.map((t) => ({
       id: t.id,
-      lat: Number(t.lat ?? 38.72),
-      lng: Number(t.lng ?? -9.14),
+      ...whereabouts(t.lat, t.lng),
       deadline: `${t.date}T${t.windowTo}:00Z`,
       durationMinutes: t.type === "changeover" ? 120 : 90,
     }));
@@ -174,7 +175,7 @@ export const suggestRouteAction = withPermission<[FormData], void>(
         await ops.assign(
           s.taskId,
           p.workerId,
-          crews.find((cr) => cr.members.some((m) => m.userId === p.workerId))?.id ?? null,
+          people.find((x) => x.userId === p.workerId)?.crews[0]?.id ?? null,
           s.sequence,
           s.travelMinutesEstimate,
         );
@@ -348,7 +349,6 @@ export const createBlockAction = withPermission<[FormData], void>(
       await recomputeAvailability(
         ctx.tx,
         ctx.orgId,
-        propertyId,
         roomTypeId,
         dateFrom,
         dateTo,
@@ -374,7 +374,6 @@ export const cancelBlockAction = withPermission<[FormData], void>(
       await recomputeAvailability(
         ctx.tx,
         ctx.orgId,
-        b.propertyId,
         b.roomTypeId,
         b.dateFrom,
         b.dateTo,
@@ -403,14 +402,11 @@ export const setUnitStatusAction = withPermission<[FormData], void>(
     );
     await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).setUnitStatus(unitId, status);
     if (u && (status === "out_of_order" || u.status === "out_of_order")) {
-      const today = c.clock.today(u.timezone);
-      await recomputeAvailability(
+      await recomputeAhead(
         ctx.tx,
         ctx.orgId,
-        u.property_id,
         u.room_type_id,
-        today.toString(),
-        today.plusDays(120).toString(),
+        c.clock.today(u.timezone).toString(),
         Date.now(),
         "unit_status",
       );
@@ -420,127 +416,7 @@ export const setUnitStatusAction = withPermission<[FormData], void>(
   },
 );
 
-// ---- maintenance (spec 08 §8.8) ------------------------------------------------------------
-
-export const loadIssues = withPermission<
-  [],
-  Awaited<ReturnType<DrizzleOperationsRepository["listIssues"]>>
->("maintenance:read", { scope: "organization", audit: false }, (ctx) =>
-  new DrizzleOperationsRepository(ctx.tx, ctx.orgId).listIssues(),
-);
-
-/** The issue form's unit picker sends "property:unit", so the issue lands on the unit chosen. */
-const issueTarget = (fd: FormData) => {
-  const [propertyId = "", unitId = ""] = parseUnitChoice(String(fd.get("unit") ?? ""), 2);
-  return { propertyId, unitId: unitId || null };
-};
-
-export const createIssueAction = withPermission<[FormData], void>(
-  "maintenance:create",
-  {
-    scope: "property",
-    resolveScope: (fd) => ({ kind: "property", id: issueTarget(fd).propertyId }),
-    subject: (fd) => ({ kind: "maintenance_issue", id: issueTarget(fd).unitId ?? "property" }),
-  },
-  async (ctx, fd) => {
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const id = Id.next();
-    const { propertyId, unitId } = issueTarget(fd);
-    if (unitId) {
-      const [unit] = await rawRows<{ id: string }>(
-        ctx.tx,
-        sql`select id from unit where id = ${unitId} and property_id = ${propertyId}`,
-      );
-      if (!unit) {
-        const t = await getTranslations("operations.errors");
-        throw new HttpProblem(422, "unit_mismatch", t("unit"), t("unit"));
-      }
-    }
-    const blocks = fd.get("blocksAvailability") === "on";
-    await ops.insertIssue({
-      id,
-      propertyId,
-      unitId,
-      taskId: String(fd.get("taskId") || "") || undefined,
-      reportedBy: ctx.userId,
-      reportedVia: String(fd.get("reportedVia") || "staff"),
-      severity: String(fd.get("severity") || "normal"),
-      category: String(fd.get("category") || "general"),
-      description: String(fd.get("description")),
-      photos: fd.getAll("photo").map(String).filter(Boolean),
-      blocksAvailability: blocks,
-    });
-    if (blocks && unitId) {
-      const c = await container();
-      const [u] = await rawRows<{ room_type_id: string; timezone: string }>(
-        ctx.tx,
-        sql`select u.room_type_id, p.timezone from unit u join property p on p.id = u.property_id where u.id = ${unitId}`,
-      );
-      if (u) {
-        const today = c.clock.today(u.timezone);
-        await ops.insertBlock({
-          id: Id.next(),
-          propertyId,
-          roomTypeId: u.room_type_id,
-          unitId,
-          dateFrom: today.toString(),
-          dateTo: today.plusDays(Number(fd.get("blockDays") || 3)).toString(),
-          reason: "maintenance",
-          reducesAvailability: true,
-          maintenanceIssueId: id,
-          createdBy: ctx.userId,
-        });
-        await recomputeAvailability(
-          ctx.tx,
-          ctx.orgId,
-          propertyId,
-          u.room_type_id,
-          today.toString(),
-          today.plusDays(Number(fd.get("blockDays") || 3)).toString(),
-          Date.now(),
-          "maintenance_block",
-        );
-      }
-    }
-    revalidatePath("/maintenance");
-  },
-);
-
-export const updateIssueAction = withPermission<[FormData], void>(
-  "maintenance:update",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "maintenance_issue", id: String(fd.get("issueId")) }),
-  },
-  async (ctx, fd) => {
-    const cost = fd.get("cost") ? Math.round(Number(fd.get("cost")) * 100) : null;
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).updateIssue(
-      String(fd.get("issueId")),
-      {
-        state: String(fd.get("state") || "open"),
-        vendor: String(fd.get("vendor") || "") || null,
-        costMinor: cost,
-        rebillToOwner: fd.get("rebillToOwner") === "on",
-        ...(fd.get("assigneeId") ? { assigneeId: String(fd.get("assigneeId")) } : {}),
-      },
-    );
-    revalidatePath("/maintenance");
-  },
-);
-
 // ---- cleaner (spec 08 §8.7) ---------------------------------------------------------------
-
-export const loadMyDay = withPermission<[string], MyDay>(
-  "turnover:read_own",
-  { scope: "organization", audit: false },
-  (ctx, date) => myDay(ctx, date),
-);
-
-export const completeTaskAction = withPermission<[TaskUpdate], { state: TaskState }>(
-  "turnover:complete",
-  { scope: "organization", subject: (i) => ({ kind: "turnover_task", id: i.taskId }) },
-  (ctx, input) => updateTask(ctx, input),
-);
 
 export const reportIssueFromTaskAction = withPermission<
   [{ taskId: string; description: string; severity?: string; photos?: string[] }],
@@ -551,7 +427,8 @@ export const reportIssueFromTaskAction = withPermission<
   async (ctx, input) => {
     const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
     const task = await ops.task(input.taskId);
-    if (!task) {
+    // a cleaner reports what they found in their own homes, the office anywhere
+    if (!task || !(ctx.can("turnover:read") || task.assigneeId === ctx.userId)) {
       const t = await getTranslations("operations.errors");
       throw new HttpProblem(404, "not_found", t("taskGone"), t("taskGone"));
     }
@@ -602,15 +479,15 @@ export const loadFrontDesk = withPermission<
 async function loadBoardFor(tx: Parameters<typeof rawRows>[0], propertyId: string, date: string) {
   const arrivals = await rawRows<Board["arrivals"][number]>(
     tx,
-    sql`select b.id as "bookingId", p.title as "propertyTitle", u.name as "unitName", coalesce(br.guest_names->0->>'surname', '') as guest, '15:00' as "checkInTime", 0 as credentials, u.status as "unitStatus" from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id where b.property_id = ${propertyId} and b.arrival_date = ${date} and b.status <> 'cancelled'`,
+    sql`select b.id as "bookingId", p.title as "propertyTitle", u.name as "unitName", coalesce(br.guest_names->0->>'surname', '') as guest, '15:00' as "checkInTime", 0 as credentials, u.status as "unitStatus" from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id where b.property_id = ${propertyId} and b.arrival_date = ${date} and b.status <> 'cancelled' and ${comesSql()}`,
   );
   const departures = await rawRows<Board["departures"][number]>(
     tx,
-    sql`select b.id as "bookingId", p.title as "propertyTitle", u.name as "unitName", coalesce(br.guest_names->0->>'surname', '') as guest, '10:00' as "checkOutTime" from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id where b.property_id = ${propertyId} and b.departure_date = ${date} and b.status <> 'cancelled'`,
+    sql`select b.id as "bookingId", p.title as "propertyTitle", u.name as "unitName", coalesce(br.guest_names->0->>'surname', '') as guest, '10:00' as "checkOutTime" from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id where b.property_id = ${propertyId} and b.departure_date = ${date} and b.status <> 'cancelled' and ${comesSql()}`,
   );
   const [inHouse] = await rawRows<{ n: number }>(
     tx,
-    sql`select count(*)::int as n from booking b where b.property_id = ${propertyId} and b.arrival_date <= ${date} and b.departure_date > ${date} and b.status <> 'cancelled'`,
+    sql`select count(*)::int as n from booking b where b.property_id = ${propertyId} and b.arrival_date <= ${date} and b.departure_date > ${date} and b.status <> 'cancelled' and not ${nobodyCameSql()}`,
   );
   return { arrivals, departures, inHouse: inHouse?.n ?? 0 };
 }

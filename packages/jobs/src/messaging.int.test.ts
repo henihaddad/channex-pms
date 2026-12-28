@@ -1,5 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHash, randomBytes } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   AuthorizationError,
   createProperty,
@@ -10,10 +9,9 @@ import {
   ingestProperty,
   NoteNeverSentError,
   assertSendable,
-  type Crypto,
 } from "@pms/core";
 import { FakeProvider } from "@pms/connectivity";
-import { createTestDb } from "@pms/db/testing";
+import { columnsWith, createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   BookingRepositoryPerCall,
@@ -21,14 +19,16 @@ import {
   DrizzleGuideRepository,
   DrizzleMessagingRepository,
   DrizzlePropertyRepository,
+  DrizzleReservationRepository,
   rawRows,
   schema,
   sql,
   withoutTenant,
   withTenant,
+  writeAbsence,
   type DbHandle,
 } from "@pms/db";
-import { createLogger } from "@pms/runtime";
+import { createCrypto, createLogger, DEV_MASTER_KEY } from "@pms/runtime";
 import { issueCredential } from "./operations.js";
 import {
   deliverOutbound,
@@ -55,12 +55,7 @@ const ORG = Id.next();
 const STAFF = Id.next();
 const log = createLogger({ level: "silent", service: "test" });
 const clock = new FakeClock("2026-10-01T09:00:00Z");
-const crypto: Crypto = {
-  randomToken: () => randomBytes(8).toString("hex"),
-  sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
-  seal: async (p) => `s:${p}`,
-  open: async (p) => p.slice(2),
-};
+const crypto = createCrypto(DEV_MASTER_KEY);
 const fake = new FakeProvider({
   seed: 7,
   // the third send to the provider fails hard (a 5xx that keeps failing until attempts run out)
@@ -94,20 +89,22 @@ async function ingest(): Promise<void> {
     requestId: "t",
   });
 }
-const messages = (threadId: string) =>
-  asSystem(handle.db, ORG, (tx) =>
+const messages = async (threadId: string) => {
+  const all = await asSystem(handle.db, ORG, (tx) =>
     rawRows<{
       kind: string;
       direction: string | null;
       author_type: string;
       delivery_state: string | null;
-      body_enc: string;
+      sealed: string;
       automation_rule_name: string | null;
     }>(
       tx,
-      sql`select kind, direction, author_type, delivery_state, body_enc, automation_rule_name from message where thread_id = ${threadId} order by sent_at, created_at`,
+      sql`select kind, direction, author_type, delivery_state, body_enc as sealed, automation_rule_name from message where thread_id = ${threadId} order by sent_at, created_at`,
     ),
   );
+  return Promise.all(all.map(async (m) => ({ ...m, body: await crypto.open(m.sealed) })));
+};
 
 beforeAll(async () => {
   handle = await createTestDb();
@@ -195,6 +192,40 @@ describe("thread sync (CXMSG-2/3)", () => {
     expect(rows[0]!.sla.remainingMinutes).toBe(30);
     expect(rows[0]!.arrivalDate).toBe("2026-10-05");
     expect(await messages(threadId)).toHaveLength(1);
+  });
+
+  it("finds the conversations of the guests who are staying right now", async () => {
+    const found = (view: "in_house" | "arriving", nowIso: string) =>
+      repo((r) => r.list({ view, userId: STAFF, nowIso, today: nowIso.slice(0, 10) })).then((x) =>
+        x.map((row) => row.id),
+      );
+    const mark = (state: "checked_in" | "checked_out" | "no_show" | "came_after_all") =>
+      asSystem(handle.db, ORG, async (tx) => {
+        const r = new DrizzleReservationRepository(tx, ORG, crypto);
+        const bookingRoomId = (await r.detail(bookingId))!.rooms[0]!.id;
+        if (state === "checked_in" || state === "checked_out")
+          await r.setStayState(bookingRoomId, state, STAFF);
+        else
+          await writeAbsence(tx, ORG, {
+            ...{ bookingId, bookingRoomId, by: STAFF, at: clock.now().toString() },
+            absent: state === "no_show",
+          });
+      });
+    // Mon 5 to Thu 8 October
+    expect(await found("in_house", "2026-10-04T12:00:00Z")).toEqual([]);
+    expect(await found("arriving", "2026-10-04T12:00:00Z")).toEqual([threadId]);
+    // not in yet on the day itself, unless somebody checked them in
+    expect(await found("in_house", "2026-10-05T12:00:00Z")).toEqual([]);
+    expect(await found("in_house", "2026-10-06T12:00:00Z")).toEqual([threadId]);
+    await mark("checked_in");
+    expect(await found("in_house", "2026-10-05T12:00:00Z")).toEqual([threadId]);
+    await mark("checked_out");
+    expect(await found("in_house", "2026-10-07T12:00:00Z")).toEqual([]);
+    await mark("no_show");
+    expect(await found("in_house", "2026-10-06T12:00:00Z")).toEqual([]);
+    await mark("came_after_all");
+    expect(await found("in_house", "2026-10-06T12:00:00Z")).toEqual([threadId]);
+    expect(await found("in_house", "2026-10-08T12:00:00Z")).toEqual([]);
   });
 
   it("a staff reply is queued, delivered through the provider and matched on the next sync; the KPI sees it", async () => {
@@ -369,6 +400,60 @@ describe("thread sync (CXMSG-2/3)", () => {
     });
   });
 
+  it("a reply whose answer got lost reaches the guest once and stands in the conversation once", async () => {
+    const guest = fake.emitGuestMessage({
+      propertyId: remotePropertyId,
+      body: "Is there a garage?",
+      guestName: "Di Driver",
+      provider: "booking_com",
+    });
+    await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
+    const [thread] = await asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ id: string }>(
+        tx,
+        sql`select id from message_thread where provider_thread_id = ${guest.threadId}`,
+      ),
+    );
+    const say = (body: string) =>
+      repo((r) =>
+        r.queueGuestMessage(thread!.id, {
+          authorType: "staff",
+          authorId: STAFF,
+          body,
+          sentAt: clock.now().toString(),
+        }),
+      );
+    const outbound = async () =>
+      (await messages(thread!.id))
+        .filter((m) => m.direction === "outbound")
+        .map((m) => [m.body, m.delivery_state]);
+    const sent = () => fake.ledger.messagesSent.filter((m) => m.threadId === guest.threadId).length;
+
+    // the channel took it and its yes never arrived: it is asked before the text goes out again
+    fake.plan.rules.push({ op: "messages.send", fault: "lost_answer", times: 1 });
+    await say("Yes, next to the house.");
+    expect(await deliverOutbound({ db: handle.db, ...deps }, ORG)).toMatchObject({ retried: 1 });
+    expect(sent()).toBe(1);
+    expect(await deliverOutbound({ db: handle.db, ...deps }, ORG)).toEqual({
+      sent: 0,
+      failed: 0,
+      retried: 0,
+    });
+    expect(sent()).toBe(1);
+    expect(await outbound()).toEqual([["Yes, next to the house.", "sent"]]);
+
+    // one that never got there does go out again
+    fake.plan.rules.push({ op: "messages.send", fault: "5xx", times: 1 });
+    await say("It is 12 euros a night.");
+    expect(await deliverOutbound({ db: handle.db, ...deps }, ORG)).toMatchObject({ retried: 1 });
+    expect(await deliverOutbound({ db: handle.db, ...deps }, ORG)).toMatchObject({ sent: 1 });
+    expect(sent()).toBe(2);
+    expect(await outbound()).toEqual([
+      ["Yes, next to the house.", "sent"],
+      ["It is 12 euros a night.", "sent"],
+    ]);
+  });
+
   it("MSG-6: an internal note is stored without direction or delivery state and no delivery path can pick it up", async () => {
     await repo((r) =>
       r.addNote(threadId, STAFF, "VIP: owner's cousin, be nice", clock.now().toString()),
@@ -392,7 +477,7 @@ describe("thread sync (CXMSG-2/3)", () => {
           direction: "outbound",
           authorType: "staff",
           authorId: STAFF,
-          bodyEnc: "s:leak",
+          bodyEnc: "sealed",
           deliveryState: "queued",
           sentAt: clock.now().toString(),
         }),
@@ -507,7 +592,7 @@ describe("thread sync (CXMSG-2/3)", () => {
       delivery_state: "sent",
       automation_rule_name: "Thank you on booking",
     });
-    expect(ms[0]!.body_enc).toContain("thanks for booking Alfama Loft from 2026-10-12");
+    expect(ms[0]!.body).toContain("thanks for booking Alfama Loft from 2026-10-12");
     // the provider opened a thread for the booking-addressed send and the next sync adopts it
     await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
     expect((await repo((r) => r.threadForBooking(b2!.id)))!.providerThreadId).not.toMatch(
@@ -545,7 +630,7 @@ describe("thread sync (CXMSG-2/3)", () => {
       failed: 0,
     });
     ms = await messages(t2.id);
-    expect(ms.at(-1)!.body_enc).toMatch(/Your door code is \d{6}/);
+    expect(ms.at(-1)!.body).toMatch(/Your door code is \d{6}/);
     const [cred] = await asSystem(handle.db, ORG, (tx) =>
       rawRows<{ delivery_state: string }>(
         tx,
@@ -849,5 +934,179 @@ describe("thread sync (CXMSG-2/3)", () => {
     expect((await repo((r) => r.listReviews({}))).find((r) => r.id === mine!.id)!.hidden).toBe(
       false,
     );
+  });
+});
+
+describe("what a guest leaves empty", () => {
+  it("a photo without a word, from somebody with one name, takes no page down", async () => {
+    const at = "2026-11-02";
+    const { bookingId } = fake.emitBooking({
+      propertyId,
+      roomTypeId,
+      ratePlanId,
+      arrivalDate: at,
+      departureDate: "2026-11-03",
+      days: { [at]: 10000 },
+      guest: { name: "Sukarno", surname: "", email: "sukarno@example.com" },
+    });
+    await ingest();
+    // docs: messages-collection, `message` "Can be empty, if `attachments` is present"
+    fake.emitGuestMessage({ propertyId: remotePropertyId, bookingId, body: "", guestName: "" });
+    await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
+    const today = "2026-10-01";
+    const stays = await asSystem(handle.db, ORG, (tx) =>
+      new DrizzleReservationRepository(tx, ORG, crypto).list({ from: at, to: at }, today),
+    );
+    expect(stays.rows.map((r) => r.guestFullName)).toEqual(["Sukarno"]);
+    const rows = await repo((r) =>
+      r.list({ view: "all", userId: STAFF, nowIso: clock.now().toString(), today }),
+    );
+    const mine = rows.find((r) => r.arrivalDate === at)!;
+    expect(mine.preview).toBe("");
+    expect((await messages(mine.id)).map((m) => m.body)).toEqual([""]);
+    const open = await repo((r) => r.detail(mine.id, clock.now().toString()));
+    expect(open!.messages.map((m) => m.body)).toEqual([""]);
+  });
+});
+
+describe("what a guest sends along (MSG-7)", () => {
+  const PHOTO = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const photo = { filename: "caldeira 2.jpg", contentType: "image/jpeg", bytes: PHOTO };
+  const manual = {
+    filename: "manual.pdf",
+    contentType: "application/pdf",
+    bytes: new TextEncoder().encode("%PDF-1.7 how it works"),
+  };
+  const sync = () => syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
+  const open = (id: string) => repo((r) => r.detail(id, clock.now().toString()));
+  const inbox = () =>
+    repo((r) =>
+      r.list({
+        view: "all",
+        userId: STAFF,
+        nowIso: clock.now().toString(),
+        today: "2026-10-01",
+      }),
+    );
+  let threadId: string;
+  let remoteThreadId: string;
+
+  beforeAll(async () => {
+    clock.advance({ hours: 1 });
+    remoteThreadId = fake.emitGuestMessage({
+      propertyId: remotePropertyId,
+      provider: "airbnb",
+      body: "Look at this",
+      guestName: "Rosa",
+      files: [photo, manual],
+    }).threadId;
+    await sync();
+    threadId = (await inbox()).find((r) => r.guestName === "Rosa")!.id;
+  });
+
+  it("stands under its message, and can be read from the channel manager", async () => {
+    const [m] = (await open(threadId))!.messages;
+    expect(m!.body).toBe("Look at this");
+    expect(m!.attachments.map((a) => [a.filename, a.contentType])).toEqual([
+      ["caldeira 2.jpg", "image/jpeg"],
+      ["manual.pdf", "application/pdf"],
+    ]);
+    const kept = await repo((r) => r.file(m!.attachments[0]!.id));
+    expect(kept).toMatchObject({ filename: "caldeira 2.jpg", contentType: "image/jpeg" });
+    const file = await fake.downloadAttachment(
+      { id: kept!.providerRef },
+      { dedupeKey: "t", requestId: "t" },
+    );
+    expect(file.bytes).toEqual(PHOTO);
+    expect(await repo((r) => r.file(Id.next()))).toBeNull();
+  });
+
+  it("the list says that somebody sent a photo when they wrote nothing", async () => {
+    const row = async () => (await inbox()).find((r) => r.id === threadId)!;
+    expect(await row()).toMatchObject({ preview: "Look at this", previewFile: null });
+    for (const [file, says] of [
+      [photo, "photo"],
+      [manual, "file"],
+    ] as const) {
+      clock.advance({ minutes: 1 });
+      fake.emitGuestMessage({
+        propertyId: remotePropertyId,
+        threadId: remoteThreadId,
+        body: "",
+        files: [file],
+      });
+      await sync();
+      expect(await row()).toMatchObject({ preview: "", previewFile: says });
+    }
+    // read twice, it is there once
+    await sync();
+    const all = (await open(threadId))!.messages.flatMap((m) => m.attachments);
+    expect(all.map((a) => a.filename)).toEqual([
+      "caldeira 2.jpg",
+      "manual.pdf",
+      "caldeira 2.jpg",
+      "manual.pdf",
+    ]);
+  });
+
+  it("the question stays what they wrote before the photo", async () => {
+    const draft = await asSystem(handle.db, ORG, (tx) =>
+      suggestThreadReply(
+        tx,
+        ORG,
+        crypto,
+        threadId,
+        { greeting: "Hi,", closing: "Bye", fieldLabels: {} },
+        clock.now().toString(),
+      ),
+    );
+    expect(draft?.question).toBe("Look at this");
+  });
+
+  it("a file kept before files knew their message finds it, and one that cannot is given up", async () => {
+    const before = (await open(threadId))!.messages.map((m) => m.attachments.length);
+    await asSystem(handle.db, ORG, async (tx) => {
+      await tx.execute(sql`update attachment set message_id = null where thread_id = ${threadId}`);
+      await tx.insert(schema.attachment).values({
+        id: Id.next(),
+        orgId: ORG,
+        threadId,
+        filename: "gone.jpg",
+        contentType: "image/jpeg",
+        storageRef: "provider:attachments/1/gone.jpg",
+        providerRef: "attachments/1/gone.jpg",
+      });
+    });
+    expect((await open(threadId))!.messages.flatMap((m) => m.attachments)).toEqual([]);
+    const listed = vi.spyOn(fake, "listThreads");
+    // nothing new was written, and still everything is read once
+    clock.advance({ hours: 2 });
+    await sync();
+    expect((await open(threadId))!.messages.map((m) => m.attachments.length)).toEqual(before);
+    clock.advance({ minutes: 2 });
+    await sync();
+    expect(listed.mock.calls.map(([q]) => q.updatedSince)).toEqual([undefined, expect.any(String)]);
+    listed.mockRestore();
+  });
+
+  it("is gone with what the guest wrote when their data is erased", async () => {
+    const [m] = (await open(threadId))!.messages;
+    const { id } = m!.attachments[0]!;
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(
+        sql`update message_thread set erased_at = ${clock.now().toString()} where id = ${threadId}`,
+      ),
+    );
+    expect(await repo((r) => r.file(id))).toBeNull();
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(sql`update message_thread set erased_at = null where id = ${threadId}`),
+    );
+  });
+});
+
+describe("who the guests are and what they write, at rest (spec 13 PRIV-1)", () => {
+  it("is readable nowhere", async () => {
+    const said = ["Ana Guest", "Bo Guest", "Can we check in early"];
+    expect(await columnsWith(handle.db, said)).toEqual([]);
   });
 });

@@ -251,17 +251,6 @@ export function openApiDocument(baseUrl: string) {
           },
         },
       },
-      "/api/v1/ari/bulk/{id}/undo": {
-        post: {
-          operationId: "undoOperation",
-          summary: "Undo a recorded operation (BULK-2)",
-          parameters: [
-            { name: "id", in: "path", required: true, schema: { type: "string" } },
-            { name: "propertyId", in: "query", required: true, schema: { type: "string" } },
-          ],
-          responses: { "200": { description: "Undone" }, "409": problem },
-        },
-      },
       "/api/v1/ari/events": {
         get: {
           operationId: "ariEvents",

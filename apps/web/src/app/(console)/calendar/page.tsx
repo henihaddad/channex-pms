@@ -1,31 +1,75 @@
 import { headers } from "next/headers";
-import { getTranslations } from "next-intl/server";
-import { rawRows, sql } from "@pms/db";
+import { getLocale, getTranslations } from "next-intl/server";
+import { rawRows, sql, type AlertRow } from "@pms/db";
 import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
+import { currentAccess } from "@/server/access";
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
+import { alertWords } from "../alerts/words";
 import { listGroups } from "../properties/properties.actions";
 import { CalendarView, type CalendarMode } from "@/components/calendar-view";
 import { CALENDAR_LABEL_KEYS, type CalendarLabels } from "@/components/calendar-labels";
 import { YearView } from "./year-view";
 
-/** The listings the switchers offer, and the pricing engine's open proposals (the price tips). */
+type Tip = { propertyId: string | null; title: string; link: string };
+
+/**
+ * The listings the switchers offer, and what waits for a yes: the pricing engine's proposals and
+ * the price rules' suggestions (the price tips).
+ */
 const loadCalendarContext = withPermission<
   [],
   {
     properties: Array<{ id: string; title: string }>;
-    tips: Array<{ propertyId: string | null; title: string; link: string }>;
+    imports: Array<
+      Pick<AlertRow, "type" | "facts" | "title" | "detail" | "link"> & { propertyId: string }
+    >;
+    suggested: Array<{ propertyId: string; title: string; nights: number }>;
+    canMove: boolean;
   }
 >("ari:read", { scope: "organization", audit: false }, async (ctx) => ({
   properties: await rawRows<{ id: string; title: string }>(
     ctx.tx,
     sql`select id, title from property where archived_at is null and state <> 'archived' order by title, id`,
   ),
-  tips: await rawRows<{ propertyId: string | null; title: string; link: string }>(
+  imports: await rawRows(
     ctx.tx,
-    sql`select property_id as "propertyId", title, link from alert where type = 'rate_import_pending' and state = 'open' order by created_at desc limit 20`,
+    sql`select property_id as "propertyId", type, facts, title, detail, link from alert where type = 'rate_import_pending' and state = 'open' order by created_at desc limit 20`,
   ),
+  suggested: await rawRows<{ propertyId: string; title: string; nights: number }>(
+    ctx.tx,
+    sql`select p.id as "propertyId", p.title, (y.summary->>'nights')::int as nights
+      from yield_settings y join property p on p.id = y.property_id
+      where y.mode = 'suggest' and (y.summary->>'nights')::int > 0
+        and p.archived_at is null and p.state <> 'archived' order by nights desc, p.title`,
+  ),
+  canMove: ctx.can("booking:modify"),
 }));
+
+/** One line for the price rules however many listings they have something to say about. */
+function ruleTips(
+  suggested: ReadonlyArray<{ propertyId: string; title: string; nights: number }>,
+  t: Awaited<ReturnType<typeof getTranslations<"calendar">>>,
+): Tip[] {
+  const [only, ...others] = suggested;
+  if (!only) return [];
+  if (others.length === 0)
+    return [
+      {
+        propertyId: only.propertyId,
+        title: t("tipRules", { name: only.title, n: only.nights }),
+        link: `/calendar/rules/listing/${only.propertyId}`,
+      },
+    ];
+  const nights = suggested.reduce((n, s) => n + s.nights, 0);
+  return [
+    {
+      propertyId: null,
+      title: t("tipRulesMany", { n: nights, listings: suggested.length }),
+      link: "/calendar/rules",
+    },
+  ];
+}
 
 export async function generateMetadata() {
   const t = await getTranslations("calendar");
@@ -55,8 +99,10 @@ export default async function CalendarPage({
 }) {
   const sp = await searchParams;
   const t = await getTranslations("calendar");
+  // the calendar is open to people who have no business with groups: they get no choice of one
+  const access = await currentAccess();
   const [groups, ctx, phone] = await Promise.all([
-    guard(() => listGroups()),
+    !access || access.can("group:read") ? guard(() => listGroups()) : [],
     guard(() => loadCalendarContext()),
     looksLikePhone(),
   ]);
@@ -65,6 +111,16 @@ export default async function CalendarPage({
   const labels = Object.fromEntries(
     CALENDAR_LABEL_KEYS.map((k) => [k, t.raw(k) as string]),
   ) as CalendarLabels;
+  const ta = (await getTranslations("alertsPage")) as unknown as Parameters<typeof alertWords>[1];
+  const locale = await getLocale();
+  const tips: Tip[] = [
+    ...ruleTips(ctx.suggested, t),
+    ...ctx.imports.map((a) => ({
+      propertyId: a.propertyId,
+      title: alertWords(a, ta, locale).title,
+      link: a.link,
+    })),
+  ];
   const propertyId = sp.propertyId ?? sp.property;
   const fromParam = sp.from ?? sp.date;
   const from = fromParam && ISO.test(fromParam) ? fromParam : today;
@@ -101,7 +157,7 @@ export default async function CalendarPage({
           }
           properties={ctx.properties}
           from={sp.from && ISO.test(sp.from) ? sp.from : today}
-          tipsCount={ctx.tips.length}
+          tipsCount={tips.length}
           labels={labels}
         />
       ) : (
@@ -112,7 +168,8 @@ export default async function CalendarPage({
           propertyId={propertyId}
           groups={groups}
           properties={ctx.properties}
-          tips={ctx.tips}
+          tips={tips}
+          canMove={ctx.canMove}
           phone={phone}
           labels={labels}
         />

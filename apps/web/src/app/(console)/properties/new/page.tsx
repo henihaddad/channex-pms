@@ -1,5 +1,7 @@
+import { forbidden } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Card, LinkButton, PageHeader } from "@/components/ui";
+import { currentAccess } from "@/server/access";
 import { guard } from "@/server/guard";
 import { listGroups, listTemplates } from "../properties.actions";
 import { PropertyWizard, type WizardLabels } from "./wizard";
@@ -27,6 +29,7 @@ const TZ: Record<string, string> = {
 
 /** "Add a property" (design canvas): a step rail, the Airbnb shortcut, then one form. */
 export default async function NewPropertyPage() {
+  if (!(await currentAccess())?.can("property:create")) forbidden();
   const t = await getTranslations("properties");
   const w = await getTranslations("properties.wizard");
   const [templates, groups, org] = await guard(() =>
@@ -58,6 +61,7 @@ export default async function NewPropertyPage() {
     sleeps: w("sleeps"),
     baseRate: w("baseRate"),
     baseRateHint: w("baseRateHint"),
+    notAPrice: w("notAPrice"),
     minStay: w("minStay"),
     addRoomType: w("addRoomType"),
     remove: w("remove"),

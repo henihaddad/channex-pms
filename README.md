@@ -85,6 +85,21 @@ API.** So we build the other half, the product, in the open:
 - **Self-hosted or hosted, same codebase**: no crippled community build. Your data is yours and
   exportable at any time.
 
+## Look at it first
+
+With Node 22 and pnpm 10, and nothing else: no Docker, no database, no channel account.
+
+```sh
+git clone https://github.com/henihaddad/channex-pms.git
+cd channex-pms
+pnpm install
+pnpm demo              # builds it, makes a sample portfolio and prints the address and a login
+```
+
+You get eleven listings in Portugal with a year of bookings, conversations, owners, money and a few
+things that went wrong, so that you see what the product finds. Nothing you do reaches a channel, a
+guest or a bank.
+
 ## Quick start
 
 For contributors (Node 22, pnpm 10, Docker):
@@ -95,25 +110,28 @@ cd channex-pms
 pnpm install
 cp .env.example .env
 pnpm infra:up          # Postgres 16, Redis 7, MinIO
+pnpm db:migrate        # the tables; run it again after every pull
 pnpm dev               # apps/web on :3000, apps/worker
 pnpm check             # lint, typecheck, test, build
 ```
 
+Without a Channex key the channels are played by a program in memory. `pnpm sample` makes the sample
+portfolio in this database, too, and prints a login; "Explore with sample data" on the welcome page
+does the same for whoever has signed up.
+
 Self-hosting is one command with Docker Compose (`compose.selfhost.yml`: web, worker, one-shot
 migrate, Postgres, Redis, MinIO, Caddy); [docs/install.md](./docs/install.md) has the full path:
 
-The hosted service runs the same code with the web app on Vercel next to its Neon Postgres and
-the job worker on Cloudflare (Queues and a Cron Trigger); see
-[ADR-0009](docs/adr/0009-web-app-on-vercel-next-to-the-database.md),
-[ADR-0008](docs/adr/0008-cloudflare-deployment-target.md) and the hosting sections of
-[docs/install.md](docs/install.md).
-
 ```sh
 # set PMS_MASTER_KEY, PMS_SESSION_KEY, CHANNEX_API_KEY and PUBLIC_URL in .env first
-docker compose up
+docker compose -f compose.selfhost.yml up -d
 ```
 
-The target is under sixty minutes from `docker compose up` to the first OTA booking on screen.
+The target is under sixty minutes from there to the first OTA booking on screen.
+
+The hosted service runs the same code on Cloudflare Workers, next to its Neon Postgres (web app,
+queues and a Cron Trigger); see [ADR-0008](docs/adr/0008-cloudflare-deployment-target.md),
+[ADR-0013](docs/adr/0013-web-app-on-cloudflare-with-vinext.md) and the hosting sections of [docs/install.md](docs/install.md).
 
 ## Self-hosted and hosted, with a parity guarantee
 

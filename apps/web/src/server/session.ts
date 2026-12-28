@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { withoutTenant, DrizzleIdentityRepository } from "@pms/db";
 import type { Id, Session } from "@pms/core";
+import { resolveLocale } from "@/i18n/request";
 import { container } from "./container";
 
 export const COOKIES = {
@@ -111,10 +112,8 @@ export async function setCurrentOrg(orgId: Id): Promise<void> {
   jar.set(COOKIES.org, orgId, { ...base, maxAge: 60 * 60 * 24 * 365 });
 }
 
-export async function currentLocale(): Promise<string> {
-  const jar = await cookies();
-  return jar.get(COOKIES.locale)?.value ?? "en";
-}
+/** The language the pages are in, also before somebody chose one: the browser's own. */
+export const currentLocale = (): Promise<string> => resolveLocale();
 
 export async function requestId(): Promise<string> {
   const h = await headers();

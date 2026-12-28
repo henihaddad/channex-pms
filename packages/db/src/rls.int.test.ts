@@ -5,7 +5,7 @@ import { createTestDb } from "./testing/index.js";
 import type { DbHandle } from "./client.js";
 import * as schema from "./schema/index.js";
 import { TENANCY } from "./schema/registry.js";
-import { withTenant, withoutTenant } from "./tenant.js";
+import { rawRows, withTenant, withoutTenant } from "./tenant.js";
 
 let handle: DbHandle;
 const ORG_A = "019212a0-0000-7000-8000-00000000000a";
@@ -77,8 +77,10 @@ describe("tenancy registry (INV-10)", () => {
         sql`select relname, relrowsecurity, relforcerowsecurity from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`,
       ),
     );
-    const policies = await rows<{ tablename: string }>(
-      handle.db.execute(sql`select tablename from pg_policies where schemaname='public'`),
+    const policies = await rows<{ tablename: string; qual: string; with_check: string }>(
+      handle.db.execute(
+        sql`select tablename, qual, with_check from pg_policies where schemaname='public'`,
+      ),
     );
     for (const name of orgTables) {
       if (TENANCY[name] === "org") {
@@ -89,11 +91,35 @@ describe("tenancy registry (INV-10)", () => {
       const r = rls.find((x) => x.relname === name);
       expect(r?.relrowsecurity, `${name} rls`).toBe(true);
       expect(r?.relforcerowsecurity, `${name} force rls`).toBe(true);
+      // asked once per query, in a select of its own (PERF-1): `USING (org_id = (SELECT app_org_id()))`
+      const rule = `(${TENANCY[name] === "org" ? "org_id" : "id"} = ( SELECT app_org_id() AS app_org_id))`;
       expect(
-        policies.some((p) => p.tablename === name),
+        policies.filter((p) => p.tablename === name).map((p) => [p.qual, p.with_check]),
         `${name} policy`,
-      ).toBe(true);
+      ).toEqual([[rule, rule]]);
     }
+  });
+});
+
+describe("what Postgres expects of an organization (PERF-1)", () => {
+  it("does not take somebody who came after the last count for an empty house", async () => {
+    const expected = await handle.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`insert into property_group (id, org_id, name) select gen_random_uuid(), ${ORG_A}, 'Group ' || n from generate_series(1, 500) n`,
+      );
+      await tx.execute(sql`analyze property_group`);
+      await tx.execute(sql`select set_config('app.org_id', ${ORG_B}, true)`);
+      await tx.execute(sql`set local role pms_app`);
+      const [plan] = await rawRows<{ "QUERY PLAN": Array<{ Plan: { "Plan Rows": number } }> }>(
+        tx,
+        sql`explain (format json) select * from property_group`,
+      );
+      await tx.execute(sql`reset role`);
+      await tx.execute(sql`delete from property_group`);
+      return plan!["QUERY PLAN"][0]!.Plan["Plan Rows"];
+    });
+    // B has none. One row expected of everything is what made each list read the others row by row.
+    expect(expected).toBeGreaterThan(100);
   });
 });
 

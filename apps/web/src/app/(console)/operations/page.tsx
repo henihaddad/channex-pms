@@ -15,7 +15,8 @@ import {
 import { OperationsPreview } from "@/components/previews";
 import { guard } from "@/server/guard";
 import { currentSession } from "@/server/session";
-import { day } from "@/lib/format";
+import { arrow, asWritten, day, dotted } from "@/lib/format";
+import { listWords } from "@/lib/nights";
 import {
   assignTaskAction,
   loadWeekBoard,
@@ -80,7 +81,7 @@ export default async function OperationsPage({
       ? `${x.propertyTitle} · ${x.unitName}`
       : x.propertyTitle;
   const what = (x: TaskRow) =>
-    `${tb(`type.${x.type}`)} · ${x.windowFrom}${x.isSameDay ? ` → ${x.windowTo}` : ""}${
+    `${tb(`type.${x.type}`)} · ${x.windowFrom}${x.isSameDay ? ` ${arrow(locale)} ${x.windowTo}` : ""}${
       x.type === "inspection" && x.arrivalTime ? ` ${tb("arrival", { time: x.arrivalTime })}` : ""
     }`;
   const href = (p: Record<string, string>) => {
@@ -106,11 +107,19 @@ export default async function OperationsPage({
       >
         <option value="">{t("unassigned")}</option>
         {session ? <option value={session.userId}>{t("me")}</option> : null}
-        {w.members.map((m) => (
-          <option key={m.userId} value={m.userId}>
-            {m.name} ({m.crewName})
-          </option>
-        ))}
+        {/* somebody who has left the crews since still has this task */}
+        {x.assigneeId &&
+        x.assigneeId !== session?.userId &&
+        !w.cleaners.some((c) => c.userId === x.assigneeId) ? (
+          <option value={x.assigneeId}>{x.assigneeName}</option>
+        ) : null}
+        {w.cleaners
+          .filter((c) => c.userId !== session?.userId)
+          .map((c) => (
+            <option key={c.userId} value={c.userId}>
+              {c.name} ({listWords(c.crews, locale)})
+            </option>
+          ))}
       </Select>
       <SubmitButton variant="secondary" size="sm">
         {t("assign")}
@@ -141,14 +150,31 @@ export default async function OperationsPage({
         data-task={x.id}
         data-state={x.state}
       >
-        <div className="flex items-start justify-between gap-2">
-          <span className="font-semibold">{title(x)}</span>
+        {/* a long name and a long word for the state stand under each other, not on each other */}
+        <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+          <span className="min-w-0 font-semibold wrap-anywhere">{title(x)}</span>
           <Chip size="sm" color={s.tone} className="shrink-0">
             {tb(`state.${s.key}`)}
           </Chip>
         </div>
-        <p className="mt-1 text-sm text-muted">{what(x)}</p>
-        <p className="mt-1 text-sm">{x.assigneeName ?? t("unassigned")}</p>
+        <p className="mt-1 text-sm text-muted">
+          {dotted(
+            locale,
+            what(x),
+            x.arrivingBookingId && x.expectedAt && tb("expected", { time: x.expectedAt }),
+            x.nextArrival && tb("nextOn", { day: day(x.nextArrival, locale) }),
+          )}
+        </p>
+        {x.assigneeName ? <p className="mt-1 text-sm">{x.assigneeName}</p> : null}
+        {x.told.map((n) => (
+          <p
+            key={n.id}
+            className="mt-1 line-clamp-3 text-xs wrap-anywhere text-muted"
+            data-testid="told"
+          >
+            {tb("told", { note: asWritten(locale, n.body) })}
+          </p>
+        ))}
         {x.progress.some((p) => p.key.startsWith("restock:") && p.done) ? (
           <p className="mt-1 text-xs text-muted">
             {tb("restock", {
@@ -221,7 +247,7 @@ export default async function OperationsPage({
             w.cleaners.length
               ? `${w.cleaners
                   .slice(0, 3)
-                  .map((n) => n.split(" ")[0])
+                  .map((c) => c.name.split(" ")[0])
                   .join(", ")}${w.cleaners.length > 3 ? `, +${w.cleaners.length - 3}` : ""}`
               : tb("noCleaners")
           }

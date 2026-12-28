@@ -14,6 +14,7 @@ import {
 import {
   asSystem,
   DrizzleOwnerRepository,
+  inTurn,
   rawRows,
   sql,
   withoutTenant,
@@ -22,6 +23,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import type { TxRunner } from "./channels.js";
+import { payoutsFor } from "./sample/sandbox.js";
 import { pdfDataUri, textPdf } from "./statement-pdf.js";
 
 export interface OwnerDeps {
@@ -61,7 +63,7 @@ export async function statementInput(
   const segments = await repo.segmentsFor(agreementKey, period);
   const latest = segments.at(-1);
   if (!latest) return null;
-  const nights = (await Promise.all(segments.map((s) => repo.nightsFor(s, period)))).flat();
+  const nights = (await inTurn(segments, (s) => repo.nightsFor(s, period))).flat();
   // a night belongs to one segment: the terms in force on its date; dedupe across segments by (room, date)
   const seen = new Set<string>();
   const uniqueNights = nights.filter((n) => {
@@ -71,12 +73,15 @@ export async function statementInput(
     return true;
   });
   const expenses = (
-    await Promise.all(segments.map((s) => repo.approvedExpensesFor(s, period, currentDraftId)))
+    await inTurn(segments, (s) => repo.approvedExpensesFor(s, period, currentDraftId))
   ).flat();
   const uniqueExpenses = expenses.filter((e, i) => expenses.findIndex((x) => x.id === e.id) === i);
   const ownerStays = await repo.ownerStayNightsFor(latest, period);
   const billed = await repo.billedNights(agreementKey);
-  const current = await repo.currentNightStates([...new Set(billed.map((b) => b.bookingId))]);
+  const current = await repo.currentNightStates(
+    [...new Set(billed.map((b) => b.bookingId))],
+    latest.propertyId,
+  );
   const already = await repo.billedAdjustmentIds(agreementKey, currentDraftId);
   const adjustments = restatementAdjustments(billed, current, asOf).filter(
     (a) => !already.has(a.id),
@@ -393,7 +398,8 @@ export async function executePayout(
     );
     return { state: "failed", providerRef: null };
   }
-  const outcome = await deps.payouts.createTransfer({
+  const payouts = await payoutsFor(deps.db, orgId, deps.payouts);
+  const outcome = await payouts.createTransfer({
     payoutId,
     ownerId: p.ownerId,
     destinationRef: p.destination,
@@ -427,7 +433,8 @@ export async function pollPayouts(
   );
   const out = { paid: 0, failed: 0 };
   for (const r of rows) {
-    const o = await deps.payouts.getTransfer(r.provider_ref);
+    const payouts = await payoutsFor(deps.db, r.org_id, deps.payouts);
+    const o = await payouts.getTransfer(r.provider_ref);
     if (o.state === "in_transit" || o.state === "pending") continue;
     await asSystem(deps.db, r.org_id, (tx) =>
       repoFor(deps, tx, r.org_id).updatePayout(r.id, {
@@ -477,7 +484,11 @@ export async function initiatePayout(
   return { payoutId, awaitingApproval, amountMinor: amount };
 }
 
-/** Spec 08 §8.8 hook: a closed maintenance issue flagged for rebill becomes a submitted expense once. */
+/**
+ * What a repair cost becomes an expense of the owner, once, when they pay for it (spec 08 §8.8): it
+ * waits for somebody's approval like any other (EXP-1). When the agreement lets the manager bear
+ * repairs, what was written about this one goes along as the reason.
+ */
 export async function expenseFromIssue(
   tx: Tx,
   orgId: string,
@@ -489,30 +500,33 @@ export async function expenseFromIssue(
     property_id: string;
     unit_id: string | null;
     description: string;
+    outcome: string | null;
     vendor: string | null;
-    cost_minor: number | null;
+    cost_minor: number;
     currency: string;
-    owner_expense_id: string | null;
-    closed_at: string | null;
+    day: string;
   }>(
     tx,
-    sql`select m.property_id, m.unit_id, m.description, m.vendor, m.cost_minor, p.currency, m.owner_expense_id, m.closed_at::text from maintenance_issue m join property p on p.id = m.property_id where m.id = ${issueId} and m.rebill_to_owner`,
+    sql`select m.property_id, m.unit_id, m.description, m.outcome, coalesce(m.vendor, who.name) as vendor, m.cost_minor, p.currency,
+          (coalesce(m.closed_at, now()) at time zone p.timezone)::date::text as day
+        from maintenance_issue m join property p on p.id = m.property_id left join "user" who on who.id = m.assignee_id
+        where m.id = ${issueId} and m.rebill_to_owner and m.cost_minor > 0 and m.owner_expense_id is null`,
   );
-  if (!i || i.owner_expense_id || i.cost_minor === null) return null;
+  if (!i) return null;
   const repo = new DrizzleOwnerRepository(tx, orgId, crypto);
-  const date = (i.closed_at ?? new Date().toISOString()).slice(0, 10);
+  const agreed = await repo.suggestRebillable(i.property_id, "maintenance", i.day);
   return repo.createExpense({
     propertyId: i.property_id,
     unitId: i.unit_id,
-    date,
+    date: i.day,
     category: "maintenance",
     vendor: i.vendor,
     description: i.description,
     amountMinor: Number(i.cost_minor),
     currency: i.currency,
     receiptRef: null,
-    rebillable: await repo.suggestRebillable(i.property_id, "maintenance", date),
-    rebillReason: null,
+    rebillable: true,
+    rebillReason: agreed ? null : i.outcome,
     submittedBy,
     maintenanceIssueId: issueId,
   });

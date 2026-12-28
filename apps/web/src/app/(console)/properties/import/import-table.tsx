@@ -4,7 +4,7 @@ import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
 import type { ImportRow, ImportValue } from "@pms/core";
-import { Alert, Button, Chip } from "@/components/ui";
+import { Alert, Button, Chip, KeptForm } from "@/components/ui";
 import { money } from "@/lib/format";
 import { runAirbnbImportAction } from "./airbnb.actions";
 
@@ -116,7 +116,7 @@ export function ImportTable({
     URL.revokeObjectURL(url);
   };
   return (
-    <form action={action} className="flex flex-col gap-4" data-testid="import-diff">
+    <KeptForm action={action} className="flex flex-col gap-4" data-testid="import-diff">
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
@@ -192,6 +192,6 @@ export function ImportTable({
         <span className="flex-1" />
         <span className="text-xs text-muted">{L.nothingYet}</span>
       </div>
-    </form>
+    </KeptForm>
   );
 }

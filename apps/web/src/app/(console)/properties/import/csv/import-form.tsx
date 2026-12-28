@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { importCsvAction } from "../../properties.actions";
-import { Alert, Field, Select, SubmitButton, TextareaField } from "@/components/ui";
+import { Alert, Field, KeptForm, Select, SubmitButton, TextareaField } from "@/components/ui";
 
 export interface CsvImportLabels {
   template: string;
@@ -27,7 +27,12 @@ export function ImportForm({
 }) {
   const [state, action] = useActionState(importCsvAction, {});
   return (
-    <form action={action} className="space-y-4" data-testid="import-form">
+    <KeptForm
+      action={action}
+      done={state.created !== undefined && !state.errors?.length ? state : null}
+      className="space-y-4"
+      data-testid="import-form"
+    >
       {state.error ? <Alert>{state.error}</Alert> : null}
       {state.created !== undefined ? <Alert tone="success">{state.message}</Alert> : null}
       {state.errors?.length ? (
@@ -68,6 +73,6 @@ export function ImportForm({
       <SubmitButton testId="import-submit" pendingLabel={L.submitting}>
         {L.submit}
       </SubmitButton>
-    </form>
+    </KeptForm>
   );
 }

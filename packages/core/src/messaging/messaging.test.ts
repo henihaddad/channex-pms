@@ -240,9 +240,14 @@ describe("automation guards (AUTO-1..3, AUTO-6, access window)", () => {
       allow: false,
       reason: "before the access window",
     });
-    expect(guardAutomation({ ...access, accessValidFrom: "2026-10-04T13:00:00Z" }).allow).toBe(
+    const open = { ...access, accessValidFrom: "2026-10-04T13:00:00Z" };
+    expect(guardAutomation(open).allow).toBe(true);
+    // the way in reaches a guest who has just written or been written to; only the switch stops it
+    expect(guardAutomation({ ...open, guestRepliedSinceLastAutomation: true }).allow).toBe(true);
+    expect(guardAutomation({ ...open, sentTodayToGuest: 3, sentDuringStayToGuest: 9 }).allow).toBe(
       true,
     );
+    expect(guardAutomation({ ...open, propertyKillSwitch: true }).allow).toBe(false);
   });
   it("property: a permitted send is never inside quiet hours and never past the limits", () => {
     fc.assert(
@@ -300,6 +305,20 @@ describe("automation guards (AUTO-1..3, AUTO-6, access window)", () => {
     expect(ruleApplies({ ...rule, trigger: "booking_cancelled" }, b)).toBe(false);
     expect(
       ruleApplies({ ...rule, trigger: "booking_cancelled" }, { ...b, status: "cancelled" }),
+    ).toBe(true);
+    // nobody came: no word about a stay that never was, but that it is cancelled is still true
+    for (const trigger of [
+      "before_arrival",
+      "mid_stay",
+      "checkout_day",
+      "after_departure",
+    ] as const)
+      expect(ruleApplies({ ...rule, trigger }, { ...b, absent: true })).toBe(false);
+    expect(
+      ruleApplies(
+        { ...rule, trigger: "booking_cancelled" },
+        { ...b, status: "cancelled", absent: true },
+      ),
     ).toBe(true);
     expect(nextAllowed("2026-10-03T23:30:00Z", "UTC", { from: "22:00", to: "08:00" })).toBe(
       "2026-10-04T08:00:00.000Z",

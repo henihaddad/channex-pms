@@ -4,12 +4,16 @@ import {
   listingConflictMessage,
   listingConflicts,
   LocalDate,
+  Money,
   nameSimilarity,
+  startingPrice,
   type ListingClaim,
+  type RemoteListingCalendar,
 } from "@pms/core";
 import { DrizzleAriStore, DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
+import { orgProvider } from "./org-provider";
 import { HttpProblem } from "./errors";
 
 /**
@@ -58,6 +62,10 @@ export const TZ_BY_COUNTRY: Record<string, string> = {
   IN: "Asia/Kolkata",
   ZA: "Africa/Johannesburg",
 };
+
+/** The currency the listing's prices are in. */
+export const listingCurrency = (calendar: Pick<RemoteListingCalendar, "currency">): string =>
+  /^[A-Z]{3}$/.test(calendar.currency) ? calendar.currency : "EUR";
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -134,12 +142,10 @@ export async function airbnbListings(
   ctx: ActorCtx,
   account: AirbnbAccount,
 ): Promise<AirbnbListingView[]> {
-  const c = await container();
   // docs: channel-api-examples/airbnb (4. Discover the listings), through the provider port
-  const listings = await c.provider.listChannelListings(
-    { id: account.channelId },
-    meta(ctx, "airbnb.listings"),
-  );
+  const listings = await (
+    await orgProvider(ctx)
+  ).listChannelListings({ id: account.channelId }, meta(ctx, "airbnb.listings"));
   const claims = await new DrizzleChannelRepository(ctx.tx, ctx.orgId).listingClaims(
     account.channelId,
   );
@@ -212,14 +218,18 @@ export async function importAirbnbListing(
   const today = LocalDate.today("UTC");
   const range = { from: today.toString(), to: today.plusDays(IMPORT_HORIZON_DAYS).toString() };
   let propertyId = input.propertyId;
-  let calendar: Awaited<ReturnType<typeof c.provider.getChannelListingCalendar>> | null = null;
+  let calendar: RemoteListingCalendar | null = null;
   if (!propertyId) {
-    const details = await c.provider.getChannelListingDetails(
+    const details = await (
+      await orgProvider(ctx)
+    ).getChannelListingDetails(
       { id: account.channelId },
       input.listingId,
       meta(ctx, `airbnb.listing:${input.listingId}`),
     );
-    calendar = await c.provider.getChannelListingCalendar(
+    calendar = await (
+      await orgProvider(ctx)
+    ).getChannelListingCalendar(
       { id: account.channelId },
       input.listingId,
       range,
@@ -228,7 +238,7 @@ export async function importAirbnbListing(
     const prices = calendar.days
       .map((x) => x.price)
       .filter((p): p is number => p !== null && p > 0);
-    const currency = /^[A-Z]{3}$/.test(calendar.currency) ? calendar.currency : "EUR";
+    const currency = listingCurrency(calendar);
     const country = details.countryCode ?? "DE";
     const r = await createProperty(
       {
@@ -249,7 +259,10 @@ export async function importAirbnbListing(
         ratePlans: [
           {
             title: "Standard",
-            baseRateMinor: Math.round(median(prices) * 100) || 10000,
+            baseRateMinor:
+              prices.length > 0
+                ? Money.fromUnits(median(prices), currency).minor
+                : startingPrice(currency),
             minStay: mode(calendar.days.map((x) => x.minNights ?? 1)) ?? 1,
           },
         ],
@@ -279,6 +292,7 @@ export async function importAirbnbListing(
   const plan = detail?.ratePlans.find((p) => !p.parentRatePlanId) ?? detail?.ratePlans[0];
   let nights = 0;
   if (calendar && plan) {
+    const currency = listingCurrency(calendar);
     for (const day of calendar.days) {
       if (day.price === null || day.price <= 0) continue;
       await store.setRate(
@@ -287,7 +301,7 @@ export async function importAirbnbListing(
         plan.id,
         day.date,
         {
-          rate: Math.round(day.price * 100),
+          rate: Money.fromUnits(day.price, currency).minor,
           ...(day.minNights !== undefined ? { minStay: day.minNights } : {}),
           ...(day.maxNights !== undefined ? { maxStay: day.maxNights } : {}),
           ...(day.closedToArrival !== undefined ? { closedToArrival: day.closedToArrival } : {}),

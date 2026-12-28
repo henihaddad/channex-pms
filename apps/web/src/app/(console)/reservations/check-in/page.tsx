@@ -16,7 +16,8 @@ import {
   Tr,
   cn,
 } from "@/components/ui";
-import { day, dayMonth } from "@/lib/format";
+import { arrow, asWritten, day, dayMonth, dotted } from "@/lib/format";
+import { guestNames } from "@/server/guest-name";
 import { guard } from "@/server/guard";
 import { BalanceChip } from "../words";
 import { loadCheckinBoard, sendCheckinRemindersAction } from "./check-in.actions";
@@ -35,6 +36,7 @@ export async function generateMetadata() {
 export default async function CheckInPage() {
   const t = await getTranslations("reservations.checkin");
   const tr = await getTranslations("reservations");
+  const { named } = await guestNames();
   const locale = await getLocale();
   const b = await guard(() => loadCheckinBoard());
   const arrivals = b.rows.filter((r) => r.arrivalDate >= b.today);
@@ -58,7 +60,7 @@ export default async function CheckInPage() {
         actions={
           b.hasHotel ? (
             <Link href="/front-desk" className="text-sm font-semibold text-accent hover:underline">
-              {t("frontDesk")} →
+              {t("frontDesk")} {arrow(locale)}
             </Link>
           ) : null
         }
@@ -121,16 +123,22 @@ export default async function CheckInPage() {
             {b.rows.map((r) => {
               const form = states.get(r.id)!;
               const phase = stayPhase(b.today, r.arrivalDate, r.departureDate);
+              const on =
+                phase.kind === "arrives" && phase.inDays === 0
+                  ? tr("when.today")
+                  : day(r.arrivalDate, locale);
               const when =
-                phase.kind === "arrives"
-                  ? phase.inDays === 0
-                    ? `${tr("when.today")}${r.arrivalTime ? `, ${r.arrivalTime}` : ""}`
-                    : day(r.arrivalDate, locale)
-                  : tr("phase.inHouse");
+                phase.kind !== "arrives"
+                  ? tr("phase.inHouse")
+                  : r.arrivalTime
+                    ? t("expectedOn", { day: on, time: r.arrivalTime })
+                    : on;
+              const wishes = [...r.wishes.booking, ...r.wishes.form];
               const balance = bookingBalance({
                 status: r.status,
                 paymentCollect: r.paymentCollect,
                 totalMinor: r.totalAmountMinor,
+                unusedMinor: r.unusedMinor,
                 roomChargesMinor: r.roomChargesMinor,
                 otherChargesMinor: r.otherChargesMinor,
                 paidMinor: r.paidMinor,
@@ -147,11 +155,19 @@ export default async function CheckInPage() {
                       href={`/reservations/${r.id}`}
                       className="font-semibold text-foreground hover:underline"
                     >
-                      {r.guestName}
+                      {named(r.guestName)}
                     </Link>
                     <span className="block text-xs text-muted">
-                      {r.propertyTitle} · {when}
+                      {dotted(locale, r.propertyTitle, when)}
                     </span>
+                    {wishes.length > 0 ? (
+                      <span
+                        className="line-clamp-2 max-w-md text-xs wrap-anywhere"
+                        data-testid="asks-for"
+                      >
+                        {t("asksFor", { list: asWritten(locale, ...wishes) })}
+                      </span>
+                    ) : null}
                   </Td>
                   <Td>
                     {form.kind === "done" ? (
@@ -169,6 +185,7 @@ export default async function CheckInPage() {
                   <Td>
                     <BalanceChip
                       balance={balance}
+                      dueNow={r.dueNow}
                       currency={r.currency}
                       otaName={r.otaName}
                       t={tr}

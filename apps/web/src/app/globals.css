@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 /*
+ * A screen too narrow for a table. A sheet of paper is as narrow, and a table is what it is for:
+ * where a list becomes cards on a phone, `phone:` and not `max-md:`.
+ */
+@custom-variant phone (@media screen and (width < 48rem));
+
+/*
  * OTAbridge design tokens (ADR-0011). The kit in src/components/ui is built on
  * these and nothing else: no component library theme underneath. Values come
  * from the design canvas of November 2026: a near-white ground, white
@@ -174,6 +180,29 @@
   color: transparent;
 }
 
+/* The side a line starts on, where it has to be left or right and not "start". */
+[dir="ltr"] {
+  --start-side: left;
+}
+[dir="rtl"] {
+  --start-side: right;
+}
+/* One name or message that somebody typed, cut to one line. Its own letters decide which end is cut:
+   on an Arabic page a Latin name keeps its beginning. Not for a line made of several facts. */
+@utility truncate-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+  text-align: var(--start-side, left);
+}
+/*
+ * Text of several lines that somebody typed: every paragraph reads and starts the way it was
+ * written, an English message on an Arabic page as well as an Arabic one on an English page.
+ */
+@utility as-written {
+  unicode-bidi: plaintext;
+}
 /* Thin scrollbars inside panes; none on horizontal tab strips. */
 @utility scrollbar {
   scrollbar-width: thin;
@@ -189,4 +218,53 @@
 /* The section tabs move under the page title when the page has a header that hosts them. */
 .console-main:has(.section-tabs-slot) .section-tabs-top {
   display: none;
+}
+
+/*
+ * The inbox: the window stands still and its panes scroll, so the box to write in is always on the
+ * screen. On a phone only an open conversation does; its list scrolls like any other page.
+ */
+@media (width >= 64rem) {
+  .console-page:has(.fills-screen) {
+    height: 100dvh;
+    min-height: 38rem;
+  }
+  .console-page:has(.fills-screen) .console-main {
+    min-height: 0;
+    padding-bottom: 1.25rem;
+  }
+  .console-page:has(.fills-screen) .console-main > div {
+    height: 100%;
+  }
+}
+@media (width < 64rem) {
+  .console-page:has(.fills-screen[data-conversation]) {
+    height: 100dvh;
+  }
+  .console-page:has(.fills-screen[data-conversation]) .console-main {
+    min-height: 0;
+    padding: 0.75rem 0.75rem calc(4.25rem + env(safe-area-inset-bottom));
+  }
+  .console-page:has(.fills-screen[data-conversation]) .console-main > div {
+    height: 100%;
+  }
+  .console-page:has(.fills-screen[data-conversation]) .console-banners {
+    display: none;
+  }
+}
+
+/* On paper: the page without the frame around it, and a report on its side, being wide. */
+@page sheet {
+  size: landscape;
+}
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  body {
+    background: none;
+  }
+  body:has(.report-sheet) {
+    page: sheet;
+  }
 }

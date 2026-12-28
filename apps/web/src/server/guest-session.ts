@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { rawRows, sql, withoutTenant, withTenant, type Tx } from "@pms/db";
 import { container } from "./container";
 import { kickOutbox } from "./outbox-kick";
+import { Outside } from "./outside";
 import { HttpProblem, unauthorized } from "./errors";
 import { currentLocale, requestId } from "./session";
 
@@ -66,31 +67,38 @@ export async function currentGuest(): Promise<{ orgId: string; bookingId: string
   return row ? { orgId: row.org_id, bookingId: row.booking_id } : null;
 }
 
-/** Portal Server Actions: the build check accepts this wrapper next to withPermission and publicAction. */
+/**
+ * Portal Server Actions: the build check accepts this wrapper next to withPermission and
+ * publicAction. The handler runs in one transaction; what waits for a card processor is returned
+ * as `outside(…)` and runs after it.
+ */
 export function withGuestSession<A extends unknown[], O>(
-  handler: (ctx: GuestCtx, ...args: A) => Promise<O>,
+  handler: (ctx: GuestCtx, ...args: A) => Outside<O> | Promise<O | Outside<O>>,
 ): (...args: A) => Promise<O> {
   const wrapped = async (...args: A): Promise<O> => {
     const row = await resolveGuest((await cookies()).get(GUEST_COOKIE)?.value);
     if (!row) throw unauthorized();
     const c = await container();
     const [rid, locale] = await Promise.all([requestId(), currentLocale()]);
-    const out = await withTenant(
-      c.db.db,
-      { orgId: row.org_id, actor: { type: "guest", id: row.id }, requestId: rid },
-      (tx) =>
-        handler(
-          {
-            orgId: row.org_id,
-            bookingId: row.booking_id,
-            sessionId: row.id,
-            tx,
-            locale,
-            requestId: rid,
-          },
-          ...args,
-        ),
-    );
+    const as = {
+      orgId: row.org_id,
+      actor: { type: "guest" as const, id: row.id },
+      requestId: rid,
+    };
+    const inside = await withTenant(c.db.db, as, async (tx) => {
+      const ctx = {
+        orgId: row.org_id,
+        bookingId: row.booking_id,
+        sessionId: row.id,
+        tx,
+        locale,
+        requestId: rid,
+      };
+      return await handler(ctx, ...args);
+    });
+    await kickOutbox();
+    if (!(inside instanceof Outside)) return inside;
+    const out = await inside.finish((fn) => withTenant(c.db.db, as, fn));
     await kickOutbox();
     return out;
   };

@@ -1,12 +1,14 @@
 import { cache } from "react";
 import { asSystem, DrizzleOperatorRepository, rawRows, sql, withoutTenant } from "@pms/db";
-import { consoleAccess, type TenantState } from "@pms/core";
+import { consoleAccess, purgedOn, type Closing, type TenantState } from "@pms/core";
 import { container } from "./container";
 import { currentImpersonation, currentOperator } from "./operator";
 
 export interface ConsoleContext {
   state: TenantState;
   access: "full" | "billing_only";
+  /** The day everything is deleted, once somebody closed the account. */
+  purgedOn: string | null;
   announcements: Array<{ id: string; title: string; body: string; level: string }>;
   impersonation: { orgName: string; expiresAt: string } | null;
   isOperator: boolean;
@@ -41,9 +43,9 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
   const c = await container();
   const orgRead = withoutTenant(c.db.db, async (tx) => {
     // one transaction for the global reads: the org's state, its announcements, its plan
-    const [row] = await rawRows<{ state: TenantState }>(
+    const [row] = await rawRows<{ state: TenantState; closing: Closing | null }>(
       tx,
-      sql`select state from organization where id = ${orgId}`,
+      sql`select state, settings->'closing' as closing from organization where id = ${orgId}`,
     );
     const announcements = await new DrizzleOperatorRepository(tx).activeAnnouncementsFor(orgId);
     // the trial ends on the subscription's date, or the starter plan's trial length after sign-up
@@ -60,7 +62,8 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
           from organization o left join subscription s on s.org_id = o.id left join plan p on p.id = s.plan_id
           where o.id = ${orgId}`,
     );
-    return { state: row?.state ?? ("trial" as TenantState), announcements, sub };
+    const closing = row?.closing ?? null;
+    return { state: row?.state ?? ("trial" as TenantState), closing, announcements, sub };
   });
   const stepsRead = asSystem(c.db.db, orgId, (tx) =>
     rawRows<{
@@ -87,7 +90,7 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
         (select count(*)::int from crew where org_id = ${orgId} and archived_at is null) as crews`,
     ),
   );
-  const [{ state, announcements, sub }, [steps], imp, operator] = await Promise.all([
+  const [{ state, closing, announcements, sub }, [steps], imp, operator] = await Promise.all([
     orgRead,
     stepsRead,
     currentImpersonation(),
@@ -154,6 +157,7 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
           : null,
     state,
     access: consoleAccess(state),
+    purgedOn: closing ? purgedOn(closing) : null,
     announcements,
     impersonation: imp ? { orgName: imp.orgName, expiresAt: imp.expiresAt } : null,
     isOperator: operator !== null,

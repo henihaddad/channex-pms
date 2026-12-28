@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
-import { createProperty, FakeClock, Id, type Crypto } from "@pms/core";
+import { createProperty, FakeClock, Id, readNotice, type Crypto } from "@pms/core";
 import { FakeProvider, withIdMap } from "@pms/connectivity";
 import { createTestDb } from "@pms/db/testing";
 import {
   AriStorePerCall,
   DrizzleChannelRepository,
-  storeInboundWebhook,
   DrizzlePropertyRepository,
   asSystem,
   drainOutbox,
@@ -21,6 +20,7 @@ import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
 import { createLogger } from "@pms/runtime";
 import { runProvisioning, markLiveIfSynced, propertiesToProvision } from "./provisioning.js";
 import { extendHorizons } from "./horizon.js";
+import { receiveWebhook } from "./receive-webhook.js";
 import { processWebhook } from "./worker/webhook-ingest.js";
 import {
   activateConnection,
@@ -39,6 +39,7 @@ const clock = new FakeClock("2026-09-01T12:00:00Z");
 const crypto: Crypto = {
   randomToken: () => randomBytes(8).toString("hex"),
   sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `s:${p}`,
   open: async (p) => p.slice(2),
 };
@@ -309,31 +310,28 @@ describe("one Airbnb listing, one property (spec 07 CH-5)", () => {
   });
 });
 
+/** As the web app takes a webhook in (apps/web, webhooks/channex). */
+const take = (hook: Record<string, unknown>) => {
+  const body = JSON.stringify({ ...hook, property_id: "remote", user_id: null });
+  const at = { orgId: ORG, propertyId };
+  return receiveWebhook({ db: handle.db, clock, crypto }, at, readNotice(body, body.length)!);
+};
+
 describe("channel state from the provider (docs: Webhook Collection, Channel API)", () => {
   const cd = () => ({ db: handle.db, provider: fake, clock, log });
-  const webhook = async (event: string, payload: Record<string, unknown>, key: string) => {
-    const stored = await asSystem(handle.db, ORG, (tx) =>
-      storeInboundWebhook(tx, {
-        orgId: ORG,
-        propertyId,
-        event,
-        payload: { event, payload, property_id: "remote", timestamp: "2026-10-05T13:00:00Z" },
-        dedupeKey: key,
-      }),
-    );
-    return processWebhook(
-      handle.db,
-      {
-        id: Id.next(),
-        type: "webhook.received",
-        orgId: ORG,
-        aggregate: { kind: "property", id: propertyId as Id },
-        payload: { webhookId: stored.id, propertyId, event },
-        occurredAt: clock.now().toString(),
-        dedupeKey: `webhook.received:${key}`,
-      },
-      log,
-    );
+  const webhook = async (event: string, payload: Record<string, unknown>, hoursAgo = 0) => {
+    clock.advance({ seconds: 1 });
+    const occurredAt = clock.now().subtract({ hours: hoursAgo }).toString();
+    const stored = await take({ event, payload, timestamp: occurredAt });
+    return processWebhook(cd(), {
+      id: Id.next(),
+      type: "webhook.received",
+      orgId: ORG,
+      aggregate: { kind: "property", id: propertyId as Id },
+      payload: { webhookId: stored.id, propertyId, event },
+      occurredAt,
+      dedupeKey: `webhook.received:${stored.id}`,
+    });
   };
   const conn = async () =>
     (
@@ -351,17 +349,13 @@ describe("channel state from the provider (docs: Webhook Collection, Channel API
   it("a sync_error webhook becomes a P2 event naming the channel's reason", async () => {
     const c = await conn();
     expect(
-      await webhook(
-        "sync_error",
-        {
-          channel_id: c.channexChannelId,
-          channel: "BookingCom",
-          channel_name: "BookingCom - Test",
-          error_type: "occupancy_exceeds_max_persons",
-        },
-        "sync-1",
-      ),
-    ).toBe("warning");
+      await webhook("sync_error", {
+        channel_id: c.channexChannelId,
+        channel: "BookingCom",
+        channel_name: "BookingCom - Test",
+        error_type: "occupancy_exceeds_max_persons",
+      }),
+    ).toBe("sync");
     const [e] = await events("sync_error");
     expect(e).toMatchObject({ severity: "p2", connectionId: c.id });
     expect(e?.message).toContain("occupancy_exceeds_max_persons");
@@ -376,22 +370,40 @@ describe("channel state from the provider (docs: Webhook Collection, Channel API
         lastError: null,
       }),
     );
-    await webhook(
-      "deactivate_channel",
-      { channel_id: before.channexChannelId, title: "BookingCom - Test", ota_name: "BookingCom" },
-      "deact-1",
-    );
+    await webhook("deactivate_channel", {
+      channel_id: before.channexChannelId,
+      title: "BookingCom - Test",
+      ota_name: "BookingCom",
+    });
     expect(await conn()).toMatchObject({
       state: "error",
       isActive: false,
       lastError: "Deactivated on the channel manager",
     });
     expect(await events("disconnect_channel")).toHaveLength(1);
-    await webhook(
-      "activate_channel",
-      { channel_id: before.channexChannelId, title: "BookingCom - Test", ota_name: "BookingCom" },
-      "act-1",
-    );
+    await webhook("activate_channel", {
+      channel_id: before.channexChannelId,
+      title: "BookingCom - Test",
+      ota_name: "BookingCom",
+    });
+    expect(await conn()).toMatchObject({ state: "active", isActive: true, lastError: null });
+  });
+
+  it("a notice that waited keeps its own time, and one of the day before yesterday is no news", async () => {
+    const before = await conn();
+    const off = { channel_id: before.channexChannelId, channel_name: "BookingCom - Test" };
+    const known = (await events("disconnect_channel")).length;
+    await webhook("disconnect_channel", off, 48);
+    expect(await conn()).toMatchObject({ state: "active", isActive: true });
+    expect(await events("disconnect_channel")).toHaveLength(known);
+
+    await webhook("disconnect_channel", off, 2);
+    expect(await conn()).toMatchObject({ state: "error", isActive: false });
+    const cameAt = (await events("disconnect_channel")).map((e) => Date.parse(e.occurredAt));
+    expect(cameAt).toContain(clock.now().subtract({ hours: 2 }).epochMilliseconds);
+
+    // the notice that it works again is lost: the health poll reads it, and the switch follows
+    await pollChannelHealth(cd());
     expect(await conn()).toMatchObject({ state: "active", isActive: true, lastError: null });
   });
 
@@ -405,30 +417,28 @@ describe("channel state from the provider (docs: Webhook Collection, Channel API
       }),
     );
     expect(
-      await webhook(
-        "disconnect_channel",
-        { channel_id: before.channexChannelId, channel_name: "BookingCom - Test" },
-        "disc-1",
-      ),
-    ).toBe("warning");
+      await webhook("disconnect_channel", {
+        channel_id: before.channexChannelId,
+        channel_name: "BookingCom - Test",
+      }),
+    ).toBe("channel");
     expect(await conn()).toMatchObject({ state: "error", isActive: false });
     const [e] = await events("disconnect_channel");
     expect(e).toMatchObject({ severity: "p1", payload: { event: "disconnect_channel" } });
     // sync_warning and rate_error land as events too (docs: Webhook Collection); no state change
-    await webhook(
-      "rate_error",
-      { channel_id: before.channexChannelId, error_type: "rate_below_minimum" },
-      "rate-1",
-    );
-    await webhook("sync_warning", { channel_id: before.channexChannelId }, "warn-1");
+    await webhook("rate_error", {
+      channel_id: before.channexChannelId,
+      error_type: "rate_below_minimum",
+    });
+    await webhook("sync_warning", { channel_id: before.channexChannelId });
     expect((await events("rate_error"))[0]).toMatchObject({ severity: "p2" });
     expect((await events("rate_error"))[0]?.message).toContain("rate_below_minimum");
     expect(await events("sync_warning")).toHaveLength(1);
-    await webhook(
-      "activate_channel",
-      { channel_id: before.channexChannelId, title: "BookingCom - Test", ota_name: "BookingCom" },
-      "act-2",
-    );
+    await webhook("activate_channel", {
+      channel_id: before.channexChannelId,
+      title: "BookingCom - Test",
+      ota_name: "BookingCom",
+    });
     expect(await conn()).toMatchObject({ state: "active", isActive: true });
   });
 
@@ -501,28 +511,19 @@ describe("channel state from the provider (docs: Webhook Collection, Channel API
 
 describe("removal warnings (docs: Webhook Collection, Channel API)", () => {
   it("a property_removal_warning webhook lands as a p1 event with the date on the property", async () => {
-    const stored = await asSystem(handle.db, ORG, (tx) =>
-      storeInboundWebhook(tx, {
-        orgId: ORG,
-        propertyId,
-        event: "property_removal_warning",
-        payload: {
-          event: "property_removal_warning",
-          payload: {
-            live_feed_event_id: "9d1f9262-3260-4f96-9b58-1a4e0e6e3c5d",
-            property_id: "remote",
-            property_name: "Demo Hotel",
-            days_left: 30,
-            removal_date: "2026-11-04",
-          },
-          property_id: "remote",
-          timestamp: "2026-10-05T13:00:00.000000Z",
-        },
-        dedupeKey: "removal-1",
-      }),
-    );
+    const stored = await take({
+      event: "property_removal_warning",
+      payload: {
+        live_feed_event_id: "9d1f9262-3260-4f96-9b58-1a4e0e6e3c5d",
+        property_id: "remote",
+        property_name: "Demo Hotel",
+        days_left: 30,
+        removal_date: "2026-11-04",
+      },
+      timestamp: "2026-10-05T13:00:00.000000Z",
+    });
     const kind = await processWebhook(
-      handle.db,
+      { db: handle.db, clock, log },
       {
         id: Id.next(),
         type: "webhook.received",
@@ -532,9 +533,8 @@ describe("removal warnings (docs: Webhook Collection, Channel API)", () => {
         occurredAt: clock.now().toString(),
         dedupeKey: "webhook.received:removal-1",
       },
-      log,
     );
-    expect(kind).toBe("warning");
+    expect(kind).toBe("removal");
     const [row] = await asSystem(handle.db, ORG, (tx) =>
       rawRows<{ expected_removal_date: string | null }>(
         tx,

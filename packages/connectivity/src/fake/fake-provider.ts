@@ -1,6 +1,8 @@
 import {
   Id,
   LocalDate,
+  Money,
+  NO_RESTRICTION,
   ThrottleError,
   TransientError,
   ValidationError,
@@ -10,8 +12,11 @@ import {
   type AriSnapshot,
   type AttachmentUpload,
   type AvailabilityBatch,
+  type BookingReport,
   type BookingRevisionPage,
   type BookingRevisionPayload,
+  type BookingServiceLine,
+  type BookingTaxLine,
   type CallMeta,
   type ChannelSpec,
   type ChannelUpdate,
@@ -44,15 +49,21 @@ import {
   type LiveFeedQuery,
   type LiveFeedResolution,
   type RestrictionEntry,
+  type RestrictionValues,
   type AvailabilityEntry,
   type WebhookSpec,
   type ImportedProperty,
+  type RemoteBookingPage,
+  type RemoteFile,
+  type Told,
+  type UnreadableRevision,
 } from "@pms/core";
 import {
   applyAvailabilityEntries,
   applyRestrictionEntries,
   availKey,
   emptyState,
+  expandDates,
   rateKey,
   type AriState,
 } from "@pms/sync";
@@ -67,7 +78,9 @@ export type FaultKind =
   | "duplicate_webhook"
   | "reorder_webhooks"
   | "drop_webhook"
-  | "unmapped_booking";
+  | "unmapped_booking"
+  /** It was done, and we never heard so. */
+  | "lost_answer";
 
 export interface FaultRule {
   /** Operation name prefix, e.g. "push", "ack", "feed", "webhook". Omit for all. */
@@ -96,6 +109,8 @@ export interface Ledger {
   guestReviews: Array<{ reviewId: string; review: GuestReview }>;
   /** Every booking-request decision that reached the OTA. */
   requestResolutions: Array<{ eventId: string; resolution: LiveFeedResolution }>;
+  /** What the channels were told about bookings, and believed. */
+  bookingReports: Array<{ bookingId: string; report: BookingReport; dedupeKey: string }>;
   propertySettings: Array<{ propertyId: string; settings: Record<string, unknown> }>;
   /** PUT /channels/{id} calls: the mapping or settings sets we replaced on the provider. */
   channelUpdates: Array<{ channelId: string; changes: ChannelUpdate }>;
@@ -109,7 +124,8 @@ export interface WebhookPayload {
   property_id: string;
   timestamp: string;
   user_id: null;
-  payload: Record<string, unknown>;
+  /** One thing that happened, or for `ari` a list with every night that changed. */
+  payload: Record<string, unknown> | Array<Record<string, unknown>>;
 }
 
 export interface FakeMessage {
@@ -156,11 +172,86 @@ export interface BookingSpec {
   departureDate: string;
   /** date → minor units */
   days: Record<string, number>;
+  /** How many rooms alike; `days` is the price of each. */
+  rooms?: number;
   currency?: string;
   adults?: number;
+  /** Everybody gets an e-mail address of their own unless it says otherwise. */
+  guest?: BookingRevisionPayload["customer"];
+  guarantee?: BookingRevisionPayload["guarantee"];
   otaName?: string;
   paymentCollect?: "property" | "ota";
   paymentType?: "credit_card" | "bank_transfer";
+  /** What the channel lists beside the nights, in minor units like them. */
+  services?: BookingServiceLine[];
+  taxes?: BookingTaxLine[];
+  /** What the guest wrote when booking; their address and company are part of `guest`. */
+  told?: Told;
+  /** On which terms the channel sold the room: meals, promotions, what cancelling costs. */
+  terms?: BookingRevisionPayload["rooms"][number]["meta"];
+}
+
+/** The message a revision comes in, guest and card and all (docs: bookings-collection). */
+function asChannexWrites(rev: BookingRevisionPayload) {
+  const { customer, rooms, guarantee, currency } = rev;
+  const { email, address, company, ...who } = customer;
+  return {
+    ...{ type: "booking_revision", id: rev.revisionId },
+    attributes: {
+      ...{ booking_id: rev.bookingId, status: rev.status, ota_name: rev.otaName },
+      ...{ arrival_date: rev.arrivalDate, departure_date: rev.departureDate, currency },
+      ...{ arrival_hour: rev.arrivalHour ?? null, notes: rev.wishes?.join("\n") ?? null },
+      customer: {
+        ...{ ...who, mail: email },
+        ...{ address: address?.line, zip: address?.postcode, city: address?.city },
+        company: company && {
+          ...{ title: company.name, number: company.number, number_type: company.numberKind },
+        },
+      },
+      rooms: rooms.map(({ guests, occupancy, meta }) => ({
+        ...{ guests, occupancy },
+        meta: {
+          ...{ room_type_code: meta?.roomTypeCode, rate_plan_code: meta?.ratePlanCode },
+          ...{ meal_plan: meta?.mealPlan, payment_instruction: meta?.paymentInstruction },
+          promotion: meta?.promotions?.map((from_name) => ({ from_name })),
+          cancel_penalties: meta?.cancelling?.map(({ from, amountMinor }) => ({
+            ...{ from: `${from}T00:00:00`, currency },
+            amount: Money.of(amountMinor, currency).toDecimalString(),
+          })),
+        },
+      })),
+      ...(guarantee ? { guarantee: { card_number: guarantee.maskedNumber } } : {}),
+    },
+  };
+}
+
+/** Lists come ten at a time here, so whoever forgets to turn the page finds out. */
+function pageOf<T>(all: readonly T[], cursor: string | undefined) {
+  const page = cursor ? Number(cursor) : 1;
+  const size = 10;
+  return {
+    slice: all.slice((page - 1) * size, page * size),
+    ...(page * size < all.length ? { nextCursor: String(page + 1) } : {}),
+  };
+}
+
+/**
+ * What Channex answers about a night it was sent: every field, the minimum stay as two, and never
+ * the prices per number of guests (docs: ari; `fixtures/recorded/get_restrictions_200.json`).
+ */
+function answered({ rates: _perGuest, minStay, ...v }: RestrictionValues): RestrictionValues {
+  const arrival = v.minStayArrival ?? minStay ?? NO_RESTRICTION.minStayArrival;
+  const through = v.minStayThrough ?? minStay ?? NO_RESTRICTION.minStayThrough;
+  return {
+    maxStay: NO_RESTRICTION.maxStay,
+    closedToArrival: NO_RESTRICTION.closedToArrival,
+    closedToDeparture: NO_RESTRICTION.closedToDeparture,
+    stopSell: NO_RESTRICTION.stopSell,
+    ...v,
+    ...(arrival === through ? { minStay: arrival } : {}),
+    minStayArrival: arrival,
+    minStayThrough: through,
+  };
 }
 
 /**
@@ -180,6 +271,7 @@ export class FakeProvider implements ConnectivityProvider {
     reviewResponses: [],
     guestReviews: [],
     requestResolutions: [],
+    bookingReports: [],
     propertySettings: [],
     channelUpdates: [],
     channelDeletes: [],
@@ -192,7 +284,10 @@ export class FakeProvider implements ConnectivityProvider {
   private readonly fired = new Map<FaultRule, number>();
   private readonly unacked = new Map<string, BookingRevisionPayload>();
   private readonly acked = new Set<string>();
+  private readonly unreadable = new Map<string, UnreadableRevision & { propertyId: string }>();
   private readonly bookings = new Map<string, BookingRevisionPayload>();
+  /** The card each guest was asked to replace. */
+  private readonly badCards = new Map<string, string>();
   private readonly created = new Map<string, unknown>();
   private readonly removalDates = new Map<string, string>();
   private readonly deletedChannels = new Set<string>();
@@ -205,12 +300,19 @@ export class FakeProvider implements ConnectivityProvider {
   private readonly threads = new Map<string, FakeThread>();
   private readonly reviews = new Map<string, FakeReview>();
   private readonly attachments = new Map<string, AttachmentUpload>();
+  /** What guests sent, under the link their message carries. */
+  private readonly files = new Map<string, RemoteFile>();
+  /** Channex reports our own pushes back to us as well (docs: webhook-collection, ARI); off unless asked. */
+  reportsPushes = false;
   /** Harness hook: message and review timestamps come from here (defaults to the synthetic clock). */
   nowSource: (() => string) | null = null;
   private clock = 0;
-  private systemSeq = 1000;
 
-  constructor(readonly plan: FaultPlan = { seed: 1, rules: [] }) {
+  constructor(
+    readonly plan: FaultPlan = { seed: 1, rules: [] },
+    /** The number of the first revision: Channex counts them for everybody, so two never share one. */
+    private systemSeq = 1000,
+  ) {
     this.rand = mulberry32(plan.seed);
   }
 
@@ -251,9 +353,32 @@ export class FakeProvider implements ConnectivityProvider {
     this.guard("ensureGroup", meta);
     return this.remember("group", g);
   }
-  async ensureProperty(p: PropertySpec, meta: CallMeta): Promise<ProviderRef> {
-    this.guard("ensureProperty", meta);
-    return this.remember("property", p);
+  async ensureProperty({ isFree, ...p }: PropertySpec, meta: CallMeta): Promise<ProviderRef> {
+    const fault = this.guard("ensureProperty", meta);
+    if (isFree)
+      for (const { id, spec } of this.made("property")) {
+        const mine = spec.title === p.title && spec.currency === p.currency;
+        const empty = !this.made("room_type").some((rt) => rt.spec.propertyId === id);
+        if (mine && empty && (await isFree(id))) return { id };
+      }
+    // two of the same name are two properties, as on Channex
+    const id = Id.next();
+    this.created.set(`property:${JSON.stringify({ ...p, id })}`, id);
+    if (fault === "lost_answer") throw new TransientError("ensureProperty: the answer got lost");
+    return { id };
+  }
+  /** What exists at the provider of one kind, as it was made. */
+  private made(kind: string): Array<{ id: string; spec: Record<string, unknown> }> {
+    return [...this.created.entries()].flatMap(([k, id]) =>
+      k.startsWith(`${kind}:`)
+        ? [
+            {
+              id: String(id),
+              spec: JSON.parse(k.slice(kind.length + 1)) as Record<string, unknown>,
+            },
+          ]
+        : [],
+    );
   }
   async ensureRoomType(rt: RoomTypeSpec, meta: CallMeta): Promise<ProviderRef> {
     this.guard("ensureRoomType", meta);
@@ -272,15 +397,10 @@ export class FakeProvider implements ConnectivityProvider {
   /** Q7: read back what was provisioned (or seeded via `seedRemoteProperty`) so a PMS can adopt it. */
   async importProperty(ref: ProviderRef, meta: CallMeta): Promise<ImportedProperty> {
     this.guard("importProperty", meta);
-    const specs = [...this.created.entries()].map(([k, id]) => ({
-      kind: k.slice(0, k.indexOf(":")),
-      spec: JSON.parse(k.slice(k.indexOf(":") + 1)) as Record<string, unknown>,
-      id: String(id),
-    }));
-    const prop = specs.find((s) => s.kind === "property" && s.id === ref.id);
+    const prop = this.made("property").find((s) => s.id === ref.id);
     if (!prop) throw new ValidationError(`property ${ref.id} not found`);
-    const roomTypes = specs
-      .filter((s) => s.kind === "room_type" && s.spec.propertyId === ref.id)
+    const roomTypes = this.made("room_type")
+      .filter((s) => s.spec.propertyId === ref.id)
       .map((s) => ({
         id: s.id,
         title: String(s.spec.title),
@@ -289,8 +409,8 @@ export class FakeProvider implements ConnectivityProvider {
         occChildren: Number(s.spec.occChildren),
         occInfants: Number(s.spec.occInfants ?? 0),
       }));
-    const ratePlans = specs
-      .filter((s) => s.kind === "rate_plan" && s.spec.propertyId === ref.id)
+    const ratePlans = this.made("rate_plan")
+      .filter((s) => s.spec.propertyId === ref.id)
       .map((s) => ({
         id: s.id,
         roomTypeId: String(s.spec.roomTypeId),
@@ -369,6 +489,16 @@ export class FakeProvider implements ConnectivityProvider {
     const fault = this.guard("push.availability", meta);
     const { accepted, rejected } = this.partial(batch.entries, fault);
     applyAvailabilityEntries(this.ledger.ari, accepted);
+    if (this.reportsPushes)
+      this.reportAri(
+        accepted.flatMap((e) =>
+          expandDates(e.dateFrom, e.dateTo, e.days).map((date) => ({
+            room_type_id: e.roomTypeId,
+            date,
+            availability: e.availability,
+          })),
+        ),
+      );
     return { accepted: accepted.length, rejected, warnings: [], taskIds: [Id.next()] };
   }
 
@@ -378,7 +508,10 @@ export class FakeProvider implements ConnectivityProvider {
       .map((e, i) => ({ e, i }))
       .filter(
         ({ e }) =>
-          (e.rate !== undefined && e.rate < 0) || (e.minStay !== undefined && e.minStay < 1),
+          (e.rate !== undefined && e.rate < 0) ||
+          (e.minStay !== undefined && e.minStay < 1) ||
+          // "Should be a non null value or not existed field" (docs: ari)
+          Object.values(e).includes(null),
       );
     if (invalid.length === batch.entries.length && batch.entries.length > 0)
       throw new ValidationError("restrictions.push: every entry invalid", {
@@ -390,6 +523,14 @@ export class FakeProvider implements ConnectivityProvider {
       new Set(invalid.map((x) => x.i)),
     );
     applyRestrictionEntries(this.ledger.ari, accepted);
+    if (this.reportsPushes)
+      this.reportAri(
+        accepted.flatMap(({ ratePlanId, dateFrom, dateTo, days, ...values }) =>
+          expandDates(dateFrom, dateTo, days).map((date) =>
+            this.nightOnTheWire(ratePlanId, date, values),
+          ),
+        ),
+      );
     return { accepted: accepted.length, rejected, warnings: [], taskIds: [Id.next()] };
   }
 
@@ -422,28 +563,61 @@ export class FakeProvider implements ConnectivityProvider {
     const restrictions: AriSnapshot["restrictions"] = [];
     for (const [k, v] of this.ledger.ari.restrictions) {
       const [ratePlanId, date] = k.split("|") as [string, string];
-      if (inRange(date)) restrictions.push({ ratePlanId, date, ...v });
+      if (inRange(date)) restrictions.push({ ratePlanId, date, ...answered(v) });
     }
     return { availability, restrictions };
   }
 
+  /** The `ari` webhook: one entry per night with what changed (docs: webhook-collection, ARI). */
+  private reportAri(nights: Array<Record<string, unknown>>): void {
+    const [first] = nights;
+    if (!first) return;
+    const of = this.made(first.rate_plan_id ? "rate_plan" : "room_type").find(
+      ({ id }) => id === (first.rate_plan_id ?? first.room_type_id),
+    );
+    this.queueWebhook({
+      event: "ari",
+      property_id: of ? (of.spec as { propertyId: string }).propertyId : "",
+      timestamp: this.now(),
+      user_id: null,
+      payload: nights,
+    });
+  }
+  private nightOnTheWire(
+    ratePlanId: string,
+    date: string,
+    v: RestrictionValues,
+  ): Record<string, unknown> {
+    const plan = this.made("rate_plan").find((p) => p.id === ratePlanId);
+    const currency = typeof plan?.spec.currency === "string" ? plan.spec.currency : "EUR";
+    const said = {
+      rate: v.rate === undefined ? undefined : Money.of(v.rate, currency).toDecimalString(),
+      min_stay_arrival: v.minStayArrival ?? v.minStay,
+      min_stay_through: v.minStayThrough ?? v.minStay,
+      max_stay: v.maxStay,
+      closed_to_arrival: v.closedToArrival,
+      closed_to_departure: v.closedToDeparture,
+      stop_sell: v.stopSell,
+    };
+    return {
+      rate_plan_id: ratePlanId,
+      date,
+      ...Object.fromEntries(Object.entries(said).filter(([, x]) => x !== undefined)),
+    };
+  }
+
   /** Test hook: an edit made in the Channex dashboard or by an OTA (drift, spec 05 §5.4.6). */
-  driftRestriction(ratePlanId: string, date: string, values: Record<string, unknown>): void {
+  driftRestriction(ratePlanId: string, date: string, values: RestrictionValues): void {
     const k = rateKey(ratePlanId, date);
     this.ledger.ari.restrictions.set(k, {
       ...(this.ledger.ari.restrictions.get(k) ?? {}),
       ...values,
     });
-    this.queueWebhook({
-      event: "ari",
-      property_id: "*",
-      timestamp: this.now(),
-      user_id: null,
-      payload: { rate_plan_id: ratePlanId, date },
-    });
+    this.reportAri([this.nightOnTheWire(ratePlanId, date, values)]);
   }
   driftAvailability(roomTypeId: string, date: string, availability: number): void {
     this.ledger.ari.availability.set(availKey(roomTypeId, date), availability);
+    this.reportAri([{ room_type_id: roomTypeId, date, availability }]);
   }
 
   // ---- channels ----------------------------------------------------------------------
@@ -717,6 +891,17 @@ export class FakeProvider implements ConnectivityProvider {
   emitBooking(spec: BookingSpec): BookingRevisionPayload {
     const unmapped = this.pick("booking.emit") === "unmapped_booking";
     const bookingId = Id.next();
+    const guest = spec.guest ?? { name: "Guest", surname: bookingId.slice(-4) };
+    const rooms = Array.from({ length: spec.rooms ?? 1 }, () => ({
+      roomTypeId: unmapped ? null : spec.roomTypeId,
+      ratePlanId: unmapped ? null : spec.ratePlanId,
+      checkinDate: spec.arrivalDate,
+      checkoutDate: spec.departureDate,
+      days: spec.days,
+      occupancy: { adults: spec.adults ?? 2, children: 0, infants: 0 },
+      guests: [{ name: guest.name, surname: guest.surname }],
+      ...(spec.terms ? { meta: spec.terms } : {}),
+    }));
     return this.emitRevision(
       {
         revisionId: Id.next(),
@@ -727,31 +912,19 @@ export class FakeProvider implements ConnectivityProvider {
         arrivalDate: spec.arrivalDate,
         departureDate: spec.departureDate,
         currency: spec.currency ?? "EUR",
-        amount: Object.values(spec.days).reduce((a, b) => a + b, 0),
+        amount: rooms.length * Object.values(spec.days).reduce((a, b) => a + b, 0),
         otaName: spec.otaName ?? "Booking.com",
         ...(spec.paymentCollect ? { paymentCollect: spec.paymentCollect } : {}),
         ...(spec.paymentType ? { paymentType: spec.paymentType } : {}),
         otaReservationCode: `OTA-${bookingId.slice(-8)}`,
         insertedAt: this.now(),
-        rooms: [
-          {
-            roomTypeId: unmapped ? null : spec.roomTypeId,
-            ratePlanId: unmapped ? null : spec.ratePlanId,
-            checkinDate: spec.arrivalDate,
-            checkoutDate: spec.departureDate,
-            days: spec.days,
-            occupancy: { adults: spec.adults ?? 2, children: 0, infants: 0 },
-            guests: [{ name: "Guest", surname: bookingId.slice(-4) }],
-          },
-        ],
-        customer: {
-          name: "Guest",
-          surname: bookingId.slice(-4),
-          email: `guest-${bookingId.slice(-6)}@example.com`,
-        },
-        services: [],
-        taxes: [],
-        raw: { fake: true },
+        rooms,
+        ...spec.told,
+        customer: { email: `guest-${bookingId.slice(-6)}@example.com`, ...guest },
+        ...(spec.guarantee ? { guarantee: spec.guarantee } : {}),
+        services: spec.services ?? [],
+        taxes: spec.taxes ?? [],
+        raw: null,
       },
       "booking_new",
     );
@@ -759,22 +932,45 @@ export class FakeProvider implements ConnectivityProvider {
 
   modifyBooking(
     bookingId: string,
-    change: { departureDate?: string; days?: Record<string, number> },
+    change: {
+      arrivalDate?: string;
+      departureDate?: string;
+      /** The new price of each room, night by night. */
+      days?: Record<string, number>;
+      /** How many rooms it is for now. */
+      rooms?: number;
+      /** All the channel says this time, so `{}` leaves out what it said before. */
+      told?: Told;
+      /** The guest gives another card. */
+      guarantee?: BookingRevisionPayload["guarantee"];
+    },
   ): BookingRevisionPayload {
-    const prev = this.bookings.get(bookingId);
-    if (!prev) throw new ContractError("unknown booking", { bookingId });
-    const room = prev.rooms[0]!;
-    const days = change.days ?? room.days;
+    const before = this.bookings.get(bookingId);
+    if (!before) throw new ContractError("unknown booking", { bookingId });
+    const { arrivalHour, wishes, ...prev } = before;
+    const again = { ...(arrivalHour ? { arrivalHour } : {}), ...(wishes ? { wishes } : {}) };
+    const rooms = Array.from({ length: change.rooms ?? prev.rooms.length }, (_, i) => {
+      const room = prev.rooms[i] ?? prev.rooms[0]!;
+      return {
+        ...room,
+        checkinDate: change.arrivalDate ?? room.checkinDate,
+        checkoutDate: change.departureDate ?? room.checkoutDate,
+        days: change.days ?? room.days,
+      };
+    });
     return this.emitRevision(
       {
         ...prev,
+        ...(change.told ?? again),
+        ...(change.guarantee ? { guarantee: change.guarantee } : {}),
         revisionId: Id.next(),
         systemId: String(this.systemSeq++),
         status: "modified",
         insertedAt: this.now(),
+        arrivalDate: change.arrivalDate ?? prev.arrivalDate,
         departureDate: change.departureDate ?? prev.departureDate,
-        amount: Object.values(days).reduce((a, b) => a + b, 0),
-        rooms: [{ ...room, checkoutDate: change.departureDate ?? room.checkoutDate, days }],
+        amount: rooms.flatMap((r) => Object.values(r.days)).reduce((a, b) => a + b, 0),
+        rooms,
       },
       "booking_modification",
     );
@@ -795,7 +991,8 @@ export class FakeProvider implements ConnectivityProvider {
     );
   }
 
-  private emitRevision(rev: BookingRevisionPayload, event: string): BookingRevisionPayload {
+  private emitRevision(said: BookingRevisionPayload, event: string): BookingRevisionPayload {
+    const rev = { ...said, raw: asChannexWrites(said) };
     this.bookings.set(rev.bookingId, rev);
     this.unacked.set(rev.revisionId, rev);
     this.ledger.emitted.push(rev);
@@ -826,13 +1023,41 @@ export class FakeProvider implements ConnectivityProvider {
               ? -1
               : 1,
       );
-    const page = cursor ? Number(cursor) : 1;
-    const size = 10;
-    const slice = all.slice((page - 1) * size, page * size);
-    return {
-      revisions: slice,
-      ...(page * size < all.length ? { nextCursor: String(page + 1) } : {}),
-    };
+    const { slice, ...next } = pageOf(all, cursor);
+    const unreadable = [...this.unreadable.values()].flatMap(({ propertyId: at, ...r }) =>
+      at === propertyId ? [r] : [],
+    );
+    return { revisions: slice, ...(unreadable.length > 0 ? { unreadable } : {}), ...next };
+  }
+
+  /** Test helper: a revision in the feed that does not read as one, until the answer is called. */
+  emitUnreadable(propertyId: string, r: UnreadableRevision): () => void {
+    this.unreadable.set(r.revisionId, { ...r, propertyId });
+    return () => void this.unreadable.delete(r.revisionId);
+  }
+  /** Test helper: another system on the same account acknowledged these before we saw them. */
+  acknowledgeElsewhere(...revisions: BookingRevisionPayload[]): void {
+    for (const r of revisions) if (this.unacked.delete(r.revisionId)) this.acked.add(r.revisionId);
+  }
+
+  async listBookings(
+    query: { propertyId: string; departureFrom: string },
+    cursor: string | undefined,
+    meta: CallMeta,
+  ): Promise<RemoteBookingPage> {
+    this.guard("bookings.list", meta);
+    const all = [...this.bookings.values()]
+      .filter((b) => b.propertyId === query.propertyId && b.departureDate >= query.departureFrom)
+      .map((b) => ({
+        id: b.bookingId,
+        revisionId: b.revisionId,
+        status: b.status,
+        arrivalDate: b.arrivalDate,
+        departureDate: b.departureDate,
+        bookedAt: this.ledger.emitted.find((r) => r.bookingId === b.bookingId)!.insertedAt,
+      }));
+    const { slice, ...next } = pageOf(all, cursor);
+    return { bookings: slice, ...next };
   }
 
   async ackBookingRevisions(ids: string[], meta: CallMeta): Promise<void> {
@@ -861,6 +1086,32 @@ export class FakeProvider implements ConnectivityProvider {
     return r;
   }
 
+  /** In whose words the next reports are refused, one after the other (docs of Booking.com's Reporting API). */
+  readonly refusesReports: string[] = [];
+
+  /** Booking.com is the only one that listens, and what it is told ends the booking or asks for a card. */
+  async reportBooking(ref: ProviderRef, report: BookingReport, meta: CallMeta): Promise<void> {
+    const op = `bookings.${report.kind}`;
+    const fault = this.guard(op, meta);
+    const refuse = (words: string): never => {
+      throw new ValidationError(`${op}: ${words}`, { op, status: 422 });
+    };
+    const b = this.bookings.get(ref.id);
+    if (!b) return refuse("Resource Not Found");
+    if (b.otaName !== "Booking.com") return refuse("Method Not Supported");
+    const no = this.refusesReports.shift();
+    if (no) return refuse(no);
+    if (b.status === "cancelled") return refuse("Not able to cancel unmodifiable booking.");
+    const card = b.guarantee?.maskedNumber ?? "";
+    if (report.kind === "invalid_card") {
+      if (this.badCards.get(ref.id) === card) return refuse("Card is already marked as invalid");
+      this.badCards.set(ref.id, card);
+    }
+    this.ledger.bookingReports.push({ bookingId: ref.id, report, dedupeKey: meta.dedupeKey });
+    if (report.kind !== "invalid_card") this.cancelBooking(ref.id);
+    if (fault === "lost_answer") throw new TransientError(`${op}: the answer got lost`);
+  }
+
   // ---- messaging + reviews (spec 05 §5.8, spec 09) -----------------------------------
 
   /**
@@ -878,6 +1129,8 @@ export class FakeProvider implements ConnectivityProvider {
     guestLanguage?: string;
     authorType?: "guest" | "system";
     kind?: "booking" | "inquiry";
+    /** Photos and documents they send along; a message may be nothing else. */
+    files?: Array<{ filename: string; contentType: string; bytes: Uint8Array }>;
   }): { threadId: string; messageId: string } {
     const at = this.stamp();
     let thread = input.threadId ? this.threads.get(input.threadId) : undefined;
@@ -904,7 +1157,11 @@ export class FakeProvider implements ConnectivityProvider {
       authorType: input.authorType ?? "guest",
       body: input.body,
       sentAt: at,
-      attachments: [],
+      attachments: (input.files ?? []).map(({ filename, contentType, bytes }) => {
+        const id = `attachments/${Id.next()}/${encodeURIComponent(filename)}`;
+        this.files.set(id, { bytes, contentType });
+        return { id, filename, contentType };
+      }),
     };
     thread.messages.push(message);
     thread.state = "open";
@@ -1127,7 +1384,7 @@ export class FakeProvider implements ConnectivityProvider {
    * are how tests see a failed delivery rendered as failed (spec 09 §9.2).
    */
   async sendMessage(m: OutboundMessage, meta: CallMeta): Promise<ProviderRef> {
-    this.guard("messages.send", meta);
+    const fault = this.guard("messages.send", meta);
     let thread = this.threads.get(m.threadId);
     if (!thread && m.threadId.startsWith("booking:")) {
       const bookingId = m.threadId.slice("booking:".length);
@@ -1172,6 +1429,7 @@ export class FakeProvider implements ConnectivityProvider {
       body: m.body,
       dedupeKey: meta.dedupeKey,
     });
+    if (fault === "lost_answer") throw new TransientError("messages.send: the answer got lost");
     return { id: message.id };
   }
   async uploadAttachment(a: AttachmentUpload, meta: CallMeta): Promise<ProviderRef> {
@@ -1179,6 +1437,12 @@ export class FakeProvider implements ConnectivityProvider {
     const id = Id.next();
     this.attachments.set(id, a);
     return { id };
+  }
+  async downloadAttachment(ref: ProviderRef, meta: CallMeta): Promise<RemoteFile> {
+    this.guard("attachments.read", meta);
+    const file = this.files.get(ref.id) ?? this.attachments.get(ref.id);
+    if (!file) throw new ValidationError("attachments.read: not found", { id: ref.id });
+    return { bytes: file.bytes, contentType: file.contentType };
   }
   async closeThread(ref: ProviderRef, _reason: CloseReason, meta: CallMeta): Promise<void> {
     this.guard("threads.close", meta);

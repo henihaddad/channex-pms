@@ -23,6 +23,7 @@ import {
 import { createLogger } from "@pms/runtime";
 import { extendHorizons } from "./horizon.js";
 import { runScheduledRateImports } from "./pricing.js";
+import { undoBulkOperation } from "./undo.js";
 
 /**
  * The scheduled rate import (spec 06 §6.5b) end to end: a pull reaches the engine, the
@@ -224,5 +225,28 @@ describe("auto-apply writes through the ARI path", () => {
     );
     expect(later[0]).toMatchObject({ applied: true, cellCount: 1, held: 0 });
     expect(await rate("2026-09-10")).toBe(12000);
+  });
+
+  it("takes an undone import back whole: the corrected one finds the night as it was", async () => {
+    await settings({ enabled: true, autoApply: true, guardRails: {}, holdHours: 48 });
+    const of = (priceMinor: number) => {
+      const rows = [{ date: "2026-09-20", listingRef: "L1", priceMinor }];
+      return runScheduledRateImports(deps({ pricelabs: new FakeRateImportProvider(rows) }));
+    };
+    const before = await rate("2026-09-20");
+    expect((await of(1_300))[0]).toMatchObject({ applied: true, cellCount: 1 });
+    const undone = await run(async (tx) => {
+      const [op] = await new DrizzlePropertyRepository(tx, ORG).listBulkOperations(propertyId, 1);
+      return undoBulkOperation(tx, ORG, {
+        propertyId,
+        operationId: op!.id,
+        nowMs: Date.parse(clock.now().toString()),
+      });
+    });
+    expect(undone).toMatchObject({ ok: true, cellCount: 1 });
+    expect(await rate("2026-09-20")).toBe(before);
+    // nobody priced this night by hand: taking an import back is not a price of its own (YR-5)
+    expect((await of(13_000))[0]).toMatchObject({ applied: true, cellCount: 1, held: 0 });
+    expect(await rate("2026-09-20")).toBe(13_000);
   });
 });

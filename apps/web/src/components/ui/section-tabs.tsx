@@ -59,5 +59,5 @@ export function SectionTabsSlot() {
   // still tells the shell not to draw its own row.
   if (tabs === false) return <div className="section-tabs-slot hidden" />;
   if (!tabs) return null;
-  return <div className="section-tabs-slot">{tabs}</div>;
+  return <div className="section-tabs-slot print:hidden">{tabs}</div>;
 }

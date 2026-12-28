@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHmac } from "node:crypto";
 import {
   createProperty,
   FakeBillingProvider,
@@ -7,7 +7,6 @@ import {
   Id,
   QUOTA_EXEMPT,
   type BillingProvider,
-  type Crypto,
 } from "@pms/core";
 import { createTestDb } from "@pms/db/testing";
 import {
@@ -15,6 +14,8 @@ import {
   DrizzleOperatorRepository,
   DrizzlePlatformRepository,
   DrizzlePropertyRepository,
+  enqueueOutbox,
+  EXPORTED,
   rawRows,
   schema,
   sql,
@@ -22,7 +23,7 @@ import {
   withTenant,
   type DbHandle,
 } from "@pms/db";
-import { createLogger } from "@pms/runtime";
+import { createCrypto, createLogger, DEV_MASTER_KEY } from "@pms/runtime";
 import { queueAriPush } from "./ari-events.js";
 import { integrationUsage } from "./integrations.js";
 import { recomputeAvailability } from "./availability.js";
@@ -57,12 +58,7 @@ const ORG = Id.next();
 const USER = Id.next();
 const log = createLogger({ level: "silent", service: "test" });
 const clock = new FakeClock("2026-06-30T09:00:00Z");
-const crypto: Crypto = {
-  randomToken: () => randomBytes(8).toString("hex"),
-  sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
-  seal: async (p) => `s:${p}`,
-  open: async (p) => p.slice(2),
-};
+const crypto = createCrypto(DEV_MASTER_KEY);
 const billing = new FakeBillingProvider();
 const mails: Array<{ to: string; template: string }> = [];
 const received: Array<{ headers: Record<string, string>; body: string }> = [];
@@ -125,6 +121,7 @@ beforeAll(async () => {
       scopeType: "organization",
       scopeId: ORG,
     });
+    await tx.insert(schema.orgMembership).values({ userId: USER, orgId: ORG });
   });
   const created = await withTenant(
     handle.db,
@@ -283,7 +280,6 @@ describe("metering and plans (§12.5)", () => {
       await recomputeAvailability(
         tx,
         ORG,
-        propertyId,
         roomTypeId,
         "2026-07-25",
         "2026-07-26",
@@ -451,7 +447,7 @@ describe("plugins (§12.7, ADR-0004)", () => {
     await run(async (tx) => {
       await queueAriPush(tx, ORG, propertyId, Date.parse(clock.now().toString()), "test");
       await tx.execute(
-        sql`update outbox_event set published_at = now(), occurred_at = ${clock.now().toString()} where published_at is null`,
+        sql`update outbox_event set published_at = ${clock.now().toString()} where published_at is null`,
       );
     });
     const r = await deliverPluginEvents(deps, ORG);
@@ -478,7 +474,7 @@ describe("plugins (§12.7, ADR-0004)", () => {
           `fail${String(i)}`,
         );
         await tx.execute(
-          sql`update outbox_event set published_at = now(), occurred_at = ${clock.now().toString()} where published_at is null`,
+          sql`update outbox_event set published_at = ${clock.now().toString()} where published_at is null`,
         );
       });
       clock.advance({ minutes: 1 });
@@ -491,13 +487,76 @@ describe("plugins (§12.7, ADR-0004)", () => {
     expect(deliveries.some((x) => x.state === "failed")).toBe(true);
     pluginStatus = 200;
   });
+
+  it("an event that goes out later than others of its time is delivered all the same, and none twice", async () => {
+    clock.advance({ hours: 1 });
+    const { id: pluginId } = await run((tx) =>
+      installPlugin(deps, tx, ORG, {
+        manifest: {
+          key: "late-notify",
+          name: "Late",
+          version: "1.0.0",
+          events: ["late."],
+          extensionPoints: ["notification_sink"],
+          permissions: [],
+          compatibleCore: ">=1",
+        },
+        endpointUrl: "https://plugin.example/hook",
+        config: {},
+        installedBy: USER,
+      }),
+    );
+    clock.advance({ minutes: 1 });
+    /** Something happens now; the queue may be away and take the event only later. */
+    const happens = (type: string) =>
+      run((tx) =>
+        enqueueOutbox(tx, {
+          type,
+          orgId: ORG,
+          aggregate: { kind: "property", id: propertyId as Id },
+          payload: {},
+          occurredAt: clock.now().toString(),
+          dedupeKey: type,
+        }),
+      );
+    const goesOut = (type: string) =>
+      run((tx) =>
+        tx.execute(
+          sql`update outbox_event set published_at = ${clock.now().toString()} where type = ${type}`,
+        ),
+      );
+    const told = async () => {
+      await deliverPluginEvents(deps, ORG);
+      const all = await run((tx) =>
+        rawRows<{ event_type: string }>(
+          tx,
+          sql`select event_type from plugin_delivery where plugin_id = ${pluginId} order by created_at, id`,
+        ),
+      );
+      return all.map((d) => d.event_type);
+    };
+
+    await happens("late.first");
+    await happens("late.second");
+    await goesOut("late.second");
+    expect(await told()).toEqual(["late.second"]);
+    clock.advance({ minutes: 30 });
+    await goesOut("late.first");
+    expect(await told()).toEqual(["late.second", "late.first"]);
+    clock.advance({ minutes: 1 }); // the last minutes are read again
+    expect(await told()).toEqual(["late.second", "late.first"]);
+  });
 });
 
 describe("offboarding (§12.3)", () => {
-  it("exports everything the tenant owns, readable, then purges to a tombstone after the grace period", async () => {
-    const exportId = await repo((r) => r.requestExport(USER));
+  it("exports everything the tenant owns, readable for them and sealed here, for thirty days", async () => {
+    const id = await repo((r) => r.requestExport(USER));
     expect(await runExports(deps, ORG)).toBe(1);
-    const bundle = JSON.parse((await repo((r) => r.exportBundle(exportId)))!) as {
+    const read = () => repo((r) => r.exportBundle(id, clock.now().toString()));
+    const listed = async () =>
+      (await repo((r) => r.exports(clock.now().toString()))).find((e) => e.id === id);
+    const text = (await read())!;
+    const bundle = JSON.parse(text) as {
       format: string;
       counts: Record<string, number>;
       tables: Record<string, unknown[]>;
@@ -505,30 +564,56 @@ describe("offboarding (§12.3)", () => {
     expect(bundle.format).toBe("channex-pms-export/1");
     expect(bundle.counts.properties).toBe(2);
     expect(bundle.counts.audit_log).toBeGreaterThan(0);
-    expect(Object.keys(bundle.tables)).toEqual(
-      expect.arrayContaining([
-        "bookings",
-        "guests",
-        "messages",
-        "invoices",
-        "availability_history",
-      ]),
+    expect(Object.keys(bundle.tables)).toEqual([
+      ...["organization", "team"],
+      ...Object.keys(EXPORTED),
+    ]);
+    expect(bundle.tables.team).toEqual([
+      {
+        ...{ id: USER, name: "Mia", email: "owner@example.com" },
+        roles: [{ role: "org_owner", scope: "organization", scope_id: ORG }],
+      },
+    ]);
+    // it holds all there is about every guest: nobody reads it in the database
+    const [row] = await run((tx) =>
+      rawRows<{ bundle: string }>(tx, sql`select bundle from data_export where id = ${id}`),
     );
-    await run((tx) =>
-      transitionTenant(deps, tx, ORG, "offboarding_requested", { type: "user", id: USER }),
-    );
-    expect(await orgState()).toBe("offboarding");
-    expect(
-      await withoutTenant(handle.db, (tx) => new DrizzleOperatorRepository(tx).syncingOrgIds()),
-    ).not.toContain(ORG);
+    expect(row?.bundle).toMatch(/^v1\./);
+    expect(await listed()).toMatchObject({ state: "ready", bytes: Buffer.byteLength(text) });
+
+    const start = clock.now().toString();
     clock.advance({ hours: 24 * 31 });
-    const staleAt = new Date(Date.parse(clock.now().toString()) - 40 * 86_400_000).toISOString();
-    await withoutTenant(handle.db, (tx) =>
-      tx.execute(
-        sql`update organization set updated_at = ${staleAt}::timestamptz where id = ${ORG}`,
-      ),
-    );
-    expect(await purgeOffboardedTenants(deps, 30)).toBe(1);
+    expect(await read()).toBeNull();
+    expect(await listed()).toMatchObject({ state: "expired" });
+    clock.set(start);
+  });
+
+  it("closes an account with a way back, then purges it to a tombstone", async () => {
+    const by = { type: "user" as const, id: USER };
+    const before = await repo((r) => r.orgState());
+    const syncing = () =>
+      withoutTenant(handle.db, (tx) => new DrizzleOperatorRepository(tx).syncingOrgIds());
+    expect(before.closing).toBeNull();
+    await run((tx) => transitionTenant(deps, tx, ORG, "offboarding_requested", by));
+    expect(await repo((r) => r.orgState())).toMatchObject({
+      state: "offboarding",
+      closing: { from: before.state, since: clock.now().toString() },
+    });
+    // neither pushed to, nor metered, nor charged from now on
+    expect(await syncing()).not.toContain(ORG);
+
+    // somebody changes their mind: everything is back as it was, and nothing of the closing stays
+    await run((tx) => transitionTenant(deps, tx, ORG, "stayed", by));
+    expect(await repo((r) => r.orgState())).toEqual(before);
+    expect(await syncing()).toContain(ORG);
+    expect(await run((tx) => transitionTenant(deps, tx, ORG, "stayed", by))).toBeNull();
+
+    // closed again, for good: nothing is deleted a day too early
+    await run((tx) => transitionTenant(deps, tx, ORG, "offboarding_requested", by));
+    clock.advance({ hours: 24 * 29 });
+    expect(await purgeOffboardedTenants(deps)).toBe(0);
+    clock.advance({ hours: 24 * 2 });
+    expect(await purgeOffboardedTenants(deps)).toBe(1);
     const [left] = await withoutTenant(handle.db, (tx) =>
       rawRows<{ n: number }>(
         tx,

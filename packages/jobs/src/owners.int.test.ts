@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  byText,
   createProperty,
   FakeClock,
+  FakePaymentProvider,
   FakePayoutProvider,
   Id,
   ingestProperty,
@@ -14,6 +16,7 @@ import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   BookingRepositoryPerCall,
+  DrizzleAnalyticsRepository,
   DrizzleOperationsRepository,
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
@@ -23,6 +26,7 @@ import {
   withoutTenant,
   withTenant,
   type DbHandle,
+  writeAbsence,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import {
@@ -35,7 +39,8 @@ import {
   sendStatement,
 } from "./owners.js";
 import { moneyQueue } from "./financials.js";
-import { financialOverview, paymentRuleStats } from "./financial-overview.js";
+import { guestsToChase } from "./guest-money/index.js";
+import { financialOverview, guestPaymentStats } from "./financial-overview.js";
 import { textPdf } from "./statement-pdf.js";
 
 /**
@@ -56,12 +61,14 @@ const clock = new FakeClock("2026-05-03T09:00:00Z");
 const crypto: Crypto = {
   randomToken: () => randomBytes(8).toString("hex"),
   sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `s:${p}`,
   open: async (p) => p.slice(2),
 };
 const fake = new FakeProvider({ seed: 5, rules: [] });
 fake.nowSource = () => clock.now().toString();
 const payouts = new FakePayoutProvider();
+const payments = new FakePaymentProvider();
 const mails: Array<{ to: string; template: string }> = [];
 const deps = {
   clock,
@@ -469,7 +476,8 @@ describe("closing April for one owner", () => {
 
 /** Spec 11 §11.6: the money queue reads the same rows these tests just created. */
 describe("what money needs from a person today", () => {
-  const queue = () => asSystem(handle.db, ORG, (tx) => moneyQueue({ crypto, clock }, tx, ORG));
+  const queue = () =>
+    asSystem(handle.db, ORG, (tx) => moneyQueue({ crypto, clock, payments }, tx, ORG));
 
   it("lists every statement by the state it is actually in, with the statement's own net", async () => {
     const q = await queue();
@@ -518,62 +526,95 @@ describe("what money needs from a person today", () => {
       });
   });
 
-  it("finds a folio that has been charged and not paid, and drops it once it is", async () => {
+  /** A stay with a folio of its own, that owes exactly `minor` from the day of arrival. */
+  const owes = async (
+    minor: number,
+  ): Promise<{ id: string; folioId: string; currency: string }> => {
     const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string; currency: string }>(
+      rawRows<{ id: string; currency: string; total: number }>(
         tx,
-        sql`select id, currency from booking where status <> 'cancelled' limit 1`,
+        sql`select b.id, b.currency, b.total_amount_minor::float8 as total from booking b
+            where b.status <> 'cancelled' and b.arrival_date <= '2026-05-01'
+              and not exists (select 1 from folio f where f.booking_id = b.id) order by b.id limit 1`,
       ),
     );
     const folioId = Id.next();
-    await asSystem(handle.db, ORG, (tx) =>
-      rawRows(
-        tx,
+    await asSystem(handle.db, ORG, async (tx) => {
+      await tx.execute(
         sql`insert into folio (id, org_id, property_id, booking_id, label, currency)
             select ${folioId}, ${ORG}, property_id, id, 'Main', ${b!.currency} from booking where id = ${b!.id}`,
-      ),
-    );
-    await asSystem(handle.db, ORG, (tx) =>
-      rawRows(
-        tx,
+      );
+      await tx.execute(
         sql`insert into folio_line (id, org_id, folio_id, kind, description, date, amount_minor)
-            values (${Id.next()}, ${ORG}, ${folioId}, 'extra', 'Late checkout', '2026-05-02', 4500)`,
-      ),
-    );
-    const owing = (await queue()).unpaidFolios.find((f) => f.bookingId === b!.id);
-    expect(owing).toMatchObject({ balanceMinor: 4500, currency: b!.currency });
+            values (${Id.next()}, ${ORG}, ${folioId}, 'extra', 'Late checkout', '2026-05-02', ${minor})`,
+      );
+      // the room itself was paid at the desk
+      await tx.execute(
+        sql`insert into payment (id, org_id, folio_id, method, amount_minor, state, received_at)
+            values (${Id.next()}, ${ORG}, ${folioId}, 'cash', ${b!.total}, 'captured', '2026-05-01T12:00:00Z')`,
+      );
+    });
+    return { id: b!.id, folioId, currency: b!.currency };
+  };
 
-    // paying it clears the row; a refund row is negative, so counting it would put it back
-    await asSystem(handle.db, ORG, (tx) =>
-      rawRows(
-        tx,
-        sql`insert into payment (id, org_id, folio_id, method, amount_minor, state)
-            values (${Id.next()}, ${ORG}, ${folioId}, 'card', 4500, 'captured')`,
-      ),
-    );
-    expect((await queue()).unpaidFolios.find((f) => f.bookingId === b!.id)).toBeUndefined();
+  it("finds a guest who still owes something, and drops them once they have paid", async () => {
+    const b = await owes(4500);
+    const row = (await queue()).guestsOwing.rows.find((g) => g.bookingId === b.id);
+    // nobody agreed a day for it, so it is for a person to ask
+    expect(row).toMatchObject({ amountMinor: 4500, currency: b.currency, asks: 0, next: "person" });
+    const pay = (minor: number, state: string) =>
+      asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`insert into payment (id, org_id, folio_id, method, amount_minor, state, provider_ref, received_at)
+              values (${Id.next()}, ${ORG}, ${b.folioId}, 'card', ${minor}, ${state}, 'pi_1', '2026-05-03T08:00:00Z')`,
+        ),
+      );
+    // the host's assistant reads the same list, for one listing when it wants
+    const listed = (q: { limit: number; propertyId?: string }) =>
+      asSystem(handle.db, ORG, (tx) => guestsToChase({ crypto, clock, payments }, tx, ORG, q));
+    const first = await listed({ limit: 1, propertyId: row!.propertyId });
+    expect(first.rows).toHaveLength(1);
+    expect(first.total).toBeGreaterThanOrEqual(1);
+    expect(await listed({ limit: 5, propertyId: Id.next() })).toEqual({ rows: [], total: 0 });
+    await pay(4500, "captured");
+    expect((await queue()).guestsOwing.rows.find((g) => g.bookingId === b.id)).toBeUndefined();
+    expect((await queue()).toGiveBack.rows.find((g) => g.bookingId === b.id)).toBeUndefined();
+    // paid twice: now the host owes the guest, and says so until it is on its way back
+    await pay(4500, "captured");
+    expect((await queue()).toGiveBack.rows.find((g) => g.bookingId === b.id)).toMatchObject({
+      amountMinor: 4500,
+    });
+    await pay(-4500, "refunding");
+    expect((await queue()).toGiveBack.rows.find((g) => g.bookingId === b.id)).toBeUndefined();
   });
 
-  it("lists an instalment due today and ignores one due later", async () => {
+  it("lists an instalment due today, says it is asked for by itself, and ignores one due later", async () => {
     const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string }>(tx, sql`select id from booking limit 1`),
+      rawRows<{ id: string; currency: string }>(
+        tx,
+        sql`insert into booking (id, org_id, property_id, channex_booking_id, ota_name, status, currency, total_amount_minor,
+              arrival_date, departure_date, last_revision_inserted_at, mapping_state)
+            select ${Id.next()}, org_id, property_id, 'bk-instalments', 'direct', 'new', currency, 11100,
+              '2026-08-01', '2026-08-04', last_revision_inserted_at, mapping_state from booking limit 1
+            returning id, currency`,
+      ),
     );
-    const add = (dueOn: string, amount: number) =>
+    const add = (dueOn: string, amount: number, position: number) =>
       asSystem(handle.db, ORG, (tx) =>
-        rawRows(
-          tx,
-          sql`insert into payment_schedule (id, org_id, booking_id, rule_id, name, due_on, amount_minor, currency, state)
-              values (${Id.next()}, ${ORG}, ${b!.id}, null, 'Balance', ${dueOn}, ${amount}, 'EUR', 'scheduled')`,
+        tx.execute(
+          sql`insert into payment_schedule (id, org_id, booking_id, rule_id, name, position, due_on, amount_minor, currency, state)
+              values (${Id.next()}, ${ORG}, ${b!.id}, null, 'Balance', ${position}, ${dueOn}, ${amount}, ${b!.currency}, 'scheduled')`,
         ),
       );
     const today = clock.today("UTC").toString();
-    await add(today, 1200);
-    await add("2099-01-01", 9900);
-    const due = (await queue()).instalmentsDue;
-    expect(due.map((d) => d.amountMinor)).toContain(1200);
-    expect(due.map((d) => d.amountMinor)).not.toContain(9900);
-    expect(due.every((d) => d.dueOn <= today)).toBe(true);
-    expect(due.find((d) => d.amountMinor === 1200)?.currency).toBe("EUR");
+    await add(today, 1200, 0);
+    await add("2099-01-01", 9900, 1);
+    expect((await queue()).guestsOwing.rows.find((g) => g.bookingId === b!.id)).toMatchObject({
+      amountMinor: 1200,
+      currency: b!.currency,
+      since: today,
+      next: "ask",
+    });
   });
 });
 
@@ -584,9 +625,12 @@ describe("the financials overview", () => {
 
   it("owes what the money queue owes and owes the owners what their statements say", async () => {
     const o = await overview();
-    const q = await asSystem(handle.db, ORG, (tx) => moneyQueue({ crypto, clock }, tx, ORG));
-    expect(o.balanceDueCount).toBe(q.unpaidFolios.length);
-    const owed = q.unpaidFolios.reduce((a, f) => a + f.balanceMinor, 0);
+    const q = await asSystem(handle.db, ORG, (tx) =>
+      moneyQueue({ crypto, clock, payments }, tx, ORG),
+    );
+    expect(o.balanceDueCount).toBeGreaterThan(0);
+    expect(o.balanceDueCount).toBe(q.guestsOwing.total);
+    const owed = q.guestsOwing.rows.reduce((a, g) => a + g.amountMinor, 0);
     expect(o.balanceDue.reduce((a, c) => a + c.minor, 0)).toBe(owed);
     const open = [
       ...(await repo((r) => r.statements({ state: "draft" }))),
@@ -602,36 +646,49 @@ describe("the financials overview", () => {
 
   it("lists payments in and expenses out, signed, newest first", async () => {
     const o = await overview();
-    const payment = o.transactions.find((t) => t.kind === "payment");
-    expect(payment).toMatchObject({ amountMinor: 4500, method: "card", state: "captured" });
+    const payment = o.transactions.find((t) => t.kind === "payment" && t.method === "card");
+    expect(payment).toMatchObject({ amountMinor: 4500, state: "captured" });
     for (const t of o.transactions.filter((x) => x.kind === "expense" || x.kind === "owner_payout"))
       expect(t.amountMinor).toBeLessThanOrEqual(0);
   });
 
-  it("counts what the rules collected, what failed and what is retrying", async () => {
-    const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string }>(tx, sql`select id from booking limit 1`),
-    );
-    const add = (state: string, attempts: number, amount: number) =>
-      asSystem(handle.db, ORG, (tx) =>
-        rawRows(
-          tx,
-          sql`insert into payment_schedule (id, org_id, booking_id, rule_id, name, due_on, amount_minor, currency, state, attempts, settled_at)
-              values (${Id.next()}, ${ORG}, ${b!.id}, null, ${`Deposit ${state}`}, ${clock.today("UTC").toString()}, ${amount}, 'EUR', ${state}, ${attempts},
-                      ${state === "paid" ? clock.now().toString() : null})`,
-        ),
-      );
-    const before = await asSystem(handle.db, ORG, (tx) => paymentRuleStats({ clock }, tx));
-    await add("paid", 1, 3000);
-    await add("failed", 1, 700);
-    await add("scheduled", 2, 800);
-    const after = await asSystem(handle.db, ORG, (tx) => paymentRuleStats({ clock }, tx));
-    expect(after.collectedCount).toBe(before.collectedCount + 1);
+  it("counts what guests paid online, what is late, held and given back", async () => {
+    const stats = () => asSystem(handle.db, ORG, (tx) => guestPaymentStats({ clock }, tx, ORG));
     const eur = (xs: Array<{ currency: string; minor: number }>) =>
       xs.find((x) => x.currency === "EUR")?.minor ?? 0;
-    expect(eur(after.collected30d)).toBe(eur(before.collected30d) + 3000);
-    expect(after.failed).toBe(before.failed + 1);
-    expect(after.retrying).toBe(before.retrying + 1);
+    const before = await stats();
+    const [f] = await asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ id: string; booking_id: string }>(
+        tx,
+        sql`select id, booking_id from folio where currency = 'EUR' limit 1`,
+      ),
+    );
+    const row = (minor: number, state: string, ref: string | null) =>
+      asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`insert into payment (id, org_id, folio_id, method, amount_minor, state, provider_ref, received_at)
+              values (${Id.next()}, ${ORG}, ${f!.id}, 'card', ${minor}, ${state}, ${ref}, '2026-05-03T08:30:00Z')`,
+        ),
+      );
+    await row(3000, "captured", "pi_2");
+    // a card on the terminal in the lobby is not a payment online
+    await row(700, "captured", null);
+    await row(-1000, "refunded", "re_2");
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(
+        sql`insert into deposit (id, org_id, booking_id, amount_minor, currency, opens_days_before, return_days_after,
+              state, how, provider_ref, held_at, return_on)
+            values (${Id.next()}, ${ORG}, ${f!.booking_id}, 25000, 'EUR', 2, 1,
+              'held', 'charge', 'pi_3', '2026-05-01T12:00:00Z', '2026-05-09')`,
+      ),
+    );
+    const after = await stats();
+    expect(after.onlineCount).toBe(before.onlineCount + 1);
+    expect(eur(after.online)).toBe(eur(before.online) + 3000);
+    expect(after.refundsCount).toBe(before.refundsCount + 1);
+    expect(eur(after.refunds)).toBe(eur(before.refunds) + 1000);
+    expect(eur(after.held)).toBe(eur(before.held) + 25_000);
+    expect(after.lateCount).toBe((await overview()).balanceDueCount);
   });
 });
 
@@ -652,5 +709,181 @@ describe("the statement schedule", () => {
       generateDueStatements({ db: handle.db, ...deps }, ORG, (fn) => fn(tx)),
     );
     expect(r).toEqual({ generated: expect.any(Number), refreshed: expect.any(Number) });
+  });
+});
+
+/** Channels list taxes and cleaning in the currency's smallest unit, whatever that is. */
+describe("a listing in Tunisian dinars", () => {
+  it("passes the cleaning fee on and takes the withheld tax off at what they really are", async () => {
+    const tnd = await withTenant(
+      handle.db,
+      { orgId: ORG, actor: { type: "system", id: "t" } },
+      (tx) =>
+        createProperty(
+          {
+            repo: new DrizzlePropertyRepository(tx, ORG),
+            clock,
+            orgId: ORG,
+            horizonDays: 60,
+            webhookCredentials: async () => ({ token: "tok-tnd", secretSealed: "s:x" }),
+          },
+          { title: "Dar Sidi", kind: "single_unit", currency: "TND", timezone: "Africa/Tunis" },
+        ),
+    );
+    if (!tnd.ok) throw tnd.error;
+    const place = tnd.value.property.id;
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(
+        sql`update property set state = 'live', channex_property_id = ${place} where id = ${place}`,
+      ),
+    );
+    const { agreementKey: key } = await repo((r) =>
+      r.saveAgreement(
+        terms({
+          propertyId: place,
+          currency: "TND",
+          commissionBasis: "net_of_tax",
+          cleaningFees: { kind: "passed" },
+        }),
+      ),
+    );
+    fake.emitBooking({
+      propertyId: place,
+      roomTypeId: tnd.value.roomTypes[0]!.id,
+      ratePlanId: tnd.value.ratePlans[0]!.id,
+      arrivalDate: "2026-04-06",
+      departureDate: "2026-04-08",
+      days: { "2026-04-06": 180_500, "2026-04-07": 180_500 },
+      currency: "TND",
+      services: [{ name: "Cleaning fee", amount: 55_250, isInclusive: false, type: "cleaning" }],
+      taxes: [
+        { name: "Sales tax", amount: 12_000, isInclusive: true, withheldByOta: true },
+        // taken from the guest on top of the price: nothing the owner ever had
+        { name: "City tax", amount: 6_000, isInclusive: false, withheldByOta: true },
+      ],
+    });
+    await ingestProperty(
+      {
+        provider: fake,
+        repo: new BookingRepositoryPerCall(handle.db, ORG, crypto),
+        clock,
+        orgId: ORG,
+        log,
+      },
+      place,
+      { dedupeKey: "t:tnd", requestId: "t" },
+    );
+    const made = await generateStatement({ db: handle.db, ...deps }, ORG, key, APRIL);
+    const { totals } = (await repo((r) => r.statement(made!.id)))!;
+    expect(totals).toMatchObject({ grossRevenue: 361_000, withheldTax: 12_000, cleaning: 55_250 });
+    // and the reports read the same tax from the same revision
+    const [fact] = await asSystem(handle.db, ORG, async (tx) => {
+      await new DrizzleAnalyticsRepository(tx, ORG).rebuild(APRIL.from, APRIL.to);
+      return rawRows<{ withheld: number }>(
+        tx,
+        sql`select sum(withheld_tax_minor)::int as withheld from fact_room_night where property_id = ${place}`,
+      );
+    });
+    expect(fact!.withheld).toBe(12_000);
+  });
+});
+
+/** Spec 17 §17.2: an owner is paid for the rooms that were slept in, whoever else booked with them. */
+describe("two rooms, and nobody came for one of them", () => {
+  it("the owner gets the other room, and what an earlier statement paid too much comes off the next", async () => {
+    const made = await withTenant(
+      handle.db,
+      { orgId: ORG, actor: { type: "system", id: "t" } },
+      (tx) =>
+        createProperty(
+          {
+            repo: new DrizzlePropertyRepository(tx, ORG),
+            clock,
+            orgId: ORG,
+            horizonDays: 60,
+            webhookCredentials: async () => ({ token: "tok-two", secretSealed: "s:x" }),
+          },
+          {
+            title: "Casa Dupla",
+            kind: "multi_unit",
+            currency: "EUR",
+            timezone: "Europe/Lisbon",
+            roomTypes: [{ title: "Double", countOfRooms: 2, occAdults: 2, occChildren: 0 }],
+            ratePlans: [{ title: "Standard", baseRateMinor: 10_000 }],
+          },
+        ),
+    );
+    if (!made.ok) throw made.error;
+    const place = made.value.property.id;
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(
+        sql`update property set state = 'live', channex_property_id = ${place} where id = ${place}`,
+      ),
+    );
+    const { agreementKey: key } = await repo((r) =>
+      r.saveAgreement(terms({ propertyId: place, commissionBasis: "gross" })),
+    );
+    const { bookingId: ref } = fake.emitBooking({
+      propertyId: place,
+      roomTypeId: made.value.roomTypes[0]!.id,
+      ratePlanId: made.value.ratePlans[0]!.id,
+      arrivalDate: "2026-04-29",
+      departureDate: "2026-05-02",
+      days: { "2026-04-29": 10_000, "2026-04-30": 10_000, "2026-05-01": 10_000 },
+      rooms: 2,
+    });
+    await ingestProperty(
+      {
+        provider: fake,
+        repo: new BookingRepositoryPerCall(handle.db, ORG, crypto),
+        clock,
+        orgId: ORG,
+        log,
+      },
+      place,
+      { dedupeKey: "t:two", requestId: "t" },
+    );
+    const april = await generateStatement({ db: handle.db, ...deps }, ORG, key, APRIL);
+    expect((await repo((r) => r.statement(april!.id)))!.totals.grossRevenue).toBe(40_000);
+    await repo((r) => r.approve(april!.id, FINANCE));
+    await sendStatement({ db: handle.db, ...deps }, ORG, april!.id);
+
+    // only now somebody writes down that the second room stayed empty
+    await asSystem(handle.db, ORG, async (tx) => {
+      const [room] = await rawRows<{ bookingId: string; bookingRoomId: string }>(
+        tx,
+        sql`select b.id as "bookingId", br.id as "bookingRoomId" from booking b join booking_room br on br.booking_id = b.id
+            where b.channex_booking_id = ${ref} order by br.id desc limit 1`,
+      );
+      await writeAbsence(tx, ORG, {
+        ...{ ...room!, absent: true, by: FINANCE, at: clock.now().toString() },
+      });
+    });
+    const may = await generateStatement({ db: handle.db, ...deps }, ORG, key, MAY);
+    const st = (await repo((r) => r.statement(may!.id)))!;
+    const of = (kind: string) =>
+      st.lines.filter((l) => l.kind === kind).map((l) => [l.date, l.amountMinor]);
+    expect(of("booking_revenue")).toEqual([["2026-05-01", 10_000]]);
+    expect(of("adjustment").map(([, minor]) => minor)).toEqual([-10_000, -10_000]);
+
+    // the reports count the same nights, and a stay that took place
+    await asSystem(handle.db, ORG, async (tx) => {
+      await new DrizzleAnalyticsRepository(tx, ORG).rebuild(APRIL.from, MAY.to);
+      const [sum] = await rawRows<{ nights: number; minor: number; booked: string }>(
+        tx,
+        sql`select sum(rooms)::int as nights, sum(room_revenue_minor)::int as minor,
+              (select min(status) from fact_booking where property_id = ${place}) as booked
+            from fact_room_night where property_id = ${place} and status = 'confirmed'`,
+      );
+      expect(sum).toEqual({ nights: 3, minor: 30_000, booked: "confirmed" });
+    });
+    // the owner's own list shows the stay, and the room that stayed empty as what it is
+    const rows = await repo((r) => r.portalBookings(ownerId, "2026-04-29", "2026-05-03"));
+    expect(
+      rows
+        .filter((r) => r.propertyId === place)
+        .map((r) => r.status)
+        .sort(byText),
+    ).toEqual(["new", "no_show"]);
   });
 });

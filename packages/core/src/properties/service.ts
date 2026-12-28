@@ -1,6 +1,8 @@
 import type { Clock } from "../shared/clock.js";
 import { Id } from "../shared/id.js";
+import { Money } from "../shared/money.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
+import { parseAmount } from "../shared/typed-amount.js";
 import { DEFAULT_HORIZON_DAYS, seedHorizon } from "../inventory/horizon.js";
 import type { PropertyRepository } from "./ports.js";
 import type {
@@ -42,6 +44,37 @@ function singleUnitSleeps(sleeps: number | undefined): number {
     : 2;
 }
 
+/**
+ * The first name that comes twice, however it is spaced or capitalised. The rooms of a property and
+ * the rates of a room are told apart by their names: in a price file, on a channel's mapping screen
+ * and by whoever answers the phone.
+ */
+export function repeatedName(names: readonly string[]): string | null {
+  const seen = new Set<string>();
+  for (const name of names) {
+    const key = plainName(name);
+    if (seen.has(key)) return name.trim();
+    seen.add(key);
+  }
+  return null;
+}
+
+export const plainName = (name: string): string =>
+  name.trim().replace(/\s+/g, " ").toLocaleLowerCase("en");
+
+function namedTwice(input: PropertyInput): DomainError | null {
+  const room =
+    input.kind === "single_unit" ? null : repeatedName(input.roomTypes!.map((r) => r.title));
+  if (room) return new DomainError("property.same_room", `Two room types are called ${room}`);
+  const plans = input.ratePlans ?? [];
+  for (const of of new Set(plans.map((p) => p.roomTypeTitle))) {
+    const rate = repeatedName(plans.filter((p) => p.roomTypeTitle === of).map((p) => p.title));
+    if (rate)
+      return new DomainError("property.same_rate", `Two rates of a room are called ${rate}`);
+  }
+  return null;
+}
+
 export async function createProperty(
   deps: CreatePropertyDeps,
   input: PropertyInput,
@@ -56,6 +89,8 @@ export async function createProperty(
       ),
     );
   }
+  const twice = namedTwice(input);
+  if (twice) return err(twice);
   const property: PropertyRecord = {
     id: Id.next(),
     orgId: deps.orgId,
@@ -131,7 +166,7 @@ export async function createProperty(
   const today = deps.clock.today(input.timezone);
   const planSpecs = input.ratePlans?.length
     ? input.ratePlans
-    : [{ title: "Standard", baseRateMinor: 10000, minStay: 1 }];
+    : [{ title: "Standard", baseRateMinor: startingPrice(input.currency), minStay: 1 }];
   for (const spec of planSpecs) {
     const rt = spec.roomTypeTitle
       ? roomTypes.find((r) => r.title === spec.roomTypeTitle)
@@ -189,6 +224,13 @@ export function cloneInput(source: PropertyInput, title: string): PropertyInput 
   return { ...source, title };
 }
 
+/**
+ * The price of a night where nobody has given one yet, in minor units: 100 of the currency, or
+ * 10,000 of a currency without decimals. A hundred yen would be sixty cents.
+ */
+export const startingPrice = (currency: string): number =>
+  Money.fromUnits(Money.exponent(currency) === 0 ? 10_000 : 100, currency).minor;
+
 /** Bulk CSV import row → input; unknown columns are ignored, required ones validated. */
 export function fromCsvRow(
   row: Record<string, string>,
@@ -199,17 +241,20 @@ export function fromCsvRow(
   const kind = (row.kind?.trim() || "single_unit") as PropertyInput["kind"];
   if (!["single_unit", "multi_unit", "hotel"].includes(kind))
     return err(new DomainError("import.kind", `unknown kind ${kind}`));
-  const rate = row.base_rate ? Math.round(Number(row.base_rate) * 100) : 10000;
-  if (!Number.isFinite(rate) || rate < 0)
-    return err(new DomainError("import.base_rate", `invalid base_rate ${row.base_rate ?? ""}`));
+  const currency = (row.currency?.trim() || defaults.currency).toUpperCase();
+  const typed = row.base_rate?.trim();
+  const rate = typed ? parseAmount(typed, currency) : startingPrice(currency);
+  if (rate === null)
+    return err(new DomainError("import.base_rate", `invalid base_rate ${typed ?? ""}`));
+  const minStay = Number(row.min_stay?.trim() || 1);
+  if (!Number.isInteger(minStay) || minStay < 1 || minStay > 365)
+    return err(new DomainError("import.min_stay", `invalid min_stay ${row.min_stay ?? ""}`));
   return ok({
     title,
     kind,
-    currency: (row.currency?.trim() || defaults.currency).toUpperCase(),
+    currency,
     timezone: row.timezone?.trim() || defaults.timezone,
     address: { city: row.city ?? "", country: row.country ?? "" },
-    ratePlans: [
-      { title: "Standard", baseRateMinor: rate, minStay: Number(row.min_stay ?? 1) || 1 },
-    ],
+    ratePlans: [{ title: "Standard", baseRateMinor: rate, minStay }],
   });
 }

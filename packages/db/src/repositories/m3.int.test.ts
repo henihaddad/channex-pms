@@ -16,6 +16,7 @@ import { withoutTenant, withTenant, type Tx } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzlePropertyRepository } from "./properties.js";
 import { DrizzleBookingRepository } from "./bookings.js";
+import { inventoryUse, loadFamily } from "./inventory.js";
 import { DrizzleOperationsRepository } from "./operations.js";
 import { DrizzleBillingRepository } from "./billing.js";
 import { DrizzleReservationRepository } from "./reservations.js";
@@ -41,6 +42,7 @@ const clock = new FakeClock("2026-09-01T12:00:00Z");
 const crypto: Crypto = {
   randomToken: () => randomBytes(8).toString("hex"),
   sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `s:${p}`,
   open: async (p) => p.slice(2),
 };
@@ -75,12 +77,13 @@ function revision(n: number, over: Partial<BookingRevisionPayload> = {}): Bookin
         days: { "2026-10-04": 10000, "2026-10-05": 10000, "2026-10-06": 10000 },
         occupancy: { adults: 2, children: 0, infants: 0 },
         guests: [{ name: "Ana", surname: "Silva" }],
+        meta: { roomTypeCode: "R1", ratePlanCode: "STD" },
       },
     ],
     customer: { name: "Ana", surname: "Silva", email: "ana@example.com" },
     services: [],
     taxes: [{ name: "City tax", amount: 600, isInclusive: false, withheldByOta: true }],
-    raw: { attributes: { rooms: [{ ota_room_code: "R1", ota_rate_code: "STD" }] } },
+    raw: null,
     ...over,
   };
 }
@@ -88,7 +91,7 @@ async function apply(rev: BookingRevisionPayload): Promise<void> {
   await run(async (tx) => {
     const repo = new DrizzleBookingRepository(tx, ORG, crypto);
     const prev = await repo.loadProjection(rev.bookingId);
-    const next = projectRevision(rev, prev?.bookingId ?? Id.next());
+    const next = projectRevision(rev, prev?.bookingId ?? Id.next(), prev);
     const diff = diffProjection(prev, next);
     await repo.applyRevision({
       revision: rev,
@@ -162,6 +165,7 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
       revision(2, {
         status: "modified",
         departureDate: "2026-10-08",
+        amount: 40000,
         rooms: [
           {
             ...revision(1).rooms[0]!,
@@ -246,33 +250,25 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
         reducesAvailability: true,
       }),
     );
-    const counts = await run((tx) =>
-      new DrizzleOperationsRepository(tx, ORG).blockedCount(
-        propertyId,
-        roomTypeId,
-        "2026-10-31",
-        "2026-11-03",
-      ),
-    );
-    expect([...counts.entries()]).toEqual([
+    const closed = (from: string, to: string) =>
+      run(async (tx) => {
+        const family = await loadFamily(tx, roomTypeId);
+        const use = await inventoryUse(tx, family, from, to, "2026-10-01T00:00:00Z");
+        return [...use].map(([key, n]) => [key.split("|")[1], n]).sort();
+      });
+    expect(await closed("2026-10-31", "2026-11-03")).toEqual([
       ["2026-11-01", 1],
       ["2026-11-02", 1],
     ]);
     await run((tx) =>
       new DrizzleOperationsRepository(tx, ORG).setUnitStatus(unitId, "out_of_order"),
     );
-    expect(
-      (
-        await run((tx) =>
-          new DrizzleOperationsRepository(tx, ORG).blockedCount(
-            propertyId,
-            roomTypeId,
-            "2026-11-01",
-            "2026-11-01",
-          ),
-        )
-      ).get("2026-11-01"),
-    ).toBe(2);
+    // the same unit blocked and out of order is still one unit; the night after the block it is
+    // out of order alone
+    expect(await closed("2026-11-02", "2026-11-03")).toEqual([
+      ["2026-11-02", 1],
+      ["2026-11-03", 1],
+    ]);
     await run((tx) => new DrizzleOperationsRepository(tx, ORG).setUnitStatus(unitId, "clean"));
     await expect(
       run((tx) =>
@@ -421,6 +417,14 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       unacknowledged: true,
       credentials: 0,
     });
+    // what comes next first; once a stay is over it goes under the ones to come, the latest first
+    const order = async (today: string) =>
+      (
+        await run((tx) => new DrizzleReservationRepository(tx, ORG, crypto).list({}, today))
+      ).rows.map((r) => r.arrivalDate);
+    expect(await order("2026-10-04")).toEqual(["2026-10-04", "2026-10-08"]);
+    expect(await order("2026-10-09")).toEqual(["2026-10-08", "2026-10-04"]);
+    expect(await order("2026-12-01")).toEqual(["2026-10-08", "2026-10-04"]);
     const arrivals = await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).list(
         { view: "arrivals_today" },
@@ -446,10 +450,14 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       new DrizzleReservationRepository(tx, ORG, crypto).detail(bookingId),
     ))!;
     expect(d.revisions.map((r) => r.timelineText)).toEqual([
-      "Departure 2026-10-07 → 2026-10-08 · +1 nights · turnover tasks re-planned, access code rotated",
+      "Departure 2026-10-07 → 2026-10-08 · +1 nights · amount changed (EUR) · turnover tasks re-planned, access code rotated",
       "Booking received",
     ]);
-    expect(d.financials).toMatchObject({ roomRevenueMinor: 40000, withheldTaxesMinor: 600 });
+    // the channel took the city tax on top of the price: it was never in it
+    expect(d.financials).toMatchObject({
+      roomRevenueMinor: 40000,
+      makeup: { kept: [], keptBeside: [{ name: "City tax", amountMinor: 600 }], otherMinor: 0 },
+    });
     expect(d.unacknowledged).toBe(true);
     await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).acknowledge(
@@ -489,22 +497,26 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
         customer: { name: "Cy", surname: "Ng" },
       }),
     );
-    // Booking.com names the channel's room and rate in the room's meta (seen on a live booking:
-    // room_type_code / rate_plan_code), so the queue shows those too
+    // a booking of two rooms: each shows its own code
+    const nowhere = { ...revision(1).rooms[0]!, roomTypeId: null, ratePlanId: null };
     await apply(
       revision(5, {
         bookingId: "cx-b4",
-        rooms: [{ ...revision(1).rooms[0]!, roomTypeId: null, ratePlanId: null }],
+        rooms: [
+          { ...nowhere, meta: { roomTypeCode: "651942002", ratePlanCode: "18527583" } },
+          { ...nowhere, meta: { roomTypeCode: "651942003" } },
+        ],
         customer: { name: "Di", surname: "Ng" },
-        raw: {
-          attributes: {
-            rooms: [{ meta: { room_type_code: "651942002", rate_plan_code: 18527583 } }],
-          },
-        },
       }),
     );
     const q = await run((tx) => new DrizzleReservationRepository(tx, ORG, crypto).unmappedQueue());
     expect(q).toHaveLength(2);
+    expect(
+      q.find((b) => b.rooms.length === 2)?.rooms.map((r) => [r.otaRoomCode, r.otaRateCode]),
+    ).toEqual([
+      ["651942002", "18527583"],
+      ["651942003", null],
+    ]);
     expect(q.map((b) => b.rooms[0]?.otaRoomCode).sort()).toEqual(["651942002", "R1"]);
     expect(q.map((b) => b.rooms[0]?.otaRateCode).sort()).toEqual(["18527583", "STD"]);
     await run((tx) =>

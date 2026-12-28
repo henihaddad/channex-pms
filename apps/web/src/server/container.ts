@@ -30,7 +30,7 @@ import {
   type TotpVerifier,
 } from "@pms/core";
 import { selectMoneyProviders, whopKeyFrom, type FakeProvider } from "@pms/connectivity";
-import { selectProvider } from "@pms/jobs";
+import { selectProvider, type OpsDeps } from "@pms/jobs";
 import { Redis } from "ioredis";
 import { recordingMailer, testHooksEnabled } from "./test-hooks";
 import { cfContext } from "./cf-context";
@@ -139,4 +139,10 @@ async function build(): Promise<WebContainer> {
 export function container(): Promise<WebContainer> {
   globalThis.__pmsContainer ??= build();
   return globalThis.__pmsContainer;
+}
+
+/** What cleaning and door codes need, for an action that changes them on the spot. */
+export async function opsDeps(log: Logger): Promise<OpsDeps> {
+  const c = await container();
+  return { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log };
 }

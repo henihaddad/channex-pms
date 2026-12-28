@@ -214,8 +214,9 @@ export const plugin = pgTable(
     secretEnc: text("secret_enc").notNull(),
     config: jsonb("config").notNull().default({}).$type<Record<string, unknown>>(),
     enabled: boolean("enabled").notNull().default(true),
-    /** Outbox cursor: the last event (by occurred_at, id) handed to this plugin. */
+    /** Until when the published events have been read for this plugin. */
     cursorAt: ts("cursor_at"),
+    /** Not written any more: `plugin_delivery` knows each event it has. */
     cursorId: uuid("cursor_id"),
     consecutiveFailures: integer("consecutive_failures").notNull().default(0),
     breakerOpenUntil: ts("breaker_open_until"),

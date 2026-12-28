@@ -26,6 +26,8 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 test("guest message → inbox → template reply; note never leaves; automation and reviews", async ({
   page,
   request,
+  playwright,
+  baseURL,
 }) => {
   test.setTimeout(240_000);
   const stamp = Date.now().toString(36);
@@ -113,6 +115,27 @@ test("guest message → inbox → template reply; note never leaves; automation 
   };
   expect(ledger.sent.filter((m) => m.body.includes("cousin"))).toHaveLength(0);
   expect(ledger.sent.some((m) => m.body.startsWith("Hi Ana, early check-in"))).toBe(true);
+
+  // MSG-7: a photo without a word is shown, to whoever may read the conversation and nobody else
+  await request.post("/api/v1/test/message", {
+    data: { propertyId, localBookingId: bookingId, body: "", photo: true },
+  });
+  await request.post("/api/v1/test/drain", { data: { orgId } });
+  await page.goto("/inbox?view=all");
+  await expect(row).toContainText("Photo");
+  await row.click();
+  const photo = page.getByRole("img", { name: "Photo from Ana" });
+  await expect(photo).toBeVisible();
+  await expect
+    .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  const address = (await page.getByTestId("sent-photo").getAttribute("href"))!;
+  const stranger = await playwright.request.newContext(baseURL ? { baseURL } : {});
+  expect((await stranger.get(address)).status()).toBe(401);
+  await stranger.dispose();
+  await page.getByTestId("guest-body").fill("Thank you for the photo, somebody is on the way.");
+  await page.getByTestId("send-guest").click();
+  await expect(page.getByTestId("messages")).toContainText("somebody is on the way");
 
   // automation: a booking-confirmed rule; a new booking gets a labelled automated message
   await page.goto("/inbox/automation");

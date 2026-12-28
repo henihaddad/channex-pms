@@ -33,19 +33,26 @@ export const taskKey = (t: Pick<PlannedTask, "unitId" | "date" | "type">): strin
 /**
  * OPS-1: tasks from stays. A departure clean on every checkout date; a
  * changeover (same-day, hard window) when another stay arrives that day on the
- * same unit; a mid-stay clean per cadence for long stays. Cancelled stays plan
+ * same unit, or through another listing of the same rooms; a mid-stay clean per
+ * cadence for long stays. Cancelled stays and guests who never came plan
  * nothing. Deterministic and idempotent: same stays, same tasks.
  */
 export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}): PlannedTask[] {
   const o = { ...DEFAULTS, ...opts };
-  const active = stays.filter((s) => s.status !== "cancelled" && s.arrivalDate < s.departureDate);
+  const active = stays.filter(
+    (s) => s.status !== "cancelled" && s.status !== "no_show" && s.arrivalDate < s.departureDate,
+  );
   const byUnit = new Map<string, Stay[]>();
-  for (const s of active) byUnit.set(s.unitId, [...(byUnit.get(s.unitId) ?? []), s]);
+  for (const s of active)
+    if (!s.elsewhere) byUnit.set(s.unitId, [...(byUnit.get(s.unitId) ?? []), s]);
+  const shared = active.filter((s) => s.uses !== undefined);
   const out = new Map<string, PlannedTask>();
   for (const [unitId, list] of byUnit) {
     const arrivals = new Map(list.map((s) => [s.arrivalDate, s]));
     for (const s of list) {
-      const arriving = arrivals.get(s.departureDate);
+      const arriving =
+        arrivals.get(s.departureDate) ??
+        shared.find((a) => a.arrivalDate === s.departureDate && sameRooms(a, s));
       const sameDay = arriving !== undefined && arriving.bookingId !== s.bookingId;
       const windowTo = sameDay
         ? hhmm(minutes(o.checkInTime) - o.cleanMinutes - o.travelMinutes + o.cleanMinutes)
@@ -92,7 +99,15 @@ export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}
   );
 }
 
+/** Whether two stays certainly sleep in the same rooms, whichever listing sold them. */
+function sameRooms(a: Stay, b: Stay): boolean {
+  return (a.uses ?? []).some(
+    (type) => b.uses?.includes(type) && (a.fills?.includes(type) || b.fills?.includes(type)),
+  );
+}
+
 const sameShape = (a: PlannedTask, b: PlannedTask): boolean =>
+  a.type === b.type &&
   a.windowFrom === b.windowFrom &&
   a.windowTo === b.windowTo &&
   a.isSameDay === b.isSameDay &&
@@ -100,35 +115,40 @@ const sameShape = (a: PlannedTask, b: PlannedTask): boolean =>
   a.arrivingBookingId === b.arrivingBookingId;
 
 /**
- * OPS-3: re-plan after a revision. Tasks keyed by (unit, date, type): missing
- * ones are created, obsolete open ones cancelled, kept ones reported as changed
- * when their window or bookings moved so the assignee is told exactly what changed.
- * Finished tasks are never touched.
+ * Leaving and leaving in a hurry are one clean of one unit: a guest who books or gives up the same
+ * night changes how much time there is, not who does it.
+ */
+const cleanKey = (t: Pick<PlannedTask, "unitId" | "date" | "type">): string =>
+  taskKey({ ...t, type: t.type === "changeover" ? "departure" : t.type });
+
+/**
+ * OPS-3: re-plan after a revision. One task per unit, day and kind of clean: missing ones are
+ * created, obsolete open ones cancelled, kept ones reported as changed when their window or
+ * bookings moved so the assignee is told exactly what changed. Finished tasks are never touched,
+ * and a cancelled one never stands in the way of the same clean being needed again.
  */
 export function reconcileTasks(
   existing: readonly ExistingTask[],
   planned: readonly PlannedTask[],
 ): ReplanResult {
   const result: ReplanResult = { create: [], cancel: [], changed: [], unchanged: [] };
-  const open = new Map(
-    existing
-      .filter((t) => t.state !== "cancelled" && t.state !== "done" && t.state !== "inspected")
-      .map((t) => [taskKey(t), t]),
-  );
+  const open = new Map<string, ExistingTask>();
+  const finished = new Set<string>();
+  for (const t of existing) {
+    if (t.state === "cancelled") continue;
+    const key = cleanKey(t);
+    if (t.state === "done" || t.state === "inspected") finished.add(key);
+    else if (open.has(key)) result.cancel.push(t);
+    else open.set(key, t);
+  }
   const seen = new Set<string>();
   for (const p of planned) {
-    const key = taskKey(p);
+    const key = cleanKey(p);
     seen.add(key);
     const cur = open.get(key);
-    if (!cur) {
-      if (
-        !existing.some((t) => taskKey(t) === key && (t.state === "done" || t.state === "inspected"))
-      )
-        result.create.push(p);
-      continue;
-    }
-    if (sameShape(cur, p)) result.unchanged.push(cur);
-    else result.changed.push({ task: cur, next: p });
+    if (cur && sameShape(cur, p)) result.unchanged.push(cur);
+    else if (cur) result.changed.push({ task: cur, next: p });
+    else if (!finished.has(key)) result.create.push(p);
   }
   for (const [key, t] of open) if (!seen.has(key)) result.cancel.push(t);
   return result;
@@ -149,6 +169,18 @@ export function transitionTask(from: TaskState, to: TaskState): Result<TaskState
   if (!TRANSITIONS[from].includes(to))
     return err(new DomainError("task.transition", `cannot move a ${from} task to ${to}`));
   return ok(to);
+}
+
+const STEPS: readonly TaskState[] = ["assigned", "accepted", "on_site", "done", "inspected"];
+
+/**
+ * The steps from where a task stands to what its cleaner says they did. None when it got that far
+ * already: an update whose answer got lost comes twice. Those in between when they are missing: the
+ * office may have assigned the task anew while the phone had no signal (OPS-6).
+ */
+export function stepsTo(state: TaskState, said: TaskState): TaskState[] {
+  const [at, to] = [STEPS.indexOf(state), STEPS.indexOf(said)];
+  return at < 0 || to < 0 ? [said] : STEPS.slice(at + 1, to + 1);
 }
 
 /** Completing requires every item done and a photo where the checklist demands one (OPS-8). */

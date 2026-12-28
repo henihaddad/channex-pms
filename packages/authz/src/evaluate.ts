@@ -108,3 +108,28 @@ export function evaluate(input: EvaluateInput): Decision {
     ? { allow: true, stepUp }
     : { allow: true, stepUp, rowFilter: filter };
 }
+
+/**
+ * The decision for a handler that can show somebody their own rows and no others (`⊙`, spec 02
+ * §2.4). Those are theirs wherever in the organization the grant lies, so a grant on one listing or
+ * one group opens it too; the row filter that comes with it says that this is all they may see. A
+ * `deny` on any of their grants closes it, because nobody tells the rows apart by listing here.
+ */
+export function evaluateOwnRows(input: Omit<EvaluateInput, "target">): Decision {
+  const everywhere = evaluate({
+    ...input,
+    target: { kind: "organization", id: input.graph.orgId },
+  });
+  if (everywhere.allow || everywhere.reason === "denied") return everywhere;
+  const there = input.grants.map((g) => evaluate({ ...input, target: g.scope }));
+  const denied = there.find((d) => !d.allow && d.reason === "denied");
+  if (denied) return denied;
+  const held = there.filter((d) => d.allow);
+  const [first] = held;
+  if (!first) return everywhere;
+  return {
+    allow: true,
+    stepUp: held.some((d) => d.stepUp),
+    rowFilter: held.find((d) => d.rowFilter)?.rowFilter ?? "own",
+  };
+}

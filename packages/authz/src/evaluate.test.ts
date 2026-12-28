@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { PERMISSIONS, SYSTEM_ROLES } from "./catalogue.js";
-import { evaluate, type Grant, type ScopeGraph } from "./evaluate.js";
+import { evaluate, evaluateOwnRows, type Grant, type ScopeGraph } from "./evaluate.js";
 import { SYSTEM_ROLE_TABLE } from "./roles.js";
 
 const ORG = "org-1";
@@ -16,6 +16,16 @@ const graph: ScopeGraph = {
 const prop = (id: string) => ({ kind: "property" as const, id });
 const group = (id: string) => ({ kind: "group" as const, id });
 const org = { kind: "organization" as const, id: ORG };
+
+const roleArb = fc.constantFrom(...SYSTEM_ROLES);
+const scopeArb = fc.constantFrom(
+  org,
+  group("lisbon"),
+  group("algarve"),
+  prop("alfama"),
+  prop("lagos"),
+);
+const permArb = fc.constantFrom(...PERMISSIONS);
 
 describe("evaluate", () => {
   it("denies by default and on unknown permissions", () => {
@@ -147,15 +157,6 @@ describe("evaluate", () => {
   });
 
   it("never allows a permission no covering grant carries (property)", () => {
-    const roleArb = fc.constantFrom(...SYSTEM_ROLES);
-    const scopeArb = fc.constantFrom(
-      org,
-      group("lisbon"),
-      group("algarve"),
-      prop("alfama"),
-      prop("lagos"),
-    );
-    const permArb = fc.constantFrom(...PERMISSIONS);
     fc.assert(
       fc.property(
         fc.array(fc.record({ role: roleArb, scope: scopeArb }), { maxLength: 4 }),
@@ -166,6 +167,70 @@ describe("evaluate", () => {
           if (d.allow) {
             expect(grants.some((g) => SYSTEM_ROLE_TABLE[g.role].allow.has(permission))).toBe(true);
           }
+        },
+      ),
+    );
+  });
+});
+
+describe("evaluateOwnRows: own rows are theirs wherever the grant lies", () => {
+  const own = (grants: Grant[], permission: string) =>
+    evaluateOwnRows({ grants, permission, graph, now: "2026-12-28T12:00:00Z" });
+
+  it("opens for a cleaner of one listing or one group, and says that it is their own rows only", () => {
+    for (const scope of [org, group("lisbon"), prop("lagos")])
+      expect(own([{ role: "cleaner", scope }], "turnover:read_own")).toMatchObject({
+        allow: true,
+        rowFilter: "own",
+      });
+  });
+
+  it("is the whole list for somebody who may see the whole organization", () => {
+    const d = own([{ role: "ops_coordinator", scope: org }], "maintenance:read");
+    expect(d).toMatchObject({ allow: true });
+    expect(d).not.toHaveProperty("rowFilter");
+  });
+
+  it("is own rows for somebody who holds the full right in a part of the organization only", () => {
+    expect(
+      own([{ role: "ops_coordinator", scope: group("lisbon") }], "maintenance:read"),
+    ).toMatchObject({ allow: true, rowFilter: "own" });
+  });
+
+  it("stays closed without the right, after its end, and where it was taken away", () => {
+    expect(own([{ role: "cleaner", scope: org }], "statement:read_own").allow).toBe(false);
+    expect(
+      own(
+        [{ role: "cleaner", scope: prop("lagos"), expiresAt: "2026-12-01T00:00:00Z" }],
+        "turnover:read_own",
+      ).allow,
+    ).toBe(false);
+    expect(
+      own(
+        [
+          { role: "cleaner", scope: group("lisbon") },
+          { role: "cleaner", scope: prop("lagos"), overrides: { deny: ["turnover:read_own"] } },
+        ],
+        "turnover:read_own",
+      ),
+    ).toMatchObject({ allow: false, reason: "denied" });
+  });
+
+  it("allows exactly what one of the grants allows where it lies (property)", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ role: roleArb, scope: scopeArb }), { maxLength: 4 }),
+        permArb,
+        (grants, permission) => {
+          const there = [org, ...grants.map((g) => g.scope)].map((target) =>
+            evaluate({ grants, permission, target, graph }),
+          );
+          const d = own(grants, permission);
+          expect(d.allow).toBe(there.some((x) => x.allow));
+          // unfiltered only for somebody who may see the rows of the whole organization
+          const everything = there[0];
+          if (d.allow && !d.rowFilter)
+            expect(everything).toEqual({ allow: true, stepUp: d.stepUp });
         },
       ),
     );

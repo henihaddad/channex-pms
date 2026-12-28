@@ -5,46 +5,86 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import {
   autoAssign,
-  cancellationFee,
   checkSellable,
   directBookingChange,
   Id,
-  Money,
-  planPayments,
+  ownBooking,
+  parseAmount,
   splitFullName,
   spreadTotal,
-  type BookingRevisionPayload,
+  timeOfDay,
+  type StayChoices,
+  type StayEnding,
 } from "@pms/core";
 import {
-  DrizzleAriStore,
+  comesSql,
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
+  DrizzleBookingRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
-  DrizzlePaymentRuleRepository,
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   type FolioView,
+  type GuestHome,
   type ListPill,
+  lockInventory,
   rawRows,
   type ReservationDetail,
   type ReservationFilters,
   type ReservationRow,
+  saveArrivalHour,
   sql,
   type TaskRow,
+  unitChoices,
 } from "@pms/db";
-import { issueCredential, recomputeAvailability } from "@pms/jobs";
+import {
+  cancellationToday,
+  followStay,
+  freeNights,
+  issueCredential,
+  markNoShow,
+  noShowToday,
+  recomputeAvailability,
+  replanAround,
+  takeBackNoShow,
+  talkAbout,
+  type NoShowProblem,
+  type StaffMoneyView,
+  type WhichRoom,
+} from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { moneyOf } from "@/server/guest-money";
 import {
   applyDirect,
   cancelDirectBooking,
+  cancelTerms,
+  choicesOf,
   createStaffBooking,
-  DIRECT_SOURCES,
+  moneyActor,
   staffCheck,
+  staffPlan,
+  type StaffPlan,
+  type Unwanted,
 } from "@/server/reservations";
-import { container } from "@/server/container";
+import {
+  guestHere,
+  guestToBook,
+  returningGuests,
+  type GuestHere,
+  type ReturningGuest,
+} from "@/server/guests";
+import { channelTeller, feeWaived } from "@/server/channel-reports";
+import { absencesOf, type Absences } from "@/server/no-shows";
+import { outside } from "@/server/outside";
+import { engineDeps } from "@/server/booking-engine";
+import { container, opsDeps } from "@/server/container";
+import { whereabouts, type Whereabouts } from "@/server/moves";
+import { portfolioToday } from "@/server/portfolio-day";
 import { HttpProblem } from "@/server/errors";
-import { dayMonth } from "@/lib/format";
+import { textOf } from "@/server/fields";
+import { dayMonth, exactMoney } from "@/lib/format";
+import { guestLines } from "./guests/words";
 import { groupSellReasons } from "./sell-reasons";
 
 /** Property scope comes from the form (no database round trip before the transaction); the handler verifies the booking belongs to it. */
@@ -77,17 +117,6 @@ async function sellReasonWords(ctx: ActorCtx, reasons: readonly string[]): Promi
           n: r.n ?? 0,
         }),
   );
-}
-
-/** "375", "375.5", "375,50" in the currency's own decimals → minor units, exactly; null if not an amount. */
-function parseAmount(text: string, currency: string): number | null {
-  const clean = text.trim().replace(/\s/g, "").replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(clean)) return null;
-  try {
-    return Money.parse(clean, currency).minor;
-  } catch {
-    return null;
-  }
 }
 
 async function bookingCurrency(ctx: ActorCtx, bookingId: string): Promise<string> {
@@ -129,16 +158,6 @@ export const listReservations = withPermission<
   };
 });
 
-/** "Today" is a property-local date (spec 08): the portfolio takes its oldest property's zone. */
-async function portfolioToday(ctx: ActorCtx): Promise<string> {
-  const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return c.clock.today(tz?.timezone ?? "UTC").toString();
-}
-
 export const saveViewAction = withPermission<[FormData], void>(
   "booking:read",
   { scope: "organization", subject: (fd) => ({ kind: "saved_view", id: String(fd.get("name")) }) },
@@ -161,9 +180,37 @@ export interface ReservationView {
   credentials: Awaited<ReturnType<DrizzleOperationsRepository["activeCredentials"]>>;
   folios: FolioView[];
   notes: Awaited<ReturnType<DrizzleOperationsRepository["notesFor"]>>;
-  units: Awaited<ReturnType<DrizzleOperationsRepository["unitIds"]>>;
+  /** For each room, the units of its type: free, somebody else's, or closed. */
+  units: Map<string, Array<{ id: string; name: string; free: boolean; guest: string | null }>>;
   /** The property-local date. */
   today: string;
+  /** Where the stay has been, whether it is still elsewhere than sold, and what it collides with. */
+  whereabouts: Whereabouts;
+  /** What it costs, what came in, and what happens next (spec 08 §8.9). */
+  money: StaffMoneyView;
+  /** What can still be done to it: nothing but its money once the guest has left. */
+  open: StayChoices;
+  /** What cancelling it today comes to; null when that is done at the channel, or no longer is. */
+  cancelling: StayEnding | null;
+  /** What can be said about guests who have not come, for somebody who may say it. */
+  absences: Absences;
+  /** What the channel that sold it knows and can be told; null for one that does not listen. */
+  talk: Awaited<ReturnType<typeof talkAbout>>;
+  /** Who the guest is here, whether they are welcome, and what was written about them (GST-5). */
+  guest: GuestHere | null;
+  can: {
+    move: boolean;
+    cancel: boolean;
+    checkIn: boolean;
+    /** Ask for money, charge a card, record a payment. */
+    collect: boolean;
+    refund: boolean;
+    charge: boolean;
+    invoice: boolean;
+    split: boolean;
+    /** Write a note, or down when they come. */
+    note: boolean;
+  };
 }
 
 export const loadReservation = withPermission<[string], ReservationView>(
@@ -174,28 +221,77 @@ export const loadReservation = withPermission<[string], ReservationView>(
     const detail = await reservations(ctx, c).detail(id);
     if (!detail) throw new HttpProblem(404, "not_found", "Reservation not found");
     const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
+    const today = c.clock.today(detail.timezone).toString();
+    const money = (await moneyOf(ctx, id))!;
+    const may = (permission: Parameters<ActorCtx["can"]>[0]) =>
+      ctx.can(permission, { kind: "property", id: detail.propertyId });
     return {
       detail,
       tasks: await ops.tasksForBooking(id),
       credentials: await ops.activeCredentials(id),
       folios: await new DrizzleBillingRepository(ctx.tx, ctx.orgId).foliosForBooking(id),
       notes: await ops.notesFor("booking", id),
-      units: await ops.unitIds(detail.propertyId),
-      today: c.clock.today(detail.timezone).toString(),
+      units: await unitsOf(ctx, c, id),
+      today,
+      whereabouts: await whereabouts(ctx, id),
+      money,
+      open: choicesOf(detail, today),
+      cancelling: await cancelTerms(ctx, detail, today),
+      absences: await absencesOf(ctx, detail, today),
+      talk: await talkAbout(c, ctx.tx, ctx.orgId, id),
+      guest: detail.guest && (await guestHere(ctx, detail.guest.id)),
+      can: {
+        move: may("booking:modify"),
+        cancel: may("booking:cancel"),
+        checkIn: may("booking:check_in_out"),
+        collect: may("payment:capture"),
+        refund: may("payment:refund"),
+        charge: may("charge:create"),
+        invoice: may("invoice:issue"),
+        split: may("folio:update"),
+        note: may("note:create"),
+      },
     };
   },
 );
 
+async function unitsOf(
+  ctx: ActorCtx,
+  c: Awaited<ReturnType<typeof container>>,
+  bookingId: string,
+): Promise<ReservationView["units"]> {
+  const choices = await unitChoices(ctx.tx, bookingId);
+  const others = [...choices.values()].flat().flatMap((u) => (u.bookingId ? [u.bookingId] : []));
+  const guests = await reservations(ctx, c).shortNames([...new Set(others)]);
+  return new Map(
+    [...choices].map(([room, units]) => [
+      room,
+      units.map((u) => ({
+        id: u.id,
+        name: u.name,
+        free: !u.closed && u.bookingId === null,
+        guest: u.bookingId ? (guests.get(u.bookingId)?.short ?? null) : null,
+      })),
+    ]),
+  );
+}
+
 /** Guest PII: permission-checked and audited per view (spec 08 §8.2). */
+export type GuestContactDetails = NonNullable<
+  Awaited<ReturnType<DrizzleReservationRepository["guestPii"]>>
+> &
+  GuestHome;
+
 export const revealGuestPii = withPermission<
   [{ bookingId: string; guestId: string }],
-  { name: string; surname: string; email: string | null; phone: string | null } | null
+  GuestContactDetails | null
 >(
   "booking:read_pii",
   { scope: "organization", subject: (i) => ({ kind: "guest", id: i.guestId }) },
-  async (ctx, { guestId }) => {
-    const c = await container();
-    return reservations(ctx, c).guestPii(guestId);
+  async (ctx, { bookingId, guestId }) => {
+    const repo = reservations(ctx, await container());
+    const guest = await repo.guestPii(guestId);
+    return guest && { ...guest, ...(await repo.guestHome(bookingId)) };
   },
 );
 
@@ -203,6 +299,8 @@ export interface BookingConversation {
   threadId: string;
   propertyId: string;
   channel: string;
+  /** When what was said until then was erased (spec 08 GST-6). */
+  erasedAt: string | null;
   messages: Array<{
     id: string;
     direction: "inbound" | "outbound";
@@ -227,6 +325,7 @@ export const loadBookingConversation = withPermission<[string], BookingConversat
       threadId: d.id,
       propertyId: d.propertyId,
       channel: d.provider,
+      erasedAt: d.erasedAt,
       messages: d.messages
         .filter((m) => m.kind === "guest_message" && m.authorType !== "system")
         .slice(-4)
@@ -295,59 +394,151 @@ export const acknowledgeAction = withPermission<[FormData], void>(
   },
 );
 
+/**
+ * What anybody who works with bookings may note down on one, whoever may change it: a guest says to
+ * whoever answers the phone when they come. The words stay out of the log, which is never erased.
+ */
+const aboutBooking = {
+  ...bookingScope,
+  subject: (fd: FormData) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
+  redact: ["body"],
+};
+
 export const addNoteAction = withPermission<[FormData], void>(
   "note:create",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
-  },
+  aboutBooking,
   async (ctx, fd) => {
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addNote({
-      subjectType: "booking",
-      subjectId: String(fd.get("bookingId")),
-      body: String(fd.get("body")),
-      authorId: ctx.userId,
-      pinned: fd.get("pinned") === "on",
-    });
-    revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
-  },
-);
-
-/** Assign or move a unit; tasks re-plan for the property (spec 08 §8.4). */
-export const assignUnitAction = withPermission<[FormData], void>(
-  "booking:assign_unit",
-  {
-    ...bookingScope,
-    subject: (fd) => ({ kind: "booking_room", id: String(fd.get("bookingRoomId")) }),
-  },
-  async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
-    const c = await container();
-    const bookingId = String(fd.get("bookingId"));
-    const unitId = String(fd.get("unitId") || "") || null;
-    await reservations(ctx, c).assignUnit(String(fd.get("bookingRoomId")), unitId);
-    await replanFor(ctx, bookingId);
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    const body = textOf(fd, "body");
+    if (body)
+      await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addNote({
+        subjectType: "booking",
+        subjectId: bookingId,
+        body,
+        authorId: ctx.userId,
+        pinned: fd.get("pinned") === "on",
+        readers: fd.get("cleaners") === "on" ? "cleaners" : "staff",
+      });
     revalidatePath(`/reservations/${bookingId}`);
   },
 );
+
+export const removeNoteAction = withPermission<[FormData], void>(
+  "note:create",
+  aboutBooking,
+  async (ctx, fd) => {
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).removeNote(
+      "booking",
+      bookingId,
+      String(fd.get("noteId")),
+    );
+    revalidatePath(`/reservations/${bookingId}`);
+  },
+);
+
+/** When the guest is expected, as somebody here was told (spec 05 BK-12); empty when nobody knows. */
+export const setArrivalHourAction = withPermission<[FormData], { error?: string }>(
+  "note:create",
+  aboutBooking,
+  async (ctx, fd) => {
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    const typed = String(fd.get("arrivalHour") ?? "").trim();
+    const hour = timeOfDay(typed);
+    if (typed && !hour) {
+      const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.arrival" });
+      return { error: t("unreadable") };
+    }
+    await saveArrivalHour(ctx.tx, bookingId, hour);
+    revalidatePath(`/reservations/${bookingId}`);
+    return {};
+  },
+);
+
+/**
+ * Assign or move a unit of the same type (spec 08 §8.4). Only one nobody else has on these nights:
+ * the page shows the others as taken, and somebody may be faster.
+ */
+export const assignUnitAction = withPermission<[{ error?: string }, FormData], { error?: string }>(
+  "booking:assign_unit",
+  {
+    scope: "property",
+    resolveScope: (_p, fd) => bookingScope.resolveScope(fd),
+    subject: (_p, fd) => ({ kind: "booking_room", id: String(fd.get("bookingRoomId")) }),
+  },
+  async (ctx, _prev, fd) => {
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    const roomId = String(fd.get("bookingRoomId"));
+    const unitId = String(fd.get("unitId") || "") || null;
+    const [room] = await lockedRooms(ctx, bookingId, roomId);
+    const choice = (await unitChoices(ctx.tx, bookingId)).get(roomId)?.find((u) => u.id === unitId);
+    if (!room || (unitId && (!choice || choice.closed || choice.bookingId))) {
+      const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.rooms" });
+      return { error: t("unitTaken") };
+    }
+    await assignUnits(ctx, bookingId, [{ ...room, to: unitId }]);
+    revalidatePath(`/reservations/${bookingId}`);
+    return {};
+  },
+);
+
+/** The rooms of a booking and their units, with the rooms' types ours until the end of the transaction. */
+async function lockedRooms(ctx: ActorCtx, bookingId: string, roomId?: string) {
+  const read = () =>
+    rawRows<{ id: string; roomTypeId: string | null; unitId: string | null }>(
+      ctx.tx,
+      sql`select id, room_type_id as "roomTypeId", assigned_unit_id as "unitId" from booking_room where booking_id = ${bookingId} ${roomId ? sql`and id = ${roomId}` : sql``}`,
+    );
+  await lockInventory(
+    ctx.tx,
+    (await read()).flatMap((r) => (r.roomTypeId ? [r.roomTypeId] : [])),
+  );
+  return read();
+}
+
+/** Puts rooms of a booking into units; cleaning and, for a guest who changes rooms, the door code follow. */
+async function assignUnits(
+  ctx: ActorCtx,
+  bookingId: string,
+  rooms: ReadonlyArray<{ id: string; unitId: string | null; to: string | null }>,
+): Promise<void> {
+  const c = await container();
+  const changed = rooms.filter((r) => r.to !== r.unitId);
+  for (const r of changed) await reservations(ctx, c).assignUnit(r.id, r.to);
+  const deps = await opsDeps(ctx.log);
+  const [b] = await rawRows<{ propertyId: string }>(
+    ctx.tx,
+    sql`select property_id as "propertyId" from booking where id = ${bookingId}`,
+  );
+  if (b) await replanAround(deps, ctx.tx, ctx.orgId, [b.propertyId]);
+  if (changed.some((r) => r.unitId !== null && r.to !== null))
+    await followStay(deps, ctx.tx, ctx.orgId, {
+      bookingId,
+      moved: true,
+      goesOn: true,
+      why: "room changed",
+    });
+}
 
 export const autoAssignAction = withPermission<[FormData], void>(
   "booking:assign_unit",
   { ...bookingScope, subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }) },
   async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
+    const bookingId = await assertBookingInProperty(ctx, fd);
     const c = await container();
-    const bookingId = String(fd.get("bookingId"));
+    await lockedRooms(ctx, bookingId);
     const d = (await reservations(ctx, c).detail(bookingId))!;
     const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
     const units = await ops.unitIds(d.propertyId);
+    // guests who have a unit already, and units that are closed
     const busy = await rawRows<{ unit_id: string; from: string; to: string; booking_id: string }>(
       ctx.tx,
-      sql`select br.assigned_unit_id as unit_id, br.checkin_date::text as "from", br.checkout_date::text as "to", br.booking_id from booking_room br join booking b on b.id = br.booking_id where b.property_id = ${d.propertyId} and b.status <> 'cancelled' and br.assigned_unit_id is not null`,
+      sql`select br.assigned_unit_id as unit_id, br.checkin_date::text as "from", br.checkout_date::text as "to", br.booking_id::text from booking_room br join booking b on b.id = br.booking_id where b.property_id = ${d.propertyId} and b.status <> 'cancelled' and ${comesSql()} and br.assigned_unit_id is not null
+        union all select k.unit_id, k.date_from::text, k.date_to::text, '' from unit_block k where k.property_id = ${d.propertyId} and k.unit_id is not null and k.cancelled_at is null and k.reduces_availability`,
     );
     const suggestions = autoAssign(
       d.rooms
-        .filter((r) => r.roomTypeId)
+        .filter((r) => r.roomTypeId && r.stayState !== "no_show")
         .map((r) => ({
           bookingId,
           bookingRoomId: r.id,
@@ -366,8 +557,16 @@ export const autoAssignAction = withPermission<[FormData], void>(
           .map((b) => ({ from: b.from, to: b.to, bookingId: b.booking_id })),
       })),
     );
-    for (const s of suggestions)
-      if (s.unitId) await reservations(ctx, c).assignUnit(s.bookingRoomId, s.unitId);
+    const had = new Map(d.rooms.map((r) => [r.id, r.assignedUnitId]));
+    await assignUnits(
+      ctx,
+      bookingId,
+      suggestions.flatMap((s) =>
+        s.unitId
+          ? [{ id: s.bookingRoomId, unitId: had.get(s.bookingRoomId) ?? null, to: s.unitId }]
+          : [],
+      ),
+    );
     for (const w of suggestions.flatMap((s) => s.warnings))
       await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addNote({
         subjectType: "booking",
@@ -375,25 +574,9 @@ export const autoAssignAction = withPermission<[FormData], void>(
         body: `Auto-assign: ${w}`,
         authorId: ctx.userId,
       });
-    await replanFor(ctx, bookingId);
     revalidatePath(`/reservations/${bookingId}`);
   },
 );
-
-async function replanFor(ctx: ActorCtx, bookingId: string): Promise<void> {
-  const c = await container();
-  const [b] = await rawRows<{ property_id: string; timezone: string }>(
-    ctx.tx,
-    sql`select b.property_id, p.timezone from booking b join property p on p.id = b.property_id where b.id = ${bookingId}`,
-  );
-  if (!b) return;
-  const today = c.clock.today(b.timezone);
-  await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).replan(
-    b.property_id,
-    today.minusDays(1).toString(),
-    today.plusDays(400).toString(),
-  );
-}
 
 export const issueCredentialAction = withPermission<
   [FormData],
@@ -410,22 +593,17 @@ export const issueCredentialAction = withPermission<
       d.rooms[0]?.assignedUnitId ??
       (await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).unitIds(d.propertyId))[0]?.id ??
       null;
-    const r = await issueCredential(
-      { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log: ctx.log },
-      ctx.tx,
-      ctx.orgId,
-      {
-        propertyId: d.propertyId,
-        bookingId,
-        unitId,
-        type: String(fd.get("type") || "door_code") as
-          "door_code" | "lockbox" | "smart_lock" | "key_handover",
-        timezone: d.timezone,
-        arrivalDate: d.arrivalDate,
-        departureDate: d.departureDate,
-        issuedBy: ctx.userId,
-      },
-    );
+    const r = await issueCredential(await opsDeps(ctx.log), ctx.tx, ctx.orgId, {
+      propertyId: d.propertyId,
+      bookingId,
+      unitId,
+      type: String(fd.get("type") || "door_code") as
+        "door_code" | "lockbox" | "smart_lock" | "key_handover",
+      timezone: d.timezone,
+      arrivalDate: d.arrivalDate,
+      departureDate: d.departureDate,
+      issuedBy: ctx.userId,
+    });
     revalidatePath(`/reservations/${bookingId}`);
     return { value: r.value, validFrom: r.validFrom, validTo: r.validTo };
   },
@@ -476,58 +654,122 @@ export const stayStateAction = withPermission<[FormData], void>(
     subject: (fd) => ({ kind: "booking_room", id: String(fd.get("bookingRoomId")) }),
   },
   async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
-    const c = await container();
-    const state = String(fd.get("state")) as "checked_in" | "checked_out" | "no_show";
-    const bookingId = String(fd.get("bookingId"));
-    await reservations(ctx, c).setStayState(
-      String(fd.get("bookingRoomId")),
-      state,
-      ctx.userId,
-      String(fd.get("reason") || "") || undefined,
-    );
-    const d = (await reservations(ctx, c).detail(bookingId))!;
-    const room = d.rooms.find((r) => r.id === String(fd.get("bookingRoomId")));
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    if (state === "checked_out" && room?.assignedUnitId)
-      await ops.setUnitStatus(room.assignedUnitId, "dirty");
-    if (state === "no_show") {
-      const fee = cancellationFee(
-        { type: "first_night" },
-        {
-          arrivalDate: d.arrivalDate,
-          totalMinor: d.totalAmountMinor,
-          firstNightMinor: room?.days[0]?.amountMinor ?? 0,
-        },
-        c.clock.today(d.timezone).toString(),
+    const { bookingId, bookingRoomId } = await roomNamed(ctx, fd);
+    const repo = reservations(ctx, await container());
+    const state = fd.get("state") === "checked_out" ? "checked_out" : "checked_in";
+    await repo.setStayState(bookingRoomId, state, ctx.userId);
+    const room = (await repo.detail(bookingId))!.rooms.find((r) => r.id === bookingRoomId);
+    if (room?.stayState === "checked_out" && room.assignedUnitId)
+      await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).setUnitStatus(
+        room.assignedUnitId,
+        "dirty",
       );
-      const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
-      if (fee > 0)
-        await billing.addLine(
-          await billing.ensureFolio(bookingId),
-          {
-            kind: "no_show_fee",
-            description: "No-show fee",
-            date: d.arrivalDate,
-            amountMinor: fee,
-          },
-          ctx.userId,
-        );
-      if (room?.roomTypeId)
-        await recomputeAvailability(
-          ctx.tx,
-          ctx.orgId,
-          d.propertyId,
-          room.roomTypeId,
-          room.checkinDate,
-          room.checkoutDate,
-          Date.now(),
-          "no_show",
-        );
-    }
     revalidatePath(`/reservations/${bookingId}`);
   },
 );
+
+/** The room a form is about, of a booking in the property the permission was checked for. */
+const roomNamed = async (ctx: ActorCtx, fd: FormData): Promise<WhichRoom> => ({
+  bookingId: await assertBookingInProperty(ctx, fd),
+  bookingRoomId: String(fd.get("bookingRoomId")),
+});
+
+/** What a form says after it was sent: a sentence, good or bad. */
+export interface StayAnswer {
+  ok?: boolean;
+  error?: string;
+  /** What the channel answered, when it was told. */
+  said?: string;
+}
+
+const aboutRoom = {
+  scope: "property" as const,
+  resolveScope: (_p: StayAnswer, fd: FormData) => bookingScope.resolveScope(fd),
+  subject: (_p: StayAnswer, fd: FormData) => ({
+    kind: "booking_room",
+    id: String(fd.get("bookingRoomId")),
+  }),
+};
+
+/**
+ * The guest never came (spec 08 §8.10): the nights go back on sale, and they are charged the fee the
+ * form shows, which starts from the property's policy. The channel is told in the same go when the
+ * box for it is ticked and nobody of the booking is left (spec 05 BK-13).
+ */
+export const noShowAction = withPermission<[StayAnswer, FormData], StayAnswer>(
+  "booking:check_in_out",
+  {
+    ...aboutRoom,
+    auditInput: (_p, fd) => ({
+      state: "no_show",
+      fee: fd.get("fee"),
+      told: fd.get("tell") === "on",
+    }),
+  },
+  async (ctx, _prev, fd) => {
+    const which = await roomNamed(ctx, fd);
+    const deps = await engineDeps();
+    // null where the channel collects the price: the nights are free again, nothing is charged
+    const terms = await noShowToday(deps, ctx.tx, ctx.orgId, which);
+    const currency = await bookingCurrency(ctx, which.bookingId);
+    const feeMinor = feeFrom(fd, currency, terms);
+    if (feeMinor === null)
+      return {
+        error: terms
+          ? await feeProblem(ctx, currency, terms.mostMinor)
+          : await absenceProblem(ctx, "unknown_stay"),
+      };
+    const by = moneyActor(ctx);
+    const done = await markNoShow(deps, ctx.tx, ctx.orgId, { ...which, feeMinor, by });
+    if (!done.ok) return { error: await absenceProblem(ctx, done.problem) };
+    const channel =
+      done.over && fd.get("tell") === "on"
+        ? await channelTeller(ctx, which.bookingId, {
+            kind: "no_show",
+            waivedFees: await feeWaived(ctx, which.bookingId, fd.get("waive") === "on"),
+          })
+        : null;
+    return outside(async (run) => {
+      await done.finish(run);
+      const said = channel && ("tell" in channel ? await channel.tell(run) : channel.error);
+      revalidatePath(`/reservations/${which.bookingId}`);
+      return { ok: true, ...(said ? { said } : {}) };
+    });
+  },
+);
+
+/** They came after all (spec 08 §8.10): the room is expected again, with all that hangs on it. */
+export const cameAfterAllAction = withPermission<[StayAnswer, FormData], StayAnswer>(
+  "booking:check_in_out",
+  { ...aboutRoom, auditInput: () => ({ state: "expected" }) },
+  async (ctx, _prev, fd) => {
+    const which = await roomNamed(ctx, fd);
+    const by = moneyActor(ctx);
+    const done = await takeBackNoShow(await engineDeps(), ctx.tx, ctx.orgId, { ...which, by });
+    if (!done.ok) return { error: await absenceProblem(ctx, done.problem) };
+    revalidatePath(`/reservations/${which.bookingId}`);
+    return { ok: true };
+  },
+);
+
+/** Somebody else was faster, or the page is an old one: what stands against it now, in words. */
+const absenceProblem = async (ctx: ActorCtx, problem: NoShowProblem): Promise<string> =>
+  (await getTranslations({ locale: ctx.locale, namespace: "reservations.absence" }))(
+    `problem.${problem}`,
+  );
+
+/** The fee as typed, the policy's when the box was not shown, null when it cannot be one. */
+function feeFrom(fd: FormData, currency: string, terms: StayEnding | null): number | null {
+  const text = fd.get("fee");
+  if (typeof text !== "string") return terms?.feeMinor ?? 0;
+  const typed = text.trim() ? parseAmount(text, currency) : 0;
+  return typed === null || typed > (terms?.mostMinor ?? 0) ? null : typed;
+}
+
+const feeProblem = async (ctx: ActorCtx, currency: string, mostMinor: number): Promise<string> => {
+  const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });
+  return t("fee", { most: exactMoney(mostMinor, currency, ctx.locale) });
+};
 
 // ---- folios (spec 08 §8.9) --------------------------------------------------------------
 
@@ -553,56 +795,6 @@ export const addChargeAction = withPermission<[FormData], void>(
         amountMinor: amount,
       },
       ctx.userId,
-    );
-    revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
-  },
-);
-
-export const addPaymentAction = withPermission<[FormData], void>(
-  "payment:capture",
-  { ...bookingScope, subject: (fd) => ({ kind: "folio", id: String(fd.get("folioId")) }) },
-  async (ctx, fd) => {
-    const bookingId = await assertBookingInProperty(ctx, fd);
-    const amount = parseAmount(
-      String(fd.get("amount") ?? ""),
-      await bookingCurrency(ctx, bookingId),
-    );
-    if (amount === null) {
-      const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });
-      throw new HttpProblem(422, "invalid", t("amount"));
-    }
-    await new DrizzleBillingRepository(ctx.tx, ctx.orgId).addPayment(
-      String(fd.get("folioId")),
-      {
-        method: String(fd.get("method") || "card") as never,
-        amountMinor: amount,
-        state: fd.get("hold") === "on" ? "held" : "captured",
-      },
-      ctx.userId,
-    );
-    revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
-  },
-);
-
-/** Refunds and deposit settlement need step-up and a reason (spec 08 §8.9). */
-export const settlePaymentAction = withPermission<[FormData], void>(
-  "payment:refund",
-  {
-    ...bookingScope,
-    stepUp: true,
-    subject: (fd) => ({ kind: "payment", id: String(fd.get("paymentId")) }),
-  },
-  async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
-    const reason = String(fd.get("reason") || "").trim();
-    if (!reason) {
-      const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });
-      throw new HttpProblem(422, "reason_required", t("reason"));
-    }
-    await new DrizzleBillingRepository(ctx.tx, ctx.orgId).setPaymentState(
-      String(fd.get("paymentId")),
-      String(fd.get("state")) as never,
-      reason,
     );
     revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
   },
@@ -659,19 +851,18 @@ export const resolveUnmappedAction = withPermission<[FormData], void>(
     const [pickedRoom, pickedRate] = String(fd.get("pick") ?? "").split("|");
     const roomTypeId = pickedRoom || String(fd.get("roomTypeId"));
     const ratePlanId = (pickedRoom && pickedRate) || String(fd.get("ratePlanId"));
-    await reservations(ctx, c).resolveMapping(bookingId, roomTypeId, ratePlanId);
+    await reservations(ctx, c).resolveMapping(bookingId, roomTypeId, ratePlanId, ctx.userId);
     const d = (await reservations(ctx, c).detail(bookingId))!;
     await recomputeAvailability(
       ctx.tx,
       ctx.orgId,
-      d.propertyId,
       roomTypeId,
       d.arrivalDate,
       d.departureDate,
       Date.now(),
       "unmapped_resolved",
     );
-    await replanFor(ctx, bookingId);
+    await replanAround(c, ctx.tx, ctx.orgId, [d.propertyId]);
     revalidatePath("/reservations/unmapped");
   },
 );
@@ -690,13 +881,22 @@ const staffSchema = z.object({
   fullName: z.string().optional(),
   name: z.string().optional(),
   surname: z.string().optional(),
+  guestId: z.string().optional(),
+  despite: z.string().optional(),
   email: z.string().optional(),
   phone: z.string().optional(),
   language: z.string().optional(),
   /** A total typed over the rate plan's price, in major units ("375.00"). */
   total: z.string().optional(),
-  /** Money already received at booking: recorded on the folio as a payment. */
-  payment: z.enum(["later", "card", "cash", "bank_transfer"]).default("later"),
+  /** `plan` follows the payment plan; card, cash and transfer are money already received. */
+  payment: z.enum(["plan", "later", "card", "cash", "bank_transfer"]).default("later"),
+  /** What was received, in major units, when it is not the whole price. */
+  received: z.string().optional(),
+  expectedAt: z
+    .string()
+    .refine((v) => v.trim() === "" || timeOfDay(v) !== null)
+    .optional(),
+  askedFor: z.string().optional(),
   note: z.string().optional(),
   source: z.enum(["staff", "phone", "walk_in", "direct"]).default("staff"),
 });
@@ -705,6 +905,8 @@ export interface StaffBookingState {
   error?: string;
   bookingId?: string;
   reasons?: string[];
+  /** A guest who is not wanted back, and why: the form asks once more (GST-5). */
+  unwanted?: Unwanted;
   /** Per field, in the host's language, for the field's own error line. */
   fieldErrors?: Partial<Record<string, string>>;
 }
@@ -718,8 +920,8 @@ export interface StaffQuote {
   nightly: Array<{ date: string; amountMinor: number }>;
   /** The longest minimum stay that applies on arrival, when one does. */
   minStay: number | null;
-  /** What the payment rules ask for at booking (spec 10 §10.4), when they ask for anything. */
-  dueNow: { name: string; amountMinor: number } | null;
+  /** What the payment plan that covers the stay asks for (spec 10 §10.4c); null without one. */
+  plan: StaffPlan | null;
 }
 
 export const quoteStaffBookingAction = withPermission<
@@ -742,23 +944,12 @@ export const quoteStaffBookingAction = withPermission<
     audit: false,
   },
   async (ctx, i) => {
-    const c = await container();
     const { check, currency, minStay } = await staffCheck(ctx, i);
     const nightly =
       i.totalMinor !== undefined && check.ok
         ? spreadTotal(check.nightly, i.totalMinor)
         : check.nightly;
     const totalMinor = Object.values(nightly).reduce((a, b) => a + b, 0);
-    const today = c.clock.today("UTC").toString();
-    const due = planPayments({
-      rules: await new DrizzlePaymentRuleRepository(ctx.tx, ctx.orgId).listRules(),
-      totalMinor,
-      currency,
-      propertyId: i.propertyId,
-      channel: "direct",
-      arrival: i.arrivalDate,
-      bookedOn: today,
-    }).filter((x) => x.dueOn <= today);
     return {
       ok: check.ok,
       reasons: await sellReasonWords(ctx, check.reasons),
@@ -769,13 +960,7 @@ export const quoteStaffBookingAction = withPermission<
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([date, amountMinor]) => ({ date, amountMinor })),
       minStay,
-      dueNow:
-        due.length > 0
-          ? {
-              name: due.map((x) => x.name).join(", "),
-              amountMinor: due.reduce((a, x) => a + x.amountMinor, 0),
-            }
-          : null,
+      plan: check.ok ? await staffPlan(ctx, { ...i, totalMinor, currency }) : null,
     };
   },
 );
@@ -789,7 +974,7 @@ export const createStaffBookingAction = withPermission<
     scope: "property",
     resolveScope: (_p, fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
     subject: () => ({ kind: "booking", id: "new" }),
-    redact: ["email", "phone", "fullName", "name", "surname", "note"],
+    redact: ["email", "phone", "fullName", "name", "surname", "askedFor", "note"],
   },
   async (ctx, _prev, fd) => {
     const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });
@@ -816,16 +1001,21 @@ export const createStaffBookingAction = withPermission<
       ctx.tx,
       sql`select currency from property where id = ${input.propertyId}`,
     );
-    const totalMinor = input.total?.trim()
-      ? parseAmount(input.total, prop?.currency ?? "EUR")
-      : null;
-    if (input.total?.trim() && totalMinor === null)
+    const amountOf = (text: string | undefined) =>
+      text?.trim() ? parseAmount(text, prop?.currency ?? "EUR") : undefined;
+    const totalMinor = amountOf(input.total);
+    if (totalMinor === null)
       return { error: t("checkFields"), fieldErrors: { total: t("fields.total") } };
+    const receivedMinor = amountOf(input.received);
+    if (receivedMinor === null || receivedMinor === 0)
+      return { error: t("checkFields"), fieldErrors: { received: t("amount") } };
     const r = await createStaffBooking(ctx, {
       ...input,
       guest: who,
-      totalMinor,
+      totalMinor: totalMinor ?? null,
+      receivedMinor: receivedMinor ?? null,
     });
+    if (!r.ok && r.unwanted) return { error: t("notWanted"), unwanted: r.unwanted };
     if (!r.ok)
       return r.reasons.length > 0
         ? { error: t("notAvailable"), reasons: await sellReasonWords(ctx, r.reasons) }
@@ -836,25 +1026,25 @@ export const createStaffBookingAction = withPermission<
   },
 );
 
-export interface ReturningGuest {
-  guestId: string;
-  name: string;
-  surname: string;
-  email: string | null;
-  phone: string | null;
-  language: string | null;
-  country: string | null;
-  stays: number;
-}
-
-/** "Start typing to find a returning guest": opens sealed names, so `booking:read_pii`, audited. */
+/**
+ * "Start typing to find a returning guest": opens sealed names, so `booking:read_pii`, audited. The
+ * log says that somebody looked, not for whom: it is never erased, and a guest may ask to be.
+ */
 export const findReturningGuestsAction = withPermission<[{ q: string }], ReturningGuest[]>(
   "booking:read_pii",
-  { scope: "organization", subject: () => ({ kind: "guest", id: "search" }) },
-  async (ctx, { q }) => {
-    const c = await container();
-    return new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).findGuests(q, 6);
+  {
+    scope: "organization",
+    subject: () => ({ kind: "guest", id: "search" }),
+    auditInput: () => null,
   },
+  async (ctx, { q }) => returningGuests(ctx, q, await guestLines(ctx.locale)),
+);
+
+/** The guest whose page somebody came from, to book for again (spec 08 §8.12). */
+export const loadGuestToBook = withPermission<[string], ReturningGuest | null>(
+  "booking:create",
+  { scope: "organization", subject: (id) => ({ kind: "guest", id }), auditInput: () => null },
+  async (ctx, id) => guestToBook(ctx, id, await guestLines(ctx.locale)),
 );
 
 /**
@@ -885,7 +1075,8 @@ export const changeDatesAction = withPermission<[ChangeDatesState, FormData], Ch
     const bookingId = await assertBookingInProperty(ctx, fd);
     const c = await container();
     const d = (await reservations(ctx, c).detail(bookingId))!;
-    if (!DIRECT_SOURCES.includes(d.otaName ?? "")) return { error: t("channelBooking") };
+    if (!ownBooking(d.otaName)) return { error: t("channelBooking") };
+    if (!choicesOf(d, c.clock.today(d.timezone).toString()).dates) return { error: t("stayOver") };
     const arrivalDate = String(fd.get("arrivalDate"));
     const departureDate = String(fd.get("departureDate"));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(arrivalDate) || !/^\d{4}-\d{2}-\d{2}$/.test(departureDate))
@@ -893,12 +1084,7 @@ export const changeDatesAction = withPermission<[ChangeDatesState, FormData], Ch
     if (arrivalDate >= departureDate) return { error: t("fields.departureDate") };
     const room = d.rooms[0];
     if (!room?.roomTypeId || !room.ratePlanId) return { error: t("needsRoom") };
-    const held = new Set(room.days.map((x) => x.date));
-    const avail = await new DrizzleAriStore(ctx.tx).loadDesired(
-      d.propertyId,
-      arrivalDate,
-      departureDate,
-    );
+    await lockInventory(ctx.tx, [room.roomTypeId]);
     const check = checkSellable({
       arrivalDate,
       departureDate,
@@ -907,10 +1093,14 @@ export const changeDatesAction = withPermission<[ChangeDatesState, FormData], Ch
         arrivalDate,
         departureDate,
       ),
-      availability: new Map(
-        avail.availability
-          .filter((a) => a.roomTypeId === room.roomTypeId)
-          .map((a) => [a.date, a.availability + (held.has(a.date) ? 1 : 0)]),
+      // the nights it already holds are free for itself
+      availability: await freeNights(
+        ctx.tx,
+        room.roomTypeId,
+        arrivalDate,
+        departureDate,
+        c.clock.now().toString(),
+        { bookingId },
       ),
     });
     if (!check.ok)
@@ -918,36 +1108,53 @@ export const changeDatesAction = withPermission<[ChangeDatesState, FormData], Ch
     const kept = Object.fromEntries(
       room.days.filter((x) => x.date in check.nightly).map((x) => [x.date, Number(x.amountMinor)]),
     );
-    const last = await rawRows<{ normalised: BookingRevisionPayload; n: number }>(
-      ctx.tx,
-      sql`select normalised, (select count(*)::int from booking_revision where booking_id = ${bookingId}) as n from booking_revision where booking_id = ${bookingId} order by inserted_at desc limit 1`,
+    const last = await new DrizzleBookingRepository(ctx.tx, ctx.orgId, c.crypto).lastRevision(
+      bookingId,
     );
     await applyDirect(
       ctx,
-      directBookingChange(
-        { ...last[0]!.normalised, raw: {} },
-        {
-          status: "modified",
-          arrivalDate,
-          departureDate,
-          nightly: { ...check.nightly, ...kept },
-          nowIso: c.clock.now().toString(),
-          sequence: last[0]!.n + 1,
-        },
-      ),
+      directBookingChange(last!.revision, {
+        status: "modified",
+        arrivalDate,
+        departureDate,
+        nightly: { ...check.nightly, ...kept },
+        nowIso: c.clock.now().toString(),
+        sequence: last!.count + 1,
+      }),
     );
     revalidatePath(`/reservations/${bookingId}`);
     return { ok: true };
   },
 );
 
-/** OTA bookings are modified at the OTA (spec 08 §8.4); direct ones cancel here with the policy fee. */
-export const cancelDirectBookingAction = withPermission<[FormData], void>(
+/**
+ * OTA bookings are modified at the OTA (spec 08 §8.4); direct ones cancel here with the fee the form
+ * shows, which starts from the property's policy.
+ */
+export const cancelDirectBookingAction = withPermission<[StayAnswer, FormData], StayAnswer>(
   "booking:cancel",
-  { ...bookingScope, subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }) },
-  async (ctx, fd) => {
+  {
+    scope: "property",
+    resolveScope: (_p, fd) => bookingScope.resolveScope(fd),
+    subject: (_p, fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
+    auditInput: (_p, fd) => ({ fee: fd.get("fee") }),
+  },
+  async (ctx, _prev, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
-    await cancelDirectBooking(ctx, bookingId, String(fd.get("propertyId")));
-    revalidatePath(`/reservations/${bookingId}`);
+    const c = await container();
+    const d = (await reservations(ctx, c).detail(bookingId))!;
+    const terms = (await cancellationToday(c, ctx.tx, ctx.orgId, bookingId))!;
+    const feeMinor = feeFrom(fd, d.currency, terms);
+    if (feeMinor === null) return { error: await feeProblem(ctx, d.currency, terms.mostMinor) };
+    const cancelled = await cancelDirectBooking(ctx, {
+      bookingId,
+      propertyId: d.propertyId,
+      feeMinor,
+    });
+    return outside(async (run) => {
+      await cancelled.finish(run);
+      revalidatePath(`/reservations/${bookingId}`);
+      return { ok: true };
+    });
   },
 );

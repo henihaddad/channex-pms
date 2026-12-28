@@ -19,8 +19,15 @@ export interface PropertySpec {
   currency: string;
   timezone: string;
   groupId?: string;
+  /** `street`, `postcode`, `city`, `state`, `country` (ISO 3166-1 alpha-2). */
   address?: Record<string, string>;
   settings?: Record<string, unknown>;
+  /**
+   * An earlier call may have created it without us hearing the answer. One of this name that has no
+   * rooms yet is then taken up instead of making a second one, if this says that nobody uses it.
+   * Without it a new one is made: another property of the same name is somebody else's (PROV-3).
+   */
+  isFree?: (remoteId: string) => Promise<boolean>;
 }
 
 export interface RoomTypeSpec {
@@ -154,8 +161,24 @@ export interface BookingRevisionPayload {
     services?: BookingServiceLine[];
     /** Taxes of this room, including the ones the OTA collected (`collected_taxes`, withheld). */
     taxes?: BookingTaxLine[];
-    meta?: { parentRatePlanId?: string; paymentInstruction?: string };
+    meta?: {
+      parentRatePlanId?: string;
+      paymentInstruction?: string;
+      /** What the channel calls the room and the rate it sold; all there is to go by when unmapped. */
+      roomTypeCode?: string;
+      ratePlanCode?: string;
+      /** What the rate includes, in the channel's words: "Breakfast is included in the room rate." */
+      mealPlan?: string;
+      /** The channel's promotions it was sold with: why it cost less than our calendar said. */
+      promotions?: string[];
+      /** What cancelling costs the guest from which day on, as they agreed on the channel. */
+      cancelling?: Array<{ from: string; amountMinor: number }>;
+    };
   }>;
+  /** When the guest expects to arrive, by the property's clock: "HH:MM". */
+  arrivalHour?: string;
+  /** What the guest asked for, a wish per line, in their words or the channel's. */
+  wishes?: string[];
   customer: {
     name: string;
     surname: string;
@@ -163,6 +186,9 @@ export interface BookingRevisionPayload {
     phone?: string;
     country?: string;
     language?: string;
+    address?: { line?: string; postcode?: string; city?: string };
+    /** The company the stay is for; it goes on the invoice. */
+    company?: { name: string; number?: string; numberKind?: string };
   };
   /** Booking-level extras plus every room's (docs: Booking Service). */
   services: BookingServiceLine[];
@@ -176,12 +202,11 @@ export interface BookingRevisionPayload {
   paymentCollect?: "property" | "ota";
   /** How: a card on the booking, or a bank transfer from the OTA. */
   paymentType?: "credit_card" | "bank_transfer";
-  /** Masked card metadata only, never a PAN (BK-7). */
+  /** Masked card metadata only, never a PAN and not whose it is (BK-7). */
   guarantee?: {
     cardType: string;
     maskedNumber: string;
     expiry: string;
-    cardholder: string;
     /** A virtual card issued by the OTA (Booking.com, some Expedia bookings). */
     isVirtual?: boolean;
     /** docs: Bookings Collection › Guarantee › meta — when and how much the virtual card pays. */
@@ -192,6 +217,7 @@ export interface BookingRevisionPayload {
       expirationDate?: string;
     };
   };
+  /** The channel's message as it came; null for a booking made here. */
   raw: unknown;
 }
 
@@ -215,6 +241,38 @@ export interface BookingTaxLine {
 
 export interface BookingRevisionPage {
   revisions: BookingRevisionPayload[];
+  /** Those we could not make sense of: named, so one of them does not hide the others. */
+  unreadable?: UnreadableRevision[];
+  nextCursor?: string;
+}
+
+/** What can still be said about a revision that does not read as one. */
+export interface UnreadableRevision {
+  revisionId: string;
+  reason: string;
+  bookingId?: string;
+  /** new | modified | cancelled: whether a booking is missing or a change to one. */
+  status?: string;
+  otaName?: string;
+  otaReservationCode?: string;
+  arrivalDate?: string;
+  departureDate?: string;
+}
+
+/** A booking as the provider's list shows it: enough to see whether we hold it as it is now. */
+export interface RemoteBooking {
+  id: string;
+  /** Its latest revision. */
+  revisionId: string;
+  status: string;
+  arrivalDate: string;
+  departureDate: string;
+  /** When the guest booked, an instant. */
+  bookedAt?: string;
+}
+
+export interface RemoteBookingPage {
+  bookings: RemoteBooking[];
   nextCursor?: string;
 }
 
@@ -426,6 +484,11 @@ export interface AttachmentUpload {
   contentType: string;
   bytes: Uint8Array;
 }
+/** A file from a conversation, as the provider serves it. What it says it is may be wrong. */
+export interface RemoteFile {
+  bytes: Uint8Array;
+  contentType: string | null;
+}
 export type CloseReason = "resolved" | "no_reply_needed";
 
 /**
@@ -543,6 +606,15 @@ export interface ReviewPage {
  * The connectivity port (spec 04 §4.3). Channex is the reference provider;
  * FakeProvider simulates it, including the failures that matter (CX-1..CX-8).
  */
+/** What a channel can be told about a booking it sold (docs: Bookings Collection › Reporting API). */
+export type BookingReport =
+  /** The guest never came. A property that waives the fee pays no commission either. */
+  | { kind: "no_show"; waivedFees: boolean }
+  /** Their card does not work: the channel asks them for another one. */
+  | { kind: "invalid_card" }
+  /** No card that works came in time: the channel ends the booking. */
+  | { kind: "cancel_invalid_card" };
+
 export interface ConnectivityProvider {
   // provisioning
   ensureGroup(g: GroupSpec, meta: CallMeta): Promise<ProviderRef>;
@@ -619,14 +691,27 @@ export interface ConnectivityProvider {
     meta: CallMeta,
   ): Promise<BookingRevisionPage>;
   ackBookingRevisions(ids: string[], meta: CallMeta): Promise<void>;
+  /**
+   * The bookings of a property that end on or after a day, acknowledged or not: what the feed no
+   * longer shows because something else acknowledged it first (docs: Bookings List).
+   */
+  listBookings(
+    query: { propertyId: string; departureFrom: string },
+    cursor: string | undefined,
+    meta: CallMeta,
+  ): Promise<RemoteBookingPage>;
   /** The booking's latest revision, read from the Booking resource (docs: Get Booking By ID). */
   getBooking(ref: ProviderRef, meta: CallMeta): Promise<BookingRevisionPayload>;
   /** One revision by its own id, the pull a booking webhook asks for (docs: Get Booking Revision by ID). */
   getBookingRevision(ref: ProviderRef, meta: CallMeta): Promise<BookingRevisionPayload>;
+  /** Tell the channel that sold a booking what became of it. What it answers comes back as an error. */
+  reportBooking(ref: ProviderRef, report: BookingReport, meta: CallMeta): Promise<void>;
   // messaging + reviews
   listThreads(q: ThreadQuery, meta: CallMeta): Promise<ThreadPage>;
   sendMessage(m: OutboundMessage, meta: CallMeta): Promise<ProviderRef>;
   uploadAttachment(a: AttachmentUpload, meta: CallMeta): Promise<ProviderRef>;
+  /** The file behind an attachment of a message, by the `id` that `listThreads` gave it. */
+  downloadAttachment(ref: ProviderRef, meta: CallMeta): Promise<RemoteFile>;
   closeThread(ref: ProviderRef, reason: CloseReason, meta: CallMeta): Promise<void>;
   listReviews(q: ReviewQuery, meta: CallMeta): Promise<ReviewPage>;
   respondToReview(ref: ProviderRef, body: string, meta: CallMeta): Promise<void>;

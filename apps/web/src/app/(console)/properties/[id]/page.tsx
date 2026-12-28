@@ -22,7 +22,7 @@ import {
   Tr,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { channelLabel, day, elapsed, money, percent } from "@/lib/format";
+import { colon, day, elapsed, money, percent } from "@/lib/format";
 import {
   addDerivedPlanAction,
   addPolicyAction,
@@ -34,8 +34,11 @@ import {
   type PropertyOverview,
 } from "./property.actions";
 import { AutoRefresh } from "../../auto-refresh";
-import { ChannelDot, channelName } from "../channel-dot";
+import { channelName } from "@/lib/channels";
+import { ChannelDot } from "../channel-dot";
 import { derivedLabel } from "../derived-label";
+import { nameOf } from "../combined/words";
+import { listWords } from "@/lib/nights";
 
 const stateColor: Record<string, "success" | "accent" | "default" | "warning"> = {
   live: "success",
@@ -73,6 +76,8 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   const state = d.property.state;
   const policy = d.policies[0];
   const settingUp = state === "syncing" || state === "draft";
+  // the booking page is a connection too, with a line of its own
+  const otas = d.connections.filter((c) => c.adapterCode !== "direct");
   return (
     <div className="space-y-5">
       <PageHeader
@@ -107,7 +112,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
         }
       />
 
-      {state === "live" && d.connections.length === 0 ? (
+      {state === "live" && otas.length === 0 ? (
         <Alert tone="success" title={t("whatsNext")}>
           {t("nextLive")}{" "}
           <Link href="/channels" className="font-medium underline">
@@ -379,7 +384,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
 
           <Card title={t("channels")} data-testid="property-channels-card">
             <ul className="flex flex-col gap-2.5 text-sm">
-              {d.connections.map((c) => (
+              {otas.map((c) => (
                 <li key={c.id} className="flex items-center justify-between gap-3">
                   <Link href={`/channels/${c.id}`} className="hover:underline">
                     <ChannelDot code={c.adapterCode} />
@@ -403,7 +408,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 )}
               </li>
               {(["AirBNB", "BookingCom"] as const)
-                .filter((code) => !d.connections.some((c) => c.adapterCode === code))
+                .filter((code) => !otas.some((c) => c.adapterCode === code))
                 .map((code) => (
                   <li key={code} className="flex items-center justify-between gap-3">
                     <ChannelDot code={code} />
@@ -421,6 +426,8 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 ))}
             </ul>
           </Card>
+
+          <SameRooms d={d} o={o} t={t} locale={locale} />
 
           <Card title={t("detail.owner")}>
             {o.extras.owner ? (
@@ -480,6 +487,82 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
         </div>
       </div>
     </div>
+  );
+}
+
+/** What else these rooms are sold as (spec 06 §6.2a): each room type with its whole and its parts. */
+function SameRooms({
+  d,
+  o,
+  t,
+  locale,
+}: {
+  d: Awaited<ReturnType<typeof loadProperty>>;
+  o: PropertyOverview;
+  t: T;
+  locale: string;
+}) {
+  const { family, possible } = o.sharing;
+  if (!family && !possible) return null;
+  const byId = new Map(family?.members.map((m) => [m.id, m]));
+  const name = (id: string) => {
+    const m = byId.get(id);
+    return !m ? "" : m.propertyId === d.property.id ? m.title : nameOf(m);
+  };
+  const mine = (family?.members ?? []).filter((m) => m.propertyId === d.property.id);
+  const rows = mine.map((m) => ({
+    id: m.id,
+    title: m.title,
+    partOf: family!.parts.filter((p) => p.partId === m.id).map((p) => p.wholeId),
+    madeOf: family!.parts.filter((p) => p.wholeId === m.id).map((p) => p.partId),
+  }));
+  return (
+    <Card title={t("combined.onProperty.title")} data-testid="same-rooms">
+      {rows.length === 0 ? (
+        <div className="text-sm">
+          <p className="text-muted">{t("combined.onProperty.none")}</p>
+          <Link
+            href={`/properties/combined/edit?whole=${d.roomTypes[0]?.id ?? ""}`}
+            className="mt-2 inline-block text-[13px] font-semibold text-accent hover:underline"
+          >
+            {t("combined.onProperty.go")}
+          </Link>
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-3 text-sm">
+          {rows.map((r) => (
+            <li key={r.id} className="flex flex-col gap-1">
+              {d.roomTypes.length > 1 ? (
+                <strong className="font-semibold">
+                  <bdi>{r.title}</bdi>
+                </strong>
+              ) : null}
+              {r.partOf.length > 0 ? (
+                <span>
+                  {t("combined.onProperty.partOf", {
+                    place: listWords(r.partOf.map(name), locale),
+                  })}
+                </span>
+              ) : null}
+              {r.madeOf.length > 0 ? (
+                <span>
+                  {t("combined.onProperty.madeOf", {
+                    places: listWords(r.madeOf.map(name), locale),
+                    n: r.madeOf.length,
+                  })}
+                </span>
+              ) : null}
+              <Link
+                href={`/properties/combined/edit?whole=${r.madeOf.length > 0 ? r.id : r.partOf[0]}`}
+                className="text-[13px] font-semibold text-accent hover:underline"
+              >
+                {t("combined.onProperty.change")}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 
@@ -648,9 +731,7 @@ function Kpis({
         hint={
           next ? (
             <Link href={`/reservations/${next.bookingId}`} className="hover:underline">
-              {[next.guestName, channelName(channelLabel(next.channel, "direct"))]
-                .filter(Boolean)
-                .join(" · ")}
+              {[next.guestName, channelName(next.channel)].filter(Boolean).join(" · ")}
             </Link>
           ) : (
             t("detail.noArrivals")
@@ -708,7 +789,7 @@ function RoomsAndPlans({
           variant="ghost"
           size="sm"
           pendingLabel={t("saving")}
-          aria-label={`${t("setCount")}: ${rt.title}`}
+          aria-label={`${t("setCount")}${colon(locale)}${rt.title}`}
         >
           {t("setCount")}
         </SubmitButton>
@@ -719,7 +800,7 @@ function RoomsAndPlans({
         <Tr key={rt.id}>
           <Td>{roomCell}</Td>
           <Td>{unitsCell}</Td>
-          <Td className="text-muted" colSpan={4}>
+          <Td className="text-muted" colSpan={3}>
             {t("detail.noPlans")}
           </Td>
         </Tr>,
@@ -735,16 +816,14 @@ function RoomsAndPlans({
               {derivedLabel(rp.derivedOption, rp.currency, t, locale)}
             </span>
           ) : null}
+          {rp.channels.length ? (
+            <span className="block text-xs text-muted">
+              {rp.channels.map((c) => channelName(c)).join(" · ")}
+            </span>
+          ) : null}
         </Td>
         <Td className="tabular-nums">{money(rp.rateMinor, rp.currency, locale)}</Td>
         <Td className="tabular-nums">{rp.minStay ?? "—"}</Td>
-        <Td>
-          {rp.channels.length ? (
-            rp.channels.map(channelName).join(" · ")
-          ) : (
-            <span className="text-muted">—</span>
-          )}
-        </Td>
       </Tr>
     ));
   });
@@ -768,7 +847,6 @@ function RoomsAndPlans({
             <Th>{t("cols.ratePlan")}</Th>
             <Th>{t("cols.rateTonight")}</Th>
             <Th>{t("cols.minStay")}</Th>
-            <Th>{t("cols.channels")}</Th>
           </Tr>
         </THead>
         <TBody>{rows}</TBody>
@@ -801,10 +879,9 @@ function RoomsAndPlans({
           <div className="flex gap-2">
             <Input
               name="value"
-              type="number"
-              min={0}
-              step="0.01"
-              defaultValue={10}
+              inputMode="decimal"
+              required
+              defaultValue="10"
               aria-label={t("value")}
             />
             <SubmitButton pendingLabel={t("adding")}>{t("add")}</SubmitButton>

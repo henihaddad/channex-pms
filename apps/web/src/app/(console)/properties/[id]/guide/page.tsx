@@ -13,6 +13,7 @@ import {
   type PropertyGuide,
 } from "@pms/core";
 import { DrizzleGuideRepository, rawRows, sql } from "@pms/db";
+import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import {
   Button,
@@ -62,7 +63,9 @@ const loadGuide = withPermission<
 );
 
 /** One load per request, shared by the title and the page. */
-const load = cache((propertyId: string, locale: string) => loadGuide({ propertyId, locale }));
+const load = cache((propertyId: string, locale: string) =>
+  guard(() => loadGuide({ propertyId, locale })),
+);
 const guideLocale = (raw?: string) =>
   LOCALES.includes((raw ?? "en") as (typeof LOCALES)[number]) ? (raw ?? "en") : "en";
 
@@ -316,7 +319,7 @@ export default async function GuidePage({
                     </dl>
                   ) : null}
                   {section?.body ? (
-                    <p className="mt-3 text-sm leading-relaxed whitespace-pre-line">
+                    <p className="as-written mt-3 text-sm leading-relaxed whitespace-pre-line">
                       {section.body}
                     </p>
                   ) : null}

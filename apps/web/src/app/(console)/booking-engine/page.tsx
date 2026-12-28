@@ -1,6 +1,7 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { rawRows, sql } from "@pms/db";
+import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { Card, LinkButton, PageHeader, TBody, THead, Table, Td, Th, Tr } from "@/components/ui";
 import { money, percent } from "@/lib/format";
@@ -40,10 +41,10 @@ const loadIndex = withPermission<[], Row[]>(
 
 /** Portfolio view of the direct channel: which listings sell direct, live holds, bookings and the commission they did not pay (spec 10 §10.8). */
 export default async function BookingEngineIndexPage() {
-  const rows = await loadIndex();
+  const rows = await guard(() => loadIndex());
   const [t, tp, locale] = await Promise.all([
     getTranslations("engine"),
-    getTranslations("payments"),
+    getTranslations("paymentPlans"),
     getLocale(),
   ]);
   return (
@@ -52,9 +53,9 @@ export default async function BookingEngineIndexPage() {
         title={t("index")}
         actions={
           <LinkButton
-            href="/financials/payment-rules"
+            href="/financials/payment-plans"
             variant="secondary"
-            data-testid="payment-rules-link"
+            data-testid="payment-plans-link"
           >
             {tp("title")}
           </LinkButton>

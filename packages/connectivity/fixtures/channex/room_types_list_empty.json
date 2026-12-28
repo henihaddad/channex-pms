@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "GET /room_types filtered by property: a property whose setup stopped before its first room."
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/room_types",
+    "query": {
+      "filter[property_id]": "22222222-bbbb-4bbb-8bbb-000000000002",
+      "pagination[page]": "1",
+      "pagination[limit]": "100"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": { "data": [], "meta": { "total": 0, "limit": 100, "page": 1 } }
+  }
+}

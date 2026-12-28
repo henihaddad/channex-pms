@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
-import { RTL_LOCALES } from "@/i18n/request";
+import { isRtl } from "@/i18n/direction";
+import { EarlyTyping } from "@/components/early-typing";
 import "./globals.css";
 
 // Self-hosted (BE-11: no third-party requests). Bricolage Grotesque for titles, Manrope for the interface.
@@ -31,7 +32,7 @@ export const metadata: Metadata = {
  * the server. Sending the whole catalogue (about 45 KB gzipped) on every page, the booking site
  * included, was the largest part of each payload.
  */
-const CLIENT_NAMESPACES = ["apiKeys", "oauth", "payments", "system"] as const;
+const CLIENT_NAMESPACES = ["apiKeys", "oauth", "system"] as const;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();
@@ -42,11 +43,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html
       lang={locale}
-      dir={RTL_LOCALES.has(locale) ? "rtl" : "ltr"}
+      dir={isRtl(locale) ? "rtl" : "ltr"}
       className={`light h-full antialiased ${display.variable} ${body.variable}`}
       data-theme="light"
     >
       <body className="min-h-full bg-background text-foreground">
+        <EarlyTyping />
         <NextIntlClientProvider locale={locale} messages={messages}>
           {children}
         </NextIntlClientProvider>

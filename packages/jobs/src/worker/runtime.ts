@@ -13,18 +13,21 @@ import type {
 import { withIdMap } from "@pms/connectivity";
 import { asSystem, DrizzlePropertyRepository, rawRows, sql, withoutTenant, type Db } from "@pms/db";
 import { QUEUES, type Logger, type QueueName } from "@pms/runtime";
-import type { CircuitBreaker, RateLimiter } from "@pms/sync";
+import { RetryLater, type CircuitBreaker, type RateLimiter } from "@pms/sync";
 import {
+  changedRollups,
   computeAlertsForAll,
   nightlyRollups,
   reconcileStatements,
-  sendScheduledReports,
   snapshotSource,
 } from "../analytics.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
-import { collectDuePayments } from "../payments.js";
+import { collectPayments, followStayMoney, sweepGuestMoney } from "../guest-money/index.js";
 import { pollChannelHealth } from "../channels.js";
 import { extendHorizons } from "../horizon.js";
+import { bookingEventsLeftBehind, listingsLeftBehind } from "../left-behind.js";
+import { listingsToCompare } from "../missing-bookings.js";
+import { recountAvailability } from "../recount.js";
 import { runScheduledRateImports } from "../pricing.js";
 import {
   closeThreadRemote,
@@ -41,10 +44,12 @@ import {
 } from "../messaging.js";
 import {
   escalateTurnovers,
-  purgeCardMetadata,
+  replanNightly,
   replanOperations,
+  revokeEndedCredentials,
   runDailyCloses,
 } from "../operations.js";
+import { purgeWhatIsOver } from "../retention.js";
 import { autoSendStatements, generateDueStatements, pollPayouts } from "../owners.js";
 import {
   closeBillingPeriods,
@@ -63,6 +68,16 @@ import {
   type ProvisioningJob,
 } from "../provisioning.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
+import { sendChannelReports } from "../channel-reports.js";
+import { sendScheduledReports } from "../scheduled-reports.js";
+import { runDueYieldRules } from "../yield.js";
+import {
+  connectivityFor,
+  isSampleOrg,
+  settleSampleAri,
+  settleSampleProperty,
+  settleSampleVerification,
+} from "../sample/sandbox.js";
 import { processAriPush, type AriPushJob, type JobControl } from "./ari-push.js";
 import { verifyAllAuditChains } from "./audit-verify.js";
 import { deriveAvailability } from "./availability-derive.js";
@@ -74,7 +89,7 @@ import {
 } from "./booking-process.js";
 import type { Lease } from "./lease.js";
 import { runOtbSnapshots } from "./otb-snapshot.js";
-import { reconcileProperty } from "./reconcile.js";
+import { reconcileProperty, untilComparison } from "./reconcile.js";
 import { processWebhook } from "./webhook-ingest.js";
 
 /** Everything a worker process wires once at boot; the queue library is not part of it. */
@@ -144,11 +159,11 @@ export function buildWorkerDeps(w: WorkerWiring) {
     // Lock providers (spec 08 §8.4): manual door codes and the fake smart lock until a vendor adapter lands.
     ops: { ...base, lock: w.lock },
     // spec 09: threads and reviews mirrored from the provider; direct threads go out over mail
-    messaging: { ...base, provider: w.provider, mailer: w.mailer },
+    messaging: { ...base, provider: w.provider, mailer: w.mailer, appUrl: w.appUrl },
     // spec 17: statements, PDFs and payouts
     owner: { ...base, mailer: w.mailer, payouts: w.payouts, appUrl: w.appUrl },
     // spec 11: rollups, alerts, reconciliation and scheduled reports
-    analytics: { ...base, mailer: w.mailer },
+    analytics: { ...base, mailer: w.mailer, appUrl: w.appUrl },
     // spec 10: holds expire every minute; abandonment mails (consent, opt-in) hourly
     engine: { ...base, mailer: w.mailer, payments: w.payments, lock: w.lock, appUrl: w.appUrl },
     // spec 12: metering, billing, dunning, plugins, exports, purge and operator-requested jobs
@@ -165,13 +180,16 @@ export type WorkerDeps = ReturnType<typeof buildWorkerDeps>;
 
 /**
  * The provider addressed with this property's Channex ids (spec 07 mapping): every
- * per-property call goes out with remote ids and comes back with local ones.
+ * per-property call goes out with remote ids and comes back with local ones. A sample
+ * portfolio (spec 12 §12.3b) has no remote side: its provider keeps everything inside.
  */
 async function mappedProvider(
   w: WorkerWiring,
   orgId: string,
   propertyId: string,
 ): Promise<ConnectivityProvider> {
+  const provider = await connectivityFor(w.db, orgId, w.provider);
+  if (provider !== w.provider) return provider;
   const idMap = await asSystem(w.db, orgId, (tx) =>
     new DrizzlePropertyRepository(tx, orgId).idMap(propertyId),
   );
@@ -203,11 +221,13 @@ export async function handleQueueJob(
         log.error({ name, dedupeKey: ev.dedupeKey }, "ari.push.unaddressed");
         return;
       }
-      await processAriPush(
-        { ...d.ari, provider: await mappedProvider(w, orgId, propertyId) },
-        { orgId, propertyId },
-        ctl,
-      );
+      if (await isSampleOrg(w.db, orgId)) await settleSampleAri(w.db, orgId, propertyId);
+      else
+        await processAriPush(
+          { ...d.ari, provider: await mappedProvider(w, orgId, propertyId) },
+          { orgId, propertyId },
+          name === SWEPT_PUSH ? { ...ctl, delay: () => Promise.resolve() } : ctl,
+        );
       if (await markLiveIfSynced(w.db, orgId, propertyId))
         log.info({ orgId, propertyId }, "property.live");
       await publishAri(w.realtime, {
@@ -227,6 +247,8 @@ export async function handleQueueJob(
           log.debug({ ...r, dedupeKey: ev.dedupeKey }, "availability.derived");
           // RES-4, OPS-1, OPS-3, INV-14: turnover tasks and access credentials follow the revision
           await replanOperations(d.ops, ev);
+          // spec 10 §10.4c: what the guest pays and when follows it too
+          await followStayMoney(d.engine, ev);
         } else if (ev.type === "booking.pull") {
           const pull = ev.payload as BookingProcessJob;
           await processBookings(
@@ -245,22 +267,41 @@ export async function handleQueueJob(
       return;
     }
     case QUEUES.webhookIngest:
-      await processWebhook(w.db, data as DomainEvent, log);
+      await processWebhook(w, data as DomainEvent);
       return;
     case QUEUES.reconcileAri: {
-      const ev = data as DomainEvent | { orgId: string; propertyId: string; timezone: string };
-      const payload = "type" in ev ? (ev.payload as { orgId: string; propertyId: string }) : ev;
-      const [prop] = await rawRows<{ timezone: string }>(
-        w.db,
-        sql`select timezone from property where id = ${payload.propertyId}`,
-      );
-      await reconcileProperty(
-        { ...d.ari, provider: await mappedProvider(w, payload.orgId, payload.propertyId) },
-        payload.orgId,
-        payload.propertyId,
-        prop?.timezone ?? "UTC",
-        ctl.id,
-      );
+      // `ari.reconcile` after a webhook that reported a change, or a plain job: at night, "Verify now"
+      const ev = data as DomainEvent | { orgId: string; propertyId: string };
+      const { orgId, propertyId } =
+        "type" in ev ? (ev.payload as { orgId: string; propertyId: string }) : ev;
+      if (await isSampleOrg(w.db, orgId)) {
+        await settleSampleVerification(w.db, orgId, propertyId, w.clock.now().toString());
+        return;
+      }
+      if ("type" in ev) {
+        const wait = await untilComparison(
+          w.db,
+          { orgId, propertyId, reportedAt: ev.occurredAt },
+          w.clock.now().epochMilliseconds,
+        );
+        if (wait === null) return;
+        if (wait > 0) return ctl.delay(wait);
+      }
+      try {
+        await reconcileProperty(
+          { ...d.ari, provider: await mappedProvider(w, orgId, propertyId) },
+          orgId,
+          propertyId,
+          ctl.id,
+        );
+      } catch (e) {
+        if (!(e instanceof RetryLater)) throw e;
+        log.warn(
+          { orgId, propertyId, delayMs: e.delayMs, reason: e.reason },
+          "ari.reconcile.later",
+        );
+        await ctl.delay(e.delayMs);
+      }
       return;
     }
     case QUEUES.messagesSync: {
@@ -295,7 +336,7 @@ export async function handleQueueJob(
             );
           break;
         case "message.deliver":
-          await deliverOutbound(d.messaging, e.orgId);
+          await deliverOutbound(await messagingFor(w, d, e.orgId), e.orgId);
           break;
         case "request.resolve":
           if (p.requestId)
@@ -308,7 +349,7 @@ export async function handleQueueJob(
         case "thread.close":
           if (p.threadId)
             await closeThreadRemote(
-              d.messaging,
+              await messagingFor(w, d, e.orgId),
               e.orgId,
               p.threadId,
               p.reason === "no_reply_needed" ? "no_reply_needed" : "resolved",
@@ -339,7 +380,12 @@ async function deliverOutbox(w: WorkerWiring, d: WorkerDeps): Promise<void> {
     w.db,
     sql`select distinct org_id from message where delivery_state = 'queued' union select distinct org_id from review_response where delivery_state = 'queued'`,
   );
-  for (const o of orgs) await deliverOutbound(d.messaging, o.org_id);
+  for (const o of orgs) await deliverOutbound(await messagingFor(w, d, o.org_id), o.org_id);
+}
+
+/** Messaging deps for one organization: a sample portfolio's replies are accepted and go nowhere. */
+async function messagingFor(w: WorkerWiring, d: WorkerDeps, orgId: string) {
+  return { ...d.messaging, provider: await connectivityFor(w.db, orgId, w.provider) };
 }
 
 /** The scheduled jobs of the `system` queue, by name. */
@@ -370,14 +416,50 @@ export async function runSystemJob(
         );
       return;
     }
+    case "bookings.compare": {
+      // BK-11: every listing at night, and every hour those that share their reservations
+      const hour = Math.floor(Date.now() / 3_600_000);
+      for (const p of await listingsToCompare(db, hour % 24 === COMPARE_ALL_AT))
+        await enqueue(
+          QUEUES.bookingProcess,
+          "booking.compare",
+          { ...p, reason: "compare" } satisfies BookingProcessJob,
+          { jobId: `booking.compare:${p.propertyId}:${String(hour)}` },
+        );
+      return;
+    }
     case "reconcile.nightly": {
       for (const p of await livePropertyIds(db))
-        await enqueue(
-          QUEUES.reconcileAri,
-          "reconcile",
-          { ...p, timezone: "UTC" },
-          { jobId: `reconcile:${p.propertyId}:${new Date().toISOString().slice(0, 10)}` },
-        );
+        await enqueue(QUEUES.reconcileAri, "reconcile", p, {
+          jobId: `reconcile:${p.propertyId}:${new Date().toISOString().slice(0, 10)}`,
+        });
+      return;
+    }
+    case "ari.sweep": {
+      // spec 05 §5.4.4: nights that should have gone out by now, whatever kept them
+      const slot = String(Math.floor(Date.now() / 300_000));
+      const left = await listingsLeftBehind(db, w.clock);
+      for (const p of left)
+        await enqueue(QUEUES.ariPush, SWEPT_PUSH, p satisfies AriPushJob, {
+          jobId: `${SWEPT_PUSH}:${p.propertyId}:${slot}`,
+        });
+      if (left.length > 0) log.warn({ listings: left.length }, "ari.left_behind");
+      return;
+    }
+    case "events.sweep": {
+      const slot = String(Math.floor(Date.now() / 900_000));
+      const left = await bookingEventsLeftBehind(db, w.clock);
+      for (const e of left)
+        await enqueue(QUEUES.bookingProcess, e.type, e, {
+          jobId: `${e.dedupeKey}:again:${slot}`,
+          attempts: 1, // the next sweep is the next attempt
+        });
+      if (left.length > 0) log.error({ events: left.length }, "events.left_behind");
+      return;
+    }
+    case "channel_reports.send": {
+      const r = await sendChannelReports(w);
+      if (r.tried > 0) log.info(r, "channel_reports.sent");
       return;
     }
     case "otb.snapshot": {
@@ -395,12 +477,23 @@ export async function runSystemJob(
       return;
     }
     case "provisioning.run": {
+      const job = data as ProvisioningJob;
+      if (await isSampleOrg(db, job.orgId)) {
+        await settleSampleProperty(db, job.orgId, job.propertyId);
+        return;
+      }
       const st = await runProvisioning(d.provisioning, data as ProvisioningJob);
       log.info({ ...(data as ProvisioningJob), step: st.step }, "provisioning.run.done");
       return;
     }
     case "horizon.extend":
       await extendHorizons({ db, clock: w.clock, log });
+      return;
+    case "availability.recount":
+      await recountAvailability({ db, clock: w.clock, log });
+      return;
+    case "ops.replan":
+      await replanNightly(d.ops);
       return;
     case "rates.import": {
       const runs = await runScheduledRateImports({
@@ -412,11 +505,22 @@ export async function runSystemJob(
       if (runs.length > 0) log.info({ runs: runs.length }, "rate_import.swept");
       return;
     }
+    case "yield.evaluate": {
+      const runs = await runDueYieldRules({ db, clock: w.clock, crypto: w.crypto, log });
+      const applied = runs.filter((r) => r.applied);
+      if (applied.length > 0)
+        log.info(
+          { listings: applied.length, nights: applied.reduce((n, r) => n + r.summary.nights, 0) },
+          "yield.evaluate.run",
+        );
+      return;
+    }
     case "channel.health_poll":
       await pollChannelHealth(d.channel);
       return;
     case "ops.escalate":
       await escalateTurnovers(d.ops);
+      await revokeEndedCredentials(d.ops);
       return;
     case "daily_close":
       await runDailyCloses({ db, clock: w.clock, log });
@@ -467,6 +571,12 @@ export async function runSystemJob(
       log.info(r, "rollups.nightly.run");
       return;
     }
+    case "rollups.changed": {
+      // between two nightly runs, only organizations whose bookings moved are restated
+      const r = await changedRollups(d.analytics, 65);
+      if (r.orgs > 0) log.info(r, "rollups.changed.run");
+      return;
+    }
     case "alerts.compute": {
       const r = await computeAlertsForAll(d.analytics);
       if (r.raised + r.resolved > 0) log.info(r, "alerts.compute.run");
@@ -493,13 +603,13 @@ export async function runSystemJob(
       return;
     }
     case "payments.collect": {
-      const r = await collectDuePayments({
-        db,
-        payments: d.engine.payments,
-        clock: w.clock,
-        log,
-      });
-      if (r.charged + r.failed + r.cancelled > 0) log.info(r, "payments.collect.run");
+      const r = await collectPayments(d.engine);
+      if (Object.values(r).some((n) => n > 0)) log.info(r, "payments.collect.run");
+      return;
+    }
+    case "payments.sweep": {
+      const r = await sweepGuestMoney(d.engine);
+      if (Object.values(r).some((n) => n > 0)) log.info(r, "payments.sweep.run");
       return;
     }
     case "holds.abandoned": {
@@ -551,25 +661,29 @@ export async function runSystemJob(
           await enqueue(QUEUES.system, "reconcile.nightly", { name: "reconcile.nightly" });
           return { queued: true };
         },
-        // a host's "Verify now" on Sync health: the same drift check, for their properties only
+        // a host's "Verify now" on Sync health: reservations, prices and availability compared
+        // with the channels as every night does, for their properties only
         "reconcile.org": async (orgId) => {
           const mine = (await livePropertyIds(db)).filter((p) => p.orgId === orgId);
-          for (const p of mine)
+          const minute = String(Math.floor(Date.now() / 60_000));
+          for (const p of mine) {
             await enqueue(
-              QUEUES.reconcileAri,
-              "reconcile",
-              { ...p, timezone: "UTC" },
-              { jobId: `reconcile:${p.propertyId}:now:${String(Math.floor(Date.now() / 60_000))}` },
+              QUEUES.bookingProcess,
+              "booking.compare",
+              { ...p, reason: "compare" } satisfies BookingProcessJob,
+              { jobId: `booking.compare:${p.propertyId}:now:${minute}` },
             );
+            await enqueue(QUEUES.reconcileAri, "reconcile", p, {
+              jobId: `reconcile:${p.propertyId}:now:${minute}`,
+            });
+          }
           return { queued: mine.length };
         },
         "rollups.nightly": async (orgId) => ({
           rollups: await nightlyRollups(d.analytics, orgId ?? undefined),
         }),
         daily_close: async () => ({ ...(await runDailyCloses({ db, clock: w.clock, log })) }),
-        "retention.purge": async () => ({
-          ...(await purgeCardMetadata({ db, clock: w.clock, log })),
-        }),
+        "retention.purge": async () => ({ ...(await purgeWhatIsOver(d.platform)) }),
         "statements.sweep": async (orgId) => ({
           ...(await generateDueStatements(d.owner, orgId ?? undefined)),
         }),
@@ -581,8 +695,7 @@ export async function runSystemJob(
       return;
     }
     case "retention.purge": {
-      const r = await purgeCardMetadata({ db, clock: w.clock, log });
-      log.info(r, "retention.purge.run");
+      await purgeWhatIsOver(d.platform);
       return;
     }
     case "audit.verify": {
@@ -595,14 +708,31 @@ export async function runSystemJob(
   }
 }
 
+/**
+ * A push that the sweep asked for. It comes again in five minutes, so what cannot go now, because
+ * the channel is busy or another push of the listing runs, does not wait in the queue.
+ */
+const SWEPT_PUSH = "ari.sweep";
+
+/** The hour, in UTC, in which `bookings.compare` goes through every listing there is. */
+const COMPARE_ALL_AT = 2;
+
 /** The scheduler table (spec 04 §4.5). `every` in milliseconds, `pattern` a 5-field cron in UTC. */
 export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: string }> = [
   { name: "heartbeat", every: 60_000 },
   { name: "provisioning.sweep", every: 30_000 },
   { name: "horizon.extend", pattern: "15 2 * * *" },
+  // spec 06 §6.2a: before the nightly comparison with the channels, so that compares the truth
+  { name: "availability.recount", pattern: "10 3 * * *" },
+  // spec 08 §8.6 (OPS-3): a clean that went missing is there again before the guest is
+  { name: "ops.replan", pattern: "20 3 * * *" },
   // after the horizon is extended, so an engine's prices land on nights that exist
   { name: "rates.import", pattern: "40 2 * * *" },
+  // spec 06 §6.5 (YR-1): listings where a booking, a block or a price has changed since the last run
+  { name: "yield.evaluate", every: 300_000 },
   { name: "channel.health_poll", every: 300_000 },
+  // spec 05 §5.6 (BK-13): what a channel did not take in or answer when somebody told it
+  { name: "channel_reports.send", every: 300_000 },
   { name: "ops.escalate", every: 60_000 },
   { name: "messages.poll", every: 120_000 },
   { name: "requests.poll", every: 120_000 },
@@ -614,7 +744,16 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "daily_close", pattern: "20 * * * *" },
   { name: "retention.purge", pattern: "40 4 * * *" },
   { name: "holds.expire", every: 60_000 },
-  { name: "payments.collect", pattern: "0 6 * * *" },
+  // spec 10 §10.4d: every hour, because nine in the morning is not at the same time everywhere
+  { name: "payments.collect", pattern: "15 * * * *" },
+  { name: "payments.sweep", every: 60_000 },
+  // spec 11 §11.5: the numbers every report reads, then what they say, then who asked for them
+  { name: "rollups.nightly", pattern: "45 2 * * *" },
+  { name: "rollups.changed", pattern: "35 * * * *" },
+  { name: "alerts.compute", pattern: "40 * * * *" },
+  { name: "statements.reconcile", pattern: "50 4 * * *" },
+  // spec 11 §11.3: every hour, because six in the morning is not at the same time everywhere
+  { name: "reports.scheduled", pattern: "0 * * * *" },
   { name: "usage.meter", pattern: "45 2 * * *" },
   { name: "billing.close", pattern: "0 5 * * *" },
   { name: "dunning.run", pattern: "30 5 * * *" },
@@ -623,8 +762,14 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "tenants.purge", pattern: "15 3 * * *" },
   { name: "ops.jobs", every: 30_000 },
   { name: "holds.abandoned", pattern: "25 * * * *" },
+  // spec 05 §5.4.4: the net under the queue, for nights and booking events nobody took care of
+  { name: "ari.sweep", every: 300_000 },
+  { name: "events.sweep", every: 900_000 },
   { name: "booking.ack_sweep", every: 60_000 },
   { name: "booking.poll", every: 60_000 },
+  // spec 05 §5.6 (BK-11): what another program acknowledged before we saw it; the round through
+  // every listing comes before the nights are counted again and compared
+  { name: "bookings.compare", pattern: "50 * * * *" },
   { name: "reconcile.nightly", pattern: "30 3 * * *" },
   { name: "otb.snapshot", pattern: "5 * * * *" },
   { name: "audit.verify", pattern: "0 3 * * 0" },

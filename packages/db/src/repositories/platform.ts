@@ -1,5 +1,12 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { Id, type Crypto, type Plan, type PluginManifest, type TenantState } from "@pms/core";
+import {
+  Id,
+  type Closing,
+  type Crypto,
+  type Plan,
+  type PluginManifest,
+  type TenantState,
+} from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import type { Db } from "../client.js";
@@ -44,6 +51,24 @@ export interface InvoiceRow {
   paidAt: string | null;
 }
 
+export interface ExportRow {
+  id: string;
+  /** requested | ready | failed | expired */
+  state: string;
+  bytes: number | null;
+  counts: Record<string, number> | null;
+  /** Until when it can be downloaded. */
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+/** A bundle whose time is over, whether the night job has been there or not. */
+const overdue = (nowIso: string) =>
+  sql`(state = 'ready' and coalesce(expires_at <= ${nowIso}::timestamptz, false))`;
+
+/** Before every id there is. */
+const FIRST_ID = "00000000-0000-0000-0000-000000000000";
+
 export interface PluginRow {
   id: string;
   key: string;
@@ -51,8 +76,8 @@ export interface PluginRow {
   endpointUrl: string;
   config: Record<string, unknown>;
   enabled: boolean;
+  /** Until when the events published since its installation have been read for it. */
   cursorAt: string | null;
-  cursorId: string | null;
   consecutiveFailures: number;
   breakerOpenUntil: string | null;
   createdAt: string;
@@ -195,15 +220,22 @@ export class DrizzlePlatformRepository {
     name: string;
     country: string;
     createdAt: string;
+    /** A made-up business to try things in (spec 12 §12.3b). */
+    sample: boolean;
+    closing: Closing | null;
   }> {
     const [r] = await rawRows<{
       state: TenantState;
       name: string;
       country: string;
       created_at: string;
+      sample: boolean;
+      closing: Closing | null;
     }>(
       this.tx,
-      sql`select state, name, country, created_at::text from organization where id = ${this.orgId}`,
+      sql`select state, name, country, created_at::text, settings->'closing' as closing,
+            coalesce((settings->>'sample')::boolean, false) as sample
+          from organization where id = ${this.orgId}`,
     );
     if (!r) throw new Error("organization missing");
     return {
@@ -211,12 +243,17 @@ export class DrizzlePlatformRepository {
       name: r.name,
       country: r.country,
       createdAt: new Date(r.created_at).toISOString(),
+      sample: r.sample,
+      closing: r.closing,
     };
   }
 
-  async setOrgState(state: TenantState): Promise<void> {
+  /** `closing` is remembered as long as the account is closing, and forgotten when somebody stays. */
+  async setOrgState(state: TenantState, closing: Closing | null = null): Promise<void> {
     await this.tx.execute(
-      sql`update organization set state = ${state}, updated_at = now() where id = ${this.orgId}`,
+      sql`update organization set state = ${state}, updated_at = now(),
+            settings = (settings - 'closing') || ${JSON.stringify(closing ? { closing } : {})}::jsonb
+          where id = ${this.orgId}`,
     );
   }
 
@@ -382,7 +419,6 @@ export class DrizzlePlatformRepository {
       config: r.config,
       enabled: r.enabled,
       cursorAt: r.cursorAt ? new Date(r.cursorAt).toISOString() : null,
-      cursorId: r.cursorId,
       consecutiveFailures: r.consecutiveFailures,
       breakerOpenUntil: r.breakerOpenUntil ? new Date(r.breakerOpenUntil).toISOString() : null,
       createdAt: new Date(r.createdAt).toISOString(),
@@ -395,8 +431,8 @@ export class DrizzlePlatformRepository {
     secret: string;
     config: Record<string, unknown>;
     installedBy: string;
-    /** Start delivering from now, never the backlog. */
-    cursorAt: string;
+    /** What is published from now on is delivered, never the backlog. */
+    installedAt: string;
   }): Promise<string> {
     const id = Id.next();
     await this.tx
@@ -410,7 +446,8 @@ export class DrizzlePlatformRepository {
         secretEnc: await this.crypto.seal(p.secret),
         config: p.config,
         installedBy: p.installedBy,
-        cursorAt: p.cursorAt,
+        cursorAt: p.installedAt,
+        createdAt: p.installedAt,
       })
       .onConflictDoUpdate({
         target: [s.plugin.orgId, s.plugin.key],
@@ -444,59 +481,39 @@ export class DrizzlePlatformRepository {
     return r ? this.crypto.open(r.v) : null;
   }
 
-  /** Outbox events after the plugin's cursor, oldest first; the cursor moves as deliveries are queued. */
-  async eventsAfterCursor(
-    plugin: PluginRow,
-    limit = 100,
-  ): Promise<
-    Array<{
-      id: string;
-      type: string;
-      aggregate: { kind: string; id: string };
-      payload: unknown;
-      occurredAt: string;
-      dedupeKey: string;
-    }>
-  > {
-    const rows = await rawRows<{
-      id: string;
-      type: string;
-      aggregate: { kind: string; id: string };
-      payload: unknown;
-      occurred_at: string;
-      dedupe_key: string;
-    }>(
+  /**
+   * Events published after a moment, oldest first, a page at a time. What counts is when an event was
+   * published, not when it happened: one that waited longer for the publisher comes after a younger
+   * one, and must not be passed over for it.
+   */
+  async publishedAfter(
+    after: { publishedAt: string; id?: string },
+    limit = 500,
+  ): Promise<Array<{ id: string; type: string; publishedAt: string }>> {
+    const rows = await rawRows<{ id: string; type: string; published_at: string }>(
       this.tx,
-      sql`select id, type, aggregate, payload, occurred_at::text, dedupe_key from outbox_event
-          where org_id = ${this.orgId} and published_at is not null
-            and (${plugin.cursorAt ?? null}::timestamptz is null or occurred_at > ${plugin.cursorAt ?? null}::timestamptz
-                 or (occurred_at = ${plugin.cursorAt ?? null}::timestamptz and id > ${plugin.cursorId ?? "00000000-0000-0000-0000-000000000000"}::uuid))
-          order by occurred_at, id limit ${limit}`,
+      sql`select id, type,
+            to_char(published_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as published_at
+          from outbox_event e
+          where org_id = ${this.orgId}
+            and (e.published_at, id) > (${after.publishedAt}::timestamptz, ${after.id ?? FIRST_ID}::uuid)
+          order by e.published_at, id limit ${limit}`,
     );
-    return rows.map((r) => ({
-      id: r.id,
-      type: r.type,
-      aggregate: r.aggregate,
-      payload: r.payload,
-      occurredAt: new Date(r.occurred_at).toISOString(),
-      dedupeKey: r.dedupe_key,
-    }));
+    return rows.map((r) => ({ id: r.id, type: r.type, publishedAt: r.published_at }));
   }
 
-  async moveCursor(pluginId: string, at: string, id: string): Promise<void> {
-    await this.tx
-      .update(s.plugin)
-      .set({ cursorAt: at, cursorId: id })
-      .where(eq(s.plugin.id, pluginId));
+  async moveCursor(pluginId: string, at: string): Promise<void> {
+    await this.tx.update(s.plugin).set({ cursorAt: at }).where(eq(s.plugin.id, pluginId));
   }
 
+  /** False when the plugin has this event already: each is delivered once. */
   async queueDelivery(
     pluginId: string,
     eventId: string,
     eventType: string,
     nowIso: string,
-  ): Promise<void> {
-    await this.tx
+  ): Promise<boolean> {
+    const written = await this.tx
       .insert(s.pluginDelivery)
       .values({
         id: Id.next(),
@@ -506,7 +523,9 @@ export class DrizzlePlatformRepository {
         eventType,
         nextAttemptAt: nowIso,
       })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ id: s.pluginDelivery.id });
+    return written.length > 0;
   }
 
   async dueDeliveries(
@@ -703,37 +722,30 @@ export class DrizzlePlatformRepository {
     return id;
   }
 
-  async exports(): Promise<
-    Array<{
-      id: string;
-      state: string;
-      bytes: number | null;
-      counts: Record<string, number> | null;
-      readyAt: string | null;
-      createdAt: string;
-    }>
-  > {
-    const rows = await this.tx
-      .select()
-      .from(s.dataExport)
-      .where(eq(s.dataExport.orgId, this.orgId))
-      .orderBy(desc(s.dataExport.createdAt));
+  /** The bundles somebody asked for; one that is over its thirty days is only a line that says so. */
+  async exports(nowIso: string): Promise<ExportRow[]> {
+    const rows = await rawRows<ExportRow>(
+      this.tx,
+      sql`select id, case when ${overdue(nowIso)} then 'expired' else state end as state, bytes, counts,
+            expires_at::text as "expiresAt", created_at::text as "createdAt"
+          from data_export where org_id = ${this.orgId} order by created_at desc`,
+    );
     return rows.map((r) => ({
-      id: r.id,
-      state: r.state,
-      bytes: r.bytes,
-      counts: r.counts ?? null,
-      readyAt: r.readyAt ? new Date(r.readyAt).toISOString() : null,
+      ...r,
+      expiresAt: r.expiresAt ? new Date(r.expiresAt).toISOString() : null,
       createdAt: new Date(r.createdAt).toISOString(),
     }));
   }
 
-  async exportBundle(id: string): Promise<string | null> {
-    const [r] = await this.tx
-      .select({ b: s.dataExport.bundle })
-      .from(s.dataExport)
-      .where(and(eq(s.dataExport.id, id), eq(s.dataExport.orgId, this.orgId)));
-    return r?.b ?? null;
+  /** A bundle holds everything there is about every guest: it is sealed, and gone after thirty days. */
+  async exportBundle(id: string, nowIso: string): Promise<string | null> {
+    const [r] = await rawRows<{ bundle: string | null }>(
+      this.tx,
+      sql`select bundle from data_export where id = ${id} and org_id = ${this.orgId} and not ${overdue(nowIso)}`,
+    );
+    if (!r?.bundle) return null;
+    // one from before 0040 stands there as it is until its thirty days are over
+    return r.bundle.startsWith("{") ? r.bundle : this.crypto.open(r.bundle);
   }
 
   async pendingExports(): Promise<string[]> {
@@ -754,100 +766,13 @@ export class DrizzlePlatformRepository {
       .update(s.dataExport)
       .set({
         state: "ready",
-        bundle,
+        bundle: await this.crypto.seal(bundle),
         bytes: Buffer.byteLength(bundle),
         counts,
         readyAt: sql`now()`,
         expiresAt,
       })
       .where(eq(s.dataExport.id, id));
-  }
-
-  /** The documented JSON export (§12.3): bookings, guests, ARI history, messages, invoices; the tenant owns all of it. */
-  async exportTables(): Promise<Record<string, unknown[]>> {
-    const q = async (name: string, query: ReturnType<typeof sql>) =>
-      [name, await rawRows<Record<string, unknown>>(this.tx, query)] as const;
-    const parts = await Promise.all([
-      q(
-        "organization",
-        sql`select id, name, slug, country, default_currency, locale, created_at from organization where id = ${this.orgId}`,
-      ),
-      q(
-        "properties",
-        sql`select id, title, kind, currency, timezone, address, state, created_at from property where org_id = ${this.orgId}`,
-      ),
-      q(
-        "room_types",
-        sql`select id, property_id, title, count_of_rooms, created_at from room_type where org_id = ${this.orgId}`,
-      ),
-      q(
-        "rate_plans",
-        sql`select id, property_id, room_type_id, title, currency, created_at from rate_plan where org_id = ${this.orgId}`,
-      ),
-      q(
-        "bookings",
-        sql`select id, property_id, channex_booking_id, ota_name, ota_reservation_code, status, arrival_date, departure_date, currency, total_amount_minor, created_at from booking where org_id = ${this.orgId}`,
-      ),
-      q(
-        "booking_revisions",
-        sql`select id, booking_id, revision_type, system_id, normalised, inserted_at from booking_revision where org_id = ${this.orgId}`,
-      ),
-      q(
-        "guests",
-        sql`select id, name_enc, surname_enc, email_enc, phone_enc, language, country from guest where org_id = ${this.orgId}`,
-      ),
-      q(
-        "availability_history",
-        sql`select property_id, room_type_id, date, available, updated_at from availability_day where org_id = ${this.orgId}`,
-      ),
-      q(
-        "rate_history",
-        sql`select property_id, rate_plan_id, date, values, updated_at from rate_day where org_id = ${this.orgId}`,
-      ),
-      q(
-        "threads",
-        sql`select id, property_id, provider, booking_id, kind, state, created_at from message_thread where org_id = ${this.orgId}`,
-      ),
-      q(
-        "messages",
-        sql`select id, thread_id, kind, direction, author_type, body_enc, sent_at from message where org_id = ${this.orgId}`,
-      ),
-      q(
-        "folios",
-        sql`select id, booking_id, property_id, label, currency, state from folio where org_id = ${this.orgId}`,
-      ),
-      q(
-        "folio_lines",
-        sql`select id, folio_id, kind, description, date, amount_minor from folio_line where org_id = ${this.orgId}`,
-      ),
-      q(
-        "invoices",
-        sql`select id, folio_id, number, kind, total_minor, issued_at from invoice where org_id = ${this.orgId}`,
-      ),
-      q(
-        "owner_statements",
-        sql`select id, owner_id, property_id, period_from, period_to, state, totals from owner_statement where org_id = ${this.orgId}`,
-      ),
-      q(
-        "audit_log",
-        sql`select seq, actor, action, subject, occurred_at from audit_log where org_id = ${this.orgId} order by seq`,
-      ),
-    ]);
-    const out: Record<string, unknown[]> = {};
-    for (const [name, rows] of parts) out[name] = rows;
-    // sealed columns are opened so the tenant leaves with readable data, not ciphertext
-    for (const g of out.guests as Array<Record<string, unknown>>)
-      for (const k of ["name_enc", "surname_enc", "email_enc", "phone_enc"])
-        if (typeof g[k] === "string") {
-          g[k.replace("_enc", "")] = await this.crypto.open(g[k]);
-          delete g[k];
-        }
-    for (const m of out.messages as Array<Record<string, unknown>>)
-      if (typeof m.body_enc === "string") {
-        m.body = await this.crypto.open(m.body_enc);
-        delete m.body_enc;
-      }
-    return out;
   }
 }
 
@@ -1722,12 +1647,14 @@ export class DrizzleOperatorRepository {
       order.push(t);
     };
     for (const t of tables) visit(t, new Set());
+    // the triggers that keep history honest let this one organization go (migration 0032)
+    await this.tx.execute(sql`select set_config('app.purge_org', ${orgId}, true)`);
     for (const t of order)
       await this.tx.execute(
         sql.raw(`delete from "${t}" where org_id = '${orgId.replace(/[^0-9a-f-]/gi, "")}'`),
       );
     await this.tx.execute(
-      sql`update organization set archived_at = now(), state = 'offboarding', name = 'purged', slug = ${"purged-" + orgId.slice(0, 8)} where id = ${orgId}`,
+      sql`update organization set archived_at = now(), state = 'offboarding', name = 'purged', slug = ${`purged-${orgId.replaceAll("-", "")}`} where id = ${orgId}`,
     );
     return { tables: order.length };
   }

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { orgProvider } from "@/server/org-provider";
 import { HttpProblem } from "@/server/errors";
 
 /**
@@ -50,7 +51,9 @@ export const GET = withPermission.route(
     );
     const origin = req.nextUrl.origin;
     const callback = `${origin}/api/v1/channels/oauth/airbnb/callback`;
-    const { url } = await c.provider.createAirbnbConnectionLink(
+    const { url } = await (
+      await orgProvider(ctx)
+    ).createAirbnbConnectionLink(
       {
         propertyIds: maps.map((m) => m.property.remote),
         redirectUri: callback,

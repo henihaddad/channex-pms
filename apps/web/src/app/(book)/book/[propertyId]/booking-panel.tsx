@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useLocale } from "next-intl";
 import {
+  paymentDays,
   quote as buildQuote,
   type Extra,
   type GuaranteePolicy,
@@ -10,7 +11,7 @@ import {
   type PromoCode,
   type TaxRules,
 } from "@pms/core";
-import { money } from "@/lib/format";
+import { dayMonth, money } from "@/lib/format";
 import { money2 } from "../labels";
 import { cn } from "@/components/ui";
 import { holdAction } from "../book.actions";
@@ -40,6 +41,7 @@ export function BookingPanel({
   extras,
   taxes,
   guarantee,
+  terms,
   promo,
   nowIso,
   fromMinor,
@@ -63,6 +65,12 @@ export function BookingPanel({
   extras: Extra[];
   taxes: TaxRules;
   guarantee: GuaranteePolicy;
+  /** The payment plan of a booking made here, and what can be done with a card (spec 10 §10.4c). */
+  terms: Pick<Parameters<typeof buildQuote>[0], "plan"> & {
+    canCharge: boolean;
+    canKeep: boolean;
+    today: string;
+  };
   promo: PromoCode | null;
   nowIso: string;
   fromMinor: number | null;
@@ -89,11 +97,15 @@ export function BookingPanel({
         promo,
         taxes,
         guarantee,
+        ...terms,
         nowIso,
         arrivalDate: sp.arrival ?? "",
         departureDate: sp.departure ?? "",
       })
     : null;
+  const pay = q && paymentDays(q, terms);
+  // one amount now, or none at all, needs no list: the line under the button says it
+  const inParts = pay && (pay.later.length > 0 || (pay.nowMinor > 0 && pay.arrivalMinor > 0));
   const perNight = current ? Math.round(current.offer.roomMinor / current.offer.nights) : fromMinor;
   const compare = current ? current.compare : fromCompare;
   const resubmit = () => {
@@ -105,7 +117,8 @@ export function BookingPanel({
   };
   return (
     <aside
-      className="flex flex-col gap-3.5 rounded-2xl border border-border bg-surface p-[22px] shadow-[0_12px_32px_rgba(20,23,22,0.06)] lg:sticky lg:top-5"
+      id="book"
+      className="flex scroll-mt-4 flex-col gap-3.5 rounded-2xl border border-border bg-surface p-[22px] shadow-[0_12px_32px_rgba(20,23,22,0.06)] lg:sticky lg:top-5"
       aria-label={labels.bookTitle}
     >
       <div className="flex items-baseline gap-2">
@@ -321,6 +334,34 @@ export function BookingPanel({
               <dt>{labels.total}</dt>
               <dd>{money2(q.totalMinor, currency, locale)}</dd>
             </div>
+            {inParts ? (
+              <div className="flex flex-col gap-1.5 text-muted" data-testid="panel-pay-days">
+                {pay.nowMinor > 0 ? (
+                  <Line label={labels.payToday!} value={money2(pay.nowMinor, currency, locale)} />
+                ) : null}
+                {pay.later.map((d) => (
+                  <Line
+                    key={d.on}
+                    label={dayMonth(d.on, locale)}
+                    value={money2(d.amountMinor, currency, locale)}
+                  />
+                ))}
+                {pay.arrivalMinor > 0 ? (
+                  <Line
+                    label={labels.payOnArrival!}
+                    value={money2(pay.arrivalMinor, currency, locale)}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+            {q.deposit ? (
+              <div className="text-muted" data-testid="panel-deposit">
+                <Line
+                  label={labels.depositLine!}
+                  value={money2(q.deposit.amountMinor, currency, locale)}
+                />
+              </div>
+            ) : null}
           </dl>
           <button
             type="submit"
@@ -330,8 +371,13 @@ export function BookingPanel({
             {fill(labels.book!, { total: money(q.totalMinor, currency, locale) })}
           </button>
           <p className="text-center text-xs text-muted">
-            {labels.instant} · {dueNowText(guarantee, q.dueNowMinor, currency, labels, locale)} ·{" "}
-            {labels.noFee}
+            {labels.instant} ·{" "}
+            {q.dueNowMinor > 0
+              ? fill(labels.payNow!, { amount: money(q.dueNowMinor, currency, locale) })
+              : q.keepCard
+                ? labels.cardHeld
+                : labels.payNothingNow}{" "}
+            · {labels.noFee}
           </p>
         </form>
       ) : null}
@@ -347,23 +393,8 @@ function fill(template: string, vars: Record<string, string | number>): string {
 function Line({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <dt className="text-foreground">{label}</dt>
+      <dt>{label}</dt>
       <dd className="tabular-nums">{value}</dd>
     </div>
   );
-}
-
-function dueNowText(
-  g: GuaranteePolicy,
-  dueMinor: number,
-  currency: string,
-  labels: Record<string, string>,
-  locale: string,
-): string {
-  if (g.kind === "deposit_percent")
-    return fill(labels.payPercent!, { percent: Math.round(g.percentBps / 100) });
-  if (g.kind === "deposit_fixed" || g.kind === "prepay")
-    return fill(labels.payNow!, { amount: money(dueMinor, currency, locale) });
-  if (g.kind === "card_on_file") return labels.cardHeld!;
-  return labels.payAtProperty!;
 }

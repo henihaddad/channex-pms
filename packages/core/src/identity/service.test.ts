@@ -99,6 +99,7 @@ const totp: TotpVerifier = {
 const crypto: Crypto = {
   randomToken: (n = 32) => randomBytes(n).toString("hex"),
   sha256Hex: (s) => createHash("sha256").update(s).digest("hex"),
+  fingerprint: (x: string) => `f:${x}`,
   seal: async (p) => `sealed:${p}`,
   open: async (s) => s.replace("sealed:", ""),
 };
@@ -156,6 +157,22 @@ describe("IdentityService", () => {
     expect(okLogin.ok && okLogin.value.kind).toBe("session");
   });
 
+  it("wrong passwords count wherever they are typed: a stolen session cannot try them all", async () => {
+    const { svc, clock } = setup();
+    const su = await svc.signUp(signup);
+    if (!su.ok) throw new Error();
+    const session = su.value.tokens.sessionId;
+    for (let i = 0; i < 4; i++) await svc.stepUp(session, "wrong");
+    // the right one before the last try starts the count again
+    expect((await svc.stepUp(session, signup.password)).ok).toBe(true);
+    for (let i = 0; i < 5; i++) await svc.stepUp(session, "wrong");
+    const locked = await svc.stepUp(session, signup.password);
+    expect(!locked.ok && locked.error.code).toBe("identity.locked");
+    expect((await svc.login(signup.email, signup.password, "dev-1")).ok).toBe(false);
+    clock.advance({ minutes: 16 });
+    expect((await svc.stepUp(session, signup.password)).ok).toBe(true);
+  });
+
   it("requires TOTP once enrolled and completes with a valid code", async () => {
     const { svc } = setup();
     const su = await svc.signUp(signup);
@@ -173,6 +190,44 @@ describe("IdentityService", () => {
     const login2 = await svc.login(signup.email, signup.password, "dev-2");
     if (!login2.ok || login2.value.kind !== "totp_required") throw new Error();
     expect((await svc.completeTotpLogin(login2.value.challengeToken, "123456")).ok).toBe(true);
+  });
+
+  it("does not ask again for a password typed a moment ago, and never takes a link by email for one", async () => {
+    const { repo, svc, clock } = setup();
+    const fresh = async (sessionId: Id) =>
+      svc.isSteppedUp((await repo.findSessionById(sessionId))!);
+    const su = await svc.signUp(signup);
+    if (!su.ok) throw new Error();
+    expect(await fresh(su.value.tokens.sessionId)).toBe(true);
+    clock.advance({ minutes: 5 });
+    expect(await fresh(su.value.tokens.sessionId)).toBe(false);
+    expect((await svc.stepUp(su.value.tokens.sessionId, "wrong")).ok).toBe(false);
+    expect(await fresh(su.value.tokens.sessionId)).toBe(false);
+    expect((await svc.stepUp(su.value.tokens.sessionId, signup.password)).ok).toBe(true);
+    expect(await fresh(su.value.tokens.sessionId)).toBe(true);
+
+    const login = await svc.login(signup.email, signup.password, "dev-1");
+    if (!login.ok || login.value.kind !== "session") throw new Error();
+    expect(await fresh(login.value.tokens.sessionId)).toBe(true);
+    const { token } = await svc.requestMagicLink(signup.email, "login", "en");
+    const link = await svc.consumeMagicLink(token!, "dev-1");
+    if (!link.ok || link.value.kind !== "session") throw new Error();
+    expect(await fresh(link.value.tokens.sessionId)).toBe(false);
+
+    // the code of a second factor ends whichever of the two began it
+    await svc.beginTotpEnrolment(su.value.user.id);
+    await svc.confirmTotpEnrolment(su.value.user.id, "123456");
+    const typed = await svc.login(signup.email, signup.password, "dev-1");
+    const { token: again } = await svc.requestMagicLink(signup.email, "login", "en");
+    const linked = await svc.consumeMagicLink(again!, "dev-1");
+    for (const [r, expected] of [
+      [typed, true],
+      [linked, false],
+    ] as const) {
+      if (!r.ok || r.value.kind !== "totp_required") throw new Error();
+      const done = await svc.completeTotpLogin(r.value.challengeToken, "123456");
+      expect(done.ok && (await fresh(done.value.tokens.sessionId))).toBe(expected);
+    }
   });
 
   it("rotates refresh tokens, lets the previous one through for a minute, and revokes on device mismatch", async () => {

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { BalanceState, StayPhase, StayStatus } from "@pms/core";
 import { Chip } from "@/components/ui";
-import { money } from "@/lib/format";
-import { channelLook } from "@/lib/channel";
+import { exactMoney } from "@/lib/format";
+import { channelColour, channelName } from "@/lib/channels";
 
 /**
  * The words a reservation is shown in, shared by the list, the detail, check-in and guests:
@@ -28,63 +28,64 @@ export function StatusChip({ status, t }: { status: StayStatus; t: T }) {
   );
 }
 
-/** "Paid by Airbnb", "Paid" (green), "ZAR 450 due" (amber), "—". */
-export function BalanceWords({
-  balance,
-  currency,
-  otaName,
-  t,
-  locale,
-}: {
+interface BalanceProps {
   balance: BalanceState;
   currency: string;
   otaName: string | null;
+  /** What is open should have been paid by now. Until then it is only something to come. */
+  dueNow: boolean;
   t: T;
   locale: string;
-}) {
+}
+
+/** A balance as a word and how loud to say it: only what somebody has to act on stands out. */
+function balanceSaid({ balance, currency, otaName, dueNow, t, locale }: BalanceProps): {
+  text: string;
+  tone: "quiet" | "good" | "act";
+} | null {
   if (balance.kind === "ota")
-    return (
-      <span className="text-muted">
-        {t("balanceWords.ota", { ota: channelLook(otaName).label })}
-      </span>
-    );
-  if (balance.kind === "paid")
-    return <span className="text-success-soft-foreground">{t("balanceWords.paid")}</span>;
-  if (balance.kind === "due")
-    return (
-      <span className="font-semibold text-warning">
-        {t("balanceWords.due", { amount: money(balance.dueMinor, currency, locale) })}
-      </span>
-    );
-  return <span className="text-muted">—</span>;
+    return { text: t("balanceWords.ota", { ota: channelName(otaName) }), tone: "quiet" };
+  if (balance.kind === "paid") return { text: t("balanceWords.paid"), tone: "good" };
+  if (balance.kind === "back")
+    return {
+      text: t("balanceWords.back", { amount: exactMoney(balance.backMinor, currency, locale) }),
+      tone: "act",
+    };
+  if (balance.kind === "due") {
+    const amount = exactMoney(balance.dueMinor, currency, locale);
+    return dueNow
+      ? { text: t("balanceWords.due", { amount }), tone: "act" }
+      : { text: t("balanceWords.later", { amount }), tone: "quiet" };
+  }
+  return null;
+}
+
+/** "Paid by Airbnb", "Paid" (green), "ZAR 450 due" (amber), "ZAR 450 to come", "—". */
+export function BalanceWords(props: BalanceProps) {
+  const said = balanceSaid(props);
+  return (
+    <span
+      className={
+        said?.tone === "act"
+          ? "font-semibold text-warning"
+          : said?.tone === "good"
+            ? "text-success-soft-foreground"
+            : "text-muted"
+      }
+    >
+      {said?.text ?? "—"}
+    </span>
+  );
 }
 
 /** The same balance as a chip, for the check-in board. */
-export function BalanceChip({
-  balance,
-  currency,
-  otaName,
-  t,
-  locale,
-}: {
-  balance: BalanceState;
-  currency: string;
-  otaName: string | null;
-  t: T;
-  locale: string;
-}) {
-  if (balance.kind === "ota")
-    return (
-      <Chip color="success">{t("balanceWords.ota", { ota: channelLook(otaName).label })}</Chip>
-    );
-  if (balance.kind === "paid") return <Chip color="success">{t("balanceWords.paid")}</Chip>;
-  if (balance.kind === "due")
-    return (
-      <Chip color="warning">
-        {t("balanceWords.due", { amount: money(balance.dueMinor, currency, locale) })}
-      </Chip>
-    );
-  return <span className="text-muted">—</span>;
+export function BalanceChip(props: BalanceProps) {
+  const said = balanceSaid(props);
+  if (!said) return <span className="text-muted">—</span>;
+  const paid = props.balance.kind === "ota" || props.balance.kind === "paid";
+  return (
+    <Chip color={paid ? "success" : said.tone === "act" ? "warning" : "default"}>{said.text}</Chip>
+  );
 }
 
 /** "arrives in 11 days", "arrives today", "in house", "left 3 days ago". */
@@ -102,20 +103,22 @@ export function phaseWords(p: StayPhase, t: T): string {
 
 export function ChannelDot({
   otaName,
+  direct,
   children,
 }: {
   otaName: string | null;
+  /** The language's own word for a stay no channel sold. */
+  direct?: string;
   children?: ReactNode;
 }) {
-  const c = channelLook(otaName);
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
       <span
         aria-hidden="true"
         className="size-2 shrink-0 rounded-full"
-        style={{ background: c.color }}
+        style={{ background: channelColour(otaName) }}
       />
-      {children ?? c.label}
+      {children ?? channelName(otaName, direct)}
     </span>
   );
 }

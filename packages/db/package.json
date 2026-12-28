@@ -27,7 +27,7 @@
     "test:integration": "vitest run --config vitest.int.config.ts",
     "check:migrations": "drizzle-kit check && tsx scripts/check-drift.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx scripts/migrate.ts",
+    "db:migrate": "tsx --env-file-if-exists=../../.env scripts/migrate.ts",
     "operator:grant": "tsx scripts/grant-operator.ts",
     "db:migrate:neon": "tsx scripts/migrate-neon.ts"
   },
@@ -46,6 +46,7 @@
     "@types/ws": "^8.18.1",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
+    "fast-check": "^4.9.0",
     "https-proxy-agent": "^7.0.6",
     "tsx": "^4.23.13",
     "typescript": "^5",

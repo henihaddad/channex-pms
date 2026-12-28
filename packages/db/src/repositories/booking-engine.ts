@@ -1,6 +1,5 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
-  activeHoldsByDate,
   channelKey,
   parsePricingDefaults,
   type ChannelKey,
@@ -13,11 +12,10 @@ import {
   type Quote,
   type SearchableRoomType,
   type TaxRules,
-  type Instalment,
-  type PaymentRule,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { ARRIVAL_HOUR, saveArrivalHour, SEALED_WISHES, type SealedWishes } from "./told.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
 
@@ -368,17 +366,6 @@ export class DrizzleBookingEngineRepository {
 
   // ---- holds (BE-5, BE-6) --------------------------------------------------------------------------
 
-  /** Live holds per date for a room type; the availability derivation subtracts them (INV-2). */
-  async activeHolds(
-    propertyId: string,
-    roomTypeId: string,
-    dateFrom: string,
-    dateTo: string,
-    nowIso: string,
-  ): Promise<Map<string, number>> {
-    return activeHoldCounts(this.tx, propertyId, roomTypeId, dateFrom, dateTo, nowIso);
-  }
-
   async createHold(h: {
     propertyId: string;
     roomTypeId: string;
@@ -524,6 +511,9 @@ export class DrizzleBookingEngineRepository {
       departureDate: string;
       /** A payment started for this hold (a redirect checkout the guest may still complete). */
       paymentIntentId: string | null;
+      /** The key of the last press on "Pay": there may be a payment whose answer never came. */
+      idempotencyKey: string | null;
+      createdAt: string;
       expiresAt: string;
     }>
   > {
@@ -534,10 +524,13 @@ export class DrizzleBookingEngineRepository {
       arrival_date: string;
       departure_date: string;
       payment_intent_id: string | null;
+      idempotency_key: string | null;
+      created_at: string;
       expires_at: string;
     }>(
       this.tx,
       sql`select id, property_id, room_type_id, arrival_date::text, departure_date::text, payment_intent_id,
+            idempotency_key, to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as created_at,
             to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as expires_at
           from booking_hold where org_id = ${this.orgId} and state = 'held' and expires_at <= ${nowIso}`,
     );
@@ -548,6 +541,8 @@ export class DrizzleBookingEngineRepository {
       arrivalDate: r.arrival_date,
       departureDate: r.departure_date,
       paymentIntentId: r.payment_intent_id,
+      idempotencyKey: r.idempotency_key,
+      createdAt: r.created_at,
       expiresAt: r.expires_at,
     }));
   }
@@ -559,6 +554,9 @@ export class DrizzleBookingEngineRepository {
       propertyId: string;
       guest: NonNullable<HoldRow["guest"]>;
       arrivalDate: string;
+      departureDate: string;
+      adults: number;
+      children: number;
       locale: string;
     }>
   > {
@@ -567,10 +565,13 @@ export class DrizzleBookingEngineRepository {
       property_id: string;
       guest_enc: string;
       arrival_date: string;
+      departure_date: string;
+      adults: number;
+      children: number;
       locale: string;
     }>(
       this.tx,
-      sql`select id, property_id, guest_enc, arrival_date::text, locale from booking_hold where org_id = ${this.orgId} and state in ('expired', 'released') and consent_marketing and guest_enc is not null and recovery_mailed_at is null and updated_at >= ${sinceIso}`,
+      sql`select id, property_id, guest_enc, arrival_date::text, departure_date::text, adults, children, locale from booking_hold where org_id = ${this.orgId} and state in ('expired', 'released') and consent_marketing and guest_enc is not null and recovery_mailed_at is null and updated_at >= ${sinceIso}`,
     );
     const out = [];
     for (const r of rows)
@@ -579,6 +580,9 @@ export class DrizzleBookingEngineRepository {
         propertyId: r.property_id,
         guest: JSON.parse(await this.crypto.open(r.guest_enc)) as NonNullable<HoldRow["guest"]>,
         arrivalDate: r.arrival_date,
+        departureDate: r.departure_date,
+        adults: r.adults,
+        children: r.children,
         locale: r.locale,
       });
     return out;
@@ -781,21 +785,28 @@ export class DrizzleBookingEngineRepository {
     guests: Array<{ name: string; surname: string }>;
     completedAt: string | null;
   } | null> {
-    const [r] = await this.tx
-      .select()
-      .from(s.preCheckin)
-      .where(eq(s.preCheckin.bookingId, bookingId));
-    return r
-      ? {
-          arrivalTime: r.arrivalTime,
-          idDocumentRef: r.idDocumentRef,
-          preferences: r.preferences,
-          guests: r.guests,
-          completedAt: r.completedAt,
-        }
-      : null;
+    const [r] = await rawRows<{
+      hour: string | null;
+      wishes: SealedWishes;
+      idDocumentRef: string | null;
+      guests: Array<{ name: string; surname: string }>;
+      completedAt: string | null;
+    }>(
+      this.tx,
+      sql`select ${ARRIVAL_HOUR} as hour, ${SEALED_WISHES} as wishes, f.id_document_ref as "idDocumentRef",
+            coalesce(f.guests, '[]') as guests, f.completed_at::text as "completedAt"
+          from booking b left join pre_checkin f on f.booking_id = b.id where b.id = ${bookingId}`,
+    );
+    if (!r) return null;
+    const { hour, wishes, ...form } = r;
+    return {
+      ...form,
+      arrivalTime: hour,
+      preferences: wishes.form ? await this.crypto.open(wishes.form) : wishes.formBefore,
+    };
   }
 
+  /** The arrival form: when they come goes to the booking, what they write is sealed (BK-12). */
   async savePreCheckin(
     bookingId: string,
     p: {
@@ -805,192 +816,18 @@ export class DrizzleBookingEngineRepository {
       guests: Array<{ name: string; surname: string }>;
     },
   ): Promise<void> {
-    await this.tx
-      .insert(s.preCheckin)
-      .values({ bookingId, orgId: this.orgId, ...p, completedAt: sql`now()` })
-      .onConflictDoUpdate({
-        target: s.preCheckin.bookingId,
-        set: { ...p, completedAt: sql`now()`, updatedAt: sql`now()` },
-      });
-  }
-}
-
-/** Payment rules and the instalments they produce (spec 10 §10.4). */
-export class DrizzlePaymentRuleRepository {
-  constructor(
-    private readonly tx: Tx,
-    private readonly orgId: string,
-  ) {}
-
-  async listRules(): Promise<PaymentRule[]> {
-    const rows = await this.tx
-      .select()
-      .from(s.paymentRule)
-      .orderBy(asc(s.paymentRule.position), asc(s.paymentRule.id));
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      trigger: r.trigger as PaymentRule["trigger"],
-      offsetDays: r.offsetDays,
-      amount:
-        r.amountKind === "percent"
-          ? { kind: "percent", percentBps: r.amountValue }
-          : r.amountKind === "fixed"
-            ? { kind: "fixed", amountMinor: r.amountValue }
-            : { kind: "remainder" },
-      propertyIds: r.propertyIds,
-      channels: r.channels,
-      enabled: r.enabled,
-      position: r.position,
-    }));
-  }
-
-  async saveRule(r: PaymentRule): Promise<void> {
-    const row = {
-      orgId: this.orgId,
-      name: r.name,
-      trigger: r.trigger,
-      offsetDays: r.offsetDays,
-      amountKind: r.amount.kind,
-      amountValue:
-        r.amount.kind === "percent"
-          ? r.amount.percentBps
-          : r.amount.kind === "fixed"
-            ? r.amount.amountMinor
-            : 0,
-      propertyIds: r.propertyIds,
-      channels: r.channels,
-      enabled: r.enabled,
-      position: r.position,
+    const form = {
+      ...{ guests: p.guests, idDocumentRef: p.idDocumentRef },
+      ...{ arrivalTime: null, preferences: null },
+      preferencesEnc: p.preferences ? await this.crypto.seal(p.preferences) : null,
     };
     await this.tx
-      .insert(s.paymentRule)
-      .values({ id: r.id, ...row })
-      .onConflictDoUpdate({ target: s.paymentRule.id, set: row });
+      .insert(s.preCheckin)
+      .values({ bookingId, orgId: this.orgId, ...form, completedAt: sql`now()` })
+      .onConflictDoUpdate({
+        target: s.preCheckin.bookingId,
+        set: { ...form, completedAt: sql`now()`, updatedAt: sql`now()` },
+      });
+    await saveArrivalHour(this.tx, bookingId, p.arrivalTime);
   }
-
-  async deleteRule(id: string): Promise<void> {
-    await this.tx.delete(s.paymentRule).where(eq(s.paymentRule.id, id));
-  }
-
-  /** Write a booking's instalments; re-running with the same plan changes nothing. */
-  async saveSchedule(
-    bookingId: string,
-    currency: string,
-    instalments: readonly Instalment[],
-  ): Promise<void> {
-    for (const i of instalments)
-      await this.tx
-        .insert(s.paymentSchedule)
-        .values({
-          id: Id.next(),
-          orgId: this.orgId,
-          bookingId,
-          ruleId: i.ruleId,
-          name: i.name,
-          dueOn: i.dueOn,
-          amountMinor: i.amountMinor,
-          currency,
-        })
-        .onConflictDoNothing();
-  }
-
-  async listSchedule(bookingId: string): Promise<ScheduledPayment[]> {
-    const rows = await this.tx
-      .select()
-      .from(s.paymentSchedule)
-      .where(eq(s.paymentSchedule.bookingId, bookingId))
-      .orderBy(asc(s.paymentSchedule.dueOn));
-    return rows.map(toScheduled);
-  }
-
-  /** Cancel what a cancelled or shortened booking no longer owes. */
-  async cancelSchedule(bookingId: string): Promise<void> {
-    await this.tx
-      .update(s.paymentSchedule)
-      .set({ state: "cancelled", settledAt: sql`now()` })
-      .where(
-        and(eq(s.paymentSchedule.bookingId, bookingId), eq(s.paymentSchedule.state, "scheduled")),
-      );
-  }
-}
-
-export interface ScheduledPayment {
-  id: string;
-  bookingId: string;
-  ruleId: string | null;
-  name: string;
-  dueOn: string;
-  amountMinor: number;
-  currency: string;
-  state: "scheduled" | "paid" | "failed" | "cancelled";
-  attempts: number;
-  lastError: string | null;
-}
-
-const toScheduled = (r: typeof s.paymentSchedule.$inferSelect): ScheduledPayment => ({
-  id: r.id,
-  bookingId: r.bookingId,
-  ruleId: r.ruleId,
-  name: r.name,
-  dueOn: r.dueOn,
-  amountMinor: r.amountMinor,
-  currency: r.currency,
-  state: r.state as ScheduledPayment["state"],
-  attempts: r.attempts,
-  lastError: r.lastError,
-});
-
-/** Instalments due on or before a date, across tenants: the collection job's queue. */
-export async function duePayments(
-  tx: Tx,
-  onOrBefore: string,
-  limit = 200,
-): Promise<Array<ScheduledPayment & { orgId: string }>> {
-  const rows = await rawRows<typeof s.paymentSchedule.$inferSelect & { org_id: string }>(
-    tx,
-    sql`select * from payment_schedule
-      where state = 'scheduled' and due_on <= ${onOrBefore} and attempts < 6
-      order by due_on limit ${limit}`,
-  );
-  return rows.map((r) => ({ ...toScheduled(r), orgId: r.org_id }));
-}
-
-/**
- * BE-5: rooms held per date for a room type, for `recomputeAvailability` (no tenant
- * crypto needed, so callers without a repository can subtract holds too).
- */
-export async function activeHoldCounts(
-  tx: Tx,
-  propertyId: string,
-  roomTypeId: string,
-  dateFrom: string,
-  dateTo: string,
-  nowIso: string,
-): Promise<Map<string, number>> {
-  const rows = await rawRows<{
-    room_type_id: string;
-    arrival_date: string;
-    departure_date: string;
-    rooms: number;
-    expires_at: string;
-    state: string;
-  }>(
-    tx,
-    sql`select room_type_id, arrival_date::text, departure_date::text, rooms, expires_at::text, state from booking_hold
-        where property_id = ${propertyId} and room_type_id = ${roomTypeId} and state = 'held' and expires_at > ${nowIso}
-          and arrival_date <= ${dateTo} and departure_date > ${dateFrom}`,
-  );
-  return activeHoldsByDate(
-    rows.map((r) => ({
-      roomTypeId: r.room_type_id,
-      arrivalDate: r.arrival_date,
-      departureDate: r.departure_date,
-      rooms: num(r.rooms),
-      expiresAt: new Date(r.expires_at).toISOString(),
-      state: r.state,
-    })),
-    roomTypeId,
-    nowIso,
-  );
 }

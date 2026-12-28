@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
-import { checklistBlockers, type TaskState } from "@pms/core";
-import { DrizzleOperationsRepository, rawRows, sql, type TaskRow } from "@pms/db";
+import { checklistBlockers, stepsTo, type TaskState } from "@pms/core";
+import { DrizzleOperationsRepository, inTurn, type TaskRow } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { HttpProblem } from "./errors";
 
@@ -12,15 +12,22 @@ export interface TaskUpdate {
   notes?: string;
 }
 
-/** Cleaner task flow (spec 08 §8.7): assignee-only, checklist enforced on `done`, unit flips to clean (OPS-7). */
+/**
+ * What a cleaner says they did (spec 08 §8.7): assignee-only, checklist enforced on `done`, unit flips
+ * to clean (OPS-7). It may come late, twice, or after the office assigned the task anew (OPS-6).
+ */
 export async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<{ state: TaskState }> {
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
   const task = await ops.task(input.taskId);
   // the cleaner app shows `detail` as it is: in the cleaner's language, saying what to do
   const t = await getTranslations("cleaner.errors");
-  if (!task) throw new HttpProblem(404, "not_found", t("taskGone"), t("taskGone"));
-  if (task.assigneeId !== ctx.userId && !(await isCoordinator(ctx)))
+  if (!task || task.state === "cancelled")
+    throw new HttpProblem(404, "not_found", t("taskGone"), t("taskGone"));
+  // whoever runs the board may help out on anybody's task
+  if (task.assigneeId !== ctx.userId && ctx.rowFilter)
     throw new HttpProblem(403, "not_yours", t("notYours"), t("notYours"));
+  // clean is clean: ticks that come after it change nothing
+  if (task.state === "done" || task.state === "inspected") return { state: task.state };
   if (input.progress)
     await ops.saveProgress(input.taskId, input.progress, input.photos ?? task.photos);
   if (input.state === "done") {
@@ -40,19 +47,13 @@ export async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<{ st
     }
     await ops.setUnitStatus(task.unitId, "clean");
   }
-  const state = await ops.setState(input.taskId, input.state, {
-    ...(input.photos ? { photos: input.photos } : {}),
-    ...(input.notes ? { notes: input.notes } : {}),
-  });
+  let state = task.state as TaskState;
+  for (const step of stepsTo(state, input.state))
+    state = await ops.setState(input.taskId, step, {
+      ...(input.photos ? { photos: input.photos } : {}),
+      ...(input.notes ? { notes: input.notes } : {}),
+    });
   return { state };
-}
-
-async function isCoordinator(ctx: ActorCtx): Promise<boolean> {
-  const [g] = await rawRows<{ n: number }>(
-    ctx.tx,
-    sql`select count(*)::int as n from "grant" where subject_id = ${ctx.userId} and revoked_at is null and role_key in ('org_owner','org_admin','portfolio_manager','property_manager','ops_coordinator')`,
-  );
-  return (g?.n ?? 0) > 0;
 }
 
 export interface MyDay {
@@ -68,7 +69,7 @@ export async function myDay(ctx: ActorCtx, date: string): Promise<MyDay> {
   const tasks = await ops.tasksOn(date, { assigneeId: ctx.userId });
   // one checklist query per task type, not per task: a day of six changeovers reads it once
   const types = [...new Set(tasks.map((t) => t.type))];
-  const lists = await Promise.all(types.map((type) => ops.checklistFor(type)));
+  const lists = await inTurn(types, (type) => ops.checklistFor(type));
   const byType = new Map(types.map((type, i) => [type, lists[i]?.items ?? []]));
   return { date, tasks: tasks.map((t) => ({ ...t, checklist: byType.get(t.type) ?? [] })) };
 }

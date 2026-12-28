@@ -1,9 +1,11 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ChangeEvent, ComponentProps, ReactNode } from "react";
 import { Children, isValidElement, useId } from "react";
 import NextLink from "@/components/link";
 import { cn } from "./cn";
-import { buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
+import { buttonClasses, longLabel, type ButtonSize, type ButtonVariant } from "./button";
 import { controlClasses, controlHeight } from "./controls";
+
+export { pillClasses } from "./controls";
 import { DateInput as DateInputField } from "./date-input";
 
 /**
@@ -16,8 +18,9 @@ import { DateInput as DateInputField } from "./date-input";
  */
 
 export { cn };
-export { buttonClasses };
+export { buttonClasses, longLabel };
 export { DateInput } from "./date-input";
+export { Segments } from "./segments";
 
 // ---------------------------------------------------------------- buttons
 
@@ -98,7 +101,7 @@ export function Textarea({ className, rows = 4, ...props }: ComponentProps<"text
   return (
     <textarea
       rows={rows}
-      className={cn(controlClasses, "resize-y py-2.5 leading-relaxed", className)}
+      className={cn(controlClasses, "as-written resize-y py-2.5 leading-relaxed", className)}
       {...props}
     />
   );
@@ -157,9 +160,36 @@ export function FieldError({
 }
 
 /** The ids a control's `aria-describedby` points at: its hint and its error, when shown. */
-function describedBy(id: string, hint: unknown, error: unknown): string | undefined {
+function describedBy(id: string, hint: unknown, error: unknown, unit?: unknown) {
   return (
-    [hint ? `${id}-hint` : null, error ? `${id}-err` : null].filter(Boolean).join(" ") || undefined
+    [unit ? `${id}-unit` : null, hint ? `${id}-hint` : null, error ? `${id}-err` : null]
+      .filter(Boolean)
+      .join(" ") || undefined
+  );
+}
+
+/** What the figure in a control counts, at the control's end: "EUR", "%". The control gets `pe-14`. */
+export function Unit({
+  unit,
+  id,
+  children,
+  className,
+}: {
+  unit: ReactNode;
+  id?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <span className={cn("relative block", className)}>
+      {children}
+      <span
+        id={id}
+        className="pointer-events-none absolute inset-y-0 end-3.5 flex items-center text-xs font-normal text-muted"
+      >
+        {unit}
+      </span>
+    </span>
   );
 }
 
@@ -191,6 +221,9 @@ export function Field({
   maxLength,
   minLength,
   id: givenId,
+  value,
+  onChange,
+  unit,
 }: {
   label: string;
   name: string;
@@ -215,6 +248,11 @@ export function Field({
   disabled?: boolean;
   readOnly?: boolean;
   testId?: string;
+  /** With `onChange`: the form keeps the text itself, to answer while somebody types. */
+  value?: string;
+  onChange?: (value: string) => void;
+  /** What the figure counts, shown at the end of the field: "EUR", "%". */
+  unit?: ReactNode;
 }) {
   if (type === "date")
     return (
@@ -231,31 +269,43 @@ export function Field({
       />
     );
   const id = givenId ?? `field-${name}`;
+  const input = (
+    <Input
+      id={id}
+      name={name}
+      type={type}
+      required={required}
+      disabled={disabled}
+      readOnly={readOnly}
+      inputMode={inputMode ?? (unit ? "decimal" : undefined)}
+      pattern={pattern}
+      spellCheck={spellCheck}
+      maxLength={maxLength}
+      minLength={minLength}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={describedBy(id, description, error, unit)}
+      {...(onChange
+        ? { value, onChange: (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value) }
+        : { defaultValue: defaultValue == null ? undefined : String(defaultValue) })}
+      placeholder={placeholder}
+      autoComplete={autoComplete}
+      min={min}
+      max={max}
+      step={step}
+      className={unit ? "pe-14 tabular-nums" : undefined}
+      data-testid={testId}
+    />
+  );
   return (
     <div className={cn("flex w-full flex-col gap-1.5", className)}>
       <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        name={name}
-        type={type}
-        required={required}
-        disabled={disabled}
-        readOnly={readOnly}
-        inputMode={inputMode}
-        pattern={pattern}
-        spellCheck={spellCheck}
-        maxLength={maxLength}
-        minLength={minLength}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(id, description, error)}
-        defaultValue={defaultValue == null ? undefined : String(defaultValue)}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        min={min}
-        max={max}
-        step={step}
-        data-testid={testId}
-      />
+      {unit ? (
+        <Unit unit={unit} id={`${id}-unit`}>
+          {input}
+        </Unit>
+      ) : (
+        input
+      )}
       {description ? <Description id={`${id}-hint`}>{description}</Description> : null}
       {error ? <FieldError id={`${id}-err`}>{error}</FieldError> : null}
     </div>
@@ -380,6 +430,7 @@ export function Select({
   options,
   children,
   "aria-label": ariaLabel,
+  "aria-busy": busy,
   testId,
   "data-testid": dataTestId,
   form,
@@ -402,6 +453,8 @@ export function Select({
   options?: OptionLike[];
   children?: ReactNode;
   "aria-label"?: string;
+  /** What was picked is on its way: the page under it still shows the choice before. */
+  "aria-busy"?: boolean;
   testId?: string;
   /** Same as `testId`, for call sites written like a native element. */
   "data-testid"?: string;
@@ -424,6 +477,7 @@ export function Select({
         required={required}
         disabled={disabled}
         aria-label={label ? undefined : (ariaLabel ?? name)}
+        aria-busy={busy || undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={label && selectId ? describedBy(selectId, description, error) : undefined}
         data-testid={testId ?? dataTestId}
@@ -434,7 +488,7 @@ export function Select({
         className={cn(
           controlClasses,
           size === "sm" ? controlHeight.sm : controlHeight.md,
-          "appearance-none pe-9",
+          "appearance-none pe-9 aria-busy:cursor-progress aria-busy:text-muted",
         )}
       >
         {placeholder ? (
@@ -549,19 +603,24 @@ export function Card({
   return (
     <section className={cn("flex flex-col gap-4 rounded-card p-5", frame, own.join(" "))} {...rest}>
       {title || actions ? (
-        <header className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
+        // the actions move below the title when there is no room beside it
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className={cn("min-w-0", description && "flex-[1_1_16rem]")}>
             {title ? (
               <h2 className="font-sans text-base font-bold text-foreground">{title}</h2>
             ) : null}
             {description ? <p className="mt-0.5 text-sm text-muted">{description}</p> : null}
           </div>
-          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+          {actions ? (
+            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
+          ) : null}
         </header>
       ) : null}
-      <div className={cn(inner.length ? inner.join(" ") : "block", contentClassName)}>
-        {children}
-      </div>
+      {children === null || children === undefined || children === false ? null : (
+        <div className={cn(inner.length ? inner.join(" ") : "block", contentClassName)}>
+          {children}
+        </div>
+      )}
     </section>
   );
 }
@@ -602,7 +661,7 @@ export function PageHeader({
 }) {
   return (
     <div className="flex flex-col gap-5">
-      {crumb ? <Breadcrumbs items={crumb} className="-mb-2 text-[13px]" /> : null}
+      {crumb ? <Breadcrumbs items={crumb} className="-mb-2 text-[13px] print:hidden" /> : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1.5">
           <PageTitle className={titleOnPhone ? undefined : "sr-only lg:not-sr-only"}>
@@ -616,7 +675,9 @@ export function PageHeader({
             </p>
           ) : null}
         </div>
-        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+        {actions ? (
+          <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>
+        ) : null}
       </div>
       {tabs ? <SectionTabsSlot /> : <div className="section-tabs-slot hidden" aria-hidden="true" />}
       {children}
@@ -644,11 +705,11 @@ export function Breadcrumbs({
             ) : null}
             {it.href ? (
               <NextLink href={it.href} className="hover:text-foreground hover:underline">
-                {it.label}
+                <bdi>{it.label}</bdi>
               </NextLink>
             ) : (
               <span className="text-foreground" aria-current="page">
-                {it.label}
+                <bdi>{it.label}</bdi>
               </span>
             )}
           </li>
@@ -1037,5 +1098,13 @@ export { SectionTabs, SectionTabsContext, SectionTabsSlot, type SectionTab } fro
 import { SectionTabsSlot } from "./section-tabs";
 // ConsoleHotkeys is imported from "./hotkeys" directly: re-exported here, it put cmdk on every page
 export { OPEN_PALETTE_EVENT } from "./palette-event";
-export { announce, ConfirmSubmit, SubmitButton } from "./submit";
+export {
+  announce,
+  ConfirmDialog,
+  ConfirmSubmit,
+  KeptForm,
+  SubmitButton,
+  SwitchSubmit,
+} from "./submit";
+export { IdentityProvider, useIdentity } from "./identity";
 export type { PaletteItem, PaletteLabels } from "./command-palette";

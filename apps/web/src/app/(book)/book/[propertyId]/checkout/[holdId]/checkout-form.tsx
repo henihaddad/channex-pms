@@ -3,8 +3,9 @@
 import type React from "react";
 import { useActionState, useEffect, useRef } from "react";
 import { confirmAction, type ConfirmState } from "../../../book.actions";
-import { Alert, Button, Field, TextareaField } from "@/components/ui";
+import { Alert, Button, Field, LinkButton, TextareaField } from "@/components/ui";
 import { CardChallenge, CardField } from "@/components/card-field";
+import { HostedPayment, ResumeOnReturn } from "@/components/hosted-payment";
 
 const FORM_ID = "checkout-form";
 
@@ -27,35 +28,10 @@ type Guest = {
   consent?: boolean;
 };
 
-/**
- * Whop's hosted checkout (ADR-0014): the guest is sent to pay there. On the way out the page
- * goes by itself; the button is the way back in when the guest returns without having paid.
- */
-function HostedPayment({ url, go, label }: { url: string; go: boolean; label: string }) {
-  useEffect(() => {
-    if (go) window.location.assign(url);
-  }, [go, url]);
-  return (
-    <a
-      href={url}
-      className="inline-flex h-12 items-center justify-center rounded-xl bg-accent px-5 text-base font-semibold text-accent-foreground"
-      data-testid="continue-to-payment"
-    >
-      {label}
-    </a>
-  );
-}
-
-/** Back from the hosted checkout: confirm again once, so the server reads what was paid. */
-function ResumeOnReturn({ formId }: { formId: string }) {
-  const sent = useRef(false);
-  useEffect(() => {
-    if (sent.current) return;
-    sent.current = true;
-    (document.getElementById(formId) as HTMLFormElement | null)?.requestSubmit();
-  }, [formId]);
-  return null;
-}
+/** After these there is nothing left to confirm: the hold has ended, one way or the other. */
+const ENDED = new Set(["hold_gone", "not_available", "paid_back", "paid_waiting", "not_taken"]);
+/** Where another try leads nowhere: it would be another payment, or be refused again. */
+const NO_OTHER_TRY = new Set(["paid_waiting", "not_taken"]);
 
 /**
  * One form, one idempotency key (BE-6): a double click sends the same key twice and
@@ -71,23 +47,33 @@ function ResumeOnReturn({ formId }: { formId: string }) {
 export function CheckoutForm({
   holdId,
   idempotencyKey,
-  needsPayment,
+  propertyHref,
+  embed,
+  takesCard,
   guest,
   publishableKey,
   paymentMode = "fields",
   returning = false,
-  paymentLine,
+  paymentLines,
+  howToPay,
   acceptLine,
   labels,
 }: {
   holdId: string;
   idempotencyKey: string;
-  needsPayment: boolean;
+  /** Back to the same nights, for when this hold has ended. */
+  propertyHref: string;
+  embed: boolean;
+  /** A card pays now, or is kept for what comes later. */
+  takesCard: boolean;
   guest: Guest | null;
   publishableKey: string | null;
   paymentMode?: "fields" | "redirect";
   returning?: boolean;
-  paymentLine: string;
+  /** What is paid when, and what the card is kept for: one sentence each. */
+  paymentLines: string[];
+  /** The host's own words on paying without a card. */
+  howToPay: string | null;
   acceptLine: string;
   labels: Record<string, string>;
 }) {
@@ -110,10 +96,22 @@ export function CheckoutForm({
       </Alert>
     </div>
   ) : null;
+  if (state.errorCode && ENDED.has(state.errorCode))
+    return (
+      <Section>
+        {problemAlert}
+        {NO_OTHER_TRY.has(state.errorCode) ? null : (
+          <LinkButton href={propertyHref} className="self-start" data-testid="search-again">
+            {labels.searchAgain}
+          </LinkButton>
+        )}
+      </Section>
+    );
   return (
     <form id={FORM_ID} action={action} className="flex flex-col gap-5" data-testid="checkout-form">
       <input type="hidden" name="holdId" value={holdId} />
       <input type="hidden" name="idempotencyKey" value={key} />
+      {embed ? <input type="hidden" name="embed" value="1" /> : null}
       {returning && !state.requiresAction && !state.declined && !state.error ? (
         <Section title={labels.payment}>
           {g?.email ? <input type="hidden" name="email" value={g.email} /> : null}
@@ -204,13 +202,28 @@ export function CheckoutForm({
               </label>
             </div>
           </Section>
-          <Section title={needsPayment ? labels.payment : undefined}>
-            <p className="text-[13px] leading-relaxed text-muted">{paymentLine}</p>
-            {needsPayment && paymentMode === "redirect" ? (
+          <Section title={labels.payment}>
+            {paymentLines.length > 0 ? (
+              <div
+                className="flex flex-col gap-1.5 text-[13px] leading-relaxed text-muted"
+                data-testid="payment-lines"
+              >
+                {paymentLines.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </div>
+            ) : null}
+            {howToPay ? (
+              <div className="rounded-xl bg-default p-3 text-sm" data-testid="how-to-pay">
+                <strong className="block text-[13px]">{labels.howToPay}</strong>
+                <p className="as-written mt-1 whitespace-pre-line">{howToPay}</p>
+              </div>
+            ) : null}
+            {takesCard && paymentMode === "redirect" ? (
               <p className="text-[13px] leading-relaxed text-muted" data-testid="hosted-payment">
                 {labels.hostedPaymentHint}
               </p>
-            ) : needsPayment ? (
+            ) : takesCard ? (
               <div data-payment-mount>
                 <CardField
                   formId={FORM_ID}

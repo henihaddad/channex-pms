@@ -13,6 +13,7 @@ export function consoleMailer(log: Logger): Mailer {
             template: mail.template,
             locale: mail.locale,
             params: mail.params,
+            ...(mail.files ? { files: mail.files.map((f) => f.name) } : {}),
           },
         },
         "mail.send",
@@ -62,8 +63,14 @@ function linkFor(mail: Mail, appUrl: string): string | undefined {
   }
 }
 
-/** Plain-text rendering shared by every HTTPS transport. Locale-specific copy is a later concern (Q10). */
+/**
+ * Plain-text rendering shared by every HTTPS transport. A letter to a guest arrives written, in
+ * their language (spec 10 §10.6: `subject` and `text`); the rest is for the people who work here
+ * and gets its words from the template (Q10).
+ */
 export function renderMail(mail: Mail, appUrl: string): { subject: string; text: string } {
+  if (mail.params.subject && mail.params.text)
+    return { subject: oneLine(mail.params.subject), text: mail.params.text };
   const subject = SUBJECTS[mail.template] ?? mail.template.replace(/_/g, " ");
   const link = linkFor(mail, appUrl);
   const lines = Object.entries(mail.params)
@@ -72,6 +79,19 @@ export function renderMail(mail: Mail, appUrl: string): { subject: string; text:
   const text = [subject, "", ...lines, ...(link ? ["", link] : [])].join("\n");
   return { subject, text };
 }
+
+/** A property's name goes into the subject, and a subject is one line. */
+const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
+
+/** Files as Resend takes them: a name and the bytes in Base64. */
+const attachments = (mail: Mail): Array<{ filename: string; content: string }> =>
+  (mail.files ?? []).map((f) => ({
+    filename: f.name,
+    content: (typeof f.content === "string"
+      ? Buffer.from(f.content, "utf8")
+      : Buffer.from(f.content)
+    ).toString("base64"),
+  }));
 
 /** Resend over HTTPS: the transport that runs anywhere `fetch` does, Cloudflare Workers included. */
 export function resendMailer(opts: {
@@ -85,10 +105,18 @@ export function resendMailer(opts: {
   return {
     send: async (mail) => {
       const { subject, text } = renderMail(mail, opts.appUrl);
+      const files = attachments(mail);
       const res = await doFetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { authorization: `Bearer ${opts.apiKey}`, "content-type": "application/json" },
-        body: JSON.stringify({ from: opts.from, to: [mail.to], subject, text }),
+        body: JSON.stringify({
+          from: opts.from,
+          to: [mail.to],
+          subject,
+          text,
+          ...(mail.html ? { html: mail.html } : {}),
+          ...(files.length ? { attachments: files } : {}),
+        }),
       });
       if (!res.ok) {
         opts.log.error({ status: res.status, template: mail.template }, "mail.send.failed");
@@ -99,15 +127,43 @@ export function resendMailer(opts: {
   };
 }
 
+/**
+ * An address no mail server will ever accept: the domains RFC 2606 and RFC 6761 reserve for
+ * documentation and tests. Every guest and owner of a sample portfolio (spec 12 §12.3b) has one.
+ */
+export function isReservedAddress(address: string): boolean {
+  const domain = address.trim().toLowerCase().split("@").at(-1)?.replace(/>$/, "") ?? "";
+  return (
+    /(^|\.)(example|test|invalid|localhost)$/.test(domain) ||
+    /(^|\.)example\.(com|net|org)$/.test(domain)
+  );
+}
+
+/** Mail to a reserved address is dropped here, so made-up people cost no bounce and no reputation. */
+export function skipReserved(mailer: Mailer, log: Logger): Mailer {
+  return {
+    send: async (mail) => {
+      if (isReservedAddress(mail.to)) {
+        log.info({ template: mail.template }, "mail.skipped.reserved_address");
+        return;
+      }
+      await mailer.send(mail);
+    },
+  };
+}
+
 /** The transport the configuration names; console unless a real one is fully configured. */
 export function selectMailer(config: Config, log: Logger): Mailer {
   if (config.MAIL_TRANSPORT === "resend" && config.RESEND_API_KEY)
-    return resendMailer({
-      apiKey: config.RESEND_API_KEY,
-      from: config.MAIL_FROM,
-      appUrl: config.NEXT_PUBLIC_APP_URL,
+    return skipReserved(
+      resendMailer({
+        apiKey: config.RESEND_API_KEY,
+        from: config.MAIL_FROM,
+        appUrl: config.NEXT_PUBLIC_APP_URL,
+        log,
+      }),
       log,
-    });
+    );
   if (config.MAIL_TRANSPORT !== "console")
     log.warn({ transport: config.MAIL_TRANSPORT }, "mail.transport.unconfigured: using console");
   return consoleMailer(log);

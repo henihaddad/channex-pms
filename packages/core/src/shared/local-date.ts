@@ -22,6 +22,11 @@ export class LocalDate {
     return new LocalDate(Temporal.Now.plainDateISO(timeZone));
   }
 
+  /** The day a moment falls on in the given zone: money paid at 23:30 UTC came in tomorrow in Tokyo. */
+  static at(instant: string, timeZone: string): LocalDate {
+    return new LocalDate(Temporal.Instant.from(instant).toZonedDateTimeISO(timeZone).toPlainDate());
+  }
+
   get year(): number {
     return this.plain.year;
   }
@@ -45,6 +50,16 @@ export class LocalDate {
 
   minusDays(n: number): LocalDate {
     return this.plusDays(-n);
+  }
+
+  /** The same day so many months later, or the last one of a month that is shorter. */
+  plusMonths(n: number): LocalDate {
+    return new LocalDate(this.plain.add({ months: n }));
+  }
+
+  /** The same day a year earlier; 29 February becomes the 28th. */
+  yearBefore(): LocalDate {
+    return new LocalDate(this.plain.subtract({ years: 1 }));
   }
 
   /** Signed number of days from this date until `other`. */

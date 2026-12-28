@@ -14,13 +14,23 @@ export interface PaletteItem {
   /** A hint shown at the end of the row, such as a shortcut. */
   hint?: string;
   initials?: string;
-  guestName?: string;
-  propertyId?: string;
+  /** Found when somebody types its name, and not in the list they start from: there are many. */
+  onlyFound?: boolean;
+}
+
+/** What a search answers. */
+export interface PaletteFound {
+  guests: PaletteItem[];
+  reservations: PaletteItem[];
+  properties: PaletteItem[];
+  /** The guest who fits best: what to call them, where to answer them and where to book again. */
+  first: { name: string; conversation: string | null; booking: string | null } | null;
 }
 
 export interface PaletteLabels {
   placeholder: string;
   empty: string;
+  guests: string;
   reservations: string;
   properties: string;
   pages: string;
@@ -31,8 +41,6 @@ export interface PaletteLabels {
   replySub: string;
   newFor: string;
   newForSub: string;
-  block: string;
-  blockSub: string;
   calendarOf: string;
   calendarOfSub: string;
   try: string;
@@ -48,9 +56,9 @@ export interface PaletteLabels {
   languages: Record<string, string>;
 }
 
-type SearchFn = (q: {
-  q: string;
-}) => Promise<{ reservations: PaletteItem[]; properties: PaletteItem[] }>;
+export type PaletteSearch = (q: { q: string }) => Promise<PaletteFound>;
+
+const NOTHING: PaletteFound = { guests: [], reservations: [], properties: [], first: null };
 
 const fill = (s: string, v: Record<string, string>) =>
   s.replace(/\{(\w+)\}/g, (_, k: string) => v[k] ?? "");
@@ -125,8 +133,8 @@ function parseCommand(q: string): {
 
 /**
  * ⌘K (design canvas board "⌘K · search, jump, act"). One box that searches guests,
- * reservations and properties on the server, offers the actions that make sense for the
- * first guest it found, jumps to pages, and understands three typed commands:
+ * reservations and properties on the server, offers what can be done for the guest who fits
+ * best, jumps to pages, and understands three typed commands:
  * "block <property> <dates>", "price <property>" and "> switch to <language>".
  * Results are ours; cmdk only provides the keyboard model and the dialog.
  */
@@ -141,7 +149,7 @@ export function CommandPalette({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  search: SearchFn;
+  search: PaletteSearch;
   pages: PaletteItem[];
   actions: PaletteItem[];
   labels: PaletteLabels;
@@ -149,18 +157,14 @@ export function CommandPalette({
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<{ reservations: PaletteItem[]; properties: PaletteItem[] }>({
-    reservations: [],
-    properties: [],
-  });
+  const [hits, setHits] = useState(NOTHING);
   const [pending, start] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const empty = { reservations: [], properties: [] };
 
   const handleOpenChange = (next: boolean) => {
     if (!next) {
       setQuery("");
-      setHits(empty);
+      setHits(NOTHING);
     }
     onOpenChange(next);
   };
@@ -170,7 +174,7 @@ export function CommandPalette({
     if (timer.current) clearTimeout(timer.current);
     const term = parseCommand(q).search;
     if (term.trim().length < 2) {
-      setHits(empty);
+      setHits(NOTHING);
       return;
     }
     timer.current = setTimeout(() => {
@@ -178,7 +182,7 @@ export function CommandPalette({
         try {
           setHits(await search({ q: term }));
         } catch {
-          setHits(empty);
+          setHits(NOTHING);
         }
       });
     }, 180);
@@ -215,9 +219,8 @@ export function CommandPalette({
             : "",
         }),
         subtitle: L.blockCmdSub,
-        href: `/calendar?propertyId=${p.propertyId ?? p.id}${cmd.from ? `&from=${cmd.from}` : ""}`,
+        href: `/calendar?propertyId=${p.id}${cmd.from ? `&from=${cmd.from}` : ""}`,
         initials: "▦",
-        hint: "B",
       });
   if (cmd.kind === "price")
     for (const p of hits.properties.slice(0, 3))
@@ -225,46 +228,35 @@ export function CommandPalette({
         id: `price-${p.id}`,
         title: fill(L.priceCmd, { property: p.title }),
         subtitle: L.priceCmdSub,
-        href: `/properties/${p.propertyId ?? p.id}/pricing`,
+        href: `/properties/${p.id}/pricing`,
         initials: "€",
       });
 
   const needle = cmd.kind ? "" : query.trim().toLowerCase();
   const match = (it: PaletteItem) =>
-    needle.length === 0 ||
-    it.title.toLowerCase().includes(needle) ||
-    (it.subtitle ?? "").toLowerCase().includes(needle);
-  const guest = hits.reservations[0];
-  const contextual: PaletteItem[] =
-    guest && !cmd.kind
-      ? [
-          {
-            id: "reply",
-            title: fill(L.replyTo, { name: guest.guestName ?? guest.title }),
-            subtitle: L.replySub,
-            href: `/inbox?view=all&q=${encodeURIComponent(guest.guestName ?? guest.title)}`,
-            initials: "↵",
-            hint: "R",
-          },
-          {
-            id: "new-for",
-            title: fill(L.newFor, { name: guest.guestName ?? guest.title }),
-            subtitle: L.newForSub,
-            href: `/reservations/new?guest=${encodeURIComponent(guest.guestName ?? guest.title)}${guest.propertyId ? `&propertyId=${guest.propertyId}` : ""}`,
-            initials: "+",
-            hint: "N",
-          },
-          {
-            id: "block",
-            title: L.block,
-            subtitle: L.blockSub,
-            href: "/calendar",
-            initials: "▦",
-            hint: "B",
-          },
-        ]
-      : [];
-  const visibleActions = cmd.kind ? commands : [...contextual, ...actions.filter(match)];
+    needle.length === 0
+      ? !it.onlyFound
+      : it.title.toLowerCase().includes(needle) ||
+        (it.subtitle ?? "").toLowerCase().includes(needle);
+  const { first } = hits;
+  const forGuest: PaletteItem[] = [];
+  if (first?.conversation)
+    forGuest.push({
+      id: "reply",
+      title: fill(L.replyTo, { name: first.name }),
+      subtitle: L.replySub,
+      href: first.conversation,
+      initials: "↵",
+    });
+  if (first?.booking)
+    forGuest.push({
+      id: "new-for",
+      title: fill(L.newFor, { name: first.name }),
+      subtitle: L.newForSub,
+      href: first.booking,
+      initials: "+",
+    });
+  const visibleActions = cmd.kind ? commands : [...forGuest, ...actions.filter(match)];
   const firstProperty = hits.properties[0] ?? null;
   const goTo: PaletteItem[] = [
     ...(firstProperty && !cmd.kind
@@ -273,18 +265,21 @@ export function CommandPalette({
             id: "cal-prop",
             title: fill(L.calendarOf, { property: firstProperty.title }),
             subtitle: L.calendarOfSub,
-            href: `/calendar?propertyId=${firstProperty.propertyId ?? firstProperty.id}`,
-            hint: "G C",
+            href: `/calendar?propertyId=${firstProperty.id}`,
           },
         ]
       : []),
     ...(cmd.kind ? [] : pages.filter(match)),
   ];
-  const nothing =
-    (cmd.kind ? 0 : hits.reservations.length + hits.properties.length) +
-      visibleActions.length +
-      goTo.length ===
-    0;
+  // a command is about a place: what else its words find would only be in the way
+  const groups = cmd.kind
+    ? []
+    : [
+        { heading: L.guests, items: hits.guests },
+        { heading: L.reservations, items: hits.reservations },
+        { heading: L.properties, items: hits.properties },
+      ].filter((g) => g.items.length > 0);
+  const nothing = groups.length + visibleActions.length + goTo.length === 0;
 
   const select = async (it: PaletteItem) => {
     if (it.href.startsWith("#locale:")) {
@@ -344,25 +339,13 @@ export function CommandPalette({
             {L.empty}
           </Command.Empty>
         ) : null}
-        {!cmd.kind && hits.reservations.length > 0 ? (
-          <Group heading={L.reservations}>
-            {hits.reservations.map((it) => (
+        {groups.map((g) => (
+          <Group key={g.heading} heading={g.heading}>
+            {g.items.map((it) => (
               <Row key={it.id} item={it} onSelect={select} avatar />
             ))}
           </Group>
-        ) : null}
-        {!cmd.kind && hits.properties.length > 0 ? (
-          <Group heading={L.properties}>
-            {hits.properties.map((it) => (
-              <Row
-                key={it.id}
-                item={{ ...it, initials: it.title.slice(0, 1).toUpperCase() }}
-                onSelect={select}
-                avatar
-              />
-            ))}
-          </Group>
-        ) : null}
+        ))}
         {visibleActions.length > 0 ? (
           <Group heading={L.actions}>
             {visibleActions.map((it) => (
@@ -373,7 +356,7 @@ export function CommandPalette({
         {goTo.length > 0 ? (
           <Group heading={L.pages}>
             {goTo.map((it) => (
-              <Row key={it.id} item={{ ...it, initials: "→" }} onSelect={select} />
+              <Row key={it.id} item={it} arrow onSelect={select} />
             ))}
           </Group>
         ) : null}
@@ -418,10 +401,13 @@ function Row({
   item,
   onSelect,
   avatar = false,
+  arrow = false,
 }: {
   item: PaletteItem;
   onSelect: (item: PaletteItem) => void;
   avatar?: boolean;
+  /** a page to go to */
+  arrow?: boolean;
 }) {
   return (
     <Command.Item
@@ -438,11 +424,13 @@ function Row({
         }
         aria-hidden="true"
       >
-        {item.initials ?? "→"}
+        {(arrow ? null : item.initials) ?? <span className="inline-block rtl:-scale-x-100">→</span>}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate">
-          <strong className="font-semibold">{item.title}</strong>
+          <strong className="font-semibold">
+            <bdi>{item.title}</bdi>
+          </strong>
           {item.inline ? <span className="text-muted"> · {item.inline}</span> : null}
         </span>
         {item.subtitle ? (
@@ -450,7 +438,7 @@ function Row({
         ) : null}
       </span>
       {item.hint ? (
-        <span className="flex shrink-0 gap-1">
+        <span className="flex shrink-0 gap-1 pointer-coarse:hidden">
           {item.hint.split(" ").map((k, i) => (
             <Kbd key={i}>{k}</Kbd>
           ))}

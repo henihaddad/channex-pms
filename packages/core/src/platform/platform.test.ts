@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { draftInvoice, LAUNCH_PLANS, peakUnits, tieredAmount, vatFor, prorate } from "./plans.js";
-import { consoleAccess, dunningStep, nextTenantState, syncRunsIn } from "./lifecycle.js";
+import { consoleAccess, dunningStep, nextTenantState, purgedOn, syncRunsIn } from "./lifecycle.js";
 import { QUOTA_EXEMPT, quotaCheck } from "./quotas.js";
 import { pluginRetryDelayMs, pluginWants } from "./plugins.js";
 import type { TenantEvent, TenantState, UsageRecord, WorkKind } from "./types.js";
@@ -118,7 +118,7 @@ describe("tenant lifecycle (spec 12 §12.3)", () => {
     "retention_expired",
     "purged",
   ];
-  it("follows the diagram and never leaves offboarding", () => {
+  it("follows the diagram", () => {
     expect(nextTenantState("trial", "plan_chosen")).toBe("active");
     expect(nextTenantState("active", "payment_failed")).toBe("past_due");
     expect(nextTenantState("past_due", "dunning_exhausted")).toBe("suspended");
@@ -126,9 +126,21 @@ describe("tenant lifecycle (spec 12 §12.3)", () => {
     expect(nextTenantState("trial", "payment_failed")).toBeNull();
     for (const e of EVENTS) expect(nextTenantState("offboarding", e)).toBeNull();
   });
+  it("anybody can leave, whatever state they are in, and who stays gets back what they had", () => {
+    const since = "2026-06-01T10:00:00Z";
+    for (const from of STATES.filter((s) => s !== "offboarding")) {
+      expect(nextTenantState(from, "offboarding_requested")).toBe("offboarding");
+      expect(nextTenantState(from, "stayed")).toBeNull();
+      // a suspension waits for whoever comes back: closing an account does not settle an invoice
+      expect(nextTenantState("offboarding", "stayed", { from, since })).toBe(from);
+    }
+    expect(nextTenantState("offboarding", "stayed")).toBe("expired");
+    expect(purgedOn({ from: "active", since })).toBe("2026-07-01");
+  });
   it("sync keeps running in every state that still holds data; the console closes on suspension", () => {
     for (const s of STATES) expect(syncRunsIn(s)).toBe(s !== "offboarding");
     expect(consoleAccess("suspended")).toBe("billing_only");
+    expect(consoleAccess("offboarding")).toBe("billing_only");
     expect(consoleAccess("past_due")).toBe("full");
   });
   it("dunning retries on days 3, 5, 7 and suspends after the 14-day grace", () => {

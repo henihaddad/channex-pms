@@ -1,3 +1,5 @@
+import { byText } from "../shared/sort.js";
+
 /**
  * API keys for the public API and the MCP server (spec 04 §4.7a, spec 02 §2.8). A key is
  * `otab_` plus at least 32 URL-safe random characters, shown once and stored as its SHA-256.
@@ -73,6 +75,7 @@ export const NEVER_ON_A_KEY: ReadonlySet<string> = new Set([
   "payment:refund",
   "payout:execute",
   "property:delete",
+  "guest:erase",
   "plugin:install",
   "plugin:configure",
   "access_credential:read",
@@ -117,18 +120,17 @@ const PRICES = [
  * The permissions a key of this access level holds, drawn from the catalogue (passed in so
  * core stays free of the authz package). Sorted, deduplicated, never a `NEVER_ON_A_KEY` entry.
  */
-export function apiKeyPermissions(level: ApiKeyAccess, catalogue: readonly string[]): string[] {
-  const known = new Set(catalogue);
-  const pick = (ps: Iterable<string>) =>
-    [...new Set(ps)].filter((p) => known.has(p) && !NEVER_ON_A_KEY.has(p)).sort();
-  switch (level) {
-    case "full":
-      return pick(catalogue);
-    case "read_only":
-      return pick(catalogue.filter((p) => READ.test(p)));
-    case "messages":
-      return pick(MESSAGES);
-    case "prices":
-      return pick(PRICES);
-  }
+export function apiKeyPermissions<P extends string>(
+  level: ApiKeyAccess,
+  catalogue: readonly P[],
+): P[] {
+  const asked: Record<ApiKeyAccess, (p: string) => boolean> = {
+    full: () => true,
+    read_only: (p) => READ.test(p),
+    messages: (p) => MESSAGES.includes(p),
+    prices: (p) => PRICES.includes(p),
+  };
+  return [...new Set(catalogue)]
+    .filter((p) => asked[level](p) && !NEVER_ON_A_KEY.has(p))
+    .sort(byText);
 }

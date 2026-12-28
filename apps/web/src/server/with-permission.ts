@@ -1,57 +1,44 @@
 import type { NextRequest } from "next/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import type { ZodType } from "zod";
-import {
-  evaluate,
-  type Permission,
-  type ScopeKind,
-  type ScopeRef,
-  type ScopeGraph,
-  type RowFilter,
-} from "@pms/authz";
-import type { Id, AuditActor } from "@pms/core";
+import { ZodError, type ZodType } from "zod";
+import type { Permission, RowFilter, ScopeKind, ScopeRef } from "@pms/authz";
+import { passwordCountsFor, type AuditActor, type Id } from "@pms/core";
 import {
   DrizzleAuditWriter,
   DrizzleIdentityRepository,
-  rawRows,
-  sql,
   withTenant,
   type Tx,
   type Actor,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { container } from "./container";
-import { badRequest, forbidden, HttpProblem, stepUpRequired, unauthorized } from "./errors";
+import {
+  HttpProblem,
+  badRequest,
+  forbidden,
+  isMalformedId,
+  notFound,
+  stepUpRequired,
+  unauthorized,
+} from "./errors";
+import { closedInSample, closedToOperator, holdsOf } from "./holds";
 import { clientIp, currentLocale, currentOrgId, currentSession, requestId } from "./session";
 import { currentImpersonation } from "./operator";
-import { consoleAccess, type TenantState } from "@pms/core";
+import { consoleAccess } from "@pms/core";
 import { DrizzleOperatorRepository, withoutTenant } from "@pms/db";
 import { kickOutbox } from "./outbox-kick";
+import { Outside } from "./outside";
 import { currentApiKey } from "./api-key";
 
-/** Permissions that reveal guest PII or message bodies: never available to an impersonating operator (OPCON-1). */
-const IMPERSONATION_BLOCKED: ReadonlySet<string> = new Set([
-  "booking:read_pii",
-  "booking:read_payment_instrument",
-  "message:read",
-  "message:send",
-  "access_credential:read",
-  "channel:read_credentials",
-  "api_key:create",
-  "impersonation:execute",
-  "org:transfer_ownership",
-  "org:delete",
-]);
-const isReadPermission = (p: string): boolean =>
-  /:(read|read_own|read_financial|read_aggregate)$/.test(p);
-/** What a suspended or expired tenant can still do: reach billing, read the org, sign out (§12.3). */
+/** What a suspended, expired or closing tenant can still do: reach billing, take its data, leave or stay (§12.3). */
 const BILLING_ONLY_ALLOWED: ReadonlySet<string> = new Set([
   "billing:read",
   "billing:manage",
   "org:read",
   "member:read",
   "export:execute",
+  "org:delete",
 ]);
 
 /** What a permission-wrapped handler receives. Everything it needs; nothing it could misuse. */
@@ -62,24 +49,56 @@ export interface ActorCtx {
   actor: Actor;
   tx: Tx;
   audit: DrizzleAuditWriter;
-  /** Row filter the repository must honour (`⊙` cells), if any. */
+  /**
+   * Set when the person may see and change their own rows and no others (`⊙`, spec 02 §2.4). Only a
+   * handler that says `ownRows` ever meets it: the others are closed to them.
+   */
   rowFilter?: RowFilter;
+  /**
+   * Would the same person get this permission too, and in full? For a page that hides a button they
+   * may not press, or leaves out what is not theirs to see. The button's own action still checks.
+   */
+  can: (permission: Permission, target?: ScopeRef) => boolean;
   requestId: string;
   locale: string;
   log: Logger;
 }
 
+/** What a handler returns to send the browser to another page once its work is committed. */
+class GoTo {
+  constructor(readonly path: string) {}
+}
+
+/**
+ * Send the browser to `path` after the action. A handler returns this instead of calling
+ * `redirect()`: that one throws, and a throw rolls back what the handler has just written.
+ */
+export const goTo = (path: string): GoTo => new GoTo(path);
+
 export interface PermissionOptions<A extends unknown[]> {
   scope: ScopeKind;
   /** Where the action lands; defaults to the current organization. */
   resolveScope?: (...args: A) => ScopeRef | Promise<ScopeRef>;
+  /**
+   * The handler keeps people to their own rows: the tasks given to them, the listings they own. It
+   * always does, or when `ctx.rowFilter` is set. **A right for own rows only (`⊙`, spec 02 §2.4)
+   * opens no handler that does not say so**, or a cleaner's login would read every booking. Whose
+   * row it is comes from the session, never from the request. Without `resolveScope` it does not
+   * matter where the grant lies: a cleaner of three listings opens their day like any other.
+   */
+  ownRows?: boolean;
   /** Audit subject; defaults to the scope. */
   subject?: (...args: A) => { kind: string; id: string };
   /** Validates the first argument. */
   schema?: ZodType<A[0]>;
   /** What to record as the audit `after` payload; defaults to the first argument. */
   auditInput?: (...args: A) => unknown;
-  /** Force step-up even when the role table does not mark the permission `!`. */
+  /**
+   * Ask for the password again, or not, whatever the role table says about the permission (`!`).
+   * It is for what moves money, shows a secret or cannot be undone (spec 02 §2.6): the same
+   * permission may cover "charge the card" and "send a link to pay". The form that calls the action
+   * says so too (`password` on `KeptForm` and `ConfirmSubmit`), or the person loses what they typed.
+   */
   stepUp?: boolean;
   /** Redact these input keys from the audit `after` payload. */
   redact?: readonly string[];
@@ -99,30 +118,18 @@ export interface PermissionOptions<A extends unknown[]> {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const WRAPPED = Symbol.for("pms.wrapped");
-const STEP_UP_WINDOW_MS = 5 * 60 * 1000;
-
-async function scopeGraph(tx: Tx, orgId: Id): Promise<ScopeGraph> {
-  const rows = await rawRows<{ group_id: string; property_id: string }>(
-    tx,
-    sql`select group_id, property_id from property_group_membership`,
-  );
-  const groupProperties = new Map<string, Set<string>>();
-  for (const r of rows) {
-    if (!groupProperties.has(r.group_id)) groupProperties.set(r.group_id, new Set());
-    groupProperties.get(r.group_id)!.add(r.property_id);
-  }
-  return { orgId, groupProperties };
-}
 
 /**
  * The single authorization chokepoint (spec 14 §14.3, C2; spec 02 RBAC-1..7).
  * Order: parse input → session → tenant transaction → grants → evaluate →
- * step-up → audit (same transaction) → handler. A throw anywhere rolls back.
+ * step-up → audit (same transaction) → handler. A throw anywhere rolls back, `redirect()`
+ * included: a handler that ends on another page returns `goTo(path)`, and one that has to wait for
+ * somebody else (a card processor) returns `outside(…)`, which runs after the commit.
  */
 export function withPermission<A extends unknown[], O>(
   permission: Permission,
   opts: PermissionOptions<A>,
-  handler: (ctx: ActorCtx, ...args: A) => Promise<O>,
+  handler: (ctx: ActorCtx, ...args: A) => Promise<O | GoTo | Outside<O | GoTo>>,
 ): (...args: A) => Promise<O> {
   const wrapped = async (...rawArgs: A): Promise<O> => {
     const args = rawArgs;
@@ -157,10 +164,8 @@ export function withPermission<A extends unknown[], O>(
         ? { type: "user", id: subjectId, impersonatedBy: subjectId }
         : { type: "user", id: subjectId };
     if (imp) {
-      if (IMPERSONATION_BLOCKED.has(permission))
-        throw forbidden(permission, "redacted during impersonation (OPCON-1)");
-      if (!imp.writeApproved && !isReadPermission(permission))
-        throw forbidden(permission, "impersonation session is read-only");
+      const closed = closedToOperator(imp, permission);
+      if (closed) throw forbidden(permission, closed);
       await withoutTenant(c.db.db, (tx) =>
         new DrizzleOperatorRepository(tx).transcribe(
           imp.id,
@@ -171,85 +176,54 @@ export function withPermission<A extends unknown[], O>(
       );
     }
 
+    let result: O | GoTo;
     try {
-      const result = await withTenant(c.db.db, { orgId, actor, requestId: rid }, async (tx) => {
-        const repo = new DrizzleIdentityRepository(tx);
-        // spec 12 §12.3: a suspended or expired tenant keeps syncing but the console closes, except billing
-        const [orgRow] = await rawRows<{ state: TenantState }>(
-          tx,
-          sql`select state from organization where id = ${orgId}`,
-        );
+      const inside = await withTenant(c.db.db, { orgId, actor, requestId: rid }, async (tx) => {
+        const holds = await holdsOf(tx, {
+          orgId,
+          subjectId,
+          kind: key ? "service_account" : "user",
+          impersonation: imp,
+          now: c.clock.now().toString(),
+        });
+        // spec 12 §12.3b: a sample portfolio has no plan to buy and no key worth handing out
+        if (holds.sample && closedInSample(permission))
+          throw new HttpProblem(
+            409,
+            "sample_portfolio",
+            "This is the sample portfolio: switch to your own workspace first",
+          );
+        // spec 12 §12.3: the console closes, except billing, when a trial is over, an account is
+        // suspended (both keep syncing) or closing
         if (
-          orgRow &&
-          consoleAccess(orgRow.state) === "billing_only" &&
+          holds.state &&
+          consoleAccess(holds.state) === "billing_only" &&
           !BILLING_ONLY_ALLOWED.has(permission)
         )
           throw new HttpProblem(
             403,
             "tenant_suspended",
-            orgRow.state === "expired"
+            holds.state === "expired"
               ? "Trial ended: choose a plan to continue"
-              : "Account suspended: update the payment method to continue",
+              : holds.state === "offboarding"
+                ? "This account is closing: keep it to continue"
+                : "Account suspended: update the payment method to continue",
           );
-        const grants = imp
-          ? [
-              {
-                id: "impersonation" as never,
-                orgId: orgId,
-                subjectType: "user" as const,
-                subjectId,
-                roleKey: "org_owner",
-                customRoleId: null,
-                scopeType: "organization" as const,
-                scopeId: orgId,
-                overrides: null,
-                expiresAt: imp.expiresAt,
-                createdBy: null,
-              },
-            ]
-          : await repo.listGrantsForSubject(key ? "service_account" : "user", subjectId);
         const target = opts.resolveScope
           ? await opts.resolveScope(...args)
           : { kind: "organization" as const, id: orgId };
-        const decision = evaluate({
-          permission,
-          target,
-          graph: await scopeGraph(tx, orgId),
-          now: c.clock.now().toString(),
-          grants: grants.map((g) => ({
-            role: g.roleKey
-              ? (g.roleKey as Parameters<typeof evaluate>[0]["grants"][number]["role"])
-              : {
-                  custom: {
-                    key: "custom",
-                    allow: new Set(),
-                    stepUp: new Set(),
-                    rowFilter: new Map(),
-                    grantable: new Set(),
-                    maxScope: new Map(),
-                  },
-                },
-            scope: { kind: g.scopeType, id: g.scopeId },
-            ...(g.overrides
-              ? {
-                  overrides: {
-                    ...(g.overrides.allow ? { allow: g.overrides.allow as Permission[] } : {}),
-                    ...(g.overrides.deny ? { deny: g.overrides.deny as Permission[] } : {}),
-                  },
-                }
-              : {}),
-            expiresAt: g.expiresAt,
-          })),
-        });
+        const decision =
+          opts.ownRows && !opts.resolveScope
+            ? holds.decideOwnRows(permission)
+            : holds.decide(permission, target);
         if (!decision.allow) throw forbidden(decision.missing, decision.reason);
+        if (decision.rowFilter && !opts.ownRows) throw forbidden(permission, "own_rows_only");
         // PMS_STEP_UP=off (a development install) skips only the password re-check
         // an API key never meets step-up: what needs it for a person is never on a key (NEVER_ON_A_KEY)
-        if (session && (decision.stepUp || opts.stepUp) && c.config.PMS_STEP_UP !== "off") {
+        if (session && (opts.stepUp ?? decision.stepUp) && c.config.PMS_STEP_UP !== "off") {
           // same transaction: a second connection would deadlock a single-connection driver (PGlite)
-          const row = await repo.findSessionById(session.sessionId);
-          const fresh =
-            row?.stepUpAt && Date.now() - new Date(row.stepUpAt).getTime() < STEP_UP_WINDOW_MS;
-          if (!fresh) throw stepUpRequired(permission);
+          const row = await new DrizzleIdentityRepository(tx).findSessionById(session.sessionId);
+          if (passwordCountsFor(row?.stepUpAt, Date.now()) === 0) throw stepUpRequired(permission);
         }
         const audit = new DrizzleAuditWriter(tx, c.sha256Hex);
         const subject = opts.subject ? opts.subject(...args) : { kind: target.kind, id: target.id };
@@ -274,25 +248,30 @@ export function withPermission<A extends unknown[], O>(
           requestId: rid,
           locale,
           log: c.log.child({ requestId: rid, orgId }),
+          can: holds.can,
         };
         if (decision.rowFilter) ctx.rowFilter = decision.rowFilter;
         return handler(ctx, ...args);
       });
       await kickOutbox();
-      return result;
+      if (inside instanceof Outside) {
+        result = await inside.finish((fn) =>
+          withTenant(c.db.db, { orgId, actor, requestId: rid }, fn),
+        );
+        await kickOutbox();
+      } else result = inside;
     } catch (e) {
       // a form action that needs step-up sends the browser to re-authenticate and back (spec 02 §2.6)
       if (e instanceof HttpProblem && e.code === "step_up_required" && !opts.routeFlavour) {
         const referer = (await headers()).get("referer");
-        let next = "/";
-        if (referer) {
-          const u = new URL(referer);
-          next = `${u.pathname}${u.search}`;
-        }
+        const from = referer ? new URL(referer) : null;
+        const next = from ? `${from.pathname}${from.search}` : "/";
         redirect(`/step-up?next=${encodeURIComponent(next)}`);
       }
       throw e;
     }
+    if (result instanceof GoTo) redirect(result.path);
+    return result;
   };
   return Object.assign(wrapped, { [WRAPPED]: permission });
 }
@@ -309,7 +288,7 @@ withPermission.route = function route<I>(
   opts: PermissionOptions<[I, NextRequest]> & {
     input: (req: NextRequest, params: RouteParams) => I | Promise<I>;
   },
-  handler: (ctx: ActorCtx, input: I, req: NextRequest) => Promise<Response>,
+  handler: (ctx: ActorCtx, input: I, req: NextRequest) => Promise<Response | Outside<Response>>,
 ): RouteHandler {
   const inner = withPermission<[I, NextRequest], Response>(
     permission,
@@ -318,7 +297,8 @@ withPermission.route = function route<I>(
   );
   const routeFn: RouteHandler = async (req, { params }) => {
     try {
-      return await inner(await opts.input(req, await params), req);
+      const from = await params;
+      return await inner(await readInput(() => opts.input(req, from)), req);
     } catch (e) {
       // a browser navigation that needs step-up goes to the re-authentication page and comes back (spec 02 §2.6)
       if (
@@ -336,11 +316,23 @@ withPermission.route = function route<I>(
   return Object.assign(routeFn, { [WRAPPED]: permission });
 };
 
+/** What a caller sent and we cannot read is their mistake (400), never ours (500). */
+async function readInput<I>(read: () => I | Promise<I>): Promise<I> {
+  try {
+    return await read();
+  } catch (e) {
+    if (e instanceof ZodError) throw badRequest("Validation failed", e.issues);
+    if (e instanceof SyntaxError) throw badRequest("Body must be JSON");
+    throw e;
+  }
+}
+
 export function problemResponse(e: unknown): Response {
   if (e instanceof HttpProblem) return e.toResponse();
   if (e instanceof Error && e.name === "DomainError") {
     return new HttpProblem(422, (e as Error & { code: string }).code, e.message).toResponse();
   }
+  if (isMalformedId(e)) return notFound().toResponse();
   // Unexpected: log with stack (never the request body), answer generically.
   console.error(
     "[pms] unhandled error in handler",
@@ -363,10 +355,10 @@ function redact(input: unknown, keys: readonly string[] = []): unknown {
   if (!input || typeof input !== "object") return input;
   const secret = new Set([...keys, "password", "token", "secret", "refreshToken"]);
   return Object.fromEntries(
-    Object.entries(input as Record<string, unknown>).map(([k, v]) => [
-      k,
-      secret.has(k) ? "[redacted]" : v,
-    ]),
+    Object.entries(input as Record<string, unknown>)
+      // how the framework finds the action a form belongs to: nothing somebody did
+      .filter(([k]) => !k.startsWith("$ACTION_"))
+      .map(([k, v]) => [k, secret.has(k) ? "[redacted]" : v]),
   );
 }
 

@@ -138,7 +138,7 @@ test("API keys, the public API and the MCP server, permission-checked and audite
   const names = (listed.body.result.tools ?? []).map((t) => t.name);
   for (const n of ["get_today", "set_prices", "get_calendar", "send_message", "cancel_reservation"])
     expect(names).toContain(n);
-  expect(names).toHaveLength(24);
+  expect(names).toHaveLength(43);
 
   const firstNight = isoIn(40);
   const lastNight = isoIn(42);
@@ -175,6 +175,30 @@ test("API keys, the public API and the MCP server, permission-checked and audite
   });
   expect(closed.isError, closed.text).toBe(false);
 
+  // ---- what is worth doing: the night closed a moment ago, opened with one call and closed again
+  const worth = await callTool(request, full, "list_opportunities", { propertyId, kind: "closed" });
+  expect(worth.isError, worth.text).toBe(false);
+  const { opportunities, about } = JSON.parse(worth.text) as {
+    opportunities: Array<{ opportunityId: string; nights: string[]; doneWith: string }>;
+    about: Record<string, string>;
+  };
+  expect(about.closed).toContain("closed by hand");
+  expect(opportunities.map((o) => [o.nights, o.doneWith])).toEqual([
+    [[lastNight], "take_opportunity"],
+  ]);
+  const take = { propertyId, opportunityId: opportunities[0]!.opportunityId };
+  const taken = await callTool(request, full, "take_opportunity", take);
+  expect(taken.isError, taken.text).toBe(false);
+  // the same thing again: it is gone, and the answer says what to do next
+  const gone = await callTool(request, full, "take_opportunity", take);
+  expect(gone.isError).toBe(true);
+  expect(gone.text).toContain("list_opportunities");
+  const { undoId } = JSON.parse(taken.text) as { undoId: string };
+  const undone = await callTool(request, full, "undo_change", { propertyId, undoId });
+  expect(undone.isError, undone.text).toBe(false);
+  const reclosed = await callTool(request, full, "list_opportunities", { kind: "closed" });
+  expect(reclosed.text).toContain(lastNight);
+
   // ---- a direct booking, the guest writes, Claude answers through the channel ---------
   const booked = await callTool(request, full, "create_reservation", {
     propertyId,
@@ -194,6 +218,42 @@ test("API keys, the public API and the MCP server, permission-checked and audite
     guest: "Rui Costa",
     nights: 2,
   });
+  // who that is: found by the whole name, a note about them, and their address only when asked for
+  const guests = await callTool(request, full, "find_guests", { q: "costa rui" });
+  const [guest] = (
+    JSON.parse(guests.text) as { guests: Array<{ id: string; name: string; staysToCome: number }> }
+  ).guests;
+  expect(guest).toMatchObject({ name: "Rui Costa", staysToCome: 1 });
+  expect(guests.text).not.toContain("@example.com");
+  const guestId = guest!.id;
+  const cot = "Comes with a baby cot of their own";
+  const noted = await callTool(request, full, "add_guest_note", { guestId, text: cot });
+  expect(noted.isError, noted.text).toBe(false);
+  const known = await callTool(request, full, "get_reservation", { reservationId });
+  expect(known.text).toContain(cot);
+  const reach = await callTool(request, full, "get_guest_contact", { guestId });
+  expect(reach.text).toContain(`rui-${stamp}@example.com`);
+  // somebody nobody wants back is not booked by a program without being told
+  const bar = { guestId, doNotHostAgain: true };
+  const unsaid = await callTool(request, full, "set_do_not_host_again", bar);
+  expect(unsaid.isError).toBe(true);
+  expect(unsaid.text).toContain("why is needed");
+  const barred = await callTool(request, full, "set_do_not_host_again", { ...bar, why: "Party" });
+  expect(barred.isError, barred.text).toBe(false);
+  const stopped = await callTool(request, full, "create_reservation", {
+    propertyId,
+    roomTypeId,
+    ratePlanId,
+    arrivalDate: isoIn(20),
+    departureDate: isoIn(22),
+    adults: 1,
+    guestName: "Rui Costa",
+    email: `rui-${stamp}@example.com`,
+  });
+  expect(stopped.isError).toBe(true);
+  expect(stopped.text).toContain("Party");
+  const welcome = { guestId, doNotHostAgain: false };
+  expect((await callTool(request, full, "set_do_not_host_again", welcome)).isError).toBe(false);
   await drain();
   const emitted = await request.post("/api/v1/test/message", {
     data: {

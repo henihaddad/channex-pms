@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
+  addBooks,
   alos,
   channelMix,
   compare,
@@ -11,6 +12,7 @@ import {
   pickup,
   shiftDate,
   type DailyFact,
+  type OnTheBooks,
 } from "./kpis.js";
 import {
   cancellationSpike,
@@ -109,27 +111,24 @@ describe("KPI dictionary as code", () => {
     );
   });
 
-  it("pickup counts nights gained between snapshots; pace is unavailable until STLY snapshots exist", () => {
-    const snaps = [
-      { stayDate: "2026-06-10", snapshotDate: "2026-05-01", roomsSold: 3, roomRevenueMinor: 30000 },
-      { stayDate: "2026-06-10", snapshotDate: "2026-05-08", roomsSold: 5, roomRevenueMinor: 52000 },
-      { stayDate: "2026-06-11", snapshotDate: "2026-05-08", roomsSold: 2, roomRevenueMinor: 20000 },
-    ];
-    expect(pickup(snaps, { from: "2026-06-01", to: "2026-07-01" }, "2026-05-08", 7)).toEqual({
-      nights: 4,
-      revenueMinor: 42000,
-      baselineDate: "2026-05-01",
+  it("pickup compares the nights that were counted a week ago; pace waits for a year of counts", () => {
+    const june: OnTheBooks = {
+      // three of these nights belong to a property that joined yesterday
+      nights: 10,
+      revenueMinor: 100_000,
+      weekAgo: { nights: 3, revenueMinor: 30_000, nightsNow: 7, revenueNowMinor: 72_000 },
+      yearAgo: null,
+    };
+    expect(pickup(june)).toEqual({ nights: 4, revenueMinor: 42_000 });
+    expect(pace(june)).toBeNull();
+    expect(pickup({ ...june, weekAgo: null })).toBeNull();
+    const withLastYear = { ...june, yearAgo: { nights: 8, revenueMinor: 90_000 } };
+    expect(pace(withLastYear)).toEqual({ lastYearNights: 8, deltaBps: 2500 });
+    // nothing to compare with a year without a single night
+    expect(pace({ ...june, yearAgo: { nights: 0, revenueMinor: 0 } })).toEqual({
+      lastYearNights: 0,
+      deltaBps: null,
     });
-    const p = pace(snaps, { from: "2026-06-01", to: "2026-07-01" }, "2026-05-08");
-    expect(p.available).toBe(false);
-    expect(p.otbNights).toBe(7);
-    const withLastYear = [
-      ...snaps,
-      { stayDate: "2025-06-10", snapshotDate: "2025-05-08", roomsSold: 4, roomRevenueMinor: 40000 },
-    ];
-    expect(
-      pace(withLastYear, { from: "2026-06-01", to: "2026-07-01" }, "2026-05-08"),
-    ).toMatchObject({ available: true, otbNights: 7, stlyNights: 4, deltaBps: 7500 });
     expect(
       forecast({
         otbNights: 7,
@@ -142,6 +141,42 @@ describe("KPI dictionary as code", () => {
     expect(shiftDate("2026-03-01", -1)).toBe("2026-02-28");
   });
 
+  it("months add up, and half a last year is no last year", () => {
+    const month = fc.record({
+      nights: fc.nat(400),
+      revenueMinor: fc.nat(9_999_999),
+      weekAgo: fc.option(
+        fc.record({
+          nights: fc.nat(400),
+          revenueMinor: fc.nat(9_999_999),
+          nightsNow: fc.nat(400),
+          revenueNowMinor: fc.nat(9_999_999),
+        }),
+        { nil: null, freq: 3 },
+      ),
+      yearAgo: fc.option(fc.record({ nights: fc.nat(400), revenueMinor: fc.nat(9_999_999) }), {
+        nil: null,
+        freq: 6,
+      }),
+    });
+    let whole = 0;
+    fc.assert(
+      fc.property(fc.array(month, { maxLength: 6 }), (months) => {
+        const all = addBooks(months);
+        expect(all.nights).toBe(months.reduce((a, m) => a + m.nights, 0));
+        const gains = months.map(pickup).filter((p) => p !== null);
+        expect(pickup(all)?.nights ?? null).toBe(
+          gains.length ? gains.reduce((a, p) => a + p.nights, 0) : null,
+        );
+        const complete = months.length > 0 && months.every((m) => m.yearAgo !== null);
+        expect(pace(all) !== null).toBe(complete);
+        if (complete && months.length > 1) whole += 1;
+      }),
+      { numRuns: 300 },
+    );
+    expect(whole).toBeGreaterThan(50);
+  });
+
   it("channel mix, compare and alert rules", () => {
     const mix = channelMix([
       {
@@ -149,6 +184,7 @@ describe("KPI dictionary as code", () => {
         nights: 6,
         revenueMinor: 60000,
         commissionMinor: 9000,
+        withheldTaxMinor: 3000,
         commissionEstimated: false,
       },
       {
@@ -156,10 +192,13 @@ describe("KPI dictionary as code", () => {
         nights: 4,
         revenueMinor: 44000,
         commissionMinor: 0,
+        withheldTaxMinor: 0,
         commissionEstimated: false,
       },
     ]);
     expect(mix[0]!.nightShareBps).toBe(6000);
+    // what a channel leaves is the same number the rate after fees is made of
+    expect(mix[0]).toMatchObject({ netRevenueMinor: 48_000, netAdrMinor: 8000 });
     expect(mix[1]!.netAdrMinor).toBe(11000);
     const c = compare(kpis([fact()]), kpis([fact({ roomsSold: 5, roomRevenueMinor: 50000 })]));
     expect(c.roomsSold).toBe(4000);
@@ -194,21 +233,47 @@ describe("KPI dictionary as code", () => {
         connectionId: "c",
         propertyId: "p",
         propertyTitle: "P",
-        channel: "airbnb",
-        lastBookingAt: "2026-04-01T00:00:00Z",
-        activeSince: "2026-01-01T00:00:00Z",
+        channel: "AirBNB",
+        bookings: 14,
+        firstBookingAt: "2026-01-01T00:00:00Z",
+        lastBookingAt: "2026-04-02T00:00:00Z",
         now: "2026-05-01T00:00:00Z",
-      })?.severity,
-    ).toBe("critical");
+      }),
+    ).toMatchObject({ severity: "critical", title: "P: no Airbnb booking for 29 days" });
     expect(
       zeroBookingChannel({
         connectionId: "c",
         propertyId: "p",
         propertyTitle: "P",
         channel: "airbnb",
+        bookings: 0,
+        firstBookingAt: null,
         lastBookingAt: null,
-        activeSince: "2026-01-01T00:00:00Z",
         now: "2026-05-01T00:00:00Z",
+      }),
+    ).toBeNull();
+    // a booking a month: three quiet weeks mean nothing
+    expect(
+      zeroBookingChannel({
+        connectionId: "c",
+        propertyId: "p",
+        propertyTitle: "P",
+        channel: "airbnb",
+        bookings: 5,
+        firstBookingAt: "2026-01-01T00:00:00Z",
+        lastBookingAt: "2026-05-01T00:00:00Z",
+        now: "2026-05-22T00:00:00Z",
+      }),
+    ).toBeNull();
+    // one guest in five changed their mind
+    expect(
+      cancellationSpike({
+        propertyId: "p",
+        propertyTitle: "P",
+        channel: "airbnb",
+        recentRateBps: 2000,
+        baselineRateBps: 0,
+        recentBookings: 5,
       }),
     ).toBeNull();
     expect(
@@ -231,16 +296,20 @@ describe("KPI dictionary as code", () => {
         recentBookings: 2,
       }),
     ).toBeNull();
-    expect(
-      statementMismatch({
-        statementId: "s",
-        propertyId: "p",
-        propertyTitle: "P",
-        period: "2026-04",
-        statementMinor: 100,
-        reportMinor: 100,
-      }),
-    ).toBeNull();
+    const statement = {
+      statementId: "s",
+      propertyId: "p",
+      propertyTitle: "P",
+      period: "2026-04",
+      statementMinor: 12_300,
+      reportMinor: 12_300,
+      currency: "TND",
+    };
+    expect(statementMismatch(statement)).toBeNull();
+    // a dinar has three decimals: the title says money, not minor units
+    expect(statementMismatch({ ...statement, reportMinor: 11_300 })!.title).toMatch(
+      /12\.300.*11\.300/,
+    );
     expect(
       noisyTypes([
         { type: "low_occupancy", raised: 20, actioned: 1 },

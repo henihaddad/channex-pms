@@ -225,6 +225,118 @@
       "when": 1794327447323,
       "tag": "0031_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798371529808,
+      "tag": "0032_purge_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798372915905,
+      "tag": "0033_yield_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798378108746,
+      "tag": "0034_opportunities",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798379424973,
+      "tag": "0035_alert_facts",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798384662013,
+      "tag": "0036_combined_units",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798391815980,
+      "tag": "0037_guest_money",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798416559731,
+      "tag": "0038_one_channex_property",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798423097509,
+      "tag": "0039_report_schedules",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798437039481,
+      "tag": "0040_guests_at_rest",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798439621872,
+      "tag": "0041_what_guests_ask",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798447172393,
+      "tag": "0042_no_shows",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798454759266,
+      "tag": "0043_channel_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798465668686,
+      "tag": "0044_guests",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798486154023,
+      "tag": "0045_message_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798488073836,
+      "tag": "0046_tenant_rule",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798490129637,
+      "tag": "0047_issue_outcome",
+      "breakpoints": true
     }
   ]
 }

@@ -54,4 +54,20 @@ test("Channex webhook receiver persists first and deduplicates", async ({ reques
     headers: { "x-channex-webhook-secret": "s3cret" },
   });
   expect(weird.status()).toBe(200);
+
+  // notices about nights have no id, and two of them may carry the same time
+  const nights = async (date: string) => {
+    const r = await request.post(`/webhooks/channex/${token}`, {
+      data: {
+        event: "ari",
+        timestamp: "2026-09-02T10:02:00Z",
+        payload: [{ rate_plan_id: "cx-plan", date, stop_sell: true }],
+      },
+      headers: { "x-channex-webhook-secret": "s3cret" },
+    });
+    return ((await r.json()) as { duplicate: boolean }).duplicate;
+  };
+  expect(await nights("2026-10-01")).toBe(false);
+  expect(await nights("2026-10-02")).toBe(false);
+  expect(await nights("2026-10-01")).toBe(true);
 });

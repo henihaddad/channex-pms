@@ -1,7 +1,8 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { Card, PageTitle } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { channelLabel, dayMonth } from "@/lib/format";
+import { arrow, dayMonth } from "@/lib/format";
+import { channelName } from "@/lib/channels";
 import { loadPortalCalendar } from "../portal.actions";
 import { OwnerStayForm } from "../owner-stay-form";
 
@@ -26,7 +27,8 @@ export default async function OwnerCalendar() {
   const [t, locale] = await Promise.all([getTranslations("owner"), getLocale()]);
   const { from, to } = window90();
   const v = await guard(() => loadPortalCalendar({ from, to }));
-  const range = (a: string, b: string) => `${dayMonth(a, locale)} → ${dayMonth(b, locale)}`;
+  const range = (a: string, b: string) =>
+    `${dayMonth(a, locale)} ${arrow(locale)} ${dayMonth(b, locale)}`;
   return (
     <div className="space-y-4">
       <PageTitle>{t("nav.calendar")}</PageTitle>
@@ -36,8 +38,12 @@ export default async function OwnerCalendar() {
         {v.bookings.map((b) => (
           <p key={b.id} className="border-t border-border py-1 text-xs" data-testid="owner-booking">
             {range(b.arrivalDate, b.departureDate)} · {b.guestFirstName} ·{" "}
-            {channelLabel(b.channel, t("direct"))} · {b.propertyTitle} {b.unit ? `· ${b.unit}` : ""}
-            {b.status === "cancelled" ? ` · ${t("cancelled")}` : ""}
+            {channelName(b.channel, t("direct"))} · {b.propertyTitle} {b.unit ? `· ${b.unit}` : ""}
+            {b.status === "cancelled"
+              ? ` · ${t("cancelled")}`
+              : b.status === "no_show"
+                ? ` · ${t("noShow")}`
+                : ""}
           </p>
         ))}
         <p className="mt-2 font-medium">{t("blocks")}</p>

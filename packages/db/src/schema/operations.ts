@@ -12,6 +12,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { organization, property, user } from "./identity.js";
 import { roomType } from "./inventory.js";
@@ -146,7 +147,10 @@ export const turnoverTask = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
   },
   (t) => [
-    uniqueIndex("turnover_task_key_idx").on(t.unitId, t.date, t.type),
+    // a task that was called off does not keep the same clean from being planned again (OPS-3)
+    uniqueIndex("turnover_task_key_idx")
+      .on(t.unitId, t.date, t.type)
+      .where(sql`state <> 'cancelled'`),
     index("turnover_task_property_date_idx").on(t.propertyId, t.date),
     index("turnover_task_assignee_idx").on(t.assigneeId, t.date),
   ],
@@ -175,12 +179,18 @@ export const maintenanceIssue = pgTable(
     assigneeId: uuid("assignee_id"),
     vendor: text("vendor"),
     costMinor: bigint("cost_minor", { mode: "number" }),
+    /** What was done, in the words of whoever did it. */
+    outcome: text("outcome"),
     rebillToOwner: boolean("rebill_to_owner").notNull().default(false),
     ownerExpenseId: uuid("owner_expense_id"),
     createdAt: ts("created_at").notNull().default(now()),
     closedAt: ts("closed_at"),
   },
-  (t) => [index("maintenance_issue_property_idx").on(t.propertyId, t.state)],
+  (t) => [
+    index("maintenance_issue_property_idx").on(t.propertyId, t.state),
+    // somebody's own jobs
+    index("maintenance_issue_assignee_idx").on(t.assigneeId, t.state),
+  ],
 );
 
 /** Time-boxed, sealed, never logged; revoked on cancellation or moved dates within a minute (INV-14, INV-7). */
@@ -207,11 +217,20 @@ export const accessCredential = pgTable(
     deliveryState: text("delivery_state").notNull().default("pending"), // pending|scheduled|delivered
     issuedAt: ts("issued_at").notNull().default(now()),
     issuedBy: text("issued_by"),
+    /** Stops working then: a guest who changes flats has the day to fetch their things (INV-14). */
+    revokeAfter: ts("revoke_after"),
     revokedAt: ts("revoked_at"),
     revokeReason: text("revoke_reason"),
   },
-  (t) => [index("access_credential_booking_idx").on(t.bookingId)],
+  (t) => [
+    index("access_credential_booking_idx").on(t.bookingId),
+    index("access_credential_ending_idx")
+      .on(t.revokeAfter)
+      .where(sql`revoke_after is not null and revoked_at is null`),
+  ],
 );
+
+export type NoteReaders = "staff" | "cleaners";
 
 export const note = pgTable(
   "note",
@@ -224,11 +243,17 @@ export const note = pgTable(
     subjectId: uuid("subject_id").notNull(),
     body: text("body").notNull(),
     pinned: boolean("pinned").notNull().default(false),
-    visibility: text("visibility").notNull().default("staff"),
+    /** Who reads it: `staff`, or `cleaners` as well (OPS-9). */
+    visibility: text("visibility").notNull().default("staff").$type<NoteReaders>(),
     authorId: uuid("author_id"),
     createdAt: ts("created_at").notNull().default(now()),
   },
-  (t) => [index("note_subject_idx").on(t.subjectType, t.subjectId)],
+  (t) => [
+    index("note_subject_idx").on(t.subjectType, t.subjectId),
+    index("note_pinned_idx")
+      .on(t.orgId)
+      .where(sql`pinned`),
+  ],
 );
 
 /** Folio per booking, splittable (spec 08 §8.9). */
@@ -274,6 +299,10 @@ export const folioLine = pgTable(
   },
   (t) => [
     index("folio_line_folio_idx").on(t.folioId),
+    // what stands on an invoice; most lines are on none yet
+    index("folio_line_invoice_idx")
+      .on(t.invoiceId)
+      .where(sql`invoice_id is not null`),
     uniqueIndex("folio_line_posting_key_idx").on(t.postingKey),
   ],
 );
@@ -289,14 +318,23 @@ export const payment = pgTable(
       .notNull()
       .references(() => folio.id),
     method: text("method").notNull(),
+    /** Negative for money given back (`state` refunded or refunding). */
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
-    state: text("state").notNull().default("captured"), // captured|held|released|refunded
+    state: text("state").notNull().default("captured"), // captured|refunded|refunding|failed|held|released
     reason: text("reason"),
     providerRef: text("provider_ref"),
+    /** The payment this row gives money back from. */
+    refundOf: uuid("refund_of").references((): AnyPgColumn => payment.id),
     receivedAt: ts("received_at").notNull().default(now()),
     createdBy: text("created_by"),
   },
-  (t) => [index("payment_folio_idx").on(t.folioId)],
+  (t) => [
+    index("payment_folio_idx").on(t.folioId),
+    index("payment_refund_of_idx").on(t.refundOf),
+    index("payment_refunding_idx")
+      .on(t.receivedAt)
+      .where(sql`state = 'refunding'`),
+  ],
 );
 
 /** Gapless per property and year: the sequence row is locked on issue. */
@@ -395,18 +433,31 @@ export const bookingAcknowledgement = pgTable(
 );
 
 /** Front desk (hotel kind): check-in/out state per booking room. */
-export const stayState = pgTable("stay_state", {
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  bookingRoomId: uuid("booking_room_id")
-    .primaryKey()
-    .references(() => bookingRoom.id, { onDelete: "cascade" }),
-  bookingId: uuid("booking_id").notNull(),
-  state: text("state").notNull().default("expected"), // expected|checked_in|checked_out|no_show
-  checkedInAt: ts("checked_in_at"),
-  checkedOutAt: ts("checked_out_at"),
-  noShowReason: text("no_show_reason"),
-  updatedBy: text("updated_by"),
-  updatedAt: ts("updated_at").notNull().default(now()),
-});
+export const stayState = pgTable(
+  "stay_state",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bookingRoomId: uuid("booking_room_id")
+      .primaryKey()
+      .references(() => bookingRoom.id, { onDelete: "cascade" }),
+    bookingId: uuid("booking_id").notNull(),
+    state: text("state").notNull().default("expected"), // expected|checked_in|checked_out|no_show
+    checkedInAt: ts("checked_in_at"),
+    checkedOutAt: ts("checked_out_at"),
+    noShowReason: text("no_show_reason"),
+    /** When somebody said that they were not coming, and when they came or were expected after all. */
+    noShowAt: ts("no_show_at"),
+    expectedAgainAt: ts("expected_again_at"),
+    updatedBy: text("updated_by"),
+    updatedAt: ts("updated_at").notNull().default(now()),
+  },
+  (t) => [
+    index("stay_state_booking_idx").on(t.bookingId),
+    // the few guests who never came, for whoever looks for them among everybody who did
+    index("stay_state_no_show_idx")
+      .on(t.orgId, t.noShowAt)
+      .where(sql`state = 'no_show'`),
+  ],
+);

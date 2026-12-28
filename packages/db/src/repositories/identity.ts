@@ -1,13 +1,14 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
-import type {
-  GrantRecord,
-  IdentityRepository,
-  Invitation,
-  MagicLink,
-  Organization,
-  Session,
-  User,
-  Id,
+import {
+  USUAL_KEEP_MONTHS,
+  type GrantRecord,
+  type IdentityRepository,
+  type Invitation,
+  type MagicLink,
+  type Organization,
+  type Session,
+  type User,
+  type Id,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import type { Tx } from "../tenant.js";
@@ -78,6 +79,8 @@ export class DrizzleIdentityRepository implements IdentityRepository {
       defaultCurrency: o.defaultCurrency,
       locale: o.locale,
       state: o.state,
+      // a new account starts with the usual time (spec 13 §13.4); one from before decides itself
+      settings: { guests_kept_months: String(USUAL_KEEP_MONTHS) },
     });
   }
 
@@ -124,6 +127,24 @@ export class DrizzleIdentityRepository implements IdentityRepository {
         ),
       );
     return rows.map(toGrant);
+  }
+
+  /** Everybody with a grant in the organization of this transaction, and what each of them holds. */
+  async listPeople(): Promise<Array<{ id: string; name: string; grants: GrantRecord[] }>> {
+    const rows = await this.tx
+      .select({ grant: s.grant, name: s.user.name })
+      .from(s.grant)
+      .innerJoin(s.user, eq(s.user.id, s.grant.subjectId))
+      .where(and(eq(s.grant.subjectType, "user"), isNull(s.grant.revokedAt)))
+      .orderBy(s.user.name, s.user.id);
+    const people = new Map<string, { id: string; name: string; grants: GrantRecord[] }>();
+    for (const r of rows) {
+      const id = r.grant.subjectId;
+      const known = people.get(id) ?? { id, name: r.name, grants: [] };
+      known.grants.push(toGrant(r.grant));
+      people.set(id, known);
+    }
+    return [...people.values()];
   }
 
   async revokeGrant(id: Id, at: string): Promise<void> {
@@ -261,17 +282,26 @@ export class DrizzleIdentityRepository implements IdentityRepository {
   }
 
   /** Organizations a user belongs to (global index, no tenant context needed). */
-  async listMemberships(userId: Id): Promise<Array<{ orgId: Id; name: string; slug: string }>> {
+  /**
+   * The organizations a person can open, their own first and a sample portfolio (spec 12 §12.3b)
+   * last, so nothing that falls back to "the first one" ever lands in made-up data.
+   */
+  async listMemberships(
+    userId: Id,
+  ): Promise<Array<{ orgId: Id; name: string; slug: string; sample: boolean }>> {
+    const sample = sql<boolean>`coalesce((${s.organization.settings}->>'sample')::boolean, false)`;
     const rows = await this.tx
       .select({
         orgId: s.orgMembership.orgId,
         name: s.organization.name,
         slug: s.organization.slug,
+        sample,
       })
       .from(s.orgMembership)
-      .leftJoin(s.organization, eq(s.organization.id, s.orgMembership.orgId))
-      .where(eq(s.orgMembership.userId, userId));
-    return rows.map((r) => ({ orgId: r.orgId as Id, name: r.name ?? "", slug: r.slug ?? "" }));
+      .innerJoin(s.organization, eq(s.organization.id, s.orgMembership.orgId))
+      .where(and(eq(s.orgMembership.userId, userId), isNull(s.organization.archivedAt)))
+      .orderBy(sample, s.organization.createdAt);
+    return rows.map((r) => ({ ...r, orgId: r.orgId as Id }));
   }
 }
 

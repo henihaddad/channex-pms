@@ -105,6 +105,12 @@ describe("generated system roles", () => {
     expect(roles.cleaner.rowFilter.get("booking:read")).toBe("today");
   });
 
+  it("a viewer reads numbers: no booking of its own, no guest, nobody's money", () => {
+    expect(roles.viewer.rowFilter.get("booking:read")).toBe("aggregate");
+    for (const p of ["booking:read_pii", "message:read", "folio:read", "export:execute"] as const)
+      expect(roles.viewer.allow.has(p), p).toBe(false);
+  });
+
   it("org_owner is a superset of org_admin except billing-only differences", () => {
     for (const p of roles.org_admin.allow) expect(roles.org_owner.allow.has(p), p).toBe(true);
     expect(roles.org_owner.allow.has("billing:manage")).toBe(true);
@@ -119,7 +125,27 @@ describe("generated system roles", () => {
     expect(roles.portfolio_manager.maxScope.get("audit:read")).toBe("group");
   });
 
+  it("asks for a password for what a reader of the row could not do, never for reading it", () => {
+    for (const role of ["org_owner", "org_admin", "finance"] as const) {
+      expect(roles[role].stepUp.has("payout:execute"), role).toBe(true);
+      expect(roles[role].allow.has("payout:read"), role).toBe(true);
+      expect(roles[role].stepUp.has("payout:read"), role).toBe(false);
+    }
+    // a row that nobody may only read is sensitive as a whole
+    expect(roles.property_manager.stepUp.has("booking:read_payment_instrument")).toBe(true);
+  });
+
+  it("the owner of an organization, and nobody else, can close it or hand it over", () => {
+    for (const p of ["org:delete", "org:transfer_ownership"] as const)
+      expect(SYSTEM_ROLES.filter((r) => roles[r].allow.has(p) && roles[r].stepUp.has(p))).toEqual([
+        "org_owner",
+      ]);
+    expect(roles.org_owner.stepUp.has("org:update")).toBe(false);
+  });
+
   it("grantable-by-override cells are not allowed by default", () => {
+    // who sells the nights sees the calendar; opening and closing nights is given on top
+    expect(roles.reservations_agent.allow.has("ari:read")).toBe(true);
     expect(roles.reservations_agent.allow.has("ari:update_availability")).toBe(false);
     expect(roles.reservations_agent.grantable.has("ari:update_availability")).toBe(true);
     expect(roles.reservations_agent.grantable.has("ari:update_rate")).toBe(false);

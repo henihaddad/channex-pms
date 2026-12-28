@@ -4,6 +4,17 @@ import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import * as schema from "./schema/index.js";
 
+/**
+ * A bigint is a number here, exactly as the in-process database gives it. The driver hands it over as
+ * text: "8500" where the types say 8500, so an amount in minor units is refused by `Money`, or glued
+ * to the next one instead of added, and only on a real server. A figure too large to be exact stays a
+ * BigInt, which no sum takes by mistake.
+ */
+pg.types.setTypeParser(pg.types.builtins.INT8, (text) => {
+  const n = Number(text);
+  return Number.isSafeInteger(n) ? n : BigInt(text);
+});
+
 export type Schema = typeof schema;
 export type Db = NodePgDatabase<Schema> | PgliteDatabase<Schema>;
 

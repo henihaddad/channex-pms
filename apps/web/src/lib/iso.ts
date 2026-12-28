@@ -3,6 +3,7 @@
  * from the runtime's CLDR data (`Intl.DisplayNames`) in the visitor's language, so the
  * list stays correct without a translation table of its own.
  */
+import { capital } from "./format";
 
 /** Every officially assigned ISO 3166-1 alpha-2 code. */
 const COUNTRY_CODES = (
@@ -61,6 +62,20 @@ const OTHER_CURRENCY: Readonly<Record<string, string>> = {
   VN: "VND",
   ZA: "ZAR",
 };
+
+/** "en" as "English", "FR" as "France": a code nobody has to know, in the reader's language. */
+export function codeName(type: "language" | "region", code: string, locale: string): string {
+  try {
+    return new Intl.DisplayNames([locale, "en"], { type }).of(code) ?? code;
+  } catch {
+    // what a channel sent is not a code after all
+    return code;
+  }
+}
+
+/** A language as its own speakers write it ("Français", "العربية"), for a list of languages. */
+export const languageItself = (code: string): string =>
+  capital(codeName("language", code, code), code);
 
 export interface IsoOption {
   value: string;

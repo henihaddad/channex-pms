@@ -1,22 +1,50 @@
 import { z } from "zod";
-import { nightEdits, nightRange, splitFullName, type InboxView } from "@pms/core";
+import { nightEdits, nightRange, nobodyCame, splitFullName, type InboxView } from "@pms/core";
 import {
   DrizzleChannelRepository,
+  DrizzleOperationsRepository,
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   DrizzleSyncHealthRepository,
+  inTurn,
+  loadAllSharing,
   loadGrid,
   rawRows,
+  saveArrivalHour,
   sql,
   SHIPPED_VIEWS,
 } from "@pms/db";
 import type { ActorCtx } from "../with-permission";
+import { knownThere } from "../channel-reports";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
-import { applyCellEdits } from "../ari";
-import { assertThreadInProperty, messaging, providerLabel, queueDelivery } from "../inbox";
+import { applyCellEdits, undoOperation } from "../ari";
+import { channelName } from "@/lib/channels";
+import { whole } from "@/api/whole";
+import { assertThreadInProperty, messaging, queueDelivery } from "../inbox";
+import { assertInProperty, whereabouts } from "../moves";
+import { askedToStayOn } from "../opportunities";
+import { portfolioToday } from "../portfolio-day";
+import { outside } from "../outside";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
 import { op, type Op } from "./op";
+import { listOpportunities, takeOpportunity } from "./opportunity-ops";
+import {
+  addGuestNote,
+  findGuests,
+  getGuest,
+  getGuestContact,
+  guestFor,
+  setDoNotHostAgain,
+} from "./guest-ops";
+import { askGuestToPay, listMoneyDue, moneyFor } from "./money-ops";
+import { listReports, runReport } from "./report-ops";
+import {
+  combineListingsOp,
+  findOtherPlaces,
+  listDoubleBookings,
+  moveReservation,
+} from "./move-ops";
 import {
   activateChannel,
   connectAirbnb,
@@ -29,20 +57,11 @@ import {
 // ---- shared bits -------------------------------------------------------------------------
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
+const timeText = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM, 24 hours");
 const id = z.string().min(1).max(64);
 const limit = (max: number, dflt: number) => z.coerce.number().int().min(1).max(max).default(dflt);
 const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
 const MAX_CALENDAR_NIGHTS = 62;
-
-/** "Today" is a property-local date (spec 08): the portfolio takes its oldest property's zone. */
-async function portfolioToday(ctx: ActorCtx): Promise<string> {
-  const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return c.clock.today(tz?.timezone ?? "UTC").toString();
-}
 
 /** The rate plans a range edit touches: the ones named, else every base plan of the property. */
 async function ratePlansFor(ctx: ActorCtx, propertyId: string, named?: string[]) {
@@ -96,13 +115,32 @@ const nightsInput = {
   lastNight: day.describe("Last night to change (included), YYYY-MM-DD"),
 };
 
+/** The way back for every calendar write here, and for what a person did on the calendar. */
+export const undoChange = op({
+  name: "undo_change",
+  title: "Undo a calendar change",
+  description:
+    "Take back one change to prices, availability or minimum stays: pass the undoId that set_prices, set_availability, set_min_stay or take_opportunity returned. Every night gets back what it had before that change, on every connected channel, even if it changed again since: undo the newest change first. Returns redoId, which undoes the undo.",
+  permission: "ari:bulk_execute",
+  scope: "property",
+  resolveScope: byProperty,
+  subject: (i) => ({ kind: "bulk_operation", id: i.undoId }),
+  write: true,
+  schema: z.object({
+    propertyId: id.describe("The property the change was made on"),
+    undoId: id.describe("undoId of the change"),
+  }),
+  rest: { method: "POST", path: "/api/v1/ari/bulk/{id}/undo", idKey: "undoId" },
+  run: (ctx, i) => undoOperation(ctx, i.undoId, i.propertyId),
+});
+
 // ---- properties and calendar ---------------------------------------------------------------
 
 export const listProperties = op({
   name: "list_properties",
   title: "List properties",
   description:
-    "List every property (listing) the host manages, with its currency, time zone, the channels it is live on, and its room types and rate plans. Call this first: the ids it returns are what the other tools take.",
+    "List every property (listing) the host manages, with its currency, time zone, the channels it is live on, and its room types and rate plans. A room type with madeOf is the same rooms as those parts: selling one closes the others. Call this first: the ids it returns are what the other tools take.",
   permission: "property:read",
   scope: "organization",
   write: false,
@@ -124,6 +162,7 @@ export const listProperties = op({
       ctx.tx,
       sql`select id, room_type_id, title, parent_rate_plan_id from rate_plan where archived_at is null order by title, id`,
     );
+    const { parts } = await loadAllSharing(ctx.tx);
     return props.map((p) => ({
       id: p.id,
       title: p.title,
@@ -139,6 +178,9 @@ export const listProperties = op({
           id: r.id,
           title: r.title,
           units: r.n,
+          madeOf: parts
+            .filter((x) => x.wholeId === r.id)
+            .map((x) => ({ roomTypeId: x.partId, units: x.units })),
           ratePlans: rps
             .filter((x) => x.room_type_id === r.id)
             .map((x) => ({ id: x.id, title: x.title, derivedFrom: x.parent_rate_plan_id })),
@@ -194,7 +236,7 @@ export const getCalendar = op({
               date,
               priceMinor: v.rate ?? null,
               ...(v.minStay !== undefined ? { minStay: v.minStay } : {}),
-              ...(v.maxStay !== undefined ? { maxStay: v.maxStay } : {}),
+              ...(v.maxStay ? { maxStay: v.maxStay } : {}),
               stopSell: v.stopSell ?? false,
               ...(v.closedToArrival ? { closedToArrival: true } : {}),
               ...(v.closedToDeparture ? { closedToDeparture: true } : {}),
@@ -219,12 +261,9 @@ export const setPrices = op({
   subject: byProperty,
   schema: z.object({
     ...nightsInput,
-    priceMinor: z.coerce
-      .number()
-      .int()
-      .min(0)
-      .max(100_000_000)
-      .describe("Price per night in minor units (cents): 12000 = 120.00"),
+    priceMinor: whole(z.number().int().min(0).max(100_000_000)).describe(
+      "Price per night in minor units (cents): 12000 = 120.00",
+    ),
   }),
   rest: { method: "PUT", path: "/api/v1/ari/prices" },
   run: (ctx, i) => editNights(ctx, i, { rate: i.priceMinor }),
@@ -276,7 +315,7 @@ export const listReservations = op({
   name: "list_reservations",
   title: "List or search reservations",
   description:
-    "List reservations, newest arrival first. Use a view for the usual questions (arrivals_today, departures_today, in_stay, arriving_this_week, balance_due, cancelled), or filter by property, dates and status, or search by guest name or booking code with q. Amounts are integers in minor units.",
+    "List reservations: today's stays and the coming ones first, by arrival, then the past ones, latest first. Use a view for the usual questions (arrivals_today, departures_today, in_stay, arriving_this_week, cancelled, no_shows; payment_action_needed: money that should have come in by now, that goes back, or a channel's card about to run out; balance_due: every stay not fully paid, also when its day is still to come), or filter by property, dates and status, or search by guest name or booking code with q. Amounts are integers in minor units.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -290,7 +329,12 @@ export const listReservations = op({
       .describe("What from/to apply to (default arrival)"),
     from: day.optional(),
     to: day.optional(),
-    status: z.enum(["new", "modified", "cancelled", "active"]).optional(),
+    status: z
+      .enum(["new", "modified", "cancelled", "active", "no_show"])
+      .optional()
+      .describe(
+        "active: neither cancelled nor a no-show; no_show: guests of a room at least never came",
+      ),
     q: z.string().max(100).optional().describe("Guest name or booking code"),
     limit: limit(100, 25),
     offset: z.coerce.number().int().min(0).default(0),
@@ -299,19 +343,7 @@ export const listReservations = op({
   run: async (ctx, i) => {
     const today = await portfolioToday(ctx);
     const repo = await reservationsRepo(ctx);
-    let { rows, total } = await repo.list(i, today);
-    if (i.q) {
-      // guest names are sealed: SQL matches codes and channel guest lists; the lead guest's
-      // name is matched here, on the (bounded) decrypted page the list opens anyway
-      const needle = i.q.toLowerCase();
-      const wider = await repo.list({ ...i, q: undefined, limit: 500, offset: 0 }, today);
-      const seen = new Set(rows.map((r) => r.id));
-      const byName = wider.rows.filter(
-        (r) => !seen.has(r.id) && r.guestFullName.toLowerCase().includes(needle),
-      );
-      total += byName.length;
-      rows = [...rows, ...byName].slice(0, i.limit);
-    }
+    const { rows, total } = await repo.list(i, today);
     return {
       today,
       total,
@@ -322,10 +354,12 @@ export const listReservations = op({
         property: r.propertyTitle,
         channel: r.otaName,
         status: r.status,
+        nobodyCame: nobodyCame(r.stayStates),
         arrival: r.arrivalDate,
         departure: r.departureDate,
         nights: r.nights,
         guest: r.guestFullName,
+        guestId: r.guestId,
         adults: r.adults,
         children: r.children,
         currency: r.currency,
@@ -341,7 +375,7 @@ export const getReservation = op({
   name: "get_reservation",
   title: "Read a reservation",
   description:
-    "Read one reservation: guest names, party, room and rate plan, nightly amounts, payment collection, and its history of changes from the channel.",
+    "Read one reservation: guest names, party, what the team wrote about this guest at any stay and whether the host does not want them back (more in get_guest), when they are expected and what they asked for, room and rate plan, meals and promotions the channel sold it with, what cancelling costs there, nightly amounts, its money (what is paid, what is due now and later, the damage deposit), whether it was moved away from the place the channel sold, what Booking.com was told about a no-show or a card that does not work and until when it can be (a person does that, on the reservation's page), and its history of changes from the channel.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -351,6 +385,7 @@ export const getReservation = op({
   run: async (ctx, i) => {
     const d = await (await reservationsRepo(ctx)).detail(i.reservationId);
     if (!d) throw new HttpProblem(404, "not_found", "Reservation not found");
+    const { moved } = await whereabouts(ctx, d.id);
     return {
       id: d.id,
       code: d.otaReservationCode,
@@ -358,12 +393,36 @@ export const getReservation = op({
       property: d.propertyTitle,
       channel: d.otaName,
       status: d.status,
+      nobodyCame: nobodyCame(d.rooms.map((r) => r.stayState)),
+      channelKnows: await knownThere(ctx, d.id),
       arrival: d.arrivalDate,
       departure: d.departureDate,
+      // the person, whichever channel their other stays came through
+      guest: await guestFor(ctx, d.guest?.id ?? null),
+      // said last by the channel, by the guest or by the team
+      expectedAt: d.arrivalHour,
+      checkInFrom: d.checkInTime,
+      askedFor: [...d.wishes.booking, ...d.wishes.form],
       currency: d.currency,
       totalMinor: d.totalAmountMinor,
       commissionMinor: d.otaCommissionMinor,
       paymentCollect: d.paymentCollect,
+      // on which terms the channel sold it, in the channel's own words
+      soldWith: {
+        meals: d.terms.meals,
+        promotions: d.terms.promotions,
+        cancelling: d.terms.cancelling,
+        aboutPayment: d.terms.paymentInstructions,
+      },
+      money: await moneyFor(ctx, d.id),
+      // the channel sold another place than the one the guest is in
+      moved: moved && {
+        channelStillShows: moved.soldAs,
+        at: moved.at,
+        by: moved.byName,
+        guestToldAt: moved.toldAt,
+        canMoveBack: moved.wayBack,
+      },
       rooms: d.rooms.map((r) => ({
         roomTypeId: r.roomTypeId,
         roomType: r.roomTypeTitle,
@@ -395,7 +454,7 @@ export const createReservation = op({
   write: true,
   resolveScope: byProperty,
   subject: () => ({ kind: "booking", id: "new" }),
-  redact: ["guestName", "email", "phone", "note"],
+  redact: ["guestName", "email", "phone", "askedFor", "note"],
   schema: z.object({
     propertyId: id,
     roomTypeId: id,
@@ -407,14 +466,30 @@ export const createReservation = op({
     guestName: z.string().trim().min(3).max(200).describe("First name and surname"),
     email: z.string().email().optional(),
     phone: z.string().max(40).optional(),
+    guestId: id.optional().describe("The guest on file who books again, as find_guests answers it"),
+    evenIfNotWanted: z
+      .boolean()
+      .default(false)
+      .describe(
+        "The host marked this guest as “Do not host again”: true only after they read why and still want the booking",
+      ),
     language: z.string().max(8).optional(),
-    totalMinor: z.coerce
-      .number()
-      .int()
-      .min(0)
+    totalMinor: whole(z.number().int().min(0))
       .optional()
       .describe("Total for the stay in minor units, overriding the rate plan's price"),
+    expectedAt: timeText.optional().describe("When the guest arrives, HH:MM, if they said so"),
+    askedFor: z
+      .string()
+      .max(2000)
+      .optional()
+      .describe("What the guest asked for (a cot, a quiet room), one wish per line"),
     note: z.string().max(2000).optional().describe("Internal note on the reservation"),
+    payment: z
+      .enum(["plan", "later"])
+      .default("later")
+      .describe(
+        "plan: the property's payment plan applies, and the guest is written to with a link to pay what is due (only when the host asked for that). later: the host collects",
+      ),
   }),
   rest: { method: "POST", path: "/api/v1/reservations", status: 201 },
   run: async (ctx, i) => {
@@ -423,12 +498,82 @@ export const createReservation = op({
     const r = await createStaffBooking(ctx, {
       ...i,
       guest,
+      despite: i.evenIfNotWanted || undefined,
       totalMinor: i.totalMinor ?? null,
-      payment: "later",
       source: "staff",
     });
+    if (!r.ok && r.unwanted)
+      throw new HttpProblem(409, "guest_not_wanted", r.error, r.unwanted.why, {
+        guestId: r.unwanted.person,
+      });
     if (!r.ok) throw new HttpProblem(422, "not_sellable", r.error, r.reasons.join("; "));
     return { reservationId: r.bookingId, status: "new" };
+  },
+});
+
+const oneReservation = {
+  propertyId: id.describe("The property the reservation is in"),
+  reservationId: id,
+};
+const reservationSubject = (i: { reservationId: string }) => ({
+  kind: "booking" as const,
+  id: i.reservationId,
+});
+
+export const setArrivalTime = op({
+  name: "set_arrival_time",
+  title: "Note when a guest arrives",
+  description:
+    "Note the time a guest is expected on the day of arrival, as they told the host. The check-in board, the arrivals report and the cleaners show it. A later word from the guest or the channel replaces it. Send null when nobody knows any more.",
+  permission: "note:create",
+  scope: "property",
+  resolveScope: byProperty,
+  write: true,
+  subject: reservationSubject,
+  schema: z.object({
+    ...oneReservation,
+    expectedAt: timeText.nullable().describe("HH:MM on the property's clock, or null"),
+  }),
+  rest: {
+    method: "PUT",
+    path: "/api/v1/reservations/{id}/arrival-time",
+    idKey: "reservationId",
+  },
+  run: async (ctx, i) => {
+    await assertInProperty(ctx, i.reservationId, i.propertyId);
+    await saveArrivalHour(ctx.tx, i.reservationId, i.expectedAt);
+    return { reservationId: i.reservationId, expectedAt: i.expectedAt };
+  },
+});
+
+export const tellCleaners = op({
+  name: "tell_cleaners",
+  title: "Tell the cleaners something about a stay",
+  description:
+    "Leave a note the cleaners see on their task before these guests arrive and after they leave, for example that a cot is needed. Write only what the cleaner has to know, never a phone number or an e-mail address. The guest does not see it.",
+  permission: "note:create",
+  scope: "property",
+  resolveScope: byProperty,
+  write: true,
+  subject: reservationSubject,
+  redact: ["text"],
+  schema: z.object({ ...oneReservation, text: z.string().trim().min(1).max(2000) }),
+  rest: {
+    method: "POST",
+    path: "/api/v1/reservations/{id}/cleaner-notes",
+    idKey: "reservationId",
+    status: 201,
+  },
+  run: async (ctx, i) => {
+    await assertInProperty(ctx, i.reservationId, i.propertyId);
+    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addNote({
+      subjectType: "booking",
+      subjectId: i.reservationId,
+      body: i.text,
+      authorId: ctx.userId,
+      readers: "cleaners",
+    });
+    return { reservationId: i.reservationId, status: "told" };
   },
 });
 
@@ -436,24 +581,33 @@ export const cancelReservation = op({
   name: "cancel_reservation",
   title: "Cancel a direct reservation",
   description:
-    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel; the cancellation policy fee, if any, is added to the folio. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
+    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel. The guest is charged the fee of the property's cancellation policy, or feeMinor when the host decided on another one (0 for none); what they paid beyond it goes back to their card at once. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
   permission: "booking:cancel",
   scope: "property",
   write: true,
   destructive: true,
   resolveScope: byProperty,
   subject: (i) => ({ kind: "booking", id: i.reservationId }),
-  schema: z.object({ reservationId: id, propertyId: id }),
+  schema: z.object({
+    reservationId: id,
+    propertyId: id,
+    feeMinor: whole(z.number().int().min(0))
+      .optional()
+      .describe("Cancellation fee in minor units instead of the policy's; 0 charges nothing"),
+  }),
   rest: {
     method: "POST",
     path: "/api/v1/reservations/{id}/cancel",
     idKey: "reservationId",
   },
-  run: async (ctx, i) => ({
-    reservationId: i.reservationId,
-    status: "cancelled",
-    ...(await cancelDirectBooking(ctx, i.reservationId, i.propertyId)),
-  }),
+  run: async (ctx, i) => {
+    const cancelled = await cancelDirectBooking(ctx, { ...i, bookingId: i.reservationId });
+    return outside(async (run) => ({
+      reservationId: i.reservationId,
+      status: "cancelled",
+      ...(await cancelled.finish(run)),
+    }));
+  },
 });
 
 // ---- conversations -------------------------------------------------------------------------
@@ -503,13 +657,13 @@ export const listConversations = op({
         id: t.id,
         propertyId: t.propertyId,
         property: t.propertyTitle,
-        channel: providerLabel(t.provider),
+        channel: channelName(t.provider),
         guest: t.guestName,
         language: t.guestLanguage,
         kind: t.kind,
         state: t.state,
         unread: t.unreadCount,
-        lastMessage: t.preview,
+        lastMessage: t.preview || (t.previewFile ? `[${t.previewFile}]` : ""),
         lastMessageAt: t.lastMessageAt,
         replyDueAt: t.firstResponseDueAt,
         reservationId: t.bookingId,
@@ -524,7 +678,7 @@ export const readConversation = op({
   name: "read_conversation",
   title: "Read a conversation",
   description:
-    "Read a guest conversation: every message in order (guest, host, automation, internal notes), plus the reservation it belongs to. Reading here does not mark it read for the team.",
+    "Read a guest conversation: every message in order (guest, host, automation, internal notes), with the photos and documents sent along, plus the reservation it belongs to. Reading here does not mark it read for the team.",
   permission: "message:read",
   scope: "organization",
   write: false,
@@ -538,7 +692,7 @@ export const readConversation = op({
       id: d.id,
       propertyId: d.propertyId,
       property: d.propertyTitle,
-      channel: providerLabel(d.provider),
+      channel: channelName(d.provider),
       guest: d.guestName,
       language: d.guestLanguage,
       state: d.state,
@@ -549,6 +703,15 @@ export const readConversation = op({
         from: m.kind === "note" ? "note" : m.direction === "inbound" ? "guest" : m.authorType,
         author: m.authorName,
         text: m.body,
+        ...(m.attachments.length > 0
+          ? {
+              files: m.attachments.map((a) => ({
+                name: a.filename,
+                type: a.contentType,
+                url: `/api/v1/attachments/${a.id}`,
+              })),
+            }
+          : {}),
         ...(m.deliveryState ? { delivery: m.deliveryState } : {}),
       })),
     };
@@ -567,6 +730,29 @@ const threadInput = {
   text: z.string().trim().min(1).max(5000),
 };
 
+export const startConversation = op({
+  name: "start_conversation",
+  title: "Open a conversation with a guest",
+  description:
+    "Get the conversation of a reservation, opening it when the guest has not written yet. Nothing is sent: pass the conversationId to send_message, which goes out through the channel the guest booked on, or by email for a direct booking.",
+  permission: "message:send",
+  scope: "property",
+  resolveScope: byProperty,
+  subject: (i) => ({ kind: "booking", id: i.reservationId }),
+  write: true,
+  schema: z.object({
+    propertyId: id.describe("The property the guest is in"),
+    reservationId: id,
+  }),
+  rest: { method: "POST", path: "/api/v1/reservations/{id}/conversation", idKey: "reservationId" },
+  run: async (ctx, i) => {
+    const conversationId = await (await messaging(ctx)).startThread(i.reservationId, i.propertyId);
+    if (!conversationId)
+      throw new HttpProblem(404, "not_found", "Reservation not found in this property");
+    return { conversationId, propertyId: i.propertyId };
+  },
+});
+
 export const sendMessage = op({
   name: "send_message",
   title: "Send a message to the guest",
@@ -576,7 +762,14 @@ export const sendMessage = op({
   ...threadWrite,
   write: true,
   destructive: true,
-  schema: z.object(threadInput),
+  schema: z.object({
+    ...threadInput,
+    askedToStayLongerFor: id
+      .optional()
+      .describe(
+        "When this message asks a guest to stay longer: the reservationId of that `extend` opportunity, so it is not suggested again",
+      ),
+  }),
   rest: { method: "POST", path: "/api/v1/conversations/{id}/messages", idKey: "conversationId" },
   run: async (ctx, i) => {
     const t = await assertThreadInProperty(ctx, i.conversationId, i.propertyId);
@@ -589,7 +782,8 @@ export const sendMessage = op({
       sentAt: new Date().toISOString(),
     });
     await queueDelivery(ctx, messageId);
-    return { messageId, delivery: "queued", channel: providerLabel(t.provider) };
+    if (i.askedToStayLongerFor) await askedToStayOn(ctx, i.askedToStayLongerFor, i.propertyId);
+    return { messageId, delivery: "queued", channel: channelName(t.provider) };
   },
 });
 
@@ -650,7 +844,7 @@ export const listReviews = op({
         id: r.id,
         propertyId: r.propertyId,
         property: r.propertyTitle,
-        channel: providerLabel(r.provider),
+        channel: channelName(r.provider),
         rating: r.rating,
         guest: r.guestName,
         text: r.body,
@@ -738,10 +932,8 @@ export const getSyncHealth = op({
   rest: { method: "GET", path: "/api/v1/sync-health" },
   run: async (ctx) => {
     const repo = new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId);
-    const [summary, differing] = await Promise.all([
-      repo.summary(new Date().toISOString()),
-      repo.differing(),
-    ]);
+    const summary = await repo.summary(new Date().toISOString());
+    const differing = await repo.differing();
     const { perHour, ...rest } = summary;
     void perHour;
     return {
@@ -756,7 +948,7 @@ export const getToday = op({
   name: "get_today",
   title: "Today at a glance",
   description:
-    "The day's summary: who arrives and leaves today, how many are in house, and what needs the host (conversations waiting for a reply, changed or unmapped reservations, nights a channel refused).",
+    "The day's summary: who arrives and leaves today, how many are in house, and what needs the host (conversations waiting for a reply, changed or unmapped reservations, payments to follow up: list_money_due says which, nights a channel refused).",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -774,13 +966,12 @@ export const getToday = op({
       nights: r.nights,
       unit: r.unitNames,
     });
-    const [arrivals, departures, inStay, modified, unmapped] = await Promise.all([
-      repo.list({ view: "arrivals_today", limit: 50 }, today),
-      repo.list({ view: "departures_today", limit: 50 }, today),
-      repo.count({ view: "in_stay" }, today),
-      repo.count({ view: "modified_since_yesterday" }, today),
-      repo.count({ view: "unmapped" }, today),
-    ]);
+    const arrivals = await repo.list({ view: "arrivals_today", limit: 50 }, today);
+    const departures = await repo.list({ view: "departures_today", limit: 50 }, today);
+    const [inStay, modified, unmapped, money] = await inTurn(
+      ["in_stay", "modified_since_yesterday", "unmapped", "payment_action_needed"],
+      (view) => repo.count({ view }, today),
+    );
     const counts = await (await messaging(ctx)).counts(ctx.userId, new Date().toISOString());
     const sync = await new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId).summary(
       new Date().toISOString(),
@@ -795,6 +986,7 @@ export const getToday = op({
         conversationsPastDue: counts.breaching,
         reservationsChanged: modified,
         reservationsUnmapped: unmapped,
+        paymentsToFollowUp: money,
         nightsRefusedByChannel: sync.failedCells + sync.conflictedCells,
       },
     };
@@ -804,17 +996,36 @@ export const getToday = op({
 /** Every operation, in the order the MCP server lists them. */
 export const OPS: readonly Op[] = [
   getToday,
+  listOpportunities,
+  takeOpportunity,
+  listReports,
+  runReport,
   listProperties,
   getCalendar,
   setPrices,
   setAvailability,
   setMinStay,
+  undoChange,
   listReservations,
   getReservation,
   createReservation,
+  setArrivalTime,
+  tellCleaners,
   cancelReservation,
+  findGuests,
+  getGuest,
+  getGuestContact,
+  addGuestNote,
+  setDoNotHostAgain,
+  listMoneyDue,
+  askGuestToPay,
+  listDoubleBookings,
+  findOtherPlaces,
+  moveReservation,
+  combineListingsOp,
   listConversations,
   readConversation,
+  startConversation,
   sendMessage,
   addNote,
   listReviews,

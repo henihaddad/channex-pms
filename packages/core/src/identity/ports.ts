@@ -17,8 +17,20 @@ export interface TotpVerifier {
 export interface Crypto {
   randomToken(bytes?: number): string;
   sha256Hex(input: string): string;
+  /**
+   * The same text always gives the same mark, and without our key the mark says nothing about it:
+   * finds what is sealed, since no two seals are alike.
+   */
+  fingerprint(input: string): string;
   seal(plain: string): Promise<string>;
   open(sealed: string): Promise<string>;
+}
+
+/** A file that goes along with a letter; text is sent as UTF-8. */
+export interface MailFile {
+  name: string;
+  type: string;
+  content: string | Uint8Array;
 }
 
 export interface Mailer {
@@ -26,7 +38,11 @@ export interface Mailer {
     to: string;
     template: string;
     locale: string;
+    /** A letter that is already written brings its own `subject` and `text`. */
     params: Record<string, string>;
+    /** The same letter with a table or a button in it; `params.text` stays for who reads plain text. */
+    html?: string;
+    files?: readonly MailFile[];
   }): Promise<void>;
 }
 

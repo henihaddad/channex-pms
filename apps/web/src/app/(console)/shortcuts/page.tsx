@@ -57,6 +57,7 @@ export default async function ShortcutsPage() {
       title: t("reservations"),
       items: [
         { keys: ["C"], label: t("checkIn") },
+        { keys: ["M"], label: t("moveStay") },
         { keys: ["D"], label: t("changeDates") },
         { keys: ["$"], label: t("payment") },
         { keys: ["O"], label: t("portal") },

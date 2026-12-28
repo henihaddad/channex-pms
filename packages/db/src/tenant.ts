@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { PgTransaction } from "drizzle-orm/pg-core";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import type { Db, Schema } from "./client.js";
+import { withoutValues } from "./query-error.js";
 
 export interface Actor {
   type: "user" | "service_account" | "system" | "guest" | "owner" | "automation";
@@ -34,13 +35,16 @@ export async function withTenant<T>(
   ctx: TenantContext,
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
-  return db.transaction(async (tx) => {
-    // one round trip for the role switch and every setting: on a remote database each statement costs a hop
-    await tx.execute(
-      sql`select set_config('role', 'pms_app', true), set_config('app.org_id', ${ctx.orgId}, true), set_config('app.actor_id', ${ctx.actor.id}, true), set_config('app.actor_type', ${ctx.actor.type}, true), set_config('app.request_id', ${ctx.requestId ?? ""}, true)`,
-    );
-    return fn(tx as unknown as Tx);
-  });
+  return withoutValues(() =>
+    db.transaction(async (tx) => {
+      // one round trip for the role switch and every setting: on a remote database each statement costs a hop.
+      // No JIT: it takes most of a second to compile a report that then runs in fifty milliseconds.
+      await tx.execute(
+        sql`select set_config('role', 'pms_app', true), set_config('jit', 'off', true), set_config('app.org_id', ${ctx.orgId}, true), set_config('app.actor_id', ${ctx.actor.id}, true), set_config('app.actor_type', ${ctx.actor.type}, true), set_config('app.request_id', ${ctx.requestId ?? ""}, true)`,
+      );
+      return fn(tx as unknown as Tx);
+    }),
+  );
 }
 
 /** Worker-side variant: same isolation, system actor. */
@@ -63,7 +67,20 @@ export function asSystem<T>(
  * org tables returns nothing: global tables only.
  */
 export function withoutTenant<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => fn(tx as unknown as Tx));
+  return withoutValues(() => db.transaction(async (tx) => fn(tx as unknown as Tx)));
+}
+
+/**
+ * One read after the other. A transaction is one connection, which does one thing at a time: reads
+ * sent side by side only queue up there, and the driver stops accepting them in its next version.
+ */
+export async function inTurn<T, R>(
+  items: Iterable<T>,
+  read: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out: R[] = [];
+  for (const item of items) out.push(await read(item));
+  return out;
 }
 
 /** Rows of a raw `execute` result, whichever driver produced it. */
@@ -78,5 +95,14 @@ export async function rawRows<T = Record<string, unknown>>(
   executor: { execute(q: SQL): Promise<unknown> },
   query: SQL,
 ): Promise<T[]> {
-  return rowsOf<T>(await executor.execute(query));
+  return rowsOf<T>(await withoutValues(() => executor.execute(query)));
 }
+
+/** Ids as one array for `= any(...)`; none at all is an empty array, not a broken statement. */
+export const uuids = (ids: readonly string[]): SQL =>
+  ids.length === 0
+    ? sql`array[]::uuid[]`
+    : sql`array[${sql.join(
+        ids.map((id) => sql`${id}`),
+        sql`, `,
+      )}]::uuid[]`;

@@ -121,7 +121,7 @@ Permissions are `resource:action`. Actions: `read`, `create`, `update`, `delete`
 | ARI | `ari:read`, `ari:update_availability`, `ari:update_rate`, `ari:update_restriction`, `ari:bulk_execute`, `ari:force_resync` |
 | Yielding | `yield_rule:read|create|update|delete`, `yield_rule:execute` |
 | Channels | `channel:read`, `channel:create`, `channel:update_settings`, `channel:update_mapping`, `channel:activate`, `channel:deactivate`, `channel:delete`, `channel:read_credentials`, `channel_account:manage` |
-| Reservations | `booking:read`, `booking:read_pii`, `booking:read_payment_instrument`, `booking:create`, `booking:modify`, `booking:cancel`, `booking:assign_unit`, `booking:check_in_out`, `booking:resolve_unmapped` |
+| Reservations | `booking:read`, `booking:read_pii`, `booking:read_payment_instrument`, `booking:create`, `booking:modify`, `booking:cancel`, `booking:assign_unit`, `booking:check_in_out`, `booking:resolve_unmapped`, `guest:erase` |
 | Access | `access_credential:read`, `access_credential:issue`, `access_credential:revoke` |
 | Operations | `turnover:read`, `turnover:read_own`, `turnover:update`, `turnover:assign`, `turnover:complete`, `unit:update_status`, `maintenance:read`, `maintenance:create`, `maintenance:update`, `maintenance:assign`, `block:manage`, `checklist:manage`, `note:create` |
 | Finance | `folio:read|update`, `charge:create`, `payment:capture`, `payment:refund`, `invoice:issue`, `tax:manage` |
@@ -142,22 +142,25 @@ Never included in any system role; granted deliberately only:
   the org enables it.
 - `impersonation:execute` — see §2.7.
 - `org:delete` / `property:delete` — irreversible, step-up auth.
+- `guest:erase` — takes everything about a person out of the records
+  ([08 §8.12](./08-operations-and-turnover.md#812-guests), GST-6): irreversible, step-up auth.
 
 ### `*_own` permissions
 
 `turnover:read_own`, `statement:read_own` and `report:read_own` are **row-filtered**
 variants: the subject sees only rows they are the assignee or the owner of. They are
 enforced in the query, never by post-filtering, and they are what make the `cleaner`
-and `owner` roles safe.
+and `owner` roles safe (RBAC-10).
 
 ## 2.4 Role → permission matrix
 
-`✓` full · `R` read only · `·` none · `!` granted but requires step-up auth ·
+`✓` full · `R` read only · `·` none · `!` granted, and asks for the password (§2.6) for everything a plain `R` of the row would not give ·
 `○` off by default, grantable via override · `⊙` own rows only · a `✓` cell is a superset of the row's `⊙` permissions (a coordinator can open the cleaner app for their own tasks)
 
 | Domain | `org_owner` | `org_admin` | `portfolio_manager` | `property_manager` | `revenue_manager` | `reservations_agent` | `ops_coordinator` | `cleaner` | `maintenance_tech` | `guest_relations` | `finance` | `owner` | `viewer` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Organization | ✓ | R+update | R | R | R | · | R | · | · | · | R | · | R |
+| Close or hand over the organization | ! | · | · | · | · | · | · | · | · | · | · | · | · |
 | Groups | ✓ | ✓ | R+update | R | R | · | R | · | · | · | R | · | R |
 | Properties | ✓ | ✓ | ✓ | ✓ | R | R | R | R⊙ | R⊙ | R | R | R⊙ | R |
 | Clone / bulk import property | ✓ | ✓ | ✓ | ○ | · | · | · | · | · | · | · | · | · |
@@ -165,13 +168,14 @@ and `owner` roles safe.
 | Custom roles | ✓ | ✓ | · | · | · | · | · | · | · | · | · | · | · |
 | Room types / units | ✓ | ✓ | ✓ | ✓ | R | R | R | R⊙ | R⊙ | · | R | R⊙ | R |
 | Rate plans | ✓ | ✓ | ✓ | ✓ | ✓ | R | · | · | · | · | R | R⊙ | R |
-| ARI (avail/rates/restrictions) | ✓ | ✓ | ✓ | ✓ | ✓ | ○ avail | · | · | · | · | R | R⊙ | R |
+| ARI (avail/rates/restrictions) | ✓ | ✓ | ✓ | ✓ | ✓ | R ○ avail | · | · | · | · | R | R⊙ | R |
 | Bulk ARI + force resync | ✓ | ✓ | ✓ | ✓ | ✓ | · | · | · | · | · | · | · | · |
 | Yield rules | ✓ | ✓ | ✓ | ✓ | ✓ | · | · | · | · | · | · | · | R |
 | Channel settings & mapping | ✓ | ✓ | ✓ | ✓ | R | · | · | · | · | · | · | · | R |
 | Channel accounts / credentials | ! | ! | ○ | ○ | · | · | · | · | · | · | · | · | · |
 | Bookings (read) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ⊙ today | ⊙ | ✓ | ✓ | R⊙ limited | R aggregate |
 | Guest PII | ✓ | ✓ | ✓ | ✓ | ○ | ✓ | ○ name only | · | · | ✓ | ✓ | · | ○ |
+| Erase a guest's data | ! | ! | ○ | ○ | · | · | · | · | · | · | · | · | · |
 | Payment instrument | ! | ! | ○ | ! | · | ! | · | · | · | · | ! | · | · |
 | Create / modify / cancel booking | ✓ | ✓ | ✓ | ✓ | ○ | ✓ | · | · | · | · | · | · | · |
 | Assign unit, check in/out | ✓ | ✓ | ✓ | ✓ | · | ✓ | ✓ | · | · | · | · | · | · |
@@ -182,9 +186,9 @@ and `owner` roles safe.
 | Unit status | ✓ | ✓ | ✓ | ✓ | · | ✓ | ✓ | ⊙ | ⊙ | · | · | · | · |
 | Maintenance | ✓ | ✓ | ✓ | ✓ | · | create | ✓ | create | ⊙ | · | R | R⊙ + create | R |
 | Blocks (incl. owner stays) | ✓ | ✓ | ✓ | ✓ | ○ | ○ | ✓ | · | · | · | · | ⊙ own stays | · |
-| Folios & charges | ✓ | ✓ | ✓ | ✓ | · | ✓ | · | · | · | · | ✓ | · | R⊙ |
+| Folios & charges | ✓ | ✓ | ✓ | ✓ | · | ✓ | · | · | · | · | ✓ | · | · |
 | Capture / refund payment | ! | ! | ○ | ! | · | ○ | · | · | · | · | ! | · | · |
-| Invoices & tax | ✓ | ✓ | R | R | · | R | · | · | · | · | ✓ | R⊙ | R |
+| Invoices & tax | ✓ | ✓ | R | R | · | R | · | · | · | · | ✓ | R⊙ | · |
 | Owners & agreements | ✓ | ✓ | ✓ | R | · | · | · | · | · | · | R | R⊙ own | · |
 | Statements: generate/approve/send | ✓ | ✓ | ✓ | ○ | · | · | · | · | · | · | ✓ | · | · |
 | Statements: read | ✓ | ✓ | ✓ | ✓ | · | · | · | · | · | · | ✓ | ⊙ | ○ |
@@ -203,6 +207,10 @@ and `owner` roles safe.
 
 This table is **normative**: `packages/authz/roles.ts` is generated from it and a
 test asserts they agree. Changing a cell means changing the spec.
+
+*Exports* says who may take data out of the console, not what they may read: a file, a printed list
+or a report by email needs the permission of what is in it as well
+([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue), REP-4 and REP-6).
 
 ## 2.5 Custom roles
 
@@ -248,11 +256,26 @@ access).
   token has lapsed passes through `GET /api/v1/auth/refresh` and back. A refresh token
   just replaced still works for 60 seconds on the same device, so two tabs (or a page
   and its request) refreshing at once both stay signed in; after that it is dead.
-- **Step-up (`!`) actions** require re-authentication within the last 5 minutes and
-  are always audited with actor, reason and IP: payment capture/refund, **executing
-  an owner payout**, reading card metadata or channel credentials, deleting a
-  property or org, transferring ownership, removing the last owner's access.
-  An install still in development can set `PMS_STEP_UP=off` to skip the password
+- **Step-up (`!`): the password again, for what cannot be taken back.** Three kinds of thing ask for
+  it: what moves money (charging a kept card, giving money back, settling a deposit, **paying an
+  owner**, changing the bank details guests pay to), what shows a secret (card details, channel
+  credentials) and what ends something (closing the organization, handing it over, erasing what is on
+  file about a guest). They are always
+  audited with actor, reason and IP. Asking a guest to pay, writing down cash and saving a payment
+  plan need the permission to take money but not the password: nothing leaves, and all of it can be
+  corrected. An operation can say so against its row (`withPermission({ stepUp })`), in both
+  directions. A confirmation asked for at every turn is one people stop reading.
+- **It is asked over the page, once.** The form that needs it (`KeptForm password`,
+  `ConfirmSubmit password`) asks in a dialog over the page, or inside the question it asks anyway
+  ("Charge €671.30 to Visa •••• 4242?"), and then goes out by itself with everything that was typed.
+  The password is checked on its own and never travels with the form; a wrong one says so where it
+  was typed. The server decides, not the page: a request that arrives without it is led to
+  `/step-up` and back, with nothing done.
+- **It counts for five minutes,** and so does the one typed to sign in (with the second factor where
+  there is one), to sign up or to accept an invitation with a new account. A sign-in link by email
+  does not count: who opens the mailbox has not shown that they know the password. Wrong ones count
+  toward the same account lock as at sign-in, wherever they are typed: the dialog is no place to guess.
+- An install still in development can set `PMS_STEP_UP=off` to skip the password
   re-check (the permission, scope and audit checks still run); the default is on, and it
   must be on before real customers sign in.
 - **Optional four-eyes mode** (per org) for bulk ARI operations above a configurable
@@ -300,7 +323,7 @@ operators to authorise.
   `org:transfer_ownership`, `billing:manage`, `impersonation:execute`,
   `channel:read_credentials`, `channel_account:manage`, `channel:delete`,
   `booking:read_payment_instrument`, `payment:capture`, `payment:refund`, `payout:execute`,
-  `property:delete`, `plugin:install`, `plugin:configure`, `access_credential:*`,
+  `property:delete`, `guest:erase`, `plugin:install`, `plugin:configure`, `access_credential:*`,
   `audit:read`.
 - **Step-up never applies to a key.** A key cannot re-enter a password, so `withPermission`
   skips the step-up check for it; what needs step-up for a person (payouts, refunds, card
@@ -339,3 +362,16 @@ operators to authorise.
 - **RBAC-9** A dedicated test suite MUST prove that an `owner` subject cannot read
   any row belonging to another owner, through any endpoint, action, export or
   report. This is the isolation guarantee the commercial relationship rests on.
+- **RBAC-10** A cell of the matrix that says "own rows" (`⊙`) opens only the handlers that
+  declare that they keep to them (`ownRows` in `withPermission`) and read `ctx.rowFilter`;
+  every other handler that asks for the same permission answers `403` with `own_rows_only`.
+  A cleaner's sign-in opens the cleaner's day, a contractor's the repairs they were given,
+  an owner's the portal, and no list of bookings, guests, homes or other owners. The filter
+  is checked at the one place every handler goes through, so a new page is closed to them
+  until it says otherwise.
+- **RBAC-11** What is drawn around a page fits the person who reads it: the menu, the tabs,
+  the settings, the search's pages and actions, the shortcuts and the phone's bar show what
+  opens for them. Signing in leads to the page their work is on: Today for the office, their
+  day for a cleaner, their repairs for a contractor, the portal for an owner. It all comes
+  from one reading of the same grants (`currentAccess`), which decides nothing: RBAC-2
+  holds.

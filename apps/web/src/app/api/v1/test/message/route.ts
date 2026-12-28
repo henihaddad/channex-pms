@@ -4,6 +4,12 @@ import { notFound } from "@/server/errors";
 import { publicRoute } from "@/server/public";
 import { testHooksEnabled } from "@/server/test-hooks";
 
+/** The smallest picture there is. */
+const PHOTO = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
 /**
  * PMS_TEST_HOOKS=1 only: a guest writes on the FakeProvider. POST emits the
  * message (and its webhook); GET reports what the provider has received from
@@ -23,6 +29,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     guestLanguage?: string;
     provider?: string;
     inquiry?: boolean;
+    photo?: boolean;
   };
   const [p] = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ remote: string | null }>(
@@ -50,6 +57,9 @@ export const POST = publicRoute("test_hook", async (req) => {
     ...(body.guestLanguage ? { guestLanguage: body.guestLanguage } : {}),
     ...(body.provider ? { provider: body.provider } : {}),
     ...(body.inquiry ? { kind: "inquiry" as const, authorType: "system" as const } : {}),
+    ...(body.photo
+      ? { files: [{ filename: "boiler.png", contentType: "image/png", bytes: PHOTO }] }
+      : {}),
   });
   return Response.json(r, { status: 201 });
 });

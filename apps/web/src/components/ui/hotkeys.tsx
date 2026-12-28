@@ -3,16 +3,12 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import type { PaletteItem, PaletteLabels } from "./command-palette";
+import type { PaletteItem, PaletteLabels, PaletteSearch } from "./command-palette";
 import { OPEN_PALETTE_EVENT, shortcutsEnabled } from "./palette-event";
 
 // cmdk and the palette (about 20 KB gzipped) load on first use, not with every console page
 const loadPalette = () => import("./command-palette");
 const CommandPalette = dynamic(() => loadPalette().then((m) => m.CommandPalette), { ssr: false });
-
-type SearchFn = (q: {
-  q: string;
-}) => Promise<{ reservations: PaletteItem[]; properties: PaletteItem[] }>;
 
 export { OPEN_PALETTE_EVENT };
 
@@ -38,10 +34,10 @@ export function ConsoleHotkeys({
   onLocale,
   shortcutsHref = "/shortcuts",
 }: {
-  search: SearchFn;
+  search: PaletteSearch;
   pages: PaletteItem[];
   actions: PaletteItem[];
-  /** Letter after "g" → href. */
+  /** Letter after "g" → href; "n" alone is where a new reservation is made, for who may make one. */
   goTo: Record<string, string>;
   labels: PaletteLabels;
   onLocale?: (form: FormData) => Promise<void>;
@@ -91,9 +87,9 @@ export function ConsoleHotkeys({
         return;
       }
       // a page with its own single-letter keys (calendar, inbox, a reservation) claims them first
-      if (k === "n" && !document.querySelector("[data-own-keys]")) {
+      if (k === "n" && goTo.n && !document.querySelector("[data-own-keys]")) {
         e.preventDefault();
-        router.push("/reservations/new");
+        router.push(goTo.n);
       }
     };
     const onHash = () => {

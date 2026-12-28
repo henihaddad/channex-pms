@@ -50,6 +50,8 @@ export const messageThread = pgTable(
     /** AUTO-3: a guest replied after the last automated message; cleared when a human answers or closes. */
     automationHandover: boolean("automation_handover").notNull().default(false),
     providerUpdatedAt: ts("provider_updated_at"),
+    /** The guest was forgotten: what the channel repeats of it is not taken in again. */
+    erasedAt: ts("erased_at"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
   },
@@ -57,6 +59,7 @@ export const messageThread = pgTable(
     uniqueIndex("message_thread_provider_idx").on(t.propertyId, t.providerThreadId),
     index("message_thread_inbox_idx").on(t.orgId, t.state, t.lastInboundAt),
     index("message_thread_booking_idx").on(t.bookingId),
+    index("message_thread_guest_idx").on(t.guestId),
   ],
 );
 
@@ -108,6 +111,7 @@ export const attachment = pgTable(
     threadId: uuid("thread_id")
       .notNull()
       .references(() => messageThread.id),
+    /** Null only for what came in before files knew their message, until a poll finds it (MSG-7). */
     messageId: uuid("message_id").references(() => message.id),
     filename: text("filename").notNull(),
     contentType: text("content_type").notNull(),
@@ -115,10 +119,17 @@ export const attachment = pgTable(
     /** Object-store key; inline `data:` until the storage port lands. */
     storageRef: text("storage_ref").notNull(),
     providerRef: text("provider_ref"),
-    scanState: text("scan_state").notNull().default("pending"), // pending|clean|blocked
+    /** `lost`: a complete read of the conversation no longer showed its message. */
+    scanState: text("scan_state").notNull().default("pending"), // pending|clean|blocked|lost
     createdAt: ts("created_at").notNull().default(now()),
   },
-  (t) => [index("attachment_thread_idx").on(t.threadId)],
+  (t) => [
+    index("attachment_thread_idx").on(t.threadId),
+    index("attachment_message_idx").on(t.messageId),
+    index("attachment_loose_idx")
+      .on(t.threadId)
+      .where(sql`message_id is null and scan_state = 'pending'`),
+  ],
 );
 
 /** Org-scoped templates with locale variants (spec 09 §9.3); not PII. */
@@ -235,6 +246,8 @@ export const review = pgTable(
     guestReview: jsonb("guest_review"),
     guestReviewState: text("guest_review_state"), // null|queued|sent|failed
     guestReviewedAt: ts("guest_reviewed_at"),
+    /** The guest was forgotten: the rating stays, and what the channel repeats is not taken in. */
+    erasedAt: ts("erased_at"),
     createdAt: ts("created_at").notNull().default(now()),
   },
   (t) => [
@@ -287,8 +300,9 @@ export const bookingRequest = pgTable(
     bookingId: uuid("booking_id").references(() => booking.id),
     /** open, or the outcome: accepted|declined|preapproved|special_offer|cancelled|resolved_elsewhere|expired */
     state: text("state").notNull().default("open"),
-    /** The stay as the guest asked for it: dates, guests, payout, listing (no PII beyond a first name). */
+    /** The stay as the guest asked for it: dates, how many people, payout, listing. Who asks is not in it. */
     details: jsonb("details").notNull().default({}),
+    guestNameEnc: text("guest_name_enc"),
     resolution: jsonb("resolution"),
     resolvedAt: ts("resolved_at"),
     resolvedBy: uuid("resolved_by").references(() => user.id),

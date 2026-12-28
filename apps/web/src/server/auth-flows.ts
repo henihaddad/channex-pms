@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { Id, IdentityService, type Invitation } from "@pms/core";
+import { Id, IdentityService, passwordCountsFor, type Invitation } from "@pms/core";
 import {
   DrizzleAuditWriter,
   DrizzleIdentityRepository,
@@ -21,6 +21,7 @@ import {
   setAccessCookie,
   setSessionCookies,
   COOKIES,
+  loadSessionRow,
 } from "./session";
 
 export async function identity(tx: Tx): Promise<IdentityService> {
@@ -170,12 +171,12 @@ export async function magicLinkFlow(token: string): Promise<{ next: "/owner" | "
     return { next: "/totp" };
   }
   const ownerLink = v.purpose === "owner_portal";
-  // the owner's group scopes every portal permission check without a database read inside the transaction (ADR-0007)
+  // somebody may own places with one manager and work for another: the link is for the portal
   const [ownerRow] = ownerLink
     ? await withoutTenant(c.db.db, (tx) =>
-        rawRows<{ org_id: string; group_id: string | null }>(
+        rawRows<{ org_id: string }>(
           tx,
-          sql`select org_id, group_id from owner where user_id = ${v.user.id} and archived_at is null order by created_at limit 1`,
+          sql`select org_id from owner where user_id = ${v.user.id} and archived_at is null order by created_at limit 1`,
         ),
       )
     : [];
@@ -187,17 +188,8 @@ export async function magicLinkFlow(token: string): Promise<{ next: "/owner" | "
     refreshExpiresAt: v.tokens.refreshExpiresAt,
     ...(orgId ? { orgId } : {}),
   });
-  if (ownerRow?.group_id)
-    jar.set(OWNER_SCOPE_COOKIE, ownerRow.group_id, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-    });
   return { next: ownerLink ? "/owner" : "/" };
 }
-
-export const OWNER_SCOPE_COOKIE = "pms_owner_scope";
 
 export async function totpFlow(code: string): Promise<{ orgId: Id | null }> {
   const c = await container();
@@ -355,7 +347,7 @@ export const currentRoleKey = cache(currentRoleKeyUncached);
 
 async function membershipsUncached(
   userId: Id,
-): Promise<Array<{ orgId: Id; name: string; slug: string }>> {
+): Promise<Array<{ orgId: Id; name: string; slug: string; sample: boolean }>> {
   const c = await container();
   return withoutTenant(c.db.db, (tx) => new DrizzleIdentityRepository(tx).listMemberships(userId));
 }
@@ -377,4 +369,12 @@ export async function stepUpFlow(password: string): Promise<void> {
     (await identity(tx)).stepUp(session.sessionId, password),
   );
   if (!r.ok) fail(r.error.code, r.error.message, 403);
+}
+
+/** Seconds the last password still counts for a sensitive action; null where nobody is asked. */
+export async function passwordFreshFor(): Promise<number | null> {
+  const [c, session] = [await container(), await currentSession()];
+  if (c.config.PMS_STEP_UP === "off") return null;
+  const row = session ? await loadSessionRow(session.sessionId) : null;
+  return passwordCountsFor(row?.stepUpAt, Date.now());
 }

@@ -5,9 +5,12 @@ import {
   channelCapabilities,
   describeChannelEvent,
   guardAutomation,
+  guestLanguage,
+  guestMessageMail,
   Id,
   inQuietHours,
   interpolate,
+  lastQuestion,
   medianFirstResponseMinutes,
   pickVariant,
   ruleApplies,
@@ -38,10 +41,12 @@ import {
   sql,
   withoutTenant,
   type AutomationBooking,
+  type QueuedOutbound,
   type Db,
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { guestLink } from "./guest-money/shared.js";
 
 export interface MessagingDeps {
   db: Db;
@@ -51,6 +56,8 @@ export interface MessagingDeps {
   log: Logger;
   /** `direct` threads (staff bookings, the booking engine) go out over our own mail. */
   mailer?: Mailer;
+  /** Public base URL, for the page where the guest can answer. */
+  appUrl?: string | undefined;
   sla?: SlaTargets;
 }
 
@@ -121,6 +128,7 @@ export async function syncThreads(
       const r = await repo.upsertFromProvider(job.propertyId, t, now, deps.sla);
       newInbound += r.newInbound;
     }
+    if (!updatedSince) await repo.giveUpLooseFiles(job.propertyId);
   });
   if (newInbound > 0)
     deps.log.info({ propertyId: job.propertyId, newInbound }, "messages.sync.inbound");
@@ -372,6 +380,29 @@ export async function pollReviews(deps: MessagingDeps, orgId?: string): Promise<
 }
 
 /**
+ * What waits to be sent. A message that was tried before may have reached the guest while its answer
+ * got lost: the channel is asked first, and what it has already is not sent a second time.
+ */
+async function messagesToSend(deps: MessagingDeps, orgId: string): Promise<QueuedOutbound[]> {
+  const read = () => asSystem(deps.db, orgId, (tx) => repoFor(deps, tx, orgId).queuedOutbound());
+  const waiting = await read();
+  const unsure = new Set(
+    waiting.filter((m) => m.attempts > 0 && m.provider !== "direct").map((m) => m.propertyId),
+  );
+  for (const propertyId of unsure) {
+    try {
+      await syncThreads(deps, { orgId, propertyId });
+    } catch (e) {
+      deps.log.warn(
+        { propertyId, err: e instanceof Error ? e.message : String(e) },
+        "message.deliver.look_first",
+      );
+    }
+  }
+  return unsure.size > 0 ? read() : waiting;
+}
+
+/**
  * CXMSG-4: deliver queued guest messages and review responses. Only rows the
  * repository selected as guest messages get here, and `assertSendable` checks
  * the shape again: an internal note has no path to a provider (MSG-6). A failed
@@ -381,7 +412,7 @@ export async function deliverOutbound(
   deps: MessagingDeps,
   orgId: string,
 ): Promise<{ sent: number; failed: number; retried: number }> {
-  const queued = await asSystem(deps.db, orgId, (tx) => repoFor(deps, tx, orgId).queuedOutbound());
+  const queued = await messagesToSend(deps, orgId);
   const responses = await asSystem(deps.db, orgId, (tx) =>
     repoFor(deps, tx, orgId).queuedReviewResponses(),
   );
@@ -408,11 +439,32 @@ export async function deliverOutbound(
       if (m.provider === "direct") {
         if (!deps.mailer) throw new Error("no mail transport for direct threads");
         if (!m.guestEmail) throw new Error("guest has no email address");
+        // nobody reads the mailbox this comes from: the guest answers on their own page, and a
+        // message about money already has its link there
+        const booking = entry.body.includes("/guest?token=") ? null : m.booking;
+        const link =
+          booking && deps.appUrl
+            ? await asSystem(deps.db, orgId, (tx) =>
+                guestLink(deps, tx, orgId, {
+                  bookingId: booking.id,
+                  departure: booking.departure,
+                }),
+              )
+            : null;
         await deps.mailer.send({
           to: m.guestEmail,
           template: "guest_message",
-          locale: "en",
-          params: { name: m.guestName, body: entry.body },
+          locale: guestLanguage(m.guestLanguage),
+          params: {
+            name: m.guestName,
+            body: entry.body,
+            ...guestMessageMail({
+              language: m.guestLanguage,
+              place: m.propertyTitle,
+              body: entry.body,
+              link,
+            }),
+          },
         });
         providerMessageId = `mail:${m.id}`;
       } else {
@@ -821,9 +873,7 @@ export async function suggestThreadReply(
   const repo = new DrizzleMessagingRepository(tx, orgId, crypto);
   const detail = await repo.detail(threadId, nowIso);
   if (!detail) return null;
-  const question = [...detail.messages]
-    .reverse()
-    .find((m) => m.kind === "guest_message" && m.direction === "inbound")?.body;
+  const question = lastQuestion(detail.messages);
   if (!question) return null;
   const guides = await new DrizzleGuideRepository(tx, orgId).forProperty(detail.propertyId);
   // GUIDE-2: the same window the portal uses, so a draft never quotes what the portal hides

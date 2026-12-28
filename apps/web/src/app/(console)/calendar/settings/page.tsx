@@ -1,6 +1,12 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { guestPrice, Money, OTA_CHANNELS, type PricingDefaults } from "@pms/core";
+import {
+  guestPrice,
+  Money,
+  OTA_CHANNELS,
+  type DerivedOption,
+  type PricingDefaults,
+} from "@pms/core";
 import {
   DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
@@ -27,7 +33,8 @@ import {
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { channelName, channelNameOf } from "@/lib/channels";
-import { money } from "@/lib/format";
+import { arrow, money } from "@/lib/format";
+import { derivedChange } from "../../properties/derived-label";
 import { savePricingDefaultsAction } from "../calendar.actions";
 import { FutureNights } from "./future-nights";
 import { NavSelect } from "./nav-select";
@@ -49,7 +56,7 @@ const loadSettings = withPermission<
     data: {
       derived: Array<{
         title: string;
-        option: { kind: string; direction: string; value: number } | null;
+        option: DerivedOption | null;
       }>;
       stats: {
         weekday: number | null;
@@ -109,7 +116,7 @@ const loadSettings = withPermission<
       percentile_disc(0.5) within group (order by (values->>'rate')::bigint) filter (where extract(isodow from date) not in (5, 6) and values ? 'rate') as weekday,
       percentile_disc(0.5) within group (order by (values->>'rate')::bigint) filter (where extract(isodow from date) in (5, 6) and values ? 'rate') as weekend,
       mode() within group (order by coalesce((values->>'minStay')::int, 1)) as min_stay,
-      mode() within group (order by (values->>'maxStay')::int) filter (where values ? 'maxStay') as max_stay,
+      mode() within group (order by (values->>'maxStay')::int) filter (where (values->>'maxStay')::int > 0) as max_stay,
       (select max(date)::text from rate_day where rate_plan_id = ${plan.id}) as horizon_end
       from rate_day where rate_plan_id = ${plan.id} and date between ${q.today}::date and ${q.today}::date + 90`,
   );
@@ -384,7 +391,7 @@ export default async function PricingSettingsPage({
                   : d.derived
                       .map((x) =>
                         x.option
-                          ? `${x.title} = ${plan.title} ${x.option.direction === "decrease" ? "−" : "+"}${x.option.kind === "percent" ? `${String(x.option.value)}%` : money(x.option.value, cur, locale)}`
+                          ? `${x.title} = ${plan.title} ${derivedChange(x.option, cur, locale)}`
                           : x.title,
                       )
                       .join(" · ")}{" "}
@@ -403,7 +410,7 @@ export default async function PricingSettingsPage({
               const bps = d.defaults.markupBps[ch];
               const shown =
                 example != null && bps
-                  ? `${money(example, cur, locale)} → ${money(guestPrice(Money.of(example, cur), bps, d.defaults.rounding).minor, cur, locale)}`
+                  ? `${money(example, cur, locale)} ${arrow(locale)} ${money(guestPrice(Money.of(example, cur), bps, d.defaults.rounding).minor, cur, locale)}`
                   : null;
               return (
                 <div key={ch} className={row}>
@@ -556,7 +563,7 @@ export default async function PricingSettingsPage({
                         <Td className="font-semibold">{p.code}</Td>
                         <Td>
                           {p.stayFrom || p.stayTo
-                            ? `${p.stayFrom ? short(p.stayFrom) : "…"} → ${p.stayTo ? short(p.stayTo) : "…"}`
+                            ? `${p.stayFrom ? short(p.stayFrom) : "…"} ${arrow(locale)} ${p.stayTo ? short(p.stayTo) : "…"}`
                             : t("anyNight")}
                         </Td>
                         <Td>

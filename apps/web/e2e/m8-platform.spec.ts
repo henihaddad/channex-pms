@@ -5,8 +5,11 @@ import { expect, test, type Page } from "@playwright/test";
  * fake billing provider with usage the customer can see; a plugin installed with its permission
  * grant and a signed delivery landing on an endpoint; the operator console diagnosing a property
  * without guest data; an approved impersonation with the banner and PII closed; a suspended
- * tenant whose console closes while sync still runs; the full export bundle.
+ * tenant whose console closes while sync still runs; the full export bundle; an account closed with
+ * the password and kept after all.
  */
+const password = "correct horse battery staple";
+
 async function signUp(
   page: Page,
   stamp: string,
@@ -16,7 +19,7 @@ async function signUp(
   await page.goto("/signup");
   await page.getByLabel("Your name").fill(who);
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill("correct horse battery staple");
+  await page.getByLabel("Password").fill(password);
   await page.getByLabel("Organization name").fill(`${who} Co`);
   await page.getByLabel("Web address").fill(`${who.toLowerCase()}-${stamp}`);
   await page.getByLabel("Country", { exact: true }).selectOption("PT");
@@ -64,7 +67,7 @@ test("onboarding → billing → plugins → operator console → impersonation 
 
   // billing (spec 12 §12.5): trial → plan chosen → active; a card; usage and the invoice explainer
   await page.goto("/settings/billing");
-  await expect(page.getByTestId("tenant-state")).toHaveText("trial");
+  await expect(page.getByTestId("tenant-state")).toHaveText("free trial");
   await page.getByTestId("plan-radio-growth").check();
   await page.getByLabel("Billing name").fill("Mia Co");
   await page.getByLabel("Billing email").fill(email);
@@ -109,13 +112,20 @@ test("onboarding → billing → plugins → operator console → impersonation 
   await page.goto(`/book/${propertyId}?arrival=${plus(5)}&departure=${plus(6)}&adults=2`);
   await page.getByTestId("book-offer").click();
   await expect(page.getByTestId("quote")).toBeVisible();
-  await request.post("/api/v1/test/drain", { data: { orgId } });
-  await request.post("/api/v1/test/drain", { data: { orgId, platform: true } });
-  const sink = (await (await request.get("/api/v1/test/plugin-sink")).json()) as {
-    received: Array<{ event: string; valid: boolean }>;
+  const received = async () => {
+    const res = await request.get("/api/v1/test/plugin-sink");
+    return ((await res.json()) as { received: Array<{ event: string; valid: boolean }> }).received;
   };
-  expect(sink.received.length).toBeGreaterThan(0);
-  expect(sink.received.every((r) => r.valid)).toBe(true);
+  // the outbox is one for every organization: a test beside this one may be draining it right now,
+  // and what it holds is delivered on the next round, as the worker does every minute
+  await expect
+    .poll(async () => {
+      await request.post("/api/v1/test/drain", { data: { orgId } });
+      await request.post("/api/v1/test/drain", { data: { orgId, platform: true } });
+      return (await received()).length;
+    })
+    .toBeGreaterThan(0);
+  expect((await received()).every((r) => r.valid)).toBe(true);
   await page.goto("/settings/plugins");
   await expect(
     page.locator('[data-testid="delivery-row"][data-state="delivered"]').first(),
@@ -194,11 +204,9 @@ test("onboarding → billing → plugins → operator console → impersonation 
   await page.goto("/");
   await expect(page.locator('[data-testid="tenant-banner"][data-state="past_due"]')).toBeVisible();
   await request.post("/api/v1/test/tenant-state", { data: { orgId, event: "dunning_exhausted" } });
+  // any page leads to the one that opens the console again, not to "you don't have access"
   await page.goto("/reservations");
-  await expect(
-    page.getByRole("heading", { name: "You don't have access to this page" }),
-  ).toBeVisible();
-  await page.goto("/settings/billing");
+  await expect(page).toHaveURL(/\/settings\/billing$/);
   await expect(page.getByTestId("tenant-state")).toHaveText("suspended");
   const publicPage = await request.get(`/book/${propertyId}`);
   expect(publicPage.status()).toBe(200);
@@ -223,4 +231,18 @@ test("onboarding → billing → plugins → operator console → impersonation 
   };
   expect(bundle.format).toBe("channex-pms-export/1");
   expect(bundle.counts.properties).toBe(1);
+
+  // leaving (spec 12 §12.3): asked for the password, the console closes, and there is a way back
+  await page.request.post("/api/v1/test/forget-password");
+  await page.reload();
+  await page.getByTestId("leave-platform").click();
+  await page.getByRole("dialog").getByTestId("identity-password").fill(password);
+  await page.getByTestId("leave-platform-confirm").click();
+  await expect(page.getByTestId("account-closing")).toContainText("Everything in it is deleted on");
+  await page.goto("/calendar");
+  await expect(page).toHaveURL(/\/settings\/billing$/);
+  await page.getByTestId("keep-account").click();
+  await expect(page.getByTestId("tenant-state")).toHaveText("active");
+  await page.goto("/reservations");
+  await expect(page.getByTestId("reservations-table")).toBeVisible();
 });

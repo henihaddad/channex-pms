@@ -1,22 +1,23 @@
 "use client";
 
+import { parseAmount } from "@pms/core";
 import { useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createTranslator } from "next-intl";
-import { Money } from "@pms/core";
 import {
   createStaffBookingAction,
   findReturningGuestsAction,
   quoteStaffBookingAction,
-  type ReturningGuest,
   type StaffQuote,
 } from "../reservations.actions";
+import type { ReturningGuest } from "@/server/guests";
 import { loadProperty } from "../../properties/[id]/property.actions";
 import {
   Alert,
   Card,
   FieldError,
   Input,
+  KeptForm,
   Label,
   LinkButton,
   Select,
@@ -25,7 +26,10 @@ import {
   cn,
 } from "@/components/ui";
 import { controlClasses } from "@/components/ui/controls";
-import { day, money, stay } from "@/lib/format";
+import { minorToDecimal } from "@/lib/amounts";
+import { asWritten, day, dayMonth, dotted, money, stay } from "@/lib/format";
+import { listWords } from "@/lib/nights";
+import { placeName } from "@/lib/place-name";
 
 type Tr = (key: string, values?: Record<string, string | number>) => string;
 export interface Inventory {
@@ -39,30 +43,59 @@ const fold = (x: string) =>
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase()
     .trim();
+const wholeName = (g: { name: string; surname: string }) => `${g.name} ${g.surname}`.trim();
 const nextDay = (iso: string) => {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 };
-/** "375", "375.5", "375,50" → minor units in the currency's own decimals; undefined if not an amount. */
-const toMinor = (text: string, currency: string): number | undefined => {
-  const clean = text.trim().replace(/\s/g, "").replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(clean)) return undefined;
-  try {
-    return Money.parse(clean, currency).minor;
-  } catch {
-    return undefined;
-  }
-};
-/** Minor units → "375.00" for the total box's placeholder, without a float. */
-const toMajor = (minor: number, currency: string): string => {
-  const exp = Money.exponent(currency);
-  if (exp === 0) return String(minor);
-  const s = String(Math.abs(minor)).padStart(exp + 1, "0");
-  return `${s.slice(0, -exp)}.${s.slice(-exp)}`;
-};
+/** The price in the box, in the currency's own decimals; undefined when it is not an amount. */
+const toMinor = (text: string, currency: string): number | undefined =>
+  parseAmount(text, currency) ?? undefined;
 
 const LANGUAGES = ["en", "pt", "fr", "es", "de", "it", "nl", "ar"] as const;
+
+type Payment = "plan" | "later" | "card" | "cash" | "bank_transfer";
+
+/**
+ * What choosing the payment plan sets off, in one paragraph (spec 10 §10.4c): the message that goes
+ * out now, what is asked for later and by whom, and what is left for the door.
+ */
+function planEffects(
+  plan: NonNullable<StaffQuote["plan"]>,
+  reachable: boolean,
+  cur: (minor: number) => string,
+  tr: Tr,
+  locale: string,
+): string {
+  if (!reachable) return tr("planNoEmail");
+  const later = listWords(
+    plan.later.map((l) =>
+      tr("planPart", { amount: cur(l.amountMinor), date: dayMonth(l.on, locale) }),
+    ),
+    locale,
+  );
+  return [
+    plan.nowMinor > 0
+      ? tr(plan.online ? "planNow" : "planNowByHand", { amount: cur(plan.nowMinor) })
+      : "",
+    later ? tr(plan.reminders ? "planLater" : "planLaterQuiet", { what: later }) : "",
+    plan.arrivalMinor > 0 ? tr("planArrival", { amount: cur(plan.arrivalMinor) }) : "",
+    plan.depositMinor ? tr("planDeposit", { amount: cur(plan.depositMinor) }) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** One line under the total: when it is paid, or what has been. */
+function Later({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between py-1 text-muted">
+      <dt>{label}</dt>
+      <dd className="tabular-nums">{value}</dd>
+    </div>
+  );
+}
 
 /**
  * Staff booking (spec 08 §8.11, design canvas November 2026): where and when, the guest, price
@@ -72,6 +105,7 @@ const LANGUAGES = ["en", "pt", "fr", "es", "de", "it", "nl", "ar"] as const;
 export function StaffBookingForm({
   properties,
   initial = {},
+  guest = null,
   initialInventory,
   messages,
   locale,
@@ -79,6 +113,8 @@ export function StaffBookingForm({
   properties: Array<{ id: string; title: string }>;
   /** The calendar's "new reservation here" and the palette's "for <guest>" arrive prefilled. */
   initial?: { propertyId?: string; arrivalDate?: string; departureDate?: string; guest?: string };
+  /** The guest whose page this form was opened from. */
+  guest?: ReturningGuest | null;
   /** The first property's rooms and rate plans, already loaded by the page. */
   initialInventory: Inventory;
   /** The `reservations.new` messages, ICU as written: plurals are formatted here. */
@@ -108,15 +144,17 @@ export function StaffBookingForm({
   const [departure, setDeparture] = useState(initial.departureDate ?? "");
   const [adults, setAdults] = useState("2");
   const [children, setChildren] = useState("0");
-  const [fullName, setFullName] = useState(initial.guest ?? "");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [language, setLanguage] = useState("");
+  const [fullName, setFullName] = useState(guest ? wholeName(guest) : (initial.guest ?? ""));
+  const [email, setEmail] = useState(guest?.email ?? "");
+  const [phone, setPhone] = useState(guest?.phone ?? "");
+  const [language, setLanguage] = useState(guest?.language ?? "");
   const [total, setTotal] = useState("");
+  const [picksPayment, setPicksPayment] = useState<Payment | null>(null);
+  const [received, setReceived] = useState("");
   const [quote, setQuote] = useState<StaffQuote | null>(null);
   const [matches, setMatches] = useState<ReturningGuest[]>([]);
   const [active, setActive] = useState(-1);
-  const [picked, setPicked] = useState<ReturningGuest | null>(null);
+  const [picked, setPicked] = useState<ReturningGuest | null>(guest);
   const [state, action, pending] = useActionState(createStaffBookingAction, {});
   const lookedUpInitial = useRef(false);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -162,7 +200,7 @@ export function StaffBookingForm({
 
   // returning guests: needs `booking:read_pii`; without it the box is a plain name field
   useEffect(() => {
-    if (picked && fold(`${picked.name} ${picked.surname}`) === fold(fullName)) return;
+    if (picked && fold(wholeName(picked)) === fold(fullName)) return;
     if (fold(fullName).length < 2) {
       const h = setTimeout(() => setMatches([]), 0);
       return () => clearTimeout(h);
@@ -174,9 +212,7 @@ export function StaffBookingForm({
           setActive(-1);
           if (!lookedUpInitial.current && initial.guest) {
             lookedUpInitial.current = true;
-            const exact = rows.filter(
-              (r) => fold(`${r.name} ${r.surname}`) === fold(initial.guest ?? ""),
-            );
+            const exact = rows.filter((r) => fold(wholeName(r)) === fold(initial.guest ?? ""));
             if (exact.length === 1) pick(exact[0]!);
           }
         })
@@ -198,7 +234,7 @@ export function StaffBookingForm({
     setPicked(g);
     setMatches([]);
     setActive(-1);
-    setFullName(`${g.name} ${g.surname}`);
+    setFullName(wholeName(g));
     setEmail(g.email ?? "");
     setPhone(g.phone ?? "");
     setLanguage(g.language ?? "");
@@ -214,6 +250,14 @@ export function StaffBookingForm({
       : false;
   const open = matches.length > 0;
   const unavailable = quote !== null && !quote.ok;
+  const plan = quote?.plan ?? null;
+  // the plan is the start where it works by itself: a card processor, and somebody to write to
+  const suggested: Payment = plan?.online && email.trim() ? "plan" : "later";
+  const payment = picksPayment === "plan" && !plan ? "later" : (picksPayment ?? suggested);
+  const paidAlready = payment === "card" || payment === "cash" || payment === "bank_transfer";
+  const receivedMinor = received.trim() ? toMinor(received, currency) : quote?.totalMinor;
+  // somebody who is not wanted back: known as they are picked, or found by what was typed
+  const despite = picked?.barred ? picked.guestId : state.unwanted?.person;
   const fieldError = (name: string) => state.fieldErrors?.[name];
   const section = "flex flex-col gap-4";
   const grid = "grid grid-cols-1 gap-4 sm:grid-cols-2";
@@ -262,9 +306,9 @@ export function StaffBookingForm({
   );
 
   return (
-    <form
+    <KeptForm
       action={action}
-      className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]"
+      className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)]"
       data-testid="staff-booking-form"
     >
       <div className="flex min-w-0 flex-col gap-5">
@@ -396,8 +440,20 @@ export function StaffBookingForm({
               {fieldError("fullName") ? <FieldError>{fieldError("fullName")}</FieldError> : null}
               {picked ? (
                 <span className="text-xs text-muted" data-testid="returning-guest">
-                  {tr("returning", { n: tr("stays", { n: picked.stays }) })}
+                  <input type="hidden" name="guestId" value={picked.guestId} />
+                  {dotted(locale, tr("returning"), picked.line)}
                 </span>
+              ) : null}
+              {picked?.barred ? (
+                <p
+                  className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger-soft-foreground"
+                  data-testid="picked-unwanted"
+                >
+                  <strong className="block">{tr("unwanted")}</strong>
+                  <span className="as-written whitespace-pre-wrap wrap-anywhere">
+                    {picked.barred}
+                  </span>
+                </p>
               ) : null}
               <ul
                 id={listId}
@@ -423,14 +479,13 @@ export function StaffBookingForm({
                       i === active ? "bg-selected" : "hover:bg-default",
                     )}
                   >
-                    <span className="font-semibold">
-                      {g.name} {g.surname}
+                    <span className="flex items-baseline justify-between gap-2 font-semibold">
+                      <bdi className="truncate-name min-w-0">{wholeName(g)}</bdi>
+                      {g.barred ? (
+                        <span className="shrink-0 text-xs text-danger">{tr("unwanted")}</span>
+                      ) : null}
                     </span>
-                    <span className="text-xs text-muted">
-                      {[g.email, g.country, tr("stays", { n: g.stays })]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
+                    <span className="text-xs text-muted">{dotted(locale, g.email, g.line)}</span>
                   </li>
                 ))}
               </ul>
@@ -473,6 +528,30 @@ export function StaffBookingForm({
                 </option>
               ))}
             </Select>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="field-expectedAt">{tr("expectedAt")}</Label>
+              <Input
+                id="field-expectedAt"
+                name="expectedAt"
+                type="time"
+                className="tabular-nums"
+                aria-invalid={fieldError("expectedAt") ? true : undefined}
+                aria-describedby={fieldError("expectedAt") ? "field-expectedAt-err" : undefined}
+              />
+              {fieldError("expectedAt") ? (
+                <FieldError id="field-expectedAt-err">{fieldError("expectedAt")}</FieldError>
+              ) : null}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="field-askedFor">{tr("askedFor")}</Label>
+              <Textarea
+                id="field-askedFor"
+                name="askedFor"
+                rows={2}
+                maxLength={2000}
+                placeholder={tr("askedForHint")}
+              />
+            </div>
           </div>
         </Card>
 
@@ -502,7 +581,7 @@ export function StaffBookingForm({
                   name="total"
                   inputMode="decimal"
                   autoComplete="off"
-                  placeholder={quote?.ok ? toMajor(quote.totalMinor, quote.currency) : ""}
+                  placeholder={quote?.ok ? minorToDecimal(quote.totalMinor, quote.currency) : ""}
                   value={total}
                   onChange={(e) => setTotal(e.target.value)}
                   aria-describedby="field-total-hint"
@@ -521,13 +600,51 @@ export function StaffBookingForm({
               </Select>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Select label={tr("payment")} name="payment" defaultValue="later">
+              <Select
+                label={tr("payment")}
+                name="payment"
+                value={payment}
+                onChange={(v) => setPicksPayment(v as Payment)}
+                testId="payment"
+              >
+                {plan ? <option value="plan">{tr("payPlan", { name: plan.name })}</option> : null}
                 <option value="later">{tr("payLater")}</option>
                 <option value="card">{tr("payCard")}</option>
                 <option value="cash">{tr("payCash")}</option>
                 <option value="bank_transfer">{tr("payTransfer")}</option>
               </Select>
+              {paidAlready ? (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="field-received">{tr("received", { currency })}</Label>
+                  <Input
+                    id="field-received"
+                    name="received"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder={quote?.ok ? minorToDecimal(quote.totalMinor, quote.currency) : ""}
+                    value={received}
+                    onChange={(e) => setReceived(e.target.value)}
+                    aria-describedby="field-received-hint"
+                    aria-invalid={fieldError("received") ? true : undefined}
+                  />
+                  <span id="field-received-hint" className="text-xs text-muted">
+                    {tr("receivedHint")}
+                  </span>
+                  {fieldError("received") ? (
+                    <FieldError>{fieldError("received")}</FieldError>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
+            {payment === "plan" && plan ? (
+              <p
+                className="rounded-control bg-default px-4 py-3 text-sm"
+                data-testid="plan-effects"
+                aria-live="polite"
+              >
+                {planEffects(plan, email.trim() !== "", cur, tr, locale)}
+              </p>
+            ) : null}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="field-note">{tr("note")}</Label>
               <Textarea id="field-note" name="note" rows={2} placeholder={tr("noteHint")} />
@@ -540,8 +657,10 @@ export function StaffBookingForm({
         <div className="flex flex-col gap-4 text-sm">
           <p>
             <strong className="block">
-              {property?.title}
-              {roomType ? ` · ${roomType.title}` : ""}
+              {placeName({
+                propertyTitle: property?.title ?? "",
+                roomTypeTitle: roomType?.title ?? "",
+              })}
             </strong>
             {arrival && departure && arrival < departure ? (
               <span className="text-xs text-muted">
@@ -572,17 +691,40 @@ export function StaffBookingForm({
                 <dt>{tr("totalLabel")}</dt>
                 <dd className="tabular-nums">{cur(quote.totalMinor)}</dd>
               </div>
-              {quote.dueNow ? (
-                <div className="flex justify-between py-1.5">
-                  <dt>{tr("dueNow", { name: quote.dueNow.name })}</dt>
-                  <dd className="tabular-nums">{cur(quote.dueNow.amountMinor)}</dd>
-                </div>
+              {payment === "plan" && plan ? (
+                <>
+                  {plan.nowMinor > 0 ? (
+                    <Later label={tr("today")} value={cur(plan.nowMinor)} />
+                  ) : null}
+                  {plan.later.map((l) => (
+                    <Later key={l.on} label={dayMonth(l.on, locale)} value={cur(l.amountMinor)} />
+                  ))}
+                  {plan.arrivalMinor > 0 ? (
+                    <Later label={tr("onArrival")} value={cur(plan.arrivalMinor)} />
+                  ) : null}
+                  {plan.depositMinor ? (
+                    <Later label={tr("deposit")} value={cur(plan.depositMinor)} />
+                  ) : null}
+                </>
+              ) : null}
+              {paidAlready && receivedMinor !== undefined ? (
+                <>
+                  <Later label={tr("paid")} value={cur(-receivedMinor)} />
+                  {receivedMinor < quote.totalMinor ? (
+                    <Later label={tr("stillOpen")} value={cur(quote.totalMinor - receivedMinor)} />
+                  ) : null}
+                </>
               ) : null}
             </dl>
           ) : null}
           {state.error ? (
             <Alert ref={errorRef} tabIndex={-1} data-testid="create-error">
               {state.error}
+              {state.unwanted ? (
+                <p className="mt-1" data-testid="unwanted">
+                  {asWritten(locale, state.unwanted.why)}
+                </p>
+              ) : null}
               {state.reasons?.length ? (
                 <ul className="mt-1 list-disc ps-4">
                   {state.reasons.map((r) => (
@@ -592,6 +734,7 @@ export function StaffBookingForm({
               ) : null}
             </Alert>
           ) : null}
+          {despite ? <input type="hidden" name="despite" value={despite} /> : null}
           <SubmitButton
             size="lg"
             fullWidth
@@ -599,7 +742,7 @@ export function StaffBookingForm({
             pendingLabel={tr("creating")}
             testId="create-booking"
           >
-            {tr("create")}
+            {tr(despite ? "createAnyway" : "create")}
           </SubmitButton>
           {unavailable ? <p className="-mt-2 text-xs text-muted">{tr("pickOtherDates")}</p> : null}
           <LinkButton href="/reservations" fullWidth>
@@ -608,6 +751,6 @@ export function StaffBookingForm({
           <p className="text-xs text-muted">{tr("sideEffects")}</p>
         </div>
       </Card>
-    </form>
+    </KeptForm>
   );
 }

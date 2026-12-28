@@ -19,7 +19,7 @@ through the same pipeline as any OTA, and a direct booking enters through the sa
 Consequences we want:
 
 - one booking-creation code path for OTA, direct, and staff/walk-in
-  ([08 §8.9](./08-operations-and-turnover.md#89-direct-and-walk-in-bookings));
+  ([08 §8.11](./08-operations-and-turnover.md#811-direct-and-staff-bookings));
 - availability decrements identically, so direct sales cannot overbook the OTAs;
 - channel-mix reporting includes direct without special-casing;
 - rate parity is visible against real OTA prices in one table.
@@ -104,42 +104,113 @@ payment application / Stripe tokenisation app is supported for properties alread
 With no processor configured in production, a payment is declined with "online payment is not
 available" (pay-at-property rates still book); the demo's fake provider never runs in production.
 
-- Policy-driven guarantee: card-on-file, deposit (fixed or %), full prepayment, or
-  pay-at-property. The settings form takes amounts in the property currency and
-  percentages in % (deposit, VAT, city tax, extras, amount promo codes); the action converts
-  them exactly to minor units and basis points, and a value that does not read is refused
-  with the field named, before anything is saved.
+- What a guest pays, when, and which card pays it is one agreement: the **payment plan** of the
+  listing (§10.4c). A listing that no plan covers falls back to the guarantee of its engine
+  settings: card-on-file, part of the price (fixed or %), full prepayment, or pay-at-property. The
+  settings form takes amounts in the property currency and percentages in % (deposit, VAT, city
+  tax, extras, amount promo codes); the action converts them exactly to minor units and basis
+  points, and a value that does not read is refused with the field named, before anything is saved.
 - SCA / 3-D Secure where applicable; failures surface as recoverable, with a retry
   that does not lose the booking form.
 - **We never see a PAN.** Card fields are provider-hosted elements; our servers
   receive a token ([13](./13-nfr-security-compliance.md)).
-- Refunds and cancellation fees are computed from the policy and executed under
-  step-up auth.
+- Refunds reach the card they came from by themselves. Cancellation fees are computed from the
+  policy, and staff give money back or settle a deposit under step-up auth
+  ([08 §8.9](./08-operations-and-turnover.md#89-folios-charges-and-invoices)).
 - Multi-currency: display currency vs charge currency always stated explicitly.
 - The checkout ("Almost there") is numbered sections — who is staying, payment, and
   the guest ticking that they accept the rate's cancellation policy, written out
   with its free-until date — beside a summary of the stay and the itemised quote with
-  what is due now. The accept box is required; the pay button says the amount.
+  what is due now and every later payment with its day. The accept box is required; the pay button
+  says the amount, and right above it stands what the card pays later (PAY-3).
+- A guest who paid for a room that is gone by then (the hold ran out while their bank thought) gets
+  the money back at once and is told so; the booking is never made afterwards.
 
 ## 10.4b Payment rules
 
-An organisation collects a direct booking in named instalments (`payment_rule`): a share of the
-stay, a fixed amount, or everything still owed, due at booking confirmation or a number of days
-before or after arrival, scoped to properties and channels and applied in `position` order. A
-rule never overshoots the stay: each takes at most what is unallocated, and a `remainder` rule
-closes the plan exactly. A moment already past is due on the day of booking, never in the past.
+Payment rules, one instalment each, became payment plans (§10.4c) in December 2026. A workspace that
+still has rules reads them as plans, those with the same reach together, and writes them as plans
+the first time one is saved. `/financials/payment-rules` and `/booking-engine/payments` redirect.
 
-`planPayments()` in `packages/core/src/booking-engine/payment-rules.ts` is the pure function,
-covered by property tests; confirmation writes the instalments due after today into
-`payment_schedule`, and the daily `payments.collect` job charges each one through the
-`PaymentProvider` with `schedule:<id>` as the idempotency key, records it on the folio, and
-cancels the rest when a booking is cancelled. Attempts stop after six failures. The console page
-is Financials → Payment rules (the design canvas puts it with money; `/booking-engine/payments`
-redirects there): what the rules collected and refunded in 30 days, failed charges and deposits
-held, the rules in the order they run with an editor under each row, and the rules worked on a
-1 000.00 stay and on the same stay grown to 1 500.00, instalment by instalment. Recomputing the
-schedule of a booking whose total changes after confirmation is not built yet; the page shows
-what the rules would ask for, not a recomputation that happened.
+## 10.4c Payment plans
+
+**Personas:** the owner-operator and `finance` write a plan; the guest reads it as days and amounts.
+
+Splitting a payment is common among the products we read. What their users complain about is the rest
+of the story: "You change a reservation amount but the scheduled payment does not automatically
+update" ([research](../research/2026-12-competitors-version-a.md), section 3). So one plan says
+everything a guest pays, the damage deposit included, with an example stay beside it that runs through
+the very code that asks for the money, and the days and amounts of a stay are worked out again
+whenever the stay changes.
+
+- **PAY-1 One plan per booking, never two.** A plan has one or more parts (a share, a fixed amount,
+  or the rest) due when they book, some days before arrival, on the day they arrive or some days
+  after it, and optionally a damage deposit
+  ([08 §8.9b](./08-operations-and-turnover.md#89b-damage-deposits)). A plan written for a listing goes
+  before one for all of them, one that names a channel before one that does not, then the order they
+  stand in (`planFor`). A plan with fixed amounts applies only to stays in its currency. A plan that
+  others always come before says so on its row.
+- **PAY-2 An agreement, not a rule.** `planPayments` turns the plan into the days and amounts of
+  this stay when it is booked: what is already past is due on the day of booking, no part takes more
+  than is left, and what the parts leave open is paid on arrival. The booking keeps those terms
+  (`payment_schedule`), so a plan that changes later changes nothing for guests who have booked.
+  When the stay itself changes (dates, an extra, a discount), `stayMoney` works the same terms
+  through again: what was paid counts first, the rest follows the plan. A part due on the day they
+  arrive is paid at the door and is never charged or asked for by itself. A stay that is cancelled,
+  or that nobody came for ([08 §8.4c](./08-operations-and-turnover.md#84c-a-guest-who-never-came)),
+  owes its fee and what was used, at once; collecting that is for a person, and the agreement rests
+  as it stands in case the guest comes after all.
+- **PAY-3 A card is kept only with a yes.** Where the plan has later parts and the card processor can
+  keep a card, the sentence above the pay button names each later day and amount, and that sentence
+  is what the guest agrees to (`paymentSentences`). With nothing to pay today the card is only
+  checked. We store the processor's reference and the last four digits, never a number.
+  The guest can take the card back at any time on their own page, and staff can too.
+- **PAY-4 Channels.** Bookings from Booking.com, Vrbo, Expedia and the others follow a plan where the
+  guest pays the host (Channex `payment_collect = property`). Where the channel collects, or does not
+  say, nobody is asked for money they may have paid already. **Airbnb guests are never asked for
+  money**: no plan can be made for Airbnb. Stays a channel hands over on the day it is connected were
+  agreed long ago and stay as they are; staff can put a single stay on the plan from its page.
+- **PAY-5 It works without a card processor.** The plan still says who owes what and when, Today and
+  Financials still show who is late, and the host's own words on how to pay (bank details, say)
+  stand where the card field would be.
+- **The page** (Financials › Payment plans) shows what the plans did in the last 30 days, the plans
+  in the order they apply with a switch each, whether guests are written to by themselves, and the
+  words on how to pay. Ready-made plans start the first one. The editor has four boxes (what
+  and when, the deposit, for which bookings, the name) and an example stay: the days as a timeline,
+  and the sentences the guest will read, both from the code that runs.
+
+`packages/core/src/booking-engine/payment-plans.ts` and `stay-money.ts` hold the rules, covered by
+property tests: the parts always add up to the price, whatever was paid, changed or refunded.
+
+## 10.4d Collecting
+
+**Personas:** the guest pays; `finance` and the front office only see what needs a person.
+
+- **COL-1 What falls due is collected by itself.** The hourly job (`payments.collect`) works between
+  nine and eight in the evening where the property is. A kept card is charged on its day, after a
+  notice three days before and with a receipt. A bank that refuses is tried again after 1, 2, 3, 4
+  and 5 days. The guest is asked for another way to pay in the same minute as the first refusal, and
+  then like everybody without a card: on the day, three days later and four days after that.
+- **COL-2 Then a person takes over, and knows it.** After the third ask nothing is sent any more:
+  the reservation, Today and Financials say "your turn". Until then every one of them says what
+  happens next and when, from the same function the job uses (`nextSteps`).
+- **COL-3 Nobody pays twice and nothing is forgotten.** Every try is written down before the card
+  processor is asked (`payment_attempt`), with a key that makes the same question safe to repeat. An
+  answer that got lost is looked up by the sweep every minute (`payments.sweep`): a charge that went
+  through is recorded, one that never arrived is let go. Refunds and deposits work the same way; one
+  that nobody heard of for 20 hours goes to a person, because the processor forgets its keys.
+- **COL-4 The guest's own page** (`/guest/pay`) is where every message about money leads: what the
+  stay costs, what came in, what is due and when, a card for what is due or for all of it, the
+  deposit, the card we keep with a way to take it back, and the host's words on other ways to pay.
+  The browser never sends an amount. A check by the bank, the processor's own page and an answer
+  that is late all come back to one sentence above the button.
+- **COL-5 Messages** are written in the guest's language (eight of them), go out on the channel the
+  guest writes on, name the amount and the day, and are not counted against the automation limits of
+  [09 §9.4](./09-messaging-and-inbox.md). "Reminders" switches them off for the workspace; a silenced
+  listing stays silent. Links to our own page never go to Airbnb guests.
+- **COL-6 By hand.** On the reservation: charge the kept card now, ask to pay (message with a link),
+  copy a link to pay, record a payment, put the stay on the plan, ask for a deposit
+  ([08 §8.9](./08-operations-and-turnover.md#89-folios-charges-and-invoices)).
 
 ## 10.5 Direct-only commercial tools
 
@@ -151,6 +222,10 @@ what the rules would ask for, not a recomputation that happened.
   posted to the folio as charges.
 - **Abandonment recovery** — an optional email to a guest who entered contact
   details and did not complete, subject to consent, throttled, and off by default.
+- **News.** The box "send me offers" is never ticked beforehand. A yes stands on the guest's page
+  with its day and counts for the person, whichever stay it was given with; the latest answer
+  counts, and the host can write down a no at any time ([08
+  GST-4](./08-operations-and-turnover.md#812-guests)).
 - **Best-rate messaging** — an honest comparison against the mapped OTA price for
   the same dates, using our own parity data rather than a scraped guess.
 
@@ -159,42 +234,48 @@ what the rules would ask for, not a recomputation that happened.
 Magic-link authenticated, scoped to one booking, no account required.
 
 - View and download the reservation and invoice.
-- **Online pre-check-in**: guest details, ID/passport upload where legally
-  required, arrival time, preferences — feeding the front desk board and cutting
-  arrival queues.
+- **Online pre-check-in**: guest details, ID/passport upload where legally required, arrival time,
+  preferences — feeding the front desk board and cutting arrival queues. The hour becomes the
+  expected arrival of the reservation, and what the guest asks for stands there beside what they
+  wrote when booking; the form opens with what they said before, so nobody is asked twice ([05
+  BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)).
 - Purchase extras and upgrades.
 - **Access code reveal** at the configured time before arrival, plus arrival
   instructions and house manual — the portal is how guests reach an empty flat.
 - Message the property (creating a `direct` thread in the unified inbox).
-- Self-service cancellation or date change **only where the policy allows it**,
-  with the fee shown before confirming.
+- The money (§10.4d): what is due and when, a payment, the deposit, the card we keep.
+- Self-service cancellation or date change **only where the policy allows it**, with the fee and
+  what comes back shown before confirming. A stay that a channel sold is cancelled on that channel,
+  and the page says so by name: cancelled only here, the guest would lose a room the channel still
+  thinks they have.
 - Post-stay: invoice, review link.
 
 Security: single-use, short-lived, rate-limited links; no enumeration of other
 bookings; every portal action audited as an `actor_type = guest` entry.
 
 **The check-in board** (Reservations › Check-in, design canvas November 2026; persona
-`reservations_agent`) is the staff side of pre-check-in: tiles for arrivals in the next seven
-days, forms done (with how many are missing), reminders a before-arrival automation will still
-send, and registrations to file (shown as "—" until a filing integration exists: SEF, Alloggiati
-and the like are not connected). The table lists everyone arriving within seven days or in
-house: the form state (done, missing n guests, not started; a saved form with no names counts
-the booker), guests listed of guests expected, whether an ID is on file (the portal has no
-upload yet, so this reads "—"), the balance in words and the door code (code ready from its
-validity start, sent once delivered, not issued). Rows that still need the form are amber.
-**Send reminders · n** writes one staff message per unfinished arrival on the booking's thread,
-in the guest's language, with a fresh portal link (`message:send`). **Export registrations**
-downloads the named guests as CSV (`booking:read_pii`, audited). "What guests fill in" lists what
-the portal actually asks; "Rules" states how the code release and reminders work today rather
-than offering settings that do nothing. Hotel-kind portfolios reach the front desk from here.
+`reservations_agent`) is the staff side of pre-check-in: tiles for arrivals in the next seven days,
+forms done (with how many are missing), reminders a before-arrival automation will still send, and
+registrations to file (shown as "—" until a filing integration exists: SEF, Alloggiati and the like
+are not connected). The table lists everyone arriving within seven days or in house: when they come
+and what they ask for, the form state (done, missing n guests, not started; a saved form with no
+names counts the booker), guests listed of guests expected, whether an ID is on file (the portal has
+no upload yet, so this reads "—"), the balance in words and the door code (code ready from its
+validity start, sent once delivered, not issued). Rows that still need the form are amber. **Send
+reminders · n** writes one staff message per unfinished arrival on the booking's thread, in the
+guest's language, with a fresh portal link (`message:send`). **Export registrations** downloads the
+named guests as CSV (`booking:read_pii`, audited). "What guests fill in" lists what the portal
+actually asks; "Rules" states how the code release and reminders work today rather than offering
+settings that do nothing. Hotel-kind portfolios reach the front desk from here.
 
 Layout: the manager's brand and the booking reference in the header; a dark card
 that greets the guest by first name and counts down to arrival, with the times, a
 "Message <host>" jump to the thread, directions (a plain link to OpenStreetMap, no
 embedded map, BE-11), an `.ics` download and the door-code panel; then pre-check-in,
 the published guide sections, the house manual and check-out as tiles; then the bill
-(paid and balance, extras, cancel with its fee) beside the messages. One column on a
-phone.
+(the price as it was booked, what was added since, what is paid and what is still to come with its
+day, extras, cancel with its fee) beside the messages. When something is due or a deposit can be
+left, a tile above everything says so and leads to the payment page. One column on a phone.
 
 ## 10.6b Guest guide
 
@@ -226,6 +307,12 @@ PMS can do about repetitive guest messages, and it needs no AI: the guide *is* t
   (§10.6). A stay with no access credential uses the stay's own window instead, opening
   `access_reveal_hours` before arrival and closing at departure, so the guest is never
   left without the network.
+- **GUIDE-3 — a guest who does not come reads nothing about getting in.** Once a stay is cancelled,
+  or marked as one nobody came for ([08
+  §8.4c](./08-operations-and-turnover.md#84c-a-guest-who-never-came)), the page shows no guide, no
+  house manual and no door code, whatever the hour: by then the key safe and the Wi-Fi they describe
+  belong to the next guests. The page says instead what happened, what is still open and how to
+  write to the host. If they come after all, everything is back.
 - **The guide is template variables.** Every section is readable from any message template
   as `{{guide.<section>}}`, and every field as `{{guide.<section>_<field>}}`, so the
   pre-arrival message answers the question before it is asked. Unwritten sections are
@@ -284,7 +371,10 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   hold and hands the guest a new attempt key. Everything the guest typed (names, email, phone,
   requests, the marketing opt-in) comes back filled in, and the reason shows next to the confirm
   button in the guest's language (an engine code never reaches the screen; an unknown one reads
-  "We couldn't complete your booking and you haven't been charged").
+  "We couldn't complete your booking and you haven't been charged"). A guest the host does not want
+  back, recognised by their address or number and not by a name alone, is not taken: before anything
+  is charged the nights are free again, and the page asks them to contact the host directly, without
+  a reason ([08 GST-5](./08-operations-and-turnover.md#812-guests)).
 - **Payments (§10.4).** `StripePaymentProvider` speaks the PaymentIntents REST API over the
   `HttpTransport` port and is unit-tested with a fake transport; `FakePaymentProvider` drives
   tests and the demo (`tok_decline`, `tok_3ds`). The checkout marks a `data-payment-mount`
@@ -304,9 +394,10 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   back still gets the booking: the hold sweep reads the payment of an expired hold before
   giving the room back, converts a paid one at the price it quoted, and keeps one still being
   paid for 30 minutes past its expiry.
-  *Deferred:* card-on-file vaulting through a SetupIntent (the guarantee is accepted, no
-  instrument is stored in v0.6); multi-room bookings in one transaction (BE-3, one room type
-  per hold today).
+  Stripe keeps a card with the payment itself (`setup_future_usage`) or, with nothing to pay today,
+  through a SetupIntent, and holds an amount with `capture_method = manual`; Whop can do neither
+  here yet, so its guests get a link for the later parts and deposits are charged and refunded.
+  *Deferred:* multi-room bookings in one transaction (BE-3, one room type per hold today).
 - **Confirmation (BE-7).** Mail template `booking_confirmation` in the guest's locale with an
   `.ics` (`icsFor`) and the portal link. **Audit (BE-8):** hold, confirm, portal messages and
   cancellations are `actor_type = guest` audit entries on the org chain.

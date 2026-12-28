@@ -1,7 +1,8 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { Card, PageTitle } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { channelLabel, day } from "@/lib/format";
+import { day } from "@/lib/format";
+import { channelName } from "@/lib/channels";
 import { loadPortalReviews } from "../portal.actions";
 
 export async function generateMetadata() {
@@ -22,7 +23,7 @@ export default async function OwnerReviews() {
         {rows.map((r) => (
           <p key={r.id} className="border-t border-border py-1 text-xs">
             <strong>{t("ratingOutOf10", { rating: r.rating })}</strong> · {r.propertyTitle} ·{" "}
-            {channelLabel(r.ota, t("direct"))} · {day(r.insertedAt.slice(0, 10), locale)}: {r.body}
+            {channelName(r.ota, t("direct"))} · {day(r.insertedAt.slice(0, 10), locale)}: {r.body}
           </p>
         ))}
       </Card>

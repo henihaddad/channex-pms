@@ -1,7 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { Fragment, useActionState, useEffect, useState, useTransition } from "react";
+import { cardName } from "@pms/core";
 import {
+  assignUnitAction,
   changeDatesAction,
   issueCredentialAction,
   openGuestPortalAction,
@@ -9,22 +11,33 @@ import {
   revealGuestPii,
   revealInstrument,
   type ChangeDatesState,
+  type GuestContactDetails,
 } from "../reservations.actions";
-import { Alert, Button, DateInput, Select, SubmitButton } from "@/components/ui";
-import { money } from "@/lib/format";
+import {
+  Alert,
+  Button,
+  DateInput,
+  FieldError,
+  KeptForm,
+  Select,
+  SubmitButton,
+  cn,
+  useIdentity,
+} from "@/components/ui";
+import { colon, day, moment, money } from "@/lib/format";
 
-/** A small key hint next to a button ("C"). */
+/** A small key hint next to a button ("C"); not on a screen used with a finger. */
 export function Kbd({ children }: { children: string }) {
   return (
-    <kbd className="ms-1 rounded-md border border-current/25 px-1.5 py-px font-sans text-[11px] font-semibold opacity-70">
+    <kbd className="ms-1 rounded-md border border-current/25 px-1.5 py-px font-sans text-[11px] font-semibold opacity-70 pointer-coarse:hidden">
       {children}
     </kbd>
   );
 }
 
 /**
- * The page's single keys (Shortcuts board): C check in, D change dates, $ record a payment,
- * O open the guest portal. Each presses the visible control marked `data-hotkey`, so a key does
+ * The page's single keys (Shortcuts board): C check in, M move, D change dates, $ record a
+ * payment, O open the guest portal. Each presses the visible control marked `data-hotkey`, so a key does
  * exactly what the button does. Nothing fires while typing, with a modifier, or as the second
  * key of the console's "g" chord.
  */
@@ -48,7 +61,7 @@ export function ReservationHotkeys() {
         return;
       }
       if (Date.now() - lastG < 1200) return;
-      if (!["c", "d", "$", "o"].includes(k)) return;
+      if (!["c", "m", "d", "$", "o"].includes(k)) return;
       const target = document.querySelector<HTMLElement>(`[data-hotkey="${k}"]`);
       if (!target || target.getAttribute("aria-disabled") === "true") return;
       e.preventDefault();
@@ -61,23 +74,21 @@ export function ReservationHotkeys() {
 }
 
 const KINDS = ["door_code", "smart_lock", "lockbox", "key_handover"] as const;
-/** "14 Nov 15:00": the same reading as the server-rendered validity (UTC clock time). */
-const whenUtc = (iso: string, locale: string) =>
-  `${new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(iso))} ${iso.slice(11, 16)}`;
-
 /** The door code tile: masked until revealed (audited per view), or issued here. */
 export function DoorCodeTile({
   bookingId,
   propertyId,
   credential,
-  status,
+  open,
   labels,
   locale,
+  timeZone,
 }: {
   bookingId: string;
   propertyId: string;
   credential: { id: string; valueMasked: string; validity: string } | null;
-  status: string;
+  /** Whether anybody may still need a code for this stay. */
+  open: boolean;
   labels: {
     title: string;
     issue: string;
@@ -90,6 +101,8 @@ export function DoorCodeTile({
     kinds: Record<string, string>;
   };
   locale: string;
+  /** The property's: a code opens its door by the clock on its wall. */
+  timeZone: string;
 }) {
   const [shown, setShown] = useState<string>("");
   const [issued, setIssued] = useState<{ value: string; validity: string } | null>(null);
@@ -140,7 +153,7 @@ export function DoorCodeTile({
       ) : (
         <>
           <strong className="font-display text-lg font-bold text-muted">{labels.notIssued}</strong>
-          {status !== "cancelled" ? (
+          {open ? (
             <div className="mt-1 flex flex-col items-start gap-1.5">
               <Button
                 size="sm"
@@ -156,8 +169,8 @@ export function DoorCodeTile({
                     setIssued({
                       value: r.value,
                       validity: labels.validity
-                        .replace("{from}", whenUtc(r.validFrom, locale))
-                        .replace("{to}", whenUtc(r.validTo, locale)),
+                        .replace("{from}", moment(r.validFrom, timeZone, locale))
+                        .replace("{to}", moment(r.validTo, timeZone, locale)),
                     });
                   })
                 }
@@ -165,7 +178,9 @@ export function DoorCodeTile({
                 {labels.issue}
               </Button>
               <details className="text-xs text-muted">
-                <summary className="cursor-pointer hover:text-foreground">
+                <summary className="cursor-pointer list-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+                  {labels.kind}
+                  {colon(locale)}
                   {labels.kinds[type] ?? type} <span aria-hidden="true">▾</span>
                 </summary>
                 <Select
@@ -190,65 +205,93 @@ export function DoorCodeTile({
   );
 }
 
-/** Contact details stay sealed until a `booking:read_pii` reader asks; every reveal is audited. */
+/**
+ * How to reach the guest, and where they live when they said so. It stays sealed until a
+ * `booking:read_pii` reader asks; every reveal is audited.
+ */
 export function GuestContact({
   bookingId,
   guestId,
-  hasEmail,
-  hasPhone,
+  has,
   labels,
 }: {
   bookingId: string;
   guestId: string;
-  hasEmail: boolean;
-  hasPhone: boolean;
+  /** What is on file. `address`: the address or the company they gave for this stay. */
+  has: Record<"email" | "phone" | "address", boolean>;
   labels: {
     email: string;
     phone: string;
+    address: string;
+    company: string;
     onFile: string;
     none: string;
     reveal: string;
     revealedFor: string;
   };
 }) {
-  const [pii, setPii] = useState<{
-    name: string;
-    surname: string;
-    email: string | null;
-    phone: string | null;
-  } | null>(null);
+  const [pii, setPii] = useState<GuestContactDetails | null>(null);
   const [pending, start] = useTransition();
-  const value = (v: string | null | undefined, has: boolean) =>
-    pii ? (v ?? labels.none) : has ? labels.onFile : labels.none;
-  const reveal =
-    !pii && (hasEmail || hasPhone) ? (
-      <button
-        type="button"
-        className="ms-2 text-xs font-semibold text-accent underline"
-        disabled={pending}
-        data-testid="reveal-pii"
-        onClick={() => start(async () => setPii(await revealGuestPii({ bookingId, guestId })))}
-      >
-        {labels.reveal}
-      </button>
-    ) : null;
+  const { address, company } = pii ?? {};
+  const rows = [
+    { key: "email", on: has.email, value: pii?.email },
+    { key: "phone", on: has.phone, value: pii?.phone },
+    ...(has.address && (!pii || address)
+      ? [
+          {
+            key: "address",
+            on: true,
+            value:
+              address &&
+              [address.line, [address.postcode, address.city].filter(Boolean).join(" ")]
+                .filter(Boolean)
+                .join(", "),
+          } as const,
+        ]
+      : []),
+    ...(company
+      ? [
+          {
+            key: "company",
+            on: true,
+            value: [company.name, [company.numberKind, company.number].filter(Boolean).join(" ")]
+              .filter(Boolean)
+              .join(" · "),
+          } as const,
+        ]
+      : []),
+  ] as const;
+  const first = rows.find((r) => r.on)?.key;
   return (
     <>
-      <dt className="text-muted">{labels.email}</dt>
-      <dd className="min-w-0 truncate">
-        {value(pii?.email, hasEmail)}
-        {hasEmail ? reveal : null}
-      </dd>
-      <dt className="text-muted">{labels.phone}</dt>
-      <dd className="min-w-0">
-        {value(pii?.phone, hasPhone)}
-        {!hasEmail ? reveal : null}
-        {pii ? (
-          <span className="block text-xs text-muted" data-testid="guest-pii">
-            {labels.revealedFor.replace("{name}", `${pii.name} ${pii.surname}`)}
-          </span>
-        ) : null}
-      </dd>
+      {rows.map((r) => (
+        <Fragment key={r.key}>
+          <dt className="text-muted">{labels[r.key]}</dt>
+          <dd className="min-w-0 wrap-anywhere">
+            <bdi className="me-2">
+              {pii ? (r.value ?? labels.none) : r.on ? labels.onFile : labels.none}
+            </bdi>
+            {!pii && r.key === first ? (
+              <button
+                type="button"
+                className="text-xs font-semibold text-accent underline"
+                disabled={pending}
+                data-testid="reveal-pii"
+                onClick={() =>
+                  start(async () => setPii(await revealGuestPii({ bookingId, guestId })))
+                }
+              >
+                {labels.reveal}
+              </button>
+            ) : null}
+            {pii && r === rows.at(-1) ? (
+              <span className="block text-xs text-muted" data-testid="guest-pii">
+                {labels.revealedFor.replace("{name}", `${pii.name} ${pii.surname}`)}
+              </span>
+            ) : null}
+          </dd>
+        </Fragment>
+      ))}
     </>
   );
 }
@@ -261,7 +304,7 @@ export function OpenPortalButton({ bookingId, label }: { bookingId: string; labe
     <>
       <button
         type="button"
-        className="font-semibold text-accent hover:underline"
+        className="text-start font-semibold text-accent hover:underline"
         data-hotkey="o"
         data-testid="open-portal"
         disabled={pending}
@@ -301,8 +344,8 @@ export function InstrumentPanel({
   label: string;
   currency: string;
   locale: string;
-  /** "expires {expiry}", "Virtual card balance {amount} until {date}". */
-  words: { expires: string; vcc: string };
+  /** "expires {expiry}", "Virtual card balance {amount} until {date}", "does not work". */
+  words: { expires: string; vcc: string; refused: string };
 }) {
   const [rows, setRows] = useState<Array<{
     id: string;
@@ -311,39 +354,49 @@ export function InstrumentPanel({
     expiry: string | null;
     vccBalanceMinor: number | null;
     vccEffectiveTo: string | null;
+    refused: boolean;
   }> | null>(null);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  const identity = useIdentity();
   if (count === 0) return null;
+  const reveal = async () => {
+    if (!(await identity.ask(label))) return;
+    start(async () => {
+      try {
+        setRows(await revealInstrument({ bookingId }));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    });
+  };
   return (
-    <div className="text-sm">
+    <div className={cn("text-sm", rows && "basis-full")}>
       {rows ? (
         rows.map((i) => (
           <p key={i.id} className="font-mono text-xs">
-            {i.cardType} {i.maskedNumber} · {words.expires.replace("{expiry}", i.expiry ?? "?")}
+            {cardName(i.cardType, i.maskedNumber)} ·{" "}
+            {words.expires.replace("{expiry}", i.expiry ?? "?")}
             {i.vccBalanceMinor !== null
               ? ` · ${words.vcc
                   .replace("{amount}", money(i.vccBalanceMinor, currency, locale))
-                  .replace("{date}", i.vccEffectiveTo ?? "?")}`
+                  .replace(
+                    "{date}",
+                    i.vccEffectiveTo ? day(i.vccEffectiveTo.slice(0, 10), locale) : "?",
+                  )}`
               : ""}
+            {i.refused ? <span className="text-danger"> · {words.refused}</span> : null}
           </p>
         ))
       ) : (
         <Button
           size="sm"
-          variant="ghost"
+          variant="secondary"
           disabled={pending}
-          onClick={() =>
-            start(async () => {
-              try {
-                setRows(await revealInstrument({ bookingId }));
-              } catch (e) {
-                setError(e instanceof Error ? e.message : String(e));
-              }
-            })
-          }
+          onClick={() => void reveal()}
+          data-testid="reveal-card"
         >
-          {label} ({count})
+          {count > 1 ? `${label} (${String(count)})` : label}
         </Button>
       )}
       {error ? <p className="text-xs text-danger">{error}</p> : null}
@@ -377,7 +430,7 @@ export function ChangeDatesForm({
     return d.toISOString().slice(0, 10);
   };
   return (
-    <form
+    <KeptForm
       action={action}
       className="mt-3 flex flex-col gap-2"
       onChange={(e) => {
@@ -413,6 +466,54 @@ export function ChangeDatesForm({
       <SubmitButton size="sm" pendingLabel={labels.saving} testId="save-dates">
         {labels.save}
       </SubmitButton>
+    </KeptForm>
+  );
+}
+
+/** Which unit of its type a room of the booking gets; one that somebody else has cannot be picked. */
+export function AssignUnit({
+  bookingId,
+  propertyId,
+  bookingRoomId,
+  unitId,
+  units,
+  labels,
+}: {
+  bookingId: string;
+  propertyId: string;
+  bookingRoomId: string;
+  unitId: string | null;
+  units: ReadonlyArray<{ id: string; label: string; free: boolean }>;
+  labels: { unit: string; none: string; go: string };
+}) {
+  const [state, action] = useActionState(assignUnitAction, {});
+  return (
+    <form action={action} className="flex flex-col gap-1.5">
+      <input type="hidden" name="bookingId" value={bookingId} />
+      <input type="hidden" name="propertyId" value={propertyId} />
+      <input type="hidden" name="bookingRoomId" value={bookingRoomId} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          // what was saved, also after the form resets itself
+          key={unitId}
+          name="unitId"
+          defaultValue={unitId ?? ""}
+          className="max-w-xs"
+          size="sm"
+          aria-label={labels.unit}
+        >
+          <option value="">{labels.none}</option>
+          {units.map((u) => (
+            <option key={u.id} value={u.id} disabled={!u.free && u.id !== unitId}>
+              {u.label}
+            </option>
+          ))}
+        </Select>
+        <SubmitButton variant="secondary" size="sm" testId="move-room">
+          {labels.go}
+        </SubmitButton>
+      </div>
+      {state.error ? <FieldError>{state.error}</FieldError> : null}
     </form>
   );
 }

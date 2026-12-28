@@ -18,6 +18,8 @@ export const GET = withPermission.route<Callback>(
   "channel_account:manage",
   {
     scope: "organization",
+    // the password was asked for on the way out; the token says this is the same trip
+    stepUp: false,
     input: async (req) => {
       const q = req.nextUrl.searchParams;
       const jar = await cookies();

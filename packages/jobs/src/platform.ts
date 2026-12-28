@@ -1,4 +1,5 @@
 import {
+  CLOSING_DAYS,
   draftInvoice,
   dunningStep,
   nextTenantState,
@@ -8,6 +9,7 @@ import {
   trialEndsOn,
   DEFAULT_PLUGIN_POLICY,
   LocalDate,
+  Money,
   type BillingProvider,
   type CardSetup,
   type Clock,
@@ -20,6 +22,7 @@ import {
   type WorkKind,
 } from "@pms/core";
 import {
+  accountExport,
   asSystem,
   DrizzleAuditWriter,
   DrizzleOperatorRepository,
@@ -28,6 +31,7 @@ import {
   sql,
   withoutTenant,
   type Db,
+  type PluginRow,
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
@@ -64,10 +68,11 @@ export async function transitionTenant(
   by: { type: "user" | "system" | "automation"; id: string },
 ): Promise<{ from: string; to: string } | null> {
   const repo = repoFor(deps, tx, orgId);
-  const { state } = await repo.orgState();
-  const to = nextTenantState(state, event);
+  const { state, closing } = await repo.orgState();
+  const to = nextTenantState(state, event, closing);
   if (!to) return null;
-  await repo.setOrgState(to);
+  const since = deps.clock.now().toString();
+  await repo.setOrgState(to, to === "offboarding" ? { from: state, since } : null);
   await new DrizzleAuditWriter(tx, (x) => deps.crypto.sha256Hex(x)).append({
     orgId: orgId as never,
     actor: by,
@@ -482,7 +487,7 @@ export async function invoicePeriod(
           template: "billing_payment_failed",
           locale: "en",
           params: {
-            amount: String(built.draft.totalMinor / 100),
+            amount: Money.of(built.draft.totalMinor, built.draft.currency).toDecimalString(),
             currency: built.draft.currency,
             url: `${deps.appUrl ?? ""}/settings/billing`,
           },
@@ -573,7 +578,41 @@ export async function expireTrials(deps: PlatformDeps): Promise<number> {
 
 // ---- plugins (§12.7, ADR-0004) -----------------------------------------------------------------------------
 
-/** Move each plugin's outbox cursor forward and queue deliveries for the events it wants; then deliver what is due. */
+/**
+ * The publisher marks an event with the time its transaction began and we see it when that ends, so
+ * the last minutes are read again. No event is delivered twice (`queueDelivery`).
+ */
+const READ_AGAIN_MS = 5 * 60_000;
+const EVENTS_A_PAGE = 500;
+
+/** Queue a delivery for every event published since we last looked that the plugin wants. */
+async function queueDeliveries(
+  repo: DrizzlePlatformRepository,
+  plugin: PluginRow,
+  now: ReturnType<Clock["now"]>,
+): Promise<number> {
+  const installed = Date.parse(plugin.createdAt);
+  const looked = plugin.cursorAt ? Date.parse(plugin.cursorAt) : installed;
+  const from = Math.max(installed, looked - READ_AGAIN_MS);
+  let after: { publishedAt: string; id?: string } = { publishedAt: new Date(from).toISOString() };
+  let queued = 0;
+  for (;;) {
+    const events = await repo.publishedAfter(after, EVENTS_A_PAGE);
+    for (const e of events)
+      if (
+        pluginWants(plugin.manifest, e.type) &&
+        (await repo.queueDelivery(plugin.id, e.id, e.type, now.toString()))
+      )
+        queued++;
+    const last = events.at(-1);
+    if (!last || events.length < EVENTS_A_PAGE) break;
+    after = last;
+  }
+  await repo.moveCursor(plugin.id, now.toString());
+  return queued;
+}
+
+/** Queue what each plugin wants of the events published since the last run, then deliver what is due. */
 export async function deliverPluginEvents(
   deps: PlatformDeps,
   orgId?: string,
@@ -591,17 +630,8 @@ export async function deliverPluginEvents(
     out.queued += await asSystem(deps.db, org, async (tx) => {
       const repo = repoFor(deps, tx, org);
       let queued = 0;
-      for (const plugin of (await repo.plugins()).filter((p) => p.enabled)) {
-        const events = await repo.eventsAfterCursor(plugin);
-        for (const e of events) {
-          if (pluginWants(plugin.manifest, e.type)) {
-            await repo.queueDelivery(plugin.id, e.id, e.type, nowIso);
-            queued++;
-          }
-        }
-        const last = events.at(-1);
-        if (last) await repo.moveCursor(plugin.id, last.occurredAt, last.id);
-      }
+      for (const plugin of (await repo.plugins()).filter((p) => p.enabled))
+        queued += await queueDeliveries(repo, plugin, deps.clock.now());
       return queued;
     });
     const due = await asSystem(deps.db, org, (tx) => repoFor(deps, tx, org).dueDeliveries(nowIso));
@@ -723,7 +753,7 @@ export async function installPlugin(
   const id = await repoFor(deps, tx, orgId).installPlugin({
     ...input,
     secret,
-    cursorAt: deps.clock.now().toString(),
+    installedAt: deps.clock.now().toString(),
   });
   return { id, secret };
 }
@@ -748,7 +778,7 @@ export async function runExports(deps: PlatformDeps, orgId?: string): Promise<nu
       const repo = repoFor(deps, tx, org);
       let done = 0;
       for (const id of await repo.pendingExports()) {
-        const tables = await repo.exportTables();
+        const tables = await accountExport(tx, org, deps.crypto);
         const counts = Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length]));
         const bundle = JSON.stringify(
           {
@@ -774,15 +804,23 @@ export async function runExports(deps: PlatformDeps, orgId?: string): Promise<nu
   return n;
 }
 
+/** How long a sample portfolio lives; the settings page says so. */
+export const SAMPLE_KEPT_DAYS = 60;
+
 /** Tenants offboarding for longer than the grace period are purged; the certificate is the audit row on the operator log. */
-export async function purgeOffboardedTenants(deps: PlatformDeps, graceDays = 30): Promise<number> {
-  const cutoff = new Date(
-    Date.parse(deps.clock.now().toString()) - graceDays * 86_400_000,
-  ).toISOString();
+export async function purgeOffboardedTenants(
+  deps: PlatformDeps,
+  graceDays = CLOSING_DAYS,
+): Promise<number> {
+  const before = (days: number): string =>
+    new Date(Date.parse(deps.clock.now().toString()) - days * 86_400_000).toISOString();
   const rows = await withoutTenant(deps.db, (tx) =>
     rawRows<{ id: string }>(
       tx,
-      sql`select id from organization where state = 'offboarding' and archived_at is null and updated_at <= ${cutoff}::timestamptz`,
+      // a sample portfolio is thrown away by itself (spec 12 §12.3b): made-up data, no grace needed
+      sql`select id from organization where archived_at is null and (
+            (state = 'offboarding' and coalesce((settings#>>'{closing,since}')::timestamptz, updated_at) <= ${before(graceDays)}::timestamptz)
+            or (coalesce((settings->>'sample')::boolean, false) and created_at <= ${before(SAMPLE_KEPT_DAYS)}::timestamptz))`,
     ),
   );
   let n = 0;

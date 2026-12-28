@@ -15,6 +15,7 @@ export const GET = withPermission.route<{ id: string }>(
     const c = await container();
     const bundle = await new DrizzlePlatformRepository(ctx.tx, ctx.orgId, c.crypto).exportBundle(
       input.id,
+      c.clock.now().toString(),
     );
     if (!bundle) throw notFound();
     return new Response(bundle, {

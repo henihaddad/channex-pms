@@ -10,7 +10,16 @@ export interface Stay {
   unitId: string;
   arrivalDate: string;
   departureDate: string;
-  status: "new" | "modified" | "cancelled";
+  /** `no_show`: nobody came, so the unit is as clean as it was. */
+  status: "new" | "modified" | "cancelled" | "no_show";
+  /**
+   * For places sold in more than one way (spec 06 §6.2a), as room type ids: everything the stay
+   * sleeps in (`uses`), and what of that it takes every unit of (`fills`).
+   */
+  uses?: readonly string[];
+  fills?: readonly string[];
+  /** Booked through a listing somebody else plans the cleaning of: it only gets in the way here. */
+  elsewhere?: boolean;
 }
 
 /** What planning produces: one task per (unit, date, type) (spec 03 §3.6 TurnoverTask). */
@@ -61,18 +70,19 @@ export interface ChecklistProgress {
   photoRef?: string;
 }
 
-export interface RoutePoint {
+/** Where something is. `null` when nobody entered it: most listings and crews have no coordinates. */
+export interface Whereabouts {
+  lat: number | null;
+  lng: number | null;
+}
+export interface RoutePoint extends Whereabouts {
   id: string;
-  lat: number;
-  lng: number;
   /** ISO instant by which the task must be done. */
   deadline: string;
   durationMinutes: number;
 }
-export interface RouteWorker {
+export interface RouteWorker extends Whereabouts {
   id: string;
-  lat: number;
-  lng: number;
   /** ISO instant the worker can start. */
   startsAt: string;
   capacityMinutes: number;
@@ -133,9 +143,17 @@ export interface Payment {
   method: PaymentMethod;
   amountMinor: number;
   receivedAt: string;
-  /** Captured, or a held deposit (pre-authorisation) not yet captured. */
-  state: "captured" | "held" | "released" | "refunded";
+  /**
+   * `captured`: money in. `refunded` with a negative amount: money given back, `refundOf` names
+   * the payment it came from. `refunding` / `failed`: a refund on its way, or one the card
+   * processor refused. `held` / `released`: a deposit from before deposits had a table of their own.
+   */
+  state: "captured" | "held" | "released" | "refunded" | "refunding" | "failed";
   reason?: string;
+  /** The payment this row gives money back from. */
+  refundOf?: Id;
+  /** The card processor's name for it: only such a payment can be given back to the card. */
+  providerRef?: string;
 }
 
 export interface TouristTaxRule {

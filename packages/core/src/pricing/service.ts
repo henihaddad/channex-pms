@@ -1,6 +1,8 @@
 import { LocalDate } from "../shared/local-date.js";
 import type { RestrictionValues } from "../inventory/ari.js";
 import type {
+  PricingGuardRails,
+  RailBreach,
   RateImportInput,
   RateImportPlan,
   RateImportProvider,
@@ -50,17 +52,27 @@ export function planRateImport(
     inverse: [],
     cellCount: 0,
     refused: [],
+    overridden: [],
     unmapped: [],
     held: [],
+    replaced: [],
     outsideHorizon: [],
     samples: [],
-    warnings: [],
   };
   const refused: RefusedRow[] = [];
+  const overridden: RefusedRow[] = [];
   const unmapped: RateImportRow[] = [];
   const held: RateImportRow[] = [];
+  const replaced: RateImportRow[] = [];
   const outside: RateImportRow[] = [];
-  const rails = input.guardRails ?? {};
+  const railsFor = (ratePlanId: string): PricingGuardRails => {
+    const own = input.planLimits?.get(ratePlanId);
+    return {
+      ...input.guardRails,
+      floorMinor: own?.floorMinor ?? input.guardRails?.floorMinor ?? null,
+      ceilingMinor: own?.ceilingMinor ?? input.guardRails?.ceilingMinor ?? null,
+    };
+  };
   const holdMs = (input.holdHours ?? HOLD_HOURS) * 3_600_000;
   const now = Date.parse(input.nowIso);
   const today = input.nowIso.slice(0, 10);
@@ -76,28 +88,31 @@ export function planRateImport(
       continue;
     }
     const before = current.get(cellKey(ratePlanId, row.date)) ?? {};
+    const after: RestrictionValues = { ...before, rate: row.priceMinor };
+    if (row.minStay !== undefined && row.minStay !== null) after.minStay = row.minStay;
+    const delta = diff(before, after);
+    // the night is so already: there is nothing to refuse, to hold back or to write
+    if (Object.keys(delta).length === 0) continue;
 
     // YR-5: a human edited this cell recently, so automation does not fight them. A
     // timestamp in the future (clock skew) holds the cell too: erring toward the human is
     // the only safe direction here.
     const editedAt = input.manualEditedAt?.get(cellKey(ratePlanId, row.date));
-    if (editedAt && now - Date.parse(editedAt) < holdMs) {
+    const byHand = editedAt !== undefined && now - Date.parse(editedAt) < holdMs;
+    if (byHand && !input.replaceHeld) {
       held.push(row);
       continue;
     }
 
     // YR-2: absolute guard rails, refused with a reason rather than clamped
-    const reason = railBreach(row.priceMinor, before.rate, rails);
+    const reason = railBreach(row.priceMinor, before.rate, railsFor(ratePlanId));
     if (reason && !input.override) {
       refused.push({ row, reason });
       continue;
     }
-    if (reason) plan.warnings.push(`guard rail overridden: ${reason} on ${row.date}`);
+    if (reason) overridden.push({ row, reason });
+    if (byHand) replaced.push(row);
 
-    const after: RestrictionValues = { ...before, rate: row.priceMinor };
-    if (row.minStay !== undefined && row.minStay !== null) after.minStay = row.minStay;
-    const delta = diff(before, after);
-    if (Object.keys(delta).length === 0) continue;
     plan.changes.push({ ratePlanId, date: row.date, values: delta });
     plan.inverse.push({ ratePlanId, date: row.date, values: inverse(before, after) });
     plan.cellCount += 1;
@@ -105,17 +120,11 @@ export function planRateImport(
   }
 
   plan.refused = refused;
+  plan.overridden = overridden;
   plan.unmapped = unmapped;
   plan.held = held;
+  plan.replaced = replaced;
   plan.outsideHorizon = outside;
-  if (unmapped.length > 0)
-    plan.warnings.push(
-      `${String(new Set(unmapped.map((r) => r.listingRef)).size)} listing(s) the engine prices are not mapped here`,
-    );
-  if (held.length > 0)
-    plan.warnings.push(
-      `${String(held.length)} night(s) left alone: edited by hand inside the ${String(input.holdHours ?? HOLD_HOURS)} h hold`,
-    );
   return plan;
 }
 
@@ -124,16 +133,16 @@ export function railBreach(
   priceMinor: number,
   currentMinor: number | undefined,
   rails: RateImportInput["guardRails"] = {},
-): string | null {
-  if (priceMinor < 0) return "a negative price";
+): RailBreach | null {
+  if (priceMinor < 0) return { kind: "negative" };
   if (rails.floorMinor != null && priceMinor < rails.floorMinor)
-    return `below the floor (${String(priceMinor)} < ${String(rails.floorMinor)})`;
+    return { kind: "floor", limitMinor: rails.floorMinor };
   if (rails.ceilingMinor != null && priceMinor > rails.ceilingMinor)
-    return `above the ceiling (${String(priceMinor)} > ${String(rails.ceilingMinor)})`;
+    return { kind: "ceiling", limitMinor: rails.ceilingMinor };
   if (rails.maxChangeBps != null && currentMinor !== undefined && currentMinor > 0) {
     const moveBps = Math.round((Math.abs(priceMinor - currentMinor) * 10_000) / currentMinor);
     if (moveBps > rails.maxChangeBps)
-      return `a ${String(Math.round(moveBps / 100))} % move, over the ${String(Math.round(rails.maxChangeBps / 100))} % limit`;
+      return { kind: "move", moveBps, limitBps: rails.maxChangeBps };
   }
   return null;
 }

@@ -44,3 +44,15 @@ export const stepUpRequired = (permission: string) =>
 export const badRequest = (detail: string, issues?: unknown) =>
   new HttpProblem(400, "bad_request", "Invalid input", detail, issues ? { issues } : {});
 export const notFound = () => new HttpProblem(404, "not_found", "Not found");
+
+/**
+ * Postgres refused a value that is not an id (22P02): somebody opened a mistyped or cut-off
+ * address. That is "not found", never a crash.
+ */
+export function isMalformedId(e: unknown): boolean {
+  let x = e;
+  for (let depth = 0; x instanceof Error && depth < 4; depth++, x = x.cause)
+    if ((x as Error & { code?: unknown }).code === "22P02" && x.message.includes("type uuid"))
+      return true;
+  return false;
+}
