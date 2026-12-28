@@ -208,7 +208,9 @@ test("guest message → inbox → template reply; note never leaves; automation 
   await page.goto("/reservations/requests");
   const reqRow = page.getByTestId("request-row").first();
   await expect(reqRow).toHaveAttribute("data-state", "open");
-  await expect(reqRow).toContainText(`${q1} → ${q2}`);
+  await expect(reqRow).toContainText(
+    new RegExp(`${String(Number(q1.slice(8)))}.* → .*${String(Number(q2.slice(8)))} `),
+  );
   await expect(reqRow).toContainText("Respond by");
   await reqRow.getByTestId("request-preapprove").click();
   await expect(page.getByTestId("request-card").first()).toHaveAttribute("data-state", "deciding");

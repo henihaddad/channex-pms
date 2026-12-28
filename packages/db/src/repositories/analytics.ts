@@ -6,6 +6,7 @@ import {
   type Snapshot,
   type ChannelRow,
   type AlertCandidate,
+  type AlertFacts,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
@@ -102,9 +103,11 @@ export interface AlertRow {
   type: string;
   key: string;
   severity: string;
+  /** Plain English; a page words `facts` in the reader's language when there are any. */
   title: string;
   detail: string;
   link: string;
+  facts: AlertFacts | null;
   state: string;
   raisedOn: string;
   createdAt: string;
@@ -874,6 +877,7 @@ export class DrizzleAnalyticsRepository {
       period: string;
       statementMinor: number;
       reportMinor: number;
+      currency: string;
     }>
   > {
     const rows = await rawRows<{
@@ -884,9 +888,10 @@ export class DrizzleAnalyticsRepository {
       billed: number;
       restated: number;
       report: number;
+      currency: string;
     }>(
       this.tx,
-      sql`select st.id, st.property_id, p.title, st.period_from::text,
+      sql`select st.id, st.property_id, p.title, st.period_from::text, st.currency,
              coalesce((select sum(l.amount_minor) from owner_statement_line l where l.statement_id = st.id and l.kind = 'booking_revenue'), 0) as billed,
              coalesce((select sum(l.amount_minor) from owner_statement_line l join owner_statement st2 on st2.id = l.statement_id where st2.agreement_key = st.agreement_key and st2.state <> 'void' and l.kind = 'adjustment' and l.basis->>'originStatementId' = st.id::text), 0) as restated,
              coalesce((select sum(f.room_revenue_minor) from fact_room_night f where f.property_id = st.property_id and f.status = 'confirmed' and f.date >= st.period_from and f.date < st.period_to), 0) as report
@@ -901,6 +906,7 @@ export class DrizzleAnalyticsRepository {
       period: r.period_from.slice(0, 7),
       statementMinor: num(r.billed) + num(r.restated),
       reportMinor: num(r.report),
+      currency: r.currency,
     }));
   }
 
@@ -918,7 +924,14 @@ export class DrizzleAnalyticsRepository {
         this.tx,
         sql`select id from alert where org_id = ${this.orgId} and type = ${c.type} and key = ${c.key} and state in ('open', 'acknowledged') limit 1`,
       );
-      if (open) continue; // ALRT-1: one live alert per condition
+      if (open) {
+        // ALRT-1: one live alert per condition, and it says how the condition is today
+        await this.tx.execute(
+          sql`update alert set severity = ${c.severity}, title = ${c.title}, detail = ${c.detail}, link = ${c.link}, facts = ${JSON.stringify(c.facts)}::jsonb
+            where id = ${open.id} and (title, detail, facts) is distinct from (${c.title}, ${c.detail}, ${JSON.stringify(c.facts)}::jsonb)`,
+        );
+        continue;
+      }
       const rows = await this.tx
         .insert(s.alert)
         .values({
@@ -931,6 +944,7 @@ export class DrizzleAnalyticsRepository {
           title: c.title,
           detail: c.detail,
           link: c.link,
+          facts: c.facts,
           raisedOn: today,
         })
         .onConflictDoNothing({
@@ -960,12 +974,13 @@ export class DrizzleAnalyticsRepository {
       title: string;
       detail: string;
       link: string;
+      facts: AlertFacts | null;
       state: string;
       raised_on: string;
       created_at: string;
     }>(
       this.tx,
-      sql`select id, property_id, type, key, severity, title, detail, link, state, raised_on::text, created_at::text from alert where org_id = ${this.orgId} ${state ? sql`and state = ${state}` : sql``} order by case severity when 'critical' then 0 when 'warning' then 1 else 2 end, created_at desc limit ${limit}`,
+      sql`select id, property_id, type, key, severity, title, detail, link, facts, state, raised_on::text, created_at::text from alert where org_id = ${this.orgId} ${state ? sql`and state = ${state}` : sql``} order by case severity when 'critical' then 0 when 'warning' then 1 else 2 end, created_at desc limit ${limit}`,
     );
     return rows.map((r) => ({
       id: r.id,
@@ -976,6 +991,7 @@ export class DrizzleAnalyticsRepository {
       title: r.title,
       detail: r.detail,
       link: r.link,
+      facts: r.facts,
       state: r.state,
       raisedOn: r.raised_on,
       createdAt: r.created_at,

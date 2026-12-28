@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { channelBucket } from "@pms/core";
 import { Card, DataTable, LinkButton, PageHeader, SectionTitle, Stat } from "@/components/ui";
 import { BUCKET_COLOR, Legend, StackedBars, amounts } from "@/components/finance";
-import { channelLabel, dayMonth, money } from "@/lib/format";
+import { channelLabel, dayMonth, money, percent, signed } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { loadFinancialOverview, loadFinancials } from "./financials.actions";
 import { TransactionsTable } from "./transactions-table";
@@ -72,7 +72,11 @@ export default async function FinancialsPage() {
             change === null
               ? t("revenueMtdHint")
               : t("vsSameDays", {
-                  change: `${change >= 0 ? "+" : ""}${String(change)}%`,
+                  change: signed(
+                    change >= 0 ? "+" : "−",
+                    percent(Math.abs(change), { ratio: false, locale }),
+                    locale,
+                  ),
                   month: monthName(prevMonthOf(o.month), locale),
                 })
           }
@@ -105,7 +109,7 @@ export default async function FinancialsPage() {
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(300px,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(300px,1fr)]">
         <div className="flex min-w-0 flex-col gap-5">
           <Card
             title={t("revenueByMonth")}
@@ -236,10 +240,11 @@ export default async function FinancialsPage() {
 
       <SectionTitle>{t("waiting")}</SectionTitle>
       <p className="-mt-4 max-w-[640px] text-sm text-muted">{t("lead")}</p>
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
         <Card title={t("statementsToApprove")} description={t("statementsToApproveHint")}>
           <DataTable
             testId="statements-to-approve"
+            stack
             columns={[t("owner"), t("period"), { label: t("net"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.statementsToApprove.map((s) => [
@@ -260,6 +265,7 @@ export default async function FinancialsPage() {
         <Card title={t("statementsToSend")} description={t("statementsToSendHint")}>
           <DataTable
             testId="statements-to-send"
+            stack
             columns={[t("owner"), t("period"), { label: t("net"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.statementsToSend.map((s) => [
@@ -280,6 +286,7 @@ export default async function FinancialsPage() {
         <Card title={t("payoutsToRecord")} description={t("payoutsToRecordHint")}>
           <DataTable
             testId="payouts-to-record"
+            stack
             columns={[t("owner"), t("state"), { label: t("amount"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.payoutsToRecord.map((p) => [
@@ -296,6 +303,7 @@ export default async function FinancialsPage() {
         <Card title={t("expensesToApprove")} description={t("expensesToApproveHint")}>
           <DataTable
             testId="expenses-to-approve"
+            stack
             columns={[t("property"), t("what"), { label: t("amount"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.expensesToApprove.map((e) => [

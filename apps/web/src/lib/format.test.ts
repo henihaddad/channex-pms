@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { channelLabel, day, elapsed, money, nightsBetween, percent, signed, stay } from "./format";
+import {
+  channelLabel,
+  day,
+  dayClock,
+  elapsed,
+  fromTo,
+  money,
+  nightsBetween,
+  percent,
+  signed,
+  stay,
+} from "./format";
 
 describe("format", () => {
   it("writes money as the design does", () => {
@@ -43,6 +54,16 @@ describe("format", () => {
     expect(stay("2026-11-30", "2026-12-02")).toMatch(/30 Nov → .* 2 Dec$/);
     expect(stay("2026-11-14", "2026-11-17", "ar")).toMatch(/14 ← /);
     expect(nightsBetween("2026-11-14", "2026-11-17")).toBe(3);
+  });
+  it("points from the first to the second in the direction the line runs", () => {
+    expect(fromTo("4 Dec", "9 Dec")).toBe("4 Dec → 9 Dec");
+    expect(fromTo("4", "9", "ar")).toBe("4 ← 9");
+  });
+  it("puts an instant on the clock of the place, also when a channel leaves the zone out", () => {
+    expect(dayClock("2026-10-04T13:00:00.000Z", "Europe/Paris")).toBe("4 Oct 15:00");
+    expect(dayClock("2026-10-04T23:30:00Z", "Europe/Paris")).toBe("5 Oct 01:30");
+    expect(dayClock("2026-10-04T13:00:00.705728", "Europe/Paris")).toBe("4 Oct 15:00");
+    expect(dayClock("2026-10-04 13:00:00+00", "Europe/Paris")).toBe("4 Oct 15:00");
   });
   it("writes elapsed time", () => {
     const now = new Date("2026-11-08T12:00:00Z");

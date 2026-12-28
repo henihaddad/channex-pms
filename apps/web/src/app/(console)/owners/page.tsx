@@ -214,7 +214,8 @@ export default async function OwnersPage() {
                 {t("generateFor", { month: periodName })}
               </SubmitButton>
             </form>
-            <LinkButton href="#add-owner" variant="secondary" size="sm">
+            {/* the page's own button is in view on a phone */}
+            <LinkButton href="#add-owner" variant="secondary" size="sm" className="max-sm:hidden">
               + {t("addOwner")}
             </LinkButton>
           </>
@@ -229,6 +230,7 @@ export default async function OwnersPage() {
         ) : (
           <DataTable
             testId="owners-table"
+            stack
             columns={[
               t("owner"),
               t("properties"),

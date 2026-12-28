@@ -3,6 +3,7 @@ import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
   bookingBalance,
+  dayIn,
   paidOf,
   revisionEvent,
   stayStatus,
@@ -25,7 +26,7 @@ import {
   cn,
   buttonClasses,
 } from "@/components/ui";
-import { day, dayMonth, money, nightsBetween, stay } from "@/lib/format";
+import { clock, day, dayClock, dayMonth, instant, money, nightsBetween, stay } from "@/lib/format";
 import { channelLook } from "@/lib/channel";
 import { guard } from "@/server/guard";
 import { MONEY_OUTCOMES } from "@/server/money";
@@ -145,8 +146,9 @@ export default async function ReservationPage({
   });
   const cur = (m: number) => money(m, d.currency, locale);
   const when = (iso: string) => {
-    const date = iso.slice(0, 10);
-    const time = iso.length > 10 ? iso.slice(11, 16) : "";
+    // on the clock of the home, like every other hour of the stay
+    const date = iso.length > 10 ? dayIn(instant(iso), d.timezone) : iso;
+    const time = iso.length > 10 ? clock(instant(iso), d.timezone, locale) : "";
     const diff = Math.round(
       (Date.parse(`${v.today}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000,
     );
@@ -324,6 +326,7 @@ export default async function ReservationPage({
                     : t("tiles.units", { units: d.rooms.length }),
                 )}
                 <DoorCodeTile
+                  timeZone={d.timezone}
                   bookingId={d.id}
                   propertyId={d.propertyId}
                   status={d.status}
@@ -333,8 +336,8 @@ export default async function ReservationPage({
                           id: cred.id,
                           valueMasked: cred.valueMasked,
                           validity: t("tiles.validity", {
-                            from: `${dayMonth(cred.validFrom, locale)} ${cred.validFrom.slice(11, 16)}`,
-                            to: `${dayMonth(cred.validTo, locale)} ${cred.validTo.slice(11, 16)}`,
+                            from: dayClock(cred.validFrom, d.timezone, locale),
+                            to: dayClock(cred.validTo, d.timezone, locale),
                           }),
                         }
                       : null
@@ -704,8 +707,8 @@ export default async function ReservationPage({
                       <span className="font-mono">{c.valueMasked}</span> ·{" "}
                       {t(`rooms.credential.${c.type}`)} ·{" "}
                       {t("tiles.validity", {
-                        from: `${dayMonth(c.validFrom, locale)} ${c.validFrom.slice(11, 16)}`,
-                        to: `${dayMonth(c.validTo, locale)} ${c.validTo.slice(11, 16)}`,
+                        from: dayClock(c.validFrom, d.timezone, locale),
+                        to: dayClock(c.validTo, d.timezone, locale),
                       })}{" "}
                       · {t(`rooms.delivery.${c.deliveryState}`)}
                       <form action={revokeCredentialAction}>

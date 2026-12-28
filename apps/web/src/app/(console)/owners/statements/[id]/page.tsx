@@ -19,7 +19,7 @@ import {
   Td,
   Tr,
 } from "@/components/ui";
-import { dayMonth, money as fmtMoney, nightsBetween, stay } from "@/lib/format";
+import { dayMonth, fromTo, money as fmtMoney, nightsBetween, stay } from "@/lib/format";
 import { guard } from "@/server/guard";
 // the totals table matches the owner portal to the character (the portal prints the same figure)
 import { money } from "@/server/owners";
@@ -184,6 +184,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
           <h3 className="text-sm font-semibold text-foreground">{t("revenue")}</h3>
           <DataTable
             testId="statement-revenue"
+            stack
             columns={[
               t("reservation"),
               t("nightsIn", { month: monthYear(st.periodFrom, locale).split(" ")[0] ?? "" }),
@@ -214,6 +215,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
           <h3 className="text-sm font-semibold text-foreground">{t("expensesAndFees")}</h3>
           <DataTable
             testId="statement-other"
+            stack
             columns={[t("item"), t("date"), { label: t("amount"), align: "end" }]}
             empty={t("noOtherLines")}
             rows={other.map((l) => [
@@ -252,7 +254,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
               )
                 .map(
                   (s) =>
-                    `v${String(s.version)} ${s.from}→${s.to} · ${t(`splitBasis.${s.commissionBasis}`)}`,
+                    `v${String(s.version)} ${fromTo(dayMonth(s.from, locale), dayMonth(s.to, locale), locale)} · ${t(`splitBasis.${s.commissionBasis}`)}`,
                 )
                 .join(" · ")}
             </p>

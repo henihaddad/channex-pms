@@ -21,6 +21,7 @@ import {
   THead,
   Tr,
 } from "@/components/ui";
+import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { clock, day, elapsed, money } from "@/lib/format";
 import { derivedChange } from "../../derived-label";
@@ -133,7 +134,7 @@ const PULL_AT = "02:40";
 const today = () => new Date().toISOString().slice(0, 10);
 /** One load per request, shared by the title and the page. */
 const load = cache((propertyId: string, night: string) =>
-  loadPricing({ propertyId, today: night }),
+  guard(() => loadPricing({ propertyId, today: night })),
 );
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {

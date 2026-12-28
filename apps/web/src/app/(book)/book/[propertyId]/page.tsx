@@ -251,7 +251,10 @@ export default async function PropertyBookingPage({
                       className="text-accent"
                       scroll={false}
                     >
-                      ← {t("earlier")}
+                      <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
+                        ←
+                      </span>{" "}
+                      {t("earlier")}
                     </Link>
                   ) : null}
                   <Link
@@ -259,7 +262,10 @@ export default async function PropertyBookingPage({
                     className="text-accent"
                     scroll={false}
                   >
-                    {t("later")} →
+                    {t("later")}{" "}
+                    <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
+                      →
+                    </span>
                   </Link>
                 </span>
               </div>

@@ -387,6 +387,7 @@ async function readingFailed(
         title: `The ${link.name} calendar of ${title} cannot be read`,
         detail: "New stays there do not close nights here until it can be read again.",
         link: CALENDARS_PATH,
+        facts: { site: link.name, home: title },
       },
     ],
     now.slice(0, 10),

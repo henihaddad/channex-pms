@@ -477,6 +477,15 @@ describe("KPI engine over the rollups", () => {
     const low = open.find((a) => a.type === "low_occupancy");
     expect(low).toBeDefined();
     expect(low!.link).toMatch(/\/calendar\?propertyId=/);
+    // a day later it is the same alert, and it speaks of the nights ahead, not of yesterday's
+    expect(low!.facts?.nights).toContain("2026-06-26");
+    clock.set("2026-06-27T09:00:00Z");
+    await computeAlerts({ db: handle.db, ...deps }, ORG);
+    const later = (await repo((x) => x.alerts("open"))).find((a) => a.id === low!.id);
+    expect(later?.facts?.nights).toContain("2026-06-27");
+    expect(later?.facts?.nights).not.toContain("2026-06-26");
+    expect(later?.detail).not.toBe(low!.detail);
+    clock.set("2026-06-26T09:00:00Z");
     await repo((x) => x.setAlertState(low!.id, "actioned", STAFF));
     expect(
       (await repo((x) => x.alertStats())).find((s) => s.type === "low_occupancy")?.actioned,

@@ -2,6 +2,7 @@ import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { noisyTypes, type AlertType } from "@pms/core";
 import { Card, EmptyState, PageHeader, SubmitButton, cn } from "@/components/ui";
+import { alertText } from "@/components/alert-text";
 import { guard } from "@/server/guard";
 import { day } from "@/lib/format";
 import { alertStateAction, listAlerts } from "../reports/reports.actions";
@@ -23,8 +24,11 @@ export default async function AlertsPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const t = await getTranslations("alertsPage");
-  const locale = await getLocale();
+  const [t, tw, locale] = await Promise.all([
+    getTranslations("alertsPage"),
+    getTranslations("alertWords"),
+    getLocale(),
+  ]);
   const current = STATES.find((s) => s === sp.state) ?? "open";
   const v = await guard(() => listAlerts({ state: current }));
   const noisy = new Set(noisyTypes(v.stats.map((s) => ({ ...s, type: s.type as AlertType }))));
@@ -58,62 +62,64 @@ export default async function AlertsPage({
             }
           />
         ) : null}
-        {v.rows.map((a) => (
-          <div
-            key={a.id}
-            className="flex flex-wrap items-start justify-between gap-2 border-t border-border py-3 text-sm first:border-t-0"
-            data-testid="alert-item"
-            data-type={a.type}
-            data-state={a.state}
-          >
-            <div>
-              <p>
-                <span
-                  className={`me-1 rounded px-1 text-xs ${a.severity === "critical" ? "bg-danger-soft text-danger" : a.severity === "warning" ? "bg-warning-soft text-warning-soft-foreground" : "bg-background"}`}
-                >
-                  {severity(a.severity)}
-                </span>
-                <Link className="underline" href={a.link}>
-                  {a.title}
-                </Link>
-                <span className="ms-2 text-xs text-muted">
-                  {raised(a.raisedOn)} · {type(a.type)}
-                  {noisy.has(a.type as AlertType) ? ` · ${t("noisy")}` : ""}
-                </span>
-              </p>
-              <p className="text-xs text-muted">{a.detail}</p>
-            </div>
-            {a.state === "open" || a.state === "acknowledged" ? (
-              <div className="flex gap-2">
-                {a.state === "open" ? (
+        {v.rows
+          .map((row) => ({ ...row, ...alertText(row, tw, locale) }))
+          .map((a) => (
+            <div
+              key={a.id}
+              className="flex flex-wrap items-start justify-between gap-2 border-t border-border py-3 text-sm first:border-t-0"
+              data-testid="alert-item"
+              data-type={a.type}
+              data-state={a.state}
+            >
+              <div>
+                <p>
+                  <span
+                    className={`me-1 rounded px-1 text-xs ${a.severity === "critical" ? "bg-danger-soft text-danger" : a.severity === "warning" ? "bg-warning-soft text-warning-soft-foreground" : "bg-background"}`}
+                  >
+                    {severity(a.severity)}
+                  </span>
+                  <Link className="underline" href={a.link}>
+                    {a.title}
+                  </Link>
+                  <span className="ms-2 text-xs text-muted">
+                    {raised(a.raisedOn)} · {type(a.type)}
+                    {noisy.has(a.type as AlertType) ? ` · ${t("noisy")}` : ""}
+                  </span>
+                </p>
+                <p className="text-xs text-muted">{a.detail}</p>
+              </div>
+              {a.state === "open" || a.state === "acknowledged" ? (
+                <div className="flex gap-2">
+                  {a.state === "open" ? (
+                    <form action={alertStateAction}>
+                      <input type="hidden" name="id" value={a.id} />
+                      <input type="hidden" name="state" value="acknowledged" />
+                      <SubmitButton
+                        variant="secondary"
+                        testId="ack-alert"
+                        size="sm"
+                        aria-label={t("acknowledgeLabel", { title: a.title })}
+                      >
+                        {t("acknowledge")}
+                      </SubmitButton>
+                    </form>
+                  ) : null}
                   <form action={alertStateAction}>
                     <input type="hidden" name="id" value={a.id} />
-                    <input type="hidden" name="state" value="acknowledged" />
+                    <input type="hidden" name="state" value="actioned" />
                     <SubmitButton
-                      variant="secondary"
-                      testId="ack-alert"
+                      testId="action-alert"
                       size="sm"
-                      aria-label={t("acknowledgeLabel", { title: a.title })}
+                      aria-label={t("actionedLabel", { title: a.title })}
                     >
-                      {t("acknowledge")}
+                      {t("actioned")}
                     </SubmitButton>
                   </form>
-                ) : null}
-                <form action={alertStateAction}>
-                  <input type="hidden" name="id" value={a.id} />
-                  <input type="hidden" name="state" value="actioned" />
-                  <SubmitButton
-                    testId="action-alert"
-                    size="sm"
-                    aria-label={t("actionedLabel", { title: a.title })}
-                  >
-                    {t("actioned")}
-                  </SubmitButton>
-                </form>
-              </div>
-            ) : null}
-          </div>
-        ))}
+                </div>
+              ) : null}
+            </div>
+          ))}
       </Card>
       {v.stats.length > 0 ? (
         <Card className="text-xs" title={t("actionRates")}>

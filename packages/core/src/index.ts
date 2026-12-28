@@ -3,6 +3,7 @@
 // <module>/: one directory per module of spec 04 §4.2, importable only via its index.
 
 export { addressLine } from "./shared/address.js";
+export { csvCell, csvLine } from "./shared/csv.js";
 export { Money, CurrencyMismatchError, type Rounding } from "./shared/money.js";
 export { dayIn, dayNumber, LocalDate } from "./shared/local-date.js";
 export { DateRange } from "./shared/date-range.js";

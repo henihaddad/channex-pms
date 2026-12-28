@@ -160,6 +160,10 @@ managed Postgres).
   of the message ("lundi 12 octobre à 15:00", "412,50 €"), never as stored.
 - Housekeeping and front-desk surfaces are usable one-handed on a phone, with large
   touch targets and offline tolerance.
+- No page is wider than a phone. A table with a few columns shows each row as a small card there
+  (`DataTable stack`); one with many numbers scrolls sideways inside its frame.
+- An address that is cut off or mistyped answers "this page doesn't exist" (404), never an error;
+  a guest's page does not send them to the console's sign-in.
 - Every error message states what happened, why, and what to do next, and carries a
   trace ID.
 

@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Chip, DataTable } from "@/components/ui";
-import { day, money } from "@/lib/format";
+import { day, money, signed } from "@/lib/format";
 import type { TransactionRow } from "./financials.actions";
 
 type Tone = "success" | "warning" | "info" | "default" | "danger";
@@ -44,6 +44,7 @@ export async function TransactionsTable({
   return (
     <DataTable
       testId={testId}
+      stack
       rowTestId="transaction-row"
       columns={[
         t("date"),
@@ -69,8 +70,9 @@ export async function TransactionsTable({
             where
           ),
           <span key="a" className="whitespace-nowrap">
-            {r.amountMinor > 0 ? "+" : ""}
-            {money(r.amountMinor, r.currency, locale)}
+            {r.amountMinor > 0
+              ? signed("+", money(r.amountMinor, r.currency, locale), locale)
+              : money(r.amountMinor, r.currency, locale)}
           </span>,
           <Chip key="s" color={s.tone} size="sm">
             {s.label}

@@ -5,6 +5,7 @@ import {
   Card,
   Chip,
   cn,
+  DataTable,
   EmptyState,
   LinkButton,
   PageHeader,
@@ -15,7 +16,8 @@ import {
 import { OperationsPreview } from "@/components/previews";
 import { guard } from "@/server/guard";
 import { currentSession } from "@/server/session";
-import { clock, day } from "@/lib/format";
+import { clock, day, fromTo } from "@/lib/format";
+import { isDay } from "@/lib/from-address";
 import {
   assignTaskAction,
   loadWeekBoard,
@@ -58,7 +60,7 @@ export default async function OperationsPage({
 }) {
   const { date: qd, view: qv } = await searchParams;
   const today = todayIso();
-  const from = qd ?? today;
+  const from = isDay(qd) ? qd : today;
   const view: View = VIEWS.includes(qv as View) ? (qv as View) : "board";
   const t = await getTranslations("operations");
   const tb = await getTranslations("operations.board");
@@ -81,7 +83,7 @@ export default async function OperationsPage({
       ? `${x.propertyTitle} · ${x.unitName}`
       : x.propertyTitle;
   const what = (x: TaskRow) =>
-    `${tb(`type.${x.type}`)} · ${x.windowFrom}${x.isSameDay ? ` → ${x.windowTo}` : ""}${
+    `${tb(`type.${x.type}`)} · ${x.isSameDay ? fromTo(x.windowFrom, x.windowTo, locale) : x.windowFrom}${
       x.type === "inspection" && x.arrivalTime ? ` ${tb("arrival", { time: x.arrivalTime })}` : ""
     }`;
   // the home is free: the clean can start before its window does
@@ -477,56 +479,47 @@ export default async function OperationsPage({
         {w.issues.length === 0 ? (
           <p className="text-sm text-muted">{tb("noIssues")}</p>
         ) : (
-          <div className="overflow-x-auto rounded-card border border-default">
-            <table className="w-full text-sm" data-testid="issues">
-              <thead className="bg-surface-secondary text-left text-xs text-muted">
-                <tr>
-                  <th className="px-3 py-2 font-medium">{tb("col.issue")}</th>
-                  <th className="px-3 py-2 font-medium">{tb("col.property")}</th>
-                  <th className="px-3 py-2 font-medium">{tb("col.reported")}</th>
-                  <th className="px-3 py-2 font-medium">{tb("col.assigned")}</th>
-                  <th className="px-3 py-2 font-medium">{tb("col.status")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {w.issues.map((i) => (
-                  <tr key={i.id} className="border-t border-default align-top">
-                    <td className="px-3 py-2">
-                      <Link href="/maintenance" className="font-medium hover:underline">
-                        {i.description}
-                      </Link>
-                      <span className="block text-xs text-muted">
-                        {tb(
-                          `via.${i.reportedVia === "guest" || i.reportedVia === "cleaner" || i.reportedVia === "owner" ? i.reportedVia : "staff"}`,
-                        )}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2">
-                      {i.unitName && i.unitName !== i.propertyTitle
-                        ? `${i.propertyTitle} · ${i.unitName}`
-                        : i.propertyTitle}
-                    </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
-                      {day(i.createdAt.slice(0, 10), locale)}
-                    </td>
-                    <td className="px-3 py-2">{i.assigneeName ?? t("unassigned")}</td>
-                    <td className="px-3 py-2">
-                      <Chip
-                        size="sm"
-                        color={
-                          i.state === "closed" ? "success" : i.state === "open" ? "warning" : "info"
-                        }
-                      >
-                        {tb(
-                          `issue.${i.state === "assigned" || i.state === "in_progress" || i.state === "closed" ? i.state : "open"}`,
-                        )}
-                      </Chip>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            testId="issues"
+            dense
+            stack
+            columns={[
+              tb("col.issue"),
+              tb("col.property"),
+              { label: tb("col.reported"), className: "whitespace-nowrap" },
+              tb("col.assigned"),
+              tb("col.status"),
+            ]}
+            rowKey={(_, n) => w.issues[n]!.id}
+            rows={w.issues.map((i) => [
+              <span key="what">
+                <Link href="/maintenance" className="font-medium hover:underline" dir="auto">
+                  {i.description}
+                </Link>
+                <span className="block text-xs text-muted">
+                  {tb(
+                    `via.${i.reportedVia === "guest" || i.reportedVia === "cleaner" || i.reportedVia === "owner" ? i.reportedVia : "staff"}`,
+                  )}
+                </span>
+              </span>,
+              <bdi key="where">
+                {i.unitName && i.unitName !== i.propertyTitle
+                  ? `${i.propertyTitle} · ${i.unitName}`
+                  : i.propertyTitle}
+              </bdi>,
+              day(i.createdAt.slice(0, 10), locale),
+              i.assigneeName ? <bdi key="who">{i.assigneeName}</bdi> : t("unassigned"),
+              <Chip
+                key="state"
+                size="sm"
+                color={i.state === "closed" ? "success" : i.state === "open" ? "warning" : "info"}
+              >
+                {tb(
+                  `issue.${i.state === "assigned" || i.state === "in_progress" || i.state === "closed" ? i.state : "open"}`,
+                )}
+              </Chip>,
+            ])}
+          />
         )}
       </Card>
     </div>

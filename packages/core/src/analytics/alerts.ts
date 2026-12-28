@@ -1,4 +1,5 @@
 import { channelTitle } from "../pricing/defaults.js";
+import { Money } from "../shared/money.js";
 
 /** Spec 11 §11.4: threshold and anomaly rules, pure; the job supplies the numbers and applies ALRT-1 rate limits. */
 export type AlertType =
@@ -18,6 +19,9 @@ export type AlertType =
   /** A site's calendar could not be read for hours (spec 06 §6.7a, LINK-6). */
   | "calendar_unreadable";
 
+/** What an alert is about: names, days (ISO), amounts and counts, so that a page can word it. */
+export type AlertFacts = Record<string, string | number | readonly string[]>;
+
 export interface AlertCandidate {
   type: AlertType;
   /** The property the alert is about, when there is one (the FK on the alert row). */
@@ -25,9 +29,11 @@ export interface AlertCandidate {
   /** Stable key per subject so the same condition is raised once per day (ALRT-1). */
   key: string;
   severity: "info" | "warning" | "critical";
+  /** Plain English, for the API and for a reader who does not know the type. */
   title: string;
   detail: string;
   link: string;
+  facts: AlertFacts;
 }
 
 export const ALERT_DEFAULTS = {
@@ -102,6 +108,7 @@ export function lowOccupancy(i: {
         : `${i.propertyTitle}: ${String(weak.length)} of the next ${String(ALERT_DEFAULTS.lowOccupancyDaysOut)} nights under ${pctText}`,
     detail: `Below ${pctText} on ${nightsText(weak.map((n) => n.date))}. A lower price or a shorter minimum stay may fill them.`,
     link: `/calendar?propertyId=${i.propertyId}&from=${first.date}`,
+    facts: { home: i.propertyTitle, percent: threshold / 100, nights: weak.map((n) => n.date) },
   };
 }
 
@@ -128,6 +135,7 @@ export function zeroBookingChannel(i: {
     detail:
       "This channel produced bookings before and has gone quiet: usually a silent mapping or connectivity failure.",
     link: `/channels/${i.connectionId}`,
+    facts: { home: i.propertyTitle, channel: channelTitle(i.channel), days: silentDays },
   };
 }
 
@@ -151,6 +159,12 @@ export function cancellationSpike(i: {
     detail:
       "Cancellations over the last 30 days are at least twice the 12-month baseline. Check the non-refundable mix and rate parity.",
     link: `/reservations?view=cancelled_this_week`,
+    facts: {
+      home: i.propertyTitle,
+      channel: channelTitle(i.channel),
+      now: Math.round(i.recentRateBps / 100),
+      before: Math.round(i.baselineRateBps / 100),
+    },
   };
 }
 
@@ -171,6 +185,12 @@ export function syncDegraded(i: {
     detail:
       "Rates or availability are not what the channels show. Open Sync Health and force a resync if needed.",
     link: `/sync-health`,
+    facts: {
+      home: i.propertyTitle,
+      refused: i.failed,
+      different: i.conflicted,
+      waiting: i.pending,
+    },
   };
 }
 
@@ -188,6 +208,7 @@ export function unackedBookings(i: {
     title: `${String(i.count)} booking revision(s) not acknowledged for ${String(i.oldestMinutes)} min`,
     detail: "Channex re-sends until we acknowledge; the worker's ack sweep may be down.",
     link: `/sync-health`,
+    facts: { count: i.count, minutes: i.oldestMinutes },
   };
 }
 
@@ -201,6 +222,7 @@ export function slaBreaches(i: { orgId: string; breaching: number }): AlertCandi
     title: `${String(i.breaching)} guest conversations past their first-response SLA`,
     detail: "Booking.com scores response time; Airbnb inquiries expire.",
     link: `/inbox?view=breaching_sla`,
+    facts: { count: i.breaching },
   };
 }
 
@@ -224,8 +246,16 @@ export function reviewScoreDrop(i: {
     title: `${i.propertyTitle}: review score ${i.recentAvg.toFixed(1)} vs ${i.baselineAvg.toFixed(1)} baseline`,
     detail: "The last 30 days of reviews score a full point below the previous year.",
     link: `/reviews?property=${i.propertyId}`,
+    facts: {
+      home: i.propertyTitle,
+      now: i.recentAvg.toFixed(1),
+      before: i.baselineAvg.toFixed(1),
+    },
   };
 }
+
+const amount = (minor: number, currency: string): string =>
+  `${Money.of(minor, currency).toDecimalString()} ${currency}`;
 
 export function statementMismatch(i: {
   statementId: string;
@@ -234,6 +264,7 @@ export function statementMismatch(i: {
   period: string;
   statementMinor: number;
   reportMinor: number;
+  currency: string;
 }): AlertCandidate | null {
   if (i.statementMinor === i.reportMinor) return null;
   return {
@@ -241,10 +272,17 @@ export function statementMismatch(i: {
     propertyId: i.propertyId,
     key: i.statementId,
     severity: "critical",
-    title: `${i.propertyTitle} ${i.period}: statement revenue ${String(i.statementMinor)} ≠ report ${String(i.reportMinor)}`,
+    title: `${i.propertyTitle} ${i.period}: statement revenue ${amount(i.statementMinor, i.currency)} ≠ report ${amount(i.reportMinor, i.currency)}`,
     detail:
       "The sum of statement booking-revenue lines must equal the revenue report on the same basis (spec 11 §11.3).",
     link: `/owners/statements/${i.statementId}`,
+    facts: {
+      home: i.propertyTitle,
+      period: i.period,
+      statementMinor: i.statementMinor,
+      reportMinor: i.reportMinor,
+      currency: i.currency,
+    },
   };
 }
 

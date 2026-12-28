@@ -113,6 +113,13 @@ export function longMoment(iso: string, timeZone: string, locale = "en"): string
   }).format(new Date(iso));
 }
 
+/** From one thing to the next. An arrow does not turn around with the text around it. */
+export const arrow = (locale = "en"): string => (locale.startsWith("ar") ? "←" : "→");
+
+/** "4 Dec → 9 Dec", in the direction the reader's lines run. */
+export const fromTo = (from: string, to: string, locale = "en"): string =>
+  `${from} ${arrow(locale)} ${to}`;
+
 /** "Fri 14 → Mon 17 Nov", with the month once when both ends share it. */
 export function stay(arrival: string, departure: string, locale = "en"): string {
   const a = parse(arrival);
@@ -122,11 +129,11 @@ export function stay(arrival: string, departure: string, locale = "en"): string 
   const mon = (x: Date) =>
     new Intl.DateTimeFormat(dateLocale(locale), { month: "short", timeZone: "UTC" }).format(x);
   const sameMonth = a.getUTCMonth() === d.getUTCMonth();
-  // an arrow does not turn around with the text: from right to left it has to point left
-  const to = locale.startsWith("ar") ? "←" : "→";
-  return sameMonth
-    ? `${wd(a)} ${a.getUTCDate()} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
-    : `${wd(a)} ${a.getUTCDate()} ${mon(a)} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
+  return fromTo(
+    `${wd(a)} ${a.getUTCDate()}${sameMonth ? "" : ` ${mon(a)}`}`,
+    `${wd(d)} ${d.getUTCDate()} ${mon(d)}`,
+    locale,
+  );
 }
 
 /** Whole nights between two dates. */
@@ -172,6 +179,25 @@ export function clock(value: string, timeZone = "UTC", locale = "en"): string {
     timeZone,
   }).format(new Date(value));
 }
+
+/**
+ * An instant every engine reads. A channel leaves the zone out and means UTC
+ * ("2026-09-08T21:37:06.705728"), Postgres writes "2026-09-08 21:37:06+00".
+ */
+export function instant(iso: string): string {
+  const at = iso.replace(" ", "T");
+  const zone = /T.*?(Z|[+-]\d{2}(?::?\d{2})?)$/.exec(at)?.[1];
+  if (!zone) return `${at}Z`;
+  return zone.length === 3 ? `${at}:00` : at;
+}
+
+/** "4 Oct 15:00": an instant on the clock of the place it is about. */
+export const dayClock = (iso: string, timeZone: string, locale = "en"): string =>
+  `${new Intl.DateTimeFormat(dateLocale(locale), {
+    day: "numeric",
+    month: "short",
+    timeZone,
+  }).format(new Date(instant(iso)))} ${clock(instant(iso), timeZone, locale)}`;
 
 /** Our own sources (staff, phone, walk-in, the booking site) read as "Direct", a channel by its own name. */
 export function channelLabel(ota: string | null | undefined, direct = "Direct"): string {

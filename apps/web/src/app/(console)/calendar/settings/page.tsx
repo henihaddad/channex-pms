@@ -28,7 +28,7 @@ import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { listingChannelPrices } from "@/server/channel-prices";
 import { channelName, channelNameOf } from "@/lib/channels";
-import { money, percent, percentBps, signed } from "@/lib/format";
+import { dayMonth, fromTo, money, percent, percentBps, signed } from "@/lib/format";
 import { derivedChange } from "../../properties/derived-label";
 import { savePricingDefaultsAction } from "../calendar.actions";
 import { FutureNights } from "./future-nights";
@@ -271,10 +271,6 @@ export default async function PricingSettingsPage({
         : p.validTo && p.validTo < today
           ? [t("promoEnded"), "default"]
           : [p.uses > 0 ? t("promoRunningUses", { n: p.uses }) : t("promoRunning"), "success"];
-  const short = (iso: string) =>
-    new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(
-      new Date(`${iso}T00:00:00Z`),
-    );
 
   return (
     <div className="space-y-5">
@@ -579,7 +575,11 @@ export default async function PricingSettingsPage({
                         <Td className="font-semibold">{p.code}</Td>
                         <Td>
                           {p.stayFrom || p.stayTo
-                            ? `${p.stayFrom ? short(p.stayFrom) : "…"} → ${p.stayTo ? short(p.stayTo) : "…"}`
+                            ? fromTo(
+                                p.stayFrom ? dayMonth(p.stayFrom, locale) : "…",
+                                p.stayTo ? dayMonth(p.stayTo, locale) : "…",
+                                locale,
+                              )
                             : t("anyNight")}
                         </Td>
                         <Td>
@@ -629,7 +629,7 @@ export default async function PricingSettingsPage({
               <span className="text-sm">
                 {d.stats.horizonEnd
                   ? t("windowUntil", {
-                      date: short(d.stats.horizonEnd) + " " + d.stats.horizonEnd.slice(0, 4),
+                      date: `${dayMonth(d.stats.horizonEnd, locale)} ${d.stats.horizonEnd.slice(0, 4)}`,
                     })
                   : t("notSet")}
               </span>
@@ -739,7 +739,7 @@ export default async function PricingSettingsPage({
                     </Chip>
                     {c.lastPushAt ? (
                       <span className="text-xs text-muted">
-                        {t("lastPush", { date: short(c.lastPushAt.slice(0, 10)) })}
+                        {t("lastPush", { date: dayMonth(c.lastPushAt.slice(0, 10), locale) })}
                       </span>
                     ) : null}
                   </span>

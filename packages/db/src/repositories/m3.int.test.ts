@@ -481,6 +481,46 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       ).total,
     ).toBe(0);
   });
+  it("finds a stay by who booked it: part of a name, a whole e-mail address, a phone number", async () => {
+    // the channel's room names nobody, so only the sealed guest can answer
+    await apply(
+      revision(1, {
+        revisionId: Id.next(),
+        systemId: "sys-search",
+        bookingId: "cx-search",
+        otaReservationCode: "ZZZ999",
+        arrivalDate: "2026-11-04",
+        departureDate: "2026-11-05",
+        rooms: [
+          {
+            ...revision(1).rooms[0]!,
+            checkinDate: "2026-11-04",
+            checkoutDate: "2026-11-05",
+            days: { "2026-11-04": 10000 },
+            guests: [],
+          },
+        ],
+        customer: {
+          name: "Zoé",
+          surname: "Müller",
+          email: "Zoe@Example.org",
+          phone: "+33 6 12 34 56 78",
+        },
+      }),
+    );
+    const found = async (q: string) => {
+      const { rows, total } = await run((tx) =>
+        new DrizzleReservationRepository(tx, ORG, crypto).list({ q }, "2026-10-04"),
+      );
+      expect(rows, q).toHaveLength(total);
+      return rows.map((r) => r.otaReservationCode);
+    };
+    for (const q of ["zoe", "MULLER", " zoé mül", "zoe@example.org", "06 12 34 56 78", "zz999"])
+      expect(await found(q), q).toEqual(["ZZZ999"]);
+    // a part of an address or a number says nothing, or the list would give them away bit by bit
+    for (const q of ["zoe@", "example.org", "34 56", "+33 6 12"])
+      expect(await found(q), q).toEqual([]);
+  });
   it("unmapped bookings queue and one-click resolve", async () => {
     await apply(
       revision(4, {

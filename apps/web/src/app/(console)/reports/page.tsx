@@ -18,7 +18,8 @@ import {
   SubmitButton,
 } from "@/components/ui";
 import { BUCKET_COLOR, Columns, Donut } from "@/components/finance";
-import { dayMonth, money } from "@/lib/format";
+import { channelName } from "@/lib/channels";
+import { dayMonth, money, signed } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { MonthOverview } from "./month-overview";
 import { OverviewFilters } from "./overview-filters";
@@ -102,13 +103,14 @@ export default async function ReportsPage({
   const fmt = (minor: number | null) => money(minor, cur, locale);
   const pct = (bps: number | null) => (bps === null ? "—" : `${Math.round(bps / 100)}%`);
   const prior = t("prior", { n: days });
+  const change = (n: number, text: string) => signed(n >= 0 ? "+" : "−", text, locale);
   const deltaPts =
     k.current.occupancyBps !== null && k.previous.occupancyBps !== null
       ? Math.round((k.current.occupancyBps - k.previous.occupancyBps) / 100)
       : null;
   const deltaMoney = (a: number | null, b: number | null) =>
     a !== null && b !== null
-      ? `${a - b >= 0 ? "+" : ""}${money(a - b, cur, locale)} ${prior}`
+      ? `${change(a - b, money(Math.abs(a - b), cur, locale))} ${prior}`
       : t("noPrior");
   const revenueChange =
     k.previous.roomRevenueMinor > 0
@@ -119,12 +121,7 @@ export default async function ReportsPage({
       : null;
   const channels = k.channels.filter((c) => c.revenueMinor > 0);
   const commission = k.channels.reduce((a, c) => a + c.commissionMinor, 0);
-  const label = (c: string) =>
-    channelBucket(c) === "direct"
-      ? t("direct")
-      : channelBucket(c) === "booking_com"
-        ? "Booking.com"
-        : c;
+  const label = (c: string) => (channelBucket(c) === "direct" ? t("direct") : channelName(c));
   const color = (c: string, i: number) => {
     const b = channelBucket(c);
     return b === "other" ? ["#94a3b8", "#c4ccc9", "#64748b"][i % 3]! : BUCKET_COLOR[b];
@@ -162,7 +159,7 @@ export default async function ReportsPage({
           hint={
             deltaPts === null
               ? t("noPrior")
-              : t("ptsVsPrior", { n: `${deltaPts >= 0 ? "+" : ""}${String(deltaPts)}`, days })
+              : t("ptsVsPrior", { n: change(deltaPts, String(Math.abs(deltaPts))), days })
           }
         />
         <Stat
@@ -182,7 +179,7 @@ export default async function ReportsPage({
             revenueChange === null
               ? t("roomsSold", { n: k.current.roomsSold })
               : t("pctVsPrior", {
-                  n: `${revenueChange >= 0 ? "+" : ""}${String(revenueChange)}`,
+                  n: change(revenueChange, String(Math.abs(revenueChange))),
                   days,
                 })
           }
@@ -194,7 +191,7 @@ export default async function ReportsPage({
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
         <Card title={t("occupancyByWeek")}>
           {o.weeks.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted">{t("noRollups")}</p>
@@ -404,7 +401,7 @@ export default async function ReportsPage({
 
       <MonthOverview propertyId={sp.property ?? null} />
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
         <Card title={t("schedules")}>
           {v.schedules.length === 0 ? (
             <EmptyState

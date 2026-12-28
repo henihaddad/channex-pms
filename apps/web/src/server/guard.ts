@@ -2,6 +2,20 @@ import { forbidden, notFound, redirect } from "next/navigation";
 import { HttpProblem } from "./errors";
 
 /**
+ * What a page loads is asked for by its address, so what is refused for its form is an address
+ * with half an id in it: cut off in a mail, or typed by hand. Nothing stands there. It is noticed
+ * by the schema of what the page loads, or by Postgres where there is none.
+ */
+function noSuchAddress(e: unknown): boolean {
+  if (e instanceof HttpProblem) return e.status === 400 && e.code === "bad_request";
+  if (e instanceof Error && e.name === "ZodError") return true;
+  for (let at = e, depth = 0; at instanceof Error && depth < 5; at = at.cause, depth++)
+    if (/invalid input syntax for type (?:uuid|date)|date\/time field value/.test(at.message))
+      return true;
+  return false;
+}
+
+/**
  * Server components cannot set status codes, so a permission failure inside a
  * page becomes a Next interrupt: 401 redirects to sign-in, 403 renders
  * `forbidden.tsx` with a 403 status, 404 renders not-found. Anything else is a bug.
@@ -16,6 +30,7 @@ export async function guard<T>(fn: () => Promise<T>): Promise<T> {
       if (e.status === 403) forbidden();
       if (e.status === 404) notFound();
     }
+    if (noSuchAddress(e)) notFound();
     throw e;
   }
 }

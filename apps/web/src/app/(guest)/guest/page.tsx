@@ -111,6 +111,14 @@ export default async function GuestPortalPage({
     // once it is done there is nothing to look at here while they stay
     (view.progress.done ? today <= p.arrivalDate : today < p.departureDate);
   const opens = (iso: string): string => localWhen(iso, p.property.timezone, locale);
+  const leaving = (
+    <p className="text-[13px] leading-relaxed text-muted">
+      {t("checkOutLine", {
+        date: day(p.departureDate, locale),
+        time: clock(p.property.checkOutTime),
+      })}
+    </p>
+  );
   const beforeArrival = toDo ? (
     <CheckInCard view={view} completedAt={row.completedAt} held={p.access.state === "held"} />
   ) : null;
@@ -243,6 +251,7 @@ export default async function GuestPortalPage({
                 title={section.heading ?? tg(`sections.${section.kind}`)}
                 data-testid="guest-guide"
               >
+                {section.kind === "departure" ? leaving : null}
                 {Object.entries(section.fields).map(([field, value]) => (
                   <p key={field} className="text-[13px]">
                     <span className="text-muted">{tg(`fields.${section.kind}_${field}`)}:</span>{" "}
@@ -263,14 +272,9 @@ export default async function GuestPortalPage({
                 </p>
               </Tile>
             ) : null}
-            <Tile title={t("checkOutTitle")}>
-              <p className="text-[13px] leading-relaxed text-muted">
-                {t("checkOutLine", {
-                  date: day(p.departureDate, locale),
-                  time: clock(p.property.checkOutTime),
-                })}
-              </p>
-            </Tile>
+            {p.guide.some((s) => s.kind === "departure") ? null : (
+              <Tile title={t("checkOutTitle")}>{leaving}</Tile>
+            )}
           </div>
 
           {/* the bill and the conversation */}

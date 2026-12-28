@@ -41,6 +41,7 @@ export default async function ApiSettingsPage() {
         <Card title={t("keys")}>
           <DataTable
             testId="api-keys"
+            stack
             empty={t("empty")}
             columns={[
               t("colName"),
@@ -93,6 +94,7 @@ export default async function ApiSettingsPage() {
         <Card title={t("apps")} description={t("appsHint")}>
           <DataTable
             testId="connected-apps"
+            stack
             empty={t("appsEmpty")}
             columns={[
               t("colApp"),

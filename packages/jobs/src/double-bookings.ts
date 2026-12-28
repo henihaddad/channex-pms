@@ -95,6 +95,7 @@ export async function watchDoubleBookingsIn(
         title: `Double booking at ${listing.title}`,
         detail: `${String(d.claims.length)} stays want the nights from ${d.from} to ${d.to}.`,
         link: DOUBLE_BOOKINGS_PATH,
+        facts: { home: listing.title, count: d.claims.length, from: d.from, to: d.to },
       })),
       today,
     ),

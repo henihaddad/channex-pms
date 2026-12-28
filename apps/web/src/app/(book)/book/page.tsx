@@ -1,4 +1,5 @@
 import Link from "@/components/link";
+import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { channelComparison, directDiscountMinor, Money } from "@pms/core";
 import { asSystem, rawRows, sql, withoutTenant } from "@pms/db";
@@ -33,9 +34,11 @@ export default async function StorefrontPage({
   const orgs = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ org_id: string; name: string }>(
       tx,
-      sql`select distinct s.org_id, o.name from booking_engine_settings s join organization o on o.id = s.org_id where s.enabled ${sp.org ? sql`and s.org_id = ${sp.org}` : sql``} order by o.name`,
+      // by its id, or by the short name the organization chose for its address
+      sql`select distinct s.org_id, o.name from booking_engine_settings s join organization o on o.id = s.org_id where s.enabled ${sp.org ? sql`and (s.org_id::text = ${sp.org} or o.slug = ${sp.org})` : sql``} order by o.name`,
     ),
   );
+  if (sp.org && !orgs.length) notFound();
   const adults = Number(sp.adults ?? 2);
   const children = Number(sp.children ?? 0);
   const q =

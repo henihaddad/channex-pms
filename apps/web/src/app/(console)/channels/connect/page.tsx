@@ -101,6 +101,7 @@ export default async function ConnectViaChannexPage({
             <DataTable
               columns={[t("cols.channel"), t("cols.state"), t("cols.ready")]}
               rowTestId="mirrored-connection"
+              stack
               rows={mirrored.map((c) => [
                 <a key="l" href={`/channels/${c.id}`} className="font-medium hover:underline">
                   {channelOf(c.adapterCode).name}

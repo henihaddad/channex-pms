@@ -239,8 +239,23 @@ describe("KPI dictionary as code", () => {
         period: "2026-04",
         statementMinor: 100,
         reportMinor: 100,
+        currency: "EUR",
       }),
     ).toBeNull();
+    expect(
+      statementMismatch({
+        statementId: "s",
+        propertyId: "p",
+        propertyTitle: "P",
+        period: "2026-04",
+        statementMinor: 12050,
+        reportMinor: 100,
+        currency: "EUR",
+      }),
+    ).toMatchObject({
+      title: "P 2026-04: statement revenue 120.50 EUR ≠ report 1.00 EUR",
+      facts: { home: "P", period: "2026-04", statementMinor: 12050, reportMinor: 100 },
+    });
     expect(
       noisyTypes([
         { type: "low_occupancy", raised: 20, actioned: 1 },

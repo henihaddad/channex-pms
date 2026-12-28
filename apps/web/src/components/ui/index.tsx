@@ -551,14 +551,15 @@ export function Card({
   return (
     <section className={cn("flex flex-col gap-4 rounded-card p-5", frame, own.join(" "))} {...rest}>
       {title || actions ? (
-        <header className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
+        // beside the title while there is room for both, under it when there is not (a phone)
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0 flex-1 basis-32">
             {title ? (
               <h2 className="font-sans text-base font-bold text-foreground">{title}</h2>
             ) : null}
             {description ? <p className="mt-0.5 text-sm text-muted">{description}</p> : null}
           </div>
-          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+          {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
         </header>
       ) : null}
       <div className={cn(inner.length ? inner.join(" ") : "block", contentClassName)}>
@@ -857,7 +858,8 @@ export function Table({
   return (
     <div
       className={cn(
-        "overflow-x-auto rounded-card border border-border",
+        // `relative`: what is hidden for the eye only (sr-only) must not reach out of the frame
+        "relative overflow-x-auto rounded-card border border-border",
         variant === "secondary" ? "bg-surface-secondary" : "bg-surface",
       )}
     >
@@ -918,6 +920,17 @@ export function Td({ children, className, ...rest }: ComponentProps<"td">) {
 
 type Column = string | { label: ReactNode; align?: "start" | "end" | "center"; className?: string };
 
+/**
+ * A row on a phone (`stack`): the first cell is its heading, each of the others stands on a line
+ * of its own behind the name of its column. The table keeps its frame and its one set of markup.
+ */
+const STACKED = {
+  row: "max-sm:block max-sm:border-b max-sm:border-border/70 max-sm:py-2.5 max-sm:last:border-b-0",
+  first: "max-sm:block max-sm:border-b-0 max-sm:py-1!",
+  cell: "max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-4 max-sm:border-b-0 max-sm:py-1! max-sm:before:shrink-0 max-sm:before:text-xs max-sm:before:text-muted max-sm:before:content-[attr(data-label)]",
+  value: "max-sm:min-w-0 max-sm:flex-1 max-sm:text-end max-sm:*:justify-end",
+};
+
 /** Columns and rows in, a finished table out, with an empty state. */
 export function DataTable({
   columns,
@@ -928,6 +941,7 @@ export function DataTable({
   className,
   variant,
   dense,
+  stack,
   testId,
 }: {
   columns: Column[];
@@ -938,6 +952,8 @@ export function DataTable({
   className?: string;
   variant?: "primary" | "secondary";
   dense?: boolean;
+  /** On a phone, rows as small cards instead of a table that scrolls sideways. */
+  stack?: boolean;
   testId?: string;
 }) {
   const cols = columns.map((c) => (typeof c === "string" ? { label: c } : c));
@@ -945,7 +961,7 @@ export function DataTable({
     a === "end" ? "text-end tabular-nums" : a === "center" ? "text-center" : "";
   return (
     <Table className={className} variant={variant} dense={dense} data-testid={testId}>
-      <THead>
+      <THead className={stack ? "max-sm:hidden" : undefined}>
         <Tr className="hover:bg-transparent">
           {cols.map((c, i) => (
             <Th key={i} className={cn(align(c.align), c.className)}>
@@ -954,7 +970,7 @@ export function DataTable({
           ))}
         </Tr>
       </THead>
-      <TBody>
+      <TBody className={stack ? "max-sm:block" : undefined}>
         {rows.length === 0 ? (
           <Tr>
             <Td colSpan={cols.length} className="text-muted">
@@ -963,12 +979,33 @@ export function DataTable({
           </Tr>
         ) : (
           rows.map((r, i) => (
-            <Tr key={rowKey ? rowKey(r, i) : i} data-testid={rowTestId}>
-              {r.map((cell, j) => (
-                <Td key={j} className={cn(align(cols[j]?.align), cols[j]?.className)}>
-                  {cell}
-                </Td>
-              ))}
+            <Tr
+              key={rowKey ? rowKey(r, i) : i}
+              data-testid={rowTestId}
+              className={stack ? STACKED.row : undefined}
+            >
+              {r.map((cell, j) => {
+                const col = cols[j];
+                if (!stack)
+                  return (
+                    <Td key={j} className={cn(align(col?.align), col?.className)}>
+                      {cell}
+                    </Td>
+                  );
+                return (
+                  <Td
+                    key={j}
+                    data-label={typeof col?.label === "string" ? col.label : ""}
+                    className={cn(
+                      align(col?.align),
+                      col?.className,
+                      j === 0 ? STACKED.first : STACKED.cell,
+                    )}
+                  >
+                    {j === 0 ? cell : <div className={STACKED.value}>{cell}</div>}
+                  </Td>
+                );
+              })}
             </Tr>
           ))
         )}
@@ -1022,7 +1059,7 @@ export function Stat({
   const inner = (
     <>
       <span className="text-xs font-semibold text-muted">{label}</span>
-      <span className="font-display text-[1.625rem] leading-none font-bold tracking-tight text-foreground tabular-nums">
+      <span className="font-display text-[1.375rem] leading-tight font-bold tracking-tight text-foreground tabular-nums sm:text-[1.625rem] sm:leading-none">
         {value}
       </span>
       {hint ? <span className="text-xs text-muted">{hint}</span> : null}

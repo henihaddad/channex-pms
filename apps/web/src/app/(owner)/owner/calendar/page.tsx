@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { Card, PageTitle } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { channelLabel, dayMonth } from "@/lib/format";
+import { channelLabel, dayMonth, fromTo } from "@/lib/format";
 import { loadPortalCalendar } from "../portal.actions";
 import { OwnerStayForm } from "../owner-stay-form";
 
@@ -23,10 +23,14 @@ const window90 = (): { from: string; to: string } => {
  * last night, the way an owner thinks of a stay; the block ends the morning after.
  */
 export default async function OwnerCalendar() {
-  const [t, locale] = await Promise.all([getTranslations("owner"), getLocale()]);
+  const [t, tb, locale] = await Promise.all([
+    getTranslations("owner"),
+    getTranslations("operations.blockReason"),
+    getLocale(),
+  ]);
   const { from, to } = window90();
   const v = await guard(() => loadPortalCalendar({ from, to }));
-  const range = (a: string, b: string) => `${dayMonth(a, locale)} → ${dayMonth(b, locale)}`;
+  const range = (a: string, b: string) => fromTo(dayMonth(a, locale), dayMonth(b, locale), locale);
   return (
     <div className="space-y-4">
       <PageTitle>{t("nav.calendar")}</PageTitle>
@@ -49,8 +53,12 @@ export default async function OwnerCalendar() {
             data-reason={b.reason}
           >
             {range(b.dateFrom, b.dateTo)} ·{" "}
-            {b.reason === "owner_stay" ? t("ownerStayReason") : b.reason.replace(/_/g, " ")} ·{" "}
-            {b.propertyTitle}
+            {b.reason === "owner_stay"
+              ? t("ownerStayReason")
+              : tb.has(b.reason)
+                ? tb(b.reason)
+                : b.reason.replace(/_/g, " ")}{" "}
+            · {b.propertyTitle}
           </p>
         ))}
       </Card>

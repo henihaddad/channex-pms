@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import type { BookingRequestRow } from "@pms/db";
 import { Chip, Input, Select, SubmitButton } from "@/components/ui";
-import { clock } from "@/lib/format";
+import { clock, fromTo, stay } from "@/lib/format";
 import { resolveRequestAction } from "./requests.actions";
 
 /** "Tue 24 Nov, 14:00" in the given time zone (the property's when known; spec 08). */
@@ -62,7 +62,9 @@ export async function RequestCard({
       </p>
       <p>
         {r.guestName ? `${r.guestName} · ` : ""}
-        {d.checkIn ?? "?"} → {d.checkOut ?? "?"}
+        {d.checkIn && d.checkOut
+          ? stay(d.checkIn, d.checkOut, locale)
+          : fromTo(d.checkIn ?? "?", d.checkOut ?? "?", locale)}
         {d.nights ? ` · ${t("nightsCount", { n: d.nights })}` : ""} ·{" "}
         {d.guests ? t("guestsCount", { n: d.guests }) : `? ${t("guests")}`}
         {d.payoutText ? ` · ${d.payoutText}` : ""}

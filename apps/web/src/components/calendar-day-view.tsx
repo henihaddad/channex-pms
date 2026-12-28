@@ -155,7 +155,9 @@ export function CalendarDayView({
           aria-label={L.nextDay}
           data-testid="day-next"
         >
-          →
+          <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
+            →
+          </span>
         </Button>
         {date !== today ? (
           <Button type="button" variant="ghost" size="sm" onClick={() => onDateChange(today)}>

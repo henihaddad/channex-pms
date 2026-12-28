@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import {
   ageOn,
   checkPeople,
+  csvLine,
   emptyPerson,
   headOf,
   homeOf,
@@ -274,12 +275,6 @@ const COLUMNS = [
   "complete",
 ] as const;
 
-/** A text a spreadsheet does not take for a formula, whatever a guest has written. */
-const cell = (v: string | number | null): string => {
-  const s = v === null ? "" : String(v);
-  return `"${(/^[=@\t\r]|^[+-](?![\d\s()./-]*$)/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
-};
-
 /** Every guest of the stays between two days with what they answered, one line each. */
 export async function answersTable(
   ctx: ActorCtx,
@@ -302,7 +297,7 @@ export async function answersTable(
         const v = home && f in home ? home[f as keyof typeof home] : p.person[f];
         return v === null ? null : typeof v === "string" ? v : v.name;
       };
-      return [
+      return csvLine([
         row.propertyTitle,
         row.stay.country,
         view.stay.arrivalDate,
@@ -313,9 +308,7 @@ export async function answersTable(
         ...PERSON_FIELDS.map((f) => (p.asked.includes(f) || (home && f in home) ? value(f) : null)),
         p.reported === null ? "" : p.reported ? "yes" : "no",
         p.problems.length === 0 ? "yes" : "no",
-      ]
-        .map(cell)
-        .join(",");
+      ]);
     });
   });
   return {

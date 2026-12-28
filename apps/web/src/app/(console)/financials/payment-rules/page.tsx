@@ -138,7 +138,12 @@ export default async function PaymentRulesPage({
             items={[
               [
                 v.processor.name,
-                <Chip key="p" color={v.processor.configured ? "success" : "warning"} size="sm">
+                <Chip
+                  key="p"
+                  color={v.processor.configured ? "success" : "warning"}
+                  size="sm"
+                  className="h-auto py-0.5 whitespace-normal"
+                >
                   {v.processor.configured ? t("connected") : t("testMode")}
                 </Chip>,
               ],

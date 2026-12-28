@@ -189,6 +189,10 @@ Slack/webhook), each with a link to the drill-down:
 trained-ignored within a week, so each alert type tracks its own action rate and
 noisy types are flagged for tuning.
 
+**ALRT-2** An alert keeps what it is about (the home, the nights, the counts), and every reader gets it
+in their own language. While its condition lasts it stays one alert, and it says how things are today:
+the nights that are weak now, not the ones that were weak when it was raised.
+
 ## 11.5 Data architecture
 
 Deliberately unfashionable, because a hotel is small data:

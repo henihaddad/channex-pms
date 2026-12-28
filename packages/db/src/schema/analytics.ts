@@ -148,6 +148,8 @@ export const alert = pgTable(
     title: text("title").notNull(),
     detail: text("detail").notNull(),
     link: text("link").notNull(),
+    /** What it is about, for a page to word in the reader's language; none on older alerts. */
+    facts: jsonb("facts").$type<Record<string, string | number | readonly string[]>>(),
     state: text("state").notNull().default("open"), // open|acknowledged|actioned|resolved
     raisedOn: date("raised_on", { mode: "string" }).notNull(),
     createdAt: ts("created_at").notNull().default(now()),

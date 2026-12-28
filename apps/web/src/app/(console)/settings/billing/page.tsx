@@ -19,7 +19,7 @@ import { CardField } from "@/components/card-field";
 import { container } from "@/server/container";
 import { HostedCardButton, SaveHostedCard } from "./hosted-card";
 import { money } from "@/server/booking-engine";
-import { percent } from "@/lib/format";
+import { fromTo, percent } from "@/lib/format";
 import {
   attachCardAction,
   cancelSubscriptionAction,
@@ -246,9 +246,7 @@ export default async function BillingPage({
             <TBody>
               {v.invoices.map((i) => (
                 <Tr key={i.id} data-testid="invoice-row" data-state={i.state}>
-                  <Td>
-                    {i.periodFrom} → {i.periodTo}
-                  </Td>
+                  <Td>{fromTo(i.periodFrom, i.periodTo, locale)}</Td>
                   <Td className="text-end">{money(i.totalMinor, i.currency)}</Td>
                   <Td>{i.state}</Td>
                   <Td className="text-end">

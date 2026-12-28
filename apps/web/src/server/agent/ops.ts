@@ -321,7 +321,13 @@ export const listReservations = op({
     from: day.optional(),
     to: day.optional(),
     status: z.enum(["new", "modified", "cancelled", "active"]).optional(),
-    q: z.string().max(100).optional().describe("Guest name or booking code"),
+    q: z
+      .string()
+      .max(100)
+      .optional()
+      .describe(
+        "Booking code, part of a guest's name, or their whole e-mail address or phone number",
+      ),
     limit: limit(100, 25),
     offset: z.coerce.number().int().min(0).default(0),
   }),
@@ -329,19 +335,7 @@ export const listReservations = op({
   run: async (ctx, i) => {
     const today = await portfolioToday(ctx);
     const repo = await reservationsRepo(ctx);
-    let { rows, total } = await repo.list(i, today);
-    if (i.q) {
-      // guest names are sealed: SQL matches codes and channel guest lists; the lead guest's
-      // name is matched here, on the (bounded) decrypted page the list opens anyway
-      const needle = i.q.toLowerCase();
-      const wider = await repo.list({ ...i, q: undefined, limit: 500, offset: 0 }, today);
-      const seen = new Set(rows.map((r) => r.id));
-      const byName = wider.rows.filter(
-        (r) => !seen.has(r.id) && r.guestFullName.toLowerCase().includes(needle),
-      );
-      total += byName.length;
-      rows = [...rows, ...byName].slice(0, i.limit);
-    }
+    const { rows, total } = await repo.list(i, today);
     return {
       today,
       total,

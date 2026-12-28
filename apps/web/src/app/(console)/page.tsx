@@ -1,6 +1,7 @@
 import Link from "@/components/link";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { alertText } from "@/components/alert-text";
 import { Dots } from "@/components/dots";
 import { Card, Chip, EmptyState, LinkButton, PageHeader, Stat } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
@@ -171,16 +172,19 @@ export default async function TodayPage({
 
   const arrivals = await guard(() => listReservations({ view: "arrivals_today", limit: 8 }));
   const since = shiftDays(d.today, -1);
-  const [atRisk, quotes, homeless, booked, modified, worth, messages, topp] = await Promise.all([
-    guard(() => loadNightsAtRisk()),
-    partOf(() => loadQuotesEndingToday()),
-    partOf(() => loadCleansForNobody(d.today)),
-    guard(() => listReservations({ dateType: "booked", from: since, limit: 12 })),
-    guard(() => listReservations({ view: "modified_since_yesterday", limit: 12 })),
-    guard(() => loadWorthDoing()),
-    getMessages(),
-    getTranslations("opportunities"),
-  ]);
+  const [atRisk, quotes, homeless, booked, modified, worth, messages, topp, ta] = await Promise.all(
+    [
+      guard(() => loadNightsAtRisk()),
+      partOf(() => loadQuotesEndingToday()),
+      partOf(() => loadCleansForNobody(d.today)),
+      guard(() => listReservations({ dateType: "booked", from: since, limit: 12 })),
+      guard(() => listReservations({ view: "modified_since_yesterday", limit: 12 })),
+      guard(() => loadWorthDoing()),
+      getMessages(),
+      getTranslations("opportunities"),
+      getTranslations("alertWords"),
+    ],
+  );
   const recent = {
     rows: [...new Map([...booked.rows, ...modified.rows].map((r) => [r.id, r])).values()],
   };
@@ -420,7 +424,7 @@ export default async function TodayPage({
   ]);
   const open = d.alerts.filter((a) => !said.has(a.type));
   const alerts = open.slice(0, Math.max(0, 8 - needs.length));
-  for (const a of alerts)
+  for (const a of alerts.map((row) => ({ ...row, ...alertText(row, ta, locale) })))
     needs.push({
       key: `alert-${a.id}`,
       title: a.title,

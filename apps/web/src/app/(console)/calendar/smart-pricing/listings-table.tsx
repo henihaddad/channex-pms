@@ -7,7 +7,7 @@ import type { SmartRunSummary } from "@pms/db";
 import Link from "@/components/link";
 import { Alert, announce, Button, Chip, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { roughMoney, signedPercent } from "@/components/smart-pricing-text";
-import { money } from "@/lib/format";
+import { arrow, money } from "@/lib/format";
 import { applyAllSmartPricingAction, setSmartPricingModeAction } from "./smart-pricing.actions";
 
 export interface ListingRow {
@@ -148,7 +148,9 @@ export function ListingsTable({ listings }: { listings: ListingRow[] }) {
                   {r && r.nowAverageMinor !== null && s.mode !== "off" ? (
                     <>
                       {s.mode === "suggest" && diff !== 0 ? (
-                        <span className="text-muted">{rough(r.nowAverageMinor)} → </span>
+                        <span className="text-muted">
+                          {rough(r.nowAverageMinor)} {arrow(locale)}{" "}
+                        </span>
                       ) : null}
                       <strong>{rough(r.rulesAverageMinor)}</strong>
                       {s.mode === "suggest" && diff !== 0 ? (

@@ -18,7 +18,14 @@ import {
   SubmitButton,
   cn,
 } from "@/components/ui";
-import { channelLabel, clock, dayMonth, elapsed, nightsBetween } from "@/lib/format";
+import {
+  channelLabel,
+  clock,
+  dayMonth,
+  elapsed,
+  nightsBetween,
+  stay as stayDates,
+} from "@/lib/format";
 import { InboxKeys } from "./inbox-keys";
 import { presetDate, SNOOZE_TIME } from "./snooze";
 import { CheckInCard } from "@/components/check-in-panel";
@@ -785,9 +792,10 @@ export default async function InboxPage({
                   >
                     <p className="font-semibold">{t(`inquiryKinds.${open.inquiry.kind}`)}</p>
                     <p>
-                      {open.inquiry.checkIn ? dayMonth(open.inquiry.checkIn, locale) : "?"} →{" "}
-                      {open.inquiry.checkOut ? dayMonth(open.inquiry.checkOut, locale) : "?"} ·{" "}
-                      {t("guestsCount", { n: open.inquiry.guests ?? 0 })}
+                      {open.inquiry.checkIn && open.inquiry.checkOut
+                        ? stayDates(open.inquiry.checkIn, open.inquiry.checkOut, locale)
+                        : "?"}{" "}
+                      · {t("guestsCount", { n: open.inquiry.guests ?? 0 })}
                       {open.inquiry.priceText ? ` · ${open.inquiry.priceText}` : ""}
                     </p>
                     {open.inquiry.deadline ? (

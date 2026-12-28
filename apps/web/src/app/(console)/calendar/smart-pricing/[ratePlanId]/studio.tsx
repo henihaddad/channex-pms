@@ -35,7 +35,7 @@ import {
   THead,
   Tr,
 } from "@/components/ui";
-import { day, money } from "@/lib/format";
+import { arrow, day, money } from "@/lib/format";
 import type { StudioData } from "@/server/smart-pricing";
 import {
   applySmartPricingAction,
@@ -577,7 +577,9 @@ export function SmartPricingStudio({
                         </Td>
                         <Td className="text-end tabular-nums">
                           {now !== undefined && now !== p.priceMinor ? (
-                            <span className="text-muted sm:hidden">{m(now)} → </span>
+                            <span className="text-muted sm:hidden">
+                              {m(now)} {arrow(locale)}{" "}
+                            </span>
                           ) : null}
                           <span className="font-semibold">{m(p.priceMinor)}</span>
                           {now !== undefined && now !== p.priceMinor ? (

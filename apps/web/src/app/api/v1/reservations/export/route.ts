@@ -1,3 +1,4 @@
+import { csvLine, Money } from "@pms/core";
 import { DrizzleReservationRepository, type ReservationFilters } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
@@ -47,11 +48,11 @@ export const GET = withPermission.route<ReservationFilters>(
       "units",
       "mapping",
     ];
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const amount = (minor: number, currency: string) => Money.of(minor, currency).toDecimalString();
     const body = [
       head.join(","),
       ...rows.map((r) =>
-        [
+        csvLine([
           r.id,
           r.propertyTitle,
           r.guestName,
@@ -62,13 +63,11 @@ export const GET = withPermission.route<ReservationFilters>(
           r.departureDate,
           r.nights,
           r.currency,
-          (r.totalAmountMinor / 100).toFixed(2),
-          (r.balanceMinor / 100).toFixed(2),
+          amount(r.totalAmountMinor, r.currency),
+          amount(r.balanceMinor, r.currency),
           r.unitNames,
           r.mappingState,
-        ]
-          .map(esc)
-          .join(","),
+        ]),
       ),
     ].join("\n");
     return new Response(body, {

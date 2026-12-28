@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { BookingRevisionPayload, Crypto, RevisionDiff } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
@@ -80,6 +80,14 @@ function shift(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** For comparing names: accents, case and outer spaces do not count. */
+const fold = (x: string): string =>
+  x
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim();
+
 /** Reservation list, detail, timeline and actions (spec 08 §8.1–8.5). PII stays sealed until a `booking:read_pii` reader opens it. */
 export class DrizzleReservationRepository {
   constructor(
@@ -88,7 +96,44 @@ export class DrizzleReservationRepository {
     private readonly crypto: Crypto,
   ) {}
 
-  private where(f: ReservationFilters, today: string) {
+  /**
+   * The guests somebody means with `q`: a part of a name, or a whole e-mail address or phone number.
+   * Parts of the last two do not count, because they would let a reader of the list feel their way
+   * to contact details the list does not show. Names are sealed, so the most recent are opened here.
+   */
+  private async guestsMeant(q: string): Promise<string[]> {
+    const text = fold(q);
+    if (text.length < 2) return [];
+    const digits = /[^\d\s()+./-]/.test(q) ? "" : q.replace(/\D/g, "").replace(/^0+/, "");
+    const rows = await rawRows<{
+      id: string;
+      name: string;
+      surname: string;
+      email: string | null;
+      phone: string | null;
+    }>(
+      this.tx,
+      sql`select g.id, g.name_enc as name, g.surname_enc as surname, g.email_enc as email, g.phone_enc as phone
+        from guest g where g.erased_at is null order by g.created_at desc limit 2000`,
+    );
+    const meant: string[] = [];
+    for (const g of rows) {
+      if (text.includes("@")) {
+        if (g.email && fold(await this.crypto.open(g.email)) === text) meant.push(g.id);
+      } else if (digits.length >= 6) {
+        const phone = g.phone ? (await this.crypto.open(g.phone)).replace(/\D/g, "") : "";
+        if (phone.endsWith(digits)) meant.push(g.id);
+      } else if (
+        fold(`${await this.crypto.open(g.name)} ${await this.crypto.open(g.surname)}`).includes(
+          text,
+        )
+      )
+        meant.push(g.id);
+    }
+    return meant;
+  }
+
+  private async where(f: ReservationFilters, today: string) {
     const view =
       f.view && SHIPPED_VIEWS[f.view]
         ? { ...SHIPPED_VIEWS[f.view]!(today), ...f, view: f.view }
@@ -139,15 +184,21 @@ export class DrizzleReservationRepository {
     if (view.view === "balance_due") where.push(sql`${BOOKING_DUE} > 0`);
     if (view.q)
       where.push(
-        sql`(b.ota_reservation_code ilike ${"%" + view.q + "%"} or g.dedupe_hash = ${this.crypto.sha256Hex(view.q.toLowerCase())} or exists (select 1 from booking_room br where br.booking_id = b.id and br.guest_names::text ilike ${"%" + view.q + "%"}))`,
+        sql`(b.ota_reservation_code ilike ${"%" + view.q.trim() + "%"}
+          or b.guest_id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(await this.guestsMeant(view.q))}::jsonb))
+          or exists (select 1 from booking_room br where br.booking_id = b.id and br.guest_names::text ilike ${"%" + view.q.trim() + "%"}))`,
       );
     return sql.join(where, sql` and `);
   }
 
   async count(f: ReservationFilters, today: string): Promise<number> {
+    return this.countWhere(await this.where(f, today));
+  }
+
+  private async countWhere(cond: SQL): Promise<number> {
     const [count] = await rawRows<{ n: number }>(
       this.tx,
-      sql`select count(*)::int as n from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id where ${this.where(f, today)}`,
+      sql`select count(*)::int as n from booking b join property p on p.id = b.property_id where ${cond}`,
     );
     return count?.n ?? 0;
   }
@@ -163,7 +214,7 @@ export class DrizzleReservationRepository {
     f: ReservationFilters,
     today: string,
   ): Promise<{ rows: ReservationRow[]; total: number }> {
-    const cond = this.where(f, today);
+    const cond = await this.where(f, today);
     const rows = await rawRows<
       Omit<ReservationRow, "guestName" | "guestFullName"> & {
         guestNameEnc: string;
@@ -186,7 +237,7 @@ export class DrizzleReservationRepository {
         from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id
         where ${cond} order by b.arrival_date desc, b.id limit ${f.limit ?? 200} offset ${f.offset ?? 0}`,
     );
-    const total = await this.count(f, today);
+    const total = await this.countWhere(cond);
     const out: ReservationRow[] = [];
     for (const r of rows) {
       const { guestNameEnc, guestSurnameEnc, ...rest } = r;
@@ -450,12 +501,6 @@ export class DrizzleReservationRepository {
       stays: number;
     }>
   > {
-    const fold = (x: string) =>
-      x
-        .normalize("NFD")
-        .replace(/\p{Diacritic}/gu, "")
-        .toLowerCase()
-        .trim();
     const needle = fold(q);
     if (needle.length < 2) return [];
     const rows = await rawRows<{

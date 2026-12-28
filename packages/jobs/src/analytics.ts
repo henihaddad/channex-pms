@@ -1,6 +1,7 @@
 import {
   cancellationSpike,
   channelMix,
+  csvCell,
   kpis,
   lowOccupancy,
   median,
@@ -905,9 +906,10 @@ export async function runReport(
 }
 
 export function toCsv(r: ReportResult): string {
+  // quotes only where they are needed: numbers and dates stay bare, as in every report so far
   const esc = (v: string | number | null) => {
-    const s = v === null ? "" : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    const cell = csvCell(v);
+    return /^"[^",\n\r]*"$/.test(cell) ? cell.slice(1, -1) : cell;
   };
   return (
     [

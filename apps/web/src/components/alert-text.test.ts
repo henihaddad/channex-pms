@@ -1,0 +1,124 @@
+import {
+  cancellationSpike,
+  lowOccupancy,
+  reviewScoreDrop,
+  slaBreaches,
+  statementMismatch,
+  syncDegraded,
+  unackedBookings,
+  zeroBookingChannel,
+  type AlertCandidate,
+} from "@pms/core";
+import { createTranslator } from "next-intl";
+import { describe, expect, it } from "vitest";
+import ar from "../messages/ar.json";
+import en from "../messages/en.json";
+import fr from "../messages/fr.json";
+import { alertText } from "./alert-text";
+
+const say = (locale: string, messages: typeof en) =>
+  createTranslator({
+    locale,
+    messages: messages as Record<string, unknown>,
+    namespace: "alertWords",
+    onError: (e) => {
+      throw e;
+    },
+  }) as unknown as Parameters<typeof alertText>[1];
+
+const home = { propertyId: "p", propertyTitle: "Alfama Terrace" };
+const night = (date: string) => ({ date, occupancyBps: 0, daysOut: 2 });
+const now = "2026-12-28T09:00:00Z";
+const link = "/x";
+
+/** What the rules really raise, and the three that the jobs word themselves. */
+const raised: AlertCandidate[] = [
+  lowOccupancy({ ...home, nights: [night("2026-12-30"), night("2027-01-02")] }),
+  lowOccupancy({ ...home, nights: [night("2026-12-30")] }),
+  zeroBookingChannel({
+    ...home,
+    connectionId: "c",
+    channel: "BookingCom",
+    lastBookingAt: "2026-12-01T09:00:00Z",
+    activeSince: "2026-01-01T09:00:00Z",
+    now,
+  }),
+  cancellationSpike({
+    ...home,
+    channel: "Airbnb",
+    recentRateBps: 4000,
+    baselineRateBps: 1000,
+    recentBookings: 9,
+  }),
+  syncDegraded({ ...home, failed: 3, conflicted: 1, pending: 12 }),
+  unackedBookings({ orgId: "o", count: 2, oldestMinutes: 21 }),
+  slaBreaches({ orgId: "o", breaching: 3 }),
+  reviewScoreDrop({ ...home, recentAvg: 7.4, baselineAvg: 9.1 }),
+  statementMismatch({
+    ...home,
+    statementId: "s",
+    period: "2026-11",
+    statementMinor: 120_050,
+    reportMinor: 118_000,
+    currency: "EUR",
+  }),
+].flatMap((a) => (a ? [a] : []));
+const worded: AlertCandidate[] = (
+  [
+    ["double_booking", { home: "Alfama Terrace", count: 2, from: "2027-01-04", to: "2027-01-06" }],
+    ["calendar_unreadable", { site: "Vrbo", home: "Alfama Terrace" }],
+    [
+      "rate_import_pending",
+      { provider: "PriceLabs", changes: 12, fetched: 90, refused: 1, held: 2 },
+    ],
+  ] as const
+).map(([type, facts]) => ({
+  type,
+  facts,
+  propertyId: "p",
+  key: "k",
+  severity: "warning" as const,
+  title: "T",
+  detail: "D",
+  link,
+}));
+
+describe("an alert in the reader's language", () => {
+  it("has words for every kind, in every language, with nothing left open", () => {
+    expect(raised).toHaveLength(9);
+    for (const [locale, messages] of [
+      ["en", en],
+      ["fr", fr as typeof en],
+      ["ar", ar as typeof en],
+    ] as const)
+      for (const a of [...raised, ...worded]) {
+        const { title, detail } = alertText(a, say(locale, messages), locale);
+        for (const text of [title, detail]) {
+          expect(text, `${locale} ${a.type}`).not.toMatch(/[{}]|undefined|NaN|alertWords/);
+          expect(text.length).toBeGreaterThan(10);
+        }
+        if (locale !== "en") expect(title).not.toBe(a.title);
+      }
+  });
+
+  it("writes amounts, shares and days the way the reader does", () => {
+    const say3 = (a: AlertCandidate) => alertText(a, say("fr", fr as typeof en), "fr");
+    expect(say3(raised[0]!).detail).toContain("30 déc. et 2 janv.");
+    expect(say3(raised[7]!).title).toContain("7,4");
+    expect(say3(raised[8]!).title).toContain("novembre 2026");
+    expect(alertText(raised[1]!, say("en", en), "en").title).toBe(
+      "Alfama Terrace: 30 Dec is under 40% sold",
+    );
+    expect(alertText(raised[2]!, say("en", en), "en").title).toBe(
+      "Alfama Terrace: no Booking.com booking for 27 days",
+    );
+  });
+
+  it("falls back to what was stored: an old alert, or a kind it does not know", () => {
+    const stored = { title: "T", detail: "D" };
+    const old = { ...stored, type: "low_occupancy", facts: null };
+    const unknown = { ...stored, type: "made_up", facts: { home: "x" } };
+    expect(alertText(old, say("fr", fr as typeof en), "fr")).toEqual(stored);
+    expect(alertText(unknown, say("fr", fr as typeof en), "fr")).toEqual(stored);
+  });
+});

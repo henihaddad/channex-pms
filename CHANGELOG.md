@@ -48,6 +48,34 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- On a phone, seven pages were wider than the screen (Financials, Payment rules, Expenses, Reports,
+  Guests, Team & roles, Blocks), card buttons covered the title beside them, and short tables showed
+  two of their columns (persona: everybody who works from a phone, spec 02 and 13 §13.8). Rows are
+  small cards there now.
+
+- An address that was cut off or mistyped answered with a server error instead of "this page doesn't
+  exist", and the booking site said "You are booked" for a booking that does not exist (personas: the
+  guest and the team, spec 02). The booking site can be linked by the organization's own name
+  (`/book?org=casa-atlantico`).
+
+- Alerts were always in English, and an open one kept the text of the day it was raised: on Monday it
+  still spoke of last week's empty nights (persona: the property manager, spec 02 and 11 §11.4). Every
+  reader now gets them in their language, and they say how things are today.
+
+- The hours of a door code and the timeline of a reservation were shown in UTC instead of on the clock
+  of the home: a code that opens at 15:00 in Paris read "from 14:00" (personas: guest relations and the
+  front desk, spec 02 and 08 §8.2).
+
+- Searching the reservations by e-mail address never found anything (persona: the reservations agent,
+  spec 02 and 08 §8.1). The search now takes a part of a guest's name, or a whole e-mail address or
+  phone number, whatever the channel wrote on the booking.
+
+- Exports: a guest's name that begins like a formula is no longer run by Excel, and amounts in
+  currencies with no or three decimals are written right (persona: finance, spec 02 and 08 §8.1).
+
+- What owners are to be paid was listed statement by statement instead of added up (persona: finance,
+  spec 02). In Arabic, arrows between two dates point the way the line runs.
+
 - Mails to the team always came in English, whatever language somebody read the console in (personas:
   everybody of the team, spec 02 and 13 §13.8): the language chosen in the header stayed in the browser,
   sign-up did not keep it and an invitation set English. The account now keeps the language somebody

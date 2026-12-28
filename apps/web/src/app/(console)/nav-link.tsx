@@ -21,8 +21,9 @@ function isActive(pathname: string, href: string): boolean {
 }
 
 /**
- * A rail entry: a label, filled when active so "you are here" never needs guessing. `within` is
- * for a page of the section that lives at an address of its own, such as Reviews under Inbox.
+ * A rail entry: a label, filled when active so "you are here" never needs guessing. `within` says
+ * whether the page belongs to this section: Reviews has an address of its own and stands under
+ * Inbox, Expenses begins with /owners and stands under Financials.
  */
 export function NavLink({
   href,
@@ -31,15 +32,15 @@ export function NavLink({
   alert,
   badgeLabel,
   testId,
-  within = false,
+  within,
 }: NavItem & { within?: boolean }) {
   const pathname = usePathname();
   const here = isActive(pathname, href);
-  const active = here || within;
+  const active = within ?? here;
   return (
     <Link
       href={href}
-      aria-current={here ? "page" : active ? "true" : undefined}
+      aria-current={active ? (here ? "page" : "true") : undefined}
       data-testid={testId}
       className={`flex items-center gap-3 rounded-[10px] px-3 py-2.25 text-sm font-medium transition-colors ${
         active

@@ -18,6 +18,7 @@ export default async function RoomsPage() {
       <PageHeader title={t("title")} titleOnPhone={false} description={t("tabs.roomsLead")} />
       <DataTable
         testId="rooms-table"
+        stack
         columns={[t("cols.property"), t("cols.roomType"), t("cols.units"), t("cols.sleeps")]}
         empty={t("tabs.roomsEmpty")}
         rows={inv.roomTypes.map((rt) => [

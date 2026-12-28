@@ -8,7 +8,7 @@ import { withPermission } from "@/server/with-permission";
 import { CalendarViewSwitch } from "@/components/calendar-view";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import { addDays, fmt, HATCH, mondayIndex } from "@/components/calendar-shared";
-import { money, percent } from "@/lib/format";
+import { fromTo, money, percent } from "@/lib/format";
 import { removeSeasonAction } from "./calendar.actions";
 import { AddSeasonForm, PropertySelect } from "./year-forms";
 
@@ -234,7 +234,9 @@ export async function YearView({
                       </span>
                     </Td>
                     <Td>
-                      {s.ranges.map((r) => `${shortDate(r.from)} → ${shortDate(r.to)}`).join(" · ")}
+                      {s.ranges
+                        .map((r) => fromTo(shortDate(r.from), shortDate(r.to), locale))
+                        .join(" · ")}
                     </Td>
                     <Td>{money(p.weekdayMinor, d.currency, locale)}</Td>
                     <Td>{money(p.weekendMinor, d.currency, locale)}</Td>

@@ -26,7 +26,10 @@ Shipped views: **Arrivals today**, **Departures today**, **In stay**,
 
 The list leads with four filters and their counts: **Arriving this week**, **In house**,
 **Balance due** and **Cancelled**; the other shipped views, the date and channel filters,
-free-text search and saved views sit behind **More filters**, next to **Export CSV**. Each row
+free-text search and saved views sit behind **More filters**, next to **Export CSV**. The search takes
+a booking code, a part of a guest's name (accents and case do not count) or a whole e-mail address or
+phone number; parts of the last two find nothing, because the list does not show them and must not
+give them away bit by bit. Each row
 reads in words, never in codes or ISO dates: the guest with "2 adults · reference", the
 property (or **Needs a room** in amber when the booking is unmapped or unassigned), the stay
 ("Fri 14 → Mon 17 Nov" over "3 nights · arrives in 11 days"), the channel with its colour
@@ -59,7 +62,9 @@ links to Automation. **Export** includes contact details and so needs `booking:r
 (audited).
 
 - **RES-1** Bulk actions where safe: assign units, issue access codes, export, tag.
-- **RES-2** Every list exportable (CSV/XLSX) under `export:execute`.
+- **RES-2** Every list exportable (CSV/XLSX) under `export:execute`. A text that a spreadsheet would run
+  as a formula (a guest's name is typed by the guest) is written so that it stays a text, and amounts
+  carry the decimals of their currency.
 - **RES-3** A `modified` badge persists until a human acknowledges it — a silently
   missed date change strands a guest at a locked door.
 

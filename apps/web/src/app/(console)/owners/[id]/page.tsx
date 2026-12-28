@@ -15,7 +15,7 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { EXPENSE_CATEGORIES } from "@/server/owners";
-import { money, percent } from "@/lib/format";
+import { fromTo, longDate, money, percent } from "@/lib/format";
 import {
   addDocumentAction,
   generateStatementAction,
@@ -170,8 +170,12 @@ export default async function OwnerPage({ params }: { params: Promise<{ id: stri
               data-testid="agreement-row"
             >
               <p className="font-medium">
-                {a.propertyTitle} · {t("version", { n: a.version })} · {a.effectiveFrom} →{" "}
-                {a.effectiveTo ?? t("openEnded")}
+                {a.propertyTitle} · {t("version", { n: a.version })} ·{" "}
+                {fromTo(
+                  longDate(a.effectiveFrom, locale),
+                  a.effectiveTo ? longDate(a.effectiveTo, locale) : t("openEnded"),
+                  locale,
+                )}
               </p>
               <p>
                 {describeModel(

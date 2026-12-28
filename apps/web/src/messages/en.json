@@ -2941,7 +2941,7 @@
     "sendingDispute": "Sending…",
     "expensesHint": "Everything billed to you, with receipts where captured.",
     "noExpenses": "Nothing billed.",
-    "receipt": "receipt attached",
+    "receipt": "See the receipt",
     "maintenanceHint": "Issues on your units. Raise one below.",
     "raiseIssue": "Raise an issue",
     "property": "Property",
@@ -4478,7 +4478,8 @@
     "notFoundBody": "The link may be old, or you may not have access to what it points to.",
     "forbiddenTitle": "You don't have access to this page",
     "forbiddenBody": "Your role doesn't include what this page needs. Ask an admin of your organization to give you access.",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "notFoundGuest": "The address may have been cut off on its way. Please open the link in your message again, or ask your host for it."
   },
   "smartPricing": {
     "title": "Smart pricing",
@@ -7483,6 +7484,53 @@
     "quiet": {
       "title": "A quiet day",
       "body": "Nobody comes or goes, nothing is new and nothing waits for you. On a day like this no e-mail is sent."
+    }
+  },
+  "alertWords": {
+    "low_occupancy": {
+      "one": "{home}: {night} is under {share} sold",
+      "title": "{home}: {n} of the next 7 nights are under {share} sold",
+      "detail": "Under {share} on {nights}. A lower price or a shorter minimum stay may fill them."
+    },
+    "zero_booking_channel": {
+      "title": "{home}: no {channel} booking for {days, plural, one {# day} other {# days}}",
+      "detail": "It used to bring bookings and has gone quiet. Often the listing has lost its connection, or cannot be found there."
+    },
+    "cancellation_spike": {
+      "title": "{home}: {now} of {channel} bookings cancelled, {before} is usual",
+      "detail": "At least twice as many in 30 days as over the last 12 months. Look at your cancellation terms, and at whether the same nights cost less elsewhere."
+    },
+    "sync_degraded": {
+      "title": "{home}: the channels show something else than your calendar",
+      "detail": "Nights refused: {refused}. Different there: {different}. Waiting: {waiting}. Sync health shows which ones and sends them again."
+    },
+    "unacked_bookings": {
+      "title": "{count, plural, one {# booking change has} other {# booking changes have}} not been confirmed to Channex for {minutes, plural, one {# minute} other {# minutes}}",
+      "detail": "Channex sends them again until we confirm. The worker may have stopped."
+    },
+    "sla_breaches": {
+      "title": "{count, plural, one {# guest has} other {# guests have}} waited too long for a first answer",
+      "detail": "Booking.com scores how fast you answer, and Airbnb inquiries run out."
+    },
+    "review_score_drop": {
+      "title": "{home}: reviews are at {now}, {before} is usual",
+      "detail": "The last 30 days are at least a full point below the year before."
+    },
+    "statement_mismatch": {
+      "title": "{home}, {period}: the owner statement and the report do not agree",
+      "detail": "Statement: {statement}. Report: {report}. They should be the same before the owner is paid."
+    },
+    "rate_import_pending": {
+      "title": "{provider} proposes {changes, plural, one {# price change} other {# price changes}}",
+      "detail": "Nights looked at: {fetched}. Kept back by your limits: {refused}. Left alone after a change by hand: {held}."
+    },
+    "double_booking": {
+      "title": "Double booking at {home}",
+      "detail": "{count, plural, one {# stay wants} other {# stays want}} the nights from {from} to {to}."
+    },
+    "calendar_unreadable": {
+      "title": "The {site} calendar of {home} cannot be read",
+      "detail": "New stays there do not close nights here until it can be read again."
     }
   }
 }

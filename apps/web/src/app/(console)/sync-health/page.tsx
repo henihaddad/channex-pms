@@ -14,7 +14,7 @@ import {
   Tr,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { day, elapsed, money } from "@/lib/format";
+import { day, elapsed, fromTo, money } from "@/lib/format";
 import { forceResyncAction } from "../properties/[id]/property.actions";
 import { loadSyncHealth, loadSyncOverview, verifyNowAction } from "./sync-health.actions";
 
@@ -185,7 +185,7 @@ export default async function SyncHealthPage() {
                       <Td className="whitespace-nowrap">
                         {r.to === r.date
                           ? day(r.date, locale)
-                          : `${day(r.date, locale)} → ${day(r.to, locale)}`}
+                          : fromTo(day(r.date, locale), day(r.to, locale), locale)}
                       </Td>
                       <Td>{value(r, r.local)}</Td>
                       <Td>{value(r, r.channel)}</Td>

@@ -2941,7 +2941,7 @@
     "sendingDispute": "Envoi…",
     "expensesHint": "Tout ce qui vous est facturé, avec les reçus lorsqu'ils existent.",
     "noExpenses": "Rien de facturé.",
-    "receipt": "justificatif joint",
+    "receipt": "Voir le reçu",
     "maintenanceHint": "Incidents sur vos unités. Signalez-en un ci-dessous.",
     "raiseIssue": "Signaler un incident",
     "property": "Hébergement",
@@ -4478,7 +4478,8 @@
     "notFoundBody": "Le lien est peut-être ancien, ou vous n'avez pas accès à ce qu'il désigne.",
     "forbiddenTitle": "Vous n'avez pas accès à cette page",
     "forbiddenBody": "Votre rôle ne comprend pas ce dont cette page a besoin. Demandez l'accès à un administrateur de votre organisation.",
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "notFoundGuest": "L'adresse a peut-être été coupée en chemin. Rouvrez le lien de votre message, ou demandez-le à votre hôte."
   },
   "smartPricing": {
     "title": "Prix intelligents",
@@ -7483,6 +7484,53 @@
     "quiet": {
       "title": "Une journée calme",
       "body": "Personne n’arrive ni ne part, rien de nouveau et rien ne vous attend. Un jour comme celui-ci, aucun e-mail n’est envoyé."
+    }
+  },
+  "alertWords": {
+    "low_occupancy": {
+      "one": "{home} : le {night} est vendu à moins de {share}",
+      "title": "{home} : {n} des 7 prochaines nuits sont vendues à moins de {share}",
+      "detail": "Moins de {share} : {nights}. Un prix plus bas ou un séjour minimum plus court peut les remplir."
+    },
+    "zero_booking_channel": {
+      "title": "{home} : aucune réservation {channel} depuis {days, plural, one {# jour} other {# jours}}",
+      "detail": "Ce canal apportait des réservations et n’en apporte plus. Souvent, l’annonce n’est plus connectée ou on ne la trouve plus."
+    },
+    "cancellation_spike": {
+      "title": "{home} : {now} des réservations {channel} annulées, contre {before} d’habitude",
+      "detail": "Au moins deux fois plus en 30 jours que sur les 12 derniers mois. Regardez vos conditions d’annulation, et si les mêmes nuits coûtent moins cher ailleurs."
+    },
+    "sync_degraded": {
+      "title": "{home} : les canaux n’affichent pas la même chose que votre calendrier",
+      "detail": "Nuits refusées : {refused}. Différentes là-bas : {different}. En attente : {waiting}. L’état de la synchronisation montre lesquelles et les renvoie."
+    },
+    "unacked_bookings": {
+      "title": "{count, plural, one {# changement de réservation n’est pas confirmé} other {# changements de réservation ne sont pas confirmés}} à Channex depuis {minutes, plural, one {# minute} other {# minutes}}",
+      "detail": "Channex les renvoie jusqu’à notre confirmation. Le worker est peut-être arrêté."
+    },
+    "sla_breaches": {
+      "title": "{count, plural, one {# voyageur attend} other {# voyageurs attendent}} trop longtemps une première réponse",
+      "detail": "Booking.com note la rapidité de vos réponses, et les demandes Airbnb expirent."
+    },
+    "review_score_drop": {
+      "title": "{home} : les avis sont à {now}, contre {before} d’habitude",
+      "detail": "Les 30 derniers jours sont au moins un point entier en dessous de l’année précédente."
+    },
+    "statement_mismatch": {
+      "title": "{home}, {period} : le relevé du propriétaire et le rapport ne concordent pas",
+      "detail": "Relevé : {statement}. Rapport : {report}. Les deux doivent être égaux avant de payer le propriétaire."
+    },
+    "rate_import_pending": {
+      "title": "{provider} propose {changes, plural, one {# changement de prix} other {# changements de prix}}",
+      "detail": "Nuits regardées : {fetched}. Retenues par vos limites : {refused}. Laissées telles quelles après un changement à la main : {held}."
+    },
+    "double_booking": {
+      "title": "Double réservation à {home}",
+      "detail": "{count, plural, one {# séjour veut} other {# séjours veulent}} les nuits du {from} au {to}."
+    },
+    "calendar_unreadable": {
+      "title": "Le calendrier {site} de {home} est illisible",
+      "detail": "Les nouveaux séjours là-bas ne ferment pas de nuits ici tant qu’il ne peut pas être lu."
     }
   }
 }

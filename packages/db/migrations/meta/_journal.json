@@ -330,6 +330,13 @@
       "when": 1798436284784,
       "tag": "0046_morning_brief",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798438755426,
+      "tag": "0047_alert_facts",
+      "breakpoints": true
     }
   ]
 }
