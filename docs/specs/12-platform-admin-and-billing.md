@@ -296,7 +296,10 @@ product and is not shown.
   cross-cutting audit search stays the tenant audit page.
 - **Plugins** (§12.7, ADR-0004): out-of-process signed webhooks with manifest, permission display,
   per-plugin cursor over the outbox, timeouts, exponential retries, a circuit breaker and a
-  dedicated job (`plugins.deliver`), so a slow plugin never touches `ari.push`. Reference plugins
+  dedicated job (`plugins.deliver`), so a slow plugin never touches `ari.push`. The cursor follows
+  the time an event was published, not the time it happened, and reads the last five minutes
+  again: an event that waited in a queue still arrives, and arrives once (`plugin_delivery` is
+  unique per plugin and event). Reference plugins
   `plugins/accounting-csv` and `plugins/slack-notify`; verification helpers in `@channex-pms/sdk`.
 - **Operations** (§12.8): backup and restore scripts, the drills workflow (backup → restore,
   upgrade from the previous tag → rollback, `docker compose up` from the README), the security

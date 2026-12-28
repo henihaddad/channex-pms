@@ -213,7 +213,7 @@ export {
   type SnapshotSource,
 } from "./worker/otb-snapshot.js";
 export { memoryLease, type Lease } from "./worker/lease.js";
-export { routeEvent } from "./worker/route.js";
+export { logRefused, routeEvent } from "./worker/route.js";
 export {
   buildWorkerDeps,
   handleQueueJob,

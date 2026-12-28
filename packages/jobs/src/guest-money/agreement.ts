@@ -17,6 +17,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { TxRunner } from "../channels.js";
+import { FOLLOWERS } from "../followers.js";
 import { closeDeposit, waiveDeposit } from "./deposit.js";
 import { sendRefund, writeRefund, type GiveBackResult, type WrittenRefund } from "./refund.js";
 import {
@@ -92,7 +93,7 @@ export async function agreeWithPlan(
 export async function followStayMoney(deps: GuestMoneyDeps, event: DomainEvent): Promise<void> {
   const { bookingId, diff } = event.payload as { bookingId: string; diff: RevisionDiff };
   await asSystem(deps.db, event.orgId, async (tx) => {
-    if (!(await claimEvent(tx, event.orgId, "guest_money.follow", event.dedupeKey))) return;
+    if (!(await claimEvent(tx, event.orgId, FOLLOWERS.money, event.dedupeKey))) return;
     const nowIso = deps.clock.now().toString();
     const repo = moneyRepo(tx, event.orgId);
     const stay = await repo.facts(bookingId, nowIso, true);

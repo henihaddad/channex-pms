@@ -1,6 +1,7 @@
 export {
   ChannexProvider,
   classify,
+  parseReportedAri,
   parseRevision,
   maskPan,
   CHANNEX_PRODUCTION,

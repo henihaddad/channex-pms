@@ -1,7 +1,7 @@
 import type { DomainEvent } from "@pms/core";
 import type { OutboxPublisher } from "@pms/db";
-import { routeEvent, type Enqueue } from "@pms/jobs";
-import { QUEUES, type QueueName } from "@pms/runtime";
+import { logRefused, routeEvent, type Enqueue } from "@pms/jobs";
+import { QUEUES, type Logger, type QueueName } from "@pms/runtime";
 
 /** Every Cloudflare Queue message carries the same envelope, whichever queue it rides. */
 export interface QueueMessage {
@@ -58,8 +58,9 @@ export function queueEnqueue(env: Record<string, unknown>): Enqueue {
 }
 
 /** Outbox → Queues, the Cloudflare counterpart of the BullMQ publisher. */
-export function queuePublisher(env: Record<string, unknown>): OutboxPublisher {
+export function queuePublisher(env: Record<string, unknown>, log: Logger): OutboxPublisher {
   return {
+    refused: logRefused(log),
     publish: async (event: DomainEvent) => {
       const { queue } = routeEvent(event.type);
       await queueOf(env, queue).send(

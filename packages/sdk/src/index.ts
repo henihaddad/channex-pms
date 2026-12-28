@@ -68,10 +68,13 @@ export interface PropertySummary {
   provisioningStep: string | null;
 }
 export interface RestrictionValues {
+  /** In minor units of the property's currency. */
   rate?: number;
+  /** Fewest nights; null takes the minimum away. */
   minStay?: number | null;
   minStayArrival?: number | null;
   minStayThrough?: number | null;
+  /** Most nights; null takes the maximum away and reads back as 0. */
   maxStay?: number | null;
   closedToArrival?: boolean;
   closedToDeparture?: boolean;
@@ -131,6 +134,7 @@ export type BulkOp =
       roundToMinor?: number;
     }
   | { op: "adjust_rate_amount"; deltaMinor: number }
+  /** null takes it away, and so does a maximum of 0 */
   | { op: "set_min_stay"; minStay: number | null }
   | { op: "set_max_stay"; maxStay: number | null }
   | { op: "set_cta"; closed: boolean }

@@ -1,18 +1,27 @@
 import type { Queue } from "bullmq";
 import type { DomainEvent } from "@pms/core";
 import { drainOutbox, type Db, type OutboxPublisher } from "@pms/db";
-import { routeEvent } from "@pms/jobs";
-import type { QueueName } from "@pms/runtime";
+import { logRefused, routeEvent } from "@pms/jobs";
+import type { Logger, QueueName } from "@pms/runtime";
+import { jobIdOf } from "../queue.js";
 
 export { routeEvent };
 
-export function bullPublisher(queues: Record<QueueName, Queue>): OutboxPublisher {
+/**
+ * An event is written once, so its job is tried again when it fails: eight times in about ten
+ * minutes. What is still undone then the sweeps find (spec 05 §5.4.4).
+ */
+const RETRIES = { attempts: 8, backoff: { type: "exponential", delay: 5_000 } } as const;
+
+export function bullPublisher(queues: Record<QueueName, Queue>, log: Logger): OutboxPublisher {
   return {
+    refused: logRefused(log),
     publish: async (event: DomainEvent) => {
       const { queue, priority } = routeEvent(event.type);
       await queues[queue].add(event.type, event, {
-        jobId: event.dedupeKey,
+        jobId: jobIdOf(event.dedupeKey),
         priority,
+        ...RETRIES,
         removeOnComplete: 1000,
         removeOnFail: 5000,
       });

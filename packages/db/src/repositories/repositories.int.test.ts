@@ -3,10 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeClock, Id, IdentityService, type DomainEvent } from "@pms/core";
 import { createTestDb } from "../testing/index.js";
 import type { DbHandle } from "../client.js";
-import { asSystem, withoutTenant, withTenant } from "../tenant.js";
+import { asSystem, withoutTenant, withTenant, type Tx } from "../tenant.js";
 import { DrizzleAuditWriter } from "./audit.js";
 import { DrizzleIdentityRepository } from "./identity.js";
-import { claimEvent, drainOutbox, enqueueOutbox, pendingOutboxCount } from "./outbox.js";
+import { askOutbox, claimEvent, drainOutbox, enqueueOutbox, pendingOutboxCount } from "./outbox.js";
 import * as s from "../schema/index.js";
 
 let handle: DbHandle;
@@ -132,6 +132,90 @@ describe("outbox", () => {
       claimEvent(tx, ORG, "availability", "test:1"),
     );
     expect([first, second]).toEqual([true, false]);
+  });
+});
+
+describe("asking for work through the outbox (spec 05 §5.4.4)", () => {
+  /** Real Postgres only: PGlite has one connection, so nothing there happens at the same time. */
+  const realPostgres = Boolean(process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL);
+  const property = Id.next();
+  const ask = (tx: Tx, type = "ari.changed", id: Id = property) =>
+    askOutbox(tx, {
+      type,
+      orgId: ORG,
+      aggregate: { kind: "property", id },
+      payload: { propertyId: id },
+      occurredAt: new Date().toISOString(),
+    });
+  const inOrg = <T>(fn: (tx: Tx) => Promise<T>) => withTenant(handle.db, { orgId: ORG, actor }, fn);
+  const publish = async (batch?: number): Promise<string[]> => {
+    const sent: string[] = [];
+    await drainOutbox(
+      handle.db,
+      { publish: async (e) => void sent.push(`${e.type} ${e.aggregate.id}`) },
+      batch,
+    );
+    return sent;
+  };
+
+  it("those who ask before it goes out share one event, and whoever asks after it gets another", async () => {
+    expect(await inOrg((tx) => ask(tx))).toBe(true);
+    expect(await inOrg((tx) => ask(tx))).toBe(false);
+    // something else, or for somebody else, is another question
+    const other = Id.next();
+    expect(await inOrg((tx) => ask(tx, "ari.reconcile"))).toBe(true);
+    expect(await inOrg((tx) => ask(tx, "ari.changed", other))).toBe(true);
+    expect(await publish()).toEqual([
+      `ari.changed ${property}`,
+      `ari.reconcile ${property}`,
+      `ari.changed ${other}`,
+    ]);
+    expect(await inOrg((tx) => ask(tx))).toBe(true); // also within the same second
+    expect(await publish()).toEqual([`ari.changed ${property}`]);
+  });
+
+  it.skipIf(!realPostgres)(
+    "the event we share cannot leave before what we changed can be read",
+    async () => {
+      await inOrg((tx) => ask(tx));
+      const meanwhile = await inOrg(async (tx) => {
+        expect(await ask(tx)).toBe(false);
+        // our change is not there for anybody yet: the publisher leaves the event for later, and
+        // somebody else who asks writes one of their own rather than wait for us
+        return { sent: await publish(), theirs: await inOrg((other) => ask(other)) };
+      });
+      expect(meanwhile).toEqual({ sent: [], theirs: true });
+      expect(await publish()).toHaveLength(2);
+    },
+  );
+
+  it("events that the queue does not take wait behind the others", async () => {
+    await inOrg(async (tx) => {
+      for (const type of ["bad.one", "bad.two", "good.one"]) await ask(tx, type);
+    });
+    const refused: Array<[string, number]> = [];
+    const sent: string[] = [];
+    const round = () =>
+      drainOutbox(
+        handle.db,
+        {
+          publish: async (e) => {
+            if (e.type.startsWith("bad")) throw new Error("not a name for a job");
+            sent.push(e.type);
+          },
+          refused: (e, _error, attempt) => refused.push([e.type, attempt]),
+        },
+        2,
+      );
+    expect(await round()).toBe(0);
+    expect(await round()).toBe(1);
+    expect(sent).toEqual(["good.one"]);
+    expect(refused).toEqual([
+      ["bad.one", 1],
+      ["bad.two", 1],
+      ["bad.one", 2],
+    ]);
+    expect(await publish()).toHaveLength(2); // and they go as soon as it does
   });
 });
 

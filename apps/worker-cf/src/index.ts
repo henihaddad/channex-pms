@@ -20,7 +20,7 @@ const QUEUE_BY_RESOURCE = new Map<string, QueueName>(
 /** Drain the outbox into Queues until it is empty (bounded so a tick never runs away). */
 async function drainAll(env: Env, rounds = 20): Promise<number> {
   const rt = runtime(env);
-  const publisher = queuePublisher(env);
+  const publisher = queuePublisher(env, rt.log);
   let total = 0;
   for (let i = 0; i < rounds; i++) {
     const n = await drainOutbox(rt.wiring.db, publisher);
@@ -171,9 +171,11 @@ export default {
           if (!res.ok) throw new Error(body.error ?? `job endpoint ${res.status}`);
           outcome = body;
         } else outcome = await runJob(env, queue, name, data, id);
+        // waiting for a busy channel is no failure: a retry would count as one, and after ten of
+        // them the message is given up (`max_retries`)
         if (outcome.delayMs !== undefined)
-          msg.retry({ delaySeconds: Math.max(1, Math.ceil(outcome.delayMs / 1000)) });
-        else msg.ack();
+          await rt.enqueue(queue, name, data, { jobId: id, delayMs: outcome.delayMs });
+        msg.ack();
       } catch (e) {
         rt.log.error(
           { queue, name, attempt: msg.attempts, err: e instanceof Error ? e.message : String(e) },

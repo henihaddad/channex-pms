@@ -2,6 +2,9 @@ export {
   WEEKDAYS,
   RESTRICTION_FIELDS,
   DEFAULT_BATCH_LIMITS,
+  NO_RESTRICTION,
+  stated,
+  disagreement,
   computeAvailable,
   nextSyncState,
   type Weekday,
@@ -16,6 +19,7 @@ export {
 } from "./ari.js";
 export {
   cellKey,
+  PENDING_STATES,
   type AriCellStore,
   type CellOutcome,
   type CellRef,

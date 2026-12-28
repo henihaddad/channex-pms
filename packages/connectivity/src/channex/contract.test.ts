@@ -7,7 +7,14 @@ import {
   TransientError,
   type PropertySpec,
 } from "@pms/core";
-import { ChannexProvider, maskPan, parseTestResult, pushResult } from "./provider.js";
+import {
+  ChannexProvider,
+  classify,
+  maskPan,
+  parseReportedAri,
+  parseTestResult,
+  pushResult,
+} from "./provider.js";
 import { loadFixtures, ReplayTransport } from "../transport/fixtures.js";
 
 const fixtures = loadFixtures(resolve(import.meta.dirname, "../../fixtures/channex"));
@@ -403,6 +410,75 @@ describe("ChannexProvider contract (fixtures)", () => {
     await expect(throttle).rejects.toBeInstanceOf(ThrottleError);
     await throttle.catch((e: ThrottleError) => expect(e.retryAfterMs).toBe(2000));
     await expect(p.getAdapterDescriptor("BookingCom", meta)).rejects.toBeInstanceOf(TransientError);
+  });
+
+  it("waits a minute when Channex says too much without saying until when (docs: rate-limits)", () => {
+    const refused = () =>
+      classify("restrictions.push", {
+        status: 429,
+        headers: {},
+        body: { errors: { code: "http_too_many_requests", title: "Too Many Requests" } },
+      });
+    expect(refused).toThrow(ThrottleError);
+    try {
+      refused();
+    } catch (e) {
+      expect((e as ThrottleError).retryAfterMs).toBe(60_000);
+    }
+  });
+
+  it("says a maximum stay that was taken away as 0, which is Channex's word for none (docs: ari)", async () => {
+    const { p, http } = provider();
+    await p.pushRatesAndRestrictions(
+      {
+        propertyId: PROPERTY,
+        entries: [
+          { ratePlanId: "rp", dateFrom: "2028-03-01", dateTo: "2028-03-05", maxStay: 0 },
+          { ratePlanId: "rp", dateFrom: "2028-03-08", dateTo: "2028-03-09", minStay: 1 },
+        ],
+      },
+      meta,
+    );
+    const { values } = http.calls[0]?.body as { values: Array<Record<string, unknown>> };
+    expect(values[0]).toMatchObject({ max_stay: 0 });
+    expect(values[1]).toMatchObject({ min_stay_arrival: 1, min_stay_through: 1 });
+    for (const v of values) expect(Object.values(v)).not.toContain(null);
+  });
+
+  it("reads which nights an ari webhook reports, and only what changed (docs: webhook-collection)", () => {
+    const [plan, room] = [
+      "04c607e4-644d-45ea-ab1a-da920ee36e50",
+      "27e24739-239c-4619-9c30-0dc390f5d7ac",
+    ];
+    expect(
+      parseReportedAri(
+        [
+          // the documented example
+          {
+            availability: 5,
+            booked: 7,
+            date: "2021-12-02",
+            rate_plan_id: plan,
+            room_type_id: room,
+            stop_sell: false,
+          },
+          { date: "2021-12-03", rate_plan_id: plan, rate: "11500", min_stay_arrival: 2 },
+          { date: "2021-12-04", rate_plan_id: plan, rate: null, max_stay: 0 },
+          { date: "not a date", rate_plan_id: plan, stop_sell: true },
+        ],
+        { [plan]: "JPY" },
+      ),
+    ).toEqual({
+      availability: [{ roomTypeId: room, date: "2021-12-02", availability: 5 }],
+      restrictions: [
+        { ratePlanId: plan, date: "2021-12-02", stopSell: false },
+        { ratePlanId: plan, date: "2021-12-03", rate: 11_500, minStayArrival: 2 },
+        { ratePlanId: plan, date: "2021-12-04", maxStay: 0 },
+      ],
+    });
+    // a body too long to keep: nobody can say what changed
+    expect(parseReportedAri(undefined, {})).toBeNull();
+    expect(parseReportedAri({ rate_plan_id: plan }, {})).toBeNull();
   });
 
   it("masks PANs defensively (INV-7)", () => {

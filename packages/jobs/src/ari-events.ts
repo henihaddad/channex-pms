@@ -1,10 +1,13 @@
 import type { Id } from "@pms/core";
-import { enqueueOutbox, markYieldDue, rawRows, sql, type Tx } from "@pms/db";
+import { askOutbox, markYieldDue, rawRows, sql, type Tx } from "@pms/db";
+
+/** Pushes that change nothing here: the rules' own prices, and nights sent again as they are. */
+const SAYS_NOTHING_NEW: ReadonlySet<string> = new Set(["yield_rule", "reconcile"]);
 
 /**
- * Queue a coalesced push for a property (3 s bucket, spec 05 §5.4.4). Same key as the availability
- * deriver. Whatever changed what is on sale may change what the pricing rules say about it, so the
- * same call puts the listing up for its next run (YR-1); the rules' own writes do not.
+ * Queue a push for a property (spec 05 §5.4.4): one for all changes made before it goes out, another
+ * one for whatever changes afterwards. Whatever changed what is on sale may change what the pricing
+ * rules say about it, so the same call puts the listing up for its next run (YR-1).
  */
 export async function queueAriPush(
   tx: Tx,
@@ -13,15 +16,14 @@ export async function queueAriPush(
   nowMs: number,
   source: string,
 ): Promise<void> {
-  await enqueueOutbox(tx, {
+  await askOutbox(tx, {
     type: "ari.changed",
     orgId: orgId as Id,
     aggregate: { kind: "property", id: propertyId as Id },
     payload: { propertyId, source },
     occurredAt: new Date(nowMs).toISOString(),
-    dedupeKey: `ari.changed:${propertyId}:${String(Math.floor(nowMs / 3000))}`,
   });
-  if (source !== "yield_rule") await markYieldDue(tx, propertyId);
+  if (!SAYS_NOTHING_NEW.has(source)) await markYieldDue(tx, propertyId);
 }
 
 /**

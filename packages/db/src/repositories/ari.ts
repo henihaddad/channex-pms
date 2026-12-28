@@ -1,24 +1,21 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
-import type {
-  AriCellStore,
-  AvailabilityCell,
-  BasedRateCell,
-  CellOutcome,
-  CellRef,
-  PendingAri,
-  RateCell,
-  RestrictionValues,
-  RuleBasis,
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import {
+  PENDING_STATES,
+  stated,
+  type AriCellStore,
+  type AvailabilityCell,
+  type BasedRateCell,
+  type CellOutcome,
+  type CellRef,
+  type PendingAri,
+  type RateCell,
+  type RestrictionValues,
+  type RuleBasis,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 
-/**
- * Cells a push picks up. `in_flight` is included: the per-property lease keeps two pushes
- * apart, so a cell still in flight when a push starts was left behind by a job that died.
- */
-const PENDING_STATES = ["pending", "failed", "conflicted", "in_flight"] as const;
-
+type CellsOfNights = { rate: RateCell[]; availability: AvailabilityCell[] };
 type RateRef = Extract<CellRef, { kind: "rate" }>;
 type AvailRef = Extract<CellRef, { kind: "availability" }>;
 type RateOutcome = Extract<CellOutcome, { kind: "rate" }>;
@@ -254,7 +251,7 @@ export class DrizzleAriStore implements AriCellStore {
         .map((r) => ({
           ratePlanId: r.ratePlanId,
           date: r.date,
-          values: r.values,
+          values: stated(r.values),
           version: r.version,
         })),
       availability: availability
@@ -351,21 +348,43 @@ export class DrizzleAriStore implements AriCellStore {
         where a.room_type_id = v.room_type_id and a.date = v.date`);
   }
 
-  async loadDesired(
+  /** What the channel should have: a cell that still waits to go out is not a difference. */
+  async loadDesired(propertyId: string, dateFrom: string, dateTo: string): Promise<CellsOfNights> {
+    return this.nights(propertyId, dateFrom, dateTo, sql`sync_state in ('synced', 'failed')`);
+  }
+
+  /** What the channel took from us before that moment, and nobody has changed here since. */
+  async loadTaken(
     propertyId: string,
     dateFrom: string,
     dateTo: string,
-  ): Promise<{ rate: RateCell[]; availability: AvailabilityCell[] }> {
+    before: string,
+  ): Promise<CellsOfNights> {
+    const taken = sql`sync_state = 'synced' and synced_at < ${before}::timestamptz`;
+    return this.nights(propertyId, dateFrom, dateTo, taken);
+  }
+
+  private async nights(
+    propertyId: string,
+    dateFrom: string,
+    dateTo: string,
+    which: SQL,
+  ): Promise<CellsOfNights> {
+    const where = sql`property_id = ${propertyId} and date between ${dateFrom} and ${dateTo} and ${which}`;
     const rate = await rawRows<{ rate_plan_id: string; date: string; values: RestrictionValues }>(
       this.tx,
-      sql`select rate_plan_id, date::text, values from rate_day where property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}`,
+      sql`select rate_plan_id, date::text, values from rate_day where ${where}`,
     );
     const availability = await rawRows<{ room_type_id: string; date: string; available: number }>(
       this.tx,
-      sql`select room_type_id, date::text, available from availability_day where property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}`,
+      sql`select room_type_id, date::text, available from availability_day where ${where}`,
     );
     return {
-      rate: rate.map((r) => ({ ratePlanId: r.rate_plan_id, date: r.date, values: r.values })),
+      rate: rate.map((r) => ({
+        ratePlanId: r.rate_plan_id,
+        date: r.date,
+        values: stated(r.values),
+      })),
       availability: availability.map((a) => ({
         roomTypeId: a.room_type_id,
         date: a.date,

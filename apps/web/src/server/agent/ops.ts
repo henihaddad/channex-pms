@@ -224,7 +224,7 @@ export const getCalendar = op({
               date,
               priceMinor: v.rate ?? null,
               ...(v.minStay !== undefined ? { minStay: v.minStay } : {}),
-              ...(v.maxStay !== undefined ? { maxStay: v.maxStay } : {}),
+              ...(v.maxStay ? { maxStay: v.maxStay } : {}),
               stopSell: v.stopSell ?? false,
               ...(v.closedToArrival ? { closedToArrival: true } : {}),
               ...(v.closedToDeparture ? { closedToDeparture: true } : {}),

@@ -161,6 +161,31 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The self-hosted worker followed almost no event (personas: the self-hosting operator, the
+  owner-operator; spec 04 §4.5). Its job queue refuses names with a colon, so a booking on one
+  channel did not close its nights on the others, no cleaning was planned for it and no webhook was
+  read, and once a hundred events had been refused nothing went to the channels at all. The queue
+  takes the names now, and an event it refuses is logged and no longer stands in the way of the
+  rest. The hosted service was not affected. When you upgrade, read "Upgrades" in the install guide.
+- Without a payment processor, or with Whop, the self-hosted worker used the one that only pretends,
+  so a payment or a payout could count as made although no money had moved. It now chooses the way
+  the web app does (personas: finance, the self-hosting operator; ADR-0014).
+- A change made a second or two after another one stayed here until something else changed on that
+  listing: a night you had just closed could still be booked. Every change now goes out (personas:
+  the owner-operator, the revenue manager; spec 05 §5.4.4). What a stopped worker or an emptied queue
+  left undone is found within ten minutes for prices and rooms, and within half an hour for bookings.
+- Every night we compare the calendar with Channex, but nearly every night of the year counted as
+  different and nothing was put right. Now only real differences count, they are corrected at once,
+  and a price or a room that somebody changes on Channex is yours again within minutes (personas: the
+  property manager, the revenue manager; spec 05 §5.4.6). When Channex is busy the comparison waits
+  and asks again.
+- A maximum stay can be taken away again, and so can the Undo of one: the channels kept the old one
+  (persona: the revenue manager; spec 06 §6.4).
+- A channel that was switched off and on again counts as on, also when the notice about it got lost,
+  and a notice that comes late is recorded with its own time (persona: the property manager; spec 05
+  §5.5.3).
+- Plugins get every event, also one that was held up on the way (persona: the developer; spec 12
+  §12.7).
 - Two listings with the same name shared one property on Channex, even when they belonged to two
   different accounts: a booking for one could land in the other, and each overwrote the other's
   prices. Every listing now gets its own, the database allows only one listing per Channex property,

@@ -138,7 +138,7 @@ The heart of the system. Channex splits the write path exactly as we do:
 flowchart LR
   A[Change source] --> B[Write desired value<br/>sync_state=pending]
   B --> C[Outbox event ari.changed]
-  C --> D[Coalescer<br/>debounce 2-5s per property]
+  C --> D[One waiting push per property<br/>shared until it goes out]
   D --> E[Batch builder<br/>compress to date ranges]
   E --> F[Rate-limited pusher<br/>token bucket per org]
   F --> G{Response}
@@ -225,6 +225,14 @@ same payload. Our builder exploits that.
 
 - **One in-flight ARI job per property** (`ari.push` concurrency 1 per property
   key). Prevents two batches racing to opposite values.
+- **One waiting push per property, and no window.** Everybody who changes something
+  before the push goes out shares its outbox event (`askOutbox`). A change that comes
+  after it went out writes an event of its own, however soon it comes. Nothing is
+  held back to collect changes: a booking has to close the other channels at once,
+  and a push sends every night that waits, so a second one finds nothing to do. The
+  event that waits is locked until the transaction that asked for it ends, so it is
+  never published before the rows it is about can be read. A pull of bookings, of
+  messages, of Airbnb requests and of reviews is asked for in the same way.
 - **Token bucket per property and endpoint** for ARI calls, with **adaptive**
   refill: sustained `429`s halve the rate, a clean window restores it. Channex
   documents the quota (Rate Limits): 10 restriction-and-price requests and 10
@@ -232,7 +240,18 @@ same payload. Our builder exploits that.
   `<property>:<availability|restrictions>` at that rate with a burst of 10; the
   self-tuning stays for the day the quota changes.
 - **Backoff** is exponential with full jitter, capped, and bounded by attempt
-  count; exhausted operations land in a visible DLQ, never a silent drop.
+  count; exhausted operations land in a visible DLQ, never a silent drop. A job that
+  is told to wait (the bucket is empty, the channel answered `429`, the breaker is
+  open) goes back to the queue with a delay, and waiting costs it no attempt. A `429`
+  that does not say how long counts as a minute, which is what Channex asks for.
+- **Tried again, then found again.** An event is tried eight times within about ten
+  minutes (on Cloudflare a push or a booking ten times). Behind that stand two sweeps that read the
+  database and not the queue, because a worker can be killed and a queue can be
+  emptied: `ari.sweep` pushes every listing with a night that has waited for more
+  than five minutes, and `events.sweep` sends a booking event of the last 24 hours
+  again when availability, operations or guest money has not followed it 15 minutes
+  later (`FOLLOWERS`; whoever has followed it already passes over it). What the
+  channel refused as wrong is not sent again: it waits for a person.
 - **Circuit breaker per organization.** Open on repeated 5xx: stop calling, keep
   accepting local edits (they stay `pending`), show a clear degraded-mode banner,
   half-open probe on a timer. Local editing must never be blocked by provider
@@ -259,18 +278,29 @@ properties get burned.
 
 Because Channex is a mirror, we verify it:
 
-1. **Nightly full reconcile** per property, off-peak in property-local time: read
-   ARI back for the horizon, compare against desired values, and record
-   `ari_drift_cells`. Differences re-enter the push pipeline.
+1. **Full comparison** per property (`reconcileProperty`), every night, on "Verify now"
+   and after a change somebody else made: read ARI back for 365 days, compare it with
+   what we hold (`disagreement`), mark the nights that differ `conflicted` and push them
+   again at once. Only what we hold is compared. We send one minimum stay as both of
+   Channex's (arrival and through), a field that Channex leaves out restricts nothing,
+   and a maximum stay of 0 is none. The comparison and the push are separate queues, so
+   reading a year never holds up a price.
 2. **Post-push verification** — sampled read-back (default 5% of batches, 100% for
    the first week of a new property or channel) to catch silent no-ops. Read-back
    rates are decimal strings in the plan's currency, parsed with that currency's
    exponent (the push job passes plan → currency; the provider looks it up
    otherwise). Per-occupancy `rates` cannot be read back (`GET /restrictions` has
    no such value), so a cell priced by occupancy is compared on everything else.
-3. **`ari` webhook** as a change signal: any ARI change reported for a property we
-   did not originate refreshes our mirror and flags an external edit (someone
-   editing in the Channex dashboard or an OTA extranet directly).
+3. **`ari` webhook** as a change signal: somebody edits prices in the Channex
+   dashboard, or another program is still connected. Every push of our own comes back as
+   such a webhook as well, so a notice is first held against what the channel last took
+   from us (`changedElsewhere`: the nights that were `synced` before the notice was
+   written; what we sent later, or have yet to send, is newer than what it says). Only
+   when it says something else is the calendar compared: at once, one comparison for all
+   notices of a listing, and not again within ten minutes of the last one. Without that
+   pause a channel that keeps a value of its own (a price limit set in Channex) and we
+   would correct each other for ever. Our values win and go back out; Sync health says how
+   many nights differed.
 4. **Force resync** — an operator action (`ari:force_resync`) that marks a
    date range and rate-plan set as `pending` and re-pushes everything. This is the
    "just make it right" button every support conversation eventually needs.
@@ -304,7 +334,8 @@ catches up.
 - **HOOK-1** Respond `200` in under 100 ms after a single durable insert into
   `inbound_webhook`. All processing is asynchronous.
 - **HOOK-2** Deduplicate on `dedupe_key = hash(event, property_id, entity_id,
-  timestamp)`. Channex retries failed deliveries up to 11 times over ~24 h
+  timestamp)`. An `ari` notice has no entity: its list of changes stands in, because
+  two notices about different nights can carry the same second. Channex retries failed deliveries up to 11 times over ~24 h
   (1 m → 2 m → 4 m → 8 m → 15 m → 30 m → 1 h → 2 h → 4 h → 6 h → 10 h), so
   duplicates are normal traffic, not an anomaly.
 - **HOOK-3** Never trust ordering. Channex explicitly warns that webhooks may
@@ -325,11 +356,11 @@ catches up.
 | `booking`, `booking_new`, `booking_modification`, `booking_cancellation` | Pull revisions feed → apply → ack → recalc availability → notify → link message thread. §5.6 |
 | `booking_unmapped_room`, `booking_unmapped_rate` | Ingest the booking anyway, flag `mapping_state`, open a **P1 resolution task**. §5.7 |
 | `non_acked_booking` | Escalate: something in our ack loop is broken. Page the operator; auto-run the ack sweep. |
-| `ari` | Refresh mirror for the affected dates; detect external edits (§5.4.6). |
+| `ari` | Hold it against what the channel last took from us; when it says something else, compare the calendar and put our values back (§5.4.6). |
 | `message` | Pull thread + messages, update inbox, start response-time SLA timer, run automation. |
 | `message_thread_booking_assigned` | Re-link thread to booking; merge any provisional thread created from an inquiry. |
 | `new_channel`, `updated_channel`, `activate_channel`, `deactivate_channel` | Refresh connection state; audit who/what changed it (including changes made in Channex directly). |
-| `disconnect_channel`, `disconnect_listing` | **P1 tenant alert** — inventory is no longer selling. Show a fix-it card with the reconnect flow. |
+| `disconnect_channel`, `disconnect_listing` | **P1 tenant alert** — inventory is no longer selling. Show a fix-it card with the reconnect flow. The event carries the time the notice came. One that is read more than a day later changes nothing: the health poll has asked for the channel's state every five minutes since. |
 | `channel_removal_warning`, `property_removal_warning` | P1 alert with deadline and required action. The payload is the news here (`removal_date`, `days_left`, `channel_id`): the date is stored on the connection or the property and shown on the health board and the property page; the health poll also reads `expected_removal_date` from `GET /channels/{id}` so a deactivation made in Channex is announced without the webhook. |
 | `sync_error`, `sync_warning`, `rate_error` | Append to `ChannelEvent`, surface on the channel health board with a plain-language explanation and remedy. The docs give no payload example for the last two; `channel_id`, `channel_name` and `error_type` are read the same way and missing ones stay null. |
 | `review`, `updated_review` | Upsert review, notify guest-relations, start response SLA. |

@@ -15,6 +15,7 @@ import {
   DrizzleOperatorRepository,
   DrizzlePlatformRepository,
   DrizzlePropertyRepository,
+  enqueueOutbox,
   rawRows,
   schema,
   sql,
@@ -450,7 +451,7 @@ describe("plugins (§12.7, ADR-0004)", () => {
     await run(async (tx) => {
       await queueAriPush(tx, ORG, propertyId, Date.parse(clock.now().toString()), "test");
       await tx.execute(
-        sql`update outbox_event set published_at = now(), occurred_at = ${clock.now().toString()} where published_at is null`,
+        sql`update outbox_event set published_at = ${clock.now().toString()} where published_at is null`,
       );
     });
     const r = await deliverPluginEvents(deps, ORG);
@@ -477,7 +478,7 @@ describe("plugins (§12.7, ADR-0004)", () => {
           `fail${String(i)}`,
         );
         await tx.execute(
-          sql`update outbox_event set published_at = now(), occurred_at = ${clock.now().toString()} where published_at is null`,
+          sql`update outbox_event set published_at = ${clock.now().toString()} where published_at is null`,
         );
       });
       clock.advance({ minutes: 1 });
@@ -489,6 +490,65 @@ describe("plugins (§12.7, ADR-0004)", () => {
     const deliveries = await repo((r) => r.deliveries());
     expect(deliveries.some((x) => x.state === "failed")).toBe(true);
     pluginStatus = 200;
+  });
+
+  it("an event that goes out later than others of its time is delivered all the same, and none twice", async () => {
+    clock.advance({ hours: 1 });
+    const { id: pluginId } = await run((tx) =>
+      installPlugin(deps, tx, ORG, {
+        manifest: {
+          key: "late-notify",
+          name: "Late",
+          version: "1.0.0",
+          events: ["late."],
+          extensionPoints: ["notification_sink"],
+          permissions: [],
+          compatibleCore: ">=1",
+        },
+        endpointUrl: "https://plugin.example/hook",
+        config: {},
+        installedBy: USER,
+      }),
+    );
+    clock.advance({ minutes: 1 });
+    /** Something happens now; the queue may be away and take the event only later. */
+    const happens = (type: string) =>
+      run((tx) =>
+        enqueueOutbox(tx, {
+          type,
+          orgId: ORG,
+          aggregate: { kind: "property", id: propertyId as Id },
+          payload: {},
+          occurredAt: clock.now().toString(),
+          dedupeKey: type,
+        }),
+      );
+    const goesOut = (type: string) =>
+      run((tx) =>
+        tx.execute(
+          sql`update outbox_event set published_at = ${clock.now().toString()} where type = ${type}`,
+        ),
+      );
+    const told = async () => {
+      await deliverPluginEvents(deps, ORG);
+      const all = await run((tx) =>
+        rawRows<{ event_type: string }>(
+          tx,
+          sql`select event_type from plugin_delivery where plugin_id = ${pluginId} order by created_at, id`,
+        ),
+      );
+      return all.map((d) => d.event_type);
+    };
+
+    await happens("late.first");
+    await happens("late.second");
+    await goesOut("late.second");
+    expect(await told()).toEqual(["late.second"]);
+    clock.advance({ minutes: 30 });
+    await goesOut("late.first");
+    expect(await told()).toEqual(["late.second", "late.first"]);
+    clock.advance({ minutes: 1 }); // the last minutes are read again
+    expect(await told()).toEqual(["late.second", "late.first"]);
   });
 });
 

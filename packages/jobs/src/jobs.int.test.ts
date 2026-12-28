@@ -311,7 +311,14 @@ describe("one Airbnb listing, one property (spec 07 CH-5)", () => {
 
 describe("channel state from the provider (docs: Webhook Collection, Channel API)", () => {
   const cd = () => ({ db: handle.db, provider: fake, clock, log });
-  const webhook = async (event: string, payload: Record<string, unknown>, key: string) => {
+  const webhook = async (
+    event: string,
+    payload: Record<string, unknown>,
+    key: string,
+    hoursAgo = 0,
+  ) => {
+    clock.advance({ seconds: 1 });
+    const occurredAt = clock.now().subtract({ hours: hoursAgo }).toString();
     const stored = await asSystem(handle.db, ORG, (tx) =>
       storeInboundWebhook(tx, {
         orgId: ORG,
@@ -321,19 +328,15 @@ describe("channel state from the provider (docs: Webhook Collection, Channel API
         dedupeKey: key,
       }),
     );
-    return processWebhook(
-      handle.db,
-      {
-        id: Id.next(),
-        type: "webhook.received",
-        orgId: ORG,
-        aggregate: { kind: "property", id: propertyId as Id },
-        payload: { webhookId: stored.id, propertyId, event },
-        occurredAt: clock.now().toString(),
-        dedupeKey: `webhook.received:${key}`,
-      },
-      log,
-    );
+    return processWebhook(cd(), {
+      id: Id.next(),
+      type: "webhook.received",
+      orgId: ORG,
+      aggregate: { kind: "property", id: propertyId as Id },
+      payload: { webhookId: stored.id, propertyId, event },
+      occurredAt,
+      dedupeKey: `webhook.received:${key}`,
+    });
   };
   const conn = async () =>
     (
@@ -392,6 +395,24 @@ describe("channel state from the provider (docs: Webhook Collection, Channel API
       { channel_id: before.channexChannelId, title: "BookingCom - Test", ota_name: "BookingCom" },
       "act-1",
     );
+    expect(await conn()).toMatchObject({ state: "active", isActive: true, lastError: null });
+  });
+
+  it("a notice that waited keeps its own time, and one of the day before yesterday is no news", async () => {
+    const before = await conn();
+    const off = { channel_id: before.channexChannelId, channel_name: "BookingCom - Test" };
+    const known = (await events("disconnect_channel")).length;
+    await webhook("disconnect_channel", off, "late-1", 48);
+    expect(await conn()).toMatchObject({ state: "active", isActive: true });
+    expect(await events("disconnect_channel")).toHaveLength(known);
+
+    await webhook("disconnect_channel", off, "late-2", 2);
+    expect(await conn()).toMatchObject({ state: "error", isActive: false });
+    const cameAt = (await events("disconnect_channel")).map((e) => Date.parse(e.occurredAt));
+    expect(cameAt).toContain(clock.now().subtract({ hours: 2 }).epochMilliseconds);
+
+    // the notice that it works again is lost: the health poll reads it, and the switch follows
+    await pollChannelHealth(cd());
     expect(await conn()).toMatchObject({ state: "active", isActive: true, lastError: null });
   });
 
@@ -522,7 +543,7 @@ describe("removal warnings (docs: Webhook Collection, Channel API)", () => {
       }),
     );
     const kind = await processWebhook(
-      handle.db,
+      { db: handle.db, clock, log },
       {
         id: Id.next(),
         type: "webhook.received",
@@ -532,7 +553,6 @@ describe("removal warnings (docs: Webhook Collection, Channel API)", () => {
         occurredAt: clock.now().toString(),
         dedupeKey: "webhook.received:removal-1",
       },
-      log,
     );
     expect(kind).toBe("warning");
     const [row] = await asSystem(handle.db, ORG, (tx) =>

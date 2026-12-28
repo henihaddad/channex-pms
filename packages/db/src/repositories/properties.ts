@@ -4,6 +4,7 @@ import {
   plainName,
   AUTOMATED_RATE_SOURCES,
   isManualRateSource,
+  stated,
   deriveCells,
   descendants,
   derivationChain,
@@ -933,13 +934,12 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     const now = new Map(rows.map((r) => [`${r.plan}|${r.date}`, r]));
     return cells.map((c) => {
       const night = now.get(`${c.ratePlanId}|${c.date}`);
-      const values: Record<string, unknown> = {};
-      for (const field of Object.keys(c.values) as (keyof RestrictionValues)[])
-        values[field] = night?.values[field] ?? null;
+      const fields = Object.keys(c.values) as (keyof RestrictionValues)[];
       return {
         ratePlanId: c.ratePlanId,
         date: c.date,
-        values: values,
+        // a night that had no maximum stay goes back to "no maximum", never to nothing said
+        values: stated(Object.fromEntries(fields.map((f) => [f, night?.values[f] ?? null]))),
         ...(night?.rules ? { basis: night.rules } : {}),
         ...(night && !isManualRateSource(night.source) ? { source: night.source } : {}),
       };

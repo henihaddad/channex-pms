@@ -144,7 +144,7 @@ describe("FakeProvider", () => {
     });
     const seen: string[] = [];
     fake.webhookSink = async (w) => {
-      seen.push(String(w.payload.revision_id));
+      seen.push(String((w.payload as { revision_id?: string }).revision_id));
     };
     const a = fake.emitBooking({
       propertyId: "p",

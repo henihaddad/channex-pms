@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   FakeClock,
+  type AriSnapshot,
   type ConnectivityProvider,
   type PushResult,
   ThrottleError,
@@ -8,7 +9,7 @@ import {
 } from "@pms/core";
 import { MemoryCircuitBreaker, TokenBucket } from "./limiter.js";
 import { MemoryAriStore } from "./memory-store.js";
-import { pushProperty, type PushContext } from "./pipeline.js";
+import { pushProperty, verify, type PushContext } from "./pipeline.js";
 import { RetryLater } from "./ports.js";
 
 function harness(provider: Partial<ConnectivityProvider>, opts: { verify?: number } = {}) {
@@ -143,6 +144,23 @@ describe("pushProperty", () => {
     expect((await pushProperty(ctx)).accepted).toBe(1);
   });
 
+  it("a push that is sent away half way leaves the rest to the next one", async () => {
+    let busy = true;
+    const { store, ctx } = harness({
+      pushAvailability: async (b) => {
+        if (busy) throw new ThrottleError(1000);
+        return okPush(b);
+      },
+      pushRatesAndRestrictions: okPush,
+    });
+    store.setAvailability("rt", "2026-10-01", 1);
+    store.setRate("rp", "2026-10-01", { rate: 100 }); // comes after the rooms, so it was not sent
+    await expect(pushProperty(ctx)).rejects.toBeInstanceOf(RetryLater);
+    busy = false;
+    expect(await pushProperty(ctx)).toMatchObject({ batches: 2, accepted: 2 });
+    expect(store.states()).toMatchObject({ synced: 2, in_flight: 0 });
+  });
+
   it("opens the breaker after repeated transient failures and probes after the cooldown", async () => {
     let fail = true;
     const { store, ctx, clock, breaker } = harness({
@@ -256,5 +274,83 @@ describe("pushProperty", () => {
     expect(s.driftCells).toBe(1);
     expect(store.availability.get("availability|rt|2026-10-01")?.state).toBe("conflicted");
     expect((await pushProperty(ctx)).accepted).toBe(1);
+  });
+});
+
+describe("comparing with the channel (spec 05 §5.4.6)", () => {
+  /** What the real service answers for a night it was sent (fixtures/recorded/get_restrictions_200.json). */
+  const answered = (date: string, over: Partial<AriSnapshot["restrictions"][number]> = {}) => ({
+    ratePlanId: "rp",
+    date,
+    rate: 12_345,
+    minStay: 2,
+    minStayArrival: 2,
+    minStayThrough: 2,
+    maxStay: 0,
+    closedToArrival: false,
+    closedToDeparture: false,
+    stopSell: false,
+    ...over,
+  });
+  const days = ["2026-11-01", "2026-11-02", "2026-11-03"] as const;
+  /** Three nights that were sent: a price and a minimum stay, as every night of a new listing. */
+  async function sent(answer: () => AriSnapshot) {
+    const h = harness({
+      pushAvailability: okPush,
+      pushRatesAndRestrictions: okPush,
+      readAri: async () => answer(),
+    });
+    for (const d of days) {
+      h.store.setRate("rp", d, { rate: 12_345, minStay: 2 });
+      h.store.setAvailability("rt", d, 1);
+    }
+    await pushProperty(h.ctx);
+    return h;
+  }
+  const open = days.map((date) => ({ roomTypeId: "rt", date, availability: 1 }));
+  const compare = (ctx: PushContext) => verify(ctx, days[0], days[2]);
+
+  it("finds nothing when the channel has what it was sent, in its own words", async () => {
+    const { ctx, store } = await sent(() => ({
+      availability: open,
+      restrictions: days.map((d) => answered(d)),
+    }));
+    expect(await compare(ctx)).toBe(0);
+    expect(store.states()).toMatchObject({ synced: 6, conflicted: 0 });
+  });
+
+  it("sends again exactly the nights that differ or are missing", async () => {
+    const { ctx, store } = await sent(() => ({
+      availability: open.slice(0, 2),
+      restrictions: [answered(days[0]), answered(days[1], { rate: 9_900 }), answered(days[2])],
+    }));
+    expect(await compare(ctx)).toBe(2);
+    expect(store.rate.get(`rate|rp|${days[1]}`)?.state).toBe("conflicted");
+    expect(store.availability.get(`availability|rt|${days[2]}`)?.state).toBe("conflicted");
+    expect((await pushProperty(ctx)).accepted).toBe(2);
+    expect(store.states()).toMatchObject({ synced: 6 });
+  });
+
+  it("does not count a night that still waits to go out", async () => {
+    const { ctx, store } = await sent(() => ({
+      availability: open,
+      restrictions: days.map((d) => answered(d)),
+    }));
+    store.setRate("rp", days[0], { rate: 15_000, minStay: 2 });
+    store.setAvailability("rt", days[1], 0);
+    expect(await compare(ctx)).toBe(0);
+    expect(store.states()).toMatchObject({ synced: 4, pending: 2 });
+  });
+
+  it("asks again later when the channel is busy or away", async () => {
+    const busy = await sent(() => {
+      throw new ThrottleError(60_000);
+    });
+    await expect(compare(busy.ctx)).rejects.toMatchObject({ name: "RetryLater", delayMs: 60_000 });
+    const away = await sent(() => {
+      throw new TransientError("502");
+    });
+    await expect(compare(away.ctx)).rejects.toBeInstanceOf(RetryLater);
+    expect(away.store.states()).toMatchObject({ synced: 6 });
   });
 });

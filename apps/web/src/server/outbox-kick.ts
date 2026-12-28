@@ -22,7 +22,7 @@ export async function kickOutbox(): Promise<void> {
     if (cf) {
       const c = await container();
       cf.ctx.waitUntil(
-        drainOutbox(c.db.db, queuePublisher(cf.env)).catch((e: unknown) =>
+        drainOutbox(c.db.db, queuePublisher(cf.env, c.log)).catch((e: unknown) =>
           c.log.error({ err: e instanceof Error ? e.message : String(e) }, "outbox.kick.failed"),
         ),
       );

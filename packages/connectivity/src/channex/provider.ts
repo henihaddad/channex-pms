@@ -31,6 +31,7 @@ import {
   type RatePlanSpec,
   type Readiness,
   type RestrictionBatch,
+  type RestrictionValues,
   type ReviewPage,
   type ReviewQuery,
   type RoomTypeSpec,
@@ -1438,6 +1439,9 @@ export class ChannexProvider implements ConnectivityProvider {
   }
 }
 
+/** "Pause updates for the property for 1 minute and try again" (docs: rate-limits). */
+const THROTTLED_FOR_MS = 60_000;
+
 /** Map HTTP outcomes to the taxonomy (spec 05 §5.10). 2xx returns the body. */
 export function classify(op: string, res: HttpResponse): unknown {
   if (res.status >= 200 && res.status < 300) return res.body;
@@ -1467,7 +1471,7 @@ export function classify(op: string, res: HttpResponse): unknown {
       });
     case 429: {
       const ra = Number(res.headers["retry-after"] ?? res.headers["Retry-After"]);
-      throw new ThrottleError(Number.isFinite(ra) && ra > 0 ? ra * 1000 : undefined);
+      throw new ThrottleError(Number.isFinite(ra) && ra > 0 ? ra * 1000 : THROTTLED_FOR_MS);
     }
     default:
       if (res.status >= 500)
@@ -1579,6 +1583,27 @@ export function pushResult(body: unknown, sent: Array<Record<string, unknown>>):
   };
 }
 
+/** What Channex says about one night of one rate plan, in our words. */
+function restrictionsFromWire(o: Record<string, unknown>, currency: string): RestrictionValues {
+  return {
+    ...(o.rate !== undefined ? { rate: minorFromWire(o.rate, currency) } : {}),
+    // canonical minStay: the explicit field, else arrival and through when they agree
+    ...(o.min_stay !== undefined
+      ? { minStay: Number(o.min_stay) }
+      : o.min_stay_arrival !== undefined && o.min_stay_arrival === o.min_stay_through
+        ? { minStay: Number(o.min_stay_arrival) }
+        : {}),
+    ...(o.min_stay_arrival !== undefined ? { minStayArrival: Number(o.min_stay_arrival) } : {}),
+    ...(o.min_stay_through !== undefined ? { minStayThrough: Number(o.min_stay_through) } : {}),
+    ...(o.max_stay !== undefined ? { maxStay: Number(o.max_stay) } : {}),
+    ...(o.closed_to_arrival !== undefined ? { closedToArrival: Boolean(o.closed_to_arrival) } : {}),
+    ...(o.closed_to_departure !== undefined
+      ? { closedToDeparture: Boolean(o.closed_to_departure) }
+      : {}),
+    ...(o.stop_sell !== undefined ? { stopSell: Boolean(o.stop_sell) } : {}),
+  };
+}
+
 function parseAriSnapshot(
   avail: unknown,
   restr: unknown,
@@ -1592,32 +1617,42 @@ function parseAriSnapshot(
   const restrictions: AriSnapshot["restrictions"] = [];
   for (const [ratePlanId, byDate] of Object.entries(obj(obj(restr).data))) {
     for (const [date, v] of Object.entries(obj(byDate))) {
-      const o = obj(v);
       const currency = currencies[ratePlanId] ?? "EUR";
-      restrictions.push({
-        ratePlanId,
-        date,
-        ...(o.rate !== undefined ? { rate: minorFromWire(o.rate, currency) } : {}),
-        // canonical minStay: the explicit field, else arrival and through when they agree
-        ...(o.min_stay !== undefined
-          ? { minStay: Number(o.min_stay) }
-          : o.min_stay_arrival !== undefined && o.min_stay_arrival === o.min_stay_through
-            ? { minStay: Number(o.min_stay_arrival) }
-            : {}),
-        ...(o.min_stay_arrival !== undefined ? { minStayArrival: Number(o.min_stay_arrival) } : {}),
-        ...(o.min_stay_through !== undefined ? { minStayThrough: Number(o.min_stay_through) } : {}),
-        ...(o.max_stay !== undefined ? { maxStay: Number(o.max_stay) } : {}),
-        ...(o.closed_to_arrival !== undefined
-          ? { closedToArrival: Boolean(o.closed_to_arrival) }
-          : {}),
-        ...(o.closed_to_departure !== undefined
-          ? { closedToDeparture: Boolean(o.closed_to_departure) }
-          : {}),
-        ...(o.stop_sell !== undefined ? { stopSell: Boolean(o.stop_sell) } : {}),
-      });
+      restrictions.push({ ratePlanId, date, ...restrictionsFromWire(obj(v), currency) });
     }
   }
   return { availability, restrictions };
+}
+
+/**
+ * What an `ari` webhook says about each night, in the shape of a read-back (docs: webhook-collection,
+ * ARI). Only what changed is in it. Null when there is no list to read, such as a body that was too
+ * long to keep: then nobody can say what changed.
+ */
+export function parseReportedAri(
+  payload: unknown,
+  currencies: Record<string, string>,
+): AriSnapshot | null {
+  if (!Array.isArray(payload)) return null;
+  const out: AriSnapshot = { availability: [], restrictions: [] };
+  for (const raw of payload) {
+    const told = Object.fromEntries(Object.entries(obj(raw)).filter(([, v]) => v !== null));
+    const date = dayOf(told.date);
+    if (!date) continue;
+    if (typeof told.room_type_id === "string" && told.availability !== undefined)
+      out.availability.push({
+        roomTypeId: told.room_type_id,
+        date,
+        availability: Number(told.availability),
+      });
+    if (typeof told.rate_plan_id === "string")
+      out.restrictions.push({
+        ratePlanId: told.rate_plan_id,
+        date,
+        ...restrictionsFromWire(told, currencies[told.rate_plan_id] ?? "EUR"),
+      });
+  }
+  return out;
 }
 
 const dayOf = (v: unknown): string | undefined =>

@@ -539,6 +539,7 @@ export async function pollChannelHealth(
             const next = transition(c.state, "recovered");
             await ch.updateConnection(c.id, {
               readiness,
+              isActive: true, // it said so just now; the webhook that says it may have got lost
               ...(next.ok ? { state: next.value } : {}),
               lastError: null,
             });

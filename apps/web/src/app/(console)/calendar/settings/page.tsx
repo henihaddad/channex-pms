@@ -116,7 +116,7 @@ const loadSettings = withPermission<
       percentile_disc(0.5) within group (order by (values->>'rate')::bigint) filter (where extract(isodow from date) not in (5, 6) and values ? 'rate') as weekday,
       percentile_disc(0.5) within group (order by (values->>'rate')::bigint) filter (where extract(isodow from date) in (5, 6) and values ? 'rate') as weekend,
       mode() within group (order by coalesce((values->>'minStay')::int, 1)) as min_stay,
-      mode() within group (order by (values->>'maxStay')::int) filter (where values ? 'maxStay') as max_stay,
+      mode() within group (order by (values->>'maxStay')::int) filter (where (values->>'maxStay')::int > 0) as max_stay,
       (select max(date)::text from rate_day where rate_plan_id = ${plan.id}) as horizon_end
       from rate_day where rate_plan_id = ${plan.id} and date between ${q.today}::date and ${q.today}::date + 90`,
   );

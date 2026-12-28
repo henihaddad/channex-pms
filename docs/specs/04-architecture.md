@@ -209,20 +209,34 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | Queue | Concurrency | Notes |
 |---|---|---|
 | `webhook.ingest` | high | Tiny, fast, never calls Channex synchronously. |
-| `ari.push` | **1 per property** | Serialised per property so pushes cannot race. Coalescing window 2–5 s. |
+| `ari.push` | **1 per property** | Serialised per property so pushes cannot race. Changes made before a push goes out share it, there is no waiting window ([05 §5.4.4](./05-channex-integration.md#544-concurrency-ordering-and-rate-limits)). |
 | `booking.process` | medium | Revision application + ack. `booking.compare` runs here too: every hour at :50 for the listings that need it, for all of them at 02:50 ([05 BK-11](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | `booking.ack_sweep` | 1 | Safety net: re-ack anything unacked after 5 min. |
 | `messages.sync` | medium | Thread/message pull, send retries. |
 | `automation.run` | medium | Scheduled guest messaging. Price rules run on the `system` queue (`yield.evaluate`, [06 §6.5](./06-inventory-and-rates.md)). |
-| `reconcile.ari` | low | Nightly drift detection per property. |
+| `reconcile.ari` | low | Comparing a property's calendar with the channel's: every night, on request, and when a webhook reports a change that was not ours. |
 | `reports.build` | low | Aggregate rollups and reports by email: `reports.scheduled` runs every hour and sends those whose morning has come where the property is ([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue) REP-6). |
-| `system` | low | What runs on the clock: `yield.evaluate`, `alerts.compute`, `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), `ops.replan` (03:20, every turnover planned again, [08 OPS-3](./08-operations-and-turnover.md#86-the-turnover-board)), `payments.collect` (hourly, :15) and `payments.sweep` (every minute, [10 §10.4d](./10-booking-engine.md#104d-collecting)). |
+| `system` | low | What runs on the clock: `yield.evaluate`, `alerts.compute`, `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), `ops.replan` (03:20, every turnover planned again, [08 OPS-3](./08-operations-and-turnover.md#86-the-turnover-board)), `payments.collect` (hourly, :15) and `payments.sweep` (every minute, [10 §10.4d](./10-booking-engine.md#104d-collecting)). Also the net under the other queues: `ari.sweep` (every five minutes) and `events.sweep` (every fifteen, [05 §5.4.4](./05-channex-integration.md#544-concurrency-ordering-and-rate-limits)). |
 | `notify.deliver` | high | Email/push/webhook fan-out. |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
 
 **Priority rule:** anything that can lose money (booking ingest, ack, ARI push)
 outranks anything cosmetic (reports, thumbnails). Under saturation we shed
 report jobs, never sync jobs.
+
+**From the outbox to a queue.** A job is named after the `dedupe_key` of its event, so the
+queue does nothing with a second one. BullMQ builds its Redis keys with colons and refuses most
+names that have one, so the Node worker writes `_` instead (`jobIdOf`). An event that a queue
+refuses is logged (`outbox.publish.refused`: the first time, the tenth, the hundredth), offered
+again and stands behind the rest: a batch full of events that nobody can publish must not stop
+every booking that comes after them.
+
+**Two workers, one behaviour.** `apps/worker` (BullMQ, self-hosted) and `apps/worker-cf` (Queues,
+hosted) wire the same handlers (`packages/jobs`) with the same choice of providers
+(`selectProvider`, `selectMoneyProviders`). A job that asks for later is given back with a delay
+and loses no attempt. Finished jobs stay in Redis to be looked at, but only the latest ones: a
+queue never grows without end. `start.int.test.ts` runs the whole self-hosted worker against a real Redis and
+Postgres: a booking on one channel takes its nights off the others.
 
 ## 4.6 Multi-tenancy enforcement
 

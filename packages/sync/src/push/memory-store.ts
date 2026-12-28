@@ -1,6 +1,7 @@
 import type { AvailabilityCell, RateCell, RestrictionValues, SyncState } from "@pms/core";
 import {
   cellKey,
+  PENDING_STATES,
   type AriCellStore,
   type CellOutcome,
   type CellRef,
@@ -59,7 +60,7 @@ export class MemoryAriStore implements AriCellStore {
   }
 
   async loadPending(): Promise<PendingAri> {
-    const pendingStates = new Set<SyncState>(["pending", "failed", "conflicted"]);
+    const pendingStates = new Set<SyncState>(PENDING_STATES);
     return {
       rate: [...this.rate.values()]
         .filter((r) => pendingStates.has(r.state) && r.lastError !== "validation")
@@ -121,12 +122,14 @@ export class MemoryAriStore implements AriCellStore {
     dateFrom: string,
     dateTo: string,
   ): Promise<{ rate: RateCell[]; availability: AvailabilityCell[] }> {
+    const sent = (r: { date: string; state: SyncState }): boolean =>
+      r.date >= dateFrom && r.date <= dateTo && (r.state === "synced" || r.state === "failed");
     return {
       rate: [...this.rate.values()]
-        .filter((r) => r.date >= dateFrom && r.date <= dateTo)
+        .filter(sent)
         .map((r) => ({ ratePlanId: r.ratePlanId, date: r.date, values: r.values })),
       availability: [...this.availability.values()]
-        .filter((r) => r.date >= dateFrom && r.date <= dateTo)
+        .filter(sent)
         .map((r) => ({ roomTypeId: r.roomTypeId, date: r.date, availability: r.available })),
     };
   }

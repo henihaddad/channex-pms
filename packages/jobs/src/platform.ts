@@ -30,6 +30,7 @@ import {
   sql,
   withoutTenant,
   type Db,
+  type PluginRow,
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
@@ -576,7 +577,41 @@ export async function expireTrials(deps: PlatformDeps): Promise<number> {
 
 // ---- plugins (§12.7, ADR-0004) -----------------------------------------------------------------------------
 
-/** Move each plugin's outbox cursor forward and queue deliveries for the events it wants; then deliver what is due. */
+/**
+ * The publisher marks an event with the time its transaction began and we see it when that ends, so
+ * the last minutes are read again. No event is delivered twice (`queueDelivery`).
+ */
+const READ_AGAIN_MS = 5 * 60_000;
+const EVENTS_A_PAGE = 500;
+
+/** Queue a delivery for every event published since we last looked that the plugin wants. */
+async function queueDeliveries(
+  repo: DrizzlePlatformRepository,
+  plugin: PluginRow,
+  now: ReturnType<Clock["now"]>,
+): Promise<number> {
+  const installed = Date.parse(plugin.createdAt);
+  const looked = plugin.cursorAt ? Date.parse(plugin.cursorAt) : installed;
+  const from = Math.max(installed, looked - READ_AGAIN_MS);
+  let after: { publishedAt: string; id?: string } = { publishedAt: new Date(from).toISOString() };
+  let queued = 0;
+  for (;;) {
+    const events = await repo.publishedAfter(after, EVENTS_A_PAGE);
+    for (const e of events)
+      if (
+        pluginWants(plugin.manifest, e.type) &&
+        (await repo.queueDelivery(plugin.id, e.id, e.type, now.toString()))
+      )
+        queued++;
+    const last = events.at(-1);
+    if (!last || events.length < EVENTS_A_PAGE) break;
+    after = last;
+  }
+  await repo.moveCursor(plugin.id, now.toString());
+  return queued;
+}
+
+/** Queue what each plugin wants of the events published since the last run, then deliver what is due. */
 export async function deliverPluginEvents(
   deps: PlatformDeps,
   orgId?: string,
@@ -594,17 +629,8 @@ export async function deliverPluginEvents(
     out.queued += await asSystem(deps.db, org, async (tx) => {
       const repo = repoFor(deps, tx, org);
       let queued = 0;
-      for (const plugin of (await repo.plugins()).filter((p) => p.enabled)) {
-        const events = await repo.eventsAfterCursor(plugin);
-        for (const e of events) {
-          if (pluginWants(plugin.manifest, e.type)) {
-            await repo.queueDelivery(plugin.id, e.id, e.type, nowIso);
-            queued++;
-          }
-        }
-        const last = events.at(-1);
-        if (last) await repo.moveCursor(plugin.id, last.occurredAt, last.id);
-      }
+      for (const plugin of (await repo.plugins()).filter((p) => p.enabled))
+        queued += await queueDeliveries(repo, plugin, deps.clock.now());
       return queued;
     });
     const due = await asSystem(deps.db, org, (tx) => repoFor(deps, tx, org).dueDeliveries(nowIso));
@@ -726,7 +752,7 @@ export async function installPlugin(
   const id = await repoFor(deps, tx, orgId).installPlugin({
     ...input,
     secret,
-    cursorAt: deps.clock.now().toString(),
+    installedAt: deps.clock.now().toString(),
   });
   return { id, secret };
 }

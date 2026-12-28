@@ -257,6 +257,13 @@ Full coverage of what Channex accepts: `min_stay`, `min_stay_arrival`,
 `stop_sell`. Read-only fields (`availability_offset`, `max_availability`) are
 displayed but never editable.
 
+**Taking a restriction away is a value, not a gap.** Channex keeps what it is not told
+about and refuses `null`, so "no maximum stay" is stored and sent as `max_stay: 0`, and "no
+minimum" as `1` (`NO_RESTRICTION`, `stated`). That holds for an edit on the calendar, for a bulk
+change, for the API (where `null` is accepted and means the same) and for undoing a first
+maximum. A night on which nobody ever set a maximum holds no value at all: then the nightly
+comparison has no opinion about one that exists on the channel.
+
 Plus native **availability rules** mirroring the Channex collection: keep-N-back,
 cut-off days, release windows. Each rule has a plain-language summary
 ("Hold 1 room back per type inside 3 days of arrival") because opaque rules are

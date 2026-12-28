@@ -55,11 +55,12 @@ export const rateEditSchema = z.object({
     .max(2000),
 });
 
+/** A null takes a restriction away; a maximum stay of 0 means the same. */
 const restrictionValues = z.object({
   minStay: z.number().int().min(1).nullable().optional(),
   minStayArrival: z.number().int().min(1).nullable().optional(),
   minStayThrough: z.number().int().min(1).nullable().optional(),
-  maxStay: z.number().int().min(1).nullable().optional(),
+  maxStay: z.number().int().min(0).nullable().optional(),
   closedToArrival: z.boolean().optional(),
   closedToDeparture: z.boolean().optional(),
   stopSell: z.boolean().optional(),
@@ -88,8 +89,8 @@ const bulkOp = z.discriminatedUnion("op", [
     roundToMinor: z.number().int().optional(),
   }),
   z.object({ op: z.literal("adjust_rate_amount"), deltaMinor: z.number().int() }),
-  z.object({ op: z.literal("set_min_stay"), minStay: z.number().int().nullable() }),
-  z.object({ op: z.literal("set_max_stay"), maxStay: z.number().int().nullable() }),
+  z.object({ op: z.literal("set_min_stay"), minStay: z.number().int().min(1).nullable() }),
+  z.object({ op: z.literal("set_max_stay"), maxStay: z.number().int().min(0).nullable() }),
   z.object({ op: z.literal("set_cta"), closed: z.boolean() }),
   z.object({ op: z.literal("set_ctd"), closed: z.boolean() }),
   z.object({ op: z.literal("stop_sell"), stop: z.boolean() }),

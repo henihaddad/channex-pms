@@ -26,6 +26,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { orgsWithProperties } from "./ari-events.js";
+import { FOLLOWERS } from "./followers.js";
 
 export interface OpsDeps {
   db: Db;
@@ -75,7 +76,7 @@ export async function replanOperations(
     diff: RevisionDiff;
   };
   return asSystem(deps.db, event.orgId, async (tx) => {
-    if (!(await claimEvent(tx, event.orgId, "ops.replan", event.dedupeKey)))
+    if (!(await claimEvent(tx, event.orgId, FOLLOWERS.operations, event.dedupeKey)))
       return { created: 0, cancelled: 0, changed: 0, credentials: "skipped" };
     const ops = new DrizzleOperationsRepository(tx, event.orgId);
     const r = await replanAround(deps, tx, event.orgId, [payload.propertyId]);

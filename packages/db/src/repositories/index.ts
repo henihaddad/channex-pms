@@ -3,6 +3,8 @@ export { heldGrants, mayEverywhere } from "./held-grants.js";
 export { DrizzleAuditWriter } from "./audit.js";
 export {
   enqueueOutbox,
+  askOutbox,
+  eventsNotFollowed,
   drainOutbox,
   claimEvent,
   pendingOutboxCount,

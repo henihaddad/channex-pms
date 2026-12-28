@@ -51,9 +51,10 @@ export const POST = publicRoute("webhook", async (req, params) => {
   }
   const event = typeof body.event === "string" ? body.event : "unknown";
   const payload = (body.payload ?? {}) as Record<string, unknown>;
-  const entity = String(
-    payload.revision_id ?? payload.booking_id ?? payload.id ?? payload.rate_plan_id ?? "",
-  );
+  // an `ari` notice is a list of nights without an id: two of them may carry the same time
+  const entity = Array.isArray(body.payload)
+    ? JSON.stringify(body.payload)
+    : String(payload.revision_id ?? payload.booking_id ?? payload.id ?? "");
   const dedupeKey = createHash("sha256")
     .update(`${event}|${resolved.propertyId}|${entity}|${String(body.timestamp ?? "")}`)
     .digest("hex");

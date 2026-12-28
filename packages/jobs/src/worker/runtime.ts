@@ -13,7 +13,7 @@ import type {
 import { withIdMap } from "@pms/connectivity";
 import { asSystem, DrizzlePropertyRepository, rawRows, sql, withoutTenant, type Db } from "@pms/db";
 import { QUEUES, type Logger, type QueueName } from "@pms/runtime";
-import type { CircuitBreaker, RateLimiter } from "@pms/sync";
+import { RetryLater, type CircuitBreaker, type RateLimiter } from "@pms/sync";
 import {
   changedRollups,
   computeAlertsForAll,
@@ -25,6 +25,7 @@ import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectPayments, followStayMoney, sweepGuestMoney } from "../guest-money/index.js";
 import { pollChannelHealth } from "../channels.js";
 import { extendHorizons } from "../horizon.js";
+import { bookingEventsLeftBehind, listingsLeftBehind } from "../left-behind.js";
 import { listingsToCompare } from "../missing-bookings.js";
 import { recountAvailability } from "../recount.js";
 import { runScheduledRateImports } from "../pricing.js";
@@ -87,7 +88,7 @@ import {
 } from "./booking-process.js";
 import type { Lease } from "./lease.js";
 import { runOtbSnapshots } from "./otb-snapshot.js";
-import { reconcileProperty } from "./reconcile.js";
+import { reconcileProperty, untilComparison } from "./reconcile.js";
 import { processWebhook } from "./webhook-ingest.js";
 
 /** Everything a worker process wires once at boot; the queue library is not part of it. */
@@ -224,7 +225,7 @@ export async function handleQueueJob(
         await processAriPush(
           { ...d.ari, provider: await mappedProvider(w, orgId, propertyId) },
           { orgId, propertyId },
-          ctl,
+          name === SWEPT_PUSH ? { ...ctl, delay: () => Promise.resolve() } : ctl,
         );
       if (await markLiveIfSynced(w.db, orgId, propertyId))
         log.info({ orgId, propertyId }, "property.live");
@@ -265,31 +266,41 @@ export async function handleQueueJob(
       return;
     }
     case QUEUES.webhookIngest:
-      await processWebhook(w.db, data as DomainEvent, log);
+      await processWebhook(w, data as DomainEvent);
       return;
     case QUEUES.reconcileAri: {
-      const ev = data as DomainEvent | { orgId: string; propertyId: string; timezone: string };
-      const payload = "type" in ev ? (ev.payload as { orgId: string; propertyId: string }) : ev;
-      if (await isSampleOrg(w.db, payload.orgId)) {
-        await settleSampleVerification(
-          w.db,
-          payload.orgId,
-          payload.propertyId,
-          w.clock.now().toString(),
-        );
+      // `ari.reconcile` after a webhook that reported a change, or a plain job: at night, "Verify now"
+      const ev = data as DomainEvent | { orgId: string; propertyId: string };
+      const { orgId, propertyId } =
+        "type" in ev ? (ev.payload as { orgId: string; propertyId: string }) : ev;
+      if (await isSampleOrg(w.db, orgId)) {
+        await settleSampleVerification(w.db, orgId, propertyId, w.clock.now().toString());
         return;
       }
-      const [prop] = await rawRows<{ timezone: string }>(
-        w.db,
-        sql`select timezone from property where id = ${payload.propertyId}`,
-      );
-      await reconcileProperty(
-        { ...d.ari, provider: await mappedProvider(w, payload.orgId, payload.propertyId) },
-        payload.orgId,
-        payload.propertyId,
-        prop?.timezone ?? "UTC",
-        ctl.id,
-      );
+      if ("type" in ev) {
+        const wait = await untilComparison(
+          w.db,
+          { orgId, propertyId, reportedAt: ev.occurredAt },
+          w.clock.now().epochMilliseconds,
+        );
+        if (wait === null) return;
+        if (wait > 0) return ctl.delay(wait);
+      }
+      try {
+        await reconcileProperty(
+          { ...d.ari, provider: await mappedProvider(w, orgId, propertyId) },
+          orgId,
+          propertyId,
+          ctl.id,
+        );
+      } catch (e) {
+        if (!(e instanceof RetryLater)) throw e;
+        log.warn(
+          { orgId, propertyId, delayMs: e.delayMs, reason: e.reason },
+          "ari.reconcile.later",
+        );
+        await ctl.delay(e.delayMs);
+      }
       return;
     }
     case QUEUES.messagesSync: {
@@ -418,12 +429,31 @@ export async function runSystemJob(
     }
     case "reconcile.nightly": {
       for (const p of await livePropertyIds(db))
-        await enqueue(
-          QUEUES.reconcileAri,
-          "reconcile",
-          { ...p, timezone: "UTC" },
-          { jobId: `reconcile:${p.propertyId}:${new Date().toISOString().slice(0, 10)}` },
-        );
+        await enqueue(QUEUES.reconcileAri, "reconcile", p, {
+          jobId: `reconcile:${p.propertyId}:${new Date().toISOString().slice(0, 10)}`,
+        });
+      return;
+    }
+    case "ari.sweep": {
+      // spec 05 §5.4.4: nights that should have gone out by now, whatever kept them
+      const slot = String(Math.floor(Date.now() / 300_000));
+      const left = await listingsLeftBehind(db, w.clock);
+      for (const p of left)
+        await enqueue(QUEUES.ariPush, SWEPT_PUSH, p satisfies AriPushJob, {
+          jobId: `${SWEPT_PUSH}:${p.propertyId}:${slot}`,
+        });
+      if (left.length > 0) log.warn({ listings: left.length }, "ari.left_behind");
+      return;
+    }
+    case "events.sweep": {
+      const slot = String(Math.floor(Date.now() / 900_000));
+      const left = await bookingEventsLeftBehind(db, w.clock);
+      for (const e of left)
+        await enqueue(QUEUES.bookingProcess, e.type, e, {
+          jobId: `${e.dedupeKey}:again:${slot}`,
+          attempts: 1, // the next sweep is the next attempt
+        });
+      if (left.length > 0) log.error({ events: left.length }, "events.left_behind");
       return;
     }
     case "otb.snapshot": {
@@ -637,12 +667,9 @@ export async function runSystemJob(
               { ...p, reason: "compare" } satisfies BookingProcessJob,
               { jobId: `booking.compare:${p.propertyId}:now:${minute}` },
             );
-            await enqueue(
-              QUEUES.reconcileAri,
-              "reconcile",
-              { ...p, timezone: "UTC" },
-              { jobId: `reconcile:${p.propertyId}:now:${minute}` },
-            );
+            await enqueue(QUEUES.reconcileAri, "reconcile", p, {
+              jobId: `reconcile:${p.propertyId}:now:${minute}`,
+            });
           }
           return { queued: mine.length };
         },
@@ -677,6 +704,12 @@ export async function runSystemJob(
       log.warn({ name }, "unrouted system job");
   }
 }
+
+/**
+ * A push that the sweep asked for. It comes again in five minutes, so what cannot go now, because
+ * the channel is busy or another push of the listing runs, does not wait in the queue.
+ */
+const SWEPT_PUSH = "ari.sweep";
 
 /** The hour, in UTC, in which `bookings.compare` goes through every listing there is. */
 const COMPARE_ALL_AT = 2;
@@ -724,6 +757,9 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "tenants.purge", pattern: "15 3 * * *" },
   { name: "ops.jobs", every: 30_000 },
   { name: "holds.abandoned", pattern: "25 * * * *" },
+  // spec 05 §5.4.4: the net under the queue, for nights and booking events nobody took care of
+  { name: "ari.sweep", every: 300_000 },
+  { name: "events.sweep", every: 900_000 },
   { name: "booking.ack_sweep", every: 60_000 },
   { name: "booking.poll", every: 60_000 },
   // spec 05 §5.6 (BK-11): what another program acknowledged before we saw it; the round through
