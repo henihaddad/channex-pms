@@ -170,6 +170,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Counting days costs next to nothing now. A `LocalDate` is a whole number of days instead of a
+  Temporal date; the number of nights between two days took thirty microseconds and is asked for all
+  over the calendar, prices and rules. Its answers are the same, and tests hold them against Temporal's.
+
 - "Prices & rules" is called "Base prices": the rules have a page of their own. Its "availability
   window" showed how far the calendar goes; it now shows which nights guests can book.
 

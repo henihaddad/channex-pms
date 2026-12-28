@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
+import { Temporal } from "temporal-polyfill";
 import { LocalDate } from "./local-date.js";
 import { DateRange } from "./date-range.js";
 import { bookingReference, Id } from "./id.js";
@@ -42,6 +43,33 @@ describe("LocalDate", () => {
         expect(a.compare(b)).toBe(byString);
       }),
     );
+  });
+
+  it("answers as Temporal does, for any two days between the years 1 and 9999", () => {
+    const first = Temporal.PlainDate.from("0001-01-01");
+    const anyDay = fc.integer({ min: 0, max: 3_652_058 }).map((n) => first.add({ days: n }));
+    fc.assert(
+      fc.property(anyDay, anyDay, fc.integer({ min: -500, max: 500 }), (p, q, n) => {
+        const d = LocalDate.parse(p.toString());
+        expect([d.year, d.month, d.day, d.dayOfWeek]).toEqual([p.year, p.month, p.day, p.dayOfWeek]);
+        expect(d.toString()).toBe(p.toString());
+        expect(LocalDate.of(p.year, p.month, p.day).equals(d)).toBe(true);
+        const other = LocalDate.parse(q.toString());
+        expect(d.daysUntil(other)).toBe(p.until(q, { largestUnit: "days" }).days);
+        expect(d.compare(other)).toBe(Temporal.PlainDate.compare(p, q));
+        fc.pre(p.year > 50 && p.year < 9_950);
+        expect(d.plusDays(n).toString()).toBe(p.add({ days: n }).toString());
+        expect(d.plusMonths(n).toString()).toBe(p.add({ months: n }).toString());
+      }),
+    );
+  });
+
+  it("refuses days that do not exist and parts of a day", () => {
+    expect(() => LocalDate.of(2026, 13, 1)).toThrow(RangeError);
+    expect(() => LocalDate.of(2026, 0, 1)).toThrow(RangeError);
+    expect(() => LocalDate.of(2025, 2, 29)).toThrow(RangeError);
+    expect(() => LocalDate.parse("2026-04-31")).toThrow(RangeError);
+    expect(() => LocalDate.parse("2026-04-30").plusDays(0.5)).toThrow(RangeError);
   });
 
   it("knows ISO weekdays", () => {

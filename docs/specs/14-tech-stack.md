@@ -166,7 +166,7 @@ a Postgres pool. Therefore:
 | Charts | Recharts, escalating to visx for heatmaps | |
 | Forms | React Hook Form + Zod | Channel settings forms are built from runtime descriptors. |
 | i18n | next-intl + ICU | RTL from day one. |
-| Dates | Temporal (polyfilled) | **A night is a `LocalDate`, never an instant.** |
+| Dates | Our own `LocalDate`, a whole number of days; Temporal (polyfilled) for instants and time zones | **A night is a `LocalDate`, never an instant.** Counting nights is what a calendar page does most: a day as a number makes it free, and the tests hold every answer against Temporal's. |
 | Money | Integer minor units in a `Money` value object | Floats banned by lint rule. |
 | Object storage | S3-compatible (MinIO self-host) | Photos, attachments, statements, exports. |
 | Email | Our own letters (`packages/core/src/mail`, one layout, no library) + pluggable transport: Resend, SMTP (`nodemailer`), console | A pure function from words and values to HTML and text runs on Node and on Workers alike, and is tested in every language. |
