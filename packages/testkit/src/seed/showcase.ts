@@ -66,6 +66,7 @@ import {
   seedQuotes,
   SHOWCASE_TAXES,
 } from "./showcase-money.js";
+import { ownerDeps, seedStatements } from "./showcase-owners.js";
 import {
   pagesToTry,
   seedAirbnbRequests,
@@ -447,20 +448,12 @@ export async function seedShowcase(
 
   await calm(kit);
   await computeAlerts(analytics, orgId);
-  await generateDueStatements(
-    {
-      ...analytics,
-      payouts: {
-        name: "fake",
-        createTransfer: async () => ({ providerRef: "showcase", status: "in_transit" as const }),
-        transferStatus: async () => ({ status: "in_transit" as const }),
-      } as never,
-    },
-    orgId,
-  );
+  await seedStatements(kit);
+  await generateDueStatements(ownerDeps(kit), orgId);
 
   await calm(kit);
   await bookedWhen(kit);
+  await nightsGoneBy(kit);
 
   return {
     orgId,
@@ -505,6 +498,25 @@ async function calm({ db, orgId, nowIso }: Kit): Promise<void> {
       sql`update outbox_event set published_at = ${nowIso}::timestamptz where org_id = ${orgId} and published_at is null`,
     );
   });
+}
+
+/** The calendar only works out the nights ahead; those gone by were sold as the bookings say. */
+async function nightsGoneBy({ db, orgId, nowIso }: Kit): Promise<void> {
+  await asSystem(db, orgId, (tx) =>
+    tx.execute(
+      sql`update availability_day a set available = left_over.n, synced_available = left_over.n
+          from (
+            select d.room_type_id, d.date, greatest(0, rt.count_of_rooms - count(br.id))::int as n
+            from availability_day d
+              join room_type rt on rt.id = d.room_type_id
+              left join booking_room br on br.room_type_id = d.room_type_id
+                and br.checkin_date <= d.date and d.date < br.checkout_date
+                and exists (select 1 from booking b where b.id = br.booking_id and b.status <> 'cancelled')
+            where d.org_id = ${orgId} and d.date < ${nowIso.slice(0, 10)}::date
+            group by d.room_type_id, d.date, rt.count_of_rooms) left_over
+          where a.room_type_id = left_over.room_type_id and a.date = left_over.date`,
+    ),
+  );
 }
 
 /** A booking came in when its channel says so, and changed last with its last revision. */
