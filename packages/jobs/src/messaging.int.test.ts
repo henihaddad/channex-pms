@@ -648,9 +648,9 @@ describe("thread sync (CXMSG-2/3)", () => {
         sql`select id, channex_booking_id, guest_id from booking where arrival_date = '2026-10-20'`,
       ),
     );
-    const direct = (await repo((r) => r.bookingsForAutomation("2026-10-14", 2, 14))).find(
-      (x) => x.bookingId === b!.id,
-    )!;
+    const direct = (
+      await repo((r) => r.bookingsForAutomation("2026-10-14", 2, 14, clock.now().toString()))
+    ).find((x) => x.bookingId === b!.id)!;
     expect(direct.provider).toBe("direct");
     const tid = await repo((r) => r.ensureThreadForBooking(direct));
     await repo((r) =>

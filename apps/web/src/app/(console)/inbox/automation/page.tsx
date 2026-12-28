@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Chip,
+  EmptyState,
   Field,
   LinkButton,
   PageHeader,
@@ -13,7 +14,12 @@ import {
   Textarea,
   cn,
 } from "@/components/ui";
-import { runReason, type SayInbox } from "@/components/automation-text";
+import {
+  ruleMoment,
+  runReason,
+  type RuleMoment,
+  type SayInbox,
+} from "@/components/automation-text";
 import { guard } from "@/server/guard";
 import { PROVIDER_LABELS, TRIGGERS } from "@/server/inbox";
 import { clock, dayMonth } from "@/lib/format";
@@ -40,6 +46,7 @@ const PHASES: Array<{
     key: "during",
     triggers: [
       "checked_in",
+      "after_arrival",
       "mid_stay",
       "message_outside_hours",
       "before_departure",
@@ -77,38 +84,7 @@ export default async function AutomationPage({
   const off = view.rules.filter((r) => !r.enabled).length;
   const titleOf = (id: string) => view.properties.find((p) => p.id === id)?.title ?? "";
 
-  const when = (r: { trigger: AutomationTrigger; offsetDays?: number; atLocalTime?: string }) => {
-    const n = Math.abs(r.offsetDays ?? 0);
-    const base = (() => {
-      switch (r.trigger) {
-        case "booking_confirmed":
-          return ta("when.immediately");
-        case "before_arrival":
-          return n === 0 ? ta("when.dayOf") : ta("when.daysBefore", { n });
-        case "access_window":
-          return ta("when.access");
-        case "checked_in":
-          return ta("when.checkIn");
-        case "mid_stay":
-          return ta("when.midStay");
-        case "before_departure":
-          return n === 0 ? ta("when.checkout") : ta("when.daysBeforeLeaving", { n });
-        case "checkout_day":
-          return ta("when.checkout");
-        case "after_departure":
-          return n === 0 ? ta("when.after") : ta("when.daysAfter", { n });
-        case "inquiry_received":
-          return ta("when.inquiry");
-        case "message_outside_hours":
-          return ta("when.outside");
-        case "booking_cancelled":
-          return ta("when.cancelled");
-        default:
-          return r.trigger;
-      }
-    })();
-    return r.atLocalTime ? ta("when.at", { when: base, time: r.atLocalTime }) : base;
-  };
+  const when = (r: RuleMoment) => ruleMoment(r, t as unknown as SayInbox);
   const detail = (r: (typeof view.rules)[number]) =>
     [
       ta("via"),
@@ -134,9 +110,14 @@ export default async function AutomationPage({
         title={t("automation")}
         description={ta("lead")}
         actions={
-          <LinkButton href="/inbox/automation?rule=new" variant="primary">
-            {ta("add")}
-          </LinkButton>
+          <>
+            <LinkButton href="/inbox/automation/ready" data-testid="ready-messages">
+              {ta("ready")}
+            </LinkButton>
+            <LinkButton href="/inbox/automation?rule=new" variant="primary">
+              {ta("add")}
+            </LinkButton>
+          </>
         }
       />
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -153,6 +134,18 @@ export default async function AutomationPage({
         />
         <Stat label={ta("rules")} value={String(view.rules.length)} hint={ta("off", { n: off })} />
       </section>
+
+      {view.rules.length === 0 ? (
+        <EmptyState
+          title={ta("emptyTitle")}
+          description={ta("empty")}
+          action={
+            <LinkButton href="/inbox/automation/ready" variant="primary">
+              {ta("ready")}
+            </LinkButton>
+          }
+        />
+      ) : null}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-5">

@@ -128,6 +128,21 @@ internal note to a guest.** Therefore:
   sensitive section of the guide is not sent before; the template picker says which part waits.
 - **No guest reads a placeholder.** A reply that still holds a variable is refused by the send
   button, which names it.
+- **Words that depend on a value.** What stands between `[[` and `]]` is left out as a whole when
+  a variable in it has no value for this stay, together with the gap it would leave:
+  `[[Parking: {{guide.parking}}]]` is a line in one listing and nothing in the next. A text whose
+  optional parts are the only ones with something missing is sent; outside of them a missing value
+  still stops an automatic message, because half a sentence is worse than none.
+- **One message, one name, a text per language.** The templates of one name are one message; each
+  guest gets the one in their language. Giving it a new name renames every language of it, and a
+  second text in the same language is refused with a link to the first. Archiving a text hands its
+  rules to the message in another language; with the last one its rules are switched off, and the
+  page says so before. An archived text does not keep its name to itself.
+- **The editor shows what the guest will read** (guest relations): the page lists every message
+  once, with its languages and what sends it, and beside it the text with a preview that follows
+  the typing, for a made-up guest of a real listing. Values are put in by a button in the host's
+  own words, so nobody has to know how a variable is spelled, and what is missing at which listing
+  is named with a link to the page where it is written down.
 - **Single braces are accepted** — `{guide.wifi_name}` interpolates exactly as
   `{{guide.wifi_name}}` (the guide editor shows the shorter form). A variable that does not
   resolve is left in the text as it was typed and reported as missing; braces around
@@ -189,6 +204,7 @@ Rules over triggers, with conditions and quiet hours:
 | T-1 day | Arrival-day logistics, door code where applicable |
 | Access window opens (configurable, e.g. T-1 day 17:00) | **Door code / lockbox delivery** — the STR-critical automation; pulls from `AccessCredential`, never sends before the window, resends on rotation |
 | Check-in completed | Wi-Fi, amenities, house manual, contact details |
+| After arrival (the next morning unless changed; never on the day they leave) | "Is everything all right?", while it can still be put right |
 | Mid-stay (stay ≥ 3 nights) | Satisfaction check |
 | Before departure (the evening before unless changed; never before the arrival day) | Departure info, late-checkout offer |
 | Check-out day | Departure info |
@@ -197,13 +213,20 @@ Rules over triggers, with conditions and quiet hours:
 | Message received outside business hours | Auto-acknowledge with response window |
 | Booking cancelled | Cancellation confirmation |
 
+A rule reaches as far as it says. Every stay that was booked, changed or cancelled since the last
+run is looked at however far away it is, and around the calendar the furthest rule decides: thirty
+days before arrival and three weeks after departure both work. (Until December 2026 only arrivals
+within two weeks and departures of the last two days were looked at, so most guests were never
+thanked for booking.)
+
 Requirements:
 
 - **AUTO-1** Quiet hours in **property-local** time; nothing sends at 03:00.
-- **AUTO-2** Rate limits per guest (default max 2 automated messages per day, 8 per
+- **AUTO-2** Rate limits per guest (default max 2 automated messages per day, 12 per
   stay) — automation must never feel like spam. Only messages a rule sent are counted, not the
   autopilot's answers or a colleague's. (Until December 2026 it was 1 and 4, which a door code and a
-  departure note already used up.)
+  departure note already used up. Twelve, because a guest of a host who has switched on every
+  ready-made message hears eleven, and the goodbye must not be the one that is held back.)
 - **AUTO-3** Automation pauses on a thread the moment a guest replies, handing over
   to a human, until a human closes the loop.
 - **AUTO-3a The way in always goes out.** A message that says how to get in, or links to the online
@@ -221,6 +244,43 @@ Requirements:
   the reservation; direct-marketing consent lives with the guest's own contact
   details and email channel, never inside a Booking.com thread. The template
   editor warns on obvious promotional patterns.
+
+## 9.5a Ready-made messages
+
+*Personas: the owner-operator, who writes to every guest alone; guest relations, who answers for the
+tone.* A new account has no messages, and writing them is an evening of work that most hosts put
+off. The page **Ready-made messages** has the eight that nearly every host ends up writing, in
+English, French, Spanish, Portuguese and Arabic, in the order a guest gets them:
+
+| Message | Goes out |
+|---|---|
+| Thank you for booking | At once |
+| Before you arrive | 3 days before arrival, 10:00 |
+| Your way in | When the door code starts to work, or when the online check-in is done (CHK-5) |
+| Is everything all right? | The morning after arrival, 10:00 |
+| Halfway through a long stay | In the middle, 11:00, from seven nights |
+| Before you leave | The evening before, 17:00 |
+| Thank you, and a review | The day after check-out, 11:00 |
+| Your booking is cancelled | At once |
+
+- **READY-1 One switch each, and one for all.** Switching a message on makes ordinary templates, one
+  for each language, and an ordinary rule: from then on the host changes the words and the moment
+  where they change everything else. Switching it off keeps both. Our texts never replace or rename
+  one of the host's.
+- **READY-2 A job is done once.** A rule the host already has for the same moment is that message on
+  this page: it shows their words, their moment and its switch, and no second message is offered
+  beside it. The online check-in and the extras keep their own pages (10 §10.5a, §10.6a) and are
+  listed below with their state.
+- **READY-3 Shown as a guest would read it.** Every message is filled in for a listing and a
+  language of the host's choice. The listing is real; the guest is made up, so that no name and no
+  door code is shown to whoever writes messages, and a new account sees them before its first
+  booking. What changes from guest to guest is tinted.
+- **READY-4 Nothing is held back for want of a detail.** What not every listing has is an optional
+  part (§9.3). The page says at which listings a part is left out, and at which a message of the
+  host's own is not sent at all, each with a link to the place where the missing thing is written.
+- **READY-5 They sell nothing and beg for nothing.** Most guests read them on a channel (AUTO-7). The
+  goodbye asks for a review, never for a good one, and the cancellation makes no promise about
+  money.
 
 ## 9.6 Beyond OTA channels (v2)
 

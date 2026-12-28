@@ -302,6 +302,13 @@
       "when": 1798420998253,
       "tag": "0042_stay_quotes",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798426581034,
+      "tag": "0043_template_names",
+      "breakpoints": true
     }
   ]
 }

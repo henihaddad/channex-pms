@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import {
+  DomainError,
   interpolate,
   parseInquiry,
   promotionalWarnings,
@@ -372,12 +373,6 @@ export const suggestReplyAction = withPermission<
 
 // ---- templates ------------------------------------------------------------------------------
 
-export const listTemplates = withPermission<[], Array<MessageTemplate & { warnings: string[] }>>(
-  "template:read",
-  { scope: "organization", audit: false },
-  async (ctx) => (await messaging(ctx)).listTemplates(),
-);
-
 const templateSchema = z.object({
   id: z.string().optional(),
   name: z.string().min(1),
@@ -386,14 +381,22 @@ const templateSchema = z.object({
   channelScope: z.array(z.string()).nullable(),
   body: z.string().min(1),
 });
+/** What the editor gets back when a text cannot be saved; otherwise the page opens on it. */
+export interface TemplateState {
+  problem?: "exists";
+  /** The text that is there already. */
+  id?: string;
+}
+
 /** AUTO-7: the editor warns on promotional patterns; the warning is stored with the template. */
-export const saveTemplateAction = withPermission<[FormData], void>(
+export const saveTemplateAction = withPermission<[TemplateState, FormData], TemplateState>(
   "template:manage",
   {
     scope: "organization",
-    subject: (fd) => ({ kind: "message_template", id: String(fd.get("id") ?? "new") }),
+    subject: (_, fd) => ({ kind: "message_template", id: String(fd.get("id") ?? "new") }),
+    auditInput: (_, fd) => Object.fromEntries(fd),
   },
-  async (ctx, fd) => {
+  async (ctx, _, fd) => {
     const scope = fd.getAll("channelScope").map(String).filter(Boolean);
     const t = templateSchema.parse({
       id: String(fd.get("id") ?? "") || undefined,
@@ -403,15 +406,22 @@ export const saveTemplateAction = withPermission<[FormData], void>(
       channelScope: scope.length ? scope : null,
       body: fd.get("body"),
     });
-    await (
-      await messaging(ctx)
-    ).saveTemplate({
-      ...t,
-      id: t.id ?? null,
-      warnings: promotionalWarnings(t.body),
-      createdBy: ctx.userId,
-    });
-    revalidatePath("/inbox/templates");
+    try {
+      const id = await (
+        await messaging(ctx)
+      ).saveTemplate({
+        ...t,
+        id: t.id ?? null,
+        warnings: promotionalWarnings(t.body),
+        createdBy: ctx.userId,
+      });
+      revalidatePath("/inbox/templates");
+      ctx.goTo(`/inbox/templates?edit=${id}&saved=1`);
+      return {};
+    } catch (e) {
+      if (!(e instanceof DomainError) || e.code !== "template_exists") throw e;
+      return { problem: "exists", id: String(e.details?.id) };
+    }
   },
 );
 
@@ -424,6 +434,7 @@ export const archiveTemplateAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     await (await messaging(ctx)).archiveTemplate(String(fd.get("id")));
     revalidatePath("/inbox/templates");
+    ctx.goTo("/inbox/templates");
   },
 );
 

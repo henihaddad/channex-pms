@@ -145,7 +145,12 @@ export const messageTemplate = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),
   },
-  (t) => [uniqueIndex("message_template_name_idx").on(t.orgId, t.name, t.locale)],
+  (t) => [
+    // an archived text does not keep its name to itself
+    uniqueIndex("message_template_name_idx")
+      .on(t.orgId, t.name, t.locale)
+      .where(sql`archived_at is null`),
+  ],
 );
 
 /** Rules over triggers (spec 09 §9.5). Every change bumps `version`; runs record the version they used (AUTO-4). */

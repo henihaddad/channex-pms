@@ -19,7 +19,7 @@ All notable changes to this project are documented here. The format follows
   a `{{variable}}` cannot be sent, and the template picker says when a text has to wait for the
   online check-in.
 
-- Automatic messages (persona: guest relations, spec 02): up to two a day and eight a stay instead
+- Automatic messages (persona: guest relations, spec 02): up to two a day and twelve a stay instead
   of one and four, counting only what a rule sent; a message that says how to get in is never held
   back by those limits; a guest who books late still gets the messages that were due before they
   booked.
@@ -47,6 +47,17 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+
+- "Thank you for booking" went only to guests who arrive within two weeks, nobody was told that their
+  booking for next month was cancelled, and a message set for a month before arrival or a week after
+  check-out never went out (personas: guest relations and the guest, spec 02 and 09 §9.5). Rules
+  reach as far as they say now.
+
+- A template that was archived kept its name for good, so a new text of that name could not be saved;
+  giving one language of a message a new name cut the other languages off from the rule that sends
+  them; and archiving the text of a rule made it fail for every guest without a word (persona: guest
+  relations, spec 02 and 09 §9.3; migration `0043_template_names`). A phone number in an Arabic
+  message is the right way round.
 
 - The checkout of the booking site (personas: the guest who books direct, and finance; spec 10 §10.2
   and §10.4). Two guests who pressed at the same moment could both get the last room; a card was
@@ -210,6 +221,17 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- Ready-made messages (personas: the owner-operator and guest relations, spec 02; spec 09 §9.5a): the
+  eight messages nearly every host ends up writing, from "thank you for booking" to the goodbye, in
+  five languages and with a switch each or one for all. Each is shown as the guest of a listing would
+  read it, and the page names what is not written down yet, at which listing, with a link to write it.
+  A rule can be set for the morning after arrival.
+
+- The template page (persona: guest relations, spec 02; spec 09 §9.3) lists a message once with all
+  its languages and what sends it, and shows what a guest will read while the text is typed. Values
+  are put in by a button, texts can be edited at last, and words between `[[` and `]]` are left out
+  where what they mention is not known.
 
 - Quotes (personas: the owner-operator, reservations and the guest, spec 02 and 10 §10.5b). Give one
   guest a price for their stay, by mail or by a link you pass on yourself. The form starts from your

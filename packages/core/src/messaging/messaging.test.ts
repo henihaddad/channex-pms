@@ -16,6 +16,7 @@ import {
   guardAutomation,
   inQuietHours,
   nextAllowed,
+  reachOf,
   ruleApplies,
   scheduledAt,
 } from "./automation.js";
@@ -230,7 +231,7 @@ describe("automation guards (AUTO-1..3, AUTO-6, access window)", () => {
       allow: false,
       reason: expect.stringContaining("AUTO-2"),
     });
-    expect(guardAutomation({ ...ok, sentDuringStayToGuest: 8 })).toMatchObject({ allow: false });
+    expect(guardAutomation({ ...ok, sentDuringStayToGuest: 12 })).toMatchObject({ allow: false });
     expect(guardAutomation({ ...ok, guestRepliedSinceLastAutomation: true })).toMatchObject({
       allow: false,
       reason: expect.stringContaining("AUTO-3"),
@@ -301,6 +302,17 @@ describe("automation guards (AUTO-1..3, AUTO-6, access window)", () => {
       ),
     );
   });
+  it("looks as far ahead and back as the rules say (spec 09 §9.5)", () => {
+    expect(reachOf([])).toEqual({ pastDays: 2, futureDays: 14 });
+    expect(
+      reachOf([
+        { trigger: "before_arrival", offsetDays: -30 },
+        { trigger: "before_arrival", offsetDays: 3 },
+        { trigger: "after_departure", offsetDays: 7 },
+        { trigger: "before_departure", offsetDays: 90 },
+      ]),
+    ).toEqual({ pastDays: 9, futureDays: 32 });
+  });
   it("schedules per trigger in property-local time and applies conditions", () => {
     const b = {
       bookingId: "b",
@@ -325,6 +337,12 @@ describe("automation guards (AUTO-1..3, AUTO-6, access window)", () => {
     expect(
       scheduledAt({ ...rule, trigger: "mid_stay" }, { ...b, departureDate: "2026-10-12" }),
     ).toBeNull();
+    // the morning after they came, unless that is the morning they leave
+    const settled = { ...rule, trigger: "after_arrival" as const, atLocalTime: "10:00" };
+    expect(scheduledAt({ ...settled, offsetDays: 1 }, b)).toBe("2026-10-11T09:00:00.000Z");
+    expect(scheduledAt({ ...settled, offsetDays: 1 }, { ...b, departureDate: "2026-10-11" })).toBe(
+      null,
+    );
     // booked after the moment had passed: right away, unless the guest has already come
     const booked = (createdAt: string) => scheduledAt(rule, { ...b, createdAt });
     expect(booked("2026-10-01T08:00:00Z")).toBe("2026-10-09T16:00:00.000Z");

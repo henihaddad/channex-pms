@@ -139,6 +139,7 @@ export type AutomationTrigger =
   | "before_arrival"
   | "access_window"
   | "checked_in"
+  | "after_arrival"
   | "mid_stay"
   | "before_departure"
   | "checkout_day"

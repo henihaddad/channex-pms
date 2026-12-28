@@ -70,12 +70,16 @@ function localeOf(language: string): string {
   }
 }
 
+/** "+351 210 000 000" in an Arabic sentence: without the marks its groups are read backwards. */
+const inOrder = (phone: string, locale: string): string =>
+  locale === "ar" ? `\u2066${phone}\u2069` : phone;
+
 /**
  * The days, hours and amounts of a stay as a person reads them, in the language of the text they
  * go into: "Saturday 10 October", never 2026-10-10.
  */
 export function inWords(context: TemplateContext, language: string): TemplateContext {
-  const { facts, booking, access, ...rest } = context;
+  const { facts, booking, access, property, guide, ...rest } = context;
   const locale = localeOf(language);
   const day = (iso: string): string =>
     new Intl.DateTimeFormat(locale, {
@@ -96,6 +100,19 @@ export function inWords(context: TemplateContext, language: string): TemplateCon
     }).format(new Date(iso));
   return {
     ...rest,
+    property: {
+      ...property,
+      ...(property.contact_phone
+        ? { contact_phone: inOrder(property.contact_phone, language) }
+        : {}),
+    },
+    ...(guide
+      ? {
+          guide: guide.emergency_phone
+            ? { ...guide, emergency_phone: inOrder(guide.emergency_phone, language) }
+            : guide,
+        }
+      : {}),
     ...(booking
       ? {
           booking: {

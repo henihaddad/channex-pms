@@ -2334,16 +2334,7 @@
     "noTemplatesTitle": "Aucun modèle pour l’instant",
     "noTemplates": "Rédigez votre premier modèle dans le formulaire à côté ; il apparaîtra ensuite dans la zone de réponse de chaque conversation.",
     "archive": "Archiver",
-    "archiveNamed": "Archiver le modèle {name}",
-    "templateName": "Nom",
-    "category": "Catégorie",
-    "locale": "Langue",
-    "localeHint": "Un code de langue, par exemple en, fr ou pt.",
-    "channelScope": "Uniquement pour les canaux (aucun = tous)",
-    "body": "Contenu",
-    "variables": "Variables",
-    "saveTemplate": "Enregistrer le modèle",
-    "automationHint": "Les règles se déclenchent à l'heure locale de l'hébergement hors heures calmes, au plus 1 message automatique par client et par jour et 4 par séjour, se mettent en pause dès que le client répond, et s'arrêtent net avec l'interrupteur d'urgence.",
+    "automationHint": "Les règles s'exécutent à l'heure du logement, hors heures calmes, avec au plus 2 messages automatiques par voyageur et par jour et 12 par séjour. Elles se mettent en pause dès qu'un voyageur répond, et s'arrêtent aussitôt avec l'arrêt d'urgence.",
     "noRules": "Aucune règle pour l’instant. Ajoutez-en une pour envoyer le premier message automatiquement.",
     "enabled": "activée",
     "disabled": "désactivée",
@@ -2379,7 +2370,8 @@
       "inquiry_received": "Demande reçue",
       "message_outside_hours": "Message hors horaires",
       "booking_cancelled": "Réservation annulée",
-      "before_departure": "Avant le départ"
+      "before_departure": "Avant le départ",
+      "after_arrival": "Après l'arrivée"
     },
     "medianFirstResponse": "Première réponse médiane, {days} derniers jours",
     "kpiCols": {
@@ -2516,19 +2508,20 @@
       },
       "when": {
         "immediately": "Immédiatement",
-        "daysBefore": "{n, plural, one {1 jour avant} other {# jours avant}}",
+        "daysBefore": "{n, plural, one {1 jour avant l'arrivée} other {# jours avant l'arrivée}}",
         "dayOf": "Jour d'arrivée",
         "access": "À l'ouverture du code",
         "checkIn": "À l'arrivée",
         "midStay": "Milieu du séjour",
         "checkout": "Jour du départ",
         "after": "Après le départ",
-        "daysAfter": "{n, plural, one {1 jour après} other {# jours après}}",
+        "daysAfter": "{n, plural, one {1 jour après le départ} other {# jours après le départ}}",
         "inquiry": "À l'arrivée d'une demande",
         "outside": "Message hors de vos heures",
         "cancelled": "À l'annulation",
         "at": "{when}, {time}",
-        "daysBeforeLeaving": "{n, plural, one {1 jour avant le départ} other {# jours avant le départ}}"
+        "daysBeforeLeaving": "{n, plural, one {1 jour avant le départ} other {# jours avant le départ}}",
+        "daysAfterArrival": "{n, plural, one {1 jour après l'arrivée} other {# jours après l'arrivée}}"
       },
       "via": "Message du canal",
       "allProperties": "tous les logements",
@@ -2577,7 +2570,10 @@
       "checkInOpen": "seulement si l’enregistrement n’est pas terminé",
       "onlyCheckIn": "Seulement si l’enregistrement en ligne n’est pas terminé",
       "onlyCheckInHint": "Qui a terminé ne reçoit rien, et personne n’est sollicité deux fois en un jour.",
-      "previewWaits": "L’accès attend que ce voyageur ait terminé son enregistrement en ligne. Le message part dès qu’il a fini."
+      "previewWaits": "L’accès attend que ce voyageur ait terminé son enregistrement en ligne. Le message part dès qu’il a fini.",
+      "ready": "Messages prêts à l'emploi",
+      "emptyTitle": "Personne ne reçoit encore de message automatique",
+      "empty": "Partez de huit messages déjà écrits, de la réservation à l'au revoir, ou ajoutez votre propre règle."
     },
     "rev": {
       "rating12": "Note · 12 mois",
@@ -7071,5 +7067,172 @@
       "late": "Si vous annulez, {fee} reste dû.",
       "always": "Vous pouvez annuler sans frais."
     }
+  },
+  "readyMessages": {
+    "title": "Messages prêts à l'emploi",
+    "lead": "Ce que presque tout voyageur doit savoir, de la réservation à l'au revoir. Chacun le reçoit dans sa langue, avec ce que dit votre logement.",
+    "switchAll": "{n, plural, one {Activer le dernier} other {Activer les #}}",
+    "allOn": "Tous les messages sont activés",
+    "allFailed": "Cela n'a pas fonctionné. Réessayez.",
+    "preview": "Ce que lira un voyageur",
+    "previewSub": "Le voyageur est inventé, le logement est réel. Les mots teintés changent d'un voyageur à l'autre.",
+    "previewNone": "Le voyageur et le logement sont inventés. Ajoutez votre premier logement pour voir ses propres mots ici.",
+    "listing": "Logement",
+    "language": "Le voyageur lit",
+    "on": "Activé",
+    "off": "Désactivé",
+    "isOn": "{name} : activé",
+    "isOff": "{name} : désactivé",
+    "failed": "{name} : cela n'a pas fonctionné. Réessayez.",
+    "own": "Vos mots",
+    "inAll": "En {n} langues",
+    "inSome": "En {languages}",
+    "change": "Changer les mots ou le moment",
+    "changeNamed": "Changer {name}",
+    "names": {
+      "booked": "Merci de votre réservation",
+      "arriving": "Avant votre arrivée",
+      "door": "Comment entrer",
+      "settled": "Tout va bien ?",
+      "long": "Au milieu d'un long séjour",
+      "leaving": "Avant votre départ",
+      "goodbye": "Merci, et un avis",
+      "cancelled": "Votre réservation est annulée"
+    },
+    "why": {
+      "booked": "Confirme les dates tout de suite, pour que personne n'écrive pour savoir si cela a marché.",
+      "arriving": "L'adresse, les horaires et où se garer, tant qu'il est encore temps de s'organiser.",
+      "door": "Part quand le code de la porte commence à fonctionner, ou dès que l'enregistrement en ligne est fait si vous l'attendez. Sans code, pas de message.",
+      "settled": "Ce qui ne va pas vous arrive tant que vous pouvez le régler, pas dans un avis.",
+      "long": "Seulement pour les séjours d'une semaine ou plus.",
+      "leaving": "L'heure, et quoi faire des clés.",
+      "goodbye": "Demande un avis, sans demander qu'il soit bon.",
+      "cancelled": "Un mot pour dire que c'est bien noté. Il ne promet rien sur l'argent."
+    },
+    "others": {
+      "title": "Les messages qui ont leur propre page",
+      "sub": "Ils partent entre ceux-ci, et seulement aux voyageurs qu'ils concernent.",
+      "open": "Régler",
+      "openNamed": "Régler : {name}",
+      "invite": {
+        "name": "Enregistrement en ligne : l'invitation",
+        "what": "Demande avant l'arrivée ce qu'exigent la loi et votre maison."
+      },
+      "remind": {
+        "name": "Enregistrement en ligne : le rappel",
+        "what": "Seulement pour qui n'a pas terminé."
+      },
+      "offersBefore": {
+        "name": "Extras, avant l'arrivée",
+        "what": "Des horaires plus tôt et des nuits en plus, seulement si le calendrier les permet."
+      },
+      "offersLeaving": {
+        "name": "Extras, avant le départ",
+        "what": "Des horaires plus tard et des nuits en plus, seulement si le calendrier les permet."
+      }
+    }
+  },
+  "messageWords": {
+    "stops": "{n, plural, one {le message n'est pas envoyé à} other {le message n'est pas envoyé dans # logements :}}",
+    "leftOut": "{n, plural, one {passé sous silence à} other {passé sous silence dans # logements :}}",
+    "groups": {
+      "guest": "Le voyageur",
+      "booking": "La réservation",
+      "access": "L'accès",
+      "property": "Le logement",
+      "guide": "Du guide voyageur",
+      "stay": "Liens pour ce voyageur"
+    },
+    "variables": {
+      "guest": {
+        "first_name": "prénom",
+        "last_name": "nom"
+      },
+      "booking": {
+        "arrival": "jour d'arrivée",
+        "departure": "jour de départ",
+        "nights": "nombre de nuits",
+        "total": "prix total",
+        "reference": "numéro de réservation",
+        "balance": "reste à payer"
+      },
+      "unit": {
+        "name": "chambre ou unité",
+        "wifi_name": "nom du Wi-Fi de l'unité",
+        "wifi_password": "mot de passe Wi-Fi de l'unité",
+        "access_instructions": "accès à l'unité"
+      },
+      "property": {
+        "name": "nom du logement",
+        "address": "adresse",
+        "check_in_time": "heure d'arrivée",
+        "check_out_time": "heure de départ",
+        "contact_phone": "votre téléphone"
+      },
+      "access": {
+        "code": "code de la porte",
+        "valid_from": "code valable à partir de",
+        "valid_to": "code valable jusqu'à"
+      },
+      "stay": {
+        "offers": "extras possibles",
+        "page": "leur page",
+        "check_in": "enregistrement en ligne",
+        "pay": "lien de paiement"
+      },
+      "guide": {
+        "arrival": "comment entrer",
+        "parking": "où se garer",
+        "wifi": "à propos du Wi-Fi",
+        "wifi_name": "nom du Wi-Fi",
+        "wifi_password": "mot de passe Wi-Fi",
+        "house_rules": "règlement intérieur",
+        "amenities": "appareils",
+        "heating": "chauffage et eau chaude",
+        "local_tips": "vos conseils",
+        "departure": "comment partir",
+        "emergency": "que faire en cas d'urgence",
+        "emergency_phone": "téléphone d'urgence"
+      }
+    }
+  },
+  "templateEditor": {
+    "lead": "Les textes que vous envoyez à la main ou qu'une règle envoie pour vous. Un message peut avoir un texte par langue : chaque voyageur reçoit le sien.",
+    "new": "Nouveau texte",
+    "newTitle": "Un nouveau texte",
+    "newLanguage": "{name}, dans une autre langue",
+    "edit": "Modifier",
+    "saved": "Enregistré. Le prochain message utilisera ces mots.",
+    "exists": "Ce message a déjà un texte dans cette langue.",
+    "openIt": "L'ouvrir",
+    "openIn": "{name}, {language}",
+    "advert": "Ressemble à une publicité",
+    "sentBy": "{n, plural, one {Envoyé par 1 règle} other {Envoyé par # règles}}",
+    "byHand": "Envoyé à la main",
+    "rules": "Envoyé par :",
+    "off": "désactivée",
+    "name": "Nom",
+    "nameHint": "Seule votre équipe le voit. Il est le même dans toutes les langues.",
+    "language": "Langue",
+    "body": "Texte",
+    "values": "Insérer une valeur",
+    "optional": "Seulement si c'est connu",
+    "optionalHint": "Les mots entre {open} et {close} sont laissés de côté quand ce qu'ils mentionnent n'est pas écrit pour un logement. Sélectionnez d'abord les mots, puis appuyez.",
+    "preview": "Ce que lira un voyageur",
+    "previewAt": "Aperçu pour un voyageur de",
+    "previewEmpty": "Commencez à écrire pour le voir ici.",
+    "promotional": "Cela ressemble à une publicité. Les canaux ne veulent que des messages sur le séjour : gardez-le pour les voyageurs qui ont réservé chez vous en direct.",
+    "more": "Où il est proposé",
+    "category": "Catégorie",
+    "categoryHint": "Pour le retrouver dans une longue liste.",
+    "channels": "Canaux",
+    "channelsHint": "Dans une conversation, le texte n'est proposé que sur ceux-ci. Rien de coché : sur tous.",
+    "save": "Enregistrer",
+    "addLanguage": "Ajouter une langue",
+    "archiveTitle": "Archiver « {name} » ?",
+    "archiveBody": "Il n'est plus proposé. Les messages déjà envoyés restent tels quels.",
+    "archiveStops": "Une règle envoie ce texte, et il n'existe dans aucune autre langue. La règle est désactivée avec lui.",
+    "keep": "Le garder",
+    "back": "Tous les textes"
   }
 }

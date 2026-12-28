@@ -227,3 +227,4 @@ export {
   type StayQuoteRow,
   type StayQuoteTerms,
 } from "./stay-quotes.js";
+export { listingPhone, listingWords, type ListingWords } from "./listing-words.js";

@@ -179,7 +179,7 @@ const OFFERS = "{{stay.offers}}";
 /** The switch is on when a rule for that moment sends what a guest can add. */
 const sends = (m: OfferMessage) => (r: AutomationRule) => r.trigger === OFFER_MESSAGES[m].trigger;
 
-async function offerMessages(ctx: ActorCtx): Promise<ExtrasPage["messages"]> {
+export async function offerMessages(ctx: ActorCtx): Promise<ExtrasPage["messages"]> {
   const { rules } = await messagesWith(ctx, OFFERS);
   const read = (m: OfferMessage) => asReady(already(rules, sends(m)), OFFER_MESSAGES[m]);
   return { arrival: read("arrival"), departure: read("departure") };

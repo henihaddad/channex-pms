@@ -44,6 +44,17 @@ describe("inWords", () => {
       expect(inWords(stay(), wrong).booking!.arrival).toBe("Saturday 10 October");
   });
 
+  it("keeps a phone number the right way round in an Arabic sentence", () => {
+    const at = stay({
+      property: { name: "Alfama Loft", contact_phone: "+351 210 000 000" },
+      guide: { emergency_phone: "+351 112", parking: "Rua 1" },
+    });
+    const ar = inWords(at, "ar");
+    expect(ar.property.contact_phone).toBe("\u2066+351 210 000 000\u2069");
+    expect(ar.guide).toEqual({ emergency_phone: "\u2066+351 112\u2069", parking: "Rua 1" });
+    expect(inWords(at, "fr")).toMatchObject({ property: at.property, guide: at.guide });
+  });
+
   it("writes an amount with the decimals its currency has", () => {
     const total = (totalMinor: number, currency: string) =>
       inWords(stay({ facts: { totalMinor, dueMinor: 0, currency, timezone: "UTC" } }), "en")

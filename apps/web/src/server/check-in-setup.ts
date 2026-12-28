@@ -30,7 +30,7 @@ import {
   makeReady,
   messagesWith,
   type ReadyMessage,
-  type ReadyPlan,
+  type TimedPlan,
 } from "./ready-messages";
 import type { ActorCtx } from "./with-permission";
 
@@ -193,7 +193,7 @@ export async function saveNumbers(
 // ---- asking by itself ------------------------------------------------------------------------
 
 const LINK = "{{stay.check_in}}";
-export const CHECK_IN_PLANS: Readonly<Record<CheckInMessage, ReadyPlan>> = {
+export const CHECK_IN_PLANS: Readonly<Record<CheckInMessage, TimedPlan>> = {
   invite: {
     trigger: "before_arrival",
     offsetDays: 7,

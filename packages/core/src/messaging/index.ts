@@ -8,6 +8,9 @@ export {
   type SlaState,
 } from "./sla.js";
 export {
+  fillIn,
+  type FilledPiece,
+  type FilledText,
   interpolate,
   pickVariant,
   promotionalWarnings,
@@ -19,6 +22,7 @@ export {
   guardAutomation,
   inQuietHours,
   nextAllowed,
+  reachOf,
   scheduledAt,
   ruleApplies,
   DEFAULT_LIMITS,

@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   addressLine,
+  DomainError,
   firstResponseDue,
   guestGuideVariables,
   hasCheckInLink,
@@ -29,6 +30,7 @@ import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { DrizzleAutopilotRepository } from "./autopilot.js";
 import { BOOKING_DUE } from "./booking-money.js";
+import { listingPhone } from "./listing-words.js";
 import { AGREED_TIME } from "./upsells.js";
 
 export interface ThreadRow {
@@ -964,6 +966,31 @@ export class DrizzleMessagingRepository {
     createdBy: string;
   }): Promise<string> {
     const id = t.id ?? Id.next();
+    // a message is all the texts of one name: a new name goes to every language it is written in
+    const [clash] = await rawRows<{ id: string }>(
+      this.tx,
+      sql`select there.id from message_template there
+          where there.org_id = ${this.orgId} and there.name = ${t.name}
+            and there.archived_at is null and there.id <> ${id}
+            and (there.locale = ${t.locale} or exists (
+              select 1 from message_template mine
+              join message_template sibling on sibling.org_id = mine.org_id
+                and sibling.name = mine.name and sibling.archived_at is null
+              where mine.id = ${id} and mine.name <> ${t.name}
+                and sibling.id <> ${id} and sibling.locale = there.locale))
+          limit 1`,
+    );
+    if (clash)
+      throw new DomainError("template_exists", "This message has a text in this language already", {
+        id: clash.id,
+      });
+    await this.tx.execute(
+      sql`update message_template sibling set name = ${t.name}, updated_at = now()
+          from message_template mine
+          where mine.id = ${id} and mine.org_id = ${this.orgId} and mine.name <> ${t.name}
+            and sibling.org_id = mine.org_id and sibling.name = mine.name
+            and sibling.archived_at is null and sibling.id <> mine.id`,
+    );
     await this.tx
       .insert(s.messageTemplate)
       .values({
@@ -996,6 +1023,24 @@ export class DrizzleMessagingRepository {
   async archiveTemplate(id: string): Promise<void> {
     await this.tx.execute(
       sql`update message_template set archived_at = now() where id = ${id} and org_id = ${this.orgId}`,
+    );
+    // what sent it goes on with the same message in another language,
+    await this.tx.execute(
+      sql`update automation_rule r set template_id = other.id, updated_at = now()
+          from message_template gone
+          cross join lateral (
+            select t.id from message_template t
+            where t.org_id = gone.org_id and t.name = gone.name and t.archived_at is null
+            order by (t.locale = 'en') desc, t.created_at, t.id
+            limit 1
+          ) other
+          where gone.id = ${id} and gone.org_id = ${this.orgId}
+            and r.template_id = gone.id and r.org_id = gone.org_id`,
+    );
+    // and stops when that was the last one: a rule without words fails for every guest
+    await this.tx.execute(
+      sql`update automation_rule set enabled = false, updated_at = now()
+          where template_id = ${id} and org_id = ${this.orgId} and enabled`,
     );
   }
 
@@ -1112,9 +1157,12 @@ export class DrizzleMessagingRepository {
     today: string,
     pastDays: number,
     futureDays: number,
+    /** Stays that were booked or changed since then, however far away they are. */
+    touchedSince: string,
   ): Promise<AutomationBooking[]> {
     return this.automationBookings(
-      sql`b.departure_date >= (${today}::date - ${pastDays}::int) and b.arrival_date <= (${today}::date + ${futureDays}::int)`,
+      sql`(b.departure_date >= (${today}::date - ${pastDays}::int) and b.arrival_date <= (${today}::date + ${futureDays}::int)
+           or b.created_at >= ${touchedSince} or b.updated_at >= ${touchedSince})`,
     );
   }
 
@@ -1485,11 +1533,7 @@ export class DrizzleMessagingRepository {
     const dueMinor = Math.max(0, Number(b.due_minor));
     const access = b.unit_access ?? {};
     const attrs = b.unit_attributes ?? {};
-    // the number on the listing (spec 03 §3.2); `contact_phone` is where an import may put it
-    const content = (b.settings.content ?? {}) as Record<string, unknown>;
-    const phone = [content.phone, b.settings.contact_phone].find(
-      (x): x is string => typeof x === "string" && x.trim() !== "",
-    );
+    const phone = listingPhone(b.settings);
     // The guest guide as `{{guide.*}}` (spec 10 §10.6b). Only a published guide feeds a
     // template: GUIDE-1 holds whether the words reach the guest through the portal or a
     // message. The guest's own language first, then the org's fallback.

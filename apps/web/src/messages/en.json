@@ -2334,16 +2334,7 @@
     "noTemplatesTitle": "No templates yet",
     "noTemplates": "Write your first template in the form beside this list; it then appears in the reply box of every conversation.",
     "archive": "Archive",
-    "archiveNamed": "Archive template {name}",
-    "templateName": "Name",
-    "category": "Category",
-    "locale": "Language",
-    "localeHint": "A language code, such as en, fr or pt.",
-    "channelScope": "Only for channels (none = all)",
-    "body": "Body",
-    "variables": "Variables",
-    "saveTemplate": "Save template",
-    "automationHint": "Rules fire in property-local time outside quiet hours, at most 1 automated message per guest per day and 4 per stay, pause the moment a guest replies, and stop instantly with the kill switch.",
+    "automationHint": "Rules fire in the listing's own time, outside quiet hours, at most 2 automatic messages a guest a day and 12 a stay. They pause the moment a guest replies, and stop at once with the kill switch.",
     "noRules": "No rules yet. Add one to send the first message on its own.",
     "enabled": "enabled",
     "disabled": "disabled",
@@ -2379,7 +2370,8 @@
       "inquiry_received": "Inquiry received",
       "message_outside_hours": "Message outside business hours",
       "booking_cancelled": "Booking cancelled",
-      "before_departure": "Before check-out"
+      "before_departure": "Before check-out",
+      "after_arrival": "After arrival"
     },
     "medianFirstResponse": "Median first response, last {days} days",
     "kpiCols": {
@@ -2517,19 +2509,20 @@
       },
       "when": {
         "immediately": "Immediately",
-        "daysBefore": "{n, plural, one {1 day before} other {# days before}}",
+        "daysBefore": "{n, plural, one {1 day before arrival} other {# days before arrival}}",
         "dayOf": "Day of arrival",
         "access": "When the door code opens",
         "checkIn": "At check-in",
         "midStay": "Middle of the stay",
         "checkout": "Day of check-out",
         "after": "After check-out",
-        "daysAfter": "{n, plural, one {1 day after} other {# days after}}",
+        "daysAfter": "{n, plural, one {1 day after check-out} other {# days after check-out}}",
         "inquiry": "When an inquiry arrives",
         "outside": "Guest writes outside your hours",
         "cancelled": "When a booking is cancelled",
         "at": "{when}, {time}",
-        "daysBeforeLeaving": "{n, plural, one {1 day before check-out} other {# days before check-out}}"
+        "daysBeforeLeaving": "{n, plural, one {1 day before check-out} other {# days before check-out}}",
+        "daysAfterArrival": "{n, plural, one {1 day after arrival} other {# days after arrival}}"
       },
       "via": "Channel message",
       "allProperties": "all properties",
@@ -2578,7 +2571,10 @@
       "checkInOpen": "only while the check-in is not done",
       "onlyCheckIn": "Only while the online check-in is not done",
       "onlyCheckInHint": "Whoever is done hears nothing, and nobody is asked twice within a day.",
-      "previewWaits": "The way in waits until this guest has checked in online. The message goes out the moment they are done."
+      "previewWaits": "The way in waits until this guest has checked in online. The message goes out the moment they are done.",
+      "ready": "Ready-made messages",
+      "emptyTitle": "Nobody hears anything by itself yet",
+      "empty": "Start from eight messages that are written already, from booking to goodbye, or add a rule of your own."
     },
     "rev": {
       "rating12": "Rating · 12 months",
@@ -7071,5 +7067,172 @@
       "late": "If you cancel, {fee} is kept.",
       "always": "You can cancel without a fee."
     }
+  },
+  "readyMessages": {
+    "title": "Ready-made messages",
+    "lead": "What nearly every guest has to hear, from booking to goodbye. Each guest gets it in their language, with what your listing says.",
+    "switchAll": "{n, plural, one {Switch on the last one} other {Switch on all #}}",
+    "allOn": "All messages are switched on",
+    "allFailed": "That did not work. Please try again.",
+    "preview": "What a guest will read",
+    "previewSub": "The guest is made up, the listing is real. Tinted words change from guest to guest.",
+    "previewNone": "Both the guest and the listing are made up. Add your first listing to see its own words here.",
+    "listing": "Listing",
+    "language": "Guest reads",
+    "on": "On",
+    "off": "Off",
+    "isOn": "{name}: switched on",
+    "isOff": "{name}: switched off",
+    "failed": "{name}: that did not work. Please try again.",
+    "own": "Your words",
+    "inAll": "In {n} languages",
+    "inSome": "In {languages}",
+    "change": "Change the words or the moment",
+    "changeNamed": "Change {name}",
+    "names": {
+      "booked": "Thank you for booking",
+      "arriving": "Before you arrive",
+      "door": "Your way in",
+      "settled": "Is everything all right?",
+      "long": "Halfway through a long stay",
+      "leaving": "Before you leave",
+      "goodbye": "Thank you, and a review",
+      "cancelled": "Your booking is cancelled"
+    },
+    "why": {
+      "booked": "Confirms the dates at once, so nobody writes to ask whether it worked.",
+      "arriving": "The address, the hours and where to park, while there is still time to plan.",
+      "door": "Goes out when the door code starts to work, or as soon as the online check-in is done if you wait for that. Guests without a code do not get it.",
+      "settled": "What is wrong comes to you while you can still put it right, not in a review.",
+      "long": "Only for stays of a week or more.",
+      "leaving": "The time, and what to do with the keys.",
+      "goodbye": "Asks for a review, not for a good one.",
+      "cancelled": "A short word that the message arrived. It promises nothing about money."
+    },
+    "others": {
+      "title": "Messages with a page of their own",
+      "sub": "They go out between these, and only to guests they make sense for.",
+      "open": "Set up",
+      "openNamed": "Set up: {name}",
+      "invite": {
+        "name": "Online check-in: the invitation",
+        "what": "Asks for what the law and your house need, before they arrive."
+      },
+      "remind": {
+        "name": "Online check-in: the reminder",
+        "what": "Only for whoever has not finished."
+      },
+      "offersBefore": {
+        "name": "Extras, before they arrive",
+        "what": "Earlier hours and extra nights, only when the calendar has them."
+      },
+      "offersLeaving": {
+        "name": "Extras, before they leave",
+        "what": "Later hours and extra nights, only when the calendar has them."
+      }
+    }
+  },
+  "messageWords": {
+    "stops": "{n, plural, one {the message is not sent at} other {the message is not sent at # listings:}}",
+    "leftOut": "{n, plural, one {left out at} other {left out at # listings:}}",
+    "groups": {
+      "guest": "The guest",
+      "booking": "The booking",
+      "access": "The way in",
+      "property": "The listing",
+      "guide": "From the guest guide",
+      "stay": "Links for this guest"
+    },
+    "variables": {
+      "guest": {
+        "first_name": "first name",
+        "last_name": "last name"
+      },
+      "booking": {
+        "arrival": "arrival day",
+        "departure": "departure day",
+        "nights": "number of nights",
+        "total": "total price",
+        "reference": "booking number",
+        "balance": "what is still to pay"
+      },
+      "unit": {
+        "name": "room or unit",
+        "wifi_name": "Wi-Fi name of the unit",
+        "wifi_password": "Wi-Fi password of the unit",
+        "access_instructions": "way in to the unit"
+      },
+      "property": {
+        "name": "name of the listing",
+        "address": "address",
+        "check_in_time": "check-in time",
+        "check_out_time": "check-out time",
+        "contact_phone": "your phone number"
+      },
+      "access": {
+        "code": "door code",
+        "valid_from": "door code works from",
+        "valid_to": "door code works until"
+      },
+      "stay": {
+        "offers": "extras they can have",
+        "page": "their own page",
+        "check_in": "online check-in",
+        "pay": "payment link"
+      },
+      "guide": {
+        "arrival": "how to get in",
+        "parking": "where to park",
+        "wifi": "about the Wi-Fi",
+        "wifi_name": "Wi-Fi name",
+        "wifi_password": "Wi-Fi password",
+        "house_rules": "house rules",
+        "amenities": "appliances",
+        "heating": "heating and hot water",
+        "local_tips": "your tips",
+        "departure": "how to check out",
+        "emergency": "what to do in an emergency",
+        "emergency_phone": "emergency phone"
+      }
+    }
+  },
+  "templateEditor": {
+    "lead": "Texts you send by hand or that a rule sends for you. One message can have a text in every language: each guest gets theirs.",
+    "new": "New text",
+    "newTitle": "A new text",
+    "newLanguage": "{name}, in another language",
+    "edit": "Edit",
+    "saved": "Saved. The next message uses these words.",
+    "exists": "This message has a text in this language already.",
+    "openIt": "Open it",
+    "openIn": "{name}, {language}",
+    "advert": "Sounds like an advert",
+    "sentBy": "{n, plural, one {Sent by 1 rule} other {Sent by # rules}}",
+    "byHand": "Sent by hand",
+    "rules": "Sent by:",
+    "off": "off",
+    "name": "Name",
+    "nameHint": "Only your team sees it. It is the same in every language.",
+    "language": "Language",
+    "body": "Body",
+    "values": "Put in a value",
+    "optional": "Only when it is known",
+    "optionalHint": "Words between {open} and {close} are left out when what they mention is not written down for a listing. Mark the words first, then press.",
+    "preview": "What a guest will read",
+    "previewAt": "Preview for a guest of",
+    "previewEmpty": "Start typing to see it here.",
+    "promotional": "This sounds like an advert. The channels only want messages about the stay: keep it for guests who booked with you directly.",
+    "more": "Where it is offered",
+    "category": "Category",
+    "categoryHint": "To find it again in a long list.",
+    "channels": "Channels",
+    "channelsHint": "In a conversation, the text is only offered on these. Nothing ticked: on all of them.",
+    "save": "Save",
+    "addLanguage": "Add a language",
+    "archiveTitle": "Archive “{name}”?",
+    "archiveBody": "It is no longer offered. Messages that were sent with it stay as they are.",
+    "archiveStops": "A rule sends this text, and there is no other language of it. The rule is switched off with it.",
+    "keep": "Keep it",
+    "back": "All texts"
   }
 }

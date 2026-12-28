@@ -4,12 +4,14 @@ import {
   AuthorizationError,
   channelCapabilities,
   describeChannelEvent,
+  fillIn,
   guardAutomation,
   Id,
   inQuietHours,
   interpolate,
   medianFirstResponseMinutes,
   pickVariant,
+  reachOf,
   ruleApplies,
   scheduledAt,
   suggestReply,
@@ -605,7 +607,6 @@ interface Candidate {
 export async function runAutomation(
   deps: MessagingDeps,
   orgId: string,
-  window: { pastDays: number; futureDays: number } = { pastDays: 2, futureDays: 14 },
 ): Promise<{ sent: number; skipped: number; failed: number }> {
   const nowIso = deps.clock.now().toString();
   const nowMs = Date.parse(nowIso);
@@ -615,7 +616,13 @@ export async function runAutomation(
     const rules = (await repo.listRules()).filter((r) => r.enabled);
     if (rules.length === 0) return;
     const today = deps.clock.today("UTC").toString();
-    const bookings = await repo.bookingsForAutomation(today, window.pastDays, window.futureDays);
+    const { pastDays, futureDays } = reachOf(rules);
+    const bookings = await repo.bookingsForAutomation(
+      today,
+      pastDays,
+      futureDays,
+      new Date(nowMs - 2 * STALE_MS).toISOString(),
+    );
     const templates = await repo.listTemplates();
     const keeps = await keepsCodes(deps, tx, orgId);
     const checkIns =
@@ -968,7 +975,7 @@ export async function renderTemplate(
   if (!tpl) return null;
   const held = await heldFor(deps, tx, orgId, bookingId);
   const ctx = bookingId ? await repo.templateContext(bookingId, held) : null;
-  const rendered = interpolate(tpl.body, {
+  const rendered = fillIn(tpl.body, {
     ...(ctx
       ? inWords(ctx, tpl.locale)
       : { guest: { first_name: "Guest" }, property: { name: "" } }),
@@ -983,9 +990,9 @@ export async function renderTemplate(
   });
   const waits = new Set(held && bookingId ? await wayInOf(tx, orgId, bookingId) : []);
   return {
-    text: rendered.text,
+    text: rendered.pieces.map((p) => p.text).join(""),
     missing: rendered.missing.filter((m) => !waits.has(m)),
-    held: rendered.missing.some((m) => waits.has(m)),
+    held: [...rendered.missing, ...rendered.leftOut].some((m) => waits.has(m)),
     templateName: tpl.name,
   };
 }

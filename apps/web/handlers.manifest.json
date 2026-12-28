@@ -591,14 +591,6 @@
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
-    "export": "listTemplates",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "template:read",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "loadAutomation",
     "kind": "action",
     "wrapper": "withPermission",
@@ -731,6 +723,38 @@
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "toggleRuleAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/messages.actions.ts",
+    "export": "loadMessageLibrary",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/messages.actions.ts",
+    "export": "loadTemplateDesk",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/messages.actions.ts",
+    "export": "previewTemplateAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/messages.actions.ts",
+    "export": "setReadyMessagesAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "automation:manage",

@@ -1,3 +1,5 @@
+import type { AutomationTrigger } from "@pms/core";
+
 /** `useTranslations("inbox")`, on the server or in the browser. */
 export type SayInbox = (key: string, values?: Record<string, string | number>) => string;
 
@@ -29,4 +31,47 @@ export function runReason(reason: string | null, t: SayInbox): string | null {
   const limit = /^(daily|stay) limit (\d+) reached/.exec(reason);
   if (limit) return t(`auto.why.${limit[1] ?? ""}`, { n: Number(limit[2]) });
   return reason;
+}
+
+export interface RuleMoment {
+  trigger: AutomationTrigger;
+  offsetDays?: number;
+  atLocalTime?: string;
+}
+
+/** When a rule sends its message, as a host says it: "3 days before, 10:00". */
+export function ruleMoment(r: RuleMoment, t: SayInbox): string {
+  const n = Math.abs(r.offsetDays ?? 1);
+  const when = (key: string, values?: Record<string, number>) => t(`auto.when.${key}`, values);
+  const base = (() => {
+    switch (r.trigger) {
+      case "booking_confirmed":
+        return when("immediately");
+      case "before_arrival":
+        return n === 0 ? when("dayOf") : when("daysBefore", { n });
+      case "access_window":
+        return when("access");
+      case "checked_in":
+        return when("checkIn");
+      case "after_arrival":
+        return n === 0 ? when("dayOf") : when("daysAfterArrival", { n });
+      case "mid_stay":
+        return when("midStay");
+      case "before_departure":
+        return n === 0 ? when("checkout") : when("daysBeforeLeaving", { n });
+      case "checkout_day":
+        return when("checkout");
+      case "after_departure":
+        return n === 0 ? when("after") : when("daysAfter", { n });
+      case "inquiry_received":
+        return when("inquiry");
+      case "message_outside_hours":
+        return when("outside");
+      case "booking_cancelled":
+        return when("cancelled");
+      default:
+        return r.trigger;
+    }
+  })();
+  return r.atLocalTime ? t("auto.when.at", { when: base, time: r.atLocalTime }) : base;
 }

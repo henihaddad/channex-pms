@@ -1,8 +1,11 @@
 import { localToInstant } from "../operations/routing.js";
-import type { AutomationRule, GuardContext } from "./types.js";
+import type { AutomationRule, AutomationTrigger, GuardContext } from "./types.js";
 
-/** Two a day leave room for a check-out text and an offer; eight a stay for the usual schedule. */
-export const DEFAULT_LIMITS = { perDay: 2, perStay: 8 };
+/**
+ * Two a day leave room for a check-out text and an offer. Twelve a stay: a guest whose host has
+ * switched on every ready-made message hears eleven, and the goodbye must not be the one held back.
+ */
+export const DEFAULT_LIMITS = { perDay: 2, perStay: 12 };
 
 export type GuardDecision = { allow: true; sendAt: string } | { allow: false; reason: string };
 
@@ -122,6 +125,12 @@ export function scheduledAt(rule: AutomationRule, b: BookingForAutomation): stri
         booked > at && localDate(new Date(booked).toISOString(), b.timezone) <= b.arrivalDate;
       return new Date(late ? booked : at).toISOString();
     }
+    case "after_arrival": {
+      // whoever stays one night is leaving by the time they would be asked how they slept
+      const on = shift(b.arrivalDate, Math.abs(rule.offsetDays ?? 1));
+      if (on >= b.departureDate) return null;
+      return new Date(localToInstant(on, time, b.timezone)).toISOString();
+    }
     case "before_departure": {
       // the evening before, unless the rule says otherwise; never before the guest has come
       const on = shift(b.departureDate, -Math.abs(rule.offsetDays ?? 1));
@@ -148,6 +157,25 @@ export function scheduledAt(rule: AutomationRule, b: BookingForAutomation): stri
     default:
       return null;
   }
+}
+
+/**
+ * How far from today a stay can be for one of these rules to be about it: "30 days before
+ * arrival" and "a week after they left" reach further than the usual two weeks and two days.
+ */
+export function reachOf(rules: ReadonlyArray<Pick<AutomationRule, "trigger" | "offsetDays">>): {
+  pastDays: number;
+  futureDays: number;
+} {
+  const furthest = (trigger: AutomationTrigger) =>
+    Math.max(
+      0,
+      ...rules.filter((r) => r.trigger === trigger).map((r) => Math.abs(r.offsetDays ?? 1)),
+    );
+  return {
+    pastDays: furthest("after_departure") + 2,
+    futureDays: Math.max(14, furthest("before_arrival") + 2),
+  };
 }
 
 export function ruleApplies(rule: AutomationRule, b: BookingForAutomation): boolean {
