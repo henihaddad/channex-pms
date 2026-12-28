@@ -21,7 +21,7 @@ const SPELLINGS = {
   fireplace: "fireplace|indoor fireplace|wood stove",
   tv: "tv|television|smart tv|cable tv|cable",
   workspace:
-    "desk|workspace|dedicated workspace|work desk|laptop friendly|laptop friendly workspace",
+    "desk|desk to work at|workspace|dedicated workspace|work desk|laptop friendly|laptop friendly workspace",
   iron: "iron|iron and board",
   hair_dryer: "hair dryer|hairdryer",
   linens: "linens|bed linens|bed linen|linen",
@@ -41,11 +41,11 @@ const SPELLINGS = {
   mountain_view: "mountain view",
   city_view: "city view|city skyline view",
   garden_view: "garden view",
-  beachfront: "beachfront|waterfront|beach access",
+  beachfront: "beachfront|on the beach|waterfront|beach access",
   beach_nearby: "beach nearby|near the beach|close to the beach",
-  ski_access: "ski in ski out|ski in/ski out|ski access",
+  ski_access: "ski in ski out|ski in/ski out|ski access|ski to the door",
   parking: "parking|free parking|free parking on premises|private parking|garage|paid parking",
-  ev_charger: "ev charger|electric car charger|car charger",
+  ev_charger: "ev charger|electric car charger|car charger|electric vehicle charger",
   lift: "lift|elevator",
   step_free: "step free|step free access|wheelchair accessible|accessible",
   cot: "cot|crib|baby cot|travel cot",
@@ -58,12 +58,44 @@ const SPELLINGS = {
   smoke_alarm: "smoke alarm|smoke detector",
   first_aid: "first aid kit|first aid",
   bikes: "bikes|bicycles|bikes to borrow",
-  surfboards: "surfboard storage|surfboards|surf boards",
+  surfboards: "surfboard storage|surfboards|surf boards|room for surfboards",
 } as const;
 
 export type AmenityKey = keyof typeof SPELLINGS;
 
 export const AMENITIES = Object.keys(SPELLINGS) as AmenityKey[];
+
+/** How a host looks through them when filling in a place. */
+export const AMENITY_GROUPS = {
+  comfort: ["wifi", "workspace", "tv", "air_conditioning", "heating", "fan", "fireplace"],
+  kitchen: [
+    "kitchen",
+    "kitchenette",
+    "fridge",
+    "oven",
+    "microwave",
+    "dishwasher",
+    "coffee_machine",
+    "kettle",
+  ],
+  bathroom: ["linens", "towels", "hair_dryer", "bathtub", "washing_machine", "dryer", "iron"],
+  outside: ["pool", "hot_tub", "sauna", "gym", "garden", "terrace", "balcony", "barbecue"],
+  view: [
+    "beachfront",
+    "beach_nearby",
+    "ski_access",
+    "sea_view",
+    "river_view",
+    "lake_view",
+    "mountain_view",
+    "city_view",
+    "garden_view",
+  ],
+  access: ["parking", "ev_charger", "lift", "step_free", "self_check_in", "luggage"],
+  family: ["cot", "high_chair", "pets_welcome"],
+  extras: ["breakfast", "daily_cleaning", "bikes", "surfboards", "smoke_alarm", "first_aid"],
+} as const satisfies Record<string, readonly AmenityKey[]>;
+export type AmenityGroup = keyof typeof AMENITY_GROUPS;
 
 const plain = (raw: string): string =>
   raw
@@ -72,7 +104,9 @@ const plain = (raw: string): string =>
     .trim();
 
 const BY_SPELLING: ReadonlyMap<string, AmenityKey> = new Map(
-  AMENITIES.flatMap((key) => SPELLINGS[key].split("|").map((said) => [said, key] as const)),
+  AMENITIES.flatMap((key) =>
+    [plain(key), ...SPELLINGS[key].split("|")].map((said) => [said, key] as const),
+  ),
 );
 
 /** The one name of an amenity, or null for something only this host has ("Record player"). */

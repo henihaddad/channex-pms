@@ -314,6 +314,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/reservations/{id}/dates` (direct only; quotes everything the guest pays, now and after, unless `confirm`; `totalMinor` is everything the guest pays, `sendConfirmation` mails them the new dates) | `booking:modify` | `change_reservation_dates` |
   | `POST /api/v1/reservations/{id}/hours` (an agreed arrival or departure hour) | `booking:modify` | `agree_hours` |
   | `POST /api/v1/reservations/{id}/cancel` (direct only; `waiveFee`, `sendConfirmation`) | `booking:cancel` | `cancel_reservation` |
+  | `GET /api/v1/requests?filter=waiting\|answered` (Airbnb guests who ask first: what it is worth, whether the nights are free, the minutes left) | `booking:read` | `list_booking_requests` |
+  | `POST /api/v1/requests/{id}/answer` (final on Airbnb, so nothing is sent without `confirm`; `totalMinor` for an offer) | `booking:modify` | `answer_booking_request` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
   | `POST /api/v1/conversations/{id}/messages` (now, or at `sendAt`) | `message:send` | `send_message` |

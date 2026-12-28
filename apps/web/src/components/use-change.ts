@@ -12,7 +12,9 @@ interface More {
   /** Once it is saved. */
   done?: () => void;
 }
-export type Change = (run: () => Promise<unknown>, said: string, more?: More) => void;
+/** What is said when it is saved; a function when the words depend on the answer. */
+type Said = string | (() => string);
+export type Change = (run: () => Promise<unknown>, said: Said, more?: More) => void;
 
 /** One change at a time, said in a line at the bottom, with its undo. */
 export function useChange() {
@@ -28,9 +30,10 @@ export function useChange() {
         return show({ text: t("failed"), error: true });
       }
       done?.();
-      announce(said);
+      const text = typeof said === "string" ? said : said();
+      announce(text);
       show({
-        text: said,
+        text,
         ...(back ? { action: { label: t("undo"), run: () => change(back, t("undone")) } } : {}),
       });
     });

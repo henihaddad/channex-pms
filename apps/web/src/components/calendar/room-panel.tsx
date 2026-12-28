@@ -2,14 +2,13 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { BLOCK_REASONS, type BlockReason } from "@pms/core";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import { addDays, Kbd } from "@/components/calendar-shared";
 import { Alert, Button, Dialog, Input, LinkButton, Select } from "@/components/ui";
 import { blockRoomAction, unblockRoomAction } from "@/app/(console)/calendar/rooms.actions";
 import type { UnitRow } from "./rows";
 
-export const BLOCK_REASONS = ["maintenance", "owner_stay", "staff", "renovation"] as const;
-export type BlockReason = (typeof BLOCK_REASONS)[number];
 export interface PlacedBlock {
   propertyId: string;
   blockId: string;

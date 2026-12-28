@@ -1,6 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import type { TaskRow } from "@pms/db";
-import { Card, Chip, cn, SubmitButton } from "@/components/ui";
+import { Card, Chip, cn, SubmitButton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { day } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import type { WeekBoard } from "@/server/cleaning-board";
@@ -150,49 +150,45 @@ export async function ListView({ board }: { board: WeekBoard }) {
   const t = await getTranslations("operations");
   const tb = await getTranslations("operations.board");
   const locale = await getLocale();
+  if (board.tasks.length === 0)
+    return (
+      <Card>
+        <p className="text-sm text-muted">{t("noTurnovers")}</p>
+      </Card>
+    );
   return (
-    <Card>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm" data-testid="task-list">
-          <thead className="text-start text-xs text-muted">
-            <tr>
-              {["col.day", "col.task", "col.what", "cleaner", "col.status"].map((k) => (
-                <th key={k} scope="col" className="py-2 pe-3 text-start font-medium">
-                  {tb(k)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {board.tasks.map((x) => (
-              <tr
-                key={x.id}
-                className="border-t border-default"
-                data-task={x.id}
-                data-state={x.state}
-              >
-                <td className="py-2 pe-3 whitespace-nowrap">{day(x.date, locale)}</td>
-                <td className="py-2 pe-3 font-medium">
-                  <bdi>{placeOf(x)}</bdi>
-                </td>
-                <td className="py-2 pe-3 text-muted">
-                  <What task={x} />
-                </td>
-                <td className="min-w-44 py-1.5 pe-3">
-                  <Who task={x} board={board} />
-                </td>
-                <td className="py-2">
-                  <StateChip task={x} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {board.tasks.length === 0 ? (
-          <p className="py-3 text-sm text-muted">{t("noTurnovers")}</p>
-        ) : null}
-      </div>
-    </Card>
+    <Table data-testid="task-list" dense cards="phone">
+      <THead>
+        <Tr className="hover:bg-transparent">
+          {["col.day", "col.task", "col.what", "cleaner", "col.status"].map((k) => (
+            <Th key={k} scope="col">
+              {tb(k)}
+            </Th>
+          ))}
+        </Tr>
+      </THead>
+      <TBody>
+        {board.tasks.map((x) => (
+          <Tr key={x.id} data-task={x.id} data-state={x.state}>
+            <Td className="whitespace-nowrap" card="meta">
+              {day(x.date, locale)}
+            </Td>
+            <Td className="font-medium" card="title">
+              <bdi>{placeOf(x)}</bdi>
+            </Td>
+            <Td className="text-muted" card="meta">
+              <What task={x} />
+            </Td>
+            <Td className="sm:min-w-44" card="wide">
+              <Who task={x} board={board} />
+            </Td>
+            <Td card="aside">
+              <StateChip task={x} />
+            </Td>
+          </Tr>
+        ))}
+      </TBody>
+    </Table>
   );
 }
 

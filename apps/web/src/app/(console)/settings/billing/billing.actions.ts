@@ -10,7 +10,7 @@ import {
   transitionTenant,
   type TxRunner,
 } from "@pms/jobs";
-import type { Plan } from "@pms/core";
+import type { Plan, QuotaMeter } from "@pms/core";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
@@ -30,7 +30,8 @@ export interface BillingView {
     readyAt: string | null;
     createdAt: string;
   }>;
-  quota: { warnings: string[]; exceeded: string | null };
+  /** Limits of the plan from 80 % on. */
+  meters: QuotaMeter[];
 }
 
 const str = (fd: FormData, k: string): string => String(fd.get(k) ?? "").trim();
@@ -55,18 +56,19 @@ export const loadBilling = withPermission<[], BillingView>(
           { ...usage, apiRequestsLastMinute: 0, storageMb: 0 },
           "report",
         )
-      : { allow: true as const, warnings: [] };
+      : { meters: [] };
     return {
       hosted: c.hosted,
       state: org.state,
       createdAt: org.createdAt,
-      plans: await repo.plans(),
+      // the plan for the fewest units first
+      plans: (await repo.plans()).reverse(),
       subscription,
       usage: { activeUnits: usage.activeUnits, properties: usage.properties, users: usage.users },
       peak,
       invoices: await repo.invoices(),
       exports: await repo.exports(),
-      quota: { warnings: q.warnings, exceeded: q.allow ? null : q.reason },
+      meters: q.meters,
     };
   },
 );

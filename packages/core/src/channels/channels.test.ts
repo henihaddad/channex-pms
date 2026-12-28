@@ -151,11 +151,18 @@ describe("coverage warnings and validation (MAP-2, MAP-3)", () => {
       { ratePlanId: "rp-dbl-std", roomCode: "R1", rateCode: "STD", occupancy: 2 },
       { ratePlanId: "rp-dbl-nr", roomCode: "R1", rateCode: "STD", occupancy: 2 },
     ];
-    const codes = coverageWarnings(ours, theirs, rows).map((w) => w.code);
-    expect(codes).toContain("unmapped_rate_plan");
+    const found = coverageWarnings(ours, theirs, rows);
+    const codes = found.map((w) => w.code);
     expect(codes).toContain("unmapped_room_type");
     expect(codes).toContain("channel_room_unmapped");
     expect(codes).toContain("duplicate_target");
+    // a room not sold at all is told once, not again for each of its plans
+    expect(codes).not.toContain("unmapped_rate_plan");
+    const one = coverageWarnings(ours, theirs, rows.slice(0, 1));
+    expect(one.find((w) => w.code === "unmapped_rate_plan")?.values).toEqual({
+      room: "Double Room",
+      plan: "Non-refundable",
+    });
   });
   it("flags occupancy the channel expects but we do not sell", () => {
     const rows: MappingRow[] = [

@@ -46,7 +46,12 @@ export const owner = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),
   },
-  (t) => [index("owner_org_idx").on(t.orgId, t.name)],
+  (t) => [
+    index("owner_org_idx").on(t.orgId, t.name),
+    index("owner_user_idx")
+      .on(t.userId)
+      .where(sql`user_id is not null`),
+  ],
 );
 
 export const ownerDocument = pgTable(

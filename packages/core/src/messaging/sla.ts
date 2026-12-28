@@ -103,14 +103,39 @@ export function matchesView(
   }
 }
 
-/** Median first response in minutes over (inbound, first staff reply) pairs; null with no data. */
-export function medianFirstResponseMinutes(
-  pairs: ReadonlyArray<{ inboundAt: string; repliedAt: string }>,
+/** What a guest asked and the first answer to it; null while they still wait. */
+export interface AskedAndAnswered {
+  inboundAt: string;
+  repliedAt: string | null;
+}
+
+const minutesBetween = (from: string, to: string): number =>
+  (Date.parse(to) - Date.parse(from)) / 60_000;
+
+/**
+ * The share of guests' messages answered within some minutes, 0 to 1; null with no data. One that
+ * still waits counts against it from the moment its time is over, and not before.
+ */
+export function answeredWithin(
+  pairs: readonly AskedAndAnswered[],
+  minutes: number,
+  nowIso: string,
 ): number | null {
-  if (pairs.length === 0) return null;
+  let inTime = 0;
+  let late = 0;
+  for (const p of pairs) {
+    if (p.repliedAt !== null && minutesBetween(p.inboundAt, p.repliedAt) <= minutes) inTime += 1;
+    else if (p.repliedAt !== null || minutesBetween(p.inboundAt, nowIso) > minutes) late += 1;
+  }
+  return inTime + late === 0 ? null : inTime / (inTime + late);
+}
+
+/** Median first response in minutes over the messages that got an answer; null with no data. */
+export function medianFirstResponseMinutes(pairs: readonly AskedAndAnswered[]): number | null {
   const xs = pairs
-    .map((p) => (Date.parse(p.repliedAt) - Date.parse(p.inboundAt)) / 60_000)
+    .flatMap((p) => (p.repliedAt === null ? [] : [minutesBetween(p.inboundAt, p.repliedAt)]))
     .sort((a, b) => a - b);
+  if (xs.length === 0) return null;
   const mid = Math.floor(xs.length / 2);
   return xs.length % 2 ? xs[mid]! : (xs[mid - 1]! + xs[mid]!) / 2;
 }

@@ -1,14 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getTranslations } from "next-intl/server";
 import { z } from "zod";
-import { Id, type TaskState } from "@pms/core";
+import type { TaskState } from "@pms/core";
 import { DrizzleOperationsRepository, DrizzleReservationRepository, rawRows, sql } from "@pms/db";
-import { recomputeAvailability } from "@pms/jobs";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
-import { HttpProblem } from "@/server/errors";
 import { giveClean } from "@/server/today/cleans";
 import {
   addClean,
@@ -21,8 +18,6 @@ import {
   type RoomOnDay,
 } from "@/server/today/own-cleans";
 import { weekBoard, type WeekBoard } from "@/server/cleaning-board";
-import { replanProperty } from "@/server/rooms";
-import { parseUnitChoice } from "@/lib/checklist";
 
 /** Operations: a week of turnovers from a day (today when null), the issues and the people. */
 export const loadWeekBoard = withPermission<[string | null], WeekBoard>(
@@ -127,166 +122,6 @@ export const taskStateAction = withPermission<[FormData], void>(
       String(fd.get("state")) as TaskState,
     );
     revalidatePath("/operations");
-  },
-);
-
-// ---- blocks, owner stays, OOO/OOS (spec 08 §8.11, spec 03 §3.6) ---------------------------
-
-export const loadBlocks = withPermission<
-  [],
-  {
-    blocks: Awaited<ReturnType<DrizzleOperationsRepository["listBlocks"]>>;
-    units: Array<{
-      id: string;
-      name: string;
-      propertyId: string;
-      propertyTitle: string;
-      roomTypeId: string;
-      status: string;
-      currency: string;
-    }>;
-  }
->("block:manage", { scope: "organization", audit: false }, async (ctx) => {
-  const units = await rawRows<{
-    id: string;
-    name: string;
-    propertyId: string;
-    propertyTitle: string;
-    roomTypeId: string;
-    status: string;
-    currency: string;
-  }>(
-    ctx.tx,
-    sql`select u.id, u.name, u.property_id as "propertyId", p.title as "propertyTitle", u.room_type_id as "roomTypeId", u.status, p.currency from unit u join property p on p.id = u.property_id where u.archived_at is null order by p.title, u.name`,
-  );
-  return { blocks: await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).listBlocks(), units };
-});
-
-/**
- * The unit picker's value carries the unit's property and room type ("property:roomType:unit"), so
- * the block lands on the unit chosen, not on the first one listed, and the property scope is checked
- * against that unit's property. The handler re-reads the unit to make sure the three belong together.
- */
-const pickedUnit = (fd: FormData) => {
-  const [propertyId = "", roomTypeId = "", unitId = ""] = parseUnitChoice(
-    String(fd.get("unit") ?? ""),
-    3,
-  );
-  return { propertyId, roomTypeId, unitId };
-};
-
-export const createBlockAction = withPermission<[FormData], void>(
-  "block:manage",
-  {
-    scope: "property",
-    resolveScope: (fd) => ({ kind: "property", id: pickedUnit(fd).propertyId }),
-    subject: (fd) => ({ kind: "unit_block", id: pickedUnit(fd).unitId }),
-  },
-  async (ctx, fd) => {
-    const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-    const { propertyId, roomTypeId, unitId } = pickedUnit(fd);
-    const [unit] = await rawRows<{ id: string }>(
-      ctx.tx,
-      sql`select id from unit where id = ${unitId} and property_id = ${propertyId} and room_type_id = ${roomTypeId}`,
-    );
-    const t = await getTranslations("operations.errors");
-    if (!unit) throw new HttpProblem(422, "unit_mismatch", t("unit"), t("unit"));
-    // the form asks for the last night blocked; a block, like a stay, ends the morning after
-    const dateFrom = String(fd.get("dateFrom"));
-    const lastNight = String(fd.get("lastNight"));
-    const iso = /^\d{4}-\d{2}-\d{2}$/;
-    if (!iso.test(dateFrom) || !iso.test(lastNight) || lastNight < dateFrom)
-      throw new HttpProblem(422, "invalid_range", t("lastNight"), t("lastNight"));
-    const dateTo = addDays(lastNight, 1);
-    const reduces = fd.get("reducesAvailability") !== "off";
-    await ops.insertBlock({
-      id: Id.next(),
-      propertyId,
-      roomTypeId,
-      unitId,
-      dateFrom,
-      dateTo,
-      reason: String(fd.get("reason") || "maintenance"),
-      reducesAvailability: reduces,
-      note: String(fd.get("note") || "") || undefined,
-      createdBy: ctx.userId,
-    });
-    if (reduces)
-      await recomputeAvailability(
-        ctx.tx,
-        ctx.orgId,
-        propertyId,
-        roomTypeId,
-        dateFrom,
-        dateTo,
-        Date.now(),
-        "block",
-      );
-    await replanProperty(ctx, propertyId);
-    revalidatePath("/operations/blocks");
-    revalidatePath("/calendar");
-  },
-);
-
-export const cancelBlockAction = withPermission<[FormData], void>(
-  "block:manage",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "unit_block", id: String(fd.get("blockId")) }),
-  },
-  async (ctx, fd) => {
-    const b = await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).cancelBlock(
-      String(fd.get("blockId")),
-    );
-    if (b) {
-      await recomputeAvailability(
-        ctx.tx,
-        ctx.orgId,
-        b.propertyId,
-        b.roomTypeId,
-        b.dateFrom,
-        b.dateTo,
-        Date.now(),
-        "block_cancelled",
-      );
-      await replanProperty(ctx, b.propertyId);
-    }
-    revalidatePath("/operations/blocks");
-  },
-);
-
-export const setUnitStatusAction = withPermission<[FormData], void>(
-  "unit:update_status",
-  { scope: "organization", subject: (fd) => ({ kind: "unit", id: String(fd.get("unitId")) }) },
-  async (ctx, fd) => {
-    const c = await container();
-    const unitId = String(fd.get("unitId"));
-    const status = String(fd.get("status"));
-    const [u] = await rawRows<{
-      property_id: string;
-      room_type_id: string;
-      status: string;
-      timezone: string;
-    }>(
-      ctx.tx,
-      sql`select u.property_id, u.room_type_id, u.status, p.timezone from unit u join property p on p.id = u.property_id where u.id = ${unitId}`,
-    );
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).setUnitStatus(unitId, status);
-    if (u && (status === "out_of_order" || u.status === "out_of_order")) {
-      const today = c.clock.today(u.timezone);
-      await recomputeAvailability(
-        ctx.tx,
-        ctx.orgId,
-        u.property_id,
-        u.room_type_id,
-        today.toString(),
-        today.plusDays(120).toString(),
-        Date.now(),
-        "unit_status",
-      );
-    }
-    revalidatePath("/operations/blocks");
-    revalidatePath("/front-desk");
   },
 );
 

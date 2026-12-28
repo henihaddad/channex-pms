@@ -15,6 +15,7 @@ import { dashboardRole, type DashboardRole } from "../analytics";
 import { container } from "../container";
 import { portfolioZone } from "../portfolio-day";
 import { repairPeople } from "../repairs";
+import { requestsNeed, type RequestsNeed } from "../requests";
 import { rightsOf } from "../rights";
 import { previewWaiting, type RoomPreview } from "../rooms";
 import { cleanersNeed, type CleanersNeed } from "./cleans";
@@ -180,6 +181,8 @@ export interface TodayView {
   unmapped: UnmappedNeed | null;
   /** Price tips waiting for a yes on places with smart pricing on. */
   tips: number;
+  /** Airbnb guests who asked and wait: their time runs. */
+  requests: RequestsNeed | null;
   elsewhere: WaitingElsewhere;
   alerts: AlertRow[];
   stays: TodayStays | null;
@@ -221,6 +224,8 @@ export async function loadTodayView(ctx: ActorCtx): Promise<TodayView> {
       repairs.length > 0 ? { repairs, people: await repairPeople(ctx), me: ctx.userId } : null,
     unmapped: may("booking:read") ? await unmappedNeed(reservations) : null,
     tips: tips ? [...tips.values()].reduce((n, t) => n + t.open, 0) : 0,
+    // for whoever may answer them
+    requests: may("booking:modify") ? await requestsNeed(ctx) : null,
     // an owner's money is for those who may open the owner's page
     elsewhere: {
       payouts: may("payout:read") ? elsewhere.payouts : { count: 0, first: null },

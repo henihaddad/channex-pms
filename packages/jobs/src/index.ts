@@ -130,6 +130,8 @@ export {
   computeAlertsForAll,
   reconcileStatements,
   REPORT_CATALOGUE,
+  reportWindow,
+  cellText,
   runReport,
   toCsv,
   toPdf,
@@ -138,6 +140,7 @@ export {
   type DashboardKpis,
   type ReportDefinition,
   type ReportResult,
+  type ReportCell,
   type ReportFilters,
 } from "./analytics.js";
 export {

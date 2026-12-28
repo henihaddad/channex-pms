@@ -10,7 +10,7 @@ import {
   samplePlaces,
   signUp,
 } from "./sample";
-import { pickOption } from "./ui";
+import { fillDate, pickOption } from "./ui";
 
 /**
  * The cleaning plan (spec 08 OPS-11 to OPS-14): who cleans where, how long it takes and how often
@@ -247,6 +247,42 @@ test("the bookings plan the cleans, and the office says who, how and what else",
     await drain();
     await board(leaves);
     await expect(lane(leaves).locator("[data-task]")).toHaveCount(1);
+  });
+
+  await test.step("nights kept free, never over a guest, and a room out of order", async () => {
+    await page.goto("/operations/blocks");
+    await hydrated(page.getByTestId("block-open"));
+    const block = async (from: string, lastNight: string) => {
+      await page.getByTestId("block-open").click();
+      const dialog = page.getByTestId("block-dialog");
+      await dialog.locator('select[name="room"]').selectOption({ label: "Alfama Loft" });
+      await fillDate(dialog, "from", from);
+      await fillDate(dialog, "lastNight", lastNight);
+      await dialog.getByTestId("block-save").click();
+      return dialog;
+    };
+    // the guest who has the room is named, and nothing is blocked
+    const refused = await block(lisbonDay(6), lisbonDay(8));
+    await expect(refused).toContainText("Marek Dvořák");
+    await page.keyboard.press("Escape");
+    await expect(refused).toHaveCount(0);
+    await block(lisbonDay(40), lisbonDay(42));
+    await said("Alfama Loft");
+    const list = page.getByTestId("blocks").locator("li", { hasText: "Alfama Loft" });
+    await expect(list).toContainText("3 nights");
+    await expect(list).toContainText("Owner stay");
+    // back on sale, and blocked again with one press
+    await list.getByTestId("block-free").click();
+    await said("is on sale again");
+    await expect(list).toHaveCount(0);
+    await page.getByTestId("toast-action").click();
+    await expect(list).toHaveCount(1);
+    // out of order: off sale on every night, with the stays that are still in it
+    const room = page.locator('[data-room="Alfama Loft"]');
+    await room.locator('select[name="status"]').selectOption("out_of_order");
+    await said("coming stay");
+    await page.getByTestId("toast-action").click();
+    await expect(room.locator('select[name="status"]')).not.toHaveValue("out_of_order");
   });
   await rosa.ctx.close();
 });

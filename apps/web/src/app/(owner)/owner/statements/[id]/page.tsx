@@ -61,13 +61,15 @@ export default async function OwnerStatement({ params }: { params: Promise<{ id:
         ) : null}
       </p>
       <Card>
-        <Table data-testid="owner-lines">
+        <Table data-testid="owner-lines" cards="phone">
           <TBody>
             {st.lines.map((l) => (
               <Tr key={l.id}>
-                <Td>{day(l.date, locale)}</Td>
-                <Td>{l.description}</Td>
-                <Td className="text-end tabular-nums">
+                <Td className="whitespace-nowrap" card="meta">
+                  {day(l.date, locale)}
+                </Td>
+                <Td card="title">{l.description}</Td>
+                <Td className="text-end tabular-nums" card="aside">
                   {money(l.amountMinor, st.currency, locale)}
                 </Td>
               </Tr>

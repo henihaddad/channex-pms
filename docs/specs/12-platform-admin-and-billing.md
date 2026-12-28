@@ -133,7 +133,8 @@ The pressure valve that keeps core small ([01 §1.4](./01-vision-and-scope.md#14
   webhook transformers.
 - **Manifest** declares permissions requested, extension points used, config
   schema, and compatible core versions. Installation shows the permission grant
-  explicitly.
+  explicitly, and the page of each plugin keeps saying what it hears about and what it may read, how
+  its last deliveries went, and why one failed.
 - **Isolation:** plugins run out-of-process (v1: server-side webhooks and
   containerised workers) with scoped API tokens, per-plugin rate limits, timeouts
   and circuit breakers. **A misbehaving plugin may never delay an ARI push or a

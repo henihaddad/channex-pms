@@ -101,8 +101,10 @@ ten minutes in the morning; `front_desk` and `ops_coordinator` see the part thei
   cleans without anybody (who should take each, OPS-9), stays without a room (the free rooms,
   CAL-12), empty nights this week (a lower price, below), nights a channel refused, repairs
   nobody has, bookings without a rate, and what waits elsewhere (failed payouts, statements to
-  approve, disputes, cards that expire). A matter that is clear is not listed. When nothing is
-  left the page says so.
+  approve, disputes, cards that expire). An Airbnb request stands above all of them, because it
+  runs out ([09 §9.12](./09-messaging-and-inbox.md#912-airbnb-requests)). A matter that is clear is
+  not listed. When nothing is left the page says so. While the account is still being set up, the
+  page of first steps shows requests and guests who wait on top.
 - **TOD-2** A fix is one press, or "look first": the panel under the line shows what will be done
   piece by piece, and every piece can be changed or left out before the press. "Settle at once"
   does the safe ones together (cleans, rooms, refused nights) after listing what it will do.
@@ -142,6 +144,13 @@ exports.
 
 Every report is filterable, saveable as a view, exportable (CSV/XLSX/PDF), and
 schedulable by email.
+
+A cell of a report has a kind (a date, an amount in its currency, a share, a channel, a place, a
+person, a word from a list), so the page writes it in the reader's language and the files keep plain
+values under stable English headings. "Until" includes the day chosen, and a report knows whether it
+speaks of days that were or days to come, so a daily list of arrivals is today's, on the clock of
+the places. Guests appear by name, never with contact details. Sending a report by mail is an export
+and needs `export:execute`, like the download.
 
 **Commercial** — production by day/month · KPI summary · pace & pickup · booking
 window · channel performance (incl. net ADR after commission) · rate plan
@@ -227,8 +236,9 @@ scattered.
   Every row links to the page that clears it; nothing is actioned from here, so there is
   one place each decision is made.
 - **FIN-2 No second source of truth.** Every figure is read from the repository the linked
-  page reads — a statement's net is its own `netDue`, a folio balance is charged minus
-  received with the same arithmetic as the guest portal. A number here can disagree with
+  page reads — a statement's net is its own `netDue`, and what guests owe is what the reservation
+  list calls "Balance due" ([08 §8.1](./08-operations-and-turnover.md#81-reservation-list)): the
+  whole stay from the day of arrival, less what was paid. A number here can disagree with
   its own page only if the page is wrong.
 - **FIN-3 Currencies are not added.** A portfolio in one currency gets a total; a mixed
   one gets a count of stays, because adding EUR to GBP is the bug rule 4 exists to
@@ -275,7 +285,9 @@ expense and payout that needs them, and every guest who still owes.
   "Refresh now" on the dashboard). Because the range is recomputed, a cancellation restates its
   original stay dates and a no-show stops counting as a sold night. Commission per night is
   allocated by amount; channels without a reported commission carry an estimate at the channel's
-  usual rate, flagged `commission_estimated` and labelled on every report.
+  usual rate (`usualCommissionBps`, December 2026: Airbnb 15.5 %, Booking.com 15 %, Vrbo 12 %,
+  Expedia 18 %), flagged `commission_estimated` and labelled on every report. Vrbo is a channel of
+  its own; it was counted as Expedia.
 - **Rooms available** = Σ `count_of_rooms` − maintenance/renovation blocks that reduce availability
   on that night (out of service is not deducted). Total revenue adds folio lines other than room,
   payment and deposit lines dated that day.

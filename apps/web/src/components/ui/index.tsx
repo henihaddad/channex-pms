@@ -567,6 +567,7 @@ export function Card({
     /^(sm:|md:|lg:|xl:)?(grid|flex|inline-flex|grid-cols-|gap-|items-|justify-|space-y-|space-x-|divide-|columns-)/;
   const own = (className ?? "").split(/\s+/).filter((c) => c && !layout.test(c));
   const inner = (className ?? "").split(/\s+/).filter((c) => c && layout.test(c));
+  const both = Boolean(title && description && actions);
   const frame = {
     default: "border border-border bg-surface",
     secondary: "border border-border bg-surface-secondary",
@@ -576,19 +577,35 @@ export function Card({
   return (
     // min-w-0: in a grid, a wide table inside scrolls in the card instead of widening the page
     <section
+      data-slot="card"
       className={cn("flex min-w-0 flex-col gap-4 rounded-card p-5", frame, own.join(" "))}
       {...rest}
     >
       {title || actions ? (
-        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-          <div className="min-w-0 flex-1 basis-40">
+        // on a phone the description takes the whole width under the title and the buttons
+        <header
+          className={cn(
+            "flex flex-wrap items-start justify-between gap-x-4 gap-y-2",
+            both && "max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_fit-content(60%)]",
+          )}
+        >
+          <div className={cn("min-w-0 flex-1 basis-40", both && "max-sm:contents")}>
             {title ? (
               <h2 className="font-sans text-base font-bold text-foreground">{title}</h2>
             ) : null}
-            {description ? <p className="mt-0.5 text-sm text-muted">{description}</p> : null}
+            {description ? (
+              <p
+                className={cn(
+                  "mt-0.5 text-sm text-muted",
+                  both && "max-sm:col-span-2 max-sm:row-start-2 max-sm:mt-0",
+                )}
+              >
+                {description}
+              </p>
+            ) : null}
           </div>
           {actions ? (
-            <div className="flex max-w-full shrink-0 items-center gap-2">{actions}</div>
+            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
           ) : null}
         </header>
       ) : null}
@@ -741,7 +758,7 @@ export function Alert({
   );
 }
 
-type ChipColor = "default" | "accent" | "success" | "warning" | "danger" | "info" | "dark";
+export type ChipColor = "default" | "accent" | "success" | "warning" | "danger" | "info" | "dark";
 
 const chipSoft: Record<ChipColor, string> = {
   default: "bg-default text-muted",
@@ -873,29 +890,57 @@ export function EmptyState({
 
 // ---------------------------------------------------------------- tables
 
+/** Up to which width of the window the rows of a table are cards instead (globals.css). */
+type CardsUpTo = "phone" | "tablet";
+/** What a cell is when its row is a card: `table-cards` in globals.css says how each one looks. */
+type CardPart = "title" | "aside" | "meta" | "tag" | "wide" | "hide";
+
+const CARDS: Record<CardsUpTo, { table: string; frame: string }> = {
+  phone: {
+    table: "max-sm:table-cards",
+    frame:
+      "max-sm:in-data-[slot=card]:overflow-visible max-sm:in-data-[slot=card]:rounded-none max-sm:in-data-[slot=card]:border-0 max-sm:in-data-[slot=card]:bg-transparent max-sm:in-data-[slot=card]:[--cards-x:0rem]",
+  },
+  tablet: {
+    table: "max-lg:table-cards",
+    frame:
+      "max-lg:in-data-[slot=card]:overflow-visible max-lg:in-data-[slot=card]:rounded-none max-lg:in-data-[slot=card]:border-0 max-lg:in-data-[slot=card]:bg-transparent max-lg:in-data-[slot=card]:[--cards-x:0rem]",
+  },
+};
+
 /**
  * Tables are server-rendered markup: a bordered frame that scrolls sideways
  * when it must, a quiet header row, hairlines between rows. No client
- * JavaScript, so a list rendered once per request costs nothing more.
+ * JavaScript, so a list rendered once per request costs nothing more. With
+ * `cards`, the rows of a narrow window are cards: give each `Td` the `label`
+ * of its column or say with `card` which part of the card it is.
  */
 export function Table({
   children,
   className,
   variant = "primary",
   dense,
+  cards,
   ...rest
-}: ComponentProps<"table"> & { variant?: "primary" | "secondary"; dense?: boolean }) {
+}: ComponentProps<"table"> & {
+  variant?: "primary" | "secondary";
+  dense?: boolean;
+  cards?: CardsUpTo;
+}) {
   return (
     <div
       className={cn(
         "overflow-x-auto rounded-card border border-border",
         variant === "secondary" ? "bg-surface-secondary" : "bg-surface",
+        cards && CARDS[cards].frame,
       )}
     >
       <table
+        role="table"
         className={cn(
           "w-full border-collapse text-sm text-foreground",
           dense ? "[&_td]:py-2 [&_th]:py-2" : "[&_td]:py-3.5 [&_th]:py-3",
+          cards && CARDS[cards].table,
           className,
         )}
         {...rest}
@@ -907,21 +952,29 @@ export function Table({
 }
 export function THead({ children, className, ...rest }: ComponentProps<"thead">) {
   return (
-    <thead className={cn("bg-surface-secondary text-xs text-muted", className)} {...rest}>
+    <thead
+      role="rowgroup"
+      className={cn("bg-surface-secondary text-xs text-muted", className)}
+      {...rest}
+    >
       {children}
     </thead>
   );
 }
 export function TBody({ children, className, ...rest }: ComponentProps<"tbody">) {
   return (
-    <tbody className={cn("[&_tr:last-child_td]:border-b-0", className)} {...rest}>
+    <tbody role="rowgroup" className={cn("[&_tr:last-child_td]:border-b-0", className)} {...rest}>
       {children}
     </tbody>
   );
 }
 export function Tr({ children, className, ...rest }: ComponentProps<"tr">) {
   return (
-    <tr className={cn("transition-colors hover:bg-surface-secondary/60", className)} {...rest}>
+    <tr
+      role="row"
+      className={cn("transition-colors hover:bg-surface-secondary/60", className)}
+      {...rest}
+    >
       {children}
     </tr>
   );
@@ -929,6 +982,7 @@ export function Tr({ children, className, ...rest }: ComponentProps<"tr">) {
 export function Th({ children, className, ...rest }: ComponentProps<"th">) {
   return (
     <th
+      role="columnheader"
       className={cn(
         "border-b border-border px-4 text-start font-semibold whitespace-nowrap",
         className,
@@ -939,17 +993,41 @@ export function Th({ children, className, ...rest }: ComponentProps<"th">) {
     </th>
   );
 }
-export function Td({ children, className, ...rest }: ComponentProps<"td">) {
+export function Td({
+  children,
+  className,
+  label,
+  card,
+  ...rest
+}: ComponentProps<"td"> & { label?: string; card?: CardPart }) {
   return (
-    <td className={cn("border-b border-border/70 px-4 align-top", className)} {...rest}>
-      {children}
+    <td
+      role="cell"
+      data-label={label}
+      data-card={card}
+      className={cn("border-b border-border/70 px-4 align-top", className)}
+      {...rest}
+    >
+      {label !== undefined || card ? <div>{children}</div> : children}
     </td>
   );
 }
 
-type Column = string | { label: ReactNode; align?: "start" | "end" | "center"; className?: string };
+export type Column =
+  | string
+  | {
+      label: ReactNode;
+      align?: "start" | "end" | "center";
+      className?: string;
+      card?: CardPart;
+    };
 
-/** Columns and rows in, a finished table out, with an empty state. */
+/**
+ * Columns and rows in, a finished table out, with an empty state. On a phone the rows of a table
+ * with more than three columns are cards: the first column is the title, one without a name takes
+ * the full width, the others are lines with their name in front, unless a column's `card` says
+ * better. `cards={false}` keeps the table.
+ */
 export function DataTable({
   columns,
   rows,
@@ -960,6 +1038,7 @@ export function DataTable({
   variant,
   dense,
   testId,
+  cards = columns.length > 3 ? "phone" : false,
 }: {
   columns: Column[];
   rows: ReactNode[][];
@@ -970,12 +1049,30 @@ export function DataTable({
   variant?: "primary" | "secondary";
   dense?: boolean;
   testId?: string;
+  cards?: CardsUpTo | false;
 }) {
-  const cols = columns.map((c) => (typeof c === "string" ? { label: c } : c));
+  const cols: Exclude<Column, string>[] = columns.map((c) =>
+    typeof c === "string" ? { label: c } : c,
+  );
   const align = (a?: "start" | "end" | "center") =>
     a === "end" ? "text-end tabular-nums" : a === "center" ? "text-center" : "";
+  const named = cols.some((c) => c.card === "title");
+  const parts = cols.map((c, i) => {
+    const label = labelText(c.label);
+    const card = c.card ?? (i === 0 && !named ? "title" : label === "" ? "wide" : undefined);
+    return { card, label: card ? undefined : label };
+  });
+  // a dash fills a gap in a table; a card leaves the line out
+  const nothing = (cell: ReactNode) =>
+    cell == null || cell === false || cell === "" || cell === "—";
   return (
-    <Table className={className} variant={variant} dense={dense} data-testid={testId}>
+    <Table
+      className={className}
+      variant={variant}
+      dense={dense}
+      data-testid={testId}
+      {...(cards ? { cards } : {})}
+    >
       <THead>
         <Tr className="hover:bg-transparent">
           {cols.map((c, i) => (
@@ -996,8 +1093,16 @@ export function DataTable({
           rows.map((r, i) => (
             <Tr key={rowKey ? rowKey(r, i) : i} data-testid={rowTestId}>
               {r.map((cell, j) => (
-                <Td key={j} className={cn(align(cols[j]?.align), cols[j]?.className)}>
-                  {cell}
+                <Td
+                  key={j}
+                  className={cn(align(cols[j]?.align), cols[j]?.className)}
+                  {...(cards ? (nothing(cell) ? { card: "hide" } : parts[j]) : {})}
+                >
+                  {parts[j]?.card === "title" && typeof cell === "string" ? (
+                    <span className="max-sm:font-semibold">{cell}</span>
+                  ) : (
+                    cell
+                  )}
                 </Td>
               ))}
             </Tr>

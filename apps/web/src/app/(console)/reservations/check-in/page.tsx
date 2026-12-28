@@ -99,7 +99,7 @@ export default async function CheckInPage() {
           </>
         }
       >
-        <Table data-testid="checkin-table" className="min-w-[860px]">
+        <Table data-testid="checkin-table" className="sm:min-w-[860px]" cards="phone">
           <THead>
             <Tr className="hover:bg-transparent">
               <Th>{t("col.guest")}</Th>
@@ -142,10 +142,11 @@ export default async function CheckInPage() {
                   data-form={form.kind}
                   className={cn(attention && "bg-warning-soft/40")}
                 >
-                  <Td>
+                  <Td card="title">
                     <Link
                       href={`/reservations/${r.id}`}
                       className="font-semibold text-foreground hover:underline"
+                      data-row
                     >
                       {r.guestName}
                     </Link>
@@ -153,7 +154,7 @@ export default async function CheckInPage() {
                       {r.propertyTitle} · {when}
                     </span>
                   </Td>
-                  <Td>
+                  <Td card="aside">
                     {form.kind === "done" ? (
                       <Chip color="success">{t("form.done")}</Chip>
                     ) : form.kind === "missing_guests" ? (
@@ -162,11 +163,13 @@ export default async function CheckInPage() {
                       <Chip color="warning">{t("form.notStarted")}</Chip>
                     )}
                   </Td>
-                  <Td className="tabular-nums">
+                  <Td className="tabular-nums" label={t("col.listed")}>
                     {t("listedOf", { listed: form.listed, expected: r.guestsExpected })}
                   </Td>
-                  <Td>{r.idOnFile ? t("idOnFile") : <span className="text-muted">—</span>}</Td>
-                  <Td>
+                  <Td {...(r.idOnFile ? { label: t("col.id") } : { card: "hide" as const })}>
+                    {r.idOnFile ? t("idOnFile") : <span className="text-muted">—</span>}
+                  </Td>
+                  <Td label={t("col.balance")}>
                     <BalanceChip
                       balance={balance}
                       currency={r.currency}
@@ -175,7 +178,7 @@ export default async function CheckInPage() {
                       locale={locale}
                     />
                   </Td>
-                  <Td>
+                  <Td label={t("col.code")}>
                     {r.codeMasked ? (
                       r.codeDelivery === "delivered" ? (
                         <Chip color="success">{t("code.sent")}</Chip>

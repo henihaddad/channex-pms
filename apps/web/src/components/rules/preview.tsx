@@ -6,7 +6,7 @@ import type { BookingRules } from "@pms/core";
 import { tryRulesAction } from "@/app/(console)/calendar/rules/rules.actions";
 import { HATCH, mondayIndex } from "@/components/calendar-shared";
 import { cn } from "@/components/ui";
-import { day, dayMonthYear, money, monthShort } from "@/lib/format";
+import { colon, day, dayMonthYear, money, monthShort } from "@/lib/format";
 import type { RulePlace, RulesEffect } from "./types";
 
 type Night = RulesEffect["soon"][number];
@@ -198,7 +198,7 @@ function NightTile({
   const look = lookOf(n);
   const dayOfMonth = Number(n.date.slice(8));
   const words = [
-    `${day(n.date, locale)}: ${t(`look.${look}`)}`,
+    day(n.date, locale) + colon(locale) + t(`look.${look}`),
     several && n.open > 0 ? t("tile.rooms", { open: n.open, channels: n.channels }) : null,
     n.moved ? t("look.moved") : null,
   ]

@@ -1,3 +1,4 @@
+import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
@@ -15,7 +16,7 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { providerLabel } from "@/server/inbox";
-import { channelLabel, dayMonth, percent } from "@/lib/format";
+import { channelLabel, dayMonth, figure, percent } from "@/lib/format";
 import {
   listReviews,
   loadAutomation,
@@ -122,12 +123,12 @@ export default async function ReviewsPage({
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label={tr("rating12")}
-          value={avg === null ? "—" : avg.toFixed(2)}
+          value={avg === null ? "—" : figure(avg, locale, 2)}
           hint={tr("acrossChannels", { n: year.length })}
         />
         <Stat
           label={tr("replyRate")}
-          value={answerable.length ? percent(replied / answerable.length) : "—"}
+          value={answerable.length ? percent(replied / answerable.length, { locale }) : "—"}
           hint={tr("replied", { n: replied })}
         />
         <Stat label={tr("awaiting")} value={String(pending.length)} />
@@ -137,10 +138,9 @@ export default async function ReviewsPage({
           hint={
             requests > 0
               ? tr("leftReview", {
-                  pct: Math.min(
-                    100,
-                    Math.round(((automation?.stats.reviewsReceived ?? 0) / requests) * 100),
-                  ),
+                  pct: percent(Math.min(1, (automation?.stats.reviewsReceived ?? 0) / requests), {
+                    locale,
+                  }),
                 })
               : undefined
           }
@@ -194,16 +194,20 @@ export default async function ReviewsPage({
             const channel = channelLabel(providerLabel(r.provider));
             const first = r.guestName.split(" ")[0] ?? r.guestName;
             return (
-              <Card key={r.id} data-testid="review-row" data-state={r.responseState}>
+              <Card
+                key={r.id}
+                className="flex flex-col gap-3"
+                data-testid="review-row"
+                data-state={r.responseState}
+              >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <p className="text-sm">
-                    <strong className="font-semibold">{r.guestName}</strong> ·{" "}
-                    <Stars rating={r.rating} />
+                    <bdi className="font-semibold">{r.guestName}</bdi> · <Stars rating={r.rating} />
                     <span className="sr-only" data-testid="rating">
                       {r.rating}/10
                     </span>
-                    <span className="block text-xs text-muted">
-                      {r.propertyTitle} · {channel} · {ago(r.receivedAt)}
+                    <span className="mt-0.5 block text-xs text-muted">
+                      <Dotted parts={[r.propertyTitle, channel, ago(r.receivedAt)]} />
                     </span>
                   </p>
                   <span className="flex flex-wrap gap-1.5">
@@ -227,7 +231,9 @@ export default async function ReviewsPage({
                     ) : null}
                   </span>
                 </div>
-                <p className="text-sm leading-relaxed whitespace-pre-wrap">{r.body}</p>
+                <p dir="auto" className="text-sm leading-relaxed whitespace-pre-wrap">
+                  {r.body}
+                </p>
                 {r.response ? (
                   <p className="rounded-xl bg-selected p-3 text-sm" data-testid="review-response">
                     <strong className="block text-xs text-accent-soft-foreground">
@@ -400,7 +406,7 @@ export default async function ReviewsPage({
                   >
                     <span>{p.title}</span>
                     <strong className="tabular-nums">
-                      {p.avg === null ? "—" : p.avg.toFixed(2)} · {p.n}
+                      {p.avg === null ? "—" : figure(p.avg, locale, 2)} · {p.n}
                     </strong>
                   </li>
                 ))}

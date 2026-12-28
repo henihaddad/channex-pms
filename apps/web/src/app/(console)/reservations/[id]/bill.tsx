@@ -92,7 +92,7 @@ export function Bill({
           {m.discount && m.discount.amountMinor > 0 ? (
             <BillRow
               label={discountLabel(m.discount, p, locale)}
-              amount={`−${cur(m.discount.amountMinor)}`}
+              amount={cur(-m.discount.amountMinor)}
             />
           ) : null}
           {taken}
@@ -119,14 +119,14 @@ export function Bill({
             <BillRow
               muted
               label={t("money.commission", { channel })}
-              amount={`−${cur(f.otaCommissionMinor)}`}
+              amount={cur(-f.otaCommissionMinor)}
             />
           ) : null}
           {f.withheldTaxesMinor > 0 ? (
             <BillRow
               muted
               label={t("withheldTaxes", { channel })}
-              amount={`−${cur(f.withheldTaxesMinor)}`}
+              amount={cur(-f.withheldTaxesMinor)}
             />
           ) : null}
           <BillRow

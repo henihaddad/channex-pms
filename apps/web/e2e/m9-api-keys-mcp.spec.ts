@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { pickOption, TOOLS } from "./ui";
+import { pickOption, readLog, TOOLS } from "./ui";
 
 /**
  * The AI layer (spec 04 §4.7a/b): a host creates API keys on Settings → Connect Claude & API, calls the
@@ -431,8 +431,6 @@ test("API keys, the public API and the MCP server, permission-checked and audite
   expect((await mcp(request, reader, "tools/list")).status).toBe(401);
 
   // ---- the activity log names the key, and the chain still verifies --------------------
-  await page.goto("/settings/audit");
-  await expect(page.getByText(/chain intact/)).toBeVisible();
+  await readLog(page, "ari:update_rate");
   await expect(page.getByText("via API key ‘Claude’").first()).toBeVisible();
-  await expect(page.locator("code", { hasText: "ari:update_rate" }).first()).toBeVisible();
 });

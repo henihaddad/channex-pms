@@ -16,12 +16,14 @@ import type { Charges } from "@/components/fees/types";
 import { discountList, feeList, taxList } from "@/components/fees/words";
 import {
   Alert,
+  AnchorButton,
   Card,
   Checkbox,
+  Chip,
   Field,
   Input,
   LinkButton,
-  PageTitle,
+  PageHeader,
   Select,
   SubmitButton,
   TextareaField,
@@ -141,37 +143,49 @@ export default async function BookingEnginePage({
   const err = (field: string) => (bad === field ? t("invalidAmount") : undefined);
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageTitle>
-          {t("title")} · {d.title}
-        </PageTitle>
-        <div className="flex items-center gap-3 text-sm">
-          <span
-            className={`rounded px-2 py-0.5 text-xs ${s.enabled ? "bg-success-soft text-success-soft-foreground" : "bg-background"}`}
+      <PageHeader
+        title={
+          <>
+            {t("title")} · <bdi>{d.title}</bdi>
+          </>
+        }
+        description={
+          <Chip
+            size="sm"
+            color={s.enabled ? "success" : "default"}
             data-testid="engine-state"
             data-enabled={s.enabled ? "1" : "0"}
           >
             {s.enabled ? t("enabled") : t("disabled")}
-          </span>
-          <form action={toggleEngineAction}>
-            <input type="hidden" name="propertyId" value={id} />
-            <input type="hidden" name="enabled" value={s.enabled ? "0" : "1"} />
-            <SubmitButton variant="secondary" testId="toggle-engine" size="sm">
-              {s.enabled ? t("toggleOff") : t("toggleOn")}
-            </SubmitButton>
-          </form>
-          {s.enabled ? (
-            <Link
-              href={`/book/${id}`}
-              className="underline"
-              target="_blank"
-              data-testid="open-storefront"
-            >
-              {t("openStorefront")}
-            </Link>
-          ) : null}
-        </div>
-      </div>
+          </Chip>
+        }
+        actions={
+          <>
+            {s.enabled ? (
+              <AnchorButton
+                href={`/book/${id}`}
+                variant="secondary"
+                size="sm"
+                target="_blank"
+                data-testid="open-storefront"
+              >
+                {t("openStorefront")}
+              </AnchorButton>
+            ) : null}
+            <form action={toggleEngineAction}>
+              <input type="hidden" name="propertyId" value={id} />
+              <input type="hidden" name="enabled" value={s.enabled ? "0" : "1"} />
+              <SubmitButton
+                variant={s.enabled ? "ghost" : "primary"}
+                testId="toggle-engine"
+                size="sm"
+              >
+                {s.enabled ? t("toggleOff") : t("toggleOn")}
+              </SubmitButton>
+            </form>
+          </>
+        }
+      />
       {bad ? (
         <Alert tone="error" live={false}>
           {t("invalidBanner")}

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import {
   DrizzleOperatorRepository,
   DrizzleSyncHealthRepository,
+  ofItsPlaces,
   rawRows,
   sql,
   type DifferingNight,
@@ -48,9 +49,9 @@ export const loadSyncHealth = withPermission<[], PropertySyncHealth[]>(
         rawRows<{ property_id: string; sync_state: string; n: number }>(
           ctx.tx,
           sql`select property_id, sync_state, count(*)::int as n from (
-              select property_id, sync_state from rate_day where org_id = ${ctx.orgId}
+              select property_id, sync_state from rate_day where ${ofItsPlaces(ctx.orgId)}
               union all
-              select property_id, sync_state from availability_day where org_id = ${ctx.orgId}
+              select property_id, sync_state from availability_day where ${ofItsPlaces(ctx.orgId)}
             ) x group by property_id, sync_state`,
         ),
       () =>

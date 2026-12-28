@@ -103,7 +103,9 @@ and channel and not per row (§7.4b).
   plans, a channel room with no mapping, occupancy levels the channel expects but
   we do not sell, and duplicate targets. Unmapped inventory is the direct cause of
   unmapped bookings ([05 §5.7](./05-channex-integration.md#57-unmapped-bookings)),
-  so this list is loud.
+  so this list is loud. A warning is a code with its values (`CoverageWarning`), written in the
+  reader's language and with the consequence: "if a guest books it, the reservation arrives without
+  a room". A room with nothing matched is named once, not once per rate.
 - **MAP-3** Validation blocks cross-property references (INV-8) and mapping a
   derived plan where the channel expects a base rate.
 - **MAP-4** A **diff view** before saving changes to a live connection: what will
@@ -139,7 +141,10 @@ Alert handling:
 | Elevated drift | **P2** | Force-resync action offered. |
 
 - **CH-7** Every alert names the property, the channel, the business consequence
-  and the next action. "Sync error 4092" alone is a bug in this spec.
+  and the next action. "Sync error 4092" alone is a bug in this spec. What a channel reports is
+  stored as it came and told in our words and the reader's language (`channels/words.ts`), with the
+  channel's own message beside it; the reasons why a connection is not ready are stored as codes for
+  the same reason.
 - **CH-8** Pausing a channel is one click, reversible, and clearly explains that
   inventory stops updating (not that it stops selling).
 

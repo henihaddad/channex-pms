@@ -105,6 +105,11 @@ export const booking = pgTable(
   (t) => [
     index("booking_property_arrival_idx").on(t.propertyId, t.arrivalDate),
     index("booking_mapping_idx").on(t.orgId, t.mappingState),
+    // who arrives and who leaves, over all places of an organization
+    index("booking_org_arrival_idx").on(t.orgId, t.arrivalDate),
+    index("booking_org_departure_idx").on(t.orgId, t.departureDate),
+    // the stays of one guest: a guest's page and the guest list ask a dozen questions about them
+    index("booking_guest_idx").on(t.guestId),
   ],
 );
 
@@ -191,28 +196,39 @@ export const bookingRoomDay = pgTable(
   (t) => [
     primaryKey({ columns: [t.bookingRoomId, t.date] }),
     index("booking_room_day_property_date_idx").on(t.propertyId, t.date),
+    index("booking_room_day_org_date_idx").on(t.orgId, t.date),
   ],
 );
 
 /** Masked card metadata only (BK-7, INV-7: a check constraint rejects PAN-shaped values). */
-export const paymentInstrument = pgTable("payment_instrument", {
-  id: uuid("id").primaryKey(),
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  bookingId: uuid("booking_id")
-    .notNull()
-    .references(() => booking.id),
-  type: text("type").notNull().default("card"),
-  cardType: text("card_type"),
-  maskedNumber: text("masked_number"),
-  expiry: text("expiry"),
-  cardholder: text("cardholder"),
-  providerTokenRef: text("provider_token_ref"),
-  /** Virtual card: balance and charge window surfaced with a deadline reminder (spec 08 §8.9). */
-  vccBalanceMinor: bigint("vcc_balance_minor", { mode: "number" }),
-  vccEffectiveFrom: ts("vcc_effective_from"),
-  vccEffectiveTo: ts("vcc_effective_to"),
-  createdAt: ts("created_at").notNull().default(now()),
-  purgeAfter: ts("purge_after"),
-});
+export const paymentInstrument = pgTable(
+  "payment_instrument",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => booking.id),
+    type: text("type").notNull().default("card"),
+    cardType: text("card_type"),
+    maskedNumber: text("masked_number"),
+    expiry: text("expiry"),
+    cardholder: text("cardholder"),
+    providerTokenRef: text("provider_token_ref"),
+    /** Virtual card: balance and charge window surfaced with a deadline reminder (spec 08 §8.9). */
+    vccBalanceMinor: bigint("vcc_balance_minor", { mode: "number" }),
+    vccEffectiveFrom: ts("vcc_effective_from"),
+    vccEffectiveTo: ts("vcc_effective_to"),
+    createdAt: ts("created_at").notNull().default(now()),
+    purgeAfter: ts("purge_after"),
+  },
+  (t) => [
+    index("payment_instrument_booking_idx").on(t.bookingId),
+    // virtual cards that stop working soon
+    index("payment_instrument_vcc_idx")
+      .on(t.orgId, t.vccEffectiveTo)
+      .where(sql`vcc_effective_to is not null`),
+  ],
+);

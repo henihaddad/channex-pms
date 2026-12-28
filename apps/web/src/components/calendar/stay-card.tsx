@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { RoomMove } from "@pms/core";
 import { Alert, Button, Chip, Dialog, LinkButton } from "@/components/ui";
-import { channelColour, channelName } from "@/lib/channels";
-import { money, nightsBetween, stay as stayRange } from "@/lib/format";
+import { channelColour } from "@/lib/channels";
+import { channelLabel, money, nightsBetween, stay as stayRange } from "@/lib/format";
 import type { Stay } from "@/components/calendar-shared";
 import { stayCardAction } from "@/app/(console)/calendar/rooms.actions";
 import type { StayCard as Card } from "@/server/stay-card";
@@ -72,7 +72,7 @@ export function StayCard({
 
   const card = loaded?.id === id ? loaded.card : undefined;
   const guest = card?.guest || stay?.guest || t("guest");
-  const channel = channelName(stay?.otaName);
+  const channel = channelLabel(stay?.otaName, t("direct"));
   const editing = changing || Boolean(dates);
 
   return (

@@ -1,5 +1,5 @@
 import type { PriceStep } from "@pms/core";
-import { day } from "@/lib/format";
+import { day, signed } from "@/lib/format";
 
 /** The little of a translator these sentences need, so the page and the calendar can share them. */
 export type Say = (key: string, values?: Record<string, string | number>) => string;
@@ -69,5 +69,5 @@ export function stepPercent(step: PriceStep, locale: string): string {
     style: "percent",
     maximumFractionDigits: Math.abs(ratio) < 0.0095 ? 1 : 0,
   }).format(Math.abs(ratio));
-  return `${ratio < 0 ? "−" : "+"}${s}`;
+  return signed(ratio, s, locale);
 }

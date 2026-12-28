@@ -30,9 +30,12 @@ import {
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import {
+  cellText,
   computeAlerts,
   dashboardKpis,
+  REPORT_CATALOGUE,
   reconcileStatements,
+  reportWindow,
   rollup,
   runReport,
   sendScheduledReports,
@@ -291,7 +294,7 @@ describe("KPI engine over the rollups", () => {
           await asSystem(handle.db, ORG, (tx) =>
             rawRows<{ id: string }>(
               tx,
-              sql`select id from property where title = ${String(row[0])}`,
+              sql`select id from property where title = ${cellText(row[0] ?? null)}`,
             ),
           )
         )[0]!.id;
@@ -299,7 +302,8 @@ describe("KPI engine over the rollups", () => {
           x.daily({ from: "2026-06-01", to: "2026-07-01", propertyIds: [propId] }),
         );
         const bps = kpis(f).occupancyBps;
-        expect(row[3]).toBe(bps === null ? "" : `${(bps / 100).toFixed(1)}%`);
+        expect(row[3]).toEqual(bps === null ? null : { bps });
+        expect(cellText(row[3]!)).toBe(bps === null ? "" : `${(bps / 100).toFixed(1)}%`);
       }
     }
     // a no-show is not a sold night; a cancelled booking restates its stay dates to zero
@@ -417,7 +421,8 @@ describe("KPI engine over the rollups", () => {
         date: "2026-05-27",
       }),
     );
-    expect(paceReport.rows[0]![3]).toMatch(/needs a year/);
+    expect(paceReport.rows[0]![3]).toEqual({ word: "needs_a_year" });
+    expect(toCsv(paceReport)).toContain("needs a year");
     expect(d.channels.map((c) => c.channel)).toContain("direct");
     expect(d.current.directShareBps).toBeGreaterThan(0);
   });
@@ -495,7 +500,7 @@ describe("KPI engine over the rollups", () => {
         to: "2026-07-01",
       }),
     );
-    expect(register.rows[0]!.at(-1)).toBe("yes");
+    expect(register.rows[0]!.at(-1)).toEqual({ word: "yes" });
     // a booking that lands after the statement was sent (not billed yet) breaks the reconciliation until the next statement restates it
     fake.emitBooking({
       propertyId: props[0]!.id,
@@ -612,6 +617,79 @@ describe("KPI engine over the rollups", () => {
       { sync_state: "synced", n: 2 },
     ]);
     expect(await again()).toBe(0);
+  });
+
+  it("a booking on Vrbo is told apart from Expedia, at Vrbo's usual share", async () => {
+    fake.emitBooking({
+      propertyId: props[1]!.id,
+      roomTypeId: props[1]!.roomTypeId,
+      ratePlanId: props[1]!.ratePlanId,
+      arrivalDate: "2026-08-20",
+      departureDate: "2026-08-21",
+      days: { "2026-08-20": 20000 },
+      otaName: "Vrbo",
+    });
+    await ingest(props[1]!.id);
+    await rollup({ db: handle.db, ...deps }, ORG, "2026-08-20", "2026-08-20");
+    const report = await asSystem(handle.db, ORG, (tx) =>
+      runReport(tx, ORG, crypto, "channel_performance", { from: "2026-08-20", to: "2026-08-21" }),
+    );
+    const at = (column: string) => report.rows[0]![report.columns.indexOf(column)];
+    expect(report.rows).toHaveLength(1);
+    expect(at("channel")).toEqual({ channel: "vrbo" });
+    expect(at("commission")).toEqual({ minor: 2400, currency: "EUR" });
+    expect(at("commission_basis")).toEqual({ word: "estimated" });
+  });
+
+  it("every report runs, names places instead of ids, and leaves the transaction whole", async () => {
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.insert(schema.channelEvent).values({
+        id: Id.next(),
+        orgId: ORG,
+        propertyId: props[0]!.id,
+        type: "rate_error",
+        severity: "p2",
+        message: "too low",
+        occurredAt: "2026-06-12T23:30:00Z",
+      }),
+    );
+    const asked = { from: "2026-06-01", to: "2026-07-01", date: "2026-06-10" };
+    const cells = await asSystem(handle.db, ORG, async (tx) => {
+      const out: Record<string, string[][]> = {};
+      for (const r of REPORT_CATALOGUE) {
+        const result = await runReport(tx, ORG, crypto, r.key, asked);
+        for (const row of result.rows) expect(row).toHaveLength(result.columns.length);
+        out[r.key] = result.rows.map((row) => row.map(cellText));
+        // a query that failed quietly would leave nothing to be asked after it
+        expect(await rawRows(tx, sql`select 1 as fine`)).toHaveLength(1);
+      }
+      return out;
+    });
+    // half past eleven at night in UTC is already the next day in Lisbon
+    expect(cells.sync_health_history).toEqual([["2026-06-13", "Sea View", "rate_error", "1"]]);
+    expect(new Set(cells.daily_revenue!.map((row) => row[1]))).toEqual(
+      new Set(["Sea View", "Harbour House"]),
+    );
+    expect(cells.guest_repeat!.length).toBeGreaterThan(0);
+    for (const row of cells.guest_repeat!) expect(row[0]).not.toMatch(/^[0-9a-f]{8}$/);
+  });
+
+  it("a report opens with the days that suit it", () => {
+    expect(reportWindow("daily_revenue", "2026-06-15", 7)).toEqual({
+      from: "2026-06-08",
+      to: "2026-06-15",
+      date: "2026-06-15",
+    });
+    // a list mailed in the morning is about today, not about yesterday
+    expect(reportWindow("arrivals", "2026-06-15", 1)).toEqual({
+      from: "2026-06-15",
+      to: "2026-06-16",
+      date: "2026-06-15",
+    });
+    expect(reportWindow("pace_pickup", "2026-10-15")).toMatchObject({
+      from: "2026-10-01",
+      to: "2027-04-01",
+    });
   });
 
   it("a scheduled report goes out by mail with its CSV", async () => {

@@ -1,3 +1,4 @@
+import { plainRange } from "@pms/core";
 import type { getTranslations } from "next-intl/server";
 
 type BookT = Awaited<ReturnType<typeof getTranslations<"book">>>;
@@ -27,7 +28,8 @@ export function stayRange(arrival: string, departure: string, locale = "en"): st
     month: "long",
     timeZone: "UTC",
   });
-  return f.formatRange(
+  return plainRange(
+    f,
     new Date(`${arrival.slice(0, 10)}T00:00:00Z`),
     new Date(`${departure.slice(0, 10)}T00:00:00Z`),
   );

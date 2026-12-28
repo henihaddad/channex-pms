@@ -3,6 +3,22 @@
  * while a booking is being dragged and the server asks them again before anything is written, so
  * both give the same answer. Dates are ISO nights; ranges are half-open.
  */
+
+/** Why a room is kept free of guests. */
+export const BLOCK_REASONS = ["maintenance", "owner_stay", "staff", "renovation"] as const;
+export type BlockReason = (typeof BLOCK_REASONS)[number];
+
+/** What state a room is in. Only `out_of_order` takes it off sale. */
+export const ROOM_STATES = [
+  "clean",
+  "dirty",
+  "in_progress",
+  "inspected",
+  "out_of_order",
+  "out_of_service",
+] as const;
+export type RoomState = (typeof ROOM_STATES)[number];
+
 export interface RoomStay {
   bookingRoomId: string;
   bookingId: string;

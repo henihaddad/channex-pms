@@ -1,9 +1,9 @@
 import { getTranslations } from "next-intl/server";
+import { ClientMessages } from "@/components/client-messages";
 import { Card, PageHeader } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { listProperties } from "../../properties/properties.actions";
 import { loadHealthBoard } from "../channels.actions";
-import { mappingLabels } from "../mapping-labels";
 import { ConnectionWizard, type VisibleStep, type WizardLabels } from "./wizard";
 
 export async function generateMetadata() {
@@ -63,22 +63,23 @@ export default async function NewChannelPage({
     ...Object.fromEntries(PLAIN.map((k) => [k, tw(k)])),
     ...Object.fromEntries(RAW.map((k) => [k, tw.raw(k) as string])),
     steps: Object.fromEntries(STEPS.map((k) => [k, tw(`steps.${k}`)])),
-    mapping: await mappingLabels(),
   } as WizardLabels;
   return (
     <div className="space-y-6">
       <PageHeader title={t("connect")} />
       <Card>
-        <ConnectionWizard
-          properties={properties.map((p) => ({ id: p.id, title: p.title }))}
-          accounts={board.accounts.map((a) => ({
-            id: a.id,
-            label: a.label,
-            adapterCode: a.adapterCode,
-          }))}
-          initialPropertyId={propertyId}
-          labels={labels}
-        />
+        <ClientMessages namespaces={["channels.mapping"]}>
+          <ConnectionWizard
+            properties={properties.map((p) => ({ id: p.id, title: p.title }))}
+            accounts={board.accounts.map((a) => ({
+              id: a.id,
+              label: a.label,
+              adapterCode: a.adapterCode,
+            }))}
+            initialPropertyId={propertyId}
+            labels={labels}
+          />
+        </ClientMessages>
       </Card>
     </div>
   );

@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { BookingRevisionPayload, ChannelReportKind, Crypto, RevisionDiff } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
-import { moneyInSql } from "./money.js";
+import { OTHER_CHARGES, OWED, owesBy, PAID, ROOM_CHARGES } from "./money.js";
 import { HOUSE_TIMES } from "./operations.js";
 
 export interface ReservationFilters {
@@ -85,12 +85,12 @@ function shift(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-// Money on the booking's folios, for the balance in words (core `bookingBalance`): one
-// definition for the list's columns and for its "Balance due" filter.
-const ROOM_CHARGES = sql`coalesce((select sum(l.amount_minor) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id and l.kind = 'room'), 0)`;
-const OTHER_CHARGES = sql`coalesce((select sum(l.amount_minor) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id and l.kind <> 'room'), 0)`;
-const PAID = sql`coalesce((select sum(${moneyInSql("pm")}) from payment pm join folio f on f.id = pm.folio_id where f.booking_id = b.id), 0)`;
-const DUE = sql`((case when b.payment_collect = 'ota' then 0 when b.status = 'cancelled' then ${ROOM_CHARGES} else greatest(b.total_amount_minor, ${ROOM_CHARGES}) end) + ${OTHER_CHARGES} - ${PAID})`;
+/** Views about something that happened to a booking, not about when the guest comes. */
+const LATEST_FIRST: ReadonlySet<string> = new Set([
+  "cancelled",
+  "cancelled_this_week",
+  "modified_since_yesterday",
+]);
 
 /** Reservation list, detail, timeline and actions (spec 08 §8.1–8.5). PII stays sealed until a `booking:read_pii` reader opens it. */
 export class DrizzleReservationRepository {
@@ -159,14 +159,25 @@ export class DrizzleReservationRepository {
       where.push(
         sql`(exists (select 1 from payment_instrument pi where pi.booking_id = b.id and pi.vcc_effective_to is not null and pi.vcc_effective_to <= now() + interval '3 days')
           or exists (select 1 from payment_schedule ps where ps.booking_id = b.id and b.status <> 'cancelled' and (ps.state = 'failed' or (ps.state = 'scheduled' and ps.due_on < ${today})))
-          or (b.status <> 'cancelled' and b.departure_date < ${today} and ${DUE} > 0))`,
+          or (b.status <> 'cancelled' and b.departure_date < ${today} and ${OWED} > 0))`,
       );
-    if (view.view === "balance_due") where.push(sql`${DUE} > 0`);
+    if (view.view === "balance_due") where.push(owesBy(today));
     if (view.q)
       where.push(
         sql`(b.ota_reservation_code ilike ${"%" + view.q + "%"} or g.dedupe_hash = ${this.crypto.sha256Hex(view.q.toLowerCase())} or exists (select 1 from booking_room br where br.booking_id = b.id and br.guest_names::text ilike ${"%" + view.q + "%"}))`,
       );
     return sql.join(where, sql` and `);
+  }
+
+  /**
+   * Who is here and who comes next stands first, then those who left, the latest first. What was
+   * changed or cancelled is listed by when that happened.
+   */
+  private order(f: ReservationFilters, today: string) {
+    if (f.view && LATEST_FIRST.has(f.view)) return sql`b.updated_at desc, b.id`;
+    if (f.dateType === "booked") return sql`b.created_at desc, b.id`;
+    return sql`(b.departure_date >= ${today}) desc,
+      case when b.departure_date >= ${today} then b.arrival_date end, b.arrival_date desc, b.id`;
   }
 
   async count(f: ReservationFilters, today: string): Promise<number> {
@@ -209,7 +220,7 @@ export class DrizzleReservationRepository {
         (b.status = 'modified' and not exists (select 1 from booking_acknowledgement a where a.booking_id = b.id and a.revision_id = b.last_revision_id::text)) as unacknowledged,
         b.created_at as "createdAt", b.updated_at as "updatedAt"
         from booking b join property p on p.id = b.property_id left join guest g on g.id = b.guest_id
-        where ${cond} order by b.arrival_date desc, b.id limit ${f.limit ?? 200} offset ${f.offset ?? 0}`,
+        where ${cond} order by ${this.order(f, today)} limit ${f.limit ?? 200} offset ${f.offset ?? 0}`,
     );
     const total = await this.count(f, today);
     const out: ReservationRow[] = [];

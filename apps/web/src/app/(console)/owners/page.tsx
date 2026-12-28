@@ -234,8 +234,8 @@ export default async function OwnersPage() {
               t("properties"),
               t("split"),
               t("payableFor", { month: periodName }),
-              t("statement"),
-              "",
+              { label: t("statement"), card: "aside" },
+              { label: "", card: "hide" },
             ]}
             rows={rows}
           />

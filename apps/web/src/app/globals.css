@@ -174,6 +174,106 @@
   color: transparent;
 }
 
+/*
+ * A table on a phone: `max-sm:table-cards` on the table turns every row into a card, or into a
+ * stretch of the card it sits in. What a cell is there says its `data-card`: the title, what
+ * stands at the end of that line (aside), a quiet line under it (meta), a mark at the end of that
+ * one (tag), the full width (wide) or nothing at all (hide). Every other cell is a line with the
+ * name of its column in front, from `data-label`. A link marked `data-row` opens the row wherever
+ * it is touched. Changing `display` takes a table's meaning away from screen readers, so the kit
+ * writes the roles out.
+ */
+@utility table-cards {
+  display: block;
+  > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  > tbody {
+    display: block;
+  }
+  > tbody > tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: fit-content(45%) minmax(0, 1fr) fit-content(55%);
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    padding: 0.875rem var(--cards-x, 1rem);
+    border-bottom: 1px solid var(--border);
+  }
+  > tbody:last-child > tr:last-child {
+    border-bottom: 0;
+  }
+  > tbody > tr > td {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--muted);
+    overflow-wrap: normal;
+  }
+  > tbody > tr > td[data-label] > * {
+    grid-column: 2 / -1;
+    min-width: 0;
+  }
+  > tbody > tr > td[data-card],
+  > tbody > tr > td:not([data-label]) {
+    display: block;
+  }
+  > tbody > tr > td[data-card]::before {
+    content: none;
+  }
+  > tbody > tr > td[data-card="title"] {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+  > tbody > tr > td[data-card="aside"] {
+    grid-area: 1 / 3 / 2 / 4;
+    text-align: end;
+    font-weight: 600;
+  }
+  > tbody > tr > td[data-card="meta"] {
+    grid-column: 1 / 3;
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  > tbody > tr > td[data-card="tag"] {
+    grid-area: 2 / 3 / 3 / 4;
+    text-align: end;
+  }
+  > tbody > tr > td[data-card="wide"] {
+    padding-top: 0.375rem;
+  }
+  > tbody > tr > td[data-card="hide"],
+  > tbody > tr > td:empty {
+    display: none;
+  }
+  /* a touch anywhere on the row opens it; what else can be pressed there lies above */
+  > tbody > tr a[data-row]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  > tbody > tr:has(a[data-row]) :is(a:not([data-row]), button, input, select, summary) {
+    position: relative;
+    z-index: 1;
+  }
+}
+
 /* Thin scrollbars inside panes; none on horizontal tab strips. */
 @utility scrollbar {
   scrollbar-width: thin;

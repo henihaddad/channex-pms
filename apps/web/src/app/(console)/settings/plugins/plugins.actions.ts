@@ -8,16 +8,26 @@ import type { PluginManifest } from "@pms/core";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+import { portfolioZone } from "@/server/portfolio-day";
 
 const str = (fd: FormData, k: string): string => String(fd.get(k) ?? "").trim();
 
 export const loadPlugins = withPermission<
   [],
-  { plugins: PluginRow[]; deliveries: Awaited<ReturnType<DrizzlePlatformRepository["deliveries"]>> }
+  {
+    plugins: PluginRow[];
+    deliveries: Awaited<ReturnType<DrizzlePlatformRepository["deliveries"]>>;
+    /** The clock the page tells the time by. */
+    zone: string;
+  }
 >("plugin:read", { scope: "organization", audit: false }, async (ctx) => {
   const c = await container();
   const repo = new DrizzlePlatformRepository(ctx.tx, ctx.orgId, c.crypto);
-  return { plugins: await repo.plugins(), deliveries: await repo.deliveries() };
+  return {
+    plugins: await repo.plugins(),
+    deliveries: await repo.deliveries(),
+    zone: await portfolioZone(ctx),
+  };
 });
 
 /** Install (§12.7): the manifest pasted in, or fetched from `<endpoint>/manifest`; the secret is shown once. */

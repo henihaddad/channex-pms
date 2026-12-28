@@ -861,6 +861,30 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/operations/blocks/blocks.actions.ts",
+    "export": "loadRooms",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "block:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/blocks/blocks.actions.ts",
+    "export": "restoreBlockAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "block:manage",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/operations/blocks/blocks.actions.ts",
+    "export": "roomStateAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "unit:update_status",
+    "scope": "property"
+  },
+  {
     "file": "src/app/(console)/operations/crews/crews.actions.ts",
     "export": "addCrewAction",
     "kind": "action",
@@ -926,30 +950,6 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "cancelBlockAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "block:manage",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "createBlockAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "block:manage",
-    "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "loadBlocks",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "block:manage",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "loadFrontDesk",
     "kind": "action",
     "wrapper": "withPermission",
@@ -971,14 +971,6 @@
     "wrapper": "withPermission",
     "permission": "turnover:assign",
     "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "setUnitStatusAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "unit:update_status",
-    "scope": "organization"
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
@@ -1449,7 +1441,7 @@
     "export": "deleteScheduleAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "report:read",
+    "permission": "export:execute",
     "scope": "organization"
   },
   {
@@ -1521,7 +1513,7 @@
     "export": "saveScheduleAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "report:read",
+    "permission": "export:execute",
     "scope": "organization"
   },
   {
@@ -1646,19 +1638,19 @@
   },
   {
     "file": "src/app/(console)/reservations/requests/requests.actions.ts",
-    "export": "listRequests",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "booking:read",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/reservations/requests/requests.actions.ts",
-    "export": "resolveRequestAction",
+    "export": "answerRequestAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "booking:modify",
     "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/requests/requests.actions.ts",
+    "export": "loadRequests",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
@@ -1974,7 +1966,7 @@
   },
   {
     "file": "src/app/(console)/settings/audit/audit.actions.ts",
-    "export": "listAudit",
+    "export": "loadActivity",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "audit:read",
@@ -3049,6 +3041,20 @@
     "wrapper": "withPermission.route",
     "permission": "export:execute",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/requests/[id]/answer/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/api/v1/requests/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
   },
   {
     "file": "src/app/api/v1/reservations/[id]/cancel/route.ts",

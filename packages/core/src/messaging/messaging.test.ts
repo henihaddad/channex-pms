@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { providerCode } from "./capabilities.js";
 import { assertSendable, toOutbound, NoteNeverSentError } from "./guard.js";
-import { firstResponseDue, matchesView, medianFirstResponseMinutes, slaState } from "./sla.js";
+import {
+  answeredWithin,
+  firstResponseDue,
+  matchesView,
+  medianFirstResponseMinutes,
+  slaState,
+} from "./sla.js";
 import { interpolate, pickVariant, promotionalWarnings } from "./templates.js";
 import {
   guardAutomation,
@@ -123,8 +129,22 @@ describe("SLA and views (spec 09 §9.1, §9.4)", () => {
       medianFirstResponseMinutes([
         { inboundAt: "2026-10-01T10:00:00Z", repliedAt: "2026-10-01T10:10:00Z" },
         { inboundAt: "2026-10-01T11:00:00Z", repliedAt: "2026-10-01T11:30:00Z" },
+        { inboundAt: "2026-10-01T12:00:00Z", repliedAt: null },
       ]),
     ).toBe(20);
+    expect(
+      medianFirstResponseMinutes([{ inboundAt: "2026-10-01T12:00:00Z", repliedAt: null }]),
+    ).toBeNull();
+  });
+
+  it("counts a guest who still waits only once the time to answer is over", () => {
+    const asked = (repliedAt: string | null) => ({ inboundAt: "2026-10-01T10:00:00Z", repliedAt });
+    const pairs = [asked("2026-10-01T10:20:00Z"), asked("2026-10-01T13:00:00Z"), asked(null)];
+    // half an hour in, the waiting guest is not late yet
+    expect(answeredWithin(pairs, 60, "2026-10-01T10:30:00Z")).toBe(1 / 2);
+    expect(answeredWithin(pairs, 60, "2026-10-01T14:00:00Z")).toBe(1 / 3);
+    expect(answeredWithin(pairs, 1440, "2026-10-02T09:00:00Z")).toBe(1);
+    expect(answeredWithin([asked(null)], 60, "2026-10-01T10:30:00Z")).toBeNull();
   });
 });
 

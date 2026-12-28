@@ -161,7 +161,8 @@ export {
   type ScheduleKind,
   type ScheduleState,
 } from "./payment-schedule.js";
-export { moneyInSql } from "./money.js";
+export { moneyInSql, OWED, owesBy } from "./money.js";
+export { lastSentAt, ofItsPlaces } from "./its-places.js";
 export {
   DrizzlePlatformRepository,
   DrizzleOperatorRepository,

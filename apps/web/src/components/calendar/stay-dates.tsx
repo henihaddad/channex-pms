@@ -5,8 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { agreeStayChange } from "@pms/core";
 import { Alert, Button, Checkbox, FieldError, Input, Segmented } from "@/components/ui";
 import { parsePrice, priceInput } from "@/components/calendar-price";
-import { channelName } from "@/lib/channels";
-import { exactMoney, money, stay as stayRange } from "@/lib/format";
+import { channelLabel, exactMoney, money, stay as stayRange } from "@/lib/format";
 import { changeStayAction, quoteStayAction } from "@/app/(console)/calendar/rooms.actions";
 import type { StayQuote, StayUndo } from "@/server/stays";
 import { PaymentPlan, PriceNotes, PriceTable } from "./stay-dates-price";
@@ -159,7 +158,7 @@ export function StayDates({
       ) : !quote.ok ? (
         <Alert data-testid="stay-dates-refused">
           {t(`dates.refused.${quote.why}`, {
-            channel: channelName(quote.channel),
+            channel: channelLabel(quote.channel, t("direct")),
             amount: quote.words[0] ?? "",
           })}
           {quote.words.length > 0 && quote.why !== "least" ? (

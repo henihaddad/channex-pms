@@ -13,7 +13,7 @@ import {
   type BothSides,
 } from "../channels.actions";
 import { ADAPTERS } from "@/api/adapters";
-import { MappingEditor, type MappingLabels } from "../mapping-editor";
+import { CoverageWarnings, MappingEditor } from "../mapping-editor";
 import { channelOf } from "../channel-meta";
 import { fill } from "../fill";
 import { Alert, Button, buttonClasses, cn, Input, Label, Select } from "@/components/ui";
@@ -56,7 +56,6 @@ export interface WizardLabels {
   goChannels: string;
   fixRooms: string;
   failed: string;
-  mapping: MappingLabels;
 }
 
 type Step = 1 | 2 | 3 | 5 | 7 | 8;
@@ -331,7 +330,6 @@ export function ConnectionWizard({
             suggestions={sides.suggestions}
             rows={mappings}
             onChange={setMappings}
-            labels={L.mapping}
           />
           <div className="flex flex-wrap gap-2">
             {back(3)}
@@ -374,11 +372,7 @@ export function ConnectionWizard({
       {step === 7 && created ? (
         <div className="space-y-3">
           <Alert tone="success">{fill(L.created, { channel: channelName })}</Alert>
-          {created.warnings.map((w) => (
-            <p key={w.ref + w.code} className="text-xs text-warning-soft-foreground">
-              {w.message}
-            </p>
-          ))}
+          {created.warnings.length > 0 && <CoverageWarnings warnings={created.warnings} />}
           <div className="flex flex-wrap gap-2">
             {back(5)}
             <Button

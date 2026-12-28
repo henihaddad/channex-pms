@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
+import { z } from "zod";
 import {
   contentCompleteness,
   createProperty,
   fromCsvRow,
   fromTemplate,
   Id,
+  AMENITIES,
   normaliseAmenities,
   occupancyBps,
   propertyAttention,
@@ -441,18 +443,26 @@ export const loadAmenities = withPermission<
   new DrizzlePropertyRepository(ctx.tx, ctx.orgId).amenities(),
 );
 
-/** A property's amenity list, typed one per line (spec 03 §3.2a); channels read it from the content. */
-export const saveAmenitiesAction = withPermission<[FormData], void>(
+/**
+ * What a property offers (spec 03 §3.2a): a known amenity by its key, anything else in the host's
+ * own words. Known ones are kept under their English name, which every reader finds again.
+ */
+export const saveAmenitiesAction = withPermission<
+  [{ propertyId: string; amenities: string[] }],
+  void
+>(
   "property:update",
   {
     scope: "property",
-    resolveScope: (fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
-    subject: (fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
+    resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
+    subject: (i) => ({ kind: "property", id: i.propertyId }),
+    schema: z.object({ propertyId: z.uuid(), amenities: z.array(z.string().max(80)).max(200) }),
   },
-  async (ctx, fd) => {
-    const propertyId = String(fd.get("propertyId"));
+  async (ctx, { propertyId, amenities }) => {
+    const named = await getTranslations({ locale: "en", namespace: "amenities" });
+    const known = new Set<string>(AMENITIES);
     await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).setContent(propertyId, {
-      amenities: normaliseAmenities(String(fd.get("amenities") ?? "")),
+      amenities: normaliseAmenities(amenities.map((a) => (known.has(a) ? named(a) : a))),
     });
     revalidatePath("/properties/amenities");
     revalidatePath(`/properties/${propertyId}`);

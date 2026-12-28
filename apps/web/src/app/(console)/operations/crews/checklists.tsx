@@ -12,7 +12,7 @@ import type { Checklist } from "@pms/core";
 import { Button, Card, cn, Select, Textarea } from "@/components/ui";
 import type { CrewsPage, ListInput } from "@/server/crews";
 import { saveListAction } from "./crews.actions";
-import type { Change } from "./use-change";
+import type { Change } from "@/components/use-change";
 
 /** What is ticked off after a stay, during one, in a deep clean and when somebody inspects. */
 const KINDS = ["changeover", "mid_stay", "deep", "inspection"] as const;

@@ -4,7 +4,7 @@ import type { ThreadRow } from "@pms/db";
 import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
 import { Chip, EmptyState, LinkButton, cn } from "@/components/ui";
-import { channelLabel, clock, dayMonth, languageName } from "@/lib/format";
+import { channelLabel, clock, colon, dayMonth, languageName } from "@/lib/format";
 import { providerLabel } from "@/server/inbox";
 import type { InboxListing } from "./inbox.actions";
 import { InboxFilter } from "./inbox-filter";
@@ -120,7 +120,7 @@ export async function ThreadList({
   property: string;
   words: ThreadWords;
 }) {
-  const t = await getTranslations("inbox");
+  const [t, locale] = await Promise.all([getTranslations("inbox"), getLocale()]);
   const keep = `${property ? `&property=${property}` : ""}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
   const qs = (view: string) => `/inbox?view=${view}${keep}${selected ? `&thread=${selected}` : ""}`;
   const searching = query !== "" || property !== "";
@@ -297,11 +297,11 @@ export async function ThreadList({
                   )}
                 >
                   {r.previewBy === "staff"
-                    ? `${t("row.you")}: `
+                    ? t("row.you") + colon(locale)
                     : r.previewBy === "automation"
-                      ? `${t("automation")}: `
+                      ? t("automation") + colon(locale)
                       : ""}
-                  {r.preview}
+                  {words.said(r.preview)}
                 </p>
                 <Marks r={r} me={listing.me} />
               </Link>

@@ -8,7 +8,11 @@ import {
   inQuietHours,
   interpolate,
   medianFirstResponseMinutes,
+  answeredWithin,
+  outcomeOf,
   pickVariant,
+  ProviderError,
+  requestOutcome,
   ruleApplies,
   scheduledAt,
   ThrottleError,
@@ -54,6 +58,12 @@ export interface MessagingDeps {
 const MAX_ATTEMPTS = 5;
 /** Re-read a little before the cursor: provider clocks and ours disagree by seconds. */
 const CURSOR_SLACK_MS = 5 * 60_000;
+/** An answer given on Airbnb in the last minute is read before the request counts as unanswered. */
+const LAPSE_SLACK_MS = 10 * 60_000;
+/** By then the queue has given up on carrying an answer to Airbnb. */
+const UNDELIVERED_MS = 10 * 60_000;
+
+const isoBefore = (iso: string, ms: number): string => new Date(Date.parse(iso) - ms).toISOString();
 
 const repoFor = (deps: MessagingDeps, tx: Tx, orgId: string) =>
   new DrizzleMessagingRepository(tx, orgId, deps.crypto);
@@ -221,7 +231,7 @@ export async function syncReviews(
 }
 
 /**
- * Airbnb booking requests (spec 09 §9.8): pull the live feed since our cursor and mirror the
+ * Airbnb booking requests (spec 09 §9.12): pull the live feed since our cursor and mirror the
  * inquiries, reservation requests and alteration requests, including decisions made on Airbnb.
  */
 export async function syncRequests(
@@ -266,7 +276,16 @@ export async function syncRequests(
   await asSystem(deps.db, job.orgId, async (tx) => {
     const repo = repoFor(deps, tx, job.orgId);
     for (const e of events) if (await repo.upsertRequest(job.propertyId, e, now)) created++;
+    await repo.lapseRequests(job.propertyId, isoBefore(now, LAPSE_SLACK_MS), now);
   });
+  // an answer the queue gave up on: Airbnb may still take it, or say why not
+  const waiting = await asSystem(deps.db, job.orgId, (tx) =>
+    repoFor(deps, tx, job.orgId).undeliveredRequests(
+      job.propertyId,
+      isoBefore(now, UNDELIVERED_MS),
+    ),
+  );
+  for (const id of waiting) await deliverRequestDecision(deps, job.orgId, id);
   return { requests: events.length, created };
 }
 
@@ -292,7 +311,9 @@ export async function pollRequests(
 
 /**
  * Answer a request. The provider call happens outside any transaction (ADR-0007) and the
- * decision is final on the OTA's side; ours is recorded with who made it.
+ * decision is final on the OTA's side; ours is recorded with who made it. What Airbnb answers is
+ * what happened: when somebody decided there first, their decision stands and not ours. An answer
+ * it will not take, however often it is sent, puts the request back for another one.
  */
 export async function resolveRequest(
   deps: MessagingDeps,
@@ -305,30 +326,35 @@ export async function resolveRequest(
   if (!r) throw new Error("request not found");
   if (r.state !== "open" && r.state !== "deciding") return { state: r.state };
   if (r.kind !== resolution.kind) throw new Error("resolution does not match the request");
-  const remote = await deps.provider.resolveLiveFeedEvent({ id: r.providerEventId }, resolution, {
-    dedupeKey: `live_feed.resolve:${requestId}`,
-    requestId: Id.next(),
-  });
-  const state =
-    resolution.kind === "reservation_request"
-      ? resolution.accept
-        ? "accepted"
-        : "declined"
-      : resolution.kind === "inquiry"
-        ? resolution.type === "preapproval"
-          ? "preapproved"
-          : "special_offer"
-        : resolution.accept === "accept"
-          ? "accepted"
-          : resolution.accept === "decline"
-            ? "declined"
-            : "cancelled";
+  const asked = outcomeOf(resolution);
+  let remote: LiveFeedEvent;
+  try {
+    remote = await deps.provider.resolveLiveFeedEvent({ id: r.providerEventId }, resolution, {
+      dedupeKey: `live_feed.resolve:${requestId}:${asked}`,
+      requestId: Id.next(),
+    });
+  } catch (e) {
+    if (!(e instanceof ProviderError) || e.retryable) throw e;
+    deps.log.warn({ requestId, err: e.message }, "requests.answer.refused");
+    await asSystem(deps.db, orgId, (tx) =>
+      repoFor(deps, tx, orgId).reopenRequest(requestId, {
+        refused: e.message,
+        nowIso: deps.clock.now().toString(),
+      }),
+    );
+    return { state: "open" };
+  }
+  const told = requestOutcome(remote.resolution);
+  const state = told === "resolved_elsewhere" ? asked : told;
   const now = deps.clock.now().toString();
   await asSystem(deps.db, orgId, (tx) =>
     repoFor(deps, tx, orgId).markRequestResolved(requestId, {
       state,
-      resolution: { ...resolution, remote: remote.resolution ?? remote.status ?? null },
-      byUserId: actor.userId,
+      resolution:
+        state === asked
+          ? { ...resolution, remote: remote.resolution ?? remote.status ?? null }
+          : { remote: remote.resolution ?? remote.status ?? null },
+      byUserId: state === asked ? actor.userId : null,
       nowIso: now,
     }),
   );
@@ -810,42 +836,73 @@ export async function renderTemplate(
   return { text: rendered.text, missing: rendered.missing, templateName: tpl.name };
 }
 
+interface Replies {
+  median: number | null;
+  n: number;
+}
 export interface FirstResponseKpi {
   overall: number | null;
-  byProperty: Array<{ propertyId: string; title: string; median: number | null; n: number }>;
-  byChannel: Array<{ provider: string; median: number | null; n: number }>;
-  byAgent: Array<{ agentId: string | null; median: number | null; n: number }>;
+  /** The share of guests' messages answered within an hour and within a day, 0 to 1. */
+  withinHour: number | null;
+  withinDay: number | null;
+  /** How many guests still wait for an answer, and how many of them for more than a day. */
+  waiting: number;
+  waitingLong: number;
+  byProperty: Array<Replies & { propertyId: string; title: string }>;
+  byChannel: Array<Replies & { provider: string }>;
+  /** Nobody's id: answered automatically, or by somebody in the channel's own app. */
+  byAgent: Array<Replies & { agentId: string | null; name: string | null; automatic: boolean }>;
 }
 
-/** Median first response time per property, channel and agent (spec 09 §9.9). */
+/** Median first response time per property, channel and person (spec 09 §9.9), the slowest first. */
 export async function firstResponseKpi(
   tx: Tx,
   orgId: string,
   crypto: Crypto,
-  sinceIso: string,
+  asked: {
+    sinceIso: string;
+    nowIso: string;
+    /** Up to here and one place only, for a report over some days. */
+    beforeIso?: string;
+    propertyId?: string | null;
+  },
 ): Promise<FirstResponseKpi> {
-  const pairs = await new DrizzleMessagingRepository(tx, orgId, crypto).firstResponsePairs(
-    sinceIso,
+  const { nowIso } = asked;
+  const before = asked.beforeIso === undefined ? Infinity : Date.parse(asked.beforeIso);
+  const pairs = (
+    await new DrizzleMessagingRepository(tx, orgId, crypto).firstResponsePairs(asked.sinceIso)
+  ).filter(
+    (p) =>
+      Date.parse(p.inboundAt) < before && (!asked.propertyId || p.propertyId === asked.propertyId),
   );
-  const group = <K extends string | null>(key: (p: (typeof pairs)[number]) => K) => {
-    const m = new Map<K, typeof pairs>();
-    for (const p of pairs) m.set(key(p), [...(m.get(key(p)) ?? []), p]);
-    return [...m.entries()].map(([k, ps]) => ({
-      key: k,
-      median: medianFirstResponseMinutes(ps),
-      n: ps.length,
-      title: ps[0]?.propertyTitle ?? "",
-    }));
+  type Pair = (typeof pairs)[number];
+  const answered = pairs.filter((p) => p.repliedAt !== null);
+  const group = <T>(key: (p: Pair) => string, of: (p: Pair) => T): Array<Replies & T> => {
+    const m = new Map<string, Pair[]>();
+    for (const p of answered) m.set(key(p), [...(m.get(key(p)) ?? []), p]);
+    return [...m.values()]
+      .map((ps) => ({ ...of(ps[0]!), median: medianFirstResponseMinutes(ps), n: ps.length }))
+      .sort((a, b) => (b.median ?? 0) - (a.median ?? 0) || b.n - a.n);
   };
+  const waiting = pairs.filter((p) => p.repliedAt === null);
   return {
     overall: medianFirstResponseMinutes(pairs),
-    byProperty: group((p) => p.propertyId).map((g) => ({
-      propertyId: g.key,
-      title: g.title,
-      median: g.median,
-      n: g.n,
-    })),
-    byChannel: group((p) => p.provider).map((g) => ({ provider: g.key, median: g.median, n: g.n })),
-    byAgent: group((p) => p.agentId).map((g) => ({ agentId: g.key, median: g.median, n: g.n })),
+    withinHour: answeredWithin(pairs, 60, nowIso),
+    withinDay: answeredWithin(pairs, 1440, nowIso),
+    waiting: waiting.length,
+    waitingLong: waiting.filter((p) => Date.parse(nowIso) - Date.parse(p.inboundAt) > 86_400_000)
+      .length,
+    byProperty: group(
+      (p) => p.propertyId,
+      (p) => ({ propertyId: p.propertyId, title: p.propertyTitle }),
+    ),
+    byChannel: group(
+      (p) => p.provider,
+      (p) => ({ provider: p.provider }),
+    ),
+    byAgent: group(
+      (p) => (p.automatic ? "automatic" : (p.agentId ?? "app")),
+      (p) => ({ agentId: p.agentId, name: p.agentName, automatic: p.automatic }),
+    ),
   };
 }

@@ -82,6 +82,8 @@ export const factBooking = pgTable(
   (t) => [
     index("fact_booking_property_booked_idx").on(t.propertyId, t.bookedDate),
     index("fact_booking_property_arrival_idx").on(t.propertyId, t.arrivalDate),
+    index("fact_booking_org_booked_idx").on(t.orgId, t.bookedDate),
+    index("fact_booking_org_arrival_idx").on(t.orgId, t.arrivalDate),
   ],
 );
 

@@ -18,7 +18,6 @@ import {
   DrizzlePropertyRepository,
   rawRows,
   sql,
-  type BookingRequestRow,
   type PropertyAnswerSettings,
   type RuleRow,
   type ReviewRow,
@@ -41,6 +40,8 @@ import {
 } from "@/server/inbox";
 import { agreeHours } from "@/server/hours";
 import { replyDesk, reportProblem, urgentFirst, type ReplyDesk } from "@/server/replies";
+import { ofInterest, requestViews, type RequestView } from "@/server/requests";
+import { rightsOf } from "@/server/rights";
 import { sendAt } from "./send-time";
 import { snoozeUntil } from "./snooze";
 
@@ -133,8 +134,9 @@ export interface ThreadView {
   templates: Array<MessageTemplate & { warnings: string[] }>;
   users: Array<{ id: string; name: string }>;
   inquiry: ReturnType<typeof parseInquiry> | null;
-  /** The Airbnb request this conversation is about, with its decision buttons (spec 09 §9.8). */
-  request: BookingRequestRow | null;
+  /** The Airbnb request this conversation is about, with its answers (spec 09 §9.12). */
+  request: RequestView | null;
+  mayAnswerRequest: boolean;
   /** The property's time zone: deadlines and snooze times read in it. */
   timeZone: string;
   /** What was asked, the answers, the stay beside it and what is waiting (spec 09 §9.2a). */
@@ -151,6 +153,11 @@ export const loadThread = withPermission<[{ threadId: string }], ThreadView | nu
     if (!detail) return null;
     if (detail.unreadCount > 0) await repo.markRead(threadId);
     const system = detail.messages.find((m) => m.authorType === "system");
+    const asked = await repo.requestForThread(threadId);
+    const request =
+      asked && ofInterest(asked, detail.bookingId !== null, Date.now())
+        ? ((await requestViews(ctx, [asked]))[0] ?? null)
+        : null;
     return {
       detail,
       timeZone: detail.timezone,
@@ -158,9 +165,13 @@ export const loadThread = withPermission<[{ threadId: string }], ThreadView | nu
       capabilities: capabilitiesFor(detail),
       templates: await repo.listTemplates(),
       users: await repo.users(),
-      request: await repo.requestForThread(threadId),
+      request,
+      mayAnswerRequest: request !== null && (await rightsOf(ctx))("booking:modify"),
+      // read off the channel's own message only while no request tells it better
       inquiry:
-        detail.kind === "inquiry" && system ? parseInquiry(system.body, system.sentAt) : null,
+        detail.kind === "inquiry" && system && !asked
+          ? parseInquiry(system.body, system.sentAt)
+          : null,
     };
   },
 );
@@ -732,12 +743,11 @@ export const loadKpi = withPermission<[{ days: number }], FirstResponseKpi>(
   { scope: "organization", audit: false },
   async (ctx, { days }) => {
     const c = await container();
-    return firstResponseKpi(
-      ctx.tx,
-      ctx.orgId,
-      c.crypto,
-      new Date(Date.now() - days * 86_400_000).toISOString(),
-    );
+    const now = Date.now();
+    return firstResponseKpi(ctx.tx, ctx.orgId, c.crypto, {
+      sinceIso: new Date(now - days * 86_400_000).toISOString(),
+      nowIso: new Date(now).toISOString(),
+    });
   },
 );
 

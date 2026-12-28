@@ -134,6 +134,24 @@ export function channelKey(raw: string | null | undefined): ChannelKey {
 }
 
 /**
+ * What a channel usually keeps of a booking, in basis points, for a booking that does not say
+ * (spec 17 §17.2); every place that uses it calls the figure an estimate.
+ *
+ * Airbnb: 15.5% from hosts with connected software, https://www.airbnb.com/resources/hosting-homes/a/simplifying-airbnb-service-fees-746
+ * Vrbo: 12% since 29 October 2026, https://hello.pricelabs.co/vrbo-host-fees/
+ * Booking.com and Expedia agree a rate with each place; 15% and 18% are common ones.
+ */
+const USUAL_COMMISSION_BPS: Partial<Record<ChannelKey, number>> = {
+  airbnb: 1550,
+  booking_com: 1500,
+  vrbo: 1200,
+  expedia: 1800,
+};
+export function usualCommissionBps(channel: string | null | undefined): number {
+  return USUAL_COMMISSION_BPS[channelKey(channel)] ?? 0;
+}
+
+/**
  * What the guest sees on a channel: the local rate plus that channel's markup, exact to the
  * currency's smallest unit. The provider adds a percentage and cannot round what comes out, so
  * nothing here does either: the calendar shows what is sent.

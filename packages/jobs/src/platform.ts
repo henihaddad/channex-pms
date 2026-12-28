@@ -362,7 +362,7 @@ export async function quotaFor(
 ): Promise<QuotaDecision> {
   const repo = repoFor(deps, tx, orgId);
   const sub = await repo.subscription();
-  if (!sub) return { allow: true, warnings: [] };
+  if (!sub) return { allow: true, warnings: [], meters: [] };
   const u = await repo.usageSnapshot();
   return quotaCheck(sub.plan.quotas, { ...u, apiRequestsLastMinute: 0, storageMb: 0 }, kind);
 }

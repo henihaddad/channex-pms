@@ -24,11 +24,13 @@ export {
 } from "./overview.js";
 export {
   AMENITIES,
+  AMENITY_GROUPS,
   amenityId,
   amenityKey,
   distinctAmenities,
   drawOf,
   tellingAmenities,
+  type AmenityGroup,
   type AmenityKey,
 } from "./amenities.js";
 export {

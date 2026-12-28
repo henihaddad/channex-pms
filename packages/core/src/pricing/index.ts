@@ -23,6 +23,7 @@ export {
   type PriceRounding,
   type PricingDiscounts,
   type PricingDefaults,
+  usualCommissionBps,
 } from "./defaults.js";
 export { keptShare, leftAfter, type ChannelSales, type KeptShare } from "./channel-share.js";
 export {

@@ -76,8 +76,8 @@ import { BlockBar, barSpan, StayBar, type BarSpan } from "@/components/calendar/
 import { StayCard } from "@/components/calendar/stay-card";
 import type { DatesChanged } from "@/components/calendar/stay-dates";
 import { useStayDrag, type StayDrag } from "@/components/calendar/use-stay-drag";
-import { channelName, channelNameOf } from "@/lib/channels";
-import { day as dayLabel, dayMonth, money as moneyText } from "@/lib/format";
+import { channelNameOf } from "@/lib/channels";
+import { channelLabel, colon, day as dayLabel, dayMonth, money as moneyText } from "@/lib/format";
 import { loadStaysAction, saveNightNotesAction } from "@/app/(console)/calendar/calendar.actions";
 import {
   applyTipsAction,
@@ -1835,7 +1835,7 @@ export function CalendarGrid({
                     };
                     const stayHere = rowStays.find((st) => covers(st, date));
                     const stayName = stayHere
-                      ? `${stayHere.guest || L.guest} · ${channelName(stayHere.otaName)}`
+                      ? `${stayHere.guest || L.guest} · ${channelLabel(stayHere.otaName, t("direct"))}`
                       : null;
                     if (row.kind === "property") {
                       // the whole place: how many rooms are still free, whatever their type
@@ -1948,7 +1948,9 @@ export function CalendarGrid({
                       keptWords(av),
                       stayName,
                       tip
-                        ? `${tn("smart")}: ${moneyText(tip[1], row.property.currency, locale)}`
+                        ? tn("smart") +
+                          colon(locale) +
+                          moneyText(tip[1], row.property.currency, locale)
                         : null,
                       gap ? tn("legendGap") : null,
                       cell ? syncWord(cell[2], L) : null,
@@ -2460,7 +2462,7 @@ function describe(v: Values, data: GridProperty[], L: CalendarLabels, locale: st
   return [
     v.rate !== undefined ? moneyText(v.rate, cur, locale) : "",
     v.stopSell ? L.blocked : "",
-    v.minStay ? `${L.minStay}: ${plural(L.nights, { n: v.minStay }, locale)}` : "",
+    v.minStay ? L.minStay + colon(locale) + plural(L.nights, { n: v.minStay }, locale) : "",
   ]
     .filter(Boolean)
     .join(", ");

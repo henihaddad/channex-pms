@@ -17,7 +17,7 @@ import { listed, money, share } from "@/lib/format";
 import type { Draft } from "./draft";
 import { nightOf } from "./example";
 import { Row } from "./fields";
-import { MARKUP_COLOUR, unsent } from "./markup";
+import { MARKUP_COLOUR, markupOf, unsent } from "./markup";
 import type { ChannelAdds, ChargesChange, FeePlace } from "./types";
 
 /**
@@ -337,7 +337,7 @@ export function UnsentMarkups({
                 {w.adds.map((a, i) => (
                   <span key={a.channel}>
                     {i > 0 ? " · " : null}
-                    <bdi>{`${channelNameOf(a.channel)} +${share(a.markupBps, locale)}`}</bdi>
+                    <bdi>{markupOf(a, locale)}</bdi>
                   </span>
                 ))}
               </span>

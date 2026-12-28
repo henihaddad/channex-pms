@@ -1,5 +1,9 @@
+import { z } from "zod";
 import { rawRows, sql } from "@pms/db";
+import { day, id } from "@/server/agent/op";
 import { withPermission } from "@/server/with-permission";
+
+const Cell = z.object({ ratePlanId: id, date: day });
 
 /** CAL-8: a cell's history from the audit log (value, actor, surface, time) plus its sync result. */
 export const GET = withPermission.route(
@@ -7,10 +11,7 @@ export const GET = withPermission.route(
   {
     scope: "organization",
     audit: false,
-    input: (req) => ({
-      ratePlanId: req.nextUrl.searchParams.get("ratePlanId") ?? "",
-      date: req.nextUrl.searchParams.get("date") ?? "",
-    }),
+    input: (req) => Cell.parse(Object.fromEntries(req.nextUrl.searchParams)),
   },
   async (ctx, { ratePlanId, date }) => {
     const entries = await rawRows<{

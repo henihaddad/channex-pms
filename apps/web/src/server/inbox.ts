@@ -14,6 +14,7 @@ export const PROVIDER_LABELS: Record<string, string> = {
   booking_com: "Booking.com",
   airbnb: "Airbnb",
   expedia: "Expedia",
+  vrbo: "Vrbo",
   direct: "Direct",
 };
 export const providerLabel = (p: string): string => PROVIDER_LABELS[p] ?? p;

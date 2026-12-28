@@ -22,7 +22,7 @@ import {
   cn,
   useToast,
 } from "@/components/ui";
-import { languageName } from "@/lib/format";
+import { colon, languageName } from "@/lib/format";
 import type { ReplyDesk } from "@/server/replies";
 import { AnswerCards } from "./answer-cards";
 import { AssistantMenu } from "./assistant-menu";
@@ -67,6 +67,8 @@ interface Props {
   sendOptions: readonly SendOption[];
   /** The id of the newest message: a change scrolls to it. */
   newest: string;
+  /** A request waits above the messages: a phone shows that first. */
+  fromTop: boolean;
   /** Colleagues writing here, right above the box. */
   presence: ReactNode;
   /** The messages, drawn on the server. */
@@ -321,7 +323,7 @@ export function Conversation(p: Props) {
   return (
     <>
       {toast}
-      <ThreadScroll newest={p.newest}>
+      <ThreadScroll newest={p.newest} fromTop={p.fromTop}>
         {/* alone in a fragment: server children that stream in later would ask for a key */}
         <>{p.children}</>
         <WaitingReplies
@@ -490,7 +492,9 @@ export function Conversation(p: Props) {
             ) : null}
             {missing.length ? (
               <p className="text-xs text-danger" data-testid="missing-vars">
-                {t("missing")}: {missing.join(", ")}
+                {t("missing")}
+                {colon(locale)}
+                {missing.join(", ")}
               </p>
             ) : null}
             <Textarea

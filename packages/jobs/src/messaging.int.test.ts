@@ -9,7 +9,10 @@ import {
   ingestProperty,
   NoteNeverSentError,
   assertSendable,
+  TransientError,
+  ValidationError,
   type Crypto,
+  type LiveFeedResolution,
 } from "@pms/core";
 import { FakeProvider } from "@pms/connectivity";
 import { createTestDb } from "@pms/db/testing";
@@ -22,6 +25,7 @@ import {
   rawRows,
   schema,
   sql,
+  uuids,
   withoutTenant,
   withTenant,
   type DbHandle,
@@ -214,9 +218,12 @@ describe("thread sync (CXMSG-2/3)", () => {
       ["outbound", "sent"],
     ]);
     const kpi = await asSystem(handle.db, ORG, (tx) =>
-      firstResponseKpi(tx, ORG, crypto, "2026-09-01T00:00:00Z"),
+      firstResponseKpi(tx, ORG, crypto, {
+        sinceIso: "2026-09-01T00:00:00Z",
+        nowIso: clock.now().toString(),
+      }),
     );
-    expect(kpi.overall).toBe(7);
+    expect(kpi).toMatchObject({ overall: 7, withinHour: 1, withinDay: 1, waiting: 0 });
     expect(kpi.byChannel[0]).toMatchObject({ provider: "booking_com", median: 7, n: 1 });
     const rows = await repo((r) =>
       r.list({
@@ -228,6 +235,11 @@ describe("thread sync (CXMSG-2/3)", () => {
     );
     expect(rows).toHaveLength(0);
   });
+
+  const replyTimes = (nowIso = clock.now().toString()) =>
+    asSystem(handle.db, ORG, (tx) =>
+      firstResponseKpi(tx, ORG, crypto, { sinceIso: "2026-09-01T00:00:00Z", nowIso }),
+    );
 
   it("a reply typed in the OTA's own app answers the guest: no needs-reply, no breach", async () => {
     const guest = fake.emitGuestMessage({
@@ -257,6 +269,15 @@ describe("thread sync (CXMSG-2/3)", () => {
         )
       ).find((t) => t.providerThreadId === guest.threadId)!.id,
     );
+    // a guest who waits counts as late once the hour, or the day, is over; never before
+    expect(await replyTimes()).toMatchObject({ waiting: 1, waitingLong: 0, withinHour: 1 });
+    expect(await replyTimes("2026-10-02T12:00:00Z")).toMatchObject({
+      overall: 7,
+      waiting: 1,
+      waitingLong: 1,
+      withinHour: 0.5,
+      withinDay: 0.5,
+    });
     clock.advance({ minutes: 9 });
     fake.emitHostReply({ threadId: guest.threadId, body: "Yes, until 13:00." });
     await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
@@ -267,6 +288,46 @@ describe("thread sync (CXMSG-2/3)", () => {
     expect(t.lastOutboundAt).not.toBeNull();
     expect(t.sla.needsReply).toBe(false);
     expect(t.sla.breached).toBe(false);
+    const kpi = await replyTimes();
+    expect(kpi).toMatchObject({ overall: 8, waiting: 0, withinDay: 1 });
+    expect(kpi.byAgent).toContainEqual({
+      agentId: null,
+      name: null,
+      automatic: false,
+      median: 9,
+      n: 1,
+    });
+  });
+
+  it("an automatic answer counts as an answer, a message a rule sends on its own does not", async () => {
+    const at = (minutes: number) =>
+      new Date(clock.now().epochMilliseconds + minutes * 60_000).toISOString();
+    const say = (minutes: number, x: Partial<typeof schema.message.$inferInsert>) => ({
+      id: Id.next(),
+      orgId: ORG,
+      threadId,
+      kind: "guest_message",
+      bodyEnc: "s:…",
+      sentAt: new Date(at(minutes)),
+      ...x,
+    });
+    const rows = [
+      say(1, { direction: "inbound", authorType: "guest", deliveryState: "received" }),
+      say(2, { direction: "outbound", authorType: "automation", deliveryState: "sent" }),
+      say(4, {
+        direction: "outbound",
+        authorType: "automation",
+        deliveryState: "sent",
+        assist: { by: "guide", automatic: true },
+      }),
+    ] as Array<typeof schema.message.$inferInsert>;
+    await asSystem(handle.db, ORG, (tx) => tx.insert(schema.message).values(rows));
+    const kpi = await replyTimes(at(5));
+    expect(kpi.byAgent.find((a) => a.automatic)).toMatchObject({ median: 3, n: 1 });
+    expect(kpi.waiting).toBe(0);
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(sql`delete from message where id = any(${uuids(rows.map((r) => r.id))})`),
+    );
   });
 
   it("a failed provider send is rendered failed, never as delivered; a retry re-queues it", async () => {
@@ -705,6 +766,81 @@ describe("thread sync (CXMSG-2/3)", () => {
       state: "preapproved",
       resolvedBy: null,
     });
+  });
+
+  it("an answer Airbnb will not take comes back with its reason; who decided there first is believed; time runs out", async () => {
+    const d = { db: handle.db, ...deps };
+    const ask = async (from: string, to: string, kind: "inquiry" | "reservation_request") => {
+      const { eventId } = fake.emitBookingRequest({
+        propertyId: remotePropertyId,
+        kind,
+        checkIn: from,
+        checkOut: to,
+        guestName: "Mina",
+      });
+      await syncRequests(d, { orgId: ORG, propertyId });
+      const row = (await repo((r) => r.listRequests({}))).find(
+        (r) => r.providerEventId === eventId,
+      );
+      return { eventId, id: row!.id };
+    };
+    const decide = (id: string, resolution: LiveFeedResolution) =>
+      repo((r) =>
+        r.markRequestDeciding(id, {
+          resolution: { ...resolution },
+          byUserId: STAFF,
+          nowIso: deps.clock.now().toString(),
+        }),
+      );
+    const state = (id: string) => repo((r) => r.request(id));
+    const answering = (error: Error) => ({
+      ...d,
+      provider: Object.assign(Object.create(fake) as FakeProvider, {
+        resolveLiveFeedEvent: () => Promise.reject(error),
+      }),
+    });
+
+    // refused for good: open again, with the reason, and free for another answer
+    const offer = await ask("2027-05-03", "2027-05-06", "inquiry");
+    await decide(offer.id, { kind: "inquiry", type: "special_offer", totalPrice: 5 });
+    const no = new ValidationError("live_feed.resolve: total_price: is too low");
+    expect(await deliverRequestDecision(answering(no), ORG, offer.id)).toEqual({ state: "open" });
+    expect(await state(offer.id)).toMatchObject({
+      state: "open",
+      resolvedBy: null,
+      resolution: { refused: "live_feed.resolve: total_price: is too low" },
+    });
+    expect(await decide(offer.id, { kind: "inquiry", type: "preapproval" })).toBe(true);
+    // Airbnb out of reach: the answer waits, the queue tries again, and later the poll does
+    const gone = new TransientError("live_feed.resolve: HTTP 503");
+    await expect(deliverRequestDecision(answering(gone), ORG, offer.id)).rejects.toThrow("503");
+    await syncRequests(d, { orgId: ORG, propertyId });
+    expect(await state(offer.id)).toMatchObject({ state: "deciding" });
+    deps.clock.advance({ minutes: 11 });
+    await syncRequests(d, { orgId: ORG, propertyId });
+    expect(await state(offer.id)).toMatchObject({ state: "preapproved", resolvedBy: STAFF });
+
+    // somebody declined in the Airbnb app a moment before: their decision stands, not ours
+    const both = await ask("2027-05-10", "2027-05-12", "reservation_request");
+    await fake.resolveLiveFeedEvent(
+      { id: both.eventId },
+      { kind: "reservation_request", accept: false },
+      { dedupeKey: "app", requestId: "app" },
+    );
+    await decide(both.id, { kind: "reservation_request", accept: true });
+    expect(await deliverRequestDecision(d, ORG, both.id)).toEqual({ state: "declined" });
+    expect(await state(both.id)).toMatchObject({ state: "declined", resolvedBy: null });
+
+    // nobody answered: it stops waiting here too, until Airbnb says what became of it
+    const late = await ask("2027-05-20", "2027-05-22", "reservation_request");
+    const until = Date.parse((await state(late.id))!.respondBy!);
+    deps.clock.set(new Date(until + 5 * 60_000).toISOString());
+    await syncRequests(d, { orgId: ORG, propertyId });
+    expect(await state(late.id)).toMatchObject({ state: "open" });
+    deps.clock.advance({ minutes: 10 });
+    await syncRequests(d, { orgId: ORG, propertyId });
+    expect(await state(late.id)).toMatchObject({ state: "expired" });
+    expect((await repo((r) => r.listRequests({}))).map((r) => r.id)).not.toContain(late.id);
   });
 
   it("reviews sync once and a response reaches the OTA", async () => {

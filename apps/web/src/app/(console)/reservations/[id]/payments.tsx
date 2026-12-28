@@ -408,7 +408,7 @@ function Move({
           x.byProcessor ? t("pay.toCard") : t(`folio.methods.${x.method}`),
           x.why,
         )}
-        amount={`−${amount(x.amountMinor)}`}
+        amount={amount(-x.amountMinor)}
         struck
       />
     );

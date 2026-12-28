@@ -70,11 +70,11 @@ OTA references.
   whether the night before and the night after are free, special requests, previous stays, open
   repairs, and the link to the reservation. Answering "can I check in early" should not require
   opening another tab.
-- **Airbnb request cards**: an inquiry, reservation request or alteration request rendered as a
-  structured card (requested dates, guests, payout, the OTA's deadline) with the answers Airbnb
-  accepts for that kind: pre-approve or send a special offer, accept or decline with a reason,
-  accept, decline or cancel an alteration. The same cards form the requests queue under
-  Reservations, oldest deadline first.
+- **Airbnb requests** stand above the messages until they are answered: what the guest wants, what
+  it is worth, whether the nights are free, the time left, and the answers Airbnb takes for that
+  kind ([§9.12](#912-airbnb-requests)).
+- A channel's own notes ("inquiry", "reservation request") are a small line between the messages, in
+  the reader's language. They are never shown as words of the guest.
 - Attachments inline (images previewed, documents downloadable), stored in our
   object store and pushed to the provider.
 - Delivery states per message: `queued`, `sent`, `failed` with a retry button. A
@@ -332,7 +332,9 @@ SMS, and a website chat widget tied to the booking engine. Each arrives as a
 The Reviews page (design canvas) opens with the 12-month rating, the reply rate, how many
 wait for a reply and the review requests sent in 30 days. Each review shows stars, the
 property, channel and age, and, while it waits, a reply already started from its rating
-(edited before posting, posted through the channel). Beside the list: the after-check-out
+(edited before posting, posted through the channel). That start only thanks the guest and says
+nothing that was not done: it never claims that something was looked into, and never asks a guest
+of a channel to book elsewhere, which channels forbid. Beside the list: the after-check-out
 rule that sends review requests, the Airbnb guests still to review, and the rating by
 property. The Inbox tab reads "Reviews · n" while replies wait.
 
@@ -357,7 +359,8 @@ reputation feed [11](./11-dashboards-and-analytics.md).
   raises an unread badge.
 - Staff can reply with an interpolated template in under 15 seconds.
 - It is structurally impossible to send an internal note to a guest.
-- Median first response time is visible per property, per channel, per agent.
+- Median first response time is visible per property, per channel, per agent (Inbox → Reply times,
+  [§9.10](#910-implementation-notes-m4-v03)), over 7, 30 or 90 days.
 - Airbnb inquiries with no booking are fully usable, not a broken edge case.
 - Somebody who is not at the console hears of a guest's message within a minute, on a device or by
   mail, and one tap opens the conversation.
@@ -421,14 +424,17 @@ What the code does, where it refines the text above:
   `accepted_reservation` and `declined_reservation` webhooks and every two minutes, reads from the
   newest event we hold (or the oldest still open) minus slack, and mirrors each event into
   `booking_request` with its stay, guest first name, payout text and `respond_by` (Airbnb's
-  `non_response_at`, else the end of the arrival day). A decision taken on Airbnb closes the open
-  row with the OTA's own word (`accepted`, `declined`, `expired`, `resolved_elsewhere`); a row we
-  decided keeps our record and who made it. The console records a decision as `deciding` and
+  `non_response_at`; else a day after the guest asked, which is what Airbnb gives; for a change of
+  a stay the end of the arrival day). A decision taken on Airbnb closes the open row with the OTA's
+  own word (`accepted`, `declined`, `expired`, `resolved_elsewhere`). A request nobody answered is
+  `expired` ten minutes after its time. The console records a decision as `deciding` and
   queues `request.resolve`; the worker posts `POST /api/v1/live_feed/{id}/resolve` with the
   resolution Airbnb expects for that kind (`{accept}` with reason and messages for a reservation
   request, `{type: "preapproval"|"special_offer"}` for an inquiry, `{accept: "accept"|"decline"|"cancel"}`
-  for an alteration), then settles the row. A decision is final on Airbnb: resolving twice returns
-  the event unchanged, and the worker treats an already-resolved row as done.
+  for an alteration), then settles the row with what Airbnb answers: resolving twice returns the
+  event unchanged, so a colleague who was quicker on Airbnb is the one who decided. An answer
+  Airbnb refuses puts the request back to `open` with the reason; one that has not arrived after ten
+  minutes is sent again.
 - **Reviews** sync hourly and on the `review` webhook; a response is queued and delivered by the
   same worker step (`POST /reviews/{id}/reply` with `{reply: {reply}}`). A review carries two
   dates: `inserted_at`, when Channex took it in (the sync cursor), and `received_at`, when the
@@ -476,9 +482,16 @@ What the code does, where it refines the text above:
   on (key refused, no credit, model gone, busy, unreachable, declined), shown under the box with
   "Try again" where that can help, and the last one stays on the settings page.
 
+- **Reply times** (`firstResponseKpi` in `packages/jobs/src/messaging.ts`, `answeredWithin` in
+  core). A conversation counts from the guest's first message after our last answer to that answer.
+  An answer the guide gave by itself counts, a rule's own message does not, and one written in the
+  channel's app counts as "in the channel's own app". Somebody who still waits counts against
+  "within an hour" and "within a day" once that time is over, so a page of good averages cannot hide
+  the guests nobody answered. The share within a day stands beside what Airbnb asks of Superhosts
+  (90 %).
+
 Deferred: rule-based assignment, attachment upload from the console and malware
-scanning, retention purge and the per-guest transcript export. Airbnb requests (inquiries, reservation and
-alteration requests) shipped after v1.0 through the Channex live feed, see above.
+scanning, retention purge and the per-guest transcript export.
 
 ## 9.11 Notifications
 
@@ -559,3 +572,32 @@ and everything else within a quarter of an hour. Pushes and mails leave outside 
 message is also a declarative one (W3C Push API §3.3), so a Safari that no longer runs the worker
 still shows it. Self-hosted installs need HTTPS and the outgoing addresses in
 [install.md](../install.md#notifications).
+
+## 9.12 Airbnb requests
+
+A guest on Airbnb can ask before they book (an inquiry), ask to book (a request) or ask to change
+a stay. Airbnb waits 24 hours. Saying nothing costs the booking and counts against the host.
+Persona: the owner-operator and the `reservations_agent`.
+
+- **MSG-25** *Nobody has to look for it.* A waiting request is the first line on Today, in the
+  conversation, under Reservations → Requests with the one that ends first on top, and a
+  notification (NOTIFY topic "Requests"), again three hours before the end. It shows on Today
+  while the account is still being set up, too, and only for people who may answer
+  (`booking:modify`).
+- **MSG-26** *The facts beside the answer.* The card says in one sentence what the guest wants, then
+  what it is worth (what the host gets for an inquiry, the price of the stay otherwise) beside the
+  calendar's own price for the nights, whether the nights are free exactly as the calendar and the
+  booking rules count them and who has them if not, the guest's words, and the time left, which is
+  never rounded up. For a change it shows the stay as it is and as it would be.
+- **MSG-27** *One press where it is safe.* Pre-approving and accepting free nights take one press.
+  When the nights are taken, accepting asks first and "Decline" is the button that stands out.
+  Declining asks for a reason Airbnb knows and lets the host write to the guest; an offer asks for
+  the total. There is no undo, because Airbnb has none, and the card says so.
+- **MSG-28** *What Airbnb says is what happened.* The outcome on record is Airbnb's reply, not our
+  wish. An answer it would not take brings the request back with the reason, on Today and in the
+  count of the menu. A request that ran out says so.
+- API and assistants: `list_booking_requests` and `answer_booking_request`, which only answers the
+  guest with `confirm` and says before that what would be sent and what speaks against it.
+
+Acceptance: a host who opens the app in the morning sees the request first, knows whether the nights
+are free and what they are worth without opening the calendar, and answers with one press.

@@ -1,37 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useTranslations } from "next-intl";
 import { mappingDiff, type MappingRow } from "@pms/core";
 import { saveMappingsAction, type ConnectionView } from "../channels.actions";
-import { MappingEditor, type MappingLabels } from "../mapping-editor";
-import { fill } from "../fill";
+import { MappingEditor } from "../mapping-editor";
 import { Alert, Button } from "@/components/ui";
 
-/** Raw messages from `channels.mapping`, filled here. */
-export interface ConnectionMappingLabels {
-  liveTitle: string;
-  startSelling: string;
-  stopSelling: string;
-  move: string;
-  save: string;
-  saveLive: string;
-  saving: string;
-  saved: string;
-  savedLive: string;
-  failed: string;
-  editor: MappingLabels;
-}
-
 /** MAP-4: on a live connection the change is spelled out before saving, and the button says what it does. */
-export function ConnectionMapping({
-  view,
-  channel,
-  labels: L,
-}: {
-  view: ConnectionView;
-  channel: string;
-  labels: ConnectionMappingLabels;
-}) {
+export function ConnectionMapping({ view, channel }: { view: ConnectionView; channel: string }) {
+  const t = useTranslations("channels.mapping");
   const [rows, setRows] = useState<MappingRow[]>(view.mappings);
   const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
@@ -62,9 +40,9 @@ export function ConnectionMapping({
           changed: r.diff.changed.length,
           channel,
         };
-        setSaved(`${fill(L.saved, counts)}${live ? ` ${fill(L.savedLive, counts)}` : ""}`);
+        setSaved(`${t("saved", counts)}${live ? ` ${t("savedLive", counts)}` : ""}`);
       } catch (e) {
-        setError(e instanceof Error && e.message ? e.message : L.failed);
+        setError(e instanceof Error && e.message ? e.message : t("failed"));
       }
     });
   return (
@@ -75,7 +53,6 @@ export function ConnectionMapping({
         suggestions={view.suggestions}
         rows={rows}
         onChange={setRows}
-        labels={L.editor}
       />
       {saved ? <Alert tone="success">{saved}</Alert> : null}
       {error ? <Alert>{error}</Alert> : null}
@@ -84,16 +61,16 @@ export function ConnectionMapping({
           className="rounded-md border border-warning/50 bg-warning-soft p-3 text-sm"
           data-testid="mapping-diff"
         >
-          <p className="font-medium">{fill(L.liveTitle, { channel })}</p>
+          <p className="font-medium">{t("liveTitle", { channel })}</p>
           <ul className="list-disc ps-5 text-xs">
             {diff.startsSelling.map((r) => (
               <li key={`s${r.ratePlanId}`}>
-                {fill(L.startSelling, { plan: plan(r.ratePlanId), ...room(r) })}
+                {t("startSelling", { plan: plan(r.ratePlanId), ...room(r) })}
               </li>
             ))}
             {diff.stopsSelling.map((r) => (
               <li key={`x${r.ratePlanId}`}>
-                {fill(L.stopSelling, { plan: plan(r.ratePlanId), ...room(r) })}
+                {t("stopSelling", { plan: plan(r.ratePlanId), ...room(r) })}
               </li>
             ))}
             {diff.changed.map((r) => {
@@ -101,7 +78,7 @@ export function ConnectionMapping({
               const to = room(r.after);
               return (
                 <li key={`c${r.after.ratePlanId}`}>
-                  {fill(L.move, {
+                  {t("move", {
                     plan: plan(r.after.ratePlanId),
                     fromRoom: from.room,
                     fromRate: from.rate,
@@ -120,7 +97,7 @@ export function ConnectionMapping({
         onClick={save}
         data-testid="save-mappings"
       >
-        {pending ? L.saving : live && changed ? fill(L.saveLive, { channel }) : L.save}
+        {pending ? t("saving") : live && changed ? t("saveLive", { channel }) : t("save")}
       </Button>
     </div>
   );

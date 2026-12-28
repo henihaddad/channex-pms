@@ -140,6 +140,12 @@ Load reference: 200 properties, 40 room types each, 3 years of history, 500
 bookings/day, 2k messages/day on commodity hardware (4 vCPU API, 4 vCPU worker,
 managed Postgres).
 
+What a page costs depends on the organization that opens it, never on how many others the
+installation serves. `rate_day` and `availability_day` hold hundreds of rows for every place and are
+indexed by place, so a question about an organization goes through its places (`ofItsPlaces`,
+`lastSentAt` in `packages/db`); a question that a page or the worker asks often has an index of its
+own. What only one page shows is asked by that page, not by the frame around every page.
+
 ## 13.8 Accessibility, i18n and usability
 
 - **WCAG 2.2 AA** across the staff console, booking engine and guest portal; audited

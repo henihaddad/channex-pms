@@ -1,11 +1,13 @@
 import { cache } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
-import { Card, Chip, PageTitle } from "@/components/ui";
+import { ClientMessages } from "@/components/client-messages";
+import { Card, Chip, PageHeader } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { day } from "@/lib/format";
 import { listPropertiesBrief, loadConnection } from "../channels.actions";
 import { channelOf } from "../channel-meta";
-import { mappingLabels } from "../mapping-labels";
+import { EventLine } from "../event-line";
+import { issueTexts } from "../words";
 import { ConnectionMapping } from "./connection-mapping";
 import { ActivateButton } from "./activate-button";
 import { AirbnbImport } from "../airbnb-import";
@@ -37,11 +39,13 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
   const channel = channelOf(c.adapterCode).name;
   const state = STATES.includes(c.state) ? c.state : "draft";
   const settings = Object.entries(c.settings);
+  const title = `${c.propertyTitle} · ${channel}`;
   return (
     <div className="space-y-6">
-      <PageTitle>
-        {c.propertyTitle} · {channel}
-      </PageTitle>
+      <PageHeader
+        title={title}
+        crumb={[{ href: "/channels", label: t("title") }, { label: title }]}
+      />
       <Card>
         <p
           className="flex flex-wrap items-center gap-2 text-sm text-muted"
@@ -63,8 +67,11 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
             {t(`states.${state}`)}
           </Chip>
           {c.readiness.ready
-            ? td("ready")
-            : td("notReady", { issues: c.readiness.issues.join("; ") })}
+            ? td(c.state === "active" ? "live" : "ready", { channel })
+            : td(c.state === "active" ? "liveNotReady" : "notReady", {
+                channel,
+                issues: issueTexts(c.readiness.issues, t),
+              })}
         </p>
         {c.expectedRemovalDate ? (
           <p className="mt-2 text-sm text-danger" data-testid="removal-scheduled">
@@ -103,23 +110,9 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
         </Card>
       ) : null}
       <Card title={tm("title", { channel })}>
-        <ConnectionMapping
-          view={v}
-          channel={channel}
-          labels={{
-            liveTitle: tm.raw("liveTitle") as string,
-            startSelling: tm.raw("startSelling") as string,
-            stopSelling: tm.raw("stopSelling") as string,
-            move: tm.raw("move") as string,
-            save: tm("save"),
-            saveLive: tm.raw("saveLive") as string,
-            saving: tm("saving"),
-            saved: tm.raw("saved") as string,
-            savedLive: tm.raw("savedLive") as string,
-            failed: tw("failed"),
-            editor: await mappingLabels(),
-          }}
-        />
+        <ClientMessages namespaces={["channels.mapping"]}>
+          <ConnectionMapping view={v} channel={channel} />
+        </ClientMessages>
       </Card>
       {c.state !== "active" && c.state !== "removed" ? (
         <Card title={td("activateTitle")}>
@@ -141,13 +134,8 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
         <Card title={t("events")}>
           <ul className="text-sm">
             {v.events.map((e) => (
-              <li key={e.id} className="border-t border-border py-1 first:border-t-0">
-                {e.severity === "p1" ? (
-                  <Chip size="sm" color="danger" className="me-2">
-                    {t("board.attention")}
-                  </Chip>
-                ) : null}
-                {e.message}
+              <li key={e.id} className="border-t border-border py-2 first:border-t-0">
+                <EventLine event={e} />
               </li>
             ))}
           </ul>

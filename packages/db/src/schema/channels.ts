@@ -17,20 +17,24 @@ const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "string
 const now = () => sql`now()`;
 
 /** Org-level shared OTA credentials / OAuth tokens (spec 03 §3.4, CH-5). */
-export const channelAccount = pgTable("channel_account", {
-  id: uuid("id").primaryKey(),
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  adapterCode: text("adapter_code").notNull(),
-  label: text("label").notNull(),
-  credentialsEnc: text("credentials_enc"),
-  oauthTokensEnc: text("oauth_tokens_enc"),
-  oauthExpiresAt: ts("oauth_expires_at"),
-  state: text("state").notNull().default("active"), // active|expired|revoked
-  createdAt: ts("created_at").notNull().default(now()),
-  archivedAt: ts("archived_at"),
-});
+export const channelAccount = pgTable(
+  "channel_account",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    adapterCode: text("adapter_code").notNull(),
+    label: text("label").notNull(),
+    credentialsEnc: text("credentials_enc"),
+    oauthTokensEnc: text("oauth_tokens_enc"),
+    oauthExpiresAt: ts("oauth_expires_at"),
+    state: text("state").notNull().default("active"), // active|expired|revoked
+    createdAt: ts("created_at").notNull().default(now()),
+    archivedAt: ts("archived_at"),
+  },
+  (t) => [index("channel_account_org_idx").on(t.orgId)],
+);
 
 export const channelConnection = pgTable(
   "channel_connection",
@@ -61,7 +65,10 @@ export const channelConnection = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),
   },
-  (t) => [index("channel_connection_property_idx").on(t.propertyId)],
+  (t) => [
+    index("channel_connection_property_idx").on(t.propertyId),
+    index("channel_connection_org_idx").on(t.orgId),
+  ],
 );
 
 export const channelMapping = pgTable(

@@ -4,12 +4,14 @@ import {
   channelLabel,
   day,
   elapsed,
+  exactMoney,
   languageName,
   listed,
   money,
   nightRuns,
   nightsBetween,
   percent,
+  signed,
   stay,
 } from "./format";
 import { placeName } from "./place";
@@ -23,6 +25,16 @@ describe("format", () => {
     expect(money(-2500, "GBP", "en")).toBe("−£25");
     expect(money(-8050, "EUR", "fr")).toBe("−80,50\u00a0€");
     expect(money(null, "EUR", "en")).toBe("—");
+  });
+  it("puts a sign in front of its figure, in Arabic too", () => {
+    expect(signed(12, "12%")).toBe("+12%");
+    expect(signed(-4000, money(4000, "EUR", "en"))).toBe("−€40");
+    expect(signed(0, "0%")).toBe("0%");
+    // what the locale's own format writes: two marks, the sign, the digits, the currency
+    const own = new Intl.NumberFormat("ar", { style: "currency", currency: "EUR" }).format(-7.98);
+    expect(exactMoney(-798, "EUR", "ar").replace("−", "-")).toBe(own);
+    expect(money(-798, "EUR", "ar")).toBe("\u200f\u200e−7.98\u00a0€");
+    expect(signed(798, money(798, "EUR", "ar"), "ar")).toBe("\u200f\u200e+7.98\u00a0€");
   });
   it("writes money in the viewer's locale with the currency's own exponent", () => {
     expect(money(8050, "EUR", "fr")).toBe("80,50\u00a0€");
@@ -81,11 +93,11 @@ describe("money without a currency", () => {
   });
   it("says consecutive nights as one run", () => {
     expect(nightRuns(["2027-03-15"], "en")).toBe("15 Mar");
-    expect(nightRuns(["2027-03-15", "2027-03-16", "2027-03-17", "2027-03-26"], "en")).toMatch(
-      /^15\s?–\s?17 Mar, 26 Mar$/,
+    expect(nightRuns(["2027-03-15", "2027-03-16", "2027-03-17", "2027-03-26"], "en")).toBe(
+      "15–17 Mar, 26 Mar",
     );
-    expect(nightRuns(["2027-03-31", "2027-04-01"], "en")).toMatch(/^31 Mar\W+1 Apr$/);
-    expect(nightRuns(["2027-03-15", "2027-03-16"], "fr")).toMatch(/^15\W16 mars$/);
+    expect(nightRuns(["2027-03-31", "2027-04-01"], "en")).toBe("31 Mar – 1 Apr");
+    expect(nightRuns(["2027-03-15", "2027-03-16"], "fr")).toBe("15–16 mars");
     expect(nightRuns([], "en")).toBe("");
   });
 });

@@ -545,6 +545,9 @@ describe("closing April for one owner", () => {
   });
 });
 
+/** What the guest of one booking pays below: the stay and what was added to it. */
+let paidByGuest = 0;
+
 /** Spec 11 §11.6: the money queue reads the same rows these tests just created. */
 describe("what money needs from a person today", () => {
   const queue = () => asSystem(handle.db, ORG, (tx) => moneyQueue({ crypto, clock }, tx, ORG));
@@ -596,11 +599,12 @@ describe("what money needs from a person today", () => {
       });
   });
 
-  it("finds a folio that has been charged and not paid, and drops it once it is", async () => {
+  it("a guest who has arrived owes the whole stay and its extras, until they are paid", async () => {
     const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string; currency: string }>(
+      rawRows<{ id: string; currency: string; total: number }>(
         tx,
-        sql`select id, currency from booking where status <> 'cancelled' limit 1`,
+        sql`select id, currency, total_amount_minor::int as total from booking
+            where status <> 'cancelled' and arrival_date <= ${clock.today("UTC").toString()} limit 1`,
       ),
     );
     const folioId = Id.next();
@@ -618,18 +622,27 @@ describe("what money needs from a person today", () => {
             values (${Id.next()}, ${ORG}, ${folioId}, 'extra', 'Late checkout', '2026-05-02', 4500)`,
       ),
     );
-    const owing = (await queue()).unpaidFolios.find((f) => f.bookingId === b!.id);
-    expect(owing).toMatchObject({ balanceMinor: 4500, currency: b!.currency });
+    const owing = async () => (await queue()).unpaidFolios.find((f) => f.bookingId === b!.id);
+    const collects = (who: "ota" | "property") =>
+      asSystem(handle.db, ORG, (tx) =>
+        rawRows(tx, sql`update booking set payment_collect = ${who} where id = ${b!.id}`),
+      );
+    paidByGuest = b!.total + 4500;
+    expect(await owing()).toMatchObject({ balanceMinor: paidByGuest, currency: b!.currency });
+    // what a channel collects for the nights is not the guest's to pay here
+    await collects("ota");
+    expect(await owing()).toMatchObject({ balanceMinor: 4500 });
+    await collects("property");
 
     // paying it clears the row; a refund row is negative, so counting it would put it back
     await asSystem(handle.db, ORG, (tx) =>
       rawRows(
         tx,
         sql`insert into payment (id, org_id, folio_id, method, amount_minor, state)
-            values (${Id.next()}, ${ORG}, ${folioId}, 'card', 4500, 'captured')`,
+            values (${Id.next()}, ${ORG}, ${folioId}, 'card', ${paidByGuest}, 'captured')`,
       ),
     );
-    expect((await queue()).unpaidFolios.find((f) => f.bookingId === b!.id)).toBeUndefined();
+    expect(await owing()).toBeUndefined();
   });
 
   it("lists an instalment due today and ignores one due later", async () => {
@@ -681,7 +694,7 @@ describe("the financials overview", () => {
   it("lists payments in and expenses out, signed, newest first", async () => {
     const o = await overview();
     const payment = o.transactions.find((t) => t.kind === "payment");
-    expect(payment).toMatchObject({ amountMinor: 4500, method: "card", state: "captured" });
+    expect(payment).toMatchObject({ amountMinor: paidByGuest, method: "card", state: "captured" });
     for (const t of o.transactions.filter((x) => x.kind === "expense" || x.kind === "owner_payout"))
       expect(t.amountMinor).toBeLessThanOrEqual(0);
   });

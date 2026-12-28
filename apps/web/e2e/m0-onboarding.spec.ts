@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { pickOption } from "./ui";
+import { pickOption, readLog } from "./ui";
 
 /**
  * M0 exit criterion (spec 15): sign up, create an org, invite a colleague with a
@@ -44,9 +44,7 @@ test("sign up, invite a colleague, accept, and see it audited", async ({
   await expect(page.locator(".alert")).toContainText(`bob-${stamp}@example.com`);
 
   // the audit log shows the invitation and verifies
-  await page.goto("/settings/audit");
-  await expect(page.getByText(/chain intact/)).toBeVisible();
-  await expect(page.locator("code", { hasText: "member:invite" }).first()).toBeVisible();
+  await readLog(page, "member:invite");
 
   // fetch the invitation token through the test-only hook (console mailer logs it); use the API to read pending invites
   const invites = await request.get("/api/v1/test/last-invitation", {

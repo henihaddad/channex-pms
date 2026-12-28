@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   AMENITIES,
+  AMENITY_GROUPS,
   amenityId,
   amenityKey,
   distinctAmenities,
@@ -10,6 +11,11 @@ import {
 } from "./amenities.js";
 
 describe("amenities under one name", () => {
+  it("puts every one in exactly one group", () => {
+    const grouped: string[] = Object.values(AMENITY_GROUPS).flat();
+    expect([...grouped].sort()).toEqual([...AMENITIES].sort());
+  });
+
   it("reads what hosts type and what channels send as the same thing", () => {
     for (const said of ["Wi-Fi", "wifi", "WIRELESS_INTERNET", " wi–fi "])
       expect(amenityKey(said), said).toBe("wifi");

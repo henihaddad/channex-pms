@@ -6,9 +6,14 @@ export interface ThreadWords {
   when: (iso: string | null) => string;
   stay: (arrival: string | null, departure: string | null) => string;
   sla: (s: { breached: boolean; remainingMinutes: number | null }) => string;
+  /** What a message says; Airbnb's own notes ("inquiry") are codes and are told in words. */
+  said: (body: string) => string;
   /** "Tue 24 Nov, 09:00" in the property's time zone. */
   zoned: (iso: string, timeZone: string) => string;
 }
+
+/** What Airbnb writes into a conversation when a guest asks without words (docs: messages-collection). */
+const NOTES = new Set(["inquiry", "reservation_request", "alteration_request"]);
 
 export async function threadWords(now: Date): Promise<ThreadWords> {
   const [t, locale] = [await getTranslations("inbox"), await getLocale()];
@@ -47,6 +52,7 @@ export async function threadWords(now: Date): Promise<ThreadWords> {
         ? t("slaLeftHours", { hours: Math.floor(m / 60) })
         : t("slaLeft", { minutes: m });
     },
+    said: (body) => (NOTES.has(body) ? t(`inquiryKinds.${body}`) : body),
     zoned: (iso, timeZone) =>
       `${new Intl.DateTimeFormat(lang, {
         weekday: "short",

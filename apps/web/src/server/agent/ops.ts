@@ -38,6 +38,7 @@ import {
 } from "./conversation-ops";
 import { FEE_OPS } from "./fee-ops";
 import { PRICING_OPS } from "./pricing-ops";
+import { REQUEST_OPS } from "./request-ops";
 import { RULE_OPS } from "./rule-ops";
 import { STAY_OPS } from "./stay-ops";
 import { WORK_OPS } from "./work-ops";
@@ -969,6 +970,7 @@ export const OPS: readonly Op[] = [
   createReservation,
   ...STAY_OPS,
   cancelReservation,
+  ...REQUEST_OPS,
   listConversations,
   readConversation,
   sendMessage,

@@ -135,7 +135,7 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
       lastNight: String(fd.get("lastNight") ?? ""),
       note: String(fd.get("note") ?? ""),
     };
-    const { ownerId, ownerName } = await assertOwnerProperty(ctx, propertyId);
+    const { ownerId } = await assertOwnerProperty(ctx, propertyId);
     const from = values.dateFrom;
     const lastNight = values.lastNight;
     if (!ISO_DATE.test(from) || !ISO_DATE.test(lastNight) || lastNight < from)
@@ -161,7 +161,7 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
       dateTo: to,
       reason: "owner_stay",
       reducesAvailability: true,
-      note: values.note || `Owner stay: ${ownerName}`,
+      ...(values.note ? { note: values.note } : {}),
       ownerId,
       createdBy: ctx.userId,
     });

@@ -189,10 +189,15 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
             testId="statement-revenue"
             columns={[
               t("reservation"),
-              t("nightsIn", { month: monthYear(st.periodFrom, locale).split(" ")[0] ?? "" }),
+              {
+                label: t("nightsIn", {
+                  month: monthYear(st.periodFrom, locale).split(" ")[0] ?? "",
+                }),
+                card: "meta",
+              },
               { label: t("accommodation"), align: "end" },
               { label: t("channelFee"), align: "end" },
-              { label: t("net"), align: "end" },
+              { label: t("net"), align: "end", card: "aside" },
             ]}
             empty={t("noRevenue")}
             rows={reservations.map((r) => {
@@ -219,7 +224,12 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
           <h3 className="text-sm font-semibold text-foreground">{t("expensesAndFees")}</h3>
           <DataTable
             testId="statement-other"
-            columns={[t("item"), t("date"), { label: t("amount"), align: "end" }]}
+            columns={[
+              t("item"),
+              { label: t("date"), card: "meta" },
+              { label: t("amount"), align: "end", card: "aside" },
+            ]}
+            cards="phone"
             empty={t("noOtherLines")}
             rows={other.map((l) => [
               <span key="i">
@@ -261,12 +271,14 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                 )
                 .join(" · ")}
             </p>
-            <Table data-testid="statement-lines" dense>
+            <Table data-testid="statement-lines" dense cards="phone">
               <TBody>
                 {st.lines.map((l) => (
                   <Tr key={l.id} data-kind={l.kind}>
-                    <Td className="whitespace-nowrap">{dayMonth(l.date, locale)}</Td>
-                    <Td>
+                    <Td className="whitespace-nowrap" card="meta">
+                      {dayMonth(l.date, locale)}
+                    </Td>
+                    <Td card="title">
                       {l.bookingId ? (
                         <Link className="hover:underline" href={`/reservations/${l.bookingId}`}>
                           {l.description}
@@ -275,8 +287,12 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                         l.description
                       )}
                     </Td>
-                    <Td className="text-end tabular-nums">{fmt(l.amountMinor)}</Td>
-                    <Td className="text-muted">v{l.agreementVersion}</Td>
+                    <Td className="text-end tabular-nums" card="aside">
+                      {fmt(l.amountMinor)}
+                    </Td>
+                    <Td className="text-muted" card="hide">
+                      v{l.agreementVersion}
+                    </Td>
                   </Tr>
                 ))}
               </TBody>

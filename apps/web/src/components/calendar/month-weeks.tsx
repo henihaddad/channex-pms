@@ -18,8 +18,8 @@ import {
   type Stay,
 } from "@/components/calendar-shared";
 import { priceFigure } from "@/components/calendar-price";
-import { channelColour, channelInk, channelName } from "@/lib/channels";
-import { day, money, stay as stayRange } from "@/lib/format";
+import { channelColour, channelInk } from "@/lib/channels";
+import { channelLabel, day, money, stay as stayRange } from "@/lib/format";
 import { hasRooms, tipOn } from "./model";
 
 /** A stay or block inside one week row, in whole nights. */
@@ -192,7 +192,7 @@ export function MonthWeeks({
               day(d, locale),
               holiday,
               stay
-                ? `${stay.guest || L.guest} · ${channelName(stay.otaName)}`
+                ? `${stay.guest || L.guest} · ${channelLabel(stay.otaName, t("direct"))}`
                 : blocked
                   ? L.blocked
                   : money(v?.rate, currency, locale),
@@ -301,7 +301,7 @@ export function MonthWeeks({
                           p,
                           [
                             guest,
-                            channelName(s.otaName),
+                            channelLabel(s.otaName, t("direct")),
                             stayRange(s.from, s.to, locale),
                             s.state === "expected" ? null : t(`state.${s.state}`),
                           ]
@@ -319,7 +319,9 @@ export function MonthWeeks({
                                 color: channelInk(s.otaName),
                               },
                           <span dir="auto" className="truncate">
-                            {p.nights > 2 ? `${guest} · ${channelName(s.otaName)}` : guest}
+                            {p.nights > 2
+                              ? `${guest} · ${channelLabel(s.otaName, t("direct"))}`
+                              : guest}
                           </span>,
                           "month-stay",
                         ),

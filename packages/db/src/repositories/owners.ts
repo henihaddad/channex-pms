@@ -3,6 +3,7 @@ import {
   allocateOverNights,
   Id,
   providerCode,
+  usualCommissionBps,
   type AgreementTerms,
   type Crypto,
   type OwnerStayNight,
@@ -698,14 +699,7 @@ export class DrizzleOwnerRepository {
       const channel = providerCode(first.ota_name);
       const gross = amounts.reduce((a, b) => a + b, 0);
       // no reported commission on an OTA booking: label an estimate at the channel's usual rate (spec 17 §17.2)
-      const estimateBps =
-        channel === "booking_com"
-          ? 1500
-          : channel === "airbnb"
-            ? 300
-            : channel === "expedia"
-              ? 1800
-              : 0;
+      const estimateBps = usualCommissionBps(channel);
       const kind: StatementNight["otaCommissionKind"] =
         commissionTotal !== null && commissionTotal > 0
           ? "actual"

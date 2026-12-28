@@ -46,6 +46,7 @@ import { icalPath, icalToken } from "@/server/ical";
 import { HttpProblem } from "@/server/errors";
 import { airbnbAccount, importAirbnbListing } from "@/server/airbnb";
 import { ADAPTERS } from "@/api/schemas";
+import { issueTexts } from "./words";
 
 const byProperty = {
   scope: "property" as const,
@@ -375,7 +376,10 @@ export const createConnectionAction = withPermission<
     const s2 = s1.ok ? transition(s1.value, "mappings_saved") : s1;
     await ch.updateConnection(id, {
       state: s2.ok ? s2.value : "draft",
-      readiness: { ready: warnings.length === 0, issues: warnings.map((w) => w.message) },
+      readiness: {
+        ready: warnings.length === 0,
+        issues: [...new Set(warnings.map((w) => w.code))],
+      },
     });
     await ch.replaceMappings(id, input.mappings, () => Id.next());
     revalidatePath("/channels");
@@ -400,7 +404,11 @@ export const activateAction = withPermission<
         (fn) => fn(ctx.tx),
       );
       revalidatePath("/channels");
-      return { activated: r.activated, issues: r.readiness.issues };
+      const t = await getTranslations({ locale: ctx.locale, namespace: "channels" });
+      return {
+        activated: r.activated,
+        issues: r.readiness.issues.length > 0 ? [issueTexts(r.readiness.issues, t)] : [],
+      };
     } catch (e) {
       // the provider's refusal is the answer the operator needs (a hotel already connected
       // elsewhere, a rejected mapping); production hides thrown server errors, so it is returned
@@ -550,7 +558,10 @@ export const saveMappingsAction = withPermission<
     );
     const warnings = coverageWarnings(ours, rooms, mappings);
     await ch.updateConnection(connectionId, {
-      readiness: { ready: warnings.length === 0, issues: warnings.map((w) => w.message) },
+      readiness: {
+        ready: warnings.length === 0,
+        issues: [...new Set(warnings.map((w) => w.code))],
+      },
     });
     await ctx.audit.append({
       orgId: ctx.orgId,
@@ -723,7 +734,6 @@ export const syncConnectionsAction = withPermission<[FormData], void>(
     const remote = await c.provider.listChannels(idMap.property.remote, meta(ctx, "channel.list"));
     const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);
     const existing = await ch.listConnections(propertyId);
-    const t = await getTranslations({ locale: ctx.locale, namespace: "channels.detail" });
     for (const r of remote) {
       let rowId = existing.find((e) => e.channexChannelId === r.id)?.id;
       if (!rowId) {
@@ -747,11 +757,11 @@ export const syncConnectionsAction = withPermission<[FormData], void>(
       // signals for every channel are is_active and the mapping set, and the health poll asks
       // check_readiness for the real answer once the row exists
       const issues = [
-        ...(r.mappings.length === 0 ? [t("issueNoRooms")] : []),
+        ...(r.mappings.length === 0 ? ["no_rooms"] : []),
         ...(r.status === "permanent_error"
-          ? [t("issuePermanent")]
+          ? ["refused"]
           : r.status === "temporal_error"
-            ? [t("issueTemporary")]
+            ? ["not_answering"]
             : []),
       ];
       await ch.updateConnection(rowId, {

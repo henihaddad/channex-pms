@@ -33,7 +33,7 @@ import {
   Switch,
   useToast,
 } from "@/components/ui";
-import { day, dayMonth, money } from "@/lib/format";
+import { colon, day, dayMonth, money, signed } from "@/lib/format";
 import { PriceChart } from "./price-chart";
 import type { PreviewNight, PricingDetail } from "./types";
 import { undoPrices } from "./undo";
@@ -305,7 +305,7 @@ export function PricingStudio({ detail }: { detail: PricingDetail }) {
         <Card
           title={
             chosen
-              ? `${day(chosen.d, locale)}: ${t("why", { price: amount(chosen.p) })}`
+              ? day(chosen.d, locale) + colon(locale) + t("why", { price: amount(chosen.p) })
               : t("whyPick")
           }
           data-testid="why-card"
@@ -377,8 +377,8 @@ export function PricingStudio({ detail }: { detail: PricingDetail }) {
               <p className="flex flex-wrap items-baseline gap-x-3">
                 <span className="font-display text-3xl font-bold tracking-tight tabular-nums">
                   {t("replayRange", {
-                    low: signed(replay.carefulMinor, amount),
-                    high: signed(replay.hopefulMinor, amount),
+                    low: about(replay.carefulMinor, amount, locale),
+                    high: about(replay.hopefulMinor, amount, locale),
                   })}
                 </span>
                 <span className="text-sm text-muted">
@@ -625,7 +625,11 @@ export function PricingStudio({ detail }: { detail: PricingDetail }) {
         }
       />
       <span className="sr-only" aria-live="polite">
-        {busy ? "" : preview ? `${dayMonth(today, locale)}: ${amount(preview.baseMinor)}` : ""}
+        {busy
+          ? ""
+          : preview
+            ? dayMonth(today, locale) + colon(locale) + amount(preview.baseMinor)
+            : ""}
       </span>
     </div>
   );
@@ -642,9 +646,9 @@ const withCurrent = (usual: number[], current: number | null): number[] =>
   current === null || usual.includes(current) ? usual : [...usual, current].sort((a, b) => a - b);
 
 /** An estimate, so in whole units: "+€1,240", "−€635". */
-const signed = (minor: number, amount: (v: number) => string): string => {
+const about = (minor: number, amount: (v: number) => string, locale: string): string => {
   const whole = Math.round(minor / 100) * 100;
-  return whole > 0 ? `+${amount(whole)}` : amount(whole);
+  return signed(whole, amount(Math.abs(whole)), locale);
 };
 
 function PriceField({

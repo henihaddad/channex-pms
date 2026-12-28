@@ -73,7 +73,7 @@ export default async function PaymentRulesPage() {
             "",
             { label: t("before"), align: "end" },
             { label: t("after"), align: "end" },
-            t("status"),
+            { label: t("status"), card: "aside" },
           ]}
           rows={[
             [
@@ -128,9 +128,15 @@ export default async function PaymentRulesPage() {
             items={[
               [
                 v.processor.name,
-                <Chip key="p" color={v.processor.configured ? "success" : "warning"} size="sm">
-                  {v.processor.configured ? t("connected") : t("testMode")}
-                </Chip>,
+                v.processor.configured ? (
+                  <Chip key="p" color="success" size="sm">
+                    {t("connected")}
+                  </Chip>
+                ) : (
+                  <span key="p" className="text-warning">
+                    {t("testMode")}
+                  </span>
+                ),
               ],
               [t("channelCollected"), t("channelCollectedValue")],
             ]}

@@ -178,7 +178,8 @@ Deferred, but the statement data model already supports it.
   and OTA-withheld taxes are allocated over all its nights by amount, so a night's share is the
   same whichever period bills it; the cleaning fee (a service named "clean…") sits on the first
   night. Commission is `actual` when the booking reports it; otherwise an `estimate` at the
-  channel's usual rate (Booking.com 15 %, Airbnb 3 %, Expedia 18 %), labelled on the line and
+  channel's usual rate (Airbnb 15.5 %, Booking.com 15 %, Vrbo 12 %, Expedia 18 %: what they keep
+  from hosts with connected software since autumn 2026), labelled on the line and
   counted in the review flags. For a stay sold here the cleaning fee and the taxes are read from the
   booking's own terms ([10 §10.2b](./10-booking-engine.md#102b-what-a-direct-stay-costs)). Until
   December 2026 no statement carried a cleaning fee or a withheld tax; the next statement of a period

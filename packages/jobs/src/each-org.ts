@@ -1,4 +1,4 @@
-import { rawRows, sql, withoutTenant, type Db } from "@pms/db";
+import { rawRows, sql, withoutTenant, type Db, type Tx } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 
 /**
@@ -17,6 +17,15 @@ export async function eachOrg(
     } catch (e) {
       log.error({ orgId, job, err: e instanceof Error ? e.message : String(e) }, "org.run.failed");
     }
+}
+
+/** The customer's own clock: the time zone of their oldest place. */
+export async function orgZone(tx: Tx, orgId: string): Promise<string> {
+  const [p] = await rawRows<{ timezone: string }>(
+    tx,
+    sql`select timezone from property where org_id = ${orgId} and archived_at is null order by created_at limit 1`,
+  );
+  return p?.timezone ?? "UTC";
 }
 
 /** Every customer with at least one place. */

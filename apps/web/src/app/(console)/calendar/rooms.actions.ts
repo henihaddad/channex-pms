@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import type { RoomMove } from "@pms/core";
+import { BLOCK_REASONS, type RoomMove } from "@pms/core";
 import { withPermission } from "@/server/with-permission";
 import {
   assignWaiting,
@@ -11,6 +11,7 @@ import {
   moveRooms,
   unblockRoom,
   type RoomsMoved,
+  type Blocked,
 } from "@/server/rooms";
 import {
   changeStay,
@@ -126,20 +127,21 @@ const blockInput = z
     unitId: uuid,
     from: iso,
     lastNight: iso,
-    reason: z.enum(["maintenance", "owner_stay", "staff", "renovation"]),
+    reason: z.enum(BLOCK_REASONS),
     note: z.string().max(500).optional(),
   })
   .refine((i) => i.from <= i.lastNight, { path: ["lastNight"] });
 
 /** Take a room off sale for some nights, from the calendar. */
-export const blockRoomAction = withPermission<
-  [z.infer<typeof blockInput>],
-  { ok: true; blockId: string } | { ok: false; guest: string; room: string }
->("block:manage", { ...inProperty, schema: blockInput }, async (ctx, i) => {
-  const r = await blockRoom(ctx, i);
-  if (r.ok) revalidatePath("/operations/blocks");
-  return r;
-});
+export const blockRoomAction = withPermission<[z.infer<typeof blockInput>], Blocked>(
+  "block:manage",
+  { ...inProperty, schema: blockInput },
+  async (ctx, i) => {
+    const r = await blockRoom(ctx, i);
+    if (r.ok) revalidatePath("/operations/blocks");
+    return r;
+  },
+);
 
 const unblockInput = z.object({ propertyId: uuid, blockId: uuid });
 

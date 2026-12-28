@@ -4,7 +4,7 @@ import {
   OAuthMetadataSchema,
   OAuthProtectedResourceMetadataSchema,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
-import { pickOption, TOOLS } from "./ui";
+import { pickOption, readLog, TOOLS } from "./ui";
 
 /**
  * "Sign in with OTAbridge" (spec 04 §4.7b), walked as an MCP client walks it: discover the
@@ -317,8 +317,7 @@ test("an MCP client connects by OAuth: discover, register, consent, PKCE, refres
     priceMinor: 14200,
   });
   expect(set.isError, set.text).toBe(false);
-  await page.goto("/settings/audit");
-  await expect(page.getByText(/chain intact/)).toBeVisible();
+  await readLog(page, "ari:update_rate");
   await expect(page.getByText("via E2E Claude (localhost)").first()).toBeVisible();
 
   // RFC 7009: revoking the access token ends that token; the refresh token still works

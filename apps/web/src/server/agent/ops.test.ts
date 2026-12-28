@@ -48,6 +48,8 @@ describe("agent operations", () => {
         "quote_stay",
         "create_reservation",
         "cancel_reservation",
+        "list_booking_requests",
+        "answer_booking_request",
         "list_conversations",
         "read_conversation",
         "send_message",

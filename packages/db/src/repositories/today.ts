@@ -1,6 +1,7 @@
 import { AUTOMATED_RATE_SOURCES } from "@pms/core";
 import { sql } from "drizzle-orm";
 import { rawRows, type Tx } from "../tenant.js";
+import { lastSentAt, ofItsPlaces } from "./its-places.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { payoutStillFailed } from "./owners.js";
 
@@ -122,7 +123,7 @@ export class DrizzleTodayRepository {
           (count(*) filter (where b.arrival_date = ${today} and exists (select 1 from pre_checkin pc where pc.booking_id = b.id and pc.completed_at is not null)))::int as "formsDone",
           (count(*) filter (where b.departure_date = ${today}))::int as departures,
           (select count(*) from turnover_task t where t.org_id = ${this.orgId} and t.date = ${today} and t.is_same_day and t.cancelled_at is null)::int as changeovers,
-          greatest((select max(synced_at) from rate_day where org_id = ${this.orgId}), (select max(synced_at) from availability_day where org_id = ${this.orgId}))::text as "lastSyncAt",
+          ${lastSentAt(this.orgId)}::text as "lastSyncAt",
           (select case when count(distinct nullif(address->>'city', '')) = 1 then max(address->>'city') end from property where org_id = ${this.orgId} and archived_at is null) as city,
           exists (select 1 from booking where org_id = ${this.orgId}) as "anyBooking"
         from booking b where b.org_id = ${this.orgId} and b.status <> 'cancelled' and (b.arrival_date = ${today} or b.departure_date = ${today})`,
@@ -363,8 +364,8 @@ export class DrizzleTodayRepository {
       this.tx,
       sql`select p.id as "propertyId", p.title as "propertyTitle",
           (count(*) filter (where x.sync_state = 'failed'))::int as refused, (count(*) filter (where x.sync_state = 'conflicted'))::int as different
-        from (select property_id, sync_state from rate_day where org_id = ${this.orgId} and sync_state in ('failed', 'conflicted')
-              union all select property_id, sync_state from availability_day where org_id = ${this.orgId} and sync_state in ('failed', 'conflicted')) x
+        from (select property_id, sync_state from rate_day where ${ofItsPlaces(this.orgId)} and sync_state in ('failed', 'conflicted')
+              union all select property_id, sync_state from availability_day where ${ofItsPlaces(this.orgId)} and sync_state in ('failed', 'conflicted')) x
         join property p on p.id = x.property_id and p.archived_at is null
         group by p.id, p.title order by p.title`,
     );

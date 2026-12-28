@@ -14,8 +14,8 @@ import {
 } from "@/components/calendar-shared";
 import { parsePrice, priceInput } from "@/components/calendar-price";
 import { Button } from "@/components/ui";
-import { channelColour, channelName } from "@/lib/channels";
-import { money, stay as stayRange } from "@/lib/format";
+import { channelColour } from "@/lib/channels";
+import { channelLabel, money, stay as stayRange } from "@/lib/format";
 import { KeptNote } from "./kept";
 import { hasRooms, tipOn } from "./model";
 import { SmartNight, useNight } from "./night-details";
@@ -185,7 +185,7 @@ export function MonthSheet({
                   {s.guest || t("guest")}
                 </span>
                 <span className="shrink-0 text-xs text-muted">
-                  {channelName(s.otaName)} · {stayRange(s.from, s.to, locale)}
+                  {channelLabel(s.otaName, t("direct"))} · {stayRange(s.from, s.to, locale)}
                 </span>
               </button>
             </li>

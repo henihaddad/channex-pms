@@ -1,9 +1,12 @@
 import {
   autoAssign,
+  type BlockReason,
   checkRoomMoves,
   Id,
   LocalDate,
+  placeName,
   roomsForNew,
+  type RoomState,
   type RoomMove,
   type RoomPlan,
   type RoomProblem,
@@ -16,7 +19,7 @@ import {
   sql,
   type PropertyRoomPlan,
 } from "@pms/db";
-import { planPlace, recomputeAvailability, type RoomChange } from "@pms/jobs";
+import { planPlace, recomputeAvailability, recountNights, type RoomChange } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -290,28 +293,36 @@ export interface BlockInput {
   /** First and last night, both blocked. */
   from: string;
   lastNight: string;
-  reason: "maintenance" | "owner_stay" | "staff" | "renovation";
+  reason: BlockReason;
   note?: string | undefined;
   /** The repair it is kept free for. */
   issueId?: string | undefined;
 }
 
-/** Keep a room free of guests for some nights. Refused while a stay sleeps in it on one of them. */
-export async function blockRoom(
+export type Blocked = { ok: true; blockId: string } | { ok: false; guest: string; room: string };
+
+/** The room with whoever sleeps in it on one of these nights, held until the change is made. */
+async function lookInto(
   ctx: ActorCtx,
-  i: BlockInput,
-): Promise<{ ok: true; blockId: string } | { ok: false; guest: string; room: string }> {
-  const to = LocalDate.parse(i.lastNight).plusDays(1).toString();
+  room: { propertyId: string; unitId: string; from: string; to: string },
+): Promise<{ unit: PropertyRoomPlan["units"][number]; guest: string | null }> {
   const rooms = new DrizzleRoomsRepository(ctx.tx);
-  await rooms.lockProperty(i.propertyId);
-  const plan = await rooms.plan(i.propertyId, i.from, to);
-  const unit = plan.units.find((u) => u.id === i.unitId);
+  await rooms.lockProperty(room.propertyId);
+  const plan = await rooms.plan(room.propertyId, room.from, room.to);
+  const unit = plan.units.find((u) => u.id === room.unitId);
   if (!unit) throw notFound("Room");
   const alone = plan.units.filter((u) => u.roomTypeId === unit.roomTypeId).length === 1;
   const inIt = plan.stays.find(
-    (s) => s.unitId === i.unitId || (alone && s.roomTypeId === unit.roomTypeId),
+    (s) => s.unitId === unit.id || (alone && s.roomTypeId === unit.roomTypeId),
   );
-  if (inIt) return { ok: false, guest: inIt.guest, room: unit.name };
+  return { unit, guest: inIt ? inIt.guest : null };
+}
+
+/** Keep a room free of guests for some nights. Refused while a stay sleeps in it on one of them. */
+export async function blockRoom(ctx: ActorCtx, i: BlockInput): Promise<Blocked> {
+  const to = LocalDate.parse(i.lastNight).plusDays(1).toString();
+  const { unit, guest } = await lookInto(ctx, { ...i, to });
+  if (guest !== null) return { ok: false, guest, room: unit.name };
   const blockId = Id.next();
   await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).insertBlock({
     id: blockId,
@@ -368,4 +379,137 @@ export async function unblockRoom(
       "block_cancelled",
     );
   await replanProperty(ctx, propertyId);
+}
+
+/** The block as it was, unless a guest has taken one of its nights since. */
+export async function restoreBlock(
+  ctx: ActorCtx,
+  propertyId: string,
+  blockId: string,
+): Promise<Blocked> {
+  const [b] = await rawRows<{
+    unitId: string | null;
+    roomTypeId: string;
+    from: string;
+    to: string;
+    reason: string;
+  }>(
+    ctx.tx,
+    sql`select unit_id as "unitId", room_type_id as "roomTypeId", date_from::text as "from",
+          date_to::text as "to", reason
+        from unit_block where id = ${blockId} and property_id = ${propertyId}`,
+  );
+  if (!b) throw notFound("Block");
+  if (b.unitId !== null) {
+    const { unit, guest } = await lookInto(ctx, { propertyId, ...b, unitId: b.unitId });
+    if (guest !== null) return { ok: false, guest, room: unit.name };
+  }
+  await ctx.tx.execute(sql`update unit_block set cancelled_at = null where id = ${blockId}`);
+  await recomputeAvailability(
+    ctx.tx,
+    ctx.orgId,
+    propertyId,
+    b.roomTypeId,
+    b.from,
+    b.to,
+    Date.now(),
+    "block",
+  );
+  if (leavesACleanBehind(b.reason)) await replanProperty(ctx, propertyId);
+  return { ok: true, blockId };
+}
+
+export interface NightsOffSale {
+  id: string;
+  propertyId: string;
+  /** The place's name, with the room's where it has several; the room is null for "any of a type". */
+  place: string;
+  anyRoom: boolean;
+  from: string;
+  lastNight: string;
+  reason: string;
+  offSale: boolean;
+  note: string | null;
+  owner: string | null;
+  repairId: string | null;
+  /** Under way today, at the place. */
+  now: boolean;
+}
+export interface RoomNow {
+  id: string;
+  propertyId: string;
+  name: string;
+  state: string;
+}
+
+/** Every room with its state, and the nights kept off sale from today on. */
+export async function roomsNow(
+  ctx: ActorCtx,
+  nowMs: number,
+): Promise<{ rooms: RoomNow[]; blocks: NightsOffSale[] }> {
+  const today = sql`(${new Date(nowMs).toISOString()}::timestamptz at time zone p.timezone)::date`;
+  const rooms = await rawRows<Omit<RoomNow, "name"> & { title: string; room: string }>(
+    ctx.tx,
+    sql`select u.id, u.property_id as "propertyId", p.title, u.name as room, u.status as state
+        from unit u join property p on p.id = u.property_id
+        where u.archived_at is null and p.archived_at is null
+        order by p.title, u.name`,
+  );
+  const blocks = await rawRows<
+    Omit<NightsOffSale, "place" | "anyRoom"> & { title: string; room: string | null }
+  >(
+    ctx.tx,
+    // stays that owners booked used to carry their name as a note
+    sql`select b.id, b.property_id as "propertyId", p.title, u.name as room, b.reason,
+          nullif(b.note, 'Owner stay: ' || coalesce(o.name, '')) as note,
+          b.date_from::text as "from", (b.date_to - 1)::text as "lastNight",
+          b.reduces_availability as "offSale", o.name as owner, b.maintenance_issue_id as "repairId",
+          b.date_from <= ${today} as now
+        from unit_block b join property p on p.id = b.property_id
+        left join unit u on u.id = b.unit_id left join owner o on o.id = b.owner_id
+        where b.cancelled_at is null and p.archived_at is null and b.date_to > ${today}
+        order by b.date_from, p.title, u.name`,
+  );
+  return {
+    rooms: rooms
+      .map(({ title, room, ...r }) => ({ ...r, name: placeName(title, room) }))
+      .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true })),
+    blocks: blocks.map(({ title, room, ...b }) => ({
+      ...b,
+      place: placeName(title, room),
+      anyRoom: room === null,
+    })),
+  };
+}
+
+/**
+ * What somebody found a room to be. Out of order takes it off sale for as long as it lasts, so
+ * every night of the calendar is counted again. Answers what it was, and the stays still to come
+ * in a room no guest can stay in.
+ */
+export async function setRoomState(
+  ctx: ActorCtx,
+  i: { propertyId: string; unitId: string; state: RoomState },
+): Promise<{ was: string; stays: number }> {
+  const c = await container();
+  const [u] = await rawRows<{ was: string; stays: number }>(
+    ctx.tx,
+    sql`select u.status as was,
+          (select count(*)::int from booking_room br join booking b on b.id = br.booking_id
+            where b.status <> 'cancelled'
+              and (br.assigned_unit_id = u.id
+                or (br.assigned_unit_id is null and br.room_type_id = u.room_type_id and not exists (
+                  select 1 from unit o
+                  where o.room_type_id = u.room_type_id and o.id <> u.id and o.archived_at is null)))
+              and br.checkout_date > (${c.clock.now().toString()}::timestamptz at time zone p.timezone)::date
+          ) as stays
+        from unit u join property p on p.id = u.property_id
+        where u.id = ${i.unitId} and u.property_id = ${i.propertyId}
+        for no key update of u`,
+  );
+  if (!u) throw notFound("Room");
+  await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).setUnitStatus(i.unitId, i.state);
+  if (u.was !== i.state && (u.was === "out_of_order" || i.state === "out_of_order"))
+    await recountNights(ctx.tx, ctx.orgId, i.propertyId, Date.now(), "unit_status");
+  return { was: u.was, stays: i.state === "out_of_order" ? u.stays : 0 };
 }

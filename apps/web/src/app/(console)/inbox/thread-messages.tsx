@@ -2,8 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { DEFAULT_SLA, detectLanguage } from "@pms/core";
 import { Dotted } from "@/components/dotted";
 import { SubmitButton, cn } from "@/components/ui";
-import { dayMonth, elapsed, languageName } from "@/lib/format";
-import { RequestCard } from "../reservations/requests/request-card";
+import { elapsed, languageName, stay } from "@/lib/format";
 import {
   answerNeededAction,
   retryMessageAction,
@@ -69,19 +68,22 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
     );
   return (
     <>
-      {open.request ? (
-        <RequestCard r={open.request} compact timeZone={open.timeZone} />
-      ) : open.inquiry ? (
+      {open.inquiry ? (
         <div
           className="rounded-2xl bg-accent-soft px-3 py-2 text-xs text-accent-soft-foreground"
           data-testid="inquiry-card"
         >
           <p className="font-semibold">{t(`inquiryKinds.${open.inquiry.kind}`)}</p>
           <p>
-            {open.inquiry.checkIn ? dayMonth(open.inquiry.checkIn, locale) : "?"} →{" "}
-            {open.inquiry.checkOut ? dayMonth(open.inquiry.checkOut, locale) : "?"} ·{" "}
-            {t("guestsCount", { n: open.inquiry.guests ?? 0 })}
-            {open.inquiry.priceText ? ` · ${open.inquiry.priceText}` : ""}
+            <Dotted
+              parts={[
+                open.inquiry.checkIn && open.inquiry.checkOut
+                  ? stay(open.inquiry.checkIn, open.inquiry.checkOut, locale)
+                  : null,
+                open.inquiry.guests ? t("guestsCount", { n: open.inquiry.guests }) : null,
+                open.inquiry.priceText,
+              ]}
+            />
           </p>
           {open.inquiry.deadline ? (
             <p className="text-danger">
@@ -91,6 +93,19 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
         </div>
       ) : null}
       {shown.map((m) => {
+        // the channel's own note, not somebody's words
+        if (m.authorType === "system")
+          return (
+            <p
+              key={m.id}
+              className="scroll-mt-24 self-center rounded-2xl bg-default px-2.5 py-1 text-center text-xs text-muted"
+              data-testid="message"
+              data-kind="system"
+              {...(m === lastInbound ? { "data-last-inbound": true } : {})}
+            >
+              <Dotted parts={[words.said(m.body), words.when(m.sentAt)]} />
+            </p>
+          );
         const out = m.direction === "outbound";
         const note = m.kind === "note";
         const theirWords =
@@ -102,11 +117,9 @@ export async function ThreadMessages({ open, words }: { open: ThreadView; words:
             ? tr("automatic", { about })
             : m.authorType === "automation"
               ? `${t("automation")} · ${m.automationRuleName ?? ""}${m.automationRuleVersion ? ` v${m.automationRuleVersion}` : ""}`
-              : m.authorType === "system"
-                ? t("system")
-                : m.authorType === "guest"
-                  ? (detail.guestName.split(" ")[0] ?? detail.guestName)
-                  : (m.authorName ?? t("row.you"));
+              : m.authorType === "guest"
+                ? (detail.guestName.split(" ")[0] ?? detail.guestName)
+                : (m.authorName ?? t("row.you"));
         return (
           <div
             key={m.id}

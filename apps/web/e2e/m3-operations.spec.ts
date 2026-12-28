@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { hydrated } from "./sample";
-import { fillDate } from "./ui";
+import { fillDate, readLog } from "./ui";
 
 /**
  * M3 exit (spec 15): a staff booking on the single creation path generates a
@@ -163,7 +163,5 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await expect(folio).toContainText("Late check-out");
   await folio.getByTestId("issue-invoice").click();
   await expect(page.getByTestId("folio").first()).toContainText("INV-");
-  await page.goto("/settings/audit");
-  await expect(page.locator("code", { hasText: "booking:read_pii" }).first()).toBeVisible();
-  await expect(page.locator("code", { hasText: "access_credential:issue" }).first()).toBeVisible();
+  await readLog(page, "booking:read_pii", "access_credential:issue");
 });

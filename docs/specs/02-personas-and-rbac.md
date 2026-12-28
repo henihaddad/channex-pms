@@ -293,6 +293,11 @@ access).
   an action without such a dialog goes to `/step-up` and comes back. Writing down money that came
   another way (cash, a transfer) and asking a guest to pay touch no card: they need `folio:update`
   and no password.
+- **The activity log is for people.** Settings → Activity log says in words who did what to which
+  booking, place or person, by day, with a link to it, and which app or key it came through. It can
+  be narrowed to one person, to the guests, to the work done by itself, or to one area. What
+  somebody only opened is left out until asked for, except door codes and card details, which always
+  show. "Check the log" reads the whole chain and says whether every entry is as it was written.
 - **Optional four-eyes mode** (per org) for bulk ARI operations above a configurable
   blast radius, and for owner payouts above a configurable amount.
 - Enforceable IP allowlists per grant for `service_account` and `platform_operator`.

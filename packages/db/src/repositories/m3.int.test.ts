@@ -420,6 +420,13 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       unacknowledged: true,
       credentials: 0,
     });
+    // who comes next stands first; once everybody has left, the latest stay does
+    const later = await run((tx) =>
+      new DrizzleReservationRepository(tx, ORG, crypto).list({}, "2026-12-01"),
+    );
+    const byArrival = [...all.rows].sort((a, b) => a.arrivalDate.localeCompare(b.arrivalDate));
+    expect(all.rows).toEqual(byArrival);
+    expect(later.rows.map((r) => r.id)).toEqual(byArrival.map((r) => r.id).reverse());
     const arrivals = await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).list(
         { view: "arrivals_today" },

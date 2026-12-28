@@ -6,7 +6,7 @@ import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
 import { Button, Card, Checkbox, Dialog, EmptyState, LinkButton } from "@/components/ui";
 import { undoPrices } from "@/components/smart-pricing/undo";
-import { channelLabel, day, elapsed, listed, money, nightsBetween } from "@/lib/format";
+import { channelLabel, colon, day, elapsed, listed, money, nightsBetween } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import { useRemembered } from "@/lib/use-remembered";
 import type { EmptyPlace, TodayView, WaitingGuest } from "@/server/today";
@@ -34,6 +34,8 @@ export interface LinkNeed {
   sub: string;
   href: string;
   cta: string;
+  /** Its time runs out today: above everything else. */
+  first?: boolean;
   alert?: boolean;
 }
 
@@ -155,6 +157,23 @@ export function NeedsYou({
     things += 1;
   };
   const doneOf = (kind: Kind) => lines.push(...doneRows(kind));
+
+  const elsewhere = (l: LinkNeed) =>
+    add(
+      <NeedRow
+        key={l.key}
+        id={l.alert ? "alert" : l.key}
+        tone="warning"
+        title={<span dir="auto">{l.title}</span>}
+        sub={l.sub ? <span dir="auto">{l.sub}</span> : null}
+        actions={
+          <LinkButton href={l.href} size="sm">
+            {l.cta}
+          </LinkButton>
+        }
+      />,
+    );
+  for (const l of links.filter((x) => x.first)) elsewhere(l);
 
   doneOf("unmapped");
   for (const b of view.unmapped?.bookings ?? []) {
@@ -407,22 +426,7 @@ export function NeedsYou({
       />,
     );
 
-  const elsewhere = (l: LinkNeed) =>
-    add(
-      <NeedRow
-        key={l.key}
-        id={l.alert ? "alert" : l.key}
-        tone="warning"
-        title={<span dir="auto">{l.title}</span>}
-        sub={l.sub ? <span dir="auto">{l.sub}</span> : null}
-        actions={
-          <LinkButton href={l.href} size="sm">
-            {l.cta}
-          </LinkButton>
-        }
-      />,
-    );
-  for (const l of links.filter((x) => !x.alert)) elsewhere(l);
+  for (const l of links.filter((x) => !x.alert && !x.first)) elsewhere(l);
 
   doneOf("prices");
   const empty = view.prices;
@@ -521,7 +525,7 @@ export function NeedsYou({
     can.resend && wrong > 0
       ? {
           key: "sync",
-          label: `${t("sync.title", { n: wrong })}: ${t("sync.again")}`,
+          label: t("sync.title", { n: wrong }) + colon(locale) + t("sync.again"),
           sub: "",
           run: resend,
         }

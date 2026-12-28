@@ -66,16 +66,19 @@ Every line is in the product, tested, in English, French and Arabic, and usable 
 | Your own AI        | Hostaway CoHost                            | Bring your own Claude key: drafts, tone, translation, with a list of exactly what leaves and nothing sent alone (09 §9.3a)                                                                                                                                                                                                              |
 | Today              | A task list everywhere                     | What needs somebody, each with the button that fixes it, and undo (11 §11.2a)                                                                                                                                                                                                                                                           |
 | Cleaning           | OwnerRez, Turno                            | Who should take which clean and why, everyone's day in the best order, late arrivals and early departures seen before they hurt; extra cleans, "no clean needed", how long each place takes and a checklist per kind plus what one place needs, each saved with undo and never overruled by the planner (08 OPS-2, OPS-9, OPS-11 to 14) |
+| Airbnb requests    | A list with accept and decline             | On top of Today until answered, with what it is worth beside your own price, whether the nights are free and who has them, and the time left; one press when it is safe, a question first when it is not; what Airbnb answered is what is on record (09 §9.12)                                                                          |
 | Repairs            | Task lists (Avantio, OwnerRez)             | From a guest's message or a cleaner's phone to the owner's statement on one line: who repairs it, who is in the room and until when, what it cost, and whether the agreement lets the owner pay (08 §8.8)                                                                                                                               |
 | In the stairwell   | A cleaning app                             | Cleans in the best order and repairs on one phone page that works without a signal, in the person's language, with no password to remember (08 §8.7)                                                                                                                                                                                    |
 | Being told         | A notification centre (Guesty), phone apps | Whoever can act on it hears of it: on the page they are on, else on the phone, else by mail, once, and never for what a colleague already did; quiet hours that still let the urgent through; one tap opens the conversation, booking or day; no app to install and nothing to configure on an own server (09 §9.11)                    |
+| Reply times        | An average per person                      | The median, the share within an hour and a day beside what Airbnb asks of Superhosts, and the guests who still wait, by place, person and channel; a waiting guest cannot hide behind a good average (09 §9.10)                                                                                                                         |
+| Who did what       | A log for support                          | Sentences with names, days and links, by person or area, and one press that proves no entry was altered (02 §2.8)                                                                                                                                                                                                                       |
 | Team               | Fine-grained permissions (Avantio, Guesty) | Every role explained in words; each person's menu, search and first page show only what opens for them; tested page by page and address by address for every role; work goes back to the team when somebody leaves (02 §2.2)                                                                                                            |
 | Fees and discounts | A page per listing                         | One page for all places with a worked example, the same fees kept on Airbnb, taxes inside every total (10 §10.2b)                                                                                                                                                                                                                       |
 | Channel markup     | A percentage (Uplisting, Hostaway)         | The exact figure that covers what each channel really kept on your bookings, sent, confirmed and shown per night (06 §6.6)                                                                                                                                                                                                              |
 | Direct bookings    | Lodgify, Hostfully                         | The host's own colour, all-in price from the first card, nearest free dates instead of a dead end, a card kept for the balance, payments that follow every change, refunds to the card (10)                                                                                                                                             |
 | Letters            | Branded mail (Guesty)                      | Every mail in the host's name, 8 languages, seen live while you set it up, through any mail server (09 §9.5a)                                                                                                                                                                                                                           |
 | No-shows           | Rentals United                             | Charged by your policy, nights back on sale at once, Booking.com told (08 RES-10, RES-12)                                                                                                                                                                                                                                               |
-| Assistants         | MCP (OwnerRez, Hospitable)                 | 45 tools for Claude over the same permissions, limits and audit as the console (04 §4.7a)                                                                                                                                                                                                                                               |
+| Assistants         | MCP (OwnerRez, Hospitable)                 | 47 tools for Claude over the same permissions, limits and audit as the console (04 §4.7a)                                                                                                                                                                                                                                               |
 
 ## 4. What it does not do
 
@@ -131,14 +134,31 @@ merged, these should come along:
 - Checking a guest out of a room that is out of order, or finishing a clean in it, put it back on sale.
 - Confirming the password, or signing in again, led to Today instead of the page asked for; the menu
   lit up the wrong section; cards with a table widened the whole page on phones.
+- An Airbnb request nobody answered stayed open for ever and appeared nowhere on Today; an answer
+  Airbnb would not take showed "Sending" for ever; when somebody had decided on Airbnb first, the
+  record said our own answer had won.
+- The blocks page took nights off sale while a guest was in the room; a room out of order left the sale
+  for the next 120 days only.
+- Commissions a channel does not report were estimated at 3 % for Airbnb, which keeps 15.5 % now, and
+  Vrbo was counted as Expedia everywhere.
+- The finance page said nobody owed anything while the reservation list showed money due.
+- The report "Sync health history" was always empty; the daily "Arrivals list" by mail told of
+  yesterday; several reports ignored the chosen place; anybody who could read a report could mail it out.
+- The reply prepared for a review told guests of Airbnb and Booking.com, in public, to book directly.
+- A rate plan at 10 % off was shown as "−1000%" on two pages.
+- Every console page read the prices of all customers of the installation, up to two seconds a page at
+  two million nights, and a guest's page read the bookings of all of them.
 
-**Merging.** Migrations 0032 to 0046 will clash by number with the other versions': renumber, they do
+**Merging.** Migrations 0032 to 0047 will clash by number with the other versions': renumber, they do
 not depend on each other beyond their order here. The pieces are separate folders and can be taken one
 by one. In `packages/core/src`: `pricing/smart`, `replies`, `triage`, `assistant`, `mail`, `notify`,
 `booking-engine` (`stay-price`, `stay-lines`, `payment-rules`, `other-dates`, `listing-fees`) and
 `operations` (`rooms`, `routing`, `cleaners`, `cleaning-habits`, `checklists`, `repairs`, `stay-change`). In `apps/web/src`:
 `components/smart-pricing`, `components/calendar`, `components/rules`, `components/today`,
 `components/fees`, `components/guest-emails`, `components/notices`, `app/cleaner` and `server/agent`.
+Two things run through every page: tables that turn into cards on a phone (`Table` in
+`components/ui`, the utility `table-cards` in `globals.css`) and figures, dates and signs written for
+the reader's language (`lib/format.ts`, `packages/core/src/shared/typography.ts`).
 Who may see what sits in `server/{with-permission,rights,my-rights,closed,home}.ts` and in
 `scripts/check-handlers.ts`, which fails the build for a page that forgets it. The booking rules touch
 the most shared code: the count of free rooms (`packages/core/src/inventory/booking-rules.ts`,

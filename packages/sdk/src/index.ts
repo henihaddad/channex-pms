@@ -623,6 +623,40 @@ export interface Clean {
   note?: string;
   addedByHand: boolean;
 }
+/** An Airbnb guest who asks before booking. */
+export interface BookingRequest {
+  requestId: string;
+  propertyId: string;
+  place: string;
+  kind: "inquiry" | "reservation_request" | "alteration_request";
+  /** `waiting`, `deciding` (on its way to Airbnb), or how it ended. */
+  state: string;
+  guest: string | null;
+  arrival: string | null;
+  departure: string | null;
+  /** A change of a stay: the nights it has now. */
+  stayNow?: { arrival: string; departure: string };
+  guests: number | null;
+  children: number;
+  infants: number;
+  pets: number;
+  currency: string;
+  /** What the host gets, for an inquiry; otherwise `priceMinor`, the price of the stay. */
+  payoutMinor?: number | null;
+  priceMinor?: number | null;
+  /** The calendar's own prices for the same nights. */
+  calendarMinor?: number | null;
+  nightsFree?: boolean | null;
+  takenBy?: string;
+  closeToAnotherStay?: true;
+  lastMessage?: string | null;
+  minutesLeft?: number | null;
+  lastAnswerRefused?: string;
+  answeredAt?: string;
+  answeredBy?: string | null;
+  conversationId?: string;
+  reservationId?: string;
+}
 /** The cleans of some days; one that nobody has says who should take it, or why nobody fits. */
 export interface CleanPlan {
   today: string;
@@ -839,6 +873,45 @@ export function createClient(opts: ClientOptions) {
           propertyId,
           text,
         }),
+    },
+    requests: {
+      /** Airbnb guests who ask before they book, the one whose time ends first on top. */
+      list: (q: { filter?: "waiting" | "answered" } = {}) =>
+        call<{ total: number; requests: BookingRequest[] }>(
+          "GET",
+          "/api/v1/requests",
+          undefined,
+          q,
+        ),
+      /**
+       * An answer is final on Airbnb: nothing is sent without `confirm: true`, and the answer says
+       * what stands against it.
+       */
+      answer: (
+        id: string,
+        input: {
+          propertyId: string;
+          answer: "accept" | "decline" | "preapprove" | "offer" | "withdraw";
+          /** With `preapprove`: nobody else can book the nights on Airbnb meanwhile. */
+          hold?: boolean;
+          /** With `offer`: the whole stay with every fee, in whole units of the currency. */
+          totalMinor?: number;
+          reason?:
+            | "dates_not_available"
+            | "not_a_good_fit"
+            | "waiting_for_better_reservation"
+            | "not_comfortable";
+          message?: string;
+          confirm?: boolean;
+        },
+      ) =>
+        call<{
+          sent: boolean;
+          possible?: boolean;
+          against?: string;
+          request: BookingRequest;
+          note?: string;
+        }>("POST", `/api/v1/requests/${id}/answer`, input),
     },
     cleans: {
       /** A week from today unless said otherwise, at most 31 days; `open` are the ones nobody has. */

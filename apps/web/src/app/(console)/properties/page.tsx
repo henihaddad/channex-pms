@@ -330,7 +330,9 @@ function PropertyCard({ p, t, locale }: { p: PortfolioRow; t: T; locale: string 
           {channels.length === 0 ? (
             <span className="text-muted">{t("noChannelsShort")}</span>
           ) : (
-            channels.map((c) => <ChannelDot key={c} code={c} />)
+            channels.map((c) => (
+              <ChannelDot key={c} code={c} {...(c === "direct" ? { label: t("direct") } : {})} />
+            ))
           )}
         </span>
         <span className="mt-auto flex justify-between pt-1.5 text-xs text-muted">

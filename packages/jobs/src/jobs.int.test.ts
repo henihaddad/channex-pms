@@ -247,7 +247,7 @@ describe("channel activation and health (CH-4, CH-6, CH-8, spec 07 §7.4)", () =
       new DrizzleChannelRepository(tx, ORG).getConnection(connId),
     ))!;
     expect(c.state).toBe("error");
-    expect(c.lastError).toContain("deactivated");
+    expect(c.lastError).toBe("switched_off");
     await pollChannelHealth(cd);
   });
 });

@@ -98,8 +98,9 @@ section of the guide, and price guard rails with both a floor and a ceiling (spe
 and names the ones still missing.
 
 **Amenities** are a list on the property's content (`settings.content.amenities`), filled by
-an Airbnb import and editable on the Amenities tab, one per line (`normaliseAmenities`:
-trimmed, de-duplicated ignoring case, at most 200). It is a plain list, not a mapped
+an Airbnb import and ticked on the Amenities tab from one list, grouped by where things are
+(`AMENITY_GROUPS`), with room for the host's own words (`normaliseAmenities`: trimmed, de-duplicated
+ignoring case, at most 200). It is a plain list of English names, not a mapped
 vocabulary: channels that need their own amenity codes are mapped when that channel's content
 push is built. Common ones are recognised however they are written ("Wifi", "Wireless Internet",
 "WLAN" are one; `amenityKey`), so the booking site names them in the guest's language, groups the

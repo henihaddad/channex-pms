@@ -44,6 +44,9 @@ export interface ChannelEventRow {
   id: string;
   connectionId: string | null;
   propertyId: string;
+  propertyTitle: string;
+  /** null when it is about the place itself, not about one of its connections */
+  adapterCode: string | null;
   type: string;
   severity: string;
   message: string | null;
@@ -301,8 +304,14 @@ export class DrizzleChannelRepository {
     opts: { connectionId?: string; propertyId?: string; limit?: number; openOnly?: boolean } = {},
   ): Promise<ChannelEventRow[]> {
     const rows = await this.tx
-      .select()
+      .select({
+        event: s.channelEvent,
+        propertyTitle: s.property.title,
+        adapterCode: s.channelConnection.adapterCode,
+      })
       .from(s.channelEvent)
+      .innerJoin(s.property, eq(s.property.id, s.channelEvent.propertyId))
+      .leftJoin(s.channelConnection, eq(s.channelConnection.id, s.channelEvent.connectionId))
       .where(
         and(
           opts.connectionId ? eq(s.channelEvent.connectionId, opts.connectionId) : undefined,
@@ -312,10 +321,12 @@ export class DrizzleChannelRepository {
       )
       .orderBy(desc(s.channelEvent.occurredAt))
       .limit(opts.limit ?? 50);
-    return rows.map((r) => ({
+    return rows.map(({ event: r, propertyTitle, adapterCode }) => ({
       id: r.id,
       connectionId: r.connectionId,
       propertyId: r.propertyId,
+      propertyTitle,
+      adapterCode,
       type: r.type,
       severity: r.severity,
       message: r.message,

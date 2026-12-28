@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { bookingBalance, stayPhase, stayStatus } from "@pms/core";
+import { bookingBalance, placeName, stayPhase, stayStatus } from "@pms/core";
 import { LIST_PILLS, SHIPPED_VIEWS, type ReservationFilters } from "@pms/db";
 import {
   AnchorButton,
@@ -310,8 +310,7 @@ export default async function ReservationsPage({
                   <span className="min-w-0">
                     <strong className="block truncate font-semibold">{r.guestFullName}</strong>
                     <span className="block truncate text-xs text-muted">
-                      {r.propertyTitle}
-                      {r.unitNames ? ` · ${r.unitNames}` : ""}
+                      {placeName(r.propertyTitle, r.unitNames)}
                     </span>
                   </span>
                   <StatusChip status={status} t={t} />
@@ -414,10 +413,7 @@ export default async function ReservationsPage({
                         <span className="block text-xs text-muted">{r.propertyTitle}</span>
                       </>
                     ) : (
-                      <>
-                        {r.propertyTitle}
-                        {r.unitNames ? ` · ${r.unitNames}` : ""}
-                      </>
+                      placeName(r.propertyTitle, r.unitNames)
                     )}
                   </Td>
                   <Td className="whitespace-nowrap">

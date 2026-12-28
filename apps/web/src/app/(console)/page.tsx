@@ -1,4 +1,5 @@
 import Link from "@/components/link";
+import type { ReactNode } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ClientMessages } from "@/components/client-messages";
 import { Activity } from "@/components/today/activity";
@@ -10,11 +11,12 @@ import { redirect } from "next/navigation";
 import { guard } from "@/server/guard";
 import { myHome } from "@/server/home";
 import { currentOrgId, currentSession } from "@/server/session";
-import { consoleContext } from "@/server/console-context";
+import { onboarding } from "@/server/onboarding";
 import { currentUserProfile, memberships } from "@/server/auth-flows";
+import type { RequestsNeed } from "@/server/requests";
 import type { TodayView } from "@/server/today";
 import { alertText } from "@/lib/alert-text";
-import { elapsed, money, percent } from "@/lib/format";
+import { elapsed, exactMoney, money, percent, signed, stay, timeLeft } from "@/lib/format";
 import { payoutReason } from "@/lib/payout-reason";
 import { FirstRun } from "./first-run";
 import { startLabels } from "./start-labels";
@@ -47,13 +49,12 @@ export default async function TodayPage() {
     currentOrgId(),
   ]);
   if (!session) throw new Error("no session");
-  const [orgs, me, cx] = await Promise.all([
+  const [orgs, me, setup] = await Promise.all([
     memberships(session.userId),
     currentUserProfile(session.userId),
-    orgId ? consoleContext(orgId) : Promise.resolve(null),
+    orgId ? onboarding(orgId) : null,
   ]);
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
-  const setup = cx?.onboarding ?? null;
   const connect = setup?.find((tr) => tr.key === "connect");
   const firstRun = Boolean(connect && !connect.done) && !d.numbers.anyBooking;
   const firstName = (me?.name ?? "").trim().split(/\s+/)[0] ?? "";
@@ -67,6 +68,18 @@ export default async function TodayPage() {
   const place = d.numbers.city ?? org?.name ?? "";
   const broken = (d.sync?.places ?? []).reduce((n, p) => n + p.refused + p.different, 0);
   const showOps = d.role !== "viewer";
+  const needsYou = (links: LinkNeed[], below: ReactNode = null) => (
+    <ClientMessages namespaces={["today", "replies", "smartPricing.step", "holidays"]}>
+      <div className="flex flex-col gap-5">
+        <NeedsYou
+          view={d}
+          links={links.slice(0, LINKS_HERE)}
+          more={Math.max(0, links.length - LINKS_HERE)}
+        />
+        {below}
+      </div>
+    </ClientMessages>
+  );
 
   const header = (
     <PageHeader title={tn("dashboard")} titleOnPhone={false}>
@@ -91,9 +104,12 @@ export default async function TodayPage() {
   if (firstRun && setup) {
     const tob = await getTranslations("onboarding");
     const L = startLabels(tob);
+    // the first guest does not wait until the calendar is live
+    const asked = d.requests !== null || (d.guests?.waiting ?? 0) > 0;
     return (
       <div className="flex flex-col gap-5" data-testid="dashboard" data-role={d.role}>
         {header}
+        {asked ? needsYou(await linkNeeds(d, locale)) : null}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <FirstRun
             tracks={setup}
@@ -159,7 +175,6 @@ export default async function TodayPage() {
     main && n.revenue.length === 1 && main.lastWeekMinor > 0
       ? Math.round(((main.minor - main.lastWeekMinor) / main.lastWeekMinor) * 100)
       : null;
-  const links = await linkNeeds(d, locale);
 
   return (
     <div className="flex flex-col gap-5" data-testid="dashboard" data-role={d.role}>
@@ -203,7 +218,11 @@ export default async function TodayPage() {
               delta === null
                 ? undefined
                 : tt("vsLastWeek", {
-                    delta: `${delta >= 0 ? "+" : "−"}${String(Math.abs(delta))}%`,
+                    delta: signed(
+                      delta,
+                      percent(Math.abs(delta), { ratio: false, locale }),
+                      locale,
+                    ),
                     weekday: weekday(d.today, locale),
                   })
             }
@@ -212,20 +231,14 @@ export default async function TodayPage() {
       ) : null}
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        {showOps ? (
-          <ClientMessages namespaces={["today", "replies", "smartPricing.step", "holidays"]}>
-            <div className="flex flex-col gap-5">
-              <NeedsYou
-                view={d}
-                links={links.slice(0, LINKS_HERE)}
-                more={Math.max(0, links.length - LINKS_HERE)}
-              />
-              {d.stays ? (
+        {showOps
+          ? needsYou(
+              await linkNeeds(d, locale),
+              d.stays ? (
                 <GuestsToday stays={d.stays} today={d.today} canCheckIn={d.can.checkIn} />
-              ) : null}
-            </div>
-          </ClientMessages>
-        ) : null}
+              ) : null,
+            )
+          : null}
         <div className="flex flex-col gap-5">
           <Week nights={n.nights} />
           <Activity rows={d.activity} today={d.today} zone={d.zone} />
@@ -253,6 +266,7 @@ async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
   ]);
   const { payouts, statements, unacked, disputes, expiringCards } = d.elsewhere;
   const needs: LinkNeed[] = [];
+  if (d.requests) needs.push(await requestNeed(d.requests, locale));
   if (payouts.first)
     needs.push({
       key: "payout",
@@ -325,6 +339,37 @@ async function linkNeeds(d: TodayView, locale: string): Promise<LinkNeed[]> {
     });
   }
   return needs;
+}
+
+/** Airbnb gives a day: who asks, for what, and how long is left (spec 09 §9.12). */
+async function requestNeed({ count, first }: RequestsNeed, locale: string): Promise<LinkNeed> {
+  const [tn, t] = await Promise.all([
+    getTranslations("dashboard.t.need"),
+    getTranslations("requests"),
+  ]);
+  const left = first.minutesLeft;
+  const time = left !== null && left > 0 ? timeLeft(left, locale) : null;
+  const facts = [
+    first.from && first.to ? stay(first.from, first.to, locale) : null,
+    first.worthMinor === null ? null : exactMoney(first.worthMinor, first.currency, locale),
+    time ? t("left", { time }) : null,
+  ];
+  return {
+    key: "requests",
+    first: true,
+    title:
+      count === 1
+        ? t(`wants.${first.kind}`, { guest: first.guest ?? t("someone"), place: first.place })
+        : tn("requests", { n: count }),
+    sub:
+      count === 1
+        ? facts.filter((x) => x !== null).join(" · ")
+        : time
+          ? tn("requestsFirst", { time })
+          : "",
+    href: "/reservations/requests",
+    cta: tn("cta.requests"),
+  };
 }
 
 function SyncPill({

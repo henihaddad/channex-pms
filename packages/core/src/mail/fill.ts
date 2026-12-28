@@ -1,4 +1,4 @@
-import { frenchSpacing } from "../shared/typography.js";
+import { frenchSpacing, plainRange } from "../shared/typography.js";
 import { ISOLATE } from "./html.js";
 import type { AccountLanguage, GuestLanguage } from "./types.js";
 import { ACCOUNT_LANGUAGES, GUEST_LANGUAGES } from "./types.js";
@@ -66,12 +66,10 @@ export function stayDates(
   language: GuestLanguage,
 ): string {
   if (!real(from) || !real(to) || to < from) return plainDay(from, language);
-  return (
-    new Intl.DateTimeFormat(dates(language), { day: "numeric", month: "long", timeZone: "UTC" })
-      .formatRange(instant(from), instant(to))
-      // some languages set thin spaces around the dash, which old mailboxes show as boxes
-      .replace(/[\u2009\u202f]/g, " ")
-      .replace(/(\d) – (?=\d+ )/g, "$1–")
+  return plainRange(
+    new Intl.DateTimeFormat(dates(language), { day: "numeric", month: "long", timeZone: "UTC" }),
+    instant(from),
+    instant(to),
   );
 }
 

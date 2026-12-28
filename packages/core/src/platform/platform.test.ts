@@ -196,6 +196,7 @@ describe("quotas (QUOTA-1)", () => {
     expect(quotaCheck(LAUNCH_PLANS[0]!.quotas, base, "report")).toMatchObject({
       allow: true,
       warnings: ["properties at 8/10"],
+      meters: [{ what: "properties", used: 8, limit: 10 }],
     });
     expect(
       quotaCheck(LAUNCH_PLANS[0]!.quotas, { ...base, properties: 11 }, "report"),

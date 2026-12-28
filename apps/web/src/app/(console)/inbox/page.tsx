@@ -29,8 +29,11 @@ import {
   type InboxListing,
   type ThreadView,
 } from "./inbox.actions";
+import { AutoRefresh } from "../auto-refresh";
+import { RequestCard } from "../reservations/requests/request-card";
 import { InboxKeys } from "./inbox-keys";
 import { Presence } from "./presence";
+import { RequestBar } from "./request-bar";
 import { sendPresets } from "./send-time";
 import { presetDate, SNOOZE_TIME } from "./snooze";
 import { ThreadList } from "./thread-list";
@@ -124,7 +127,7 @@ export default async function InboxPage({
 
   const back = `/inbox?view=${listing.view}${sp.property ? `&property=${sp.property}` : ""}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`;
   return (
-    <ClientMessages namespaces={["replies", "stays", "guides"]}>
+    <ClientMessages namespaces={["replies", "stays", "guides", "requests", "perPlace"]}>
       <div className="flex flex-col gap-5" data-own-keys="inbox">
         <InboxKeys />
         {head}
@@ -276,7 +279,7 @@ async function OpenThread({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <GuestPanelButton {...panel} />
+            {open.desk.stay ? <GuestPanelButton {...panel} /> : null}
             <ThreadTools open={open} />
           </div>
         </header>
@@ -296,6 +299,12 @@ async function OpenThread({
               </SubmitButton>
             </form>
           </div>
+        ) : null}
+        {open.request ? (
+          <>
+            <AutoRefresh everyMs={3_000} active={open.request.state === "deciding"} />
+            <RequestBar r={open.request} mayAnswer={open.mayAnswerRequest} />
+          </>
         ) : null}
         <Conversation
           key={detail.id}
@@ -318,6 +327,7 @@ async function OpenThread({
             }),
           }))}
           newest={newest?.id ?? ""}
+          fromTop={open.request?.state === "open"}
           presence={
             <Presence
               threadId={detail.id}
@@ -331,7 +341,14 @@ async function OpenThread({
           <ThreadMessages open={open} words={words} />
         </Conversation>
       </section>
-      <GuestPanel {...panel} />
+      <GuestPanel
+        {...panel}
+        request={
+          open.request ? (
+            <RequestCard r={open.request} mayAnswer={open.mayAnswerRequest} within="aside" />
+          ) : null
+        }
+      />
     </>
   );
 }

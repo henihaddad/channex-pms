@@ -482,6 +482,7 @@ describe("colours and dates", () => {
   it("writes the dates of a stay the way each language does", () => {
     expect(stayDates("2027-04-12", "2027-04-21", "en")).toBe("12–21 April");
     expect(stayDates("2027-04-28", "2027-05-03", "en")).toBe("28 April – 3 May");
+    expect(stayDates("2026-12-30", "2027-01-02", "en")).toBe("30 December 2026 – 2 January 2027");
     expect(stayDates("2027-04-12", "2027-04-21", "pt")).toBe("12–21 de abril");
     expect(stayDates("2027-04-12", undefined, "en")).toBe("12 April 2027");
     expect(stayDates(undefined, undefined, "en")).toBe("");

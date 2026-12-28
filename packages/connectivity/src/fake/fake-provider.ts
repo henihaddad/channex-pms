@@ -1096,7 +1096,7 @@ export class FakeProvider implements ConnectivityProvider {
 
   /**
    * An Airbnb guest asks for something that waits on the host: an inquiry, a reservation
-   * request or an alteration (spec 09 §9.8). Lands in the live feed; an inquiry also opens a
+   * request or an alteration (spec 09 §9.12). Lands in the live feed; an inquiry also opens a
    * thread with a system message, as Channex does. Queues the matching webhook.
    */
   emitBookingRequest(input: {

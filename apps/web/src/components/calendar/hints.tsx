@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import Link from "@/components/link";
 import { Button } from "@/components/ui";
-import { money } from "@/lib/format";
+import { money, signed } from "@/lib/format";
 
 const row = "flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2";
 
@@ -42,7 +42,7 @@ export function CalendarHints({
   const locale = useLocale();
   const gain = tips.gains
     .filter((g) => g.minor > 0)
-    .map((g) => `+${money(g.minor, g.currency, locale)}`)
+    .map((g) => signed(g.minor, money(g.minor, g.currency, locale), locale))
     .join(" · ");
   const nothing = tips.n === 0 && gaps === 0 && imports.length === 0;
   return (

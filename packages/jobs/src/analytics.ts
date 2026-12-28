@@ -35,7 +35,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { organizationVoice } from "./account-mail.js";
-import { eachOrg, orgsWithPlaces } from "./each-org.js";
+import { eachOrg, orgsWithPlaces, orgZone } from "./each-org.js";
 import { pdfDataUri, textPdf } from "./statement-pdf.js";
 
 export interface AnalyticsDeps {
@@ -47,9 +47,9 @@ export interface AnalyticsDeps {
 }
 
 const repoFor = (tx: Tx, orgId: string) => new DrizzleAnalyticsRepository(tx, orgId);
-const money = (minor: number | null, currency: string): string =>
-  minor === null ? "" : `${Money.of(minor, currency).toDecimalString()} ${currency}`;
-const pct = (bps: number | null): string => (bps === null ? "" : `${(bps / 100).toFixed(1)}%`);
+const money = (minor: number | null, currency: string): ReportCell =>
+  minor === null ? null : { minor, currency };
+const pct = (bps: number | null): ReportCell => (bps === null ? null : { bps });
 
 /** Rebuild facts and the daily aggregate for one org over a date range (both inclusive). */
 export async function rollup(
@@ -135,7 +135,7 @@ export async function dashboardKpis(
     to: f.from,
     propertyIds: f.propertyIds ?? null,
   });
-  const leads = await repo.leadTimes(f.from, f.to);
+  const leads = await repo.leadTimes(f.from, f.to, f.propertyIds ?? null);
   const counts = await repo.bookingsCount(f.from, f.to, f.propertyIds ?? null);
   const snaps = await repo.snapshots({
     propertyIds: f.propertyIds ?? null,
@@ -273,6 +273,28 @@ export interface ReportDefinition {
   /** Which permission gates it in the console. */
   permission: "report:read" | "report:read_financial";
   description: string;
+  /** What it is about: days gone by (the usual), the months ahead, or one day's list. */
+  over?: "ahead" | "day";
+}
+
+/**
+ * The days a report opens with. `to` is the morning after the last day counted. A list is for
+ * today, the bookings ahead start this month, everything else looks `days` back up to yesterday.
+ */
+export function reportWindow(
+  key: string,
+  today: string,
+  days = 30,
+): { from: string; to: string; date: string } {
+  const over = REPORT_CATALOGUE.find((r) => r.key === key)?.over;
+  if (over === "ahead") {
+    const first = `${today.slice(0, 7)}-01`;
+    const d = new Date(`${first}T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() + 6);
+    return { from: first, to: d.toISOString().slice(0, 10), date: today };
+  }
+  if (over === "day") return { from: today, to: shiftDate(today, 1), date: today };
+  return { from: shiftDate(today, -days), to: today, date: today };
 }
 
 export const REPORT_CATALOGUE: ReportDefinition[] = [
@@ -296,6 +318,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     group: "commercial",
     permission: "report:read",
     description: "On the books per stay month with 7-day pickup and STLY where snapshots allow.",
+    over: "ahead",
   },
   {
     key: "booking_window",
@@ -317,6 +340,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     group: "operational",
     permission: "report:read",
     description: "Who arrives on a date, with unit and channel.",
+    over: "day",
   },
   {
     key: "departures",
@@ -324,6 +348,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     group: "operational",
     permission: "report:read",
     description: "Who leaves on a date.",
+    over: "day",
   },
   {
     key: "in_house",
@@ -331,6 +356,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     group: "operational",
     permission: "report:read",
     description: "Who is staying on a date.",
+    over: "day",
   },
   {
     key: "sync_health_history",
@@ -397,13 +423,50 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
   },
 ];
 
+/**
+ * One value of a report. A file gets plain text (`cellText`), the page writes it in the reader's
+ * language: amounts, shares, days, channels and the words behind a code each by their kind.
+ */
+export type ReportCell =
+  | string
+  | number
+  | null
+  | { minor: number; currency: string }
+  | { bps: number }
+  /** "2026-06-14", or "2026-06" for a month. */
+  | { on: string }
+  | { channel: string | null }
+  | { word: string };
+
 export interface ReportResult {
   key: string;
   name: string;
   columns: string[];
-  rows: Array<Array<string | number | null>>;
+  rows: ReportCell[][];
+  /** What was counted, in English, printed on every file (spec 11 §11.5). */
   basis: string;
+  /** The figures inside that sentence, for whoever writes it in another language. */
+  basisFacts: Record<string, string | number>;
   generatedAt: string;
+}
+
+/** How a code reads in a file, where the code alone would say too little. */
+const WORDS: Record<string, string> = {
+  needs_a_year: "n/a (needs a year of snapshots)",
+  not_applicable: "n/a",
+  no: "NO",
+};
+
+/** A cell as a file prints it: "1234.50 EUR", "62.5%", "2026-06-14". */
+export function cellText(cell: ReportCell): string {
+  if (cell === null) return "";
+  if (typeof cell !== "object") return String(cell);
+  if ("minor" in cell)
+    return `${Money.of(cell.minor, cell.currency).toDecimalString()} ${cell.currency}`;
+  if ("bps" in cell) return `${(cell.bps / 100).toFixed(1)}%`;
+  if ("on" in cell) return cell.on;
+  if ("channel" in cell) return cell.channel ?? "direct";
+  return WORDS[cell.word] ?? cell.word;
 }
 
 export interface ReportFilters {
@@ -413,10 +476,10 @@ export interface ReportFilters {
   date?: string | null;
 }
 
-const rowOf = (f: DailyFact & { propertyId?: string }, currency: string) => {
+const rowOf = (f: DailyFact & { propertyId?: string }, currency: string): ReportCell[] => {
   const k = kpis([f]);
   return [
-    f.date,
+    { on: f.date },
     f.roomsAvailable,
     f.roomsSold,
     pct(k.occupancyBps),
@@ -446,6 +509,7 @@ export async function runReport(
     generatedAt,
     basis:
       "confirmed room-nights by stay date in property-local time; cancellations restate their stay date",
+    basisFacts: {},
   };
   const scope = f.propertyId ? sql`and b.property_id = ${f.propertyId}` : sql``;
   switch (key) {
@@ -545,11 +609,11 @@ export async function runReport(
         const p = pace(snaps, { from, to }, today);
         const pk = pickup(snaps, { from, to }, today, 7);
         rows.push([
-          from.slice(0, 7),
+          { on: from.slice(0, 7) },
           p.otbNights,
           pk.nights,
-          p.available ? p.stlyNights : "n/a (needs a year of snapshots)",
-          p.available ? pct(p.deltaBps) : "",
+          p.available ? p.stlyNights : { word: "needs_a_year" },
+          p.available ? pct(p.deltaBps) : null,
         ]);
         m = next;
       }
@@ -561,7 +625,7 @@ export async function runReport(
       };
     }
     case "booking_window": {
-      const leads = await repo.leadTimes(f.from, f.to);
+      const leads = await repo.leadTimes(f.from, f.to, ids);
       const buckets = ["0", "1-3", "4-7", "8-14", "15-30", "31-60", "61+"];
       const bucket = (d: number) =>
         d <= 0
@@ -585,7 +649,7 @@ export async function runReport(
         rows: channels.map((c) => {
           const xs = leads.filter((l) => l.channel === c);
           return [
-            c,
+            { channel: c },
             ...buckets.map((b) => xs.filter((l) => bucket(l.leadDays) === b).length),
             median(xs.map((l) => l.leadDays)),
           ];
@@ -609,13 +673,13 @@ export async function runReport(
           "net_adr",
         ],
         rows: mix.map((m) => [
-          m.channel,
+          { channel: m.channel },
           m.nights,
           pct(m.nightShareBps),
           money(m.revenueMinor, currency),
           pct(m.revenueShareBps),
           money(m.commissionMinor, currency),
-          m.commissionEstimated ? "estimated" : "reported",
+          { word: m.commissionEstimated ? "estimated" : "reported" },
           money(m.netAdrMinor, currency),
         ]),
       };
@@ -647,6 +711,7 @@ export async function runReport(
       return {
         ...base,
         basis: `bookings on ${date}`,
+        basisFacts: { date },
         columns: [
           "property",
           "guest",
@@ -661,24 +726,24 @@ export async function runReport(
           r.property,
           r.guest,
           r.unit,
-          r.arrival,
-          r.departure,
-          r.channel ?? "direct",
+          { on: r.arrival },
+          { on: r.departure },
+          { channel: r.channel },
           r.code,
-          r.state,
+          { word: r.state },
         ]),
       };
     }
     case "sync_health_history": {
-      const rows = await rawRows<{ day: string; property: string; kind: string; n: number }>(
+      const rows = await rawRows<{ day: string; property: string; type: string; n: number }>(
         tx,
-        sql`select e.created_at::date::text as day, p.title as property, e.kind, count(*)::int as n from channel_event e join property p on p.id = e.property_id where e.org_id = ${orgId} and e.created_at >= ${f.from} and e.created_at < ${f.to} ${f.propertyId ? sql`and e.property_id = ${f.propertyId}` : sql``} group by 1, 2, 3 order by 1 desc, 2`,
-      ).catch(() => []);
+        sql`select (e.occurred_at at time zone p.timezone)::date::text as day, p.title as property, e.type, count(*)::int as n from channel_event e join property p on p.id = e.property_id where e.org_id = ${orgId} and e.occurred_at >= ${f.from} and e.occurred_at < ${f.to} ${f.propertyId ? sql`and e.property_id = ${f.propertyId}` : sql``} group by 1, 2, 3 order by 1 desc, 2, 3`,
+      );
       return {
         ...base,
         basis: "channel events by day",
         columns: ["day", "property", "event", "count"],
-        rows: rows.map((r) => [r.day, r.property, r.kind, r.n]),
+        rows: rows.map((r) => [{ on: r.day }, r.property, { word: r.type }, r.n]),
       };
     }
     case "unmapped_history": {
@@ -696,11 +761,25 @@ export async function runReport(
         ...base,
         basis: "bookings by received date",
         columns: ["day", "property", "channel", "reference", "mapping_state"],
-        rows: rows.map((r) => [r.day, r.property, r.channel, r.code, r.state]),
+        rows: rows.map((r) => [
+          { on: r.day },
+          r.property,
+          { channel: r.channel },
+          r.code,
+          { word: r.state },
+        ]),
       };
     }
     case "daily_revenue": {
       const rows = await repo.daily({ from: f.from, to: f.to, propertyIds: ids });
+      const names = new Map(
+        (
+          await rawRows<{ id: string; title: string }>(
+            tx,
+            sql`select id, title from property where org_id = ${orgId}`,
+          )
+        ).map((p) => [p.id, p.title]),
+      );
       return {
         ...base,
         columns: [
@@ -713,8 +792,8 @@ export async function runReport(
           "net_room_revenue",
         ],
         rows: rows.map((r) => [
-          r.date,
-          r.propertyId,
+          { on: r.date },
+          names.get(r.propertyId) ?? r.propertyId,
           money(r.roomRevenueMinor, r.currency),
           money(r.totalRevenueMinor - r.roomRevenueMinor, r.currency),
           money(r.commissionMinor, r.currency),
@@ -751,9 +830,9 @@ export async function runReport(
         rows: rows.map((r) => [
           r.property,
           r.code,
-          r.channel,
+          { channel: r.channel },
           money(Number(r.total), r.currency),
-          r.reported === null ? "" : money(Number(r.reported), r.currency),
+          r.reported === null ? null : money(Number(r.reported), r.currency),
           money(Number(r.estimated), r.currency),
         ]),
       };
@@ -769,15 +848,15 @@ export async function runReport(
       }>(
         tx,
         sql`select i.number, i.kind, i.issued_at::date::text as issued, p.title as property, i.total_minor as total, i.currency from invoice i join property p on p.id = i.property_id where i.org_id = ${orgId} and i.issued_at >= ${f.from} and i.issued_at < ${f.to} ${f.propertyId ? sql`and i.property_id = ${f.propertyId}` : sql``} order by i.issued_at`,
-      ).catch(() => []);
+      );
       return {
         ...base,
         basis: "invoices by issue date",
         columns: ["number", "kind", "issued", "property", "total"],
         rows: rows.map((r) => [
           r.number,
-          r.kind,
-          r.issued,
+          { word: r.kind },
+          { on: r.issued },
           r.property,
           money(Number(r.total), r.currency),
         ]),
@@ -795,7 +874,7 @@ export async function runReport(
         currency: string;
       }>(
         tx,
-        sql`select st.id, o.name as owner, p.title as property, st.period_from::text as period, st.state, (st.totals->>'netDue')::bigint as net, st.currency from owner_statement st join owner o on o.id = st.owner_id join property p on p.id = st.property_id where st.org_id = ${orgId} and st.state <> 'void' and st.period_from >= ${f.from} and st.period_from < ${f.to} order by st.period_from desc, o.name`,
+        sql`select st.id, o.name as owner, p.title as property, st.period_from::text as period, st.state, (st.totals->>'netDue')::bigint as net, st.currency from owner_statement st join owner o on o.id = st.owner_id join property p on p.id = st.property_id where st.org_id = ${orgId} and st.state <> 'void' and st.period_from >= ${f.from} and st.period_from < ${f.to} ${f.propertyId ? sql`and st.property_id = ${f.propertyId}` : sql``} order by st.period_from desc, o.name`,
       );
       return {
         ...base,
@@ -814,14 +893,14 @@ export async function runReport(
         rows: rows.map((r) => {
           const x = rec.find((y) => y.statementId === r.id);
           return [
-            r.period.slice(0, 7),
+            { on: r.period.slice(0, 7) },
             r.owner,
             r.property,
-            r.state,
+            { word: r.state },
             money(Number(r.net), r.currency),
-            x ? money(x.statementMinor, r.currency) : "",
-            x ? money(x.reportMinor, r.currency) : "",
-            x ? (x.statementMinor === x.reportMinor ? "yes" : "NO") : "n/a",
+            x ? money(x.statementMinor, r.currency) : null,
+            x ? money(x.reportMinor, r.currency) : null,
+            { word: x ? (x.statementMinor === x.reportMinor ? "yes" : "no") : "not_applicable" },
           ];
         }),
       };
@@ -835,19 +914,26 @@ export async function runReport(
         last: string;
       }>(
         tx,
-        sql`select g.id as guest, count(*)::int as stays, sum(b.departure_date - b.arrival_date)::int as nights, min(b.arrival_date)::text as first, max(b.arrival_date)::text as last from booking b join guest g on g.id = b.guest_id where b.org_id = ${orgId} and b.status <> 'cancelled' and b.arrival_date >= ${f.from} and b.arrival_date < ${f.to} ${scope} group by g.id order by stays desc limit 500`,
+        // the name comes from the latest stay, as on the arrivals list; no address, no phone number
+        sql`select coalesce((array_agg(nullif(trim(concat_ws(' ', n.names->0->>'name', n.names->0->>'surname')), '') order by b.arrival_date desc))[1], 'Guest') as guest, count(*)::int as stays, sum(b.departure_date - b.arrival_date)::int as nights, min(b.arrival_date)::text as first, max(b.arrival_date)::text as last
+        from booking b left join lateral (select br.guest_names as names from booking_room br where br.booking_id = b.id order by br.id limit 1) n on true
+        where b.org_id = ${orgId} and b.guest_id is not null and b.status <> 'cancelled' and b.arrival_date >= ${f.from} and b.arrival_date < ${f.to} ${scope} group by b.guest_id order by stays desc, nights desc, guest limit 500`,
       );
       const repeat = rows.filter((r) => Number(r.stays) > 1).length;
       return {
         ...base,
-        basis: `repeat rate ${rows.length ? Math.round((repeat * 100) / rows.length) : 0}% of ${rows.length} guests; guests are ids, never contact details`,
+        basis: `repeat rate ${rows.length ? Math.round((repeat * 100) / rows.length) : 0}% of ${rows.length} guests; names only, never contact details`,
+        basisFacts: {
+          share: rows.length ? Math.round((repeat * 100) / rows.length) : 0,
+          guests: rows.length,
+        },
         columns: ["guest", "stays", "nights", "first_stay", "last_stay"],
         rows: rows.map((r) => [
-          r.guest.slice(-8),
+          r.guest,
           Number(r.stays),
           Number(r.nights),
-          r.first,
-          r.last,
+          { on: r.first },
+          { on: r.last },
         ]),
       };
     }
@@ -866,20 +952,36 @@ export async function runReport(
         ...base,
         basis: "reviews by received month",
         columns: ["month", "property", "channel", "average", "reviews"],
-        rows: rows.map((r) => [r.month, r.property, r.ota, Number(r.avg), r.n]),
+        rows: rows.map((r) => [
+          { on: r.month },
+          r.property,
+          { channel: r.ota },
+          Number(r.avg),
+          r.n,
+        ]),
       };
     }
     case "message_response": {
       const { firstResponseKpi } = await import("./messaging.js");
-      const k = await firstResponseKpi(tx, orgId, crypto, `${f.from}T00:00:00Z`);
+      const k = await firstResponseKpi(tx, orgId, crypto, {
+        sinceIso: `${f.from}T00:00:00Z`,
+        beforeIso: `${f.to}T00:00:00Z`,
+        nowIso: generatedAt,
+        propertyId: f.propertyId ?? null,
+      });
       return {
         ...base,
-        basis: "guest messages by received time; median minutes to the first staff reply",
+        basis: "guest messages by received time; median minutes to the first answer",
         columns: ["scope", "name", "median_minutes", "conversations"],
         rows: [
-          ["overall", "", k.overall, k.byProperty.reduce((a, p) => a + p.n, 0)],
-          ...k.byProperty.map((p) => ["property", p.title, p.median, p.n]),
-          ...k.byChannel.map((c) => ["channel", c.provider, c.median, c.n]),
+          [{ word: "overall" }, null, k.overall, k.byProperty.reduce((a, p) => a + p.n, 0)],
+          ...k.byProperty.map((p): ReportCell[] => [{ word: "property" }, p.title, p.median, p.n]),
+          ...k.byChannel.map((c): ReportCell[] => [
+            { word: "channel" },
+            { channel: c.provider },
+            c.median,
+            c.n,
+          ]),
         ],
       };
     }
@@ -889,8 +991,8 @@ export async function runReport(
 }
 
 export function toCsv(r: ReportResult): string {
-  const esc = (v: string | number | null) => {
-    const s = v === null ? "" : String(v);
+  const esc = (cell: ReportCell) => {
+    const s = cellText(cell);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return (
@@ -904,12 +1006,12 @@ export function toCsv(r: ReportResult): string {
 
 export function toPdf(r: ReportResult): Uint8Array {
   const widths = r.columns.map((c, i) =>
-    Math.min(24, Math.max(c.length, ...r.rows.map((row) => String(row[i] ?? "").length))),
+    Math.min(24, Math.max(c.length, ...r.rows.map((row) => cellText(row[i] ?? null).length))),
   );
-  const line = (cells: Array<string | number | null>) =>
+  const line = (cells: ReportCell[]) =>
     cells
       .map((c, i) =>
-        String(c ?? "")
+        cellText(c)
           .slice(0, 24)
           .padEnd(widths[i] ?? 8),
       )
@@ -932,19 +1034,19 @@ export async function sendScheduledReports(deps: AnalyticsDeps, orgId?: string):
           ),
         )
       ).map((r) => r.id);
-  const today = deps.clock.today("UTC").toString();
   let sent = 0;
   await eachOrg(deps.log, "reports.scheduled", orgs, async (org) => {
-    const due = await asSystem(deps.db, org, async (tx) =>
-      (await repoFor(tx, org).schedules()).filter(
+    const { due, today } = await asSystem(deps.db, org, async (tx) => {
+      const today = deps.clock.today(await orgZone(tx, org)).toString();
+      const due = (await repoFor(tx, org).schedules()).filter(
         (s) => s.enabled && isDue(s.cadence, s.lastSentAt, today),
-      ),
-    );
+      );
+      return { due, today };
+    });
     for (const sch of due) {
-      const window = sch.cadence === "daily" ? 1 : sch.cadence === "weekly" ? 7 : 30;
+      const days = sch.cadence === "daily" ? 1 : sch.cadence === "weekly" ? 7 : 30;
       const filters = {
-        from: shiftDate(today, -window),
-        to: today,
+        ...reportWindow(sch.reportKey, today, days),
         ...(sch.filters as Partial<ReportFilters>),
       };
       const { result, locale, brand } = await asSystem(deps.db, org, async (tx) => ({

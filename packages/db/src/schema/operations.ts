@@ -66,20 +66,24 @@ export const unitBlock = pgTable(
   ],
 );
 
-export const crew = pgTable("crew", {
-  id: uuid("id").primaryKey(),
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  name: text("name").notNull(),
-  serviceArea: text("service_area"),
-  skills: jsonb("skills").notNull().default([]).$type<string[]>(),
-  /** Base position for routing suggestions. */
-  lat: text("lat"),
-  lng: text("lng"),
-  createdAt: ts("created_at").notNull().default(now()),
-  archivedAt: ts("archived_at"),
-});
+export const crew = pgTable(
+  "crew",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    name: text("name").notNull(),
+    serviceArea: text("service_area"),
+    skills: jsonb("skills").notNull().default([]).$type<string[]>(),
+    /** Base position for routing suggestions. */
+    lat: text("lat"),
+    lng: text("lng"),
+    createdAt: ts("created_at").notNull().default(now()),
+    archivedAt: ts("archived_at"),
+  },
+  (t) => [index("crew_org_idx").on(t.orgId)],
+);
 
 export const crewMember = pgTable(
   "crew_member",
@@ -96,7 +100,10 @@ export const crewMember = pgTable(
     role: text("role").notNull().default("cleaner"),
     createdAt: ts("created_at").notNull().default(now()),
   },
-  (t) => [primaryKey({ columns: [t.crewId, t.userId] })],
+  (t) => [
+    primaryKey({ columns: [t.crewId, t.userId] }),
+    index("crew_member_user_idx").on(t.userId),
+  ],
 );
 
 /** What is ticked off in a clean of one kind: everywhere, or in addition at one place (OPS-14). */

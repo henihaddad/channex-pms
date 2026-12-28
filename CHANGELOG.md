@@ -134,10 +134,57 @@ All notable changes to this project are documented here. The format follows
   Migration 0046. *After upgrading:* where several checklists existed for one kind of clean, the
   oldest one, which was the one in use, is kept.
 
+- **Airbnb guests who ask first** (spec 09 §9.12, MSG-25 to MSG-28; personas: the owner-operator and
+  the `reservations_agent`). Airbnb waits 24 hours for an answer. An inquiry, a request to book or a
+  change of dates now stands on top of Today, above the messages of its conversation and on a page
+  of its own, with what it is worth beside your own price, whether the nights are free and who has
+  them if not, and the time left. Accepting free nights is one press; when they are taken the page
+  asks first and "Decline" stands out.
+  - What is on record is what Airbnb answered. An answer it would not take brings the request back
+    and says why.
+  - API and assistants: `list_booking_requests`, `answer_booking_request` (answers the guest only
+    with `confirm`).
+
+- **How fast guests are answered** (spec 09 §9.10; persona `guest_relations`). Inbox → Reply times
+  shows the median, the share answered within an hour and within a day beside what Airbnb asks of
+  Superhosts, and who still waits, by place, person and channel, over 7, 30 or 90 days.
+
+- **An activity log to read** (spec 02 §2.8; personas `org_owner` and `org_admin`). Settings →
+  Activity log says who did what in sentences, with names, days and a link to the booking or place,
+  and can be narrowed to a person or an area. One press checks that no entry was altered.
+
+- **Blocks and rooms on one page** (spec 08 §8.8; persona `ops_coordinator`). Nights kept free of
+  guests by first and last night, put back on sale with undo, and the state of every room. A room
+  out of order says how many coming stays are still in it.
+
+- **Reports in your language** (spec 11 §11.3; personas `finance` and the owner-operator). Dates,
+  amounts, shares, channels and people are written out on the page, and the comparison with the
+  period before says what it compares. Files keep plain values under English headings.
+
+- **Amenities from a list** (spec 03; persona `property_manager`): tick what a place has, grouped by
+  where it is, and add what is special about it in your own words.
+
+- **The console on a phone.** Tables turn into cards with the name, the amount and the state first,
+  and the settings, plans, plugin and channel pages say things in words instead of codes, in
+  English, French and Arabic.
+
 ### Changed
 
 - "Prices & rules" is called "Base prices": the rules have a page of their own. Its "availability
   window" showed how far the calendar goes; it now shows which nights guests can book.
+
+- The reservation list, its export and `list_reservations` start with who is here and who comes next.
+  They started with the stays furthest away. "Balance due" means owed today: a guest owes the whole
+  stay from the day they arrive, or a fee after a cancellation.
+
+- Where a channel does not report its commission, the estimate is what channels keep now: Airbnb
+  15.5 % (was 3 %), Vrbo 12 % (it was counted as Expedia at 18 %). *After upgrading:* the next nightly
+  run restates the last 45 days; days before that keep the old estimate.
+
+- Sending a report by mail needs `export:execute`, like downloading it; `report:read` was enough. The
+  last day chosen for a report is part of it.
+
+- Settings → "Audit log" is called "Activity log".
 
 - Values in message templates read like a person wrote them: "Monday, 12 October 2026" instead of
   `2026-10-12`, amounts with their currency, the door code's hours on the clock of the place.
@@ -210,6 +257,38 @@ All notable changes to this project are documented here. The format follows
   channex_property_id is not null group by 1 having count(*) > 1`.
 
 ### Fixed
+
+- An Airbnb request nobody answered stayed open for ever, one Airbnb would not take an answer for
+  showed "Sending" for ever, and when somebody had decided on Airbnb first, our record claimed our own
+  answer had won. On a change of dates, the button "Cancel booking" really withdrew the host's own
+  proposal; it says so now.
+
+- A rate plan at 10 % off another was shown as "−1000%" on two pages. Its price was right.
+
+- The blocks page took nights off sale while a guest was in the room, and a room set "out of order"
+  only left the sale for the next 120 days.
+
+- The finance page said nobody owed anything while the reservation list showed money due.
+
+- Vrbo bookings were counted as Expedia in every figure. The report "Sync health history" was always
+  empty, a daily "Arrivals list" by mail told of yesterday's, several reports ignored the chosen
+  place, and a budget in yen or dinar was a hundred times too high or ten times too low.
+
+- Reply times counted only the messages that got an answer, so a guest nobody answered did not show.
+
+- The reply prepared for a review told guests of Airbnb and Booking.com, in public, to book directly,
+  and claimed that a complaint had been looked into. It only thanks them now.
+
+- Every console page read the prices of all customers of the installation to answer a question about
+  one, and "Sync health" and Today did so several times over: with two million nights in the
+  database that cost each page 0.4 to 2 seconds, and more with every new customer. They go through the
+  organization's own places now, and the questions asked most (the hours and the first photo of a
+  place, who arrives, the stays of one guest) have an index.
+
+- `GET /api/v1/ari/history` answers 400 instead of 500 when a parameter is missing.
+
+- In Arabic the minus sign stood behind the figure, and 58 sentences with a number had the wrong
+  plural.
 
 - On a self-hosted installation most events never reached the background worker: the queue refused
   every one whose name did not have exactly three parts, and nobody was told. A booking did

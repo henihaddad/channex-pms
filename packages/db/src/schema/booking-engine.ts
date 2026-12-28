@@ -105,6 +105,9 @@ export const bookingHold = pgTable(
   (t) => [
     index("booking_hold_room_type_idx").on(t.roomTypeId, t.state, t.expiresAt),
     uniqueIndex("booking_hold_idempotency_idx").on(t.orgId, t.idempotencyKey),
+    index("booking_hold_booking_idx")
+      .on(t.bookingId)
+      .where(sql`booking_id is not null`),
   ],
 );
 

@@ -5,8 +5,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { soldHere } from "@pms/core";
 import Link from "@/components/link";
 import { HATCH, type Stay } from "@/components/calendar-shared";
-import { channelColour, channelInk, channelName } from "@/lib/channels";
-import { stay as stayRange } from "@/lib/format";
+import { channelColour, channelInk } from "@/lib/channels";
+import { channelLabel, stay as stayRange } from "@/lib/format";
 import type { DragMode } from "./use-stay-drag";
 
 /** Where a bar lies, in columns: the first night it shows and how many. */
@@ -82,7 +82,7 @@ export function StayBar({
   const t = useTranslations("stays");
   const locale = useLocale();
   const guest = stay.guest || t("guest");
-  const ch = channelName(stay.otaName);
+  const ch = channelLabel(stay.otaName, t("direct"));
   const inHouse = stay.state === "checked_in";
   const over = stay.state === "checked_out" || stay.state === "no_show";
   const canStretch = onPick !== undefined && soldHere(stay.otaName) && !over;

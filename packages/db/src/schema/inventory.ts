@@ -41,7 +41,7 @@ export const roomType = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),
   },
-  (t) => [index("room_type_property_idx").on(t.propertyId)],
+  (t) => [index("room_type_property_idx").on(t.propertyId), index("room_type_org_idx").on(t.orgId)],
 );
 
 export const ratePlan = pgTable(
@@ -79,10 +79,15 @@ export const ratePlan = pgTable(
   (t) => [
     index("rate_plan_property_idx").on(t.propertyId),
     index("rate_plan_room_type_idx").on(t.roomTypeId),
+    index("rate_plan_org_idx").on(t.orgId),
   ],
 );
 
-/** Availability per room type per date: desired + synced mirror (spec 03 §3.3, spec 05 §5.4.5). */
+/**
+ * Availability per room type per date: desired + synced mirror (spec 03 §3.3, spec 05 §5.4.5).
+ * Like `rateDay` it holds hundreds of rows for every place, and is indexed by place: a question
+ * about an organization goes through its places (`ofItsPlaces`), or it reads everybody's nights.
+ */
 export const availabilityDay = pgTable(
   "availability_day",
   {
@@ -120,6 +125,10 @@ export const availabilityDay = pgTable(
   (t) => [
     primaryKey({ columns: [t.roomTypeId, t.date] }),
     index("availability_day_pending_idx").on(t.propertyId, t.syncState),
+    // when a channel last took something from this place, and how much in the last day
+    index("availability_day_synced_idx")
+      .on(t.propertyId, t.syncedAt)
+      .where(sql`synced_at is not null`),
   ],
 );
 
@@ -151,6 +160,9 @@ export const rateDay = pgTable(
   (t) => [
     primaryKey({ columns: [t.ratePlanId, t.date] }),
     index("rate_day_pending_idx").on(t.propertyId, t.syncState),
+    index("rate_day_synced_idx")
+      .on(t.propertyId, t.syncedAt)
+      .where(sql`synced_at is not null`),
   ],
 );
 
@@ -180,5 +192,8 @@ export const syncOperation = pgTable(
     createdAt: ts("created_at").notNull().default(now()),
     finishedAt: ts("finished_at"),
   },
-  (t) => [index("sync_operation_property_idx").on(t.propertyId, t.createdAt)],
+  (t) => [
+    index("sync_operation_property_idx").on(t.propertyId, t.createdAt),
+    index("sync_operation_org_idx").on(t.orgId, t.createdAt),
+  ],
 );

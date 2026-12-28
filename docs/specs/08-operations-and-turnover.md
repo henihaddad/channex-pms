@@ -24,6 +24,12 @@ Shipped views: **Arrivals today**, **Departures today**, **In stay**,
 **Same-day changeovers**, **Unassigned**, **Unmapped**, **No access code issued**,
 **Cancelled this week**, **Modified since yesterday**, **Payment action needed**.
 
+The list opens with who is here and who comes next, the soonest arrival first; stays that are over
+follow, the latest first. The views of what changed or was cancelled start with the latest change.
+**Balance due** means owed today: a guest owes the whole stay from the day they arrive, or a fee
+after a cancellation. A stay still ahead is not due, and what a channel collects never is. The
+finance page counts the same way (one SQL definition, `owesBy` in `packages/db`).
+
 The list leads with four filters and their counts: **Arriving this week**, **In house**,
 **Balance due** and **Cancelled**; the other shipped views, the date and channel filters,
 free-text search and saved views sit behind **More filters**, next to **Export CSV**. Each row
@@ -191,7 +197,9 @@ The operational face of [05 §5.7](./05-channex-integration.md#57-unmapped-booki
 every booking whose room type or rate plan could not be resolved, with OTA codes,
 ranked suggestions, one-click resolve, and a follow-up prompt to fix the channel
 mapping so it cannot recur. Blocks arrival preparation until resolved; never blocks
-messaging the guest.
+messaging the guest. The page (Reservations → Needs a room) leads each stay with its nights and
+channel, offers the place's rooms and rates by name, and links to the matching of rooms that would
+have prevented it.
 
 ## 8.6 The turnover board
 
@@ -337,9 +345,13 @@ and `maintenance_tech`: their cleans of the day and the repairs given to them.
   its state, and closing it offers the guest a "it is fixed" in their language.
 - Triage on the coordinator's board: assign to `maintenance_tech` or vendor, block
   availability if needed (`UnitBlock`, pushed to channels), track cost.
-- Blocks are entered as first and last night (the block is stored half-open, ending the morning
-  after) on the unit picked, whose property and room type travel with the choice; removing a
-  block asks first.
+- **Blocks & unit status** (`/operations/blocks`) lists the nights kept free of guests, now and
+  ahead, and the state of every room. Blocks are entered as first and last night (the block is
+  stored half-open, ending the morning after) with their reason. "Put back on sale" is one press
+  with undo. Nights a guest has are refused, with the guest's name, by the page and by everything
+  else that blocks a room.
+- A room set to "out of order" leaves the sale on every night of the calendar until somebody changes
+  it back, and the page says how many coming stays are still in it.
 - A room kept off sale for a repair is never blocked over a guest: the page says who is in it. When
   the repair is done, the nights that are left go back on sale (a tick, on by default), and a repair
   that is done while its room is still off sale is shown at the top of the page until somebody

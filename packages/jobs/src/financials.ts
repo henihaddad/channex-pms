@@ -2,7 +2,8 @@ import type { Clock, Crypto } from "@pms/core";
 import {
   DrizzleOwnerRepository,
   inTurn,
-  moneyInSql,
+  OWED,
+  owesBy,
   rawRows,
   sql,
   type PayoutRow,
@@ -14,8 +15,9 @@ import {
  *
  * Composed from the repositories the owner and reservation pages already read, so a
  * figure here can never disagree with the page it links to. Nothing is computed twice:
- * the statement net is the statement's own `netDue`, and a folio balance is charged minus
- * received, the same arithmetic the guest portal uses.
+ * the statement net is the statement's own `netDue`, and what a guest owes is what the
+ * reservation list calls "Balance due" (`owesBy`): the whole stay from the day of arrival,
+ * less what was paid.
  */
 
 interface StatementSummary {
@@ -145,23 +147,13 @@ export async function moneyQueue(
           where ps.state = 'scheduled' and ps.due_on <= ${today}
           order by ps.due_on limit 25`,
     ),
-    // charged up to today minus received: a fee posted for a stay in May is not owed in March
+    // a stay in May is not owed in March, one under way is, whole
     unpaidFolios: await rawRows(
       tx,
-      sql`select f.booking_id as "bookingId",
+      sql`select b.id as "bookingId",
                  coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-                 f.currency,
-                 (coalesce(li.total, 0) - coalesce(pm.total, 0))::int as "balanceMinor"
-          from folio f
-            join booking b on b.id = f.booking_id
-            left join lateral (
-              select sum(amount_minor)::int as total from folio_line l
-              where l.folio_id = f.id and l.date <= ${today}
-            ) li on true
-            left join lateral (
-              select sum(${moneyInSql("p")})::int as total from payment p where p.folio_id = f.id
-            ) pm on true
-          where b.status <> 'cancelled' and coalesce(li.total, 0) - coalesce(pm.total, 0) > 0
+                 b.currency, ${OWED}::int as "balanceMinor"
+          from booking b where ${owesBy(today)}
           order by "balanceMinor" desc limit 25`,
     ),
   };

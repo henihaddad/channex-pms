@@ -18,12 +18,18 @@ export default async function RoomsPage() {
       <PageHeader title={t("title")} titleOnPhone={false} description={t("tabs.roomsLead")} />
       <DataTable
         testId="rooms-table"
-        columns={[t("cols.property"), t("cols.roomType"), t("cols.units"), t("cols.sleeps")]}
+        columns={[
+          t("cols.property"),
+          { label: t("cols.roomType"), card: "meta" },
+          t("cols.units"),
+          t("cols.sleeps"),
+        ]}
         empty={t("tabs.roomsEmpty")}
         rows={inv.roomTypes.map((rt) => [
           <Link
             key="p"
             href={`/properties/${rt.propertyId}`}
+            data-row
             className="font-semibold text-foreground hover:underline"
           >
             {rt.propertyTitle}

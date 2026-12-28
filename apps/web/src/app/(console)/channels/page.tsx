@@ -17,6 +17,7 @@ import { day, elapsed } from "@/lib/format";
 import { acknowledgeEventAction, loadChannelsOverview, loadHealthBoard } from "./channels.actions";
 import { CHANNELS, channelOf, type ChannelKey } from "./channel-meta";
 import { IcalCopy } from "./copy-link";
+import { EventLine } from "./event-line";
 import { RoomsTable } from "./rooms-table";
 
 export async function generateMetadata() {
@@ -124,7 +125,9 @@ export default async function ChannelsPage({
               ? tb("ago", { ago: elapsed(o.sync.lastVerifiedAt, new Date(), locale) })
               : tb("notYet")
           }
-          hint={drift ? tb("drift", { n: drift }) : tb("noDrift")}
+          hint={
+            drift ? tb("drift", { n: drift }) : o.sync.lastVerifiedAt ? tb("noDrift") : undefined
+          }
         />
       </section>
 
@@ -280,22 +283,7 @@ export default async function ChannelsPage({
                 key={e.id}
                 className="flex items-start justify-between gap-2 border-b border-default py-2 last:border-b-0"
               >
-                <span>
-                  <Chip
-                    size="sm"
-                    color={
-                      e.severity === "p1" ? "danger" : e.severity === "p2" ? "warning" : "default"
-                    }
-                    className="me-2"
-                  >
-                    {e.severity === "p1"
-                      ? tb("attention")
-                      : e.severity === "p2"
-                        ? tb("sevWarning")
-                        : tb("sevInfo")}
-                  </Chip>
-                  {e.message}
-                </span>
+                <EventLine event={e} />
                 <form action={acknowledgeEventAction}>
                   <input type="hidden" name="eventId" value={e.id} />
                   <SubmitButton size="sm" variant="ghost" pendingLabel={t("acking")}>

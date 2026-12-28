@@ -15,7 +15,8 @@ import {
   DrizzleOwnerRepository,
   DrizzlePaymentRuleRepository,
   DrizzlePropertyRepository,
-  moneyInSql,
+  OWED,
+  owesBy,
   rawRows,
   sql,
   type Tx,
@@ -179,25 +180,17 @@ export async function financialOverview(
     balanceMinor: number;
   }>(
     tx,
-    // charged up to today minus received, the arithmetic of the money queue
-    sql`select f.booking_id as "bookingId",
+    // the same arithmetic as the reservation list and the money queue
+    sql`select b.id as "bookingId",
                coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
                g.name_enc as "nameEnc", g.surname_enc as "surnameEnc", pr.title as "propertyTitle",
-               b.arrival_date::text as arrival, b.departure_date::text as departure, f.currency,
-               (coalesce(li.total, 0) - coalesce(pm.total, 0))::int as "balanceMinor"
-        from folio f
-          join booking b on b.id = f.booking_id
-          join property pr on pr.id = f.property_id
+               b.arrival_date::text as arrival, b.departure_date::text as departure, b.currency,
+               ${OWED}::int as "balanceMinor"
+        from booking b
+          join property pr on pr.id = b.property_id
           left join guest g on g.id = b.guest_id
-          left join lateral (
-            select sum(amount_minor)::int as total from folio_line l
-            where l.folio_id = f.id and l.date <= ${today}
-          ) li on true
-          left join lateral (
-            select sum(${moneyInSql("p")})::int as total from payment p where p.folio_id = f.id
-          ) pm on true
-        where b.status <> 'cancelled' and coalesce(li.total, 0) - coalesce(pm.total, 0) > 0
-        order by b.arrival_date, "balanceMinor" desc`,
+        where ${owesBy(today)}
+        order by b.arrival_date desc, "balanceMinor" desc`,
   );
   const expenses = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,

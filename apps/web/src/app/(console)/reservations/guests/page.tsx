@@ -87,14 +87,18 @@ export default async function GuestsPage({
           </Link>
         ))}
         <span className="flex-1" />
-        <form method="get" className="flex items-center gap-2" role="search">
+        <form
+          method="get"
+          className="flex min-w-0 items-center gap-2 max-sm:flex-1 max-sm:basis-48"
+          role="search"
+        >
           {pill !== "all" ? <input type="hidden" name="pill" value={pill} /> : null}
           <Input
             name="q"
             defaultValue={sp.q}
             placeholder={t("search")}
             aria-label={t("search")}
-            className="h-8.5 w-64"
+            className="h-8.5 w-64 max-sm:w-full"
           />
         </form>
         <AnchorButton href="/api/v1/guests/export" size="sm">
@@ -102,7 +106,7 @@ export default async function GuestsPage({
         </AnchorButton>
       </div>
 
-      <Table data-testid="guests-table" className="min-w-[900px]">
+      <Table data-testid="guests-table" className="sm:min-w-[900px]" cards="phone">
         <THead>
           <Tr className="hover:bg-transparent">
             <Th>{t("col.guest")}</Th>
@@ -125,10 +129,11 @@ export default async function GuestsPage({
           ) : null}
           {v.rows.map((g) => (
             <Tr key={g.id} data-guest={g.id}>
-              <Td>
+              <Td card="title">
                 <Link
                   href={g.lastBookingId ? `/reservations/${g.lastBookingId}` : "/reservations"}
                   className="font-semibold text-foreground hover:underline"
+                  data-row
                 >
                   {g.name}
                 </Link>
@@ -150,12 +155,14 @@ export default async function GuestsPage({
                     .join(" · ")}
                 </span>
               </Td>
-              <Td className="tabular-nums">{g.stays}</Td>
-              <Td>{g.properties.join(", ") || "—"}</Td>
-              <Td className="tabular-nums">
+              <Td className="tabular-nums" label={t("col.stays")}>
+                {g.stays}
+              </Td>
+              <Td label={t("col.properties")}>{g.properties.join(", ") || "—"}</Td>
+              <Td className="tabular-nums" card="aside">
                 {g.value.map((x) => money(x.amountMinor, x.currency, locale)).join(" + ") || "—"}
               </Td>
-              <Td>
+              <Td card="meta">
                 {g.inHouseBookingId ? (
                   <Chip color="info">{t("status.inHouse")}</Chip>
                 ) : g.nextArrival ? (
@@ -170,7 +177,7 @@ export default async function GuestsPage({
                   <Chip color="success">★ {g.lastRating.toFixed(1)}</Chip>
                 ) : null}
               </Td>
-              <Td>
+              <Td label={t("col.via")}>
                 {[...new Set(g.channels.map((c) => channelLabel(c, t("direct"))))].join(", ") ||
                   "—"}
               </Td>

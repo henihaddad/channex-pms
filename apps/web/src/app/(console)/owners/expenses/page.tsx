@@ -21,7 +21,7 @@ export default async function ExpensesPage({
   return (
     <div className="space-y-4">
       <PageHeader title={t("expenses")} />
-      <div className="grid grid-cols-[2fr_1fr] gap-4">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card>
           <form className="mb-2 flex gap-2 text-xs">
             <Select name="state" defaultValue={sp.state ?? ""} className="w-40" size="sm">

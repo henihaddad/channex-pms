@@ -5,7 +5,7 @@ import { guestPortal, type GuestPortal } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand, orgForBooking } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
-import { clock, day, exactMoney } from "@/lib/format";
+import { clock, colon, day, exactMoney } from "@/lib/format";
 import { Photo, SiteMain } from "@/components/site";
 import { AnchorButton } from "@/components/ui";
 import { BookFooter, BookHeader } from "../../chrome";
@@ -30,8 +30,9 @@ export default async function ConfirmedPage({
 }) {
   const { bookingId } = await params;
   const sp = await searchParams;
-  const [t, orgId, guest, c] = await Promise.all([
+  const [t, locale, orgId, guest, c] = await Promise.all([
     getTranslations("book"),
+    getLocale(),
     orgForBooking(bookingId),
     currentGuest(),
     container(),
@@ -65,7 +66,8 @@ export default async function ConfirmedPage({
               {t("confirmedTitle")}
             </h1>
             <p className="text-sm text-muted">
-              {t("reference")}:{" "}
+              {t("reference")}
+              {colon(locale)}
               <strong className="text-foreground" data-testid="booking-reference">
                 {stay?.p.reference ?? sp.ref ?? bookingId.slice(0, 8)}
               </strong>

@@ -1,7 +1,5 @@
 import Link from "@/components/link";
-
-export const pct = (bps: number | null): string =>
-  bps === null ? "—" : `${(bps / 100).toFixed(1)}%`;
+import { share, signed } from "@/lib/format";
 
 /** A KPI tile: the value, its formula as a tooltip (spec 11 §11.1) and the change against the previous period. */
 export function Kpi({
@@ -13,7 +11,9 @@ export function Kpi({
   href,
   testId,
   vs,
+  locale,
 }: {
+  locale: string;
   /** "▲ 12% vs previous" in the reader's language, given the change as text. */
   vs: (change: string) => string;
   label: string;
@@ -47,7 +47,7 @@ export function Kpi({
           className={`text-xs tabular-nums ${change >= 0 ? "text-success-soft-foreground" : "text-danger"}`}
         >
           <span aria-hidden="true">{change >= 0 ? "▲" : "▼"}</span>{" "}
-          {vs(`${change >= 0 ? "+" : "−"}${String(Math.abs(change))}%`)}
+          {vs(signed(change, share(Math.abs(change) * 100, locale), locale))}
         </span>
       ) : null}
     </div>

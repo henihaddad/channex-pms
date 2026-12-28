@@ -6,7 +6,7 @@ import type { CleaningHabits } from "@pms/core";
 import { Button, Card, Select } from "@/components/ui";
 import type { CrewsPage } from "@/server/crews";
 import { saveHabitsAction } from "./crews.actions";
-import type { Change } from "./use-change";
+import type { Change } from "@/components/use-change";
 
 /** Every half hour is close enough to plan somebody's day with; every quarter for the short ones. */
 const MINUTES = [30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300, 360, 420, 480, 600, 720];

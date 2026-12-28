@@ -1,36 +1,44 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { Card, Chip, DataTable, SubmitButton } from "@/components/ui";
+import { AnchorButton, Card, Chip, DataTable, SubmitButton } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { loadMonth, refreshRollupsAction } from "./reports.actions";
-import { money as fmtMoney } from "@/lib/format";
-import { Kpi, pct } from "./kpi";
+import { money as fmtMoney, moment, tenths } from "@/lib/format";
+import { Kpi } from "./kpi";
 
 /**
  * This month's KPIs and the property league table (spec 11 §11.2). They lived on Today; the
  * design canvas keeps Today to the day and puts occupancy, ADR and RevPAR on Reports.
  */
-export async function MonthOverview({ propertyId }: { propertyId: string | null }) {
+export async function MonthOverview({
+  propertyId,
+  mayExport,
+}: {
+  propertyId: string | null;
+  mayExport: boolean;
+}) {
   const t = await getTranslations("dashboard");
   const tr = await getTranslations("reports");
+  const ts = await getTranslations("stays");
   const locale = await getLocale();
   const d = await guard(() => loadMonth({ propertyId }));
   const money = (minor: number | null, currency: string) => fmtMoney(minor, currency, locale);
   // plain words on the tile, the formula in the tooltip; the acronym stays in the formula
   const name = (k: string) => tr(`metric.${k}`);
   const how = (k: string) => tr(`metricHint.${k}`);
-  const vs = (change: string) => tr("vsPrevious", { pct: change });
+  const tile = { locale, vs: (change: string) => tr("vsPrevious", { pct: change }) };
+  const pct = (bps: number | null) => (bps === null ? "—" : tenths(bps, locale));
   const m = d.month.current;
   const cur = d.month.currency;
   const fresh = d.month.freshness
-    ? d.month.freshness.slice(0, 16).replace("T", " ")
+    ? t("freshness", { at: moment(d.month.freshness, locale, d.zone) })
     : t("noRollup");
   const showFinance = d.role === "finance" || d.role === "portfolio" || d.role === "viewer";
   return (
     <>
       <Card
         title={t("thisMonth")}
-        description={t("freshness", { at: fresh })}
+        description={<span data-testid="freshness">{fresh}</span>}
         actions={
           <form action={refreshRollupsAction}>
             <SubmitButton variant="ghost" size="sm" testId="refresh-rollups">
@@ -39,12 +47,9 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
           </form>
         }
       >
-        <span className="sr-only" data-testid="freshness">
-          {t("freshness", { at: fresh })}
-        </span>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="month-kpis">
           <Kpi
-            vs={vs}
+            {...tile}
             label={name("occupancy")}
             value={pct(m.occupancyBps)}
             delta={d.month.previous.occupancyBps}
@@ -53,7 +58,7 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
             testId="occupancy-mtd"
           />
           <Kpi
-            vs={vs}
+            {...tile}
             label={name("adr")}
             value={money(m.adrMinor, cur)}
             delta={d.month.previous.adrMinor}
@@ -62,7 +67,7 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
             testId="adr-mtd"
           />
           <Kpi
-            vs={vs}
+            {...tile}
             label={name("revpar")}
             value={money(m.revparMinor, cur)}
             delta={d.month.previous.revparMinor}
@@ -71,7 +76,7 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
             testId="revpar-mtd"
           />
           <Kpi
-            vs={vs}
+            {...tile}
             label={name("revenueMtd")}
             value={money(m.roomRevenueMinor, cur)}
             delta={d.month.previous.roomRevenueMinor}
@@ -85,33 +90,33 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
           </summary>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             <Kpi
-              vs={vs}
+              {...tile}
               label={name("direct_share")}
               value={pct(m.directShareBps)}
               hint={how("direct_share")}
             />
             <Kpi
-              vs={vs}
+              {...tile}
               label={name("pickup")}
-              value={`${String(d.month.pickup7.nights)} ${t("nights")}`}
+              value={ts("nights", { n: d.month.pickup7.nights })}
               hint={how("pickup")}
             />
             {showFinance ? (
               <>
                 <Kpi
-                  vs={vs}
+                  {...tile}
                   label={name("net_adr")}
                   value={money(m.netAdrMinor, cur)}
                   hint={how("net_adr")}
                 />
                 <Kpi
-                  vs={vs}
+                  {...tile}
                   label={name("commission_cost")}
                   value={money(m.commissionMinor, cur)}
                   hint={how("commission_cost")}
                 />
                 <Kpi
-                  vs={vs}
+                  {...tile}
                   label={name("trevpar")}
                   value={money(m.trevparMinor, cur)}
                   hint={how("trevpar")}
@@ -119,19 +124,19 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
               </>
             ) : null}
             <Kpi
-              vs={vs}
+              {...tile}
               label={name("cancellation_rate")}
               value={pct(m.cancellationRateBps)}
               hint={how("cancellation_rate")}
             />
             <Kpi
-              vs={vs}
+              {...tile}
               label={name("alos")}
-              value={d.month.alos === null ? "—" : `${String(d.month.alos)} ${t("nights")}`}
+              value={d.month.alos === null ? "—" : ts("nights", { n: d.month.alos })}
               hint={how("alos")}
             />
             <Kpi
-              vs={vs}
+              {...tile}
               label={name("pace")}
               value={d.month.pace.available ? pct(d.month.pace.deltaBps) : t("paceUnavailable")}
               hint={how("pace")}
@@ -144,14 +149,18 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
       {d.role === "portfolio" || d.role === "viewer" || d.role === "finance" ? (
         <Card
           title={t("league")}
-          actions={
-            <Link
-              className="text-xs font-semibold text-accent hover:underline"
-              href={`/api/v1/reports/kpi_summary.csv?from=${d.month.period.from}&to=${d.month.period.to}`}
-            >
-              {t("exportCsv")}
-            </Link>
-          }
+          {...(mayExport
+            ? {
+                actions: (
+                  <AnchorButton
+                    size="sm"
+                    href={`/api/v1/reports/kpi_summary.csv?from=${d.month.period.from}&to=${d.month.period.to}`}
+                  >
+                    {t("exportCsv")}
+                  </AnchorButton>
+                ),
+              }
+            : {})}
         >
           <DataTable
             testId="league-table"
@@ -161,7 +170,7 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
               { label: name("occupancy"), align: "end" },
               { label: name("adr"), align: "end" },
               { label: name("revpar"), align: "end" },
-              { label: name("revenueMtd"), align: "end" },
+              { label: name("revenueMtd"), align: "end", card: "aside" },
               { label: t("budget"), align: "end" },
             ]}
             rowKey={(_, i) => d.league[i]!.propertyId}

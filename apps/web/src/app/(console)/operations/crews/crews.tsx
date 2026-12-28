@@ -17,7 +17,7 @@ import { listed } from "@/lib/format";
 import type { CrewsPage, CrewView } from "@/server/crews";
 import type { Person } from "@/server/today/week";
 import { addCrewAction, changeCrewAction, crewMemberAction } from "./crews.actions";
-import type { Change } from "./use-change";
+import type { Change } from "@/components/use-change";
 
 /** Who cleans, and where: crews are there for those who have several (OPS-5, OPS-9). */
 export function Crews({ page, change, busy }: { page: CrewsPage; change: Change; busy: boolean }) {

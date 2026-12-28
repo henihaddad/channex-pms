@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import { Chip } from "@/components/ui";
 import { channelNameOf } from "@/lib/channels";
-import { share } from "@/lib/format";
+import { share, signed } from "@/lib/format";
 import type { ChannelAdds } from "./types";
 
 /** How a place's channel markups read in a line or a chip, for server and client pages alike. */
@@ -19,11 +19,13 @@ export const MARKUP_COLOUR = {
   off: "default",
 } as const;
 
-/** "Airbnb +3.1%", for each channel the place is on. */
+/** "Airbnb +3.1%". */
+export const markupOf = (a: ChannelAdds, locale: string): string =>
+  `${channelNameOf(a.channel)} ${signed(a.markupBps, share(a.markupBps, locale), locale)}`;
+
+/** The same for each channel the place is on. */
 export const markupList = (adds: readonly ChannelAdds[], locale: string): string[] =>
-  adds
-    .filter((a) => a.state !== "off" && a.markupBps > 0)
-    .map((a) => `${channelNameOf(a.channel)} +${share(a.markupBps, locale)}`);
+  adds.filter((a) => a.state !== "off" && a.markupBps > 0).map((a) => markupOf(a, locale));
 
 /** In a list only what is not settled gets a chip: the rest reads as it is. */
 export function MarkupChip({ adds }: { adds: readonly ChannelAdds[] }) {

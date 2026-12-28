@@ -58,10 +58,11 @@ export type CoverageCode =
   | "occupancy_gap"
   | "duplicate_target";
 
+/** The names a warning is written with, in the reader's language, wherever it is shown. */
 export interface CoverageWarning {
   code: CoverageCode;
-  message: string;
   ref: string;
+  values: Record<string, string | number>;
 }
 
 export type MappingErrorCode =

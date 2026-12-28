@@ -4,7 +4,7 @@
  * place it becomes text. Pure, so server and client components share it.
  */
 
-import { Money } from "@pms/core";
+import { Money, plainRange } from "@pms/core";
 import { channelLook } from "./channel";
 
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
@@ -17,6 +17,13 @@ const dateLocale = (locale: string): string => (locale === "en" ? "en-GB" : loca
  */
 /** Currencies whose short symbol is unambiguous to hosts; the rest show their ISO code. */
 const SYMBOLIC = new Set(["EUR", "USD", "GBP", "JPY", "INR"]);
+
+/**
+ * A sign stands in front of its figure. In an Arabic sentence that takes the two marks the locale's
+ * own format writes: without them the sign lands behind the digits.
+ */
+const withSign = (sign: "+" | "−", size: string, locale: string): string =>
+  locale === "ar" ? `\u200f\u200e${sign}${size.replace(/^\u200f/, "")}` : `${sign}${size}`;
 
 export function money(minor: number | null | undefined, currency: string, locale: string): string {
   if (minor === null || minor === undefined) return "—";
@@ -36,7 +43,7 @@ export function money(minor: number | null | undefined, currency: string, locale
     minimumFractionDigits: whole ? 0 : exp,
     maximumFractionDigits: whole ? 0 : exp,
   }).format(Math.abs(minor) / unit);
-  return minor < 0 ? `−${n}` : n;
+  return minor < 0 ? withSign("−", n, locale) : n;
 }
 
 /**
@@ -52,7 +59,7 @@ export function exactMoney(minor: number, currency: string, locale = "en"): stri
     minimumFractionDigits: exp,
     maximumFractionDigits: exp,
   }).format(Math.abs(minor) / 10 ** exp);
-  return minor < 0 ? `−${n}` : n;
+  return minor < 0 ? withSign("−", n, locale) : n;
 }
 
 /** The short sign of a currency, for beside a field: "€", "¥", "CHF". */
@@ -75,6 +82,25 @@ export function percent(
   const whole = Math.round(ratio ? value * 100 : value);
   return new Intl.NumberFormat(dateLocale(locale), { style: "percent" }).format(whole / 100);
 }
+
+/** Basis points to one decimal, whatever they are, so a column lines up: 6250 → "62.5%", 1000 → "10.0%". */
+export const tenths = (bps: number, locale = "en"): string =>
+  new Intl.NumberFormat(dateLocale(locale), {
+    style: "percent",
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(bps / 10_000);
+
+/** A plain figure: "1,204", "1 204"; with `decimals` always as many of them: "4.90", "4,90". */
+export const figure = (n: number, locale = "en", decimals?: number): string =>
+  new Intl.NumberFormat(dateLocale(locale), {
+    maximumFractionDigits: decimals ?? 2,
+    ...(decimals === undefined ? {} : { minimumFractionDigits: decimals }),
+  }).format(n);
+
+/** How much something moved, with its sign: "+12%", "−€40", "0". `size` is the figure without one. */
+export const signed = (moved: number, size: string, locale = "en"): string =>
+  moved === 0 ? size : withSign(moved < 0 ? "−" : "+", size, locale);
 
 /** Basis points as the percentage they are, decimals and all: 750 → "7.5%", 1000 → "10%". */
 export const share = (bps: number, locale = "en"): string =>
@@ -135,16 +161,20 @@ export function nightRuns(isos: readonly string[], locale = "en"): string {
     if (run && d.getTime() - run[1].getTime() === 86_400_000) run[1] = d;
     else runs.push([d, d]);
   }
-  return runs.map(([a, b]) => (a === b ? f.format(a) : f.formatRange(a, b))).join(", ");
+  return runs.map(([a, b]) => (a === b ? f.format(a) : plainRange(f, a, b))).join(", ");
 }
 
 /** The same dates where a column has no room for weekdays: "14–17 Nov". */
 export const shortStay = (arrival: string, departure: string, locale = "en"): string =>
-  new Intl.DateTimeFormat(dateLocale(locale), {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).formatRange(parse(arrival), parse(departure));
+  plainRange(
+    new Intl.DateTimeFormat(dateLocale(locale), {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }),
+    parse(arrival),
+    parse(departure),
+  );
 
 /** "Fri 14 → Mon 17 Nov", with the month once when both ends share it. */
 export function stay(arrival: string, departure: string, locale = "en"): string {
@@ -159,6 +189,9 @@ export function stay(arrival: string, departure: string, locale = "en"): string 
     ? `${wd(a)} ${a.getUTCDate()} → ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
     : `${wd(a)} ${a.getUTCDate()} ${mon(a)} → ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
 }
+
+/** What stands between a label and its value: French sets a space before the colon as well. */
+export const colon = (locale = "en"): string => (locale.startsWith("fr") ? "\u00a0: " : ": ");
 
 /** "Ana, Rui and Inês", in the locale's own way. */
 export function listed(parts: readonly string[], locale = "en"): string {
@@ -177,7 +210,12 @@ export function daysFrom(today: string, iso: string): number {
 
 /** "12 min", "1 hr, 12 min", "3 days" (or the locale's words): how long ago, as the inbox writes it. */
 export function elapsed(fromIso: string, now: Date = new Date(), locale = "en"): string {
-  const min = Math.max(1, Math.round((now.getTime() - new Date(fromIso).getTime()) / 60_000));
+  return duration((now.getTime() - new Date(fromIso).getTime()) / 60_000, locale);
+}
+
+/** A stretch of time in the same words, from its minutes. */
+export function duration(minutes: number, locale = "en"): string {
+  const min = Math.max(1, Math.round(minutes));
   const f = (n: number, unit: "minute" | "hour" | "day") =>
     new Intl.NumberFormat(dateLocale(locale), { style: "unit", unit, unitDisplay: "short" }).format(
       n,
@@ -187,6 +225,10 @@ export function elapsed(fromIso: string, now: Date = new Date(), locale = "en"):
   if (h < 24) return min % 60 ? `${f(h, "hour")} ${f(min % 60, "minute")}` : f(h, "hour");
   return f(Math.floor(h / 24), "day");
 }
+
+/** What is left until a deadline, never more than there is: whole hours until the last three. */
+export const timeLeft = (minutes: number, locale = "en"): string =>
+  duration(minutes >= 180 ? Math.floor(minutes / 60) * 60 : minutes, locale);
 
 /**
  * "15:00" from an "HH:MM[:SS]" time as written, or from an ISO instant in the given time zone (the

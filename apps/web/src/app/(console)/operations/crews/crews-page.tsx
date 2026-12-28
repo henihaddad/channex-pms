@@ -4,7 +4,7 @@ import type { CrewsPage } from "@/server/crews";
 import { Checklists } from "./checklists";
 import { Crews } from "./crews";
 import { Habits } from "./habits";
-import { useChange } from "./use-change";
+import { useChange } from "@/components/use-change";
 
 /** Three cards and one line at the bottom that says what was saved, with its undo. */
 export function CrewsAndChecklists({ page }: { page: CrewsPage }) {

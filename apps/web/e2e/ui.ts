@@ -56,5 +56,23 @@ export async function fillDate(scope: Page | Locator, name: string, iso: string)
   await expect(input).toHaveValue(iso.slice(0, 10));
 }
 
+/**
+ * The activity log, with what was only opened: every entry stands as it was written, and the
+ * things named here (a permission each) are among the newest.
+ */
+export async function readLog(page: Page, ...done: string[]): Promise<void> {
+  await page.goto("/settings/audit?opened=1");
+  for (const action of done)
+    await expect(
+      page.locator(`[data-testid="activity"][data-action="${action}"]`).first(),
+    ).toBeVisible();
+  await expect(async () => {
+    await page.getByTestId("check-log").click();
+    await expect(page.getByTestId("log-checked")).toContainText("as they were written", {
+      timeout: 3_000,
+    });
+  }).toPass();
+}
+
 /** What the assistant is offered: every operation of `src/server/agent/ops.ts` is one tool. */
-export const TOOLS = 45;
+export const TOOLS = 47;

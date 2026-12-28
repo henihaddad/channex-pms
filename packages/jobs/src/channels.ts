@@ -555,7 +555,7 @@ export async function pollChannelHealth(
           },
         );
         // after activation, a channel the provider switched off is a gap like any other
-        const gaps = r.inactive ? [...r.issues, "channel deactivated on the provider"] : r.issues;
+        const gaps = r.inactive ? [...r.issues, "switched_off"] : r.issues;
         const readiness: Readiness = { ready: gaps.length === 0, issues: gaps };
         const expectedRemovalDate = r.expectedRemovalDate ?? null;
         await asSystem(deps.db, orgId, async (tx) => {
@@ -641,7 +641,7 @@ export async function pollChannelHealth(
             await ch.updateConnection(c.id, {
               ...(next.ok ? { state: next.value } : {}),
               ...(removed
-                ? { isActive: false, readiness: { ready: false, issues: [alert.title] } }
+                ? { isActive: false, readiness: { ready: false, issues: ["switched_off"] } }
                 : {}),
               lastError: alert.title,
             });

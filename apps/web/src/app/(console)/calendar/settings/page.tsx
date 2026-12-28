@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { priceUnit, type PriceRounding } from "@pms/core";
+import { priceUnit, type DerivedOption, type PriceRounding } from "@pms/core";
 import {
   DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
@@ -29,8 +29,9 @@ import { feesOverview } from "@/server/fees";
 import { rulePlaces } from "@/server/booking-rules";
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
-import { channelName, channelNameOf } from "@/lib/channels";
-import { dayMonth, dayMonthYear, money } from "@/lib/format";
+import { channelName } from "@/lib/channels";
+import { currencySign, dayMonth, dayMonthYear, money, percent, signed } from "@/lib/format";
+import { derivedChange } from "../../properties/derived-label";
 import { savePricingDefaultsAction } from "../calendar.actions";
 import { FutureNights } from "./future-nights";
 import { NavSelect } from "./nav-select";
@@ -57,7 +58,7 @@ const loadSettings = withPermission<
     data: {
       derived: Array<{
         title: string;
-        option: { kind: string; direction: string; value: number } | null;
+        option: DerivedOption | null;
       }>;
       stats: {
         weekday: number | null;
@@ -194,12 +195,13 @@ export default async function PricingSettingsPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const [t, tc, tf, tw, tr, locale] = await Promise.all([
+  const [t, tc, tf, tw, tr, ts, locale] = await Promise.all([
     getTranslations("calendar.settings"),
     getTranslations("calendar"),
     getTranslations("feesPage"),
     getTranslations("fees"),
     getTranslations("rulesPage"),
+    getTranslations("stays"),
     getLocale(),
   ]);
   const today = new Date().toISOString().slice(0, 10);
@@ -231,7 +233,7 @@ export default async function PricingSettingsPage({
       </div>
     );
   const cur = plan.currency;
-  const symbol = money(0, cur, locale).replace(/[\d.,\s−-]/g, "") || cur;
+  const symbol = currencySign(cur, locale);
   // a price as its field shows it: the locale's decimal mark, the currency's exponent, no float
   const major = (minor: number | null | undefined) =>
     minor == null ? "" : priceInput(minor, cur, locale);
@@ -428,7 +430,7 @@ export default async function PricingSettingsPage({
                   : d.derived
                       .map((x) =>
                         x.option
-                          ? `${x.title} = ${plan.title} ${x.option.direction === "decrease" ? "−" : "+"}${x.option.kind === "percent" ? `${String(x.option.value)}%` : money(x.option.value, cur, locale)}`
+                          ? `${x.title} = ${plan.title} ${derivedChange(x.option, cur, locale)}`
                           : x.title,
                       )
                       .join(" · ")}{" "}
@@ -502,7 +504,7 @@ export default async function PricingSettingsPage({
             {d.promos.length === 0 ? (
               <p className="text-sm text-muted">{t("noPromotions")}</p>
             ) : (
-              <Table>
+              <Table cards="phone">
                 <THead>
                   <Tr>
                     <Th>{t("promotion")}</Th>
@@ -517,20 +519,26 @@ export default async function PricingSettingsPage({
                     const [s, tone] = promoStatus(p);
                     return (
                       <Tr key={p.code}>
-                        <Td className="font-semibold">{p.code}</Td>
-                        <Td>
+                        <Td className="font-semibold" card="title">
+                          {p.code}
+                        </Td>
+                        <Td card="meta">
                           {p.stayFrom || p.stayTo
                             ? `${p.stayFrom ? short(p.stayFrom) : "…"} → ${p.stayTo ? short(p.stayTo) : "…"}`
                             : t("anyNight")}
                         </Td>
-                        <Td>
-                          {p.kind === "percent"
-                            ? `−${String(p.value)}%`
-                            : `−${money(p.value, cur, locale)}`}{" "}
+                        <Td label={t("discount")}>
+                          {signed(
+                            -1,
+                            p.kind === "percent"
+                              ? percent(p.value, { ratio: false, locale })
+                              : money(p.value, cur, locale),
+                            locale,
+                          )}{" "}
                           · {t("code", { code: p.code })}
                         </Td>
-                        <Td>{channelNameOf("direct")}</Td>
-                        <Td>
+                        <Td label={t("channels")}>{ts("direct")}</Td>
+                        <Td card="aside">
                           <Chip color={tone === "info" ? "accent" : tone} size="sm">
                             {s}
                           </Chip>

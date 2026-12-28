@@ -95,5 +95,8 @@ export const otbSnapshot = pgTable(
     roomRevenueMinor: bigint("room_revenue_minor", { mode: "number" }).notNull(),
     currency: text("currency").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.propertyId, t.stayDate, t.snapshotDate] })],
+  (t) => [
+    primaryKey({ columns: [t.propertyId, t.stayDate, t.snapshotDate] }),
+    index("otb_snapshot_org_idx").on(t.orgId, t.stayDate),
+  ],
 );

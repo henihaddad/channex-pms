@@ -1,7 +1,6 @@
 import { dropOnRoom, soldHere, stayFixed, type RoomMove, type RoomPlan } from "@pms/core";
 import { addDays, type Stay } from "@/components/calendar-shared";
-import { channelName } from "@/lib/channels";
-import { nightsBetween, stay as stayRange } from "@/lib/format";
+import { channelLabel, nightsBetween, stay as stayRange } from "@/lib/format";
 import { refusalText } from "./refusal";
 import type { Row } from "./rows";
 import type { StayDrag } from "./use-stay-drag";
@@ -73,7 +72,8 @@ export function evaluateDrop(
       from: s.from,
       newFrom: from,
     });
-    if (why) return refused(t(`dates.refused.${why}`, { channel: channelName(s.otaName) }));
+    if (why)
+      return refused(t(`dates.refused.${why}`, { channel: channelLabel(s.otaName, t("direct")) }));
     if (row?.kind === "unit" && d.mode === "move" && row.roomType.id !== s.roomTypeId)
       return refused(t("refused.other_type", { room: roomName }));
     return {

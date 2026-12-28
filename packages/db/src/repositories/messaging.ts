@@ -10,6 +10,8 @@ import {
   owedMinor,
   parseHostContact,
   providerCode,
+  requestDeadline,
+  requestOutcome,
   slaState,
   storedTriage,
   triage,
@@ -34,7 +36,7 @@ import {
   type ThreadPage,
 } from "@pms/core";
 import * as s from "../schema/index.js";
-import { rawRows, type Tx } from "../tenant.js";
+import { isoAt, rawRows, type Tx } from "../tenant.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { askNews } from "./outbox.js";
 import { DrizzleTermsRepository } from "./terms.js";
@@ -195,17 +197,6 @@ interface RequestRaw {
   respond_by: string | null;
   provider_inserted_at: string;
   guest_name_enc: string | null;
-}
-
-function requestOutcome(word: string | undefined): string {
-  const w = (word ?? "").toLowerCase();
-  if (w.includes("preapprov") || w.includes("pre_approv")) return "preapproved";
-  if (w.includes("special")) return "special_offer";
-  if (w.includes("accept") || w.includes("approve")) return "accepted";
-  if (w.includes("decline") || w.includes("deny") || w.includes("reject")) return "declined";
-  if (w.includes("cancel") || w.includes("withdraw")) return "cancelled";
-  if (w.includes("expire") || w.includes("timeout") || w.includes("not_possible")) return "expired";
-  return "resolved_elsewhere";
 }
 
 const REQUEST_SELECT = sql`select r.id, r.property_id, p.title as property_title, r.provider_event_id, r.kind,
@@ -2162,45 +2153,47 @@ export class DrizzleMessagingRepository {
 
   // ---- KPI (spec 09 §9.9) --------------------------------------------------------------------
 
-  /** (inbound, first staff reply) pairs since a date, for the median per property, channel and agent. */
+  /**
+   * Each time guests had to wait since a date, with the first answer they got: from somebody on the
+   * team, in the channel's own app (nobody's name), or an automatic answer. A message a rule sent on
+   * its own is no answer. Without `repliedAt` they still wait for one.
+   */
   async firstResponsePairs(sinceIso: string): Promise<
     Array<{
       propertyId: string;
       propertyTitle: string;
       provider: string;
       agentId: string | null;
+      agentName: string | null;
+      automatic: boolean;
       inboundAt: string;
-      repliedAt: string;
+      repliedAt: string | null;
     }>
   > {
-    const rows = await rawRows<{
-      property_id: string;
-      property_title: string;
-      provider: string;
-      agent_id: string | null;
-      inbound_at: string;
-      replied_at: string;
-    }>(
+    return rawRows(
       this.tx,
-      sql`select t.property_id, p.title as property_title, t.provider, r.author_id as agent_id, i.sent_at::text as inbound_at, r.sent_at::text as replied_at
-          from message i
-          join message_thread t on t.id = i.thread_id
-          join property p on p.id = t.property_id
-          join lateral (select m.sent_at, m.author_id from message m where m.thread_id = i.thread_id and m.kind = 'guest_message' and m.direction = 'outbound'
-                          and m.author_type = 'staff' and m.sent_at >= i.sent_at order by m.sent_at asc limit 1) r on true
-          where i.kind = 'guest_message' and i.direction = 'inbound' and i.author_type = 'guest' and i.sent_at >= ${sinceIso}
-            and not exists (select 1 from message m2 where m2.thread_id = i.thread_id and m2.kind = 'guest_message' and m2.direction = 'inbound'
-                              and m2.sent_at < i.sent_at and m2.sent_at > coalesce((select max(m3.sent_at) from message m3 where m3.thread_id = i.thread_id
-                              and m3.direction = 'outbound' and m3.author_type = 'staff' and m3.sent_at < i.sent_at), '1970-01-01'))`,
+      // `answers` counts the answers from here to the end, so what a guest asked and the next
+      // answer share a number, however many messages the guest wrote in between
+      sql`with said as (
+            select m.thread_id, m.sent_at, m.direction, m.author_type, m.author_id,
+                   lag(m.direction) over (partition by m.thread_id order by m.sent_at, m.id) as before_it,
+                   count(*) filter (where m.direction = 'outbound')
+                     over (partition by m.thread_id order by m.sent_at desc, m.id desc) as answers
+              from message m join message_thread t on t.id = m.thread_id
+             where m.kind = 'guest_message' and t.last_message_at >= ${sinceIso}
+               and ((m.direction = 'inbound' and m.author_type = 'guest')
+                 or (m.direction = 'outbound' and m.delivery_state not in ('scheduled', 'held', 'failed') and not ${NOTICE})))
+          select t.property_id as "propertyId", p.title as "propertyTitle", t.provider,
+                 r.author_id as "agentId", u.name as "agentName", coalesce(r.author_type = 'automation', false) as automatic,
+                 ${isoAt(sql`i.sent_at`)} as "inboundAt", ${isoAt(sql`r.sent_at`)} as "repliedAt"
+            from said i
+            join message_thread t on t.id = i.thread_id
+            join property p on p.id = t.property_id
+            left join said r on r.thread_id = i.thread_id and r.answers = i.answers and r.direction = 'outbound' and r.sent_at >= i.sent_at
+            left join "user" u on u.id = r.author_id
+           where i.direction = 'inbound' and i.before_it is distinct from 'inbound' and i.sent_at >= ${sinceIso}
+             and (r.sent_at is not null or (t.state = 'open' and t.answer_needed))`,
     );
-    return rows.map((r) => ({
-      propertyId: r.property_id,
-      propertyTitle: r.property_title,
-      provider: r.provider,
-      agentId: r.agent_id,
-      inboundAt: r.inbound_at,
-      repliedAt: r.replied_at,
-    }));
   }
 
   /** Threads in an inbox listing that belong to properties the actor may see. */
@@ -2213,7 +2206,7 @@ export class DrizzleMessagingRepository {
     return rows;
   }
 
-  // ---- booking requests (spec 09 §9.8) --------------------------------------------------------
+  // ---- booking requests (spec 09 §9.12) --------------------------------------------------------
 
   /** The newest event we mirrored for a property; the sync reads from there minus slack. */
   async requestCursor(propertyId: string): Promise<string | undefined> {
@@ -2241,9 +2234,9 @@ export class DrizzleMessagingRepository {
           sql`select id from booking where property_id = ${propertyId} and channex_booking_id = ${e.bookingId}`,
         )
       : [];
-    const respondBy =
-      e.details.respondBy ?? (e.details.checkIn ? `${e.details.checkIn}T23:59:59.000Z` : null);
+    const respondBy = requestDeadline(e);
     const remoteState = e.resolved ? requestOutcome(e.resolution ?? e.status) : "open";
+    const undecided = sql`${s.bookingRequest.state} in ('open', 'expired')`;
     const rows = await this.tx
       .insert(s.bookingRequest)
       .values({
@@ -2269,16 +2262,46 @@ export class DrizzleMessagingRepository {
           respondBy,
           threadId: sql`coalesce(${s.bookingRequest.threadId}, ${thread?.id ?? null})`,
           bookingId: sql`coalesce(${s.bookingRequest.bookingId}, ${booking?.id ?? thread?.booking_id ?? null})`,
-          // a decision on Airbnb closes an open row; a row we decided keeps our record
-          state: sql`case when ${s.bookingRequest.state} = 'open' then ${remoteState} else ${s.bookingRequest.state} end`,
-          resolution: sql`case when ${s.bookingRequest.state} = 'open' and ${e.resolved} then ${JSON.stringify({ remote: e.resolution ?? e.status ?? null })}::jsonb else ${s.bookingRequest.resolution} end`,
-          resolvedAt: sql`case when ${s.bookingRequest.state} = 'open' and ${e.resolved} then ${nowIso}::timestamptz else ${s.bookingRequest.resolvedAt} end`,
-          updatedAt: nowIso,
+          // a decision on Airbnb closes an open row, also one whose time was over here; a row we
+          // decided keeps our record
+          state: sql`case when ${undecided} and ${e.resolved} then ${remoteState} else ${s.bookingRequest.state} end`,
+          resolution: sql`case when ${undecided} and ${e.resolved} then ${JSON.stringify({ remote: e.resolution ?? e.status ?? null })}::jsonb else ${s.bookingRequest.resolution} end`,
+          resolvedAt: sql`case when ${undecided} and ${e.resolved} then ${nowIso}::timestamptz else ${s.bookingRequest.resolvedAt} end`,
+          // an answer on its way keeps its own moment: by it, one that never arrived is found
+          updatedAt: sql`case when ${undecided} then ${nowIso}::timestamptz else ${s.bookingRequest.updatedAt} end`,
         },
       })
       .returning({ inserted: sql<boolean>`(xmax = 0)` });
     if (rows[0]?.inserted) await askNews(this.tx, this.orgId);
     return rows[0]?.inserted ?? false;
+  }
+
+  /** Requests nobody answered in time: Airbnb does not always say so, and nothing can be done. */
+  async lapseRequests(propertyId: string, beforeIso: string, nowIso: string): Promise<void> {
+    await rawRows(
+      this.tx,
+      sql`update booking_request set state = 'expired', resolved_at = ${nowIso}, updated_at = ${nowIso}
+        where property_id = ${propertyId} and state = 'open' and respond_by < ${beforeIso}`,
+    );
+  }
+
+  /** Answers recorded here that have not reached Airbnb since then. */
+  async undeliveredRequests(propertyId: string, beforeIso: string): Promise<string[]> {
+    const rows = await rawRows<{ id: string }>(
+      this.tx,
+      sql`select id from booking_request where property_id = ${propertyId} and state = 'deciding' and updated_at < ${beforeIso}`,
+    );
+    return rows.map((r) => r.id);
+  }
+
+  /** Airbnb would not take the answer: the request waits for another one, with its reason. */
+  async reopenRequest(id: string, a: { refused: string; nowIso: string }): Promise<void> {
+    await rawRows(
+      this.tx,
+      sql`update booking_request set state = 'open', resolved_by = null, updated_at = ${a.nowIso},
+          resolution = ${JSON.stringify({ refused: a.refused })}::jsonb
+        where org_id = ${this.orgId} and id = ${id} and state in ('open', 'deciding')`,
+    );
   }
 
   async listRequests(
@@ -2290,8 +2313,11 @@ export class DrizzleMessagingRepository {
     if (q.propertyId) where.push(sql`r.property_id = ${q.propertyId}`);
     const rows = await rawRows<RequestRaw>(
       this.tx,
+      // what waits first, the one that ends first on top; then the latest answered
       sql`${REQUEST_SELECT} where ${sql.join(where, sql` and `)}
-        order by (r.state = 'open') desc, r.respond_by asc nulls last, r.provider_inserted_at desc limit 200`,
+        order by case r.state when 'open' then 0 when 'deciding' then 1 else 2 end,
+                 case when r.state = 'open' then r.respond_by end asc nulls last,
+                 r.resolved_at desc nulls last, r.provider_inserted_at desc limit 200`,
     );
     return Promise.all(rows.map((r) => this.requestRow(r)));
   }
@@ -2304,7 +2330,7 @@ export class DrizzleMessagingRepository {
     return r ? this.requestRow(r) : null;
   }
 
-  /** The open request a conversation is about, so the thread shows the decision card. */
+  /** The request a conversation is about, so the thread shows the decision card. */
   async requestForThread(threadId: string): Promise<BookingRequestRow | null> {
     const [r] = await rawRows<RequestRaw>(
       this.tx,

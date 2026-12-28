@@ -19,6 +19,7 @@ import {
   DrizzleOperationsRepository,
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
+  isoAt,
   rawRows,
   schema,
   sql,
@@ -322,6 +323,7 @@ export async function seedPeople(
         and payload->>'bookingId' in (select id::text from booking where departure_date < ${today.minusDays(3).toString()})`);
     await placeInUnits(tx, orgId, today.toString());
     await seedStayStates(tx, orgId, today.toString(), userId);
+    await seedPayments(tx, orgId, today.toString(), userId);
   });
   const threads = await seedThreads(c, orgId, places, at, today.toString());
   const reviews = await seedReviews(c, orgId, places, at);
@@ -415,6 +417,48 @@ async function seedStayStates(tx: Tx, orgId: string, today: string, userId: stri
     from booking b join booking_room br on br.booking_id = b.id
     where b.org_id = ${orgId} and b.status <> 'cancelled' and b.arrival_date < ${today}
     on conflict (booking_room_id) do nothing`);
+}
+
+/** Booking.com's guests pay at the place. The last few still owe, as on any real morning. */
+async function seedPayments(tx: Tx, orgId: string, today: string, userId: string) {
+  const stays = await rawRows<{
+    id: string;
+    propertyId: string;
+    currency: string;
+    total: number;
+    at: string;
+  }>(
+    tx,
+    sql`select b.id, b.property_id as "propertyId", b.currency, b.total_amount_minor::int as total,
+          ${isoAt(sql`((b.arrival_date + time '17:20') at time zone 'Europe/Lisbon')`)} as at
+        from booking b
+        where b.org_id = ${orgId} and b.status <> 'cancelled' and b.payment_collect = 'property'
+          and b.arrival_date < ${today}
+        order by b.departure_date desc, b.id offset 6`,
+  );
+  for (let i = 0; i < stays.length; i += 400) {
+    const some = stays.slice(i, i + 400).map((s) => ({ ...s, folioId: Id.next() }));
+    await tx.insert(schema.folio).values(
+      some.map((s) => ({
+        id: s.folioId,
+        orgId,
+        propertyId: s.propertyId,
+        bookingId: s.id,
+        currency: s.currency,
+      })),
+    );
+    await tx.insert(schema.payment).values(
+      some.map((s, k) => ({
+        id: Id.next(),
+        orgId,
+        folioId: s.folioId,
+        method: k % 5 === 0 ? "cash" : "card",
+        amountMinor: s.total,
+        receivedAt: s.at,
+        createdBy: userId,
+      })),
+    );
+  }
 }
 
 async function seedThreads(

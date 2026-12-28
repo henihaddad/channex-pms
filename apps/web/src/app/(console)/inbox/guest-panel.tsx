@@ -35,8 +35,13 @@ function PanelBody({ desk, guestName, guestLanguage, previousStays, channel }: P
   const language = desk.answers.read.language ?? guestLanguage;
   if (!s || !facts)
     return (
-      <div className="flex flex-col gap-2 text-sm">
-        <p className="text-base font-bold">{guestName}</p>
+      <div className="flex flex-col gap-1 text-[13px]">
+        <p className="text-base font-bold" dir="auto">
+          {guestName}
+        </p>
+        <p className="text-muted">
+          <Dotted parts={[language ? languageName(language, locale) : null, channel]} />
+        </p>
         <p className="text-muted">{t("panel.noStay")}</p>
       </div>
     );
@@ -160,14 +165,16 @@ function PanelBody({ desk, guestName, guestLanguage, previousStays, channel }: P
   );
 }
 
-/** The panel as the third column where there is room for it. */
-export function GuestPanel(p: Props) {
+/** The panel as the third column where there is room for it, an open request first. */
+export function GuestPanel({ request, ...p }: Props & { request: ReactNode }) {
   const t = useTranslations("replies");
   return (
     <aside
       aria-label={t("panel.title")}
       className="hidden min-h-0 overflow-y-auto rounded-card border border-border bg-surface p-4.5 min-[85rem]:block"
+      data-testid="guest-aside"
     >
+      {request ? <div className="mb-4 border-b border-border pb-4">{request}</div> : null}
       <PanelBody {...p} />
     </aside>
   );

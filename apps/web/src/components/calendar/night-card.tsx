@@ -15,7 +15,7 @@ import {
   type SyncState,
 } from "@/components/calendar-shared";
 import { channelNameOf } from "@/lib/channels";
-import { day as dayLabel, money as moneyText, share } from "@/lib/format";
+import { day as dayLabel, money as moneyText, share, signed } from "@/lib/format";
 import { KeptNote } from "./kept";
 import { hasRooms, tipOn, type GridGap } from "./model";
 import type { PlanRow } from "./rows";
@@ -134,7 +134,7 @@ export function NightCard({
                   <tr key={ch} className="text-muted">
                     <td className="py-[3px]">
                       {channelNameOf(ch as "airbnb")}
-                      {bps > 0 ? ` · +${share(bps, locale)}` : null}
+                      {bps > 0 ? ` · ${signed(bps, share(bps, locale), locale)}` : null}
                     </td>
                     <td className="py-[3px] text-end">
                       {fmt(L.guestSees, { price: amount(shown.minor) })}
@@ -145,7 +145,7 @@ export function NightCard({
             : null}
           {v?.rate !== undefined ? (
             <tr className="text-muted">
-              <td className="py-[3px]">{channelNameOf("direct")}</td>
+              <td className="py-[3px]">{t("direct")}</td>
               <td className="py-[3px] text-end">{fmt(L.bestPrice, { price: amount(v.rate) })}</td>
             </tr>
           ) : null}
