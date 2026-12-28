@@ -10,15 +10,17 @@ ALTER TABLE "automation_run" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoin
 ALTER TABLE "message_template" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "booking" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 UPDATE "automation_rule" r
-SET "main_locale" = t."locale",
-    "texts" = (
-      SELECT jsonb_object_agg(v."locale", v."body") FROM (
-        SELECT DISTINCT ON (x."locale") x."locale", x."body" FROM "message_template" x
-        WHERE x."org_id" = r."org_id" AND x."name" = t."name" AND (x."archived_at" IS NULL OR x."id" = t."id")
-        ORDER BY x."locale", (x."id" = t."id") DESC, x."updated_at" DESC
-      ) v
-    )
-FROM "message_template" t WHERE t."id" = r."template_id";--> statement-breakpoint
+SET ("main_locale", "texts") = (
+  SELECT t."locale", (
+    SELECT jsonb_object_agg(v."locale", v."body") FROM (
+      SELECT DISTINCT ON (x."locale") x."locale", x."body" FROM "message_template" x
+      WHERE x."org_id" = r."org_id" AND x."name" = t."name" AND (x."archived_at" IS NULL OR x."id" = t."id")
+      ORDER BY x."locale", (x."id" = t."id") DESC, x."updated_at" DESC
+    ) v
+  )
+  FROM "message_template" t WHERE t."id" = r."template_id"
+)
+WHERE EXISTS (SELECT 1 FROM "message_template" t WHERE t."id" = r."template_id");--> statement-breakpoint
 -- Days are counted forwards from now on, and what was typed where it had no meaning is gone. The
 -- hours that used to be assumed are written down, so that nothing moves.
 UPDATE "automation_rule" SET
@@ -39,10 +41,15 @@ UPDATE "automation_rule" SET "conditions" = jsonb_set("conditions", '{providers}
 WHERE jsonb_typeof("conditions" -> 'providers') = 'array' AND jsonb_array_length("conditions" -> 'providers') > 0;--> statement-breakpoint
 -- A stay that moves gets the message for its new dates, so the dates are part of the key.
 UPDATE "automation_run" u
-SET "dedupe_key" = u."dedupe_key" || ':' || (CASE r."trigger" WHEN 'before_arrival' THEN b."arrival_date" ELSE b."departure_date" END)::text
-FROM "automation_rule" r, "booking" b
-WHERE r."id" = u."rule_id" AND b."id" = u."booking_id" AND r."trigger" IN ('before_arrival', 'checkout_day')
-  AND u."dedupe_key" = u."rule_id" || ':' || u."booking_id" || ':' || r."trigger";--> statement-breakpoint
+SET "dedupe_key" = (
+  SELECT u."dedupe_key" || ':' || (CASE r."trigger" WHEN 'before_arrival' THEN b."arrival_date" ELSE b."departure_date" END)::text
+  FROM "automation_rule" r, "booking" b WHERE r."id" = u."rule_id" AND b."id" = u."booking_id"
+)
+WHERE EXISTS (
+  SELECT 1 FROM "automation_rule" r, "booking" b
+  WHERE r."id" = u."rule_id" AND b."id" = u."booking_id" AND r."trigger" IN ('before_arrival', 'checkout_day')
+    AND u."dedupe_key" = u."rule_id" || ':' || u."booking_id" || ':' || r."trigger"
+);--> statement-breakpoint
 -- Reasons become codes, which every language can put into words.
 UPDATE "automation_run" SET "reason" = CASE
     WHEN "reason" LIKE 'missing variables: %' THEN 'late:missing:' || replace(substr("reason", 20), ', ', ',')
