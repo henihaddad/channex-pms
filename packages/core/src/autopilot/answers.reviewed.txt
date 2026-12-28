@@ -66,6 +66,20 @@ Could we stay until 2pm on the last day?
     held   unknown words: until, 2pm, last
 Can we leave at 13:00?
     held   a person: late_check_out
+Is it possible to check out a bit later tomorrow, maybe 13:00?
+    held   a person: late_check_out
+What time is it possible to check in?
+    sent   Check-in from 15:00.
+Is it possible to check in at 22:00?
+    sent   Noted, you arrive around 22:00. ¶ Check-in from 15:00. ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+We are checking in at 22:00, is that ok?
+    sent   Noted, you arrive around 22:00. ¶ Check-in from 15:00. ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
+We need to check out at 6am, is that ok?
+    sent   Check-out by 11:00.
+I wanted to check if there is parking
+    sent   There is no private parking. The car park two streets away costs €14 a day and is open all night. Street parking is free on Sundays.
+Just to check, is there a lift?
+    held   not written: amenities/lift
 How do we get in?
     sent   Door code: 4821 ¶ Take the blue door next to the bakery. Your code opens it, and the same code opens the flat on the second floor. Bags can wait in the hall cupboard from noon.
 How do we get into the apartment?

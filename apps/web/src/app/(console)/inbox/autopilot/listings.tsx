@@ -72,7 +72,7 @@ export function Listings({
                   </span>
                   {complete ? null : (
                     <>
-                      {" "}
+                      {" · "}
                       <Link
                         href={`/properties/${l.id}/guide?locale=${l.languages[0] ?? guideLocale}`}
                         className="font-semibold whitespace-nowrap text-accent hover:underline"

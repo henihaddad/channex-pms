@@ -19,7 +19,7 @@ export const PLEASANTRIES = new Lexeme({
   en: `no (problem|problems|worries|rush|hurry|issue|issues), not a problem, (do not|don t|dont) worry,
     (don t|dont|do not|didn t|not) (know|sure|remember|understand), by the way, in advance, as soon as possible, asap, as well, of course,
     (hope|hoping) (you|all|this|everything) ~ (well|fine|good|great), (hope|hoping) (you|all) (are|re) (well|fine|good), sorry (to bother|to disturb|for) ~ (you|question|questions|bothering|disturbing|message|messages),
-    one (more|other|last) (thing|question), (a few|a couple of|some|two|three|several) (quick )?questions, at the moment, (just )?to (check|confirm|be sure|make sure), if (possible|that s ok|that s okay|you don t mind|i may), (is|would) (it|that) (be )?a problem (if)?, (just )?checking( (if|whether|that))?, (next|this|the following|the coming) (week|weekend|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday), when you (can|have time|get a chance)`,
+    one (more|other|last) (thing|question), (a few|a couple of|some|two|three|several) (quick )?questions, at the moment, just to (check(?! (in|out))|confirm|be sure|make sure), to (confirm|be sure|make sure), if (possible|that s ok|that s okay|you don t mind|i may), (is|would) (it|that) (be )?a problem (if)?, (just )?checking(?! (in|out))( (if|whether|that))?, (next|this|the following|the coming) (week|weekend|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday), when you (can|have time|get a chance)`,
   fr: `(pas|aucun|sans) (de )?(probleme*|souci*), pas de quoi, (ne )?sais pas, (ne )?savons pas, pas (sur|sure|surs), d avance, au fait, par avance, bien sur, des que possible,
     (desole|desolee|desoles) (de|du|pour) ~ (deranger|derangement|question|questions), (une )?derniere question, (une )?autre question, quelques questions, (deux|trois) questions, si possible, est ce un probleme (si)?, (la semaine|le week end|le mois) prochain*, (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) prochain, bonne (journee|soiree|continuation), en esperant ~ (bien|forme), j espere que ~ (bien|forme), bien a vous`,
   es: `(sin|ningun) problema*, no hay problema, no (se|sabemos|sabia|estoy seguro|estoy segura|recuerdo), por cierto, de antemano, por adelantado, lo antes posible, por supuesto,
@@ -1319,7 +1319,7 @@ export const CODE = new Lexeme({
 /** Coming and going, for sentences that also give a time. */
 export const ARRIVING = new Lexeme(
   {
-    en: "arrive, arrives, arriving, arrival, land, lands, landing, be there, be (at|in) (the|your) (apartment|apt|flat|house|place|property|villa|studio|building), get there, getting there, reach, check in, checkin, come, coming, flight, eta",
+    en: "arrive, arrives, arriving, arrival, land, lands, landing, be there, be (at|in) (the|your) (apartment|apt|flat|house|place|property|villa|studio|building), get there, getting there, reach, check in, checking in, checkin, come, coming, flight, eta",
     fr: "arriver, arrive, arrivons, arriverons, arrivee, atterrir, atterrit, atterrissons, atterrira, serons (la|chez vous|a l appartement|au logement), vol, check in, checkin, venir, entrer",
     es: "llegar, llegamos, llego, llega, llegaremos, llegare, llegada, aterriza*, vuelo, check in, checkin, estaremos, entrar",
     pt: "chegar, chegamos, chego, chega, chegaremos, chegarei, chegada, aterra*, voo, check in, checkin, estaremos, entrar",
@@ -1334,7 +1334,7 @@ export const ARRIVING = new Lexeme(
   },
 );
 export const LEAVING = new Lexeme({
-  en: "check out, checkout, leave, leaving, depart, departing, vacate",
+  en: "check out, checking out, checkout, leave, leaving, depart, departing, vacate",
   fr: "partir, partirons, partons, quitter, check out, checkout, depart, liberer, rester",
   es: "salir, salimos, saldremos, irnos, check out, checkout, salida, dejar, quedarnos",
   pt: "sair, saimos, sairemos, check out, checkout, saida, deixar, ficar",
