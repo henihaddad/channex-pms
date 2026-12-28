@@ -23,6 +23,6 @@
   "devDependencies": {
     "eslint": "^9",
     "typescript": "^5",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }
