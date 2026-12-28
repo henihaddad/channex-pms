@@ -9,6 +9,15 @@ import { channelTitle, firstOfMonth, Money } from "@pms/core";
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
 const dateLocale = (locale: string): string => (locale === "en" ? "en-GB" : locale);
 
+/** Made once for each way of writing numbers: a calendar writes a thousand prices in one go. */
+const made = new Map<string, Intl.NumberFormat>();
+function numbers(locale: string, how: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = JSON.stringify([locale, how]);
+  const format = made.get(key) ?? new Intl.NumberFormat(dateLocale(locale), how);
+  made.set(key, format);
+  return format;
+}
+
 /** Currencies whose short symbol is unambiguous to hosts; the rest show their ISO code. */
 const SYMBOLIC = new Set(["EUR", "USD", "GBP", "JPY", "INR"]);
 
@@ -29,13 +38,11 @@ export function money(minor: number | null | undefined, currency: string, locale
   const code = (currency ?? "").toUpperCase();
   // a record without a currency yet (a draft, an empty statement): the number alone, never a crash
   if (!/^[A-Z]{3}$/.test(code))
-    return new Intl.NumberFormat(dateLocale(locale), { maximumFractionDigits: 2 }).format(
-      minor / 100,
-    );
+    return numbers(locale, { maximumFractionDigits: 2 }).format(minor / 100);
   const exp = Money.exponent(code);
   const unit = 10 ** exp;
   const whole = minor % unit === 0;
-  const n = new Intl.NumberFormat(dateLocale(locale), {
+  const n = numbers(locale, {
     style: "currency",
     currency: code,
     currencyDisplay: SYMBOLIC.has(code) ? "narrowSymbol" : "code",
@@ -52,15 +59,12 @@ export function percent(
 ): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
   const whole = Math.round(ratio ? value * 100 : value);
-  return new Intl.NumberFormat(dateLocale(locale), { style: "percent" }).format(whole / 100);
+  return numbers(locale, { style: "percent" }).format(whole / 100);
 }
 
 /** Basis points with the decimals they carry: 1835 is "18.35%", 1000 is "10%". */
 export function percentBps(bps: number, locale = "en"): string {
-  return new Intl.NumberFormat(dateLocale(locale), {
-    style: "percent",
-    maximumFractionDigits: 2,
-  }).format(bps / 10_000);
+  return numbers(locale, { style: "percent", maximumFractionDigits: 2 }).format(bps / 10_000);
 }
 
 /** A month or a language at the start of a line: French writes both small, a line begins large. */
@@ -173,11 +177,7 @@ export function elapsed(fromIso: string, now: Date = new Date(), locale = "en"):
 }
 
 const unit = (n: number, of: "minute" | "hour" | "day", locale: string): string =>
-  new Intl.NumberFormat(dateLocale(locale), {
-    style: "unit",
-    unit: of,
-    unitDisplay: "short",
-  }).format(n);
+  numbers(locale, { style: "unit", unit: of, unitDisplay: "short" }).format(n);
 
 /** "45 min", "2 hr", "2 hr 30 min" from minutes, in the reader's language. */
 export function duration(minutes: number, locale = "en"): string {

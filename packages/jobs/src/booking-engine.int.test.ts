@@ -758,3 +758,80 @@ describe("the calendar a guest taps (spec 10 §10.3)", () => {
     ]);
   });
 });
+
+describe("a storefront of several listings (spec 10 §10.3)", () => {
+  it("shows each with what is its own, read together as if read alone", async () => {
+    const made = await Promise.all(
+      ["Faro Loft", "Sintra House"].map((title) =>
+        run((tx) =>
+          createProperty(
+            {
+              repo: new DrizzlePropertyRepository(tx, ORG),
+              clock,
+              orgId: ORG,
+              horizonDays: 60,
+              webhookCredentials: async () => ({ token: `tok-${title}`, secretSealed: "s:x" }),
+            },
+            { title, kind: "single_unit", currency: "EUR", timezone: "Europe/Lisbon" },
+          ),
+        ),
+      ),
+    );
+    const [faro, sintra] = made.map((m) => {
+      if (!m.ok) throw m.error;
+      return { id: m.value.property.id, plan: m.value.ratePlans[0]!.id };
+    });
+    await run(async (tx) => {
+      await tx.update(schema.property).set({ state: "live" });
+      for (const { id } of [faro!, sintra!]) await enableDirectChannel(deps, tx, ORG, id, true);
+      await new DrizzleBookingEngineRepository(tx, ORG, crypto).saveSettings(faro!.id, {
+        attributes: ["pool"],
+      });
+      // more photos than a page shows, saved in any order
+      for (const position of [7, 2, 13, 0, 5, 11, 1, 9, 3, 12, 4, 10, 6, 8])
+        await tx.insert(schema.photo).values({
+          id: Id.next(),
+          orgId: ORG,
+          propertyId: faro!.id,
+          storageKey: `faro-${String(position)}`,
+          position,
+        });
+      for (const title of ["Flexible", "Strict"])
+        await tx.insert(schema.policy).values({
+          id: Id.next(),
+          orgId: ORG,
+          propertyId: sintra!.id,
+          title,
+        });
+      await tx.execute(
+        sql`update rate_day set values = values || '{"rate": 7700}'::jsonb where rate_plan_id = ${sintra!.plan}`,
+      );
+    });
+
+    const stay = { arrivalDate: "2026-06-24", departureDate: "2026-06-27", adults: 2, children: 0 };
+    const cards = await run((tx) => searchPortfolio(deps, tx, ORG, stay));
+    expect(cards.map((c) => c.property.title)).toEqual(["Douro Flat", "Faro Loft", "Sintra House"]);
+    for (const card of cards) {
+      const { id } = card.property;
+      const [alone] = await run((tx) =>
+        new DrizzleBookingEngineRepository(tx, ORG, crypto).storefront({ propertyId: id }),
+      );
+      expect(card.property).toEqual(alone);
+      const { offers } = await run((tx) => searchProperty(deps, tx, ORG, id, stay));
+      expect(offers).toContainEqual(card.from);
+    }
+    const [, loft, house] = cards;
+    expect(loft!.property.photos.map((p) => p.storageKey)).toEqual(
+      Array.from({ length: 12 }, (_, i) => `faro-${String(i)}`),
+    );
+    expect(loft!.property.policy).toBe(null);
+    expect(house!.property.photos).toEqual([]);
+    expect(house!.property.policy?.title).toBe("Flexible");
+    expect(house!.from?.roomMinor).toBe(3 * 7_700);
+    // a filter leaves the others out, whatever was read for them
+    const withPool = await run((tx) =>
+      searchPortfolio(deps, tx, ORG, stay, { attributes: ["pool"] }),
+    );
+    expect(withPool.map((c) => c.property.title)).toEqual(["Faro Loft"]);
+  });
+});

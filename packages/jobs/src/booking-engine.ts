@@ -313,14 +313,20 @@ export async function searchPortfolio(
 ): Promise<StorefrontResult[]> {
   const repo = repoFor(deps, tx, orgId);
   const properties = await repo.storefront(filter);
+  const roomTypesOf = q
+    ? await repo.searchableOf(
+        properties.map((p) => p.id),
+        q.arrivalDate,
+        q.departureDate,
+      )
+    : new Map<string, never[]>();
   const out: StorefrontResult[] = [];
   const nowIso = deps.clock.now().toString();
   for (const property of properties) {
     let from: Offer | null = null;
     let direct: DirectDiscount | null = null;
     if (q) {
-      const roomTypes = await repo.searchable(property.id, q.arrivalDate, q.departureDate);
-      const offers = searchOffers(property.id, roomTypes, q);
+      const offers = searchOffers(property.id, roomTypesOf.get(property.id) ?? [], q);
       from = offers.reduce<Offer | null>(
         (best, o) => (best === null || o.roomMinor < best.roomMinor ? o : best),
         null,

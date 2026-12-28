@@ -49,7 +49,8 @@ export class LocalDate {
 
   /** Signed number of days from this date until `other`. */
   daysUntil(other: LocalDate): number {
-    return this.plain.until(other.plain, { largestUnit: "days" }).days;
+    // the polyfill writes out every duration it makes, which takes twenty times as long
+    return dayNumber(other.toString()) - dayNumber(this.toString());
   }
 
   compare(other: LocalDate): -1 | 0 | 1 {
@@ -99,20 +100,21 @@ export const firstOfMonth = (text: string, locale: string): string =>
       )
     : text;
 
+/** One format for each time zone: making one takes forty times as long as using it. */
+function perZone(
+  locale: string,
+  how: Intl.DateTimeFormatOptions,
+): (iso: string, timeZone: string) => string {
+  const made = new Map<string, Intl.DateTimeFormat>();
+  return (iso, timeZone) => {
+    const format = made.get(timeZone) ?? new Intl.DateTimeFormat(locale, { ...how, timeZone });
+    made.set(timeZone, format);
+    return format.format(new Date(iso));
+  };
+}
+
 /** The hour a clock on the wall of a place shows at an instant, "18:40". */
-export const clockIn = (iso: string, timeZone: string): string =>
-  new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(new Date(iso));
+export const clockIn = perZone("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** The calendar day it is at a place when an instant happens there. */
-export const dayIn = (iso: string, timeZone: string): string =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(iso));
+export const dayIn = perZone("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" });

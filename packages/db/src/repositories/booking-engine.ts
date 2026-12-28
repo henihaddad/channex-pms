@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
   activeHoldsByDate,
   channelKey,
@@ -24,6 +24,23 @@ import { rawRows, type Tx } from "../tenant.js";
 import { BOOKING_DUE, PAID } from "./booking-money.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
+
+const inList = (ids: readonly string[]): SQL =>
+  sql.join(
+    ids.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+
+/** The rows of each of them, in the order they came. */
+function groupedBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(key(row));
+    if (group) group.push(row);
+    else groups.set(key(row), [row]);
+  }
+  return groups;
+}
 
 export interface EngineSettings {
   propertyId: string;
@@ -145,27 +162,34 @@ export class DrizzleBookingEngineRepository {
   // ---- settings ---------------------------------------------------------------------------------
 
   async settings(propertyId: string): Promise<EngineSettings> {
-    const [r] = await this.tx
+    return (await this.settingsOf([propertyId])).get(propertyId)!;
+  }
+
+  /** The settings of each of them; what nobody has set up yet has the defaults. */
+  private async settingsOf(propertyIds: string[]): Promise<Map<string, EngineSettings>> {
+    const rows = await this.tx
       .select()
       .from(s.bookingEngineSettings)
-      .where(eq(s.bookingEngineSettings.propertyId, propertyId));
-    if (!r) return DEFAULT_SETTINGS(propertyId);
-    return {
-      propertyId,
-      enabled: r.enabled,
-      connectionId: r.connectionId,
-      guarantee: r.guarantee as unknown as GuaranteePolicy,
-      taxes: r.taxes as unknown as TaxRules,
-      theme: r.theme,
-      description: r.description,
-      attributes: r.attributes,
-      lat: r.lat,
-      lng: r.lng,
-      accessRevealHours: r.accessRevealHours,
-      analyticsSnippet: r.analyticsSnippet,
-      abandonmentEmails: r.abandonmentEmails,
-      houseManual: r.houseManual,
-    };
+      .where(inArray(s.bookingEngineSettings.propertyId, propertyIds));
+    const of = new Map(propertyIds.map((id) => [id, DEFAULT_SETTINGS(id)]));
+    for (const r of rows)
+      of.set(r.propertyId, {
+        propertyId: r.propertyId,
+        enabled: r.enabled,
+        connectionId: r.connectionId,
+        guarantee: r.guarantee as unknown as GuaranteePolicy,
+        taxes: r.taxes as unknown as TaxRules,
+        theme: r.theme,
+        description: r.description,
+        attributes: r.attributes,
+        lat: r.lat,
+        lng: r.lng,
+        accessRevealHours: r.accessRevealHours,
+        analyticsSnippet: r.analyticsSnippet,
+        abandonmentEmails: r.abandonmentEmails,
+        houseManual: r.houseManual,
+      });
+    return of;
   }
 
   async saveSettings(
@@ -257,19 +281,24 @@ export class DrizzleBookingEngineRepository {
             ${filter.propertyId ? sql`and p.id = ${filter.propertyId}` : sql``}
           order by p.title`,
     );
-    const out: StorefrontProperty[] = [];
-    for (const r of rows) {
-      const settings = await this.settings(r.id);
-      if (
-        filter.attributes?.length &&
-        !filter.attributes.every((a) => settings.attributes.includes(a))
-      )
-        continue;
-      const photos = await rawRows<{ id: string; storage_key: string; kind: string }>(
+    if (rows.length === 0) return [];
+    // one question for all of them: a portfolio of two hundred would ask six hundred otherwise
+    const ids = rows.map((r) => r.id);
+    const settingsOf = await this.settingsOf(ids);
+    const photosOf = groupedBy(
+      await rawRows<{ property_id: string; id: string; storage_key: string; kind: string }>(
         this.tx,
-        sql`select id, storage_key, kind from photo where property_id = ${r.id} order by position limit 12`,
-      );
-      const [policy] = await rawRows<{
+        sql`select property_id, id, storage_key, kind from (
+              select property_id, id, storage_key, kind, position,
+                row_number() over (partition by property_id order by position) as place
+              from photo where property_id in (${inList(ids)})) ph
+            where place <= 12 order by property_id, place`,
+      ),
+      (p) => p.property_id,
+    );
+    const policyOf = groupedBy(
+      await rawRows<{
+        property_id: string;
         title: string;
         cancellation: Record<string, unknown>;
         deposit: Record<string, unknown>;
@@ -277,8 +306,21 @@ export class DrizzleBookingEngineRepository {
         check_out_time: string;
       }>(
         this.tx,
-        sql`select title, cancellation, deposit, check_in_time, check_out_time from policy where property_id = ${r.id} order by id limit 1`,
-      );
+        sql`select distinct on (property_id) property_id, title, cancellation, deposit, check_in_time, check_out_time
+            from policy where property_id in (${inList(ids)}) order by property_id, id`,
+      ),
+      (p) => p.property_id,
+    );
+    const out: StorefrontProperty[] = [];
+    for (const r of rows) {
+      const settings = settingsOf.get(r.id)!;
+      if (
+        filter.attributes?.length &&
+        !filter.attributes.every((a) => settings.attributes.includes(a))
+      )
+        continue;
+      const photos = photosOf.get(r.id) ?? [];
+      const [policy] = policyOf.get(r.id) ?? [];
       out.push({
         id: r.id,
         title: r.title,
@@ -352,17 +394,30 @@ export class DrizzleBookingEngineRepository {
     arrivalDate: string,
     departureDate: string,
   ): Promise<SearchableRoomType[]> {
+    return (
+      (await this.searchableOf([propertyId], arrivalDate, departureDate)).get(propertyId) ?? []
+    );
+  }
+
+  /** The same for several listings, by listing. */
+  async searchableOf(
+    propertyIds: string[],
+    arrivalDate: string,
+    departureDate: string,
+  ): Promise<Map<string, SearchableRoomType[]>> {
+    if (propertyIds.length === 0) return new Map();
     const rts = await rawRows<{
       id: string;
+      property_id: string;
       title: string;
       max_occupancy: number | null;
       occ_adults: number;
       occ_children: number;
     }>(
       this.tx,
-      sql`select id, title, max_occupancy, occ_adults, occ_children from room_type where property_id = ${propertyId} and archived_at is null order by title`,
+      sql`select id, property_id, title, max_occupancy, occ_adults, occ_children from room_type where property_id in (${inList(propertyIds)}) and archived_at is null order by title`,
     );
-    const plans = await rawRows<{
+    const cells = await rawRows<{
       id: string;
       room_type_id: string;
       title: string;
@@ -375,38 +430,43 @@ export class DrizzleBookingEngineRepository {
       this.tx,
       sql`select rp.id, rp.room_type_id, rp.title, rp.currency, rp.direct_only, rp.meal_plan, rd.date::text, rd.values
           from rate_plan rp join rate_day rd on rd.rate_plan_id = rp.id
-          where rp.property_id = ${propertyId} and rp.archived_at is null and rd.date >= ${arrivalDate} and rd.date < ${departureDate}
+          where rp.property_id in (${inList(propertyIds)}) and rp.archived_at is null and rd.date >= ${arrivalDate} and rd.date < ${departureDate}
             and not exists (select 1 from channel_mapping cm join channel_connection cc on cc.id = cm.connection_id where cm.rate_plan_id = rp.id and cc.adapter_code <> 'direct' and cc.archived_at is null and rp.direct_only)
           order by rp.title, rd.date`,
     );
     const avail = await rawRows<{ room_type_id: string; date: string; available: number }>(
       this.tx,
-      sql`select room_type_id, date::text, available from availability_day where property_id = ${propertyId} and date >= ${arrivalDate} and date < ${departureDate}`,
+      sql`select ad.room_type_id, ad.date::text, ad.available
+          from availability_day ad join room_type rt on rt.id = ad.room_type_id
+          where rt.property_id in (${inList(propertyIds)}) and rt.archived_at is null and ad.date >= ${arrivalDate} and ad.date < ${departureDate}`,
     );
-    return rts.map((rt) => {
-      const byPlan = new Map<string, SearchableRoomType["ratePlans"][number]>();
-      for (const p of plans.filter((x) => x.room_type_id === rt.id)) {
-        const entry = byPlan.get(p.id) ?? {
-          ratePlanId: p.id,
-          title: p.title,
-          currency: p.currency,
-          directOnly: p.direct_only,
-          mealPlan: p.meal_plan,
-          cells: [],
-        };
-        entry.cells = [...entry.cells, { ratePlanId: p.id, date: p.date, values: p.values }];
-        byPlan.set(p.id, entry);
-      }
-      return {
+    const cellsOf = groupedBy(cells, (c) => c.room_type_id);
+    const availabilityOf = groupedBy(avail, (a) => a.room_type_id);
+    const rooms = rts.map((rt) => ({
+      propertyId: rt.property_id,
+      roomType: {
         roomTypeId: rt.id,
         title: rt.title,
         maxOccupancy: rt.max_occupancy ?? rt.occ_adults + rt.occ_children,
         availability: new Map(
-          avail.filter((a) => a.room_type_id === rt.id).map((a) => [a.date, num(a.available)]),
+          (availabilityOf.get(rt.id) ?? []).map((a) => [a.date, num(a.available)]),
         ),
-        ratePlans: [...byPlan.values()],
-      };
-    });
+        ratePlans: [...groupedBy(cellsOf.get(rt.id) ?? [], (c) => c.id).values()].map((nights) => {
+          const [plan] = nights;
+          return {
+            ratePlanId: plan!.id,
+            title: plan!.title,
+            currency: plan!.currency,
+            directOnly: plan!.direct_only,
+            mealPlan: plan!.meal_plan,
+            cells: nights.map((c) => ({ ratePlanId: c.id, date: c.date, values: c.values })),
+          };
+        }),
+      } satisfies SearchableRoomType,
+    }));
+    return new Map(
+      [...groupedBy(rooms, (r) => r.propertyId)].map(([id, of]) => [id, of.map((r) => r.roomType)]),
+    );
   }
 
   // ---- holds (BE-5, BE-6) --------------------------------------------------------------------------
