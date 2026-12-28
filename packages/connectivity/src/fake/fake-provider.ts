@@ -5,6 +5,7 @@ import {
   TransientError,
   ValidationError,
   ContractError,
+  inForce,
   type AdapterDescriptor,
   type AriQuery,
   type AriSnapshot,
@@ -82,6 +83,23 @@ export interface FaultRule {
 export interface FaultPlan {
   seed: number;
   rules: FaultRule[];
+}
+
+type Refusal = { reason: string; field: string };
+
+/** What Channex refuses in an entry of POST /restrictions (docs: ari), the first reason it finds. */
+function refusedValue(e: RestrictionEntry): Refusal | undefined {
+  for (const [field, value] of Object.entries(e))
+    if (value === null)
+      return { field, reason: `${field}: Should be a non null value or not existed field` };
+  if (e.rate !== undefined && e.rate < 0)
+    return { field: "rate", reason: "rate: must be greater than 0" };
+  for (const field of ["minStay", "minStayArrival", "minStayThrough"] as const)
+    if (e[field] !== undefined && e[field] < 1)
+      return { field, reason: `${field}: must be greater than 0` };
+  if (e.maxStay !== undefined && e.maxStay < 0)
+    return { field: "maxStay", reason: "maxStay: must be greater than or equal to 0" };
+  return undefined;
 }
 
 /** Everything the fake has seen and done: the oracle for the chaos runner. */
@@ -377,21 +395,17 @@ export class FakeProvider implements ConnectivityProvider {
 
   async pushRatesAndRestrictions(batch: RestrictionBatch, meta: CallMeta): Promise<PushResult> {
     const fault = this.guard("push.restrictions", meta);
-    const invalid = batch.entries
-      .map((e, i) => ({ e, i }))
-      .filter(
-        ({ e }) =>
-          (e.rate !== undefined && e.rate < 0) || (e.minStay !== undefined && e.minStay < 1),
-      );
-    if (invalid.length === batch.entries.length && batch.entries.length > 0)
-      throw new ValidationError("restrictions.push: every entry invalid", {
-        count: invalid.length,
-      });
-    const { accepted, rejected } = this.partial(
-      batch.entries,
-      fault,
-      new Set(invalid.map((x) => x.i)),
+    const invalid = new Map(
+      batch.entries.flatMap((e, i) => {
+        const why = refusedValue(e);
+        return why ? [[i, why] as const] : [];
+      }),
     );
+    if (invalid.size === batch.entries.length && batch.entries.length > 0)
+      throw new ValidationError("restrictions.push: every entry invalid", {
+        count: invalid.size,
+      });
+    const { accepted, rejected } = this.partial(batch.entries, fault, invalid);
     applyRestrictionEntries(this.ledger.ari, accepted);
     return { accepted: accepted.length, rejected, warnings: [], taskIds: [Id.next()] };
   }
@@ -400,13 +414,13 @@ export class FakeProvider implements ConnectivityProvider {
   private partial<T extends RestrictionEntry | AvailabilityEntry>(
     entries: T[],
     fault: FaultKind | null,
-    alwaysInvalid = new Set<number>(),
+    alwaysInvalid = new Map<number, Refusal>(),
   ): { accepted: T[]; rejected: PushResult["rejected"] } {
     const accepted: T[] = [];
     const rejected: PushResult["rejected"] = [];
     entries.forEach((e, i) => {
-      if (alwaysInvalid.has(i))
-        rejected.push({ index: i, reason: "rate: must be non-negative", field: "rate" });
+      const why = alwaysInvalid.get(i);
+      if (why) rejected.push({ index: i, ...why });
       else if (fault === "partial_422" && i % 2 === 1)
         rejected.push({ index: i, reason: "date: simulated validation error", field: "date" });
       else accepted.push(e);
@@ -425,7 +439,8 @@ export class FakeProvider implements ConnectivityProvider {
     const restrictions: AriSnapshot["restrictions"] = [];
     for (const [k, v] of this.ledger.ari.restrictions) {
       const [ratePlanId, date] = k.split("|") as [string, string];
-      if (inRange(date)) restrictions.push({ ratePlanId, date, ...v });
+      // every rule, also those nobody ever sent, as GET /restrictions answers (docs: ari)
+      if (inRange(date)) restrictions.push({ ratePlanId, date, ...inForce(v) });
     }
     return { availability, restrictions };
   }

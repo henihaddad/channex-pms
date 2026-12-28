@@ -240,7 +240,11 @@ Because Channex is a mirror, we verify it:
 
 1. **Nightly full reconcile** per property, off-peak in property-local time: read
    ARI back for the horizon, compare against desired values, and record
-   `ari_drift_cells`. Differences re-enter the push pipeline.
+   `ari_drift_cells`. Differences are pushed again at once. Channex answers with
+   every rule, also those nobody set (`max_stay: 0`, `closed_to_arrival: false`) and
+   with two minimum stays for our one, so both sides are compared by what a guest
+   would meet, not as written; and a night that differs is sent with every rule
+   spelled out, because the difference may be a rule we never set.
 2. **Post-push verification** — sampled read-back (default 5% of batches, 100% for
    the first week of a new property or channel) to catch silent no-ops. Read-back
    rates are decimal strings in the plan's currency, parsed with that currency's

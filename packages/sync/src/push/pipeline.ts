@@ -12,6 +12,7 @@ import {
   type RestrictionEntry,
   type RestrictionValues,
   DEFAULT_BATCH_LIMITS,
+  inForce,
 } from "@pms/core";
 import { buildAvailabilityBatch, buildRestrictionBatch } from "../batch/build.js";
 import { expandDates } from "../batch/dates.js";
@@ -312,16 +313,18 @@ export async function verify(ctx: PushContext, dateFrom: string, dateTo: string)
     snapshot.restrictions.map((r) => ({
       ratePlanId: r.ratePlanId,
       date: r.date,
-      values: stripUndefined<RestrictionValues>({
-        rate: r.rate,
-        minStay: r.minStay,
-        minStayArrival: r.minStayArrival,
-        minStayThrough: r.minStayThrough,
-        maxStay: r.maxStay,
-        closedToArrival: r.closedToArrival,
-        closedToDeparture: r.closedToDeparture,
-        stopSell: r.stopSell,
-      }),
+      values: inForce(
+        stripUndefined<RestrictionValues>({
+          rate: r.rate,
+          minStay: r.minStay,
+          minStayArrival: r.minStayArrival,
+          minStayThrough: r.minStayThrough,
+          maxStay: r.maxStay,
+          closedToArrival: r.closedToArrival,
+          closedToDeparture: r.closedToDeparture,
+          stopSell: r.stopSell,
+        }),
+      ),
     })),
     snapshot.availability,
   );
@@ -361,10 +364,14 @@ export async function verify(ctx: PushContext, dateFrom: string, dateTo: string)
   return conflicted.length;
 }
 
-/** The desired values a read-back can confirm: `rates` never comes back, so it is not compared. */
+/**
+ * The desired values a read-back can confirm: `rates` never comes back, so it is not compared. The
+ * mirror answers with every rule, also those nobody set (docs: ari), so both sides are compared by
+ * what they mean: comparing them as written would call every night of the calendar a difference.
+ */
 function verifiable(v: RestrictionValues): RestrictionValues {
   const { rates: _rates, ...rest } = v;
-  return rest;
+  return inForce(rest);
 }
 
 function stripUndefined<T extends object>(o: { [K in keyof T]: T[K] | undefined }): T {

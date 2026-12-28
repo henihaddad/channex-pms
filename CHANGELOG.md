@@ -48,6 +48,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The nightly comparison with the channels called every night different, because Channex also
+  answers with the rules nobody set (`max_stay: 0`) and with two minimum stays for our one (personas:
+  the revenue manager and the operator who reads Sync health, spec 02 and 05 §5.4.6). Sync health
+  showed a whole calendar of drifted nights, the alert about it was raised for every listing, and the
+  next change of one price sent them all again. Only real differences count now, and they are sent
+  again at once instead of waiting for the next change.
+
 - A maximum stay could never be taken away again (persona: the revenue manager, spec 02 and 06 §6.4):
   the calendar ignored the emptied field, the form for future nights announced the change and made
   none, and the API stored nothing for the `null` it promised to read as "clear". Undoing the first

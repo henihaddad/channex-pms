@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
-import { AuthError, ThrottleError, TransientError } from "@pms/core";
+import {
+  AuthError,
+  inForce,
+  ThrottleError,
+  toTell,
+  TransientError,
+  type RestrictionValues,
+} from "@pms/core";
 import { ChannexProvider, maskPan, parseTestResult, pushResult } from "./provider.js";
 import { loadFixtures, ReplayTransport } from "../transport/fixtures.js";
 
@@ -100,6 +107,37 @@ describe("ChannexProvider contract (fixtures)", () => {
     expect(body.values[1]).toMatchObject({ rate: -5, stop_sell: true });
   });
 
+  it("takes a rule away by saying so: Channex refuses an empty value, and 0 is no maximum stay", async () => {
+    const { p, http } = provider();
+    const cleared = { rate: 12000, minStay: null, minStayArrival: null, maxStay: null } as unknown;
+    await p.pushRatesAndRestrictions(
+      {
+        propertyId: PROPERTY,
+        entries: [
+          {
+            ratePlanId: "rp",
+            dateFrom: "2028-03-06",
+            dateTo: "2028-03-07",
+            ...toTell(cleared as RestrictionValues),
+          },
+        ],
+      },
+      meta,
+    );
+    expect((http.calls[0]?.body as { values: unknown[] }).values).toEqual([
+      {
+        property_id: PROPERTY,
+        rate_plan_id: "rp",
+        date_from: "2028-03-06",
+        date_to: "2028-03-07",
+        rate: 12000,
+        min_stay_arrival: 1,
+        min_stay_through: 1,
+        max_stay: 0,
+      },
+    ]);
+  });
+
   it("pushResult: a warning it cannot place is kept as text, a string warning too", () => {
     const sent = [{ rate_plan_id: "a", date_from: "2028-01-01", date_to: "2028-01-02", rate: 1 }];
     const r = pushResult(
@@ -160,6 +198,24 @@ describe("ChannexProvider contract (fixtures)", () => {
       minStay: 2,
       stopSell: true,
     });
+  });
+
+  it("reads the answer recorded on staging as the night we wrote, rules nobody set included", async () => {
+    const http = new ReplayTransport(
+      loadFixtures(resolve(import.meta.dirname, "../../fixtures/recorded")),
+    );
+    const snap = await new ChannexProvider(http).readAri(
+      {
+        propertyId: "9c77db62-2e34-44de-8003-7d1a2c4404e8",
+        dateFrom: "2026-11-01",
+        dateTo: "2026-11-03",
+        currencies: { "ceb6aa12-6c7f-4d5f-889e-d3da904d054f": "EUR" },
+      },
+      meta,
+    );
+    const { ratePlanId: _plan, date: _date, ...night } = snap.restrictions[0]!;
+    expect(night).toMatchObject({ maxStay: 0, minStayArrival: 2, closedToArrival: false });
+    expect(inForce(night)).toEqual(inForce({ rate: 12345, minStay: 2, stopSell: false }));
   });
 
   it("parses the documented booking revision: money in minor units, masked card, nullable inventory refs", async () => {

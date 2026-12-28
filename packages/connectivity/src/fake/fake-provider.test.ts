@@ -93,6 +93,45 @@ describe("FakeProvider", () => {
     expect(snap.restrictions.map((x) => x.date)).toEqual(["2026-10-01", "2026-10-03"]);
   });
 
+  it("refuses an empty value and answers with every rule, as Channex does", async () => {
+    const fake = new FakeProvider({ seed: 1, rules: [] });
+    const night = (date: string) => ({ ratePlanId: "rp", dateFrom: date, dateTo: date });
+    const r = await fake.pushRatesAndRestrictions(
+      {
+        propertyId: "p",
+        entries: [
+          { ...night("2026-10-01"), rate: 100, minStay: 3 },
+          { ...night("2026-10-02"), rate: 200, maxStay: null as unknown as number },
+        ],
+      },
+      meta,
+    );
+    expect(r.rejected).toEqual([
+      {
+        index: 1,
+        field: "maxStay",
+        reason: "maxStay: Should be a non null value or not existed field",
+      },
+    ]);
+    const snap = await fake.readAri(
+      { propertyId: "p", dateFrom: "2026-10-01", dateTo: "2026-10-02" },
+      meta,
+    );
+    expect(snap.restrictions).toEqual([
+      {
+        ratePlanId: "rp",
+        date: "2026-10-01",
+        rate: 100,
+        minStayArrival: 3,
+        minStayThrough: 3,
+        maxStay: 0,
+        closedToArrival: false,
+        closedToDeparture: false,
+        stopSell: false,
+      },
+    ]);
+  });
+
   it("duplicates, reorders and drops webhooks per plan", async () => {
     const fake = new FakeProvider({
       seed: 7,

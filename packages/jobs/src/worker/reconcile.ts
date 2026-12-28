@@ -3,10 +3,11 @@ import { AriStorePerCall, asSystem, rawRows, sql, type Db } from "@pms/db";
 import { verify, type CircuitBreaker, type RateLimiter } from "@pms/sync";
 import type { Logger } from "@pms/runtime";
 import { LocalDate } from "@pms/core";
+import { queueAriPush } from "../ari-events.js";
 
 export const RECONCILE_HORIZON_DAYS = 365;
 
-/** Nightly drift check per property (spec 05 §5.4.6 #1): read back, compare, mark conflicted so cells re-enter the pipeline. */
+/** Nightly drift check per property (spec 05 §5.4.6 #1): read back, compare, and send what differs again. */
 export async function reconcileProperty(
   deps: {
     db: Db;
@@ -38,12 +39,14 @@ export async function reconcileProperty(
     today.plusDays(RECONCILE_HORIZON_DAYS).toString(),
   );
   // Sync health shows when the channel's copy was last checked and what it found
-  await asSystem(deps.db, orgId, (tx) =>
-    rawRows(
+  await asSystem(deps.db, orgId, async (tx) => {
+    await rawRows(
       tx,
       sql`update property set settings = coalesce(settings, '{}'::jsonb) || jsonb_build_object('lastVerifiedAt', ${deps.clock.now().toString()}::text, 'lastDrift', ${drift}::int) where id = ${propertyId}`,
-    ),
-  );
+    );
+    if (drift > 0)
+      await queueAriPush(tx, orgId, propertyId, deps.clock.now().epochMilliseconds, "reconcile");
+  });
   deps.log.info({ orgId, propertyId, drift }, "ari.reconcile.done");
   return drift;
 }

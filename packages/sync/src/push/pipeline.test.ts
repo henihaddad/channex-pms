@@ -236,6 +236,43 @@ describe("pushProperty", () => {
     expect(store.rate.get("rate|rp|2026-10-02")?.state).toBe("conflicted");
   });
 
+  it("does not call a night different because the mirror also answers with the rules nobody set", async () => {
+    // as recorded on staging: every rule, the minimum stay told as two (get_restrictions_200.json)
+    const answered = {
+      ratePlanId: "rp",
+      rate: 12345,
+      minStay: 2,
+      minStayArrival: 2,
+      minStayThrough: 2,
+      maxStay: 0,
+      closedToArrival: false,
+      closedToDeparture: false,
+      stopSell: false,
+    };
+    const { store, ctx } = harness(
+      {
+        pushRatesAndRestrictions: okPush,
+        readAri: async () => ({
+          availability: [],
+          restrictions: [
+            { ...answered, date: "2026-11-01" },
+            { ...answered, date: "2026-11-02", maxStay: 7 },
+            { ...answered, date: "2026-11-03", minStayArrival: 5 },
+          ],
+        }),
+      },
+      { verify: 1 },
+    );
+    ctx.random = () => 0;
+    for (const date of ["2026-11-01", "2026-11-02", "2026-11-03"])
+      store.setRate("rp", date, { rate: 12345, minStay: 2, stopSell: false });
+    expect((await pushProperty(ctx)).driftCells).toBe(2);
+    expect(store.rate.get("rate|rp|2026-11-01")?.state).toBe("synced");
+    // a maximum stay and an arrival rule somebody set on the other side are real differences
+    expect(store.rate.get("rate|rp|2026-11-02")?.state).toBe("conflicted");
+    expect(store.rate.get("rate|rp|2026-11-03")?.state).toBe("conflicted");
+  });
+
   it("sampled read-back marks drifted cells conflicted so they re-enter the pipeline", async () => {
     const { store, ctx } = harness(
       {
