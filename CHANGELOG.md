@@ -8,6 +8,25 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Automatic messages, read as one stay** (spec 09 §9.5 AUTO-1 to AUTO-12; personas: the
+  `property_manager` who writes them, the guest who reads them). The page shows the messages from the
+  booking to the goodbye on the left, and on the right the same stay as one of your own guests reads
+  it: real values, in their language, with when each goes out, that it went, or why it will not.
+  - Fourteen messages are ready-made in eight languages. Six see every guest through; they are added
+    switched off and the words are yours to change.
+  - What a guest needs (the way, the code, the departure) is never dropped by a limit and never waits
+    behind a question. Friendly messages come once a day and four times a stay at most, wait while a
+    question is open, and are not sent to somebody who had a problem.
+  - A message that lacks something waits and says what and for whom, with a link to where it is filled
+    in, and goes out by itself once it is there. New dates get new directions, a new code is told.
+  - A trial run says what a message would have done for the guests of the last 30 days. A test goes to
+    your own mailbox. Switching a message on asks by name about guests who are past the moment.
+  - New moments: the place is ready early, some days into the stay, the evening before leaving, and an
+    offer of the night before or after only when it is free.
+  *After upgrading:* existing rules keep their words, moments, channels and places, and become
+  messages of this page. The words are copied from their template, which stays as a saved reply.
+  Migrations 0049 and 0050.
+
 - **Direct bookings charge the whole price** (spec 10 §10.2b, §10.4b, BE-12 to BE-14, PAY-6 to PAY-9;
   personas: the guest and the owner-operator, spec 02). Fees (cleaning, linen, pets, extra guests and
   your own), stay discounts (a week, a month, early, late; the largest one counts) and taxes are
@@ -190,6 +209,10 @@ All notable changes to this project are documented here. The format follows
 
 - Settings → "Audit log" is called "Activity log".
 
+- In the inbox, "Automation" is called "Automatic messages" and "Templates" "Saved replies". An
+  automatic message holds its own words now; changing a saved reply no longer changes it. The daily
+  limit and the limit per stay count friendly messages only.
+
 - Values in message templates read like a person wrote them: "Monday, 12 October 2026" instead of
   `2026-10-12`, amounts with their currency, the door code's hours on the clock of the place.
   `{{booking.total}}` is the whole price; it used to be the nights of a direct booking. An
@@ -266,6 +289,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Automatic messages reach the guests they are for (spec 09 §9.5; persona: the guest at the door).
+  - The limit of one message a day dropped the **door code** of whoever booked on the day or the day
+    before, and the limit of four a stay dropped the message about leaving.
+  - While a question was open, every message that came due was dropped for good, the door code too.
+  - "Thank you for booking" and "cancelled" never went out for a stay more than 14 days ahead, "after
+    departure" never more than two days after it, and a guest who booked after "3 days before arrival"
+    never got the directions.
+  - A message whose value was missing stayed failed after it had been filled in, and nobody was told.
+  - One booking that failed stopped every message of the organization, every minute. Two workers at the
+    same moment could send a message twice.
+  - Guests without a name were greeted "Hi Guest", in every language; hours around a clock change were
+    an hour off; a guest who never came was asked how the stay had been.
 - Going live on Booking.com or Expedia brings in the reservations already made there (spec 07 CH-11;
   persona: the property manager who connects a place that is already selling). Only Airbnb was asked
   for them: on the others the nights of guests who had long booked looked free here and were offered on

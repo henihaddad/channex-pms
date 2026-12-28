@@ -1,5 +1,5 @@
 import type { RevisionDiff } from "../reservations/types.js";
-import { localToInstant } from "./routing.js";
+import { localToInstant } from "../shared/zone-time.js";
 import type { CredentialType, CredentialWindow, LockProvider } from "./types.js";
 
 /** The validity window: from check-in minus a grace period to check-out plus one (spec 03 §3.5 AccessCredential). */

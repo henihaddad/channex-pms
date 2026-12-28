@@ -282,7 +282,7 @@ bookings; every portal action audited as an `actor_type = guest` entry.
 
 **The check-in board** (Reservations › Check-in, design canvas November 2026; persona
 `reservations_agent`) is the staff side of pre-check-in: tiles for arrivals in the next seven
-days, forms done (with how many are missing), reminders a before-arrival automation will still
+days, forms done (with how many are missing), reminders a message before arrival (09 §9.5) will still
 send, and registrations to file (shown as "—" until a filing integration exists: SEF, Alloggiati
 and the like are not connected). The table lists everyone arriving within seven days or in
 house: the form state (done, missing n guests, not started; a saved form with no names counts
@@ -326,18 +326,18 @@ PMS can do about repetitive guest messages, and it needs no AI: the guide *is* t
   than facing an empty editor. `wifi` and `emergency` also hold structured fields
   (network, password, phone); the rest are prose. A manager may retitle any section.
 - **GUIDE-1 — publishing is a deliberate act.** A guide reaches no guest, through the portal
-  or a template, until the manager publishes it. Saving never publishes; a draft in the
+  or a message, until the manager publishes it. Saving never publishes; a draft in the
   guest's language never shadows a published guide in another.
 - **GUIDE-2 — the Wi-Fi follows the door code.** A section marked sensitive (the Wi-Fi by
   default) appears only once the access window is open — the window that reveals the code
   (§10.6). A stay with no access credential uses the stay's own window instead, opening
   `access_reveal_hours` before arrival and closing at departure, so the guest is never
   left without the network.
-- **The guide is template variables.** Every section is readable from any message template
-  as `{{guide.<section>}}`, and every field as `{{guide.<section>_<field>}}`, so the
-  pre-arrival message answers the question before it is asked. Unwritten sections are
-  reported as missing by the interpolator, never sent as a blank line
-  ([09 §9.3](./09-messaging-and-inbox.md)).
+- **The guide speaks in messages too.** Every section can be put into any saved reply or
+  automatic message as `{{guide.<section>}}`, and every field as `{{guide.<section>_<field>}}`, so
+  the message before arrival answers the question before it is asked. An unwritten section is
+  never sent as a blank line: the message waits and names it, or leaves the line out where the host
+  said "if any" ([09 §9.3](./09-messaging-and-inbox.md)).
 - **Completeness is a list, not a score.** The editor leads with the questions the guide
   does *not* answer, because those are the ones the inbox will still get by hand.
 - **One section at a time.** The editor lists the sections with Written or Empty and a

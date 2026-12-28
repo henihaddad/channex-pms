@@ -5,7 +5,6 @@ import {
   Card,
   Chip,
   Input,
-  LinkButton,
   PageHeader,
   Stat,
   TBody,
@@ -205,7 +204,7 @@ export default async function GuestsPage({
 
       <Card title={t("winBack.title")} description={t("winBack.lead")}>
         <div className="flex flex-wrap items-center gap-3">
-          <LinkButton href="/inbox/automation">{t("winBack.open")}</LinkButton>
+          <AnchorButton href="/api/v1/guests/export?said=yes">{t("winBack.open")}</AnchorButton>
           <span className="text-sm text-muted">{t("winBack.audience", { n: v.winBack })}</span>
         </div>
       </Card>

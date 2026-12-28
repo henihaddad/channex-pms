@@ -32,15 +32,14 @@ import { eachOrg } from "../each-org.js";
 import { sendAccountMail } from "../account-mail.js";
 import { sendConfirmation } from "../guest-mail.js";
 import { extendHorizons } from "../horizon.js";
+import { orgsWithAutomation, runAutomation } from "../journey.js";
 import { runScheduledRateImports } from "../pricing.js";
 import { runSmartPricing, smartPricingWatches } from "../smart-pricing.js";
 import {
   closeThreadRemote,
   deliverOutbound,
-  orgsWithAutomation,
   pollReviews,
   pollThreads,
-  runAutomation,
   syncReviews,
   syncThreads,
   syncRequests,
@@ -364,10 +363,11 @@ export async function handleQueueJob(
     }
     case QUEUES.automationRun: {
       const orgId = (data as { orgId: string }).orgId;
-      const r = await runAutomation(d.messaging, orgId);
-      if (r.sent + r.skipped + r.failed > 0) log.info({ orgId, ...r }, "automation.run.done");
+      // an answer the guide has ready comes before "we will answer you in the morning"
       const inbox = await runInbox(d.messaging, orgId);
       if (inbox.released + inbox.answered > 0) log.info({ orgId, ...inbox }, "inbox.run.done");
+      const r = await runAutomation(d.messaging, orgId);
+      if (r.sent + r.skipped + r.held > 0) log.info({ orgId, ...r }, "automation.run.done");
       return;
     }
     case QUEUES.notifyDeliver: {

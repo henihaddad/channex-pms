@@ -4,7 +4,6 @@ import {
   AuthorizationError,
   createProperty,
   FakeClock,
-  FakeLockProvider,
   Id,
   ingestProperty,
   NoteNeverSentError,
@@ -31,11 +30,9 @@ import {
   type DbHandle,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
-import { issueCredential } from "./operations.js";
 import {
   deliverOutbound,
   firstResponseKpi,
-  runAutomation,
   syncReviews,
   syncRequests,
   deliverRequestDecision,
@@ -47,9 +44,8 @@ import {
  * M4 exit (spec 15): a guest message appears after sync with an unread count and
  * an SLA deadline; a duplicate webhook or a re-sync adds nothing; a failed
  * provider send renders `failed`, never delivered; a note has no path to the
- * provider (MSG-6); automation fires once per booking, delivers the door code
- * only inside its window and again after rotation, and never past the guest's
- * limits; the first-response KPI is measurable.
+ * provider (MSG-6); the first-response KPI is measurable. The messages that go
+ * out by themselves are in journey.int.test.ts.
  */
 let handle: DbHandle;
 const ORG = Id.next();
@@ -83,7 +79,6 @@ const deps = {
 let propertyId: string;
 let roomTypeId: string;
 let ratePlanId: string;
-let unitId: string;
 let remotePropertyId: string;
 const repo = <T>(fn: (r: DrizzleMessagingRepository) => Promise<T>) =>
   asSystem(handle.db, ORG, (tx) => fn(new DrizzleMessagingRepository(tx, ORG, crypto)));
@@ -143,7 +138,6 @@ beforeAll(async () => {
   propertyId = created.value.property.id;
   roomTypeId = created.value.roomTypes[0]!.id;
   ratePlanId = created.value.ratePlans[0]!.id;
-  unitId = created.value.units[0]!.id;
   // the fake addresses threads by the provider-side property id; local ids double as remote ids here
   remotePropertyId = propertyId;
   await asSystem(handle.db, ORG, (tx) =>
@@ -373,7 +367,7 @@ describe("thread sync (CXMSG-2/3)", () => {
       retried: 0,
     });
     expect(fake.ledger.messagesSent).toHaveLength(before);
-    expect(await repo((r) => r.queuedOutbound())).toHaveLength(0);
+    expect(await repo((r) => r.queuedOutbound(clock.now().toString()))).toHaveLength(0);
     // the storage layer refuses a note that looks deliverable
     await expect(
       asSystem(handle.db, ORG, (tx) =>
@@ -411,223 +405,7 @@ describe("thread sync (CXMSG-2/3)", () => {
     expect(detail!.booking).toMatchObject({ arrivalDate: "2026-10-05", previousStays: 0 });
   });
 
-  it("automation: fires once per booking, labels the message with rule and version, delivers the door code only inside its window and again after rotation, and stops after a guest reply", async () => {
-    const welcome = await repo((r) =>
-      r.saveTemplate({
-        name: "Welcome",
-        category: "arrival",
-        locale: "en",
-        channelScope: null,
-        body: "Hi {{guest.first_name}}, thanks for booking {{property.name}} from {{booking.arrival}}.",
-        warnings: [],
-        createdBy: STAFF,
-      }),
-    );
-    await repo((r) =>
-      r.saveTemplate({
-        name: "Welcome",
-        category: "arrival",
-        locale: "pt",
-        channelScope: null,
-        body: "Olá {{guest.first_name}}, obrigado por reservar {{property.name}}.",
-        warnings: [],
-        createdBy: STAFF,
-      }),
-    );
-    const code = await repo((r) =>
-      r.saveTemplate({
-        name: "Door code",
-        category: "access",
-        locale: "en",
-        channelScope: null,
-        body: "Your door code is {{access.code}}, valid from {{access.valid_from}}.",
-        warnings: [],
-        createdBy: STAFF,
-      }),
-    );
-    const welcomeRule = await repo((r) =>
-      r.saveRule({
-        name: "Thank you on booking",
-        trigger: "booking_confirmed",
-        offsetDays: null,
-        atLocalTime: null,
-        conditions: {},
-        templateId: welcome,
-        quietFrom: null,
-        quietTo: null,
-        createdBy: STAFF,
-      }),
-    );
-    const codeRule = await repo((r) =>
-      r.saveRule({
-        name: "Door code delivery",
-        trigger: "access_window",
-        offsetDays: null,
-        atLocalTime: null,
-        conditions: {},
-        templateId: code,
-        quietFrom: "22:00",
-        quietTo: "08:00",
-        createdBy: STAFF,
-      }),
-    );
-    await repo((r) => r.setRuleEnabled(welcomeRule, true));
-    await repo((r) => r.setRuleEnabled(codeRule, true));
-
-    // a fresh booking (the first one is older than a day: enabling a rule never blasts history)
-    fake.emitBooking({
-      propertyId,
-      roomTypeId,
-      ratePlanId,
-      arrivalDate: "2026-10-12",
-      departureDate: "2026-10-14",
-      days: { "2026-10-12": 9000, "2026-10-13": 9000 },
-    });
-    await ingest();
-    // both bookings were confirmed within the last day: the older one (thread already answered by staff) and the new one
-    const r1 = await runAutomation({ db: handle.db, ...deps }, ORG);
-    expect(r1).toEqual({ sent: 2, skipped: 0, failed: 0 });
-    const r2 = await runAutomation({ db: handle.db, ...deps }, ORG);
-    expect(r2).toEqual({ sent: 0, skipped: 0, failed: 0 });
-    const [b2] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string }>(tx, sql`select id from booking where arrival_date = '2026-10-12'`),
-    );
-    const t2 = (await repo((r) => r.threadForBooking(b2!.id)))!;
-    let ms = await messages(t2.id);
-    expect(ms).toHaveLength(1);
-    expect(ms[0]).toMatchObject({
-      author_type: "automation",
-      delivery_state: "sent",
-      automation_rule_name: "Thank you on booking",
-    });
-    expect(ms[0]!.body_enc).toContain(
-      "thanks for booking Alfama Loft from Monday, 12 October 2026",
-    );
-    // the provider opened a thread for the booking-addressed send and the next sync adopts it
-    await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
-    expect((await repo((r) => r.threadForBooking(b2!.id)))!.providerThreadId).not.toMatch(
-      /^booking:/,
-    );
-
-    // the door code: nothing before the window even though the credential exists
-    await asSystem(handle.db, ORG, (tx) =>
-      issueCredential(
-        { db: handle.db, clock, crypto, lock: new FakeLockProvider(() => 0.3), log },
-        tx,
-        ORG,
-        {
-          propertyId,
-          bookingId: b2!.id,
-          unitId,
-          type: "smart_lock",
-          timezone: "Europe/Lisbon",
-          arrivalDate: "2026-10-12",
-          departureDate: "2026-10-14",
-          issuedBy: "test",
-        },
-      ),
-    );
-    expect(await runAutomation({ db: handle.db, ...deps }, ORG)).toEqual({
-      sent: 0,
-      skipped: 0,
-      failed: 0,
-    });
-    // 2026-10-11 14:00 Lisbon (13:00Z): window opened at 13:00Z the day before arrival
-    clock.set("2026-10-11T13:30:00Z");
-    expect(await runAutomation({ db: handle.db, ...deps }, ORG)).toEqual({
-      sent: 1,
-      skipped: 0,
-      failed: 0,
-    });
-    ms = await messages(t2.id);
-    expect(ms.at(-1)!.body_enc).toMatch(/Your door code is \d{6}/);
-    const [cred] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ delivery_state: string }>(
-        tx,
-        sql`select delivery_state from access_credential where booking_id = ${b2!.id} and revoked_at is null`,
-      ),
-    );
-    expect(cred!.delivery_state).toBe("delivered");
-    // AUTO-2: a second automated message the same local day is refused (daily limit 1)
-    expect(await runAutomation({ db: handle.db, ...deps }, ORG)).toEqual({
-      sent: 0,
-      skipped: 0,
-      failed: 0,
-    });
-
-    // rotation: a new credential means a new window and a new delivery, next day
-    await asSystem(handle.db, ORG, (tx) =>
-      tx.execute(
-        sql`update access_credential set revoked_at = now(), revoke_reason = 'rotated' where booking_id = ${b2!.id}`,
-      ),
-    );
-    clock.set("2026-10-12T09:00:00Z");
-    await asSystem(handle.db, ORG, (tx) =>
-      issueCredential(
-        { db: handle.db, clock, crypto, lock: new FakeLockProvider(() => 0.9), log },
-        tx,
-        ORG,
-        {
-          propertyId,
-          bookingId: b2!.id,
-          unitId,
-          type: "smart_lock",
-          timezone: "Europe/Lisbon",
-          arrivalDate: "2026-10-12",
-          departureDate: "2026-10-14",
-          issuedBy: "test",
-        },
-      ),
-    );
-    expect(await runAutomation({ db: handle.db, ...deps }, ORG)).toEqual({
-      sent: 1,
-      skipped: 0,
-      failed: 0,
-    });
-
-    // AUTO-3: the guest replies; the next scheduled automation hands over to a human
-    const t2remote = (await repo((r) => r.threadForBooking(b2!.id)))!;
-    fake.emitGuestMessage({
-      propertyId: remotePropertyId,
-      threadId: t2remote.providerThreadId,
-      body: "Thanks! One more thing: is there parking?",
-    });
-    await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
-    const checkout = await repo((r) =>
-      r.saveRule({
-        name: "Checkout info",
-        trigger: "checkout_day",
-        offsetDays: null,
-        atLocalTime: "08:00",
-        conditions: {},
-        templateId: welcome,
-        quietFrom: null,
-        quietTo: null,
-        createdBy: STAFF,
-      }),
-    );
-    await repo((r) => r.setRuleEnabled(checkout, true));
-    clock.set("2026-10-14T08:30:00Z");
-    const r3 = await runAutomation({ db: handle.db, ...deps }, ORG);
-    expect(r3).toEqual({ sent: 0, skipped: 1, failed: 0 });
-    const runs = await repo((r) => r.runs());
-    expect(runs[0]).toMatchObject({ ruleName: "Checkout info", state: "skipped" });
-    expect(runs[0]!.reason).toContain("AUTO-3");
-    const stats = await repo((r) => r.automationStats("2026-01-01T00:00:00Z"));
-    expect(stats.skipped).toBe(runs.filter((x) => x.state === "skipped").length);
-    expect(stats.sent).toBe(runs.filter((x) => x.state === "sent").length);
-    expect(stats.reviewRequests).toBe(0);
-    // AUTO-4: every automated message names its rule and version
-    const detail = await repo((r) => r.detail(t2.id, clock.now().toString()));
-    expect(
-      detail!.messages
-        .filter((m) => m.authorType === "automation")
-        .every((m) => m.automationRuleName && m.automationRuleVersion === 1),
-    ).toBe(true);
-  });
-
-  it("AUTO-6: the property kill switch stops every automation instantly", async () => {
-    await repo((r) => r.setKillSwitch(propertyId, true));
+  it("a direct thread goes out over mail, not the provider", async () => {
     fake.emitBooking({
       propertyId,
       roomTypeId,
@@ -638,24 +416,11 @@ describe("thread sync (CXMSG-2/3)", () => {
       otaName: "Website",
     });
     await ingest();
-    const r = await runAutomation({ db: handle.db, ...deps }, ORG);
-    expect(r.sent).toBe(0);
-    expect(r.skipped).toBeGreaterThan(0);
-    await repo((rr) => rr.setKillSwitch(propertyId, false));
-  });
-
-  it("a direct thread goes out over mail, not the provider", async () => {
     const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string; channex_booking_id: string; guest_id: string }>(
-        tx,
-        sql`select id, channex_booking_id, guest_id from booking where arrival_date = '2026-10-20'`,
-      ),
+      rawRows<{ id: string }>(tx, sql`select id from booking where arrival_date = '2026-10-20'`),
     );
-    const direct = (await repo((r) => r.bookingsForAutomation("2026-10-14", 2, 14))).find(
-      (x) => x.bookingId === b!.id,
-    )!;
-    expect(direct.provider).toBe("direct");
-    const tid = await repo((r) => r.ensureThreadForBooking(direct));
+    const tid = await repo((r) => r.ensureThreadForBooking(b!.id));
+    expect(await repo((r) => r.ensureThreadForBooking(b!.id))).toBe(tid);
     await repo((r) =>
       r.queueGuestMessage(tid, {
         authorType: "staff",

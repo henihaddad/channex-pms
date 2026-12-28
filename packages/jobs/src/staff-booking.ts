@@ -309,39 +309,11 @@ export async function bookStaffStay(
     );
   }
   await followPayments(deps, tx, orgId, bookingId);
-  if (b.email) await openThread(deps, tx, orgId, bookingId, rev.value.bookingId, b, nowIso);
+  // a guest with an address can be written to from the inbox, like any other
+  if (b.email)
+    await new DrizzleMessagingRepository(tx, orgId, deps.crypto).ensureThreadForBooking(bookingId);
   if (b.email && b.confirm) await askConfirmation(deps, tx, orgId, bookingId);
   return { ok: true, bookingId, price };
-}
-
-/** A guest with an address can be written to from the inbox, and gets the automatic messages, like any other. */
-async function openThread(
-  deps: Deps,
-  tx: Tx,
-  orgId: string,
-  bookingId: string,
-  channexBookingId: string,
-  b: StaffBooking,
-  nowIso: string,
-): Promise<void> {
-  const [r] = await rawRows<{ guestId: string | null; timezone: string; title: string }>(
-    tx,
-    sql`select b.guest_id as "guestId", p.timezone, p.title from booking b join property p on p.id = b.property_id where b.id = ${bookingId}`,
-  );
-  await new DrizzleMessagingRepository(tx, orgId, deps.crypto).ensureThreadForBooking({
-    bookingId,
-    propertyId: b.propertyId,
-    provider: "direct",
-    arrivalDate: b.arrivalDate,
-    departureDate: b.departureDate,
-    status: "new",
-    timezone: r?.timezone ?? "UTC",
-    channexBookingId,
-    guestId: r?.guestId ?? null,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-    propertyTitle: r?.title ?? "",
-  });
 }
 
 const nightsOf = (from: string, to: string): string[] =>

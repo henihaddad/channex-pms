@@ -38,8 +38,8 @@ export async function onboarding(orgId: string): Promise<OnboardingTrack[] | nul
         exists (select 1 from rate_day where ${ofItsPlaces(orgId)} and source not in ('seed', 'airbnb_import')) as "editedRates",
         (select count(*)::int from channel_connection where org_id = ${orgId} and adapter_code = 'direct' and archived_at is null) as "directChannels",
         (select count(*)::int from owner where org_id = ${orgId} and archived_at is null) as owners,
-        (select count(*)::int from message_template where org_id = ${orgId}) as templates,
-        (select count(*)::int from automation_rule where org_id = ${orgId}) as automations,
+        (select count(*)::int from message_template where org_id = ${orgId} and archived_at is null) as templates,
+        (select count(*)::int from automation_rule where org_id = ${orgId} and enabled and archived_at is null) as automations,
         (select count(*)::int from crew where org_id = ${orgId} and archived_at is null) as crews`,
     ),
   );

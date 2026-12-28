@@ -17,7 +17,7 @@ What to watch, what runs when, and where to look when something is off.
 | ------------------------------------------------------------------------------------ | ------------ | -------------------------------------------------------------------------------- |
 | `heartbeat`, `booking.ack_sweep`, `booking.poll`                                     | every minute | Life sign; acknowledge stored revisions; pull the feed (BK-3, HOOK-6)            |
 | `holds.expire`                                                                       | every minute | Release expired booking-engine holds (BE-5)                                      |
-| `automation.tick`, `ops.escalate`                                                    | every minute | Guest automation; changeovers nobody has (OPS-4)                                 |
+| `automation.tick`, `ops.escalate`                                                    | every minute | Automatic messages and answers; changeovers nobody has (OPS-4)                   |
 | `notify.tick`                                                                        | every minute | Notifications that are due, and what no event announced (NOTIFY-5)               |
 | `exports.run`                                                                        | every minute | Build requested data exports                                                     |
 | `provisioning.sweep`, `plugins.deliver`, `ops.jobs`                                  | 30 s         | Properties still being set up; signed plugin deliveries; operator-requested jobs |

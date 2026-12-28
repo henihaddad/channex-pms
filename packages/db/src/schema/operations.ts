@@ -274,10 +274,18 @@ export const accessCredential = pgTable(
     deliveryState: text("delivery_state").notNull().default("pending"), // pending|scheduled|delivered
     issuedAt: ts("issued_at").notNull().default(now()),
     issuedBy: text("issued_by"),
+    /** Since when the door knows it (OPS-15). No guest is told a code before that. */
+    setAt: ts("set_at"),
+    setBy: uuid("set_by"),
     revokedAt: ts("revoked_at"),
     revokeReason: text("revoke_reason"),
   },
-  (t) => [index("access_credential_booking_idx").on(t.bookingId)],
+  (t) => [
+    index("access_credential_booking_idx").on(t.bookingId),
+    index("access_credential_to_set_idx")
+      .on(t.orgId, t.validFrom)
+      .where(sql`${t.setAt} is null and ${t.revokedAt} is null`),
+  ],
 );
 
 export const note = pgTable(

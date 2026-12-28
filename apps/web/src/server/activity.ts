@@ -121,7 +121,7 @@ const FIND: Record<string, (ids: SQL) => SQL> = {
     sql`select e.id, e.description as name, e.date::text as day, '/owners/expenses' as href
       from owner_expense e where e.id = any(${ids})`,
   automation_rule: (ids) =>
-    sql`select r.id, r.name, '/inbox/automation' as href from automation_rule r where r.id = any(${ids})`,
+    sql`select r.id, r.name, '/inbox/automation/' || r.id as href from automation_rule r where r.id = any(${ids})`,
   message_template: (ids) =>
     sql`select m.id, m.name, '/inbox/templates' as href from message_template m where m.id = any(${ids})`,
   payment_rule: (ids) =>

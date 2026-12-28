@@ -21,7 +21,6 @@ export {
   afterQuiet,
   groupPushes,
   isQuiet,
-  localTime,
   MAIL_AFTER_MS,
   MAIL_ALONE_AFTER_MS,
   MAIL_APART_MS,

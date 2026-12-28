@@ -8,8 +8,6 @@ import {
   HOUSE_ASKS,
   interpolate,
   parseInquiry,
-  promotionalWarnings,
-  type AutomationTrigger,
   type InboxView,
   type MessageTemplate,
 } from "@pms/core";
@@ -18,8 +16,6 @@ import {
   DrizzlePropertyRepository,
   rawRows,
   sql,
-  type PropertyAnswerSettings,
-  type RuleRow,
   type ReviewRow,
   type ThreadDetail,
   type ThreadRow,
@@ -31,13 +27,11 @@ import { HttpProblem } from "@/server/errors";
 import {
   assertThreadInProperty,
   capabilitiesFor,
-  currentUserEmail,
   messaging,
   queueDelivery,
   queueThreadClose,
-  saveTemplateBody,
-  TRIGGERS,
 } from "@/server/inbox";
+import { reviewAsk, type ReviewAsk } from "@/server/automatic";
 import { agreeHours } from "@/server/hours";
 import { replyDesk, reportProblem, urgentFirst, type ReplyDesk } from "@/server/replies";
 import { ofInterest, requestViews, type RequestView } from "@/server/requests";
@@ -131,7 +125,7 @@ export const listInbox = withPermission<
 export interface ThreadView {
   detail: ThreadDetail;
   capabilities: ReturnType<typeof capabilitiesFor>;
-  templates: Array<MessageTemplate & { warnings: string[] }>;
+  templates: MessageTemplate[];
   users: Array<{ id: string; name: string }>;
   inquiry: ReturnType<typeof parseInquiry> | null;
   /** The Airbnb request this conversation is about, with its answers (spec 09 §9.12). */
@@ -538,7 +532,7 @@ export const inboxPulseAction = withPermission<
 
 // ---- templates ------------------------------------------------------------------------------
 
-export const listTemplates = withPermission<[], Array<MessageTemplate & { warnings: string[] }>>(
+export const listTemplates = withPermission<[], MessageTemplate[]>(
   "template:read",
   { scope: "organization", audit: false },
   async (ctx) => (await messaging(ctx)).listTemplates(),
@@ -552,7 +546,6 @@ const templateSchema = z.object({
   channelScope: z.array(z.string()).nullable(),
   body: z.string().min(1),
 });
-/** AUTO-7: the editor warns on promotional patterns; the warning is stored with the template. */
 export const saveTemplateAction = withPermission<[FormData], void>(
   "template:manage",
   {
@@ -574,7 +567,6 @@ export const saveTemplateAction = withPermission<[FormData], void>(
     ).saveTemplate({
       ...t,
       id: t.id ?? null,
-      warnings: promotionalWarnings(t.body),
       createdBy: ctx.userId,
     });
     revalidatePath("/inbox/templates");
@@ -593,150 +585,7 @@ export const archiveTemplateAction = withPermission<[FormData], void>(
   },
 );
 
-// ---- automation (spec 09 §9.5) --------------------------------------------------------------
-
-export interface AutomationView {
-  rules: RuleRow[];
-  templates: MessageTemplate[];
-  properties: PropertyAnswerSettings[];
-  runs: Awaited<ReturnType<Awaited<ReturnType<typeof messaging>>["runs"]>>;
-  stats: Awaited<ReturnType<Awaited<ReturnType<typeof messaging>>["automationStats"]>>;
-}
-
-export const loadAutomation = withPermission<[], AutomationView>(
-  "template:read",
-  { scope: "organization", audit: false },
-  async (ctx) => {
-    const repo = await messaging(ctx);
-    return {
-      rules: await repo.listRules(),
-      templates: await repo.listTemplates(),
-      properties: await repo.answerSettings(),
-      runs: await repo.runs(),
-      stats: await repo.automationStats(new Date(Date.now() - 30 * 86_400_000).toISOString()),
-    };
-  },
-);
-
-const ruleSchema = z.object({
-  id: z.string().optional(),
-  name: z.string().min(1),
-  trigger: z.enum(TRIGGERS as [AutomationTrigger, ...AutomationTrigger[]]),
-  offsetDays: z.coerce.number().int().nullable(),
-  atLocalTime: z
-    .string()
-    .regex(/^\d{2}:\d{2}$/)
-    .nullable(),
-  templateId: z.string().min(1),
-  quietFrom: z
-    .string()
-    .regex(/^\d{2}:\d{2}$/)
-    .nullable(),
-  quietTo: z
-    .string()
-    .regex(/^\d{2}:\d{2}$/)
-    .nullable(),
-  providers: z.array(z.string()),
-  minNights: z.coerce.number().int().nullable(),
-});
-export const saveRuleAction = withPermission<[FormData], void>(
-  "automation:manage",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "automation_rule", id: String(fd.get("id") ?? "new") }),
-  },
-  async (ctx, fd) => {
-    const opt = (k: string) => (String(fd.get(k) ?? "").trim() === "" ? null : String(fd.get(k)));
-    const r = ruleSchema.parse({
-      id: String(fd.get("id") ?? "") || undefined,
-      name: fd.get("name"),
-      trigger: fd.get("trigger"),
-      offsetDays: opt("offsetDays"),
-      atLocalTime: opt("atLocalTime"),
-      templateId: fd.get("templateId"),
-      quietFrom: opt("quietFrom"),
-      quietTo: opt("quietTo"),
-      providers: fd.getAll("providers").map(String).filter(Boolean),
-      minNights: opt("minNights"),
-    });
-    const conditions: Record<string, unknown> = {};
-    if (r.providers.length) conditions.providers = r.providers;
-    if (r.minNights !== null) conditions.minNights = r.minNights;
-    const propertyIds = fd.getAll("propertyIds").map(String).filter(Boolean);
-    if (propertyIds.length) conditions.propertyIds = propertyIds;
-    const repo = await messaging(ctx);
-    // the board edits a rule and its message together: a changed body updates the rule's template
-    await saveTemplateBody(repo, r.templateId, typed(fd), ctx.userId);
-    await repo.saveRule({ ...r, id: r.id ?? null, conditions, createdBy: ctx.userId });
-    revalidatePath("/inbox/automation");
-  },
-);
-
-export const toggleRuleAction = withPermission<[FormData], void>(
-  "automation:manage",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "automation_rule", id: String(fd.get("id")) }),
-  },
-  async (ctx, fd) => {
-    await (await messaging(ctx)).setRuleEnabled(String(fd.get("id")), fd.get("enabled") === "1");
-    revalidatePath("/inbox/automation");
-  },
-);
-
-/** AUTO-6: the per-property kill switch. */
-export const killSwitchAction = withPermission<[FormData], void>(
-  "automation:manage",
-  {
-    scope: "property",
-    resolveScope: (fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
-  },
-  async (ctx, fd) => {
-    await (await messaging(ctx)).setKillSwitch(String(fd.get("propertyId")), fd.get("on") === "1");
-    revalidatePath("/inbox/automation");
-  },
-);
-
-/** AUTO-5: render the rule's template against the next upcoming booking and mail it to the signed-in user. */
-export const testSendAction = withPermission<
-  [FormData],
-  { text: string; missing: string[]; sentTo: string | null; bookingId: string | null }
->(
-  "automation:manage",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "automation_rule", id: String(fd.get("id")) }),
-  },
-  async (ctx, fd) => {
-    const c = await container();
-    const repo = await messaging(ctx);
-    const rule = (await repo.listRules()).find((r) => r.id === String(fd.get("id")));
-    if (!rule) throw new HttpProblem(404, "not_found", "Rule not found");
-    const next = await repo.nextUpcomingBooking(todayIso());
-    const rendered = await renderTemplate(
-      ctx.tx,
-      ctx.orgId,
-      c.crypto,
-      rule.templateId,
-      next?.id ?? null,
-    );
-    if (!rendered) throw new HttpProblem(404, "not_found", "Template not found");
-    const to = await currentUserEmail(ctx);
-    if (to)
-      await c.mailer.send({
-        to,
-        template: "automation_test",
-        locale: ctx.locale,
-        params: { rule: rule.name, body: rendered.text, missing: rendered.missing.join(", ") },
-      });
-    return {
-      text: rendered.text,
-      missing: rendered.missing,
-      sentTo: to,
-      bookingId: next?.id ?? null,
-    };
-  },
-);
+// ---- reply times ----------------------------------------------------------------------------
 
 export const loadKpi = withPermission<[{ days: number }], FirstResponseKpi>(
   "message:read",
@@ -762,10 +611,20 @@ export const listReviews = withPermission<
       responseState?: string | null;
     },
   ],
-  { rows: ReviewRow[]; properties: Array<{ id: string; title: string }> }
+  {
+    rows: ReviewRow[];
+    properties: Array<{ id: string; title: string }>;
+    /** The message that asks for them; null for people who may not see the messages. */
+    ask: ReviewAsk | null;
+  }
 >("review:read", { scope: "organization", audit: false }, async (ctx, f) => {
   const repo = await messaging(ctx);
-  return { rows: await repo.listReviews(f), properties: await repo.propertyIds() };
+  const may = await rightsOf(ctx);
+  return {
+    rows: await repo.listReviews(f),
+    properties: await repo.propertyIds(),
+    ask: may("template:read") ? await reviewAsk(ctx) : null,
+  };
 });
 
 export const respondReviewAction = withPermission<[FormData], void>(

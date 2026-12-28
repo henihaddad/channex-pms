@@ -152,13 +152,13 @@ export const POST = publicRoute("test_hook", async (req) => {
   const messages = await pollThreads(messagingDeps, body.orgId);
   const reviews = await pollReviews(messagingDeps, body.orgId);
   const requests = await pollRequests(messagingDeps, body.orgId);
-  const automation = { sent: 0, skipped: 0, failed: 0 };
+  const automation = { sent: 0, held: 0, skipped: 0 };
   for (const orgId of await orgsWithAutomation(c.db.db)) {
     if (body.orgId && orgId !== body.orgId) continue;
     const r = await runAutomation(messagingDeps, orgId);
     automation.sent += r.sent;
+    automation.held += r.held;
     automation.skipped += r.skipped;
-    automation.failed += r.failed;
   }
   const inbox = body.orgId ? await runInbox(messagingDeps, body.orgId) : null;
   const delivered = body.orgId ? await deliverOutbound(messagingDeps, body.orgId) : null;

@@ -921,24 +921,11 @@ async function finalize(
   await followPayments(deps, tx, orgId, bookingId);
 
   // the direct thread (spec 10 §10.6), the door code (spec 15 M7 exit), the portal link, the mail (BE-7)
-  const [b] = await rawRows<{ guest_id: string | null; code: string | null }>(
+  const [b] = await rawRows<{ code: string | null }>(
     tx,
-    sql`select guest_id, ota_reservation_code as code from booking where id = ${bookingId}`,
+    sql`select ota_reservation_code as code from booking where id = ${bookingId}`,
   );
-  await new DrizzleMessagingRepository(tx, orgId, deps.crypto).ensureThreadForBooking({
-    bookingId,
-    propertyId: hold.propertyId,
-    provider: "direct",
-    arrivalDate: hold.arrivalDate,
-    departureDate: hold.departureDate,
-    status: "new",
-    timezone: prop?.timezone ?? "UTC",
-    channexBookingId: rev.value.bookingId,
-    guestId: b?.guest_id ?? null,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-    propertyTitle: prop?.title ?? "",
-  });
+  await new DrizzleMessagingRepository(tx, orgId, deps.crypto).ensureThreadForBooking(bookingId);
   await issueCredential(
     { db: deps.db, clock: deps.clock, crypto: deps.crypto, lock: deps.lock, log: deps.log },
     tx,
@@ -1331,48 +1318,15 @@ export async function guestMessage(
   body: string,
 ): Promise<string> {
   const messaging = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
-  let thread = await messaging.threadForBooking(bookingId);
-  if (!thread) {
-    const [b] = await rawRows<{
-      property_id: string;
-      channex_booking_id: string;
-      guest_id: string | null;
-      arrival_date: string;
-      departure_date: string;
-      status: "new" | "modified" | "cancelled";
-      timezone: string;
-      title: string;
-    }>(
-      tx,
-      sql`select b.property_id, b.channex_booking_id, b.guest_id, b.arrival_date::text, b.departure_date::text, b.status, p.timezone, p.title
-          from booking b join property p on p.id = b.property_id where b.id = ${bookingId}`,
-    );
-    if (!b) throw new EngineError("not_found", "Booking not found");
-    const now = deps.clock.now().toString();
-    const id = await messaging.ensureThreadForBooking({
-      bookingId,
-      propertyId: b.property_id,
-      provider: "direct",
-      arrivalDate: b.arrival_date,
-      departureDate: b.departure_date,
-      status: b.status,
-      timezone: b.timezone,
-      channexBookingId: b.channex_booking_id,
-      guestId: b.guest_id,
-      createdAt: now,
-      updatedAt: now,
-      propertyTitle: b.title,
-    });
-    thread = { id, providerThreadId: "", automationHandover: false, state: "open" };
-  }
-  const id = await messaging.addInboundGuestMessage(thread.id, body, deps.clock.now().toString());
+  const threadId = await messaging.ensureThreadForBooking(bookingId);
+  const id = await messaging.addInboundGuestMessage(threadId, body, deps.clock.now().toString());
   await audit(
     deps,
     tx,
     orgId,
     bookingId,
     "message:send",
-    { kind: "thread", id: thread.id },
+    { kind: "thread", id: threadId },
     {
       bookingId,
     },

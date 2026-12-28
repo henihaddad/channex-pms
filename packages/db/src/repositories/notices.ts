@@ -22,6 +22,7 @@ import { inTurn, isoAt, rawRows, uuids, type Tx } from "../tenant.js";
 import { evaluated, scopeGraph } from "./identity.js";
 import { HOUSE_TIMES } from "./operations.js";
 import { payoutStillFailed } from "./owners.js";
+import { UNANSWERED } from "./unanswered.js";
 
 /** Somebody who can be told something in this organization (spec 09 §9.11). */
 export interface NoticeReader extends NoticePerson {
@@ -93,9 +94,6 @@ const untold = (since: string): SQL =>
 const HANDS_ON: ReadonlySet<string> = new Set(["cleaner", "maintenance_tech"]);
 
 const ms = (at: SQL): SQL => sql`(extract(epoch from ${at}) * 1000)::float8`;
-/** A conversation whose guest nobody has answered, and nobody has an answer waiting for. */
-const UNANSWERED = sql`t.state = 'open' and t.answer_needed and (t.last_outbound_at is null or t.last_outbound_at < t.last_inbound_at)
-  and not exists (select 1 from message w where w.thread_id = t.id and w.delivery_state = 'scheduled')`;
 /** Somebody at the console did it: they and their team know. */
 const NOT_BY_STAFF = (column: SQL): SQL => sql`(${column} is null or ${column} <> 'user')`;
 

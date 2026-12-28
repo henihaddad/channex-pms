@@ -1,6 +1,6 @@
 # 09 — Messaging & the Unified Inbox
 
-**Status:** `accepted` — implemented in M4 (v0.3, 2026-09-02); see §9.10 for what shipped and what is deferred. Revised 2026-08-21: templates and automation are org-scoped; access-code delivery is a core automation.
+**Status:** `accepted` — implemented in M4 (v0.3, 2026-09-02); see §9.10 for what shipped and what is deferred. Revised 2026-08-21: templates and automation are org-scoped; access-code delivery is a core automation. Revised 2026-12-28: §9.5 rewritten, automatic messages as one stay.
 
 **Primary personas:** `guest_relations`, `reservations_agent`, `property_manager`.
 
@@ -145,20 +145,22 @@ finding the fact and writing it down again is the work; the product has all thre
 
 ## 9.3 Composing
 
-- **Templates** (org-scoped — 200 listings share one library) with variable
-  interpolation (`{{guest.first_name}}`, `{{booking.arrival}}`,
-  `{{unit.wifi_name}}`, `{{unit.access_instructions}}`, `{{property.address}}`), organised by
-  category, filtered to the current channel, and previewed with real values before
-  sending. Values are written as a person would write them in the message's language: "Monday,
+- **Saved replies** (org-scoped — 200 listings share one library), organised by category,
+  filtered to the current channel, and previewed with real values before sending. Their texts, and
+  those of the automatic messages (§9.5), hold **fields**: `{{guest.first_name}}`,
+  `{{booking.arrival}}`, `{{unit.wifi_name}}`, `{{property.address}}`. An automatic message shows
+  them as words in brackets ("[Guest's first name]"), picked from a list that is searched by typing.
+  Values are written as a person would write them in the message's language: "Monday,
   12 October 2026", "€1,240", the door code's hours on the clock of the place, the address as a
   line. `{{booking.total}}` is everything the guest pays, fees and taxes included;
   `{{booking.balance}}` is what they still owe the host, and has no value for a guest who paid
   the channel; `{{property.contact_phone}}` is the number of §9.5a.
-- **MSG-19 A message with a hole is never sent.** An automation, whatever starts it, holds a
-  message back when one of its variables has no value, and says which one. Raw braces never reach
-  a guest.
-- **Multi-language templates** — a locale variant is auto-selected from the guest's
-  language, with a manual override.
+- **MSG-19 A message with a hole is never sent.** An automatic message, whatever starts it, waits
+  when one of its fields has no value, and says which one (AUTO-8). A field written with a question
+  mark (`{{guide.parking?}}`, "if any" on the page) is left out with its line instead. Raw braces
+  never reach a guest, and nobody is greeted as "Guest".
+- **Several languages** — the text in the guest's language is picked by itself, with a manual
+  override.
 - **Guest guide variables** — every section of the property's guest guide
   ([10 §10.6b](./10-booking-engine.md)) is readable as `{{guide.<section>}}` and every
   structured field as `{{guide.<section>_<field>}}`, so a pre-arrival template answers the
@@ -235,51 +237,83 @@ without any of this.
   "Tomorrow, 09:00" and the coming Monday at 09:00, or a typed time, all in the property's
   time zone (as is an Airbnb request's respond-by deadline).
 
-## 9.5 Automation
+## 9.5 Automatic messages
 
-The Automation page reads as the guest journey (design canvas): rules grouped by
-phase (Booking, Before arrival, During the stay, After check-out), each one row with
-its moment, name, channels and properties, an On/Off switch and Edit; the selected
-rule's editor sits beside the timeline and edits the rule's message together with the
-rule (a changed body updates its template). Above it: messages sent, held back by the
-guards, review requests sent and reviews received over 30 days, and the number of rules
-switched off.
+Personas: the `property_manager` who would otherwise write the same six messages to every guest;
+`guest_relations`, who is asked "did they get the code?"; the guest, for whom the address and the
+code have to be there at any hour.
 
-Rules over triggers, with conditions and quiet hours:
+The page (Inbox → Automatic messages) is **one stay, from the booking to the goodbye**. On the left
+the messages in the order they go out, by phase (booking, before arrival, during the stay, after):
+the name, the moment in words, who gets it, the heart of the text, what became of it in the last 30
+days, a switch. Where a phase is empty stands the ready-made message that belongs there. On the right
+the same stay **as one guest reads it**: a real booking picked by name, every message with its real
+values in that guest's language, and beside each when it goes out, that it went, or why it will not.
+Below: what went out and what did not, with the reason; the answers to questions (MSG-13); the places
+that send nothing (AUTO-6). A message has its own page: name and moment, text per language, who gets
+it, and beside it the same guest's view, which follows every key pressed.
 
-| Trigger | Typical automation |
-|---|---|
-| Booking confirmed | Thank-you + directions + check-in instructions |
-| T-3 days before arrival | Pre-arrival details, upsell, early check-in offer |
-| T-1 day | Arrival-day logistics, door code where applicable |
-| Access window opens (configurable, e.g. T-1 day 17:00) | **Door code / lockbox delivery** — the STR-critical automation; pulls from `AccessCredential`, never sends before the window, resends on rotation |
-| Check-in completed | Wi-Fi, amenities, house manual, contact details |
-| Mid-stay (stay ≥ 3 nights) | Satisfaction check |
-| Check-out day | Departure info, late-checkout offer |
-| T+1 after departure | Thank-you + review request |
-| Inquiry received (Airbnb) | Immediate acknowledgement + availability answer |
-| Message received outside business hours | Auto-acknowledge with response window |
-| Booking cancelled | Cancellation confirmation |
+| The moment | Trigger | Goes out | Until |
+|---|---|---|---|
+| Somebody books | `booking_confirmed` | at once | 2 days later |
+| 0 to 90 days before arrival | `before_arrival` | 3 days before at 10:00 to begin with; at once to whoever books after that | the arrival day is over, or they are in |
+| The way in | `access_window` | at the hour chosen, else 24 hours before the code opens the door, and again when the code changes | they have left |
+| The place is ready early | `place_ready` | when the clean is done, not before 08:00 | check-in time |
+| Checked in | `checked_in` | at once | a day later |
+| 1 to 30 days after arrival | `after_arrival` | the next day at 10:00 | a day later |
+| Half way through a stay of 3 nights or more | `mid_stay` | 10:00 | a day later |
+| 0 to 7 days before departure | `checkout_day` | the evening before at 18:00; after 20:00 for somebody who came that day | check-out time |
+| 0 to 30 days after departure | `after_departure` | the next day at 11:00 | 3 days later |
+| Somebody cancels | `booking_cancelled` | at once | a day later |
+| Somebody asks before booking | `inquiry_received` | at once | |
+| Somebody writes outside your hours | `message_outside_hours` | at once | |
 
-Requirements:
+A message can be for some channels, some places, stays of a certain length, or only when the night
+before or after the stay is still free (an offer of one more night).
 
-- **AUTO-1** Quiet hours in **property-local** time; nothing sends at 03:00.
-- **AUTO-2** Rate limits per guest (default max 1 automated message per day, 4 per
-  stay) — automation must never feel like spam.
-- **AUTO-3** Automation pauses on a thread the moment a guest replies, handing over
-  to a human, until a human closes the loop. A rule's message ("we got your message") never takes
-  a conversation out of Needs reply: only an answer does. Automatic answers (MSG-13) are answers,
-  with their own limits.
-- **AUTO-4** Every automated message is labelled in the thread with its rule and
-  version, and is fully audited.
-- **AUTO-5** Test-send to a staff address before enabling, plus a preview against a
-  real upcoming booking.
-- **AUTO-6** A per-property kill switch stops all automated messaging instantly, automatic
-  answers included.
-- **AUTO-7** **No marketing content through OTA channels.** OTA messaging is for
-  the reservation; direct-marketing consent lives with the guest's own contact
-  details and email channel, never inside a Booking.com thread. The template
-  editor warns on obvious promotional patterns.
+- **AUTO-1 Nobody is woken.** Quiet hours are kept by the place's own clock, also in the night the
+  clocks change. A message that is late waits for the morning even without quiet hours. The one
+  exception is somebody who arrives today or is already there: what they need reaches them at any
+  hour.
+- **AUTO-2 What a guest needs is never dropped by a limit.** Thanks for a booking, the way, the code,
+  "it is ready", the welcome, the departure and a cancellation always go. Everything else is
+  friendliness: one a day, four a stay, across all messages. An offer is friendliness whenever it is
+  made.
+- **AUTO-3 A guest's question comes first.** While it is open a friendly message waits, and goes out
+  once somebody has answered if it is still of use; what the guest needs goes out all the same. A
+  message of this page never takes a conversation out of Needs reply: only an answer does. Automatic
+  answers (MSG-13) are answers, with their own limits. Whoever had a problem in the stay is not asked
+  how lovely it was.
+- **AUTO-4 One message per guest and occasion**, however often anybody looks and however many workers
+  look at once. A stay with new dates gets the directions for the new ones, a door with a new code
+  tells it. Each message is labelled in the conversation with its name and version, and audited.
+- **AUTO-5 Nothing is switched on blind.** The guest's view is a real booking. A **trial run** asks
+  what the message would have done in the last 30 days of real stays: how many would have got it, for
+  how many something was missing and what, who would not have got it and why, who is next. A test goes
+  to one's own mailbox.
+- **AUTO-6 The place's kill switch** stops every automatic message and automatic answer at once.
+  What comes due meanwhile waits and goes out once the switch is lifted, if it is still of use.
+- **AUTO-7 No marketing through a channel.** Messages on a channel are about the reservation; news
+  goes to guests who said yes, by email. The editor marks a passage that asks to book directly,
+  offers a discount or a newsletter, or carries an address or a link, and says which rule it breaks.
+- **AUTO-8 A gap is somebody's job, not a failure.** A message whose text needs a value nobody has
+  filled in waits, the page names the guests, the value and where to fill it in, and it goes out by
+  itself as soon as it is there (MSG-19). A value marked "if any" takes its line with it when it is
+  missing. A reminder to pay whose amount is nothing is not sent.
+- **AUTO-9 The guest's own language.** A message holds its text per language. The one the guest
+  writes in wins over the one the channel says, then English, then the language it was first written
+  in. When one language is changed, the page says that the others still say the old words.
+- **AUTO-10 The past is left alone.** A message is for the moments after it was switched on. Whoever
+  switches it on is asked, by name, about the guests who are past the moment already: leave them, or
+  write to them too. The two answers weigh the same, because neither can be taken back.
+- **AUTO-11 Every message that did not go out says why**, in words, on the page and in the guest's
+  view: what is missing, a question that is open, the place that sends nothing, a channel without
+  messages, too late, a stay too short. A guest of a channel that takes no messages is never promised
+  one.
+- **AUTO-12 Fourteen messages are there ready-made**, in the eight languages of the letters (MSG-21).
+  Six of them see every guest through: thanks, the way, the code, "is everything all right?", the
+  departure, the goodbye. They are added switched off, promise nothing the system cannot keep (a
+  date instead of "tomorrow"), and once added the words belong to the host.
 
 ## 9.5a Letters: the emails that go out
 
@@ -330,13 +364,12 @@ SMS, and a website chat widget tied to the booking engine. Each arrives as a
 ## 9.7 Reviews
 
 The Reviews page (design canvas) opens with the 12-month rating, the reply rate, how many
-wait for a reply and the review requests sent in 30 days. Each review shows stars, the
+wait for a reply and the guests asked for a review in 30 days, with how many of them left one. Each review shows stars, the
 property, channel and age, and, while it waits, a reply already started from its rating
 (edited before posting, posted through the channel). That start only thanks the guest and says
 nothing that was not done: it never claims that something was looked into, and never asks a guest
-of a channel to book elsewhere, which channels forbid. Beside the list: the after-check-out
-rule that sends review requests, the Airbnb guests still to review, and the rating by
-property. The Inbox tab reads "Reviews · n" while replies wait.
+of a channel to book elsewhere, which channels forbid. Beside the list: the message after check-out
+that asks for a review (§9.5), the Airbnb guests still to review, and the rating by property. The Inbox tab reads "Reviews · n" while replies wait.
 
 Reviews live next to messaging because it is the same team's job: list by property
 and channel, filter by rating and response state, respond where the OTA allows it,
@@ -357,7 +390,9 @@ reputation feed [11](./11-dashboards-and-analytics.md).
 
 - A guest message from any supported OTA appears in the inbox within 60 seconds and
   raises an unread badge.
-- Staff can reply with an interpolated template in under 15 seconds.
+- Staff can reply with a saved reply, its fields filled in, in under 15 seconds.
+- A host who has never written an automatic message has the usual six running, read as one of their
+  own guests, in under five minutes.
 - It is structurally impossible to send an internal note to a guest.
 - Median first response time is visible per property, per channel, per agent (Inbox → Reply times,
   [§9.10](#910-implementation-notes-m4-v03)), over 7, 30 or 90 days.
@@ -386,7 +421,7 @@ What the code does, where it refines the text above:
   state, `assertSendable` refuses it at runtime, and migration 0011 adds a CHECK so a `note` row
   cannot carry a direction, a delivery state or a provider id. The delivery query selects
   `kind = 'guest_message'` only, and the FakeProvider ledger is the end-to-end oracle.
-- **Threads before the provider opens one.** An automation may write first. The thread is stored as
+- **Threads before the provider opens one.** An automatic message may write first. The thread is stored as
   `booking:<channex booking id>`; the Channex adapter posts to the booking's messages endpoint, and
   the next sync adopts the provider's thread id. This endpoint is not yet exercised by the
   certification suite.
@@ -398,15 +433,24 @@ What the code does, where it refines the text above:
 - **SLA** defaults: first response 30 min, resolution 24 h; the deadline stops at the first staff
   reply or at "no reply needed" and restarts on the next inbound. The KPI page reports the median
   per property, channel and agent over (inbound, first staff reply) pairs.
-- **Automation anchors.** Event triggers use the provider timestamps of the first (`booking_confirmed`)
-  and latest (`booking_cancelled`) revision and the check-in time; scheduled triggers use
-  property-local times. A trigger fires only if its anchor lies within the last 24 hours, so
-  enabling a rule never blasts history. The `(rule, booking, trigger[, credential])` run record is
-  the idempotency key; a rotated credential is a new key, hence "resends on rotation". Quiet hours
-  delay a send to the next allowed instant; the daily and per-stay limits, the guest-reply handover
-  and the kill switch record a `skipped` run with the reason (AUTO-4). Acknowledgements of an
-  inquiry or of an out-of-hours message are the one case where quiet hours do not apply: the guest
-  just wrote.
+- **Automatic messages (AUTO-1..12).** One function decides what happens to one message of one guest
+  right now: `messageStep` in `packages/core/src/messaging/journey.ts` (wait until, expect something
+  that has not happened, send, hold, never), over the moments in `moments.ts`. The worker that sends,
+  the page's guest view and the trial run ask the same function, so the page cannot promise what the
+  worker will not do. `automation.tick` queues one run per organization a minute; the run answers
+  questions first (MSG-13) and then takes the stays around today (`reachOf`) and every booking or
+  cancellation of the last days, reads a guest's conversation and values only when a moment has come,
+  and claims `(message, booking, trigger, occasion)` in `automation_run` before it queues the text.
+  The occasion is the arrival or departure day, or the code. A run is `sent`, `held` (looked at again
+  every minute until it goes or is of no use) or `skipped`; its reason is a code
+  (`missing:guide.parking`, `late:question`), put into words where it is read. One booking that fails
+  is logged and never stops the others.
+- **A message owns its texts.** `automation_rule.texts` is `{language: text}` with `main_locale`; it
+  does not point at a saved reply. `since` is the moment it was switched on (AUTO-10), `made_from`
+  the ready-made one it started as.
+- **Two deliveries never send one message twice.** The worker takes a queued row
+  (`takeForDelivery`, `sending_since`) before it calls the channel; a row taken and not settled
+  within five minutes is taken again.
 - **Kill switch** lives in `property.settings.automation_kill_switch`.
 - **Capabilities** per channel are a static table in `core/messaging/capabilities.ts`: Booking.com
   has attachments, close and "no reply needed"; Airbnb attachments only; Expedia close only.

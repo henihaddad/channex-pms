@@ -10,13 +10,18 @@ export function bringCurrentIntoRow(row: HTMLElement | null): void {
 }
 
 /**
- * A panel that opens upwards can end above the top of a phone's screen, with its first line under
- * the page's own header. Scrolls the page just enough to show it; does nothing when it fits.
+ * A panel can open past the edge of the screen: upwards with its first line under the page's own
+ * header, downwards with its last one under a phone's tabs. Scrolls the page just enough to show
+ * it, the first line before the last; does nothing when it fits.
  */
 export function bringIntoSight(panel: HTMLElement | null): void {
   if (!panel) return;
+  const box = panel.getBoundingClientRect();
   const header = document.querySelector("header.sticky")?.getBoundingClientRect();
-  const top = panel.getBoundingClientRect().top;
-  const under = (header && header.top <= 0 ? header.bottom : 0) + 8;
-  if (top < under) window.scrollBy({ top: top - under });
+  const top = (header && header.top <= 0 ? header.bottom : 0) + 8;
+  const tabs = document.querySelector("nav.fixed.bottom-0")?.getBoundingClientRect();
+  const bottom = (tabs?.height ? tabs.top : window.innerHeight) - 8;
+  if (box.top < top) window.scrollBy({ top: box.top - top });
+  else if (box.bottom > bottom)
+    window.scrollBy({ top: Math.min(box.bottom - bottom, box.top - top) });
 }

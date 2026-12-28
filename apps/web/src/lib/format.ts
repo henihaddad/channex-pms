@@ -166,15 +166,18 @@ export function nightRuns(isos: readonly string[], locale = "en"): string {
 
 /** The same dates where a column has no room for weekdays: "14–17 Nov". */
 export const shortStay = (arrival: string, departure: string, locale = "en"): string =>
-  plainRange(
-    new Intl.DateTimeFormat(dateLocale(locale), {
-      day: "numeric",
-      month: "short",
-      timeZone: "UTC",
-    }),
-    parse(arrival),
-    parse(departure),
-  );
+  arrival.slice(0, 4) === departure.slice(0, 4)
+    ? plainRange(
+        new Intl.DateTimeFormat(dateLocale(locale), {
+          day: "numeric",
+          month: "short",
+          timeZone: "UTC",
+        }),
+        parse(arrival),
+        parse(departure),
+      )
+    : // over New Year the browser would write both years out, in the one column without room
+      `${dayMonth(arrival, locale)} – ${dayMonth(departure, locale)}`;
 
 /** "Fri 14 → Mon 17 Nov", with the month once when both ends share it. */
 export function stay(arrival: string, departure: string, locale = "en"): string {

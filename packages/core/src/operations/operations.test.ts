@@ -7,7 +7,7 @@ import {
   taskKey,
   transitionTask,
 } from "./turnover.js";
-import { dueEscalations, localToInstant } from "./routing.js";
+import { dueEscalations } from "./routing.js";
 import {
   credentialActionForDiff,
   credentialWindow,
@@ -29,6 +29,7 @@ import { checkSellable, directBookingChange, directBookingRevision } from "./sta
 import type { ExistingTask, Stay, TaskState } from "./types.js";
 import { Id } from "../shared/id.js";
 import { LocalDate } from "../shared/local-date.js";
+import { localToInstant } from "../shared/zone-time.js";
 
 const day = (n: number) => `2026-10-${String(n).padStart(2, "0")}`;
 const arbStay = fc

@@ -176,6 +176,8 @@ export function Field({
   autoComplete,
   placeholder,
   defaultValue,
+  value,
+  onChange,
   description,
   error,
   className,
@@ -207,6 +209,9 @@ export function Field({
   autoComplete?: string;
   placeholder?: string;
   defaultValue?: string | number | null;
+  /** Controlled, together with `onChange`, which receives the value; not for a date. */
+  value?: string;
+  onChange?: (value: string) => void;
   description?: ReactNode;
   error?: ReactNode;
   className?: string;
@@ -254,7 +259,9 @@ export function Field({
         className={dir === "ltr" ? "rtl:text-right" : undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(id, description, error)}
-        defaultValue={defaultValue == null ? undefined : String(defaultValue)}
+        {...(value === undefined
+          ? { defaultValue: defaultValue == null ? undefined : String(defaultValue) }
+          : { value, onChange: (e) => onChange?.(e.target.value) })}
         placeholder={placeholder}
         autoComplete={autoComplete}
         min={min}
@@ -315,9 +322,9 @@ export function TextareaField({
   );
 }
 
-type OptionLike = { value: string; label: ReactNode; disabled?: boolean };
+type OptionLike = { value: string; label: ReactNode; disabled?: boolean; group?: string };
 
-function optionsFromChildren(children: ReactNode): OptionLike[] {
+function optionsFromChildren(children: ReactNode, group?: string): OptionLike[] {
   const out: OptionLike[] = [];
   Children.forEach(children, (child) => {
     if (!isValidElement(child)) return;
@@ -328,14 +335,38 @@ function optionsFromChildren(children: ReactNode): OptionLike[] {
       label?: string;
     };
     if (child.type === "optgroup") {
-      out.push(...optionsFromChildren(p.children));
+      out.push(...optionsFromChildren(p.children, p.label));
       return;
     }
     const label = p.children ?? p.label ?? p.value ?? "";
     const value = p.value === undefined ? String(labelText(label)) : String(p.value);
-    out.push({ value, label, disabled: p.disabled });
+    out.push({ value, label, disabled: p.disabled, ...(group ? { group } : {}) });
   });
   return out;
+}
+
+/** The options as they are listed: neighbours of one group under its name. */
+function optionList(items: readonly OptionLike[]): ReactNode {
+  const option = (i: OptionLike) => (
+    <option key={i.value} value={i.value} disabled={i.disabled}>
+      {labelText(i.label) || i.value}
+    </option>
+  );
+  const parts: Array<{ group: string | undefined; items: OptionLike[] }> = [];
+  for (const i of items) {
+    const last = parts.at(-1);
+    if (last && last.group === i.group) last.items.push(i);
+    else parts.push({ group: i.group, items: [i] });
+  }
+  return parts.map((p) =>
+    p.group === undefined ? (
+      p.items.map(option)
+    ) : (
+      <optgroup key={`group-${p.group}`} label={p.group}>
+        {p.items.map(option)}
+      </optgroup>
+    ),
+  );
 }
 
 function labelText(node: ReactNode): string {
@@ -448,11 +479,7 @@ export function Select({
             {placeholder}
           </option>
         ) : null}
-        {items.map((i) => (
-          <option key={i.value} value={i.value} disabled={i.disabled}>
-            {labelText(i.label) || i.value}
-          </option>
-        ))}
+        {optionList(items)}
       </select>
       {chevron}
     </div>

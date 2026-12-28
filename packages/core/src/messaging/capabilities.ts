@@ -12,6 +12,9 @@ const CAPS: Record<string, ChannelCapabilities> = {
   vrbo: { attachments: false, closeThread: true, noReplyNeeded: false, messaging: true },
   direct: { attachments: true, closeThread: true, noReplyNeeded: false, messaging: true },
 };
+/** The channels guests can be written to through. */
+export const WRITABLE_CHANNELS: readonly string[] = Object.keys(CAPS);
+
 const NONE: ChannelCapabilities = {
   attachments: false,
   closeThread: false,

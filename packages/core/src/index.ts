@@ -11,6 +11,7 @@ export { withoutEnding } from "./shared/trim.js";
 export { byText } from "./shared/order.js";
 export { LocalDate } from "./shared/local-date.js";
 export { DateRange } from "./shared/date-range.js";
+export { firstAfter, isWithin, localTime, localToInstant, type Hours } from "./shared/zone-time.js";
 export { Occupancy, type OccupancyLimits } from "./shared/occupancy.js";
 export { bookingReference, Id } from "./shared/id.js";
 export { SystemClock, FakeClock, type Clock } from "./shared/clock.js";

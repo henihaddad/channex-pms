@@ -2,6 +2,7 @@ import {
   accessRevealOpen,
   answerAsks,
   composeAnswers,
+  givenName,
   LocalDate,
   mayAnswerAlone,
   openDirect,
@@ -324,12 +325,7 @@ export async function answersFor(
   const guest = wrote ?? detail.guestLanguage;
   const language = replyLanguage(wrote, detail.guestLanguage);
   const repo = new DrizzleMessagingRepository(tx, orgId, crypto);
-  const first = detail.guestName.trim().split(/\s+/)[0] ?? "";
-  // "Guest" and a phone number are not names anybody wants to be greeted by
-  const glue = replyGlue(
-    language,
-    /^\p{L}[\p{L}'’-]*$/u.test(first) && first !== "Guest" ? first : null,
-  );
+  const glue = replyGlue(language, givenName(detail.guestName));
   const empty: ThreadAnswers = {
     read,
     language,

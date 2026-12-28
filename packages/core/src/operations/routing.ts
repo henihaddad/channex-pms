@@ -1,3 +1,4 @@
+import { localToInstant } from "../shared/zone-time.js";
 import type { ExistingTask } from "./types.js";
 
 const R = 6371;
@@ -62,25 +63,4 @@ export function dueEscalations<T extends ExistingTask & { timezone: string }>(
       out.push({ task: t, level: "coordinator", minutesLeft });
   }
   return out;
-}
-
-/** Local wall time on a date in a zone → epoch ms, without a Temporal dependency in hot paths. */
-export function localToInstant(date: string, time: string, timeZone: string): number {
-  const guess = Date.parse(`${date}T${time}:00Z`);
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const parts = Object.fromEntries(
-    fmt.formatToParts(new Date(guess)).map((p) => [p.type, p.value]),
-  );
-  const asIfUtc = Date.parse(
-    `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:00Z`,
-  );
-  return guess - (asIfUtc - guess);
 }

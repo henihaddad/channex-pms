@@ -107,14 +107,26 @@ export {
   type ThreadDetail,
   type MessageRow,
   type QueuedOutbound,
-  type RuleRow,
-  type AutomationBooking,
   type ReviewRow,
   type BookingRequestRow,
   type InboxSettings,
   type PropertyAnswerSettings,
   AUTO_ANSWER_MINUTES,
 } from "./messaging.js";
+export {
+  DrizzleJourneyRepository,
+  type AutomaticMessage,
+  type LoggedMessage,
+  type MessageRun,
+  type MessageToSave,
+  type RunToWrite,
+  type StayToWrite,
+  BY_HAND,
+  type HeldMessage,
+  type JourneyGuest,
+  type PlaceToShow,
+  type WaitingGuest,
+} from "./journey.js";
 export {
   DrizzleOwnerRepository,
   type OwnerRow,

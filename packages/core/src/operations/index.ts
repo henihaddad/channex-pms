@@ -7,13 +7,7 @@ export {
   taskKey,
   TASK_TYPES,
 } from "./turnover.js";
-export {
-  dueEscalations,
-  haversineKm,
-  travelMinutes,
-  localToInstant,
-  type EscalationLevel,
-} from "./routing.js";
+export { dueEscalations, haversineKm, travelMinutes, type EscalationLevel } from "./routing.js";
 export {
   credentialWindow,
   credentialActionForDiff,

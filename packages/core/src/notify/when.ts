@@ -1,4 +1,4 @@
-import { localToInstant } from "../operations/index.js";
+import { firstAfter, isWithin } from "../shared/zone-time.js";
 import type { NoticeKind, NoticeSettings, QuietHours } from "./types.js";
 import { topicOf } from "./types.js";
 
@@ -26,46 +26,12 @@ export const PUSH_EACH_UP_TO = 2;
 const NEVER_ALONE: ReadonlySet<NoticeKind> = new Set(["payment_in", "place_ready", "repair_done"]);
 export const mailsAlone = (kind: NoticeKind): boolean => !NEVER_ALONE.has(kind);
 
-/** "HH:MM" and the date on the clock of a zone. */
-export function localTime(ms: number, zone: string): { date: string; time: string } {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: zone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-      .formatToParts(new Date(ms))
-      .map((x) => [x.type, x.value]),
-  );
-  return {
-    date: `${p.year!}-${p.month!}-${p.day!}`,
-    time: `${p.hour!}:${p.minute!}`,
-  };
-}
-
-const nextDay = (date: string): string =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-
-export function isQuiet(ms: number, q: QuietHours, zone: string): boolean {
-  if (!q.on || q.from === q.to) return false;
-  const { time } = localTime(ms, zone);
-  return q.from < q.to ? time >= q.from && time < q.to : time >= q.from || time < q.to;
-}
+export const isQuiet = (ms: number, q: QuietHours, zone: string): boolean =>
+  q.on && isWithin(ms, q, zone);
 
 /** The first moment from `ms` on that is not in the quiet hours: `ms` itself by day. */
-export function afterQuiet(ms: number, q: QuietHours, zone: string): number {
-  if (!isQuiet(ms, q, zone)) return ms;
-  const { date, time } = localTime(ms, zone);
-  // still before midnight, the quiet hours end tomorrow
-  const day = q.from > q.to && time >= q.from ? nextDay(date) : date;
-  const end = localToInstant(day, q.to, zone);
-  // the night the clocks change, the hour they end at may come twice or not at all
-  return Math.max(ms, isQuiet(end, q, zone) ? end + 60 * MINUTE : end);
-}
+export const afterQuiet = (ms: number, q: QuietHours, zone: string): number =>
+  q.on ? firstAfter(ms, q, zone) : ms;
 
 export interface TellInput {
   kind: NoticeKind;

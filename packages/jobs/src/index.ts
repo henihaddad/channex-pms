@@ -80,14 +80,27 @@ export {
   deliverRequestDecision,
   deliverOutbound,
   closeThreadRemote,
-  runAutomation,
-  orgsWithAutomation,
   messagingProperties,
   renderTemplate,
   firstResponseKpi,
   type MessagingDeps,
   type FirstResponseKpi,
 } from "./messaging.js";
+export { orgsWithAutomation, runAutomation } from "./journey.js";
+export {
+  dropAutomatic,
+  guestJourney,
+  momentPassed,
+  sendAutomaticNow,
+  tryMessage,
+  type AskedNow,
+  type GuestJourney,
+  type GuestMessage,
+  type InventedGuest,
+  type JourneyDeps,
+  type Trial,
+  type TrialGuest,
+} from "./journey-view.js";
 export {
   answersFor,
   orgsWithInboxWork,

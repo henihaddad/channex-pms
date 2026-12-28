@@ -11,7 +11,7 @@ import {
   type NoticeNames,
   type NoticeTopic,
 } from "./types.js";
-import { localTime } from "./when.js";
+import { localTime } from "../shared/zone-time.js";
 
 /** What a notice says (spec 09 §9.11): one title and one short line, the same on every screen. */
 export interface NoticeText {

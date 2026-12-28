@@ -963,6 +963,9 @@ export class DrizzleOperationsRepository {
     window: CredentialWindow;
     providerRef: string | null;
     issuedBy: string;
+    issuedAt: string;
+    /** Since when the door knows it; null while somebody still has to set it there. */
+    setAt: string | null;
   }): Promise<void> {
     // INV-7 / PCI-3: the scanner raises rather than writes; the sealed value is opaque to the database check
     if (/\d{13,19}/.test(c.value) || /\d{13,19}/.test(c.providerRef ?? ""))
@@ -980,6 +983,8 @@ export class DrizzleOperationsRepository {
       validTo: c.window.validTo,
       providerRef: c.providerRef,
       issuedBy: c.issuedBy,
+      issuedAt: c.issuedAt,
+      setAt: c.setAt,
     });
   }
   /** The same code, valid at other hours: the guest keeps what they were sent. */

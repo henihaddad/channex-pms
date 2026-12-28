@@ -302,6 +302,8 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
         window: { validFrom: "2026-10-04T13:00:00Z", validTo: "2026-10-08T10:00:00Z" },
         providerRef: null,
         issuedBy: actor.id,
+        issuedAt: "2026-10-01T09:00:00Z",
+        setAt: null,
       }),
     );
     const active = await run((tx) =>
@@ -321,6 +323,8 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
           window: { validFrom: "2026-10-04T13:00:00Z", validTo: "2026-10-08T10:00:00Z" },
           providerRef: null,
           issuedBy: actor.id,
+          issuedAt: "2026-10-01T09:00:00Z",
+          setAt: null,
         }),
       ),
     ).rejects.toThrow(/INV-7/);

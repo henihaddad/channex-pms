@@ -58,9 +58,9 @@ channel stay) and marketing consent (said yes on a direct checkout); pills **All
 their bookings); search by name or country; a table of the guest with which contact details are
 on file (never the values), stays, properties, lifetime value per currency, what is happening
 now (in house, arrives, the pinned note, the last review score) and the channels they booked
-through; and "Win them back direct", which counts who a post-stay direct offer would reach and
-links to Automation. **Export** includes contact details and so needs `booking:read_pii`
-(audited).
+through; and "Win them back direct", which counts the guests who said yes to news and exports
+exactly those, for the mailing tool of the host (AUTO-7: never through a channel). **Export**
+includes contact details and so needs `booking:read_pii` (audited).
 
 - **RES-1** Bulk actions where safe: assign units, issue access codes, export, tag.
 - **RES-2** Every list exportable (CSV/XLSX) under `export:execute`.
@@ -283,6 +283,8 @@ reservation lists (Arrivals, Departures) rather than on this board.
   comes after it. A kind without its own list uses the one after a stay, so that no clean starts
   with an empty list by accident. A line can ask for a photo. The list is read when it is needed, so
   a change reaches every clean that is not finished.
+- **OPS-15** No guest is told a code the door does not know. A code keeps since when the door knows
+  it (`set_at`); an automatic message counts it only from then on (AUTO-8 otherwise).
 
 **Crews and checklists** (`/operations/crews`) is one page: everybody who cleans, with or without a
 crew; the towns of each crew, ticked and saved with an undo; how places are cleaned; and the

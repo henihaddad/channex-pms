@@ -8,7 +8,6 @@ import {
   firstWords,
   groupPushes,
   isQuiet,
-  localTime,
   MAIL_AFTER_MS,
   MAIL_ALONE_AFTER_MS,
   manyText,
@@ -31,6 +30,7 @@ import {
   type NoticeNames,
   type NoticeWords,
 } from "./index.js";
+import { localTime } from "../shared/zone-time.js";
 
 const LANGUAGES = ["en", "fr", "ar"] as const;
 /** The sentences of the kinds: not the words shared by several, nor those a count chooses. */

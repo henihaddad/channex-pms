@@ -16,6 +16,9 @@ interface More {
 type Said = string | (() => string);
 export type Change = (run: () => Promise<unknown>, said: Said, more?: More) => void;
 
+/** What a change answers when there is something to ask first: nothing is said, nothing is done. */
+export const ASK_FIRST = Symbol("ask first");
+
 /** One change at a time, said in a line at the bottom, with its undo. */
 export function useChange() {
   const t = useTranslations("perPlace");
@@ -25,7 +28,7 @@ export function useChange() {
     start(async () => {
       meanwhile?.();
       try {
-        await run();
+        if ((await run()) === ASK_FIRST) return;
       } catch {
         return show({ text: t("failed"), error: true });
       }

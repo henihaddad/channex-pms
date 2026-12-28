@@ -4,6 +4,7 @@ import {
   Id,
   ingestProperty,
   LocalDate,
+  READY_MADE,
   type AgreementTerms,
   type Id as IdT,
   type PropertyInput,
@@ -14,6 +15,7 @@ import {
   DrizzleBookingEngineRepository,
   DrizzleChannelRepository,
   DrizzleGuideRepository,
+  DrizzleJourneyRepository,
   DrizzleMessagingRepository,
   DrizzleCleaningRepository,
   DrizzleOperationsRepository,
@@ -26,6 +28,7 @@ import {
   type Tx,
 } from "@pms/db";
 import { withIdMap, type FakeProvider } from "@pms/connectivity";
+import { getTranslations } from "next-intl/server";
 import type { WebContainer } from "../container";
 import { GUESTS, GUIDE, LISTINGS, REVIEWS, THREADS, type ShowcaseListing } from "./data";
 
@@ -790,50 +793,59 @@ async function seedOperations(
     });
 }
 
+/** The six usual messages, switched off as a new customer finds them, and a few replies kept to hand. */
 async function seedMessagingLibrary(tx: Tx, c: WebContainer, orgId: string, userId: string) {
+  const t = await getTranslations({ locale: "en", namespace: "automatic" });
+  const journey = new DrizzleJourneyRepository(tx, orgId, c.crypto);
+  for (const m of READY_MADE.filter((r) => r.usual))
+    await journey.save(
+      null,
+      {
+        name: t(`ready.${m.key}`),
+        trigger: m.trigger,
+        offsetDays: m.offsetDays ?? null,
+        atLocalTime: m.atLocalTime ?? null,
+        conditions: { ...m.conditions },
+        texts: m.texts,
+        mainLocale: "en",
+        quietHours: m.quietHours ?? null,
+        madeFrom: m.key,
+      },
+      c.clock.now().toString(),
+    );
   const repo = new DrizzleMessagingRepository(tx, orgId, c.crypto);
-  const template = (name: string, category: string, body: string) =>
-    repo.saveTemplate({
-      name,
-      category,
-      locale: "en",
-      channelScope: null,
-      body,
-      warnings: [],
-      createdBy: userId,
-    } as never);
-  const welcome = await template(
-    "Booking confirmed",
-    "confirmation",
-    "Hi {{guest.first_name}}, thank you for booking {{property.name}} from {{booking.arrival}} to {{booking.departure}}. We will send the arrival details two days before you come.",
-  );
-  const arrival = await template(
-    "Arrival details",
-    "arrival",
-    "Hi {{guest.first_name}}, we are looking forward to seeing you. Check-in is from {{property.check_in_time}} at {{property.address}}. {{guide.arrival}}",
-  );
-  const review = await template(
-    "Review request",
-    "departure",
-    "Hi {{guest.first_name}}, thank you for staying at {{property.name}}. We hope you had a good trip home!",
-  );
-  const idOf = (x: unknown) => (typeof x === "string" ? x : (x as { id: string }).id);
-  for (const [name, trigger, templateId, offsetDays, enabled] of [
-    ["Thank new guests", "booking_confirmed", idOf(welcome), null, false],
-    ["Arrival details, two days before", "before_arrival", idOf(arrival), -2, false],
-    ["Say goodbye", "after_departure", idOf(review), 1, false],
-  ] as const)
-    await tx.insert(schema.automationRule).values({
-      id: Id.next(),
-      orgId,
-      name,
-      trigger,
-      templateId,
-      offsetDays,
-      atLocalTime: "10:00",
-      quietFrom: "22:00",
-      quietTo: "08:00",
-      enabled,
-      createdBy: userId,
-    });
+  for (const [name, category, texts] of SAVED_REPLIES)
+    for (const [locale, body] of Object.entries(texts))
+      await repo.saveTemplate({
+        name,
+        category,
+        locale,
+        channelScope: null,
+        body,
+        createdBy: userId,
+      });
 }
+const SAVED_REPLIES: ReadonlyArray<[string, string, Record<string, string>]> = [
+  [
+    "Luggage",
+    "arrival",
+    {
+      en: "Hi {{guest.first_name}}, you can leave your luggage with us from 10:00 on the day you arrive and until 18:00 on the day you leave. Just tell us when you will be there.",
+      fr: "Bonjour {{guest.first_name}}, vous pouvez nous laisser vos bagages dès 10:00 le jour de votre arrivée et jusqu'à 18:00 le jour de votre départ. Dites-nous simplement à quelle heure vous passez.",
+    },
+  ],
+  [
+    "Taxi from the airport",
+    "arrival",
+    {
+      en: "Hi {{guest.first_name}}, a taxi from the airport takes about 25 minutes and costs around 20 euros. The address to show the driver: {{property.address}}",
+    },
+  ],
+  [
+    "Receipt",
+    "booking",
+    {
+      en: "Hi {{guest.first_name}}, of course. Please tell us the name and address that should be on the receipt, and you will have it here within a day.",
+    },
+  ],
+];

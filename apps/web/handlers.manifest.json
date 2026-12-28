@@ -557,6 +557,102 @@
     "scope": "property"
   },
   {
+    "file": "src/app/(console)/inbox/automation/automation.actions.ts",
+    "export": "addReadyMadeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/automation/automation.actions.ts",
+    "export": "bringBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/automation/automation.actions.ts",
+    "export": "keepMessageAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/automation/automation.actions.ts",
+    "export": "loadAutomatic",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/automation/automation.actions.ts",
+    "export": "loadMessage",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/automation/automation.actions.ts",
+    "export": "lookAtDraftAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/automation/automation.actions.ts",
+    "export": "putAwayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/automation/automation.actions.ts",
+    "export": "stopPlaceAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/inbox/automation/automation.actions.ts",
+    "export": "switchBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/automation/automation.actions.ts",
+    "export": "switchMessagesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/automation/automation.actions.ts",
+    "export": "testMailAction",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/automation/automation.actions.ts",
+    "export": "tryDraftAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:read",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "addNoteAction",
     "kind": "action",
@@ -638,14 +734,6 @@
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
-    "export": "killSwitchAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "automation:manage",
-    "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "listInbox",
     "kind": "action",
     "wrapper": "withPermission",
@@ -663,14 +751,6 @@
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "listTemplates",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "template:read",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/inbox/inbox.actions.ts",
-    "export": "loadAutomation",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "template:read",
@@ -750,14 +830,6 @@
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
-    "export": "saveRuleAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "automation:manage",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/inbox/inbox.actions.ts",
     "export": "saveTemplateAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -803,22 +875,6 @@
     "wrapper": "withPermission",
     "permission": "message:read",
     "scope": "property"
-  },
-  {
-    "file": "src/app/(console)/inbox/inbox.actions.ts",
-    "export": "testSendAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "automation:manage",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/inbox/inbox.actions.ts",
-    "export": "toggleRuleAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "automation:manage",
-    "scope": "organization"
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",

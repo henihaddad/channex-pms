@@ -100,6 +100,8 @@ export const message = pgTable(
     deliveryState: text("delivery_state"),
     deliveryError: text("delivery_error"),
     attempts: integer("attempts").notNull().default(0),
+    /** Somebody is handing it to the channel right now; whoever comes by meanwhile leaves it alone. */
+    sendingSince: ts("sending_since"),
     templateId: uuid("template_id"),
     automationRuleId: uuid("automation_rule_id"),
     automationRuleVersion: integer("automation_rule_version"),
@@ -199,7 +201,7 @@ export const attachment = pgTable(
   (t) => [index("attachment_thread_idx").on(t.threadId)],
 );
 
-/** Org-scoped templates with locale variants (spec 09 §9.3); not PII. */
+/** Saved replies, one row per language under the same name (spec 09 §9.3); not PII. */
 export const messageTemplate = pgTable(
   "message_template",
   {
@@ -212,17 +214,22 @@ export const messageTemplate = pgTable(
     locale: text("locale").notNull().default("en"),
     channelScope: jsonb("channel_scope").$type<string[] | null>(),
     body: text("body").notNull(),
-    /** AUTO-7 warnings raised by the editor, kept so the list can flag them. */
-    warnings: jsonb("warnings").notNull().default([]).$type<string[]>(),
     createdBy: uuid("created_by"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),
   },
-  (t) => [uniqueIndex("message_template_name_idx").on(t.orgId, t.name, t.locale)],
+  (t) => [
+    uniqueIndex("message_template_name_idx")
+      .on(t.orgId, t.name, t.locale)
+      .where(sql`${t.archivedAt} is null`),
+  ],
 );
 
-/** Rules over triggers (spec 09 §9.5). Every change bumps `version`; runs record the version they used (AUTO-4). */
+/**
+ * The automatic messages of the guest journey (spec 09 §9.5), each with its own words. Every change
+ * bumps `version`; runs record the version they used (AUTO-4).
+ */
 export const automationRule = pgTable(
   "automation_rule",
   {
@@ -236,20 +243,28 @@ export const automationRule = pgTable(
     offsetDays: integer("offset_days"),
     atLocalTime: text("at_local_time"),
     conditions: jsonb("conditions").notNull().default({}).$type<Record<string, unknown>>(),
-    templateId: uuid("template_id")
-      .notNull()
-      .references(() => messageTemplate.id),
+    /** What it says, per language; `main_locale` is for guests whose language is not there. */
+    texts: jsonb("texts").notNull().default({}).$type<Record<string, string>>(),
+    mainLocale: text("main_locale").notNull().default("en"),
     quietFrom: text("quiet_from"),
     quietTo: text("quiet_to"),
     enabled: boolean("enabled").notNull().default(false),
+    /** Moments before this one are left alone (AUTO-10): it was switched on, or moved, later. */
+    since: ts("since"),
+    /** The ready-made message it was added from, so the page stops offering that one. */
+    madeFrom: text("made_from"),
     createdBy: uuid("created_by"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
+    archivedAt: ts("archived_at"),
   },
   (t) => [index("automation_rule_org_idx").on(t.orgId, t.enabled)],
 );
 
-/** One row per (rule, booking, anchor): the idempotency record and the audit of why a rule did or did not send. */
+/**
+ * One row per message, guest and moment: it makes sure nobody gets it twice, and says why it did
+ * not go out. `held` waits for something and is looked at again; `executed_at` is the last look.
+ */
 export const automationRun = pgTable(
   "automation_run",
   {
@@ -267,7 +282,7 @@ export const automationRun = pgTable(
     bookingId: uuid("booking_id").references(() => booking.id),
     threadId: uuid("thread_id").references(() => messageThread.id),
     dedupeKey: text("dedupe_key").notNull(),
-    state: text("state").notNull(), // sent|skipped|failed
+    state: text("state").notNull(), // sent|held|skipped
     reason: text("reason"),
     scheduledFor: ts("scheduled_for"),
     executedAt: ts("executed_at").notNull().default(now()),
@@ -276,6 +291,10 @@ export const automationRun = pgTable(
   (t) => [
     uniqueIndex("automation_run_dedupe_idx").on(t.orgId, t.dedupeKey),
     index("automation_run_booking_idx").on(t.bookingId),
+    index("automation_run_recent_idx").on(t.orgId, t.executedAt),
+    index("automation_run_held_idx")
+      .on(t.orgId)
+      .where(sql`${t.state} = 'held'`),
   ],
 );
 

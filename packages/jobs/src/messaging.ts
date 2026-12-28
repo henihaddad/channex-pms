@@ -3,25 +3,18 @@ import {
   AuthorizationError,
   channelCapabilities,
   describeChannelEvent,
-  guardAutomation,
   Id,
-  inQuietHours,
   interpolate,
   medianFirstResponseMinutes,
   answeredWithin,
   outcomeOf,
-  pickVariant,
   ProviderError,
   requestOutcome,
-  ruleApplies,
-  scheduledAt,
   ThrottleError,
   TransientError,
-  type AutomationRule,
   type Clock,
   type ConnectivityProvider,
   type Crypto,
-  type GuardContext,
   type Mailer,
   type SlaTargets,
   type ThreadPage,
@@ -35,7 +28,6 @@ import {
   rawRows,
   sql,
   withoutTenant,
-  type AutomationBooking,
   type Db,
   type Tx,
 } from "@pms/db";
@@ -404,7 +396,10 @@ export async function deliverOutbound(
   deps: MessagingDeps,
   orgId: string,
 ): Promise<{ sent: number; failed: number; retried: number }> {
-  const queued = await asSystem(deps.db, orgId, (tx) => repoFor(deps, tx, orgId).queuedOutbound());
+  const nowIso = (): string => deps.clock.now().toString();
+  const queued = await asSystem(deps.db, orgId, (tx) =>
+    repoFor(deps, tx, orgId).queuedOutbound(nowIso()),
+  );
   const responses = await asSystem(deps.db, orgId, (tx) =>
     repoFor(deps, tx, orgId).queuedReviewResponses(),
   );
@@ -413,6 +408,11 @@ export async function deliverOutbound(
   );
   const out = { sent: 0, failed: 0, retried: 0 };
   for (const m of queued) {
+    // two deliveries can be under way at once: whoever takes it in hand is the one to send it
+    const mine = await asSystem(deps.db, orgId, (tx) =>
+      repoFor(deps, tx, orgId).takeForDelivery(m.id, nowIso()),
+    );
+    if (!mine) continue;
     const entry = assertSendable({
       kind: "guest_message",
       threadId: m.threadId,
@@ -539,284 +539,7 @@ export async function closeThreadRemote(
   return true;
 }
 
-/** Orgs with at least one enabled rule: the only ones the automation tick visits. */
-export async function orgsWithAutomation(db: Db): Promise<string[]> {
-  const rows = await withoutTenant(db, (tx) =>
-    rawRows<{ org_id: string }>(
-      tx,
-      sql`select distinct org_id from automation_rule where enabled = true`,
-    ),
-  );
-  return rows.map((r) => r.org_id);
-}
-
-/** How far back an anchor may lie and still fire: enabling a rule must not blast last year's bookings. */
-const STALE_MS = 24 * 3_600_000;
-
-interface Candidate {
-  rule: AutomationRule & { name: string };
-  booking: AutomationBooking;
-  dedupeKey: string;
-  scheduledFor: string;
-  credentialId: string | null;
-  accessValidFrom: string | null;
-}
-
-/** Why a template with gaps was not sent. A reminder of a balance that is paid is no failure. */
-const unsent = (missing: readonly string[]): { state: "skipped" | "failed"; reason: string } =>
-  missing.length === 1 && missing[0] === "booking.balance"
-    ? { state: "skipped", reason: "nothing left to pay" }
-    : { state: "failed", reason: `missing variables: ${missing.join(", ")}` };
-
-/**
- * The automation tick (spec 09 §9.5, AUTO-1..7). Per org, per enabled rule,
- * per booking in the window: compute the anchor, skip anything already run
- * (the run table is the idempotency key), pass the pure guard, render the
- * template with the guest's locale variant, queue the message on the booking's
- * thread. Delivery is a separate step so no provider call happens in the transaction.
- */
-export async function runAutomation(
-  deps: MessagingDeps,
-  orgId: string,
-  window: { pastDays: number; futureDays: number } = { pastDays: 2, futureDays: 14 },
-): Promise<{ sent: number; skipped: number; failed: number }> {
-  const nowIso = deps.clock.now().toString();
-  const nowMs = Date.parse(nowIso);
-  const out = { sent: 0, skipped: 0, failed: 0 };
-  await asSystem(deps.db, orgId, async (tx) => {
-    const repo = repoFor(deps, tx, orgId);
-    const rules = (await repo.listRules()).filter((r) => r.enabled);
-    if (rules.length === 0) return;
-    const today = deps.clock.today("UTC").toString();
-    const bookings = await repo.bookingsForAutomation(today, window.pastDays, window.futureDays);
-    const templates = await repo.listTemplates();
-    const candidates: Candidate[] = [];
-    for (const rule of rules)
-      for (const b of bookings) {
-        if (!ruleApplies(rule, b)) continue;
-        let scheduledFor: string | null = null;
-        let dedupeKey = `${rule.id}:${b.bookingId}:${rule.trigger}`;
-        let credentialId: string | null = null;
-        let accessValidFrom: string | null = null;
-        switch (rule.trigger) {
-          case "booking_confirmed":
-            scheduledFor = b.createdAt;
-            break;
-          case "booking_cancelled":
-            scheduledFor = b.updatedAt;
-            break;
-          case "checked_in":
-            scheduledFor = b.checkedInAt ?? null;
-            break;
-          case "access_window": {
-            const cred = await repo.accessCredentialFor(b.bookingId);
-            if (!cred) continue;
-            credentialId = cred.id;
-            accessValidFrom = cred.validFrom;
-            scheduledFor = new Date(Date.parse(cred.validFrom) - 24 * 3_600_000).toISOString();
-            dedupeKey = `${dedupeKey}:${cred.id}`;
-            break;
-          }
-          case "inquiry_received":
-          case "message_outside_hours":
-            continue; // thread-driven, handled below
-          default:
-            scheduledFor = scheduledAt(rule, b);
-        }
-        if (!scheduledFor) continue;
-        const at = Date.parse(scheduledFor);
-        if (at > nowMs || at < nowMs - STALE_MS) continue;
-        candidates.push({
-          rule,
-          booking: b,
-          dedupeKey,
-          scheduledFor,
-          credentialId,
-          accessValidFrom,
-        });
-      }
-    for (const c of candidates) {
-      if (await repo.hasRun(c.dedupeKey)) continue;
-      const threadId = await repo.ensureThreadForBooking(c.booking);
-      const thread = (await repo.threadForBooking(c.booking.bookingId))!;
-      const localToday = deps.clock.today(c.booking.timezone).toString();
-      const counts = await repo.automationCounts(threadId, localToday, c.booking.timezone);
-      const guardCtx: GuardContext = {
-        rule: c.rule,
-        nowIso,
-        timezone: c.booking.timezone,
-        sentTodayToGuest: counts.today,
-        sentDuringStayToGuest: counts.stay,
-        guestRepliedSinceLastAutomation: thread.automationHandover,
-        humanClosedLoop: false,
-        propertyKillSwitch: await repo.killSwitch(c.booking.propertyId),
-        accessValidFrom: c.accessValidFrom,
-      };
-      const decision = guardAutomation(guardCtx);
-      const base = {
-        ruleId: c.rule.id,
-        ruleVersion: c.rule.version,
-        propertyId: c.booking.propertyId,
-        bookingId: c.booking.bookingId,
-        threadId,
-        dedupeKey: c.dedupeKey,
-        scheduledFor: c.scheduledFor,
-      };
-      if (!decision.allow) {
-        if (decision.reason === "before the access window") continue;
-        await repo.recordRun({
-          ...base,
-          state: "skipped",
-          reason: decision.reason,
-          messageId: null,
-        });
-        out.skipped++;
-        continue;
-      }
-      if (Date.parse(decision.sendAt) > nowMs) continue; // quiet hours: try again on a later tick
-      const ctx = await repo.templateContext(c.booking.bookingId);
-      const tpl = templates.find((t) => t.id === c.rule.templateId);
-      if (!ctx || !tpl) {
-        await repo.recordRun({
-          ...base,
-          state: "failed",
-          reason: "template or booking missing",
-          messageId: null,
-        });
-        out.failed++;
-        continue;
-      }
-      const variant = pickVariant(
-        templates.filter((t) => t.name === tpl.name),
-        ctx.guest.language ?? null,
-        tpl.locale,
-      );
-      const rendered = interpolate(variant?.body ?? tpl.body, ctx, variant?.locale ?? tpl.locale);
-      if (rendered.missing.length > 0) {
-        const lost = unsent(rendered.missing);
-        await repo.recordRun({ ...base, ...lost, messageId: null });
-        out[lost.state]++;
-        continue;
-      }
-      const messageId = await repo.queueGuestMessage(threadId, {
-        authorType: "automation",
-        authorId: null,
-        body: rendered.text,
-        sentAt: nowIso,
-        templateId: variant?.id ?? tpl.id,
-        automation: { ruleId: c.rule.id, version: c.rule.version, name: c.rule.name },
-      });
-      await repo.recordRun({ ...base, state: "sent", reason: null, messageId });
-      if (c.credentialId) await repo.markCredentialDelivered(c.credentialId);
-      out.sent++;
-    }
-    // thread-driven triggers: an inquiry or an out-of-hours message gets an immediate acknowledgement
-    const threadRules = rules.filter(
-      (r) => r.trigger === "inquiry_received" || r.trigger === "message_outside_hours",
-    );
-    if (threadRules.length > 0) {
-      const since = new Date(nowMs - STALE_MS).toISOString();
-      for (const t of await repo.threadsNeedingAcknowledgement(since)) {
-        for (const rule of threadRules) {
-          if (rule.trigger === "inquiry_received" && t.kind !== "inquiry") continue;
-          if (rule.trigger === "message_outside_hours") {
-            if (!rule.quietHours) continue;
-            if (!inQuietHours(t.lastInboundAt, t.timezone, rule.quietHours)) continue;
-          }
-          if (rule.conditions?.providers?.length && !rule.conditions.providers.includes(t.provider))
-            continue;
-          if (
-            rule.conditions?.propertyIds?.length &&
-            !rule.conditions.propertyIds.includes(t.propertyId)
-          )
-            continue;
-          const dedupeKey = `${rule.id}:${t.id}:${rule.trigger}:${t.lastInboundAt}`;
-          if (await repo.hasRun(dedupeKey)) continue;
-          const localToday = deps.clock.today(t.timezone).toString();
-          const counts = await repo.automationCounts(t.id, localToday, t.timezone);
-          // the guest just wrote: quiet hours do not apply to an acknowledgement of their own message
-          const { quietHours: _quiet, ...ruleNoQuiet } = rule;
-          const decision = guardAutomation({
-            rule: ruleNoQuiet,
-            nowIso,
-            timezone: t.timezone,
-            sentTodayToGuest: counts.today,
-            sentDuringStayToGuest: counts.stay,
-            guestRepliedSinceLastAutomation: false,
-            humanClosedLoop: false,
-            propertyKillSwitch: await repo.killSwitch(t.propertyId),
-          });
-          const base = {
-            ruleId: rule.id,
-            ruleVersion: rule.version,
-            propertyId: t.propertyId,
-            bookingId: t.bookingId,
-            threadId: t.id,
-            dedupeKey,
-            scheduledFor: t.lastInboundAt,
-          };
-          if (!decision.allow) {
-            await repo.recordRun({
-              ...base,
-              state: "skipped",
-              reason: decision.reason,
-              messageId: null,
-            });
-            out.skipped++;
-            continue;
-          }
-          const tpl = templates.find((x) => x.id === rule.templateId);
-          const ctx = t.bookingId
-            ? await repo.templateContext(t.bookingId)
-            : {
-                guest: { first_name: t.guestName.split(" ")[0] ?? "there" },
-                property: { name: t.propertyTitle },
-              };
-          if (!tpl || !ctx) {
-            await repo.recordRun({
-              ...base,
-              state: "failed",
-              reason: "template missing",
-              messageId: null,
-            });
-            out.failed++;
-            continue;
-          }
-          const variant = pickVariant(
-            templates.filter((x) => x.name === tpl.name),
-            t.guestLanguage,
-            tpl.locale,
-          );
-          const rendered = interpolate(
-            variant?.body ?? tpl.body,
-            ctx,
-            variant?.locale ?? tpl.locale,
-          );
-          if (rendered.missing.length > 0) {
-            const lost = unsent(rendered.missing);
-            await repo.recordRun({ ...base, ...lost, messageId: null });
-            out[lost.state]++;
-            continue;
-          }
-          const messageId = await repo.queueGuestMessage(t.id, {
-            authorType: "automation",
-            authorId: null,
-            body: rendered.text,
-            sentAt: nowIso,
-            templateId: variant?.id ?? tpl.id,
-            automation: { ruleId: rule.id, version: rule.version, name: rule.name },
-          });
-          await repo.recordRun({ ...base, state: "sent", reason: null, messageId });
-          out.sent++;
-        }
-      }
-    }
-  });
-  if (out.sent > 0) await deliverOutbound(deps, orgId);
-  return out;
-}
-
-/** AUTO-5 preview and the composer's template preview: render against a booking, report missing variables and AUTO-7 warnings. */
+/** A saved reply as this guest would read it, and what it lacks. */
 export async function renderTemplate(
   tx: Tx,
   orgId: string,
@@ -830,7 +553,7 @@ export async function renderTemplate(
   const ctx = bookingId ? await repo.templateContext(bookingId) : null;
   const rendered = interpolate(
     tpl.body,
-    ctx ?? { guest: { first_name: "Guest" }, property: { name: "" } },
+    ctx ?? { guest: { first_name: "" }, property: { name: "" } },
     tpl.locale,
   );
   return { text: rendered.text, missing: rendered.missing, templateName: tpl.name };

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic } from "react";
 import { useTranslations } from "next-intl";
 import { HOUSE_ASKS, type HouseAsk } from "@pms/core";
 import type { PropertyAnswerSettings } from "@pms/db";
-import { Button, Card, Chip, Segmented, Select, Switch, useToast } from "@/components/ui";
+import { Button, Card, Chip, Segmented, Select, Switch } from "@/components/ui";
+import type { Change } from "@/components/use-change";
 import Link from "@/components/link";
 import { autoAnswerAction, copyAnswersAction, houseAnswerAction } from "../inbox.actions";
 
@@ -15,52 +16,55 @@ const MINUTES = [1, 5, 10, 15, 30, 60] as const;
  * a person, after how long, and the few questions a guide rarely holds, answered once. Each change
  * is saved as it is made, and one property's answers can be given to all the others.
  */
-export function AnswerSettings({ properties }: { properties: PropertyAnswerSettings[] }) {
+export function AnswerSettings({
+  properties,
+  may,
+  busy,
+  change,
+}: {
+  properties: PropertyAnswerSettings[];
+  may: boolean;
+  busy: boolean;
+  change: Change;
+}) {
   const t = useTranslations("replies.settings");
   const tr = useTranslations("replies");
-  const [rows, setRows] = useState(properties);
-  const [toast, show] = useToast();
-  const [busy, start] = useTransition();
+  const tp = useTranslations("perPlace");
+  // shown at once, and back to what it was by itself when it could not be saved
+  const [rows, put] = useOptimistic(properties, (all, row: PropertyAnswerSettings) =>
+    all.map((r) => (r.id === row.id ? row : r)),
+  );
 
-  const change = (
+  const save = (
     row: PropertyAnswerSettings,
     next: PropertyAnswerSettings,
-    save: () => Promise<unknown>,
-  ) => {
-    setRows((all) => all.map((r) => (r.id === row.id ? next : r)));
-    start(async () => {
-      try {
-        await save();
-      } catch {
-        setRows((all) => all.map((r) => (r.id === row.id ? row : r)));
-        show({ text: tr("failed"), error: true });
-      }
+    send: (to: PropertyAnswerSettings) => Promise<unknown>,
+  ) =>
+    change(() => send(next), tp("saved", { place: row.title }), {
+      meanwhile: () => put(next),
+      back: () => send(row),
     });
-  };
   const setAuto = (row: PropertyAnswerSettings, autoAnswer: { on: boolean; minutes: number }) =>
-    change(row, { ...row, autoAnswer }, () =>
-      autoAnswerAction({ propertyId: row.id, ...autoAnswer }),
+    save(row, { ...row, autoAnswer }, (to) =>
+      autoAnswerAction({ propertyId: row.id, ...to.autoAnswer }),
     );
   const setHouse = (row: PropertyAnswerSettings, ask: HouseAsk, answer: "yes" | "no" | null) => {
     const houseAnswers = { ...row.houseAnswers };
     if (answer) houseAnswers[ask] = answer;
     else delete houseAnswers[ask];
-    change(row, { ...row, houseAnswers }, () =>
-      houseAnswerAction({ propertyId: row.id, ask, answer }),
+    save(row, { ...row, houseAnswers }, (to) =>
+      houseAnswerAction({ propertyId: row.id, ask, answer: to.houseAnswers[ask] ?? null }),
     );
   };
-  const copy = (row: PropertyAnswerSettings) =>
-    start(async () => {
-      try {
-        const n = await copyAnswersAction({ fromPropertyId: row.id });
-        setRows((all) =>
-          all.map((r) => ({ ...r, houseAnswers: row.houseAnswers, autoAnswer: row.autoAnswer })),
-        );
-        show({ text: t("copied", { n }) });
-      } catch {
-        show({ text: tr("failed"), error: true });
-      }
-    });
+  const copy = (row: PropertyAnswerSettings) => {
+    let n = 0;
+    change(
+      async () => {
+        n = await copyAnswersAction({ fromPropertyId: row.id });
+      },
+      () => t("copied", { n }),
+    );
+  };
 
   return (
     <Card id="answers" title={t("title")} description={t("lead")} data-testid="answer-settings">
@@ -113,6 +117,7 @@ export function AnswerSettings({ properties }: { properties: PropertyAnswerSetti
                   <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
                     <Switch
                       checked={row.autoAnswer.on}
+                      disabled={!may}
                       onChange={(on) => setAuto(row, { ...row.autoAnswer, on })}
                       description={t("autoHint")}
                       className="min-w-60 flex-1"
@@ -124,6 +129,7 @@ export function AnswerSettings({ properties }: { properties: PropertyAnswerSetti
                       <Select
                         aria-label={t("after")}
                         value={String(row.autoAnswer.minutes)}
+                        disabled={!may}
                         onChange={(v) => setAuto(row, { ...row.autoAnswer, minutes: Number(v) })}
                         className="w-40"
                         testId="auto-minutes"
@@ -159,16 +165,16 @@ export function AnswerSettings({ properties }: { properties: PropertyAnswerSetti
                           value={row.houseAnswers[k] ?? "unset"}
                           onChange={(v) => setHouse(row, k, v === "unset" ? null : v)}
                           options={[
-                            { value: "unset", label: t("ask") },
-                            { value: "no", label: t("no") },
-                            { value: "yes", label: t("yes") },
+                            { value: "unset", label: t("ask"), disabled: !may },
+                            { value: "no", label: t("no"), disabled: !may },
+                            { value: "yes", label: t("yes"), disabled: !may },
                           ]}
                           testId={`house-${k}`}
                         />
                       </li>
                     ))}
                   </ul>
-                  {rows.length > 1 ? (
+                  {may && rows.length > 1 ? (
                     <div>
                       <Button
                         variant="ghost"
@@ -188,7 +194,6 @@ export function AnswerSettings({ properties }: { properties: PropertyAnswerSetti
         })}
       </ul>
       <p className="mt-3 text-xs text-muted">{t("limits")}</p>
-      {toast}
     </Card>
   );
 }

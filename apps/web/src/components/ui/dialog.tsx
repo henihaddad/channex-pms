@@ -73,11 +73,11 @@ export function Dialog({
           {footer ? (
             <footer
               className={cn(
-                "mt-auto flex flex-wrap justify-end gap-2",
-                // a long sheet keeps its buttons in view
+                // however long it is, its buttons stay in view
+                "sticky bottom-0 -mx-5 mt-auto -mb-5 flex flex-wrap justify-end gap-2 bg-surface px-5",
                 placement === "side"
-                  ? "sticky bottom-0 -mx-5 -mb-5 border-t border-border bg-surface px-5 py-3.5"
-                  : "pt-1",
+                  ? "border-t border-border py-3.5"
+                  : "pt-1 pb-5 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-linear-to-t before:from-surface before:to-transparent",
               )}
             >
               {footer}

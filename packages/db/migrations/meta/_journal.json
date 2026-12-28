@@ -344,6 +344,20 @@
       "when": 1798464734256,
       "tag": "0048_earlier_reservations",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798467334676,
+      "tag": "0049_automatic_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798468108971,
+      "tag": "0050_door_codes",
+      "breakpoints": true
     }
   ]
 }

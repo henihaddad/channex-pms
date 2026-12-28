@@ -59,7 +59,7 @@ interface Props {
   bookingId: string | null;
   guestFirstName: string;
   providerLabel: string;
-  templates: Array<MessageTemplate & { warnings: string[] }>;
+  templates: MessageTemplate[];
   provider: string;
   canSend: boolean;
   desk: ReplyDesk;
@@ -450,7 +450,7 @@ export function Conversation(p: Props) {
               >
                 <option value="">{t("template")}…</option>
                 {applicable.map((x) => (
-                  <option key={x.id} value={x.id} title={x.warnings.join("; ")}>
+                  <option key={x.id} value={x.id}>
                     {x.name} ({x.locale})
                   </option>
                 ))}

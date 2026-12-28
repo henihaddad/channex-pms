@@ -1,7 +1,7 @@
 import { channelKey } from "../pricing/defaults.js";
 import type { CleanTime, Notice, NoticeFacts, NoticeKind, NoticeTopic } from "./types.js";
 import { NOTICE_KINDS, NOTICE_TOPICS, topicOf } from "./types.js";
-import { localTime } from "./when.js";
+import { localTime } from "../shared/zone-time.js";
 
 /**
  * Which of the things that were written since the last look are worth telling, and to whom

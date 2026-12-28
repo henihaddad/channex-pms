@@ -350,6 +350,7 @@ export async function issueCredential(
     type: input.type,
   });
   const id = Id.next();
+  const now = deps.clock.now().toString();
   await new DrizzleOperationsRepository(tx, orgId).insertCredential({
     id,
     propertyId: input.propertyId,
@@ -361,6 +362,8 @@ export async function issueCredential(
     window,
     providerRef: issued.providerRef,
     issuedBy: input.issuedBy,
+    issuedAt: now,
+    setAt: now,
   });
   return { id, value: issued.value, ...window };
 }

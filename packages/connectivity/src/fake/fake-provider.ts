@@ -922,7 +922,7 @@ export class FakeProvider implements ConnectivityProvider {
 
   modifyBooking(
     bookingId: string,
-    change: { departureDate?: string; days?: Record<string, number> },
+    change: { arrivalDate?: string; departureDate?: string; days?: Record<string, number> },
   ): BookingRevisionPayload {
     const prev = this.bookings.get(bookingId);
     if (!prev) throw new ContractError("unknown booking", { bookingId });
@@ -935,9 +935,17 @@ export class FakeProvider implements ConnectivityProvider {
         systemId: String(this.systemSeq++),
         status: "modified",
         insertedAt: this.now(),
+        arrivalDate: change.arrivalDate ?? prev.arrivalDate,
         departureDate: change.departureDate ?? prev.departureDate,
         amount: Object.values(days).reduce((a, b) => a + b, 0),
-        rooms: [{ ...room, checkoutDate: change.departureDate ?? room.checkoutDate, days }],
+        rooms: [
+          {
+            ...room,
+            checkinDate: change.arrivalDate ?? room.checkinDate,
+            checkoutDate: change.departureDate ?? room.checkoutDate,
+            days,
+          },
+        ],
       },
       "booking_modification",
     );

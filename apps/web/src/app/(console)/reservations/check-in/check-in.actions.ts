@@ -84,14 +84,12 @@ export const sendCheckinRemindersAction = withPermission<[FormData], void>(
     const today = await propertyToday(ctx);
     const messaging = new DrizzleMessagingRepository(ctx.tx, ctx.orgId, c.crypto);
     const engine = new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto);
-    const bookings = await messaging.bookingsForAutomation(today, 1, WINDOW_DAYS + 1);
     const rows = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).checkinBoard(
       today,
       WINDOW_DAYS,
     );
     for (const r of rows) {
-      const b = bookings.find((x) => x.bookingId === r.id);
-      if (!ids.has(r.id) || !b || formDone(r)) continue;
+      if (!ids.has(r.id) || formDone(r)) continue;
       const token = c.crypto.randomToken(32);
       await engine.createGuestSession(
         r.id,
@@ -102,7 +100,7 @@ export const sendCheckinRemindersAction = withPermission<[FormData], void>(
         locale: ["en", "fr", "ar"].includes(r.guestLanguage ?? "") ? r.guestLanguage! : "en",
         namespace: "reservations.checkin",
       });
-      const threadId = await messaging.ensureThreadForBooking(b);
+      const threadId = await messaging.ensureThreadForBooking(r.id);
       const messageId = await messaging.queueGuestMessage(threadId, {
         authorType: "staff",
         authorId: ctx.userId,
