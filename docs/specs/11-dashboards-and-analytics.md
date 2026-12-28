@@ -20,7 +20,7 @@ Two rules keep this module honest:
 | **ADR** | room revenue ÷ rooms sold | Room revenue only — no extras, no taxes. |
 | **RevPAR** | room revenue ÷ rooms available | = occupancy × ADR. |
 | **TRevPAR** | total revenue (incl. extras) ÷ rooms available | |
-| **Net ADR** | (room revenue − commission − withheld taxes) ÷ rooms sold | The number that tells you whether a channel is worth it. |
+| **Net ADR** | (room revenue − commission − withheld taxes) ÷ rooms sold | The number that tells you whether a channel is worth it. Withheld is what the channel takes out of the price; a tax it collects on top and pays itself does not count ([05 BK-8](./05-channex-integration.md)). |
 | **ALOS** | room-nights ÷ bookings | |
 | **Booking lead time** | median days between booking and arrival | Per channel; drives yield windows. |
 | **Pickup** | room-nights gained for a target period over the last N days | The pace metric revenue managers actually use. |

@@ -89,6 +89,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The tax a channel withholds and the cleaning fee a guest pays reach the owner's statement and the reports
+  (personas: the property owner and finance, spec 02 and 17 §17.2). Both were looked up under the wrong number
+  and never found, so an owner paid for no tax and an owner who gets the cleaning fee never got it. The next
+  draft carries the difference as correction lines, each with its stay. A city tax that the channel collects on
+  top and pays itself comes off nothing, on the reservation page either: it was never in the price.
+
 - Prices in currencies without cents or with three places (persona: the owner-operator in Japan or Tunisia,
   spec 02 and 05 BK-9). Adding a listing by hand, from a file or from Airbnb, a price plan that adds a fixed
   amount and the amounts in automatic messages all counted in hundredths: 250 dinars became 25, and 18,000 yen

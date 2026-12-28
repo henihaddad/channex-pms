@@ -450,7 +450,12 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       "Departure 2026-10-07 → 2026-10-08 · +1 nights · turnover tasks re-planned, access code rotated",
       "Booking received",
     ]);
-    expect(d.financials).toMatchObject({ roomRevenueMinor: 40000, withheldTaxesMinor: 600 });
+    // the city tax comes on top of the price: the channel collects it and pays it itself
+    expect(d.financials).toMatchObject({
+      roomRevenueMinor: 40000,
+      withheldMinor: 0,
+      channelPaysMinor: 600,
+    });
     expect(d.unacknowledged).toBe(true);
     await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).acknowledge(

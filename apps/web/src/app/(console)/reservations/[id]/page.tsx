@@ -429,10 +429,10 @@ export default async function ReservationPage({
                   <dd className="tabular-nums">{cur(d.financials.extrasMinor)}</dd>
                 </div>
               ) : null}
-              {d.financials.taxesMinor > 0 ? (
+              {d.financials.taxOnTopMinor > 0 ? (
                 <div className="flex justify-between border-b border-border/70 py-2.5">
                   <dt>{t("taxes")}</dt>
-                  <dd className="tabular-nums">{cur(d.financials.taxesMinor)}</dd>
+                  <dd className="tabular-nums">{cur(d.financials.taxOnTopMinor)}</dd>
                 </div>
               ) : null}
               {billed.map((l) => (
@@ -452,10 +452,10 @@ export default async function ReservationPage({
                   <dd className="tabular-nums">{cur(-d.financials.otaCommissionMinor)}</dd>
                 </div>
               ) : null}
-              {d.financials.withheldTaxesMinor > 0 ? (
+              {d.financials.withheldMinor > 0 ? (
                 <div className="flex justify-between border-b border-border/70 py-2.5 text-muted">
                   <dt>{t("withheldTaxes", { channel: ch.label })}</dt>
-                  <dd className="tabular-nums">{cur(-d.financials.withheldTaxesMinor)}</dd>
+                  <dd className="tabular-nums">{cur(-d.financials.withheldMinor)}</dd>
                 </div>
               ) : null}
               <div className="flex justify-between py-2.5 font-bold">
@@ -463,7 +463,7 @@ export default async function ReservationPage({
                 <dd className="tabular-nums">
                   {cur(
                     d.totalAmountMinor -
-                      d.financials.withheldTaxesMinor -
+                      d.financials.withheldMinor -
                       d.financials.otaCommissionMinor +
                       billed.reduce((a, l) => a + l.amountMinor, 0),
                   )}
@@ -471,6 +471,17 @@ export default async function ReservationPage({
               </div>
             </dl>
             <div className="flex flex-col gap-3 text-[13px] text-muted">
+              {d.financials.taxInPriceMinor > 0 ? (
+                <p>{t("money.taxInPrice", { amount: cur(d.financials.taxInPriceMinor) })}</p>
+              ) : null}
+              {d.financials.channelPaysMinor > 0 ? (
+                <p data-testid="channel-pays-tax">
+                  {t("money.channelPays", {
+                    channel: ch.label,
+                    amount: cur(d.financials.channelPaysMinor),
+                  })}
+                </p>
+              ) : null}
               <p data-testid="payment-collect" data-collect={d.paymentCollect ?? "unknown"}>
                 {d.paymentCollect === "ota"
                   ? t("paidAtOta", { ota: ch.label })

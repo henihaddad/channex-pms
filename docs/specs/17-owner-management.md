@@ -58,7 +58,7 @@ Runs automatically on each agreement's schedule; regenerable on demand while dra
 ```
 gross booking revenue (nights in period, per BookingRoomDay)
 − OTA commission                        (actual where reported, labelled-estimate otherwise)
-− OTA-withheld taxes                    (the `withheld_by_ota` flag from Channex)
+− OTA-withheld taxes                    (`withheld_by_ota` and inside the price, 05 BK-8)
 = revenue basis                         (per the agreement's commission_basis)
 − management fee                        (per model, per segment)
 − rebillable expenses                   (approved OwnerExpenses in period)
@@ -250,7 +250,10 @@ Deferred, but the statement data model already supports it.
   night. Commission is `actual` when the booking reports it; otherwise an `estimate` at the
   channel's usual rate (Booking.com 15 %, Airbnb 3 %, Expedia 18 %), labelled on the line and
   counted in the review flags.
-- **Basis.** `net_of_tax` uses the taxes the OTA withheld; inclusive taxes are not yet separated.
+- **Basis.** `net_of_tax` uses the taxes the OTA withheld from the price; inclusive taxes that we
+  pay on are not yet separated. Up to 1.0.0 the tax and the cleaning fee of a booking from a
+  channel were looked up under the wrong number and reached no statement: the first draft after the
+  update carries the difference as correction lines (STMT-4), each with its stay.
 - **Models.** `fixed_fee` and `guaranteed_rent` are prorated by the segment's share of the period's
   days; under guaranteed rent the fee line is whatever keeps the owner at the rent *after* the
   channel's fee and the withheld tax, positive when revenue falls short. `tiered` applies the band the

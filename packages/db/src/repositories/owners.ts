@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   allocateOverNights,
+  channelCharges,
   Id,
   providerCode,
   type AgreementTerms,
@@ -713,10 +714,7 @@ export class DrizzleOwnerRepository {
       arrival_date: string;
       departure_date: string;
       guest_label: string;
-      normalised: {
-        taxes?: Array<{ amount: number; withheldByOta?: boolean; name: string }>;
-        services?: Array<{ amount: number; name: string }>;
-      } | null;
+      normalised: Parameters<typeof channelCharges>[0];
     }>(
       this.tx,
       sql`select b.id as booking_id, min(br.assigned_unit_id::text)::uuid as unit_id, d.date::text, sum(d.amount_minor)::bigint as amount_minor,
@@ -726,7 +724,7 @@ export class DrizzleOwnerRepository {
           from booking_room_day d
           join booking_room br on br.id = d.booking_room_id
           join booking b on b.id = br.booking_id
-          left join booking_revision r on r.id = b.last_revision_id
+          left join booking_revision r on r.channex_revision_id = b.last_revision_id::text
           where b.property_id = ${terms.propertyId} and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed'
             and not exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show')
             and b.departure_date > ${period.from} and b.arrival_date < ${period.to} ${unitFilter}
@@ -764,14 +762,9 @@ export class DrizzleOwnerRepository {
           : kind === "estimate"
             ? Math.round((gross * estimateBps) / 10_000)
             : 0;
-      const withheld = (first.normalised?.taxes ?? [])
-        .filter((t) => t.withheldByOta)
-        .reduce((a, t) => a + Math.round(t.amount * 100), 0);
-      const cleaning = (first.normalised?.services ?? [])
-        .filter((x) => /clean/i.test(x.name))
-        .reduce((a, x) => a + Math.round(x.amount * 100), 0);
+      const { withheldMinor, cleaningMinor } = channelCharges(first.normalised);
       const commissionShares = allocateOverNights(commission, amounts, terms.currency);
-      const withheldShares = allocateOverNights(withheld, amounts, terms.currency);
+      const withheldShares = allocateOverNights(withheldMinor, amounts, terms.currency);
       nights.forEach((n, i) =>
         out.push({
           bookingId: n.booking_id,
@@ -782,7 +775,7 @@ export class DrizzleOwnerRepository {
           otaCommissionMinor: commissionShares[i] ?? 0,
           otaCommissionKind: kind,
           withheldTaxMinor: withheldShares[i] ?? 0,
-          cleaningFeeMinor: i === 0 ? cleaning : 0,
+          cleaningFeeMinor: i === 0 ? cleaningMinor : 0,
           channel,
           guestLabel: n.guest_label,
           arrivalDate: n.arrival_date,

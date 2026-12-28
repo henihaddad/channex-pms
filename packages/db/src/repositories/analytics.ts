@@ -197,7 +197,8 @@ export class DrizzleAnalyticsRepository {
              sum(d.amount_minor) as room_revenue_minor,
              case when b.total_amount_minor > 0 then round(sum(d.amount_minor) * coalesce(b.ota_commission_minor, est.minor, 0)::numeric / greatest(b.total_amount_minor, 1)) else 0 end as commission_minor,
              (b.ota_commission_minor is null and est.minor > 0) as commission_estimated,
-             case when b.total_amount_minor > 0 then round(sum(d.amount_minor) * coalesce(wt.minor, 0)::numeric / greatest(b.total_amount_minor, 1)) else 0 end as withheld_tax_minor,
+             case when wt.minor > 0 then coalesce(round(sum(d.amount_minor) * wt.minor / nullif((
+               select sum(w.amount_minor) from booking_room wr join booking_room_day w on w.booking_room_id = wr.id where wr.booking_id = b.id), 0)), 0) else 0 end as withheld_tax_minor,
              (b.arrival_date - ${dayThere(MADE_AT)}) as lead_days,
              (${CHANNEL_SQL}) = 'direct' as is_direct,
              b.currency
@@ -206,7 +207,8 @@ export class DrizzleAnalyticsRepository {
       join booking_room br on br.booking_id = b.id
       join booking_room_day d on d.booking_room_id = br.id
       left join lateral (select case ${CHANNEL_SQL} when 'booking_com' then round(b.total_amount_minor * 0.15) when 'airbnb' then round(b.total_amount_minor * 0.03) when 'expedia' then round(b.total_amount_minor * 0.18) else 0 end as minor) est on true
-      left join lateral (select coalesce(sum(round((t->>'amount')::numeric * 100)), 0) as minor from booking_revision r, jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t where r.id = b.last_revision_id and (t->>'withheldByOta')::boolean) wt on true
+      left join lateral (select coalesce(sum(round((t->>'amount')::numeric)), 0) as minor from booking_revision r, jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t
+        where r.channex_revision_id = b.last_revision_id::text and (t->>'withheldByOta')::boolean and (t->>'isInclusive')::boolean) wt on true
       where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and d.date >= ${from} and d.date <= ${to} ${stays}
       group by b.id, d.date, p.timezone, est.minor, wt.minor`);
     await this.tx.execute(

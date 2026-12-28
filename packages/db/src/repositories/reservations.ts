@@ -1,5 +1,11 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
-import type { BookingRevisionPayload, Crypto, RevisionDiff } from "@pms/core";
+import {
+  channelCharges,
+  type BookingRevisionPayload,
+  type ChannelCharges,
+  type Crypto,
+  type RevisionDiff,
+} from "@pms/core";
 import * as s from "../schema/index.js";
 import { CANCELLED_AT, dayThere, MADE_AT } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
@@ -292,7 +298,7 @@ export class DrizzleReservationRepository {
       receivedAt: string;
       diff: RevisionDiff | null;
       acknowledged: boolean;
-      normalised: Record<string, unknown>;
+      normalised: Partial<BookingRevisionPayload>;
     }>(
       this.tx,
       sql`select r.id, r.channex_revision_id as "channexRevisionId", r.revision_type as "revisionType", r.system_id as "systemId", r.inserted_at as "insertedAt", r.received_at as "receivedAt", r.diff_from_previous as diff, exists (select 1 from booking_acknowledgement a where a.revision_id = r.channex_revision_id) as acknowledged, r.normalised
@@ -330,12 +336,6 @@ export class DrizzleReservationRepository {
           (select check_out_time from policy where property_id = ${b.propertyId} limit 1) as "checkOutTime",
           (select count(*)::int from booking b2 where ${b.guestId}::uuid is not null and b2.guest_id = ${b.guestId} and b2.status <> 'cancelled' and b2.arrival_date <= ${b.arrivalDate}) as "guestStays"`,
     );
-    const taxes =
-      (revisions[0]?.normalised.taxes as
-        Array<{ name: string; amount: number; withheldByOta?: boolean }> | undefined) ?? [];
-    const services =
-      (revisions[0]?.normalised.services as Array<{ name: string; amount: number }> | undefined) ??
-      [];
     return {
       id: b.id,
       propertyId: b.propertyId,
@@ -359,10 +359,7 @@ export class DrizzleReservationRepository {
       revisions: revisions.map(({ normalised: n, ...r }) => ({
         ...r,
         amountMinor: Number(n.amount ?? 0),
-        guests: ((n.rooms as BookingRevisionPayload["rooms"] | undefined) ?? []).reduce(
-          (a, x) => a + x.occupancy.adults + x.occupancy.children,
-          0,
-        ),
+        guests: (n.rooms ?? []).reduce((a, x) => a + x.occupancy.adults + x.occupancy.children, 0),
         timelineText: describeDiff(r.diff, r.revisionType, b.currency),
       })),
       events,
@@ -389,9 +386,7 @@ export class DrizzleReservationRepository {
       })),
       financials: {
         roomRevenueMinor: rooms.reduce((a, r) => a + Number(r.amountMinor), 0),
-        extrasMinor: services.reduce((a, x) => a + x.amount, 0),
-        taxesMinor: taxes.filter((t) => !t.withheldByOta).reduce((a, t) => a + t.amount, 0),
-        withheldTaxesMinor: taxes.filter((t) => t.withheldByOta).reduce((a, t) => a + t.amount, 0),
+        ...channelCharges(revisions[0]?.normalised),
         otaCommissionMinor: b.otaCommissionMinor ?? 0,
       },
       unacknowledged:
@@ -879,11 +874,8 @@ export interface ReservationDetail {
     vccBalanceMinor: number | null;
     vccEffectiveTo: string | null;
   }>;
-  financials: {
+  financials: ChannelCharges & {
     roomRevenueMinor: number;
-    extrasMinor: number;
-    taxesMinor: number;
-    withheldTaxesMinor: number;
     otaCommissionMinor: number;
   };
   unacknowledged: boolean;

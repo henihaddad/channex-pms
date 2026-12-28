@@ -17,6 +17,7 @@ export {
   type IngestSummary,
 } from "./ingest.js";
 export { MemoryBookingRepository } from "./memory-repo.js";
+export { channelCharges, type ChannelCharges } from "./channel-charges.js";
 export {
   bookingBalance,
   stayStatus,
