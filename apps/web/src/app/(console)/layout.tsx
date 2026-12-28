@@ -377,7 +377,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         // the upgrade pill: always in view during the trial and on the entry plan (spec 12 §12.5)
         <Link
           href="/settings/billing"
-          className="hidden items-center gap-2 rounded-full border border-badge/50 bg-warning-soft py-1 ps-3 pe-1 text-[13px] font-medium text-warning-soft-foreground hover:border-badge sm:inline-flex"
+          className="hidden items-center gap-2 rounded-full border border-badge/50 bg-warning-soft py-1 ps-3 pe-1 text-[13px] font-medium whitespace-nowrap text-warning-soft-foreground hover:border-badge sm:inline-flex"
           data-testid="upgrade-pill"
         >
           {cx.plan.trialDaysLeft !== null

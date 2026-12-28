@@ -55,6 +55,11 @@ All notable changes to this project are documented here. The format follows
   refusals ("those nights are taken") come in the language on the screen as well when the browser
   decides it, not only once it was picked in the header.
 
+- The menu shows which section a page belongs to also where the page has an address of its own, such
+  as Reviews in the Inbox (persona: every console user, spec 02). The alert about a channel without
+  bookings no longer names the host's own booking site, which has no connection that could break. On the
+  Today page in Arabic, lines that begin with a Latin name read in the right order.
+
 - The nightly comparison with the channels called every night different, because Channex also
   answers with the rules nobody set (`max_stay: 0`) and with two minimum stays for our one (personas:
   the revenue manager and the operator who reads Sync health, spec 02 and 05 §5.4.6). Sync health

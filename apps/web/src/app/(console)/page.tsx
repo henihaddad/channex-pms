@@ -1,6 +1,7 @@
 import Link from "@/components/link";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { Dots } from "@/components/dots";
 import { Card, Chip, EmptyState, LinkButton, PageHeader, Stat } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { guard, partOf } from "@/server/guard";
@@ -430,6 +431,9 @@ export default async function TodayPage({
   const activity = recent.rows
     .map((r) => {
       const isNew = r.createdAt.slice(0, 10) >= shiftDays(d.today, -1) && r.status !== "cancelled";
+      // each part keeps its own direction: a Latin name first would turn an Arabic line around
+      const line = (...parts: string[]) =>
+        parts.map((p) => `\u2068${p}\u2069`).join(locale === "ar" ? "، " : ", ");
       const range = `${dayMonth(r.arrivalDate, locale)}–${dayMonth(r.departureDate, locale)}`;
       const tags = [channelName(r.otaName), r.propertyTitle];
       if (r.status === "cancelled") tags.push(tt("act.reopened"));
@@ -445,11 +449,11 @@ export default async function TodayPage({
               : r.guestName,
         text:
           r.status === "cancelled"
-            ? `${r.guestName}, ${range}`
+            ? line(r.guestName, range)
             : isNew
-              ? `${r.guestName}, ${range}, ${money(r.totalAmountMinor, r.currency, locale)}`
+              ? line(r.guestName, range, money(r.totalAmountMinor, r.currency, locale))
               : tt("act.changed"),
-        sub: tags.join(" · "),
+        sub: tags,
         href: `/reservations/${r.id}`,
       };
     })
@@ -622,16 +626,16 @@ export default async function TodayPage({
                             href={`/reservations/${r.id}`}
                             className="font-semibold hover:underline"
                           >
-                            {r.guestName}
+                            <bdi>{r.guestName}</bdi>
                           </Link>
                           <span className="block truncate text-xs text-muted">
-                            {[
-                              r.propertyTitle,
-                              channelName(r.otaName),
-                              x && x.adults > 0 ? tt("adults", { n: x.adults }) : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
+                            <Dots
+                              parts={[
+                                r.propertyTitle,
+                                channelName(r.otaName),
+                                x && x.adults > 0 ? tt("adults", { n: x.adults }) : null,
+                              ]}
+                            />
                           </span>
                         </span>
                         <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
@@ -705,10 +709,15 @@ export default async function TodayPage({
                       )}
                     />
                     <Link href={a.href} className="min-w-0 flex-1 hover:underline">
-                      {a.lead ? <strong className="font-semibold">{a.lead}</strong> : null} {a.text}
-                      {a.sub ? (
-                        <span className="block truncate text-xs text-muted">{a.sub}</span>
-                      ) : null}
+                      {a.lead ? (
+                        <strong className="font-semibold">
+                          <bdi>{a.lead}</bdi>
+                        </strong>
+                      ) : null}{" "}
+                      {a.text}
+                      <span className="block truncate text-xs text-muted">
+                        <Dots parts={a.sub} />
+                      </span>
                     </Link>
                     <span className="shrink-0 text-xs text-muted tabular-nums">{when(a.at)}</span>
                   </li>

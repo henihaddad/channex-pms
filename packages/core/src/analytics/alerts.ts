@@ -124,7 +124,7 @@ export function zeroBookingChannel(i: {
     propertyId: i.propertyId,
     key: i.connectionId,
     severity: "critical",
-    title: `${i.propertyTitle}: no ${i.channel === "direct" ? "direct" : channelTitle(i.channel)} booking for ${String(silentDays)} days`,
+    title: `${i.propertyTitle}: no ${channelTitle(i.channel)} booking for ${String(silentDays)} days`,
     detail:
       "This channel produced bookings before and has gone quiet: usually a silent mapping or connectivity failure.",
     link: `/channels/${i.connectionId}`,

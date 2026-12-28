@@ -136,7 +136,7 @@ export function ConsoleShell({
         <ul className="flex flex-col gap-0.5">
           {sections.map((s) => (
             <li key={s.item.href}>
-              <NavLink {...s.item} />
+              <NavLink {...s.item} within={s === current} />
             </li>
           ))}
         </ul>
@@ -145,7 +145,7 @@ export function ConsoleShell({
         <ul className="flex flex-col gap-0.5">
           {footerSections.map((s) => (
             <li key={s.item.href}>
-              <NavLink {...s.item} />
+              <NavLink {...s.item} within={s === current} />
             </li>
           ))}
         </ul>
@@ -250,10 +250,7 @@ export function ConsoleShell({
           data-testid="phone-tabs"
         >
           {phoneTabs.map((tab) => {
-            const active =
-              tab.href === "/"
-                ? pathname === "/"
-                : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+            const active = tab.href === current?.item.href;
             return (
               <Link
                 key={tab.href}
