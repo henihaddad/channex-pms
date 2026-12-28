@@ -358,6 +358,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A page that refuses somebody or doesn't exist has one main part** (spec 13 §13.8; persona: whoever works
+  in the console or reads the owner portal with a screen reader). It had two in there, one inside of the
+  other, and a screen reader offered both.
 - **`/book` shows the places of the manager its address names** (spec 10 §10.3; persona: the guest, spec
   02), by the short name or the id. Without one it opens only on an installation with a single booking site,
   and answers "not found" elsewhere. "Booked" is no longer said of a booking that does not exist.

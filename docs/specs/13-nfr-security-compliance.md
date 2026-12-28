@@ -177,6 +177,8 @@ own. What only one page shows is asked by that page, not by the frame around eve
   is read, in letters and notifications too.
 - Housekeeping and front-desk surfaces are usable one-handed on a phone, with large
   touch targets and offline tolerance.
+- Every page has one `<main>`, a page that refuses somebody or doesn't exist too: a screen reader
+  jumps to the main part of a page, and finds one.
 - Every error message states what happened, why, and what to do next, and carries a
   trace ID.
 

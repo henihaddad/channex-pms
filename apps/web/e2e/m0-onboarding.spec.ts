@@ -98,6 +98,8 @@ test("cross-tenant: a user cannot act inside an organization they hold no grant 
   const res = await page.goto("/settings/members");
   expect(res?.status()).toBe(403);
   await expect(page.getByRole("heading", { name: /nothing here for you/ })).toBeVisible();
+  // the frame around it stays, and its main part is the only one (spec 13 §13.8)
+  await expect(page.getByRole("main")).toHaveCount(1);
   // the way back to where they do belong
   await page.getByRole("button", { name: "Open b" }).click();
   await expect(page.getByRole("heading", { name: /Welcome/ })).toBeVisible();
