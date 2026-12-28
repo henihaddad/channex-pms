@@ -14,14 +14,23 @@ export const aboutBooking = {
   subject: (fd: FormData) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
 };
 
-export async function assertBookingInProperty(ctx: ActorCtx, fd: FormData): Promise<string> {
-  const bookingId = String(fd.get("bookingId"));
+/** What a request says about where the guest is now: it is what it was allowed for. */
+export async function assertInProperty(
+  ctx: ActorCtx,
+  bookingId: string,
+  propertyId: string,
+): Promise<void> {
   const [b] = await rawRows<{ property_id: string }>(
     ctx.tx,
     sql`select property_id from booking where id = ${bookingId}`,
   );
-  if (!b || b.property_id !== String(fd.get("propertyId")))
+  if (b?.property_id !== propertyId)
     throw new HttpProblem(404, "not_found", "Reservation not found in this property");
+}
+
+export async function assertBookingInProperty(ctx: ActorCtx, fd: FormData): Promise<string> {
+  const bookingId = String(fd.get("bookingId"));
+  await assertInProperty(ctx, bookingId, String(fd.get("propertyId")));
   return bookingId;
 }
 

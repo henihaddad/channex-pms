@@ -150,6 +150,7 @@ erDiagram
   PROPERTY ||--o{ SEASON : has
   ROOM_TYPE ||--o{ UNIT : "physical units of"
   ROOM_TYPE ||--o{ RATE_PLAN : "sold via"
+  ROOM_TYPE ||--o{ ROOM_TYPE_PART : "made of"
   ROOM_TYPE ||--o{ AVAILABILITY_DAY : "inventory per date"
   RATE_PLAN ||--o{ RATE_DAY : "price+restrictions per date"
   RATE_PLAN ||--o{ OCCUPANCY_PRICE : "per-occupancy pricing"
@@ -167,7 +168,8 @@ erDiagram
 | `WayIn` | `property_id`, `unit_id?` (none: the place itself), `way` (`fixed`\|`per_guest`\|`met`), `opens` (`door`\|`key_box`), `code_enc?`, `digits`, `setter` (`office`\|`cleaner`), `notes` per language, `staff_note_enc?`, `since` | **Native, STR-critical.** How guests get into a place, and on top of it into one of its rooms: said once by the host ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)). |
 | `RatePlan` | `channex_rate_plan_id`, `room_type_id`, `title`, `currency`, `sell_mode` (`per_room`\|`per_person`), `parent_rate_plan_id`, `derived_option`, `meal_plan`, `tax_set_id`, `policy_id` | Derived plans store their modifier and are *computed*, never hand-edited. |
 | `OccupancyPrice` | `rate_plan_id`, `occupancy`, `base_offset` | Supports Channex's multi-occupancy `rates[]` payload. |
-| `AvailabilityDay` | `property_id`, `room_type_id`, `date`, `available`, `kept`, `kept_why`, `kept_direct`, `open_direct`, `open_channels`, `synced_available`, `sync_state`, `updated_by`, `updated_at` | One row per room type per date. `available` is the rooms really free; `kept` and `kept_direct` are what the booking rules hold back ([06 §6.4](./06-inventory-and-rates.md)). `open_direct` and `open_channels` are generated from them: what the booking site offers and what Channex is sent. `synced_available` is what Channex confirmed. |
+| `RoomTypePart` | `whole_id`, `part_id`, `units` | One place sold in more than one way ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)): one of the whole takes `units` of the part. Both are ordinary room types, in one property or in two. |
+| `AvailabilityDay` | `property_id`, `room_type_id`, `date`, `available`, `kept`, `kept_why`, `kept_direct`, `open_direct`, `open_channels`, `taken`, `overbooked`, `synced_available`, `sync_state`, `updated_by`, `updated_at` | One row per room type per date. `available` is the rooms really free; `kept` and `kept_direct` are what the booking rules hold back ([06 §6.4](./06-inventory-and-rates.md)). `open_direct` and `open_channels` are generated from them: what the booking site offers and what Channex is sent. `synced_available` is what Channex confirmed. `taken` is how many are gone because the rooms were sold under another name, `overbooked` how many were sold beyond what exists. |
 | `RateDay` | `rate_plan_id`, `date`, `rate`, `rates_by_occupancy`, `min_stay`, `min_stay_arrival`, `min_stay_through`, `max_stay`, `closed_to_arrival`, `closed_to_departure`, `stop_sell`, `synced_*`, `sync_state`, `source` | One row per rate plan per date. `source`: `manual`\|`yield_rule`\|`derived`\|`import`\|`api`. |
 | `BookingRules` | `property_id` (key), `notice_days`, `notice_until`, `window_months`, `gap_nights`, `keep_rooms`, `release_days`, `applied` | How guests may book one place ([06 §6.4](./06-inventory-and-rates.md)); no row is no limit. `applied` holds the first and last night its calendar was last counted with, empty until a save has been counted. |
 | `YieldRule` | `scope`, `priority`, `trigger`, `action`, `guard_rails`, `enabled` | Deterministic, auditable, dry-runnable ([06](./06-inventory-and-rates.md)). |
@@ -237,8 +239,9 @@ erDiagram
 |---|---|---|
 | `Booking` | `property_id`, `channex_booking_id`, `ota_reservation_code`, `channel_connection_id`, `status` (`new`\|`modified`\|`cancelled`), `arrival_date`, `departure_date`, `currency`, `total_amount`, `ota_commission`, `guest_id`, `mapping_state`, `acked_at` | The current projection. `mapping_state`: `mapped`\|`unmapped_room`\|`unmapped_rate`. Who has arrived, left or not come is noted per room (`stay_state`), never on the booking. |
 | `BookingRevision` | `booking_id`, `channex_revision_id`, `system_id`, `revision_type`, `raw_payload` (immutable), `normalised`, `inserted_at`, `acked_at`, `diff_from_previous` | Append-only. `system_id` is Channex's idempotency key. Raw payload retained verbatim for disputes. |
-| `BookingRoom` | `booking_id`, `room_type_id?`, `rate_plan_id?`, `checkin_date`, `checkout_date`, `occupancy` (adults/children/infants + `ages[]`), `guest_names`, `amount`, `assigned_unit_id?` | Nullable inventory refs — Channex sends `null` when unmapped. |
-| `BookingRoomDay` | `booking_room_id`, `date`, `amount` | The nightly breakdown; the basis for revenue reports **and owner statements**. |
+| `BookingRoom` | `booking_id`, `room_type_id?`, `rate_plan_id?`, `checkin_date`, `checkout_date`, `occupancy` (adults/children/infants + `ages[]`), `guest_names`, `amount`, `assigned_unit_id?`, `placement?`, `here_since?` | Nullable inventory refs — Channex sends `null` when unmapped. `placement` is what the channel sold when a person put the guest somewhere else; `here_since` the first night there of a guest who was moved in the middle of a stay ([05 BK-9](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
+| `BookingRoomDay` | `booking_room_id`, `date`, `property_id`, `room_type_id`, `amount` | The nightly breakdown; the basis for revenue reports **and owner statements**. Each night names where it was slept, which need not be where the guest is now. |
+| `StayMove` | `booking_id`, `booking_room_id`, `from_room_type_id`, `from_rate_plan_id?`, `from_unit_id?`, `to_room_type_id`, `block_id?`, `moved_by`, `moved_at` | Each time a person moved a stay ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)); what "Move back" restores. `block_id` is the block that keeps the old place closed. |
 | `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `company` | PII: encrypted, access-logged, erasable. Deduplicated per org by email+phone hash. |
 | `AccessCredential` | `booking_id`, `unit_id?` (none: the door of the whole place), `opens`, `made_by` (`fixed`: the place's own code; `guest`: made for this stay; `hand`: typed for this stay), `value_encrypted`, `valid_from`, `valid_to`, `issued_at`, `set_at?` (since when the door knows it), `set_from?`/`set_to?` (the hours the lock has with it), `set_by?`, `removed_at?`, `revoked_at?`, `revoke_reason?`, `delivery_state` | **STR-critical.** One per door a stay passes, time-boxed, gone with the stay, told once the door knows it (OPS-15). Never logged. |
 | `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `cardholder`, `vcc_balance`, `vcc_effective_from/to`, `provider_token_ref` | **Never a raw PAN.** Metadata plus a provider token reference. |
@@ -347,7 +350,8 @@ Each gets a database constraint where possible, and an integration test always.
 - **INV-1** Every `Property` belongs to exactly one `Organization` and at least one
   `PropertyGroup` (Channex requires group membership).
 - **INV-2** `AvailabilityDay.available` ≥ 0 and ≤ `RoomType.count_of_rooms` minus
-  blocking `UnitBlock`s for that date.
+  blocking `UnitBlock`s for that date, and never more than what is left of everything the
+  room type is made of ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)).
 - **INV-3** Unique `(room_type_id, date)` on `AvailabilityDay`; unique
   `(rate_plan_id, date)` on `RateDay`.
 - **INV-4** `BookingRevision.system_id` is globally unique — the duplicate-delivery

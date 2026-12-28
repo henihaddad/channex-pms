@@ -149,6 +149,56 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("moves a stay, says who sold the same rooms twice, and links listings that share them", async () => {
+    const calls: Array<{ method: string | undefined; url: string; body: unknown }> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push({
+        method: init?.method,
+        url: input instanceof Request ? input.url : input.toString(),
+        body: JSON.parse((init?.body as string | undefined) ?? "null"),
+      });
+      return new Response("{}", { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", fetch: fake });
+    await c.reservations.doubleBookings();
+    await c.reservations.places("r1", { roomStayId: "s1" });
+    await c.reservations.move("r1", { propertyId: "p", roomTypeId: "rt2" });
+    await c.reservations.move("r1", { propertyId: "p2", back: true });
+    await c.reservations.assignRoom("r1", "p", "201");
+    await c.conversations.start("r1", "p");
+    await c.properties.combine({ propertyId: "p", roomTypeId: "villa", madeOf: [] });
+    const at = "https://pms.example/api/v1";
+    expect(calls).toEqual([
+      { method: "GET", url: `${at}/double-bookings`, body: null },
+      { method: "GET", url: `${at}/reservations/r1/places?roomStayId=s1`, body: null },
+      {
+        method: "POST",
+        url: `${at}/reservations/r1/move`,
+        body: { propertyId: "p", roomTypeId: "rt2" },
+      },
+      {
+        method: "POST",
+        url: `${at}/reservations/r1/move`,
+        body: { propertyId: "p2", back: true },
+      },
+      {
+        method: "POST",
+        url: `${at}/reservations/r1/room`,
+        body: { propertyId: "p", room: "201" },
+      },
+      {
+        method: "POST",
+        url: `${at}/reservations/r1/conversation`,
+        body: { propertyId: "p" },
+      },
+      {
+        method: "POST",
+        url: `${at}/combined-listings`,
+        body: { propertyId: "p", roomTypeId: "villa", madeOf: [] },
+      },
+    ]);
+  });
+
   it("a 409 that reports moved cells is an answer, a 409 that refuses is an error", async () => {
     const answer = (body: unknown) =>
       createClient({
@@ -158,9 +208,12 @@ describe("sdk client", () => {
     const edit = { undoId: null, outcomes: [] };
     await expect(answer(edit).ari.editRates({ propertyId: "p", edits: [] })).resolves.toEqual(edit);
     const refusal = { title: "The guest cannot move there", status: 409, detail: "Taken" };
-    await expect(answer(refusal).reservations.move("r1", "p", "201")).rejects.toMatchObject({
+    await expect(answer(refusal).reservations.assignRoom("r1", "p", "201")).rejects.toMatchObject({
       status: 409,
       message: "Taken",
     });
+    await expect(
+      answer(refusal).reservations.move("r1", { propertyId: "p", roomTypeId: "rt2" }),
+    ).rejects.toBeInstanceOf(ApiError);
   });
 });

@@ -220,6 +220,7 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | `automation.run` | medium | Scheduled guest messaging, yield rules. |
 | `reconcile.ari` | low | Nightly drift detection per property. |
 | `reports.build` | low | Aggregate rollups, scheduled exports. |
+| `system` | low | What runs on the clock, such as `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), and the calls below. |
 | `notify.deliver` | high | Who has to be told what, then pushes and mails ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)). |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
 
@@ -323,14 +324,19 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
   | `GET /api/v1/pricing/quote` (what a direct stay costs, all in, and what stands in the way) | `ari:read` | `quote_stay` |
   | `POST /api/v1/reservations` (direct booking, priced like the website) | `booking:create` | `create_reservation` |
-  | `POST /api/v1/reservations/{id}/room` (a room by its name) | `booking:assign_unit` | `move_reservation` |
+  | `POST /api/v1/reservations/{id}/room` (a room of the same type, by its name) | `booking:assign_unit` | `assign_room` |
   | `POST /api/v1/reservations/{id}/dates` (direct only; quotes everything the guest pays, now and after, unless `confirm`; `totalMinor` is everything the guest pays, `sendConfirmation` mails them the new dates) | `booking:modify` | `change_reservation_dates` |
   | `POST /api/v1/reservations/{id}/hours` (an agreed arrival or departure hour) | `booking:modify` | `agree_hours` |
   | `POST /api/v1/reservations/{id}/cancel` (direct only; `waiveFee`, `sendConfirmation`) | `booking:cancel` | `cancel_reservation` |
+  | `GET /api/v1/double-bookings` ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)) | `booking:read` | `list_double_bookings` |
+  | `GET /api/v1/reservations/{id}/places` ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)) | `booking:read` | `find_other_places` |
+  | `POST /api/v1/reservations/{id}/move` (another type or property: `roomTypeId`, or `back`; the answer has the message for the guest) | `booking:modify` | `move_reservation` |
+  | `POST /api/v1/combined-listings` (`dryRun` by default, [06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)) | `room_type:update` | `combine_listings` |
   | `GET /api/v1/requests?filter=waiting\|answered` (Airbnb guests who ask first: what it is worth, whether the nights are free, the minutes left) | `booking:read` | `list_booking_requests` |
   | `POST /api/v1/requests/{id}/answer` (final on Airbnb, so nothing is sent without `confirm`; `totalMinor` for an offer) | `booking:modify` | `answer_booking_request` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
+  | `POST /api/v1/reservations/{id}/conversation` (opens it for a guest who has not written yet) | `message:send` | `start_conversation` |
   | `POST /api/v1/conversations/{id}/messages` (now, or at `sendAt`) | `message:send` | `send_message` |
   | `POST /api/v1/messages/{id}/cancel` (a reply still waiting) | `message:send` | `cancel_message` |
   | `POST /api/v1/conversations/{id}/problems` (opens a repair) | `maintenance:create` | `report_problem` |

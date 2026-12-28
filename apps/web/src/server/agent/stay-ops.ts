@@ -67,11 +67,11 @@ const WHY_ROOM: Record<RoomRefusal["problem"]["kind"], (r: RoomRefusal) => strin
   unknown: () => "This stay is cancelled or gone",
 };
 
-export const moveReservation = op({
-  name: "move_reservation",
-  title: "Move a reservation to another room",
+export const assignRoom = op({
+  name: "assign_room",
+  title: "Give a guest a room",
   description:
-    "Give a guest another room (or a first one) in a hotel, guesthouse or any listing with several units, by the room's name (\"201\"). The turnover and the door code follow. Refused when the room is taken, blocked or of another type, or the guest's room is locked; the answer says why.",
+    "Give a guest another room (or a first one) in a hotel, guesthouse or any listing with several units, by the room's name (\"201\"). The turnover and the door code follow. Refused when the room is taken, blocked or of another type, or the guest's room is locked; the answer says why. For another type of room or another property use move_reservation.",
   permission: "booking:assign_unit",
   scope: "property",
   write: true,
@@ -233,4 +233,4 @@ export const changeReservationDates = op({
   },
 });
 
-export const STAY_OPS = [moveReservation, changeReservationDates] as const;
+export const STAY_OPS = [assignRoom, changeReservationDates] as const;

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { answersFor } from "@pms/jobs";
 import type { ThreadDetail, ThreadRow } from "@pms/db";
 import type { ActorCtx } from "../with-permission";
+import { assertInProperty } from "../booking-scope";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { agreeHours } from "../hours";
@@ -67,6 +68,28 @@ export function departure(sendAt: string | undefined, now: Date): string | null 
     throw new HttpProblem(422, "send_at", "sendAt is more than a year away");
   return new Date(at).toISOString();
 }
+
+export const startConversation = op({
+  name: "start_conversation",
+  title: "Open a conversation with a guest",
+  description:
+    "Get the conversation of a reservation, opening it when the guest has not written yet. Nothing is sent: pass the conversationId to send_message, which goes out through the channel the guest booked on, or by email for a direct booking.",
+  permission: "message:send",
+  scope: "property",
+  write: true,
+  resolveScope: byProperty,
+  subject: (i) => ({ kind: "booking", id: i.reservationId }),
+  schema: z.object({
+    propertyId: id.describe("The property the guest is in"),
+    reservationId: id,
+  }),
+  rest: { method: "POST", path: "/api/v1/reservations/{id}/conversation", idKey: "reservationId" },
+  run: async (ctx, i) => {
+    await assertInProperty(ctx, i.reservationId, i.propertyId);
+    const conversationId = await (await messaging(ctx)).ensureThreadForBooking(i.reservationId);
+    return { conversationId, propertyId: i.propertyId };
+  },
+});
 
 export const cancelMessage = op({
   name: "cancel_message",
@@ -164,7 +187,12 @@ export const reportProblemOp = op({
   },
 });
 
-export const CONVERSATION_OPS = [cancelMessage, agreeHoursOp, reportProblemOp] as const;
+export const CONVERSATION_OPS = [
+  startConversation,
+  cancelMessage,
+  agreeHoursOp,
+  reportProblemOp,
+] as const;
 
 /** Queue it now, or let the minute tick send it at its time. */
 export async function deliverOrWait(

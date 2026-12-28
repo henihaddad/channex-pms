@@ -14,8 +14,8 @@ Two rules keep this module honest:
 
 | KPI | Definition | Notes |
 |---|---|---|
-| **Rooms available** | `Σ count_of_rooms − out_of_order` per night | Excludes OOO, includes OOS. |
-| **Rooms sold** | Confirmed room-nights (cancellations and no-shows excluded) | From `BookingRoomDay`. |
+| **Rooms available** | `Σ count_of_rooms − out_of_order` per night | Excludes OOO, includes OOS. Room types that are archived, and houses made only of rooms that are counted already ([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)), are not counted. |
+| **Rooms sold** | Confirmed room-nights (cancellations and no-shows excluded) | From `BookingRoomDay`, each night where it was slept. Two rooms on one booking are two; a house of seven rooms is seven. |
 | **Occupancy %** | rooms sold ÷ rooms available | The single most-quoted number; must never disagree between screens. |
 | **ADR** | room revenue ÷ rooms sold | Room revenue only — no extras, no taxes. |
 | **RevPAR** | room revenue ÷ rooms available | = occupancy × ADR. |
@@ -101,8 +101,10 @@ ten minutes in the morning; `front_desk` and `ops_coordinator` see the part thei
   cleans without anybody (who should take each, OPS-9), stays without a room (the free rooms,
   CAL-12), empty nights this week (a lower price, below), nights a channel refused, repairs
   nobody has, bookings without a rate, and what waits elsewhere (failed payouts, statements to
-  approve, disputes, cards that expire). An Airbnb request stands above all of them, because it
-  runs out ([09 §9.12](./09-messaging-and-inbox.md#912-airbnb-requests)). So do, on the day they
+  approve, disputes, cards that expire). Rooms that two guests have on the same nights stand first of
+  all, with who booked last and the free place that suits them best
+  ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)). Then an Airbnb request, because it
+  runs out ([09 §9.12](./09-messaging-and-inbox.md#912-airbnb-requests)). Above the others too are, on the day they
   matter, a code its door does not know while the guest is on the way, and a place somebody comes to
   without anybody having said how they get in; both look two days ahead, and an old code that still
   opens a door is a line further down
@@ -190,6 +192,9 @@ notification ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)), and a
   usually a silent mapping or connectivity failure, and the alert that saves the
   most money;
 - sync degradation, drift growth, unacked bookings;
+- the same rooms sold twice, or a night booked while it was closed
+  ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)): critical, raised with the booking
+  that causes it and not by the hourly run;
 - SLA breaches and review-score drops.
 
 **ALRT-1** Alerts must be actionable and rate-limited. An alert nobody acts on is

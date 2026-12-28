@@ -565,7 +565,7 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
 
 | Topic (what a person switches) | News | Who hears it: the right to act on it |
 | --- | --- | --- |
-| Bookings | a new, changed or cancelled booking; one whose room is not linked here | `booking:modify` |
+| Bookings | a new, changed or cancelled booking; one whose room is not linked here; rooms that two guests have on the same nights | `booking:modify` |
 | Requests | an Airbnb question, request or change; one that is about to run out | `booking:modify` |
 | Messages | a guest's message; a guest who is still waiting past the answer time | `message:send` |
 | Reviews | a new review | `review:respond` |
@@ -610,7 +610,8 @@ they have not looked. Persona: everybody on the team; an owner's portal has none
 - **NOTIFY-7** Each person chooses per topic between device, mail and neither, and their quiet
   hours, on their own clock; only topics they could hear of are offered. In quiet hours nothing
   is sent that can wait for the morning. These cannot: a booking for today or tomorrow that is
-  new, changed or cancelled, one without a room, a request in its last three hours, a message the
+  new, changed or cancelled, one without a room, a double booking that begins today or tomorrow, a
+  request in its last three hours, a message the
   inbox marks as "now", a changeover of today that has nobody, a problem or a repair marked urgent
   or high, a clean that starts within ten hours. Cleaners and technicians have quiet hours from
   22:00 to 07:00 until they change them.

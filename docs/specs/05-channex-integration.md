@@ -179,13 +179,21 @@ the count and never change it, so the host can still book a room that guests are
 One function counts (`nightsOnOffer` in `packages/core`, fed by `roomUse`), and one writes the
 result (`recomputeAvailability`). Everything that changes the use of a room goes through it: a
 booking revision, a hold, a room's status, a block, the number of rooms, saved rules, and the clock
-that moves them. It locks the place first, so two of these at the same moment wait for each other:
-a guest and the host on the phone cannot both get the last room, and no recount misses a booking
-that is being written.
+that moves them. It locks the place first, and with it every place that shares rooms with it
+([06 §6.2a](./06-inventory-and-rates.md#62a-the-same-rooms-under-several-names)), always in the same
+order and all at once, so two of these at the same moment wait for each other: a guest and the host
+on the phone cannot both get the last room, and no recount misses a booking that is being written.
+A unit counts once a night however many reasons take it out.
+
+**The calendar is as long as the bookings.** A stay booked beyond the days we have opened is counted
+when those days open, and a room out of order takes its nights to the end of the calendar.
+`availability.recount` counts every place again each night and corrects what it finds.
 
 **Overbooking is allowed but never silent.** If the computed value goes negative
-we clamp the pushed value to 0, raise a P1 alert with the offending dates, and
-show the overbooked cells in red on the calendar with a resolution action.
+we clamp the pushed value to 0, keep by how many on the night (`availability_day.overbooked`),
+raise a critical alert with the nights and the guests in the same transaction, and show both stays
+one above the other on the calendar with a way out
+([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)).
 
 ### 5.4.3 Batch construction
 
@@ -399,6 +407,16 @@ flowchart TD
   - An Airbnb booking carries what Airbnb pays out, so what it withheld is gone from the
     amounts already, whatever the line's `is_inclusive` says.
   - A line of type `fee` among the taxes (an extra guest, the cleaning) is an extra and ours.
+- **BK-9 A change from the channel leaves alone what people decided.** Each room of a revision is
+  matched to the room we already have (the same room type and dates first, then the same room type,
+  then what is left in order), and that row is kept: with its assigned unit, its lock, its check-in,
+  and where a person put the guest. When a stay was moved here
+  ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)), `booking_room.placement` remembers
+  the room type the channel sold; a revision that still names it is applied where the guest is now,
+  and one that names another room type wins, because then the guest changed it. Nights already slept
+  stay in the listing they were slept in (`booking_room.here_since`). The projection is written only
+  over the state it was worked out from: if somebody edited the booking meanwhile, it is read and
+  worked out again.
 
 ## 5.7 Unmapped bookings
 

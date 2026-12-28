@@ -209,7 +209,7 @@ export async function moveBackFor(ctx: ActorCtx, bookingId: string): Promise<Mov
 }
 
 /** "Your stay is somewhere else now", in the guest's language; null when the stay has not moved. */
-async function newsOfMove(
+export async function newsOfMove(
   ctx: ActorCtx,
   messaging: DrizzleMessagingRepository,
   bookingId: string,

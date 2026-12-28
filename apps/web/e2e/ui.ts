@@ -75,4 +75,4 @@ export async function readLog(page: Page, ...done: string[]): Promise<void> {
 }
 
 /** What the assistant is offered: every operation of `src/server/agent/ops.ts` is one tool. */
-export const TOOLS = 48;
+export const TOOLS = 53;

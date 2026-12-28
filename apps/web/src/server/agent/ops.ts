@@ -5,6 +5,7 @@ import {
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   DrizzleSyncHealthRepository,
+  loadAllSharing,
   loadGrid,
   rawRows,
   sql,
@@ -18,6 +19,7 @@ import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { applyCellEdits } from "../ari";
 import { assertThreadInProperty, messaging, providerLabel, queueDelivery } from "../inbox";
+import { clashesOf, whereabouts } from "../moves";
 import { portfolioToday } from "../portfolio-day";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
 import { byProperty, day, id, op, type Op } from "./op";
@@ -38,6 +40,7 @@ import {
   readingOf,
 } from "./conversation-ops";
 import { FEE_OPS } from "./fee-ops";
+import { MOVE_OPS } from "./move-ops";
 import { PRICING_OPS } from "./pricing-ops";
 import { REQUEST_OPS } from "./request-ops";
 import { RULE_OPS } from "./rule-ops";
@@ -107,7 +110,7 @@ export const listProperties = op({
   name: "list_properties",
   title: "List properties",
   description:
-    "List every property (listing) the host manages, with its currency, time zone, the channels it is live on, and its room types and rate plans. Call this first: the ids it returns are what the other tools take.",
+    "List every property (listing) the host manages, with its currency, time zone, the channels it is live on, and its room types and rate plans. A room type with madeOf is the same rooms as those parts: selling one closes the others. Call this first: the ids it returns are what the other tools take.",
   permission: "property:read",
   scope: "organization",
   write: false,
@@ -129,6 +132,7 @@ export const listProperties = op({
       ctx.tx,
       sql`select id, room_type_id, title, parent_rate_plan_id from rate_plan where archived_at is null order by title, id`,
     );
+    const { parts } = await loadAllSharing(ctx.tx);
     return props.map((p) => ({
       id: p.id,
       title: p.title,
@@ -144,6 +148,9 @@ export const listProperties = op({
           id: r.id,
           title: r.title,
           units: r.n,
+          madeOf: parts
+            .filter((x) => x.wholeId === r.id)
+            .map((x) => ({ roomTypeId: x.partId, units: x.units })),
           ratePlans: rps
             .filter((x) => x.room_type_id === r.id)
             .map((x) => ({ id: x.id, title: x.title, derivedFrom: x.parent_rate_plan_id })),
@@ -370,7 +377,7 @@ export const getReservation = op({
   name: "get_reservation",
   title: "Read a reservation",
   description:
-    "Read one reservation: guest names, party, room and rate plan, nightly amounts, what the guest pays in all (totalMinor) and still owes the host (balanceMinor), payment collection, and its history of changes from the channel.",
+    "Read one reservation: guest names, party, room and rate plan, nightly amounts, what the guest pays in all (totalMinor) and still owes the host (balanceMinor), payment collection, whether it was moved away from the place the channel sold, and its history of changes from the channel.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -383,6 +390,7 @@ export const getReservation = op({
     if (!d) throw new HttpProblem(404, "not_found", "Reservation not found");
     const [money] = (await repo.list({ bookingId: d.id, limit: 1 }, await portfolioToday(ctx)))
       .rows;
+    const { moved } = await whereabouts(ctx, { bookingId: d.id, propertyId: d.propertyId });
     return {
       id: d.id,
       code: d.otaReservationCode,
@@ -397,6 +405,14 @@ export const getReservation = op({
       balanceMinor: money?.balanceMinor ?? 0,
       commissionMinor: d.otaCommissionMinor,
       paymentCollect: d.paymentCollect,
+      // the channel sold another place than the one the guest is in
+      moved: moved && {
+        channelStillShows: moved.soldAs,
+        at: moved.at,
+        by: moved.byName,
+        guestToldAt: moved.toldAt,
+        canMoveBack: moved.wayBack,
+      },
       rooms: d.rooms.map((r) => ({
         roomTypeId: r.roomTypeId,
         roomType: r.roomTypeTitle,
@@ -914,7 +930,7 @@ export const getToday = op({
   name: "get_today",
   title: "Today at a glance",
   description:
-    "The day's summary: who arrives and leaves today, how many are in house, and what needs the host (conversations waiting for a reply, changed or unmapped reservations, nights a channel refused).",
+    "The day's summary: who arrives and leaves today, how many are in house, and what needs the host (rooms booked twice, conversations waiting for a reply, changed or unmapped reservations, nights a channel refused).",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -949,6 +965,7 @@ export const getToday = op({
       departures: departures.rows.filter((r) => r.status !== "cancelled").map(brief),
       inHouse: inStay,
       needsYou: {
+        doubleBookings: (await clashesOf(ctx)).filter((c) => !c.accepted).length,
         conversationsWaiting: counts.needsReply,
         conversationsPastDue: counts.breaching,
         reservationsChanged: modified,
@@ -976,6 +993,7 @@ export const OPS: readonly Op[] = [
   createReservation,
   ...STAY_OPS,
   cancelReservation,
+  ...MOVE_OPS,
   ...REQUEST_OPS,
   listConversations,
   readConversation,

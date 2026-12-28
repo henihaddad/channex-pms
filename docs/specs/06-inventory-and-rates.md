@@ -1,6 +1,6 @@
 # 06 — Inventory, Rates & the Calendar
 
-**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). Not yet built: presence avatars (CAL-6), history popover UI (the audit-backed endpoint exists), yield rules (§6.5) and promotions (§6.6), which M6/M7 pick up. The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
+**Status:** `accepted` (2026-09-02) — implemented in M2: property wizard with `kind`, templates, clone and CSV import; derived plans recomputed in the same transaction as the parent edit; the portfolio grid (virtualised rows and columns, keyboard editing, range toolbar, `expected_version` conflicts, server-backed undo, SSE cell states); bulk update with mandatory dry run and inverse-operation undo; rolling 730-day horizon. The year view, seasons and the Pricing & availability page shipped in November 2026 (CAL-10, CAL-11, §6.6). The same rooms under several names (§6.2a) and double bookings with a way out (§6.2b) shipped in December 2026. Not yet built: presence avatars (CAL-6), history popover UI (the audit-backed endpoint exists), yield rules (§6.5) and promotions (§6.6), which M6/M7 pick up. The mobile day view (CAL-9) and rate import (§6.5b) shipped after v1.0.
 
 **Primary personas:** `revenue_manager`, `property_manager`, `portfolio_manager`.
 
@@ -113,6 +113,16 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   blocks and stop-sold nights are hatched with the reason. Hotels keep property → room type →
   rate plan rows, and under them a row per room (CAL-12). Bars need `booking:read`; without it
   the strip still shows prices.
+- **CAL-2c** Nights that are gone because the place was sold under another name (§6.2a) carry a
+  dashed bar that says through what and for whom ("The whole house · Clara Costa") and opens that
+  reservation. Two guests who want the same nights lie one above the other, both ringed in red
+  (§6.2b), never one hidden behind the other, on the strip and in the month.
+- **CAL-2d** A stay can be dragged onto another listing or another type of room, too (CAL-12 has the
+  rooms of one type). While it is held, the label says whether the place is free on all its nights;
+  letting go opens the "Move" page with that place chosen
+  ([08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay)), because there is more to a move
+  than a line on a calendar: dragging alone never moves anybody to another place. "Move the stay" on
+  the stay's card does the same without a mouse.
 - **CAL-2b** Private notes on nights are kept with the property, keyed by plan and night,
   seen by the team and never sent to a channel; an empty note removes it.
 - **CAL-3** Optimistic rendering: edits appear immediately, marked `pending`, with
@@ -175,6 +185,65 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   nobody can. A free room the booking rules (§6.4) keep stands beside it ("+1"), and a night
   offered to nobody says why in a word: too late, later, kept free. Its card says it in a sentence,
   that the host can still book it, and leads to the rules.
+
+### 6.2a The same rooms under several names
+
+Personas: the `property_manager`, the owner-operator. A villa is sold whole and as two flats; a
+guesthouse is sold by the room and as one house for a wedding. Every channel sees separate
+listings, and none of them knows of the others.
+
+A room type can be **made of** others (`room_type_part`: whole, part, how many of the part one
+whole takes), in the same property or across listings. From then on:
+
+- **SHR-1 One sale closes everything it uses, both ways.** Selling the whole takes each part;
+  selling a part closes the whole. A whole can itself be a part (villa → floor → room). The rule is
+  one pure function (`sharedAvailability` in core): a type can be sold as long as it, and everything
+  it is made of, exists often enough, whichever way those were sold. Rooms next to each other do not
+  close each other. The booking rules (§6.4) hold back on top of it, for each listing by its own.
+- **SHR-2 Nights know why they are gone.** `availability_day.taken` is how many more would be for
+  sale had nothing it shares rooms with been sold; the calendar names the stay behind it (CAL-2c).
+- **SHR-3 What cannot work is refused with the reason**: a unit that is part of itself, a circle, a
+  part named twice, a whole that needs more of something than there is.
+- **SHR-4 You see it before you save it.** "Combined listings" (under Properties) shows, while you
+  tick the parts, which nights would close or open on which listing and every guest who would then
+  be booked twice, worked out by doing it and rolling it back. Listings at one address that nobody
+  has combined are pointed out.
+- **SHR-5 Cleaning follows the rooms.** A guest leaving a flat and a party arriving for the villa
+  the same day is a same-day changeover ([08 OPS-1](./08-operations-and-turnover.md#86-the-turnover-board)).
+- **SHR-6 It is counted again every night** (`availability.recount`): each place from today to the
+  end of its calendar, one transaction for each, writing only nights that turn out different. It
+  should find nothing and logs a warning when it does.
+
+In figures a house made only of rooms of its own property is another way to sell rooms that are
+counted already: a night in it counts as the seven rooms it is, so occupancy never passes 100 % and
+the average price stays the price of a room. A whole with a part that is listed elsewhere is a
+listing of its own and counts as itself ([11 §11.1](./11-dashboards-and-analytics.md#111-kpi-dictionary)).
+
+### 6.2b Double bookings
+
+Personas: the `property_manager`, the `reservations_agent`. Two channels can sell the same night
+within seconds of each other. Nobody can prevent it, so it is said at once and the way out is short.
+
+- **DBL-1 Known the moment it happens.** Whatever changes availability (a booking, a block, a unit
+  out of order, a combination) looks for double bookings in the same transaction and raises
+  `double_booking` (sold more often than there are rooms) or `booked_while_closed` (sold, and the
+  room is out of use). It stands first on Today ([11 §11.2a](./11-dashboards-and-analytics.md#112a-today-the-page-that-fixes-itself))
+  and reaches the phones of whoever may change bookings there ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)).
+  The alert closes by itself when it is solved.
+- **DBL-2 One problem, not one per night.** Shortages that have a stay in common are one double
+  booking, with its nights and everybody who wants the rooms, through whichever listing they booked.
+- **DBL-3 The host chooses whom to move.** Today proposes who booked last, and where to. The page
+  shows the guests side by side with who booked first and on which channel, and says for each
+  whether moving that one alone solves it (worked out with everybody who is around on those nights).
+- **DBL-4 One press leads to the way out**: the "Move" page of
+  [08 §8.4b](./08-operations-and-turnover.md#84b-moving-a-stay) with the free places, the likely
+  one first. Or "It is fine, leave it" (two families who share a house): the alert is acknowledged,
+  the reservation says that the team accepted it, and it speaks up again only if the stays change.
+- **DBL-5** A guest at the checkout whose room is only held is not a double booking, and neither are
+  the nights of a guest who never came.
+
+The API and AI tools are `list_double_bookings`, `find_other_places`, `move_reservation` and
+`combine_listings` ([04 §4.7a](./04-architecture.md)).
 
 ## 6.3 Bulk update
 
