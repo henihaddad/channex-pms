@@ -101,7 +101,8 @@ export function MonthSheet({
       setError(L.priceUnreadable);
       return;
     }
-    const m = Number(min);
+    // a field that was emptied restricts nothing any more
+    const m = min.trim() === "" ? 1 : Number(min);
     if (min !== (min0 !== undefined ? String(min0) : "") && (!Number.isInteger(m) || m < 1)) {
       setError(L.invalidStay);
       return;

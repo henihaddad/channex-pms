@@ -1,0 +1,105 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { byText } from "../shared/order.js";
+import { NO_RESTRICTION, RESTRICTION_FIELDS, stated, type RestrictionValues } from "./ari.js";
+import { planBulkUpdate, type BulkOp } from "./bulk.js";
+
+const nights = fc.integer({ min: 1, max: 30 });
+/** What a night holds here: any of the fields, none of them has to be there. */
+const night: fc.Arbitrary<RestrictionValues> = fc.record(
+  {
+    rate: fc.integer({ min: 1, max: 500_000 }),
+    minStay: nights,
+    maxStay: fc.integer({ min: 0, max: 60 }),
+    closedToArrival: fc.boolean(),
+    closedToDeparture: fc.boolean(),
+    stopSell: fc.boolean(),
+  },
+  { requiredKeys: [] },
+);
+
+/**
+ * What the channel answers about a night once it was sent these values: every field, and the minimum
+ * stay as two (`fixtures/recorded/get_restrictions_200.json`).
+ */
+function kept(sent: RestrictionValues): RestrictionValues {
+  const { minStay, ...rest } = stated(sent);
+  return {
+    maxStay: 0,
+    closedToArrival: false,
+    closedToDeparture: false,
+    stopSell: false,
+    ...rest,
+    minStay: minStay ?? 1,
+    minStayArrival: minStay ?? 1,
+    minStayThrough: minStay ?? 1,
+  };
+}
+
+describe("a restriction that is taken away (spec 06 §6.4)", () => {
+  it("is said, because a channel keeps what it is not told about and refuses null", () => {
+    expect(stated({ maxStay: null, minStay: null, rate: 9000 })).toEqual({
+      maxStay: 0,
+      minStay: 1,
+      rate: 9000,
+    });
+    // a price that was not there has nothing to go back to
+    expect(stated({ rate: null, closedToArrival: null })).toEqual({ closedToArrival: false });
+  });
+
+  const clear: BulkOp[] = [{ op: "set_max_stay", maxStay: null }];
+  const plan = (before: RestrictionValues, ops: BulkOp[]) =>
+    planBulkUpdate(
+      {
+        dateFrom: "2026-12-28",
+        dateTo: "2026-12-28",
+        ratePlanIds: ["rp"],
+        ops,
+        horizonEnd: "2027-12-28",
+      },
+      new Map([["rp|2026-12-28", before]]),
+    );
+
+  it("clears a maximum stay on the nights that have one, and undoes it", () => {
+    const changed = plan({ rate: 9000, maxStay: 14 }, clear);
+    expect(changed.changes.map((c) => c.values)).toEqual([{ maxStay: 0 }]);
+    expect(changed.inverse.map((c) => c.values)).toEqual([{ maxStay: 14 }]);
+    expect(plan({ rate: 9000 }, clear).cellCount).toBe(0);
+    // and undoing the first maximum a night ever had leaves it without one
+    expect(plan({ rate: 9000 }, [{ op: "set_max_stay", maxStay: 7 }]).inverse[0]?.values).toEqual({
+      maxStay: 0,
+    });
+  });
+
+  it("whatever was changed, undoing it says what the night said before", () => {
+    const op: fc.Arbitrary<BulkOp> = fc.oneof(
+      fc.record({
+        op: fc.constant("set_max_stay" as const),
+        maxStay: fc.option(nights),
+      }),
+      fc.record({ op: fc.constant("set_min_stay" as const), minStay: fc.option(nights) }),
+      fc.record({ op: fc.constant("set_cta" as const), closed: fc.boolean() }),
+      fc.record({ op: fc.constant("set_ctd" as const), closed: fc.boolean() }),
+      fc.record({ op: fc.constant("stop_sell" as const), stop: fc.boolean() }),
+    );
+    let changed = 0;
+    fc.assert(
+      fc.property(night, fc.array(op, { minLength: 1, maxLength: 4 }), (before, ops) => {
+        const p = plan(before, ops);
+        if (p.cellCount === 0) return;
+        changed += 1;
+        const after = { ...before, ...p.changes[0]!.values };
+        expect(kept(after)).not.toEqual(kept(before));
+        expect(kept({ ...after, ...p.inverse[0]!.values })).toEqual(kept(before));
+      }),
+      { numRuns: 500 },
+    );
+    expect(changed).toBeGreaterThan(200);
+  });
+
+  it("knows for every field but the price what restricts nothing", () => {
+    expect(Object.keys(NO_RESTRICTION).sort(byText)).toEqual(
+      RESTRICTION_FIELDS.filter((f) => f !== "rate" && f !== "rates").sort(byText),
+    );
+  });
+});

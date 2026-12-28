@@ -412,7 +412,10 @@ export class FakeProvider implements ConnectivityProvider {
       .map((e, i) => ({ e, i }))
       .filter(
         ({ e }) =>
-          (e.rate !== undefined && e.rate < 0) || (e.minStay !== undefined && e.minStay < 1),
+          (e.rate !== undefined && e.rate < 0) ||
+          (e.minStay !== undefined && e.minStay < 1) ||
+          // "Should be a non null value or not existed field" (docs: ari)
+          Object.values(e).includes(null),
       );
     if (invalid.length === batch.entries.length && batch.entries.length > 0)
       throw new ValidationError("restrictions.push: every entry invalid", {

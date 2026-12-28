@@ -351,6 +351,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A longest stay can be taken away again** (spec 06 §6.4; persona: the `property_manager`). Emptying
+  the field on the calendar, clearing it for many nights at once, or undoing the first maximum a night
+  ever had now says "no maximum" to the channels (`max_stay: 0`), which keep what they are not told
+  about and refuse an empty value for the whole night. The same holds for the shortest stay ("1"), for
+  the API, where `null` is accepted and means the same, and for undoing a price file or a suggested
+  price. Nights that hold an empty value from before are sent with the right one.
 - **Nights that are over no longer count as refused by the channels.** (Whoever watches the channels; spec 05 §5.4.1, §5.4.5.)
   A channel that was switched on or resumed, a new rate plan or "Send everything again" queued the whole calendar, the nights
   behind us with it. No channel takes those, so they stayed on Today, Sync health and the alerts for good, and a listing whose

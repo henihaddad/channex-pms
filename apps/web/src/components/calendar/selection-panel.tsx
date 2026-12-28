@@ -82,7 +82,10 @@ export function SelectionPanel({
   const initialRate = uniform("rate");
   const initialBlocked = uniform("stopSell") === true;
   const initialMin = uniform("minStay");
-  const initialMax = uniform("maxStay");
+  // a night without a maximum holds nothing or 0: both mean any number of nights
+  const maximumOf = (v: Values | undefined): number => v?.maxStay ?? 0;
+  const maximum = maximumOf(first);
+  const sameMaximum = cells.every((c) => maximumOf(c.cell[1]) === maximum);
   const weekdays = L.weekdayShort.split(",");
   const initialCheckIn = weekdays.map((_, wd) => {
     const ofDay = cells.filter((c) => mondayIndex(c.cell[0]) === wd);
@@ -95,7 +98,7 @@ export function SelectionPanel({
   const [blocked, setBlocked] = useState(initialBlocked);
   const initialMinText =
     initialMin !== undefined ? String(initialMin) : cells.length > 1 ? "" : "1";
-  const initialMaxText = initialMax !== undefined ? String(initialMax) : "";
+  const initialMaxText = sameMaximum && maximum > 0 ? String(maximum) : "";
   const [minStay, setMinStay] = useState(initialMinText);
   const [maxStay, setMaxStay] = useState(initialMaxText);
   const [checkIn, setCheckIn] = useState(initialCheckIn);
@@ -136,11 +139,12 @@ export function SelectionPanel({
       setError(L.priceUnreadable);
       return;
     }
-    const min = Number(minStay);
-    const max = maxStay.trim() === "" || maxStay.trim() === "—" ? undefined : Number(maxStay);
+    // a field that was emptied restricts nothing any more
+    const min = minStay.trim() === "" ? 1 : Number(minStay);
+    const max = ["", "—"].includes(maxStay.trim()) ? 0 : Number(maxStay);
     if (
       (minStay !== initialMinText && (!Number.isInteger(min) || min < 1)) ||
-      (max !== undefined && (!Number.isInteger(max) || max < Math.max(1, min || 1)))
+      (max !== 0 && (!Number.isInteger(max) || max < Math.max(1, min || 1)))
     ) {
       setError(L.invalidStay);
       return;
@@ -156,8 +160,7 @@ export function SelectionPanel({
         if (blocked !== initialBlocked && (cur.stopSell === true) !== blocked)
           out.stopSell = blocked;
         if (minStay !== initialMinText && (cur.minStay ?? 1) !== min) out.minStay = min;
-        if (maxStay !== initialMaxText && max !== undefined && cur.maxStay !== max)
-          out.maxStay = max;
+        if (maxStay !== initialMaxText && maximumOf(cur) !== max) out.maxStay = max;
         const wd = mondayIndex(date);
         if (checkIn[wd] !== initialCheckIn[wd] && (cur.closedToArrival === true) === checkIn[wd])
           out.closedToArrival = !checkIn[wd];
@@ -345,7 +348,7 @@ export function SelectionPanel({
               <input
                 id="panel-max-stay"
                 inputMode="numeric"
-                placeholder="—"
+                placeholder={sameMaximum ? "—" : L.mixed}
                 className="h-9 rounded-[10px] border border-border bg-surface text-center font-semibold outline-none focus:ring-2 focus:ring-accent"
                 value={maxStay}
                 onChange={(e) => setMaxStay(e.target.value)}

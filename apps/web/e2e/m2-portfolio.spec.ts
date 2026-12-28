@@ -218,4 +218,33 @@ test("20 listings from a template connect Airbnb and Booking.com, map, and sync 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByTestId("calendar").getByRole("status")).toContainText("Undone");
   await expect(page.locator(`[data-cell="${firstKey}"]`)).toContainText("100");
+
+  // a longest stay can be taken away again: the field is emptied, or the first one is undone. The
+  // channel is told "none" each time, because it refuses an empty value (docs: ari)
+  const longest = page.locator("#panel-max-stay");
+  const night = page.locator(`[data-cell="${firstKey}"]`);
+  const sent = async () => {
+    await expect(night).toHaveAttribute("data-state", "pending");
+    await request.post("/api/v1/test/drain", { data: { orgId } });
+    await expect(night).toHaveAttribute("data-state", "synced", { timeout: 20_000 });
+  };
+  const save = async (nights: string) => {
+    await night.click();
+    await longest.fill(nights);
+    await page.getByTestId("panel-save-price").click();
+    await expect(page.getByTestId("calendar").getByRole("status")).toContainText("Saved");
+    await sent();
+  };
+  await sent();
+  await save("7");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("calendar").getByRole("status")).toContainText("Undone");
+  await sent();
+  await night.click();
+  await expect(longest).toHaveValue("");
+  await save("5");
+  await save("");
+  await page.reload();
+  await night.click();
+  await expect(longest).toHaveValue("");
 });

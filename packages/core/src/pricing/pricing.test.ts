@@ -159,6 +159,14 @@ describe("planning an import (spec 06 §6.5b)", () => {
     expect(plan.samples[0]).toMatchObject({ ratePlanId: "rp1", date: "2026-10-04" });
   });
 
+  it("takes the first minimum stay a night ever had away again", () => {
+    const plan = planRateImport(
+      { ...base, rows: [row("2026-10-04", 12000, { minStay: 3 })] },
+      cells([["rp1|2026-10-04", { rate: 10000 }]]),
+    );
+    expect(plan.inverse[0]!.values).toEqual({ rate: 10000, minStay: 1 });
+  });
+
   it("skips a night the engine prices exactly as it already is", () => {
     const plan = planRateImport(
       { ...base, rows: [row("2026-10-04", 10000)] },

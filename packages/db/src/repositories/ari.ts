@@ -1,14 +1,15 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import type {
-  AriCellStore,
-  CellOutcome,
-  CellRef,
-  DesiredAri,
-  KeptWhy,
-  NightOnOffer,
-  PendingAri,
-  RateCell,
-  RestrictionValues,
+import {
+  stated,
+  type AriCellStore,
+  type CellOutcome,
+  type CellRef,
+  type DesiredAri,
+  type KeptWhy,
+  type NightOnOffer,
+  type PendingAri,
+  type RateCell,
+  type RestrictionValues,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
@@ -227,7 +228,8 @@ export class DrizzleAriStore implements AriCellStore {
         .map((r) => ({
           ratePlanId: r.ratePlanId,
           date: r.date,
-          values: r.values,
+          // a night whose first maximum was undone may still hold a null, which the channel refuses
+          values: stated(r.values),
           version: r.version,
         })),
       availability: availability
@@ -331,12 +333,13 @@ export class DrizzleAriStore implements AriCellStore {
 
   async loadDesired(propertyId: string, dateFrom: string, dateTo: string): Promise<DesiredAri> {
     const asked = sql`property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}`;
+    const rate = await rawRows<DesiredAri["rate"][number]>(
+      this.tx,
+      sql`select rate_plan_id as "ratePlanId", date::text as date, values, version, sync_state as state
+          from rate_day where ${asked}`,
+    );
     return {
-      rate: await rawRows<DesiredAri["rate"][number]>(
-        this.tx,
-        sql`select rate_plan_id as "ratePlanId", date::text as date, values, version, sync_state as state
-            from rate_day where ${asked}`,
-      ),
+      rate: rate.map((r) => ({ ...r, values: stated(r.values) })),
       availability: await rawRows<DesiredAri["availability"][number]>(
         this.tx,
         sql`select room_type_id as "roomTypeId", date::text as date, open_channels as availability, version, sync_state as state

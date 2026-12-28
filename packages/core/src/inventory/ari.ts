@@ -41,6 +41,34 @@ export const RESTRICTION_FIELDS = [
 
 export type RestrictionField = (typeof RESTRICTION_FIELDS)[number];
 
+/** What a night says that restricts nothing: any length of stay, come and go on any day. */
+export const NO_RESTRICTION = {
+  minStay: 1,
+  minStayArrival: 1,
+  minStayThrough: 1,
+  maxStay: 0,
+  closedToArrival: false,
+  closedToDeparture: false,
+  stopSell: false,
+} as const satisfies Omit<Required<RestrictionValues>, "rate" | "rates">;
+
+/**
+ * The values with every cleared field written out. A channel keeps what it is not told about, and
+ * refuses the whole night when it is told "null" (docs: ari), so a maximum stay that was taken away
+ * is said as "no maximum". A price has no such value: a cleared one is left out.
+ */
+export function stated(values: {
+  [K in keyof RestrictionValues]?: RestrictionValues[K] | null;
+}): RestrictionValues {
+  const out: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(values)) {
+    const said = value ?? (field in NO_RESTRICTION ? NO_RESTRICTION[field as NoRestriction] : null);
+    if (said !== null) out[field] = said;
+  }
+  return out;
+}
+type NoRestriction = keyof typeof NO_RESTRICTION;
+
 export interface RateCell {
   ratePlanId: string;
   /** ISO date, property-local. */

@@ -1,4 +1,4 @@
-import type { RateCell, RestrictionValues } from "../../inventory/ari.js";
+import { NO_RESTRICTION, type RateCell, type RestrictionValues } from "../../inventory/ari.js";
 import { LocalDate } from "../../shared/local-date.js";
 import type { PriceRounding } from "../defaults.js";
 import type { DemandModel } from "./demand.js";
@@ -229,7 +229,7 @@ export function planSmartPricing(i: SmartPlanInput): SmartPlan | null {
     }
     if (minStay !== null) {
       values.minStay = minStay;
-      if (n.minStay !== null) before.minStay = n.minStay;
+      before.minStay = n.minStay ?? NO_RESTRICTION.minStay;
     }
     plan.changes.push({ ratePlanId: i.ratePlanId, date: n.date, values });
     plan.inverse.push({ ratePlanId: i.ratePlanId, date: n.date, values: before });

@@ -2,6 +2,7 @@ import {
   Id,
   planBulkUpdate,
   planRateImport,
+  stated,
   type BulkInput,
   type PricingGuardRails,
   type RateCell,
@@ -309,11 +310,10 @@ async function assertPlansInProperty(
     throw new HttpProblem(422, "cross_property", "Rate plans must belong to the property (INV-8)");
 }
 
+/** What a night says in these fields. One that had no maximum stay says "none", never nothing. */
 function pick(
   values: RestrictionValues,
   keys: readonly (keyof RestrictionValues)[],
 ): RestrictionValues {
-  const out: Record<string, unknown> = {};
-  for (const k of keys) out[k] = values[k] ?? null;
-  return out as RestrictionValues;
+  return stated(Object.fromEntries(keys.map((k) => [k, values[k] ?? null])));
 }

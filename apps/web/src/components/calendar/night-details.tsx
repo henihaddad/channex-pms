@@ -105,7 +105,8 @@ function changeWords(
   nights: (n: number) => string,
   amount: (minor: number) => string,
 ): string {
-  const n = (v: unknown) => (typeof v === "number" ? nights(v) : "—");
+  // a longest stay of 0 is none
+  const n = (v: unknown) => (typeof v === "number" && v > 0 ? nights(v) : "—");
   switch (c.key) {
     case "rate":
       return t("change.rate", {

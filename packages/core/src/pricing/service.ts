@@ -1,5 +1,5 @@
 import { LocalDate } from "../shared/local-date.js";
-import type { RestrictionValues } from "../inventory/ari.js";
+import { NO_RESTRICTION, type RestrictionValues } from "../inventory/ari.js";
 import type {
   RateImportInput,
   RateImportPlan,
@@ -23,12 +23,10 @@ function diff(before: RestrictionValues, after: RestrictionValues): RestrictionV
 
 /** The previous value of every changed field; applying it is the undo. */
 function inverse(before: RestrictionValues, after: RestrictionValues): RestrictionValues {
+  const was: RestrictionValues = { ...NO_RESTRICTION, ...before };
   const out: RestrictionValues = {};
-  for (const k of new Set([...Object.keys(after), ...Object.keys(before)]) as Set<
-    keyof RestrictionValues
-  >)
-    if (JSON.stringify(after[k]) !== JSON.stringify(before[k]) && before[k] !== undefined)
-      (out as Record<string, unknown>)[k] = before[k];
+  for (const k of Object.keys(diff(before, after)) as (keyof RestrictionValues)[])
+    if (was[k] !== undefined) (out as Record<string, unknown>)[k] = was[k];
   return out;
 }
 

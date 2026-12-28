@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createProperty, FakeClock, Id, transition, type Id as IdT } from "@pms/core";
+import {
+  createProperty,
+  FakeClock,
+  Id,
+  transition,
+  type Id as IdT,
+  type RateCell,
+  type RestrictionValues,
+} from "@pms/core";
 import { createTestDb } from "../testing/index.js";
 import type { DbHandle } from "../client.js";
 import { withoutTenant, withTenant } from "../tenant.js";
@@ -220,6 +228,23 @@ describe("properties repository", () => {
       before[1],
       before[2]! + 1,
     ]);
+  });
+
+  it("a night that holds a null from an older undo says 'none' (docs: ari, null is refused)", async () => {
+    const values = { rate: 9_000, minStay: null, maxStay: null } as unknown as RestrictionValues;
+    const [waiting, wanted] = await run(async (tx) => {
+      const store = new DrizzleAriStore(tx);
+      await store.setRate(propertyId, ORG, standardId, "2026-09-25", values);
+      return [
+        await store.loadPending(propertyId),
+        await store.loadDesired(propertyId, "2026-09-25", "2026-09-25"),
+      ];
+    });
+    const said = { rate: 9_000, minStay: 1, maxStay: 0 };
+    const night = (cells: readonly RateCell[]) =>
+      cells.find((c) => c.ratePlanId === standardId && c.date === "2026-09-25")?.values;
+    expect(night(waiting.rate)).toMatchObject(said);
+    expect(night(wanted.rate)).toMatchObject(said);
   });
 
   it("provisioning state and remote ids persist; id map reflects them (PROV-1, PROV-2)", async () => {

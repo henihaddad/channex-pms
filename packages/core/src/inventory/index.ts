@@ -1,6 +1,8 @@
 export {
   WEEKDAYS,
   RESTRICTION_FIELDS,
+  NO_RESTRICTION,
+  stated,
   DEFAULT_BATCH_LIMITS,
   computeAvailable,
   nextSyncState,
