@@ -1,5 +1,6 @@
 import { Id } from "@pms/core";
 import { asSystem, DrizzlePropertyRepository, schema } from "@pms/db";
+import { enableDirectChannel } from "@pms/jobs";
 import { container } from "@/server/container";
 import { notFound } from "@/server/errors";
 import { publicRoute } from "@/server/public";
@@ -21,14 +22,18 @@ export const POST = publicRoute("test_hook", async (req) => {
     rooms?: number[];
     /** Added to Friday and Saturday nights, minor units (default none). */
     weekendUpliftMinor?: number;
+    /** How many of them take bookings on the booking site (default none). */
+    bookable?: number;
   };
   const count = Math.min(body.count ?? 200, 500);
   const days = Math.min(body.days ?? 120, 400);
   const today = c.clock.today("UTC").toString();
+  const propertyIds: string[] = [];
   await asSystem(c.db.db, body.orgId, async (tx) => {
     const repo = new DrizzlePropertyRepository(tx, body.orgId);
     for (let i = 0; i < count; i++) {
       const propertyId = Id.next();
+      propertyIds.push(propertyId);
       const rtId = Id.next();
       const rpId = Id.next();
       const rooms = Math.max(1, Math.min(body.rooms?.[i] ?? 1, 50));
@@ -67,7 +72,8 @@ export const POST = publicRoute("test_hook", async (req) => {
         select '${body.orgId}', '${propertyId}', '${rpId}', d::date, jsonb_build_object('rate', ${String(8000 + (i % 7) * 500)} + case when extract(isodow from d) in (5, 6) then ${String(Math.max(0, Math.round(body.weekendUpliftMinor ?? 0)))} else 0 end, 'minStay', 1), 'synced', 'seed'
         from generate_series('${today}'::date, '${today}'::date + ${String(days - 1)}, '1 day') d`);
       await repo.seedAvailability(propertyId, rtId, today, days, rooms);
+      if (i < (body.bookable ?? 0)) await enableDirectChannel(c, tx, body.orgId, propertyId, true);
     }
   });
-  return Response.json({ created: count, days }, { status: 201 });
+  return Response.json({ created: count, days, propertyIds }, { status: 201 });
 });

@@ -48,4 +48,4 @@ jobs:
           export $(node -e 'const s=require("/tmp/seed.json");console.log(`EMAIL=${s.email} PASSWORD=${s.password} ORG_ID=${s.orgId} PROPERTY_ID=${s.propertyId} WEBHOOK_TOKEN=${s.token}`)')
           k6 run -e BASE_URL=http://localhost:3100 -e EMAIL=$EMAIL -e PASSWORD=$PASSWORD -e ORG_ID=$ORG_ID -e DURATION=${{ github.event.inputs.duration || '10m' }} load/k6/reads.js
           k6 run -e BASE_URL=http://localhost:3100 -e WEBHOOK_TOKEN=$WEBHOOK_TOKEN -e DURATION=2m load/k6/webhooks.js
-          k6 run -e BASE_URL=http://localhost:3100 -e PROPERTY_ID=$PROPERTY_ID -e DURATION=2m load/k6/booking-engine.js
+          k6 run -e BASE_URL=http://localhost:3100 -e ORG_ID=$ORG_ID -e PROPERTY_ID=$PROPERTY_ID -e DURATION=2m load/k6/booking-engine.js
