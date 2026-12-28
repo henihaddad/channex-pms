@@ -51,7 +51,12 @@ describe("LocalDate", () => {
     fc.assert(
       fc.property(anyDay, anyDay, fc.integer({ min: -500, max: 500 }), (p, q, n) => {
         const d = LocalDate.parse(p.toString());
-        expect([d.year, d.month, d.day, d.dayOfWeek]).toEqual([p.year, p.month, p.day, p.dayOfWeek]);
+        expect([d.year, d.month, d.day, d.dayOfWeek]).toEqual([
+          p.year,
+          p.month,
+          p.day,
+          p.dayOfWeek,
+        ]);
         expect(d.toString()).toBe(p.toString());
         expect(LocalDate.of(p.year, p.month, p.day).equals(d)).toBe(true);
         const other = LocalDate.parse(q.toString());
