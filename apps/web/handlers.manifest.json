@@ -1107,6 +1107,13 @@
   },
   {
     "file": "src/app/(console)/owners/owners.actions.ts",
+    "export": "approveStatementsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "statement:approve"
+  },
+  {
+    "file": "src/app/(console)/owners/owners.actions.ts",
     "export": "createExpenseAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1198,6 +1205,13 @@
   },
   {
     "file": "src/app/(console)/owners/owners.actions.ts",
+    "export": "reopenStatementAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "statement:approve"
+  },
+  {
+    "file": "src/app/(console)/owners/owners.actions.ts",
     "export": "resolveDisputeAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1208,7 +1222,8 @@
     "export": "saveAgreementAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "agreement:manage"
+    "permission": "agreement:manage",
+    "scope": "property"
   },
   {
     "file": "src/app/(console)/owners/owners.actions.ts",
@@ -1226,10 +1241,31 @@
   },
   {
     "file": "src/app/(console)/owners/owners.actions.ts",
+    "export": "sendStatementsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "statement:send"
+  },
+  {
+    "file": "src/app/(console)/owners/owners.actions.ts",
     "export": "setPayoutDetailsAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "owner:update"
+  },
+  {
+    "file": "src/app/(console)/owners/owners.actions.ts",
+    "export": "takeBackStatementLineAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "statement:generate"
+  },
+  {
+    "file": "src/app/(console)/owners/owners.actions.ts",
+    "export": "writeStatementLineAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "statement:generate"
   },
   {
     "file": "src/app/(console)/palette.actions.ts",
@@ -2558,10 +2594,11 @@
   },
   {
     "file": "src/app/(owner)/owner/portal.actions.ts",
-    "export": "loadPortalCalendar",
+    "export": "giveStayBackAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "booking:read"
+    "permission": "block:manage",
+    "scope": "property"
   },
   {
     "file": "src/app/(owner)/owner/portal.actions.ts",
@@ -2590,6 +2627,13 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "maintenance:read"
+  },
+  {
+    "file": "src/app/(owner)/owner/portal.actions.ts",
+    "export": "loadPortalMonth",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read"
   },
   {
     "file": "src/app/(owner)/owner/portal.actions.ts",
@@ -2632,7 +2676,8 @@
     "export": "raiseIssueAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "maintenance:create"
+    "permission": "maintenance:create",
+    "scope": "property"
   },
   {
     "file": "src/app/(owner)/owner/receipts/[id]/route.ts",

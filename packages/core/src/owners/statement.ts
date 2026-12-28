@@ -2,6 +2,11 @@ import { Money } from "../shared/money.js";
 import type {
   AgreementModel,
   AgreementTerms,
+  CleaningFeeRule,
+  CommissionBasis,
+  DeductibleRule,
+  LateExpense,
+  StatementExpense,
   StatementInput,
   StatementLine,
   StatementLineKind,
@@ -13,6 +18,7 @@ import type {
 
 const BPS = 10_000;
 const ORDER: Record<StatementLineKind, number> = {
+  balance_forward: -1,
   booking_revenue: 0,
   ota_commission: 1,
   withheld_tax: 2,
@@ -66,10 +72,34 @@ export function allocateOverNights(
     .map((m) => m.minor);
 }
 
-function feeFor(
+/** What came in for the nights of one agreement version, and what the channel kept of it. */
+export interface Takings {
+  gross: number;
+  commission: number;
+  withheld: number;
+}
+
+/** The amount the management fee is worked out from (spec 17 §17.1, "the field every dispute is about"). */
+export function basisOf(rule: CommissionBasis, t: Takings): number {
+  if (rule === "gross") return t.gross;
+  return rule === "net_of_ota_commission" ? t.gross - t.commission : t.gross - t.withheld;
+}
+
+/** The owner's part of a cleaning fee. */
+export function cleaningToOwner(rule: CleaningFeeRule, fee: number, currency: string): number {
+  if (rule.kind === "kept") return 0;
+  return rule.kind === "passed" ? fee : pct(fee, rule.ownerBps, currency);
+}
+
+/** VAT on the fee. A guaranteed rent has no fee to put it on: what is left over is the manager's own income. */
+export function vatOn(seg: Pick<AgreementTerms, "model" | "vat">, fee: number, cur: string) {
+  return seg.vat.onFee && seg.model.kind !== "guaranteed_rent" ? pct(fee, seg.vat.rateBps, cur) : 0;
+}
+
+export function feeFor(
   model: AgreementModel,
   basisMinor: number,
-  grossMinor: number,
+  takings: Takings,
   share: { num: number; den: number },
   currency: string,
 ): { fee: number; how: string } {
@@ -95,13 +125,46 @@ function feeFor(
     }
     case "guaranteed_rent": {
       const rent = Money.of(model.amountMinor, currency).multiply(share.num, share.den).minor;
-      // the manager keeps everything above the guaranteed rent (and covers any shortfall)
+      // the manager keeps everything above the guaranteed rent (and covers any shortfall): of what is
+      // left once the channel has taken its part, or that part would come out of the owner's rent
       return {
-        fee: grossMinor - rent,
+        fee: takings.gross - takings.commission - takings.withheld - rent,
         how: `guaranteed rent ${String(rent)} × ${String(share.num)}/${String(share.den)} days`,
       };
     }
   }
+}
+
+/** An expense as the owner is charged for it: its cost, and the markup of the agreement on a line of its own (EXP-2). */
+function billed(
+  e: StatementExpense,
+  rule: DeductibleRule,
+  version: number,
+  currency: string,
+  late: boolean,
+): StatementLine[] {
+  if (rule.kind === "absorbed") return [];
+  const refs = { expenseId: e.id };
+  const cost = line(
+    "expense",
+    e.date,
+    `${e.category}: ${e.description}${e.vendor ? ` (${e.vendor})` : ""}`,
+    neg(e.amountMinor),
+    version,
+    refs,
+    { receipt: e.hasReceipt, rule: rule.kind, ...(late ? { late } : {}) },
+  );
+  if (rule.kind !== "marked_up") return [cost];
+  const markup = line(
+    "expense_markup",
+    e.date,
+    `Markup ${String(rule.markupBps / 100)}% on ${e.category}`,
+    neg(pct(e.amountMinor, rule.markupBps, currency)),
+    version,
+    refs,
+    { markupBps: rule.markupBps },
+  );
+  return [cost, markup];
 }
 
 const daysBetween = (from: string, to: string): number =>
@@ -135,6 +198,7 @@ export function computeStatement(input: StatementInput): StatementResult {
   }
   const segments: StatementSegmentSummary[] = [];
   const totals: StatementTotals = {
+    openingBalance: input.openingBalanceMinor,
     grossRevenue: 0,
     otaCommission: 0,
     withheldTax: 0,
@@ -174,7 +238,7 @@ export function computeStatement(input: StatementInput): StatementResult {
     let gross = 0;
     let commission = 0;
     let withheld = 0;
-    let cleaningToOwner = 0;
+    let cleaning = 0;
     for (const n of segNights) {
       gross += n.amountMinor;
       lines.push(
@@ -222,11 +286,8 @@ export function computeStatement(input: StatementInput): StatementResult {
         );
       }
       if (n.cleaningFeeMinor !== 0 && seg.cleaningFees.kind !== "kept") {
-        const ownerShare =
-          seg.cleaningFees.kind === "passed"
-            ? n.cleaningFeeMinor
-            : pct(n.cleaningFeeMinor, seg.cleaningFees.ownerBps, cur);
-        cleaningToOwner += ownerShare;
+        const ownerShare = cleaningToOwner(seg.cleaningFees, n.cleaningFeeMinor, cur);
+        cleaning += ownerShare;
         lines.push(
           line(
             "cleaning",
@@ -240,13 +301,9 @@ export function computeStatement(input: StatementInput): StatementResult {
         );
       }
     }
-    const basis =
-      seg.commissionBasis === "gross"
-        ? gross
-        : seg.commissionBasis === "net_of_ota_commission"
-          ? gross - commission
-          : gross - withheld;
-    const { fee, how } = feeFor(seg.model, basis, gross, share, cur);
+    const takings = { gross, commission, withheld };
+    const basis = basisOf(seg.commissionBasis, takings);
+    const { fee, how } = feeFor(seg.model, basis, takings, share, cur);
     if (fee !== 0 || seg.model.kind !== "commission_pct")
       lines.push(
         line(
@@ -259,9 +316,8 @@ export function computeStatement(input: StatementInput): StatementResult {
           { basis, gross, commission, withheld, model: seg.model.kind },
         ),
       );
-    let vat = 0;
-    if (seg.vat.onFee && fee !== 0) {
-      vat = pct(fee, seg.vat.rateBps, cur);
+    const vat = vatOn(seg, fee, cur);
+    if (vat !== 0)
       lines.push(
         line(
           "fee_vat",
@@ -273,41 +329,11 @@ export function computeStatement(input: StatementInput): StatementResult {
           { fee },
         ),
       );
-    }
     // rebillable expenses dated inside the segment (EXP-2: markup on its own line)
     for (const e of input.expenses
       .filter((x) => x.date >= segFrom && x.date < segTo)
-      .sort(byExpense)) {
-      const rule = seg.deductibles[e.category] ?? { kind: "at_cost" as const };
-      if (rule.kind === "absorbed") continue;
-      totals.expenses += e.amountMinor;
-      lines.push(
-        line(
-          "expense",
-          e.date,
-          `${e.category}: ${e.description}${e.vendor ? ` (${e.vendor})` : ""}`,
-          neg(e.amountMinor),
-          seg.version,
-          { expenseId: e.id },
-          { receipt: e.hasReceipt, rule: rule.kind },
-        ),
-      );
-      if (rule.kind === "marked_up") {
-        const markup = pct(e.amountMinor, rule.markupBps, cur);
-        totals.expenses += markup;
-        lines.push(
-          line(
-            "expense_markup",
-            e.date,
-            `Markup ${String(rule.markupBps / 100)}% on ${e.category}`,
-            neg(markup),
-            seg.version,
-            { expenseId: e.id },
-            { markupBps: rule.markupBps },
-          ),
-        );
-      }
-    }
+      .sort(byExpense))
+      lines.push(...billed(e, ruleFor(seg, e), seg.version, cur, false));
     // owner stays: allowance first, then the rule's nightly charge
     let used = input.ownerStayNightsUsedBefore;
     for (const s of input.ownerStays
@@ -341,7 +367,7 @@ export function computeStatement(input: StatementInput): StatementResult {
     totals.revenueBasis += basis;
     totals.managementFee += fee;
     totals.feeVat += vat;
-    totals.cleaning += cleaningToOwner;
+    totals.cleaning += cleaning;
     segments.push({
       version: seg.version,
       from: segFrom,
@@ -352,6 +378,13 @@ export function computeStatement(input: StatementInput): StatementResult {
     });
   }
   const lastSeg = orderedSegments.at(-1);
+  for (const e of input.lateExpenses.slice().sort(byExpense))
+    lines.push(...billed(e, e.rule, e.version, cur, true));
+  totals.expenses = sum(
+    lines
+      .filter((l) => l.kind === "expense" || l.kind === "expense_markup")
+      .map((l) => neg(l.amountMinor)),
+  );
   for (const a of input.adjustments.slice().sort(byAdjustment)) {
     totals.adjustments += a.amountMinor;
     lines.push(
@@ -362,7 +395,7 @@ export function computeStatement(input: StatementInput): StatementResult {
         a.amountMinor,
         lastSeg?.version ?? 0,
         { adjustmentId: a.id, bookingId: a.originBookingId },
-        { kind: a.kind, originStatementId: a.originStatementId },
+        { ...a.detail, kind: a.kind, originStatementId: a.originStatementId },
       ),
     );
   }
@@ -396,15 +429,30 @@ export function computeStatement(input: StatementInput): StatementResult {
       ),
     );
   }
+  // what earlier statements did not pay out opens this one (PAY-3); its hold-back was taken back then
+  if (input.openingBalanceMinor !== 0)
+    lines.push(
+      line(
+        "balance_forward",
+        input.period.from,
+        "Balance carried forward from the previous statement",
+        input.openingBalanceMinor,
+        lastSeg?.version ?? 0,
+        {},
+        {},
+      ),
+    );
   lines.sort(byLine);
   totals.netDue = sum(lines.map((l) => l.amountMinor));
   const minimum = lastSeg?.payout.minimumMinor ?? 0;
-  if (totals.netDue > 0 && totals.netDue < minimum) {
-    totals.payable = 0;
+  if (totals.netDue < 0 || totals.netDue < minimum) {
     totals.carriedForward = totals.netDue;
-    warnings.push(
-      `net due ${String(totals.netDue)} is below the minimum payout ${String(minimum)}; carried forward`,
-    );
+    if (totals.netDue !== 0)
+      warnings.push(
+        totals.netDue < 0
+          ? `net due ${String(totals.netDue)} is below zero; carried forward`
+          : `net due ${String(totals.netDue)} is below the minimum payout ${String(minimum)}; carried forward`,
+      );
   } else {
     totals.payable = totals.netDue;
   }
@@ -443,7 +491,25 @@ function line(
   };
 }
 
-const lastDay = (exclusiveTo: string): string => {
+const ruleFor = (seg: Pick<AgreementTerms, "deductibles">, e: StatementExpense): DeductibleRule =>
+  seg.deductibles[e.category] ?? { kind: "at_cost" };
+
+/**
+ * Expenses of months whose statement has gone out already, each with the terms of its own day. One made
+ * before there was an agreement is nobody's to pay here.
+ */
+export function lateExpenses(
+  expenses: readonly StatementExpense[],
+  versions: readonly AgreementTerms[],
+): LateExpense[] {
+  return expenses.flatMap((e) => {
+    const terms = segmentFor(versions, e.date);
+    return terms ? [{ ...e, version: terms.version, rule: ruleFor(terms, e) }] : [];
+  });
+}
+
+/** The last day of a period whose end is written as the day after it. */
+export const lastDay = (exclusiveTo: string): string => {
   const d = new Date(`${exclusiveTo}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
@@ -474,56 +540,6 @@ const byLine = (a: StatementLine, b: StatementLine): number =>
   cmp(a.description, b.description) ||
   a.amountMinor - b.amountMinor ||
   cmp(JSON.stringify(a.basis), JSON.stringify(b.basis));
-
-/**
- * STMT-4 / OWN-2: nights billed on a sent statement that no longer stand
- * (cancelled, or re-priced) become adjustment lines on the next statement,
- * each linking to the origin. `billed` is the ledger of (night, amount) per
- * sent statement; `current` is what the bookings say now.
- */
-export function restatementAdjustments(
-  billed: ReadonlyArray<{
-    statementId: string;
-    bookingId: string;
-    roomKey: string;
-    date: string;
-    amountMinor: number;
-  }>,
-  current: ReadonlyArray<{
-    roomKey: string;
-    date: string;
-    amountMinor: number;
-    status: "confirmed" | "cancelled";
-  }>,
-  asOf: string,
-): Array<{
-  id: string;
-  kind: "restatement";
-  date: string;
-  description: string;
-  amountMinor: number;
-  originStatementId: string;
-  originBookingId: string;
-}> {
-  const now = new Map(current.map((c) => [`${c.roomKey}:${c.date}`, c]));
-  const out = [];
-  for (const b of billed.slice().sort((x, y) => cmp(x.date, y.date) || cmp(x.roomKey, y.roomKey))) {
-    const c = now.get(`${b.roomKey}:${b.date}`);
-    const standing = c && c.status === "confirmed" ? c.amountMinor : 0;
-    const delta = standing - b.amountMinor;
-    if (delta === 0) continue;
-    out.push({
-      id: `restate:${b.statementId}:${b.roomKey}:${b.date}`,
-      kind: "restatement" as const,
-      date: asOf,
-      description: `${standing === 0 ? "Cancelled after statement" : "Re-priced after statement"}: night ${b.date} (statement ${b.statementId.slice(-6)})`,
-      amountMinor: delta,
-      originStatementId: b.statementId,
-      originBookingId: b.bookingId,
-    });
-  }
-  return out;
-}
 
 /** PAY-1: four-eyes above the org threshold; PAY-3 threshold and hold-back are already in the totals. */
 export function fourEyesRequired(amountMinor: number, thresholdMinor: number): boolean {

@@ -246,9 +246,16 @@ export interface TeamCopy {
   inviteButton: string;
   statementSubject: string;
   statementText: string;
+  /** Nothing is paid out this time: too little to be worth a transfer, or less than nothing. */
+  statementKept: string;
+  statementOwed: string;
   statementButton: string;
   property: string;
   due: string;
+  onNext: string;
+  ownerAnswerSubject: string;
+  ownerAnswerButton: string;
+  ownerAnswerNote: string;
   reportSubject: string;
   reportText: string;
   paymentFailedSubject: string;
@@ -282,10 +289,18 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
     inviteText: "{org} wants you to work with them on OTAbridge, where they run their properties.",
     inviteButton: "Accept the invitation",
     statementSubject: "Your statement for {period} is ready",
-    statementText: "The statement for {property} is ready to read. A copy stays in your portal.",
+    statementText: "The statement for {property} is attached. It also stays in your portal.",
+    statementKept:
+      "Nothing is paid out this time: the amount is small and is added to your next statement.",
+    statementOwed:
+      "More went out than came in, so nothing is paid out this time. The amount comes off your next statement.",
     statementButton: "Read the statement",
     property: "Property",
     due: "Due to you",
+    onNext: "On your next statement",
+    ownerAnswerSubject: "About your statement for {period}",
+    ownerAnswerButton: "Open the statement",
+    ownerAnswerNote: "The conversation stands on the statement’s page, where you can write back.",
     reportSubject: "{name}: your scheduled report",
     reportText: "The report “{report}” is attached. It has {rows} rows.",
     paymentFailedSubject: "Your payment did not go through",
@@ -377,6 +392,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "They arrive on {from} and leave on {to}. The calendar is already closed for those nights.",
         button: "See the calendar",
       },
+      owner_stay_back: {
+        subject: "{owner} gives nights at {property} back",
+        text: "They had kept {from} to {to} for themselves. The calendar is open again for those nights.",
+        button: "See the calendar",
+      },
       statement_dispute: {
         subject: "{owner} questions a statement",
         text: "It is the statement for {period}. Their note is on it.",
@@ -436,10 +456,19 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
     inviteText: "{org} souhaite travailler avec vous sur OTAbridge, où se gèrent ses logements.",
     inviteButton: "Accepter l’invitation",
     statementSubject: "Votre relevé de {period} est prêt",
-    statementText: "Le relevé de {property} est prêt. Une copie reste dans votre espace.",
+    statementText:
+      "Le relevé de {property} est joint à ce message. Il reste aussi dans votre espace.",
+    statementKept:
+      "Rien n’est versé cette fois : le montant est faible et s’ajoute à votre prochain relevé.",
+    statementOwed:
+      "Les dépenses dépassent les recettes, donc rien n’est versé cette fois. Le montant est déduit de votre prochain relevé.",
     statementButton: "Lire le relevé",
     property: "Logement",
     due: "À vous verser",
+    onNext: "Sur votre prochain relevé",
+    ownerAnswerSubject: "À propos de votre relevé de {period}",
+    ownerAnswerButton: "Ouvrir le relevé",
+    ownerAnswerNote: "L’échange se trouve sur la page du relevé, où vous pouvez répondre.",
     reportSubject: "{name} : votre rapport programmé",
     reportText: "Le rapport « {report} » est en pièce jointe. Il compte {rows} lignes.",
     paymentFailedSubject: "Votre paiement n’est pas passé",
@@ -531,6 +560,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
         text: "Arrivée le {from}, départ le {to}. Le calendrier est déjà fermé pour ces nuits.",
         button: "Voir le calendrier",
       },
+      owner_stay_back: {
+        subject: "{owner} rend des nuits à {property}",
+        text: "Le séjour prévu du {from} au {to} n’aura pas lieu. Le calendrier est rouvert pour ces nuits.",
+        button: "Voir le calendrier",
+      },
       statement_dispute: {
         subject: "{owner} conteste un relevé",
         text: "Il s’agit du relevé de {period}. Sa remarque y figure.",
@@ -588,10 +622,17 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
     inviteText: "تودّ {org} أن تعملوا معها على OTAbridge، حيث تدير عقاراتها.",
     inviteButton: "قبول الدعوة",
     statementSubject: "كشف حسابكم لشهر {period} جاهز",
-    statementText: "كشف حساب {property} جاهز للقراءة، وتبقى نسخة منه في بوابتكم.",
+    statementText: "كشف حساب {property} مرفق بهذه الرسالة، ويبقى أيضًا في بوابتكم.",
+    statementKept: "لا يُدفع شيء هذه المرة: المبلغ صغير ويُضاف إلى كشفكم القادم.",
+    statementOwed:
+      "المصروفات أكبر من الإيرادات، لذلك لا يُدفع شيء هذه المرة، ويُخصم المبلغ من كشفكم القادم.",
     statementButton: "قراءة الكشف",
     property: "العقار",
     due: "المستحق لكم",
+    onNext: "في كشفكم القادم",
+    ownerAnswerSubject: "بخصوص كشف حسابكم لشهر {period}",
+    ownerAnswerButton: "فتح الكشف",
+    ownerAnswerNote: "تجدون المحادثة في صفحة الكشف، ويمكنكم الرد من هناك.",
     reportSubject: "{name}: تقريركم المجدول",
     reportText: "التقرير «{report}» مرفق، وفيه {rows} سطرًا.",
     paymentFailedSubject: "لم تتم عملية الدفع",
@@ -681,6 +722,11 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
       owner_stay: {
         subject: "{owner} سيقيم في {property}",
         text: "الوصول {from} والمغادرة {to}. التقويم مغلق بالفعل لهذه الليالي.",
+        button: "عرض التقويم",
+      },
+      owner_stay_back: {
+        subject: "{owner} يعيد ليالي في {property}",
+        text: "كانت الإقامة من {from} إلى {to}. التقويم مفتوح من جديد لهذه الليالي.",
         button: "عرض التقويم",
       },
       statement_dispute: {

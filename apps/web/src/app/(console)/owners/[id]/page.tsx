@@ -1,29 +1,32 @@
 import { cache } from "react";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
-import { getLocale, getTranslations } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { periodName } from "@pms/jobs";
+import { Dots } from "@/components/dots";
 import {
   Card,
-  Checkbox,
+  Chip,
   DateInput,
   Field,
   Input,
-  Label,
   PageHeader,
   Select,
   SubmitButton,
 } from "@/components/ui";
+import { agreementInWords } from "@/server/agreement-words";
 import { guard } from "@/server/guard";
-import { EXPENSE_CATEGORIES } from "@/server/owners";
-import { fromTo, longDate, money, percent } from "@/lib/format";
+import { capital, fromTo, longDate, money } from "@/lib/format";
 import {
   addDocumentAction,
   generateStatementAction,
   grantPortalAction,
   loadOwner,
-  saveAgreementAction,
   setPayoutDetailsAction,
+  type OwnerDetail,
 } from "../owners.actions";
+import { AgreementForm } from "./agreement-form";
 
 /** One load per request: the title and the page read the same owner. */
 const ownerFor = cache((id: string) => guard(() => loadOwner({ id })));
@@ -37,43 +40,49 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 /** A language named in itself ("Français"); the code when the runtime does not know it. */
 const languageName = (code: string): string => {
   try {
-    const n = new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
-    return n.charAt(0).toLocaleUpperCase(code) + n.slice(1);
+    return capital(new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code, code);
   } catch {
     return code;
   }
 };
 
+/** The first day of the month `n` months from now. */
+const monthFromNow = (n: number): string => {
+  const d = new Date();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+type Agreement = OwnerDetail["agreements"][number];
+const STATE_TONE: Record<string, "warning" | "info" | "success" | "default"> = {
+  draft: "warning",
+  approved: "info",
+  sent: "success",
+  paid: "success",
+};
+
+/** Each agreement once, its versions from the newest to the oldest. */
+const byAgreement = (all: readonly Agreement[]): Agreement[][] => {
+  const groups = new Map<string, Agreement[]>();
+  for (const a of all) groups.set(a.agreementKey, [a, ...(groups.get(a.agreementKey) ?? [])]);
+  return [...groups.values()].map((g) => g.sort((a, b) => b.version - a.version));
+};
+
 /**
- * Owner detail: agreements with every term visible, portal access, payout destination, documents,
- * statements. Persona: the portfolio manager who reports to owners (spec 02).
+ * One owner (spec 17 §17.1), for the portfolio manager who answers to them (spec 02): their
+ * statements, what was agreed and since when, how to reach and pay them, and their papers.
  */
 export default async function OwnerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const t = await getTranslations("owners");
-  const tf = await getTranslations("financials");
-  const locale = await getLocale();
-  const v = await ownerFor(id);
+  const [v, t, locale, messages] = await Promise.all([
+    ownerFor(id),
+    getTranslations("owners"),
+    getLocale(),
+    getMessages(),
+  ]);
   if (!v) notFound();
-  const fmt = (minor: number, currency: string) => money(minor, currency, locale);
-  const pct = (bps: number) => percent(bps / 10_000, { locale });
-  const label = (group: string, k: string) =>
-    t.has(`${group}.${k}`) ? t(`${group}.${k}`) : k.replace(/_/g, " ");
-  const describeModel = (
-    m: { kind: string; rateBps?: number; amountMinor?: number },
-    currency: string,
-  ): string =>
-    m.kind === "commission_pct"
-      ? t("modelPct", { pct: pct(m.rateBps ?? 0) })
-      : m.kind === "fixed_fee"
-        ? t("splitFixedFee", { amount: fmt(m.amountMinor ?? 0, currency) })
-        : m.kind === "guaranteed_rent"
-          ? t("splitGuaranteed", { amount: fmt(m.amountMinor ?? 0, currency) })
-          : t("modelKind.tiered");
-  const lastMonth = new Date();
-  lastMonth.setUTCDate(1);
-  lastMonth.setUTCMonth(lastMonth.getUTCMonth() - 1);
-  const defaultPeriod = lastMonth.toISOString().slice(0, 10);
+  const agreements = byAgreement(v.agreements);
   return (
     <div className="flex flex-col gap-5" data-testid="owner-detail">
       <PageHeader
@@ -81,18 +90,200 @@ export default async function OwnerPage({ params }: { params: Promise<{ id: stri
         tabs={false}
         crumb={[{ href: "/owners", label: t("title") }, { label: v.owner.name }]}
       />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card className="space-y-3 text-sm">
-          <p>
-            {label("ownerType", v.owner.type)} · {v.owner.email ?? "—"} · {v.owner.phone ?? "—"} ·{" "}
-            {languageName(v.owner.locale)}
-          </p>
-          <p>
-            {t("payoutDestination")}:{" "}
-            <code data-testid="payout-masked">{v.owner.payoutDetailsMasked ?? "—"}</code>
-          </p>
-          <form action={setPayoutDetailsAction} className="flex flex-wrap items-end gap-2">
-            <input type="hidden" name="ownerId" value={v.owner.id} />
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col gap-5">
+          <Card title={t("statements")} contentClassName="flex flex-col">
+            {v.statements.length === 0 ? (
+              <p className="text-sm text-muted">{t("noStatements")}</p>
+            ) : null}
+            <ul className="divide-y divide-border">
+              {v.statements.slice(0, 12).map((s) => (
+                <li key={s.id}>
+                  <Link
+                    href={`/owners/statements/${s.id}`}
+                    className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-default"
+                    data-testid="owner-statement"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">
+                        {capital(periodName(s.periodFrom, s.periodTo, locale), locale)}
+                      </span>
+                      <span className="block truncate text-sm text-muted">
+                        <bdi>{s.propertyTitle}</bdi>
+                      </span>
+                    </span>
+                    <span className="flex flex-col-reverse items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+                      <span className="flex gap-1.5">
+                        {s.disputeState === "open" ? (
+                          <Chip color="danger" size="sm">
+                            {t("disputed")}
+                          </Chip>
+                        ) : null}
+                        <Chip color={STATE_TONE[s.state] ?? "default"} size="sm">
+                          {t(`statementState.${s.state}`)}
+                        </Chip>
+                      </span>
+                      <span className="min-w-20 text-end tabular-nums">
+                        {money(Number(s.totals.netDue ?? 0), s.currency, locale)}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card title={t("agreements")} contentClassName="flex flex-col gap-4">
+            {agreements.length === 0 ? (
+              <p className="text-sm text-muted">{t("noAgreements")}</p>
+            ) : null}
+            {agreements.map(([now, ...before]) =>
+              now ? <AgreementCard key={now.agreementKey} now={now} before={before} /> : null,
+            )}
+          </Card>
+        </div>
+        <Contact v={v} />
+      </div>
+      <details
+        open={agreements.length === 0}
+        className="rounded-card border border-border bg-surface"
+        data-testid="agreement-new"
+      >
+        <summary className="cursor-pointer px-5 py-4 font-display text-lg font-semibold select-none">
+          {agreements.length === 0 ? t("agreement.first") : t("newAgreement")}
+        </summary>
+        <div className="border-t border-border p-5">
+          <NextIntlClientProvider
+            locale={locale}
+            messages={{ owners: messages.owners, financials: messages.financials }}
+          >
+            {/* a saved agreement opens the form anew */}
+            <AgreementForm
+              key={v.agreements.length}
+              ownerId={v.owner.id}
+              homes={v.properties}
+              units={v.units}
+              agreements={agreements.flatMap(([now]) => (now ? [now] : []))}
+              thisMonth={monthFromNow(0)}
+              nextMonth={monthFromNow(1)}
+            />
+          </NextIntlClientProvider>
+        </div>
+      </details>
+    </div>
+  );
+}
+
+/** What was agreed about one listing, in sentences, and the statement of a month under it. */
+async function AgreementCard({ now, before }: { now: Agreement; before: Agreement[] }) {
+  const t = await getTranslations("owners");
+  const locale = await getLocale();
+  const since = (a: Agreement) =>
+    fromTo(
+      longDate(a.effectiveFrom, locale),
+      a.effectiveTo ? longDate(a.effectiveTo, locale) : t("openEnded"),
+      locale,
+    );
+  return (
+    <section className="rounded-xl border border-border p-4 text-sm" data-testid="agreement-row">
+      <h3 className="font-semibold">
+        <bdi>{now.propertyTitle}</bdi>
+      </h3>
+      <p className="text-muted">
+        <Dots parts={[since(now), before.length > 0 && t("version", { n: now.version })]} />
+      </p>
+      <ul className="mt-2 flex flex-col gap-0.5">
+        {await agreementInWords(now, "manager").then((all) =>
+          all.map((line) => <li key={line}>{line}</li>),
+        )}
+      </ul>
+      <form action={generateStatementAction} className="mt-3 flex flex-wrap items-center gap-2">
+        <input type="hidden" name="agreementKey" value={now.agreementKey} />
+        <Input
+          type="month"
+          name="periodMonth"
+          defaultValue={monthFromNow(-1).slice(0, 7)}
+          aria-label={t("period")}
+          data-testid="period-month"
+          className="w-44"
+        />
+        <SubmitButton variant="secondary" testId="generate-statement" size="sm">
+          {t("generateStatement")}
+        </SubmitButton>
+      </form>
+      {before.length > 0 ? (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-muted">{t("agreement.before")}</summary>
+          {before.map((a) => (
+            <Earlier key={a.id} a={a} since={since(a)} />
+          ))}
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
+async function Earlier({ a, since }: { a: Agreement; since: string }) {
+  const lines = await agreementInWords(a, "manager");
+  return (
+    <div className="mt-2 border-s-2 border-border ps-3">
+      <p className="text-muted">{since}</p>
+      <ul>
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** How to reach and pay the owner, whether they can sign in, and the papers they sent. */
+async function Contact({ v }: { v: OwnerDetail }) {
+  const t = await getTranslations("owners");
+  const locale = await getLocale();
+  const o = v.owner;
+  const row = (label: string, value: React.ReactNode) => (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="shrink-0 text-muted">{label}</dt>
+      <dd className="min-w-0 truncate text-end">{value}</dd>
+    </div>
+  );
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      <Card title={t("agreement.contact")} contentClassName="flex flex-col gap-4 text-sm">
+        <dl className="flex flex-col gap-2">
+          {row(
+            t("email"),
+            o.email ? (
+              <a href={`mailto:${o.email}`} className="hover:underline">
+                <bdi>{o.email}</bdi>
+              </a>
+            ) : (
+              <span className="text-warning-soft-foreground">{t("agreement.noEmail")}</span>
+            ),
+          )}
+          {o.phone
+            ? row(
+                t("phone"),
+                <a href={`tel:${o.phone}`} className="hover:underline">
+                  <bdi>{o.phone}</bdi>
+                </a>,
+              )
+            : null}
+          {row(t("locale"), languageName(o.locale))}
+          {row(t("type"), t(`ownerType.${o.type}`))}
+          {row(
+            t("payoutDestination"),
+            <bdi data-testid="payout-masked" className="tabular-nums">
+              {o.payoutDetailsMasked ?? "—"}
+            </bdi>,
+          )}
+        </dl>
+        <details open={!o.payoutDetailsMasked}>
+          <summary className="cursor-pointer font-semibold select-none">
+            {o.payoutDetailsMasked ? t("agreement.newAccount") : t("agreement.addAccount")}
+          </summary>
+          <form action={setPayoutDetailsAction} className="mt-3 flex flex-col gap-3">
+            <input type="hidden" name="ownerId" value={o.id} />
             <Field
               label={t("payoutDetails")}
               name="payoutDetails"
@@ -101,301 +292,77 @@ export default async function OwnerPage({ params }: { params: Promise<{ id: stri
               autoComplete="off"
               spellCheck={false}
               required={false}
-              className="min-w-64 flex-1"
             />
-            <SubmitButton variant="secondary" testId="save-payout-details" size="sm">
-              {t("save")}
-            </SubmitButton>
+            <div>
+              <SubmitButton variant="secondary" testId="save-payout-details" size="sm">
+                {t("save")}
+              </SubmitButton>
+            </div>
           </form>
-          <div className="flex flex-wrap items-center gap-2">
-            {v.owner.userId ? (
-              <span
-                className="rounded bg-success-soft px-2 py-0.5 text-xs text-success-soft-foreground"
-                data-testid="portal-granted"
-              >
-                {t("portalOn")}
-              </span>
-            ) : (
-              <form action={grantPortalAction}>
-                <input type="hidden" name="ownerId" value={v.owner.id} />
-                <SubmitButton variant="secondary" testId="grant-portal" size="sm">
-                  {t("grantPortal")}
-                </SubmitButton>
-              </form>
-            )}
-            <span className="text-xs text-muted">{t("portalHint")}</span>
-          </div>
-          <div>
-            <p className="font-medium">{t("documents")}</p>
-            {v.documents.length === 0 ? (
-              <p className="text-xs text-muted">{t("noDocuments")}</p>
-            ) : null}
-            {v.documents.map((d) => (
-              <p key={d.id} className="text-xs">
-                {label("docKind", d.kind)}: {d.filename}{" "}
-                {d.expiresAt ? `· ${t("expires")} ${d.expiresAt}` : ""}{" "}
-                {d.expiringSoon ? (
-                  <span className="text-warning-soft-foreground">⚠ {t("expiringSoon")}</span>
-                ) : null}
-              </p>
-            ))}
-            <form
-              action={addDocumentAction}
-              className="mt-2 flex flex-wrap items-center gap-2 text-xs"
+        </details>
+        <div className="flex flex-col items-start gap-2 border-t border-border pt-4">
+          {o.userId ? (
+            <Chip color="success" size="sm" data-testid="portal-granted">
+              {t("portalOn")}
+            </Chip>
+          ) : o.email ? (
+            <form action={grantPortalAction}>
+              <input type="hidden" name="ownerId" value={o.id} />
+              <SubmitButton variant="secondary" testId="grant-portal" size="sm">
+                {t("grantPortal")}
+              </SubmitButton>
+            </form>
+          ) : null}
+          <p className="text-xs text-muted">{t("portalHint")}</p>
+        </div>
+      </Card>
+      <Card title={t("documents")} contentClassName="flex flex-col gap-3 text-sm">
+        {v.documents.length === 0 ? <p className="text-muted">{t("noDocuments")}</p> : null}
+        {v.documents.map((d) => (
+          <div key={d.id} className="flex flex-wrap items-baseline gap-x-2">
+            <span className="font-semibold">{t(`docKind.${d.kind}`)}</span>
+            <a
+              href={d.storageRef}
+              download={d.filename}
+              className="min-w-0 truncate underline underline-offset-2"
             >
-              <input type="hidden" name="ownerId" value={v.owner.id} />
-              <Select name="kind" className="w-36" size="sm" aria-label={t("documentKind")}>
-                {(["contract", "insurance", "tax_form", "other"] as const).map((k) => (
-                  <option key={k} value={k}>
-                    {label("docKind", k)}
-                  </option>
-                ))}
-              </Select>
-              <input type="file" name="file" className="text-xs" aria-label={t("documentFile")} />
-              <DateInput name="expiresAt" aria-label={t("expiresOn")} />
+              <bdi>{d.filename}</bdi>
+            </a>
+            {d.expiresAt ? (
+              <span className={d.expiringSoon ? "text-warning-soft-foreground" : "text-muted"}>
+                {t("agreement.until", { day: longDate(d.expiresAt, locale) })}
+              </span>
+            ) : null}
+          </div>
+        ))}
+        <details>
+          <summary className="cursor-pointer font-semibold select-none">{t("addDocument")}</summary>
+          <form action={addDocumentAction} className="mt-3 flex flex-col gap-3">
+            <input type="hidden" name="ownerId" value={o.id} />
+            <Select
+              label={t("documentKind")}
+              name="kind"
+              defaultValue="contract"
+              options={(["contract", "insurance", "tax_form", "other"] as const).map((k) => ({
+                value: k,
+                label: t(`docKind.${k}`),
+              }))}
+            />
+            <input
+              type="file"
+              name="file"
+              required
+              aria-label={t("documentFile")}
+              className="block w-full text-sm text-muted file:me-3 file:cursor-pointer file:rounded-full file:border file:border-border-control file:bg-surface file:px-3.5 file:py-1.5 file:text-sm file:font-semibold file:text-foreground"
+            />
+            <DateInput name="expiresAt" label={t("expiresOn")} />
+            <div>
               <SubmitButton variant="secondary" size="sm">
                 {t("addDocument")}
               </SubmitButton>
-            </form>
-          </div>
-        </Card>
-        <Card className="space-y-2 text-sm" title={t("agreements")}>
-          {v.agreements.length === 0 ? (
-            <p className="text-xs text-muted">{t("noAgreements")}</p>
-          ) : null}
-          {v.agreements.map((a) => (
-            <div
-              key={a.id}
-              className="rounded border border-border p-2 text-xs"
-              data-testid="agreement-row"
-            >
-              <p className="font-medium">
-                {a.propertyTitle} · {t("version", { n: a.version })} ·{" "}
-                {fromTo(
-                  longDate(a.effectiveFrom, locale),
-                  a.effectiveTo ? longDate(a.effectiveTo, locale) : t("openEnded"),
-                  locale,
-                )}
-              </p>
-              <p>
-                {describeModel(
-                  a.model as { kind: string; rateBps?: number; amountMinor?: number },
-                  a.currency,
-                )}{" "}
-                · {t("basis")}: <strong>{label("basisLabel", a.commissionBasis)}</strong> ·{" "}
-                {t("cleaning")}: {label("cleaningKind", a.cleaningFees.kind)} · {t("ownerStays")}:{" "}
-                {label("ownerStayKind", a.ownerStays.kind)}
-                {a.ownerStayAllowanceNights !== null
-                  ? ` (${t("nightsFreeN", { n: a.ownerStayAllowanceNights })})`
-                  : ""}{" "}
-                ·{" "}
-                {t("payoutTerms", {
-                  frequency: label("frequency", a.payout.frequency),
-                  min: fmt(a.payout.minimumMinor, a.currency),
-                  holdBack: pct(a.payout.holdBackBps),
-                })}
-              </p>
-              <form
-                action={generateStatementAction}
-                className="mt-1 flex flex-wrap items-center gap-1"
-              >
-                <input type="hidden" name="agreementKey" value={a.agreementKey} />
-                <Input
-                  type="month"
-                  name="periodMonth"
-                  defaultValue={defaultPeriod.slice(0, 7)}
-                  aria-label={t("period")}
-                  data-testid="period-month"
-                />
-                <SubmitButton variant="secondary" testId="generate-statement" size="sm">
-                  {t("generateStatement")}
-                </SubmitButton>
-              </form>
             </div>
-          ))}
-          <p className="font-medium">{t("statements")}</p>
-          {v.statements.length === 0 ? (
-            <p className="text-xs text-muted">{t("noStatements")}</p>
-          ) : null}
-          {v.statements.map((s) => (
-            <p key={s.id} className="text-xs">
-              <Link className="underline" href={`/owners/statements/${s.id}`}>
-                {s.periodFrom.slice(0, 7)} · {s.propertyTitle}
-              </Link>{" "}
-              · {label("statementState", s.state)} · {fmt(Number(s.totals.netDue ?? 0), s.currency)}
-            </p>
-          ))}
-        </Card>
-      </div>
-      <Card title={t("newAgreement")}>
-        <form
-          action={saveAgreementAction}
-          className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3"
-          data-testid="agreement-form"
-        >
-          <input type="hidden" name="ownerId" value={v.owner.id} />
-          <Select label={t("property")} name="propertyId" required>
-            {v.properties.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title} ({p.currency})
-              </option>
-            ))}
-          </Select>
-          <Select label={t("newVersionOf")} name="agreementKey" defaultValue="">
-            <option value="">{t("newAgreementOption")}</option>
-            {[...new Map(v.agreements.map((a) => [a.agreementKey, a])).values()].map((a) => (
-              <option key={a.agreementKey} value={a.agreementKey}>
-                {a.propertyTitle} ({t("version", { n: a.version })})
-              </option>
-            ))}
-          </Select>
-          <Field label={t("effectiveFrom")} name="effectiveFrom" type="date" />
-          <Select label={t("model")} name="model" defaultValue="commission_pct">
-            {(["commission_pct", "fixed_fee", "tiered", "guaranteed_rent"] as const).map((k) => (
-              <option key={k} value={k}>
-                {label("modelKind", k)}
-              </option>
-            ))}
-          </Select>
-          <Field
-            label={t("commissionPct")}
-            name="commissionPct"
-            type="number"
-            inputMode="decimal"
-            defaultValue="20"
-            required={false}
-          />
-          <Select label={t("basis")} name="commissionBasis" defaultValue="net_of_ota_commission">
-            {(["gross", "net_of_ota_commission", "net_of_tax"] as const).map((k) => (
-              <option key={k} value={k}>
-                {label("basisLabel", k)}
-              </option>
-            ))}
-          </Select>
-          <Field label={t("fixedFee")} name="fixedFee" type="number" required={false} />
-          <Field label={t("guaranteedRent")} name="guaranteedRent" type="number" required={false} />
-          <Field label={t("tier1Upto")} name="tier1Upto" type="number" required={false} />
-          <Field label={t("tier1Rate")} name="tier1Rate" type="number" required={false} />
-          <Field label={t("tier2Rate")} name="tier2Rate" type="number" required={false} />
-          <fieldset className="grid grid-cols-2 gap-3 text-xs sm:col-span-2 sm:grid-cols-3 lg:col-span-3 lg:grid-cols-5">
-            <legend className="mb-1 font-medium">{t("deductibles")}</legend>
-            {EXPENSE_CATEGORIES.map((c) => {
-              const category = tf.has(`category.${c}`) ? tf(`category.${c}`) : c;
-              return (
-                <div key={c} className="flex flex-col gap-1.5">
-                  <Label htmlFor={`deductible_${c}`}>{category}</Label>
-                  <Select
-                    id={`deductible_${c}`}
-                    name={`deductible_${c}`}
-                    defaultValue={c === "consumables" ? "absorbed" : "at_cost"}
-                    size="sm"
-                  >
-                    {(["at_cost", "marked_up", "absorbed"] as const).map((k) => (
-                      <option key={k} value={k}>
-                        {label("passThrough", k)}
-                      </option>
-                    ))}
-                  </Select>
-                  <Input
-                    name={`markup_${c}`}
-                    type="number"
-                    inputMode="decimal"
-                    placeholder={t("markupPct")}
-                    aria-label={t("markupFor", { category })}
-                  />
-                </div>
-              );
-            })}
-          </fieldset>
-          <div className="flex flex-col gap-1.5">
-            <Select label={t("cleaning")} name="cleaningFees" defaultValue="kept">
-              {(["kept", "passed", "split"] as const).map((k) => (
-                <option key={k} value={k}>
-                  {label("cleaningKind", k)}
-                </option>
-              ))}
-            </Select>
-            <Input
-              name="cleaningOwnerPct"
-              type="number"
-              inputMode="decimal"
-              placeholder={t("ownerPctPlaceholder")}
-              aria-label={t("cleaningOwnerPct")}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Select label={t("ownerStays")} name="ownerStays" defaultValue="free">
-              {(["free", "at_cost", "rate"] as const).map((k) => (
-                <option key={k} value={k}>
-                  {label("ownerStayKind", k)}
-                </option>
-              ))}
-            </Select>
-            <Input
-              name="ownerStayNightly"
-              type="number"
-              inputMode="decimal"
-              placeholder={t("perNight")}
-              aria-label={t("ownerStayNightly")}
-            />
-          </div>
-          <Field
-            label={t("allowance")}
-            name="ownerStayAllowanceNights"
-            type="number"
-            required={false}
-          />
-          <Select label={t("payoutSchedule")} name="payoutFrequency" defaultValue="monthly">
-            {(["monthly", "fortnightly"] as const).map((k) => (
-              <option key={k} value={k}>
-                {label("frequency", k)}
-              </option>
-            ))}
-          </Select>
-          <Field
-            label={t("payoutDay")}
-            name="payoutDay"
-            type="number"
-            defaultValue="5"
-            required={false}
-          />
-          <Field
-            label={t("payoutMinimum")}
-            name="payoutMinimum"
-            type="number"
-            defaultValue="0"
-            required={false}
-          />
-          <Field
-            label={t("holdBackPct")}
-            name="holdBackPct"
-            type="number"
-            defaultValue="0"
-            required={false}
-          />
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <Checkbox name="vatOnFee">{t("vatOnFee")}</Checkbox>
-            <Input
-              name="vatRate"
-              type="number"
-              inputMode="decimal"
-              placeholder={t("vatPct")}
-              aria-label={t("vatRate")}
-              className="w-24"
-            />
-          </div>
-          <fieldset className="flex flex-wrap gap-x-4 gap-y-2 text-xs sm:col-span-2 lg:col-span-3">
-            <legend className="mb-1 font-medium">{t("units")}</legend>
-            {v.units.map((u) => (
-              <Checkbox key={u.id} name="unitIds" value={u.id}>
-                {u.name}
-              </Checkbox>
-            ))}
-          </fieldset>
-          <div className="sm:col-span-2 lg:col-span-3">
-            <SubmitButton testId="save-agreement">{t("saveAgreement")}</SubmitButton>
-          </div>
-        </form>
+          </form>
+        </details>
       </Card>
     </div>
   );

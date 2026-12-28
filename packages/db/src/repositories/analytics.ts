@@ -892,9 +892,21 @@ export class DrizzleAnalyticsRepository {
       currency: string;
     }>(
       this.tx,
-      sql`select st.id, st.property_id, p.title, st.period_from::text, st.currency,
+      // a correction is worth what the owner gets or gives back, and says what it did to the
+      // accommodation: all of it since the statement, so the last one of a stay speaks for those before
+      // it. One written before December 2026 is the accommodation itself, a line for every night.
+      sql`with restated as (
+            select l.basis->>'originStatementId' as statement_id, l.booking_id,
+              coalesce(
+                (array_agg((l.basis->>'accommodation')::bigint order by st2.period_from desc, l.seq desc)
+                  filter (where l.basis->>'accommodation' is not null))[1],
+                sum(l.amount_minor)) as amount
+            from owner_statement_line l join owner_statement st2 on st2.id = l.statement_id
+            where st2.org_id = ${this.orgId} and st2.state <> 'void' and l.kind = 'adjustment' and l.basis->>'kind' = 'restatement'
+            group by 1, 2)
+          select st.id, st.property_id, p.title, st.period_from::text, st.currency,
              coalesce((select sum(l.amount_minor) from owner_statement_line l where l.statement_id = st.id and l.kind = 'booking_revenue'), 0) as billed,
-             coalesce((select sum(l.amount_minor) from owner_statement_line l join owner_statement st2 on st2.id = l.statement_id where st2.agreement_key = st.agreement_key and st2.state <> 'void' and l.kind = 'adjustment' and l.basis->>'originStatementId' = st.id::text), 0) as restated,
+             coalesce((select sum(r.amount) from restated r where r.statement_id = st.id::text), 0) as restated,
              coalesce((select sum(f.room_revenue_minor) from fact_room_night f where f.property_id = st.property_id and f.status = 'confirmed' and f.date >= st.period_from and f.date < st.period_to), 0) as report
           from owner_statement st join property p on p.id = st.property_id
           join owner_agreement a on a.agreement_key = st.agreement_key and a.version = 1

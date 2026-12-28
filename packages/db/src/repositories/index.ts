@@ -254,6 +254,19 @@ export {
   type MovingStay,
   type SavedBrief,
 } from "./brief.js";
+export {
+  asAdjustment,
+  DrizzleOwnerCorrectionsRepository,
+  type WrittenLine,
+} from "./owner-corrections.js";
+export {
+  DrizzleOwnerHomesRepository,
+  type HomeClosure,
+  type HomeStay,
+  type OwnerHome,
+  type OwnerMonthFigures,
+} from "./owner-homes.js";
+export { ownerThread, type OwnerThread } from "./owner-threads.js";
 export { rightsOf, type Rights } from "./rights.js";
 export {
   DrizzlePhoneRepository,

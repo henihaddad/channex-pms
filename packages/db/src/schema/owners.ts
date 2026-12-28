@@ -270,6 +270,35 @@ export const ownerStatementNight = pgTable(
   ],
 );
 
+/**
+ * A line somebody of the team wrote for an owner: a correction, an agreement on a dispute, money the
+ * owner paid in. It belongs to the agreement and stands on its next draft (STMT-10).
+ */
+export const ownerAdjustment = pgTable(
+  "owner_adjustment",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    agreementKey: uuid("agreement_key").notNull(),
+    /** The statement it is about, when it was written from one. */
+    originStatementId: uuid("origin_statement_id").references(() => ownerStatement.id),
+    /** The statement it stands on; null until the next draft takes it. */
+    statementId: uuid("statement_id").references(() => ownerStatement.id),
+    text: text("text").notNull(),
+    /** Above zero for the owner, below zero at the owner's expense. */
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currency: text("currency").notNull(),
+    writtenBy: uuid("written_by").notNull(),
+    createdAt: ts("created_at").notNull().default(now()),
+  },
+  (t) => [
+    index("owner_adjustment_agreement_idx").on(t.agreementKey),
+    index("owner_adjustment_statement_idx").on(t.statementId),
+  ],
+);
+
 export const ownerPayout = pgTable(
   "owner_payout",
   {

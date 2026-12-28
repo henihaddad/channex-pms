@@ -48,6 +48,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { answerOwner } from "./owner-answers.js";
 import { checkInStates, keepsCodes, type CheckInState } from "./check-in.js";
 import { inWords } from "./guest-format.js";
 import { linksSentIn } from "./payment-requests.js";
@@ -463,6 +464,8 @@ export async function deliverOutbound(
           key: `message:${m.id}`,
         });
         providerMessageId = `mail:${m.id}`;
+      } else if (m.provider === "owner") {
+        providerMessageId = await answerOwner(deps, orgId, { ...m, body: entry.body });
       } else {
         const ref = await deps.provider.sendMessage(
           {

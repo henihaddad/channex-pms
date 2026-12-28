@@ -3,16 +3,15 @@ import {
   fourEyesRequired,
   Money,
   periodEndingBefore,
-  restatementAdjustments,
   type Clock,
   type Crypto,
   type Mailer,
   type PayoutProvider,
-  type StatementInput,
   type StatementResult,
 } from "@pms/core";
 import {
   asSystem,
+  DrizzleOwnerCorrectionsRepository,
   DrizzleOwnerRepository,
   rawRows,
   sql,
@@ -25,7 +24,9 @@ import type { Logger } from "@pms/runtime";
 import type { TxRunner } from "./channels.js";
 import { notifyTeam } from "./notifications.js";
 import { PAYOUT_REASON, payoutReason } from "./payout-reasons.js";
-import { pdfDataUri, textPdf } from "./statement-pdf.js";
+import { paperFormat, statementDocument } from "./statement-document.js";
+import { statementInput } from "./statement-input.js";
+import { pdfDataUri } from "./statement-pdf.js";
 
 export interface OwnerDeps {
   db: Db;
@@ -42,70 +43,6 @@ const repoFor = (deps: OwnerDeps, tx: Tx, orgId: string) =>
   new DrizzleOwnerRepository(tx, orgId, deps.crypto);
 const money = (minor: number, currency: string): string =>
   `${Money.of(minor, currency).toDecimalString()} ${currency}`;
-
-/**
- * Build the engine's input for one agreement key and period, entirely from the
- * recorded terms and the ledgers (AGR-3): nights, approved expenses, owner
- * stays, restatements of nights billed on sent statements, and the previous
- * statement's hold-back. Pure data out; the caller runs `computeStatement`.
- */
-export async function statementInput(
-  repo: DrizzleOwnerRepository,
-  agreementKey: string,
-  period: { from: string; to: string },
-  asOf: string,
-  currentDraftId: string | null,
-): Promise<{
-  input: StatementInput;
-  ownerId: string;
-  propertyId: string;
-  previousId: string | null;
-} | null> {
-  const segments = await repo.segmentsFor(agreementKey, period);
-  const latest = segments.at(-1);
-  if (!latest) return null;
-  const nights = (await Promise.all(segments.map((s) => repo.nightsFor(s, period)))).flat();
-  // a night belongs to one segment: the terms in force on its date; dedupe across segments by (room, date)
-  const seen = new Set<string>();
-  const uniqueNights = nights.filter((n) => {
-    const k = `${n.roomKey}:${n.date}`;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-  const expenses = (
-    await Promise.all(segments.map((s) => repo.approvedExpensesFor(s, period, currentDraftId)))
-  ).flat();
-  const uniqueExpenses = expenses.filter((e, i) => expenses.findIndex((x) => x.id === e.id) === i);
-  const ownerStays = await repo.ownerStayNightsFor(latest, period);
-  const billed = await repo.billedNights(agreementKey);
-  const current = await repo.currentNightStates([...new Set(billed.map((b) => b.bookingId))]);
-  const already = await repo.billedAdjustmentIds(agreementKey, currentDraftId);
-  const adjustments = restatementAdjustments(billed, current, asOf).filter(
-    (a) => !already.has(a.id),
-  );
-  const previous = await repo.previousStatement(agreementKey, period.from);
-  return {
-    input: {
-      period,
-      currency: latest.currency,
-      segments,
-      nights: uniqueNights,
-      expenses: uniqueExpenses,
-      ownerStays,
-      adjustments,
-      holdBackReleasedMinor: previous ? Number(previous.totals.holdBackRetained ?? 0) : 0,
-      ownerStayNightsUsedBefore: await repo.ownerStayNightsUsedBefore(
-        latest.ownerId,
-        latest.propertyId,
-        period.from,
-      ),
-    },
-    ownerId: latest.ownerId,
-    propertyId: latest.propertyId,
-    previousId: previous?.id ?? null,
-  };
-}
 
 /** Review aids (STMT-5): what looks different from last period. */
 export function anomalies(
@@ -139,19 +76,20 @@ export async function generateStatement(
   period: { from: string; to: string },
   run: TxRunner = (fn) => asSystem(deps.db, orgId, fn),
 ): Promise<{ id: string; changed: boolean; netDue: number } | null> {
-  const asOf = deps.clock.today("UTC").toString();
   return run(async (tx) => {
     const repo = repoFor(deps, tx, orgId);
     const [draft] = (await repo.statements({ agreementKey })).filter(
       (s) => s.periodFrom === period.from && s.state === "draft",
     );
-    const built = await statementInput(repo, agreementKey, period, asOf, draft?.id ?? null);
+    const built = await statementInput(
+      { tx, orgId, repo },
+      agreementKey,
+      period,
+      draft?.id ?? null,
+    );
     if (!built) return null;
     const result = computeStatement(built.input);
     const inputHash = deps.crypto.sha256Hex(JSON.stringify(built.input));
-    const previous = built.previousId
-      ? ((await repo.statements({ agreementKey })).find((s) => s.id === built.previousId) ?? null)
-      : null;
     const saved = await repo.saveDraft({
       ownerId: built.ownerId,
       agreementKey,
@@ -159,10 +97,76 @@ export async function generateStatement(
       result,
       inputHash,
       nights: built.input.nights,
-      anomalies: anomalies(result, previous),
-      previousStatementId: built.previousId,
+      anomalies: anomalies(result, built.previous),
+      previousStatementId: built.previous?.id ?? null,
     });
+    await new DrizzleOwnerCorrectionsRepository(tx, orgId).standOn(
+      saved.id,
+      built.written.map((w) => w.id),
+    );
     return { id: saved.id, changed: saved.changed, netDue: result.totals.netDue };
+  });
+}
+
+/** Works the open drafts of an agreement out again, after something they are made of has changed. */
+async function refreshDrafts(
+  deps: OwnerDeps,
+  orgId: string,
+  agreementKey: string,
+  tx: Tx,
+): Promise<void> {
+  const open = await repoFor(deps, tx, orgId).statements({ agreementKey, state: "draft" });
+  // the earlier one first: what it carries forward belongs on the later one
+  for (const d of open.sort((a, b) => a.periodFrom.localeCompare(b.periodFrom)))
+    await generateStatement(
+      deps,
+      orgId,
+      agreementKey,
+      { from: d.periodFrom, to: d.periodTo },
+      (fn) => fn(tx),
+    );
+}
+
+/**
+ * STMT-10: a line somebody writes by hand, for the owner (above zero) or at the owner's expense. It
+ * stands on the draft it was written on. A statement that has gone out never changes (INV-13), so
+ * there it is kept for the next one and says which statement it is about.
+ */
+export async function writeStatementLine(
+  deps: OwnerDeps,
+  orgId: string,
+  line: { statementId: string; text: string; amountMinor: number; by: string },
+  run: TxRunner = (fn) => asSystem(deps.db, orgId, fn),
+): Promise<"written" | "next" | "not_found" | "approved"> {
+  return run(async (tx) => {
+    const st = await repoFor(deps, tx, orgId).statement(line.statementId);
+    if (!st) return "not_found";
+    if (st.state === "approved") return "approved";
+    const draft = st.state === "draft";
+    await new DrizzleOwnerCorrectionsRepository(tx, orgId).write({
+      agreementKey: st.agreementKey,
+      originStatementId: draft ? null : st.id,
+      text: line.text,
+      amountMinor: line.amountMinor,
+      currency: st.currency,
+      by: line.by,
+    });
+    await refreshDrafts(deps, orgId, st.agreementKey, tx);
+    return draft ? "written" : "next";
+  });
+}
+
+/** Takes a line written by hand away again; one that stands on an approved or sent statement stays. */
+export async function takeBackStatementLine(
+  deps: OwnerDeps,
+  orgId: string,
+  id: string,
+  run: TxRunner = (fn) => asSystem(deps.db, orgId, fn),
+): Promise<boolean> {
+  return run(async (tx) => {
+    const key = await new DrizzleOwnerCorrectionsRepository(tx, orgId).takeBack(id);
+    if (key) await refreshDrafts(deps, orgId, key, tx);
+    return key !== null;
   });
 }
 
@@ -224,82 +228,6 @@ export async function generateDueStatements(
   return out;
 }
 
-/** Statement text for the PDF and the mail: every line, the segments and the basis printed (STMT-1, STMT-6). */
-export function renderStatementText(
-  st: {
-    ownerName: string;
-    propertyTitle: string;
-    periodFrom: string;
-    periodTo: string;
-    currency: string;
-    totals: Record<string, number>;
-    segments: unknown[];
-    warnings: string[];
-  },
-  lines: Array<{
-    date: string;
-    kind: string;
-    description: string;
-    amountMinor: number;
-    agreementVersion: number;
-  }>,
-): string[] {
-  const out: string[] = [];
-  const to = new Date(Date.parse(st.periodTo) - 86_400_000).toISOString().slice(0, 10);
-  out.push(
-    `Owner: ${st.ownerName}`,
-    `Property: ${st.propertyTitle}`,
-    `Period: ${st.periodFrom} to ${to}`,
-    `Currency: ${st.currency}`,
-    "",
-  );
-  for (const seg of st.segments as Array<{
-    version: number;
-    from: string;
-    to: string;
-    commissionBasis: string;
-    model: { kind: string; rateBps?: number; amountMinor?: number };
-  }>) {
-    const m = seg.model;
-    const how =
-      m.kind === "commission_pct"
-        ? `${String((m.rateBps ?? 0) / 100)}% commission`
-        : m.kind === "fixed_fee"
-          ? `fixed fee ${money(m.amountMinor ?? 0, st.currency)}`
-          : m.kind === "guaranteed_rent"
-            ? `guaranteed rent ${money(m.amountMinor ?? 0, st.currency)}`
-            : "tiered commission";
-    out.push(
-      `Agreement v${String(seg.version)} (${seg.from} to ${seg.to}): ${how} on ${seg.commissionBasis.replace(/_/g, " ")} basis`,
-    );
-  }
-  out.push("", "Lines");
-  for (const l of lines)
-    out.push(
-      `  ${l.date}  ${l.kind.padEnd(16)} ${l.description.slice(0, 60).padEnd(60)} ${money(l.amountMinor, st.currency).padStart(16)}`,
-    );
-  const t = st.totals;
-  out.push(
-    "",
-    `Gross booking revenue          ${money(t.grossRevenue ?? 0, st.currency)}`,
-    `- OTA commission               ${money(t.otaCommission ?? 0, st.currency)}`,
-    `- Taxes withheld by OTA        ${money(t.withheldTax ?? 0, st.currency)}`,
-    `= Revenue basis                ${money(t.revenueBasis ?? 0, st.currency)}`,
-    `- Management fee               ${money(t.managementFee ?? 0, st.currency)}`,
-    `- VAT on fee                   ${money(t.feeVat ?? 0, st.currency)}`,
-    `- Rebillable expenses          ${money(t.expenses ?? 0, st.currency)}`,
-    `+ Cleaning fees to owner       ${money(t.cleaning ?? 0, st.currency)}`,
-    `- Owner stay charges           ${money(t.ownerStays ?? 0, st.currency)}`,
-    `+/- Adjustments                ${money(t.adjustments ?? 0, st.currency)}`,
-    `+ Hold-back released           ${money(t.holdBackReleased ?? 0, st.currency)}`,
-    `- Hold-back retained           ${money(t.holdBackRetained ?? 0, st.currency)}`,
-    `= Net due to owner             ${money(t.netDue ?? 0, st.currency)}`,
-    `Payable now                    ${money(t.payable ?? 0, st.currency)}`,
-  );
-  if (st.warnings.length) out.push("", ...st.warnings.map((w) => `Note: ${w}`));
-  return out;
-}
-
 /** STMT-5 send: PDF, portal (the row itself) and email; the state moves to `sent` and the statement freezes (INV-13). */
 export async function sendStatement(
   deps: OwnerDeps,
@@ -312,26 +240,81 @@ export async function sendStatement(
     const st = await repo.statement(statementId);
     if (!st) throw new Error("statement not found");
     const owner = await repo.owner(st.ownerId);
-    const text = renderStatementText(st, st.lines);
-    const pdf = textPdf(text, { title: `Owner statement ${st.periodFrom.slice(0, 7)}` });
+    const [org] = await rawRows<{ name: string }>(
+      tx,
+      sql`select name from organization where id = ${orgId}`,
+    );
+    const locale = owner?.locale ?? "en";
+    const pdf = statementDocument(st, {
+      organization: org?.name ?? "",
+      locale,
+      issued: deps.clock.now().toString(),
+    });
     await repo.markSent(statementId, pdfDataUri(pdf));
     let mailedTo: string | null = null;
     if (owner?.email) {
       mailedTo = owner.email;
+      const total = (key: string) => Number(st.totals[key] ?? 0);
+      const month = st.periodFrom.slice(0, 7);
       await deps.mailer.send({
         to: owner.email,
         template: "owner_statement",
         locale: owner.locale,
         params: {
-          period: st.periodFrom.slice(0, 7),
+          period: month,
           property: st.propertyTitle,
-          netDue: money(Number(st.totals.netDue ?? 0), st.currency),
+          netDue: paperFormat(locale, st.currency).money(total("netDue")),
+          // nothing is paid out this time, so the mail does not read as if it were
+          ...(total("payable") > 0 ? {} : { carried: total("netDue") < 0 ? "owed" : "kept" }),
           portalUrl: `${deps.appUrl ?? ""}/owner/statements/${statementId}`,
+          attachment: pdfDataUri(pdf),
+          attachmentName: `statement-${month}.pdf`,
         },
       });
     }
     return { pdfBytes: pdf.length, mailedTo };
   });
+}
+
+/**
+ * STMT-5: month end, several drafts approved in one go. A draft that carries a flag is left for
+ * somebody to read, whatever the page showed that asked for it.
+ */
+export async function approveStatements(
+  deps: OwnerDeps,
+  tx: Tx,
+  orgId: string,
+  ids: readonly string[],
+  by: string,
+): Promise<number> {
+  const repo = repoFor(deps, tx, orgId);
+  const clear = (await repo.statements({ state: "draft" })).filter(
+    (s) => ids.includes(s.id) && s.anomalies.length === 0,
+  );
+  for (const s of clear) await repo.approve(s.id, by);
+  return clear.length;
+}
+
+/** The same for sending. A mail that does not go out holds back its own statement, and no other. */
+export async function sendStatements(
+  deps: OwnerDeps,
+  orgId: string,
+  ids: readonly string[],
+  run: TxRunner = (fn) => asSystem(deps.db, orgId, fn),
+): Promise<{ sent: number; failed: number }> {
+  const out = { sent: 0, failed: 0 };
+  for (const id of ids)
+    try {
+      await sendStatement(deps, orgId, id, run);
+      out.sent++;
+    } catch (e) {
+      out.failed++;
+      deps.log.error(
+        { orgId, statementId: id, err: e instanceof Error ? e.message : String(e) },
+        "statement.send.failed",
+      );
+    }
+  return out;
 }
 
 /** STMT-5: approved statements go out by themselves after N days when the org enables it (default 7). */
@@ -356,10 +339,7 @@ export async function autoSendStatements(deps: OwnerDeps, orgId?: string): Promi
         Number((await repo.orgSetting("statement_auto_send_days")) ?? 7),
       );
     });
-    for (const id of ids) {
-      await sendStatement(deps, org, id);
-      sent++;
-    }
+    sent += (await sendStatements(deps, org, ids)).sent;
   }
   return sent;
 }

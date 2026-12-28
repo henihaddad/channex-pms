@@ -209,7 +209,19 @@ function teamContent(
     case "owner_statement":
       return {
         ...plain(c.statementSubject, c.statementText, c.statementButton),
-        facts: v.netDue ? [[c.due, v.netDue]] : [],
+        paragraphs: [
+          fill(c.statementText, v),
+          ...(v.carried ? [v.carried === "owed" ? c.statementOwed : c.statementKept] : []),
+        ],
+        facts: v.netDue ? [[v.carried ? c.onNext : c.due, v.netDue]] : [],
+      };
+    case "owner_message":
+      return {
+        ...plain(c.ownerAnswerSubject, "", c.ownerAnswerButton),
+        // the manager's own words
+        paragraphs: (mail.params.body ?? "").split(/\n{2,}/).filter((p) => p.trim() !== ""),
+        facts: v.property ? [[c.property, v.property]] : [],
+        notes: [c.ownerAnswerNote],
       };
     case "scheduled_report":
       return plain(c.reportSubject, c.reportText);
@@ -260,7 +272,8 @@ function attachmentsOf(mail: Mail): MailAttachment[] {
   const data = /^data:([\w/+.-]+);base64,(.*)$/s.exec(mail.params.attachment ?? "");
   if (data)
     out.push({
-      filename: data[1] === "application/pdf" ? "report.pdf" : "report.csv",
+      filename:
+        mail.params.attachmentName ?? (data[1] === "application/pdf" ? "report.pdf" : "report.csv"),
       contentType: data[1]!,
       base64: data[2]!,
     });

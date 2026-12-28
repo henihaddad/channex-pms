@@ -124,10 +124,13 @@ export async function openTestHouse(slug: string) {
     }
   }
 
-  /** A home of its own, live and priced, which the helpers below then use. */
+  /**
+   * A home of its own, live and priced, which the helpers below then use. With `flats` it is a
+   * building of that many alike, booked by kind.
+   */
   async function newListing(
-    o: { address?: Record<string, string>; timezone?: string } = {},
-  ): Promise<Listing> {
+    o: { address?: Record<string, string>; timezone?: string; flats?: number } = {},
+  ): Promise<Listing & { units: string[] }> {
     nth++;
     const created = await withTenant(
       handle.db,
@@ -146,9 +149,16 @@ export async function openTestHouse(slug: string) {
           },
           {
             title: `Chiado Loft ${String(nth)}`,
-            kind: "single_unit",
+            kind: o.flats ? "multi_unit" : "single_unit",
             currency: "EUR",
             timezone: o.timezone ?? "Europe/Lisbon",
+            ...(o.flats
+              ? {
+                  roomTypes: [
+                    { title: "Flat", countOfRooms: o.flats, occAdults: 2, occChildren: 0 },
+                  ],
+                }
+              : {}),
           },
         ),
     );
@@ -159,6 +169,7 @@ export async function openTestHouse(slug: string) {
       ratePlanId: created.value.ratePlans[0]!.id,
       unitId: created.value.units[0]!.id,
     };
+    const listing = { ...at, units: created.value.units.map((u) => u.id) };
     await run(async (tx) => {
       await tx.update(schema.property).set({ state: "live" });
       if (o.address)
@@ -170,7 +181,7 @@ export async function openTestHouse(slug: string) {
       );
     });
     await work();
-    return at;
+    return listing;
   }
 
   /** A booking made at the desk, with a door code. */

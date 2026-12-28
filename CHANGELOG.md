@@ -57,6 +57,37 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+- Owner statements took too much, too little or nothing at all when something came in late (personas: the
+  property owner and finance, spec 02 and 17 §17.2, §17.4):
+  - a night that was cancelled or changed in price after its statement had gone out was taken back at its
+    full price, so the owner paid for the channel's fee and the manager's commission on it, and a second
+    change of the same night was dropped without a word;
+  - a guaranteed rent came out too low by what the channel had kept;
+  - an amount below the minimum payout was "carried forward" and never reached another statement, and
+    neither did a statement that ended below zero;
+  - an expense approved after the statement of its month was never billed, and a stay that came in late for
+    a month that was closed was never paid to the owner.
+
+  The next draft puts all of it right, also for statements that have gone out already: look at it before
+  you approve it. Each correction is one line for each stay, with its reason. Migration
+  `0051_owner_adjustments`.
+
+- An owner who questioned a statement was never answered: the box to write in was switched off (personas:
+  the property owner and the portfolio manager, spec 02 and 17 PORT-2). The answer goes out by mail now and stands on
+  the statement's page, for both.
+
+- In the portal an owner of a whole house *and* of one flat in a building saw the stays in every flat of that
+  building; closed nights, issues and reviews were never narrowed to their flat; and a former owner went
+  on seeing the stays of a home that had changed hands (persona: the property owner, spec 02 and 17 PORT-1). What is
+  theirs is decided in one place now, agreement by agreement and day by day. Reviews that Airbnb still
+  hides are not shown before Airbnb shows them.
+
+- Nights an owner kept for themselves closed the first flat of the building, whoever it belonged to, and
+  were refused as soon as any flat was booked on them (persona: the property owner, spec 02 and 17 PORT-3).
+
+- When approved statements go out by themselves at night, one refused mail no longer holds back every
+  statement after it (persona: finance, spec 02 and 17 STMT-5).
+
 - Opening *Payouts* or the Airbnb import asked for the password and then led somewhere else instead of to the
   page (persona: finance, spec 02 §2.6). Channels and Sync health no longer say that every night matches
   before anything was compared (persona: the operator who reads Sync health, spec 05 CX-8).
@@ -337,6 +368,16 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+- Month end for owners (personas: finance and the portfolio manager, spec 02 and 17 §17.1, §17.2): approve
+  every draft without a flag in one press and send them all in a second one; a statement as a proper PDF in
+  the owner's language (English or French), attached to the mail; a line written by hand, on a draft or for
+  the next statement; and an agreement form that shows only the fields that matter, starts from the terms in
+  force and says what a month would leave the owner while the terms are typed.
+
+- The owner portal (persona: the property owner, spec 02 and 17 §17.5): a month calendar for each home on
+  which two taps keep nights for themselves, and one press gives them back; their agreement in plain
+  sentences; and the same statement as the manager's, down to the receipt.
+
 
 - **OTAbridge on the phone** (Today → On your phone, spec 09 §9.13; personas: the owner-operator, the
   property manager, guest relations, the operations coordinator, and the cleaner). The console, the

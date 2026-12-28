@@ -105,12 +105,14 @@ export {
   type FirstResponseKpi,
 } from "./messaging.js";
 export {
-  statementInput,
   anomalies,
   generateStatement,
   generateDueStatements,
-  renderStatementText,
   sendStatement,
+  sendStatements,
+  writeStatementLine,
+  takeBackStatementLine,
+  approveStatements,
   autoSendStatements,
   carryOutLatePayouts,
   carryOutPayout,
@@ -120,9 +122,20 @@ export {
   expenseFromIssue,
   type OwnerDeps,
 } from "./owners.js";
+export { bookOwnerStay, giveOwnerStayBack, type OwnerStayAsk } from "./owner-stays.js";
 export { payoutReason } from "./payout-reasons.js";
 export { tellOfUnmappedBooking } from "./unmapped.js";
 export { textPdf, pdfDataUri } from "./statement-pdf.js";
+export { statementDocument, paperFormat } from "./statement-document.js";
+export {
+  statementPaper,
+  periodName,
+  type PaperItem,
+  type PaperNote,
+  type PaperStay,
+  type StatementPaper,
+} from "./statement-paper.js";
+export { statementWords, type StatementWords } from "./statement-words.js";
 export {
   rollup,
   nightlyRollups,

@@ -51,9 +51,9 @@ export async function orgsWithAutopilot(db: Db): Promise<string[]> {
   return rows.map((r) => r.org_id);
 }
 
-/** Can write to this guest at all: Airbnb, Booking.com, Expedia and our own mail. */
+/** Can write to this guest at all: Airbnb, Booking.com, Expedia and our own mail. An owner is no guest. */
 const reachable = (t: Pick<AutopilotThreadRow, "provider">): boolean =>
-  channelCapabilities(t.provider).messaging;
+  t.provider !== "owner" && channelCapabilities(t.provider).messaging;
 
 /** Where a fresh decision starts its life. */
 function firstState(decision: AutopilotDecision): AutopilotState {

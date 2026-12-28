@@ -51,7 +51,15 @@ const MAILS: Record<string, Record<string, string>> = {
   owner_statement: {
     period: "2026-11",
     property: "Chiado Loft",
-    netDue: "1,204.50 EUR",
+    netDue: "€1,204.50",
+    portalUrl: `${APP}/owner/statements/s1`,
+    attachment: `data:application/pdf;base64,${Buffer.from("%PDF-1.4").toString("base64")}`,
+    attachmentName: "statement-2026-11.pdf",
+  },
+  owner_message: {
+    period: "2026-11",
+    property: "Chiado Loft",
+    body: "Hello Helena,\n\nyou are right about the boiler. It comes off the next statement.",
     portalUrl: `${APP}/owner/statements/s1`,
   },
   scheduled_report: {
@@ -148,6 +156,27 @@ describe("mail", () => {
       contentType: "text/csv",
     });
     expect(report.text + report.html).not.toContain("base64");
+    const statement = renderMail(mail("owner_statement", "fr"), APP);
+    expect(statement.attachments[0]).toMatchObject({
+      filename: "statement-2026-11.pdf",
+      contentType: "application/pdf",
+    });
+  });
+
+  it("does not promise an owner money that is not paid out this time", () => {
+    const statement = (carried?: string) =>
+      renderMail(
+        mail("owner_statement", "en", {
+          ...MAILS.owner_statement!,
+          ...(carried ? { netDue: "€38", carried } : {}),
+        }),
+        APP,
+      ).text;
+    expect(statement()).toContain("Due to you: €1,204.50");
+    expect(statement("kept")).toContain("On your next statement: €38");
+    expect(statement("kept")).toContain("Nothing is paid out this time");
+    expect(statement("owed")).toContain("comes off your next statement");
+    expect(statement("owed")).not.toContain("Due to you");
   });
 
   it("keeps a guest's text as text", () => {

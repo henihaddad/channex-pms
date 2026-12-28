@@ -10,6 +10,8 @@ const CAPS: Record<string, ChannelCapabilities> = {
   airbnb: { attachments: true, closeThread: false, noReplyNeeded: false, messaging: true },
   expedia: { attachments: false, closeThread: true, noReplyNeeded: false, messaging: true },
   direct: { attachments: true, closeThread: true, noReplyNeeded: false, messaging: true },
+  // an owner who questions a statement: answered by our own mail and on the statement's page
+  owner: { attachments: false, closeThread: false, noReplyNeeded: false, messaging: true },
 };
 const NONE: ChannelCapabilities = {
   attachments: false,

@@ -119,7 +119,9 @@ export default async function OwnersPage() {
           {t("noAgreementYet")}
         </span>
       ) : (
-        latestByKey.map((a) => split(a.model, a.commissionBasis, a.currency)).join(" · ")
+        [...new Set(latestByKey.map((a) => split(a.model, a.commissionBasis, a.currency)))].join(
+          " · ",
+        )
       ),
       forPeriod.length ? payable : "—",
       shown ? (

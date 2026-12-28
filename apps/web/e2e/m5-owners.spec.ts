@@ -106,7 +106,6 @@ test("owner agreement → statement → send → owner portal → dispute → pa
   await page.getByTestId("owner-row").getByRole("link", { name: "Rui Owner" }).click();
   await page.getByTestId("period-month").fill(month);
   await page.getByTestId("generate-statement").click();
-  await page.getByRole("link", { name: `${month} · Owner Flat` }).click();
   await expect(page.getByTestId("statement-detail")).toHaveAttribute("data-state", "draft");
   await expect(
     page.locator('[data-testid="statement-lines"] tr[data-kind="booking_revenue"]'),
@@ -117,7 +116,12 @@ test("owner agreement → statement → send → owner portal → dispute → pa
   const statementUrl = page.url();
   await page.getByTestId("approve-statement").click();
   await expect(page.getByTestId("statement-detail")).toHaveAttribute("data-state", "approved");
-  await page.getByTestId("send-statement").click();
+  // the list sends every approved one with one press
+  await page.goto("/owners/statements");
+  await page.getByTestId("send-several").click();
+  await page.getByTestId("send-several-confirm").click();
+  await expect(page.getByTestId("statements-sent")).toContainText("1 statement has gone out");
+  await page.goto(statementUrl);
   await expect(page.getByTestId("statement-detail")).toHaveAttribute("data-state", "sent");
   await expect(page.getByTestId("pdf-link")).toBeVisible();
   const netDue = await page.locator('[data-total="netDue"]').textContent();
@@ -152,36 +156,72 @@ test("owner agreement → statement → send → owner portal → dispute → pa
   expect(opened.headers()["content-type"]).toBe("application/pdf");
   expect(await opened.text()).toContain("boiler service, 80 EUR");
   expect((await request.get(paper!, { maxRedirects: 0 })).status()).not.toBe(200);
-  // PORT-1: no guest surname or email anywhere on the portal
-  await owner.goto("/owner/calendar");
+  // PORT-1: who stayed, by first name; no guest surname or email anywhere on the portal
+  await owner.goto(`/owner/calendar?month=${arr.slice(0, 7)}`);
+  await expect(owner.getByTestId("owner-booking")).toContainText("Ana");
   await expect(owner.getByTestId("owner-portal")).not.toContainText("Silva");
   await expect(owner.getByTestId("owner-portal")).not.toContainText("@example.com");
-  // PORT-3: an owner stay blocks inventory
+  // PORT-3: a tap on a free night, and it is theirs: closed on every channel
   const stayFrom = iso(new Date(Date.now() + 20 * 86_400_000));
   const stayLastNight = iso(new Date(Date.now() + 21 * 86_400_000));
+  const kept = owner.locator('[data-testid="owner-block"][data-reason="owner_stay"]');
+  await owner.goto(`/owner/calendar?month=${stayFrom.slice(0, 7)}`);
+  await owner.locator(`button[data-night="${stayFrom}"]`).click();
+  await expect(owner.getByTestId("date-lastNight")).toHaveValue(stayFrom);
+  await owner.getByTestId("block-owner-stay").click();
+  await expect(kept).toHaveCount(1);
+  await expect(owner.locator(`button[data-night="${stayFrom}"]`)).toHaveCount(0);
+  // PORT-3a: given back it is free again
+  await owner.getByTestId("give-back").click();
+  await owner.getByTestId("give-back-confirm").click();
+  await expect(kept).toHaveCount(0);
+  await expect(owner.locator(`button[data-night="${stayFrom}"]`)).toBeVisible();
+  // the same by hand, over two nights
   await fillDate(owner, "dateFrom", stayFrom);
   await fillDate(owner, "lastNight", stayLastNight);
   await owner.getByTestId("block-owner-stay").click();
-  await expect(owner.locator('[data-testid="owner-block"][data-reason="owner_stay"]')).toHaveCount(
-    1,
-  );
+  await expect(kept).toHaveCount(1);
   // the dispute
   await owner.goto("/owner/statements");
   await owner.getByTestId("owner-statement").getByRole("link").click();
   await owner.getByTestId("dispute-reason").fill("The boiler was under warranty.");
   await owner.getByTestId("send-dispute").click();
   await expect(owner.getByTestId("dispute-open")).toBeVisible();
+  const ownerStatement = owner.url();
   // the owner cannot reach the console
   await owner.goto("/owners");
   await expect(owner.getByTestId("owner-detail")).toHaveCount(0);
-  await ownerCtx.close();
 
-  // manager: the dispute is a thread in the inbox; the statement stays sent; record the payout
+  // manager: the question is a thread in the inbox and stands on the statement, which stays sent
   await page.goto("/inbox?view=all");
   await expect(page.getByTestId("thread-row").first()).toContainText("Rui Owner");
   await page.goto(statementUrl);
   await expect(page.getByTestId("statement-detail")).toHaveAttribute("data-state", "sent");
-  await expect(page.getByText("disputed")).toBeVisible();
+  await expect(page.getByTestId("statement-asked")).toContainText("The boiler was under warranty.");
+  // PORT-2: the answer reaches the owner by mail and on the statement's page
+  await page.getByTestId("statement-asked").getByRole("link", { name: /inbox/i }).click();
+  await page.getByTestId("guest-body").fill("You are right, the 88 euros come back next month.");
+  await page.getByTestId("send-guest").click();
+  await expect(page.getByTestId("messages")).toContainText("the 88 euros come back");
+  await request.post("/api/v1/test/drain", { data: { orgId } });
+  const answer = (await (
+    await request.get(
+      `/api/v1/test/last-mail?template=owner_message&to=${encodeURIComponent(ownerEmail)}`,
+    )
+  ).json()) as { mail: unknown };
+  expect(JSON.stringify(answer.mail)).toContain("the 88 euros come back");
+  await owner.goto(ownerStatement);
+  await expect(owner.getByTestId("owner-conversation")).toContainText("the 88 euros come back");
+  await ownerCtx.close();
+  // STMT-10: and it is on the next statement, written by hand
+  await page.goto(statementUrl);
+  await page.getByTestId("write-line").locator("summary").click();
+  await page.getByTestId("line-text").fill("Boiler: covered by the warranty");
+  await page.getByTestId("line-amount").fill("88");
+  await page.getByTestId("add-line").click();
+  await expect(page.getByTestId("lines-waiting")).toContainText("Boiler: covered by the warranty");
+
+  // record the payout
   await page.locator('input[name="reference"]').fill("SEPA-1234");
   await page.getByTestId("initiate-payout").click();
   // payout:execute is step-up gated (spec 02 §2.6): re-authenticate and come back

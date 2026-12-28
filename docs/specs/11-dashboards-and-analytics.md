@@ -332,7 +332,8 @@ expense and payout that needs them, and every guest who still owes.
   comes by mail and on the phone ([09 §9.12](./09-messaging-and-inbox.md#912-team-notices-and-emails),
   [§9.13](./09-messaging-and-inbox.md#913-on-the-phone)). Slack comes later.
 - **Reconciliation.** `statements.reconcile` (daily) compares each sent statement's booking-revenue
-  lines net of later restatements with the confirmed room revenue of the same property and period;
+  lines, put right by what later corrections did to the accommodation (a correction itself is worth what the
+  owner gets, [17 STMT-4](./17-owner-management.md#172-statement-generation)), with the confirmed room revenue of the same property and period;
   a mismatch is a critical alert and shows on the owner statement register. Unit-scoped
   agreements are skipped.
 - **BI extension point.** Migration 0015 creates the read-only `reporting` schema
