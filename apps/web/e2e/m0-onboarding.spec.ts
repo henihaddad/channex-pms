@@ -105,6 +105,32 @@ test("cross-tenant: a user cannot act inside an organization they hold no grant 
   await expect(page.getByRole("heading", { name: /Welcome/ })).toBeVisible();
 });
 
+test("an address that was cut off, or typed by hand, is not found and never an error", async ({
+  page,
+}) => {
+  await signUp(page.request, "c");
+  const cut = "01a2becd-b9e8";
+  for (const at of [
+    `/properties/${cut}`,
+    `/reservations/${cut}`,
+    `/channels/${cut}`,
+    `/owners/statements/${cut}`,
+    `/inbox?thread=${cut}`,
+    `/reports?property=${cut}`,
+  ])
+    expect([at, (await page.goto(at))?.status()]).toEqual([at, 404]);
+  // a guest reads what to do, and is not sent to the console's sign-in
+  for (const at of [
+    `/book/${cut}`,
+    `/book?org=${cut}`,
+    `/book/${cut}/checkout/${cut}`,
+    "/book/confirmed/01a2becd-b9e8-7283-b136-204da502d534",
+  ]) {
+    expect([at, (await page.goto(at))?.status()]).toEqual([at, 404]);
+    await expect(page.getByRole("main")).toContainText("ask your host");
+  }
+});
+
 async function signUp(
   request: import("@playwright/test").APIRequestContext,
   tag: string,

@@ -179,6 +179,8 @@ own. What only one page shows is asked by that page, not by the frame around eve
   touch targets and offline tolerance.
 - Every page has one `<main>`, a page that refuses somebody or doesn't exist too: a screen reader
   jumps to the main part of a page, and finds one.
+- An address that is cut off or mistyped answers "this page doesn't exist" (404), never an error;
+  a guest's page does not send them to the console's sign-in.
 - Every error message states what happened, why, and what to do next, and carries a
   trace ID.
 

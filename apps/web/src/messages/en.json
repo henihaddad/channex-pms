@@ -5276,6 +5276,7 @@
     "errorRef": "Reference: {digest}",
     "notFoundTitle": "This page doesn't exist",
     "notFoundBody": "The link may be old, or you may not have access to what it points to.",
+    "notFoundGuest": "The address may have been cut off on its way. Please open the link in your message again, or ask your host for it.",
     "forbiddenTitle": "You don't have access to this page",
     "forbiddenBody": "Your role doesn't include what this page needs. Ask an admin of your organization to give you access.",
     "loading": "Loading…",

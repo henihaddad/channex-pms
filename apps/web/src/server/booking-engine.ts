@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { placeColour, rawRows, sql, storefrontOrg, withoutTenant, type HostBrand } from "@pms/db";
+import { Id } from "@pms/core";
 import type { EngineDeps } from "@pms/jobs";
 import { isHosted } from "@pms/runtime";
 import { container } from "./container";
@@ -36,6 +37,7 @@ export async function storefrontAt(
 
 /** Public pages know a property id, not a tenant: the storefront resolves the organization first. */
 export async function orgForProperty(propertyId: string): Promise<string | null> {
+  if (!Id.is(propertyId)) return null;
   const c = await container();
   const [r] = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ org_id: string }>(
@@ -54,6 +56,7 @@ export async function orgForProperty(propertyId: string): Promise<string | null>
  */
 export const propertySite = cache(
   async (propertyId: string): Promise<{ orgId: string; org: HostBrand; title: string } | null> => {
+    if (!Id.is(propertyId)) return null;
     const c = await container();
     const [r] = await withoutTenant(c.db.db, (tx) =>
       rawRows<{ org_id: string; org_name: string; title: string; colour: string | null }>(
@@ -76,6 +79,7 @@ export const propertySite = cache(
 );
 
 export async function orgForHold(holdId: string): Promise<string | null> {
+  if (!Id.is(holdId)) return null;
   const c = await container();
   const [r] = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ org_id: string }>(tx, sql`select org_id from booking_hold where id = ${holdId}`),
@@ -84,6 +88,7 @@ export async function orgForHold(holdId: string): Promise<string | null> {
 }
 
 export async function orgForBooking(bookingId: string): Promise<string | null> {
+  if (!Id.is(bookingId)) return null;
   const c = await container();
   const [r] = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ org_id: string }>(tx, sql`select org_id from booking where id = ${bookingId}`),

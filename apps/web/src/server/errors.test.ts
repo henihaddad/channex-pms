@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMalformedId } from "./errors";
+import { isMalformedDate, isMalformedId } from "./errors";
 
 const pg = (code: string, message: string) => Object.assign(new Error(message), { code });
 
@@ -8,6 +8,13 @@ describe("a mistyped address", () => {
     const cause = pg("22P02", 'invalid input syntax for type uuid: "nope"');
     expect(isMalformedId(cause)).toBe(true);
     expect(isMalformedId(new Error("Failed query", { cause }))).toBe(true);
+  });
+
+  it("may hold a day that is none", () => {
+    const cause = pg("22008", 'date/time field value out of range: "2027-13-40"');
+    expect(isMalformedDate(new Error("Failed query", { cause }))).toBe(true);
+    expect(isMalformedDate(pg("22007", 'invalid input syntax for type date: "x"'))).toBe(true);
+    expect(isMalformedDate(pg("22P02", 'invalid input syntax for type uuid: "x"'))).toBe(false);
   });
 
   it("leaves every other fault a fault", () => {

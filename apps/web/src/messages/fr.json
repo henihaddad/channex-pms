@@ -5276,6 +5276,7 @@
     "errorRef": "Référence : {digest}",
     "notFoundTitle": "Cette page n'existe pas",
     "notFoundBody": "Le lien est peut-être ancien, ou vous n'avez pas accès à ce qu'il désigne.",
+    "notFoundGuest": "L'adresse a peut-être été coupée en chemin. Rouvrez le lien de votre message, ou demandez-le à votre hôte.",
     "forbiddenTitle": "Vous n'avez pas accès à cette page",
     "forbiddenBody": "Votre rôle ne comprend pas ce dont cette page a besoin. Demandez l'accès à un administrateur de votre organisation.",
     "loading": "Chargement…",

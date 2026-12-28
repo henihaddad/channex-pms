@@ -358,6 +358,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **An address that was cut off in a mail or typed by hand** says that the page doesn't exist (spec 13
+  §13.8; personas: the guest, everybody who works in the console) instead of "something went wrong". On the
+  booking site it asks the guest to open the link in their message again, and leads nobody to the console's
+  sign-in.
 - **A page that refuses somebody or doesn't exist has one main part** (spec 13 §13.8; persona: whoever works
   in the console or reads the owner portal with a screen reader). It had two in there, one inside of the
   other, and a screen reader offered both.

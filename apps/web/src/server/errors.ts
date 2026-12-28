@@ -60,14 +60,21 @@ export const badRequest = (detail: string, issues?: unknown) =>
   new HttpProblem(400, "bad_request", "Invalid input", detail, issues ? { issues } : {});
 export const notFound = () => new HttpProblem(404, "not_found", "Not found");
 
+/** Whether Postgres refused a value for its form, however deep the driver hides what it said. */
+function refusedBy(e: unknown, is: (code: unknown, said: string) => boolean): boolean {
+  let x = e;
+  for (let depth = 0; x instanceof Error && depth < 4; depth++, x = x.cause)
+    if (is((x as Error & { code?: unknown }).code, x.message)) return true;
+  return false;
+}
+
 /**
  * Postgres refused a value that is not an id (22P02): somebody opened a mistyped or cut-off
  * address. That is "not found", never a crash.
  */
-export function isMalformedId(e: unknown): boolean {
-  let x = e;
-  for (let depth = 0; x instanceof Error && depth < 4; depth++, x = x.cause)
-    if ((x as Error & { code?: unknown }).code === "22P02" && x.message.includes("type uuid"))
-      return true;
-  return false;
-}
+export const isMalformedId = (e: unknown): boolean =>
+  refusedBy(e, (code, said) => code === "22P02" && said.includes("type uuid"));
+
+/** The same for a day that is none ("2027-13-40"): 22007, 22008. */
+export const isMalformedDate = (e: unknown): boolean =>
+  refusedBy(e, (code) => code === "22007" || code === "22008");
