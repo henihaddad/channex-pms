@@ -1270,7 +1270,8 @@
     "nightsTaken": "{n} of {of} nights booked",
     "noStays": "Nobody stays here this month.",
     "tipsMore": "and {n} more",
-    "allStays": "{n, plural, one {Show the only stay of this month} other {Show all # stays of this month}}"
+    "allStays": "{n, plural, one {Show the only stay of this month} other {Show all # stays of this month}}",
+    "syncPast": "This night is over"
   },
   "channels": {
     "title": "Channels",
@@ -7705,7 +7706,8 @@
     "kept": "Changes are kept for 13 months.",
     "older": "Older changes are not listed.",
     "outside": "The calendar does not reach this night.",
-    "to": "to"
+    "to": "to",
+    "past": "This night is over. The channels did not get its last change."
   },
   "brief": {
     "title": "Morning brief",

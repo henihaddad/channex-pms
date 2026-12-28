@@ -2003,6 +2003,7 @@ function HoverCard({
     in_flight: "text-info",
     failed: "text-danger",
     conflicted: "text-warning-soft-foreground",
+    past: "text-muted",
   };
   const left = Math.min(x + 8, (typeof window === "undefined" ? 1440 : window.innerWidth) - 262);
   return (

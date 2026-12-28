@@ -19,7 +19,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
-import { markAllPending, pendingCellCount, queueAriPush } from "./ari-events.js";
+import { cellCount, markAllPending, pendingCellCount, queueAriPush } from "./ari-events.js";
 
 export interface ProvisioningDeps {
   db: Db;
@@ -207,9 +207,10 @@ export async function runProvisioning(
         }
         case "seed": {
           // Cells were seeded at creation (PROV-5); anything missing is the horizon job's business.
-          const pending = await asSystem(deps.db, orgId, (tx) => pendingCellCount(tx, propertyId));
-          if (pending === 0) throw new Error("no seeded cells to push");
-          state = await save(deps, orgId, propertyId, advance(state, { seeded: String(pending) }));
+          // They have to be there, not to be unsent: the next step sends every one of them.
+          const cells = await asSystem(deps.db, orgId, (tx) => cellCount(tx, propertyId));
+          if (cells === 0) throw new Error("no seeded cells to push");
+          state = await save(deps, orgId, propertyId, advance(state, { seeded: String(cells) }));
           break;
         }
         case "initial_push": {
@@ -225,7 +226,7 @@ export async function runProvisioning(
                 propertyId,
                 "syncing",
               );
-            await markAllPending(tx, propertyId);
+            await markAllPending(tx, propertyId, now);
             await queueAriPush(tx, orgId, propertyId, now, "provisioning");
           });
           state = await save(deps, orgId, propertyId, advance(state));

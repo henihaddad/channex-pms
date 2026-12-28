@@ -136,7 +136,7 @@ export async function activateConnection(
       readiness: { ready: readiness.ready, issues: readiness.issues },
       lastError: null,
     });
-    await markAllPending(tx, conn.propertyId);
+    await markAllPending(tx, conn.propertyId, now);
     await queueAriPush(tx, orgId, conn.propertyId, now, "channel.activate");
     // a connection kept from before may still add what was asked for then
     await queueChannelPrices(tx, orgId, conn.propertyId, now);
@@ -301,7 +301,7 @@ export async function pauseConnection(
       isActive: !paused,
     });
     if (!paused) {
-      await markAllPending(tx, conn.propertyId);
+      await markAllPending(tx, conn.propertyId, now);
       await queueAriPush(tx, orgId, conn.propertyId, now, "channel.resume");
       await queueChannelPrices(tx, orgId, conn.propertyId, now);
     }

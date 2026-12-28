@@ -20,6 +20,7 @@ import {
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
 import { createLogger } from "@pms/runtime";
 import { runProvisioning, markLiveIfSynced, propertiesToProvision } from "./provisioning.js";
+import { markAllPending } from "./ari-events.js";
 import { extendHorizons } from "./horizon.js";
 import { processWebhook } from "./worker/webhook-ingest.js";
 import {
@@ -74,13 +75,13 @@ afterAll(() => handle.close());
 
 const deps = { provider: fake, clock, crypto, log, callbackBase: "https://pms.example" };
 
-async function pushOnce(): Promise<void> {
+async function pushOnce(id = propertyId, today?: string): Promise<void> {
   const idMap = await asSystem(handle.db, ORG, (tx) =>
-    new DrizzlePropertyRepository(tx, ORG).idMap(propertyId),
+    new DrizzlePropertyRepository(tx, ORG).idMap(id),
   );
   await pushProperty({
     orgId: ORG,
-    propertyId,
+    propertyId: id,
     provider: withIdMap(fake, idMap),
     store: new AriStorePerCall(handle.db, ORG),
     limiter: new TokenBucket(clock, { baseRatePerSecond: 1000, burst: 1000 }),
@@ -88,8 +89,40 @@ async function pushOnce(): Promise<void> {
     clock,
     meta: { dedupeKey: `t:${String(Math.random())}`, requestId: "t" },
     verifySampleRate: 0,
+    ...(today ? { today } : {}),
     log,
   });
+}
+
+/** A listing of its own, with `nights` nights from the day it is made. */
+async function newListing(title: string, timezone: string, nights: number): Promise<string> {
+  const created = await withTenant(handle.db, { orgId: ORG, actor }, (tx) =>
+    createProperty(
+      {
+        repo: new DrizzlePropertyRepository(tx, ORG),
+        clock,
+        orgId: ORG,
+        horizonDays: nights,
+        webhookCredentials: async () => ({ token: `tok-${title}`, secretSealed: "s:secret" }),
+      },
+      { title, kind: "single_unit", currency: "EUR", timezone },
+    ),
+  );
+  if (!created.ok) throw created.error;
+  return created.value.property.id;
+}
+
+/** How many of a listing's nights stand where, prices and free rooms together. */
+async function nightsByState(id: string): Promise<Record<string, number>> {
+  const rows = await asSystem(handle.db, ORG, (tx) =>
+    rawRows<{ state: string; n: number }>(
+      tx,
+      sql`select state, count(*)::int as n from (
+            select sync_state as state from rate_day where property_id = ${id}
+            union all select sync_state from availability_day where property_id = ${id}) x group by 1`,
+    ),
+  );
+  return Object.fromEntries(rows.map((r) => [r.state, r.n]));
 }
 
 describe("provisioning (PROV-1..5)", () => {
@@ -549,5 +582,41 @@ describe("removal warnings (docs: Webhook Collection, Channel API)", () => {
     expect(warn).toMatchObject({ severity: "p1", connectionId: null });
     expect(warn?.message).toContain("2026-11-04");
     expect(warn?.message).toContain("Connect and activate a channel");
+  });
+});
+
+describe("a calendar that was sent before (PROV-5)", () => {
+  it("goes to a provider that does not know the property as a whole", async () => {
+    const id = await newListing("Graça Attic", "Europe/Lisbon", 10);
+    await asSystem(handle.db, ORG, async (tx) => {
+      for (const table of [sql`rate_day`, sql`availability_day`])
+        await tx.execute(sql`update ${table} set sync_state = 'synced' where property_id = ${id}`);
+    });
+    const st = await runProvisioning({ ...deps, db: handle.db }, { orgId: ORG, propertyId: id });
+    expect(st).toMatchObject({ step: "live", lastError: null });
+    expect(await nightsByState(id)).toEqual({ pending: 20 });
+  });
+});
+
+describe("nights that are over (docs: ari, past dates)", () => {
+  it("keep no listing from going live, and a resync leaves them alone", async () => {
+    // midnight in Auckland has just been: its first night is the 2nd, wherever the server stands
+    clock.set("2026-09-01T12:00:00Z");
+    const id = await newListing("Ponsonby Villa", "Pacific/Auckland", 5);
+    const live = () => markLiveIfSynced(handle.db, ORG, id);
+    await runProvisioning({ ...deps, db: handle.db }, { orgId: ORG, propertyId: id });
+    expect(await nightsByState(id)).toEqual({ pending: 10 });
+    // the first push only gets through two days later, an hour after midnight over there
+    clock.set("2026-09-03T13:00:00Z");
+    await pushOnce(id, clock.today("Pacific/Auckland").toString());
+    expect(await nightsByState(id)).toEqual({ past: 4, synced: 6 });
+    expect(await live()).toBe(true);
+
+    clock.set("2026-09-04T13:00:00Z");
+    const marked = await asSystem(handle.db, ORG, (tx) =>
+      markAllPending(tx, id, clock.now().epochMilliseconds),
+    );
+    expect(marked).toBe(4);
+    expect(await nightsByState(id)).toEqual({ past: 4, synced: 2, pending: 4 });
   });
 });

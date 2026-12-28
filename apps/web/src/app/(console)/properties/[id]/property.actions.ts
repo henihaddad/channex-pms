@@ -294,8 +294,9 @@ export const forceResyncAction = withPermission<[FormData], void>(
     const propertyId = String(fd.get("propertyId"));
     // plans the provider does not hold yet are created by the setup sweep; the push follows
     await reopenProvisioningForPlans(ctx.tx, ctx.orgId, propertyId);
-    await markAllPending(ctx.tx, propertyId);
-    await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "force_resync");
+    const now = Date.now();
+    await markAllPending(ctx.tx, propertyId, now);
+    await queueAriPush(ctx.tx, ctx.orgId, propertyId, now, "force_resync");
     revalidatePath(`/properties/${propertyId}`);
     revalidatePath("/sync-health");
   },

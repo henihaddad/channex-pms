@@ -72,6 +72,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Nights that are over no longer count as refused by the channels (persona: the operator who reads Sync
+  health, spec 02 and 05 §5.4.1, §5.4.5). A channel that was activated or resumed, a new rate plan or a
+  forced resync queued the whole calendar, the nights behind us with it. No channel takes those, so they
+  stayed on Today, Sync health and the alerts for good, and a listing whose first push came after
+  midnight never went live. They are left alone now, and the ones that count today are settled with the next
+  push of their listing. Setting a listing up again no longer stops because its calendar was sent before.
+
 - Owner statements took too much, too little or nothing at all when something came in late (personas: the
   property owner and finance, spec 02 and 17 §17.2, §17.4):
   - a night that was cancelled or changed in price after its statement had gone out was taken back at its

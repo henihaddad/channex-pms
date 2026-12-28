@@ -1270,7 +1270,8 @@
     "nightsTaken": "{n, plural, one {# nuit réservée} other {# nuits réservées}} sur {of}",
     "noStays": "Personne ne séjourne ici ce mois-ci.",
     "tipsMore": "{n, plural, one {et # autre} other {et # autres}}",
-    "allStays": "{n, plural, one {Afficher le seul séjour du mois} other {Afficher les # séjours du mois}}"
+    "allStays": "{n, plural, one {Afficher le seul séjour du mois} other {Afficher les # séjours du mois}}",
+    "syncPast": "Cette nuit est passée"
   },
   "channels": {
     "title": "Canaux",
@@ -7705,7 +7706,8 @@
     "kept": "Les modifications sont gardées 13 mois.",
     "older": "Les modifications plus anciennes ne sont pas affichées.",
     "outside": "Le calendrier ne va pas jusqu’à cette nuit.",
-    "to": "à"
+    "to": "à",
+    "past": "Cette nuit est passée. Les canaux n’ont pas reçu sa dernière modification."
   },
   "brief": {
     "title": "Le point du matin",

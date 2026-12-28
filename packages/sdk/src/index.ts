@@ -77,7 +77,8 @@ export interface RestrictionValues {
   closedToDeparture?: boolean;
   stopSell?: boolean;
 }
-export type SyncState = "pending" | "in_flight" | "synced" | "failed" | "conflicted";
+/** Where a night stands with the channels. `past`: it was over before it was sent; nothing is sent any more. */
+export type SyncState = "pending" | "in_flight" | "synced" | "failed" | "conflicted" | "past";
 export type RateCell = [date: string, values: RestrictionValues, state: SyncState, version: number];
 export type AvailabilityCell = [date: string, available: number, state: SyncState, version: number];
 export interface Grid {

@@ -145,6 +145,26 @@ export class DrizzleAriStore implements AriCellStore {
           updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
   }
 
+  async settlePast(propertyId: string, today: string): Promise<number> {
+    const open = sql.join(
+      PENDING_STATES.map((state) => sql`${state}`),
+      sql`, `,
+    );
+    let settled = 0;
+    for (const table of [s.rateDay, s.availabilityDay]) {
+      const rows = await rawRows<{ n: number }>(
+        this.tx,
+        sql`with settled as (
+              update ${table} set sync_state = 'past', last_error = null
+              where property_id = ${propertyId} and sync_state in (${open}) and date < ${today}
+              returning 1)
+            select count(*)::int as n from settled`,
+      );
+      settled += rows[0]?.n ?? 0;
+    }
+    return settled;
+  }
+
   async loadPending(propertyId: string): Promise<PendingAri> {
     const rate = await this.tx
       .select({

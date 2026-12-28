@@ -212,7 +212,7 @@ export function NightHistory({
                   data-testid="history-sync"
                   data-state={now.sync}
                 >
-                  <SyncMark state={now.sync} className="mt-[3px]" />
+                  {now.sync === "past" ? null : <SyncMark state={now.sync} className="mt-[3px]" />}
                   <span>
                     {now.sync === "synced"
                       ? t("sent", { when: now.syncedAt ? at(now.syncedAt) : "" })
@@ -220,7 +220,9 @@ export function NightHistory({
                         ? t("refused", { why: now.problem ?? "" })
                         : now.sync === "conflicted"
                           ? t("retrying")
-                          : t("waiting")}
+                          : now.sync === "past"
+                            ? t("past")
+                            : t("waiting")}
                   </span>
                 </p>
               ) : null}

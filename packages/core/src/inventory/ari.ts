@@ -6,7 +6,12 @@
 export const WEEKDAYS = ["mo", "tu", "we", "th", "fr", "sa", "su"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 
-export type SyncState = "pending" | "in_flight" | "synced" | "failed" | "conflicted";
+/**
+ * Where a night's price or free rooms stand with the channels (spec 05 §5.4.5). `past`: the night
+ * was over before it was sent, or while it was refused. Channels take today and later, so nothing
+ * is sent for it any more, and it is no problem that waits for somebody.
+ */
+export type SyncState = "pending" | "in_flight" | "synced" | "failed" | "conflicted" | "past";
 
 /** Restriction fields Channex accepts per rate plan and date (spec 05 §5.4). Rates are minor units. */
 export interface RestrictionValues {
@@ -134,7 +139,7 @@ export function computeAvailable(input: {
 /** Per-cell sync state machine (spec 05 §5.4.5). Returns null for an illegal transition. */
 export function nextSyncState(
   current: SyncState,
-  event: "edit" | "push" | "ok" | "fail" | "retry" | "drift",
+  event: "edit" | "push" | "ok" | "fail" | "retry" | "drift" | "night_over",
 ): SyncState | null {
   switch (event) {
     case "edit":
@@ -151,5 +156,7 @@ export function nextSyncState(
       return current === "failed" ? "in_flight" : null;
     case "drift":
       return "conflicted";
+    case "night_over":
+      return current === "synced" ? null : "past";
   }
 }
