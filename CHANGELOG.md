@@ -84,6 +84,9 @@ All notable changes to this project are documented here. The format follows
   Cloudflare deploy workflow ships it from `main`. `next dev` and `next build` are unchanged for
   local work and tests. React is 19.3.1.
 
+- Updated Next.js (16.4.6), Vite, ws, zod, wrangler and what they bring along to versions without a known
+  serious hole; `pnpm audit --audit-level high` finds nothing (persona: the self-hoster, spec 02 and 13 §13.5).
+
 ### Fixed
 
 - A click on a night of the calendar could take the same night of the listings below it as well, because the
