@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { draftInvoice, LAUNCH_PLANS, peakUnits, tieredAmount, vatFor, prorate } from "./plans.js";
-import { consoleAccess, dunningStep, nextTenantState, syncRunsIn } from "./lifecycle.js";
+import { consoleAccess, dunningStep, nextTenantState, stateHere, syncRunsIn } from "./lifecycle.js";
 import { QUOTA_EXEMPT, quotaCheck } from "./quotas.js";
 import { pluginRetryDelayMs, pluginWants } from "./plugins.js";
 import type { TenantEvent, TenantState, UsageRecord, WorkKind } from "./types.js";
@@ -130,6 +130,16 @@ describe("tenant lifecycle (spec 12 §12.3)", () => {
     for (const s of STATES) expect(syncRunsIn(s)).toBe(s !== "offboarding");
     expect(consoleAccess("suspended")).toBe("billing_only");
     expect(consoleAccess("past_due")).toBe("full");
+  });
+  it("a trial counts and closes the console only where plans are sold", () => {
+    for (const s of STATES) expect(stateHere(s, true)).toBe(s);
+    expect(consoleAccess(stateHere("expired", true))).toBe("billing_only");
+    // self-hosted: no plan to choose, so nothing to run out of
+    expect(stateHere("trial", false)).toBe("active");
+    expect(consoleAccess(stateHere("expired", false))).toBe("full");
+    // what an operator or the tenant decided stays decided
+    for (const s of ["active", "past_due", "suspended", "offboarding"] as const)
+      expect(stateHere(s, false)).toBe(s);
   });
   it("dunning retries on days 3, 5, 7 and suspends after the 14-day grace", () => {
     expect(dunningStep("2026-06-01", 0, "2026-06-02")).toEqual({ kind: "none" });

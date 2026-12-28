@@ -10,7 +10,7 @@ import {
   transitionTenant,
   type TxRunner,
 } from "@pms/jobs";
-import type { Plan, QuotaMeter } from "@pms/core";
+import { stateHere, type Plan, type QuotaMeter } from "@pms/core";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
@@ -59,7 +59,7 @@ export const loadBilling = withPermission<[], BillingView>(
       : { meters: [] };
     return {
       hosted: c.hosted,
-      state: org.state,
+      state: stateHere(org.state, c.hosted),
       createdAt: org.createdAt,
       // the plan for the fewest units first
       plans: (await repo.plans()).reverse(),

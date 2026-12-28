@@ -195,10 +195,8 @@ test("onboarding → billing → plugins → operator console → impersonation 
   await expect(page.locator('[data-testid="tenant-banner"][data-state="past_due"]')).toBeVisible();
   await request.post("/api/v1/test/tenant-state", { data: { orgId, event: "dunning_exhausted" } });
   await page.goto("/reservations");
-  await expect(
-    page.getByRole("heading", { name: "You don't have access to this page" }),
-  ).toBeVisible();
-  await page.goto("/settings/billing");
+  await expect(page).toHaveURL(/\/settings\/billing$/);
+  await expect(page.locator('[data-testid="tenant-banner"][data-state="suspended"]')).toBeVisible();
   await expect(page.getByTestId("tenant-state")).toHaveAttribute("data-state", "suspended");
   const publicPage = await request.get(`/book/${propertyId}`);
   expect(publicPage.status()).toBe(200);

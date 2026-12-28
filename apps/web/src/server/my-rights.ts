@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { evaluate, type Grant, type Permission } from "@pms/authz";
-import { consoleAccess, type Id, type TenantState } from "@pms/core";
+import { consoleAccess, stateHere, type Id, type TenantState } from "@pms/core";
 import { DrizzleIdentityRepository, evaluated, rawRows, sql, withoutTenant } from "@pms/db";
 import { closedToOperator, openWhenSuspended } from "./closed";
 import { container } from "./container";
@@ -46,7 +46,7 @@ export const rightsIn = cache(async (orgId: Id | null): Promise<MyRights> => {
     currentImpersonation(),
     container(),
   ]);
-  const closed = state !== null && consoleAccess(state) === "billing_only";
+  const closed = state !== null && consoleAccess(stateHere(state, c.hosted)) === "billing_only";
   const open = (permission: Permission): boolean => !closed || openWhenSuspended(permission);
   if (imp) {
     if (imp.orgId !== orgId) return NOTHING;

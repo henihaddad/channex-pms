@@ -117,6 +117,8 @@ export interface WorkerWiring {
   lease: Lease;
   sha256Hex: (s: string) => string;
   appUrl: string;
+  /** Whether this installation sells plans (`isHosted`): trials end only there. */
+  hosted: boolean;
   sellerCountry: string;
   /** Realtime fan-out to the console; null when there is none (the grid polls). */
   realtime: RealtimePublisher | null;
@@ -177,7 +179,12 @@ export function buildWorkerDeps(w: WorkerWiring) {
     // spec 10: holds expire every minute; abandonment mails (consent, opt-in) hourly
     engine: { ...base, mailer: w.mailer, payments: w.payments, appUrl: w.appUrl },
     // spec 12: metering, billing, dunning, plugins, exports, purge and operator-requested jobs
-    platform: { ...base, billing: w.billing, sellerCountry: w.sellerCountry },
+    platform: {
+      ...base,
+      billing: w.billing,
+      hosted: w.hosted,
+      sellerCountry: w.sellerCountry,
+    },
   };
 }
 export type WorkerDeps = ReturnType<typeof buildWorkerDeps>;

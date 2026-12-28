@@ -8,7 +8,9 @@ support tooling, plugins, and — for anyone running the SaaS mode — billing.
 **Parity guarantee:** nothing in this spec may cripple the self-hosted build. A
 self-hoster gets the full product; the billing module is simply unconfigured and
 its UI absent. Feature flags exist for rollout and experiments, **never** to
-paywall functionality in the open-source distribution.
+paywall functionality in the open-source distribution. There is no trial there
+either: where no plan is sold, an organization is active from the first day and
+no sweep ever closes its console (`isHosted`, `stateHere`).
 
 ## 12.1 Operator console
 
@@ -218,7 +220,9 @@ product and is not shown.
 - **Runbooks**: the fifteen of §12.2 in `docs/runbooks/`.
 - **Tenant lifecycle** (`nextTenantState`, `transitionTenant`): the diagram of §12.3 as code, illegal
   transitions refused. Suspension and expiry close the console except billing and export
-  (`withPermission` gate); the worker keeps every state but `offboarding` in `syncingOrgIds`. The
+  (`withPermission` gate), and a page that is closed leads to the billing page, where it is opened
+  again. Trials end only on the hosted service (`expireTrials`); elsewhere `trial` and `expired` count
+  as active, so an installation that closed itself before is open again after the update. The worker keeps every state but `offboarding` in `syncingOrgIds`. The
   onboarding checklist sits in the console shell until the first push. Offboarding produces the
   documented JSON bundle (`channex-pms-export/1`, sealed columns opened) and `tenants.purge`
   deletes tenant tables children-first from the foreign-key graph after 30 days, leaving the

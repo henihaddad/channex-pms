@@ -34,7 +34,7 @@ import {
 import { clientIp, currentLocale, currentOrgId, currentSession, requestId } from "./session";
 import { currentImpersonation } from "./operator";
 import { closedToOperator, openWhenSuspended } from "./closed";
-import { consoleAccess, type TenantState } from "@pms/core";
+import { consoleAccess, stateHere, type TenantState } from "@pms/core";
 import { DrizzleOperatorRepository, withoutTenant } from "@pms/db";
 import { kickOutbox } from "./outbox-kick";
 import { currentApiKey } from "./api-key";
@@ -186,7 +186,7 @@ export function withPermission<A extends unknown[], O>(
         );
         if (
           orgRow &&
-          consoleAccess(orgRow.state) === "billing_only" &&
+          consoleAccess(stateHere(orgRow.state, c.hosted)) === "billing_only" &&
           !openWhenSuspended(permission)
         )
           throw new HttpProblem(

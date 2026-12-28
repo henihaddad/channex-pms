@@ -38,6 +38,7 @@ import {
   closeBillingPeriods,
   compTenant,
   deliverPluginEvents,
+  expireTrials,
   installPlugin,
   meterUsage,
   purgeOffboardedTenants,
@@ -586,5 +587,32 @@ describe("offboarding (§12.3)", () => {
       new DrizzleOperatorRepository(tx).operatorAudit(),
     );
     expect(audit.map((a) => a.action)).toContain("tenant:purged");
+  });
+});
+
+describe("the end of a trial (§12.5)", () => {
+  it("ends where plans are sold, and never on somebody's own installation", async () => {
+    const TRYING = Id.next();
+    const signedUp = Date.parse(clock.now().toString()) - 15 * 86_400_000;
+    await withoutTenant(handle.db, (tx) =>
+      tx.insert(schema.organization).values({
+        id: TRYING,
+        name: "Just Trying",
+        slug: "just-trying",
+        country: "PT",
+        defaultCurrency: "EUR",
+        createdAt: new Date(signedUp).toISOString(),
+      }),
+    );
+    const state = async () =>
+      (
+        await asSystem(handle.db, TRYING, (tx) =>
+          new DrizzlePlatformRepository(tx, TRYING, crypto).orgState(),
+        )
+      ).state;
+    expect(await expireTrials({ ...deps, hosted: false })).toBe(0);
+    expect(await state()).toBe("trial");
+    expect(await expireTrials({ ...deps, hosted: true })).toBe(1);
+    expect(await state()).toBe("expired");
   });
 });

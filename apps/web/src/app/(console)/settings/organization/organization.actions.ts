@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
+import { stateHere, type TenantState } from "@pms/core";
 import { sql, rawRows } from "@pms/db";
+import { container } from "@/server/container";
 import { withPermission } from "@/server/with-permission";
 import { LOCALES } from "@/i18n/request";
 
@@ -21,12 +23,12 @@ export const loadOrganization = withPermission<[], OrgSettings>(
   "org:read",
   { scope: "organization", audit: false },
   async (ctx) => {
-    const [row] = await rawRows<OrgSettings>(
+    const [row] = await rawRows<OrgSettings & { state: TenantState }>(
       ctx.tx,
       sql`select id, name, slug, country, default_currency as "defaultCurrency", locale, state from organization where id = ${ctx.orgId}`,
     );
     if (!row) throw new Error("organization missing");
-    return row;
+    return { ...row, state: stateHere(row.state, (await container()).hosted) };
   },
 );
 

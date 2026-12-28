@@ -329,6 +329,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A self-hosted installation closed its own console fourteen days after sign-up (spec 12 "Parity
+  guarantee"; persona: whoever runs OTAbridge themselves): "Your trial has ended. Choose a plan to
+  continue", on an installation that has no plans, so there was no way back in. Trials count and end on
+  the hosted service only, and an installation that is closed already opens again with the update. On
+  the hosted service a closed console leads to the billing page instead of "You don't have access to
+  this page".
 - The self-hosted worker (docs/operate.md; persona: the operator): a job of the night that failed is
   tried again for half an hour, where it used to be lost until the next night. Jobs that are over no
   longer pile up in Redis, some twenty thousand a day. An installation that has run for months is

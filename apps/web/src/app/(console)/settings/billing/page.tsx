@@ -73,8 +73,6 @@ export default async function BillingPage({
     <div className="space-y-6">
       <SectionTitle>{t("title")}</SectionTitle>
       {!v.hosted ? <Alert tone="success">{t("selfHosted")}</Alert> : null}
-      {v.state === "suspended" ? <Alert>{t("suspended")}</Alert> : null}
-      {v.state === "expired" ? <Alert>{t("expired")}</Alert> : null}
       {sub?.paymentFailedOn ? (
         <Alert>
           <span data-testid="dunning-notice">
