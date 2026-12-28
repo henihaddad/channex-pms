@@ -982,8 +982,10 @@ export default async function InboxPage({
                       nowIso={open.nowIso}
                     />
                   ) : null}
-                  {/* only when something automatic wrote before: there was nothing to take over otherwise */}
+                  {/* only when something automatic wrote before: there was nothing to take over otherwise.
+                      An answer with its time running ends the pause itself, so it isn't announced */}
                   {open.detail.automationHandover &&
+                  !waiting &&
                   open.detail.messages.some(
                     (m) =>
                       m.authorType === "automation" && lastInbound && m.sentAt < lastInbound.sentAt,

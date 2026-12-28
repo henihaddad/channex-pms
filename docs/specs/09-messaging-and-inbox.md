@@ -494,12 +494,13 @@ deployment.
   a guest in a day, answers a repeated question only once, keeps door codes to the window of
   GUIDE-2, and reads nothing older than 24 hours.
 - **AP-5 In the conversation.** An answer that waits stands where it will be sent, with its time
-  running down and three buttons: *Send now*, *Change it*, *Don't send*. A ready draft fills the
-  empty reply box, never one somebody typed in. A message it left alone says why above the box, and
-  offers the part it could have answered. Just before sending, it decides again with the facts of
-  that minute: a guide section corrected meanwhile goes out corrected, and an answer that may no
-  longer go out by itself (the booking was cancelled, the hours are over, the rule was switched
-  off) stays as a draft.
+  running down and three buttons: *Send now*, *Change it*, *Don't send*. It ends the pause of the
+  automatic messages when it goes out, so the note about that pause isn't shown meanwhile. A ready
+  draft fills the empty reply box, never one somebody typed in. A message it left alone says why
+  above the box, and offers the part it could have answered. Just before sending, it decides again
+  with the facts of that minute: a guide section corrected meanwhile goes out corrected, and an
+  answer that may no longer go out by itself (the booking was cancelled, the hours are over, the
+  rule was switched off) stays as a draft.
 - **AP-6 It steps back.** As soon as anyone of the team writes, the waiting answer is dropped, and
   for two hours the conversation is theirs. "That was wrong" under one of its answers records the
   objection, links to the section it came from, and keeps it out of that conversation for 14 days.
