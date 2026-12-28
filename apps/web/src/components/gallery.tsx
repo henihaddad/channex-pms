@@ -171,6 +171,7 @@ export function Gallery({
           </span>
           <form method="dialog">
             <button
+              type="submit"
               className="flex size-11 items-center justify-center rounded-full text-xl hover:bg-white/15"
               aria-label={words.close}
               data-testid="gallery-close"

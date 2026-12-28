@@ -1,5 +1,11 @@
 import { sql, type SQL } from "drizzle-orm";
-import { Id, type NightChange, type RestrictionValues, type SyncState } from "@pms/core";
+import {
+  byCharacter,
+  Id,
+  type NightChange,
+  type RestrictionValues,
+  type SyncState,
+} from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 
@@ -61,7 +67,7 @@ export class DrizzlePriceHistoryRepository {
     if (plans.size === 0) return;
     await this.tx.insert(s.rateChange).values(
       [...plans].map(([ratePlanId, nights]) => {
-        const dates = Object.keys(nights).sort();
+        const dates = Object.keys(nights).sort(byCharacter);
         return {
           id: Id.next(),
           orgId: this.orgId,

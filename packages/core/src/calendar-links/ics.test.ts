@@ -3,6 +3,7 @@ import fc from "fast-check";
 import { icalFeed } from "../inventory/ical.js";
 import { LocalDate } from "../shared/local-date.js";
 import { readCalendar } from "./ics.js";
+import { byCharacter } from "../shared/text.js";
 
 const at = { timeZone: "Europe/Lisbon", today: "2026-12-27", tellsApart: null };
 const calendar = (...events: string[][]) =>
@@ -220,7 +221,9 @@ describe("reading a calendar", () => {
           ]),
         );
         const key = (s: { from: string; to: string }) => `${s.from}|${s.to}`;
-        expect(read(text).entries.map(key).sort()).toEqual(want.map(key).sort());
+        expect(read(text).entries.map(key).sort(byCharacter)).toEqual(
+          want.map(key).sort(byCharacter),
+        );
       }),
     );
   });

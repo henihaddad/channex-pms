@@ -139,7 +139,7 @@ const MOST = 8;
 export function findTown(country: TownCountry, text: string, hint: TownHint = {}): TownAnswer {
   const list = listOf(country);
   // "Castro (BG)" and "Castro, BG" say the province themselves
-  const said = /[(,]\s*([A-Za-z]{2})\s*\)?\s*$/.exec(text);
+  const said = /[(,]\s*([A-Za-z]{2})\s*\)?$/.exec(text.trimEnd());
   const wanted = key(said && country === "IT" ? text.slice(0, said.index) : text);
   if (wanted.length < 2) return { kind: "unknown" };
   const province =

@@ -1,6 +1,6 @@
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
-import { channelTitle } from "@pms/core";
+import { byCharacter, channelTitle } from "@pms/core";
 import { Requests } from "@/components/stay-extras-requests";
 import { wishText, type SayExtras } from "@/components/stay-extras-text";
 import Link from "@/components/link";
@@ -95,7 +95,7 @@ async function ToChange({ rows }: { rows: ExtrasPage["toChange"] }) {
     <Alert tone="warning" live={false} title={t("toChange.title")} data-testid="extras-to-change">
       <ul className="flex flex-col gap-1">
         {rows.map((r) => {
-          const nights = Object.keys(r.nightly ?? {}).sort();
+          const nights = Object.keys(r.nightly ?? {}).sort(byCharacter);
           return (
             <li key={r.id}>
               <Link href={`/reservations/${r.bookingId}`} className="font-semibold underline">

@@ -1,5 +1,6 @@
 import {
   ALERT_DEFAULTS,
+  byCharacter,
   cancellationSpike,
   channelMix,
   csvCell,
@@ -498,26 +499,28 @@ export async function runReport(
           "room_revenue",
           "total_revenue",
         ],
-        rows: [...byDate.entries()].sort().map(([date, fs]) =>
-          rowOf(
-            {
-              ...kpis(fs),
-              date,
-              roomsAvailable: kpis(fs).roomsAvailable,
-              roomsSold: kpis(fs).roomsSold,
-              roomRevenueMinor: kpis(fs).roomRevenueMinor,
-              totalRevenueMinor: kpis(fs).totalRevenueMinor,
-              commissionMinor: 0,
-              withheldTaxMinor: 0,
-              bookingsCreated: 0,
-              cancellations: 0,
-              arrivals: 0,
-              noShows: 0,
-              directNights: 0,
-            },
-            currency,
+        rows: [...byDate.entries()]
+          .sort(([a], [b]) => byCharacter(a, b))
+          .map(([date, fs]) =>
+            rowOf(
+              {
+                ...kpis(fs),
+                date,
+                roomsAvailable: kpis(fs).roomsAvailable,
+                roomsSold: kpis(fs).roomsSold,
+                roomRevenueMinor: kpis(fs).roomRevenueMinor,
+                totalRevenueMinor: kpis(fs).totalRevenueMinor,
+                commissionMinor: 0,
+                withheldTaxMinor: 0,
+                bookingsCreated: 0,
+                cancellations: 0,
+                arrivals: 0,
+                noShows: 0,
+                directNights: 0,
+              },
+              currency,
+            ),
           ),
-        ),
       };
     }
     case "kpi_summary": {
@@ -609,7 +612,7 @@ export async function runReport(
                   : d <= 60
                     ? "31-60"
                     : "61+";
-      const channels = [...new Set(leads.map((l) => l.channel))].sort();
+      const channels = [...new Set(leads.map((l) => l.channel))].sort(byCharacter);
       return {
         ...base,
         basis: "bookings by booked date",

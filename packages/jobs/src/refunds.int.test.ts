@@ -163,7 +163,9 @@ describe("a refund", () => {
       refundBooking(deps(), tx, h.ORG, { bookingId: stay, amountMinor: 20_000, reason: "x" }),
     );
     expect(done).toEqual({ sentMinor: 14_000, byHandMinor: 6_000 });
-    expect(payments.refunds.map((r) => r.amountMinor).sort()).toEqual([6_000, 8_000]);
+    expect(payments.refunds.map((r) => r.amountMinor).sort((a, b) => a - b)).toEqual([
+      6_000, 8_000,
+    ]);
     expect(await listed(stay)).toBe(14_000);
     expect(
       await h.run((tx) =>

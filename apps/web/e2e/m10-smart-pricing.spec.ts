@@ -65,7 +65,7 @@ test("suggest, explain, apply, undo, automatic, and a hand-typed price is kept",
 
   // apply all, then take them all back
   await page.getByTestId("apply-prices").click();
-  await expect(page.getByTestId("smart-pricing-note")).toContainText(/\d+ nights changed/);
+  await expect(page.getByTestId("smart-pricing-note")).toContainText(/\d nights changed/);
   await expect(page.getByTestId("price-change")).toHaveCount(0);
   await page.getByTestId("undo-run").click();
   await expect(page.getByTestId("smart-pricing-note")).toContainText("back to the price before");

@@ -1,4 +1,5 @@
 import {
+  byCharacter,
   canMoveExtra,
   channelKey,
   channelTitle,
@@ -304,7 +305,7 @@ export async function lapseStayExtras(
     const cancelled = e.bookingStatus === "cancelled";
     if (e.kind === "extra_night") {
       if (e.state !== "requested") continue;
-      const asked = Object.keys(e.nightly ?? {}).sort();
+      const asked = Object.keys(e.nightly ?? {}).sort(byCharacter);
       const covered =
         asked.length > 0 &&
         e.arrivalDate <= asked[0]! &&
@@ -605,7 +606,7 @@ async function tellGuest(
 /** "13:00 on Wednesday, 10 March, €28": the numbers, for a mail that is read in passing. */
 function detailOf(o: StayExtraRow, language: "en" | "fr" | "ar"): string {
   const amount = o.amountMinor > 0 ? guestMoney(language, o.amountMinor, o.currency) : null;
-  const nights = Object.keys(o.nightly ?? {}).sort();
+  const nights = Object.keys(o.nightly ?? {}).sort(byCharacter);
   const when =
     o.kind === "extra_night"
       ? nights.map((d) => guestDay(language, d)).join(", ")

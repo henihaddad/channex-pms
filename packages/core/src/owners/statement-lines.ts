@@ -8,7 +8,7 @@
  *
  * Persona: the `owner`, who reads this once a month and asks when it makes no sense.
  */
-import type { StatementLineLike } from "./statement-view.js";
+import { lineLabel, nightLabel, type StatementLineLike } from "./statement-view.js";
 import type { AgreementModel, CommissionBasis } from "./types.js";
 
 export type LineFacts =
@@ -66,6 +66,12 @@ const bps = (percent: string | undefined): number => {
 const num = (v: unknown): number => (typeof v === "number" ? v : Number(v ?? 0));
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
+const FEE = "Management fee (";
+/** A text up to the last `between` in it, and what follows. */
+const halves = (all: string, between: string): [string, string?] => {
+  const cut = all.lastIndexOf(between);
+  return cut < 0 ? [all] : [all.slice(0, cut), all.slice(cut + between.length)];
+};
 const BASES: Record<string, CommissionBasis> = {
   gross: "gross",
   "net of ota commission": "net_of_ota_commission",
@@ -77,8 +83,8 @@ export function readLine(l: StatementLineLike): LineFacts {
   const written: LineFacts = { is: "written", text: d };
   switch (l.kind) {
     case "booking_revenue": {
-      const m = /^(.*) · (.*) · night \S+$/.exec(d);
-      return m ? { is: "night", guest: m[1]!, channel: m[2]! } : written;
+      const label = nightLabel(d);
+      return label ? { is: "night", ...label } : written;
     }
     case "ota_commission": {
       const m = /^OTA commission \((\w+)\) · (.*)$/.exec(d);
@@ -93,12 +99,12 @@ export function readLine(l: StatementLineLike): LineFacts {
       return m ? { is: "cleaning", ownerBps: m[1] ? bps(m[1]) : 10_000 } : written;
     }
     case "management_fee": {
-      const m = /^Management fee \((.*)\) on (.*) basis$/.exec(d);
-      const how = m?.[1] ?? "";
+      const [head, basis = ""] = halves(d, ") on ");
+      const how = head.startsWith(FEE) ? head.slice(FEE.length) : "";
       const pct = /^(?:tier )?([\d.]+)%/.exec(how);
       const days = /× (\d+)\/(\d+) days$/.exec(how);
       const rent = /^guaranteed rent (\d+) /.exec(how);
-      if (!m || !(pct ?? days)) return written;
+      if (!basis.endsWith(" basis") || !(pct ?? days)) return written;
       return {
         is: "fee",
         model: rent
@@ -108,7 +114,7 @@ export function readLine(l: StatementLineLike): LineFacts {
             : how.startsWith("tier")
               ? "tiered"
               : "commission_pct",
-        of: BASES[m[2]!] ?? "gross",
+        of: BASES[basis.slice(0, -" basis".length)] ?? "gross",
         basisMinor: num(l.basis.basis),
         rateBps: bps(pct?.[1]),
         rentMinor: num(rent?.[1]),
@@ -175,14 +181,14 @@ function correction(l: StatementLineLike): LineFacts | null {
       period: null,
       parts: null,
     };
-  const m = /^(.*) · (.*) · .* after the statement of \S+$/.exec(l.description);
+  const label = lineLabel(l.description);
   const why = text(b.why);
-  if (!m || !isWhy(why)) return null;
+  if (!label || !/ after the statement of \S+$/.test(label.rest) || !isWhy(why)) return null;
   return {
     is: "correction",
     why,
-    guest: m[1]!,
-    channel: m[2]!,
+    guest: label.guest,
+    channel: label.channel,
     from: text(b.from),
     nights: num(b.nights),
     period: text(b.period),

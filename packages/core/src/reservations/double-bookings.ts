@@ -1,4 +1,5 @@
 import type { Part } from "../inventory/combined.js";
+import { byCharacter } from "../shared/text.js";
 
 /**
  * Two parties for the same bed (spec 08 §8.11a). Whatever closes the calendar in time, a
@@ -67,7 +68,7 @@ export function doubleBookings(input: {
       // nights closed after a stay was booked are the host's own doing, not a second guest
       if (run.tooMany.every((c) => c.kind === "block")) continue;
       const tooMany = run.tooMany.map((c) => c.id);
-      const key = `${run.from}|${[...tooMany].sort().join("|")}`;
+      const key = `${run.from}|${[...tooMany].sort(byCharacter).join("|")}`;
       const same = found.get(key);
       if (!same) {
         found.set(key, {
@@ -111,7 +112,7 @@ function shortRuns(
   takers: readonly Taker[],
   rooms: number,
 ): Array<{ from: string; to: string; missing: number; claims: Claim[]; tooMany: Claim[] }> {
-  const days = [...new Set(takers.flatMap((t) => [t.claim.from, t.claim.to]))].sort();
+  const days = [...new Set(takers.flatMap((t) => [t.claim.from, t.claim.to]))].sort(byCharacter);
   const runs: ReturnType<typeof shortRuns> = [];
   for (const [i, from] of days.entries()) {
     const to = days[i + 1];

@@ -11,7 +11,7 @@
  * Persona: the `finance` manager, and the `owner` who asks why last month changed.
  */
 import { basisOf, cleaningToOwner, feeFor, vatOn, type Takings } from "./statement.js";
-import type { StatementLineLike } from "./statement-view.js";
+import { nightLabel, type StatementLineLike } from "./statement-view.js";
 import type {
   AgreementTerms,
   StatementAdjustment,
@@ -71,10 +71,10 @@ export function billedNights(lines: readonly StatementLineLike[]): NightValue[] 
       channel: "",
     };
     if (l.kind === "booking_revenue") {
-      const [, guest = "", channel = ""] = /^(.*) · (.*) · night \S+$/.exec(l.description) ?? [];
+      const label = nightLabel(l.description);
       n.gross += l.amountMinor;
-      n.guest = guest;
-      n.channel = channel;
+      n.guest = label?.guest ?? "";
+      n.channel = label?.channel ?? "";
     } else if (l.kind === "ota_commission") n.commission -= l.amountMinor;
     else if (l.kind === "withheld_tax") n.withheld -= l.amountMinor;
     else if (l.kind === "cleaning") n.cleaning += l.amountMinor;

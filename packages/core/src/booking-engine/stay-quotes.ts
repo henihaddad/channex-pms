@@ -3,6 +3,7 @@ import { spreadTotal } from "../reservations/front-office.js";
 import { dayIn, LocalDate } from "../shared/local-date.js";
 import { quote as itemise, rateForParty } from "./search.js";
 import type { Extra, GuaranteePolicy, Quote, SearchableRoomType, TaxRules } from "./types.js";
+import { byCharacter } from "../shared/text.js";
 
 /**
  * A quote for one guest (spec 10 §10.5b): the host's own price for a stay, with what is included,
@@ -112,7 +113,7 @@ export function stayQuote(input: {
   guarantee: GuaranteePolicy;
 }): Quote {
   const nightly = spreadTotal(input.nightly, input.nightsMinor);
-  const days = Object.keys(nightly).sort();
+  const days = Object.keys(nightly).sort(byCharacter);
   return itemise({
     offer: {
       propertyId: "",

@@ -235,5 +235,5 @@ test("guest message → inbox → template reply; note never leaves; automation 
 
   // the KPI is measurable
   await page.goto("/inbox/kpi");
-  await expect(page.getByTestId("kpi-overall")).toContainText(/\d+ min/);
+  await expect(page.getByTestId("kpi-overall")).toContainText(/\d min/);
 });

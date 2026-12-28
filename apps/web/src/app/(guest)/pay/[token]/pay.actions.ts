@@ -9,6 +9,7 @@ import { engineDeps } from "@/server/booking-engine";
 import { payLink } from "@/server/pay-link";
 import { publicAction } from "@/server/public";
 import { COOKIES } from "@/server/session";
+import { baseUrl } from "@pms/core";
 
 const str = (fd: FormData, k: string): string => {
   const v = fd.get(k);
@@ -42,7 +43,7 @@ export const payLinkAction = publicAction<[PayState, FormData], PayState>(
           {
             requestId: link.requestId,
             paymentMethodToken: str(fd, "cardToken") || null,
-            returnUrl: `${(deps.appUrl ?? "").replace(/\/+$/, "")}${path}?paid=1`,
+            returnUrl: `${baseUrl(deps.appUrl ?? "")}${path}?paid=1`,
           },
           systemRunner(deps.db, link.orgId),
         );

@@ -22,13 +22,16 @@ const NONE: ChannelCapabilities = {
 
 /** Channex OTA names ("Booking.com", "AirBNB") and our own codes normalise to one provider code. */
 export function providerCode(name: string | null | undefined): string {
-  const n = (name ?? "").trim().toLowerCase();
+  const n = (name ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_");
   if (n === "") return "direct";
   if (n.includes("booking")) return "booking_com";
   if (n.includes("airbnb")) return "airbnb";
-  if (n.includes("expedia") || n.includes("hotels.com") || n.includes("vrbo")) return "expedia";
+  if (n.includes("expedia") || n.includes("hotels_com") || n.includes("vrbo")) return "expedia";
   if (["direct", "staff", "manual", "website", "phone", "walk_in"].includes(n)) return "direct";
-  return n.replace(/[^a-z0-9]+/g, "_");
+  return n;
 }
 
 export function channelCapabilities(provider: string): ChannelCapabilities {

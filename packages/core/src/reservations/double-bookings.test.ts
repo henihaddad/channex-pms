@@ -7,6 +7,7 @@ import {
   type Claim,
   type OtherListing,
 } from "./double-bookings.js";
+import { byCharacter } from "../shared/text.js";
 
 const TODAY = "2026-12-27";
 let hour = 0;
@@ -77,7 +78,7 @@ describe("double bookings", () => {
     const down = claim("ben", "06", "08", { listingId: "down" });
     const both = find(down, { ...up, from: villa.from }, { ...villa, at: "2027-01-01" });
     expect(both).toHaveLength(1);
-    expect(both[0]!.claims.map((c) => c.id).sort()).toEqual(["ana", "ben", "family"]);
+    expect(both[0]!.claims.map((c) => c.id).sort(byCharacter)).toEqual(["ana", "ben", "family"]);
   });
 
   it("says two stays in the whole once, where they were booked", () => {

@@ -1,6 +1,7 @@
 import {
   askedNow,
   attemptFor,
+  baseUrl,
   channelKey,
   dayIn,
   type Id,
@@ -195,7 +196,7 @@ export async function paymentUrl(
   requestId: string,
 ): Promise<string | null> {
   const token = await repoOf(deps, tx, orgId).token(requestId);
-  return token ? `${(deps.appUrl ?? "").replace(/\/+$/, "")}/pay/${token}` : null;
+  return token ? `${baseUrl(deps.appUrl ?? "")}/pay/${token}` : null;
 }
 
 /**
@@ -215,7 +216,7 @@ export async function balanceLink(
       const stay = await repoOf(deps, tx, orgId).stay(bookingId);
       if (!stay) return null;
       checkAsk(deps, stay, { kind: "balance" });
-      return `${(deps.appUrl ?? "").replace(/\/+$/, "")}/pay/…`;
+      return `${baseUrl(deps.appUrl ?? "")}/pay/…`;
     }
     const id = await askForPayment(deps, tx, orgId, { bookingId, kind: "balance", remind: false });
     return await paymentUrl(deps, tx, orgId, id);

@@ -97,12 +97,15 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 - Strict CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy`, subresource
   integrity on the widget; CSRF protection on cookie-authenticated routes.
 - Input validation on every boundary via a shared schema library; output encoding by
-  default in the view layer.
+  default in the view layer. Text that somebody typed or pasted is read in time proportional
+  to its length: no regular expression that goes back over it.
 - Parameterised queries only; no string-built SQL, enforced by lint.
 - File uploads: type and size limits, malware scanning, stored off the app domain,
   served via short-lived signed URLs, never executed.
 - Secrets in environment or a secret manager — never in the repo. Pre-commit and CI
-  secret scanning. Documented rotation for every credential type.
+  secret scanning. Documented rotation for every credential type. A value that only looks like
+  a secret (the Wi-Fi password of a made-up home, the example of an RFC) is listed in
+  `.gitleaks.toml` with what it is.
 - Dependencies: lockfiles, automated update PRs, CVE gating in CI, an SBOM
   published per release, and signed release artefacts.
 - SAST on every PR; DAST against staging on a schedule.

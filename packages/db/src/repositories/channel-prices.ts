@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  byCharacter,
   channelKey,
   measuredFee,
   OTA_CHANNELS,
@@ -230,7 +231,7 @@ export class DrizzleChannelPriceRepository {
     changes: ReadonlyArray<{ propertyId: string; channel: OtaChannel; bps: number }>,
   ): Promise<void> {
     if (changes.length === 0) return;
-    const ids = [...new Set(changes.map((c) => c.propertyId))].sort();
+    const ids = [...new Set(changes.map((c) => c.propertyId))].sort(byCharacter);
     const uuids = (list: readonly string[]) =>
       sql.join(
         list.map((id) => sql`${id}::uuid`),

@@ -327,5 +327,5 @@ export function detectIntents(question: string): readonly GuideSectionKind[] {
     if (score > 0) scored.push({ kind, score, longest });
   }
   // more distinct hits first, then the more specific phrase ("check out" over "out")
-  return scored.sort((a, b) => b.score - a.score || b.longest - a.longest).map((s) => s.kind);
+  return [...scored].sort((a, b) => b.score - a.score || b.longest - a.longest).map((s) => s.kind);
 }

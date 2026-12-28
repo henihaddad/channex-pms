@@ -220,7 +220,7 @@ export async function openTestHouse(slug: string) {
         ok: true,
         reasons: [],
         nightly,
-        totalMinor: Object.values(nightly).reduce((a, b) => a + b),
+        totalMinor: Object.values(nightly).reduce((a, b) => a + b, 0),
       },
     );
     if (!rev.ok) throw rev.error;

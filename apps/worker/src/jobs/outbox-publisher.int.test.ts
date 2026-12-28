@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Id, type DomainEvent } from "@pms/core";
+import { byCharacter, Id, type DomainEvent } from "@pms/core";
 import { createTestDb } from "@pms/db/testing";
 import {
   drainOutbox,
@@ -81,10 +81,10 @@ describe.skipIf(!url)("events reach their BullMQ queue", () => {
     expect(await drainOutbox(handle.db, publisher)).toBe(0);
     for (const queue of new Set(EVENTS.map(([type]) => routeEvent(type).queue))) {
       const waiting = await queues[queue].getJobs(["waiting", "prioritized"]);
-      expect(waiting.map((j) => (j.data as DomainEvent).dedupeKey).sort()).toEqual(
+      expect(waiting.map((j) => (j.data as DomainEvent).dedupeKey).sort(byCharacter)).toEqual(
         EVENTS.filter(([type]) => routeEvent(type).queue === queue)
           .map(([, key]) => key)
-          .sort(),
+          .sort(byCharacter),
       );
     }
   });

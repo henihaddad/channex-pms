@@ -1,4 +1,5 @@
 import {
+  byCharacter,
   DEFAULT_AUTOPILOT,
   DEFAULT_CHECK_IN,
   EMPTY_ESTABLISHMENT,
@@ -561,7 +562,9 @@ describe("telling Portugal", () => {
     house.clock.set("2026-10-10T18:30:00Z");
     await answer(other, german({ surname: "Dahl" }));
     const unit = (await units()).find((u) => u.key === "siba:123456789:7")!;
-    expect(unit.listings.map((l) => l.id).sort()).toEqual([first, house.at.propertyId].sort());
+    expect(unit.listings.map((l) => l.id).sort(byCharacter)).toEqual(
+      [first, house.at.propertyId].sort(byCharacter),
+    );
     expect(unit.number).toBe(6);
     expect((await file("siba:123456789:7")).bookingIds).toEqual([other]);
   });
@@ -662,7 +665,7 @@ describe("telling Italy", () => {
     const { person } = await answer(stay, italian({}));
     expect(person.problems).toEqual([{ field: "birthPlace", problem: "town" }]);
     const towns = await townChoices(person.person, "birthPlace");
-    expect(towns.map((x) => x.province).sort()).toEqual(["TN", "TO"]);
+    expect(towns.map((x) => x.province ?? "").sort(byCharacter)).toEqual(["TN", "TO"]);
     await answer(stay, { ...person.person, birthPlace: towns[0]! });
     await answer(stay, italian({ firstName: "Luca", sex: "male", birthPlace: { name: "Roma" } }));
     const key = `alloggiati:${house.at.propertyId}`;

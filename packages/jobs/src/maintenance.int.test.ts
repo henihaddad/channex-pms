@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { FakePayoutProvider, Id, type RepairChange } from "@pms/core";
+import { byCharacter, FakePayoutProvider, Id, type RepairChange } from "@pms/core";
 import {
   DrizzleMaintenanceRepository,
   DrizzleOperationsRepository,
@@ -334,7 +334,7 @@ describe("when somebody can go there", () => {
     await block("owner_stay", "2026-10-10", "2026-10-12");
     await block("maintenance", "2026-10-15", "2026-10-16");
     const id = await report();
-    const found = (await row(id))!.stays.map((s) => `${s.from} ${s.to}`).sort();
+    const found = (await row(id))!.stays.map((s) => `${s.from} ${s.to}`).sort(byCharacter);
     expect(found).toEqual(["2026-10-05 2026-10-08", "2026-10-10 2026-10-12"]);
   });
 });

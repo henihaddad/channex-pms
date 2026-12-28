@@ -1,14 +1,14 @@
 import { GUIDE_VARIABLES, sectionSensitive, type PropertyGuide } from "../guides/index.js";
+import { trimEndOf, trimStartOf } from "../shared/text.js";
 import type { MessageTemplate, TemplateContext } from "./types.js";
 
 /** `{{section.key}}`, or the single-brace `{section.key}` the guide editor shows (spec 09 §9.3). */
 const VAR = /\{\{\s*([a-z_]+)\.([a-z_]+)\s*\}\}|\{\s*([a-z_]+)\.([a-z_]+)\s*\}/g;
 
-/** `[[ … ]]` around words that only make sense when what they mention is known. */
-const PART = /\[\[([\s\S]*?)\]\]/g;
 /** Stands where a part was left out, until the gap around it is closed. */
 const GONE = "\uE000";
-const AROUND_GONE = /([ \t\n]*)\uE000(?:[ \t\n]*\uE000)*([ \t\n]*)/g;
+/** What such a gap is made of. A space that must not break belongs to the words. */
+const GAP = " \t\n";
 
 /** A piece of a message: the host's words, or a value that took the place of a variable. */
 export interface FilledPiece {
@@ -67,6 +67,37 @@ function closeGap(before: string, after: string, next: string): string {
   return /[.,;:!?…)]/.test(next) ? "" : before || after;
 }
 
+/** Takes the marks away, and closes the gap around each of them. */
+function closeGaps(text: string): string {
+  const [first = "", ...rest] = text.split(GONE);
+  let out = first;
+  rest.forEach((part, i) => {
+    const words = trimStartOf(part, GAP);
+    // nothing but white space up to the next one that was left out: it is one gap
+    if (words === "" && i < rest.length - 1) return;
+    const before = trimEndOf(out, GAP);
+    const gap =
+      before === "" || words === ""
+        ? ""
+        : closeGap(out.slice(before.length), part.slice(0, part.length - words.length), words[0]!);
+    out = before + gap + words;
+  });
+  return out;
+}
+
+/** `[[ … ]]` around words that only make sense when what they mention is known. */
+function eachPart(body: string, put: (part: string) => string): string {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = body.indexOf("[[", at);
+    const close = open < 0 ? -1 : body.indexOf("]]", open + 2);
+    if (close < 0) return out + body.slice(at);
+    out += body.slice(at, open) + put(body.slice(open + 2, close));
+    at = close + 2;
+  }
+}
+
 /**
  * Puts the values of a stay into a text (spec 09 §9.3). A variable without a value is reported
  * and stays in the text as it was written, never silently blank. Words between `[[` and `]]` are
@@ -74,17 +105,12 @@ function closeGap(before: string, after: string, next: string): string {
  */
 export function fillIn(body: string, ctx: TemplateContext): FilledText {
   const leftOut: string[] = [];
-  const words = body
-    .replace(PART, (_, part: string) => {
-      const open = openIn(fillWords(part, ctx));
-      leftOut.push(...open);
-      return open.length > 0 ? GONE : part;
-    })
-    .replace(AROUND_GONE, (run: string, before: string, after: string, at: number, all: string) => {
-      const end = at + run.length;
-      return at === 0 || end === all.length ? "" : closeGap(before, after, all[end]!);
-    });
-  const pieces = fillWords(words, ctx);
+  const words = eachPart(body, (part) => {
+    const open = openIn(fillWords(part, ctx));
+    leftOut.push(...open);
+    return open.length > 0 ? GONE : part;
+  });
+  const pieces = fillWords(closeGaps(words), ctx);
   return { pieces, missing: openIn(pieces), leftOut: [...new Set(leftOut)] };
 }
 

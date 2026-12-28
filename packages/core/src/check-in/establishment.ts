@@ -1,3 +1,4 @@
+import { isMailAddress } from "../shared/text.js";
 import { isNif } from "./documents.js";
 import type { Authority } from "./types.js";
 
@@ -76,7 +77,7 @@ const VALID: Readonly<Record<EstablishmentField, (v: string) => boolean>> = {
   postalCode: (v) => /^\d{4}-\d{3}$/.test(v),
   phone: (v) => /^\d{9,10}$/.test(v.replace(/\D/g, "").replace(/^(00)?351(?=\d{9}$)/, "")),
   contact: (v) => v !== "",
-  email: (v) => /^[^\s@|]+@[^\s@|]+\.[^\s@|]+$/.test(v),
+  email: (v) => isMailAddress(v) && !v.includes("|"),
   lastFile: (v) => /^\d{0,5}$/.test(v),
   code: (v) => /^[A-Za-z0-9]{1,10}$/.test(v),
 };

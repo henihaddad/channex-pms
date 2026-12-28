@@ -22,6 +22,7 @@ import {
   type StayOfferSettings,
   type StaySide,
 } from "./index.js";
+import { byCharacter } from "../shared/text.js";
 
 const empty: StaySide = { guests: null, blocked: false, forSale: false, nights: [] };
 const stay: OfferStay = {
@@ -437,7 +438,7 @@ describe("what never happens, whatever the stay", () => {
         const o = of("extra_night", offersFor(s, settings, moment));
         if (o.state !== "open" || o.kind !== "extra_night") return;
         for (const x of o.options) {
-          const dates = Object.keys(x.nightly).sort();
+          const dates = Object.keys(x.nightly).sort(byCharacter);
           expect(dates.length).toBe(x.nights);
           expect(x.nights).toBeLessThanOrEqual(3);
           const from = x.side === "before" ? x.arrivalDate : s.departureDate;
@@ -534,7 +535,7 @@ describe("the look back", () => {
 
   it("keeps stays that look the same from here in one line", () => {
     const groups = groupStays(past);
-    expect(groups.map((g) => g.count).sort()).toEqual([1, 1, 2]);
+    expect(groups.map((g) => g.count).sort((a, b) => a - b)).toEqual([1, 1, 2]);
     expect(JSON.stringify(groups)).not.toContain("2027");
   });
 

@@ -150,7 +150,7 @@ export function stay(arrival: string, departure: string, locale = "en"): string 
   const sameMonth = a.getUTCMonth() === d.getUTCMonth();
   const date = (x: Date) => firstOfMonth(`${String(x.getUTCDate())} ${mon(x)}`, locale);
   return fromTo(
-    `${wd(a)} ${sameMonth ? date(a).replace(/\s.*$/u, "") : date(a)}`,
+    `${wd(a)} ${sameMonth ? date(a).split(/\s/u)[0]! : date(a)}`,
     `${wd(d)} ${date(d)}`,
     locale,
   );
@@ -206,7 +206,8 @@ export function clock(value: string, timeZone = "UTC", locale = "en"): string {
  */
 export function instant(iso: string): string {
   const at = iso.replace(" ", "T");
-  const zone = /T.*?(Z|[+-]\d{2}(?::?\d{2})?)$/.exec(at)?.[1];
+  const [, clock = ""] = at.split("T");
+  const zone = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/.exec(clock)?.[0];
   if (!zone) return `${at}Z`;
   return zone.length === 3 ? `${at}:00` : at;
 }

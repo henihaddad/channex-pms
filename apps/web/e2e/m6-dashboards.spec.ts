@@ -75,7 +75,7 @@ test("rollup → dashboard, report and export agree; alerts; 200-property dashbo
   await expect(page.getByTestId("dashboard")).toHaveAttribute("data-role", "portfolio");
   await page.goto("/reports");
   const occ = (await page.getByTestId("occupancy-mtd").textContent()) ?? "";
-  const occValue = /(\d+\.\d)%/.exec(occ)?.[1];
+  const occValue = /(\d{1,3}\.\d)%/.exec(occ)?.[1];
   expect(occValue).toBeDefined();
   await expect(page.getByTestId("pace")).toContainText("needs a year");
   await expect(page.getByTestId("league-row")).toHaveCount(1);

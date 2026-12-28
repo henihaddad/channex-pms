@@ -2,6 +2,7 @@
 
 import { Fragment, useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { byCharacter } from "@pms/core";
 import { Alert, Button, Card, cn, FieldError, Input, Select } from "@/components/ui";
 import { nightRange } from "@/components/opportunity-text";
 import { stay } from "@/lib/format";
@@ -35,7 +36,7 @@ const nearness = (whole: ListingChoice | undefined, l: ListingChoice): number =>
 const keyOf = (wholeId: string, needs: Needs) =>
   `${wholeId}|${Object.entries(needs)
     .map(([id, n]) => `${id}:${String(n)}`)
-    .sort()
+    .sort(byCharacter)
     .join()}`;
 
 /**

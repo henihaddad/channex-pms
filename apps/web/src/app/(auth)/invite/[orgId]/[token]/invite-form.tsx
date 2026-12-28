@@ -36,14 +36,7 @@ export function InviteForm({
             error={state.fieldErrors?.name}
           />
           {/* what a password manager keeps the password under */}
-          <input
-            type="email"
-            autoComplete="username"
-            value={email}
-            readOnly
-            hidden
-            aria-hidden="true"
-          />
+          <input type="email" autoComplete="username" value={email} readOnly hidden />
           <Field
             label={labels.password}
             name="password"

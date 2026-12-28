@@ -10,7 +10,7 @@ export function clockPlace(zone: string, locale: string): string {
         .formatToParts(new Date())
         .find((p) => p.type === "timeZoneName")?.value ?? "";
     // "Portugal Time", "heure : Portugal", "توقيت البرتغال"; anything else is a name for insiders
-    const place = /^(.+) Time$/.exec(said)?.[1] ?? /^(?:heure\s*:\s*|توقيت )(.+)$/u.exec(said)?.[1];
+    const place = /^(.+) Time$/.exec(said)?.[1] ?? /^(?:heure\s?:\s?|توقيت )(.+)$/u.exec(said)?.[1];
     return place ?? city;
   } catch {
     return city;

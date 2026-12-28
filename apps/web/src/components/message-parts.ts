@@ -1,3 +1,5 @@
+import { trimEndOf } from "@pms/core";
+
 export interface MessagePart {
   text: string;
   /** Set for a web address; http and https only. */
@@ -6,7 +8,7 @@ export interface MessagePart {
 
 const ADDRESS = /https?:\/\/[^\s<>"«»“”]+/g;
 /** A sentence may end right behind an address; its full stop does not belong to it. */
-const TRAILING = /[.,;:!?…'’)\]}،؛؟]+$/;
+const TRAILING = ".,;:!?…'’)]}،؛؟";
 
 /** A message cut into its words and its web addresses; put together again they are the message. */
 export function messageParts(text: string): MessagePart[] {
@@ -40,11 +42,10 @@ export function shortAddress(href: string): string {
 function withoutTrailing(raw: string): string {
   let address = raw;
   for (;;) {
-    const cut = address.replace(TRAILING, (tail) => {
-      const opened = (address.match(/\(/g) ?? []).length;
-      const closed = (address.match(/\)/g) ?? []).length;
-      return tail.startsWith(")") && opened >= closed ? ")" : "";
-    });
+    const words = trimEndOf(address, TRAILING);
+    const opened = (address.match(/\(/g) ?? []).length;
+    const closed = (address.match(/\)/g) ?? []).length;
+    const cut = address[words.length] === ")" && opened >= closed ? `${words})` : words;
     if (cut === address) return address;
     address = cut;
   }

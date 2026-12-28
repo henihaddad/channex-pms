@@ -35,7 +35,7 @@ describe("messages", () => {
       const spaces = new Map<string, string>();
       for (const how of [
         /const (\w+) = (?:await )?(?:getTranslations|useTranslations)\("([\w.]+)"\)/g,
-        /const \[(\w+)[^\]]*\] = await Promise\.all\(\[\s*getTranslations\("([\w.]+)"\)/g,
+        /const \[(\w+)\b[^\]]*\] = await Promise\.all\(\[\s*getTranslations\("([\w.]+)"\)/g,
       ])
         for (const m of text.matchAll(how)) spaces.set(m[1]!, m[2]!);
       for (const [name, space] of spaces)

@@ -67,7 +67,7 @@ const STATE_TONE: Record<string, "warning" | "info" | "success" | "default"> = {
 const byAgreement = (all: readonly Agreement[]): Agreement[][] => {
   const groups = new Map<string, Agreement[]>();
   for (const a of all) groups.set(a.agreementKey, [a, ...(groups.get(a.agreementKey) ?? [])]);
-  return [...groups.values()].map((g) => g.sort((a, b) => b.version - a.version));
+  return [...groups.values()].map((g) => [...g].sort((a, b) => b.version - a.version));
 };
 
 /**

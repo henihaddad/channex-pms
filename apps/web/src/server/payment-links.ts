@@ -1,4 +1,4 @@
-import { askedNow, dayIn, remindsOn } from "@pms/core";
+import { askedNow, baseUrl, dayIn, remindsOn } from "@pms/core";
 import {
   DrizzlePaymentRequestRepository,
   DrizzlePaymentRuleRepository,
@@ -172,14 +172,13 @@ export async function paymentPanel(ctx: ActorCtx, i: StayRef): Promise<PaymentPa
             link: placeOf(deps),
           })
         : null,
-    rows: rows.sort((a, b) => ORDER[a.state] - ORDER[b.state]),
+    rows: [...rows].sort((a, b) => ORDER[a.state] - ORDER[b.state]),
   };
 }
 
 const STANDS: ReadonlySet<string> = new Set(["failed", "paid"]);
 const ORDER = { open: 0, failed: 1, planned: 2, paid: 3, settled: 4 } as const;
-const placeOf = (deps: PaymentLinkDeps): string =>
-  `${(deps.appUrl ?? "").replace(/\/+$/, "")}/pay/${PLACE}`;
+const placeOf = (deps: PaymentLinkDeps): string => `${baseUrl(deps.appUrl ?? "")}/pay/${PLACE}`;
 const nameOf = (r: PaymentRequestRow, schedule: readonly ScheduledPayment[]): string | null =>
   r.label ?? schedule.find((i) => i.id === r.scheduleId)?.name ?? null;
 

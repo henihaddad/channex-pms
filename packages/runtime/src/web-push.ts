@@ -1,5 +1,6 @@
 import type { webcrypto } from "node:crypto";
 import {
+  baseUrl,
   pushAddress,
   type PushMessage,
   type PushOutcome,
@@ -276,8 +277,9 @@ export function selectPushSender(
   log: Logger,
   answers?: WebPushOptions["fetch"],
 ): PushSender {
-  const app = config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
-  const from = /[^\s<>]+@[^\s<>]+/.exec(config.MAIL_FROM)?.[0] ?? "no-reply@example.com";
+  const app = baseUrl(config.NEXT_PUBLIC_APP_URL);
+  const from =
+    config.MAIL_FROM.split(/[\s<>]+/).find((w) => w.includes("@")) ?? "no-reply@example.com";
   return webPushSender({
     masterKeyHex: config.PMS_MASTER_KEY ?? DEV_MASTER_KEY,
     privateKey: config.VAPID_PRIVATE_KEY,

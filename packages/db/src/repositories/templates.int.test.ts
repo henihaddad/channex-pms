@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
-import { Id, type Crypto } from "@pms/core";
+import { byCharacter, Id, type Crypto } from "@pms/core";
 import type { DbHandle } from "../client.js";
 import * as s from "../schema/index.js";
 import { withoutTenant, withTenant } from "../tenant.js";
@@ -51,7 +51,7 @@ const rule = (templateId: string) =>
   });
 const ruleNow = async (id: string) => (await run((r) => r.listRules())).find((r) => r.id === id)!;
 const names = async () =>
-  (await run((r) => r.listTemplates())).map((t) => `${t.name}/${t.locale}`).sort();
+  (await run((r) => r.listTemplates())).map((t) => `${t.name}/${t.locale}`).sort(byCharacter);
 
 beforeAll(async () => {
   handle = await createTestDb();

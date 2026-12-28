@@ -54,7 +54,7 @@ export default async function OwnerDocuments() {
             data-testid="owner-agreement"
           >
             {now ? <Terms a={now} open={coming.length > 0} /> : null}
-            {coming.reverse().map((a) => (
+            {[...coming].reverse().map((a) => (
               <Terms key={a.id} a={a} coming />
             ))}
             {before.length > 0 ? (

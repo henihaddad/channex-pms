@@ -1,5 +1,6 @@
 import { LocalDate } from "../shared/local-date.js";
 import type { RevisionDiff } from "./types.js";
+import { byCharacter } from "../shared/text.js";
 
 /**
  * How a reservation reads at the front office (spec 08 §8.1, §8.2): the status, the balance and
@@ -154,7 +155,7 @@ export function spreadTotal(
   nightly: Readonly<Record<string, number>>,
   totalMinor: number,
 ): Record<string, number> {
-  const dates = Object.keys(nightly).sort();
+  const dates = Object.keys(nightly).sort(byCharacter);
   if (dates.length === 0) return {};
   const base = dates.reduce((a, d) => a + Math.max(0, nightly[d] ?? 0), 0);
   const out: Record<string, number> = {};

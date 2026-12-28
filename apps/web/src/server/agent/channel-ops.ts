@@ -6,6 +6,7 @@ import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { airbnbAccount, airbnbAccounts, airbnbListings, importAirbnbListing } from "../airbnb";
 import { op } from "./op";
+import { baseUrl } from "@pms/core";
 
 /**
  * The channel tools (spec 04 §4.7a, spec 07 CH-5): connect an Airbnb account, see every listing
@@ -65,7 +66,7 @@ export const connectAirbnb = op({
       );
     if (i.propertyId && !props.some((p) => p.id === i.propertyId))
       throw new HttpProblem(404, "not_found", "No live property with this id", "Check propertyId");
-    const base = c.config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+    const base = baseUrl(c.config.NEXT_PUBLIC_APP_URL);
     const query = i.propertyId ? `?propertyId=${encodeURIComponent(i.propertyId)}` : "";
     const accounts = await airbnbAccounts(ctx);
     return {

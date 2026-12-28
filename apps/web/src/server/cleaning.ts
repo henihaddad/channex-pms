@@ -1,6 +1,8 @@
 import {
+  baseUrl,
   cleanerLanguage,
   cleanSteps,
+  isMailAddress,
   phoneDigits,
   type ChecklistItem,
   type CleanerLanguage,
@@ -65,7 +67,7 @@ export interface CleanersDesk {
 
 const depsOf = async () => {
   const { clock, config, crypto } = await container();
-  return { clock, crypto, appUrl: config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "") };
+  return { clock, crypto, appUrl: baseUrl(config.NEXT_PUBLIC_APP_URL) };
 };
 const today = async (ctx: ActorCtx) => (await portfolioToday(ctx, await container())).toString();
 
@@ -147,7 +149,7 @@ export async function saveCleaner(ctx: ActorCtx, w: CleanerWish): Promise<Cleane
   const phone = w.phone.trim() ? phoneDigits(w.phone) : null;
   if (w.phone.trim() && !phone) return { ok: false, problem: "phone" };
   const email = w.email.trim().toLowerCase() || null;
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, problem: "email" };
+  if (email && !isMailAddress(email)) return { ok: false, problem: "email" };
   const deps = await depsOf();
   const repo = new DrizzleCleaningRepository(ctx.tx, ctx.orgId, deps.crypto);
   const person = { name: w.name.trim(), email, phone, language: w.language };

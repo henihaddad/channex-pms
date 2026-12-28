@@ -84,8 +84,8 @@ export function learnSettings(input: {
   });
 
   const all = main.map((p) => p.minor);
-  const lowest = all.reduce((a, b) => Math.min(a, b));
-  const highest = all.reduce((a, b) => Math.max(a, b));
+  const lowest = Math.min(...all);
+  const highest = Math.max(...all);
   const baseMinor = roundPrice(usual, input.currency, "unit");
   return {
     baseMinor,

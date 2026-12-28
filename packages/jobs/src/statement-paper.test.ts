@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  byCharacter,
   computeStatement,
   type AgreementTerms,
   type StatementInput,
@@ -195,7 +196,7 @@ describe("one reading of a statement", () => {
     const st = { ...full(), anomalies: ["an expense without a receipt is billed"] };
     const p = read(st, "en");
     expect(p.notes.map((n) => n.is)).toEqual(["estimated"]);
-    expect(p.flags.map((n) => n.is).sort()).toEqual(["estimated", "no_receipt"]);
+    expect(p.flags.map((n) => n.is).sort(byCharacter)).toEqual(["estimated", "no_receipt"]);
     // said once, although the engine and the review both say it
     const twice = read({ ...st, anomalies: ["3 night(s) use an estimated OTA commission"] }, "en");
     expect(twice.flags).toHaveLength(1);

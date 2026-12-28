@@ -1,5 +1,6 @@
 import {
   addressLine,
+  byCharacter,
   checklistBlockers,
   cleanSteps,
   dayIn,
@@ -216,7 +217,8 @@ export async function planCleans(
   const at = (t: TaskRow, time: string) =>
     new Date(localToInstant(t.date, time, t.timezone)).toISOString();
   // the day begins when the first guests have left
-  const starts = tasks.map((t) => at(t, t.windowFrom)).sort()[0] ?? `${i.date}T09:00:00.000Z`;
+  const starts =
+    tasks.map((t) => at(t, t.windowFrom)).sort(byCharacter)[0] ?? `${i.date}T09:00:00.000Z`;
   const { plans } = suggestRoute(
     tasks.map((t) => ({
       id: t.id,

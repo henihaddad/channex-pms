@@ -1,7 +1,13 @@
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
-import { CLEANER_LANGUAGES, cleanerLanguage, LocalDate, type CleanerLanguage } from "@pms/core";
+import {
+  baseUrl,
+  CLEANER_LANGUAGES,
+  cleanerLanguage,
+  LocalDate,
+  type CleanerLanguage,
+} from "@pms/core";
 import type { CleanerJob } from "@pms/jobs";
 import { AutoRefresh } from "@/app/(console)/auto-refresh";
 import { Hero, Sheet } from "@/app/(guest)/letter";
@@ -84,7 +90,7 @@ export default async function CleanPage({ params }: Params) {
   const groups: Record<Group, CleanerJob[]> = { late: [], today: [], tomorrow: [], later: [] };
   for (const j of jobs) groups[groupOf(j)].push(j);
   const next = [...groups.tomorrow, ...groups.later][0];
-  const feed = `${c.config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/clean/${token}/calendar.ics`;
+  const feed = `${baseUrl(c.config.NEXT_PUBLIC_APP_URL)}/clean/${token}/calendar.ics`;
   const month = (iso: string) =>
     new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
       new Date(`${iso}-15T00:00:00Z`),

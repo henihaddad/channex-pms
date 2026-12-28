@@ -1,5 +1,6 @@
 import { channelTitle } from "../pricing/defaults.js";
 import { Money } from "../shared/money.js";
+import { byCharacter } from "../shared/text.js";
 
 /** Spec 11 §11.4: threshold and anomaly rules, pure; the job supplies the numbers and applies ALRT-1 rate limits. */
 export type AlertType =
@@ -65,7 +66,7 @@ function nightText(iso: string): string {
 /** "8, 9 and 12 Nov", "30 Nov, 1 and 2 Dec": nights grouped by month. */
 export function nightsText(isos: string[]): string {
   const byMonth = new Map<string, number[]>();
-  for (const iso of [...isos].sort()) {
+  for (const iso of [...isos].sort(byCharacter)) {
     const d = new Date(`${iso}T00:00:00Z`);
     const k = `${String(d.getUTCFullYear())}-${MONTH[d.getUTCMonth()]!}`;
     byMonth.set(k, [...(byMonth.get(k) ?? []), d.getUTCDate()]);

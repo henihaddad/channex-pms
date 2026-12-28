@@ -1,11 +1,13 @@
 import {
   addressLine,
   arrivalDays,
+  baseUrl,
   bestDirectDiscount,
   billLines,
   bookingReference,
   accessRevealOpen,
   bookingBalance,
+  byCharacter,
   channelKey,
   channelTitle,
   dayIn,
@@ -788,7 +790,7 @@ export async function confirmBooking(
         // a hosted checkout (Whop) brings the guest back to this checkout, which confirms again
         ...(redirect
           ? {
-              returnUrl: `${(deps.appUrl ?? "").replace(/\/+$/, "")}/book/${hold.propertyId}/checkout/${hold.id}?paid=1`,
+              returnUrl: `${baseUrl(deps.appUrl ?? "")}/book/${hold.propertyId}/checkout/${hold.id}?paid=1`,
             }
           : {}),
         description: `Stay ${hold.arrivalDate} → ${hold.departureDate}`,
@@ -1096,7 +1098,7 @@ function applyDiscount(
   discountMinor: number,
 ): Record<string, number> {
   if (discountMinor <= 0) return nightly;
-  const dates = Object.keys(nightly).sort();
+  const dates = Object.keys(nightly).sort(byCharacter);
   const total = dates.reduce((a, d) => a + nightly[d]!, 0);
   const out: Record<string, number> = {};
   let given = 0;

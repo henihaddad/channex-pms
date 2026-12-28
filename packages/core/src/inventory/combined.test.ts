@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { availableOn, combineProblem, connectedListings, type Part } from "./combined.js";
+import { byCharacter } from "../shared/text.js";
 
 const rooms = new Map([
   ["villa", 1],
@@ -40,8 +41,8 @@ describe("combined listings", () => {
   });
 
   it("knows whose availability moves together", () => {
-    expect(connectedListings("villa", parts).sort()).toEqual(["down", "up", "villa"]);
-    expect(connectedListings("up", parts).sort()).toEqual(["up", "villa"]);
+    expect(connectedListings("villa", parts).sort(byCharacter)).toEqual(["down", "up", "villa"]);
+    expect(connectedListings("up", parts).sort(byCharacter)).toEqual(["up", "villa"]);
     expect(connectedListings("barn", parts)).toEqual(["barn"]);
     // the ground floor is also sold with the barn: a stay in the villa closes that too
     const more = [
@@ -49,8 +50,13 @@ describe("combined listings", () => {
       { wholeId: "farm", partId: "down", needs: 1 },
       { wholeId: "farm", partId: "barn", needs: 1 },
     ];
-    expect(connectedListings("villa", more).sort()).toEqual(["down", "farm", "up", "villa"]);
-    expect(connectedListings("barn", more).sort()).toEqual(["barn", "farm"]);
+    expect(connectedListings("villa", more).sort(byCharacter)).toEqual([
+      "down",
+      "farm",
+      "up",
+      "villa",
+    ]);
+    expect(connectedListings("barn", more).sort(byCharacter)).toEqual(["barn", "farm"]);
   });
 
   it("refuses combinations that make no sense", () => {

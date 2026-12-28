@@ -1,4 +1,5 @@
 import {
+  isMailAddress,
   Money,
   quoteStanding,
   rankOtherListings,
@@ -114,8 +115,6 @@ export const QUOTE_OUTCOMES = ["sent", "saved", "again", "extended", "withdrawn"
 export type QuoteOutcome = (typeof QUOTE_OUTCOMES)[number];
 
 const OTHERS = 4;
-/** Somebody typed it: a whole address or none. */
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const repo = (ctx: ActorCtx, deps: EngineDeps) =>
   new DrizzleStayQuoteRepository(ctx.tx, ctx.orgId, deps.crypto);
@@ -297,7 +296,7 @@ export async function makeQuote(
 ): Promise<QuoteAnswer<{ id: string }>> {
   const deps = await engineDeps();
   return answered(ctx, async (tx) => {
-    if (i.guest.email ? !EMAIL.test(i.guest.email) : how === "mail")
+    if (i.guest.email ? !isMailAddress(i.guest.email) : how === "mail")
       throw new StayQuoteError("no_address", "There is no email address to write to");
     const { nightsMinor } = await drafted(deps, ctx, tx, i);
     const id = await saveQuote(

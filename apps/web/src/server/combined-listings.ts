@@ -115,7 +115,7 @@ export async function combinedListingsView(ctx: ActorCtx): Promise<CombinedListi
     // in the order of the listings, so that nothing jumps around after a change
     combined: listings.flatMap((whole) => {
       const parts = wholes.get(whole.id);
-      return parts ? [{ whole, parts: parts.sort((a, b) => b.sleeps - a.sleeps) }] : [];
+      return parts ? [{ whole, parts: [...parts].sort((a, b) => b.sleeps - a.sleeps) }] : [];
     }),
   };
 }

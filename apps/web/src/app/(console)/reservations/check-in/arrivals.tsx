@@ -1,5 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { LocalDate } from "@pms/core";
+import { byCharacter, LocalDate } from "@pms/core";
 import { AskCheckIn } from "@/components/ask-check-in";
 import { whenText, type SayDesk } from "@/components/check-in-desk-text";
 import { stepLabel, type SayCheckIn } from "@/components/check-in-text";
@@ -19,7 +19,7 @@ export async function Arrivals({ desk }: { desk: CheckInDesk }) {
   ]);
   // the same for every one of them, so it is said once
   const leftOut = [...new Set(desk.arrivals.flatMap((r) => r.leftOut))];
-  const days = [...new Set(desk.arrivals.map((r) => r.arrivalDate))].sort();
+  const days = [...new Set(desk.arrivals.map((r) => r.arrivalDate))].sort(byCharacter);
   const tomorrow = LocalDate.parse(desk.today).plusDays(1).toString();
   return (
     <div data-testid="checkin-table">

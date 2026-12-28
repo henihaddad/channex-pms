@@ -1,5 +1,6 @@
 import {
   AUTOPILOT_LANGUAGES,
+  byCharacter,
   promotionalWarnings,
   TEMPLATE_VARIABLES,
   variablesIn,
@@ -57,8 +58,8 @@ describe("ready-made messages (spec 09 §9.5a)", () => {
     for (const { language, key, body } of all) {
       const used = variablesIn(body);
       for (const v of used) expect(TEMPLATE_VARIABLES).toContain(v);
-      expect([...used].sort(), `${language} ${key}`).toEqual(
-        [...variablesIn(readyMessage("en", key))].sort(),
+      expect([...used].sort(byCharacter), `${language} ${key}`).toEqual(
+        [...variablesIn(readyMessage("en", key))].sort(byCharacter),
       );
       expect(promotionalWarnings(body), `${language} ${key}`).toEqual([]);
       expect(body.split("[[").length).toBe(body.split("]]").length);

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  byCharacter,
   createProperty,
   FakeClock,
   findOpportunities,
@@ -213,7 +214,7 @@ describe("money, reviews, channels and guides", () => {
         );
     });
     const { channels, occupancy } = await run((_tx, repo) => repo.facts(TODAY));
-    expect(channels[0]!.connected.sort()).toEqual(["airbnb", "booking_com"]);
+    expect([...channels[0]!.connected].sort(byCharacter)).toEqual(["airbnb", "booking_com"]);
     // 1–5, 8–11 Nov, and the 4th once more: ten room nights; the rest of the month is open
     expect(occupancy[0]).toMatchObject({ booked: 10, open: 21, openAverageMinor: 10_000 });
   });

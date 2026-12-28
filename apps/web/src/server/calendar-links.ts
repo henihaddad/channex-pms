@@ -1,4 +1,5 @@
 import {
+  baseUrl,
   calendarAddress,
   calendarSiteName,
   channelKey,
@@ -116,7 +117,7 @@ async function viewsOf(
   const names = await listingNames(ctx.tx, [...new Set(rows.map((r) => r.roomTypeId))]);
   const tokens = await webhookTokens(ctx);
   const connected = await connectedChannels(ctx);
-  const base = c.config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+  const base = baseUrl(c.config.NEXT_PUBLIC_APP_URL);
   return rows.map((l) => {
     const token = tokens.get(l.propertyId);
     const channel = siteChannel(l.site);

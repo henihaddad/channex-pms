@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { z } from "zod";
 import {
+  baseUrl,
   deviceName,
   isTimeZone,
   NEW_PHONE,
@@ -75,7 +76,7 @@ function reachable({ endpoint, keys }: BrowserSubscription): PushSubscriptionKey
   };
 }
 
-const appUrl = async () => (await container()).config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+const appUrl = async () => baseUrl((await container()).config.NEXT_PUBLIC_APP_URL);
 
 /** One message to one phone, to hear that it works. */
 async function ring(tx: Tx, orgId: string, person: PhonePerson, deviceId: string) {

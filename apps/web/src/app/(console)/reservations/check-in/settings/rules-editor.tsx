@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   fillRules,
@@ -63,6 +63,16 @@ export function RulesEditor({
       box.current?.setSelectionRange(from + word.length, from + word.length);
     });
   };
+  /** The arrows go from tab to tab, the way the page reads. */
+  const onTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (step === undefined) return;
+    const rtl = document.documentElement.dir === "rtl" ? -1 : 1;
+    const at = all.indexOf(language) + step * rtl;
+    const next = all[(at + all.length) % all.length]!;
+    setLanguage(next);
+    document.getElementById(`rules-tab-${next}`)?.focus();
+  };
   const known = (v: string) => (RULES_VARIABLES as readonly string[]).includes(v);
   return (
     <Card
@@ -72,20 +82,7 @@ export function RulesEditor({
       className="flex scroll-mt-24 flex-col gap-4"
       data-testid="rules-editor"
     >
-      <div
-        role="tablist"
-        aria-label={t("language")}
-        className="flex flex-wrap gap-1.5"
-        onKeyDown={(e) => {
-          const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-          if (step === undefined) return;
-          const rtl = document.documentElement.dir === "rtl" ? -1 : 1;
-          const at = all.indexOf(language) + step * rtl;
-          const next = all[(at + all.length) % all.length]!;
-          setLanguage(next);
-          document.getElementById(`rules-tab-${next}`)?.focus();
-        }}
-      >
+      <div role="tablist" aria-label={t("language")} className="flex flex-wrap gap-1.5">
         {all.map((l) => (
           <button
             key={l}
@@ -96,6 +93,7 @@ export function RulesEditor({
             aria-controls="rules-panel"
             tabIndex={l === language ? 0 : -1}
             onClick={() => setLanguage(l)}
+            onKeyDown={onTabKey}
             data-testid={`rules-tab-${l}`}
             className={cn(
               "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold pointer-coarse:min-h-11",

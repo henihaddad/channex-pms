@@ -12,6 +12,7 @@ import {
   type OpportunityLine,
   type PlanNight,
 } from "./types.js";
+import { byCharacter } from "../shared/text.js";
 
 /** How far ahead blocked and closed nights are looked for. */
 export const LOOK_AHEAD_DAYS = 120;
@@ -298,7 +299,7 @@ export function findOpportunities(f: OpportunityFacts): Opportunity[] {
   // one line per listing: a hotel with nine unpaid arrivals is one job, not nine
   const dues = grouped(f.due, (d) => `${d.propertyId}:${d.currency}`);
   for (const due of dues.values()) {
-    const [first] = due.sort((a, b) => a.arrival.localeCompare(b.arrival));
+    const [first] = [...due].sort((a, b) => byCharacter(a.arrival, b.arrival));
     out.push(
       make("balance_due", first!, {
         key: `${first!.bookingId}:${String(due.length)}`,
@@ -404,7 +405,7 @@ export function opportunityCards(
   const today = dayNumber(todayIso);
   const total = (items: readonly Opportunity[]) => sum(items.map((o) => weight(o, today)));
   const kinds = [...grouped(rank(list, todayIso), (o) => o.kind).entries()];
-  return kinds
+  return [...kinds]
     .sort(([, a], [, b]) => total(b) - total(a)) // stable: equal ones keep the ranked order
     .map(([kind, items]) => {
       const lines = [

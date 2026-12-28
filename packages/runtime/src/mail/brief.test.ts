@@ -235,7 +235,7 @@ Change the hour or switch it off: https://pms.example/brief`,
       };
       const text = plain(read(lang, all).text);
       expect(text).not.toMatch(/\{|\}|undefined|null|NaN/);
-      expect(text).not.toMatch(/ {2,}·|· {2,}| · $/m);
+      expect(text).not.toMatch(/ {2}·|· {2}|(?: · $)/m);
     }
   });
 });

@@ -10,6 +10,7 @@ import {
   type ListingSnapshot,
   type LocalSnapshot,
 } from "./listing-import.js";
+import { byCharacter } from "../shared/text.js";
 
 // 2026-11-13 is a Friday, 2026-11-14 a Saturday
 const nights: ImportNight[] = [
@@ -100,7 +101,7 @@ describe("listingImportPreview", () => {
     });
     // the name and plan are written even when unticked; the rest only when ticked
     const apply = fieldsToApply(p, new Set(["photos"]));
-    expect([...apply].sort()).toEqual(["photos", "ratePlan", "title"]);
+    expect([...apply].sort(byCharacter)).toEqual(["photos", "ratePlan", "title"]);
   });
 
   it("never writes a field Airbnb did not report", () => {

@@ -5,6 +5,7 @@
 export { addressLine } from "./shared/address.js";
 export { csvCell, csvLine } from "./shared/csv.js";
 export { qrCode, qrPath } from "./shared/qr.js";
+export { baseUrl, byCharacter, isMailAddress, trimEndOf, trimStartOf } from "./shared/text.js";
 export { Money, CurrencyMismatchError, type Rounding } from "./shared/money.js";
 export { clockIn, dayIn, dayNumber, firstOfMonth, LocalDate } from "./shared/local-date.js";
 export { DateRange } from "./shared/date-range.js";

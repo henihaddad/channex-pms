@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  byCharacter,
   createProperty,
   FakeClock,
   FakePayoutProvider,
@@ -727,15 +728,15 @@ describe("what money needs from a person today", () => {
     const q = await queue();
     const all = await repo((r) => r.statements({}));
     const byState = (state: string) => all.filter((s) => s.state === state);
-    expect(q.statementsToApprove.map((s) => s.id).sort()).toEqual(
+    expect(q.statementsToApprove.map((s) => s.id).sort(byCharacter)).toEqual(
       byState("draft")
         .map((s) => s.id)
-        .sort(),
+        .sort(byCharacter),
     );
-    expect(q.statementsToSend.map((s) => s.id).sort()).toEqual(
+    expect(q.statementsToSend.map((s) => s.id).sort(byCharacter)).toEqual(
       byState("approved")
         .map((s) => s.id)
-        .sort(),
+        .sort(byCharacter),
     );
     for (const row of [...q.statementsToApprove, ...q.statementsToSend]) {
       const source = all.find((s) => s.id === row.id)!;

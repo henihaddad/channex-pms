@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  byCharacter,
   DEFAULT_AUTOPILOT,
   FakePushSender,
   Id,
@@ -215,7 +216,7 @@ describe("a booking", () => {
     expect(await rings()).toEqual([]);
     h.clock.set("2026-10-02T06:00:00Z");
     // the cancelled one speaks for its booking
-    expect((await look()).map((s) => s.title.split(":")[0]).sort()).toEqual([
+    expect((await look()).map((s) => s.title.split(":")[0]!).sort(byCharacter)).toEqual([
       "Cancelled",
       "New booking",
     ]);

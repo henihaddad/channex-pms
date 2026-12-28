@@ -383,6 +383,7 @@ async function Guests({ p, host, sp }: { p: Portal; host: string; sp: Query }) {
             {(["family", "group"] as const).map((x) => (
               <button
                 key={x}
+                type="submit"
                 name="party"
                 value={x}
                 aria-pressed={view.stay.party === x}

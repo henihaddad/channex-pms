@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { channelComparison, directDiscountMinor, Money } from "@pms/core";
+import { byCharacter, channelComparison, directDiscountMinor, Money } from "@pms/core";
 import { asSystem, rawRows, sql, withoutTenant } from "@pms/db";
 import { searchPortfolio, type StorefrontResult } from "@pms/jobs";
 import { container } from "@/server/container";
@@ -66,7 +66,9 @@ export default async function StorefrontPage({
       ),
     )
   ).flat();
-  const allAttributes = [...new Set(found.flatMap((r) => r.property.settings.attributes))].sort();
+  const allAttributes = [...new Set(found.flatMap((r) => r.property.settings.attributes))].sort(
+    byCharacter,
+  );
   const towns = townsOf(found);
   const town = townKey(sp.town);
   const results = town ? found.filter((r) => townKey(r.property.address.city) === town) : found;

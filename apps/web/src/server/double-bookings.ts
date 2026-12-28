@@ -276,7 +276,7 @@ export async function doubleBookingsView(
   const needed = new Set(all.flatMap((d) => d.claims.map((c) => c.id)));
   return {
     // what somebody decided to leave comes after what nobody has looked at
-    cases: cases.sort((a, b) => Number(a.left) - Number(b.left)),
+    cases: [...cases].sort((a, b) => Number(a.left) - Number(b.left)),
     stillKept: kept.filter((k) => !needed.has(k.keptFor)).map(keptOf),
   };
 }

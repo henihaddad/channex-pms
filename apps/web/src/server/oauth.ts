@@ -5,6 +5,7 @@ import type {
   OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import {
+  baseUrl,
   OAUTH_ACCESS_TOKEN_TTL_SECONDS,
   OAUTH_REFRESH_TOKEN_PREFIX,
   OAUTH_REFRESH_TOKEN_TTL_DAYS,
@@ -41,7 +42,7 @@ import { clientIp } from "./session";
 
 /** Every URL a client discovers, from `NEXT_PUBLIC_APP_URL` (the issuer). */
 export async function oauthUrls() {
-  const base = (await container()).config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+  const base = baseUrl((await container()).config.NEXT_PUBLIC_APP_URL);
   return {
     issuer: base,
     resource: mcpResource(base),

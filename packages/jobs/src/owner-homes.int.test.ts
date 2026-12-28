@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Id, type AgreementTerms } from "@pms/core";
+import { byCharacter, Id, type AgreementTerms } from "@pms/core";
 import {
   DrizzleOperationsRepository,
   DrizzleOwnerHomesRepository,
@@ -219,7 +219,7 @@ describe("what an owner sees", () => {
     await issue(null, "The lift", h.MANAGER);
     await issue(null, "Light in the hall", RITA_USER);
     const seen = (await homes((r) => r.issues(rita, RITA_USER))).map((i) => i.description);
-    expect(seen.sort()).toEqual(["Light in the hall", "Rita's tap drips"]);
+    expect([...seen].sort(byCharacter)).toEqual(["Light in the hall", "Rita's tap drips"]);
   });
 
   it("is what guests wrote about their home, once Airbnb shows it", async () => {
@@ -234,7 +234,7 @@ describe("what an owner sees", () => {
     await review(building.propertyId, inRitas, "Not to be read yet", true);
     await review(loft.propertyId, across, "Great loft");
     const seen = async (id: string) =>
-      (await homes((r) => r.reviews(id))).map((x) => x.body).sort();
+      (await homes((r) => r.reviews(id))).map((x) => x.body).sort(byCharacter);
     expect(await seen(rita)).toEqual(["Great loft", "Lovely flat"]);
     expect(await seen(tomas)).toEqual(["Great loft", "Noisy flat"]);
   });

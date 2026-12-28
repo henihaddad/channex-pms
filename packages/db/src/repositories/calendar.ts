@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  byCharacter,
   channelKey,
   markupsOnChannels,
   type PricingDefaults,
@@ -188,7 +189,7 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
     groups: p.groups ?? [],
     photoUrl: p.photo_url,
     city: p.city,
-    channels: [...new Set((p.channels ?? []).map((c) => channelKey(c)))].sort(),
+    channels: [...new Set((p.channels ?? []).map((c) => channelKey(c)))].sort(byCharacter),
     pricing: { markupBps: markupsOnChannels(p.markups) },
     notes: p.notes ?? {},
     roomTypes: rtByProp.get(p.id) ?? [],

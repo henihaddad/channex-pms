@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { byCharacter } from "@pms/core";
 import { createLogger } from "../logger.js";
 import { fromLine, resendMailer } from "../mailer.js";
 import { renderMail, type Mail } from "./compose.js";
@@ -121,7 +122,7 @@ describe("mail", () => {
         expect(m.sender).toBe("Casa Atlântico");
         expect(m.text).toContain(`${APP}/inbox`);
       }
-    const keys = (o: object) => Object.keys(o).sort();
+    const keys = (o: object) => Object.keys(o).sort(byCharacter);
     for (const c of Object.values(CLEANER)) {
       expect(keys(c)).toEqual(keys(CLEANER.en));
       expect(keys(c.notices)).toEqual(keys(CLEANER.en.notices));

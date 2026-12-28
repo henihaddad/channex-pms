@@ -16,7 +16,7 @@ const plain = (text: string) =>
   text
     .replace(/[\u2066-\u2069]/g, "")
     .replace(/\u00a0|\u202f/g, " ")
-    .replace(/\s*–\s*/g, "–");
+    .replace(/\s?–\s?/g, "–");
 
 describe("what a phone shows", () => {
   it("says at a glance what happened and where, then who and when", () => {

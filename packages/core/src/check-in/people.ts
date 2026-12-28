@@ -1,4 +1,5 @@
 import { LocalDate } from "../shared/local-date.js";
+import { isMailAddress } from "../shared/text.js";
 import { isCountry, knownTo } from "./countries.js";
 import { isDni, isNie, isSupport } from "./documents.js";
 import { documentKey, isLatin, plainCapitals, tidy } from "./text.js";
@@ -239,7 +240,7 @@ const LONGEST: Readonly<Record<Authority, Partial<Record<PersonField, number>>>>
   police_form: {},
 };
 
-const emailLike = (v: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+const emailLike = (v: string): boolean => isMailAddress(v) && /[^.]{2}$/.test(v);
 const phoneLike = (v: string): boolean => {
   const digits = v.replace(/\D/g, "").length;
   return /^\+?[\d\s()./-]+$/.test(v) && digits >= 6 && digits <= 15;

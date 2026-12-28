@@ -1,3 +1,5 @@
+import { trimEndOf, trimStartOf } from "../shared/text.js";
+
 /**
  * The address of a calendar is typed by a person and fetched by our server, so it is checked
  * twice: here, for what it says (a web address on the public internet, not a page for guests),
@@ -115,9 +117,17 @@ export type CalendarAddress =
 const PRIVATE_NAMES =
   /(^|\.)(localhost|local|localdomain|internal|intranet|private|corp|home|lan|arpa|onion|invalid|test|example)$/;
 
+/** `webcal:` is https to a phone, and an address without a scheme gets one. */
+function withScheme(typed: string): string {
+  if (/^webcals?:\/\//i.test(typed)) return typed.replace(/^webcals?/i, "https");
+  // "site.example:8443" begins like a scheme, but for the dot and the number behind it
+  const siteWithPort = /^([^/:]+):\d/.exec(typed)?.[1]?.includes(".") ?? false;
+  return /^[a-z][a-z0-9+.-]*:/i.test(typed) && !siteWithPort ? typed : `https://${typed}`;
+}
+
 /** What somebody pasted, as an address the reader may try. */
 export function calendarAddress(raw: string): CalendarAddress {
-  const typed = raw.trim().replace(/^[<"'“«]+|[>"'”»]+$/g, "");
+  const typed = trimEndOf(trimStartOf(raw.trim(), "<\"'“«"), ">\"'”»");
   const no = (problem: AddressProblem, site: CalendarSite | null = null): CalendarAddress => ({
     ok: false,
     problem,
@@ -125,14 +135,9 @@ export function calendarAddress(raw: string): CalendarAddress {
   });
   if (typed === "") return no("empty");
   if (/\s/.test(typed)) return no("not_address");
-  const withScheme = /^webcals?:\/\//i.test(typed)
-    ? typed.replace(/^webcals?/i, "https")
-    : /^[a-z][a-z0-9+.-]*:/i.test(typed) && !/^[^/:]+\.[^/:]+:\d+/.test(typed)
-      ? typed
-      : `https://${typed}`;
   let url: URL;
   try {
-    url = new URL(withScheme);
+    url = new URL(withScheme(typed));
   } catch {
     return no("not_address");
   }
@@ -218,7 +223,7 @@ function ipv6(ip: string): number[] | null {
   let text = ip
     .toLowerCase()
     .replace(/^\[|\]$/g, "")
-    .replace(/%.*$/, "");
+    .split("%")[0]!;
   const tail = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(text);
   if (tail) {
     const v4 = ipv4(tail[2]!);

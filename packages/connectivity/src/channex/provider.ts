@@ -1,6 +1,7 @@
 import {
   AuthError,
   AuthorizationError,
+  byCharacter,
   ContractError,
   LocalDate,
   Money,
@@ -703,7 +704,7 @@ export class ChannexProvider implements ConnectivityProvider {
     const ids = (rows: ReadonlyArray<Record<string, unknown>>) =>
       rows
         .map((m) => String(m.rate_plan_id))
-        .sort()
+        .sort(byCharacter)
         .join();
     const kept =
       ids(after) === ids(next) &&

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { QUEUES } from "@pms/runtime";
 import { describe, expect, it } from "vitest";
+import { byCharacter } from "@pms/core";
 import { routeEvent } from "./route.js";
 
 /**
@@ -29,7 +30,7 @@ function eventTypes(): string[] {
     for (const m of text.matchAll(/\btype: "([a-z_]+\.[a-z_.]+)"/g))
       if (text.slice(m.index, m.index + 700).includes("dedupeKey")) found.add(m[1]!);
   }
-  return [...found].sort();
+  return [...found].sort(byCharacter);
 }
 
 const runtime = readFileSync(new URL("./runtime.ts", import.meta.url), "utf8");

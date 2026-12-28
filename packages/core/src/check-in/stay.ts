@@ -13,6 +13,7 @@ import type {
   RegistrationStay,
   StayPerson,
 } from "./types.js";
+import { byCharacter } from "../shared/text.js";
 
 /** What the booking itself says about somebody who comes, to fill the form in with. */
 export type KnownGuest = Partial<
@@ -103,7 +104,7 @@ function told(state: PersonState, head: StayPerson, stay: RegistrationStay): unk
     ...state.asked,
     ...(stay.authority === "ses" ? (Object.keys(home) as PersonField[]) : []),
   ]);
-  return [state.head, ...[...fields].sort().map((f) => [f, value(f)])];
+  return [state.head, ...[...fields].sort(byCharacter).map((f) => [f, value(f)])];
 }
 
 /** Everything the screens say about a stay's check-in, from its answers and the settings. */

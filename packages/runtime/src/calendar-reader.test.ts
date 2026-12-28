@@ -7,41 +7,60 @@ import { fetchCalendarReader, nodeCalendarReader } from "./calendar-reader.js";
 
 const ICS = "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n";
 const seen: string[] = [];
-const pages: Record<string, RequestListener> = {
-  "/a.ics": (req, res) => {
-    seen.push(String(req.headers["user-agent"]));
-    if (req.headers["if-none-match"] === '"v1"') return void res.writeHead(304).end();
-    res.writeHead(200, { "content-type": "text/calendar", etag: '"v1"', "last-modified": "Sun" });
-    res.end(ICS);
-  },
-  "/zip.ics": (_req, res) =>
-    void res.writeHead(200, { "content-encoding": "gzip" }).end(gzipSync(ICS)),
-  "/latin.ics": (_req, res) =>
-    void res
-      .writeHead(200, { "content-type": "text/calendar; charset=iso-8859-1" })
-      .end(Buffer.from("Família", "latin1")),
-  "/moved": (_req, res) => void res.writeHead(302, { location: "/a.ics" }).end("elsewhere"),
-  "/loop": (_req, res) => void res.writeHead(302, { location: "/loop" }).end(),
-  "/inside": (_req, res) => void res.writeHead(302, { location: "http://192.168.1.1/a.ics" }).end(),
-  "/login": (_req, res) => void res.writeHead(403).end(),
-  "/busy": (_req, res) => void res.writeHead(503).end(),
-  "/big": (_req, res) => void res.writeHead(200).end("x".repeat(5000)),
-  "/bomb": (_req, res) =>
-    void res.writeHead(200, { "content-encoding": "gzip" }).end(gzipSync("x".repeat(500_000))),
-  "/slow": () => undefined,
-  "/half": (_req, res) => {
-    res.writeHead(200, { "content-length": "5000" });
-    res.write("BEGIN:VCALENDAR");
-    setTimeout(() => res.destroy(), 20);
-  },
-};
+/** A page that answers at once. */
+const page =
+  (
+    status: number,
+    headers: Record<string, string> = {},
+    body: string | Buffer = "",
+  ): RequestListener =>
+  (_req, res) => {
+    res.writeHead(status, headers).end(body);
+  };
+const pages = new Map<string, RequestListener>([
+  [
+    "/a.ics",
+    (req, res) => {
+      seen.push(String(req.headers["user-agent"]));
+      if (req.headers["if-none-match"] === '"v1"') res.writeHead(304).end();
+      else
+        res
+          .writeHead(200, { "content-type": "text/calendar", etag: '"v1"', "last-modified": "Sun" })
+          .end(ICS);
+    },
+  ],
+  ["/zip.ics", page(200, { "content-encoding": "gzip" }, gzipSync(ICS))],
+  [
+    "/latin.ics",
+    page(
+      200,
+      { "content-type": "text/calendar; charset=iso-8859-1" },
+      Buffer.from("Família", "latin1"),
+    ),
+  ],
+  ["/moved", page(302, { location: "/a.ics" }, "elsewhere")],
+  ["/loop", page(302, { location: "/loop" })],
+  ["/inside", page(302, { location: "http://192.168.1.1/a.ics" })],
+  ["/login", page(403)],
+  ["/busy", page(503)],
+  ["/big", page(200, {}, "x".repeat(5000))],
+  ["/bomb", page(200, { "content-encoding": "gzip" }, gzipSync("x".repeat(500_000)))],
+  ["/slow", () => undefined],
+  [
+    "/half",
+    (_req, res) => {
+      res.writeHead(200, { "content-length": "5000" });
+      res.write("BEGIN:VCALENDAR");
+      setTimeout(() => res.destroy(), 20);
+    },
+  ],
+]);
 let server: Server;
 let base = "";
 beforeAll(async () => {
   server = createServer((req, res) => {
-    const page = pages[req.url ?? ""];
-    if (page) page(req, res);
-    else res.writeHead(404).end();
+    const answer = pages.get(req.url ?? "") ?? page(404);
+    answer(req, res);
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://localhost:${String((server.address() as AddressInfo).port)}`;

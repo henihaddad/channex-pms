@@ -1,4 +1,6 @@
 import {
+  baseUrl,
+  byCharacter,
   dayIn,
   directDiscountMinor,
   goodUntil,
@@ -207,7 +209,7 @@ export async function draftQuote(
     roomTypeId: plan.room_type_id,
     timezone: plan.timezone,
     site,
-    taken: [...full].sort(),
+    taken: [...full].sort(byCharacter),
     listMinor,
     siteOn: settings.enabled,
     quote: stayQuote({
@@ -539,7 +541,7 @@ export async function quoteUrl(
   id: string,
 ): Promise<string | null> {
   const token = await quotesOf(deps, tx, orgId).token(id);
-  return token ? `${(deps.appUrl ?? "").replace(/\/+$/, "")}/offer/${token}` : null;
+  return token ? `${baseUrl(deps.appUrl ?? "")}/offer/${token}` : null;
 }
 
 /** Why the guest is written to: the quote, other terms, or the one reminder. */

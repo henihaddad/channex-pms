@@ -1,5 +1,6 @@
 import {
   availableOn,
+  byCharacter,
   connectedListings,
   DEFAULT_HORIZON_DAYS,
   LocalDate,
@@ -124,13 +125,15 @@ async function countsFor(
 ) {
   const parts: Part[] = await combinedParts(tx);
   // always in the same order, so that two writers never wait for each other
-  const moving = connectedListings(roomTypeId, parts).sort();
+  const moving = connectedListings(roomTypeId, parts).sort(byCharacter);
   const listings = await listingRooms(tx, [
     ...new Set(moving.flatMap((id) => connectedListings(id, parts))),
   ]);
   if (!listings.has(roomTypeId)) return null;
   if (q.alone)
-    for (const id of [...new Set([...listings.values()].map((l) => l.propertyId))].sort())
+    for (const id of [...new Set([...listings.values()].map((l) => l.propertyId))].sort(
+      byCharacter,
+    ))
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`availability:${id}`}, 0))`,
       );

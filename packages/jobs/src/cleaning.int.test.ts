@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { Id, type DomainEvent, type Mailer } from "@pms/core";
+import { byCharacter, Id, type DomainEvent, type Mailer } from "@pms/core";
 import {
   DrizzleCleaningRepository,
   DrizzleMaintenanceRepository,
@@ -213,7 +213,7 @@ describe("a cleaner without an account", () => {
     await h.run((tx) =>
       giveClean(h.deps(), tx, h.ORG, { taskId: clean!.id, assigneeId: ivo, by: h.MANAGER }),
     );
-    expect((await post()).sort()).toEqual([
+    expect((await post()).sort(([a = ""], [b = ""]) => byCharacter(a, b))).toEqual([
       ["ivo@example.com", "cleaner_notice", "task_new"],
       ["rosa2@example.com", "cleaner_notice", "task_given_away"],
     ]);

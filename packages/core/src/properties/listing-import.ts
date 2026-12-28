@@ -12,6 +12,7 @@
 
 import { beforeMarkup } from "../pricing/channel-prices.js";
 import { Money } from "../shared/money.js";
+import { byCharacter } from "../shared/text.js";
 
 /** One night of the listing's calendar, prices already in minor units. */
 export interface ImportNight {
@@ -221,7 +222,11 @@ export function listingImportPreview(
     l: readonly string[] | undefined,
   ) => {
     const r = row(key, listCount(a), listCount(l));
-    if (r.result === "same" && l && [...a].sort().join("\n") !== [...l].sort().join("\n"))
+    if (
+      r.result === "same" &&
+      l &&
+      [...a].sort(byCharacter).join("\n") !== [...l].sort(byCharacter).join("\n")
+    )
       return { ...r, result: "change" as const };
     return r;
   };

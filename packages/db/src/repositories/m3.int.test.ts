@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  byCharacter,
   createProperty,
   FakeClock,
   Id,
@@ -207,7 +208,7 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
     const week = await run((tx) =>
       new DrizzleOperationsRepository(tx, ORG).tasksBetween("2026-10-07", "2026-10-13"),
     );
-    expect(week.map((t) => t.date)).toEqual([...week.map((t) => t.date)].sort());
+    expect(week.map((t) => t.date)).toEqual([...week.map((t) => t.date)].sort(byCharacter));
     expect(week.some((t) => t.id === board[0]!.id)).toBe(true);
     expect(
       await run((tx) =>
@@ -545,8 +546,14 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
     );
     const q = await run((tx) => new DrizzleReservationRepository(tx, ORG, crypto).unmappedQueue());
     expect(q).toHaveLength(2);
-    expect(q.map((b) => b.rooms[0]?.otaRoomCode).sort()).toEqual(["651942002", "R1"]);
-    expect(q.map((b) => b.rooms[0]?.otaRateCode).sort()).toEqual(["18527583", "STD"]);
+    expect(q.map((b) => b.rooms[0]?.otaRoomCode ?? "").sort(byCharacter)).toEqual([
+      "651942002",
+      "R1",
+    ]);
+    expect(q.map((b) => b.rooms[0]?.otaRateCode ?? "").sort(byCharacter)).toEqual([
+      "18527583",
+      "STD",
+    ]);
     await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).resolveMapping(
         q.find((b) => b.rooms[0]?.otaRoomCode === "651942002")!.id,

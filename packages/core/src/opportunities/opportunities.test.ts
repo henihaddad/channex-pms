@@ -13,6 +13,7 @@ import {
   type OpportunityFacts,
   type PlanNight,
 } from "./index.js";
+import { byCharacter } from "../shared/text.js";
 
 const TODAY = "2026-06-01";
 const at = { propertyId: "p1", listing: "Loft", currency: "EUR" };
@@ -87,7 +88,9 @@ describe("nights no stay can reach", () => {
     fc.assert(
       fc.property(fc.array(anyValues, { maxLength: 8 }), (values) => {
         const list = nights(values);
-        expect([...bookableNights(list)].sort()).toEqual([...sellableNights(list)].sort());
+        expect([...bookableNights(list)].sort(byCharacter)).toEqual(
+          [...sellableNights(list)].sort(byCharacter),
+        );
       }),
       { numRuns: 300 },
     );
@@ -352,7 +355,9 @@ describe("the cards", () => {
 
   it("loses nothing and adds nothing", () => {
     const items = cards.flatMap((c) => c.lines.flatMap((l) => l.items));
-    expect(items.map((o) => o.key).sort()).toEqual(list.map((o) => o.key).sort());
+    expect(items.map((o) => o.key).sort(byCharacter)).toEqual(
+      list.map((o) => o.key).sort(byCharacter),
+    );
   });
 });
 

@@ -213,7 +213,7 @@ export const covers = (x: { from: string; to: string }, date: string): boolean =
  * `**bold**` and `[key]` for a keycap.
  */
 export function rich(text: string): ReactNode {
-  const parts = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\])/g);
+  const parts = text.split(/(\*\*[^*]+\*\*|\[[^[\]]+\])/g);
   return parts.map((p, i) =>
     p.startsWith("**") ? (
       <strong key={i}>{p.slice(2, -2)}</strong>

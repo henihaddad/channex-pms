@@ -4,6 +4,7 @@ import { useId, useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import {
+  byCharacter,
   LocalDate,
   Money,
   MAX_EXTRA_NIGHTS,
@@ -478,7 +479,7 @@ function TimeRule({
             size="sm"
             testId={`${which}-limit`}
           >
-            {[...new Set([...limits, rule.limit])].sort().map((x) => (
+            {[...new Set([...limits, rule.limit])].sort(byCharacter).map((x) => (
               <option key={x} value={x}>
                 {x}
               </option>

@@ -1,4 +1,4 @@
-import { cleanerLanguage, jobsCalendar } from "@pms/core";
+import { baseUrl, cleanerLanguage, jobsCalendar } from "@pms/core";
 import { container } from "@/server/container";
 import { cleanPageAt } from "@/server/clean-link";
 import { notFound } from "@/server/errors";
@@ -14,7 +14,7 @@ export const GET = publicRoute("cleaner_link", async (_req, { token }) => {
   const t = cleanWords(locale);
   const ics = jobsCalendar({
     name: t("calendar.name", { host: page.host }),
-    url: `${c.config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/clean/${String(token)}`,
+    url: `${baseUrl(c.config.NEXT_PUBLIC_APP_URL)}/clean/${String(token)}`,
     nowMs: c.clock.now().epochMilliseconds,
     jobs: page.jobs.map((j) => ({
       ...j,

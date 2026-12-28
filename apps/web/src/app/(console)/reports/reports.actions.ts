@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { kpis, KPI_DICTIONARY, type KpiDefinition, type KpiKey } from "@pms/core";
+import { byCharacter, kpis, KPI_DICTIONARY, type KpiDefinition, type KpiKey } from "@pms/core";
 import { DrizzleMessagingRepository, type AlertRow, type PropertyLeagueRow } from "@pms/db";
 import {
   dashboardKpis,
@@ -75,9 +75,9 @@ export const loadDashboard = withPermission<[{ propertyId?: string | null }], Da
       queue: await repo.actionQueue(t),
       details: await repo.todayDetails(t, ids),
       next7: [...byDate.entries()]
-        .sort()
+        .sort(([a], [b]) => byCharacter(a, b))
         .map(([date, rows]) => ({ date, occupancyBps: kpis(rows).occupancyBps })),
-      league: league.sort((a, b) => (b.kpi.revparMinor ?? -1) - (a.kpi.revparMinor ?? -1)),
+      league: [...league].sort((a, b) => (b.kpi.revparMinor ?? -1) - (a.kpi.revparMinor ?? -1)),
       alerts: await repo.alerts("open", 10),
       inbox: { needsReply: counts.needsReply, breaching: counts.breaching },
       dictionary: KPI_DICTIONARY as Record<KpiKey, KpiDefinition>,

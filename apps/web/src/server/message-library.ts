@@ -1,5 +1,6 @@
 import {
   AUTOPILOT_LANGUAGES,
+  baseUrl,
   pickVariant,
   promotionalWarnings,
   type AutopilotLanguage,
@@ -102,7 +103,7 @@ export async function messageLibrary(
   const how = {
     language,
     today: c.clock.today("UTC").toString(),
-    appUrl: c.config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, ""),
+    appUrl: baseUrl(c.config.NEXT_PUBLIC_APP_URL),
   };
   const { templates, byId, rules } = await rulesHere(ctx);
   const checkIn = await checkInMessages(ctx);
@@ -187,7 +188,7 @@ export async function previewTemplate(
   const how = {
     language: i.language,
     today: c.clock.today("UTC").toString(),
-    appUrl: c.config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, ""),
+    appUrl: baseUrl(c.config.NEXT_PUBLIC_APP_URL),
   };
   return {
     pieces: previewText(i.body, l, how).pieces,
