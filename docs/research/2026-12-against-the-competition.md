@@ -173,14 +173,18 @@ merged, these should come along:
   the house said "Expected" for everybody: both read a column nothing ever writes.
 - A guest who had cancelled still read the whole guide and the house manual on their page, and with
   them the code of a key box wherever the host had written it down.
+- **In Arabic, a word with a hamza was cut in two before anybody looked for it**, so "I want to cancel",
+  "where is" and "extra night" were never understood. "What time is check-in?" was answered with the
+  arrival section of the guide, and "what is the address?" with nothing.
 
 **Seeing it.** `pnpm install && pnpm sample` starts the product with ten places in Portugal, thirteen
 months of stays, conversations in several languages, owners, crews and repairs, and prints a login for
 the host, three cleaners and an owner. It needs no Docker, no database and no keys, and says when it is
 ready, after two to three minutes ([install.md](../install.md#try-it-with-a-sample-portfolio)).
 
-**Merging.** Migrations 0032 to 0051 will clash by number with the other versions': renumber, they do
-not depend on each other beyond their order here. The pieces are separate folders and can be taken one
+**Merging.** With this version as the base its migrations 0032 to 0051 stay as they are: databases have
+run them, and `check:migrations` compares them with the schema. What the other versions add to the schema
+is merged there and gets new migrations from 0052. The pieces are separate folders and can be read one
 by one. In `packages/core/src`: `pricing/smart`, `messaging`, `replies`, `triage`, `assistant`, `mail`, `notify`,
 `booking-engine` (`stay-price`, `stay-lines`, `payment-rules`, `other-dates`, `listing-fees`) and
 `operations` (`rooms`, `routing`, `cleaners`, `cleaning-habits`, `checklists`, `repairs`, `stay-change`,
