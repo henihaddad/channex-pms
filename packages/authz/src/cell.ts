@@ -42,7 +42,7 @@ export function parseCell(raw: string, row: RowDef, rowLabel: string): CellGrant
   const none: CellGrant = { allow: [], stepUp: false, grantable: [] };
   if (text === "·" || text === "") return none;
 
-  const m = /^(R⊙|✓|R|!|○|⊙|create)\s*(.*)$/u.exec(text);
+  const m = /^(R⊙|✓|R|!|○|⊙|create)(.*)$/u.exec(text);
   if (!m) throw new Error(`Unparseable cell "${raw}" in row "${rowLabel}"`);
   const base = m[1] as "R⊙" | "✓" | "R" | "!" | "○" | "⊙" | "create";
   let qualifier = (m[2] ?? "").trim();
