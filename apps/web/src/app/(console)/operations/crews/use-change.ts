@@ -1,0 +1,38 @@
+"use client";
+
+import { useTransition } from "react";
+import { useTranslations } from "next-intl";
+import { announce, useToast } from "@/components/ui";
+
+interface More {
+  /** The way back, offered beside what is said. */
+  back?: () => Promise<unknown>;
+  /** What the page shows until the answer is there. */
+  meanwhile?: () => void;
+  /** Once it is saved. */
+  done?: () => void;
+}
+export type Change = (run: () => Promise<unknown>, said: string, more?: More) => void;
+
+/** One change at a time, said in a line at the bottom, with its undo. */
+export function useChange() {
+  const t = useTranslations("perPlace");
+  const [toast, show] = useToast();
+  const [busy, start] = useTransition();
+  const change: Change = (run, said, { back, meanwhile, done } = {}) =>
+    start(async () => {
+      meanwhile?.();
+      try {
+        await run();
+      } catch {
+        return show({ text: t("failed"), error: true });
+      }
+      done?.();
+      announce(said);
+      show({
+        text: said,
+        ...(back ? { action: { label: t("undo"), run: () => change(back, t("undone")) } } : {}),
+      });
+    });
+  return { toast, busy, change };
+}

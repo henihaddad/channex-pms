@@ -58,9 +58,6 @@ export const CLEANER_REACH_KM = 50;
 /** What each planned hour counts against a person, in minutes of travel: a fair share of the work. */
 const LOAD_PER_MINUTE = 0.25;
 
-/** How long a clean takes when nobody has said otherwise: a changeover is the whole unit. */
-export const cleanMinutes = (type: string): number => (type === "changeover" ? 120 : 90);
-
 const mins = (hhmm: string): number => {
   const [h, m] = hhmm.split(":").map(Number);
   return (h ?? 0) * 60 + (m ?? 0);

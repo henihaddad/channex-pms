@@ -4,7 +4,8 @@ import { Card, Chip, cn, SubmitButton } from "@/components/ui";
 import { day } from "@/lib/format";
 import { placeName } from "@/lib/place";
 import type { WeekBoard } from "@/server/cleaning-board";
-import { Assignee } from "./assignee";
+import { endOf } from "@/server/today/cleans";
+import { AddButton, Assignee } from "./assignee";
 import { taskStateAction } from "./operations.actions";
 
 type Tone = "warning" | "default" | "info" | "success";
@@ -30,14 +31,15 @@ async function StateChip({ task }: { task: TaskRow }) {
   );
 }
 
-/** "Same-day turnover · 11:00 to 14:30" */
+/** "Same-day turnover · 11:00 to 14:30"; only the beginning where nothing presses that day. */
 async function What({ task: x }: { task: TaskRow }) {
   const t = await getTranslations("operations.board");
+  const end = endOf(x);
   return (
     <>
       {t(`type.${x.type}`)} ·{" "}
       <bdi dir="ltr" className="whitespace-nowrap">
-        {x.isSameDay ? `${x.windowFrom} – ${x.windowTo}` : x.windowFrom}
+        {end ? `${x.windowFrom} – ${end}` : x.windowFrom}
       </bdi>
       {x.type === "inspection" && x.arrivalTime
         ? ` ${t("arrival", { time: x.arrivalTime })}`
@@ -58,6 +60,7 @@ async function Who({ task: x, board }: { task: TaskRow; board: WeekBoard }) {
       cleanerId={x.assigneeId}
       cleanerName={x.assigneeName}
       accepted={x.state === "accepted"}
+      added={x.addedBy !== null}
     />
   );
 }
@@ -123,10 +126,13 @@ export async function DaysView({ board, days }: { board: WeekBoard; days: readon
         const mine = board.tasks.filter((x) => x.date === d);
         return (
           <div key={d} className="flex flex-col gap-3" data-lane={d}>
-            <h2 className="font-sans text-sm font-medium">
-              {d === board.today ? `${t("today")} · ` : ""}
-              {day(d, locale)} · {mine.length}
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-sans text-sm font-medium">
+                {d === board.today ? `${t("today")} · ` : ""}
+                {day(d, locale)} · {mine.length}
+              </h2>
+              {board.places.length > 0 && d >= board.today ? <AddButton day={d} lane /> : null}
+            </div>
             {mine.length === 0 ? (
               <p className="text-sm text-muted">{t("nothing")}</p>
             ) : (
@@ -195,17 +201,21 @@ export async function PeopleView({ board }: { board: WeekBoard }) {
   const t = await getTranslations("operations");
   const tb = await getTranslations("operations.board");
   const locale = await getLocale();
-  const names = [...new Set(board.tasks.map((x) => x.assigneeName ?? ""))].sort((a, b) =>
-    a === "" ? -1 : b === "" ? 1 : a.localeCompare(b),
-  );
+  // by who they are: two people can have the same name
+  const people = [
+    ...new Map(board.tasks.map((x) => [x.assigneeId, x.assigneeName ?? ""] as const)),
+  ].sort(([a, x], [b, y]) => (a === null ? -1 : b === null ? 1 : x.localeCompare(y)));
   const place = (x: TaskRow) => board.stops[x.id]?.n ?? 99;
-  if (names.length === 0) return <p className="text-sm text-muted">{t("noTurnovers")}</p>;
+  if (people.length === 0) return <p className="text-sm text-muted">{t("noTurnovers")}</p>;
   return (
     <section className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {names.map((name) => {
-        const mine = board.tasks.filter((x) => (x.assigneeName ?? "") === name);
+      {people.map(([id, name]) => {
+        const mine = board.tasks.filter((x) => x.assigneeId === id);
         return (
-          <Card key={name || "none"} title={`${name || tb("nobodyYet")} · ${String(mine.length)}`}>
+          <Card
+            key={id ?? "none"}
+            title={`${id === null ? tb("nobodyYet") : name} · ${String(mine.length)}`}
+          >
             <div className="flex flex-col gap-4" data-person={name}>
               {[...new Set(mine.map((x) => x.date))].map((d) => {
                 const list = mine
@@ -215,7 +225,7 @@ export async function PeopleView({ board }: { board: WeekBoard }) {
                 return (
                   <section key={d}>
                     <h3 className="font-sans text-xs font-semibold text-muted">{day(d, locale)}</h3>
-                    {late > 0 && name !== "" ? (
+                    {late > 0 && id !== null ? (
                       <p className="mt-1 text-xs font-medium text-warning">
                         {tb("tooFull", { n: late })}
                       </p>

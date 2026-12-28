@@ -1,6 +1,18 @@
 import { getTranslations } from "next-intl/server";
-import { checklistBlockers, dayRoute, type TaskState } from "@pms/core";
-import { DrizzleOperationsRepository, rawRows, sql, type TaskRow, inTurn } from "@pms/db";
+import {
+  checklistBlockers,
+  checklistFor,
+  dayRoute,
+  type ChecklistItem,
+  type TaskState,
+} from "@pms/core";
+import {
+  DrizzleCleaningRepository,
+  DrizzleOperationsRepository,
+  rawRows,
+  sql,
+  type TaskRow,
+} from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { HttpProblem } from "./errors";
 import { cleaningJob } from "./today/cleans";
@@ -25,7 +37,10 @@ export async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<{ st
   if (input.progress)
     await ops.saveProgress(input.taskId, input.progress, input.photos ?? task.photos);
   if (input.state === "done") {
-    const items = (await ops.checklistFor(task.type))?.items ?? [];
+    const items = await new DrizzleCleaningRepository(ctx.tx, ctx.orgId).checklistFor(
+      task.type,
+      task.propertyId,
+    );
     const progress = input.progress ?? task.progress;
     if (checklistBlockers(items, progress).length > 0) {
       const done = new Map(progress.map((p) => [p.key, p]));
@@ -39,7 +54,9 @@ export async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<{ st
       const detail = t("checklist", { items: left });
       throw new HttpProblem(422, "checklist_incomplete", detail, detail);
     }
-    await ops.setUnitStatus(task.unitId, "clean");
+    // fresh linen in a room says nothing about the rest of it
+    if (task.type !== "linen")
+      await ops.roomIs(task.unitId, task.type === "inspection" ? "inspected" : "clean");
   }
   const state = await ops.setState(input.taskId, input.state, {
     ...(input.photos ? { photos: input.photos } : {}),
@@ -60,7 +77,7 @@ export interface MyDay {
   date: string;
   tasks: Array<
     TaskRow & {
-      checklist: Array<{ key: string; label: string; requiresPhoto: boolean }>;
+      checklist: ChecklistItem[];
       /** Minutes from the place before; null for the first, and where nobody can tell. */
       travel: number | null;
     }
@@ -71,17 +88,18 @@ export interface MyDay {
 export async function myDay(ctx: ActorCtx, date: string): Promise<MyDay> {
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
   const tasks = await ops.tasksOn(date, { assigneeId: ctx.userId });
-  // one checklist query per task type, not per task: a day of six changeovers reads it once
-  const types = [...new Set(tasks.map((t) => t.type))];
-  const lists = await inTurn(types.map((type) => () => ops.checklistFor(type)));
-  const byType = new Map(types.map((type, i) => [type, lists[i]?.items ?? []]));
+  const lists = await new DrizzleCleaningRepository(ctx.tx, ctx.orgId).checklists();
   // OPS-2: the order that works best, by deadline and by the way there
   const byId = new Map(tasks.map((t) => [t.id, t]));
   return {
     date,
     tasks: dayRoute(tasks.map(cleaningJob)).map((stop) => {
       const t = byId.get(stop.jobId)!;
-      return { ...t, travel: stop.travel, checklist: byType.get(t.type) ?? [] };
+      return {
+        ...t,
+        travel: stop.travel,
+        checklist: checklistFor(lists, t.type, t.propertyId),
+      };
     }),
   };
 }

@@ -861,12 +861,60 @@
     "scope": "organization"
   },
   {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "addCrewMemberAction",
+    "file": "src/app/(console)/operations/crews/crews.actions.ts",
+    "export": "addCrewAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "turnover:assign",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/crews/crews.actions.ts",
+    "export": "changeCrewAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/crews/crews.actions.ts",
+    "export": "crewMemberAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/crews/crews.actions.ts",
+    "export": "loadCrewsPage",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/crews/crews.actions.ts",
+    "export": "saveHabitsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/crews/crews.actions.ts",
+    "export": "saveListAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "checklist:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/operations.actions.ts",
+    "export": "addCleanAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "property"
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
@@ -894,34 +942,10 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "createChecklistAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "checklist:manage",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "createCrewAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "turnover:assign",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "loadBlocks",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "block:manage",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "loadCrewsAndChecklists",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "turnover:read",
     "scope": "organization"
   },
   {
@@ -942,11 +966,11 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "setCrewAreaAction",
+    "export": "roomOnDayAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "turnover:assign",
-    "scope": "organization"
+    "scope": "property"
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
@@ -958,10 +982,26 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
+    "export": "skipCleanAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "taskStateAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "turnover:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/operations.actions.ts",
+    "export": "unskipCleanAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
     "scope": "organization"
   },
   {
@@ -2749,6 +2789,34 @@
     "ownRows": true
   },
   {
+    "file": "src/app/api/v1/cleans/[id]/assign/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/api/v1/cleans/[id]/skip/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/api/v1/cleans/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:read"
+  },
+  {
+    "file": "src/app/api/v1/cleans/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:assign"
+  },
+  {
     "file": "src/app/api/v1/conversations/[id]/messages/route.ts",
     "export": "POST",
     "kind": "route",
@@ -2952,6 +3020,27 @@
     "wrapper": "withPermission.route",
     "permission": "property:create",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/repairs/[id]/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "maintenance:update"
+  },
+  {
+    "file": "src/app/api/v1/repairs/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "maintenance:read"
+  },
+  {
+    "file": "src/app/api/v1/repairs/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "maintenance:create"
   },
   {
     "file": "src/app/api/v1/reports/[key]/route.ts",

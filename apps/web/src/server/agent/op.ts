@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
-import type { z } from "zod";
+import { z } from "zod";
+import { Id, LocalDate } from "@pms/core";
 import type { Permission, ScopeKind, ScopeRef } from "@pms/authz";
 import { withPermission, type ActorCtx, type RouteParams } from "../with-permission";
 import { badRequest } from "../errors";
@@ -35,6 +36,36 @@ export interface Op<S extends z.ZodObject = z.ZodObject, O = unknown> {
 }
 
 export const op = <S extends z.ZodObject, O>(o: Op<S, O>): Op<S, O> => o;
+
+// ---- what most inputs are made of -----------------------------------------------------------
+
+/** An id that another call returned. A name in its place is refused with that hint. */
+export const id = z
+  .string()
+  .min(1)
+  .max(64)
+  .refine((v) => Id.is(v), "not an id: use one that another call returned");
+
+const exists = (iso: string): boolean => {
+  try {
+    LocalDate.parse(iso);
+    return true;
+  } catch {
+    return false;
+  }
+};
+export const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD")
+  .refine(exists, "no such day");
+
+/** An hour on the property's clock. */
+export const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM");
+
+export const byProperty = (i: { propertyId: string }): ScopeRef => ({
+  kind: "property",
+  id: i.propertyId,
+});
 
 function options<S extends z.ZodObject, O>(o: Op<S, O>) {
   return {

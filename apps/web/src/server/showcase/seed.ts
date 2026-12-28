@@ -1,4 +1,5 @@
 import {
+  checklistItems,
   createProperty,
   Id,
   ingestProperty,
@@ -14,6 +15,7 @@ import {
   DrizzleChannelRepository,
   DrizzleGuideRepository,
   DrizzleMessagingRepository,
+  DrizzleCleaningRepository,
   DrizzleOperationsRepository,
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
@@ -655,18 +657,62 @@ async function seedOperations(
   await ops.addCrewMember(lisbon, people[0]!);
   await ops.addCrewMember(lisbon, people[1]!);
   await ops.addCrewMember(porto, people[2]!);
-  await ops.insertChecklist({
-    id: Id.next(),
-    name: "Changeover",
-    taskType: "changeover",
-    items: [
-      { key: "linen", label: "Change all bed linen and towels", requiresPhoto: false },
-      { key: "kitchen", label: "Clean the kitchen and empty the fridge", requiresPhoto: true },
-      { key: "bath", label: "Clean the bathroom, check the drains", requiresPhoto: true },
-      { key: "supplies", label: "Refill coffee, soap and paper", requiresPhoto: false },
-      { key: "keys", label: "Keys back in the box, code changed", requiresPhoto: false },
+  const at = (key: string) => places.find((p) => p.key === key);
+  const cleaning = new DrizzleCleaningRepository(tx, orgId);
+  // a clean a week for guests who stay long; the house with the garden takes twice as long
+  await cleaning.setHabits(null, { minutes: 120, every: 7 });
+  for (const [key, own] of [
+    ["belem", { minutes: 240 }],
+    ["principe", { minutes: 75 }],
+  ] as const) {
+    const p = at(key);
+    if (p) await cleaning.setHabits(p.id, own);
+  }
+  for (const [taskType, key, rows] of [
+    [
+      "changeover",
+      null,
+      [
+        "Change all bed linen and towels",
+        "Clean the kitchen and empty the fridge*",
+        "Clean the bathroom, check the drains*",
+        "Refill coffee, soap and paper",
+        "Keys back in the box, code changed",
+      ],
     ],
-  });
+    ["mid_stay", null, ["Fresh towels and bed linen", "Clean the bathroom", "Empty the bins"]],
+    ["inspection", null, ["Everything in its place*", "Hot water and Wi-Fi", "Welcome basket"]],
+    ["changeover", "belem", ["Water the garden", "Garden furniture under the roof"]],
+    ["changeover", "ericeira", ["Rinse the surfboards and wetsuits"]],
+  ] as const) {
+    const p = key === null ? null : at(key);
+    if (p !== undefined)
+      await cleaning.saveChecklist({
+        taskType,
+        propertyId: p?.id ?? null,
+        items: checklistItems(
+          rows.map((r) => ({ label: r.replace(/\*$/, ""), requiresPhoto: r.endsWith("*") })),
+        ),
+      });
+  }
+  for (const [key, days, type, notes] of [
+    ["chiado", 3, "deep", "The oven and the windows on the terrace side"],
+    ["cascais", 2, "inspection", "Guests come back who stayed in May: check the sofa bed"],
+  ] as const) {
+    const p = at(key);
+    if (p)
+      await ops.addClean({
+        propertyId: p.id,
+        unitId: p.roomTypes[0]!.units[0]!,
+        date: today.plusDays(days).toString(),
+        type,
+        from: "11:00",
+        to: "15:00",
+        notes,
+        assigneeId: null,
+        crewId: null,
+      });
+  }
   for (const [key, description, severity, category, state] of [
     ["alfama", "No hot water: the boiler shows error E9", "urgent", "plumbing", "open"],
     ["ribeira", "Shower drains slowly", "normal", "plumbing", "assigned"],

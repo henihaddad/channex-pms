@@ -12,7 +12,7 @@ import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { nightDetails } from "../night";
 import { applyTips, savePricing } from "../smart-pricing";
-import { op } from "./op";
+import { byProperty, day, id, op } from "./op";
 
 /**
  * Smart pricing for the host's assistant (spec 04 §4.7a, spec 06 §6.5c): what waits for a yes
@@ -20,10 +20,7 @@ import { op } from "./op";
  * and undo as the console's own buttons.
  */
 
-const id = z.string().min(1).max(64);
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
 const minor = z.coerce.number().int().min(1).max(100_000_000);
-const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
 
 /** "weekday: 10000 → 11200, Friday": a reason as the model reads it, with the money it moved. */
 const reasons = (steps: readonly PriceStep[]) =>

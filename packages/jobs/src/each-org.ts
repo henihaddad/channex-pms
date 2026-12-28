@@ -1,3 +1,4 @@
+import { rawRows, sql, withoutTenant, type Db } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 
 /**
@@ -17,3 +18,14 @@ export async function eachOrg(
       log.error({ orgId, job, err: e instanceof Error ? e.message : String(e) }, "org.run.failed");
     }
 }
+
+/** Every customer with at least one place. */
+export const orgsWithPlaces = async (db: Db): Promise<string[]> =>
+  (
+    await withoutTenant(db, (tx) =>
+      rawRows<{ id: string }>(
+        tx,
+        sql`select distinct org_id as id from property where archived_at is null`,
+      ),
+    )
+  ).map((r) => r.id);

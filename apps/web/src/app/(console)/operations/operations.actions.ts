@@ -10,8 +10,19 @@ import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import { giveClean } from "@/server/today/cleans";
+import {
+  addClean,
+  OWN_KINDS,
+  roomOnDay,
+  skipClean,
+  unskipClean,
+  type OwnClean,
+  type RoomDay,
+  type RoomOnDay,
+} from "@/server/today/own-cleans";
 import { weekBoard, type WeekBoard } from "@/server/cleaning-board";
-import { checklistItemsFrom, parseUnitChoice } from "@/lib/checklist";
+import { replanProperty } from "@/server/rooms";
+import { parseUnitChoice } from "@/lib/checklist";
 
 /** Operations: a week of turnovers from a day (today when null), the issues and the people. */
 export const loadWeekBoard = withPermission<[string | null], WeekBoard>(
@@ -38,6 +49,72 @@ export const assignCleanAction = withPermission<
   },
 );
 
+const uuid = z.uuid();
+const roomDay = z.object({ propertyId: uuid, unitId: uuid, date: z.iso.date() });
+const inPlace = {
+  scope: "property" as const,
+  resolveScope: (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId }),
+};
+const refused = (error: string) => ({ error });
+const oneClean = {
+  scope: "organization" as const,
+  schema: uuid,
+  subject: (taskId: string) => ({ kind: "turnover_task", id: taskId }),
+  refused,
+};
+
+/** Who is in a room on a day, what is planned there, and when a clean would fit (OPS-12). */
+export const roomOnDayAction = withPermission<[RoomDay], RoomOnDay>(
+  "turnover:assign",
+  { ...inPlace, schema: roomDay, audit: false },
+  (ctx, i) => roomOnDay(ctx, i),
+);
+
+const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const addCleanAction = withPermission<
+  [OwnClean],
+  { taskId: string; type: string } | { error: string }
+>(
+  "turnover:assign",
+  {
+    ...inPlace,
+    schema: roomDay.extend({
+      kind: z.enum(OWN_KINDS),
+      from: hour.optional(),
+      to: hour.optional(),
+      cleanerId: uuid.nullable().optional(),
+      note: z.string().trim().max(2000).nullable().optional(),
+    }),
+    subject: (i) => ({ kind: "unit", id: i.unitId }),
+    refused,
+  },
+  async (ctx, i) => {
+    const r = await addClean(ctx, i);
+    revalidatePath("/operations");
+    return r;
+  },
+);
+
+/** No clean needed here, or one that was added is taken off the board again. */
+export const skipCleanAction = withPermission<[string], { error: string } | null>(
+  "turnover:assign",
+  oneClean,
+  async (ctx, taskId) => {
+    await skipClean(ctx, taskId);
+    revalidatePath("/operations");
+    return null;
+  },
+);
+export const unskipCleanAction = withPermission<[string], { error: string } | null>(
+  "turnover:assign",
+  oneClean,
+  async (ctx, taskId) => {
+    await unskipClean(ctx, taskId);
+    revalidatePath("/operations");
+    return null;
+  },
+);
+
 export const taskStateAction = withPermission<[FormData], void>(
   "turnover:update",
   {
@@ -52,94 +129,6 @@ export const taskStateAction = withPermission<[FormData], void>(
     revalidatePath("/operations");
   },
 );
-
-export const createCrewAction = withPermission<[FormData], void>(
-  "turnover:assign",
-  { scope: "organization", subject: (fd) => ({ kind: "crew", id: String(fd.get("name")) }) },
-  async (ctx, fd) => {
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).insertCrew({
-      id: Id.next(),
-      name: String(fd.get("name")),
-      ...areaOf(fd),
-    });
-    revalidatePath("/operations/crews");
-  },
-);
-
-/** Where a crew works: the towns ticked, as words ("Lisbon, Sintra"); none ticked is anywhere. */
-const areaOf = (fd: FormData): { serviceArea?: string } => {
-  const towns = fd.getAll("town").map(String).filter(Boolean);
-  return towns.length > 0 ? { serviceArea: towns.join(", ") } : {};
-};
-
-export const setCrewAreaAction = withPermission<[FormData], void>(
-  "turnover:assign",
-  { scope: "organization", subject: (fd) => ({ kind: "crew", id: String(fd.get("crewId")) }) },
-  async (ctx, fd) => {
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).setCrewArea(
-      String(fd.get("crewId")),
-      areaOf(fd).serviceArea ?? null,
-    );
-    revalidatePath("/operations/crews");
-  },
-);
-
-export const addCrewMemberAction = withPermission<[FormData], void>(
-  "turnover:assign",
-  { scope: "organization", subject: (fd) => ({ kind: "crew", id: String(fd.get("crewId")) }) },
-  async (ctx, fd) => {
-    const email = String(fd.get("email")).toLowerCase();
-    const [u] = await rawRows<{ id: string }>(
-      ctx.tx,
-      sql`select u.id from "user" u join org_membership m on m.user_id = u.id where lower(u.email) = ${email} and m.org_id = ${ctx.orgId}`,
-    );
-    if (!u) {
-      const t = await getTranslations("operations.errors");
-      throw new HttpProblem(404, "not_member", t("notMember"), t("notMember"));
-    }
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).addCrewMember(
-      String(fd.get("crewId")),
-      u.id,
-      String(fd.get("role") || "cleaner"),
-    );
-    revalidatePath("/operations/crews");
-  },
-);
-
-export const createChecklistAction = withPermission<[FormData], void>(
-  "checklist:manage",
-  {
-    scope: "organization",
-    subject: (fd) => ({ kind: "checklist", id: String(fd.get("checklistName")) }),
-  },
-  async (ctx, fd) => {
-    const items = checklistItemsFrom(String(fd.get("items") || ""));
-    await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).insertChecklist({
-      id: Id.next(),
-      name: String(fd.get("checklistName")),
-      taskType: String(fd.get("taskType") || "changeover"),
-      items,
-    });
-    revalidatePath("/operations/crews");
-  },
-);
-
-export const loadCrewsAndChecklists = withPermission<
-  [],
-  {
-    crews: Awaited<ReturnType<DrizzleOperationsRepository["listCrews"]>>;
-    checklists: Awaited<ReturnType<DrizzleOperationsRepository["listChecklists"]>>;
-    /** The towns there are places in. */
-    towns: string[];
-  }
->("turnover:read", { scope: "organization", audit: false }, async (ctx) => {
-  const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-  return {
-    crews: await ops.listCrews(),
-    checklists: await ops.listChecklists(),
-    towns: await ops.towns(),
-  };
-});
 
 // ---- blocks, owner stays, OOO/OOS (spec 08 §8.11, spec 03 §3.6) ---------------------------
 
@@ -233,6 +222,7 @@ export const createBlockAction = withPermission<[FormData], void>(
         Date.now(),
         "block",
       );
+    await replanProperty(ctx, propertyId);
     revalidatePath("/operations/blocks");
     revalidatePath("/calendar");
   },
@@ -248,7 +238,7 @@ export const cancelBlockAction = withPermission<[FormData], void>(
     const b = await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).cancelBlock(
       String(fd.get("blockId")),
     );
-    if (b)
+    if (b) {
       await recomputeAvailability(
         ctx.tx,
         ctx.orgId,
@@ -259,6 +249,8 @@ export const cancelBlockAction = withPermission<[FormData], void>(
         Date.now(),
         "block_cancelled",
       );
+      await replanProperty(ctx, b.propertyId);
+    }
     revalidatePath("/operations/blocks");
   },
 );

@@ -17,7 +17,7 @@ import {
 } from "@pms/db";
 import { followRepairCost, recomputeAvailability } from "@pms/jobs";
 import { container } from "./container";
-import { Refusal } from "./errors";
+import { forbidden, Refusal } from "./errors";
 import { portfolioToday } from "./portfolio-day";
 import { rightsOf } from "./rights";
 import { blockRoom } from "./rooms";
@@ -32,7 +32,9 @@ const no = async (status: number, code: string, key: "gone" | "settled" | "perso
 /** Everybody a repair can be given to: technicians, cleaners, then the one who is looking. */
 export async function repairPeople(ctx: ActorCtx): Promise<Person[]> {
   const people = await repairs(ctx).people();
-  return people.some((p) => p.id === ctx.userId) ? people : [...people, await whoAmI(ctx)];
+  // an API key repairs nothing itself
+  if (ctx.actor.type !== "user" || people.some((p) => p.id === ctx.userId)) return people;
+  return [...people, await whoAmI(ctx)];
 }
 
 export interface RepairsPage {
@@ -85,8 +87,14 @@ export interface RepairReport {
   offSale: { from: string; lastNight: string } | null;
 }
 
-/** Something is broken. Nothing is written when the room cannot be taken off sale as asked. */
+/**
+ * Something is broken. Nothing is written when the room cannot be taken off sale as asked. Saying
+ * who repairs it, and closing a room, are rights of their own.
+ */
 export async function reportRepair(ctx: ActorCtx, i: RepairReport): Promise<string> {
+  const may = await rightsOf(ctx);
+  if (i.assigneeId && !may("maintenance:assign")) throw forbidden("maintenance:assign", "no_grant");
+  if (i.offSale && !may("block:manage")) throw forbidden("block:manage", "no_grant");
   const id = Id.next();
   const unitId = i.unitId ?? (await onlyRoom(ctx, i.propertyId));
   await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).insertIssue({

@@ -18,7 +18,7 @@ import type { ChannelAdds, ChargesChange, FeePlace } from "@/components/fees/typ
 import type { ActorCtx } from "../with-permission";
 import { HttpProblem, notFound } from "../errors";
 import { feesOverview, saveCharges } from "../fees";
-import { op } from "./op";
+import { byProperty, id, op } from "./op";
 
 /**
  * Fees, discounts and taxes for the host's assistant (spec 04 §4.7a, spec 10 §10.2b): "add a
@@ -26,8 +26,6 @@ import { op } from "./op";
  * checks as the console's own page.
  */
 
-const id = z.string().min(1).max(64);
-const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
 const nights = z.coerce.number().int().min(1).max(365).nullable().optional();
 const percent = (max: number) => z.coerce.number().min(0).max(max).nullable().optional();
 const minor = z.coerce.number().int().min(0).max(100_000_000);
@@ -127,7 +125,12 @@ const PROBLEMS = {
 };
 
 const feeInput = z.object({
-  id: id.optional().describe("The id from get_fees, to change that fee; omit for a new one"),
+  id: z
+    .string()
+    .min(1)
+    .max(64)
+    .optional()
+    .describe("The id from get_fees, to change that fee; omit for a new one"),
   kind: z.enum(FEE_KINDS),
   name: z.string().max(60).optional().describe("Only for kind other: what the guest reads"),
   amountMinor: minor.describe("In minor units: 6000 is 60.00"),

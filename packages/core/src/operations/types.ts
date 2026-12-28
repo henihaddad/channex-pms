@@ -1,12 +1,21 @@
 import type { Id } from "../shared/id.js";
 
-export type TaskType = "changeover" | "departure" | "mid_stay" | "deep" | "inspection" | "linen";
+export type TaskType =
+  | "changeover"
+  | "departure"
+  | "mid_stay"
+  /** Added by hand on a day nobody leaves or stays: after a repair, before a guest who comes late. */
+  | "extra"
+  | "deep"
+  | "inspection"
+  | "linen";
 export type TaskState =
   "planned" | "assigned" | "accepted" | "on_site" | "done" | "inspected" | "cancelled";
 
 /** A stay on a unit, the input of turnover planning (spec 08 §8.6). */
 export interface Stay {
-  bookingId: string;
+  /** Null for somebody of the house: an owner's own stay, or somebody of the team. */
+  bookingId: string | null;
   unitId: string;
   arrivalDate: string;
   departureDate: string;
@@ -16,7 +25,7 @@ export interface Stay {
   checkOutTime?: string | null;
 }
 
-/** What planning produces: one task per (unit, date, type) (spec 03 §3.6 TurnoverTask). */
+/** What planning produces: one task per unit, date and kind of clean (spec 03 §3.6 TurnoverTask). */
 export interface PlannedTask {
   unitId: string;
   date: string;
@@ -34,8 +43,7 @@ export interface PlanningOptions {
   checkInTime?: string;
   /** Mid-stay clean every N nights for long stays; 0 disables. */
   midStayCadenceNights?: number;
-  /** Minutes a standard clean takes; the same-day window ends this long before check-in plus travel. */
-  cleanMinutes?: number;
+  /** A room is ready this long before the next guest may come, so that the cleaner is gone. */
   travelMinutes?: number;
 }
 
@@ -43,6 +51,8 @@ export interface ExistingTask extends PlannedTask {
   id: string;
   state: TaskState;
   assigneeId: string | null;
+  /** Somebody said that this one is not needed (OPS-12): not planned again for the same departure. */
+  skipped?: boolean;
 }
 
 export interface ReplanResult {

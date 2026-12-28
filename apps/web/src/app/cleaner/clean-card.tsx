@@ -157,7 +157,7 @@ export function CleanCard({
         ) : null}
         {task.state === "on_site" ? (
           <>
-            <ul className="flex flex-col rounded-card border border-default">
+            <ul className="flex flex-col rounded-card border border-default empty:hidden">
               {task.checklist.map((c) => {
                 const p = task.progress.find((x) => x.key === c.key);
                 return (

@@ -201,6 +201,7 @@ As drawn on the design canvas, the board shows four days side by side from the c
 (today by default), one card per task with its status ("Needs cleaner", "Scheduled", "In
 progress", "Done"), what it is and its window, and who does it. Choosing a person on a card saves
 itself, with an undo; a clean somebody has accepted can go to somebody else but not to nobody.
+The last choice is "No clean needed", and each day has a line to add one (OPS-12).
 Tiles above count the week's turnovers and how many are unassigned, open issues, inspections and
 the team; under them one line offers people for every clean without anybody (OPS-9), the same line
 as on Today. "List" shows the same seven days as a table. "By cleaner" shows each person's days in
@@ -224,7 +225,9 @@ reservation lists (Arrivals, Departures) rather than on this board.
 
 - **OPS-1** Tasks generate automatically from booking diffs the moment a revision
   lands: departure clean on checkout date, changeover when a same-day arrival
-  exists, mid-stay per configured cadence for long stays.
+  exists, mid-stay per configured cadence for long stays (OPS-13), but none the day before the
+  guests leave. An owner's own stay and a stay of the team are followed by a clean like any other;
+  a room closed for a repair or a renovation is not, because nobody knows how it is left.
 - **OPS-2** A cleaner's day is put in order when it is read, never stored: among all
   orders of the day's cleans (every one of them up to six, greedy by deadline beyond),
   the one that misses no deadline and spends least time on the way. Travel is an
@@ -236,7 +239,7 @@ reservation lists (Arrivals, Departures) rather than on this board.
   theirs, one that moved, one that is no longer theirs ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)).
 - **OPS-4** A changeover of today that nobody has escalates: six hours before its window ends the
   coordinators are told, three hours before it everybody who gives cleans. It waits for no quiet
-  hours.
+  hours, names the place, and stops when that place's day is over.
 - **OPS-5** Crews (external cleaning companies) receive tasks under their own
   grants; their members see only their own assignments (`turnover:read_own`).
 - **OPS-9** Every clean without anybody comes with a person who suits it, and the reason
@@ -252,6 +255,31 @@ reservation lists (Arrivals, Departures) rather than on this board.
   the same day. Somebody in no crew is suggested everywhere while there are no crews;
   beside crews, where no crew works and where they have cleaned before.
   Persona `ops_coordinator` ([02](./02-personas-and-rbac.md)).
+- **OPS-11** Every departure of the next 400 days has exactly one clean, whatever happened
+  before it: a cancelled booking, a guest who came and went, dates that moved there and back. A
+  cancelled clean stays for the record and never stands in the way of the next one. A clean that
+  changes from "check-out" to "same-day turnover" or back is the same clean and keeps its person,
+  its ticks and its notes. Besides the planning after every booking, all places are planned again
+  every night, so that nothing that was missed stays missed. Finished cleans are never touched.
+- **OPS-12** What a person decides, the planner MUST NOT undo. A clean can be added by hand to any
+  room and day (a clean, a deep clean, an inspection, fresh linen) with its hours, a note and
+  somebody to do it; the dialog says who is in the room that day, and proposes the hours from it. It
+  stays whatever the bookings do. "No clean needed" takes a planned clean off the board until
+  another guest leaves that room that day; it can be put back, with whoever had it. A clean that has
+  begun can be neither. The host's assistant counts as a person here.
+- **OPS-13** How places are cleaned is set once for all of them and only where it differs for one:
+  how long a clean after a stay takes (a clean during a stay counts half, a deep clean twice), and
+  every how many nights a long stay gets one. The hours, the order of a day and "Too much for one
+  day" are worked out from it, and the coming cleans follow a change at once.
+- **OPS-14** There is one checklist for each kind of clean, plus what only one place needs, which
+  comes after it. A kind without its own list uses the one after a stay, so that no clean starts
+  with an empty list by accident. A line can ask for a photo. The list is read when it is needed, so
+  a change reaches every clean that is not finished.
+
+**Crews and checklists** (`/operations/crews`) is one page: everybody who cleans, with or without a
+crew; the towns of each crew, ticked and saved with an undo; how places are cleaned; and the
+checklists, each with a ready-made list to start from, written in the person's language. Lines are
+typed one after the other with Enter, moved with the mouse or the arrow keys.
 
 ## 8.7 The phone page of cleaners and technicians
 
@@ -290,7 +318,10 @@ and `maintenance_tech`: their cleans of the day and the repairs given to them.
   is kept and goes out after signing in again. The service worker serves this page only and keeps
   nothing of the rest of the site.
 - **OPS-7** Completing a changeover task flips unit status and can trigger the
-  "your place is ready" guest message automatically.
+  "your place is ready" guest message automatically. A finished inspection marks the room as
+  inspected, fresh linen changes nothing. A room that is out of order or out of service stays so
+  after a check-out and after a clean: only whoever put it there, or the end of its repair, puts it
+  back on sale.
 - **OPS-8** Photo evidence is timestamped, geotagged (opt-in), stored per task, and
   retained per the org's dispute-window policy — it is the manager's defence in
   damage disputes and the owner's assurance of quality.
@@ -413,6 +444,10 @@ appear on the statement per the agreement (free, at cost, or at a configured rat
 - A same-day changeover that loses its cleaner is escalated within minutes, not
   discovered at check-in: on the phone of the people who can give it to somebody.
 - Somebody invited as a cleaner can be given a clean, and hears of it, without any other setup.
+- A booking that is cancelled and followed by another one leaves exactly one clean on the board, on
+  the day the new guest leaves.
+- "Water the plants" for one place is added in under a minute, by somebody who has never seen the
+  page, and stands on the cleaner's phone at the next clean there.
 - A cleaner with no signal for an hour loses zero updates and zero photos.
 - A date modification regenerates tasks and rotates the door code without human
   intervention, and the timeline shows it did.

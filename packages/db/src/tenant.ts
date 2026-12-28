@@ -49,6 +49,9 @@ export async function withTenant<T>(
  */
 export const ACTING_USER: SQL = sql`(case when current_setting('app.actor_type', true) = 'user' then current_setting('app.actor_id', true)::uuid end)`;
 
+/** Whoever asked for something, a person or an API key; null when it is the worker or a guest. */
+export const ASKED_BY: SQL = sql`(case when current_setting('app.actor_type', true) in ('user', 'service_account') then current_setting('app.actor_id', true)::uuid end)`;
+
 /** Worker-side variant: same isolation, system actor. */
 export function asSystem<T>(
   db: Db,

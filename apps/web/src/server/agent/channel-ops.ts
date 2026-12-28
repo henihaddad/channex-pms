@@ -5,7 +5,7 @@ import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { airbnbAccount, airbnbAccounts, airbnbListings, importAirbnbListing } from "../airbnb";
-import { op } from "./op";
+import { byProperty, id, op } from "./op";
 
 /**
  * The channel tools (spec 04 §4.7a, spec 07 CH-5): connect an Airbnb account, see every listing
@@ -13,8 +13,6 @@ import { op } from "./op";
  * code as the console's channel screens; the agent never holds the Airbnb authorisation itself,
  * which a person grants on airbnb.com.
  */
-
-const id = z.string().min(1).max(64);
 
 /** A connection of this property, or a 404 the model can act on: the scope is the property. */
 async function connectionOf(ctx: ActorCtx, propertyId: string, connectionId: string) {
@@ -162,7 +160,7 @@ export const activateChannel = op({
   scope: "property",
   write: true,
   schema: z.object(connectionInput),
-  resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
+  resolveScope: byProperty,
   subject: (i) => ({ kind: "channel_connection", id: i.connectionId }),
   rest: { method: "POST", path: "/api/v1/channels/{id}/activate", idKey: "connectionId" },
   run: async (ctx, i) => {
@@ -209,7 +207,7 @@ export const pauseChannel = op({
   scope: "property",
   write: true,
   schema: z.object(connectionInput),
-  resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
+  resolveScope: byProperty,
   subject: (i) => ({ kind: "channel_connection", id: i.connectionId }),
   rest: { method: "POST", path: "/api/v1/channels/{id}/pause", idKey: "connectionId" },
   run: async (ctx, i) => {
@@ -232,7 +230,7 @@ export const resumeChannel = op({
   scope: "property",
   write: true,
   schema: z.object(connectionInput),
-  resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
+  resolveScope: byProperty,
   subject: (i) => ({ kind: "channel_connection", id: i.connectionId }),
   rest: { method: "POST", path: "/api/v1/channels/{id}/resume", idKey: "connectionId" },
   run: async (ctx, i) => {

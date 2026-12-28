@@ -33,15 +33,15 @@ export type EscalationLevel = "coordinator" | "property_manager";
  * OPS-4: unassigned same-day changeovers within N hours of their window end
  * escalate to the coordinator, and past a second threshold to the property manager.
  */
-export function dueEscalations(
-  tasks: readonly (ExistingTask & { timezone: string })[],
+export function dueEscalations<T extends ExistingTask & { timezone: string }>(
+  tasks: readonly T[],
   nowIso: string,
   thresholds: { coordinatorHours: number; managerHours: number } = {
     coordinatorHours: 6,
     managerHours: 3,
   },
-): Array<{ task: ExistingTask; level: EscalationLevel; minutesLeft: number }> {
-  const out: Array<{ task: ExistingTask; level: EscalationLevel; minutesLeft: number }> = [];
+): Array<{ task: T; level: EscalationLevel; minutesLeft: number }> {
+  const out: Array<{ task: T; level: EscalationLevel; minutesLeft: number }> = [];
   const now = new Date(nowIso).getTime();
   for (const t of tasks) {
     if (
@@ -52,6 +52,8 @@ export function dueEscalations(
       t.state === "inspected"
     )
       continue;
+    // the guest of yesterday is in the room by now, cleaned or not
+    if (now > localToInstant(t.date, "23:59", t.timezone)) continue;
     const deadline = localToInstant(t.date, t.windowTo, t.timezone);
     const minutesLeft = Math.round((deadline - now) / 60_000);
     if (minutesLeft <= thresholds.managerHours * 60)

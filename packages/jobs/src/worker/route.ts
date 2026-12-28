@@ -40,6 +40,7 @@ const ASKED_FOR = new Set([
   "channel.report",
   "listing.fees",
   "channel.markup",
+  "cleaning.plan",
 ]);
 
 const queueOf = (type: string): QueueName => {

@@ -8,6 +8,7 @@ const ASKED_FOR = [
   "booking_rules.saved",
   "channel.markup",
   "channel.report",
+  "cleaning.plan",
   "guest.confirmation",
   "listing.fees",
   "payment.refund",

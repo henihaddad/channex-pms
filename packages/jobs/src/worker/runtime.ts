@@ -50,6 +50,8 @@ import {
 import { forgetOldNotices, orgsToTell, tellPeople } from "../notices.js";
 import {
   escalateTurnovers,
+  nightlyCleans,
+  planAllPlaces,
   purgeCardMetadata,
   followAgreedTimes,
   followRoomChange,
@@ -484,6 +486,14 @@ export async function runSystemJob(
     case "ops.escalate":
       await escalateTurnovers(d.ops);
       return;
+    case "cleaning.nightly": {
+      const r = await nightlyCleans({ db, clock: w.clock, log });
+      log.info(r, "cleaning.nightly.run");
+      return;
+    }
+    case "cleaning.plan":
+      await planAllPlaces({ db, clock: w.clock, log }, (data as DomainEvent).orgId);
+      return;
     case "daily_close":
       await runDailyCloses({ db, clock: w.clock, log });
       return;
@@ -736,6 +746,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "rollups.nightly", pattern: "50 2 * * *" },
   { name: "alerts.compute", pattern: "7,22,37,52 * * * *" },
   { name: "reports.scheduled", pattern: "0 6-10 * * *" },
+  // OPS-11: what an event missed, and the bookings the plan has just come near enough to
+  { name: "cleaning.nightly", pattern: "20 3 * * *" },
   { name: "channel.health_poll", every: 300_000 },
   { name: "ops.escalate", every: 60_000 },
   { name: "messages.poll", every: 120_000 },

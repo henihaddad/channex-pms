@@ -313,10 +313,11 @@ export function NeedsYou({
         cleans={cleans}
         canAssign={can.clean}
         onAssign={() => void assignCleans()}
+        onSkip={(c) => void run("cleaners", "skip", cleans.skip(c))}
         open={open === "cleaners"}
         onToggle={() => toggle("cleaners")}
         busy={busy === "cleaners" ? "this" : busy ? "other" : null}
-        error={failed["cleaners"]}
+        error={failed["cleaners"] ?? failed["skip"]}
       />,
     );
 

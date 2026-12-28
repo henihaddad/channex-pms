@@ -67,8 +67,16 @@ export {
   type RoomStay,
   type RoomUnit,
 } from "./rooms.js";
+export { checklistFor, checklistItems, type Checklist } from "./checklists.js";
 export {
   cleanMinutes,
+  cleanWindow,
+  cleaningHabits,
+  parseCleaningHabits,
+  USUAL_CLEANING,
+  type CleaningHabits,
+} from "./cleaning-habits.js";
+export {
   coveredTowns,
   dayFits,
   dayRoute,

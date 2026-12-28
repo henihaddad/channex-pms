@@ -103,6 +103,52 @@ describe("sdk client", () => {
     ]);
   });
 
+  it("runs the work in the places: who cleans what, and what is broken", async () => {
+    const calls: Array<{ method: string | undefined; url: string; body: unknown }> = [];
+    const fake: typeof fetch = async (input, init) => {
+      calls.push({
+        method: init?.method,
+        url: input instanceof Request ? input.url : input.toString(),
+        body: JSON.parse((init?.body as string | undefined) ?? "null"),
+      });
+      return new Response("{}", { status: 200 });
+    };
+    const c = createClient({ baseUrl: "https://pms.example", fetch: fake });
+    await c.cleans.list({ filter: "open", firstDay: "2026-12-28" });
+    await c.cleans.assign("c1", "p", "u1");
+    await c.cleans.add({ propertyId: "p", room: "201", date: "2026-12-30", kind: "deep" });
+    await c.cleans.skip("c1", "p");
+    await c.repairs.list({ propertyId: "p" });
+    await c.repairs.open({ propertyId: "p", description: "The lock is stiff", severity: "high" });
+    await c.repairs.update("r1", "p", { fixed: true, costMinor: 4500 });
+    const at = "https://pms.example/api/v1";
+    expect(calls).toEqual([
+      { method: "GET", url: `${at}/cleans?filter=open&firstDay=2026-12-28`, body: null },
+      {
+        method: "POST",
+        url: `${at}/cleans/c1/assign`,
+        body: { propertyId: "p", cleanerId: "u1" },
+      },
+      {
+        method: "POST",
+        url: `${at}/cleans`,
+        body: { propertyId: "p", room: "201", date: "2026-12-30", kind: "deep" },
+      },
+      { method: "POST", url: `${at}/cleans/c1/skip`, body: { propertyId: "p", needed: false } },
+      { method: "GET", url: `${at}/repairs?propertyId=p`, body: null },
+      {
+        method: "POST",
+        url: `${at}/repairs`,
+        body: { propertyId: "p", description: "The lock is stiff", severity: "high" },
+      },
+      {
+        method: "POST",
+        url: `${at}/repairs/r1`,
+        body: { propertyId: "p", fixed: true, costMinor: 4500 },
+      },
+    ]);
+  });
+
   it("a 409 that reports moved cells is an answer, a 409 that refuses is an error", async () => {
     const answer = (body: unknown) =>
       createClient({

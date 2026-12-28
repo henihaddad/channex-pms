@@ -52,14 +52,27 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await expect(page.getByTestId("property-state")).toBeVisible();
   await request.post("/api/v1/test/drain", { data: { orgId } });
 
-  // a checklist with a photo-required item
+  // a checklist, typed line by line, with a photo needed for two of them
   await page.goto("/operations/crews");
-  await page.getByLabel("Checklist name").fill("Standard changeover");
-  await page.getByRole("button", { name: "Add checklist" }).click();
+  const list = page.locator('[data-list="changeover"]');
+  const write = list.getByRole("button", { name: "Write a list: After a stay" });
+  await hydrated(write);
+  await write.click();
+  for (const [i, line] of [
+    "Beds made",
+    "Bathroom cleaned",
+    "Bins emptied",
+    "Keys in lockbox",
+  ].entries()) {
+    if (i > 0) await page.keyboard.press("Enter");
+    await page.keyboard.type(line);
+  }
+  for (const line of ["Beds made", "Bathroom cleaned"])
+    await list.getByRole("button", { name: `Needs a photo: ${line}` }).click();
+  await list.getByTestId("list-save").click();
   // a single PGlite connection serialises the suite: the portfolio spec's provisioning can hold it for a while
-  await expect(page.getByText("Standard changeover · Same-day turnover")).toBeVisible({
-    timeout: 90_000,
-  });
+  await expect(page.getByTestId("toast")).toContainText("The list is saved", { timeout: 90_000 });
+  await expect(list.getByRole("listitem")).toHaveCount(4);
 
   // staff booking arriving today, departing tomorrow; a second one arriving tomorrow makes a same-day changeover
   const today = localToday();

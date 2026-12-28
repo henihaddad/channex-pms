@@ -26,8 +26,9 @@ import {
 } from "./billing.js";
 import { autoAssign } from "./assignment.js";
 import { checkSellable, directBookingChange, directBookingRevision } from "./staff-booking.js";
-import type { ExistingTask, Stay } from "./types.js";
+import type { ExistingTask, Stay, TaskState } from "./types.js";
 import { Id } from "../shared/id.js";
+import { LocalDate } from "../shared/local-date.js";
 
 const day = (n: number) => `2026-10-${String(n).padStart(2, "0")}`;
 const arbStay = fc
@@ -93,7 +94,6 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
     const tasks = planTurnovers(stays, {
       midStayCadenceNights: 3,
       checkInTime: "15:00",
-      cleanMinutes: 120,
       travelMinutes: 30,
     });
     const change = tasks.find((t) => t.type === "changeover")!;
@@ -109,6 +109,64 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
       "2026-10-07",
       "2026-10-10",
     ]);
+  });
+  it("plans no clean on the eve of a departure, but every day where that is the custom", () => {
+    const stay = (nights: number): Stay[] => [
+      {
+        bookingId: "a",
+        unitId: "u",
+        arrivalDate: "2026-10-01",
+        departureDate: LocalDate.parse("2026-10-01").plusDays(nights).toString(),
+        status: "new",
+      },
+    ];
+    const during = (nights: number, every: number) =>
+      planTurnovers(stay(nights), { midStayCadenceNights: every })
+        .filter((t) => t.type === "mid_stay")
+        .map((t) => t.date.slice(-2));
+    expect(during(7, 7)).toEqual([]);
+    expect(during(8, 7)).toEqual([]);
+    expect(during(9, 7)).toEqual(["08"]);
+    expect(during(3, 1)).toEqual(["02", "03"]);
+  });
+  it("cleans after an owner's own stay too, and before it (OPS-1)", () => {
+    const stays: Stay[] = [
+      { bookingId: "a", arrivalDate: "2026-10-01", departureDate: "2026-10-04" },
+      { bookingId: null, arrivalDate: "2026-10-04", departureDate: "2026-10-30" },
+      { bookingId: "b", arrivalDate: "2026-10-30", departureDate: "2026-10-31" },
+    ].map((s) => ({ ...s, unitId: "u", status: "new" as const }));
+    expect(
+      planTurnovers(stays, { midStayCadenceNights: 7 }).map((t) => [
+        t.date.slice(-2),
+        t.type,
+        t.departingBookingId,
+        t.arrivingBookingId,
+      ]),
+    ).toEqual([
+      ["04", "changeover", "a", null],
+      ["30", "changeover", null, "b"],
+      ["31", "departure", "b", null],
+    ]);
+  });
+  it("leaves out a clean somebody said is not needed, until another guest leaves (OPS-12)", () => {
+    const stay = (bookingId: string): Stay[] => [
+      {
+        bookingId,
+        unitId: "u",
+        arrivalDate: "2026-10-01",
+        departureDate: "2026-10-04",
+        status: "new",
+      },
+    ];
+    const skipped: ExistingTask[] = planTurnovers(stay("a")).map((t) => ({
+      ...t,
+      id: "1",
+      state: "cancelled",
+      assigneeId: null,
+      skipped: true,
+    }));
+    expect(reconcileTasks(skipped, planTurnovers(stay("a"))).create).toEqual([]);
+    expect(reconcileTasks(skipped, planTurnovers(stay("b"))).create).toHaveLength(1);
   });
   it("re-planning creates, cancels and reports changed windows; finished tasks are untouched", () => {
     const stays: Stay[] = [
@@ -142,9 +200,73 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
         status: "new",
       },
     ]);
+    // the clean of the day somebody else arrives now has a deadline, and keeps its person
     const r2 = reconcileTasks(first, sameDay);
-    expect(r2.create.map((t) => t.type)).toEqual(["changeover", "departure"]);
-    expect(r2.cancel.map((t) => t.type)).toEqual(["departure"]);
+    expect(r2.create.map((t) => [t.date, t.type])).toEqual([["2026-10-05", "departure"]]);
+    expect(r2.cancel).toEqual([]);
+    expect(r2.changed.map((c) => [c.task.id, c.task.assigneeId, c.next.type])).toEqual([
+      ["0", "c1", "changeover"],
+    ]);
+    // a room that was cleaned before the new guest booked it is not cleaned again
+    expect(reconcileTasks(done, sameDay).create.map((t) => t.date)).toEqual(["2026-10-05"]);
+  });
+  it("leaves exactly one clean per departure, whatever happened before (OPS-11)", () => {
+    const states = ["planned", "assigned", "accepted", "on_site", "done", "inspected", "cancelled"];
+    const dates = ["2026-10-02", "2026-10-04", "2026-10-06"];
+    const task = fc.record({
+      type: fc.constantFrom("changeover" as const, "departure" as const, "mid_stay" as const),
+      date: fc.constantFrom(...dates),
+      state: fc.constantFrom(...(states as TaskState[])),
+    });
+    const stay = fc.record({
+      from: fc.integer({ min: 0, max: 8 }),
+      nights: fc.integer({ min: 1, max: 5 }),
+      cancelled: fc.boolean(),
+    });
+    const day = (n: number) => LocalDate.parse("2026-10-01").plusDays(n).toString();
+    fc.assert(
+      fc.property(
+        fc.array(task, { maxLength: 8 }),
+        fc.array(stay, { maxLength: 4 }),
+        (was, now) => {
+          const existing: ExistingTask[] = was.map((t, i) => ({
+            ...t,
+            id: String(i),
+            unitId: "u",
+            windowFrom: "10:00",
+            windowTo: "23:59",
+            isSameDay: t.type === "changeover",
+            departingBookingId: null,
+            arrivingBookingId: null,
+            assigneeId: t.state === "planned" || t.state === "cancelled" ? null : "c1",
+          }));
+          const planned = planTurnovers(
+            now.map((s, i) => ({
+              bookingId: String(i),
+              unitId: "u",
+              arrivalDate: day(s.from),
+              departureDate: day(s.from + s.nights),
+              status: s.cancelled ? ("cancelled" as const) : ("new" as const),
+            })),
+          );
+          const r = reconcileTasks(existing, planned);
+          const kept = [...r.unchanged, ...r.changed.map((c) => ({ ...c.task, ...c.next }))];
+          const finished = existing.filter((t) => t.state === "done" || t.state === "inspected");
+          const open = [...kept, ...r.create].map(taskKey).sort();
+          const cleaned = new Set(finished.map(taskKey));
+          expect(open).toEqual(
+            planned
+              .map(taskKey)
+              .filter((k) => !cleaned.has(k))
+              .sort(),
+          );
+          // nobody loses a clean that is still to be done
+          const kinds = new Map(kept.map((t) => [taskKey(t), t.assigneeId]));
+          for (const t of r.cancel)
+            if (t.assigneeId && kinds.has(taskKey(t))) expect(kinds.get(taskKey(t))).not.toBeNull();
+        },
+      ),
+    );
   });
   it("task state machine and checklist enforcement", () => {
     expect(transitionTask("assigned", "accepted").ok).toBe(true);
@@ -194,6 +316,9 @@ describe("escalation (OPS-4)", () => {
     expect(dueEscalations([base], new Date(deadline - 2 * 3_600_000).toISOString())[0]?.level).toBe(
       "property_manager",
     );
+    // still said in the evening, no longer when the guest has slept there
+    expect(dueEscalations([base], "2026-10-04T21:00:00Z")[0]?.minutesLeft).toBeLessThan(0);
+    expect(dueEscalations([base], "2026-10-05T07:00:00Z")).toEqual([]);
     expect(
       dueEscalations([{ ...base, assigneeId: "c" }], new Date(deadline - 3_600_000).toISOString()),
     ).toEqual([]);

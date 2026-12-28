@@ -24,6 +24,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { followMoney } from "./booking-money.js";
+import { eachOrg, orgsWithPlaces } from "./each-org.js";
 
 export interface OpsDeps {
   db: Db;
@@ -34,6 +35,65 @@ export interface OpsDeps {
 }
 
 export const PLAN_WINDOW_DAYS = 400;
+
+/** A place's cleans planned again, from yesterday there on, as its bookings and habits say now. */
+export async function planPlace(
+  tx: Tx,
+  clock: Clock,
+  orgId: string,
+  propertyId: string,
+): Promise<Awaited<ReturnType<DrizzleOperationsRepository["replan"]>>> {
+  const [prop] = await rawRows<{ timezone: string }>(
+    tx,
+    sql`select timezone from property where id = ${propertyId}`,
+  );
+  const today = clock.today(prop?.timezone ?? "UTC");
+  return new DrizzleOperationsRepository(tx, orgId).replan(
+    propertyId,
+    today.minusDays(1).toString(),
+    today.plusDays(PLAN_WINDOW_DAYS).toString(),
+  );
+}
+
+/**
+ * Every place of one customer planned again, one after the other: when what holds for all of them
+ * was changed (OPS-13), and every night, so that no clean is missing for longer than a day whatever
+ * went wrong, and bookings far ahead get theirs once they are near enough (OPS-11).
+ */
+export async function planAllPlaces(
+  deps: Pick<OpsDeps, "db" | "clock" | "log">,
+  orgId: string,
+): Promise<{ places: number; created: number; cancelled: number; changed: number }> {
+  const sum = { places: 0, created: 0, cancelled: 0, changed: 0 };
+  const places = await asSystem(deps.db, orgId, (tx) =>
+    rawRows<{ id: string }>(
+      tx,
+      sql`select id from property where org_id = ${orgId} and archived_at is null order by id`,
+    ),
+  );
+  for (const { id } of places) {
+    const r = await asSystem(deps.db, orgId, (tx) => planPlace(tx, deps.clock, orgId, id));
+    sum.places += 1;
+    sum.created += r.created;
+    sum.cancelled += r.cancelled;
+    sum.changed += r.changed.length;
+  }
+  if (sum.created + sum.cancelled + sum.changed > 0)
+    deps.log.info({ orgId, ...sum }, "cleaning.planned");
+  return sum;
+}
+
+/** OPS-11 every night, for every customer. */
+export async function nightlyCleans(
+  deps: Pick<OpsDeps, "db" | "clock" | "log">,
+): Promise<{ orgs: number; created: number }> {
+  const orgs = await orgsWithPlaces(deps.db);
+  let created = 0;
+  await eachOrg(deps.log, "cleaning.nightly", orgs, async (orgId) => {
+    created += (await planAllPlaces(deps, orgId)).created;
+  });
+  return { orgs: orgs.length, created };
+}
 
 /**
  * Consumer of booking.revision_applied for operations (RES-4, OPS-1, OPS-3, INV-14):
@@ -54,12 +114,7 @@ export async function replanOperations(
       tx,
       sql`select timezone from property where id = ${payload.propertyId}`,
     );
-    const today = deps.clock.today(prop?.timezone ?? "UTC");
-    const r = await ops.replan(
-      payload.propertyId,
-      today.minusDays(1).toString(),
-      today.plusDays(PLAN_WINDOW_DAYS).toString(),
-    );
+    const r = await planPlace(tx, deps.clock, event.orgId, payload.propertyId);
     await askNews(tx, event.orgId);
     // INV-14: the credential follows the stay
     let credentials = "none";
@@ -325,7 +380,7 @@ export async function escalateTurnovers(deps: OpsDeps): Promise<{ escalated: num
       const ops = new DrizzleOperationsRepository(tx, orgId);
       const open = await ops.openSameDayTasks(today);
       for (const e of dueEscalations(open, deps.clock.now().toString())) {
-        const cur = (e.task as (typeof open)[number]).escalatedLevel;
+        const cur = e.task.escalatedLevel;
         if (cur === e.level || cur === "property_manager") continue;
         // which asks for the people in charge to be told
         await ops.markEscalated(e.task.id, e.level);

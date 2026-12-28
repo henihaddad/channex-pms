@@ -7,8 +7,12 @@ import { Button, LinkButton, Select } from "@/components/ui";
 import { day, listed } from "@/lib/format";
 import type { CleanersNeed, CleanView } from "@/server/today";
 import { giveCleansAction, takeCleansBackAction } from "@/app/(console)/today.actions";
+import { skipCleanAction, unskipCleanAction } from "@/app/(console)/operations/operations.actions";
 import type { Outcome } from "./fixes";
 import { NeedRow } from "./need-row";
+
+/** The last choice for a clean: nobody has to do it. */
+const SKIP = "skip";
 
 /** Who takes which clean: what was suggested, unless somebody chose otherwise. */
 type Chosen = Readonly<Record<string, string | null>>;
@@ -45,6 +49,16 @@ export function useCleans(need: CleanersNeed | null) {
           : undefined,
     };
   };
+  /** Nobody has to clean there: the owner does it, or nobody slept in the room. */
+  const skip = (c: CleanView) => async (): Promise<Outcome> => {
+    const late = await skipCleanAction(c.taskId);
+    return late
+      ? { text: late.error }
+      : {
+          text: t("skipped", { place: c.place, day: day(c.date, locale) }),
+          undo: async () => (await unskipCleanAction(c.taskId))?.error,
+        };
+  };
   return {
     need,
     picks,
@@ -53,6 +67,7 @@ export function useCleans(need: CleanersNeed | null) {
     choose: (taskId: string, cleanerId: string | null) =>
       setChosen((was) => ({ ...was, [taskId]: cleanerId })),
     assign,
+    skip,
   };
 }
 export type Cleans = ReturnType<typeof useCleans>;
@@ -62,6 +77,7 @@ export function CleansRow({
   cleans: { need, picks, share, chosen, choose },
   canAssign,
   onAssign,
+  onSkip,
   open,
   onToggle,
   busy,
@@ -71,6 +87,7 @@ export function CleansRow({
   /** Somebody who may look but not assign is sent to the cleaning board. */
   canAssign: boolean;
   onAssign: () => void;
+  onSkip: (c: CleanView) => void;
   open: boolean;
   onToggle: () => void;
   /** Whether this very fix is running, another one is, or none. */
@@ -80,7 +97,7 @@ export function CleansRow({
   const t = useTranslations("today");
   const locale = useLocale();
   if (!need || need.cleans.length === 0) return null;
-  const sameDay = need.cleans.filter((c) => c.to !== null).length;
+  const sameDay = need.cleans.filter((c) => c.sameDay).length;
   const only = need.cleans.length === 1 ? need.cleans[0]! : null;
   const unsure = need.cleans.filter((c) => c.nobody !== null && !(c.taskId in chosen)).length;
   return (
@@ -135,6 +152,7 @@ export function CleansRow({
         chosen={chosen}
         onChoose={choose}
         onAssign={onAssign}
+        onSkip={onSkip}
         busy={busy !== null}
       />
     </NeedRow>
@@ -147,12 +165,14 @@ function CleanersPanel({
   chosen,
   onChoose,
   onAssign,
+  onSkip,
   busy,
 }: {
   need: CleanersNeed;
   chosen: Chosen;
   onChoose: (taskId: string, cleanerId: string | null) => void;
   onAssign: () => void;
+  onSkip: (c: CleanView) => void;
   busy: boolean;
 }) {
   const t = useTranslations("today");
@@ -198,16 +218,24 @@ function CleanersPanel({
                         <bdi>{c.place}</bdi>
                       </p>
                       <p className="text-[12.5px] text-muted">
-                        {c.to
-                          ? `${t("cleaners.window", { from: c.from, to: c.to })} · ${t("cleaners.arrives")}`
-                          : t("cleaners.after", { from: c.from })}
+                        <Dotted
+                          parts={[
+                            c.to
+                              ? t("cleaners.window", { from: c.from, to: c.to })
+                              : t("cleaners.after", { from: c.from }),
+                            c.sameDay ? t("cleaners.arrives") : null,
+                          ]}
+                        />
                       </p>
                     </div>
                     <div className="w-full sm:w-56">
                       <Select
                         size="sm"
                         value={cleanerOf(c, chosen) ?? ""}
-                        onChange={(v) => onChoose(c.taskId, v === "" ? null : v)}
+                        onChange={(v) =>
+                          v === SKIP ? onSkip(c) : onChoose(c.taskId, v === "" ? null : v)
+                        }
+                        disabled={busy}
                         aria-label={t("cleaners.who", { place: c.place, day: day(d, locale) })}
                         testId="clean-who"
                       >
@@ -217,6 +245,7 @@ function CleanersPanel({
                             {p.id === need.me ? t("you", { name: p.name }) : p.name}
                           </option>
                         ))}
+                        <option value={SKIP}>{t("cleaners.skip")}</option>
                       </Select>
                       {reason.text ? (
                         <p

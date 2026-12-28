@@ -8,7 +8,7 @@ import { CleansCard } from "@/components/today/cleans-card";
 import { guard } from "@/server/guard";
 import { day } from "@/lib/format";
 import { placeName } from "@/lib/place";
-import { Assigning } from "./assignee";
+import { AddButton, Assigning } from "./assignee";
 import { DaysView, ListView, PeopleView } from "./board-views";
 import { loadWeekBoard } from "./operations.actions";
 
@@ -82,8 +82,8 @@ export default async function OperationsPage({
           label={tb("issuesOpen")}
           value={String(openIssues.length)}
           hint={
-            openIssues[0]
-              ? `${openIssues[0].category} · ${openIssues[0].propertyTitle}`
+            openIssues.length > 0
+              ? tb("repairsNobody", { n: openIssues.filter((i) => !i.assigneeName).length })
               : tb("noIssues")
           }
         />
@@ -117,83 +117,83 @@ export default async function OperationsPage({
           className="rounded-card border border-warning/50 bg-warning-soft p-3 text-sm"
           data-testid="escalations"
         >
-          {w.escalations.map((e) => {
-            const task = w.tasks.find((x) => x.id === e.taskId);
-            return (
-              <p key={e.taskId}>
-                {t("escalation", {
-                  place: task ? placeName(task.propertyTitle, task.unitName) : tb("title"),
-                  level: t.has(`escalationLevel.${e.level}`)
-                    ? t(`escalationLevel.${e.level}`)
-                    : e.level,
-                  minutes: Math.max(0, e.minutesLeft),
-                })}
-              </p>
-            );
-          })}
+          {w.escalations.map((e) => (
+            <p key={e.taskId}>
+              {t("escalation", {
+                place: e.place,
+                level: t.has(`escalationLevel.${e.level}`)
+                  ? t(`escalationLevel.${e.level}`)
+                  : e.level,
+                minutes: Math.max(0, e.minutesLeft),
+              })}
+            </p>
+          ))}
         </div>
       ) : null}
 
       <ClientMessages namespaces={["today", "operations.board"]}>
         {w.need ? <CleansCard need={w.need} /> : null}
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {VIEWS.map((v) => (
-              <Link
-                key={v}
-                href={href({ view: v })}
-                className={cn(
-                  "rounded-full border px-4 py-1.5 text-sm font-medium",
-                  v === view
-                    ? "border-foreground bg-foreground text-background"
-                    : "border-default bg-surface hover:bg-default",
-                )}
-                aria-current={v === view ? "page" : undefined}
-              >
-                {tb(`view.${v}`)}
-              </Link>
-            ))}
-            <span className="inline-flex items-center rounded-full border sm:ms-2 border-default bg-surface p-0.5 text-sm">
-              <Link
-                href={href({ date: shift(from, -7) })}
-                className="grid size-8 place-items-center rounded-full text-muted hover:bg-default pointer-coarse:size-11"
-                aria-label={tb("earlier")}
-              >
-                <span aria-hidden="true">‹</span>
-              </Link>
-              <Link
-                href={href({ date: today })}
-                className="inline-flex min-h-8 items-center px-2 text-xs font-medium pointer-coarse:min-h-11"
-                data-testid="board-date"
-              >
-                {from === today ? tb("today") : day(from, locale)}
-              </Link>
-              <Link
-                href={href({ date: shift(from, 7) })}
-                className="grid size-8 place-items-center rounded-full text-muted hover:bg-default pointer-coarse:size-11"
-                aria-label={tb("later")}
-              >
-                <span aria-hidden="true">›</span>
-              </Link>
-            </span>
+        <Assigning board={{ places: w.places, people: w.people, me: w.me, today }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {VIEWS.map((v) => (
+                <Link
+                  key={v}
+                  href={href({ view: v })}
+                  className={cn(
+                    "rounded-full border px-4 py-1.5 text-sm font-medium",
+                    v === view
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-default bg-surface hover:bg-default",
+                  )}
+                  aria-current={v === view ? "page" : undefined}
+                >
+                  {tb(`view.${v}`)}
+                </Link>
+              ))}
+              <span className="inline-flex items-center rounded-full border sm:ms-2 border-default bg-surface p-0.5 text-sm">
+                <Link
+                  href={href({ date: shift(from, -7) })}
+                  className="grid size-8 place-items-center rounded-full text-muted hover:bg-default pointer-coarse:size-11"
+                  aria-label={tb("earlier")}
+                >
+                  <span aria-hidden="true">‹</span>
+                </Link>
+                <Link
+                  href={href({ date: today })}
+                  className="inline-flex min-h-8 items-center px-2 text-xs font-medium pointer-coarse:min-h-11"
+                  data-testid="board-date"
+                >
+                  {from === today ? tb("today") : day(from, locale)}
+                </Link>
+                <Link
+                  href={href({ date: shift(from, 7) })}
+                  className="grid size-8 place-items-center rounded-full text-muted hover:bg-default pointer-coarse:size-11"
+                  aria-label={tb("later")}
+                >
+                  <span aria-hidden="true">›</span>
+                </Link>
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <LinkButton href="/cleaner" variant="ghost" size="sm">
+                {tb("cleanerPreview")}
+              </LinkButton>
+              {w.places.length > 0 ? <AddButton day={from > today ? from : today} /> : null}
+            </div>
           </div>
-          <LinkButton href="/cleaner" variant="secondary" size="sm">
-            {tb("cleanerPreview")}
-          </LinkButton>
-        </div>
 
-        {w.tasks.length === 0 && view === "board" ? (
-          <Card>
-            <EmptyState
-              title={t("emptyTitle")}
-              description={t("empty")}
-              preview={<OperationsPreview />}
-            />
-          </Card>
-        ) : null}
+          {w.tasks.length === 0 && view === "board" ? (
+            <Card>
+              <EmptyState
+                title={t("emptyTitle")}
+                description={t("empty")}
+                preview={<OperationsPreview />}
+              />
+            </Card>
+          ) : null}
 
-        <Assigning people={w.people} me={w.me}>
           {view === "list" ? (
             <ListView board={w} />
           ) : view === "cleaner" ? (

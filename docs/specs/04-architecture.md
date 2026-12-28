@@ -322,6 +322,13 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/conversations/{id}/notes` | `message:send` | `add_note` |
   | `GET /api/v1/reviews?filter=needs_reply\|all` | `review:read` | `list_reviews` |
   | `POST /api/v1/reviews/{id}/reply` | `review:respond` | `reply_to_review` |
+  | `GET /api/v1/cleans?firstDay&lastDay&propertyId&filter=all\|open` (a week unless asked otherwise; for a clean without anybody, who suits it and why) | `turnover:read` | `list_cleans` |
+  | `POST /api/v1/cleans` (one more clean, in a room by its name) | `turnover:assign` | `add_clean` |
+  | `POST /api/v1/cleans/{id}/assign` (`cleanerId`, or null for nobody) | `turnover:assign` | `assign_clean` |
+  | `POST /api/v1/cleans/{id}/skip` (no clean needed; `needed: true` puts it back) | `turnover:assign` | `skip_clean` |
+  | `GET /api/v1/repairs?propertyId&filter=open\|all` | `maintenance:read` | `list_repairs` |
+  | `POST /api/v1/repairs` (`assignTo` also needs `maintenance:assign`, `offSale` also `block:manage`) | `maintenance:create` | `open_repair` |
+  | `POST /api/v1/repairs/{id}` (who, what was done, the cost and whether the owner pays, fixed; only what is given changes) | `maintenance:update` | `update_repair` |
   | `GET /api/v1/channels` | `channel:read` | `list_channels` |
   | `GET /api/v1/sync-health` | `ari:read` | `get_sync_health` |
   | `GET /api/v1/channels/airbnb/connect-link?propertyId` | `channel:read` | `connect_airbnb` |

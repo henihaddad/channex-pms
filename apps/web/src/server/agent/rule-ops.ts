@@ -3,7 +3,7 @@ import { BOOKING_RULE_LIMITS as MAX, type BookingRules } from "@pms/core";
 import type { RulePlace } from "@/components/rules/types";
 import { rulePlaces, saveRules, tryRules } from "../booking-rules";
 import { HttpProblem, notFound } from "../errors";
-import { op } from "./op";
+import { byProperty, id, op } from "./op";
 
 /**
  * Booking rules for the host's assistant (spec 04 §4.7a, spec 06 §6.4): "no bookings for tomorrow
@@ -11,8 +11,6 @@ import { op } from "./op";
  * asked first and saved once the host has heard what it closes.
  */
 
-const id = z.string().min(1).max(64);
-const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
 const upTo = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
 
 const read = (p: RulePlace) => ({

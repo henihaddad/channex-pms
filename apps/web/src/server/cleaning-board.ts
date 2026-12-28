@@ -1,18 +1,18 @@
 import { dayRoute, dueEscalations, LocalDate, type DayStop } from "@pms/core";
-import { DrizzleOperationsRepository, type RecentIssue, type TaskRow } from "@pms/db";
+import {
+  DrizzleOperationsRepository,
+  DrizzleRepairRepository,
+  type RecentIssue,
+  type RepairPlace,
+  type TaskRow,
+} from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { portfolioToday } from "./portfolio-day";
 import { rightsOf } from "./rights";
-import {
-  cleaningJob,
-  cleanersNeed,
-  isClean,
-  whoCleans,
-  withMe,
-  type CleanersNeed,
-} from "./today/cleans";
+import { cleaningJob, cleanersNeed, whoCleans, withMe, type CleanersNeed } from "./today/cleans";
 import { DAYS, plus, type Person } from "./today/week";
+import { placeName } from "@/lib/place";
 
 /** The turnover board (spec 08 §8.6): a week of cleans, who has them, and the open issues. */
 export interface WeekBoard {
@@ -27,8 +27,11 @@ export interface WeekBoard {
   cleaners: string[];
   /** Everybody a clean can be given to, the one looking included; empty for who may only look. */
   people: Person[];
+  /** Where a clean can be added, with the rooms; empty for who may only look. */
+  places: RepairPlace[];
   me: string;
-  escalations: Array<{ taskId: string; level: string; minutesLeft: number }>;
+  /** Today's guests whose room nobody is cleaning, whichever week is shown (OPS-4). */
+  escalations: Array<{ taskId: string; place: string; level: string; minutesLeft: number }>;
   /** The cleans that have nobody, with who should do them (OPS-9). */
   need: CleanersNeed | null;
 }
@@ -37,7 +40,7 @@ export interface WeekBoard {
 export function stopsOf(tasks: readonly TaskRow[]): WeekBoard["stops"] {
   const days = new Map<string, TaskRow[]>();
   for (const t of tasks) {
-    if (t.assigneeId === null || !isClean(t)) continue;
+    if (t.assigneeId === null) continue;
     const key = `${t.assigneeId}|${t.date}`;
     days.set(key, [...(days.get(key) ?? []), t]);
   }
@@ -71,9 +74,19 @@ export async function weekBoard(ctx: ActorCtx, day: string | null): Promise<Week
     issues: await ops.recentIssues(),
     cleaners: cleaners.map((p) => p.name),
     people: mayGive ? await withMe(ctx, cleaners) : [],
+    places: mayGive
+      ? (await new DrizzleRepairRepository(ctx.tx, ctx.orgId).places()).filter(
+          (p) => p.only !== null || p.rooms.length > 0,
+        )
+      : [],
     me: ctx.userId,
-    escalations: dueEscalations(await ops.openSameDayTasks(from), c.clock.now().toString()).map(
-      (e) => ({ taskId: e.task.id, level: e.level, minutesLeft: e.minutesLeft }),
+    escalations: dueEscalations(await ops.openSameDayTasks(today), c.clock.now().toString()).map(
+      ({ task, level, minutesLeft }) => ({
+        taskId: task.id,
+        place: placeName(task.propertyTitle, task.unitName),
+        level,
+        minutesLeft,
+      }),
     ),
     need,
   };

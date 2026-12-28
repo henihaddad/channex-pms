@@ -1776,7 +1776,8 @@
         "mid_stay": "Ménage en cours de séjour",
         "deep": "Ménage approfondi",
         "inspection": "Inspection",
-        "linen": "Changement du linge"
+        "linen": "Changement du linge",
+        "extra": "Ménage supplémentaire"
       },
       "states": {
         "planned": "Ménage à attribuer",
@@ -2206,7 +2207,7 @@
     "blocksTitle": "Blocages et état des logements",
     "crews": "Équipes",
     "crewsTitle": "Équipes et listes de contrôle",
-    "crewsLead": "Qui fait le ménage, et ce qu'il faut cocher. Les membres d'une équipe peuvent recevoir des rotations ; chaque liste s'applique à un type de ménage.",
+    "crewsLead": "Qui fait le ménage et où, combien de temps prend chaque logement, et ce qu'il faut cocher.",
     "maintenance": "Maintenance",
     "cleanerApp": "App ménage",
     "escalation": "{place} : un client arrive aujourd’hui et personne ne fait le ménage. {minutes, plural, =0 {L’heure prévue est passée} one {Il reste # minute} many {Il reste # minutes} other {Il reste # minutes}} ; prévenu : {level}.",
@@ -2262,29 +2263,7 @@
     "statusOf": "État de {unit}",
     "saveStatus": "Enregistrer l'état",
     "saving": "Enregistrement…",
-    "addCrew": "Ajouter une équipe",
-    "crewName": "Nom de l'équipe",
     "adding": "Ajout…",
-    "noCrews": "Aucune équipe pour l'instant",
-    "noCrewsHint": "Ajoutez une équipe ci-dessus, puis le personnel invité dans Équipe et rôles.",
-    "noMembers": "Personne dans cette équipe pour l'instant.",
-    "addMember": "Ajouter un membre",
-    "memberEmail": "E-mail du membre",
-    "memberEmailHint": "Invitez d'abord cette personne dans Équipe et rôles, comme agent de ménage.",
-    "crewRoleLabel": "Rôle dans l'équipe",
-    "crewRole": {
-      "cleaner": "Agent de ménage",
-      "lead": "Chef d'équipe"
-    },
-    "checklists": "Check-lists",
-    "addChecklist": "Ajouter une check-list",
-    "noChecklists": "Aucune liste pour l'instant : le personnel verra une liste vide.",
-    "checklistItems": "{n, plural, one {# point} other {# points}} ({photos, plural, =0 {aucune photo requise} one {# avec photo} other {# avec photo}})",
-    "checklistName": "Nom de la liste",
-    "taskType": "Type de ménage",
-    "checklistItemsLabel": "Points, un par ligne",
-    "checklistItemsHint": "Terminez une ligne par * quand une photo est obligatoire.",
-    "checklistDefault": "Lits faits*\nSalle de bain nettoyée*\nPoubelles vidées\nClés dans la boîte",
     "severity": {
       "low": "Faible",
       "normal": "Normale",
@@ -2353,7 +2332,8 @@
         "mid_stay": "Ménage en cours de séjour",
         "deep": "Ménage approfondi",
         "inspection": "Inspection",
-        "linen": "Changement du linge"
+        "linen": "Changement du linge",
+        "extra": "Ménage supplémentaire"
       },
       "issuesTitle": "Réparations",
       "col": {
@@ -2385,19 +2365,49 @@
       "tooLate": "Ce ménage a déjà commencé, ou quelqu’un vient de le modifier. Vous voyez maintenant où il en est.",
       "way": "environ {n} min de trajet",
       "tooFull": "{n, plural, one {Trop pour une journée : # ménage serait prêt trop tard.} many {Trop pour une journée : # ménages seraient prêts trop tard.} other {Trop pour une journée : # ménages seraient prêts trop tard.}}",
-      "allRepairs": "Toutes les réparations"
+      "allRepairs": "Toutes les réparations",
+      "repairsNobody": "{n, plural, =0 {toutes attribuées} one {# à attribuer} other {# à attribuer}}",
+      "own": {
+        "open": "+ Ajouter un ménage",
+        "openOn": "Ajouter un ménage le {day}",
+        "title": "Ajouter un ménage",
+        "lead": "Les ménages après un séjour se planifient tout seuls. Ajoutez ici tout le reste.",
+        "place": "Logement",
+        "choosePlace": "Choisir un logement",
+        "room": "Chambre",
+        "dayLabel": "Jour",
+        "what": "Quoi",
+        "clean": "Ménage",
+        "from": "De",
+        "to": "À",
+        "who": "Qui",
+        "note": "Note pour la personne",
+        "planned": "Déjà prévu : {list}",
+        "plannedUntil": "{what}, de {from} à {to}",
+        "guestsUntil": "Clients sur place jusqu'au {day}, {time}.",
+        "guestsFrom": "Vide. Prochains clients le {day}, {time}.",
+        "guestsNone": "Vide, sans réservation ensuite.",
+        "add": "Ajouter",
+        "adding": "Ajout…",
+        "cancel": "Annuler",
+        "missing": "Choisissez d'abord un logement.",
+        "added": "{what} : {place}, {day}. C'est ajouté.",
+        "remove": "Supprimer ce ménage",
+        "removed": "{place}, {day} : ménage supprimé.",
+        "taken": "Cette chambre a déjà un ménage de ce type ce jour-là.",
+        "day": "Choisissez un jour à partir d'aujourd'hui.",
+        "hours": "La fin doit être après le début.",
+        "begun": "Ce ménage a déjà commencé ou est terminé.",
+        "replaced": "Un autre ménage a pris sa place entre-temps.",
+        "plannedFrom": "{what} dès {from}"
+      }
     },
     "errors": {
       "unit": "Choisissez un logement dans la liste, puis réessayez.",
       "lastNight": "La dernière nuit doit être identique ou postérieure à la première.",
       "notMember": "Invitez d'abord cette personne dans Équipe et rôles, puis ajoutez-la à l'équipe.",
       "taskGone": "Cette tâche n'existe plus. Rechargez la page."
-    },
-    "towns": "Où elle travaille",
-    "townsHint": "Les ménages dans d’autres villes ne lui sont jamais proposés. Sans aucune ville cochée, elle est sollicitée partout.",
-    "townsAnywhere": "Travaille dans toutes les villes",
-    "townsChange": "Modifier où elle travaille",
-    "townsSave": "Enregistrer les villes"
+    }
   },
   "cleaner": {
     "title": "Ma journée",
@@ -2448,7 +2458,8 @@
       "mid_stay": "Ménage en cours de séjour",
       "deep": "Ménage approfondi",
       "inspection": "Inspection",
-      "linen": "Changement du linge"
+      "linen": "Changement du linge",
+      "extra": "Ménage supplémentaire"
     },
     "state": {
       "assigned": "Attribué à vous",
@@ -5843,7 +5854,9 @@
       "done": "{n, plural, one {# ménage confié à {names}.} other {# ménages confiés à {names}.}}",
       "gone": "{n, plural, one {# avait déjà quelqu’un.} other {# avaient déjà quelqu’un.}}",
       "kept": "{n, plural, one {# reste : la personne l’a déjà accepté.} other {# restent : la personne les a déjà acceptés.}}",
-      "unsure": "personne à proposer pour {n}"
+      "unsure": "personne à proposer pour {n}",
+      "skip": "Pas de ménage nécessaire",
+      "skipped": "{place}, {day} : pas de ménage."
     },
     "rooms": {
       "title": "{n, plural, one {# client cette semaine n’a pas encore de chambre} other {# clients cette semaine n’ont pas encore de chambre}}",
@@ -6689,6 +6702,125 @@
       "problems": "Problèmes signalés par les clients et le ménage, et réparations terminées",
       "owners": "Propriétaires qui bloquent des nuits ou contestent un relevé",
       "my_work": "Ménages et réparations qui vous sont confiés, déplacés ou repris"
+    }
+  },
+  "crews": {
+    "who": {
+      "title": "Qui fait le ménage",
+      "lead": "Toutes les personnes invitées comme agent de ménage. Les équipes ne servent que si des personnes différentes travaillent dans des villes différentes.",
+      "invite": "Inviter un agent de ménage",
+      "nobody": "Personne ne fait encore le ménage",
+      "nobodyHint": "Invitez quelqu'un comme agent de ménage. Sur son téléphone, cette personne voit ses ménages et ce qu'il faut cocher, rien d'autre."
+    },
+    "alone": {
+      "title": "Sans équipe",
+      "everywhere": "Proposés pour les ménages partout.",
+      "elsewhere": "Proposés là où aucune équipe ne travaille ({towns}) et là où ils ont déjà fait le ménage.",
+      "before": "Vos équipes couvrent toutes les villes : ils ne sont proposés que là où ils ont déjà fait le ménage.",
+      "put": "Mettre {name} dans une équipe",
+      "choose": "Mettre dans une équipe…"
+    },
+    "crew": {
+      "edit": "Modifier",
+      "editLabel": "Modifier {crew}",
+      "empty": "Personne dans cette équipe pour l'instant.",
+      "people": "Personnes",
+      "out": "Retirer {name} de {crew}",
+      "add": "Ajouter quelqu'un…",
+      "addLabel": "Ajouter quelqu'un à {crew}",
+      "worksEverywhere": "Proposée partout",
+      "worksIn": "Proposée à : {towns}",
+      "where": "Où elle est proposée",
+      "whereLabel": "Où {crew} est proposée",
+      "everywhere": "Partout"
+    },
+    "said": {
+      "in": "{name} fait partie de {crew}.",
+      "out": "{name} ne fait plus partie de {crew}.",
+      "everywhere": "{crew} est proposée partout.",
+      "towns": "{crew} est proposée à : {towns}.",
+      "renamed": "L'équipe s'appelle maintenant {crew}.",
+      "away": "{crew} est supprimée. Ses membres gardent leurs ménages.",
+      "created": "{crew} est prête. Ajoutez ses membres."
+    },
+    "new": {
+      "open": "+ Nouvelle équipe",
+      "name": "Nom de l'équipe",
+      "example": "Par exemple : Lisbonne",
+      "add": "Ajouter l'équipe",
+      "cancel": "Annuler"
+    },
+    "away": {
+      "body": "Sans cette équipe, ses membres restent chez vous et gardent leurs ménages.",
+      "confirm": "Supprimer cette équipe"
+    },
+    "how": {
+      "title": "Comment les logements sont nettoyés",
+      "lead": "Sert à organiser la journée de chacun. Un ménage en cours de séjour compte pour moitié, un ménage approfondi pour le double.",
+      "everywhere": "Tous les logements",
+      "minutes": "Un ménage après un séjour dure",
+      "minutesOf": "{place} : durée d'un ménage après un séjour",
+      "every": "Ménages pendant les longs séjours",
+      "everyOf": "{place} : ménages pendant les longs séjours",
+      "nights": "{n, plural, =0 {Aucun} =1 {Chaque nuit} =7 {Chaque semaine} =14 {Toutes les 2 semaines} =21 {Toutes les 3 semaines} =28 {Toutes les 4 semaines} one {Toutes les # nuit} other {Toutes les # nuits}}",
+      "min": "{min} min",
+      "h": "{h, plural, one {# heure} other {# heures}}",
+      "hMin": "{h} h {min}",
+      "asElsewhere": "Comme partout ({value})",
+      "add": "+ Un logement différent…",
+      "forget": "Comme les autres",
+      "forgetOf": "{place} : comme les autres",
+      "saved": "{place} : enregistré. Les prochains ménages suivent."
+    },
+    "lists": {
+      "title": "Listes de contrôle",
+      "lead": "Ce que l'on coche sur le téléphone. Une ligne avec un appareil photo demande une photo avant de pouvoir terminer le ménage.",
+      "kind": {
+        "changeover": "Après un séjour",
+        "departure": "Après un séjour, sans arrivée ce jour-là",
+        "mid_stay": "Pendant un séjour",
+        "deep": "Ménage approfondi",
+        "inspection": "Inspection"
+      },
+      "for": {
+        "changeover": "Pour chaque ménage au départ des clients, et pour ceux que vous ajoutez.",
+        "departure": "Remplace la liste ci-dessus ces jours-là. Supprimez-la pour n'avoir qu'une liste.",
+        "mid_stay": "Pour les ménages quand les clients sont sur place.",
+        "deep": "Sans liste propre, celle d'après un séjour est utilisée.",
+        "inspection": "Pour la personne qui vérifie avant l'arrivée des clients."
+      },
+      "start": "Partir de la nôtre",
+      "write": "En écrire une",
+      "writeFor": "Écrire une liste : {list}",
+      "edit": "Modifier",
+      "editFor": "Modifier la liste : {list}",
+      "none": "Il n'y a encore rien à cocher.",
+      "photo": "Photo demandée",
+      "at": "{place} · {kind}",
+      "place": "Logement",
+      "when": "Quand",
+      "add": "+ Ce qu'un seul logement demande…",
+      "addHint": "Par exemple : arroser les plantes, vérifier la piscine. Cela vient après la liste de tous les logements.",
+      "lines": "Lignes de la liste",
+      "line": "Ligne {n}",
+      "placeholder": "Ce qu'il faut faire",
+      "move": "Déplacer : {line}",
+      "moveHint": "Faites glisser, ou utilisez les flèches du clavier",
+      "photoFor": "Photo demandée : {line}",
+      "remove": "Supprimer : {line}",
+      "removeHint": "Supprimer cette ligne",
+      "addLine": "+ Ajouter une ligne",
+      "drop": "Supprimer la liste",
+      "save": "Enregistrer la liste",
+      "saved": "La liste est enregistrée. Les ménages pas encore commencés l'utilisent.",
+      "removed": "La liste est supprimée.",
+      "ours": {
+        "changeover": "Lits faits avec du linge propre*\nSalle de bain propre, serviettes propres*\nCuisine propre, réfrigérateur et lave-vaisselle vides*\nSols aspirés et lavés\nPoubelles vidées\nSavon, papier toilette et café remplis\nRien de cassé, de manquant ou d'oublié\nFenêtres fermées, lumières et chauffage éteints\nClés remises à leur place",
+        "departure": "Lits faits avec du linge propre*",
+        "mid_stay": "Serviettes propres\nLits faits\nSalle de bain nettoyée\nPoubelles vidées\nSavon et papier toilette remplis",
+        "deep": "Four, plaques et hotte*\nIntérieur du réfrigérateur et du congélateur*\nVitres, dedans et dehors\nDerrière et sous les meubles\nMatelas retournés, housses lavées\nRideaux et coussins lavés\nCalcaire : bouilloire, robinets, douche\nFiltres de la climatisation",
+        "inspection": "Tout est propre et à sa place*\nEau chaude\nWi-Fi\nChauffage ou climatisation\nLumières et appareils\nPanier d'accueil et guide sur la table\nClés ou code de la porte vérifiés"
+      }
     }
   }
 }

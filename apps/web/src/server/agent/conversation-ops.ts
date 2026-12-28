@@ -7,16 +7,13 @@ import { HttpProblem } from "../errors";
 import { agreeHours } from "../hours";
 import { assertThreadInProperty, messaging, queueDelivery } from "../inbox";
 import { reportProblem } from "../replies";
-import { op } from "./op";
+import { byProperty, hour, id, op } from "./op";
 
 /**
  * What the inbox knows about a conversation, for the host's assistant (spec 04 §4.7a, spec 09
  * §9.2a): what the guest asks, the fact behind each answer, the reply already written, and the
  * things a reply promises (an hour, a repair).
  */
-
-const id = z.string().min(1).max(64);
-const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
 
 /** What the reading on arrival says, for a list: no text, so nothing sealed leaks into it. */
 export const readingOf = (t: ThreadRow) => ({
@@ -98,11 +95,7 @@ export const cancelMessage = op({
   },
 });
 
-const hour = z
-  .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM")
-  .nullable()
-  .optional();
+const agreed = hour.nullable().optional();
 
 export const agreeHoursOp = op({
   name: "agree_hours",
@@ -117,8 +110,8 @@ export const agreeHoursOp = op({
   schema: z.object({
     propertyId: id,
     reservationId: id,
-    checkIn: hour.describe('Earliest arrival agreed, "12:00"; null for the house time'),
-    checkOut: hour.describe('Latest departure agreed, "13:00"; null for the house time'),
+    checkIn: agreed.describe('Earliest arrival agreed, "12:00"; null for the house time'),
+    checkOut: agreed.describe('Latest departure agreed, "13:00"; null for the house time'),
   }),
   rest: { method: "POST", path: "/api/v1/reservations/{id}/hours", idKey: "reservationId" },
   run: async (ctx, i) => {

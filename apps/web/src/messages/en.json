@@ -1776,7 +1776,8 @@
         "mid_stay": "Mid-stay clean",
         "deep": "Deep clean",
         "inspection": "Inspection",
-        "linen": "Linen change"
+        "linen": "Linen change",
+        "extra": "Extra clean"
       },
       "states": {
         "planned": "Needs a cleaner",
@@ -2206,7 +2207,7 @@
     "blocksTitle": "Blocks & unit status",
     "crews": "Crews",
     "crewsTitle": "Crews & checklists",
-    "crewsLead": "Who cleans, and what they tick off. Each crew's members can be assigned turnovers; each checklist applies to one kind of clean.",
+    "crewsLead": "Who cleans and where, how long each place takes, and what is ticked off.",
     "maintenance": "Maintenance",
     "cleanerApp": "Cleaner app",
     "escalation": "{place}: a guest arrives today and nobody is cleaning it. {minutes, plural, =0 {The time for it has passed} one {# minute left} other {# minutes left}}, and the {level} has been told.",
@@ -2262,29 +2263,7 @@
     "statusOf": "Status of {unit}",
     "saveStatus": "Save status",
     "saving": "Saving…",
-    "addCrew": "Add crew",
-    "crewName": "Crew name",
     "adding": "Adding…",
-    "noCrews": "No crews yet",
-    "noCrewsHint": "Add a crew above, then add the cleaners you invited under Team & roles.",
-    "noMembers": "Nobody in this crew yet.",
-    "addMember": "Add member",
-    "memberEmail": "Member email",
-    "memberEmailHint": "Invite them under Team & roles first, as a cleaner.",
-    "crewRoleLabel": "Role in the crew",
-    "crewRole": {
-      "cleaner": "Cleaner",
-      "lead": "Crew lead"
-    },
-    "checklists": "Checklists",
-    "addChecklist": "Add checklist",
-    "noChecklists": "No checklists yet: cleaners will see an empty list.",
-    "checklistItems": "{n, plural, one {# item} other {# items}} ({photos, plural, =0 {no photo needed} one {# needs a photo} other {# need a photo}})",
-    "checklistName": "Checklist name",
-    "taskType": "Kind of clean",
-    "checklistItemsLabel": "Items, one per line",
-    "checklistItemsHint": "End a line with * when the cleaner must add a photo.",
-    "checklistDefault": "Beds made*\nBathroom cleaned*\nBins emptied\nKeys in lockbox",
     "severity": {
       "low": "Low",
       "normal": "Normal",
@@ -2353,7 +2332,8 @@
         "mid_stay": "Mid-stay clean",
         "deep": "Deep clean",
         "inspection": "Inspection",
-        "linen": "Linen change"
+        "linen": "Linen change",
+        "extra": "Extra clean"
       },
       "issuesTitle": "Repairs",
       "col": {
@@ -2385,19 +2365,49 @@
       "tooLate": "This clean has already begun, or somebody changed it a moment ago. You now see how it stands.",
       "way": "about {n} min on the way",
       "tooFull": "{n, plural, one {Too much for one day: # clean would be ready too late.} other {Too much for one day: # cleans would be ready too late.}}",
-      "allRepairs": "All repairs"
+      "allRepairs": "All repairs",
+      "repairsNobody": "{n, plural, =0 {all given to somebody} one {# with nobody} other {# with nobody}}",
+      "own": {
+        "open": "+ Add a clean",
+        "openOn": "Add a clean on {day}",
+        "title": "Add a clean",
+        "lead": "Cleans after a stay are planned by themselves. Add one here for anything else.",
+        "place": "Place",
+        "choosePlace": "Choose a place",
+        "room": "Room",
+        "dayLabel": "Day",
+        "what": "What",
+        "clean": "Clean",
+        "from": "From",
+        "to": "Until",
+        "who": "Who",
+        "note": "Note for whoever cleans",
+        "planned": "Planned already: {list}",
+        "plannedUntil": "{what}, {from} to {to}",
+        "guestsUntil": "Guests are there until {day}, {time}.",
+        "guestsFrom": "Empty. The next guests come on {day}, {time}.",
+        "guestsNone": "Empty, with no booking after it.",
+        "add": "Add",
+        "adding": "Adding…",
+        "cancel": "Cancel",
+        "missing": "Choose a place first.",
+        "added": "{what} added: {place}, {day}.",
+        "remove": "Remove this clean",
+        "removed": "{place}, {day}: the clean is removed.",
+        "taken": "That room already has a clean like this on that day.",
+        "day": "Choose a day from today on.",
+        "hours": "It has to end after it begins.",
+        "begun": "This clean has already begun or is finished.",
+        "replaced": "Another clean has taken its place in the meantime.",
+        "plannedFrom": "{what} from {from}"
+      }
     },
     "errors": {
       "unit": "Choose a unit from the list, then try again.",
       "lastNight": "The last night must be on or after the first night.",
       "notMember": "Invite this person under Team & roles first, then add them to the crew.",
       "taskGone": "This task no longer exists. Reload the page."
-    },
-    "towns": "Where they work",
-    "townsHint": "Cleans in other towns are never suggested to them. Tick none and they are asked anywhere.",
-    "townsAnywhere": "Works in every town",
-    "townsChange": "Change where they work",
-    "townsSave": "Save towns"
+    }
   },
   "cleaner": {
     "title": "My day",
@@ -2448,7 +2458,8 @@
       "mid_stay": "Mid-stay clean",
       "deep": "Deep clean",
       "inspection": "Inspection",
-      "linen": "Linen change"
+      "linen": "Linen change",
+      "extra": "Extra clean"
     },
     "state": {
       "assigned": "Assigned to you",
@@ -5843,7 +5854,9 @@
       "done": "{n, plural, one {# clean given to {names}.} other {# cleans given to {names}.}}",
       "gone": "{n, plural, one {# already had somebody.} other {# already had somebody.}}",
       "kept": "{n, plural, one {# stays: the person has already accepted it.} other {# stay: the person has already accepted them.}}",
-      "unsure": "nobody to suggest for {n}"
+      "unsure": "nobody to suggest for {n}",
+      "skip": "No clean needed",
+      "skipped": "{place}, {day}: no clean needed."
     },
     "rooms": {
       "title": "{n, plural, one {# guest this week has no room yet} other {# guests this week have no room yet}}",
@@ -6689,6 +6702,125 @@
       "problems": "Problems guests and cleaners report, and repairs that are finished",
       "owners": "Owners who block nights or question a statement",
       "my_work": "Cleans and repairs given to you, moved or taken back"
+    }
+  },
+  "crews": {
+    "who": {
+      "title": "Who cleans",
+      "lead": "Everybody you invited as a cleaner. Crews are only needed when different people work in different towns.",
+      "invite": "Invite a cleaner",
+      "nobody": "Nobody cleans for you yet",
+      "nobodyHint": "Invite somebody as a cleaner. On their phone they see their own cleans and what to tick off, and nothing else."
+    },
+    "alone": {
+      "title": "In no crew",
+      "everywhere": "Suggested for cleans everywhere.",
+      "elsewhere": "Suggested where no crew works ({towns}) and where they have cleaned before.",
+      "before": "Your crews cover every town, so they are suggested only where they have cleaned before.",
+      "put": "Put {name} in a crew",
+      "choose": "Put in a crew…"
+    },
+    "crew": {
+      "edit": "Edit",
+      "editLabel": "Edit {crew}",
+      "empty": "Nobody is in this crew yet.",
+      "people": "People",
+      "out": "Take {name} out of {crew}",
+      "add": "Add somebody…",
+      "addLabel": "Add somebody to {crew}",
+      "worksEverywhere": "Suggested everywhere",
+      "worksIn": "Suggested in {towns}",
+      "where": "Where they are suggested",
+      "whereLabel": "Where {crew} is suggested",
+      "everywhere": "Everywhere"
+    },
+    "said": {
+      "in": "{name} is in {crew} now.",
+      "out": "{name} is no longer in {crew}.",
+      "everywhere": "{crew} is suggested everywhere.",
+      "towns": "{crew} is suggested in {towns}.",
+      "renamed": "The crew is called {crew} now.",
+      "away": "{crew} is removed. Its people keep their cleans.",
+      "created": "{crew} is ready. Add its people."
+    },
+    "new": {
+      "open": "+ New crew",
+      "name": "Name of the crew",
+      "example": "For example: Lisbon",
+      "add": "Add crew",
+      "cancel": "Cancel"
+    },
+    "away": {
+      "body": "Without this crew, its people stay in your team and keep the cleans they have.",
+      "confirm": "Remove this crew"
+    },
+    "how": {
+      "title": "How places are cleaned",
+      "lead": "Used to plan everybody's day. A clean during a stay counts as half as long, a deep clean as twice as long.",
+      "everywhere": "All places",
+      "minutes": "A clean after a stay takes",
+      "minutesOf": "{place}: how long a clean after a stay takes",
+      "every": "Cleans during long stays",
+      "everyOf": "{place}: cleans during long stays",
+      "nights": "{n, plural, =0 {None} =1 {Every night} =7 {Every week} =14 {Every 2 weeks} =21 {Every 3 weeks} =28 {Every 4 weeks} one {Every # night} other {Every # nights}}",
+      "min": "{min} min",
+      "h": "{h, plural, one {# hour} other {# hours}}",
+      "hMin": "{h} h {min} min",
+      "asElsewhere": "As everywhere ({value})",
+      "add": "+ A place that is different…",
+      "forget": "Same as the others",
+      "forgetOf": "{place}: same as the others",
+      "saved": "{place}: saved. The coming cleans follow."
+    },
+    "lists": {
+      "title": "Checklists",
+      "lead": "What cleaners tick off on their phone. A line with a camera needs a photo before the clean can be finished.",
+      "kind": {
+        "changeover": "After a stay",
+        "departure": "After a stay, nobody arriving that day",
+        "mid_stay": "During a stay",
+        "deep": "Deep clean",
+        "inspection": "Inspection"
+      },
+      "for": {
+        "changeover": "For every clean when guests leave, and for the ones you add yourself.",
+        "departure": "Stands in for the list above on those days. Remove it to use one list for both.",
+        "mid_stay": "For cleans while guests are staying.",
+        "deep": "Without its own list, the one after a stay is used.",
+        "inspection": "For whoever looks at the place before guests come."
+      },
+      "start": "Start with ours",
+      "write": "Write one",
+      "writeFor": "Write a list: {list}",
+      "edit": "Edit",
+      "editFor": "Edit the list: {list}",
+      "none": "Cleaners have nothing to tick off yet.",
+      "photo": "Needs a photo",
+      "at": "{place} · {kind}",
+      "place": "Place",
+      "when": "When",
+      "add": "+ Something only one place needs…",
+      "addHint": "For example: water the plants, check the pool. It comes after the list for all places.",
+      "lines": "Lines of the list",
+      "line": "Line {n}",
+      "placeholder": "What to do",
+      "move": "Move: {line}",
+      "moveHint": "Drag, or use the arrow keys",
+      "photoFor": "Needs a photo: {line}",
+      "remove": "Remove: {line}",
+      "removeHint": "Remove this line",
+      "addLine": "+ Add a line",
+      "drop": "Remove the list",
+      "save": "Save list",
+      "saved": "The list is saved. Cleans that have not begun use it.",
+      "removed": "The list is removed.",
+      "ours": {
+        "changeover": "Beds made with fresh linen*\nBathroom clean, fresh towels*\nKitchen clean, fridge and dishwasher empty*\nFloors vacuumed and mopped\nBins emptied\nSoap, toilet paper and coffee refilled\nNothing broken, missing or left behind\nWindows closed, lights and heating off\nKeys back in their place",
+        "departure": "Beds made with fresh linen*",
+        "mid_stay": "Fresh towels\nBeds made\nBathroom wiped\nBins emptied\nSoap and toilet paper refilled",
+        "deep": "Oven, hob and extractor*\nFridge and freezer inside*\nWindows inside and out\nBehind and under the furniture\nMattresses turned, covers washed\nCurtains and cushions washed\nLimescale: kettle, taps, shower\nAir conditioning filters",
+        "inspection": "Everything clean and in its place*\nHot water\nWi-Fi\nHeating or air conditioning\nLights and appliances\nWelcome basket and guide on the table\nKeys or door code work"
+      }
     }
   }
 }

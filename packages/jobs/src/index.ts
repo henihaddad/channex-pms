@@ -34,6 +34,9 @@ export {
   type AriRealtimeMessage,
 } from "./realtime.js";
 export {
+  nightlyCleans,
+  planAllPlaces,
+  planPlace,
   replanOperations,
   followRoomChange,
   type RoomChange,

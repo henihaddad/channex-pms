@@ -266,7 +266,13 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
       new DrizzleOperationsRepository(tx, ORG).setUnitStatus(unitId, "out_of_order"),
     );
     expect((await use())?.outOfOrder).toBe(1);
+    // the guest leaves and the room is cleaned: neither puts it back on sale
+    for (const found of ["dirty", "clean"] as const)
+      await run((tx) => new DrizzleOperationsRepository(tx, ORG).roomIs(unitId, found));
+    expect((await use())?.outOfOrder).toBe(1);
     await run((tx) => new DrizzleOperationsRepository(tx, ORG).setUnitStatus(unitId, "clean"));
+    await run((tx) => new DrizzleOperationsRepository(tx, ORG).roomIs(unitId, "dirty"));
+    expect((await use())?.outOfOrder).toBe(0);
     await expect(
       run((tx) =>
         new DrizzleOperationsRepository(tx, ORG).insertBlock({

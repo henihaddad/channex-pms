@@ -35,7 +35,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { organizationVoice } from "./account-mail.js";
-import { eachOrg } from "./each-org.js";
+import { eachOrg, orgsWithPlaces } from "./each-org.js";
 import { pdfDataUri, textPdf } from "./statement-pdf.js";
 
 export interface AnalyticsDeps {
@@ -64,16 +64,6 @@ export async function rollup(
 ): Promise<{ nights: number; bookings: number; days: number }> {
   return run((tx) => repoFor(tx, orgId).rebuild(from, to));
 }
-
-const orgsWithPlaces = async (db: Db): Promise<string[]> =>
-  (
-    await withoutTenant(db, (tx) =>
-      rawRows<{ id: string }>(
-        tx,
-        sql`select distinct org_id as id from property where archived_at is null`,
-      ),
-    )
-  ).map((r) => r.id);
 
 /** The nightly run (spec 11 §11.5): the last 45 days restated, the next 400 drafted, for every org. */
 export async function nightlyRollups(

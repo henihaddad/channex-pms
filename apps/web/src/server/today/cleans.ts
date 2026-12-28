@@ -25,9 +25,11 @@ export interface CleanView {
   date: string;
   place: string;
   type: string;
-  /** From when the place is free, and by when it must be ready; no end where nobody arrives that day. */
+  /** From when the place is free, and by when it must be ready; no end where nothing presses. */
   from: string;
   to: string | null;
+  /** The next guest comes the same day. */
+  sameDay: boolean;
   cleanerId: string | null;
   reason: CleanerReason | null;
   /** Nobody to suggest: no crew works in that town, or everybody who does has a full day. */
@@ -61,6 +63,10 @@ const number = (v: string | null): number | null => {
 export const isClean = (t: Pick<TaskRow, "type">): boolean =>
   t.type !== "inspection" && t.type !== "linen";
 
+/** Until when it has to be done; null where the whole day is as good as the morning. */
+export const endOf = (t: Pick<TaskRow, "windowTo">): string | null =>
+  t.windowTo === "23:59" ? null : t.windowTo;
+
 /** A clean as the planner sees it: where, from when, by when, and how long it takes. */
 export const cleaningJob = (t: TaskRow): CleaningJob => ({
   id: t.id,
@@ -69,7 +75,7 @@ export const cleaningJob = (t: TaskRow): CleaningJob => ({
   unitId: t.unitId,
   windowFrom: t.windowFrom,
   windowTo: t.windowTo,
-  minutes: cleanMinutes(t.type),
+  minutes: cleanMinutes(t.type, t.wholeMinutes),
   town: t.address["city"]?.trim() || null,
   lat: number(t.lat),
   lng: number(t.lng),
@@ -112,8 +118,8 @@ export async function cleanersNeed(
 ): Promise<CleanersNeed> {
   const c = await container();
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
-  const tasks = (await ops.tasksBetween(from, plus(from, days - 1))).filter(isClean);
-  const open = tasks.filter((t) => t.state === "planned" && t.assigneeId === null);
+  const tasks = await ops.tasksBetween(from, plus(from, days - 1));
+  const open = tasks.filter((t) => isClean(t) && t.state === "planned" && t.assigneeId === null);
   const crews = (await ops.listCrews()).filter((cr) => cr.members.length > 0);
   const cleaners = whoCleans(crews, await ops.cleaners());
   const base = {
@@ -172,7 +178,8 @@ export async function cleanersNeed(
       place: placeName(t.propertyTitle, t.unitName),
       type: t.type,
       from: t.windowFrom,
-      to: t.isSameDay ? t.windowTo : null,
+      to: endOf(t),
+      sameDay: t.isSameDay,
       cleanerId: plan[i]!.cleanerId,
       reason: plan[i]!.reason,
       nobody: plan[i]!.nobody,
@@ -189,7 +196,7 @@ export interface CleanerPick {
 }
 
 /** Which crew each person is in, if any. Only somebody who cleans is given one, or the one looking. */
-async function crewOf(
+export async function crewOf(
   ctx: ActorCtx,
   ops: DrizzleOperationsRepository,
   cleaners: readonly string[],
@@ -197,7 +204,9 @@ async function crewOf(
   const crews = new Map(
     (await ops.listCrews()).flatMap((cr) => cr.members.map((m) => [m.userId, cr.id] as const)),
   );
-  const cleans = new Set([ctx.userId, ...crews.keys(), ...(await ops.cleaners()).map((p) => p.id)]);
+  const cleans = new Set([...crews.keys(), ...(await ops.cleaners()).map((p) => p.id)]);
+  // whoever is looking may take one; an API key cleans nothing itself
+  if (ctx.actor.type === "user") cleans.add(ctx.userId);
   if (!cleaners.every((id) => cleans.has(id)))
     throw new HttpProblem(422, "not_a_cleaner", "Only somebody who cleans can be given a clean");
   return crews;

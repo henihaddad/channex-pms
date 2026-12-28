@@ -121,6 +121,19 @@ All notable changes to this project are documented here. The format follows
     to configure beyond HTTPS ([install.md](docs/install.md#notifications)).
   Migration 0045.
 
+- **Cleans the way you do them** (spec 08 §8.6, OPS-11 to OPS-14; personas `ops_coordinator` and
+  `cleaner`). "+ Add a clean" puts a clean, a deep clean, an inspection or fresh linen on any day: it
+  says who is in the room, proposes the hours, and the note reaches the cleaner's phone. "No clean
+  needed" takes one off. Whatever you decided, the planner leaves alone.
+  - "Crews & checklists" is one page: everybody who cleans, the towns of each crew, how long a clean
+    takes and how often a long stay gets one (for all places, and only where it differs for one), and
+    a checklist for each kind of clean with a ready-made one to start from, plus what only one place
+    needs. All of it saves itself, with undo.
+  - API and assistants: `list_cleans` (with who suits each clean, and why), `assign_clean`,
+    `add_clean`, `skip_clean`, `list_repairs`, `open_repair`, `update_repair`.
+  Migration 0046. *After upgrading:* where several checklists existed for one kind of clean, the
+  oldest one, which was the one in use, is kept.
+
 ### Changed
 
 - "Prices & rules" is called "Base prices": the rules have a page of their own. Its "availability
@@ -242,6 +255,21 @@ All notable changes to this project are documented here. The format follows
 
 - Somebody invited as a cleaner can be given a clean right away. They could not until their e-mail
   address had been typed into a crew as well.
+
+- Every departure has its clean. After a cancelled booking, or a same-day arrival that came and went,
+  the next guest's departure in that room on that day had none at all, and nobody was told. A
+  same-day turnover that became a check-out clean, or the other way round, also lost its cleaner.
+  All places are planned again every night, so bookings more than 400 days ahead get theirs in time.
+
+- An owner's own stay, and a stay of your team, is followed by a clean. It never was.
+
+- A check-out clean shows the checklist when the only one there is was written for same-day
+  turnovers. It showed an empty list, and could be finished without a photo.
+
+- A room that is out of order stays off sale when a guest is checked out of it or a clean in it is
+  finished. Either put it back on sale without a word.
+
+- The warning about cleans nobody has names the place, and no longer speaks of days that are over.
 
 - Pages with a table no longer slide sideways as a whole on a phone.
 

@@ -5,16 +5,13 @@ import type { ActorCtx } from "../with-permission";
 import { HttpProblem } from "../errors";
 import { moveRooms, type RoomRefusal } from "../rooms";
 import { changeStay, quoteStayChange, type StayQuote } from "../stays";
-import { op } from "./op";
+import { byProperty, day, id, op } from "./op";
 
 /**
  * Moving a stay for the host's assistant (spec 04 §4.7a, spec 08 §8.4): another room, other
  * dates. The rules are the calendar's own (CAL-12), and a refusal says what stands in the way.
  */
 
-const id = z.string().min(1).max(64);
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
-const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
 const reservation = (i: { reservationId: string }) => ({ kind: "booking", id: i.reservationId });
 
 /** The one stay of a reservation; with several rooms the model has to say which guest moves. */

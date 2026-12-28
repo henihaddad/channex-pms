@@ -377,7 +377,7 @@ export const stayStateAction = withPermission<[FormData], void>(
     const room = d.rooms.find((r) => r.id === String(fd.get("bookingRoomId")));
     const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
     if (state === "checked_out" && room?.assignedUnitId)
-      await ops.setUnitStatus(room.assignedUnitId, "dirty");
+      await ops.roomIs(room.assignedUnitId, "dirty");
     revalidatePath(`/reservations/${bookingId}`);
   },
 );

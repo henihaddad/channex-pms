@@ -114,8 +114,15 @@ test("the cleaning board: choosing a person saves itself, and each day has an or
   const day = main(page).locator("[data-person] ol, [data-person] ul").first();
   await expect(day).toContainText(/\d{2}:\d{2}/);
 
-  // where a crew works is ticked, not typed as coordinates
+  // where a crew works is a tap on its towns
   await page.goto("/operations/crews");
-  await expect(main(page).getByRole("checkbox", { name: "Porto" }).first()).toBeAttached();
-  await expect(main(page).getByText("latitude", { exact: false })).toHaveCount(0);
+  const porto = main(page).locator('[data-crew="Porto crew"]');
+  for (const [town, there] of [
+    ["Porto", "true"],
+    ["Lisbon", "false"],
+  ] as const)
+    await expect(porto.getByRole("button", { name: town, exact: true })).toHaveAttribute(
+      "aria-pressed",
+      there,
+    );
 });

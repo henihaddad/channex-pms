@@ -602,6 +602,62 @@ export interface Review {
   reply: { body: string; deliveryState: string; sentAt: string | null } | null;
   reservationId: string | null;
 }
+export type CleanKind =
+  "changeover" | "departure" | "mid_stay" | "deep" | "inspection" | "linen" | "extra";
+/** One clean: a room, a day, its hours, and who has it. */
+export interface Clean {
+  cleanId: string;
+  propertyId: string;
+  place: string;
+  date: string;
+  type: CleanKind;
+  /** "HH:MM", property time: the room is free from then. */
+  from: string;
+  /** Null when nothing presses that day. */
+  readyBy: string | null;
+  guestsArriveThatDay: boolean;
+  state: "planned" | "assigned" | "accepted" | "on_site" | "done" | "inspected";
+  cleaner: { cleanerId: string; name: string | null } | null;
+  reservationLeaving?: string;
+  reservationArriving?: string;
+  note?: string;
+  addedByHand: boolean;
+}
+/** The cleans of some days; one that nobody has says who should take it, or why nobody fits. */
+export interface CleanPlan {
+  today: string;
+  firstDay: string;
+  lastDay: string;
+  total: number;
+  cleans: Array<
+    Clean & {
+      suggested?: { cleanerId: string; name: string | null; because: string };
+      nobodyFits?: string;
+    }
+  >;
+  cleaners: Array<{ cleanerId: string; name: string; crews: string[]; towns: string[] }>;
+}
+export type RepairSeverity = "low" | "normal" | "high" | "urgent";
+export interface Repair {
+  repairId: string;
+  propertyId: string;
+  place: string;
+  description: string;
+  severity: RepairSeverity;
+  state: string;
+  reportedAt: string;
+  reportedBy: string;
+  assignedTo: { personId: string; name: string | null } | null;
+  contractor: string | null;
+  outcome: string | null;
+  costMinor: number | null;
+  currency: string;
+  ownerPays: boolean;
+  roomOffSaleUntil: string | null;
+  /** The stays of the coming days in that room, while it is not fixed. */
+  guests?: Array<{ arrives: string; leaves: string; checkIn: string; checkOut: string }>;
+  conversationId?: string;
+}
 export interface Today {
   today: string;
   arrivals: Array<{
@@ -783,6 +839,74 @@ export function createClient(opts: ClientOptions) {
           propertyId,
           text,
         }),
+    },
+    cleans: {
+      /** A week from today unless said otherwise, at most 31 days; `open` are the ones nobody has. */
+      list: (
+        q: {
+          firstDay?: string;
+          lastDay?: string;
+          propertyId?: string;
+          filter?: "all" | "open";
+        } = {},
+      ) => call<CleanPlan>("GET", "/api/v1/cleans", undefined, q),
+      /** To somebody, or `null` for nobody. The answer says who had it `before`. */
+      assign: (id: string, propertyId: string, cleanerId: string | null) =>
+        call<Clean & { before: string | null }>("POST", `/api/v1/cleans/${id}/assign`, {
+          propertyId,
+          cleanerId,
+        }),
+      /** One more than the bookings ask for. Without hours it gets the ones that suit the day. */
+      add: (input: {
+        propertyId: string;
+        /** The room's name, where the property has several. */
+        room?: string;
+        date: string;
+        kind?: "clean" | "deep" | "inspection" | "linen";
+        from?: string;
+        to?: string;
+        cleanerId?: string;
+        note?: string;
+      }) => call<Clean>("POST", "/api/v1/cleans", input),
+      /** "No clean needed"; `needed: true` puts it back. */
+      skip: (id: string, propertyId: string, needed = false) =>
+        call<{ cleanId: string; needed: boolean }>("POST", `/api/v1/cleans/${id}/skip`, {
+          propertyId,
+          needed,
+        }),
+    },
+    repairs: {
+      /** What is broken, the pressing first; `all` adds what was fixed in the last 30 days. */
+      list: (q: { propertyId?: string; filter?: "open" | "all" } = {}) =>
+        call<{
+          today: string;
+          total: number;
+          repairs: Repair[];
+          people: Array<{ personId: string; name: string }>;
+        }>("GET", "/api/v1/repairs", undefined, q),
+      open: (input: {
+        propertyId: string;
+        room?: string;
+        description: string;
+        severity?: RepairSeverity;
+        assignTo?: string;
+        /** Nights to keep the room free of guests, both included. */
+        offSale?: { firstNight: string; lastNight: string };
+      }) => call<Repair>("POST", "/api/v1/repairs", input),
+      /** Only what is given changes; `fixed: true` closes it. */
+      update: (
+        id: string,
+        propertyId: string,
+        input: {
+          assignTo?: string | null;
+          contractor?: string | null;
+          outcome?: string | null;
+          costMinor?: number | null;
+          ownerPays?: boolean;
+          fixed?: boolean;
+          backOnSale?: boolean;
+        },
+      ) => call<Repair>("POST", `/api/v1/repairs/${id}`, { propertyId, ...input }),
     },
     pricing: {
       /** Nights whose price could be better, each with its reasons. */

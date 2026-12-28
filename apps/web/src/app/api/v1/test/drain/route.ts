@@ -41,6 +41,7 @@ import {
   processBookings,
   propertiesToProvision,
   refundAsked,
+  planAllPlaces,
   replanOperations,
   runDailyCloses,
   runProvisioning,
@@ -237,6 +238,8 @@ export const POST = publicRoute("test_hook", async (req) => {
         { db: c.db.db, provider: c.provider, clock: c.clock, log, lease: memoryLease() },
         e,
       );
+    else if (e.type === "cleaning.plan")
+      await planAllPlaces({ db: c.db.db, clock: c.clock, log }, e.orgId);
   const collected = body.collectDue ? await collectDuePayments(engine) : null;
   let platform: Record<string, unknown> | null = null;
   if (body.platform && body.orgId) {

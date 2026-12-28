@@ -111,7 +111,7 @@ export async function markStay(
   const steps = was.filter((r) => r.state !== "no_show" && r.state !== i.state);
   for (const r of steps) {
     await reservations.setStayState(r.roomId, i.state, ctx.userId);
-    if (i.state === "checked_out" && r.unitId) await ops.setUnitStatus(r.unitId, "dirty");
+    if (i.state === "checked_out" && r.unitId) await ops.roomIs(r.unitId, "dirty");
   }
   return steps.map((r) => ({
     roomId: r.roomId,

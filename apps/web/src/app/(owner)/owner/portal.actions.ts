@@ -17,6 +17,7 @@ import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { HttpProblem } from "@/server/errors";
 import { dayMonth } from "@/lib/format";
 import { openDisputeThread, owners, portalOwner } from "@/server/owners";
+import { replanProperty } from "@/server/rooms";
 
 /**
  * Portal permission checks target the owner's own group, so the `owner` role's group-scoped grant
@@ -175,6 +176,7 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
       "owner_stay",
     );
     await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "owner_stay");
+    await replanProperty(ctx, propertyId);
     revalidatePath("/owner/calendar");
     revalidatePath("/owner");
     const locale = await getLocale();

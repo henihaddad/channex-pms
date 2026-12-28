@@ -99,21 +99,35 @@ export const crewMember = pgTable(
   (t) => [primaryKey({ columns: [t.crewId, t.userId] })],
 );
 
-export const checklist = pgTable("checklist", {
-  id: uuid("id").primaryKey(),
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  name: text("name").notNull(),
-  taskType: text("task_type").notNull().default("changeover"),
-  items: jsonb("items")
-    .notNull()
-    .$type<Array<{ key: string; label: string; requiresPhoto: boolean }>>(),
-  createdAt: ts("created_at").notNull().default(now()),
-  archivedAt: ts("archived_at"),
-});
+/** What is ticked off in a clean of one kind: everywhere, or in addition at one place (OPS-14). */
+export const checklist = pgTable(
+  "checklist",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    propertyId: uuid("property_id").references(() => property.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    taskType: text("task_type").notNull().default("changeover"),
+    items: jsonb("items")
+      .notNull()
+      .$type<Array<{ key: string; label: string; requiresPhoto: boolean }>>(),
+    createdAt: ts("created_at").notNull().default(now()),
+    archivedAt: ts("archived_at"),
+  },
+  (t) => [
+    // one list per kind of clean, and one more per place that needs something of its own
+    uniqueIndex("checklist_kind_idx")
+      .on(t.orgId, t.taskType)
+      .where(sql`archived_at is null and property_id is null`),
+    uniqueIndex("checklist_place_kind_idx")
+      .on(t.propertyId, t.taskType)
+      .where(sql`archived_at is null and property_id is not null`),
+  ],
+);
 
-/** Generated from booking diffs; keyed by (unit, date, type) (spec 03 §3.6, OPS-1). */
+/** Planned from the bookings (spec 03 §3.6, OPS-1), or added by a person (OPS-12). */
 export const turnoverTask = pgTable(
   "turnover_task",
   {
@@ -135,6 +149,10 @@ export const turnoverTask = pgTable(
     departingBookingId: uuid("departing_booking_id"),
     arrivingBookingId: uuid("arriving_booking_id"),
     state: text("state").notNull().default("planned"),
+    /** The person or API key that added it; null for what the bookings plan, and only that is planned again. */
+    addedBy: uuid("added_by"),
+    /** The person or API key that said no clean is needed here: it is not planned again for the same guest. */
+    skippedBy: uuid("skipped_by"),
     assigneeId: uuid("assignee_id"),
     /** Who gave it last, or took it away: people are not told of what they did themselves. */
     assignedBy: uuid("assigned_by"),
@@ -167,7 +185,10 @@ export const turnoverTask = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
   },
   (t) => [
-    uniqueIndex("turnover_task_key_idx").on(t.unitId, t.date, t.type),
+    // a cancelled one stays for the record and does not stand in the way of the next (OPS-11)
+    uniqueIndex("turnover_task_key_idx")
+      .on(t.unitId, t.date, t.type)
+      .where(sql`state <> 'cancelled'`),
     index("turnover_task_property_date_idx").on(t.propertyId, t.date),
     index("turnover_task_assignee_idx").on(t.assigneeId, t.date),
     index("turnover_task_org_date_idx").on(t.orgId, t.date),

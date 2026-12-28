@@ -16,7 +16,7 @@ import {
   sql,
   type PropertyRoomPlan,
 } from "@pms/db";
-import { recomputeAvailability, type RoomChange } from "@pms/jobs";
+import { planPlace, recomputeAvailability, type RoomChange } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -73,16 +73,7 @@ async function followMoves(
 
 export async function replanProperty(ctx: ActorCtx, propertyId: string): Promise<void> {
   const c = await container();
-  const [p] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where id = ${propertyId}`,
-  );
-  const today = c.clock.today(p?.timezone ?? "UTC");
-  await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).replan(
-    propertyId,
-    today.minusDays(1).toString(),
-    today.plusDays(400).toString(),
-  );
+  await planPlace(ctx.tx, c.clock, ctx.orgId, propertyId);
 }
 
 /**
@@ -345,8 +336,13 @@ export async function blockRoom(
     Date.now(),
     "block",
   );
+  if (leavesACleanBehind(i.reason)) await replanProperty(ctx, i.propertyId);
   return { ok: true, blockId };
 }
+
+/** Somebody sleeps there: the room is cleaned after them like after a guest (OPS-1). */
+export const leavesACleanBehind = (reason: string): boolean =>
+  reason === "owner_stay" || reason === "staff";
 
 /** Undo of a block, or its end: the nights go back on sale. */
 export async function unblockRoom(
@@ -371,4 +367,5 @@ export async function unblockRoom(
       Date.now(),
       "block_cancelled",
     );
+  await replanProperty(ctx, propertyId);
 }

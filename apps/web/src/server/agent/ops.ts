@@ -20,7 +20,7 @@ import { applyCellEdits } from "../ari";
 import { assertThreadInProperty, messaging, providerLabel, queueDelivery } from "../inbox";
 import { portfolioToday } from "../portfolio-day";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
-import { op, type Op } from "./op";
+import { byProperty, day, id, op, type Op } from "./op";
 import {
   activateChannel,
   connectAirbnb,
@@ -40,13 +40,11 @@ import { FEE_OPS } from "./fee-ops";
 import { PRICING_OPS } from "./pricing-ops";
 import { RULE_OPS } from "./rule-ops";
 import { STAY_OPS } from "./stay-ops";
+import { WORK_OPS } from "./work-ops";
 
 // ---- shared bits -------------------------------------------------------------------------
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
-const id = z.string().min(1).max(64);
 const limit = (max: number, dflt: number) => z.coerce.number().int().min(1).max(max).default(dflt);
-const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
 const MAX_CALENDAR_NIGHTS = 62;
 
 /** The rate plans a range edit touches: the ones named, else every base plan of the property. */
@@ -978,6 +976,7 @@ export const OPS: readonly Op[] = [
   addNote,
   listReviews,
   replyToReview,
+  ...WORK_OPS,
   listChannels,
   getSyncHealth,
   connectAirbnb,

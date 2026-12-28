@@ -71,6 +71,7 @@ export {
   type StayTimes,
   type TaskRow,
 } from "./operations.js";
+export { DrizzleCleaningRepository } from "./cleaning.js";
 export { DrizzleGuideRepository } from "./guides.js";
 export {
   DrizzleRateImportRepository,
