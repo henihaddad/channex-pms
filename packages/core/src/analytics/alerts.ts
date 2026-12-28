@@ -38,7 +38,10 @@ export interface AlertCandidate {
 
 export const ALERT_DEFAULTS = {
   lowOccupancyBps: 4000,
-  lowOccupancyDaysOut: 7,
+  /** Tonight and the six nights after it. */
+  lowOccupancyNights: 7,
+  /** Fewer free nights than this in a home with one room are an ordinary week. */
+  lowOccupancyFree: 3,
   zeroBookingDays: 14,
   cancellationSpikeFactor: 2,
   slaBreaches: 3,
@@ -78,37 +81,61 @@ export function nightsText(isos: string[]): string {
   return parts.join(", ");
 }
 
+export interface NearNight {
+  date: string;
+  /** 0 is tonight. */
+  daysOut: number;
+  /** Rooms sold, as a share of the rooms there are; `null` when there is none. */
+  occupancyBps: number | null;
+  /** Rooms that somebody could still book. */
+  left: number;
+}
+
+/**
+ * Nights of this week that stand empty although they could be sold (spec 11 ALRT-3). A night on
+ * which nothing is left to sell is no news: the owner has it, a calendar of another site took it,
+ * or the villa was sold as a whole and its floors go with it. In a home with one room a night is
+ * sold or it is not, so there it is the week that has to be weak, not a single night of it.
+ */
 export function lowOccupancy(i: {
   propertyId: string;
   propertyTitle: string;
-  nights: Array<{ date: string; occupancyBps: number | null; daysOut: number }>;
+  /** How many rooms the listing sells. */
+  rooms: number;
+  nights: readonly NearNight[];
   thresholdBps?: number;
 }): AlertCandidate | null {
   const threshold = i.thresholdBps ?? ALERT_DEFAULTS.lowOccupancyBps;
-  const weak = i.nights
-    .filter(
-      (n) =>
-        n.occupancyBps !== null &&
-        n.daysOut >= 0 &&
-        n.daysOut <= ALERT_DEFAULTS.lowOccupancyDaysOut &&
-        n.occupancyBps < threshold,
-    )
-    .sort((a, b) => a.date.localeCompare(b.date));
-  const first = weak[0];
-  if (!first) return null;
-  const pctText = `${String(threshold / 100)}%`;
+  const week = i.nights.filter(
+    (n) => n.daysOut >= 0 && n.daysOut < ALERT_DEFAULTS.lowOccupancyNights,
+  );
+  const weak = week
+    .filter((n) => n.occupancyBps !== null && n.occupancyBps < threshold && n.left > 0)
+    .map((n) => n.date)
+    .sort((a, b) => a.localeCompare(b));
+  const [first] = weak;
+  if (first === undefined) return null;
+  const single = i.rooms === 1;
+  if (single) {
+    if (weak.length < ALERT_DEFAULTS.lowOccupancyFree) return null;
+    const sold = week.filter((n) => (n.occupancyBps ?? 0) > 0).length;
+    if (sold * 10_000 >= threshold * (sold + weak.length)) return null;
+  }
+  const next = `of the next ${String(ALERT_DEFAULTS.lowOccupancyNights)} nights`;
+  const under = `under ${String(threshold / 100)}%`;
   return {
     type: "low_occupancy",
     propertyId: i.propertyId,
     key: i.propertyId,
     severity: "warning",
-    title:
-      weak.length === 1
-        ? `${i.propertyTitle}: ${nightText(first.date)} under ${pctText}`
-        : `${i.propertyTitle}: ${String(weak.length)} of the next ${String(ALERT_DEFAULTS.lowOccupancyDaysOut)} nights under ${pctText}`,
-    detail: `Below ${pctText} on ${nightsText(weak.map((n) => n.date))}. A lower price or a shorter minimum stay may fill them.`,
-    link: `/calendar?propertyId=${i.propertyId}&from=${first.date}`,
-    facts: { home: i.propertyTitle, percent: threshold / 100, nights: weak.map((n) => n.date) },
+    title: single
+      ? `${i.propertyTitle}: ${String(weak.length)} ${next} still free`
+      : weak.length === 1
+        ? `${i.propertyTitle}: ${nightText(first)} ${under}`
+        : `${i.propertyTitle}: ${String(weak.length)} ${next} ${under}`,
+    detail: `${single ? "Free" : `Below ${String(threshold / 100)}%`} on ${nightsText(weak)}. A lower price or a shorter minimum stay may fill them.`,
+    link: `/calendar?propertyId=${i.propertyId}&from=${first}`,
+    facts: { home: i.propertyTitle, percent: threshold / 100, nights: weak, rooms: i.rooms },
   };
 }
 

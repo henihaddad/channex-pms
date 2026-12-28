@@ -7,6 +7,7 @@ import {
   type ChannelRow,
   type AlertCandidate,
   type AlertFacts,
+  type NearNight,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
@@ -701,32 +702,32 @@ export class DrizzleAnalyticsRepository {
   async nearDates(
     today: string,
     days: number,
-  ): Promise<
-    Array<{
+  ): Promise<Array<NearNight & { propertyId: string; propertyTitle: string; rooms: number }>> {
+    const rows = await rawRows<{
       propertyId: string;
       propertyTitle: string;
+      rooms: number;
       date: string;
       occupancyBps: number | null;
       daysOut: number;
-    }>
-  > {
-    const rows = await rawRows<{
-      property_id: string;
-      title: string;
-      date: string;
-      bps: number | null;
-      days_out: number;
+      left: number;
     }>(
       this.tx,
-      sql`select k.property_id, p.title, k.date::text, case when k.rooms_available > 0 then round(k.rooms_sold::numeric * 10000 / k.rooms_available)::int else null end as bps, (k.date - ${today}::date) as days_out
-          from agg_daily_kpi k join property p on p.id = k.property_id where k.org_id = ${this.orgId} and k.date >= ${today} and k.date < ${today}::date + ${days}::int and p.state = 'live'`,
+      sql`select k.property_id as "propertyId", p.title as "propertyTitle", k.date::text,
+            (select coalesce(sum(rt.count_of_rooms), 0) from room_type rt where rt.property_id = p.id)::int as rooms,
+            case when k.rooms_available > 0 then round(k.rooms_sold::numeric * 10000 / k.rooms_available)::int end as "occupancyBps",
+            (k.date - ${today}::date)::int as "daysOut",
+            coalesce((select sum(greatest(a.available, 0)) from availability_day a join room_type rt on rt.id = a.room_type_id
+              where rt.property_id = p.id and a.date = k.date), greatest(k.rooms_available - k.rooms_sold, 0))::int as left
+          from agg_daily_kpi k join property p on p.id = k.property_id
+          where k.org_id = ${this.orgId} and k.date >= ${today} and k.date < ${today}::date + ${days}::int and p.state = 'live'`,
     );
     return rows.map((r) => ({
-      propertyId: r.property_id,
-      propertyTitle: r.title,
-      date: r.date,
-      occupancyBps: r.bps === null ? null : num(r.bps),
-      daysOut: num(r.days_out),
+      ...r,
+      rooms: num(r.rooms),
+      occupancyBps: r.occupancyBps === null ? null : num(r.occupancyBps),
+      daysOut: num(r.daysOut),
+      left: num(r.left),
     }));
   }
 

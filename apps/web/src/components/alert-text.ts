@@ -54,6 +54,9 @@ export function alertText(
       timeZone: "UTC",
     }).format(new Date(`${String(f.period)}-01T00:00:00Z`));
   }
+  // in a home with one room a night is free or sold, never "under 40 %"
+  if (a.type === "low_occupancy" && f.rooms === 1)
+    return { title: t(`${a.type}.free`, values), detail: t(`${a.type}.freeDetail`, values) };
   const one = a.type === "low_occupancy" && nights.length === 1 ? "one" : "title";
   return { title: t(`${a.type}.${one}`, values), detail: t(`${a.type}.detail`, values) };
 }

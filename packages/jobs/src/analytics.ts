@@ -1,4 +1,5 @@
 import {
+  ALERT_DEFAULTS,
   cancellationSpike,
   channelMix,
   csvCell,
@@ -22,6 +23,7 @@ import {
   type KpiSet,
   type LocalDate,
   type Mailer,
+  type NearNight,
 } from "@pms/core";
 import {
   asSystem,
@@ -182,20 +184,17 @@ export async function computeAlerts(
   return asSystem(deps.db, orgId, async (tx) => {
     const repo = repoFor(tx, orgId);
     const candidates: AlertCandidate[] = [];
-    const byProperty = new Map<
-      string,
-      {
-        propertyTitle: string;
-        nights: Array<{ date: string; occupancyBps: number | null; daysOut: number }>;
-      }
-    >();
-    for (const d of await repo.nearDates(today, 8)) {
-      const e = byProperty.get(d.propertyId) ?? { propertyTitle: d.propertyTitle, nights: [] };
-      e.nights.push({ date: d.date, occupancyBps: d.occupancyBps, daysOut: d.daysOut });
-      byProperty.set(d.propertyId, e);
+    const near = new Map<string, Parameters<typeof lowOccupancy>[0] & { nights: NearNight[] }>();
+    for (const { propertyId, propertyTitle, rooms, ...night } of await repo.nearDates(
+      today,
+      ALERT_DEFAULTS.lowOccupancyNights,
+    )) {
+      const home = near.get(propertyId) ?? { propertyId, propertyTitle, rooms, nights: [] };
+      home.nights.push(night);
+      near.set(propertyId, home);
     }
-    for (const [propertyId, e] of byProperty) {
-      const c = lowOccupancy({ propertyId, ...e });
+    for (const home of near.values()) {
+      const c = lowOccupancy(home);
       if (c) candidates.push(c);
     }
     for (const ch of await repo.channelSilence()) {

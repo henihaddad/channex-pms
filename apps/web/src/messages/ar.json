@@ -7480,7 +7480,9 @@
     "low_occupancy": {
       "one": "{home}: ليلة {night} مبيعة بأقل من {share}",
       "title": "{home}: {n} من الليالي السبع القادمة مبيعة بأقل من {share}",
-      "detail": "أقل من {share} في {nights}. قد يملؤها سعر أقل أو حد أدنى أقصر للإقامة."
+      "detail": "أقل من {share} في {nights}. قد يملؤها سعر أقل أو حد أدنى أقصر للإقامة.",
+      "free": "{home}: {n} من الليالي السبع القادمة لا تزال شاغرة",
+      "freeDetail": "شاغرة في {nights}. قد يملؤها سعر أقل أو حد أدنى أقصر للإقامة."
     },
     "zero_booking_channel": {
       "title": "{home}: لا حجز من {channel} منذ {days, plural, one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}",

@@ -7480,7 +7480,9 @@
     "low_occupancy": {
       "one": "{home} : le {night} est vendu à moins de {share}",
       "title": "{home} : {n} des 7 prochaines nuits sont vendues à moins de {share}",
-      "detail": "Moins de {share} : {nights}. Un prix plus bas ou un séjour minimum plus court peut les remplir."
+      "detail": "Moins de {share} : {nights}. Un prix plus bas ou un séjour minimum plus court peut les remplir.",
+      "free": "{home} : {n} des 7 prochaines nuits sont encore libres",
+      "freeDetail": "Libres : {nights}. Un prix plus bas ou un séjour minimum plus court peut les remplir."
     },
     "zero_booking_channel": {
       "title": "{home} : aucune réservation {channel} depuis {days, plural, one {# jour} other {# jours}}",

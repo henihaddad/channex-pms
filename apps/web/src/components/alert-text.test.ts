@@ -27,14 +27,19 @@ const say = (locale: string, messages: typeof en) =>
   }) as unknown as Parameters<typeof alertText>[1];
 
 const home = { propertyId: "p", propertyTitle: "Alfama Terrace" };
-const night = (date: string) => ({ date, occupancyBps: 0, daysOut: 2 });
+const night = (date: string, daysOut = 2) => ({ date, occupancyBps: 0, daysOut, left: 4 });
 const now = "2026-12-28T09:00:00Z";
 const link = "/x";
 
 /** What the rules really raise, and the three that the jobs word themselves. */
 const raised: AlertCandidate[] = [
-  lowOccupancy({ ...home, nights: [night("2026-12-30"), night("2027-01-02")] }),
-  lowOccupancy({ ...home, nights: [night("2026-12-30")] }),
+  lowOccupancy({ ...home, rooms: 4, nights: [night("2026-12-30"), night("2027-01-02")] }),
+  lowOccupancy({ ...home, rooms: 4, nights: [night("2026-12-30")] }),
+  lowOccupancy({
+    ...home,
+    rooms: 1,
+    nights: [night("2026-12-30"), night("2026-12-31"), night("2027-01-02")],
+  }),
   zeroBookingChannel({
     ...home,
     connectionId: "c",
@@ -85,7 +90,7 @@ const worded: AlertCandidate[] = (
 
 describe("an alert in the reader's language", () => {
   it("has words for every kind, in every language, with nothing left open", () => {
-    expect(raised).toHaveLength(9);
+    expect(raised).toHaveLength(10);
     for (const [locale, messages] of [
       ["en", en],
       ["fr", fr as typeof en],
@@ -104,12 +109,18 @@ describe("an alert in the reader's language", () => {
   it("writes amounts, shares and days the way the reader does", () => {
     const say3 = (a: AlertCandidate) => alertText(a, say("fr", fr as typeof en), "fr");
     expect(say3(raised[0]!).detail).toContain("30 déc. et 2 janv.");
-    expect(say3(raised[7]!).title).toContain("7,4");
-    expect(say3(raised[8]!).title).toContain("novembre 2026");
+    expect(say3(raised[8]!).title).toContain("7,4");
+    expect(say3(raised[9]!).title).toContain("novembre 2026");
     expect(alertText(raised[1]!, say("en", en), "en").title).toBe(
       "Alfama Terrace: 30 Dec is under 40% sold",
     );
-    expect(alertText(raised[2]!, say("en", en), "en").title).toBe(
+    // one room is never "under 40 %": it is free, or it is not
+    expect(alertText(raised[2]!, say("en", en), "en")).toEqual({
+      title: "Alfama Terrace: 3 of the next 7 nights are still free",
+      detail:
+        "Free on 30 Dec, 31 Dec, and 2 Jan. A lower price or a shorter minimum stay may fill them.",
+    });
+    expect(alertText(raised[3]!, say("en", en), "en").title).toBe(
       "Alfama Terrace: no Booking.com booking for 27 days",
     );
   });

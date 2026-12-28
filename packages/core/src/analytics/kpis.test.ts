@@ -19,6 +19,7 @@ import {
   noisyTypes,
   statementMismatch,
   zeroBookingChannel,
+  type NearNight,
 } from "./alerts.js";
 
 const fact = (over: Partial<DailyFact> = {}): DailyFact => ({
@@ -167,10 +168,12 @@ describe("KPI dictionary as code", () => {
       lowOccupancy({
         propertyId: "p",
         propertyTitle: "P",
+        rooms: 10,
         nights: [
-          { date: "2026-05-09", occupancyBps: 3000, daysOut: 6 },
-          { date: "2026-05-10", occupancyBps: 3000, daysOut: 7 },
-          { date: "2026-05-11", occupancyBps: 9000, daysOut: 8 },
+          { date: "2026-05-09", occupancyBps: 3000, daysOut: 5, left: 7 },
+          { date: "2026-05-10", occupancyBps: 3000, daysOut: 6, left: 7 },
+          { date: "2026-05-11", occupancyBps: 3000, daysOut: 7, left: 7 },
+          { date: "2026-05-12", occupancyBps: 9000, daysOut: 8, left: 1 },
         ],
       }),
     ).toMatchObject({
@@ -186,7 +189,8 @@ describe("KPI dictionary as code", () => {
       lowOccupancy({
         propertyId: "p",
         propertyTitle: "P",
-        nights: [{ date: "2026-05-30", occupancyBps: 3000, daysOut: 20 }],
+        rooms: 10,
+        nights: [{ date: "2026-05-30", occupancyBps: 3000, daysOut: 20, left: 7 }],
       }),
     ).toBeNull();
     expect(
@@ -262,5 +266,70 @@ describe("KPI dictionary as code", () => {
         { type: "sync_degraded", raised: 20, actioned: 10 },
       ]),
     ).toEqual(["low_occupancy"]);
+  });
+});
+
+describe("empty nights worth an alert (spec 11 ALRT-3)", () => {
+  const week = (sold: readonly boolean[], left: number | null = null): NearNight[] =>
+    sold.map((is, daysOut) => ({
+      date: `2026-05-${String(10 + daysOut)}`,
+      daysOut,
+      occupancyBps: is ? 10_000 : 0,
+      left: left ?? (is ? 0 : 1),
+    }));
+  const home = { propertyId: "p", propertyTitle: "P" };
+  const [x, o] = [true, false];
+
+  it("speaks of a home with one room only when most of its week is free", () => {
+    expect(lowOccupancy({ ...home, rooms: 1, nights: week([x, x, x, x, o, x, o]) })).toBeNull();
+    expect(lowOccupancy({ ...home, rooms: 1, nights: week([x, o, x, o, x, o, o]) })).toBeNull();
+    expect(lowOccupancy({ ...home, rooms: 1, nights: week([x, o, o, o, x, o, o]) })).toMatchObject({
+      title: "P: 5 of the next 7 nights still free",
+      detail:
+        "Free on 11, 12, 13, 15 and 16 May. A lower price or a shorter minimum stay may fill them.",
+      link: "/calendar?propertyId=p&from=2026-05-11",
+      facts: { rooms: 1 },
+    });
+  });
+
+  it("keeps quiet about nights nobody could book: the villa is sold whole, or the owner is there", () => {
+    // its one night that is left is no reason to write to anybody
+    const floor = [...week([o]), ...week([o, o, o, o, o, o, o], 0).slice(1)];
+    expect(lowOccupancy({ ...home, rooms: 1, nights: floor })).toBeNull();
+    const shut = week([o, o, o, o, o, o, o], 0);
+    expect(lowOccupancy({ ...home, rooms: 1, nights: shut })).toBeNull();
+    expect(lowOccupancy({ ...home, rooms: 6, nights: shut })).toBeNull();
+  });
+
+  it("names nights of this week only, each of them empty and for sale", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 12 }),
+        fc.array(
+          fc.record({
+            occupancyBps: fc.option(fc.integer({ min: 0, max: 10_000 })),
+            left: fc.integer({ min: 0, max: 12 }),
+          }),
+          { minLength: 0, maxLength: 14 },
+        ),
+        (rooms, raw) => {
+          const nights = raw.map((n, daysOut) => ({
+            ...n,
+            daysOut,
+            date: `2026-05-${String(10 + daysOut)}`,
+          }));
+          const alert = lowOccupancy({ ...home, rooms, nights });
+          if (!alert) return;
+          const named = alert.facts.nights as readonly string[];
+          expect(named.length).toBeLessThanOrEqual(7);
+          for (const date of named) {
+            const n = nights.find((y) => y.date === date)!;
+            expect(n.daysOut).toBeLessThan(7);
+            expect(n.left).toBeGreaterThan(0);
+            expect(n.occupancyBps).toBeLessThan(4000);
+          }
+        },
+      ),
+    );
   });
 });

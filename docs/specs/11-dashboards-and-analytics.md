@@ -193,6 +193,13 @@ noisy types are flagged for tuning.
 in their own language. While its condition lasts it stays one alert, and it says how things are today:
 the nights that are weak now, not the ones that were weak when it was raised.
 
+**ALRT-3** An empty night is worth an alert only while it can still be sold. A night the owner took, one
+that another site's calendar closed, and the floors of a villa that was sold as a whole are no news. The
+alert looks at tonight and the six nights after it; a listing with several rooms is told which of them are
+under 40 % sold. In a home with one room a night is sold or it is free, so there the week counts: the alert
+comes when at least three nights are free and less than 40 % of those that could be sold are, and it says how
+many. Single empty nights are on the Opportunities page, with a button each ([§11.8](#118-opportunities)).
+
 ## 11.5 Data architecture
 
 Deliberately unfashionable, because a hotel is small data:
@@ -379,7 +386,7 @@ and nothing else: a cheaper price or a new price is listed without a claim, beca
 know what the old one would have done.
 
 **Storage.** The list is computed, never stored: `DrizzleOpportunityRepository.facts` reads the
-portfolio in set-based queries (about 60 ms for the showcase's nine listings and 870 bookings).
+portfolio in set-based queries (about 60 ms for nine listings and 870 bookings).
 Table `opportunity_action` (migration `0033_opportunities`) keeps what a person did with a line:
 applied with its operation and the nights it freed, or put aside until a day. Undone is read from
 the operation, so an undo made anywhere counts.

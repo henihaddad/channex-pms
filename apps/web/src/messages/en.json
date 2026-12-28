@@ -7480,7 +7480,9 @@
     "low_occupancy": {
       "one": "{home}: {night} is under {share} sold",
       "title": "{home}: {n} of the next 7 nights are under {share} sold",
-      "detail": "Under {share} on {nights}. A lower price or a shorter minimum stay may fill them."
+      "detail": "Under {share} on {nights}. A lower price or a shorter minimum stay may fill them.",
+      "free": "{home}: {n} of the next 7 nights are still free",
+      "freeDetail": "Free on {nights}. A lower price or a shorter minimum stay may fill them."
     },
     "zero_booking_channel": {
       "title": "{home}: no {channel} booking for {days, plural, one {# day} other {# days}}",

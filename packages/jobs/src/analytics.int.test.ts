@@ -526,6 +526,38 @@ describe("KPI engine over the rollups", () => {
     ).toHaveLength(0);
   });
 
+  it("says nothing about empty nights that nobody could book (ALRT-3)", async () => {
+    const { id: home, roomTypeId } = props[0]!;
+    await asSystem(handle.db, ORG, (tx) =>
+      new DrizzlePropertyRepository(tx, ORG).seedAvailability(
+        home as Id,
+        roomTypeId as Id,
+        "2026-07-20",
+        7,
+        1,
+      ),
+    );
+    clock.set("2026-07-20T09:00:00Z");
+    await rollup({ db: handle.db, ...deps }, ORG, "2026-07-20", "2026-07-30");
+    const low = async () => {
+      await computeAlerts({ db: handle.db, ...deps }, ORG);
+      return (await repo((x) => x.alerts("open"))).filter(
+        (a) => a.type === "low_occupancy" && a.key === home,
+      );
+    };
+    const left = (n: number) =>
+      asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`update availability_day set available = ${n} where property_id = ${home} and date >= '2026-07-20' and date < '2026-07-28'`,
+        ),
+      );
+    await left(1);
+    expect(await low()).toHaveLength(1);
+    await left(0);
+    expect(await low()).toHaveLength(0);
+    clock.set("2026-06-26T09:00:00Z");
+  });
+
   it("a scheduled report goes out by mail with its CSV", async () => {
     await repo((x) =>
       x.saveSchedule({
