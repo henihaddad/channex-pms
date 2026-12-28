@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -71,6 +72,8 @@ const NightHistory = dynamic(
 type Rect = { r1: number; r2: number; c1: number; c2: number };
 type Target = { property: GridProperty; ratePlan: GridRatePlan; cell: RateCell };
 
+/** So many price tips are named above the grid; the rest is a number. */
+const TIPS_SHOWN = 3;
 const HEADER_H = 50;
 const LABEL_W = 260;
 const MIN_COL_W = 64;
@@ -1102,10 +1105,27 @@ export function CalendarGrid({
           <strong>{L.priceTips}</strong>
           {tips.length > 0 ? (
             <>
-              <span className="text-muted">{tips.map((t) => t.title).join(" · ")}</span>
-              <span className="flex-1" />
+              <span className="min-w-0 flex-1 text-muted">
+                <span className="max-sm:hidden">
+                  {tips.slice(0, TIPS_SHOWN).map((t, i) => (
+                    <Fragment key={`${t.link}-${String(i)}`}>
+                      {i > 0 ? (
+                        <span aria-hidden="true" className="mx-2 opacity-40">
+                          |
+                        </span>
+                      ) : null}
+                      <Link href={t.link} className="hover:text-foreground hover:underline">
+                        <bdi>{t.title}</bdi>
+                      </Link>
+                    </Fragment>
+                  ))}
+                  {tips.length > TIPS_SHOWN
+                    ? ` ${plural(L.tipsMore, { n: tips.length - TIPS_SHOWN }, locale)}`
+                    : null}
+                </span>
+              </span>
               <Link
-                href={tips[0]!.link}
+                href={tips.length > 1 ? "/calendar/smart-pricing" : tips[0]!.link}
                 className="inline-flex h-8 items-center rounded-full bg-accent px-3 font-bold text-accent-foreground"
               >
                 {L.tipsReview}

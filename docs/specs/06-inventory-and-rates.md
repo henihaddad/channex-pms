@@ -143,10 +143,18 @@ grouped by `PropertyGroup`, filterable, and virtualised.
     team did it.
   - Changes are kept for thirteen months ([13 §13.4](./13-nfr-security-compliance.md#134-retention-schedule)).
 - **CAL-9** Mobile: a phone opens one listing's month, not the strip: a tile per night with
-  its price ("€80"), booked nights dark, the selection teal. Tap a night and tap or swipe to
-  another to select the nights between; a bottom sheet sets price, Open/Block, minimum stay
-  and a note and saves them in one press through the same ARI path, undo and push. A booked
-  night opens its reservation. The single-day close-out list (every listing's price, rooms
+  its price ("€80"), the selection teal. Tap a night and tap or swipe across to another to
+  select the nights between, while a finger that moves up or down scrolls the page; a bottom
+  sheet sets price, Open/Block, minimum stay and a note and saves them in one press through the
+  same ARI path, undo and push.
+  - Stays are bars across their nights with the guest's name, in the colour of the channel, from
+    the middle of the day of arrival to the middle of the day of departure; a bar opens the
+    reservation. Nights closed by hand, by an owner or by another site's calendar are hatched with
+    the reason. Below the month stands who stays, with dates and channel: the next eight, then all.
+  - A listing with several room types has a button for each. A room type with several rooms keeps
+    a night on sale, and editable, until the last room is gone, and its tile says how many are
+    left. (Before, one sold room of six turned the night into that one booking.)
+  - The single-day close-out list (every listing's price, rooms
   left, minimum stay and sync state for one night, and "close this night" through the bulk
   path, confirmed in a dialog that names the night) stays one link away, and on a desktop the
   month is the "Month" view. Enter or Space on a night does what a tap does. With no view in

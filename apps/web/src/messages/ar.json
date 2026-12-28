@@ -1266,7 +1266,11 @@
     "newQuoteHere": "عرض سعر جديد هنا",
     "quoteFor": "عرض سعر لـ {guest}",
     "history": "سجل السعر",
-    "putBackDone": "أُعيدت كما كانت"
+    "putBackDone": "أُعيدت كما كانت",
+    "nightsTaken": "{n} محجوزة من {of, plural, one {ليلة واحدة} two {ليلتين} few {# ليالٍ} many {# ليلة} other {# ليلة}}",
+    "noStays": "لا أحد يقيم هنا هذا الشهر.",
+    "tipsMore": "و{n} غيرها",
+    "allStays": "{n, plural, one {عرض الإقامة الوحيدة لهذا الشهر} two {عرض الإقامتين لهذا الشهر} few {عرض كل الإقامات الـ# لهذا الشهر} other {عرض كل الإقامات الـ# لهذا الشهر}}"
   },
   "channels": {
     "title": "القنوات",

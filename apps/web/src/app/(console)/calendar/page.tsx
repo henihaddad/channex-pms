@@ -80,11 +80,13 @@ export default async function CalendarPage({
   ) as CalendarLabels;
   const tips = [
     ...ctx.tips,
-    ...ctx.smart.map((s) => ({
-      propertyId: s.propertyId,
-      title: tsp("tip", { listing: s.name, n: s.nights }),
-      link: `/calendar/smart-pricing/${s.ratePlanId}#changes`,
-    })),
+    ...[...ctx.smart]
+      .sort((a, b) => b.nights - a.nights)
+      .map((s) => ({
+        propertyId: s.propertyId,
+        title: tsp("tip", { listing: s.name, n: s.nights }),
+        link: `/calendar/smart-pricing/${s.ratePlanId}#changes`,
+      })),
   ];
   const propertyId = sp.propertyId ?? sp.property;
   const fromParam = sp.from ?? sp.date;

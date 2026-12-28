@@ -1266,7 +1266,11 @@
     "newQuoteHere": "Nouveau devis ici",
     "quoteFor": "Devis pour {guest}",
     "history": "Historique du prix",
-    "putBackDone": "Remis comme avant"
+    "putBackDone": "Remis comme avant",
+    "nightsTaken": "{n, plural, one {# nuit réservée} other {# nuits réservées}} sur {of}",
+    "noStays": "Personne ne séjourne ici ce mois-ci.",
+    "tipsMore": "{n, plural, one {et # autre} other {et # autres}}",
+    "allStays": "{n, plural, one {Afficher le seul séjour du mois} other {Afficher les # séjours du mois}}"
   },
   "channels": {
     "title": "Canaux",

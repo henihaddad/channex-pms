@@ -1266,7 +1266,11 @@
     "newQuoteHere": "New quote here",
     "quoteFor": "Quote for {guest}",
     "history": "Price history",
-    "putBackDone": "Put back as it was"
+    "putBackDone": "Put back as it was",
+    "nightsTaken": "{n} of {of} nights booked",
+    "noStays": "Nobody stays here this month.",
+    "tipsMore": "and {n} more",
+    "allStays": "{n, plural, one {Show the only stay of this month} other {Show all # stays of this month}}"
   },
   "channels": {
     "title": "Channels",
