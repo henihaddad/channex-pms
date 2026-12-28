@@ -127,6 +127,8 @@ export interface WorkerWiring {
   lease: Lease;
   sha256Hex: (s: string) => string;
   appUrl: string;
+  /** Whether this installation sells plans (`isHosted`): trials end only there. */
+  hosted: boolean;
   sellerCountry: string;
   /** Realtime fan-out to the console; null when there is none (the grid polls). */
   realtime: RealtimePublisher | null;
@@ -207,6 +209,7 @@ export function buildWorkerDeps(w: WorkerWiring) {
       ...base,
       mailer: w.mailer,
       billing: w.billing,
+      hosted: w.hosted,
       sellerCountry: w.sellerCountry,
       appUrl: w.appUrl,
     },

@@ -14,6 +14,7 @@ import {
   createCrypto,
   createLogger,
   fetchCalendarReader,
+  isHosted,
   loadConfig,
   selectMailer,
   selectPushSender,
@@ -86,6 +87,7 @@ export function runtime(env: Env): Runtime {
     lease: durableLease(env.LEASE),
     sha256Hex: (s) => createHash("sha256").update(s).digest("hex"),
     appUrl: config.NEXT_PUBLIC_APP_URL,
+    hosted: isHosted(config),
     sellerCountry: penv.PMS_SELLER_COUNTRY ?? "PT",
     realtime: null,
   };

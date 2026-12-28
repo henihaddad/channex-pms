@@ -25,7 +25,7 @@ import { container } from "./container";
 import { badRequest, forbidden, HttpProblem, stepUpRequired, unauthorized } from "./errors";
 import { clientIp, currentLocale, currentOrgId, currentSession, requestId } from "./session";
 import { currentImpersonation } from "./operator";
-import { consoleAccess, type TenantState } from "@pms/core";
+import { consoleAccess, stateHere, type TenantState } from "@pms/core";
 import { DrizzleOperatorRepository, withoutTenant } from "@pms/db";
 import { kickOutbox } from "./outbox-kick";
 import { currentApiKey } from "./api-key";
@@ -194,7 +194,7 @@ export function withPermission<A extends unknown[], O>(
         );
         if (
           orgRow &&
-          consoleAccess(orgRow.state) === "billing_only" &&
+          consoleAccess(stateHere(orgRow.state, c.hosted)) === "billing_only" &&
           !BILLING_ONLY_ALLOWED.has(permission)
         )
           throw new HttpProblem(

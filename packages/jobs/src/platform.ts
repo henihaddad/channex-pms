@@ -544,8 +544,12 @@ export async function runDunning(
   return out;
 }
 
-/** Trials that ran out become `expired` (console closed, sync running) until a plan is chosen. */
-export async function expireTrials(deps: PlatformDeps): Promise<number> {
+/**
+ * Trials that ran out become `expired` (console closed, sync running) until a plan is chosen.
+ * Only where plans are sold: nobody could choose one on their own installation.
+ */
+export async function expireTrials(deps: PlatformDeps & { hosted: boolean }): Promise<number> {
+  if (!deps.hosted) return 0;
   const today = deps.clock.today("UTC").toString();
   const rows = await withoutTenant(deps.db, (tx) =>
     rawRows<{ id: string; ends: string | null }>(

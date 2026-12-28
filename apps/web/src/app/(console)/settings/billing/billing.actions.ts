@@ -9,7 +9,7 @@ import {
   transitionTenant,
   type TxRunner,
 } from "@pms/jobs";
-import type { Plan } from "@pms/core";
+import { stateHere, type Plan } from "@pms/core";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
@@ -57,7 +57,7 @@ export const loadBilling = withPermission<[], BillingView>(
       : { allow: true as const, warnings: [] };
     return {
       hosted: c.hosted,
-      state: org.state,
+      state: stateHere(org.state, c.hosted),
       createdAt: org.createdAt,
       plans: await repo.plans(),
       subscription,

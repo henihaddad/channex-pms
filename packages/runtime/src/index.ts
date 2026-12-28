@@ -1,5 +1,6 @@
 export {
   configSchema,
+  isHosted,
   loadConfig,
   DEV_MASTER_KEY,
   DEV_SESSION_KEY,

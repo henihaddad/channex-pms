@@ -19,6 +19,7 @@ function noSuchAddress(e: unknown): boolean {
  * Server components cannot set status codes, so a permission failure inside a
  * page becomes a Next interrupt: 401 redirects to sign-in, 403 renders
  * `forbidden.tsx` with a 403 status, 404 renders not-found. Anything else is a bug.
+ * A console that is closed for the bill (§12.3) leads to where it is opened again.
  */
 export async function guard<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -27,6 +28,7 @@ export async function guard<T>(fn: () => Promise<T>): Promise<T> {
     if (e instanceof HttpProblem) {
       if (e.status === 401) redirect("/login");
       if (e.status === 403 && e.code === "step_up_required") redirect("/step-up");
+      if (e.status === 403 && e.code === "tenant_suspended") redirect("/settings/billing");
       if (e.status === 403) forbidden();
       if (e.status === 404) notFound();
     }

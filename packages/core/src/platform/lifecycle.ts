@@ -38,6 +38,15 @@ export function syncRunsIn(state: TenantState): boolean {
   return state !== "offboarding";
 }
 
+/**
+ * The state as it counts on this installation. Only the hosted service sells plans (§12.5). Where
+ * nobody does, there is nothing to try out and nothing that runs out: everybody is active, and an
+ * organization that was closed for a trial is open again.
+ */
+export function stateHere(state: TenantState, hosted: boolean): TenantState {
+  return !hosted && (state === "trial" || state === "expired") ? "active" : state;
+}
+
 /** Console access per state; the billing page stays reachable so the tenant can recover. */
 export function consoleAccess(state: TenantState): "full" | "billing_only" {
   return state === "suspended" || state === "expired" ? "billing_only" : "full";

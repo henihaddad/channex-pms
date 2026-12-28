@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { asSystem, DrizzleOperatorRepository, rawRows, sql, withoutTenant } from "@pms/db";
-import { consoleAccess, type TenantState } from "@pms/core";
+import { consoleAccess, stateHere, type TenantState } from "@pms/core";
 import { container } from "./container";
 import { currentImpersonation, currentOperator } from "./operator";
 
@@ -18,7 +18,7 @@ export interface ConsoleContext {
   onboarding: OnboardingTrack[] | null;
   /**
    * What the header's upgrade pill needs: the plan and, during the trial, the days left.
-   * Null when self-hosted (no subscription row).
+   * Null when self-hosted: there are no plans, so nothing is tried out (`stateHere`).
    */
   plan: { key: string; name: string; trialDaysLeft: number | null } | null;
 }
@@ -60,7 +60,7 @@ export const consoleContext = cache(async (orgId: string): Promise<ConsoleContex
           from organization o left join subscription s on s.org_id = o.id left join plan p on p.id = s.plan_id
           where o.id = ${orgId}`,
     );
-    return { state: row?.state ?? ("trial" as TenantState), announcements, sub };
+    return { state: stateHere(row?.state ?? "trial", c.hosted), announcements, sub };
   });
   const stepsRead = asSystem(c.db.db, orgId, (tx) =>
     rawRows<{

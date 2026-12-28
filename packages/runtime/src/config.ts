@@ -4,6 +4,11 @@ import { z } from "zod";
 export const configSchema = z.object({
   /** Deployment mode. Independent of NODE_ENV, which build tools set for their own reasons. */
   PMS_ENV: z.enum(["development", "test", "production"]).default("development"),
+  /**
+   * "hosted" is the service that sells plans: trials end, quotas count, invoices are written
+   * (spec 12 §12.5). Anything else is somebody's own installation, with everything included.
+   */
+  PMS_MODE: z.string().optional(),
   DATABASE_URL: z.string().optional(),
   PGLITE_DATA_DIR: z.string().optional(),
   REDIS_URL: z.string().default("redis://localhost:6379"),
@@ -37,6 +42,9 @@ export const configSchema = z.object({
 });
 
 export type Config = z.infer<typeof configSchema>;
+
+/** Whether this installation sells plans; the app and the worker have to give the same answer. */
+export const isHosted = (config: Pick<Config, "PMS_MODE">): boolean => config.PMS_MODE === "hosted";
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = configSchema.safeParse(env);

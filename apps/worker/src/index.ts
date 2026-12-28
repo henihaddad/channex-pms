@@ -1,5 +1,6 @@
 import { DelayedError, Worker, type Job } from "bullmq";
 import {
+  isHosted,
   nodeCalendarReader,
   QUEUES,
   selectMailer,
@@ -68,6 +69,7 @@ const wiring: WorkerWiring = {
   lease: redisLease(c.redis),
   sha256Hex: c.sha256Hex,
   appUrl: c.config.NEXT_PUBLIC_APP_URL,
+  hosted: isHosted(c.config),
   sellerCountry: process.env.PMS_SELLER_COUNTRY ?? "PT",
   realtime: c.redis,
 };
