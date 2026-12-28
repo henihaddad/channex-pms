@@ -271,7 +271,15 @@ test("a repair: given, fixed on the phone without a signal, and on the owner's b
     { locator: dialog.locator('select[name="place"]') },
     { label: "Alfama Loft" },
   );
-  await dialog.locator('textarea[name="description"]').fill("The boiler shows E9");
+  const words = dialog.locator('textarea[name="description"]');
+  await words.fill("The boiler shows E9");
+  // text selected with the mouse and let go beside the box: the dialog and what was typed stay
+  const [field, box] = [(await words.boundingBox())!, (await dialog.boundingBox())!];
+  await page.mouse.move(field.x + 90, field.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 40, field.y + 15, { steps: 3 });
+  await page.mouse.up();
+  await expect(words).toHaveValue("The boiler shows E9");
   await pickOption(
     page,
     { locator: dialog.locator('select[name="assigneeId"]') },
@@ -314,6 +322,9 @@ test("a repair: given, fixed on the phone without a signal, and on the owner's b
   const sheet = page.getByTestId("repair-sheet");
   await expect(sheet.locator('textarea[name="outcome"]')).toHaveValue("New ignition electrode");
   await expect(sheet.getByTestId("repair-expense")).toBeVisible();
+  // a press that begins and ends beside it does close it
+  await page.mouse.click(300, 400);
+  await expect(sheet).toBeHidden();
   await page.goto("/owners/expenses");
   const expense = page.getByTestId("expense-row");
   await expect(expense).toHaveCount(1);

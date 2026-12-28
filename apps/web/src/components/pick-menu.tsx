@@ -127,7 +127,7 @@ export function PickMenu({
             placeholder={search}
             className="h-9 rounded-xl border border-border-control bg-surface px-3 text-sm outline-none focus-visible:outline-2 focus-visible:outline-accent"
           />
-          <ul
+          <div
             id={list}
             role="listbox"
             aria-label={label}
@@ -136,21 +136,24 @@ export function PickMenu({
             {shown.map((i, n) => (
               <Fragment key={i.id}>
                 {i.group && i.group !== shown[n - 1]?.group ? (
-                  <li
+                  <div
                     role="presentation"
                     className="px-3 pt-2.5 pb-1 text-xs font-semibold text-muted first:pt-1"
                   >
                     {i.group}
-                  </li>
+                  </div>
                 ) : null}
-                <li
+                <button
+                  type="button"
+                  // the keys stay in the field above; the row is for a pointer
+                  tabIndex={-1}
                   id={`${list}-${n}`}
                   role="option"
                   aria-selected={n === active}
                   onPointerMove={() => setAt(n)}
                   onClick={() => pick(i)}
                   className={cn(
-                    "cursor-pointer rounded-xl px-3 py-2 text-sm",
+                    "cursor-pointer rounded-xl px-3 py-2 text-start text-sm",
                     n === active && "bg-selected",
                   )}
                   data-testid="insert-item"
@@ -164,11 +167,11 @@ export function PickMenu({
                       {i.hint}
                     </span>
                   )}
-                </li>
+                </button>
               </Fragment>
             ))}
-            {shown.length === 0 ? <li className="px-3 py-2 text-sm text-muted">{none}</li> : null}
-          </ul>
+          </div>
+          {shown.length === 0 ? <p className="px-3 py-2 text-sm text-muted">{none}</p> : null}
         </div>
       ) : null}
     </div>
