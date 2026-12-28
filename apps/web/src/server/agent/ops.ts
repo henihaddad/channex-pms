@@ -9,6 +9,7 @@ import {
   rawRows,
   sql,
   SHIPPED_VIEWS,
+  inTurn,
 } from "@pms/db";
 import { priceStaffStay, type StaffPrice } from "@pms/jobs";
 import type { ActorCtx } from "../with-permission";
@@ -524,7 +525,7 @@ export const cancelReservation = op({
   name: "cancel_reservation",
   title: "Cancel a direct reservation",
   description:
-    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel. The guest keeps owing the cancellation policy's fee unless waiveFee is true, and what they paid beyond it goes back to their card at once. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
+    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel. The guest keeps owing the cancellation policy's fee unless waiveFee is true, and what they paid beyond it goes back to their card at once. Writes to the guest only when sendConfirmation is true: ask the host before setting it. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
   permission: "booking:cancel",
   scope: "property",
   write: true,
@@ -538,6 +539,10 @@ export const cancelReservation = op({
       .boolean()
       .default(false)
       .describe("Cancel free of charge, whatever the policy says"),
+    sendConfirmation: z
+      .boolean()
+      .default(false)
+      .describe("Email the guest that the booking is cancelled, what is kept and what goes back"),
   }),
   rest: {
     method: "POST",
@@ -547,7 +552,10 @@ export const cancelReservation = op({
   run: async (ctx, i) => ({
     reservationId: i.reservationId,
     status: "cancelled",
-    ...(await cancelDirectBooking(ctx, i.reservationId, i.propertyId, { waiveFee: i.waiveFee })),
+    ...(await cancelDirectBooking(ctx, i.reservationId, i.propertyId, {
+      waiveFee: i.waiveFee,
+      tell: i.sendConfirmation,
+    })),
   }),
 });
 
@@ -857,9 +865,9 @@ export const getSyncHealth = op({
   rest: { method: "GET", path: "/api/v1/sync-health" },
   run: async (ctx) => {
     const repo = new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId);
-    const [summary, differing] = await Promise.all([
-      repo.summary(new Date().toISOString()),
-      repo.differing(),
+    const [summary, differing] = await inTurn([
+      () => repo.summary(new Date().toISOString()),
+      () => repo.differing(),
     ]);
     const { perHour, ...rest } = summary;
     void perHour;
@@ -893,12 +901,12 @@ export const getToday = op({
       nights: r.nights,
       unit: r.unitNames,
     });
-    const [arrivals, departures, inStay, modified, unmapped] = await Promise.all([
-      repo.list({ view: "arrivals_today", limit: 50 }, today),
-      repo.list({ view: "departures_today", limit: 50 }, today),
-      repo.count({ view: "in_stay" }, today),
-      repo.count({ view: "modified_since_yesterday" }, today),
-      repo.count({ view: "unmapped" }, today),
+    const [arrivals, departures, inStay, modified, unmapped] = await inTurn([
+      () => repo.list({ view: "arrivals_today", limit: 50 }, today),
+      () => repo.list({ view: "departures_today", limit: 50 }, today),
+      () => repo.count({ view: "in_stay" }, today),
+      () => repo.count({ view: "modified_since_yesterday" }, today),
+      () => repo.count({ view: "unmapped" }, today),
     ]);
     const counts = await (await messaging(ctx)).counts(ctx.userId, new Date().toISOString());
     const sync = await new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId).summary(

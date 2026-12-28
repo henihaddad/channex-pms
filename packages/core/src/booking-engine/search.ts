@@ -286,9 +286,16 @@ export function activeHoldsByDate(
   return out;
 }
 
-/** BE-7: an iCalendar file for the stay; times are property check-in/out, all-day otherwise. */
+/**
+ * BE-7: an iCalendar file for the stay, with the property's check-in and check-out hours. It holds
+ * names, a reference and a link and no sentence, so it reads the same in every language. Each
+ * booking is one entry wherever the guest got it from, and a later `now` replaces the one they
+ * have: their calendar follows when the dates change.
+ */
 export function icsFor(b: {
-  uid: string;
+  bookingId: string;
+  /** When this version was written, as an instant. */
+  now: string;
   propertyTitle: string;
   address: string;
   arrivalDate: string;
@@ -299,6 +306,7 @@ export function icsFor(b: {
   portalUrl: string;
 }): string {
   const stamp = (d: string, t: string) => `${d.replace(/-/g, "")}T${t.replace(":", "")}00`;
+  const written = new Date(b.now);
   const esc = (s: string) =>
     s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
   return [
@@ -308,13 +316,14 @@ export function icsFor(b: {
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
-    `UID:${b.uid}`,
-    `DTSTAMP:${stamp(b.arrivalDate, "00:00")}Z`,
+    `UID:${b.bookingId}@channex-pms`,
+    `DTSTAMP:${written.toISOString().replace(/[-:]|\.\d+/g, "")}`,
+    `SEQUENCE:${String(Math.floor(written.getTime() / 60_000))}`,
     `DTSTART:${stamp(b.arrivalDate, b.checkInTime)}`,
     `DTEND:${stamp(b.departureDate, b.checkOutTime)}`,
-    `SUMMARY:${esc(`Stay at ${b.propertyTitle}`)}`,
+    `SUMMARY:${esc(b.propertyTitle)}`,
     `LOCATION:${esc(b.address)}`,
-    `DESCRIPTION:${esc(`Reference ${b.reference}. Manage your stay: ${b.portalUrl}`)}`,
+    `DESCRIPTION:${esc(`${b.reference}\n${b.portalUrl}`)}`,
     `URL:${b.portalUrl}`,
     "END:VEVENT",
     "END:VCALENDAR",

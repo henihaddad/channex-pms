@@ -2,6 +2,7 @@ import Link from "@/components/link";
 import { cache, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { spotText } from "@pms/core";
 import {
   DrizzleBookingEngineRepository,
   DrizzlePricingDefaultsRepository,
@@ -10,6 +11,7 @@ import {
 } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { ColourField } from "@/components/colour-field";
 import type { Charges } from "@/components/fees/types";
 import { discountList, feeList, taxList } from "@/components/fees/words";
 import {
@@ -90,7 +92,7 @@ const GUARANTEES = [
   "prepay",
 ] as const;
 /** Fields the action can send back as unreadable (`?invalid=`), by the label they carry here. */
-const INVALID = ["depositAmount", "depositPercent", "value", "price"];
+const INVALID = ["depositAmount", "depositPercent", "value", "price", "colour", "spot"];
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -246,39 +248,38 @@ export default async function BookingEnginePage({
               name="description"
               rows={3}
               defaultValue={s.description ?? ""}
+              description={t("descriptionHint")}
             />
             <Field
               label={t("attributes")}
               name="attributes"
               required={false}
               defaultValue={s.attributes.join(", ")}
+              description={t("attributesHint")}
             />
-            <Field
+            <ColourField
               label={t("themeColour")}
+              hint={t("themeColourHint")}
               name="colour"
-              required={false}
               defaultValue={s.theme.colour ?? ""}
-              placeholder="#0f766e"
-              spellCheck={false}
-            />
-          </Group>
-          <Group title={t("group.map")} hint={t("group.mapHint")}>
-            <Field
-              label={t("lat")}
-              name="lat"
-              inputMode="decimal"
-              required={false}
-              defaultValue={s.lat ?? ""}
-            />
-            <Field
-              label={t("lng")}
-              name="lng"
-              inputMode="decimal"
-              required={false}
-              defaultValue={s.lng ?? ""}
+              error={bad === "colour" ? t("invalidColour") : undefined}
+              words={{ pick: t("pickColour"), example: t("colourExample") }}
             />
           </Group>
           <Group title={t("group.guests")}>
+            <Field
+              className="sm:col-span-2"
+              label={t("spot")}
+              name="spot"
+              required={false}
+              dir="ltr"
+              placeholder="38.71263, -9.12931"
+              defaultValue={
+                s.lat !== null && s.lng !== null ? spotText({ lat: s.lat, lng: s.lng }) : ""
+              }
+              description={t("spotHint")}
+              error={bad === "spot" ? t("invalidSpot") : undefined}
+            />
             <Field
               label={t("accessReveal")}
               name="accessRevealHours"

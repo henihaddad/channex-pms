@@ -1,6 +1,6 @@
 import type React from "react";
+import { hostPalette } from "@pms/core";
 import Link from "@/components/link";
-import { LogoMark } from "./logo";
 import { cn } from "./ui";
 
 /**
@@ -9,12 +9,33 @@ import { cn } from "./ui";
  * chrome and nothing loaded from a third party (BE-11).
  */
 
-/** "Coastal Stays" with its first word in the accent, as the design sets a brand name. */
+/**
+ * Paints a page in the host's own colour: buttons as they picked it, words in it darkened until
+ * they read (WCAG 1.4.3), and the product's gradient gone. Without a colour the page keeps ours.
+ */
+export function HostColour({ colour }: { colour: string | null | undefined }) {
+  const p = hostPalette(colour);
+  if (!p) return null;
+  // every value is a `#rrggbb` that `hostPalette` wrote itself: nothing typed reaches the style
+  return (
+    <style data-testid="host-colour">
+      {`:root{--accent:${p.accent};--accent-foreground:${p.ink};--accent-soft:${p.soft};--accent-soft-foreground:${p.softWords}}` +
+        `.text-accent{color:${p.words}}:focus-visible{outline-color:${p.words}}.bridge-rail{background:${p.accent}}`}
+    </style>
+  );
+}
+
+/** The host's initial on their colour, with their name beside it: never the product's mark. */
 export function Brand({ name, href }: { name: string; href?: string }) {
   const [first, ...rest] = name.split(" ");
   const inner = (
     <>
-      <LogoMark size={30} />
+      <span
+        aria-hidden="true"
+        className="grid size-7.5 shrink-0 place-items-center rounded-[9px] bg-accent font-display text-base font-bold text-accent-foreground"
+      >
+        {[...name.trim()][0]?.toUpperCase()}
+      </span>
       <span className="font-display text-lg font-bold tracking-[-0.01em] text-foreground">
         <span className="text-accent">{first}</span>
         {rest.length ? ` ${rest.join(" ")}` : ""}

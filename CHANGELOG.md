@@ -50,7 +50,35 @@ All notable changes to this project are documented here. The format follows
   rounding. API and assistants: `get_fees` answers what each channel adds, keeps and needs, and
   `set_fees` takes `channelMarkups`. Migration 0043.
 
+- **Emails worth getting** (spec 09 §9.5a MSG-19 to MSG-24; personas: the `property_manager` whose
+  name they carry, the guest, the owner). Booking, changed dates, cancellation, payment received, due
+  or refused, and a message from the host arrive as designed letters in the guest's language (en, fr,
+  es, pt, it, de, nl, ar) with the host's name, colour, phone and a photo of the place. Owners'
+  statements, invitations, sign-in links, reports and billing notices come in the account's language.
+  - Settings → Guest emails shows every letter as it will arrive, follows what you type, and sends
+    you a copy.
+  - `MAIL_TRANSPORT=smtp` sends through your own mail server (`SMTP_URL`).
+  - The calendar file follows the booking: new dates move the guest's entry, a cancellation removes it.
+  - Cancelling a stay sold here can tell the guest, with what comes back to them. API:
+    `sendConfirmation` on `cancel_reservation`.
+
+- **The booking site is the host's own** (spec 10 §10.3 BE-15, BE-16, §10.6; persona: the guest).
+  Your colour on every button, link and letter, always readable; all photos to swipe through;
+  amenities in the guest's language; filters that work before dates are chosen, and by town; the price
+  and the way to book always in reach on a phone; the promo code asked for only by those who have one.
+  - Taken dates are not a dead end: the nearest free stays, each with its whole price, one press away.
+  - Directions on the guest page lead to the exact spot (paste a Google Maps link or two numbers), and
+    a button calls the host.
+
 ### Changed
+
+- Values in message templates read like a person wrote them: "Monday, 12 October 2026" instead of
+  `2026-10-12`, amounts with their currency, the door code's hours on the clock of the place.
+  `{{booking.total}}` is the whole price; it used to be the nights of a direct booking. An
+  automation never sends a message with a value missing (MSG-19).
+
+- The booking site's map (dots on an empty box) is gone; a row of towns replaces it. Latitude and
+  longitude became one field, "Exact spot". Links with `?attributes=` still work.
 
 - A total typed by staff, and `totalMinor` in the API, mean everything the guest pays: nights, fees
   and taxes. It used to mean the nights alone.
@@ -97,6 +125,23 @@ All notable changes to this project are documented here. The format follows
   channex_property_id is not null group by 1 having count(*) > 1`.
 
 ### Fixed
+
+- Automations started by a guest's message no longer send raw `{{…}}` when a value is missing, and
+  `{{booking.balance}}` and `{{property.contact_phone}}` have values. Totals in Japanese yen and
+  Tunisian dinar were a hundred times too small or ten times too large in messages.
+
+- `MAIL_TRANSPORT=smtp` was documented and sent nothing. A mail server that did not answer once made
+  a guest's message "failed"; it is tried again. Statements, billing and operator mails leave after
+  the change is saved, and one address that bounces no longer stops everybody else's scheduled report.
+
+- Addresses are written in the order people write them. They came out in the order the database keeps
+  their parts ("Lisboa, 1100-012, PT, Rua…").
+
+- Amenities and descriptions imported from Airbnb reach the booking site. Choosing one filter no
+  longer hides the others.
+
+- A booking link with a date nobody can read opened an error page, and a stay whose arrival day was
+  over could be searched and held.
 
 - Approved owner payouts are carried out. The event that starts one was read by nothing but the test
   hook, so a payout stayed "pending" for ever.

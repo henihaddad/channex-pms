@@ -10,10 +10,13 @@ import {
   followPlan,
   Id,
   LocalDate,
+  NO_CONTACT,
   priceStayChange,
+  writeMail,
   type BookingRevisionPayload,
   type Crypto,
   type DomainEvent,
+  type Mailer,
   type PaymentRule,
   type PricingDefaults,
 } from "@pms/core";
@@ -23,6 +26,7 @@ import {
   drainOutbox,
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
+  DrizzleLetterheadRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
   DrizzlePaymentRuleRepository,
@@ -93,7 +97,7 @@ const crypto: Crypto = {
   open: async (p) => p.slice(2),
 };
 const payments = new FakePaymentProvider();
-const mails: Array<{ to: string; template: string; params: Record<string, string> }> = [];
+const mails: Array<Parameters<Mailer["send"]>[0]> = [];
 let mailDown = false;
 let deps: EngineDeps & { appUrl: string };
 let propertyId: string;
@@ -614,6 +618,46 @@ describe("cancelling and giving money back (PAY-9)", () => {
     expect([stayCost(s), s.receivedMinor]).toEqual([0, 0]);
   });
 
+  it("tells the guest what was kept and what goes back, once the cancellation is written", async () => {
+    await run(async (tx) => {
+      const heads = new DrizzleLetterheadRepository(tx, ORG);
+      await heads.saveContact({
+        email: "hello@o.example",
+        phone: "+351 210 000 000",
+        signature: "",
+      });
+    });
+    // inside the fortnight everything is paid at once, and two days before it is too late to go free
+    clock.set("2026-04-01T10:00:00Z");
+    const id = await book("2026-04-08", "2026-04-10");
+    clock.set("2026-04-06T10:00:00Z");
+    const said = await run((tx) => guestCancel(deps, tx, ORG, id));
+    expect(said.feeMinor).toBeGreaterThan(0);
+    expect(said.backMinor).toBeGreaterThan(0);
+    mails.length = 0;
+    const e = (await events("guest.confirmation")).find((x) => x.aggregate.id === id)!;
+    expect(await sendConfirmation(deps, e)).toBe(true);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({
+      to: "ana@example.com",
+      template: "booking_cancelled",
+      params: {
+        brand: "O",
+        property: "Alfama Loft",
+        replyTo: "hello@o.example",
+        phone: "+351 210 000 000",
+        arrival: "2026-04-08",
+        departure: "2026-04-10",
+        fee: `€${(said.feeMinor / 100).toFixed(2)}`,
+        back: `€${(said.backMinor / 100).toFixed(2)}`,
+      },
+    });
+    const { text } = writeMail(mails[0]!, { appUrl: "https://pms.example", product: "PMS" });
+    expect(text).toContain(mails[0]!.params.back);
+    clock.set("2026-03-02T10:00:00Z");
+    await run((tx) => new DrizzleLetterheadRepository(tx, ORG).saveContact(NO_CONTACT));
+  });
+
   it("gives back part today and the rest later, never more than was paid", async () => {
     const id = await book("2027-02-10", "2027-02-12");
     const before = payments.refunds.length;
@@ -1076,7 +1120,7 @@ describe("a booking the host takes on the phone (spec 08 §8.11)", () => {
   it("mails the confirmation with a link that works, once the booking is written", async () => {
     const id = await take({ confirm: true, email: "joana@example.com", language: "fr" });
     expect(mails).toEqual([]);
-    const [e] = await events("guest.confirmation");
+    const e = (await events("guest.confirmation")).find((x) => x.aggregate.id === id);
     expect(JSON.stringify(e!.payload)).not.toContain("token");
     expect(await sendConfirmation(deps, e!)).toBe(true);
     expect(mails[0]).toMatchObject({

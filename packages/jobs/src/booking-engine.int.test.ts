@@ -38,6 +38,7 @@ import {
   guestMessage,
   guestPortal,
   saveHoldGuest,
+  searchPortfolio,
   searchProperty,
   sendAbandonmentMails,
   type EngineDeps,
@@ -194,6 +195,40 @@ describe("holds (BE-5)", () => {
       rawRows<{ state: string }>(tx, sql`select state from booking_hold where id = ${hold.holdId}`),
     );
     expect(row?.state).toBe("expired");
+  });
+
+  it("offers the nearest free dates when the ones asked for are taken, and never a day that is over", async () => {
+    const hold = await run((tx) =>
+      createHold(deps, tx, ORG, holdInput("2026-05-12", "2026-05-14")),
+    );
+    const q = { arrivalDate: "2026-05-11", departureDate: "2026-05-14", adults: 2, children: 0 };
+    const search = await run((tx) => searchProperty(deps, tx, ORG, propertyId, q));
+    expect(search.offers).toEqual([]);
+    expect(search.others.map((o) => [o.how, o.arrivalDate, o.departureDate])).toEqual([
+      ["shorter", "2026-05-11", "2026-05-12"],
+      ["earlier", "2026-05-09", "2026-05-12"],
+      ["later", "2026-05-14", "2026-05-17"],
+    ]);
+    // the price is the whole price of those nights: the city tax is in it
+    const earlier = search.others[1]!;
+    expect(earlier.quote.nights).toBe(3);
+    expect(earlier.quote.cityTaxMinor).toBe(3 * 2 * 200);
+    // the list of places does the same when nothing at all is free
+    const [card] = await run((tx) => searchPortfolio(deps, tx, ORG, q));
+    expect(card).toMatchObject({
+      property: { id: propertyId },
+      instead: { arrivalDate: "2026-05-09", departureDate: "2026-05-12" },
+      quote: { totalMinor: earlier.quote.totalMinor },
+    });
+    clock.advance({ minutes: 16 });
+    await expireHolds(deps);
+
+    const gone = { ...q, arrivalDate: "2026-05-02", departureDate: "2026-05-05" };
+    expect((await run((tx) => searchProperty(deps, tx, ORG, propertyId, gone))).offers).toEqual([]);
+    await expect(
+      run((tx) => createHold(deps, tx, ORG, holdInput("2026-05-02", "2026-05-05"))),
+    ).rejects.toThrow();
+    expect(hold.holdId).toBeTruthy();
   });
 
   it("abandonment mails go once, only with consent and only where enabled", async () => {

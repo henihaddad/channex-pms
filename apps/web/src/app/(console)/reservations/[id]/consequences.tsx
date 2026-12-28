@@ -10,11 +10,14 @@ type T = (key: string, values?: Record<string, string | number>) => string;
 export function CancelWords({
   cost,
   name,
+  canTell,
   cur,
   t,
 }: {
   cost: CancelCost | null;
   name: string;
+  /** We know the guest's address. */
+  canTell: boolean;
   cur: (minor: number) => string;
   t: T;
 }) {
@@ -48,6 +51,16 @@ export function CancelWords({
           description={paid > 0 ? t("cancelMoney.waiveBack", { name, back: cur(paid) }) : null}
         >
           {t("cancelMoney.waive")}
+        </Checkbox>
+      ) : null}
+      {canTell ? (
+        <Checkbox
+          name="tell"
+          defaultChecked
+          testId="tell-guest"
+          description={t("cancelMoney.tellHint")}
+        >
+          {t("cancelMoney.tell", { name })}
         </Checkbox>
       ) : null}
     </span>

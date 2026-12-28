@@ -1,7 +1,7 @@
 import type React from "react";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { icsFor } from "@pms/core";
+import { addressLine, icsFor, type Spot } from "@pms/core";
 import { asSystem } from "@pms/db";
 import { guestPortal, takesPayments } from "@pms/jobs";
 import { container } from "@/server/container";
@@ -9,7 +9,8 @@ import { orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
 import { channelLabel, clock, day, daysFrom, exactMoney, money } from "@/lib/format";
 import { chargeLabel } from "@/lib/stay-price";
-import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
+import { Logo } from "@/components/logo";
+import { Brand, HostColour, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import { cn, Input, SubmitButton, Textarea } from "@/components/ui";
 import {
   addExtraAction,
@@ -51,9 +52,16 @@ function localWhen(iso: string, timeZone: string, locale: string): string {
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
     timeZone,
   }).format(new Date(iso));
 }
+
+/** Where the place is on OpenStreetMap: the spot the host marked, else a search for the address. */
+const mapLink = (address: string, spot: Spot | null): string =>
+  spot
+    ? `https://www.openstreetmap.org/?${new URLSearchParams({ mlat: spot.lat, mlon: spot.lng })}#map=17/${spot.lat}/${spot.lng}`
+    : `https://www.openstreetmap.org/search?${new URLSearchParams({ query: address })}`;
 
 const pill =
   "inline-flex h-10 items-center justify-center rounded-full border px-4 text-sm font-semibold transition-colors";
@@ -86,7 +94,7 @@ export default async function GuestPortalPage({
   if (!guest)
     return (
       <>
-        <SiteHeader brand={<Brand name="OTAbridge" />} />
+        <SiteHeader brand={<Logo size={30} />} />
         <SiteMain id="main" className="max-w-[640px] py-12">
           <Tile title={<span className="font-display text-2xl">{t("title")}</span>}>
             <p className="text-sm text-muted" data-testid="guest-link-required">
@@ -99,7 +107,7 @@ export default async function GuestPortalPage({
   const c = await container();
   const [p, org] = await Promise.all([
     asSystem(c.db.db, guest.orgId, (tx) => guestPortal(c, tx, guest.orgId, guest.bookingId)),
-    orgBrand(guest.orgId),
+    orgBrand(guest.orgId, { bookingId: guest.bookingId }),
   ]);
   if (!p) redirect("/guest?error=invalid");
   const cur = p.currency;
@@ -119,9 +127,10 @@ export default async function GuestPortalPage({
           : today < p.departureDate
             ? t("greetStaying", { name: first, date: day(p.departureDate, locale) })
             : t("greetAfter", { name: first });
-  const address = Object.values(p.property.address).filter(Boolean).join(", ");
+  const address = addressLine(p.property.address, locale);
   const ics = icsFor({
-    uid: p.bookingId,
+    bookingId: p.bookingId,
+    now: c.clock.now().toString(),
     propertyTitle: p.property.title,
     address,
     arrivalDate: p.arrivalDate,
@@ -139,6 +148,7 @@ export default async function GuestPortalPage({
   const city = p.property.address.city;
   return (
     <>
+      <HostColour colour={org.colour} />
       <SiteHeader brand={<Brand name={org.name} />}>
         <span className="text-[13px] text-muted">
           {t("yourStay")} · <strong className="font-semibold text-foreground">{p.reference}</strong>
@@ -172,9 +182,24 @@ export default async function GuestPortalPage({
                 >
                   {t("messageHost", { host })}
                 </a>
-                {address ? (
+                {p.hostPhone ? (
                   <a
-                    href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`}
+                    href={`tel:${p.hostPhone.replace(/[^\d+]/g, "")}`}
+                    className={cn(pill, "border-white/25 text-white hover:bg-white/10")}
+                    data-testid="call-host"
+                  >
+                    {/* one box inside the flex row, or the space before the number is lost */}
+                    <span>
+                      {t.rich("callHost", {
+                        phone: p.hostPhone,
+                        n: (number) => <bdi dir="ltr">{number}</bdi>,
+                      })}
+                    </span>
+                  </a>
+                ) : null}
+                {address || p.property.spot ? (
+                  <a
+                    href={mapLink(address, p.property.spot)}
                     rel="noopener noreferrer"
                     target="_blank"
                     className={cn(pill, "border-white/25 text-white hover:bg-white/10")}
@@ -318,7 +343,7 @@ export default async function GuestPortalPage({
                 ))}
                 {section.body ? (
                   <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
-                    {section.body}
+                    <bdi>{section.body}</bdi>
                   </p>
                 ) : null}
               </Tile>
@@ -326,18 +351,20 @@ export default async function GuestPortalPage({
             {p.property.houseManual ? (
               <Tile title={t("houseManual")}>
                 <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
-                  {p.property.houseManual}
+                  <bdi>{p.property.houseManual}</bdi>
                 </p>
               </Tile>
             ) : null}
-            <Tile title={t("checkOutTitle")}>
-              <p className="text-[13px] leading-relaxed text-muted">
-                {t("checkOutLine", {
-                  date: day(p.departureDate, locale),
-                  time: clock(p.property.checkOutTime),
-                })}
-              </p>
-            </Tile>
+            {p.guide.some((section) => section.kind === "departure") ? null : (
+              <Tile title={t("checkOutTitle")}>
+                <p className="text-[13px] leading-relaxed text-muted">
+                  {t("checkOutLine", {
+                    date: day(p.departureDate, locale),
+                    time: clock(p.property.checkOutTime),
+                  })}
+                </p>
+              </Tile>
+            )}
           </div>
 
           {/* the bill and the conversation */}
@@ -543,7 +570,9 @@ export default async function GuestPortalPage({
                         : "self-start bg-default",
                     )}
                   >
-                    <p className="whitespace-pre-wrap">{m.body}</p>
+                    <p className="whitespace-pre-wrap">
+                      <bdi>{m.body}</bdi>
+                    </p>
                     <span className="mt-0.5 block text-[11px] text-muted">
                       {m.direction === "inbound" ? t("you") : host} · {day(m.sentAt, locale)}
                     </span>

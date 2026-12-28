@@ -147,7 +147,14 @@ finding the fact and writing it down again is the work; the product has all thre
   interpolation (`{{guest.first_name}}`, `{{booking.arrival}}`,
   `{{unit.wifi_name}}`, `{{unit.access_instructions}}`, `{{property.address}}`), organised by
   category, filtered to the current channel, and previewed with real values before
-  sending.
+  sending. Values are written as a person would write them in the message's language: "Monday,
+  12 October 2026", "€1,240", the door code's hours on the clock of the place, the address as a
+  line. `{{booking.total}}` is everything the guest pays, fees and taxes included;
+  `{{booking.balance}}` is what they still owe the host, and has no value for a guest who paid
+  the channel; `{{property.contact_phone}}` is the number of §9.5a.
+- **MSG-19 A message with a hole is never sent.** An automation, whatever starts it, holds a
+  message back when one of its variables has no value, and says which one. Raw braces never reach
+  a guest.
 - **Multi-language templates** — a locale variant is auto-selected from the guest's
   language, with a manual override.
 - **Guest guide variables** — every section of the property's guest guide
@@ -271,6 +278,45 @@ Requirements:
   the reservation; direct-marketing consent lives with the guest's own contact
   details and email channel, never inside a Booking.com thread. The template
   editor warns on obvious promotional patterns.
+
+## 9.5a Letters: the emails that go out
+
+Personas: the `property_manager` whose name they carry; the guest, the owner and the teammate who
+read them.
+
+Guests who booked direct get an email when they booked, when their dates changed, when they
+cancelled or were cancelled, when a payment arrived, is due or was refused, when they left the
+checkout half done (opt-in), and when the host writes to them. Owners get their statement, the team
+its invitations, sign-in links, reports and billing notices.
+
+- **MSG-20 A letter is the host's.** It carries the host's name, colour, photo of the place, phone
+  number and signature, and never the product's. Answers go to the host's address. Without an
+  address the letter points to the guest page, where a message reaches the inbox. One contact serves
+  all places; a place has its own colour (the booking site's).
+- **MSG-21 It is written for its reader**: guests in eight languages (en, fr, es, pt, it, de, nl,
+  ar), accounts in three (en, fr, ar); dates, amounts and addresses the way that language writes
+  them; Arabic right to left. One question, one button. It reads the same with pictures blocked, in
+  dark mode, on a phone and as plain text.
+- **MSG-22 Asked for with the change, written after it.** The letter is an outbox event in the
+  transaction that caused it. It is written after commit from what the booking is by then, so two
+  quick changes tell one truth, and a rolled-back change sends nothing. A mail service that does not
+  answer is asked again for about half an hour; an address it refuses is not. One recipient who
+  cannot be reached never stops the others.
+- **MSG-23 The host sees what goes out before a guest does.** Settings → Guest emails shows every
+  letter as it will arrive, with a place, a language and a phone or computer to look at it with. It
+  follows the contact and the signature while they are typed, and "Send me this one" sends it to the
+  reader's own address. `property:update` over the organization; the page says when this server has
+  no mail service yet.
+- **MSG-24 Any mail server.** `MAIL_TRANSPORT` is `resend` (over HTTPS, also on Cloudflare), `smtp`
+  (`SMTP_URL`, self-hosted) or `console`, which only writes to the log.
+
+How it is made: `packages/core/src/mail` holds the words and one layout (`writeMail` turns a
+template name, a language and plain values into subject, HTML, text and files; pure, tested over
+every letter and language). `packages/runtime` sends. `packages/jobs/src/guest-mail.ts` and
+`account-mail.ts` gather the values. Sign-in links and invitations are the exception to MSG-22:
+their token must not be stored in the outbox, so they are sent in place.
+Not built: a letter's own words cannot be rewritten (templates and automations are for that), and
+no letter carries an attachment besides the calendar file and the scheduled report.
 
 ## 9.6 Beyond OTA channels (v2)
 

@@ -1,5 +1,5 @@
 import type { Clock, Crypto } from "@pms/core";
-import { DrizzleOwnerRepository, moneyInSql, rawRows, sql, type Tx } from "@pms/db";
+import { DrizzleOwnerRepository, moneyInSql, rawRows, sql, type Tx, inTurn } from "@pms/db";
 
 /**
  * Everything about money that is waiting on a person (spec 11 §11.5b).
@@ -78,16 +78,16 @@ export async function moneyQueue(
 ): Promise<MoneyQueue> {
   const owners = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
   const today = deps.clock.today("UTC").toString();
-  const [drafts, approved, sent, expenses, paidPayouts] = await Promise.all([
-    owners.statements({ state: "draft" }),
-    owners.statements({ state: "approved" }),
-    owners.statements({ state: "sent" }),
-    owners.listExpenses({ state: "submitted" }),
-    owners.payouts({ state: "paid" }),
+  const [drafts, approved, sent, expenses, paidPayouts] = await inTurn([
+    () => owners.statements({ state: "draft" }),
+    () => owners.statements({ state: "approved" }),
+    () => owners.statements({ state: "sent" }),
+    () => owners.listExpenses({ state: "submitted" }),
+    () => owners.payouts({ state: "paid" }),
   ]);
   const openPayouts = (
-    await Promise.all(
-      ["pending", "awaiting_approval", "failed"].map((state) => owners.payouts({ state })),
+    await inTurn(
+      ["pending", "awaiting_approval", "failed"].map((state) => () => owners.payouts({ state })),
     )
   ).flat();
   // a statement the owner has seen with no payout row at all is owed money just as loudly

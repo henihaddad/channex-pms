@@ -8,6 +8,7 @@ import {
 } from "@pms/db";
 import {
   applyDirectRevision,
+  askConfirmation,
   bookStaffStay,
   cancelFeeNow,
   cancelStay,
@@ -98,7 +99,7 @@ export async function cancelDirectBooking(
   ctx: ActorCtx,
   bookingId: string,
   propertyId: string,
-  opts: { waiveFee?: boolean } = {},
+  opts: { waiveFee?: boolean; tell?: boolean } = {},
 ): Promise<{ cancellationFeeMinor: number; refundMinor: number; currency: string }> {
   const c = await container();
   const d = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).detail(bookingId);
@@ -128,5 +129,7 @@ export async function cancelDirectBooking(
     reason: "Cancelled by the host",
     createdBy: ctx.userId,
   });
+  if (opts.tell)
+    await askConfirmation(c, ctx.tx, ctx.orgId, bookingId, { cancelled: { feeMinor, backMinor } });
   return { cancellationFeeMinor: feeMinor, refundMinor: backMinor, currency: d.currency };
 }

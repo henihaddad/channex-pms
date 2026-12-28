@@ -1880,6 +1880,30 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/settings/guest-emails/guest-emails.actions.ts",
+    "export": "loadGuestEmails",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "org:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/settings/guest-emails/guest-emails.actions.ts",
+    "export": "saveGuestContact",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "org:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/settings/guest-emails/guest-emails.actions.ts",
+    "export": "sendMeALetter",
+    "kind": "action",
+    "wrapper": "withPermission.outside",
+    "permission": "org:read",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/settings/members/members.actions.ts",
     "export": "inviteMember",
     "kind": "action",

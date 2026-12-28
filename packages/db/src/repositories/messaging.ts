@@ -1,11 +1,14 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
+  bookingBalance,
   firstResponseDue,
   guestGuideVariables,
   Id,
   matchesView,
   HOUSE_ASKS,
   normaliseSections,
+  owedMinor,
+  parseHostContact,
   providerCode,
   slaState,
   storedTriage,
@@ -33,6 +36,7 @@ import {
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { HOUSE_TIMES } from "./operations.js";
+import { DrizzleTermsRepository } from "./terms.js";
 
 export interface ThreadRow {
   id: string;
@@ -220,8 +224,8 @@ export interface QueuedOutbound {
   body: string;
   attempts: number;
   attachmentProviderRefs: string[];
-  guestEmail: string | null;
-  guestName: string;
+  /** The stay a direct thread is about: its guest is written to by mail. */
+  bookingId: string | null;
 }
 
 export interface RuleRow extends AutomationRule {
@@ -313,14 +317,15 @@ export class DrizzleMessagingRepository {
       sql`select id, state from message_thread where property_id = ${propertyId} and provider_thread_id = ${t.id}`,
     );
     if (!existing && booking) {
-      // an automation wrote first through `booking:<id>`; adopt the provider's thread id
+      // we wrote first through `booking:<id>`: from now on it is the provider's thread, and an
+      // answer goes back the way the guest wrote
       const [placeholder] = await rawRows<{ id: string; state: string }>(
         this.tx,
         sql`select id, state from message_thread where property_id = ${propertyId} and provider_thread_id = ${"booking:" + t.bookingId}`,
       );
       if (placeholder) {
         await this.tx.execute(
-          sql`update message_thread set provider_thread_id = ${t.id} where id = ${placeholder.id}`,
+          sql`update message_thread set provider_thread_id = ${t.id}, provider = ${provider} where id = ${placeholder.id}`,
         );
         existing = placeholder;
       }
@@ -1126,14 +1131,13 @@ export class DrizzleMessagingRepository {
       property_id: string;
       body_enc: string;
       attempts: number;
-      guest_name_enc: string | null;
-      email_enc: string | null;
+      booking_id: string | null;
       refs: string[] | null;
     }>(
       this.tx,
-      sql`select m.id, m.thread_id, t.provider_thread_id, t.provider, t.property_id, m.body_enc, m.attempts, t.guest_name_enc, g.email_enc,
+      sql`select m.id, m.thread_id, t.provider_thread_id, t.provider, t.property_id, m.body_enc, m.attempts, t.booking_id,
             (select array_agg(a.provider_ref) from attachment a where a.message_id = m.id and a.provider_ref is not null) as refs
-          from message m join message_thread t on t.id = m.thread_id left join guest g on g.id = t.guest_id
+          from message m join message_thread t on t.id = m.thread_id
           where m.kind = 'guest_message' and m.direction = 'outbound' and m.delivery_state = 'queued'
           order by m.sent_at asc limit ${limit}`,
     );
@@ -1148,8 +1152,7 @@ export class DrizzleMessagingRepository {
         body: await this.crypto.open(r.body_enc),
         attempts: r.attempts,
         attachmentProviderRefs: r.refs ?? [],
-        guestEmail: r.email_enc ? await this.crypto.open(r.email_enc) : null,
-        guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : "Guest",
+        bookingId: r.booking_id,
       });
     return out;
   }
@@ -1746,7 +1749,7 @@ export class DrizzleMessagingRepository {
     const [b] = await rawRows<{
       arrival_date: string;
       departure_date: string;
-      total_amount_minor: number;
+      timezone: string;
       currency: string;
       ota_reservation_code: string | null;
       channex_booking_id: string;
@@ -1757,6 +1760,7 @@ export class DrizzleMessagingRepository {
       property_title: string;
       address: Record<string, string>;
       settings: Record<string, unknown>;
+      host_contact: unknown;
       unit_name: string | null;
       unit_access: Record<string, string> | null;
       unit_attributes: Record<string, string> | null;
@@ -1769,8 +1773,9 @@ export class DrizzleMessagingRepository {
       this.tx,
       sql`select coalesce(b.agreed_checkin, (select check_in_time from policy where property_id = p.id order by id limit 1), ${HOUSE_TIMES.checkIn}) as check_in,
             coalesce(b.agreed_checkout, (select check_out_time from policy where property_id = p.id order by id limit 1), ${HOUSE_TIMES.checkOut}) as check_out,
-            b.arrival_date::text, b.departure_date::text, b.total_amount_minor, b.currency, b.ota_reservation_code, b.channex_booking_id,
+            b.arrival_date::text, b.departure_date::text, p.timezone, b.currency, b.ota_reservation_code, b.channex_booking_id,
             p.id as property_id, g.name_enc, g.surname_enc, g.language, p.title as property_title, p.address, p.settings,
+            (select o.settings -> 'guest_contact' from organization o where o.id = p.org_id) as host_contact,
             u.name as unit_name, u.access as unit_access, u.attributes as unit_attributes,
             ac.value_enc as code_enc, ac.valid_from::text, ac.valid_to::text
           from booking b join property p on p.id = b.property_id
@@ -1784,10 +1789,23 @@ export class DrizzleMessagingRepository {
     const nights = Math.round(
       (Date.parse(b.departure_date) - Date.parse(b.arrival_date)) / 86_400_000,
     );
-    const money = (minor: number) => `${(minor / 100).toFixed(2)} ${b.currency}`;
+    const price = (await new DrizzleTermsRepository(this.tx, this.orgId).stay(bookingId))!;
+    const sum = {
+      status: price.status,
+      paymentCollect: price.paymentCollect,
+      totalMinor: price.nightsMinor,
+      roomChargesMinor: price.roomChargesMinor,
+      otherChargesMinor: price.otherChargesMinor,
+    };
+    const balance = bookingBalance({ ...sum, paidMinor: price.receivedMinor });
+    const money = (minor: number) => ({ minor, currency: b.currency });
     const access = b.unit_access ?? {};
     const attrs = b.unit_attributes ?? {};
-    const settings = b.settings;
+    // the place's own number where one was set, else the one the host gives all guests
+    const phone =
+      typeof b.settings.contact_phone === "string"
+        ? b.settings.contact_phone
+        : parseHostContact(b.host_contact).phone;
     // The guest guide as `{{guide.*}}` (spec 10 §10.6b). Only a published guide feeds a
     // template: GUIDE-1 holds whether the words reach the guest through the portal or a
     // message. The guest's own language first, then the org's fallback.
@@ -1807,6 +1825,7 @@ export class DrizzleMessagingRepository {
       b.language,
     );
     const ctx: TemplateContext = {
+      timezone: b.timezone,
       guest: {
         first_name: b.name_enc ? await this.crypto.open(b.name_enc) : "Guest",
         ...(b.surname_enc ? { last_name: await this.crypto.open(b.surname_enc) } : {}),
@@ -1816,7 +1835,9 @@ export class DrizzleMessagingRepository {
         arrival: b.arrival_date,
         departure: b.departure_date,
         nights,
-        total: money(Number(b.total_amount_minor)),
+        // a channel that collects has the nights in its own total; the rest is on our bill
+        total: money(owedMinor(sum) + (price.paymentCollect === "ota" ? price.nightsMinor : 0)),
+        ...(balance.kind === "due" ? { balance: money(balance.dueMinor) } : {}),
         reference: b.ota_reservation_code ?? b.channex_booking_id,
       },
       unit: {
@@ -1827,13 +1848,11 @@ export class DrizzleMessagingRepository {
       },
       property: {
         name: b.property_title,
-        address: Object.values(b.address).filter(Boolean).join(", "),
+        address: b.address,
         // this guest's own hours when others were agreed, else the property's
         check_in_time: b.check_in.slice(0, 5),
         check_out_time: b.check_out.slice(0, 5),
-        ...(typeof settings.contact_phone === "string"
-          ? { contact_phone: settings.contact_phone }
-          : {}),
+        ...(phone ? { contact_phone: phone } : {}),
       },
       access: {
         ...(b.code_enc ? { code: await this.crypto.open(b.code_enc) } : {}),

@@ -34,7 +34,9 @@ console tracks the five steps to the first pushed rate.
 | `PMS_SESSION_KEY`                | Signs access tokens                                                                                 |
 | `CHANNEX_API_KEY`, `CHANNEX_ENV` | Provider credentials; without a key the in-memory FakeProvider runs (development only)              |
 | `NEXT_PUBLIC_APP_URL`            | Public base URL used in mails and the booking widget                                                |
-| `MAIL_TRANSPORT`, `SMTP_URL`     | `console` or `smtp`                                                                                 |
+| `MAIL_TRANSPORT`                 | `smtp` with `SMTP_URL`, `resend` with `RESEND_API_KEY`, or `console` (writes mail to the log only)  |
+| `SMTP_URL`                       | Your mail server: `smtps://user:password@mail.example.com` (465), `smtp://…:587` (STARTTLS)         |
+| `MAIL_FROM`                      | The address mail comes from: `Your company <no-reply@example.com>`. Guests see the host's name      |
 | `STRIPE_SECRET_KEY`              | Enables Stripe for guest payments, owner payouts and (hosted mode) billing                          |
 | `WHOP_API_KEY`                   | Whop company key: guest payments and billing through Whop instead of Stripe (ADR-0014)              |
 | `PMS_MODE`                       | `hosted` turns on plans, quotas and billing; unset means self-hosted with everything included       |

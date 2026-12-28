@@ -1,15 +1,28 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { channelComparison, Money } from "@pms/core";
-import { asSystem, rawRows, sql, withoutTenant } from "@pms/db";
+import {
+  addressLine,
+  amenityId,
+  channelComparison,
+  distinctAmenities,
+  drawOf,
+  Money,
+  OTA_CHANNELS,
+  tellingAmenities,
+  type ChannelKey,
+} from "@pms/core";
+import { asSystem, placeColour, rawRows, sql, withoutTenant } from "@pms/db";
 import { searchPortfolio, type StorefrontResult } from "@pms/jobs";
 import { container } from "@/server/container";
+import { cn } from "@/components/ui";
+import { amenityName } from "@/lib/amenities";
 import { money, nightsBetween } from "@/lib/format";
 import { discountLabel } from "@/lib/stay-price";
 import { Eyebrow, Photo, tint } from "@/components/site";
 import { BookFooter, BookHeader } from "./chrome";
 import { searchLabels, stayRange } from "./labels";
-import { SearchForm, type SearchParams } from "./search-form";
+import { askedStay } from "./asked";
+import { SearchForm, wanted, type SearchParams } from "./search-form";
 
 export async function generateMetadata() {
   const t = await getTranslations("book");
@@ -29,53 +42,75 @@ export default async function StorefrontPage({
   searchParams: Promise<SearchParams & { org?: string }>;
 }) {
   const sp = await searchParams;
-  const [t, words, locale] = await Promise.all([
+  const [t, words, ta, locale] = await Promise.all([
     getTranslations("book"),
     getTranslations("stayPrice"),
+    getTranslations("amenities"),
     getLocale(),
   ]);
   const c = await container();
   const orgs = await withoutTenant(c.db.db, (tx) =>
-    rawRows<{ org_id: string; name: string }>(
+    rawRows<{ org_id: string; name: string; colour: string | null }>(
       tx,
-      sql`select distinct s.org_id, o.name from booking_engine_settings s join organization o on o.id = s.org_id where s.enabled ${sp.org ? sql`and s.org_id = ${sp.org}` : sql``} order by o.name`,
+      sql`select distinct s.org_id, o.name, ${placeColour(sql`null::uuid`, sql`o.id`)} as colour from booking_engine_settings s join organization o on o.id = s.org_id where s.enabled ${sp.org ? sql`and s.org_id = ${sp.org}` : sql``} order by o.name`,
     ),
   );
-  const adults = Number(sp.adults ?? 2);
-  const children = Number(sp.children ?? 0);
-  const pets = Number(sp.pets ?? 0);
-  const q =
-    sp.arrival && sp.departure
-      ? {
-          arrivalDate: sp.arrival,
-          departureDate: sp.departure,
-          adults,
-          children,
-          pets,
-          promoCode: sp.promo ?? null,
-        }
-      : null;
-  const attributes = ([] as string[])
-    .concat(sp.attributes ?? [])
-    .flatMap((a) => a.split(","))
-    .filter(Boolean);
+  // the places may lie in several time zones: a day is over here once it is over everywhere
+  const { q, adults, children, problem } = askedStay(sp, c.clock.today("Etc/GMT+12").toString());
   // one search per organization, side by side: the page waits for the slowest, not the sum
-  const results: StorefrontResult[] = (
+  const answers: StorefrontResult[] = (
     await Promise.all(
-      orgs.map((o) =>
-        asSystem(c.db.db, o.org_id, (tx) => searchPortfolio(c, tx, o.org_id, q, { attributes })),
-      ),
+      orgs.map((o) => asSystem(c.db.db, o.org_id, (tx) => searchPortfolio(c, tx, o.org_id, q))),
     )
   ).flat();
-  const allAttributes = [...new Set(results.flatMap((r) => r.property.settings.attributes))].sort();
-  const mapped = results.filter((r) => r.property.settings.lat && r.property.settings.lng);
-  const query = new URLSearchParams(
-    Object.entries(sp).filter(([k, v]) => k !== "attributes" && typeof v === "string" && v) as [
-      string,
-      string,
-    ][],
-  ).toString();
-  const org = orgs.length === 1 ? { id: orgs[0]!.org_id, name: orgs[0]!.name } : null;
+  // other dates are for when nobody has a place on the ones asked for
+  const free = answers.filter((r) => r.instead === null);
+  const found = free.length > 0 ? free : answers;
+  // the choices come from everything that is free, so that one filter never hides the others
+  const telling = tellingAmenities(found.map((r) => r.property.amenities));
+  const asked = wanted(sp);
+  const has = (r: StorefrontResult, amenity: string) =>
+    r.property.amenities.some((a) => amenityId(a) === amenityId(amenity));
+  const townOf = (r: StorefrontResult) => r.property.address.city?.trim() ?? "";
+  const towns = [...new Set(found.map(townOf).filter(Boolean))]
+    .map((name) => ({ name, count: found.filter((r) => townOf(r) === name).length }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const town = towns.some((x) => x.name === sp.town) ? sp.town : undefined;
+  const results = found.filter(
+    (r) => (!town || townOf(r) === town) && asked.every((a) => has(r, a)),
+  );
+  const kept = (drop: string[]) =>
+    new URLSearchParams(
+      Object.entries(sp).flatMap(([k, v]) =>
+        drop.includes(k) ? [] : [v ?? []].flat().map((x) => [k, x] as [string, string]),
+      ),
+    );
+  const elsewhen = found.length > 0 && found[0]!.instead !== null;
+  /** The way to a place, with the dates its price is for. */
+  const on = (r: StorefrontResult) => {
+    const next = kept(["with", "attributes", "town", "error"]);
+    if (r.instead) {
+      next.set("arrival", r.instead.arrivalDate);
+      next.set("departure", r.instead.departureDate);
+    }
+    return next;
+  };
+  const inTown = (name: string | null) => {
+    const next = kept(["town", "error"]);
+    if (name) next.set("town", name);
+    return `/book?${next.toString()}#stays`;
+  };
+  // "the best price is here" is said only where a channel really shows the same nights for more
+  const dearer = OTA_CHANNELS.map((channel) => ({
+    channel,
+    places: found.filter((r) => comparisonOf(r)?.channel === channel).length,
+  })).reduce((a, b) => (b.places > a.places ? b : a), { channel: null, places: 0 } as {
+    channel: ChannelKey | null;
+    places: number;
+  }).channel;
+  const [only] = orgs;
+  const org =
+    only && orgs.length === 1 ? { id: only.org_id, name: only.name, colour: only.colour } : null;
   const embed = Boolean(sp.embed);
   const nights = q ? nightsBetween(q.arrivalDate, q.departureDate) : 0;
   const party = [
@@ -91,8 +126,16 @@ export default async function StorefrontPage({
             <div className="flex max-w-[760px] flex-col gap-2.5" id="top">
               <Eyebrow>{t("eyebrow")}</Eyebrow>
               <h1 className="font-display text-[34px] leading-[1.04] font-extrabold tracking-[-0.025em] text-foreground sm:text-[52px] sm:leading-[1.02]">
-                <span className="sm:hidden">{t("heroShort")}</span>
-                <span className="max-sm:hidden">{t("hero")}</span>
+                {dearer ? (
+                  <>
+                    <span className="sm:hidden">{t("heroCheaperShort")}</span>
+                    <span className="max-sm:hidden">
+                      {t("heroCheaper", { channel: t(`channel.${dearer}`) })}
+                    </span>
+                  </>
+                ) : (
+                  t("hero")
+                )}
               </h1>
               <p className="max-w-[600px] text-[17px] leading-normal text-muted max-sm:hidden">
                 {t("lead")}
@@ -101,9 +144,22 @@ export default async function StorefrontPage({
             <SearchForm
               action="/book"
               sp={sp}
-              attributes={allAttributes}
+              filters={distinctAmenities([...telling, ...asked]).map((a) => ({
+                value: a,
+                label: amenityName(a, ta),
+                picked: asked.some((x) => amenityId(x) === amenityId(a)),
+              }))}
               labels={searchLabels(t)}
             />
+            {problem ? (
+              <p
+                role="status"
+                className="text-sm font-semibold text-danger"
+                data-testid="dates-problem"
+              >
+                {t(`datesProblem.${problem}`)}
+              </p>
+            ) : null}
           </div>
         </div>
         <section id="stays" aria-labelledby="results-title" className="px-4 pb-14 sm:px-6">
@@ -114,7 +170,7 @@ export default async function StorefrontPage({
                 className="font-display text-[22px] font-bold tracking-[-0.02em] text-foreground sm:text-[26px]"
               >
                 {q
-                  ? t("placesFor", {
+                  ? t(elsewhen ? "noneFor" : "placesFor", {
                       count: results.length,
                       range: stayRange(q.arrivalDate, q.departureDate, locale),
                     })
@@ -122,10 +178,41 @@ export default async function StorefrontPage({
               </h2>
               {results.length > 0 ? (
                 <p className="text-sm text-muted">
-                  {q ? t("wholePriceFor", { nights, party }) : t("perNightFrom")}
+                  {elsewhen
+                    ? t("nearestDates")
+                    : q
+                      ? t("wholePriceFor", { nights, party })
+                      : t("perNightFrom")}
                 </p>
               ) : null}
             </div>
+            {towns.length > 1 ? (
+              <nav aria-label={t("where")} data-testid="towns">
+                <ul className="flex flex-wrap gap-2 text-[13px] font-semibold">
+                  {[{ name: null, count: found.length }, ...towns].map((x) => {
+                    const here = (x.name ?? undefined) === town;
+                    return (
+                      <li key={x.name ?? ""}>
+                        <Link
+                          href={inTown(x.name)}
+                          scroll={false}
+                          aria-current={here ? "true" : undefined}
+                          className={cn(
+                            "inline-flex min-h-8.5 items-center gap-1.5 rounded-full border px-3.5 pointer-coarse:min-h-11",
+                            here
+                              ? "border-foreground bg-foreground text-white"
+                              : "border-border bg-surface text-foreground hover:bg-default",
+                          )}
+                        >
+                          <bdi>{x.name ?? t("everywhere")}</bdi>
+                          <span className={here ? "text-white/70" : "text-muted"}>{x.count}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </nav>
+            ) : null}
             {results.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-border bg-surface px-5 py-8 text-center text-sm text-muted">
                 {q ? t("noResults") : t("noPlaces")}
@@ -140,16 +227,17 @@ export default async function StorefrontPage({
                   <PlaceCard
                     r={r}
                     tone={tint(String(i))}
-                    href={`/book/${r.property.id}${query ? `?${query}` : ""}`}
+                    href={`/book/${r.property.id}?${on(r).toString()}`}
                     t={t}
                     words={words}
                     locale={locale}
+                    special={drawOf(r.property.amenities, telling)}
+                    amenity={ta}
                     priority={i === 0}
                   />
                 </li>
               ))}
             </ul>
-            {mapped.length > 0 ? <Map results={mapped} label={t("map")} /> : null}
           </div>
         </section>
         {embed ? null : (
@@ -179,6 +267,18 @@ export default async function StorefrontPage({
 
 type T = Awaited<ReturnType<typeof getTranslations<"book">>>;
 
+/** The nights on their own, as a channel shows them: the fees are each channel's own. */
+const nightsOf = (r: StorefrontResult): number | null =>
+  r.quote ? r.quote.roomMinor : r.property.minRateMinor;
+
+/** What the same nights cost where the guest found the place, on the channel that adds most. */
+function comparisonOf(r: StorefrontResult) {
+  const minor = nightsOf(r);
+  return minor === null
+    ? null
+    : channelComparison(Money.of(minor, r.property.currency), r.property.markupBps);
+}
+
 /**
  * One place: photo with its badge, title and rating, where and who it sleeps, and the price.
  * With dates it is the whole price of the stay, fees and taxes in it (BE-1): the figure on the
@@ -191,6 +291,8 @@ function PlaceCard({
   t,
   words,
   locale,
+  special,
+  amenity,
   priority,
 }: {
   r: StorefrontResult;
@@ -199,24 +301,24 @@ function PlaceCard({
   t: T;
   words: Awaited<ReturnType<typeof getTranslations<"stayPrice">>>;
   locale: string;
+  special: string | undefined;
+  amenity: Awaited<ReturnType<typeof getTranslations<"amenities">>>;
   /** The first card: its photo is the page's largest paint. */
   priority?: boolean;
 }) {
   const p = r.property;
   const q = r.quote;
-  // what the same nights cost where the guest found the place; the fees are each channel's own
-  const nightsMinor = q ? q.roomMinor : p.minRateMinor;
-  const compare =
-    nightsMinor !== null ? channelComparison(Money.of(nightsMinor, p.currency), p.markupBps) : null;
+  const nightsMinor = nightsOf(r);
+  const compare = comparisonOf(r);
   const saved = q && compare ? compare.price.minor - (q.roomMinor - q.discountMinor) : 0;
   const badge = r.from?.directOnly
-    ? { text: t("directOnly"), cls: "bg-accent text-white" }
+    ? { text: t("directOnly"), cls: "bg-accent text-accent-foreground" }
     : r.from && p.kind === "multi_unit" && r.from.available <= 2
       ? { text: t("roomsLeft", { count: r.from.available }), cls: "bg-surface text-foreground" }
-      : p.settings.attributes[0]
-        ? { text: p.settings.attributes[0], cls: "bg-foreground text-white" }
+      : special
+        ? { text: amenityName(special, amenity), cls: "bg-foreground text-white" }
         : null;
-  const where = [p.address.city, p.address.country].filter(Boolean).join(", ");
+  const where = addressLine({ city: p.address.city, country: p.address.country }, locale);
   const facts = [where, p.sleeps ? t("sleeps", { count: p.sleeps }) : null].filter(Boolean);
   return (
     <Link
@@ -252,6 +354,11 @@ function PlaceCard({
         <div className="mt-1.5 text-[15px]">
           {q ? (
             <>
+              {r.instead ? (
+                <p className="mb-0.5 font-semibold text-accent" data-testid="other-date">
+                  {stayRange(r.instead.arrivalDate, r.instead.departureDate, locale)}
+                </p>
+              ) : null}
               <p>
                 <strong
                   className="text-[19px] font-extrabold tracking-[-0.01em]"
@@ -303,29 +410,5 @@ function PlaceCard({
         </div>
       </div>
     </Link>
-  );
-}
-
-/** A dependency-free map: positions normalised into an SVG, so no tile server is ever contacted (BE-11). */
-function Map({ results, label }: { results: StorefrontResult[]; label: string }) {
-  const lats = results.map((r) => Number(r.property.settings.lat));
-  const lngs = results.map((r) => Number(r.property.settings.lng));
-  const span = (xs: number[]) => Math.max(0.01, Math.max(...xs) - Math.min(...xs));
-  const x = (lng: number) => 20 + ((lng - Math.min(...lngs)) / span(lngs)) * 560;
-  const y = (lat: number) => 280 - ((lat - Math.min(...lats)) / span(lats)) * 240;
-  return (
-    <figure className="rounded-[18px] border border-border bg-surface p-3">
-      <svg viewBox="0 0 600 300" role="img" aria-label={label} className="h-48 w-full">
-        {results.map((r, i) => (
-          <g key={r.property.id}>
-            <circle cx={x(lngs[i]!)} cy={y(lats[i]!)} r={6} className="fill-accent" />
-            <text x={x(lngs[i]!) + 9} y={y(lats[i]!) + 4} className="fill-foreground text-xs">
-              {r.property.title}
-            </text>
-          </g>
-        ))}
-      </svg>
-      <figcaption className="text-xs text-muted">{label}</figcaption>
-    </figure>
   );
 }

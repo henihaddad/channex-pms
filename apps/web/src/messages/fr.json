@@ -309,7 +309,7 @@
     "allMetrics": "Tous les indicateurs",
     "moreAlerts": "{n} de plus",
     "inSync": "Tous les canaux sont synchronisés",
-    "syncIssues": "{n} nuits à vérifier",
+    "syncIssues": "{n, plural, one {# nuit à vérifier} other {# nuits à vérifier}}",
     "revenueToday": "Revenu du jour",
     "unitsTonight": "{sold} sur {total, plural, one {# unité} other {# unités}}",
     "activity": "Activité",
@@ -889,10 +889,10 @@
         "later": "À l'activation"
       },
       "listed": "{count} listés",
-      "nights": "{count} nuits",
+      "nights": "{count, plural, one {# nuit} other {# nuits}}",
       "weekends": "{price} le week-end",
-      "pricedNights": "{count} nuits tarifées",
-      "blocked": "{count} nuits bloquées",
+      "pricedNights": "{count, plural, one {# nuit tarifée} other {# nuits tarifées}}",
+      "blocked": "{count, plural, one {# nuit bloquée} other {# nuits bloquées}}",
       "onActivation": "Importées à l'activation",
       "submit": "Importer exactement ceci",
       "download": "Télécharger ce tableau",
@@ -1372,7 +1372,7 @@
       "colOurs": "Votre chambre et votre plan tarifaire",
       "colTheirs": "Chambre et tarif sur le canal",
       "colSuggestion": "Suggestion",
-      "guests": "{n} voyageurs",
+      "guests": "{n, plural, one {# voyageur} other {# voyageurs}}",
       "derived": "dérivé",
       "notMatched": "Non associée",
       "match": "{pct} % de correspondance",
@@ -1535,11 +1535,11 @@
     "phase": {
       "arrivesToday": "arrive aujourd’hui",
       "arrivesTomorrow": "arrive demain",
-      "arrivesIn": "arrive dans {days} jours",
+      "arrivesIn": "arrive dans {days, plural, one {# jour} other {# jours}}",
       "inHouse": "sur place",
       "departsToday": "part aujourd’hui",
       "leftYesterday": "parti hier",
-      "leftAgo": "parti il y a {days} jours"
+      "leftAgo": "parti il y a {days, plural, one {# jour} other {# jours}}"
     },
     "party": {
       "adults": "{n, plural, one {# adulte} other {# adultes}}",
@@ -2103,7 +2103,9 @@
       "rest": "Selon votre politique, les frais sont de {fee}. Vous gardez les {paid} déjà payés, et {name} doit encore {rest}.",
       "back": "{name} récupère {back}.",
       "waive": "Ne rien facturer",
-      "waiveBack": "{name} récupère alors {back}."
+      "waiveBack": "{name} récupère alors {back}.",
+      "tell": "Prévenir {name} de l’annulation par e-mail",
+      "tellHint": "Avec ce que vous gardez et ce qui est remboursé."
     },
     "told": {
       "too": "Prévenir aussi {channel}",
@@ -2768,7 +2770,7 @@
       "byProperty": "Par logement",
       "reviewGuest": "Évaluer le client",
       "yesterday": "hier",
-      "daysAgo": "il y a {n} jours"
+      "daysAgo": "{n, plural, one {il y a # jour} other {il y a # jours}}"
     },
     "guestReplied": "Le client a répondu {ago} · objectif {target} min",
     "direct": "Direct"
@@ -2982,11 +2984,11 @@
     "generate": "Génération",
     "generateWhen": "Chaque nuit, un brouillon pour chaque contrat dont la période est close : le 1er du mois pour les contrats mensuels.",
     "sendLabel": "Envoi",
-    "sendAuto": "Après mon approbation, automatiquement après {n} jours",
+    "sendAuto": "Après mon approbation, automatiquement après {n, plural, one {# jour} other {# jours}}",
     "sendManual": "Seulement quand j'appuie sur Envoyer",
     "ownerStatement": "Relevé propriétaire",
-    "occupancy": "{n} nuits occupées sur {days} · {pct} %",
-    "nightsBooked": "{n} nuits réservées",
+    "occupancy": "{n, plural, one {# nuit occupée} other {# nuits occupées}} sur {days} · {pct} %",
+    "nightsBooked": "{n, plural, one {# nuit réservée} other {# nuits réservées}}",
     "revenue": "Revenu",
     "reservation": "Réservation",
     "nightsIn": "Nuits en {month}",
@@ -2995,7 +2997,7 @@
     "net": "Net",
     "noRevenue": "Aucune nuit passée sur cette période.",
     "nightsN": "{n, plural, one {# nuit} other {# nuits}}",
-    "nightsPartial": "{n} nuits ({inPeriod} dans la période)",
+    "nightsPartial": "{n, plural, one {# nuit} other {# nuits}} ({inPeriod} dans la période)",
     "expensesAndFees": "Dépenses et autres lignes",
     "item": "Poste",
     "noOtherLines": "Aucune dépense ni autre ligne.",
@@ -3425,9 +3427,8 @@
     "directOnly": "Tarif direct uniquement",
     "book": "Réserver",
     "extras": "Options",
-    "roomsLeft": "{count} restant(s)",
+    "roomsLeft": "{count, plural, one {Plus que # chambre} other {Plus que # chambres}}",
     "attributes": "Filtres",
-    "map": "Carte",
     "properties": "Hébergements",
     "checkoutTitle": "Presque terminé",
     "holdUntil": "Cette chambre est réservée pour vous jusqu'à {time}.",
@@ -3472,12 +3473,10 @@
     "myBooking": "Ma réservation",
     "engineBy": "Site de réservation par",
     "eyebrow": "Réservation directe · sans commission",
-    "hero": "Les mêmes logements que sur Airbnb. Le meilleur prix est ici.",
-    "heroShort": "Les mêmes logements. Le meilleur prix est ici.",
+    "hero": "Réservez directement auprès de ceux qui s’occupent du logement.",
     "lead": "Confirmation immédiate, l'hôte au bout du fil, et un seul prix, frais et taxes compris.",
     "dates": "Dates",
     "guests": "Voyageurs",
-    "optional": "Facultatif",
     "adultCount": "{count, plural, one {# adulte} other {# adultes}}",
     "childCount": "{count, plural, =0 {sans enfant} one {# enfant} other {# enfants}}",
     "places": "{count, plural, one {# logement} other {# logements}}",
@@ -3485,7 +3484,7 @@
     "perNightFrom": "Prix par nuit, à partir de",
     "noPlaces": "Aucun logement n'est encore ouvert à la réservation directe.",
     "whyLead": "Les plateformes de réservation prennent 15 à 20 % de ce que vous payez. Ici, cela reste à ceux qui tiennent le lieu.",
-    "why1Title": "Le meilleur prix, chaque nuit",
+    "why1Title": "Un seul prix, tout compris",
     "why1Body": "Le prix affiché est le prix complet du séjour, frais et taxes compris. Rien ne s'ajoute à la fin.",
     "why2Title": "L'hôte au bout du fil",
     "why2Body": "Vos messages vont à ceux qui vous remettent les clés, pas à un centre d'appels.",
@@ -3586,7 +3585,32 @@
     "confirmedSent": "Nous vous avons aussi envoyé tout cela par e-mail, avec le lien vers votre page de réservation.",
     "openBooking": "Ouvrir votre page de réservation",
     "openBookingHint": "Vous pourrez y écrire à votre hôte, ajouter des options, indiquer votre heure d'arrivée et voir le code d'accès le moment venu.",
-    "address": "Adresse"
+    "address": "Adresse",
+    "where": "Où",
+    "everywhere": "Partout",
+    "photoOf": "{title}, photo {n} sur {count}",
+    "photos": "Photos",
+    "photoNext": "Photo suivante",
+    "photoBack": "Photo précédente",
+    "photoClose": "Fermer les photos",
+    "bookShort": "Réserver",
+    "nowOf": "{amount} maintenant",
+    "heroCheaper": "Les mêmes logements que sur {channel}. Le meilleur prix est ici.",
+    "heroCheaperShort": "Les mêmes logements. Le meilleur prix est ici.",
+    "noneFor": "Rien n’est libre du {range}",
+    "nearestDates": "Les dates libres les plus proches de chaque logement, prix complet",
+    "others": {
+      "lead": "Ces dates exactes ne sont pas réservables. Celles-ci le sont :",
+      "longer": "Un peu plus long",
+      "shorter": "Une partie de vos dates",
+      "earlier": "Plus tôt",
+      "later": "Plus tard"
+    },
+    "datesProblem": {
+      "one_date": "Choisissez les deux jours : l’arrivée et le départ.",
+      "order": "Le départ doit être après l’arrivée.",
+      "past": "Ce jour d’arrivée est passé. Choisissez-en un autre."
+    }
   },
   "guest": {
     "title": "Votre séjour",
@@ -3663,7 +3687,8 @@
     "payNow": "Payer maintenant",
     "payNowNamed": "Payer {amount} maintenant",
     "extraForStay": "{total} pour votre séjour ({price})",
-    "cancelBack": "{amount} vous sont remboursés sur votre carte."
+    "cancelBack": "{amount} vous sont remboursés sur votre carte.",
+    "callHost": "Appeler le <n>{phone}</n>"
   },
   "engine": {
     "title": "Site de réservation",
@@ -3673,7 +3698,7 @@
     "toggleOff": "Désactiver",
     "storefront": "Site de réservation",
     "openStorefront": "Ouvrir le site de réservation",
-    "invalidBanner": "Un montant n'a pas pu être lu : rien n'a été enregistré. Corrigez le champ signalé ci-dessous et enregistrez à nouveau.",
+    "invalidBanner": "Un champ n’a pas pu être lu, rien n’a donc été enregistré. Corrigez celui signalé ci-dessous et enregistrez à nouveau.",
     "invalidAmount": "Saisissez un nombre, par exemple 12,50 ou 7,5.",
     "settings": "Réglages du site",
     "guarantee": "Paiement à la réservation",
@@ -3688,10 +3713,8 @@
     "depositPercent": "Acompte (% du séjour)",
     "accessReveal": "Révéler le code d'accès (heures avant l'arrivée)",
     "description": "Description",
-    "attributes": "Attributs (séparés par des virgules : animaux, piscine, bureau)",
-    "lat": "Latitude",
-    "lng": "Longitude",
-    "themeColour": "Couleur du thème",
+    "attributes": "Équipements",
+    "themeColour": "Votre couleur",
     "houseManual": "Note d'arrivée sur le site de réservation",
     "houseManualHint": "L'arrivée, l'accès et le règlement intérieur sont désormais dans le guide voyageur, que chaque voyageur voit. Gardez cette note courte, ou laissez-la vide.",
     "openGuide": "Ouvrir le guide voyageur",
@@ -3745,11 +3768,18 @@
     "none": "Aucun",
     "group": {
       "payment": "À la réservation",
-      "look": "L'apparence du site",
-      "map": "Sur la carte",
-      "mapHint": "Montre aux clients où se trouve le logement.",
+      "look": "Ce que voient les clients",
       "guests": "Après la réservation"
-    }
+    },
+    "themeColourHint": "Sur votre site de réservation, la page de paiement, la page du client et dans les e-mails. Laissez-la vide pour vos autres logements : ils prennent celle-ci.",
+    "invalidColour": "Saisissez une couleur, par exemple #0f766e.",
+    "pickColour": "Choisir une couleur",
+    "colourExample": "Réserver",
+    "attributesHint": "Séparés par des virgules : piscine, animaux acceptés, espace de travail. Laissez vide pour montrer les équipements de l’annonce. Les clients les lisent dans leur langue et peuvent filtrer.",
+    "descriptionHint": "Laissez vide pour montrer la description de l’annonce.",
+    "spot": "Position exacte sur la carte",
+    "spotHint": "Collez les deux nombres qu’affiche une carte quand vous appuyez une seconde sur le lieu, ou le lien de sa page. Les clients reçoivent l’itinéraire une fois la réservation faite, jamais avant, et les tournées de ménage en tiennent compte.",
+    "invalidSpot": "Saisissez deux nombres, par exemple 38.71263, -9.12931, ou collez le lien d’une page de carte."
   },
   "billing": {
     "title": "Forfait et facturation",
@@ -4282,7 +4312,7 @@
     "kpiSourceScheduled": "récupéré chaque nuit à {at}, heure du logement",
     "kpiSourceManual": "envoyez un fichier quand vous voulez",
     "kpiLast": "Dernier import",
-    "kpiLastHint": "{n} nuits changées",
+    "kpiLastHint": "{n, plural, one {# nuit changée} other {# nuits changées}}",
     "kpiLastChecked": "vérifié il y a {when}, rien appliqué",
     "kpiNever": "rien d'importé pour l'instant",
     "kpiByHand": "Nuits fixées à la main",
@@ -4570,7 +4600,8 @@
     "team": "Équipe et rôles",
     "webhooks": "Webhooks et plugins",
     "api": "Connecter Claude et API",
-    "assistant": "Rédaction avec l'IA"
+    "assistant": "Rédaction avec l'IA",
+    "guestEmails": "E-mails aux clients"
   },
   "apiKeys": {
     "title": "Connecter Claude et API",
@@ -6152,5 +6183,147 @@
         "send": "Envoyer pour {count, plural, one {# logement} other {# logements}}"
       }
     }
+  },
+  "guestEmails": {
+    "title": "E-mails aux clients",
+    "lead": "Ce que reçoivent par e-mail ceux qui réservent chez vous : à votre nom, dans leur langue, avec la photo du logement. Airbnb, Booking.com et les autres écrivent eux-mêmes à leurs clients.",
+    "noPlace": "Ajoutez votre premier logement : les e-mails apparaîtront ici avec son nom et sa photo.",
+    "off": {
+      "title": "Ce serveur n’envoie pas encore d’e-mails",
+      "body": "Les clients ne reçoivent pas de confirmation, ni l’équipe et les propriétaires de lien de connexion. Donnez un compte de messagerie au serveur, puis redémarrez-le :"
+    },
+    "reach": {
+      "title": "Comment les clients vous joignent",
+      "email": "E-mail pour les réponses",
+      "emailHint": "Un client qui répond à l’un de ces e-mails écrit à cette adresse.",
+      "noEmail": "Sans adresse, les e-mails précisent que personne ne lit les réponses et renvoient à la page du client.",
+      "phone": "Téléphone",
+      "phoneHint": "Sous votre nom dans les e-mails, et sur la page de chaque client.",
+      "signature": "Signé par",
+      "signatureHint": "Par exemple « Maya, Saudade Stays ». Laissé vide, le nom de votre société.",
+      "wrong": {
+        "email": "Ce n’est pas une adresse e-mail.",
+        "phone": "Saisissez un numéro de téléphone, par exemple +351 210 000 000."
+      },
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "saved": "Enregistré. Le prochain e-mail en tient compte.",
+      "notYours": "Seul un propriétaire ou administrateur du compte peut modifier ceci."
+    },
+    "pick": {
+      "letter": "Ce qui part",
+      "language": "Langue",
+      "place": "Logement",
+      "size": "Affiché sur",
+      "desktop": "Ordinateur",
+      "phone": "Téléphone"
+    },
+    "letters": {
+      "confirmed": {
+        "name": "Réservation confirmée",
+        "when": "Part quand quelqu’un réserve sur votre site, et quand vous le cochez pour une réservation prise par téléphone."
+      },
+      "changed": {
+        "name": "Nouvelles dates",
+        "when": "Part quand vous changez les dates d’une réservation directe en laissant cochée la case d’envoi. L’événement dans l’agenda du client suit."
+      },
+      "cancelled": {
+        "name": "Réservation annulée",
+        "when": "Part quand un client annule sur sa page, ou quand vous annulez en laissant la case cochée. Il dit ce que vous gardez et ce qui est remboursé."
+      },
+      "received": {
+        "name": "Paiement reçu",
+        "when": "Part pour chaque paiement qui suit la réservation."
+      },
+      "due": {
+        "name": "Paiement attendu",
+        "when": "Part le jour où un montant est dû et qu’aucune carte n’est enregistrée, et quand vous demandez un paiement. Le bouton ouvre une page de paiement."
+      },
+      "reminder": {
+        "name": "Rappel de paiement",
+        "when": "Part une seule fois, trois jours après le premier, si rien n’a été payé."
+      },
+      "declined": {
+        "name": "Carte refusée",
+        "when": "Part quand la carte enregistrée pour la réservation est refusée, avec une page pour payer autrement."
+      },
+      "message": {
+        "name": "Votre message",
+        "when": "Ce que reçoit un client direct quand vous lui écrivez depuis la messagerie. Il répond sur sa page, et vous le lisez dans la messagerie."
+      },
+      "unfinished": {
+        "name": "Réservation inachevée",
+        "when": "Part une fois à quelqu’un qui s’est arrêté avant de payer et a accepté d’être contacté. À activer sur le site de réservation du logement."
+      }
+    },
+    "view": {
+      "from": "De",
+      "answers": "Réponses à",
+      "nobody": "Personne : le client est renvoyé à sa page",
+      "subject": "Objet",
+      "look": "Un client inventé dans votre propre logement. La photo et la couleur viennent de <a>son site de réservation</a>."
+    },
+    "copy": {
+      "send": "M’envoyer cet e-mail",
+      "sending": "Envoi…",
+      "sent": "Envoyé à {email}.",
+      "failed": "L’envoi a échoué. Vérifiez les réglages du serveur de messagerie."
+    }
+  },
+  "amenities": {
+    "wifi": "Wi-Fi",
+    "kitchen": "Cuisine",
+    "kitchenette": "Kitchenette",
+    "dishwasher": "Lave-vaisselle",
+    "washing_machine": "Lave-linge",
+    "dryer": "Sèche-linge",
+    "fridge": "Réfrigérateur",
+    "oven": "Four",
+    "microwave": "Micro-ondes",
+    "coffee_machine": "Machine à café",
+    "kettle": "Bouilloire",
+    "air_conditioning": "Climatisation",
+    "heating": "Chauffage",
+    "fan": "Ventilateur",
+    "fireplace": "Cheminée",
+    "tv": "Télévision",
+    "workspace": "Bureau pour travailler",
+    "iron": "Fer à repasser",
+    "hair_dryer": "Sèche-cheveux",
+    "linens": "Linge de lit",
+    "towels": "Serviettes",
+    "bathtub": "Baignoire",
+    "hot_tub": "Jacuzzi",
+    "sauna": "Sauna",
+    "pool": "Piscine",
+    "gym": "Salle de sport",
+    "garden": "Jardin",
+    "terrace": "Terrasse",
+    "balcony": "Balcon",
+    "barbecue": "Barbecue",
+    "sea_view": "Vue sur la mer",
+    "river_view": "Vue sur le fleuve",
+    "lake_view": "Vue sur le lac",
+    "mountain_view": "Vue sur la montagne",
+    "city_view": "Vue sur la ville",
+    "garden_view": "Vue sur le jardin",
+    "beachfront": "Accès direct à la plage",
+    "beach_nearby": "Plage à proximité",
+    "ski_access": "Skis aux pieds",
+    "parking": "Parking",
+    "ev_charger": "Borne de recharge",
+    "lift": "Ascenseur",
+    "step_free": "Accès de plain-pied",
+    "cot": "Lit bébé",
+    "high_chair": "Chaise haute",
+    "pets_welcome": "Animaux bienvenus",
+    "breakfast": "Petit-déjeuner",
+    "daily_cleaning": "Ménage quotidien",
+    "self_check_in": "Arrivée autonome",
+    "luggage": "Consigne à bagages",
+    "smoke_alarm": "Détecteur de fumée",
+    "first_aid": "Trousse de secours",
+    "bikes": "Vélos",
+    "surfboards": "Rangement pour planches de surf"
   }
 }

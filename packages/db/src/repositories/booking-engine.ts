@@ -1,7 +1,9 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import {
   activeHoldsByDate,
+  amenityId,
   channelKey,
+  distinctAmenities,
   parsePricingDefaults,
   type ChannelKey,
   type Markups,
@@ -24,6 +26,8 @@ import { rawRows, type Tx } from "../tenant.js";
 import { MARKUPS_IN_FORCE, markupsInForce } from "./channel-markup.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
+const texts = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string" && x.length > 0);
 
 export interface EngineSettings {
   propertyId: string;
@@ -49,6 +53,9 @@ export interface StorefrontProperty {
   timezone: string;
   address: Record<string, string>;
   settings: EngineSettings;
+  /** What the place has and how it is described: written for the site, else the listing's own. */
+  amenities: string[];
+  description: string | null;
   photos: Array<{ id: string; storageKey: string; kind: string }>;
   policy: {
     title: string;
@@ -222,7 +229,7 @@ export class DrizzleBookingEngineRepository {
       rating_sum: number;
       pricing: unknown;
       markups: Record<string, number> | null;
-      content_photos: unknown;
+      content: { photos?: unknown; amenities?: unknown; description?: unknown } | null;
       channels: string[] | null;
     }>(
       this.tx,
@@ -232,7 +239,7 @@ export class DrizzleBookingEngineRepository {
             (select count(*)::int from review rv where rv.property_id = p.id and not rv.hidden) as review_count,
             (select coalesce(sum(rv.rating), 0)::int from review rv where rv.property_id = p.id and not rv.hidden) as rating_sum,
             p.settings -> 'pricing' as pricing, ${MARKUPS_IN_FORCE} as markups,
-            p.settings #> '{content,photos}' as content_photos,
+            p.settings -> 'content' as content,
             (select array_agg(distinct cc.adapter_code) from channel_connection cc
               where cc.property_id = p.id and cc.archived_at is null and cc.adapter_code <> 'direct' and cc.state in ('active', 'mapped')) as channels
           from property p join booking_engine_settings bes on bes.property_id = p.id
@@ -242,14 +249,18 @@ export class DrizzleBookingEngineRepository {
     const out: StorefrontProperty[] = [];
     for (const r of rows) {
       const settings = await this.settings(r.id);
+      // what the listing says, unless the host wrote something for the site itself
+      const amenities = distinctAmenities(
+        settings.attributes.length > 0 ? settings.attributes : texts(r.content?.amenities),
+      );
       if (
         filter.attributes?.length &&
-        !filter.attributes.every((a) => settings.attributes.includes(a))
+        !filter.attributes.every((a) => amenities.some((b) => amenityId(b) === amenityId(a)))
       )
         continue;
       const photos = await rawRows<{ id: string; storage_key: string; kind: string }>(
         this.tx,
-        sql`select id, storage_key, kind from photo where property_id = ${r.id} order by position limit 12`,
+        sql`select id, storage_key, kind from photo where property_id = ${r.id} order by position limit 40`,
       );
       const [policy] = await rawRows<{
         title: string;
@@ -268,13 +279,14 @@ export class DrizzleBookingEngineRepository {
         timezone: r.timezone,
         address: r.address,
         settings,
+        amenities,
+        description: settings.description ?? texts([r.content?.description])[0] ?? null,
         // uploaded photos first; a listing imported with photo URLs in its content uses those
         photos:
           photos.length > 0
             ? photos.map((p) => ({ id: p.id, storageKey: p.storage_key, kind: p.kind }))
-            : (Array.isArray(r.content_photos) ? r.content_photos : [])
-                .filter((u): u is string => typeof u === "string" && u.length > 0)
-                .slice(0, 12)
+            : texts(r.content?.photos)
+                .slice(0, 40)
                 .map((u, i) => ({ id: `content-${String(i)}`, storageKey: u, kind: "photo" })),
         kind: r.kind,
         sleeps: r.sleeps === null ? null : num(r.sleeps),
@@ -583,6 +595,7 @@ export class DrizzleBookingEngineRepository {
       propertyId: string;
       guest: NonNullable<HoldRow["guest"]>;
       arrivalDate: string;
+      departureDate: string;
       locale: string;
     }>
   > {
@@ -591,10 +604,11 @@ export class DrizzleBookingEngineRepository {
       property_id: string;
       guest_enc: string;
       arrival_date: string;
+      departure_date: string;
       locale: string;
     }>(
       this.tx,
-      sql`select id, property_id, guest_enc, arrival_date::text, locale from booking_hold where org_id = ${this.orgId} and state in ('expired', 'released') and consent_marketing and guest_enc is not null and recovery_mailed_at is null and updated_at >= ${sinceIso}`,
+      sql`select id, property_id, guest_enc, arrival_date::text, departure_date::text, locale from booking_hold where org_id = ${this.orgId} and state in ('expired', 'released') and consent_marketing and guest_enc is not null and recovery_mailed_at is null and updated_at >= ${sinceIso}`,
     );
     const out = [];
     for (const r of rows)
@@ -603,6 +617,7 @@ export class DrizzleBookingEngineRepository {
         propertyId: r.property_id,
         guest: JSON.parse(await this.crypto.open(r.guest_enc)) as NonNullable<HoldRow["guest"]>,
         arrivalDate: r.arrival_date,
+        departureDate: r.departure_date,
         locale: r.locale,
       });
     return out;

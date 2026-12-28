@@ -1,4 +1,13 @@
-import { icsFor, type Clock, type Crypto, type DomainEvent, type Id, type Mailer } from "@pms/core";
+import {
+  amountText,
+  icsFor,
+  letterheadParams,
+  type Clock,
+  type Crypto,
+  type DomainEvent,
+  type Id,
+  type Mailer,
+} from "@pms/core";
 import {
   asSystem,
   DrizzleBookingEngineRepository,
@@ -6,13 +15,13 @@ import {
   DrizzlePaymentScheduleRepository,
   DrizzleTermsRepository,
   enqueueOutbox,
+  type StayMoney,
   type Db,
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
-import { amountText } from "./amount-text.js";
 import { stayCost } from "./booking-money.js";
-import { guestContact } from "./guest-contact.js";
+import { guestContact, type GuestContact } from "./guest-contact.js";
 
 /**
  * The mails a guest gets about their own booking (spec 10 §10.6): what they booked, what it
@@ -48,6 +57,55 @@ export async function guestPageLink(
   return { token, url: `${(deps.appUrl ?? "").replace(/\/+$/, "")}/guest?token=${token}` };
 }
 
+export interface GuestLetter {
+  who: GuestContact;
+  stay: StayMoney;
+  /** What every letter about a booking carries; the letter's own words and figures come on top. */
+  mail: (template: string, params: Record<string, string>) => GuestMail;
+}
+
+/**
+ * Everything a letter about one booking starts from: who it goes to, in which language, whose name
+ * and picture it carries, and the link to their page. Null when there is no address to write to.
+ */
+export async function guestLetterFor(
+  deps: GuestMailDeps,
+  tx: Tx,
+  orgId: string,
+  bookingId: string,
+  /** A link that exists already, or `"when needed"`: only where answers to a mail reach nobody. */
+  page: { url: string } | "always" | "when needed" = "always",
+): Promise<GuestLetter | null> {
+  const who = await guestContact(deps, tx, orgId, bookingId);
+  const stay = await new DrizzleTermsRepository(tx, orgId).stay(bookingId);
+  const to = who?.email;
+  if (!who || !to || !stay) return null;
+  const portalUrl =
+    typeof page === "object"
+      ? page.url
+      : page === "always" || !who.letterhead.contact.email
+        ? (await guestPageLink(deps, tx, orgId, bookingId, stay.departureDate)).url
+        : null;
+  return {
+    who,
+    stay,
+    mail: (template, params) => ({
+      to,
+      template,
+      locale: who.locale,
+      params: {
+        ...letterheadParams(who.letterhead),
+        name: who.name,
+        reference: who.reference,
+        arrival: stay.arrivalDate,
+        departure: stay.departureDate,
+        ...(portalUrl ? { portalUrl } : {}),
+        ...params,
+      },
+    }),
+  };
+}
+
 /** The confirmation of a booking as it stands now (BE-7), or null when there is no address to send it to. */
 export async function confirmationMail(
   deps: GuestMailDeps,
@@ -58,9 +116,9 @@ export async function confirmationMail(
   /** They knew about the booking already: this mail says what it is now. */
   changed = false,
 ): Promise<GuestMail | null> {
-  const who = await guestContact(deps, tx, orgId, bookingId);
-  const stay = await new DrizzleTermsRepository(tx, orgId).stay(bookingId);
-  if (!who?.email || !stay) return null;
+  const letter = await guestLetterFor(deps, tx, orgId, bookingId, { url: portalUrl });
+  if (!letter) return null;
+  const { who, stay } = letter;
   const times = await new DrizzleOperationsRepository(tx, orgId).stayTimes(
     who.propertyId,
     bookingId,
@@ -71,59 +129,70 @@ export async function confirmationMail(
   const planned = open.reduce((n, p) => n + p.amountMinor, 0);
   const onSite = Math.max(0, total - stay.receivedMinor - planned);
   const price = (minor: number): string => amountText(minor, stay.currency, who.locale);
-  return {
-    to: who.email,
-    template: "booking_confirmation",
-    locale: who.locale,
-    params: {
-      name: who.name,
-      brand: who.brand,
-      property: who.propertyTitle,
+  return letter.mail("booking_confirmation", {
+    address: who.address,
+    checkIn: times.checkIn,
+    checkOut: times.checkOut,
+    ...(changed ? { changed: "1" } : {}),
+    total: price(total),
+    ...(stay.receivedMinor > 0 ? { paid: price(stay.receivedMinor) } : {}),
+    ...(open[0] ? { nextAmount: price(open[0].amountMinor), nextDate: open[0].dueOn } : {}),
+    ...((await schedule.savedCard(bookingId)) ? { cardKept: "1" } : {}),
+    ...(onSite > 0 ? { onSite: price(onSite) } : {}),
+    ics: icsFor({
+      bookingId,
+      now: deps.clock.now().toString(),
+      propertyTitle: who.propertyTitle,
       address: who.address,
-      arrival: stay.arrivalDate,
-      departure: stay.departureDate,
-      checkIn: times.checkIn,
-      checkOut: times.checkOut,
+      arrivalDate: stay.arrivalDate,
+      departureDate: stay.departureDate,
+      checkInTime: times.checkIn,
+      checkOutTime: times.checkOut,
       reference: who.reference,
-      ...(changed ? { changed: "1" } : {}),
-      total: price(total),
-      ...(stay.receivedMinor > 0 ? { paid: price(stay.receivedMinor) } : {}),
-      ...(open[0] ? { nextAmount: price(open[0].amountMinor), nextDate: open[0].dueOn } : {}),
-      ...((await schedule.savedCard(bookingId)) ? { cardKept: "1" } : {}),
-      ...(onSite > 0 ? { onSite: price(onSite) } : {}),
       portalUrl,
-      ics: icsFor({
-        uid: `${bookingId}@channex-pms`,
-        propertyTitle: who.propertyTitle,
-        address: who.address,
-        arrivalDate: stay.arrivalDate,
-        departureDate: stay.departureDate,
-        checkInTime: times.checkIn,
-        checkOutTime: times.checkOut,
-        reference: who.reference,
-        portalUrl,
-      }),
-    },
-  };
+    }),
+  });
+}
+
+/** What a guest is told when their booking is off: what is kept, and what goes back to them. */
+export async function cancellationMail(
+  deps: GuestMailDeps,
+  tx: Tx,
+  orgId: string,
+  bookingId: string,
+  c: { feeMinor: number; backMinor: number },
+): Promise<GuestMail | null> {
+  const letter = await guestLetterFor(deps, tx, orgId, bookingId);
+  if (!letter) return null;
+  const { who, stay, mail } = letter;
+  const price = (minor: number): string => amountText(minor, stay.currency, who.locale);
+  return mail("booking_cancelled", {
+    ...(c.feeMinor > 0 ? { fee: price(c.feeMinor) } : {}),
+    ...(c.backMinor > 0 ? { back: price(c.backMinor) } : {}),
+  });
 }
 
 /**
- * Send the guest their confirmation once this transaction is committed: a booking taken by staff,
- * one whose dates changed, or "send it again".
+ * Write to the guest once this transaction is committed: a booking taken by staff, one whose dates
+ * changed, one that is cancelled, or "send it again".
  */
 export async function askConfirmation(
   deps: { clock: Clock },
   tx: Tx,
   orgId: string,
   bookingId: string,
-  about: { changed?: boolean } = {},
+  about: { changed?: boolean; cancelled?: { feeMinor: number; backMinor: number } } = {},
 ): Promise<void> {
   const now = deps.clock.now();
   await enqueueOutbox(tx, {
     type: "guest.confirmation",
     orgId: orgId as Id,
     aggregate: { kind: "booking", id: bookingId as Id },
-    payload: { bookingId, ...(about.changed ? { changed: true } : {}) },
+    payload: {
+      bookingId,
+      ...(about.changed ? { changed: true } : {}),
+      ...(about.cancelled ? { cancelled: about.cancelled } : {}),
+    },
     occurredAt: now.toString(),
     dedupeKey: `guest.confirmation:${bookingId}:${String(now.epochMilliseconds)}`,
   });
@@ -134,10 +203,19 @@ export async function sendConfirmation(
   deps: GuestMailDeps & { db: Db; mailer: Mailer; log: Logger },
   event: DomainEvent,
 ): Promise<boolean> {
-  const { bookingId, changed } = event.payload as { bookingId: string; changed?: boolean };
+  const { bookingId, changed, cancelled } = event.payload as {
+    bookingId: string;
+    changed?: boolean;
+    cancelled?: { feeMinor: number; backMinor: number };
+  };
   const mail = await asSystem(deps.db, event.orgId, async (tx) => {
     const stay = await new DrizzleTermsRepository(tx, event.orgId).stay(bookingId);
-    if (!stay || stay.status === "cancelled") return null;
+    if (!stay) return null;
+    if (cancelled)
+      return stay.status === "cancelled"
+        ? cancellationMail(deps, tx, event.orgId, bookingId, cancelled)
+        : null;
+    if (stay.status === "cancelled") return null;
     const { url } = await guestPageLink(deps, tx, event.orgId, bookingId, stay.departureDate);
     return confirmationMail(deps, tx, event.orgId, bookingId, url, changed === true);
   });

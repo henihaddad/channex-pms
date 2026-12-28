@@ -854,7 +854,15 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                       size="md"
                       className="w-full"
                       title={t("cancelConfirmTitle")}
-                      body={<CancelWords cost={money.cancel} name={firstName} cur={cur} t={t} />}
+                      body={
+                        <CancelWords
+                          cost={money.cancel}
+                          name={firstName}
+                          canTell={Boolean(d.guest?.hasEmail)}
+                          cur={cur}
+                          t={t}
+                        />
+                      }
                       confirmLabel={t("actions.cancel")}
                       cancelLabel={t("keepReservation")}
                       pendingLabel={t("cancelling")}

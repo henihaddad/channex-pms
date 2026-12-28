@@ -68,9 +68,7 @@ test("a guest's questions are answered from the calendar and the guide, and prom
   await openThread(page, "Claire Dubois");
   await main(page).getByTestId("guest-body").fill("À demain !");
   await main(page).getByTestId("send-later").click();
-  await main(page)
-    .getByRole("button", { name: /Tomorrow/ })
-    .click();
+  await main(page).getByTestId("later-tomorrow").click();
   await expect(main(page).getByTestId("leaving")).toContainText("Tomorrow");
   await main(page).getByTestId("send-guest").click();
   await expect(main(page).getByTestId("waiting-reply")).toHaveAttribute("data-state", "scheduled");

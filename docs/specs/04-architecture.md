@@ -225,7 +225,8 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 
 **Calls somebody waits for** go through the outbox to the `system` queue, first in line and tried
 again for about half an hour when the other side cannot be reached: `payment.refund` and
-`payout.execute` (processor, bank), `guest.confirmation` (mail), `channel.report` (a no-show or a
+`payout.execute` (processor, bank), `guest.confirmation` and `account.mail` (letters,
+[09 §9.5a](./09-messaging-and-inbox.md)), `channel.report` (a no-show or a
 card that does not work, to Booking.com), `listing.fees` and `channel.markup` (what a channel
 charges on top of our prices, [07 §7.4b](./07-channels-and-mapping.md)). Each keeps the outcome in
 a table of its own, so a page can say "on its way", "done" or "refused, because …".
@@ -305,7 +306,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/reservations/{id}/room` (a room by its name) | `booking:assign_unit` | `move_reservation` |
   | `POST /api/v1/reservations/{id}/dates` (direct only; quotes everything the guest pays, now and after, unless `confirm`; `totalMinor` is everything the guest pays, `sendConfirmation` mails them the new dates) | `booking:modify` | `change_reservation_dates` |
   | `POST /api/v1/reservations/{id}/hours` (an agreed arrival or departure hour) | `booking:modify` | `agree_hours` |
-  | `POST /api/v1/reservations/{id}/cancel` (direct only; `waiveFee`) | `booking:cancel` | `cancel_reservation` |
+  | `POST /api/v1/reservations/{id}/cancel` (direct only; `waiveFee`, `sendConfirmation`) | `booking:cancel` | `cancel_reservation` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
   | `POST /api/v1/conversations/{id}/messages` (now, or at `sendAt`) | `message:send` | `send_message` |

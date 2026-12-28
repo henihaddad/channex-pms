@@ -309,7 +309,7 @@
     "allMetrics": "All metrics",
     "moreAlerts": "{n} more",
     "inSync": "All channels in sync",
-    "syncIssues": "{n} nights need a look",
+    "syncIssues": "{n, plural, one {# night needs a look} other {# nights need a look}}",
     "revenueToday": "Revenue today",
     "unitsTonight": "{sold} of {total, plural, one {# unit} other {# units}}",
     "activity": "Activity",
@@ -889,10 +889,10 @@
         "later": "At activation"
       },
       "listed": "{count} listed",
-      "nights": "{count} nights",
+      "nights": "{count, plural, one {# night} other {# nights}}",
       "weekends": "{price} weekends",
-      "pricedNights": "{count} nights priced",
-      "blocked": "{count} nights blocked",
+      "pricedNights": "{count, plural, one {# night priced} other {# nights priced}}",
+      "blocked": "{count, plural, one {# night blocked} other {# nights blocked}}",
       "onActivation": "Imported at activation",
       "submit": "Import exactly this",
       "download": "Download this table",
@@ -1372,7 +1372,7 @@
       "colOurs": "Your room and rate plan",
       "colTheirs": "Room and rate on the channel",
       "colSuggestion": "Suggested",
-      "guests": "{n} guests",
+      "guests": "{n, plural, one {# guest} other {# guests}}",
       "derived": "derived",
       "notMatched": "Not matched",
       "match": "{pct}% match",
@@ -1535,11 +1535,11 @@
     "phase": {
       "arrivesToday": "arrives today",
       "arrivesTomorrow": "arrives tomorrow",
-      "arrivesIn": "arrives in {days} days",
+      "arrivesIn": "arrives in {days, plural, one {# day} other {# days}}",
       "inHouse": "in house",
       "departsToday": "leaves today",
       "leftYesterday": "left yesterday",
-      "leftAgo": "left {days} days ago"
+      "leftAgo": "left {days, plural, one {# day} other {# days}} ago"
     },
     "party": {
       "adults": "{n, plural, one {# adult} other {# adults}}",
@@ -2103,7 +2103,9 @@
       "rest": "By your policy the fee is {fee}. You keep the {paid} already paid, and {name} owes {rest} more.",
       "back": "{name} gets {back} back.",
       "waive": "Charge nothing for it",
-      "waiveBack": "{name} then gets {back} back."
+      "waiveBack": "{name} then gets {back} back.",
+      "tell": "Email {name} that it is cancelled",
+      "tellHint": "With what you keep and what goes back."
     },
     "told": {
       "too": "Tell {channel} too",
@@ -2769,7 +2771,7 @@
       "byProperty": "By property",
       "reviewGuest": "Review the guest",
       "yesterday": "yesterday",
-      "daysAgo": "{n} days ago"
+      "daysAgo": "{n, plural, one {# day ago} other {# days ago}}"
     },
     "direct": "Direct"
   },
@@ -2982,11 +2984,11 @@
     "generate": "Generate",
     "generateWhen": "Every night, a draft for each agreement whose period has ended: monthly agreements on the 1st.",
     "sendLabel": "Send",
-    "sendAuto": "After my approval, automatically after {n} days",
+    "sendAuto": "After my approval, automatically after {n, plural, one {# day} other {# days}}",
     "sendManual": "Only when I press Send",
     "ownerStatement": "Owner statement",
-    "occupancy": "{n} nights occupied of {days} · {pct}%",
-    "nightsBooked": "{n} nights booked",
+    "occupancy": "{n, plural, one {# night} other {# nights}} occupied of {days} · {pct}%",
+    "nightsBooked": "{n, plural, one {# night booked} other {# nights booked}}",
     "revenue": "Revenue",
     "reservation": "Reservation",
     "nightsIn": "Nights in {month}",
@@ -2995,7 +2997,7 @@
     "net": "Net",
     "noRevenue": "No nights stayed in this period.",
     "nightsN": "{n, plural, one {# night} other {# nights}}",
-    "nightsPartial": "{n} nights ({inPeriod} in period)",
+    "nightsPartial": "{n, plural, one {# night} other {# nights}} ({inPeriod} in period)",
     "expensesAndFees": "Expenses and other lines",
     "item": "Item",
     "noOtherLines": "No expenses or other lines.",
@@ -3427,7 +3429,6 @@
     "extras": "Extras",
     "roomsLeft": "{count} left",
     "attributes": "Filters",
-    "map": "Map",
     "properties": "Properties",
     "checkoutTitle": "Almost there",
     "holdUntil": "We are holding this room until {time}.",
@@ -3472,12 +3473,10 @@
     "myBooking": "My booking",
     "engineBy": "Booking site by",
     "eyebrow": "Book direct · no commission",
-    "hero": "The same places you see on Airbnb. The best price is here.",
-    "heroShort": "The same places. The best price is here.",
+    "hero": "Book straight with the people who run the place.",
     "lead": "Instant confirmation, the host on the other end of the chat, and one price with the fees and taxes already in it.",
     "dates": "Dates",
     "guests": "Guests",
-    "optional": "Optional",
     "adultCount": "{count, plural, one {# adult} other {# adults}}",
     "childCount": "{count, plural, =0 {no children} one {# child} other {# children}}",
     "places": "{count, plural, one {# place} other {# places}}",
@@ -3485,7 +3484,7 @@
     "perNightFrom": "Prices per night, from",
     "noPlaces": "No places are open for direct booking yet.",
     "whyLead": "Booking platforms take 15 to 20% of what you pay. Here that stays with the people who run the place.",
-    "why1Title": "Best price, every night",
+    "why1Title": "One price, everything in it",
     "why1Body": "The price you see is the whole price of the stay, fees and taxes included. Nothing is added at the end.",
     "why2Title": "The host on the other end",
     "why2Body": "Messages go to the people who hand you the keys, not a call centre.",
@@ -3586,7 +3585,32 @@
     "confirmedSent": "We have also emailed you all of this, with a link to your booking page.",
     "openBooking": "Open your booking page",
     "openBookingHint": "There you can write to your host, add extras, tell us when you arrive, and see the door code when it opens.",
-    "address": "Address"
+    "address": "Address",
+    "where": "Where",
+    "everywhere": "Everywhere",
+    "photoOf": "{title}, photo {n} of {count}",
+    "photos": "Photos",
+    "photoNext": "Next photo",
+    "photoBack": "Previous photo",
+    "photoClose": "Close the photos",
+    "bookShort": "Book",
+    "nowOf": "{amount} now",
+    "heroCheaper": "The same places you see on {channel}. The best price is here.",
+    "heroCheaperShort": "The same places. The best price is here.",
+    "noneFor": "Nothing is free for {range}",
+    "nearestDates": "The nearest dates each place is free, whole price",
+    "others": {
+      "lead": "Those exact dates cannot be booked. These can:",
+      "longer": "A little longer",
+      "shorter": "Part of your dates",
+      "earlier": "Earlier",
+      "later": "Later"
+    },
+    "datesProblem": {
+      "one_date": "Choose both days: when you arrive and when you leave.",
+      "order": "The day you leave has to come after the day you arrive.",
+      "past": "That arrival day is over. Choose another one."
+    }
   },
   "guest": {
     "title": "Your stay",
@@ -3663,7 +3687,8 @@
     "payNow": "Pay now",
     "payNowNamed": "Pay {amount} now",
     "extraForStay": "{total} for your stay ({price})",
-    "cancelBack": "{amount} goes back to your card."
+    "cancelBack": "{amount} goes back to your card.",
+    "callHost": "Call <n>{phone}</n>"
   },
   "engine": {
     "title": "Booking site",
@@ -3673,7 +3698,7 @@
     "toggleOff": "Turn off",
     "storefront": "Booking site",
     "openStorefront": "Open the booking site",
-    "invalidBanner": "One amount could not be read, so nothing was saved. Fix the field marked below and save again.",
+    "invalidBanner": "One field could not be read, so nothing was saved. Fix the one marked below and save again.",
     "invalidAmount": "Type a number, such as 12.50 or 7.5.",
     "settings": "Site settings",
     "guarantee": "Payment at booking",
@@ -3688,10 +3713,8 @@
     "depositPercent": "Deposit (% of stay)",
     "accessReveal": "Reveal the access code (hours before arrival)",
     "description": "Description",
-    "attributes": "Attributes (comma-separated: pets, pool, workspace)",
-    "lat": "Latitude",
-    "lng": "Longitude",
-    "themeColour": "Theme color",
+    "attributes": "Amenities",
+    "themeColour": "Your color",
     "houseManual": "Arrival note on the booking site",
     "houseManualHint": "Arrival, access and house rules now live in the guest guide, which every guest sees. Keep this short, or leave it empty.",
     "openGuide": "Open the guest guide",
@@ -3745,11 +3768,18 @@
     "none": "None",
     "group": {
       "payment": "At booking",
-      "look": "How the site looks",
-      "map": "On the map",
-      "mapHint": "Shows guests roughly where the place is.",
+      "look": "What guests see",
       "guests": "After booking"
-    }
+    },
+    "themeColourHint": "On your booking site, the payment page, the guest’s own page and in the emails. Leave it empty in your other places: they take this one.",
+    "invalidColour": "Type a color such as #0f766e.",
+    "pickColour": "Pick a color",
+    "colourExample": "Book",
+    "attributesHint": "Separated by commas: pool, pets allowed, workspace. Leave it empty to show the amenities of the listing. Guests read them in their own language and can filter by them.",
+    "descriptionHint": "Leave it empty to show the description of the listing.",
+    "spot": "Exact spot on the map",
+    "spotHint": "Paste the two numbers a map shows when you press the place for a second, or the link of its page. Guests get directions to it once they have booked, never before, and cleaning rounds are planned with it.",
+    "invalidSpot": "Type two numbers such as 38.71263, -9.12931, or paste the link of a map page."
   },
   "billing": {
     "title": "Plan and billing",
@@ -4282,7 +4312,7 @@
     "kpiSourceScheduled": "pulled every night at {at}, property time",
     "kpiSourceManual": "upload a file when you want",
     "kpiLast": "Last import",
-    "kpiLastHint": "{n} nights changed",
+    "kpiLastHint": "{n, plural, one {# night changed} other {# nights changed}}",
     "kpiLastChecked": "checked {when} ago, nothing applied",
     "kpiNever": "nothing imported yet",
     "kpiByHand": "Nights you set by hand",
@@ -4570,7 +4600,8 @@
     "team": "Team & roles",
     "webhooks": "Webhooks & plugins",
     "api": "Connect Claude & API",
-    "assistant": "AI writing"
+    "assistant": "AI writing",
+    "guestEmails": "Guest emails"
   },
   "apiKeys": {
     "title": "Connect Claude & API",
@@ -6152,5 +6183,147 @@
         "send": "Send for {count, plural, one {# place} other {# places}}"
       }
     }
+  },
+  "guestEmails": {
+    "title": "Guest emails",
+    "lead": "What people who book with you get by email: in your name, in their language, with your place’s picture. Airbnb, Booking.com and the others write to their own guests.",
+    "noPlace": "Add your first property and the emails show up here with its name and picture.",
+    "off": {
+      "title": "This server does not send emails yet",
+      "body": "Guests get no confirmation, and colleagues and owners get no sign-in links. Give the server a mail account, then restart it:"
+    },
+    "reach": {
+      "title": "How guests reach you",
+      "email": "Email for answers",
+      "emailHint": "A guest who answers one of these emails writes to this address.",
+      "noEmail": "Without an address, the emails say that nobody reads answers and point to the guest’s own page.",
+      "phone": "Phone",
+      "phoneHint": "Under your name in the emails, and on every guest’s own page.",
+      "signature": "Signed by",
+      "signatureHint": "For example “Maya, Saudade Stays”. Left empty, your company’s name.",
+      "wrong": {
+        "email": "This is not an email address.",
+        "phone": "Type a phone number, for example +351 210 000 000."
+      },
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved. The next email already carries it.",
+      "notYours": "Only an owner or admin of the account can change this."
+    },
+    "pick": {
+      "letter": "What goes out",
+      "language": "Language",
+      "place": "Property",
+      "size": "Shown on",
+      "desktop": "Computer",
+      "phone": "Phone"
+    },
+    "letters": {
+      "confirmed": {
+        "name": "Booking confirmed",
+        "when": "Goes out when somebody books on your site, and when you tick it for a booking you take on the phone."
+      },
+      "changed": {
+        "name": "New dates",
+        "when": "Goes out when you change the dates of a direct booking and leave “Email the new dates” ticked. The entry in the guest’s calendar moves along."
+      },
+      "cancelled": {
+        "name": "Booking cancelled",
+        "when": "Goes out when a guest cancels on their page, or when you cancel and leave the box ticked. It says what you keep and what goes back."
+      },
+      "received": {
+        "name": "Payment received",
+        "when": "Goes out for every payment after the booking itself."
+      },
+      "due": {
+        "name": "Payment due",
+        "when": "Goes out on the day an amount falls due when no card is kept for it, and when you ask for a payment. The button opens a page to pay on."
+      },
+      "reminder": {
+        "name": "Payment reminder",
+        "when": "Goes out once, three days after the first, when nothing was paid."
+      },
+      "declined": {
+        "name": "Card declined",
+        "when": "Goes out when the card kept for the booking is refused, with a page to pay another way."
+      },
+      "message": {
+        "name": "Your message",
+        "when": "What a direct guest gets when you write to them in the inbox. They answer on their page, and you read it in the inbox."
+      },
+      "unfinished": {
+        "name": "Unfinished booking",
+        "when": "Goes out once to somebody who stopped before paying and agreed to hear from you. Switch it on in the place’s booking site."
+      }
+    },
+    "view": {
+      "from": "From",
+      "answers": "Answers go to",
+      "nobody": "Nobody: guests are sent to their page",
+      "subject": "Subject",
+      "look": "An invented guest in your own place. Its picture and colour come from <a>its booking site</a>."
+    },
+    "copy": {
+      "send": "Send me this email",
+      "sending": "Sending…",
+      "sent": "Sent to {email}.",
+      "failed": "It could not be sent. Check the mail server’s settings."
+    }
+  },
+  "amenities": {
+    "wifi": "Wi-Fi",
+    "kitchen": "Kitchen",
+    "kitchenette": "Kitchenette",
+    "dishwasher": "Dishwasher",
+    "washing_machine": "Washing machine",
+    "dryer": "Dryer",
+    "fridge": "Fridge",
+    "oven": "Oven",
+    "microwave": "Microwave",
+    "coffee_machine": "Coffee machine",
+    "kettle": "Kettle",
+    "air_conditioning": "Air conditioning",
+    "heating": "Heating",
+    "fan": "Fan",
+    "fireplace": "Fireplace",
+    "tv": "TV",
+    "workspace": "Desk to work at",
+    "iron": "Iron",
+    "hair_dryer": "Hair dryer",
+    "linens": "Bed linen",
+    "towels": "Towels",
+    "bathtub": "Bathtub",
+    "hot_tub": "Hot tub",
+    "sauna": "Sauna",
+    "pool": "Pool",
+    "gym": "Gym",
+    "garden": "Garden",
+    "terrace": "Terrace",
+    "balcony": "Balcony",
+    "barbecue": "Barbecue",
+    "sea_view": "Sea view",
+    "river_view": "River view",
+    "lake_view": "Lake view",
+    "mountain_view": "Mountain view",
+    "city_view": "City view",
+    "garden_view": "Garden view",
+    "beachfront": "On the beach",
+    "beach_nearby": "Beach nearby",
+    "ski_access": "Ski to the door",
+    "parking": "Parking",
+    "ev_charger": "Electric car charger",
+    "lift": "Lift",
+    "step_free": "Step-free access",
+    "cot": "Cot",
+    "high_chair": "High chair",
+    "pets_welcome": "Pets welcome",
+    "breakfast": "Breakfast",
+    "daily_cleaning": "Daily cleaning",
+    "self_check_in": "Self check-in",
+    "luggage": "Luggage storage",
+    "smoke_alarm": "Smoke alarm",
+    "first_aid": "First aid kit",
+    "bikes": "Bikes",
+    "surfboards": "Room for surfboards"
   }
 }

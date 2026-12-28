@@ -20,7 +20,6 @@ export const POST = withPermission.route(
       clock: c.clock,
       crypto: c.crypto,
       log: c.log,
-      mailer: c.mailer,
       billing: c.billing,
     };
     const returnUrl = `${c.config.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/settings/billing?card=saved`;

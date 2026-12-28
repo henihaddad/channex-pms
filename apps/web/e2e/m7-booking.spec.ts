@@ -104,8 +104,11 @@ test("direct booking → OTA availability → door code → portal → owner sta
   // dates by fill (Chromium's date input keyboard format is locale-bound), everything else by keyboard
   await fillDate(guest, "arrival", arrival);
   await fillDate(guest, "departure", departure);
-  // Tab inside a Chromium date input walks its segments, so the promo field is focused directly
-  await guest.getByLabel("Promo code").focus();
+  // Tab inside a Chromium date input walks its segments, so "I have a promo code" is focused directly
+  await guest.getByTestId("open-promo").focus();
+  await guest.keyboard.press("Enter");
+  await guest.keyboard.press("Tab");
+  await expect(guest.getByLabel("Promo code")).toBeFocused();
   await guest.keyboard.type("direct10");
   await guest.keyboard.press("Enter");
   await guest.waitForURL(/arrival=/);

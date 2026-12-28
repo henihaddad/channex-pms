@@ -6,7 +6,6 @@ import {
   restatementAdjustments,
   type Clock,
   type Crypto,
-  type Mailer,
   type PayoutProvider,
   type StatementInput,
   type StatementResult,
@@ -19,8 +18,10 @@ import {
   withoutTenant,
   type Db,
   type Tx,
+  inTurn,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { askAccountMail } from "./account-mail.js";
 import type { TxRunner } from "./channels.js";
 import { pdfDataUri, textPdf } from "./statement-pdf.js";
 
@@ -29,10 +30,7 @@ export interface OwnerDeps {
   clock: Clock;
   crypto: Crypto;
   log: Logger;
-  mailer: Mailer;
   payouts: PayoutProvider;
-  /** Base URL of the owner portal in statement mails. */
-  appUrl?: string;
 }
 
 const repoFor = (deps: OwnerDeps, tx: Tx, orgId: string) =>
@@ -61,7 +59,7 @@ export async function statementInput(
   const segments = await repo.segmentsFor(agreementKey, period);
   const latest = segments.at(-1);
   if (!latest) return null;
-  const nights = (await Promise.all(segments.map((s) => repo.nightsFor(s, period)))).flat();
+  const nights = (await inTurn(segments.map((s) => () => repo.nightsFor(s, period)))).flat();
   // a night belongs to one segment: the terms in force on its date; dedupe across segments by (room, date)
   const seen = new Set<string>();
   const uniqueNights = nights.filter((n) => {
@@ -71,7 +69,7 @@ export async function statementInput(
     return true;
   });
   const expenses = (
-    await Promise.all(segments.map((s) => repo.approvedExpensesFor(s, period, currentDraftId)))
+    await inTurn(segments.map((s) => () => repo.approvedExpensesFor(s, period, currentDraftId)))
   ).flat();
   const uniqueExpenses = expenses.filter((e, i) => expenses.findIndex((x) => x.id === e.id) === i);
   const ownerStays = await repo.ownerStayNightsFor(latest, period);
@@ -312,21 +310,10 @@ export async function sendStatement(
     const text = renderStatementText(st, st.lines);
     const pdf = textPdf(text, { title: `Owner statement ${st.periodFrom.slice(0, 7)}` });
     await repo.markSent(statementId, pdfDataUri(pdf));
-    let mailedTo: string | null = null;
-    if (owner?.email) {
-      mailedTo = owner.email;
-      await deps.mailer.send({
-        to: owner.email,
-        template: "owner_statement",
-        locale: owner.locale,
-        params: {
-          period: st.periodFrom.slice(0, 7),
-          property: st.propertyTitle,
-          netDue: money(Number(st.totals.netDue ?? 0), st.currency),
-          portalUrl: `${deps.appUrl ?? ""}/owner/statements/${statementId}`,
-        },
-      });
-    }
+    // the owner's mail leaves once the statement is really sent (ADR-0007)
+    const mailedTo = owner?.email ?? null;
+    if (mailedTo)
+      await askAccountMail(deps, tx, orgId, { template: "owner_statement", statementId });
     return { pdfBytes: pdf.length, mailedTo };
   });
 }

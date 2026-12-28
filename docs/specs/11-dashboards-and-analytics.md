@@ -302,7 +302,8 @@ expense and payout that needs them, and every guest who still owes.
   is the first-run checklist instead. The month's KPIs and the league table are in Reports.
 - **Reports.** Seventeen catalogue reports run through one `runReport`, export as CSV or PDF (the
   dependency-free writer; XLSX deferred) with the basis printed on every file, and can be
-  scheduled daily, weekly or monthly by email. Financial reports need `report:read_financial`;
+  scheduled daily, weekly or monthly by email, the CSV attached; one address that bounces does not
+  stop the others. Financial reports need `report:read_financial`;
   every export is audited under `export:execute`.
 - **Alerts.** Hourly rules (low occupancy within 7 days, zero-booking channel after 14 quiet days,
   cancellation spike, sync degradation, unacked revisions, SLA breaches, review-score drop,

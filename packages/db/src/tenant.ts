@@ -89,3 +89,15 @@ export const uuids = (ids: readonly string[]): SQL =>
         ids.map((id) => sql`${id}::uuid`),
         sql`, `,
       )}]`;
+
+/**
+ * Several questions of one transaction, one after the other. A transaction has one connection:
+ * asked together, the driver only queues them today, and refuses them in its next version.
+ */
+export async function inTurn<T extends readonly (() => Promise<unknown>)[]>(
+  asks: readonly [...T],
+): Promise<{ -readonly [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
+  const out: unknown[] = [];
+  for (const ask of asks) out.push(await ask());
+  return out as { -readonly [K in keyof T]: Awaited<ReturnType<T[K]>> };
+}

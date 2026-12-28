@@ -46,6 +46,7 @@ import {
   sendChannelReport,
   sendListingFees,
   sendMarkup,
+  sendAccountMail,
   sendConfirmation,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
@@ -125,6 +126,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     crypto: c.crypto,
     log,
     mailer: c.mailer,
+    appUrl: c.config.NEXT_PUBLIC_APP_URL,
   };
   for (const e of events)
     if (e.type === "request.resolve") {
@@ -158,7 +160,6 @@ export const POST = publicRoute("test_hook", async (req) => {
     clock: c.clock,
     crypto: c.crypto,
     log,
-    mailer: c.mailer,
     payouts: c.payouts,
   };
   let payouts = 0;
@@ -196,6 +197,7 @@ export const POST = publicRoute("test_hook", async (req) => {
   for (const e of events)
     if (e.type === "payment.refund") refundedMinor += (await refundAsked(engine, e)).refundedMinor;
     else if (e.type === "guest.confirmation") await sendConfirmation(engine, e);
+    else if (e.type === "account.mail") await sendAccountMail(engine, e);
   // spec 08 §8.4: what a channel is told about a booking, and the cancellation that comes of it
   let told = 0;
   for (const e of events)
@@ -236,9 +238,7 @@ export const POST = publicRoute("test_hook", async (req) => {
       clock: c.clock,
       crypto: c.crypto,
       log,
-      mailer: c.mailer,
       billing: c.billing,
-      appUrl: c.config.NEXT_PUBLIC_APP_URL,
     };
     platform = {
       metered: await meterUsage(platformDeps, body.orgId),

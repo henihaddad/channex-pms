@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   quote as buildQuote,
@@ -15,9 +15,11 @@ import {
   type StayFee,
   type TaxRules,
 } from "@pms/core";
+import Link from "@/components/link";
 import { cn } from "@/components/ui";
 import { day, exactMoney, money } from "@/lib/format";
 import { planRows, priceRows, vatNote } from "@/lib/stay-price";
+import { MAX_PETS } from "../asked";
 import { holdAction } from "../book.actions";
 
 export interface PanelOffer {
@@ -38,8 +40,6 @@ export interface PanelSheet {
   bookedOn: string;
 }
 
-const MAX_PETS = 4;
-
 const control =
   "block h-[42px] w-full min-w-0 rounded-control border border-[#d5d9d7] bg-surface px-3.5 text-sm text-foreground focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
 
@@ -56,6 +56,7 @@ export function BookingPanel({
   currency,
   sp,
   offers,
+  others,
   extras,
   sheet,
   promo,
@@ -80,6 +81,8 @@ export function BookingPanel({
     embed?: string;
   };
   offers: PanelOffer[] | null;
+  /** What is free instead, when nothing is on the dates asked for. */
+  others: Array<{ how: string; dates: string; nights: string; total: string; href: string }>;
   extras: Extra[];
   sheet: PanelSheet;
   promo: PromoCode | null;
@@ -99,6 +102,8 @@ export function BookingPanel({
   const [chosen, setChosen] = useState<string[]>([]);
   const [pets, setPets] = useState(sp.pets);
   const searchRef = useRef<HTMLFormElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const reached = useReached(panel);
   const current = offers?.[picked] ?? offers?.[0] ?? null;
   const priced = (offer: Offer) =>
     buildQuote({
@@ -138,9 +143,45 @@ export function BookingPanel({
   };
   return (
     <aside
-      className="flex flex-col gap-3.5 rounded-2xl border border-border bg-surface p-[22px] shadow-[0_12px_32px_rgba(20,23,22,0.06)] lg:sticky lg:top-5"
+      ref={panel}
+      id="book"
+      className="flex scroll-mt-4 flex-col gap-3.5 rounded-2xl border border-border bg-surface p-[22px] shadow-[0_12px_32px_rgba(20,23,22,0.06)] lg:sticky lg:top-5"
       aria-label={labels.bookTitle}
     >
+      {/* on a phone the card is a long way down: its price and its button come along until then */}
+      {sp.embed || reached ? null : (
+        <div
+          className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-4 border-t border-border bg-surface/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden"
+          data-testid="book-bar"
+        >
+          <p className="min-w-0 leading-tight">
+            {q ? (
+              <>
+                <strong className="block text-lg font-extrabold">
+                  {money(q.totalMinor, currency, locale)}
+                </strong>
+                <span className="text-[13px] text-muted">{labels.forNights}</span>
+              </>
+            ) : perNight === null ? (
+              <span className="text-sm text-muted">{labels.chooseDates}</span>
+            ) : (
+              <>
+                <span className="block text-[13px] text-muted">{labels.from}</span>
+                <strong className="text-lg font-extrabold">
+                  {money(perNight, currency, locale)}
+                </strong>{" "}
+                <span className="text-[13px] text-muted">/ {labels.night}</span>
+              </>
+            )}
+          </p>
+          <a
+            href="#book"
+            className="inline-flex h-11 shrink-0 items-center rounded-full bg-accent px-6 text-[15px] font-bold text-accent-foreground"
+          >
+            {q ? labels.bookShort : labels.checkPrices}
+          </a>
+        </div>
+      )}
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         {perNight === null ? (
           <strong className="font-display text-xl font-bold">{labels.chooseDates}</strong>
@@ -173,7 +214,9 @@ export function BookingPanel({
         {sp.embed ? <input type="hidden" name="embed" value="1" /> : null}
         <div className="grid grid-cols-2 gap-2">
           <Labelled text={labels.checkIn!}>
+            {/* keyed: a press on a night or on other dates must show here too, whatever was typed */}
             <input
+              key={sp.arrival}
               type="date"
               name="arrival"
               required
@@ -186,6 +229,7 @@ export function BookingPanel({
           </Labelled>
           <Labelled text={labels.checkOut!}>
             <input
+              key={sp.departure}
               type="date"
               name="departure"
               required
@@ -304,9 +348,34 @@ export function BookingPanel({
         </p>
       ) : null}
       {offers !== null && offers.length === 0 ? (
-        <p className="rounded-xl bg-default px-3 py-3 text-sm text-muted" data-testid="no-offers">
-          {labels.noResults}
-        </p>
+        <div data-testid="no-offers">
+          <p className="rounded-xl bg-default px-3 py-3 text-sm text-muted" role="status">
+            {others.length > 0 ? labels.othersLead : labels.noResults}
+          </p>
+          {others.length > 0 ? (
+            <ul className="mt-2 flex flex-col gap-2" data-testid="other-dates">
+              {others.map((o) => (
+                <li key={o.href}>
+                  <Link
+                    href={o.href}
+                    scroll={false}
+                    className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border px-3 py-2 hover:border-accent"
+                    data-testid="other-date"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-xs text-muted">{o.how}</span>
+                      <strong className="text-sm">{o.dates}</strong>
+                    </span>
+                    <span className="shrink-0 text-end">
+                      <strong className="block text-sm tabular-nums">{o.total}</strong>
+                      <span className="text-xs text-muted">{o.nights}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
 
       {offers && offers.length > 0 && current && q ? (
@@ -442,6 +511,21 @@ export function BookingPanel({
       ) : null}
     </aside>
   );
+}
+
+/** Has the reader come as far as this part of the page? True again only below or at it. */
+function useReached(part: React.RefObject<HTMLElement | null>): boolean {
+  const [reached, setReached] = useState(false);
+  useEffect(() => {
+    const el = part.current;
+    if (!el) return;
+    const watch = new IntersectionObserver(([e]) => {
+      if (e) setReached(e.isIntersecting || e.boundingClientRect.top < 0);
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [part]);
+  return reached;
 }
 
 function Labelled({ text, children }: { text: string; children: React.ReactNode }) {

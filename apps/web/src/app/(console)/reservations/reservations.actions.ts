@@ -759,6 +759,7 @@ export const cancelDirectBookingAction = withPermission<[FormData], void>(
     const bookingId = await assertBookingInProperty(ctx, fd);
     await cancelDirectBooking(ctx, bookingId, String(fd.get("propertyId")), {
       waiveFee: fd.get("waiveFee") === "on",
+      tell: fd.get("tell") === "on",
     });
     revalidatePath(`/reservations/${bookingId}`);
   },

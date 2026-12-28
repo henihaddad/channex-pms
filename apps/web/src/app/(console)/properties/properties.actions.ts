@@ -27,6 +27,7 @@ import {
   type PropertySummary,
   type PortfolioInventory,
   type PropertyVitals,
+  inTurn,
 } from "@pms/db";
 import { localRatePlanTitle } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
@@ -56,9 +57,9 @@ export const loadPortfolio = withPermission<
 >("property:read", { scope: "organization", audit: false }, async (ctx) => {
   const c = await container();
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const [list, vitals] = await Promise.all([
-    repo.list(),
-    repo.vitals(c.clock.today("UTC").toString(), VITALS_DAYS),
+  const [list, vitals] = await inTurn([
+    () => repo.list(),
+    () => repo.vitals(c.clock.today("UTC").toString(), VITALS_DAYS),
   ]);
   const byId = new Map(vitals.map((v) => [v.propertyId, v]));
   const rows = list.flatMap((p) => {

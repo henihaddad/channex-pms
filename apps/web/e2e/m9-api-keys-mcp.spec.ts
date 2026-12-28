@@ -244,6 +244,7 @@ test("API keys, the public API and the MCP server, permission-checked and audite
       localBookingId: reservationId,
       body: "Is there parking?",
       guestName: "Rui Costa",
+      provider: "direct",
     },
   });
   expect(emitted.status()).toBe(201);

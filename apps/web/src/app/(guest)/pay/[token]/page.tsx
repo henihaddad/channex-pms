@@ -6,7 +6,8 @@ import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { paymentOfLink } from "@/server/payment-link";
 import { day, exactMoney, stay } from "@/lib/format";
-import { Brand, Photo, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
+import { Logo } from "@/components/logo";
+import { Brand, HostColour, Photo, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
 import { PayForm } from "./pay-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -43,7 +44,7 @@ export default async function PayPage({
   const [p, org] = link
     ? await Promise.all([
         asSystem(c.db.db, link.orgId, (tx) => paymentPage(c, tx, link.orgId, link.id)),
-        orgBrand(link.orgId),
+        orgBrand(link.orgId, { paymentId: link.id }),
       ])
     : [null, null];
   const price = (minor: number) => (p ? exactMoney(minor, p.currency, locale) : "");
@@ -51,7 +52,8 @@ export default async function PayPage({
   const after = p ? Math.max(0, p.costMinor - p.receivedMinor - p.amountMinor) : 0;
   return (
     <>
-      <SiteHeader brand={<Brand name={org?.name || "OTAbridge"} />} />
+      <HostColour colour={org?.colour} />
+      <SiteHeader brand={org?.name ? <Brand name={org.name} /> : <Logo size={30} />} />
       <SiteMain id="main" className="max-w-[520px] py-8 sm:py-12">
         <section
           className="flex flex-col gap-5 rounded-[20px] border border-border bg-surface p-5 shadow-[0_12px_32px_rgba(20,23,22,0.06)] sm:p-8"

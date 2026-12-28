@@ -632,8 +632,15 @@ export function createClient(opts: ClientOptions) {
           "/api/v1/reservations",
           input,
         ),
-      /** The policy's fee stays owed unless `waiveFee`; what was paid beyond it goes back. */
-      cancel: (id: string, propertyId: string, opts: { waiveFee?: boolean } = {}) =>
+      /**
+       * The policy's fee stays owed unless `waiveFee`; what was paid beyond it goes back. The guest
+       * is written to only with `sendConfirmation`.
+       */
+      cancel: (
+        id: string,
+        propertyId: string,
+        opts: { waiveFee?: boolean; sendConfirmation?: boolean } = {},
+      ) =>
         call<{
           reservationId: string;
           status: string;

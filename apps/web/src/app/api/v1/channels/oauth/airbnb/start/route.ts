@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
+import { DrizzleChannelRepository, DrizzlePropertyRepository, inTurn } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
@@ -37,7 +37,7 @@ export const GET = withPermission.route(
         "Take a property live before connecting Airbnb",
       );
     }
-    const maps = await Promise.all(chosen.map((p) => repo.idMap(p.id)));
+    const maps = await inTurn(chosen.map((p) => () => repo.idMap(p.id)));
     // an Airbnb account holds one provider channel: a second authorisation re-connects it
     const existing = (await new DrizzleChannelRepository(ctx.tx, ctx.orgId).listConnections()).find(
       (x) => x.adapterCode === "AirBNB" && x.settings.managedIn === "channex" && x.channexChannelId,

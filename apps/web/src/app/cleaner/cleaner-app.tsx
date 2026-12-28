@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { addressLine } from "@pms/core";
 import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
 import { day } from "@/lib/format";
 import { placeName } from "@/lib/place";
@@ -368,7 +369,7 @@ export function CleanerApp({ today }: { today: string }) {
                       TAP,
                       "inline-flex items-center px-1 text-xs text-background underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-background focus-visible:outline-none",
                     )}
-                    href={`https://maps.google.com/?q=${encodeURIComponent(Object.values(task.address).join(" "))}`}
+                    href={`https://maps.google.com/?q=${encodeURIComponent(addressLine(task.address, "en"))}`}
                   >
                     {t("navigate")}
                   </a>

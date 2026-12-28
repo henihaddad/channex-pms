@@ -1,16 +1,50 @@
 import { GUIDE_VARIABLES } from "../guides/index.js";
-import type { MessageTemplate, TemplateContext } from "./types.js";
+import { addressLine, type PostalAddress } from "../shared/address.js";
+import { amountText, writtenLocale } from "../shared/amount-text.js";
+import type { MessageTemplate, TemplateAmount, TemplateContext } from "./types.js";
 
 /** `{{section.key}}`, or the single-brace `{section.key}` the guide editor shows (spec 09 §9.3). */
 const VAR = /\{\{\s*([a-z_]+)\.([a-z_]+)\s*\}\}|\{\s*([a-z_]+)\.([a-z_]+)\s*\}/g;
 
+/** What can stand behind a variable: words, a number, an amount, the parts of an address. */
+type TemplateValue = string | number | TemplateAmount | PostalAddress;
+
+const isAmount = (v: TemplateValue): v is TemplateAmount => typeof v === "object" && "minor" in v;
+
+/** "Sunday 4 October 2026", and with the hour at the place when the value is a moment. */
+function dayText(value: string, locale: string, timezone: string): string | null {
+  const night = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (!night && !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value)) return null;
+  const at = new Date(night ? `${value}T00:00:00Z` : value);
+  if (Number.isNaN(at.getTime())) return null;
+  return new Intl.DateTimeFormat(writtenLocale(locale), {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    ...(night
+      ? { timeZone: "UTC" }
+      : { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: timezone }),
+  }).format(at);
+}
+
+/** A value as people write it in the language of the template around it. */
+function written(section: string, v: TemplateValue, locale: string, timezone: string): string {
+  if (typeof v === "number") return String(v);
+  if (typeof v === "string")
+    return section === "booking" || section === "access" ? (dayText(v, locale, timezone) ?? v) : v;
+  return isAmount(v) ? amountText(v.minor, v.currency, locale) : addressLine(v, locale);
+}
+
 /**
  * Interpolate `{{section.key}}` (or `{section.key}`); unknown or empty variables are reported,
- * never silently blanked, and left in the text as they were written.
+ * never silently blanked, and left in the text as they were written. Dates and amounts are
+ * written out in `locale`, the language the template is in.
  */
 export function interpolate(
   body: string,
   ctx: TemplateContext,
+  locale = "en",
 ): { text: string; missing: string[] } {
   const missing: string[] = [];
   const text = body.replace(
@@ -18,17 +52,15 @@ export function interpolate(
     (m: string, s2?: string, k2?: string, s1?: string, k1?: string) => {
       const section = (s2 ?? s1)!;
       const key = (k2 ?? k1)!;
-      const s = (ctx as unknown as Record<string, Record<string, unknown> | undefined>)[section];
+      const s = (
+        ctx as unknown as Record<string, Record<string, TemplateValue | null> | undefined>
+      )[section];
       const v = s?.[key];
-      if (v === undefined || v === null || v === "") {
-        missing.push(`${section}.${key}`);
-        return m;
-      }
-      return typeof v === "string"
-        ? v
-        : typeof v === "number" || typeof v === "boolean"
-          ? String(v)
-          : JSON.stringify(v);
+      const says =
+        v === undefined || v === null ? "" : written(section, v, locale, ctx.timezone ?? "UTC");
+      if (says) return says;
+      missing.push(`${section}.${key}`);
+      return m;
     },
   );
   return { text, missing: [...new Set(missing)] };

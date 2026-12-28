@@ -131,7 +131,7 @@ code's window. The hours stay with the booking when its dates change.
 | Check in / out | `hotel` kind: full desk flow. STR kinds: an arrival/departure confirmation that flips unit state and starts the turnover clock. |
 | No-show | The policy's fee and nothing else, the nights left back on sale, Booking.com told on request, undo (RES-10, RES-12). |
 | Modify (direct bookings) | Dates: built, priced with everything the guest pays (RES-8). Extras and charges: on the bill. Occupancy and rate plan: cancel and book again for now. **OTA bookings are modified at the OTA**; we say so plainly. |
-| Cancel | The policy's fee, waived on request; the rest goes back to the guest's card (RES-11). Releases availability, notifies the guest, revokes access, cancels turnover tasks. |
+| Cancel | The policy's fee, waived on request; the rest goes back to the guest's card (RES-11). Releases availability, revokes access, cancels turnover tasks, and writes to the guest when the box in the dialog says so: what was cancelled and what comes back ([09 §9.5a](./09-messaging-and-inbox.md)). |
 | Add charge / payment, split folio | See §8.8. |
 | Resolve unmapped | See §8.5. |
 

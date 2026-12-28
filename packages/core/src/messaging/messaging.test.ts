@@ -138,13 +138,14 @@ describe("templates (spec 09 §9.3)", () => {
           arrival: "2026-10-04",
           departure: "2026-10-06",
           nights: 2,
-          total: "€240",
+          total: { minor: 24_000, currency: "EUR" },
           reference: "ABC",
         },
         property: { name: "Alfama" },
       },
+      "pt",
     );
-    expect(r.text).toBe("Olá Ana, chegada 2026-10-04, wifi {{unit.wifi_name}}");
+    expect(r.text).toBe("Olá Ana, chegada domingo, 4 de outubro de 2026, wifi {{unit.wifi_name}}");
     expect(r.missing).toEqual(["unit.wifi_name"]);
     // the single-brace form the guide editor shows works the same, and a miss is left as typed
     const single = interpolate("Hi {guest.first_name}, the Wi-Fi is {guide.wifi_name}.", {
@@ -153,13 +154,37 @@ describe("templates (spec 09 §9.3)", () => {
         arrival: "2026-10-04",
         departure: "2026-10-06",
         nights: 2,
-        total: "€240",
+        total: { minor: 24_000, currency: "EUR" },
         reference: "ABC",
       },
       property: { name: "Alfama" },
     });
     expect(single.text).toBe("Hi Ana, the Wi-Fi is {guide.wifi_name}.");
     expect(single.missing).toEqual(["guide.wifi_name"]);
+    // a day, an hour and an amount are written the way the template's language writes them
+    const at = {
+      timezone: "Europe/Lisbon",
+      guest: { first_name: "Ana" },
+      booking: {
+        arrival: "2026-10-04",
+        departure: "2026-10-06",
+        nights: 2,
+        total: { minor: 24_050, currency: "EUR" },
+        balance: { minor: 12_000, currency: "JPY" },
+        reference: "ABC",
+      },
+      property: { name: "Alfama" },
+      access: { valid_from: "2026-10-04 14:00:00+00" },
+    };
+    const told = "{booking.arrival} | {access.valid_from} | {booking.total} | {booking.balance}";
+    expect(interpolate(told, at, "en").text).toMatch(
+      /^Sunday,? 4 October 2026 \| Sunday,? 4 October 2026 at 15:00 \| €240\.50 \| JP¥12,000$/,
+    );
+    expect(interpolate(told, at, "de").text.replace(/\s/g, " ")).toBe(
+      "Sonntag, 4. Oktober 2026 | Sonntag, 4. Oktober 2026 um 15:00 | 240,50 € | 12.000 ¥",
+    );
+    // a language code Intl does not know is no reason to lose the message
+    expect(interpolate("{booking.nights} {booking.arrival}", at, "x_!").text).toMatch(/^2 Sunday/);
     // a brace that is not a variable is left alone
     expect(interpolate("{not a var} and {x}", { guest: {} } as never).text).toBe(
       "{not a var} and {x}",

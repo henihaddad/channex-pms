@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { channelComparison, LocalDate, Money } from "@pms/core";
+import { addressLine, channelComparison, LocalDate, Money } from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
 import { keepsCard, parsePolicy } from "@pms/jobs";
 import { container } from "@/server/container";
@@ -9,6 +9,7 @@ import { clock, day, dayMonth, exactMoney, money } from "@/lib/format";
 import { planRows, priceRows, vatNote } from "@/lib/stay-price";
 import { Photo, SiteMain } from "@/components/site";
 import { BookFooter, BookHeader } from "../../../chrome";
+import { stayRange } from "../../../labels";
 import { CheckoutForm } from "./checkout-form";
 import { EmbedResizer } from "../../embed-resizer";
 
@@ -50,7 +51,7 @@ export default async function CheckoutPage({
       const labels = await repo.labels(hold.roomTypeId, hold.ratePlanId);
       return { hold, property, labels };
     }),
-    orgBrand(orgId),
+    orgBrand(orgId, { propertyId }),
   ]);
   if (!data) notFound();
   const { hold, property: p, labels } = data;
@@ -98,7 +99,7 @@ export default async function CheckoutPage({
   const there =
     p && q.roomMinor > 0 ? channelComparison(Money.of(q.roomMinor, cur), p.markupBps) : null;
   const saved = there ? there.price.minor - (q.roomMinor - q.discountMinor) : 0;
-  const where = p ? [p.address.city, p.address.country].filter(Boolean).join(", ") : "";
+  const where = addressLine({ city: p?.address.city, country: p?.address.country }, locale);
   const guests = [
     t("adultCount", { count: hold.adults }),
     ...(hold.children ? [t("childCount", { count: hold.children })] : []),
@@ -119,6 +120,34 @@ export default async function CheckoutPage({
                 ? t("holdExpired")
                 : t("holdUntil", { time: clock(hold.expiresAt, p?.timezone ?? "UTC", locale) })}
             </p>
+            {/* on a phone the full sum comes after the form: what it is for stands before it */}
+            <div
+              className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 lg:hidden"
+              data-testid="checkout-glance"
+            >
+              <Photo
+                src={p?.photos[0]?.storageKey}
+                seed={propertyId}
+                alt=""
+                className="size-14 shrink-0 rounded-xl"
+              />
+              <p className="min-w-0 flex-1 leading-snug">
+                <strong className="block truncate text-[15px]">{p?.title}</strong>
+                <span className="text-[13px] text-muted">
+                  {stayRange(hold.arrivalDate, hold.departureDate, locale)} · {guests}
+                </span>
+              </p>
+              <p className="shrink-0 text-end leading-snug">
+                <strong className="block text-[15px] tabular-nums">
+                  {exactMoney(q.totalMinor, cur, locale)}
+                </strong>
+                {q.dueNowMinor > 0 && q.dueNowMinor < q.totalMinor ? (
+                  <span className="text-[13px] text-muted tabular-nums">
+                    {t("nowOf", { amount: due })}
+                  </span>
+                ) : null}
+              </p>
+            </div>
             {!expired ? (
               <CheckoutForm
                 holdId={holdId}

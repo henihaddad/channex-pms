@@ -12,7 +12,7 @@ export function searchLabels(t: BookT) {
     adults: t("adults"),
     children: t("children"),
     promo: t("promo"),
-    optional: t("optional"),
+    haveCode: t("haveCode"),
     search: t("search"),
     attributes: t("attributes"),
     adultCount: (n: number) => t("adultCount", { count: n }),

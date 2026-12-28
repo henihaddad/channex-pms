@@ -28,7 +28,7 @@ const loadIntegrations = withPermission<
       stripe_payments: Boolean(process.env.STRIPE_SECRET_KEY),
       stripe_connect: Boolean(process.env.STRIPE_SECRET_KEY),
       stripe_billing: Boolean(process.env.STRIPE_SECRET_KEY) && c.hosted,
-      mail: c.config.MAIL_TRANSPORT !== "console",
+      mail: c.mails,
     },
     usage: await integrationUsage(ctx.tx),
     channexEnv: process.env.CHANNEX_ENV === "production" ? "production" : "staging",

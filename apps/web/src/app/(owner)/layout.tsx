@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { currentSession } from "@/server/session";
 import { logoutAction } from "../(auth)/auth.actions";
+import { Logo } from "@/components/logo";
 import { Brand, SiteFooter, SiteHeader } from "@/components/site";
 import { SubmitButton } from "@/components/ui";
 import { loadPortalWho } from "./owner/portal.actions";
@@ -36,7 +37,9 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
       >
         {t("skip")}
       </a>
-      <SiteHeader brand={<Brand name={who?.orgName || "OTAbridge"} href="/owner" />}>
+      <SiteHeader
+        brand={who?.orgName ? <Brand name={who.orgName} href="/owner" /> : <Logo size={30} />}
+      >
         <span className="text-[13px] text-muted max-sm:hidden">
           {t("portalLong")}
           {who ? ` · ${who.ownerName}` : ""}

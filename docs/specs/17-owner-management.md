@@ -70,6 +70,8 @@ gross booking revenue (nights in period, per BookingRoomDay)
   and anomaly flags) → `approved` → `sent` (PDF + portal + email) → `paid`.
   Approval is `statement:approve`; sending can be automated after N days if the org
   enables it.
+  The owner's email leaves once the statement is saved as sent, in the manager's name, with the
+  period, the net amount and a button to the portal ([09 §9.5a](./09-messaging-and-inbox.md)).
 - **STMT-6** Statements render in the owner's locale and the agreement's currency;
   when property currency differs, the conversion date and rate are printed.
 - **STMT-7** Consolidated statements for owners with multiple properties, with

@@ -166,7 +166,7 @@ a Postgres pool. Therefore:
 | Dates | Temporal (polyfilled) | **A night is a `LocalDate`, never an instant.** |
 | Money | Integer minor units in a `Money` value object | Floats banned by lint rule. |
 | Object storage | S3-compatible (MinIO self-host) | Photos, attachments, statements, exports. |
-| Email | React Email + pluggable transport | |
+| Email | Our own letters (`packages/core/src/mail`, one layout, no library) + pluggable transport: Resend, SMTP (`nodemailer`), console | A pure function from words and values to HTML and text runs on Node and on Workers alike, and is tested in every language. |
 | Payments | Whop on the hosted service (ADR-0014), Stripe supported, behind a `PaymentProvider` port | Also `BillingProvider` for subscriptions, `PayoutProvider` for owner payouts. |
 | Testing | Vitest, Testcontainers, Playwright, fast-check | Property-based tests for ARI diffing, date compression, money, and statement maths. |
 | Observability | OpenTelemetry → Prometheus + Grafana + Loki/Tempo | Self-hostable by default. |

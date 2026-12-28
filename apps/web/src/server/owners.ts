@@ -144,7 +144,6 @@ export async function runPayoutNow(orgId: string, payoutId: string): Promise<voi
       clock: c.clock,
       crypto: c.crypto,
       log: c.log,
-      mailer: c.mailer,
       payouts: c.payouts,
     },
     orgId,

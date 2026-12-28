@@ -384,7 +384,8 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
       accessRevealOpen("2026-06-05T10:00:00Z", "2026-06-01T15:00:00Z", "2026-06-04T11:00:00Z", 24),
     ).toBe(false);
     const ics = icsFor({
-      uid: "b1@pms",
+      bookingId: "b1",
+      now: "2026-05-02T09:30:15.250Z",
       propertyTitle: "Sea View",
       address: "Rua A, Lisboa",
       arrivalDate: "2026-06-01",
@@ -397,6 +398,11 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
     expect(ics).toContain("DTSTART:20260601T150000");
     expect(ics).toContain("DTEND:20260604T110000");
     expect(ics).toContain("LOCATION:Rua A\\, Lisboa");
+    // a later version of the same entry replaces it in the guest's calendar
+    expect(ics).toContain("DTSTAMP:20260502T093015Z\r\nSEQUENCE:29628570\r\n");
+    // names, a reference and a link: nothing to translate
+    expect(ics).toContain("SUMMARY:Sea View\r\n");
+    expect(ics).toContain("DESCRIPTION:ABC123\\nhttps://x/guest/t\r\n");
     expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
   });
 });

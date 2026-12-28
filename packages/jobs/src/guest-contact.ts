@@ -1,5 +1,11 @@
-import type { Crypto } from "@pms/core";
-import { DrizzleReservationRepository, rawRows, sql, type Tx } from "@pms/db";
+import { addressLine, type Crypto, type Letterhead } from "@pms/core";
+import {
+  DrizzleLetterheadRepository,
+  DrizzleReservationRepository,
+  rawRows,
+  sql,
+  type Tx,
+} from "@pms/db";
 
 /** Who a booking's mails go to, in which language, and whose name they carry. */
 export interface GuestContact {
@@ -11,9 +17,11 @@ export interface GuestContact {
   brand: string;
   propertyId: string;
   propertyTitle: string;
+  /** In one line, in the guest's language. */
   address: string;
   photoUrl: string | null;
   reference: string;
+  letterhead: Letterhead;
 }
 
 export async function guestContact(
@@ -24,37 +32,33 @@ export async function guestContact(
 ): Promise<GuestContact | null> {
   const [r] = await rawRows<{
     propertyId: string;
-    title: string;
-    brand: string;
-    address: Record<string, string> | null;
-    photo: string | null;
     code: string | null;
     guestId: string | null;
     language: string | null;
   }>(
     tx,
-    sql`select p.id as "propertyId", p.title, o.name as brand, p.address, coalesce(b.ota_reservation_code, b.channex_booking_id) as code,
-          b.guest_id as "guestId", g.language,
-          coalesce((select ph.storage_key from photo ph where ph.property_id = p.id order by ph.position limit 1), p.settings #>> '{content,photos,0}') as photo
-        from booking b join property p on p.id = b.property_id join organization o on o.id = b.org_id
-        left join guest g on g.id = b.guest_id where b.id = ${bookingId}`,
+    sql`select b.property_id as "propertyId", coalesce(b.ota_reservation_code, b.channex_booking_id) as code,
+          b.guest_id as "guestId", g.language
+        from booking b left join guest g on g.id = b.guest_id where b.id = ${bookingId}`,
   );
-  if (!r) return null;
+  const head = r && (await new DrizzleLetterheadRepository(tx, orgId).forProperty(r.propertyId));
+  if (!r || !head) return null;
   const pii = r.guestId
     ? await new DrizzleReservationRepository(tx, orgId, deps.crypto).guestPii(r.guestId)
     : null;
+  const { address, ...letterhead } = head;
+  const locale = r.language ?? "en";
   return {
     name: pii?.name ?? "",
     fullName: `${pii?.name ?? ""} ${pii?.surname ?? ""}`.trim(),
     email: pii?.email ?? null,
-    locale: r.language ?? "en",
-    brand: r.brand,
+    locale,
+    brand: head.brand,
     propertyId: r.propertyId,
-    propertyTitle: r.title,
-    address: Object.values(r.address ?? {})
-      .filter(Boolean)
-      .join(", "),
-    photoUrl: r.photo,
+    propertyTitle: head.property,
+    address: addressLine(address, locale),
+    photoUrl: head.photo,
     reference: r.code ?? bookingId,
+    letterhead,
   };
 }

@@ -8,11 +8,14 @@ import {
   directBookingRevision,
   holdExpiry,
   Id,
+  letterheadParams,
   LocalDate,
   moneyIn,
   projectRevision,
   quote as buildQuote,
   REDUCTION_ENDED,
+  otherStays,
+  OTHER_DATES_WITHIN,
   searchOffers,
   type BookingRevisionPayload,
   type CancellationPolicy,
@@ -23,6 +26,7 @@ import {
   type LockProvider,
   type Mailer,
   type Offer,
+  type OtherStay,
   type PaymentIntent,
   type PaymentProvider,
   type PaymentRule,
@@ -31,6 +35,7 @@ import {
   type PromoProblem,
   type Quote,
   type SearchQuery,
+  type Spot,
   type StayTerms,
   type TaxRules,
   guestGuide,
@@ -44,6 +49,7 @@ import {
   DrizzleBookingRepository,
   DrizzleChannelRepository,
   DrizzleGuideRepository,
+  DrizzleLetterheadRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
   DrizzlePaymentRuleRepository,
@@ -74,7 +80,7 @@ import {
 } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
 import { issueCredential } from "./operations.js";
-import { confirmationMail, guestPageLink } from "./guest-mail.js";
+import { askConfirmation, confirmationMail, guestPageLink } from "./guest-mail.js";
 import { askRefund } from "./refunds.js";
 
 export interface EngineDeps {
@@ -157,6 +163,31 @@ export interface PropertySearch {
   promo: PromoCode | null;
   /** The code the guest typed is not one of ours, or belongs to another property. */
   promoProblem: PromoProblem | null;
+  /** What is free instead when nothing is on the dates asked for, each with its whole price. */
+  others: OtherDates[];
+}
+
+export interface OtherDates extends OtherStay {
+  quote: Quote;
+}
+
+/** The nearest dates that can be booked, priced as if the guest had asked for them. */
+async function otherDates(
+  repo: DrizzleBookingEngineRepository,
+  sheet: PriceSheet,
+  propertyId: string,
+  q: SearchQuery,
+  nowIso: string,
+): Promise<OtherDates[]> {
+  const around = await repo.searchable(
+    propertyId,
+    LocalDate.parse(q.arrivalDate).minusDays(OTHER_DATES_WITHIN).toString(),
+    LocalDate.parse(q.departureDate).plusDays(OTHER_DATES_WITHIN).toString(),
+  );
+  return otherStays(propertyId, around, q, sheet.bookedOn).map((s) => ({
+    ...s,
+    quote: quoteOffer(sheet, s.offer, { ...q, ...s }, { nowIso }),
+  }));
 }
 
 /** The price sheet of one property, for every direct price it gives. */
@@ -208,17 +239,22 @@ export function quoteOffer(
 
 /** Local search over our own ARI: no provider round trip, every restriction honoured. */
 export async function searchProperty(
-  deps: { crypto: Crypto },
+  deps: { crypto: Crypto; clock: Clock },
   tx: Tx,
   orgId: string,
   propertyId: string,
   q: SearchQuery,
 ): Promise<PropertySearch> {
   const repo = repoFor(deps, tx, orgId);
+  const sheet = await priceSheet(deps, tx, orgId, propertyId);
   const roomTypes = await repo.searchable(propertyId, q.arrivalDate, q.departureDate);
-  const offers = searchOffers(propertyId, roomTypes, q);
+  const offers = q.arrivalDate < sheet.bookedOn ? [] : searchOffers(propertyId, roomTypes, q);
   const { promo, promoProblem } = await resolvePromo(repo, q, propertyId);
-  return { offers, promo, promoProblem };
+  const others =
+    offers.length === 0
+      ? await otherDates(repo, sheet, propertyId, q, deps.clock.now().toString())
+      : [];
+  return { offers, promo, promoProblem, others };
 }
 
 async function resolvePromo(
@@ -241,7 +277,24 @@ export interface StorefrontResult {
   from: Offer | null;
   /** What that offer costs the party altogether: fees, discount and taxes included (BE-1). */
   quote: Quote | null;
+  /** The dates of the offer when they are not the ones asked for, because nothing was free then. */
+  instead: { arrivalDate: string; departureDate: string } | null;
 }
+
+/** With nothing free at all, how many places are looked at again for other dates. */
+const PLACES_LOOKED_AT_AGAIN = 12;
+
+/** How many days lie between the arrival asked for and this one, whichever comes first. */
+const daysAway = (q: SearchQuery, arrivalDate: string): number =>
+  Math.abs(LocalDate.parse(q.arrivalDate).daysUntil(LocalDate.parse(arrivalDate)));
+
+/** The other stay to show when there is room for one: enough nights, else the nearest, else a part. */
+const closest = (stays: OtherDates[], q: SearchQuery): OtherDates | undefined =>
+  stays.find((s) => s.how === "longer") ??
+  stays
+    .filter((s) => s.how !== "shorter")
+    .sort((a, b) => daysAway(q, a.arrivalDate) - daysAway(q, b.arrivalDate))[0] ??
+  stays[0];
 
 /** Portfolio-first storefront (spec 10 §10.3): every enabled property with its best price for the dates. */
 export async function searchPortfolio(
@@ -255,34 +308,35 @@ export async function searchPortfolio(
   const properties = await repo.storefront(filter);
   const rules = q ? await new DrizzlePaymentRuleRepository(tx, orgId).listRules() : [];
   const nowIso = deps.clock.now().toString();
+  if (!q)
+    return properties.map((property) => ({ property, from: null, quote: null, instead: null }));
+  const sheetOf = (property: StorefrontProperty): PriceSheet => ({
+    pricing: property.pricing,
+    taxes: property.settings.taxes,
+    guarantee: property.settings.guarantee,
+    rules: directRules(rules, property.id),
+    bookedOn: deps.clock.today(property.timezone).toString(),
+  });
   const out: StorefrontResult[] = [];
   for (const property of properties) {
-    let from: Offer | null = null;
-    let quote: Quote | null = null;
-    if (q) {
-      const roomTypes = await repo.searchable(property.id, q.arrivalDate, q.departureDate);
-      const offers = searchOffers(property.id, roomTypes, q);
-      from = offers.reduce<Offer | null>(
-        (best, o) => (best === null || o.roomMinor < best.roomMinor ? o : best),
-        null,
-      );
-      if (!from) continue;
-      quote = quoteOffer(
-        {
-          pricing: property.pricing,
-          taxes: property.settings.taxes,
-          guarantee: property.settings.guarantee,
-          rules: directRules(rules, property.id),
-          bookedOn: deps.clock.today(property.timezone).toString(),
-        },
-        from,
-        q,
-        { nowIso },
-      );
-    }
-    out.push({ property, from, quote });
+    const sheet = sheetOf(property);
+    if (q.arrivalDate < sheet.bookedOn) continue;
+    const roomTypes = await repo.searchable(property.id, q.arrivalDate, q.departureDate);
+    // the cheapest comes first
+    const [from] = searchOffers(property.id, roomTypes, q);
+    if (from)
+      out.push({ property, from, quote: quoteOffer(sheet, from, q, { nowIso }), instead: null });
   }
-  return out;
+  if (out.length > 0) return out;
+  // nothing at all: the nearest dates of each place are worth more to a guest than an empty page
+  for (const property of properties.slice(0, PLACES_LOOKED_AT_AGAIN)) {
+    const other = closest(await otherDates(repo, sheetOf(property), property.id, q, nowIso), q);
+    if (!other) continue;
+    const { arrivalDate, departureDate, offer: from, quote } = other;
+    out.push({ property, from, quote, instead: { arrivalDate, departureDate } });
+  }
+  const away = (r: StorefrontResult) => daysAway(q, r.instead?.arrivalDate ?? q.arrivalDate);
+  return out.sort((a, b) => away(a) - away(b));
 }
 
 // ---- holds (BE-5) -----------------------------------------------------------------------------------
@@ -342,6 +396,9 @@ async function priceHold(
   const { promo, promoProblem } = await resolvePromo(repo, q, input.propertyId);
   if (promoProblem) throw new EngineError("promo_invalid", `This code: ${promoProblem.kind}`);
   const sheet = await priceSheet(deps, tx, orgId, input.propertyId);
+  // the day at the place, not on the server: a page left open overnight asks for yesterday
+  if (input.arrivalDate < sheet.bookedOn)
+    throw new EngineError("not_available", "That arrival day is over");
   const quote = quoteOffer(sheet, offer, q, {
     extras,
     promo,
@@ -534,11 +591,8 @@ export async function sendAbandonmentMails(deps: EngineDeps, orgId: string): Pro
     for (const h of await repo.abandoned(since)) {
       const settings = await repo.settings(h.propertyId);
       if (!settings.abandonmentEmails) continue;
-      const [p] = await rawRows<{ title: string }>(
-        tx,
-        sql`select title from property where id = ${h.propertyId}`,
-      );
-      out.push({ ...h, propertyTitle: p?.title ?? "" });
+      const head = await new DrizzleLetterheadRepository(tx, orgId).forProperty(h.propertyId);
+      if (head) out.push({ ...h, letterhead: letterheadParams(head) });
     }
     return out;
   });
@@ -549,10 +603,11 @@ export async function sendAbandonmentMails(deps: EngineDeps, orgId: string): Pro
       template: "booking_abandoned",
       locale: h.locale,
       params: {
+        ...h.letterhead,
         name: h.guest.name,
-        property: h.propertyTitle,
         arrival: h.arrivalDate,
-        url: `${deps.appUrl ?? ""}/book/${h.propertyId}?arrival=${h.arrivalDate}`,
+        departure: h.departureDate,
+        url: `${(deps.appUrl ?? "").replace(/\/+$/, "")}/book/${h.propertyId}?arrival=${h.arrivalDate}&departure=${h.departureDate}`,
       },
     });
     await asSystem(deps.db, orgId, (tx) => repoFor(deps, tx, orgId).markRecoveryMailed(h.id));
@@ -1010,11 +1065,15 @@ export interface GuestPortal {
     id: string;
     title: string;
     address: Record<string, string>;
+    /** The exact spot, when the host marked it: an address in the country is often found wrong. */
+    spot: Spot | null;
     timezone: string;
     checkInTime: string;
     checkOutTime: string;
     houseManual: string | null;
   };
+  /** The number guests can call, as the host wrote it. */
+  hostPhone: string | null;
   arrivalDate: string;
   departureDate: string;
   nights: number;
@@ -1152,11 +1211,16 @@ export async function guestPortal(
       id: detail.propertyId,
       title: detail.propertyTitle,
       address: prop?.address ?? {},
+      spot:
+        settings.lat !== null && settings.lng !== null
+          ? { lat: settings.lat, lng: settings.lng }
+          : null,
       timezone: detail.timezone,
       checkInTime: times.checkIn,
       checkOutTime: times.checkOut,
       houseManual: settings.houseManual,
     },
+    hostPhone: (await new DrizzleLetterheadRepository(tx, orgId).contact()).phone,
     arrivalDate: detail.arrivalDate,
     departureDate: detail.departureDate,
     nights,
@@ -1422,5 +1486,6 @@ export async function guestCancel(
     { kind: "booking", id: bookingId },
     { feeMinor, backMinor },
   );
+  await askConfirmation(deps, tx, orgId, bookingId, { cancelled: { feeMinor, backMinor } });
   return { feeMinor, backMinor };
 }

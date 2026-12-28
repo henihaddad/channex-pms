@@ -123,6 +123,7 @@ export {
   type HoldRow,
   activeHoldCounts,
 } from "./booking-engine.js";
+export { DrizzleLetterheadRepository, placeColour } from "./letterhead.js";
 export { DrizzleTermsRepository, type StayMoney } from "./terms.js";
 export { DrizzleChannelReportRepository, type ChannelReport } from "./channel-reports.js";
 export {

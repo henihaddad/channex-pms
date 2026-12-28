@@ -8,10 +8,13 @@ import {
   QUOTA_EXEMPT,
   type BillingProvider,
   type Crypto,
+  type DomainEvent,
+  type Mailer,
 } from "@pms/core";
 import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
+  drainOutbox,
   DrizzleOperatorRepository,
   DrizzlePlatformRepository,
   DrizzlePropertyRepository,
@@ -23,6 +26,7 @@ import {
   type DbHandle,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
+import { sendAccountMail } from "./account-mail.js";
 import { queueAriPush } from "./ari-events.js";
 import { integrationUsage } from "./integrations.js";
 import { recomputeAvailability } from "./availability.js";
@@ -64,7 +68,27 @@ const crypto: Crypto = {
   open: async (p) => p.slice(2),
 };
 const billing = new FakeBillingProvider();
-const mails: Array<{ to: string; template: string }> = [];
+const mails: Array<Parameters<Mailer["send"]>[0]> = [];
+const mailer: Mailer = {
+  send: async (m) => {
+    mails.push(m);
+  },
+};
+/** What the worker does with the mails a job asked for. */
+const deliverMails = async (): Promise<string[]> => {
+  mails.length = 0;
+  const asked: DomainEvent[] = [];
+  await withoutTenant(handle.db, (tx) =>
+    drainOutbox(tx, { publish: async (e) => void asked.push(e) }, 1_000),
+  );
+  for (const e of asked)
+    if (e.type === "account.mail")
+      await sendAccountMail(
+        { db: handle.db, clock, crypto, mailer, appUrl: "https://pms.example" },
+        e,
+      );
+  return mails.map((m) => m.template);
+};
 const received: Array<{ headers: Record<string, string>; body: string }> = [];
 let pluginStatus = 200;
 let deps: PlatformDeps;
@@ -85,11 +109,6 @@ beforeAll(async () => {
     clock,
     crypto,
     log,
-    mailer: {
-      send: async (m) => {
-        mails.push(m);
-      },
-    },
     billing,
     sellerCountry: "PT",
     fetchImpl: async (_url: string | URL | Request, init?: RequestInit) => {
@@ -99,7 +118,6 @@ beforeAll(async () => {
       });
       return new Response("{}", { status: pluginStatus });
     },
-    appUrl: "https://pms.example",
   };
   await withoutTenant(handle.db, async (tx) => {
     await tx.insert(schema.organization).values({
@@ -244,6 +262,15 @@ describe("metering and plans (§12.5)", () => {
     expect(sub?.periodFrom).toBe("2026-07-02");
     expect(sub?.periodTo).toBe("2026-08-02");
     expect(sub?.paymentFailedOn).toBe("2026-07-02");
+    // the notice leaves once all of that is written, with the sum as people write it
+    expect(await deliverMails()).toEqual(["billing_payment_failed"]);
+    expect(mails[0]).toMatchObject({
+      to: "bill@example.com",
+      params: {
+        amount: `€${(inv.totalMinor / 100).toFixed(2)}`,
+        url: "https://pms.example/settings/billing",
+      },
+    });
     inv = (await repo((r) => r.invoices()))[0]!;
     expect(inv.periodFrom).toBe("2026-06-15");
   });
@@ -260,7 +287,16 @@ describe("metering and plans (§12.5)", () => {
       last4: "0002",
     });
     clock.set("2026-07-05T03:00:00Z");
-    expect(await runDunning(deps, ORG)).toMatchObject({ retried: 1, recovered: 0, suspended: 0 });
+    expect(await runDunning(deps, ORG)).toMatchObject({
+      retried: 1,
+      recovered: 0,
+      suspended: 0,
+      notified: 1,
+    });
+    expect(await deliverMails()).toEqual(["billing_dunning"]);
+    expect(mails[0]).toMatchObject({
+      params: { attempt: "1", url: "https://pms.example/settings/billing" },
+    });
     clock.set("2026-07-07T03:00:00Z");
     expect(await runDunning(deps, ORG)).toMatchObject({ retried: 1 });
     clock.set("2026-07-09T03:00:00Z");
@@ -271,7 +307,7 @@ describe("metering and plans (§12.5)", () => {
     clock.set("2026-07-23T03:00:00Z");
     expect(await runDunning(deps, ORG)).toMatchObject({ suspended: 1 });
     expect(await orgState()).toBe("suspended");
-    expect(mails.map((m) => m.template)).toContain("billing_suspended");
+    expect((await deliverMails()).at(-1)).toBe("billing_suspended");
     // sync keeps running: an availability change in a suspended org still queues its push
     const before = await run((tx) =>
       rawRows<{ n: number }>(

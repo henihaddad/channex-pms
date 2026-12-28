@@ -20,6 +20,7 @@ export default async function SettingsLayout({ children }: { children: React.Rea
           items={[
             { href: "/settings/organization", label: t("organization") },
             { href: "/settings/members", label: ts("team") },
+            { href: "/settings/guest-emails", label: ts("guestEmails") },
             { href: "/settings/billing", label: t("billing") },
             { href: "/settings/integrations", label: t("integrations") },
             { href: "/settings/assistant", label: ts("assistant") },

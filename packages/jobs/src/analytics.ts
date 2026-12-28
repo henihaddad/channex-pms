@@ -12,6 +12,7 @@ import {
   slaBreaches,
   statementMismatch,
   syncDegraded,
+  TransientError,
   unackedBookings,
   zeroBookingChannel,
   type AlertCandidate,
@@ -33,6 +34,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { organizationVoice } from "./account-mail.js";
 import { pdfDataUri, textPdf } from "./statement-pdf.js";
 
 export interface AnalyticsDeps {
@@ -963,25 +965,41 @@ export async function sendScheduledReports(deps: AnalyticsDeps, orgId?: string):
         to: today,
         ...(sch.filters as Partial<ReportFilters>),
       };
-      const result = await asSystem(deps.db, org, (tx) =>
-        runReport(tx, org, deps.crypto, sch.reportKey, filters),
-      );
+      const { result, locale, brand } = await asSystem(deps.db, org, async (tx) => ({
+        result: await runReport(tx, org, deps.crypto, sch.reportKey, filters),
+        ...(await organizationVoice(tx, org)),
+      }));
       const attachment =
         sch.format === "pdf"
           ? pdfDataUri(toPdf(result))
           : `data:text/csv;base64,${Buffer.from(toCsv(result)).toString("base64")}`;
+      // one address nobody can reach keeps neither the others nor the next customer waiting
+      let away = 0;
+      let again = 0;
       for (const to of sch.recipients)
-        await deps.mailer.send({
-          to,
-          template: "scheduled_report",
-          locale: "en",
-          params: {
-            name: sch.name,
-            report: result.name,
-            rows: String(result.rows.length),
-            attachment,
-          },
-        });
+        try {
+          await deps.mailer.send({
+            to,
+            template: "scheduled_report",
+            locale,
+            params: {
+              brand,
+              name: sch.name,
+              report: result.name,
+              rows: String(result.rows.length),
+              attachment,
+            },
+          });
+          away++;
+        } catch (e) {
+          if (e instanceof TransientError) again++;
+          deps.log.warn(
+            { orgId: org, scheduleId: sch.id, err: e instanceof Error ? e.message : String(e) },
+            "report.mail.failed",
+          );
+        }
+      // a mail service that was down: the next run tries the whole report again
+      if (away === 0 && again > 0) continue;
       await asSystem(deps.db, org, (tx) => repoFor(tx, org).markScheduleSent(sch.id));
       sent++;
     }

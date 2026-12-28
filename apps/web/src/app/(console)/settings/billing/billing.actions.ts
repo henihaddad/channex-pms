@@ -87,9 +87,7 @@ export const choosePlanAction = withPermission<[FormData], void>(
         clock: c.clock,
         crypto: c.crypto,
         log: c.log,
-        mailer: c.mailer,
         billing: c.billing,
-        appUrl: c.config.NEXT_PUBLIC_APP_URL,
       },
       ctx.orgId,
       {
@@ -121,7 +119,6 @@ export const attachCardAction = withPermission<[FormData], void>(
       clock: c.clock,
       crypto: c.crypto,
       log: c.log,
-      mailer: c.mailer,
       billing: c.billing,
     };
     const run: TxRunner = (fn) => fn(ctx.tx);

@@ -5,6 +5,7 @@ const TRY_AGAIN = new Set([
   "payment.refund",
   "payout.execute",
   "guest.confirmation",
+  "account.mail",
   "channel.report",
   "listing.fees",
   "channel.markup",

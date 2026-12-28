@@ -8,6 +8,7 @@ import {
   createTokenService,
   loadConfig,
   selectMailer,
+  sendsMail,
   totpVerifier,
   DEV_MASTER_KEY,
   DEV_SESSION_KEY,
@@ -42,6 +43,8 @@ export interface WebContainer {
   hasher: PasswordHasher;
   totp: TotpVerifier;
   mailer: Mailer;
+  /** A mail service is connected; without one, mails are only written in the server's log. */
+  mails: boolean;
   tokens: TokenService;
   sha256Hex: (s: string) => string;
   /** Channex or the process-wide FakeProvider (spec 05 §5.2). */
@@ -121,6 +124,7 @@ async function build(): Promise<WebContainer> {
     mailer: testHooksEnabled()
       ? recordingMailer(selectMailer(config, log))
       : selectMailer(config, log),
+    mails: testHooksEnabled() || sendsMail(config),
     tokens: createTokenService(config.PMS_SESSION_KEY ?? DEV_SESSION_KEY),
     sha256Hex: (s) => createHash("sha256").update(s).digest("hex"),
   };

@@ -26,6 +26,7 @@ import { orgsWithInboxWork, refreshInboxReading, runInbox } from "../answers.js"
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
+import { sendAccountMail } from "../account-mail.js";
 import { sendConfirmation } from "../guest-mail.js";
 import { extendHorizons } from "../horizon.js";
 import { runScheduledRateImports } from "../pricing.js";
@@ -159,21 +160,15 @@ export function buildWorkerDeps(w: WorkerWiring) {
     // Lock providers (spec 08 §8.4): manual door codes and the fake smart lock until a vendor adapter lands.
     ops: { ...base, lock: w.lock },
     // spec 09: threads and reviews mirrored from the provider; direct threads go out over mail
-    messaging: { ...base, provider: w.provider, mailer: w.mailer },
+    messaging: { ...base, provider: w.provider, mailer: w.mailer, appUrl: w.appUrl },
     // spec 17: statements, PDFs and payouts
-    owner: { ...base, mailer: w.mailer, payouts: w.payouts, appUrl: w.appUrl },
+    owner: { ...base, payouts: w.payouts },
     // spec 11: rollups, alerts, reconciliation and scheduled reports
     analytics: { ...base, mailer: w.mailer },
     // spec 10: holds expire every minute; abandonment mails (consent, opt-in) hourly
     engine: { ...base, mailer: w.mailer, payments: w.payments, lock: w.lock, appUrl: w.appUrl },
     // spec 12: metering, billing, dunning, plugins, exports, purge and operator-requested jobs
-    platform: {
-      ...base,
-      mailer: w.mailer,
-      billing: w.billing,
-      sellerCountry: w.sellerCountry,
-      appUrl: w.appUrl,
-    },
+    platform: { ...base, billing: w.billing, sellerCountry: w.sellerCountry },
   };
 }
 export type WorkerDeps = ReturnType<typeof buildWorkerDeps>;
@@ -521,6 +516,9 @@ export async function runSystemJob(
     }
     case "guest.confirmation":
       await sendConfirmation(d.engine, data as DomainEvent);
+      return;
+    case "account.mail":
+      await sendAccountMail(d.engine, data as DomainEvent);
       return;
     case "channel.report": {
       const r = await sendChannelReport(d.channel, data as DomainEvent);

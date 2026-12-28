@@ -1,4 +1,5 @@
 import {
+  amountText,
   soldHere,
   type Clock,
   type Crypto,
@@ -21,10 +22,10 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
-import { amountText } from "./amount-text.js";
 import { followPayments, stayCost } from "./booking-money.js";
 import type { TxRunner } from "./channels.js";
 import { guestContact } from "./guest-contact.js";
+import { guestLetterFor } from "./guest-mail.js";
 
 /**
  * Money that is due after the booking was made (spec 10 §10.4b): an instalment the payment
@@ -227,22 +228,14 @@ async function settle(
   if (intent.savedCard)
     await schedule.keepCard(p.bookingId, await deps.crypto.seal(intent.savedCard));
   await followPayments(deps, tx, orgId, p.bookingId);
-  const who = await guestContact(deps, tx, orgId, p.bookingId);
-  if (!who?.email) return null;
+  const letter = await guestLetterFor(deps, tx, orgId, p.bookingId);
+  if (!letter) return null;
   const next = (await schedule.list(p.bookingId)).find((x) => x.state === "scheduled");
-  const price = (minor: number): string => amountText(minor, p.currency, who.locale);
-  return {
-    to: who.email,
-    template: "payment_received",
-    locale: who.locale,
-    params: {
-      name: who.name,
-      property: who.propertyTitle,
-      reference: who.reference,
-      amount: price(amountMinor),
-      ...(next ? { nextAmount: price(next.amountMinor), nextDate: next.dueOn } : {}),
-    },
-  };
+  const price = (minor: number): string => amountText(minor, p.currency, letter.who.locale);
+  return letter.mail("payment_received", {
+    amount: price(amountMinor),
+    ...(next ? { nextAmount: price(next.amountMinor), nextDate: next.dueOn } : {}),
+  });
 }
 
 /** Mail that follows from something already done: a failure is logged, and undoes nothing. */
@@ -311,25 +304,14 @@ export async function askForPayment(
     const schedule = new DrizzlePaymentScheduleRepository(tx, orgId);
     const p = await schedule.get(id);
     if (!p || p.state !== "scheduled") return "closed" as const;
-    const who = await guestContact(deps, tx, orgId, p.bookingId);
-    if (!who?.email) return "no_email" as const;
-    const stay = await new DrizzleTermsRepository(tx, orgId).stay(p.bookingId);
-    return {
-      to: who.email,
-      template,
-      locale: who.locale,
-      params: {
-        name: who.name,
-        property: who.propertyTitle,
-        reference: who.reference,
-        arrival: stay?.arrivalDate ?? "",
-        departure: stay?.departureDate ?? "",
-        amount: amountText(p.amountMinor, p.currency, who.locale),
-        dueOn: p.dueOn,
-        ...(p.note ? { note: p.note } : {}),
-        url: await paymentLink(deps, tx, orgId, id),
-      },
-    };
+    const letter = await guestLetterFor(deps, tx, orgId, p.bookingId, "when needed");
+    if (!letter) return "no_email" as const;
+    return letter.mail(template, {
+      amount: amountText(p.amountMinor, p.currency, letter.who.locale),
+      dueOn: p.dueOn,
+      ...(p.note ? { note: p.note } : {}),
+      url: await paymentLink(deps, tx, orgId, id),
+    });
   });
   if (typeof r === "string") return r;
   if (!(await mail(deps, r))) return "not_sent";

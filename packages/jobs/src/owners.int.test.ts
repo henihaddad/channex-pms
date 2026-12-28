@@ -8,12 +8,15 @@ import {
   ingestProperty,
   type AgreementTerms,
   type Crypto,
+  type DomainEvent,
+  type Mailer,
 } from "@pms/core";
 import { FakeProvider } from "@pms/connectivity";
 import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   BookingRepositoryPerCall,
+  drainOutbox,
   DrizzleBillingRepository,
   DrizzleOperationsRepository,
   DrizzleOwnerRepository,
@@ -26,6 +29,7 @@ import {
   type DbHandle,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
+import { sendAccountMail } from "./account-mail.js";
 import {
   autoSendStatements,
   executePayout,
@@ -65,18 +69,13 @@ const crypto: Crypto = {
 const fake = new FakeProvider({ seed: 5, rules: [] });
 fake.nowSource = () => clock.now().toString();
 const payouts = new FakePayoutProvider();
-const mails: Array<{ to: string; template: string }> = [];
-const deps = {
-  clock,
-  crypto,
-  log,
-  payouts,
-  mailer: {
-    send: async (m: { to: string; template: string }) => {
-      mails.push(m);
-    },
+const mails: Array<Parameters<Mailer["send"]>[0]> = [];
+const mailer: Mailer = {
+  send: async (m) => {
+    mails.push(m);
   },
 };
+const deps = { clock, crypto, log, payouts };
 let propertyId: string;
 let roomTypeId: string;
 let ratePlanId: string;
@@ -358,6 +357,32 @@ describe("closing April for one owner", () => {
     expect(sent.pdfBytes).toBeGreaterThan(500);
     const frozen = (await repo((r) => r.statement(st!.id)))!;
     expect(frozen.state).toBe("sent");
+    // the owner is written to once that is committed, under the host's own name
+    expect(mails).toEqual([]);
+    const asked: DomainEvent[] = [];
+    await withoutTenant(handle.db, (tx) =>
+      drainOutbox(tx, { publish: async (e) => void asked.push(e) }, 1_000),
+    );
+    const mail = asked.filter((e) => e.type === "account.mail");
+    expect(mail).toHaveLength(1);
+    expect(JSON.stringify(mail[0]!.payload)).not.toContain("rui@example.com");
+    expect(
+      await sendAccountMail(
+        { db: handle.db, clock, crypto, mailer, appUrl: "https://pms.example/" },
+        mail[0]!,
+      ),
+    ).toBe(true);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({
+      to: "rui@example.com",
+      template: "owner_statement",
+      params: {
+        period: "2026-04",
+        portalUrl: `https://pms.example/owner/statements/${st!.id}`,
+      },
+    });
+    expect(mails[0]!.params.brand).toBeTruthy();
+    expect(mails[0]!.params.netDue).toMatch(/€/);
     expect(frozen.pdfRef).toMatch(/^data:application\/pdf;base64,/);
     await expect(
       asSystem(handle.db, ORG, (tx) =>

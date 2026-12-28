@@ -14,6 +14,14 @@ export {
   nightlyPrices,
 } from "./search.js";
 export {
+  askedDates,
+  otherStays,
+  OTHER_DATES_WITHIN,
+  type AskedDates,
+  type DatesProblem,
+  type OtherStay,
+} from "./other-dates.js";
+export {
   FakePaymentProvider,
   UnconfiguredPaymentProvider,
   type PaymentProvider,

@@ -30,6 +30,7 @@ import {
   sql,
   DrizzleSyncHealthRepository,
   type SyncSummary,
+  inTurn,
 } from "@pms/db";
 import {
   activateConnection,
@@ -77,10 +78,10 @@ export const loadHealthBoard = withPermission<[], HealthBoard>(
   { scope: "organization", audit: false },
   async (ctx) => {
     const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);
-    const [rows, accounts, events] = await Promise.all([
-      ch.health(),
-      ch.listAccounts(),
-      ch.listEvents({ limit: 30, openOnly: true }),
+    const [rows, accounts, events] = await inTurn([
+      () => ch.health(),
+      () => ch.listAccounts(),
+      () => ch.listEvents({ limit: 30, openOnly: true }),
     ]);
     return { connections: sortWorstFirst(rows), accounts, events };
   },
@@ -99,13 +100,14 @@ export const loadChannelsOverview = withPermission<[], ChannelsOverview>(
   { scope: "organization", audit: false },
   async (ctx) => {
     const c = await container();
-    const [rooms, props, sync] = await Promise.all([
-      new DrizzleChannelRepository(ctx.tx, ctx.orgId).roomsPerChannel(),
-      rawRows<{ id: string; title: string; webhook_token: string | null }>(
-        ctx.tx,
-        sql`select id, title, webhook_token from property where archived_at is null order by title`,
-      ),
-      new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId).summary(new Date().toISOString()),
+    const [rooms, props, sync] = await inTurn([
+      () => new DrizzleChannelRepository(ctx.tx, ctx.orgId).roomsPerChannel(),
+      () =>
+        rawRows<{ id: string; title: string; webhook_token: string | null }>(
+          ctx.tx,
+          sql`select id, title, webhook_token from property where archived_at is null order by title`,
+        ),
+      () => new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId).summary(new Date().toISOString()),
     ]);
     const ical = props
       .filter((p) => p.webhook_token)

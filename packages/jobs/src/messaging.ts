@@ -36,6 +36,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { guestLetterFor } from "./guest-mail.js";
 
 export interface MessagingDeps {
   db: Db;
@@ -45,6 +46,8 @@ export interface MessagingDeps {
   log: Logger;
   /** `direct` threads (staff bookings, the booking engine) go out over our own mail. */
   mailer?: Mailer;
+  /** Public base URL: a guest who gets such a mail answers on their own page. */
+  appUrl?: string;
   sla?: SlaTargets;
 }
 
@@ -401,13 +404,12 @@ export async function deliverOutbound(
     try {
       if (m.provider === "direct") {
         if (!deps.mailer) throw new Error("no mail transport for direct threads");
-        if (!m.guestEmail) throw new Error("guest has no email address");
-        await deps.mailer.send({
-          to: m.guestEmail,
-          template: "guest_message",
-          locale: "en",
-          params: { name: m.guestName, body: entry.body },
-        });
+        const letter =
+          m.bookingId === null
+            ? null
+            : await asSystem(deps.db, orgId, (tx) => guestLetterFor(deps, tx, orgId, m.bookingId!));
+        if (!letter) throw new Error("guest has no email address");
+        await deps.mailer.send(letter.mail("guest_message", { body: entry.body }));
         providerMessageId = `mail:${m.id}`;
       } else {
         const ref = await deps.provider.sendMessage(
@@ -534,6 +536,12 @@ interface Candidate {
   accessValidFrom: string | null;
 }
 
+/** Why a template with gaps was not sent. A reminder of a balance that is paid is no failure. */
+const unsent = (missing: readonly string[]): { state: "skipped" | "failed"; reason: string } =>
+  missing.length === 1 && missing[0] === "booking.balance"
+    ? { state: "skipped", reason: "nothing left to pay" }
+    : { state: "failed", reason: `missing variables: ${missing.join(", ")}` };
+
 /**
  * The automation tick (spec 09 §9.5, AUTO-1..7). Per org, per enabled rule,
  * per booking in the window: compute the anchor, skip anything already run
@@ -657,15 +665,11 @@ export async function runAutomation(
         ctx.guest.language ?? null,
         tpl.locale,
       );
-      const rendered = interpolate(variant?.body ?? tpl.body, ctx);
+      const rendered = interpolate(variant?.body ?? tpl.body, ctx, variant?.locale ?? tpl.locale);
       if (rendered.missing.length > 0) {
-        await repo.recordRun({
-          ...base,
-          state: "failed",
-          reason: `missing variables: ${rendered.missing.join(", ")}`,
-          messageId: null,
-        });
-        out.failed++;
+        const lost = unsent(rendered.missing);
+        await repo.recordRun({ ...base, ...lost, messageId: null });
+        out[lost.state]++;
         continue;
       }
       const messageId = await repo.queueGuestMessage(threadId, {
@@ -757,7 +761,17 @@ export async function runAutomation(
             t.guestLanguage,
             tpl.locale,
           );
-          const rendered = interpolate(variant?.body ?? tpl.body, ctx);
+          const rendered = interpolate(
+            variant?.body ?? tpl.body,
+            ctx,
+            variant?.locale ?? tpl.locale,
+          );
+          if (rendered.missing.length > 0) {
+            const lost = unsent(rendered.missing);
+            await repo.recordRun({ ...base, ...lost, messageId: null });
+            out[lost.state]++;
+            continue;
+          }
           const messageId = await repo.queueGuestMessage(t.id, {
             authorType: "automation",
             authorId: null,
@@ -791,6 +805,7 @@ export async function renderTemplate(
   const rendered = interpolate(
     tpl.body,
     ctx ?? { guest: { first_name: "Guest" }, property: { name: "" } },
+    tpl.locale,
   );
   return { text: rendered.text, missing: rendered.missing, templateName: tpl.name };
 }

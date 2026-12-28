@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { DrizzleAuditWriter, DrizzlePlatformRepository, rawRows, sql, type Tx } from "@pms/db";
 import {
+  askAccountMail,
   compTenant,
   markAllPending,
   queueAriPush,
@@ -257,16 +258,15 @@ export const requestImpersonationAction = withOperator<[FormData], void>(
       { reason, breakGlass },
     );
     if (breakGlass) {
-      const [owner] = await rawRows<{ email: string }>(
+      const owners = await rawRows<{ id: string }>(
         ctx.tx,
-        sql`select u.email from "grant" g join "user" u on u.id = g.subject_id where g.org_id = ${orgId} and g.role_key = 'org_owner' limit 1`,
+        sql`select distinct g.subject_id as id from "grant" g where g.org_id = ${orgId} and g.subject_type = 'user' and g.role_key = 'org_owner'`,
       );
-      if (owner)
-        await c.mailer.send({
-          to: owner.email,
+      for (const o of owners)
+        await askAccountMail(c, ctx.tx, orgId, {
           template: "break_glass_notice",
-          locale: "en",
-          params: { reason },
+          userId: o.id,
+          reason,
         });
     }
     revalidatePath("/ops/impersonation");

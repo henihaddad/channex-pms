@@ -1,3 +1,5 @@
+import type { PostalAddress } from "../shared/address.js";
+
 /** Channel code (`booking_com`, `airbnb`, `expedia`, `direct`, …); open string so new adapters need no core change. */
 export type ThreadProvider = string;
 export type ThreadState = "open" | "closed" | "no_reply_needed";
@@ -93,15 +95,26 @@ export interface MessageTemplate {
   body: string;
 }
 
+/** Written out in the template's own language when the message is made. */
+export interface TemplateAmount {
+  minor: number;
+  currency: string;
+}
+
 export interface TemplateContext {
+  /** Where the place is: an hour in a message is the hour there. */
+  timezone?: string;
   guest: { first_name: string; last_name?: string; language?: string };
   booking?: {
+    /** Nights as ISO dates; the message says "Sunday 4 October 2026". */
     arrival: string;
     departure: string;
     nights: number;
-    total: string;
+    /** Everything the guest pays, fees and taxes inside. */
+    total: TemplateAmount;
     reference: string;
-    balance?: string;
+    /** What is still to pay to the host; absent when nothing is. */
+    balance?: TemplateAmount;
   };
   unit?: {
     name?: string;
@@ -111,7 +124,8 @@ export interface TemplateContext {
   };
   property: {
     name: string;
-    address?: string;
+    /** As it is stored; the message writes it on one line, in its own language. */
+    address?: PostalAddress;
     check_in_time?: string;
     check_out_time?: string;
     contact_phone?: string;

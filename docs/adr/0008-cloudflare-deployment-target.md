@@ -54,7 +54,8 @@ long-running process, so no poll loop, no `setInterval`, no Redis lease.
    token bucket and circuit breaker stay in memory per isolate, conservative by construction; a
    Durable Object for them is a follow-up if 429s show up in Sync Health.
 7. **Mail over HTTPS.** `MAIL_TRANSPORT=resend` adds a `fetch`-based transport with the same
-   `Mailer` port; without a key the console transport logs, as before.
+   `Mailer` port; without a key the console transport logs, as before. `smtp` needs sockets and is
+   for self-hosted installs: the Workers build replaces its library with a stub.
 8. **Realtime degrades to polling.** Without Redis the calendar's SSE endpoint polls every 2 s,
    which spec 04 §4.5 already allows.
 

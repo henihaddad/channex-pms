@@ -82,7 +82,9 @@
       {
         "queue": "otabridge-system",
         "max_batch_size": 5,
-        "max_retries": 3,
+        // refunds, payouts and letters wait here for a bank or a mail server that does not answer:
+        // half an hour of tries, as on the self-hosted worker (packages/jobs/src/worker/route.ts)
+        "max_retries": 8,
         "dead_letter_queue": "otabridge-dlq",
       },
     ],
@@ -93,6 +95,7 @@
     "@electric-sql/pglite": "@pms/runtime/shims/pglite",
     "@electric-sql/pglite/contrib/btree_gist": "@pms/runtime/shims/pglite",
     "ioredis": "@pms/runtime/shims/ioredis",
+    "nodemailer": "@pms/runtime/shims/nodemailer",
   },
   "vars": {
     "PMS_ENV": "production",

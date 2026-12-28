@@ -19,6 +19,7 @@ import {
   rawRows,
   sql,
   type Tx,
+  inTurn,
 } from "@pms/db";
 
 /**
@@ -204,9 +205,9 @@ export async function financialOverview(
         where state <> 'rejected' and date >= ${from} and date < ${to} group by 1`,
   );
   const owners = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
-  const [drafts, approved] = await Promise.all([
-    owners.statements({ state: "draft" }),
-    owners.statements({ state: "approved" }),
+  const [drafts, approved] = await inTurn([
+    () => owners.statements({ state: "draft" }),
+    () => owners.statements({ state: "approved" }),
   ]);
   const tax = await rawRows<{ currency: string; minor: number; stays: number }>(
     tx,

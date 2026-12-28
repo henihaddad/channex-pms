@@ -439,7 +439,9 @@ describe("thread sync (CXMSG-2/3)", () => {
       delivery_state: "sent",
       automation_rule_name: "Thank you on booking",
     });
-    expect(ms[0]!.body_enc).toContain("thanks for booking Alfama Loft from 2026-10-12");
+    expect(ms[0]!.body_enc).toContain(
+      "thanks for booking Alfama Loft from Monday, 12 October 2026",
+    );
     // the provider opened a thread for the booking-addressed send and the next sync adopts it
     await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
     expect((await repo((r) => r.threadForBooking(b2!.id)))!.providerThreadId).not.toMatch(

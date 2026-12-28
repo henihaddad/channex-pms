@@ -103,7 +103,8 @@ the complimentary plan and self-hosted installs.
 - **Invoicing** — automatic, with VAT/GST handling and reverse charge for EU B2B,
   tax IDs, and PDF delivery.
 - **Dunning** — retry schedule, escalating notices, grace period, then suspension
-  per §12.3.
+  per §12.3. The notices are letters in the account's language with a button to the billing page
+  ([09 §9.5a](./09-messaging-and-inbox.md)).
 - **Self-service** — plan changes with proration, payment method updates, invoice
   history, cancellation with an export prompt (never a retention dark pattern).
 - **Complimentary plan** — a zero-priced plan (`complimentary`, unlimited quotas, no trial)

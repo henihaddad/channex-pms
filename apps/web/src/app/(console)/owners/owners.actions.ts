@@ -15,6 +15,7 @@ import {
   type PayoutRow,
   type StatementLineRow,
   type StatementRow,
+  inTurn,
 } from "@pms/db";
 import { generateDueStatements, generateStatement, initiatePayout, sendStatement } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
@@ -61,12 +62,12 @@ export const loadOwnersBoard = withPermission<[], OwnersBoard>(
   { ...org, audit: false },
   async (ctx) => {
     const repo = await owners(ctx);
-    const [list, agreements, statements, on, days] = await Promise.all([
-      repo.listOwners(),
-      repo.listAgreements(),
-      repo.statements({}),
-      repo.orgSetting("statement_auto_send"),
-      repo.orgSetting("statement_auto_send_days"),
+    const [list, agreements, statements, on, days] = await inTurn([
+      () => repo.listOwners(),
+      () => repo.listAgreements(),
+      () => repo.statements({}),
+      () => repo.orgSetting("statement_auto_send"),
+      () => repo.orgSetting("statement_auto_send_days"),
     ]);
     const today = (await container()).clock.today("UTC").toString();
     return {
@@ -91,9 +92,7 @@ export const generateDueStatementsAction = withPermission<[FormData], void>(
         clock: c.clock,
         crypto: c.crypto,
         log: c.log,
-        mailer: c.mailer,
         payouts: c.payouts,
-        appUrl: c.config.NEXT_PUBLIC_APP_URL,
       },
       ctx.orgId,
       (fn) => fn(ctx.tx),
@@ -450,9 +449,7 @@ export const generateStatementAction = withPermission<[FormData], void>(
         clock: c.clock,
         crypto: c.crypto,
         log: c.log,
-        mailer: c.mailer,
         payouts: c.payouts,
-        appUrl: c.config.NEXT_PUBLIC_APP_URL,
       },
       ctx.orgId,
       String(fd.get("agreementKey")),
@@ -484,9 +481,7 @@ export const sendStatementAction = withPermission<[FormData], void>(
         clock: c.clock,
         crypto: c.crypto,
         log: c.log,
-        mailer: c.mailer,
         payouts: c.payouts,
-        appUrl: c.config.NEXT_PUBLIC_APP_URL,
       },
       ctx.orgId,
       String(fd.get("id")),

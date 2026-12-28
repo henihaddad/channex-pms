@@ -342,7 +342,12 @@ export class IdentityService {
       to: invitation.email,
       template: "invitation",
       locale: input.locale,
-      params: { org: input.orgName, token, orgId: input.orgId },
+      params: {
+        org: input.orgName,
+        token,
+        orgId: input.orgId,
+        until: invitation.expiresAt.slice(0, 10),
+      },
     });
     return ok({ invitation, token });
   }
@@ -477,7 +482,7 @@ export class IdentityService {
       to: user.email,
       template: "magic_link",
       locale,
-      params: { token },
+      params: { token, minutes: String(this.cfg.magicLinkTtlMinutes) },
     });
     return { token };
   }

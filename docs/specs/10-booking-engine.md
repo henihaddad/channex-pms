@@ -111,22 +111,39 @@ there: their prices are matched with a markup ([06 §6.6](./06-inventory-and-rat
   iframe with `postMessage` resizing so it never breaks a hotel's WordPress theme.
 - **Deep links** honouring dates, promo code, room type and language, so campaigns
   can land directly on results.
-- **Portfolio storefront is the default**: multi-listing search with a map, dates,
-  guests and attribute filters (pets, pool, workspace) — an STR manager sells a
-  portfolio, not a property. Single-property pages exist per listing beneath it.
-- **The site wears the manager's brand** (organization name in the header) with a
-  hero, a search pill (dates, guests, promo code; attribute filters behind a
-  "Filters" disclosure), one card per place (photo or tint, a badge — direct-only
-  rate, rooms left on a multi-unit, or the first attribute — visible review rating,
-  city, who it sleeps, the average nightly price for the dates) and a "why book
-  direct" band. When the place is live on an OTA whose per-channel markup (spec 06
-  §6.6) makes it dearer there, the card strikes through that price and the property
-  page and checkout say "€122 on Airbnb" / "You save €37 vs Airbnb"; no listed
-  channel with a markup, no comparison. The property page shows a month of nightly
-  prices read from our own ARI (taken or stop-sold nights greyed, a night links to a
-  stay starting there), "good to know" from the policy and taxes, and a booking card
-  whose price breakdown is the same `quote` the hold uses.
-- **White-label theming**: logo, colours, fonts, custom CSS, per property.
+- **Portfolio storefront is the default**: multi-listing search by dates, guests,
+  town and amenities — an STR manager sells a portfolio, not a property.
+  Single-property pages exist per listing beneath it.
+- **The site wears the manager's brand**: the organization's name and initial in the
+  header, and the colour chosen for it on every button, link and selected night, in the
+  letters (09 §9.5a) and in the embed. Text on that colour turns black or white by contrast,
+  and a colour too light for words is darkened for them, so no choice makes the site unreadable.
+- **The list**: a search pill (dates, guests), with amenities behind "Filters" and the promo
+  code behind "I have a promo code", since a box for a code tells everybody else they are paying
+  too much. Filters work without dates. A row of towns with how many places each has. One card
+  per place: photo, one badge (direct-only rate, rooms left on a multi-unit, or what draws people
+  to this place and not to its neighbours: a pool, the beach, a garden), rating, town, who it
+  sleeps, the whole price for the dates.
+- **Claims are earned.** The headline says that the price here is better only while a channel has
+  confirmed a dearer one for a place on the page (06 §6.6); the card and the place then say by how
+  much ("€12.25 less than on Airbnb"), and checkout "You save €37 vs Airbnb". No confirmed markup,
+  no comparison.
+- **The place**: every photo in a gallery (keyboard, swipe, and a viewer that fills the
+  screen), amenities in the guest's language (03 §3.2a), a month of nightly prices read from our own ARI
+  (nights taken are struck through, a night links to a stay starting there), "good to know" from
+  the policy, fees and taxes, and a booking card whose price breakdown is the same `quote` the
+  hold uses. On a phone the price and the way to book stay in reach at the bottom edge until the
+  booking card is on screen. The exact spot is never shown before a booking.
+- **BE-15 Taken dates are not a dead end.** When a place is not free on the dates asked for, it
+  offers the nearest stays that are, each with its whole price and one press away: a little longer
+  when only the minimum stay is in the way, the part of the dates that is free, and the same number
+  of nights earlier and later, up to three weeks off. When no place at all is free the list does
+  the same for each of them, nearest first, and says so in its heading.
+- **BE-16 Any address opens.** Dates come from links people kept, shortened and typed. What cannot
+  be read is left out; one date, a departure before the arrival and a day that is over say so in a
+  sentence beside the form. A day that is over where the place is can be neither searched nor held.
+- **White-label theming**: name and colour per property. Logo upload, fonts and custom CSS are not
+  built.
 - **Localisation**: full i18n, RTL, per-locale currency display with a clear
   statement of the charge currency.
 
@@ -223,15 +240,22 @@ instalment.
 - **Upsells and extras** — breakfast, parking, transfers, early/late checkout,
   posted to the folio as charges.
 - **Abandonment recovery** — an optional email to a guest who entered contact
-  details and did not complete, subject to consent, throttled, and off by default.
+  details and did not complete, subject to consent, throttled, and off by default. It says for how
+  long and what the stay costs, and its button brings them back to the same dates.
 - **Best-rate messaging** — an honest comparison against the mapped OTA price for
   the same dates, using our own parity data rather than a scraped guess.
 
 ## 10.6 Guest portal
 
-Magic-link authenticated, scoped to one booking, no account required.
+Magic-link authenticated, scoped to one booking, no account required. The link is in every letter
+the guest gets (09 §9.5a).
 
 - View and download the reservation and invoice.
+- **How to reach the host and the place**: a button that calls, when a number is set; directions to
+  the exact spot, when one is set (§10.9), else to the address. The spot is one field that takes two
+  numbers or a link copied from Google Maps or OpenStreetMap.
+- **A calendar file that follows the booking**: the same event is updated when the dates change and
+  taken away when the stay is cancelled, instead of a second one beside it.
 - **The bill**: everything the stay costs line by line, what was paid, what is due when, whether the
   kept card will be charged, and "Pay now" for each open amount (PAY-7). A guest who booked through a
   channel that took the money sees only what was added here.
@@ -384,14 +408,20 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   A card for later amounts is kept through a Stripe customer (`setup_future_usage`, or a
   SetupIntent when nothing is due today) and charged with `off_session` (PAY-8, December 2026).
   *Deferred:* multi-room bookings in one transaction (BE-3, one room type per hold today).
-- **Confirmation (BE-7).** Mail template `booking_confirmation` in the guest's locale with an
-  `.ics` (`icsFor`) and the portal link. **Audit (BE-8):** hold, confirm, portal messages and
+- **Confirmation (BE-7).** Letter `booking_confirmation` in the guest's language with an
+  `.ics` (`icsFor`: one UID per booking, a sequence that grows) and the portal link; sent again as
+  "your stay has changed" with new dates, and `booking_cancelled` with what goes back when it ends
+  (09 §9.5a). **Audit (BE-8):** hold, confirm, portal messages and
   cancellations are `actor_type = guest` audit entries on the org chain.
-- **Storefront and embed (§10.3).** `/book` is the portfolio page (dates, guests, attribute
-  filters, a dependency-free SVG map from stored coordinates), `/book/<property>` the property
+- **Storefront and embed (§10.3).** `/book` is the portfolio page, `/book/<property>` the property
   page with deep links, `/widget.js` (under 1 kB) the embed: an iframe plus `postMessage`
-  resizing; `/book/*` sends `frame-ancestors *`, everything else `SAMEORIGIN`. Theming is a
-  per-property colour in v0.6; fonts and custom CSS are deferred. BE-9 is checked in e2e as a
+  resizing; `/book/*` sends `frame-ancestors *`, everything else `SAMEORIGIN`. The first version's
+  map of the places (dots on an empty box) went in December 2026: a real one needs a third party
+  (BE-11), and towns answer the question. The colour is one CSS variable set by `hostPalette()`
+  (`packages/core/src/mail/colour.ts`). Other dates are `otherStays()` in
+  `packages/core/src/booking-engine/other-dates.ts`, over the same `searchOffers` as the search, so
+  they obey every restriction; `searchPortfolio` looks at twelve places at most. The spot is read by
+  `parseSpot()`. BE-9 is checked in e2e as a
   navigation-timing budget on the storefront; BE-10 by a keyboard-only run of the funnel (an
   axe audit is on the M8 list, the tool is not vendored yet).
 - **Direct-only tools (§10.5).** Promo codes (`promo_code`, percent or amount, validity, caps,

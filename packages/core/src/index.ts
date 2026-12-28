@@ -3,6 +3,8 @@
 // <module>/: one directory per module of spec 04 §4.2, importable only via its index.
 
 export { Money, CurrencyMismatchError, type Rounding } from "./shared/money.js";
+export { addressLine, type PostalAddress } from "./shared/address.js";
+export { amountText } from "./shared/amount-text.js";
 export { LocalDate } from "./shared/local-date.js";
 export { DateRange } from "./shared/date-range.js";
 export { Occupancy, type OccupancyLimits } from "./shared/occupancy.js";
@@ -30,3 +32,4 @@ export * from "./analytics/index.js";
 export * from "./booking-engine/index.js";
 export * from "./platform/index.js";
 export * from "./agent/index.js";
+export * from "./mail/index.js";

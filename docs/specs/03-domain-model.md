@@ -101,7 +101,10 @@ and names the ones still missing.
 an Airbnb import and editable on the Amenities tab, one per line (`normaliseAmenities`:
 trimmed, de-duplicated ignoring case, at most 200). It is a plain list, not a mapped
 vocabulary: channels that need their own amenity codes are mapped when that channel's content
-push is built.
+push is built. Common ones are recognised however they are written ("Wifi", "Wireless Internet",
+"WLAN" are one; `amenityKey`), so the booking site names them in the guest's language, groups the
+same thing written twice, and knows which of them tell one place from the next. Anything else is
+shown as typed.
 
 **One property** has its own tabs: Overview, Rooms & rates, Guide, Pricing, Photos, Rules &
 policies and Settings (rooms, photos, rules and settings are sections of the overview; the

@@ -191,6 +191,7 @@ export function Field({
   maxLength,
   minLength,
   id: givenId,
+  dir,
 }: {
   label: string;
   name: string;
@@ -214,6 +215,8 @@ export function Field({
   step?: string | number;
   disabled?: boolean;
   readOnly?: boolean;
+  /** For a value that reads one way in every language, such as coordinates. */
+  dir?: "ltr" | "auto";
   testId?: string;
 }) {
   if (type === "date")
@@ -246,6 +249,9 @@ export function Field({
         spellCheck={spellCheck}
         maxLength={maxLength}
         minLength={minLength}
+        dir={dir}
+        // what is typed reads left to right; the field still starts where the others do
+        className={dir === "ltr" ? "rtl:text-right" : undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(id, description, error)}
         defaultValue={defaultValue == null ? undefined : String(defaultValue)}

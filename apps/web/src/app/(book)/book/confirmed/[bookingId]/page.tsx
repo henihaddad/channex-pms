@@ -1,5 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { icsFor } from "@pms/core";
+import { addressLine, icsFor } from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
 import { guestPortal, type GuestPortal } from "@pms/jobs";
 import { container } from "@/server/container";
@@ -38,7 +38,7 @@ export default async function ConfirmedPage({
   ]);
   const theirs = guest?.bookingId === bookingId ? guest : null;
   const [org, stay] = await Promise.all([
-    orgId ? orgBrand(orgId) : null,
+    orgId ? orgBrand(orgId, { bookingId }) : null,
     theirs
       ? asSystem(c.db.db, theirs.orgId, async (tx) => {
           const p = await guestPortal(c, tx, theirs.orgId, bookingId);
@@ -77,6 +77,7 @@ export default async function ConfirmedPage({
               photo={stay.photo}
               embed={embed}
               appUrl={c.config.NEXT_PUBLIC_APP_URL}
+              now={c.clock.now().toString()}
             />
           ) : null}
           <p className="text-sm text-muted">{t("confirmedSent")}</p>
@@ -93,11 +94,13 @@ async function Stay({
   photo,
   embed,
   appUrl,
+  now,
 }: {
   p: GuestPortal;
   photo: string | null;
   embed: boolean;
   appUrl: string;
+  now: string;
 }) {
   const [t, words, tg, locale] = await Promise.all([
     getTranslations("book"),
@@ -106,13 +109,14 @@ async function Stay({
     getLocale(),
   ]);
   const cur = (minor: number) => exactMoney(minor, p.currency, locale);
-  const address = Object.values(p.property.address).filter(Boolean).join(", ");
+  const address = addressLine(p.property.address, locale);
   const paid = p.folio.totalMinor - p.folio.balanceMinor;
   const there = p.folio.balanceMinor - p.toPay.reduce((n, x) => n + x.amountMinor, 0);
   const checkIn = clock(p.property.checkInTime);
   const checkOut = clock(p.property.checkOutTime);
   const ics = icsFor({
-    uid: p.bookingId,
+    bookingId: p.bookingId,
+    now,
     propertyTitle: p.property.title,
     address,
     arrivalDate: p.arrivalDate,

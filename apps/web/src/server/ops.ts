@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { checklistBlockers, dayRoute, type TaskState } from "@pms/core";
-import { DrizzleOperationsRepository, rawRows, sql, type TaskRow } from "@pms/db";
+import { DrizzleOperationsRepository, rawRows, sql, type TaskRow, inTurn } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { HttpProblem } from "./errors";
 import { cleaningJob } from "./today/cleans";
@@ -73,7 +73,7 @@ export async function myDay(ctx: ActorCtx, date: string): Promise<MyDay> {
   const tasks = await ops.tasksOn(date, { assigneeId: ctx.userId });
   // one checklist query per task type, not per task: a day of six changeovers reads it once
   const types = [...new Set(tasks.map((t) => t.type))];
-  const lists = await Promise.all(types.map((type) => ops.checklistFor(type)));
+  const lists = await inTurn(types.map((type) => () => ops.checklistFor(type)));
   const byType = new Map(types.map((type, i) => [type, lists[i]?.items ?? []]));
   // OPS-2: the order that works best, by deadline and by the way there
   const byId = new Map(tasks.map((t) => [t.id, t]));
