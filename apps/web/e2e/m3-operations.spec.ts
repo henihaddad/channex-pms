@@ -157,6 +157,8 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await page.getByTestId("typed-code-save").click();
   await expect(page.getByTestId("stay-door")).toHaveCount(1);
   await page.keyboard.press("Escape");
+  // the window stands inside the box and shows the same code: only once it is gone there is one
+  await expect(page.getByTestId("stay-door")).toHaveCount(0);
   await expect(doors).toHaveAttribute("data-state", "ready");
   await expect(doors).not.toContainText("4718");
   await doors.getByTestId("show-code").click();
