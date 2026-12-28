@@ -307,15 +307,22 @@ export {
 } from "./smart-pricing.js";
 export { moneyQueue, type MoneyQueue } from "./financials.js";
 export {
+  movementPage,
+  movementsCsv,
+  MOVEMENT_KINDS,
+  type MovementFilter,
+  type MovementKind,
+  type MovementPage,
+  type TransactionRow,
+} from "./money-movements.js";
+export {
   financialOverview,
   paymentRuleStats,
   paymentRulesView,
-  transactions,
   type BalanceDueRow,
   type FinancialOverview,
   type PaymentRuleStats,
   type PaymentRulesView,
-  type TransactionRow,
 } from "./financial-overview.js";
 export { integrationUsage, type IntegrationUsage } from "./integrations.js";
 export { reportsOverview, type ReportsOverview } from "./reports-overview.js";

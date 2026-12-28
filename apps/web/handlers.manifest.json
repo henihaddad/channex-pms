@@ -3537,6 +3537,14 @@
     "permission": "booking:read"
   },
   {
+    "file": "src/app/api/v1/transactions/export/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "export:execute",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/app.webmanifest/route.ts",
     "export": "GET",
     "kind": "route",

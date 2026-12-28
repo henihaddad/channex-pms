@@ -1,6 +1,7 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Chip, DataTable } from "@/components/ui";
+import { WhoAndWhere } from "./who";
 import { day, money, signed } from "@/lib/format";
 import type { TransactionRow } from "./financials.actions";
 
@@ -9,9 +10,11 @@ type Tone = "success" | "warning" | "info" | "default" | "danger";
 /** Money in and out as the design lists it: date, what, where, a signed amount and its state. */
 export async function TransactionsTable({
   rows,
+  empty,
   testId = "transactions",
 }: {
   rows: TransactionRow[];
+  empty?: string;
   testId?: string;
 }) {
   const t = await getTranslations("financials");
@@ -53,10 +56,15 @@ export async function TransactionsTable({
         { label: t("amount"), align: "end" },
         t("status"),
       ]}
-      empty={t("noTransactions")}
+      empty={empty ?? t("noTransactions")}
       rows={rows.map((r) => {
         const s = status(r);
-        const where = [r.propertyTitle, r.reference].filter(Boolean).join(" · ");
+        // a guest by their name: nobody knows a stay by the code of its reservation
+        const about = r.guest ? (
+          <WhoAndWhere who={r.guest} where={[r.propertyTitle, r.reference]} />
+        ) : (
+          <WhoAndWhere who={r.propertyTitle ?? ""} where={[r.reference]} />
+        );
         return [
           <span key="d" className="whitespace-nowrap">
             {day(r.date, locale)}
@@ -64,10 +72,10 @@ export async function TransactionsTable({
           what(r),
           r.bookingId ? (
             <Link key="w" href={`/reservations/${r.bookingId}`} className="hover:underline">
-              {where}
+              {about}
             </Link>
           ) : (
-            where
+            about
           ),
           <span key="a" className="whitespace-nowrap">
             {r.amountMinor > 0

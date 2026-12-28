@@ -93,6 +93,9 @@ All notable changes to this project are documented here. The format follows
   for a clean they declined, and shows the order on the board and to the cleaner. Migration
   `0052_crew_start` takes the prefilled Lisbon coordinates off the crews.
 
+- The file of a report asks for the right to read that report as well as for the right to export, as the
+  spec always said (persona: `org_admin`, spec 02 and 11 §11.3). None of the built-in roles could export
+  what it may not read, so nobody loses anything.
 
 - Opening *Payouts* or the Airbnb import asked for the password and then led somewhere else instead of to the
   page (persona: finance, spec 02 §2.6). Channels and Sync health no longer say that every night matches
@@ -383,6 +386,10 @@ All notable changes to this project are documented here. The format follows
 - The owner portal (persona: the property owner, spec 02 and 17 §17.5): a month calendar for each home on
   which two taps keep nights for themselves, and one press gives them back; their agreement in plain
   sentences; and the same statement as the manager's, down to the receipt.
+
+- *Transactions* can be narrowed to a month, a listing and a kind, adds up what came in and went out, and
+  exports the same rows (persona: finance, spec 02 and 11 FIN-6). Financials names guests, owners and homes
+  instead of reservation codes.
 
 
 - **OTAbridge on the phone** (Today → On your phone, spec 09 §9.13; personas: the owner-operator, the

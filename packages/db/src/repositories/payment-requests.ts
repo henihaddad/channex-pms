@@ -158,22 +158,42 @@ export class DrizzlePaymentRequestRepository {
   }
 
   /** The links that nobody has paid yet, with their stay, the longest waiting first. */
-  async waiting(
-    limit = 50,
-  ): Promise<
-    Array<PaymentRequestRow & { reference: string; property: string; openMinor: number }>
+  async waiting(limit = 50): Promise<
+    Array<
+      PaymentRequestRow & {
+        reference: string;
+        property: string;
+        guest: string | null;
+        openMinor: number;
+      }
+    >
   > {
     const rows = await rawRows<
-      PaymentRequestRow & { reference: string; property: string; due: string }
+      PaymentRequestRow & {
+        reference: string;
+        property: string;
+        nameEnc: string | null;
+        surnameEnc: string | null;
+        due: string;
+      }
     >(
       this.tx,
       sql`select ${COLUMNS}, coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-            p.title as property, ${BOOKING_DUE}::bigint as due
+            p.title as property, g.name_enc as "nameEnc", g.surname_enc as "surnameEnc",
+            ${BOOKING_DUE}::bigint as due
           from payment_request r join booking b on b.id = r.booking_id join property p on p.id = r.property_id
+            left join guest g on g.id = b.guest_id
           where r.state = 'open' and ${BOOKING_DUE} > 0
           order by coalesce(r.sent_at, r.created_at), r.id limit ${limit}`,
     );
-    return rows.map(({ due, ...r }) => ({ ...r, openMinor: Number(due) }));
+    const open = (sealed: string | null) => (sealed ? this.crypto.open(sealed) : "");
+    return Promise.all(
+      rows.map(async ({ due, nameEnc, surnameEnc, ...r }) => ({
+        ...r,
+        guest: `${await open(nameEnc)} ${await open(surnameEnc)}`.trim() || null,
+        openMinor: Number(due),
+      })),
+    );
   }
 
   /** The one open link for the balance of a stay, or the one of an instalment. */

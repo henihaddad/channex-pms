@@ -77,6 +77,11 @@ export interface PermissionOptions<A extends unknown[]> {
   resolveScope?: (...args: A) => ScopeRef | Promise<ScopeRef>;
   /** Audit subject; defaults to the scope. */
   subject?: (...args: A) => { kind: string; id: string };
+  /**
+   * A second right that it takes: a file is no way around a page. `export:execute` lets somebody
+   * take lists out of the house, not lists they may not look at in it.
+   */
+  also?: (...args: A) => Permission;
   /** Validates the first argument. */
   schema?: ZodType<A[0]>;
   /** What to record as the audit `after` payload; defaults to the first argument. */
@@ -219,8 +224,7 @@ export function withPermission<A extends unknown[], O>(
         const target = opts.resolveScope
           ? await opts.resolveScope(...args)
           : { kind: "organization" as const, id: orgId };
-        const decision = evaluate({
-          permission,
+        const asked: Omit<Parameters<typeof evaluate>[0], "permission"> = {
           target,
           graph: await scopeGraph(tx, orgId),
           now: c.clock.now().toString(),
@@ -248,8 +252,13 @@ export function withPermission<A extends unknown[], O>(
               : {}),
             expiresAt: g.expiresAt,
           })),
-        });
+        };
+        const decision = evaluate({ permission, ...asked });
         if (!decision.allow) throw forbidden(decision.missing, decision.reason);
+        if (opts.also) {
+          const second = evaluate({ permission: opts.also(...args), ...asked });
+          if (!second.allow) throw forbidden(second.missing, second.reason);
+        }
         // PMS_STEP_UP=off (a development install) skips only the password re-check
         // an API key never meets step-up: what needs it for a person is never on a key (NEVER_ON_A_KEY)
         if (session && (decision.stepUp || opts.stepUp) && c.config.PMS_STEP_UP !== "off") {

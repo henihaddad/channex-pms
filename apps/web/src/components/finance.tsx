@@ -87,14 +87,8 @@ export function StackedBars({
         })}
       </div>
       <div className="mt-2 flex gap-2.5 text-[11px] text-muted">
-        {columns.map((c, i) => (
-          <span
-            key={c.label}
-            className={cn(
-              "min-w-0 flex-1",
-              i === 0 ? "text-start" : i === columns.length - 1 ? "text-end" : "text-center",
-            )}
-          >
+        {columns.map((c) => (
+          <span key={c.label} className="min-w-0 flex-1 text-center">
             {c.label}
           </span>
         ))}

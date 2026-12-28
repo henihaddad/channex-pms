@@ -43,7 +43,11 @@ const respond = (input: Input, result: Awaited<ReturnType<typeof runReport>>): R
 /** Export centre (spec 11 §11.3): CSV or PDF of any catalogue report; financial reports need `report:read_financial`, and every export is audited (`export:execute`). */
 export const GET = withPermission.route<Input>(
   "export:execute",
-  { scope: "organization", input: parse, auditInput: (i) => i },
+  {
+    scope: "organization",
+    input: parse,
+    also: (i) => REPORT_CATALOGUE.find((r) => r.key === i.key)?.permission ?? "report:read",
+  },
   async (ctx, input) => {
     await assertQuota(ctx, "export");
     const def = REPORT_CATALOGUE.find((r) => r.key === input.key);

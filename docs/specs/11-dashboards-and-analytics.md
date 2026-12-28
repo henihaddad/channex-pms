@@ -170,6 +170,10 @@ owner profitability per agreement.
 **Guest** — guest history & repeat rate · nationality/language mix ·
 message response performance · review scores and trends · NPS (if collected).
 
+Whoever exports a report needs the right to read it as well as the right to export: a financial report
+needs `report:read_financial` in the file and at `/api/v1/reports/<key>` just as on the screen, and the
+transactions file needs `statement:read`.
+
 ## 11.4 Alerts and anomalies
 
 Threshold and anomaly alerts, delivered per user preference (in-app, email, push,
@@ -240,7 +244,10 @@ scattered.
   expenses to approve, instalments due today or earlier, payment links that are not paid yet with
   the day they were sent or opened, and stays whose folio still owes.
   Every row links to the page that clears it; nothing is actioned from here, so there is
-  one place each decision is made.
+  one place each decision is made. A row names the guest and the home, or the owner and the home:
+  a reservation code says nothing to the person who has to act. A guest who has left and still
+  owes stays on the list. "Owners owed money" counts what is payable, so a statement below the
+  minimum payout or below zero is not on it.
 - **FIN-2 No second source of truth.** Every figure is read from the repository the linked
   page reads — a statement's net is its own `netDue`, and what a guest owes is `BOOKING_DUE`,
   the one rule of [08 §8.9](./08-operations-and-turnover.md#89-folios-charges-and-invoices) (FOL-1).
@@ -265,7 +272,11 @@ scattered.
   (`financialOverview`), bucketed in core (`revenueByMonth`, `sumByCurrency`).
 - **FIN-6 Tabs.** Overview, Transactions (every movement, newest first), Payment rules
   (§10.4b, moved here from the booking site; the old address redirects), Payouts and
-  Expenses. Card processing fees are not recorded yet, so the fees card lists channel
+  Expenses. *Transactions* (persona: `finance`, who matches the bank account at the end of a month)
+  can be narrowed to a month, a listing and a kind (payments, refunds, expenses, payouts to
+  owners); it adds up what came in, what went out and what is left per currency over everything
+  that was found, not only over the page that is shown, and gives the same rows as a CSV file. The
+  filter is in the address, so a month can be sent to the bookkeeper. Card processing fees are not recorded yet, so the fees card lists channel
   commission only; a tax report per municipality is not built.
 
 Acceptance: a manager opens one page on the first of the month and knows every statement,

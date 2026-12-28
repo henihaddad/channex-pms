@@ -7,6 +7,7 @@ import { channelLabel, dayMonth, money, percent, signed } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { loadFinancialOverview, loadFinancials } from "./financials.actions";
 import { TransactionsTable } from "./transactions-table";
+import { WhoAndWhere } from "./who";
 
 export async function generateMetadata() {
   const t = await getTranslations("financials");
@@ -189,9 +190,13 @@ export default async function FinancialsPage() {
               </ul>
             )}
             {o.balanceDueCount > o.balanceDueRows.length ? (
-              <p className="mt-2 text-xs text-muted">
-                {t("andMore", { n: o.balanceDueCount - o.balanceDueRows.length })}
-              </p>
+              <Link
+                href="/reservations?view=balance_due"
+                className="mt-3 inline-block text-[13px] font-semibold text-accent hover:underline"
+                data-testid="balance-due-all"
+              >
+                {t("seeAllN", { n: o.balanceDueCount })}
+              </Link>
             ) : null}
           </Card>
 
@@ -248,7 +253,7 @@ export default async function FinancialsPage() {
             columns={[t("owner"), t("period"), { label: t("net"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.statementsToApprove.map((s) => [
-              s.owner,
+              <WhoAndWhere key="who" who={s.owner} where={[s.property]} />,
               monthName(s.period, locale, "long"),
               fmt(s.netMinor, s.currency),
               <Link
@@ -269,7 +274,7 @@ export default async function FinancialsPage() {
             columns={[t("owner"), t("period"), { label: t("net"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.statementsToSend.map((s) => [
-              s.owner,
+              <WhoAndWhere key="who" who={s.owner} where={[s.property]} />,
               monthName(s.period, locale, "long"),
               fmt(s.netMinor, s.currency),
               <Link
@@ -290,7 +295,7 @@ export default async function FinancialsPage() {
             columns={[t("owner"), t("state"), { label: t("amount"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.payoutsToRecord.map((p) => [
-              p.owner,
+              <WhoAndWhere key="who" who={p.owner} where={[p.property]} />,
               t(`payoutState.${p.state}`),
               fmt(p.amountMinor, p.currency),
               <Link key={p.id} href="/owners/payouts" className="text-accent hover:underline">
@@ -320,8 +325,9 @@ export default async function FinancialsPage() {
         <Card title={t("instalmentsDue")} description={t("instalmentsDueHint")}>
           <DataTable
             testId="instalments-due"
+            stack
             columns={[
-              t("reference"),
+              { label: t("guest"), className: "sm:min-w-36" },
               t("due"),
               { label: t("amount"), align: "end" },
               t("attempts"),
@@ -329,7 +335,7 @@ export default async function FinancialsPage() {
             ]}
             empty={t("nothingWaiting")}
             rows={d.instalmentsDue.map((i) => [
-              i.reference,
+              <WhoAndWhere key="who" who={i.guest ?? i.reference} where={[i.property]} />,
               dayMonth(i.dueOn, locale),
               fmt(i.amountMinor, i.currency),
               String(i.attempts),
@@ -347,8 +353,9 @@ export default async function FinancialsPage() {
         <Card title={t("paymentLinks")} description={t("paymentLinksHint")}>
           <DataTable
             testId="payment-links-waiting"
+            stack
             columns={[
-              t("reference"),
+              { label: t("guest"), className: "sm:min-w-36" },
               t("what"),
               { label: t("amount"), align: "end" },
               t("state"),
@@ -356,7 +363,7 @@ export default async function FinancialsPage() {
             ]}
             empty={t("nothingWaiting")}
             rows={d.paymentLinks.map((r) => [
-              r.reference,
+              <WhoAndWhere key="who" who={r.guest ?? r.reference} where={[r.property]} />,
               <bdi key="for">{r.label ?? t("wholeBalance")}</bdi>,
               fmt(r.amountMinor, r.currency),
               <span key="state" className="whitespace-nowrap">
@@ -380,19 +387,24 @@ export default async function FinancialsPage() {
         <Card title={t("unpaidFolios")} description={t("unpaidFoliosHint")}>
           <DataTable
             testId="unpaid-folios"
-            columns={[t("reference"), { label: t("balance"), align: "end" }, actionsCol]}
+            stack
+            columns={[t("guest"), t("gone"), { label: t("balance"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
-            rows={d.unpaidFolios.map((f) => [
-              f.reference,
-              fmt(f.balanceMinor, f.currency),
-              <Link
-                key={f.bookingId}
-                href={`/reservations/${f.bookingId}`}
-                className="text-accent hover:underline"
-              >
-                {t("open")}
-              </Link>,
-            ])}
+            rows={d.unpaidFolios
+              // the rest is not late: whoever still comes, or is still here, stands under "Balance due"
+              .filter((f) => f.departure <= o.today)
+              .map((f) => [
+                <WhoAndWhere key="who" who={f.guest ?? f.reference} where={[f.property]} />,
+                dayMonth(f.departure, locale),
+                fmt(f.balanceMinor, f.currency),
+                <Link
+                  key={f.bookingId}
+                  href={`/reservations/${f.bookingId}#payment-links`}
+                  className="text-accent hover:underline"
+                >
+                  {t("askForIt")}
+                </Link>,
+              ])}
           />
         </Card>
       </div>
