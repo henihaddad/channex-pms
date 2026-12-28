@@ -2,6 +2,7 @@ import {
   AuthError,
   AuthorizationError,
   ContractError,
+  LocalDate,
   Money,
   ThrottleError,
   TransientError,
@@ -1940,6 +1941,9 @@ function parseLiveFeedEvent(e: unknown): LiveFeedEvent | null {
   if (checkOut !== undefined) details.checkOut = checkOut;
   const nights = num(bd.nights);
   if (nights !== undefined) details.nights = nights;
+  // the documented inquiry names the nights and no day of departure (docs: Airbnb API › Inquiry)
+  if (checkOut === undefined && nights !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(checkIn ?? ""))
+    details.checkOut = LocalDate.parse(checkIn!).plusDays(nights).toString();
   const adults = num(bd.number_of_adults ?? occupancy.adults);
   if (adults !== undefined) details.adults = adults;
   const children = num(bd.number_of_children ?? occupancy.children);
@@ -1969,7 +1973,8 @@ function parseLiveFeedEvent(e: unknown): LiveFeedEvent | null {
   const event: LiveFeedEvent = {
     id: String(o.id),
     kind: kind as LiveFeedEvent["kind"],
-    insertedAt: String(a.inserted_at ?? ""),
+    // Channex writes UTC without saying so; the 24 hours for an answer count from here
+    insertedAt: String(a.inserted_at ?? "").replace(/T[\d:.]+$/, "$&Z"),
     resolved: p.resolved === true,
     details,
   };

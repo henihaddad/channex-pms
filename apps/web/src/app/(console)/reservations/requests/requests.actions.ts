@@ -22,6 +22,13 @@ export const listRequests = withPermission<
   };
 });
 
+/** What the guest wrote last about each request: it often decides the answer. */
+export const loadGuestWords = withPermission<[string[]], Record<string, string>>(
+  "message:read",
+  { scope: "organization", audit: false },
+  async (ctx, threadIds) => (await messaging(ctx)).guestWords(threadIds),
+);
+
 const decisionSchema = z.discriminatedUnion("decision", [
   z.object({ decision: z.literal("preapproval"), blockInstantBooking: z.boolean() }),
   // docs: Airbnb API › Special offer — a whole number in the listing's currency

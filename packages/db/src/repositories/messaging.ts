@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   addressLine,
+  answerBy,
   DomainError,
   firstResponseDue,
   guestGuideVariables,
@@ -116,6 +117,12 @@ export interface BookingRequestRow {
   respondBy: string | null;
   providerInsertedAt: string;
   guestName: string | null;
+  /** The home's clock: a deadline is read where it applies. */
+  timezone: string;
+  /** Whether a room is free for the whole stay; null when the request is closed or without dates. */
+  free: boolean | null;
+  /** The booking a change is asked for, as it stands now. */
+  now: { arrival: string; departure: string; guests: number } | null;
 }
 
 interface RequestRaw {
@@ -135,6 +142,9 @@ interface RequestRaw {
   respond_by: string | null;
   provider_inserted_at: string;
   guest_name_enc: string | null;
+  timezone: string;
+  free: boolean | null;
+  now: BookingRequestRow["now"];
 }
 
 function requestOutcome(word: string | undefined): string {
@@ -148,13 +158,30 @@ function requestOutcome(word: string | undefined): string {
   return "resolved_elsewhere";
 }
 
+const A_DAY = "^\\d{4}-\\d{2}-\\d{2}$";
+
 const REQUEST_SELECT = sql`select r.id, r.property_id, p.title as property_title, r.provider_event_id, r.kind,
       r.provider, r.thread_id, r.booking_id, r.state, r.details, r.resolution,
       r.resolved_at::text as resolved_at, r.resolved_by, r.respond_by::text as respond_by,
-      r.provider_inserted_at::text as provider_inserted_at, t.guest_name_enc
+      r.provider_inserted_at::text as provider_inserted_at, t.guest_name_enc, p.timezone,
+      case when b.id is not null then json_build_object('arrival', b.arrival_date, 'departure', b.departure_date,
+        'guests', (select coalesce(sum(coalesce((br.occupancy->>'adults')::int, 0) + coalesce((br.occupancy->>'children')::int, 0)), 0)
+          from booking_room br where br.booking_id = b.id)) end as now,
+      case when r.state in ('open', 'deciding') and r.details->>'checkIn' ~ ${A_DAY} and r.details->>'checkOut' ~ ${A_DAY} then exists (
+        select 1 from room_type rt where rt.property_id = r.property_id and rt.archived_at is null
+          -- the room that was asked for, where the channel names one that is mapped
+          and rt.id = coalesce((select x.id from room_type x where x.property_id = r.property_id
+            and x.channex_room_type_id = r.details->>'roomTypeId' limit 1), rt.id)
+          and not exists (
+            select 1 from generate_series((r.details->>'checkIn')::date, (r.details->>'checkOut')::date - 1, interval '1 day') n(at)
+              left join availability_day a on a.room_type_id = rt.id and a.date = n.at::date
+            where coalesce(a.available, 0) < 1
+              -- the guest's own nights are taken by the booking that is to change
+              and (b.id is null or n.at::date < b.arrival_date or n.at::date >= b.departure_date))) end as free
     from booking_request r
     join property p on p.id = r.property_id
-    left join message_thread t on t.id = r.thread_id`;
+    left join message_thread t on t.id = r.thread_id
+    left join booking b on b.id = r.booking_id and r.kind = 'alteration_request'`;
 
 export interface QueuedOutbound {
   id: string;
@@ -1971,8 +1998,7 @@ export class DrizzleMessagingRepository {
           sql`select id from booking where property_id = ${propertyId} and channex_booking_id = ${e.bookingId}`,
         )
       : [];
-    const respondBy =
-      e.details.respondBy ?? (e.details.checkIn ? `${e.details.checkIn}T23:59:59.000Z` : null);
+    const respondBy = answerBy(e);
     const remoteState = e.resolved ? requestOutcome(e.resolution ?? e.status) : "open";
     const rows = await this.tx
       .insert(s.bookingRequest)
@@ -2108,7 +2134,31 @@ export class DrizzleMessagingRepository {
       guestName:
         r.details?.guestName ??
         (r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : null),
+      timezone: r.timezone,
+      free: r.free,
+      now: r.now,
     };
+  }
+
+  /** What the guest wrote last, by conversation. */
+  async guestWords(threadIds: string[]): Promise<Record<string, string>> {
+    if (threadIds.length === 0) return {};
+    const rows = await this.tx
+      .selectDistinctOn([s.message.threadId], { id: s.message.threadId, body: s.message.bodyEnc })
+      .from(s.message)
+      .where(
+        and(
+          eq(s.message.orgId, this.orgId),
+          inArray(s.message.threadId, threadIds),
+          eq(s.message.authorType, "guest"),
+        ),
+      )
+      .orderBy(s.message.threadId, desc(s.message.sentAt));
+    return Object.fromEntries(
+      await Promise.all(
+        rows.map(async (r) => [r.id, await this.crypto.open(r.body)] as [string, string]),
+      ),
+    );
   }
 
   async users(): Promise<Array<{ id: string; name: string }>> {

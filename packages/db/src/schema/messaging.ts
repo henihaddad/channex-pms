@@ -301,7 +301,7 @@ export const bookingRequest = pgTable(
     resolution: jsonb("resolution"),
     resolvedAt: ts("resolved_at"),
     resolvedBy: uuid("resolved_by").references(() => user.id),
-    /** When the OTA stops waiting: Airbnb's `non_response_at`, else 24 h after arrival. */
+    /** When the OTA stops waiting (`answerBy` in core): Airbnb's own hour, else 24 h after the guest asked. */
     respondBy: ts("respond_by"),
     providerInsertedAt: ts("provider_inserted_at").notNull(),
     createdAt: ts("created_at").notNull().default(now()),

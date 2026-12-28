@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
 import {
+  answerBy,
   AuthError,
   inForce,
   ThrottleError,
@@ -974,8 +975,12 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
         respondBy: "2026-09-13T10:48:10.000Z",
       },
     });
-    // a reservation request carries the stay as a booking revision (`bms`)
+    // a reservation request carries the stay as a booking revision (`bms`), and no hour until which
+    // Airbnb waits: that is a day after `inserted_at`, which Channex writes in UTC without saying so
+    expect(page.events[1]!.details.respondBy).toBeUndefined();
+    expect(answerBy(page.events[1]!)).toBe("2026-09-16T20:00:11.416Z");
     expect(page.events[1]).toMatchObject({
+      insertedAt: "2026-09-15T20:00:11.416184Z",
       details: { checkIn: "2026-11-03", checkOut: "2026-11-06", guests: 3, guestName: "Dana Ruiz" },
     });
     // an alteration names the booking it alters and may already be decided on Airbnb
@@ -984,12 +989,21 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
       resolved: true,
       resolution: "accept",
     });
+    // the inquiry as documented names its nights, not the day the guest leaves
+    const documented = await p.listLiveFeed(
+      { propertyId: "3e8f5809-3a1e-4f80-90a2-38d33e37b317" },
+      meta,
+    );
+    expect(documented.events[0]).toMatchObject({
+      kind: "inquiry",
+      details: { checkIn: "2026-09-07", checkOut: "2026-09-10", nights: 3, guestName: "David" },
+    });
     const done = await p.resolveLiveFeedEvent(
       { id: "9a52c05b-ea75-4fad-aaab-21741c3be253" },
       { kind: "reservation_request", accept: true },
       meta,
     );
-    expect(http.calls[1]).toMatchObject({
+    expect(http.calls.at(-1)).toMatchObject({
       method: "POST",
       path: "/api/v1/live_feed/9a52c05b-ea75-4fad-aaab-21741c3be253/resolve",
       body: { resolution: { accept: true } },

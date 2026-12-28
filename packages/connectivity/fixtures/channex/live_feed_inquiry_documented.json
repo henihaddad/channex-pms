@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs.channex.io › Airbnb API › Inquiry › Event payload, as printed there: `nights` and no `checkout_date`. The envelope is the live feed's (see live_feed_list.json)."
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/live_feed",
+    "query": {
+      "filter[property_id]": "3e8f5809-3a1e-4f80-90a2-38d33e37b317",
+      "pagination[page]": "1",
+      "pagination[limit]": "100"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "id": "1d3b5f70-52a4-4c80-9d2e-6a1f0c9b7e55",
+          "type": "live_feed_event",
+          "attributes": {
+            "id": "1d3b5f70-52a4-4c80-9d2e-6a1f0c9b7e55",
+            "event": "inquiry",
+            "property_id": "3e8f5809-3a1e-4f80-90a2-38d33e37b317",
+            "inserted_at": "2026-04-15T20:00:11.416184",
+            "payload": {
+              "booking_details": {
+                "listing_id": "1234567",
+                "checkin_date": "2026-09-07",
+                "nights": 3,
+                "currency": "EUR",
+                "guest_name": "David",
+                "property_id": "3e8f5809-3a1e-4f80-90a2-38d33e37b317",
+                "room_type_id": "0d9e1f11-1f1a-4f3d-9d1a-9b1e2c3d4e5f"
+              },
+              "status": "accepted",
+              "message_thread_id": "6d0f3fd0-9b93-4b2f-9fe3-6f2a3f6a1c07",
+              "resolved": false
+            }
+          }
+        }
+      ],
+      "meta": {
+        "total": 1,
+        "limit": 100,
+        "page": 1,
+        "order_by": "inserted_at",
+        "order_direction": "desc"
+      }
+    }
+  }
+}

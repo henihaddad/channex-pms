@@ -1,9 +1,9 @@
 import Link from "@/components/link";
 import { getTranslations } from "next-intl/server";
 import { Button, Card, EmptyState, LinkButton, PageHeader, Select } from "@/components/ui";
-import { guard } from "@/server/guard";
+import { guard, partOf } from "@/server/guard";
 import { RequestCard } from "./request-card";
-import { listRequests } from "./requests.actions";
+import { listRequests, loadGuestWords } from "./requests.actions";
 
 export async function generateMetadata() {
   const t = await getTranslations("inbox");
@@ -21,6 +21,9 @@ export default async function RequestsPage({
   const { rows, properties } = await guard(() =>
     listRequests({ state: sp.state === "all" ? "all" : "open", propertyId: sp.property ?? null }),
   );
+  const threads = rows.flatMap((r) => (r.threadId ? [r.threadId] : []));
+  // whoever may not read messages decides without the guest's words
+  const words = (threads.length > 0 && (await partOf(() => loadGuestWords(threads)))) || {};
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t("requests")} description={t("noRequestsHint")} />
@@ -64,18 +67,27 @@ export default async function RequestsPage({
           }
         />
       ) : (
-        <Card contentClassName="flex flex-col gap-3">
-          {rows.map((r) => (
-            <div key={r.id} data-testid="request-row" data-state={r.state}>
-              <RequestCard r={r} />
+        rows.map((r) => (
+          <Card key={r.id} data-testid="request-row" data-state={r.state}>
+            <RequestCard r={r}>
               {r.threadId ? (
-                <Link href={`/inbox?view=all&thread=${r.threadId}`} className="text-xs underline">
-                  {t("openConversation")}
-                </Link>
+                <div className="my-1 max-w-2xl rounded-2xl bg-default px-4 py-2.5">
+                  {words[r.threadId] ? (
+                    <p className="line-clamp-3" dir="auto" data-testid="request-words">
+                      {words[r.threadId]}
+                    </p>
+                  ) : null}
+                  <Link
+                    href={`/inbox?view=all&thread=${r.threadId}`}
+                    className="text-[13px] font-semibold text-accent hover:underline"
+                  >
+                    {t("openConversation")}
+                  </Link>
+                </div>
               ) : null}
-            </div>
-          ))}
-        </Card>
+            </RequestCard>
+          </Card>
+        ))
       )}
     </div>
   );

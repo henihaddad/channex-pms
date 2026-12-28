@@ -31,3 +31,4 @@ export {
 } from "./automation.js";
 export { parseInquiry, type InquiryCard } from "./inquiry.js";
 export { channelCapabilities, providerCode } from "./capabilities.js";
+export { answerBy, expectedPayout } from "./requests.js";

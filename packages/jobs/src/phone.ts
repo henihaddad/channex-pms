@@ -308,10 +308,6 @@ async function onRequest(
   if (!r) return { drop: "gone" };
   const { checkIn, checkOut } = r.details;
   if (r.state !== "open" || !checkIn || !checkOut) return { drop: "answered" };
-  const [home] = await rawRows<{ timezone: string }>(
-    tx,
-    sql`select timezone from property where id = ${r.propertyId}`,
-  );
   return {
     say: {
       kind: "request",
@@ -322,9 +318,7 @@ async function onRequest(
         arrival: checkIn,
         departure: checkOut,
       },
-      until: r.respondBy
-        ? { at: r.respondBy, timezone: home?.timezone ?? who.setting.timezone }
-        : null,
+      until: r.respondBy ? { at: r.respondBy, timezone: r.timezone } : null,
     },
     home: r.propertyTitle,
     // one that would lapse in the night is worth waking up for

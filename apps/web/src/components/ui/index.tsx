@@ -480,6 +480,7 @@ export function Checkbox({
   defaultChecked,
   className,
   disabled,
+  form,
 }: {
   children?: ReactNode;
   name?: string;
@@ -487,6 +488,8 @@ export function Checkbox({
   defaultChecked?: boolean;
   className?: string;
   disabled?: boolean;
+  /** The id of the form it belongs to, when it stands outside of it. */
+  form?: string;
 }) {
   return (
     <label
@@ -502,6 +505,7 @@ export function Checkbox({
         value={value}
         defaultChecked={defaultChecked}
         disabled={disabled}
+        form={form}
         className="h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
       />
       {children}

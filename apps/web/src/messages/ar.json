@@ -2432,7 +2432,7 @@
       "declined": "مرفوض",
       "preapproved": "موافَق عليه مسبقًا",
       "special_offer": "أُرسل عرض خاص",
-      "cancelled": "ملغى",
+      "cancelled": "مسحوب",
       "expired": "منتهي",
       "resolved_elsewhere": "تمت الإجابة على Airbnb"
     },
@@ -2443,11 +2443,11 @@
       "waiting_for_better_reservation": "بانتظار حجز أفضل",
       "not_comfortable": "غير مرتاح"
     },
-    "declineReason": "سبب الرفض",
+    "declineReason": "ما السبب؟",
     "alterationAnswers": {
       "accept": "قبول التعديل",
       "decline": "رفض التعديل",
-      "cancel": "إلغاء الحجز"
+      "cancel": "سحب التعديل"
     },
     "reviewTheGuest": "قيّم الضيف على Airbnb (يكشف تقييمه)",
     "yourGuestReview": "تقييمك للضيف",
@@ -2619,7 +2619,24 @@
       "yesterday": "أمس",
       "daysAgo": "منذ {n} أيام"
     },
-    "guestReplied": "ردّ الضيف {ago} · الهدف {target} دقيقة"
+    "guestReplied": "ردّ الضيف {ago} · الهدف {target} دقيقة",
+    "timeLeft": "يتبقى {time}",
+    "timeUp": "انتهت مهلة الرد في {when}.",
+    "youReceive": "تستلم {amount}",
+    "childrenAmong": "{n, plural, zero {دون أطفال} one {منهم طفل واحد} two {منهم طفلان} few {منهم # أطفال} many {منهم # طفلًا} other {منهم # طفل}}",
+    "petsCount": "{n, plural, zero {دون حيوانات} one {حيوان أليف واحد} two {حيوانان أليفان} few {# حيوانات أليفة} many {# حيوانًا أليفًا} other {# حيوان أليف}}",
+    "changeNow": "حاليًا {stay}",
+    "nightsFree": "الليالي شاغرة.",
+    "nightsTaken": "ليلة واحدة على الأقل من هذه الليالي محجوزة بالفعل. الموافقة تعني بيعها مرتين.",
+    "holdNights": "في هذه الأثناء لا يمكن لأحد غيره أخذ هذه الليالي بالحجز الفوري",
+    "specialOfferHint": "للإقامة كلها، مع رسوم التنظيف ودون الضرائب. تقتطع Airbnb رسومها منه.",
+    "declineSend": "رفض الطلب",
+    "declineDatesHint": "بعد اختيار «التواريخ غير متاحة» تُبقي Airbnb هذه الليالي مغلقة إلى أن تفتحها من جديد.",
+    "answerMeans": {
+      "inquiry": "أمام الضيف بعدها 24 ساعة ليحجز. لا يوجد في Airbnb رفضٌ للاستفسار: إن لم يناسبك فقل ذلك في المحادثة.",
+      "reservation_request": "إذا قبلت فستخصم Airbnb المبلغ من الضيف فورًا. ودون رد ينتهي الطلب وتُبقي Airbnb الليالي مغلقة.",
+      "alteration_request": "«سحب التعديل» لتعديل طلبته أنت بنفسك. لا يلغي أيٌّ من هذه الردود الثلاثة الحجز."
+    }
   },
   "owners": {
     "title": "المالكون",

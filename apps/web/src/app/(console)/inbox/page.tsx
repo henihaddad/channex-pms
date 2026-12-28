@@ -784,7 +784,7 @@ export default async function InboxPage({
                 data-testid="messages"
               >
                 {open.request ? (
-                  <RequestCard r={open.request} compact timeZone={open.timeZone} />
+                  <RequestCard r={open.request} compact />
                 ) : open.inquiry ? (
                   <div
                     className="rounded-2xl bg-accent-soft px-3 py-2 text-xs text-accent-soft-foreground"

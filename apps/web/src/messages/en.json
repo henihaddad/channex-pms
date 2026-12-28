@@ -2432,7 +2432,7 @@
       "declined": "Declined",
       "preapproved": "Pre-approved",
       "special_offer": "Special offer sent",
-      "cancelled": "Cancelled",
+      "cancelled": "Withdrawn",
       "expired": "Expired",
       "resolved_elsewhere": "Answered on Airbnb"
     },
@@ -2443,11 +2443,11 @@
       "waiting_for_better_reservation": "Waiting for a better reservation",
       "not_comfortable": "Not comfortable"
     },
-    "declineReason": "Reason for declining",
+    "declineReason": "Why not?",
     "alterationAnswers": {
       "accept": "Accept change",
       "decline": "Decline change",
-      "cancel": "Cancel booking"
+      "cancel": "Withdraw the change"
     },
     "reviewTheGuest": "Review the guest on Airbnb (this reveals their review)",
     "yourGuestReview": "Your review of the guest",
@@ -2619,6 +2619,23 @@
       "reviewGuest": "Review the guest",
       "yesterday": "yesterday",
       "daysAgo": "{n} days ago"
+    },
+    "timeLeft": "{time} left",
+    "timeUp": "The time to answer ended on {when}.",
+    "youReceive": "you receive {amount}",
+    "childrenAmong": "{n, plural, one {# child among them} other {# children among them}}",
+    "petsCount": "{n, plural, one {# pet} other {# pets}}",
+    "changeNow": "Now {stay}",
+    "nightsFree": "The nights are free.",
+    "nightsTaken": "At least one of these nights is already taken. A yes would sell it twice.",
+    "holdNights": "Nobody else can take these nights with Instant Book in the meantime",
+    "specialOfferHint": "For the whole stay, with the cleaning fee and without taxes. Airbnb takes its fee from it.",
+    "declineSend": "Decline the request",
+    "declineDatesHint": "After “Dates not available” Airbnb keeps these nights closed until you open them again.",
+    "answerMeans": {
+      "inquiry": "The guest then has 24 hours to book. Airbnb has no “no” to an inquiry: if it does not suit you, say so in the conversation.",
+      "reservation_request": "If you accept, Airbnb charges the guest at once. Without an answer the request lapses, and Airbnb keeps the nights closed.",
+      "alteration_request": "“Withdraw” is for a change you asked for yourself. None of the three cancels the booking."
     }
   },
   "owners": {

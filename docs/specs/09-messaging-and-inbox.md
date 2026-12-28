@@ -65,11 +65,24 @@ OTA references.
   status, special requests, previous stays, and quick actions (assign room, add
   note, view booking). Answering "can I check in early" should not require opening
   another tab.
-- **Airbnb request cards**: an inquiry, reservation request or alteration request rendered as a
-  structured card (requested dates, guests, payout, the OTA's deadline) with the answers Airbnb
-  accepts for that kind: pre-approve or send a special offer, accept or decline with a reason,
-  accept, decline or cancel an alteration. The same cards form the requests queue under
-  Reservations, oldest deadline first.
+- **Airbnb request cards**: an inquiry, a request to book or a change to a booking as a card with
+  what a host has to know before they answer. The same cards form the requests queue under
+  Reservations, oldest deadline first, there with the guest's own words.
+  - Who asks, for which nights, with how many guests, children and pets; **what the host would
+    receive**, as an amount; for a change, the booking as it is now.
+  - **Whether the nights are free.** Looked up in our own calendar each time the card is shown, in
+    the room type that was asked for. The guest's own nights count as free for a change. When they
+    are taken, *yes* is no longer the button that stands out.
+  - **Until when an answer counts**, on the home's clock, with the hours that are left; red in the
+    last six. Airbnb gives the hour with an inquiry. A request to book comes without one: it lapses
+    24 hours after it was made, however far away the stay is. A change can be answered until the
+    stay begins.
+  - **What each answer does**, in one line: a pre-approval is not a booking and holds nothing by
+    itself (one tick keeps the nights off Instant Book meanwhile); a special offer is the price of
+    the whole stay, and Airbnb takes its fee from it; *withdraw* takes back a change that came from
+    the host's side and does not cancel the booking.
+  - Declining asks for the reason and picks none in advance: with "the dates are not available", and
+    also when a request lapses, Airbnb closes those nights until the host opens them there.
 - Attachments inline (images previewed, documents downloadable), stored in our
   object store and pushed to the provider.
 - Delivery states per message: `queued`, `sent`, `failed` with a retry button. A
@@ -386,8 +399,10 @@ What the code does, where it refines the text above:
   `requests.sync` runs on the `inquiry`, `reservation_request`, `alteration_request`,
   `accepted_reservation` and `declined_reservation` webhooks and every two minutes, reads from the
   newest event we hold (or the oldest still open) minus slack, and mirrors each event into
-  `booking_request` with its stay, guest first name, payout text and `respond_by` (Airbnb's
-  `non_response_at`, else the end of the arrival day). A decision taken on Airbnb closes the open
+  `booking_request` with its stay, guest first name, payout text and `respond_by` (`answerBy` in
+  core: Airbnb's `non_response_at` for an inquiry, 24 hours after the request was made for a request
+  to book, the end of the arrival day for a change). An inquiry comes with a day of arrival and a
+  number of nights, without a day of departure; the adapter works it out. A decision taken on Airbnb closes the open
   row with the OTA's own word (`accepted`, `declined`, `expired`, `resolved_elsewhere`); a row we
   decided keeps our record and who made it. The console records a decision as `deciding` and
   queues `request.resolve`; the worker posts `POST /api/v1/live_feed/{id}/resolve` with the

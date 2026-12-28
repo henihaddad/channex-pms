@@ -2432,7 +2432,7 @@
       "declined": "Refusée",
       "preapproved": "Pré-approuvée",
       "special_offer": "Offre spéciale envoyée",
-      "cancelled": "Annulée",
+      "cancelled": "Retirée",
       "expired": "Expirée",
       "resolved_elsewhere": "Répondue sur Airbnb"
     },
@@ -2443,11 +2443,11 @@
       "waiting_for_better_reservation": "En attente d’une meilleure réservation",
       "not_comfortable": "Pas à l’aise"
     },
-    "declineReason": "Motif du refus",
+    "declineReason": "Pourquoi pas ?",
     "alterationAnswers": {
       "accept": "Accepter la modification",
       "decline": "Refuser la modification",
-      "cancel": "Annuler la réservation"
+      "cancel": "Retirer la modification"
     },
     "reviewTheGuest": "Évaluer le voyageur sur Airbnb (révèle son avis)",
     "yourGuestReview": "Votre évaluation du voyageur",
@@ -2619,7 +2619,24 @@
       "yesterday": "hier",
       "daysAgo": "il y a {n} jours"
     },
-    "guestReplied": "Le client a répondu {ago} · objectif {target} min"
+    "guestReplied": "Le client a répondu {ago} · objectif {target} min",
+    "timeLeft": "encore {time}",
+    "timeUp": "Le délai de réponse a pris fin le {when}.",
+    "youReceive": "vous recevez {amount}",
+    "childrenAmong": "{n, plural, one {dont # enfant} other {dont # enfants}}",
+    "petsCount": "{n, plural, one {# animal} other {# animaux}}",
+    "changeNow": "Actuellement {stay}",
+    "nightsFree": "Les nuits sont libres.",
+    "nightsTaken": "Au moins une de ces nuits est déjà prise. Un oui la vendrait deux fois.",
+    "holdNights": "Entre-temps, personne d’autre ne peut prendre ces nuits en réservation instantanée",
+    "specialOfferHint": "Pour tout le séjour, frais de ménage compris et taxes non comprises. Airbnb prélève ses frais dessus.",
+    "declineSend": "Refuser la demande",
+    "declineDatesHint": "Après « Dates indisponibles », Airbnb garde ces nuits fermées jusqu’à ce que vous les rouvriez.",
+    "answerMeans": {
+      "inquiry": "Le voyageur a ensuite 24 heures pour réserver. Airbnb ne prévoit pas de « non » à une demande d’information : si elle ne vous convient pas, dites-le dans la conversation.",
+      "reservation_request": "Si vous acceptez, Airbnb débite aussitôt le voyageur. Sans réponse, la demande expire et Airbnb garde les nuits fermées.",
+      "alteration_request": "« Retirer » sert pour une modification que vous avez demandée vous-même. Aucune des trois réponses n’annule la réservation."
+    }
   },
   "owners": {
     "title": "Propriétaires",
