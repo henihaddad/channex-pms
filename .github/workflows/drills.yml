@@ -30,6 +30,10 @@ jobs:
     env:
       DATABASE_URL: postgres://pms:pms@localhost:5432/pms
       PGPASSWORD: pms
+      # every table with its number of rows
+      COUNTS: >-
+        select table_name, (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from public.%I', table_name), false, true, '')))[1]
+        from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -39,18 +43,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run build --filter=@pms/testkit
       - run: pnpm --filter @pms/db db:migrate
-      - name: Seed, count, back up
+      - name: Fill, count, back up
         run: |
-          pnpm --filter @pms/testkit seed > /tmp/seed.json
-          psql "$DATABASE_URL" -Atc "select count(*) from booking" > /tmp/before.txt
-          psql "$DATABASE_URL" -Atc "select count(*) from audit_log" >> /tmp/before.txt
+          pnpm --filter @pms/testkit showcase > /tmp/showcase.txt
+          psql "$DATABASE_URL" -Atc "$COUNTS" > /tmp/before.txt
           scripts/backup.sh /tmp/backups
       - name: Restore on another server
         env: { DATABASE_URL: "postgres://pms:pms@localhost:5433/pms" }
         run: |
           scripts/restore.sh $(ls /tmp/backups/pms-*.dump | tail -1)
-          psql "$DATABASE_URL" -Atc "select count(*) from booking" > /tmp/after.txt
-          psql "$DATABASE_URL" -Atc "select count(*) from audit_log" >> /tmp/after.txt
+          psql "$DATABASE_URL" -Atc "$COUNTS" > /tmp/after.txt
+          grep '^booking|' /tmp/after.txt
           diff /tmp/before.txt /tmp/after.txt
       - name: The app sees its data there, and only one tenant's at a time
         env: { DATABASE_URL: "postgres://pms:pms@localhost:5433/pms" }
