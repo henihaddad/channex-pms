@@ -326,6 +326,8 @@ export class IdentityService {
     locale: string;
     orgName: string;
   }): Promise<Result<{ invitation: Invitation; token: string }>> {
+    const refused = await this.ownersOnly(input.orgId, input.grant.roleKey, input.invitedBy);
+    if (refused) return err(refused);
     const token = this.deps.crypto.randomToken(32);
     const invitation: Invitation = {
       id: Id.next(),
@@ -403,6 +405,8 @@ export class IdentityService {
 
   /** RBAC-4 and RBAC-5: an organization keeps at least one org_owner; nobody removes their own last grant. */
   async revokeGrant(grant: GrantRecord, actorUserId: Id): Promise<Result<void>> {
+    const refused = await this.ownersOnly(grant.orgId, grant.roleKey, actorUserId);
+    if (refused) return err(refused);
     if (
       grant.roleKey === "org_owner" &&
       (await this.deps.repo.countActiveOrgOwners(grant.orgId, grant.id)) === 0
@@ -428,6 +432,22 @@ export class IdentityService {
     }
     await this.deps.repo.revokeGrant(grant.id, this.now());
     return ok(undefined);
+  }
+
+  /** Who owns the organization is the owners' to say: an admin has everything but that (RBAC-11). */
+  private async ownersOnly(
+    orgId: Id,
+    role: string | null,
+    actorUserId: Id,
+  ): Promise<DomainError | null> {
+    if (role !== "org_owner") return null;
+    const own = await this.deps.repo.listGrantsForSubject("user", actorUserId);
+    return own.some((g) => g.orgId === orgId && g.roleKey === "org_owner")
+      ? null
+      : new DomainError(
+          "identity.owners_only",
+          "Only an owner of the organization makes or removes an owner (RBAC-11)",
+        );
   }
 
   /** A portal user with no password: owners and cleaners sign in by magic link only (spec 02 §2.6, spec 17 §17.5). */

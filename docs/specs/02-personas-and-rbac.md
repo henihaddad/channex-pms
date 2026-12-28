@@ -231,6 +231,8 @@ Personas: everybody who works in the console and does not own the business. A me
   save.
 - **A refusal says what it is**: "Your role doesn't include this", that nothing was changed, and who can give
   another role. It never looks like something broke.
+- **An invitation says what the role sees**, in one sentence under the choice. A property owner is not on that
+  list: their access belongs to one of the owners and is given on that owner's page (§2.2).
 - **Somebody who works for two organizations** changes between them in the account menu, a cleaner at the foot
   of their page.
 
@@ -378,3 +380,5 @@ operators to authorise.
   report. This is the isolation guarantee the commercial relationship rests on.
 - **RBAC-10** A right to one's own rows only (`⊙` and the qualified cells of §2.4) MUST open only handlers
   that declare that they narrow to them; every other handler MUST refuse it as if there were no right.
+- **RBAC-11** Who owns the organization is the owners' to say: only an active `org_owner` may invite or
+  remove one. An `org_admin` runs everything else.

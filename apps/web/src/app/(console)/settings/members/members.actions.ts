@@ -92,7 +92,10 @@ export const inviteMember = withPermission<[InviteState, FormData], InviteState>
         },
       });
     } catch (e) {
-      if (e instanceof HttpProblem) return { error: t("errors.invite") };
+      if (e instanceof HttpProblem)
+        return {
+          error: t(e.code === "identity.owners_only" ? "errors.ownersOnly" : "errors.invite"),
+        };
       throw e;
     }
     revalidatePath("/settings/members");
@@ -125,7 +128,9 @@ export const revokeMember = withPermission<[FormData], void>(
           ? t("errors.lastOwner")
           : r.error.code === "identity.self_lockout"
             ? t("errors.selfLockout")
-            : t("errors.remove");
+            : r.error.code === "identity.owners_only"
+              ? t("errors.ownersOnly")
+              : t("errors.remove");
       throw new HttpProblem(409, r.error.code, why, why);
     }
     revalidatePath("/settings/members");

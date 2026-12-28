@@ -259,6 +259,46 @@ describe("IdentityService", () => {
     expect((await svc.revokeGrant(other, su.value.user.id)).ok).toBe(true);
   });
 
+  it("leaves who owns the organization to its owners (RBAC-11)", async () => {
+    const { repo, svc } = setup();
+    const su = await svc.signUp(signup);
+    if (!su.ok) throw new Error();
+    const [ownerGrant] = repo.grants;
+    const [admin, second] = [Id.next(), Id.next()];
+    await repo.createGrant({
+      ...ownerGrant!,
+      id: Id.next(),
+      subjectId: admin,
+      roleKey: "org_admin",
+    });
+    const invite = (roleKey: string, invitedBy: Id) =>
+      svc.invite({
+        orgId: su.value.organization.id,
+        email: "eve@example.com",
+        invitedBy,
+        locale: "en",
+        orgName: "Coastal",
+        grant: {
+          roleKey,
+          customRoleId: null,
+          scopeType: "organization",
+          scopeId: su.value.organization.id,
+          overrides: null,
+          expiresAt: null,
+        },
+      });
+    const refused = await invite("org_owner", admin);
+    expect(refused.ok ? null : refused.error.code).toBe("identity.owners_only");
+    expect((await invite("org_admin", admin)).ok).toBe(true);
+    expect((await invite("org_owner", su.value.user.id)).ok).toBe(true);
+    // there is a second owner now, and still the admin takes neither of them out
+    const other: GrantRecord = { ...ownerGrant!, id: Id.next(), subjectId: second };
+    await repo.createGrant(other);
+    const out = await svc.revokeGrant(other, admin);
+    expect(out.ok ? null : out.error.code).toBe("identity.owners_only");
+    expect(repo.grants.filter((g) => g.roleKey === "org_owner")).toHaveLength(2);
+  });
+
   it("magic links are single-use and expire", async () => {
     const { svc, clock } = setup();
     await svc.signUp(signup);

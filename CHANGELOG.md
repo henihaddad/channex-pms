@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+
 - The console shows each role its own part (personas: everybody who works in it without owning the business,
   spec 02 §2.4a). The menu, the tabs, the settings and the search list the pages that open for whoever is signed
   in, a cleaner starts on the day's cleans and a technician on the repairs, Today lists what the reader can
@@ -14,6 +15,7 @@ All notable changes to this project are documented here. The format follows
   page says that the role does not include it and who can change that. Finance sees the plan without buttons that
   refuse.
 
+- An invitation says in one sentence what the role sees (persona: the owner-operator, spec 02 §2.2).
 
 - The month calendar shows stays as bars with the guest's name, in the colour of their channel, says why
   a night is closed, and lists who stays below the month (persona: the owner-operator on a phone, spec 02
@@ -78,16 +80,21 @@ All notable changes to this project are documented here. The format follows
   local work and tests. React is 19.3.1.
 
 ### Fixed
+
 - A right to one's own rows opens only what narrows to them (personas: the cleaner, the maintenance
   technician, the viewer and the property owner, spec 02 §2.4, RBAC-10). Handlers that never applied that
   filter answered it like a full right; they refuse it now, and those made for it (the cleaner's day, the
   calendar, the portal) say so where they declare their permission. A report that lists bookings or
   statements takes the right to read those, a schedule the right to export, and closing an alert for everybody
   more than looking at the numbers (spec 11 §11.3, §11.4).
+
 - Somebody who works for two organizations was kept in the first: "Switch organization" led to a page
   without a choice (persona: the reservations agent of two houses, spec 02 §2.4a). The account menu lists the
   organizations now, and a cleaner finds the other hosts at the foot of their page.
 
+- An `org_admin` could make and remove owners of the organization, which the spec keeps for its owners
+  (persona: the owner-operator, spec 02 §2.2, RBAC-11). The role "Property owner" is no longer offered on
+  the team page: given there it opened nothing. A property owner gets access on their own page.
 
 - A budget was saved with two decimals whatever the currency of the listing, so a budget in Tunisian dinars
   was ten times too small and one in yen a hundred times too large (persona: the portfolio manager, spec 02

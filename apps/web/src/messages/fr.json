@@ -509,7 +509,24 @@
       "notFound": "Cette personne ne fait plus partie de l'équipe. Rechargez la page.",
       "lastOwner": "Une organisation a besoin d'au moins un propriétaire. Nommez d'abord quelqu'un d'autre propriétaire.",
       "selfLockout": "Vous ne pouvez pas retirer votre dernier accès. Demandez à un autre administrateur de le faire.",
-      "remove": "Cette personne n'a pas pu être retirée. Réessayez."
+      "remove": "Cette personne n'a pas pu être retirée. Réessayez.",
+      "ownersOnly": "Seul un propriétaire de l'organisation peut en nommer ou en retirer un autre."
+    },
+    "ownersElsewhere": "Un propriétaire de logement reçoit l'accès à ses biens sur sa propre page.",
+    "toOwners": "Aller aux propriétaires",
+    "roleHints": {
+      "org_owner": "Tout, y compris le forfait, les autres propriétaires de l'organisation et le départ de la plateforme.",
+      "org_admin": "Tout, sauf le forfait, les propriétaires de l'organisation et le départ de la plateforme.",
+      "portfolio_manager": "Gère tous les logements : prix, réservations, voyageurs, ménage, propriétaires et leurs relevés.",
+      "property_manager": "Gère les logements au quotidien : calendrier, prix, canaux, réservations, voyageurs et ménage.",
+      "revenue_manager": "Prix, règles du calendrier et rapports. Voit les réservations, mais pas les coordonnées des voyageurs.",
+      "reservations_agent": "Réservations, messages des voyageurs, factures et codes d'accès. Ne peut pas changer les prix.",
+      "ops_coordinator": "Ménage, réparations et nuits bloquées. Voit qui arrive, mais ni les messages ni les prix.",
+      "cleaner": "Uniquement les ménages qui lui sont confiés, sur son téléphone.",
+      "maintenance_tech": "Uniquement les réparations qui lui sont confiées, sur son téléphone.",
+      "guest_relations": "Messages, textes prêts à l'emploi et avis, avec les réservations correspondantes.",
+      "finance": "Factures, paiements, relevés des propriétaires, dépenses et rapports. Ne change rien aux réservations ni aux prix.",
+      "viewer": "Regarde les chiffres : occupation, revenus, calendrier et avis, sans le nom des voyageurs. Ne change rien."
     }
   },
   "org": {

@@ -509,7 +509,24 @@
       "notFound": "This person is no longer on the team. Reload the page.",
       "lastOwner": "An organization needs at least one owner. Make someone else an owner first.",
       "selfLockout": "You cannot remove your own last access. Ask another admin to do it.",
-      "remove": "This person could not be removed. Try again."
+      "remove": "This person could not be removed. Try again.",
+      "ownersOnly": "Only an owner of the organization can make or remove another owner."
+    },
+    "ownersElsewhere": "A property owner gets access to their own homes on their page.",
+    "toOwners": "Go to Owners",
+    "roleHints": {
+      "org_owner": "Everything, including the plan, other owners of the organization and leaving the platform.",
+      "org_admin": "Everything except the plan, the owners of the organization and leaving the platform.",
+      "portfolio_manager": "Runs all listings: prices, bookings, guests, cleaning, property owners and their statements.",
+      "property_manager": "Runs the listings from day to day: calendar, prices, channels, bookings, guests and cleaning.",
+      "revenue_manager": "Prices, calendar rules and reports. Sees bookings, but not how to reach the guests.",
+      "reservations_agent": "Bookings, guest messages, bills and door codes. Cannot change prices.",
+      "ops_coordinator": "Cleaning, repairs and blocked nights. Sees who arrives, but no messages and no prices.",
+      "cleaner": "Only the cleans they are given, on their phone.",
+      "maintenance_tech": "Only the repairs they are given, on their phone.",
+      "guest_relations": "Messages, ready-made texts and reviews, with the bookings behind them.",
+      "finance": "Bills, payments, owner statements, expenses and reports. Changes nothing in bookings or prices.",
+      "viewer": "Looks at the numbers: occupancy, revenue, calendar and reviews, without guests' names. Changes nothing."
     }
   },
   "org": {
