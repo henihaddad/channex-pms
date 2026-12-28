@@ -54,7 +54,8 @@ erDiagram
 | `Property` | `org_id`, `channex_property_id`, `kind`, `title`, `currency`, `timezone`, `address`, `lat/lng`, `settings`, `state`, `content` | **`kind`: `single_unit` \| `multi_unit` \| `hotel`.** `state`: `draft` → `syncing` → `live` → `suspended` → `archived`. |
 | `PropertyTemplate` | `org_id`, `name`, `payload` | A saved property/room-type/rate-plan/policy/mapping bundle. **The mechanism that makes listing #40 take three minutes.** |
 | `Owner` | `org_id`, `type` (`individual`\|`company`), `name`, `contact`, `tax_id`, `payout_details_ref`, `user_id?`, `locale` | Owners are contacts first; a portal login is optional. Payout bank details are held as a provider token or encrypted reference, never plain. |
-| `User` | `email`, `password_hash`, `name`, `locale`, `totp_secret`, `last_login_at` | Global identity; may hold grants across orgs. |
+| `User` | `email`, `password_hash`, `name`, `locale`, `totp_secret`, `recovery_codes`, `last_login_at` | Global identity; may hold grants across orgs. Looked after by the person alone ([02 §2.6a](./02-personas-and-rbac.md#26a-your-account)). |
+| `Session` | `user_id`, `refresh_hash`, `opened_by` (`password`\|`link`\|`invitation`), `device_name`, `browser`, `last_seen_at`, `expires_at`, `revoked_at` | One signed-in browser. Its name is what the person sees when they sign it out from elsewhere. |
 | `Grant` | `subject_type/id`, `role_key`\|`custom_role_id`, `scope_type/id`, `overrides`, `expires_at` | See [02](./02-personas-and-rbac.md). |
 | `Invitation` | `email`, `org_id`, `intended_grant`, `token_hash`, `expires_at` | Mirrors Channex's invite-by-email flow. |
 | `ServiceAccount` / `ApiKey` | `permissions[]`, `key_hash`, `prefix`, `ip_allowlist`, `last_used_at` | Keys shown once. |

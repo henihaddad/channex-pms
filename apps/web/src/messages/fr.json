@@ -102,7 +102,7 @@
       "history": "Historique du prix de la nuit"
     },
     "contactSupport": "Accès support et diagnostic",
-    "account": "Compte",
+    "account": "Votre compte",
     "palette": {
       "placeholder": "Rechercher un client, une réservation, un logement, ou taper une page…",
       "empty": "Aucun résultat. Essayez le nom d'un voyageur, un code de réservation ou une page.",
@@ -204,8 +204,8 @@
     "currency": "Devise",
     "noAccount": "Pas encore de compte ?",
     "haveAccount": "Déjà un compte ?",
-    "totpTitle": "Code à deux facteurs",
-    "totpHint": "Saisissez le code à 6 chiffres de votre application d'authentification.",
+    "totpTitle": "Connexion en deux étapes",
+    "totpHint": "Saisissez le code à 6 chiffres affiché en ce moment par votre application d'authentification.",
     "code": "Code",
     "continue": "Continuer",
     "acceptInvite": "Accepter l'invitation",
@@ -218,7 +218,7 @@
     "emailLink": "M'envoyer un lien de connexion",
     "sendingLink": "Envoi du lien…",
     "linkTitle": "Se connecter avec un lien",
-    "linkHint": "Nous vous envoyons un lien qui vous connecte, sans mot de passe. Si vous utilisez des codes à deux facteurs, l'un d'eux vous sera encore demandé.",
+    "linkHint": "Nous vous envoyons un lien qui vous connecte, sans mot de passe. Si vous utilisez la connexion en deux étapes, un code vous sera encore demandé.",
     "backToPassword": "Se connecter avec le mot de passe",
     "linkSent": "Si cette adresse a un compte, un lien de connexion est en route.",
     "linkEmailInvalid": "Saisissez l'adresse e-mail avec laquelle vous vous connectez.",
@@ -248,7 +248,8 @@
       "challengeExpired": "Votre connexion a pris trop de temps. Reconnectez-vous.",
       "codeInvalid": "Ce code n'a pas fonctionné. Saisissez le code à 6 chiffres affiché en ce moment dans votre application.",
       "invitationInvalid": "Cette invitation n'est plus valable. Demandez-en une nouvelle à la personne qui vous a invité.",
-      "sessionExpired": "Votre session a pris fin. Reconnectez-vous."
+      "sessionExpired": "Votre session a pris fin. Reconnectez-vous.",
+      "codesLocked": "Trop de codes erronés. Réessayez dans quelques minutes."
     },
     "stepUpAgain": "Cette action est sensible. Saisissez votre mot de passe pour revenir à la page, puis appuyez une nouvelle fois sur le bouton. Il ne vous sera pas redemandé pendant cinq minutes.",
     "stepUpConfirmed": "Merci, c’est bien vous. Rien n’est encore fait : appuyez une nouvelle fois sur le bouton.",
@@ -259,7 +260,17 @@
     "inviteOver": "Cette invitation n'est plus valable",
     "inviteOverHint": "Une invitation ne sert qu'une fois, et pendant un temps limité. Si vous avez déjà accepté celle-ci, connectez-vous comme d'habitude. Sinon, demandez-en une nouvelle à la personne qui vous a invité.",
     "joined": "Vous faites partie de l'équipe. Connectez-vous comme d'habitude pour commencer.",
-    "linkInvalid": "Ce lien a déjà servi ou a expiré. Demandez-en un nouveau ici."
+    "linkInvalid": "Ce lien a déjà servi ou a expiré. Demandez-en un nouveau ici.",
+    "phoneLost": "Téléphone perdu ? Utiliser un code de secours",
+    "recoveryHint": "Saisissez l'un des codes de secours gardés lors de l'activation de la connexion en deux étapes. Chacun ne sert qu'une fois.",
+    "recoveryCode": "Code de secours",
+    "useApp": "Utiliser le code de l'application",
+    "forgotTitle": "Choisir un nouveau mot de passe",
+    "forgotHint": "Nous vous envoyons un lien. Il vous connecte et vous permet de choisir un nouveau mot de passe. Si vous utilisez la connexion en deux étapes, un code vous sera encore demandé.",
+    "forgotSend": "Recevoir le lien par e-mail",
+    "forgotSent": "Si cette adresse a un compte, un lien vers un nouveau mot de passe est en route.",
+    "stepUpForgot": "Oublié, ou jamais eu ?",
+    "stepUpChoose": "Choisir un nouveau mot de passe"
   },
   "dashboard": {
     "welcome": "Bienvenue, {name}",
@@ -535,7 +546,8 @@
       "guest_relations": "Messages, textes prêts à l'emploi et avis, avec les réservations correspondantes.",
       "finance": "Factures, paiements, relevés des propriétaires, dépenses et rapports. Ne change rien aux réservations ni aux prix.",
       "viewer": "Regarde les chiffres : occupation, revenus, calendrier et avis, sans le nom des voyageurs. Ne change rien."
-    }
+    },
+    "twoStep": "Connexion en deux étapes"
   },
   "org": {
     "title": "Organisation",
@@ -8057,5 +8069,78 @@
     "finish": "C'est fait",
     "again": "Reprendre",
     "savedBilled": "Enregistré. La facture du propriétaire attend une validation."
+  },
+  "account": {
+    "title": "Votre compte",
+    "lead": "Votre nom, votre mot de passe et les appareils connectés. Ce compte est le vôtre : il ouvre toutes les organisations pour lesquelles vous travaillez.",
+    "you": {
+      "title": "Vous",
+      "name": "Nom",
+      "email": "E-mail",
+      "emailHint": "Vous vous connectez avec cette adresse.",
+      "save": "Enregistrer",
+      "saved": "Enregistré."
+    },
+    "password": {
+      "title": "Mot de passe",
+      "old": "Votre mot de passe actuel",
+      "next": "Nouveau mot de passe",
+      "hint": "Au moins 12 caractères.",
+      "change": "Changer le mot de passe",
+      "choose": "Enregistrer ce mot de passe",
+      "forgot": "Oublié ?",
+      "forgotten": "Vous êtes entré par un lien reçu dans votre messagerie : vous pouvez choisir un nouveau mot de passe sans l'ancien.",
+      "never": "Jusqu'ici, vous vous connectez avec des liens. Avec un mot de passe, plus besoin d'attendre un e-mail.",
+      "done": "Votre nouveau mot de passe est valable dès maintenant. Partout ailleurs, vous avez été déconnecté."
+    },
+    "twoStep": {
+      "title": "Connexion en deux étapes",
+      "on": "Activée",
+      "off": "Désactivée",
+      "why": "Après votre mot de passe, nous demandons aussi un code d'une application de votre téléphone. Quelqu'un qui apprend votre mot de passe, ou entre dans votre messagerie, ne peut toujours pas se connecter.",
+      "password": "Votre mot de passe",
+      "begin": "Activer",
+      "isOff": "La connexion en deux étapes est désactivée.",
+      "scan": "Scannez ce code avec une application d'authentification, comme Google Authenticator, 1Password ou l'app Mots de passe d'un iPhone.",
+      "qr": "Le code à scanner avec votre application d'authentification",
+      "open": "Ouvrir mon application d'authentification",
+      "type": "Ou saisissez cette clé dans l'application :",
+      "copyKey": "Copier la clé",
+      "copied": "Copié",
+      "firstCode": "Le code affiché en ce moment par l'application",
+      "confirm": "Activer",
+      "cancel": "Pas maintenant",
+      "isOn": "La connexion en deux étapes est activée",
+      "keep": "Gardez ces codes de secours ailleurs que sur votre téléphone. Si vous le perdez, l'un d'eux vous connecte, une seule fois chacun. Nous ne pourrons plus les afficher.",
+      "fileTitle": "OTAbridge : codes de secours, chacun valable pour une connexion",
+      "copyCodes": "Copier les codes",
+      "save": "Enregistrer dans un fichier",
+      "kept": "Je les ai gardés",
+      "asked": "Nous demandons un code de votre application à chaque connexion.",
+      "left": "{n, plural, =0 {Il ne vous reste aucun code de secours. Créez-en de nouveaux avant d'en avoir besoin.} one {Il vous reste un code de secours. Créez-en bientôt de nouveaux.} other {Il vous reste # codes de secours.}}",
+      "codeToChange": "Un code de l'application, ou un code de secours",
+      "renew": "Créer de nouveaux codes de secours",
+      "switchOff": "Désactiver"
+    },
+    "devices": {
+      "title": "Appareils connectés",
+      "unnamed": "Un navigateur",
+      "here": "Celui-ci",
+      "now": "Utilisé en ce moment",
+      "seen": "Utilisé il y a {ago}",
+      "signOut": "Déconnecter",
+      "everywhere": "Déconnecter tous les autres",
+      "only": "Aucun autre appareil.",
+      "soon": "Une page encore ouverte sur l'un d'eux se ferme dans le quart d'heure.",
+      "more": "{n, plural, one {Afficher un autre appareil} other {Afficher # autres appareils}}"
+    },
+    "refused": {
+      "name": "Saisissez votre nom.",
+      "short": "Utilisez au moins 12 caractères.",
+      "old": "Ce n'est pas votre mot de passe. Réessayez.",
+      "code": "Ce code n'est pas le bon. Saisissez celui que l'application affiche en ce moment.",
+      "locked": "Trop d'essais. Réessayez dans quelques minutes.",
+      "again": "Cela n'a pas fonctionné. Rechargez la page et réessayez."
+    }
   }
 }

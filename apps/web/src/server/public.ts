@@ -5,6 +5,8 @@ import { kickOutbox } from "./outbox-kick";
 export type PublicReason =
   | "health"
   | "auth"
+  /** Somebody's own account: who is signed in decides, no role of an organization (spec 02 §2.6a). */
+  | "own_account"
   | "webhook"
   | "booking_engine"
   | "guest_portal"

@@ -188,17 +188,29 @@ function teamContent(
     button: label ? button(label) : null,
     notes: [],
   });
+  // a link into the console that has run out leads back to the page that sends a new one
+  const signIn = `${appUrl}/api/v1/auth/magic?token=${encodeURIComponent(mail.params.token ?? "")}${mail.params.purpose === "owner_portal" ? "" : "&from=login"}`;
   switch (mail.template) {
     case "magic_link":
       return {
         ...plain(c.magicSubject, c.magicText),
-        button: button(
-          c.magicButton,
-          // a link that has run out leads back to the page that sends a new one
-          `${appUrl}/api/v1/auth/magic?token=${encodeURIComponent(mail.params.token ?? "")}${mail.params.purpose === "login" ? "&from=login" : ""}`,
-        ),
+        button: button(c.magicButton, signIn),
         notes: [c.magicNote],
       };
+    case "new_password":
+      return {
+        ...plain(c.newPasswordSubject, c.newPasswordText),
+        button: button(c.newPasswordButton, signIn),
+        notes: [c.magicNote],
+      };
+    case "account_notice": {
+      const n = c.account[mail.params.kind as keyof TeamCopy["account"]];
+      return {
+        ...plain(n.subject, n.text),
+        button: button(c.accountButton, `${appUrl}/account`),
+        notes: [c.accountNote],
+      };
+    }
     case "invitation":
       return {
         ...plain(c.inviteSubject, c.inviteText),

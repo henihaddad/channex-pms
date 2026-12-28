@@ -258,7 +258,12 @@ access).
 
 ## 2.6 Authentication and step-up
 
-- Email + password (Argon2id) plus **TOTP 2FA**; WebAuthn/passkeys planned.
+- Email + password (Argon2id) plus **TOTP 2FA**, which everybody switches on for themselves (§2.6a);
+  WebAuthn/passkeys planned.
+- From the fifth wrong password in a row on, passwords are refused for fifteen minutes, and each time
+  after that for twice as long; a sign-in link still lets its owner in. A mistyped code is typed again. Wrong
+  codes are counted apart, and only a right one starts the count again: knowing the password buys no new
+  guesses, and a stranger who doesn't know it closes nothing at the second step.
 - **OIDC / SAML SSO** with domain auto-provisioning for larger tenants; SSO group
   claims may map to grants.
 - Owners and cleaners get **passwordless magic-link login** by default — they log in
@@ -266,8 +271,8 @@ access).
 - A cleaner needs no account at all: a personal link opens a page with their own jobs and nothing
   else ([08 §8.7a](./08-operations-and-turnover.md#87a-a-cleaner-without-an-account)).
 - Console users can ask for a **sign-in link** instead of typing the password ("Email
-  me a sign-in link"; "Forgot?" opens the link-only form). The answer never says
-  whether the address has an account. An owner-portal link lands in the owner
+  me a sign-in link"), and at "Forgot?" for one that leads to choosing a new password. The
+  answer never says whether the address has an account. An owner-portal link lands in the owner
   portal, a console link in the console, and a link that has been used or has run out on
   the page that sends a new one of the same kind.
 - **The second factor stands behind every way in.** A password, a console link and an
@@ -308,6 +313,33 @@ access).
 - **Optional four-eyes mode** (per org) for bulk ARI operations above a configurable
   blast radius, and for owner payouts above a configurable amount.
 - Enforceable IP allowlists per grant for `service_account` and `platform_operator`.
+
+## 2.6a Your account
+
+Personas: everybody who signs in to the console, a cleaner with an account included. One account opens
+every organization somebody works for, so it belongs to the person and not to a role: the page
+(*account menu → Your account*) asks for no permission, and nobody else can see or change what is on it.
+
+- **ACC-1 A new password** takes the old one. Whoever forgot it asks for a link at "Forgot?" and has a
+  quarter of an hour to choose a new one without the old; somebody who never had one just chooses. A new
+  password signs them out everywhere else.
+- **ACC-2 Two-step sign-in is switched on in three steps**: the password, a key that an authenticator app
+  scans (on a phone a button opens the app with it), and a first code from the app. Before that code has
+  come nothing is asked for at sign-in, because a key that nobody scanned would lock its owner out. In the
+  app the entry is called OTAbridge.
+- **ACC-3 Eight recovery codes** are shown this once, to copy or to keep as a file. Each of them stands in
+  for the app one time. The page says how many are left and makes new ones, which end the old. Only their
+  hashes are stored.
+- **ACC-4 It takes a code to weaken it.** Switching the second step off and making new recovery codes ask
+  for a code: somebody else at an open computer has none.
+- **ACC-5 Where you're signed in** lists each device ("iPhone", "Windows · Firefox") with when it was used
+  last. One of them, or all the others, are signed out from here. Notifications on a phone stop with it
+  ([09 §9.13](./09-messaging-and-inbox.md), RING-7). A page that is open there closes when its access token
+  runs out, within a quarter of an hour, and the page says so.
+- **ACC-6 The mailbox hears of it.** A new password, the second step switched on or off and new recovery
+  codes each send a mail, and stand in the activity log of every organization the person works for.
+- **ACC-7 The team page says who has it on.** Nobody can switch it off for somebody else. Whoever has lost
+  the phone and the codes is invited again under another address.
 
 ## 2.7 Impersonation and break-glass
 

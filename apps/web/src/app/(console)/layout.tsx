@@ -316,6 +316,13 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         </span>
       </summary>
       <div className="absolute start-0 end-0 bottom-full mb-1 flex flex-col rounded-xl border border-border bg-surface p-1 text-sm shadow-float">
+        <Link
+          href="/account"
+          className="rounded-lg px-3 py-2 text-foreground hover:bg-default"
+          data-testid="account-link"
+        >
+          {t("account")}
+        </Link>
         {cx?.isOperator ? (
           <Link
             href="/ops"
@@ -529,6 +536,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       href: tab.href,
     })),
   ]);
+  pages.push({ id: "/account", title: t("account"), href: "/account" });
   const paletteActions: PaletteItem[] = [
     { id: "new-reservation", title: t("newReservation"), href: "/reservations/new", hint: "N" },
     { id: "new-quote", title: tq("new"), href: "/reservations/quotes/new" },
@@ -614,6 +622,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           more: t("more"),
           search: t("search"),
           skip: t("skipToContent"),
+          account: t("account"),
         }}
         bell={bell}
         // the four a thumb needs most, and for whoever has fewer the next ones of their menu

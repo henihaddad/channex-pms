@@ -2,7 +2,7 @@ import { cache } from "react";
 import { createHash } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { withoutTenant, DrizzleIdentityRepository } from "@pms/db";
-import type { Id, Session } from "@pms/core";
+import { deviceName, type Id, type Session } from "@pms/core";
 import { resolveLocale } from "../i18n/request";
 import { container } from "./container";
 
@@ -90,12 +90,21 @@ export async function setSessionCookies(input: {
   orgId?: Id;
 }): Promise<void> {
   const jar = await cookies();
-  await setAccessCookie(input.userId, input.sessionId);
+  await Promise.all([setAccessCookie(input.userId, input.sessionId), nameSession(input.sessionId)]);
   jar.set(COOKIES.refresh, input.refreshToken, {
     ...base,
     expires: new Date(input.refreshExpiresAt),
   });
   if (input.orgId) jar.set(COOKIES.org, input.orgId, { ...base, maxAge: 60 * 60 * 24 * 365 });
+}
+
+/** What the list of somebody's devices calls this one, and which browser it is (spec 02 §2.6a). */
+async function nameSession(sessionId: Id): Promise<void> {
+  const [c, h, browser] = await Promise.all([container(), headers(), thisBrowser()]);
+  const name = deviceName(h.get("user-agent") ?? "");
+  await withoutTenant(c.db.db, (tx) =>
+    new DrizzleIdentityRepository(tx).updateSession(sessionId, { deviceName: name, browser }),
+  );
 }
 
 export async function clearSessionCookies(): Promise<void> {

@@ -21,6 +21,7 @@ export function SubmitButton({
   name,
   value,
   formAction,
+  formNoValidate,
   testId,
   "aria-label": ariaLabel,
 }: {
@@ -34,6 +35,8 @@ export function SubmitButton({
   name?: string;
   value?: string;
   formAction?: (fd: FormData) => void | Promise<void>;
+  /** For a way back out of a form that is half filled in. */
+  formNoValidate?: boolean;
   testId?: string;
   "aria-label"?: string;
 }) {
@@ -47,6 +50,7 @@ export function SubmitButton({
       name={name}
       value={value}
       formAction={formAction}
+      formNoValidate={formNoValidate}
       disabled={disabled || pending}
       aria-busy={pending || undefined}
       aria-label={ariaLabel}

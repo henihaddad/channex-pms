@@ -621,8 +621,9 @@ A phone that rings for everything is soon switched off, so the rules are about s
 - **RING-7 Nobody in between can read it.** The text is worded when it leaves and encrypted for that
   one browser (RFC 8291), so the push services of Google, Apple, Mozilla and Microsoft see that
   something came, not what. No queue, table or log holds a guest's name or words: `phone_notice` has
-  ids, and for a notice what its mail has. Signing out makes that browser silent, and so does
-  somebody else who signs in on it; an address that is gone is taken off; a new link for a cleaner
+  ids, and for a notice what its mail has. Signing out makes that browser silent, also when it is done
+  from another device or by a new password ([02 §2.6a](./02-personas-and-rbac.md#26a-your-account)), and
+  so does somebody else who signs in on it; an address that is gone is taken off; a new link for a cleaner
   (CLN-1) ends the notifications of the old one.
 - **RING-8 It says why it was silent.** The page lists what the phone was asked about last: what rang
   and when, what waits and until when, and what stayed silent, with the reason.

@@ -56,6 +56,7 @@ export function ConsoleShell({
     more: string;
     search: string;
     skip: string;
+    account: string;
   };
   /** The alerts bell, shown in the phone header as well. */
   bell: ReactNode;
@@ -203,7 +204,7 @@ export function ConsoleShell({
         <header className="phone-chrome sticky top-0 z-30 border-b border-border bg-surface">
           <div className="flex items-center gap-3 px-4 py-2.5 lg:hidden">
             <span className="min-w-0 flex-1 truncate font-display text-lg font-bold">
-              {current?.item.label ?? ""}
+              {current?.item.label ?? (pathname === "/account" ? labels.account : "")}
             </span>
             <button
               type="button"

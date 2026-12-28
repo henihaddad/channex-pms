@@ -303,17 +303,14 @@ describe("identity repository", () => {
     expect(foreign).toEqual([]);
 
     // refresh rotation works through the real session table
-    const r = await withoutTenant(handle.db, (tx) =>
-      svcFor(tx).refresh(accept.value.tokens.refreshToken, "d2"),
-    );
+    const { refreshToken } = accept.value.tokens!;
+    const r = await withoutTenant(handle.db, (tx) => svcFor(tx).refresh(refreshToken, "d2"));
     expect(r.ok && typeof r.value.refreshToken).toBe("string");
     // the token just replaced still works for a moment (another tab), without rotating again
-    const reuse = await withoutTenant(handle.db, (tx) =>
-      svcFor(tx).refresh(accept.value.tokens.refreshToken, "d2"),
-    );
+    const reuse = await withoutTenant(handle.db, (tx) => svcFor(tx).refresh(refreshToken, "d2"));
     expect(reuse.ok && reuse.value.refreshToken).toBe(null);
     const elsewhere = await withoutTenant(handle.db, (tx) =>
-      svcFor(tx).refresh(accept.value.tokens.refreshToken, "d3"),
+      svcFor(tx).refresh(refreshToken, "d3"),
     );
     expect(elsewhere.ok).toBe(false);
   });

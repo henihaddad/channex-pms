@@ -86,6 +86,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- One mistyped code at the second step ended the sign-in, with a message that it had taken too long (persona:
+  everybody who signs in, spec 02 §2.6). The next code can be typed now, and five wrong ones in a row close the
+  second step for a quarter of an hour. The entry in the authenticator app is called OTAbridge.
+
 - A repair that was to be billed to the owner never reached a statement, although their portal said so
   (personas: finance and the property owner, spec 02 and 08 §8.8). Ticking the box before the repair was done
   made no expense, and neither did ticking it afterwards. The cost disappeared with the next save, and was
@@ -487,6 +491,11 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- **Your account** (account menu; personas: everybody who signs in, spec 02 §2.6a). A new password, two-step
+  sign-in with an authenticator app and eight recovery codes, and the list of the devices one is signed in on,
+  each of which can be signed out from there. Every change that matters sends a mail. "Forgot?" sends a link
+  that leads to choosing a new password, and the team page says who has two-step sign-in.
 
 - Month end for owners (personas: finance and the portfolio manager, spec 02 and 17 §17.1, §17.2): approve
   every draft without a flag in one press and send them all in a second one; a statement as a proper PDF in

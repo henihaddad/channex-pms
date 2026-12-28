@@ -103,7 +103,7 @@
       "history": "Price history of the night"
     },
     "contactSupport": "Support access & diagnostics",
-    "account": "Account",
+    "account": "Your account",
     "languages": {
       "en": "English",
       "fr": "Français",
@@ -204,8 +204,8 @@
     "currency": "Currency",
     "noAccount": "No account yet?",
     "haveAccount": "Already have an account?",
-    "totpTitle": "Two-factor code",
-    "totpHint": "Enter the 6-digit code from your authenticator app.",
+    "totpTitle": "Two-step sign-in",
+    "totpHint": "Type the 6-digit code that your authenticator app shows now.",
     "code": "Code",
     "continue": "Continue",
     "acceptInvite": "Accept invitation",
@@ -218,7 +218,7 @@
     "emailLink": "Email me a sign-in link",
     "sendingLink": "Sending the link…",
     "linkTitle": "Sign in with a link",
-    "linkHint": "We'll email you a link that signs you in, no password needed. If you use two-factor codes, you'll still be asked for one.",
+    "linkHint": "We'll email you a link that signs you in, no password needed. If you use two-step sign-in, we'll still ask for a code.",
     "backToPassword": "Sign in with your password instead",
     "linkSent": "If that address has an account, a sign-in link is on its way.",
     "linkEmailInvalid": "Enter the email address you sign in with.",
@@ -248,7 +248,8 @@
       "challengeExpired": "Your sign-in took too long. Sign in again.",
       "codeInvalid": "That code didn't work. Enter the current 6-digit code from your app.",
       "invitationInvalid": "This invitation is invalid or has expired. Ask the person who invited you for a new one.",
-      "sessionExpired": "Your session has ended. Sign in again."
+      "sessionExpired": "Your session has ended. Sign in again.",
+      "codesLocked": "Too many wrong codes. Try again in a few minutes."
     },
     "stepUpAgain": "This action is sensitive. Enter your password to go back to the page, and press the button there once more. You will not be asked again for five minutes.",
     "stepUpConfirmed": "Thank you, it is you. Nothing has been done yet: press the button once more.",
@@ -259,7 +260,17 @@
     "inviteOver": "This invitation is no longer valid",
     "inviteOverHint": "An invitation works once, and for a limited time. If you have accepted this one already, sign in as always. Otherwise ask the person who invited you for a new one.",
     "joined": "You're on the team. Sign in as always to start.",
-    "linkInvalid": "That link has been used or has expired. Ask for a new one here."
+    "linkInvalid": "That link has been used or has expired. Ask for a new one here.",
+    "phoneLost": "Lost your phone? Use a recovery code",
+    "recoveryHint": "Type one of the recovery codes you kept when you switched on two-step sign-in. Each works once.",
+    "recoveryCode": "Recovery code",
+    "useApp": "Use the code from the app",
+    "forgotTitle": "Choose a new password",
+    "forgotHint": "We'll email you a link. It signs you in and lets you choose a new password. If you use two-step sign-in, we'll still ask for a code.",
+    "forgotSend": "Email me the link",
+    "forgotSent": "If that address has an account, a link to a new password is on its way.",
+    "stepUpForgot": "Forgot it, or never had one?",
+    "stepUpChoose": "Choose a new password"
   },
   "dashboard": {
     "welcome": "Welcome, {name}",
@@ -535,7 +546,8 @@
       "guest_relations": "Messages, ready-made texts and reviews, with the bookings behind them.",
       "finance": "Bills, payments, owner statements, expenses and reports. Changes nothing in bookings or prices.",
       "viewer": "Looks at the numbers: occupancy, revenue, calendar and reviews, without guests' names. Changes nothing."
-    }
+    },
+    "twoStep": "Two-step sign-in"
   },
   "org": {
     "title": "Organization",
@@ -8057,5 +8069,78 @@
     "finish": "Done",
     "again": "Take it up again",
     "savedBilled": "Saved. The bill for the owner waits for approval."
+  },
+  "account": {
+    "title": "Your account",
+    "lead": "Your name, your password and the places you are signed in. The account is yours: it opens every organization you work for.",
+    "you": {
+      "title": "You",
+      "name": "Name",
+      "email": "Email",
+      "emailHint": "You sign in with this address.",
+      "save": "Save",
+      "saved": "Saved."
+    },
+    "password": {
+      "title": "Password",
+      "old": "Your password now",
+      "next": "New password",
+      "hint": "At least 12 characters.",
+      "change": "Change password",
+      "choose": "Save this password",
+      "forgot": "Forgot it?",
+      "forgotten": "You came in through a link in your mailbox, so you can choose a new password without the old one.",
+      "never": "So far you sign in with links. With a password you no longer have to wait for a mail.",
+      "done": "Your new password works from now on. Everywhere else, you have been signed out."
+    },
+    "twoStep": {
+      "title": "Two-step sign-in",
+      "on": "On",
+      "off": "Off",
+      "why": "After your password we also ask for a code from an app on your phone. Somebody who learns your password, or gets into your mailbox, still can't get in.",
+      "password": "Your password",
+      "begin": "Switch it on",
+      "isOff": "Two-step sign-in is off.",
+      "scan": "Scan this with an authenticator app, like Google Authenticator, 1Password or the Passwords app of an iPhone.",
+      "qr": "The code to scan with your authenticator app",
+      "open": "Open my authenticator app",
+      "type": "Or type this key into the app:",
+      "copyKey": "Copy the key",
+      "copied": "Copied",
+      "firstCode": "The code that the app shows now",
+      "confirm": "Switch it on",
+      "cancel": "Not now",
+      "isOn": "Two-step sign-in is on",
+      "keep": "Keep these recovery codes somewhere other than your phone. If you lose it, one of them signs you in, each one once. We can't show them again.",
+      "fileTitle": "OTAbridge: recovery codes, each good for one sign-in",
+      "copyCodes": "Copy the codes",
+      "save": "Save as a file",
+      "kept": "I have kept them",
+      "asked": "We ask for a code from your app every time you sign in.",
+      "left": "{n, plural, =0 {You have no recovery codes left. Make new ones before you need them.} one {You have one recovery code left. Make new ones soon.} other {You have # recovery codes left.}}",
+      "codeToChange": "A code from the app, or a recovery code",
+      "renew": "Make new recovery codes",
+      "switchOff": "Switch it off"
+    },
+    "devices": {
+      "title": "Where you're signed in",
+      "unnamed": "A browser",
+      "here": "This one",
+      "now": "In use now",
+      "seen": "Last used {ago} ago",
+      "signOut": "Sign out",
+      "everywhere": "Sign out everywhere else",
+      "only": "Nowhere else.",
+      "soon": "A page that is open there closes within a quarter of an hour.",
+      "more": "{n, plural, one {Show one more device} other {Show # more devices}}"
+    },
+    "refused": {
+      "name": "Enter your name.",
+      "short": "Use at least 12 characters.",
+      "old": "That is not your password. Try again.",
+      "code": "That code is not right. Type the one that the app shows now.",
+      "locked": "Too many wrong tries. Try again in a few minutes.",
+      "again": "That did not work. Load the page again and try once more."
+    }
   }
 }

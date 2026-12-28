@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import Link from "@/components/link";
 import {
   Card,
+  Chip,
   ConfirmSubmit,
   EmptyState,
   SectionTitle,
@@ -81,7 +82,16 @@ export default async function MembersPage() {
             <TBody>
               {members.map((m) => (
                 <Tr key={m.grantId}>
-                  <Td>{m.name}</Td>
+                  <Td>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <bdi>{m.name}</bdi>
+                      {m.twoStep ? (
+                        <Chip size="sm" color="success">
+                          {t("twoStep")}
+                        </Chip>
+                      ) : null}
+                    </span>
+                  </Td>
                   <Td>{m.email}</Td>
                   <Td>{role(m.roleKey)}</Td>
                   <Td className="text-end">

@@ -528,6 +528,24 @@ export async function silenceBrowser(
   );
 }
 
+/** Somebody signs out where they are not: what they read there rings no more, on one browser or all but one. */
+export async function silencePerson(
+  tx: Tx,
+  orgId: string,
+  userId: string,
+  where: { browser: string } | { allBut: string | null },
+  nowIso: string,
+): Promise<void> {
+  const which =
+    "browser" in where
+      ? sql`browser = ${where.browser}`
+      : sql`browser is distinct from ${where.allBut}`;
+  await tx.execute(
+    sql`update push_device set silent_since = ${nowIso} where org_id = ${orgId} and person_kind = 'user'
+        and person_id = ${userId} and silent_since is null and ${which}`,
+  );
+}
+
 /** What rang, or did not, a month ago is forgotten, and phones that nobody came back to. */
 export async function forgetRings(tx: Tx, beforeIso: string): Promise<number> {
   await tx.execute(sql`delete from push_device where silent_since < ${beforeIso}`);

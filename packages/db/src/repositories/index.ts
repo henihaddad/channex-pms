@@ -281,6 +281,7 @@ export {
   orgsOfBrowser,
   orgsWithPhones,
   silenceBrowser,
+  silencePerson,
   type DueRing,
   type NewRing,
   type PhoneDevice,

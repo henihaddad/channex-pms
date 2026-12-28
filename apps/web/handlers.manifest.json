@@ -78,6 +78,41 @@
     "publicReason": "booking_engine"
   },
   {
+    "file": "src/app/(console)/account/account.actions.ts",
+    "export": "passwordAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "own_account"
+  },
+  {
+    "file": "src/app/(console)/account/account.actions.ts",
+    "export": "renameAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "own_account"
+  },
+  {
+    "file": "src/app/(console)/account/account.actions.ts",
+    "export": "signOutDeviceAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "own_account"
+  },
+  {
+    "file": "src/app/(console)/account/account.actions.ts",
+    "export": "signOutElsewhereAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "own_account"
+  },
+  {
+    "file": "src/app/(console)/account/account.actions.ts",
+    "export": "twoStepAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "own_account"
+  },
+  {
     "file": "src/app/(console)/booking-engine/payments/payments.actions.ts",
     "export": "deletePaymentRule",
     "kind": "action",

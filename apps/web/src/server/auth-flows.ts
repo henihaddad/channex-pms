@@ -163,7 +163,7 @@ async function signedIn(
       : [];
   const orgId = (home?.org_id as Id | undefined) ?? (await pickOrg(v.user.id));
   // an owner's language was chosen by whoever looks after their homes, statements included
-  if (purpose === "login") await keepLanguage(v.user, await resolveLocale());
+  if (purpose !== "owner_portal") await keepLanguage(v.user, await resolveLocale());
   await ringsOnlyFor(v.user.id);
   await setSessionCookies({
     userId: v.user.id,
@@ -210,7 +210,8 @@ export async function keepLanguage(user: { id: Id; locale?: string }, locale: st
 /**
  * Request a sign-in link by email; the answer never says whether the email exists.
  * `owner_portal` is the owner portal's only sign-in (spec 17 §17.5); `login` is the
- * console's "Email me a sign-in link", which stands in for the password only.
+ * console's "Email me a sign-in link", which stands in for the password only, and
+ * `new_password` the way back for whoever forgot theirs.
  */
 export async function requestMagicLinkFlow(
   email: string,
@@ -223,9 +224,15 @@ export async function requestMagicLinkFlow(
   );
 }
 
+const LEADS_TO: Record<SignInPurpose, string> = {
+  login: "/",
+  new_password: "/account",
+  owner_portal: "/owner",
+};
+
 /**
- * Consume a sign-in link and say where to go next: the owner portal for an owner link,
- * the console for a console link, the TOTP step first when the user has a second factor.
+ * Consume a sign-in link and say where to go next: where the link was for, and the code
+ * first when the user has a second factor.
  */
 export async function magicLinkFlow(token: string): Promise<{ next: string }> {
   const c = await container();
@@ -234,7 +241,7 @@ export async function magicLinkFlow(token: string): Promise<{ next: string }> {
     (await identity(tx)).consumeMagicLink(token, fp),
   );
   if (!r.ok) fail(r.error.code, r.error.message, 401);
-  const next = r.value.purpose === "owner_portal" ? "/owner" : "/";
+  const next = LEADS_TO[r.value.purpose];
   if (r.value.kind === "totp_required") {
     await askForCode(r.value.challengeToken);
     return { next: next === "/" ? "/totp" : `/totp?next=${encodeURIComponent(next)}` };

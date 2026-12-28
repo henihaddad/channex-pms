@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
-import { AuthCard } from "../auth-card";
+import Link from "@/components/link";
+import { AuthCard, AuthFootnote, authLinkClass } from "../auth-card";
 import { StepUpForm } from "./step-up-form";
 
 export async function generateMetadata() {
@@ -22,6 +23,12 @@ export default async function StepUpPage({
         next={again ? `${next}${next.includes("?") ? "&" : "?"}confirmed=1` : next}
         labels={{ password: t("password"), submit: t("stepUpSubmit") }}
       />
+      <AuthFootnote>
+        {t("stepUpForgot")}{" "}
+        <Link className={authLinkClass} href="/login?forgot=1">
+          {t("stepUpChoose")}
+        </Link>
+      </AuthFootnote>
     </AuthCard>
   );
 }

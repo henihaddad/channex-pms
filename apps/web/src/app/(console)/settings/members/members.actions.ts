@@ -19,6 +19,8 @@ export interface MemberRow {
   roleKey: string | null;
   scopeType: string;
   expiresAt: string | null;
+  /** They are asked for a code from an app as well as their password. */
+  twoStep: boolean;
 }
 
 /** Read loader: permission-checked and row-scoped, not audited (reads of non-PII are not events). */
@@ -28,7 +30,8 @@ export const listMembers = withPermission<[], MemberRow[]>(
   async (ctx) =>
     rawRows<MemberRow>(
       ctx.tx,
-      sql`select g.id as "grantId", u.id as "userId", u.name, u.email, g.role_key as "roleKey", g.scope_type as "scopeType", g.expires_at as "expiresAt"
+      sql`select g.id as "grantId", u.id as "userId", u.name, u.email, g.role_key as "roleKey", g.scope_type as "scopeType", g.expires_at as "expiresAt",
+               u.totp_enabled as "twoStep"
         from "grant" g join "user" u on u.id = g.subject_id
         where g.subject_type = 'user' and g.revoked_at is null order by u.name`,
     ),

@@ -27,8 +27,13 @@ export const user = pgTable(
     locale: text("locale").notNull().default("en"),
     totpSecretEnc: text("totp_secret_enc"),
     totpEnabled: boolean("totp_enabled").notNull().default(false),
+    /** Hashes of the codes that stand in for a lost phone (spec 02 §2.6a). */
+    recoveryCodes: jsonb("recovery_codes").notNull().default([]).$type<string[]>(),
     failedLoginCount: integer("failed_login_count").notNull().default(0),
     lockedUntil: ts("locked_until"),
+    /** Wrong codes of the second step, counted apart from wrong passwords. */
+    failedCodeCount: integer("failed_code_count").notNull().default(0),
+    codesLockedUntil: ts("codes_locked_until"),
     lastLoginAt: ts("last_login_at"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
@@ -182,6 +187,11 @@ export const session = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => user.id),
+    /** `password`, `link` or `invitation`: what somebody showed when it began. */
+    openedBy: text("opened_by"),
+    /** What they read in the list of their devices, and the browser it is, hashed like a phone's. */
+    deviceName: text("device_name"),
+    browser: text("browser"),
     refreshHash: text("refresh_hash").notNull(),
     /** The token this one replaced, still accepted for a few seconds so two tabs refreshing at once both keep the session. */
     prevRefreshHash: text("prev_refresh_hash"),
@@ -199,7 +209,7 @@ export const session = pgTable(
 export const magicLink = pgTable("magic_link", {
   id: uuid("id").primaryKey(),
   email: text("email").notNull(),
-  purpose: text("purpose").notNull(), // login|invite|owner_portal|guest_portal
+  purpose: text("purpose").notNull(), // login|new_password|invite|owner_portal|guest_portal
   tokenHash: text("token_hash").notNull().unique(),
   payload: jsonb("payload").notNull().default({}),
   expiresAt: ts("expires_at").notNull(),

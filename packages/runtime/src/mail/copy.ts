@@ -241,6 +241,16 @@ export interface TeamCopy {
   magicText: string;
   magicButton: string;
   magicNote: string;
+  newPasswordSubject: string;
+  newPasswordText: string;
+  newPasswordButton: string;
+  /** What changed about how somebody gets into their account (spec 02 §2.6a). */
+  account: Record<
+    "password_changed" | "two_step_on" | "two_step_off" | "recovery_codes",
+    { subject: string; text: string }
+  >;
+  accountButton: string;
+  accountNote: string;
   inviteSubject: string;
   inviteText: string;
   inviteButton: string;
@@ -285,6 +295,31 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
     magicText: "Press the button to sign in. The link works once and only for a short time.",
     magicButton: "Sign in",
     magicNote: "If you did not ask for it, ignore this email: nobody can sign in without it.",
+    newPasswordSubject: "Choose a new password",
+    newPasswordText:
+      "Press the button to sign in and choose a new password. The link works once and only for a short time.",
+    newPasswordButton: "Choose a new password",
+    account: {
+      password_changed: {
+        subject: "Your password was changed",
+        text: "The password of your account was changed just now. Everywhere else you were signed in, you have been signed out.",
+      },
+      two_step_on: {
+        subject: "Two-step sign-in is on",
+        text: "From now on we ask for a code from your app after your password. Keep the recovery codes somewhere other than your phone.",
+      },
+      two_step_off: {
+        subject: "Two-step sign-in is off",
+        text: "We no longer ask for a code when you sign in.",
+      },
+      recovery_codes: {
+        subject: "You have new recovery codes",
+        text: "New recovery codes were made for your account just now. The old ones no longer work.",
+      },
+    },
+    accountButton: "See your account",
+    accountNote:
+      "If this was not you, choose a new password at once: press “Forgot?” on the sign-in page.",
     inviteSubject: "{org} invites you to their team",
     inviteText: "{org} wants you to work with them on OTAbridge, where they run their properties.",
     inviteButton: "Accept the invitation",
@@ -462,6 +497,31 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
     magicButton: "Se connecter",
     magicNote:
       "Si vous ne l’avez pas demandé, ignorez cet e-mail : personne ne peut se connecter sans lui.",
+    newPasswordSubject: "Choisissez un nouveau mot de passe",
+    newPasswordText:
+      "Appuyez sur le bouton pour vous connecter et choisir un nouveau mot de passe. Le lien ne sert qu’une fois et pendant peu de temps.",
+    newPasswordButton: "Choisir un nouveau mot de passe",
+    account: {
+      password_changed: {
+        subject: "Votre mot de passe a été changé",
+        text: "Le mot de passe de votre compte vient d’être changé. Partout ailleurs, votre compte a été déconnecté.",
+      },
+      two_step_on: {
+        subject: "La connexion en deux étapes est activée",
+        text: "Désormais, nous demandons un code de votre application après votre mot de passe. Gardez les codes de secours ailleurs que sur votre téléphone.",
+      },
+      two_step_off: {
+        subject: "La connexion en deux étapes est désactivée",
+        text: "Nous ne demandons plus de code à la connexion.",
+      },
+      recovery_codes: {
+        subject: "Vous avez de nouveaux codes de secours",
+        text: "De nouveaux codes de secours viennent d’être créés pour votre compte. Les anciens ne fonctionnent plus.",
+      },
+    },
+    accountButton: "Voir votre compte",
+    accountNote:
+      "Si ce n’était pas vous, choisissez tout de suite un nouveau mot de passe : « Oublié ? » sur la page de connexion.",
     inviteSubject: "{org} vous invite dans son équipe",
     inviteText: "{org} souhaite travailler avec vous sur OTAbridge, où se gèrent ses logements.",
     inviteButton: "Accepter l’invitation",
@@ -638,6 +698,31 @@ export const TEAM: Record<"en" | "fr" | "ar", TeamCopy> = {
     magicText: "اضغطوا على الزر للدخول. يعمل الرابط مرة واحدة ولمدة قصيرة فقط.",
     magicButton: "الدخول",
     magicNote: "إذا لم تطلبوه، تجاهلوا هذه الرسالة: لا أحد يستطيع الدخول من دونها.",
+    newPasswordSubject: "اختاروا كلمة مرور جديدة",
+    newPasswordText:
+      "اضغطوا على الزر للدخول واختيار كلمة مرور جديدة. يعمل الرابط مرة واحدة ولمدة قصيرة فقط.",
+    newPasswordButton: "اختيار كلمة مرور جديدة",
+    account: {
+      password_changed: {
+        subject: "تم تغيير كلمة المرور الخاصة بكم",
+        text: "تم للتو تغيير كلمة مرور حسابكم، وسُجّل خروجكم من كل مكان آخر.",
+      },
+      two_step_on: {
+        subject: "تم تفعيل الدخول بخطوتين",
+        text: "من الآن نطلب رمزًا من تطبيقكم بعد كلمة المرور. احتفظوا برموز الاسترداد في مكان غير هاتفكم.",
+      },
+      two_step_off: {
+        subject: "تم إيقاف الدخول بخطوتين",
+        text: "لم نعد نطلب رمزًا عند الدخول.",
+      },
+      recovery_codes: {
+        subject: "لديكم رموز استرداد جديدة",
+        text: "أُنشئت للتو رموز استرداد جديدة لحسابكم، ولم تعد الرموز القديمة صالحة.",
+      },
+    },
+    accountButton: "عرض حسابكم",
+    accountNote:
+      "إن لم تكونوا أنتم من فعل ذلك، فاختاروا فورًا كلمة مرور جديدة عبر «نسيت؟» في صفحة الدخول.",
     inviteSubject: "{org} تدعوكم إلى فريقها",
     inviteText: "تودّ {org} أن تعملوا معها على OTAbridge، حيث تدير عقاراتها.",
     inviteButton: "قبول الدعوة",

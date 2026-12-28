@@ -265,6 +265,7 @@ export function Field({
         defaultValue={defaultValue == null ? undefined : String(defaultValue)}
         placeholder={placeholder}
         autoComplete={autoComplete}
+        className={readOnly ? "border-border bg-surface-secondary" : undefined}
         min={min}
         max={max}
         step={step}

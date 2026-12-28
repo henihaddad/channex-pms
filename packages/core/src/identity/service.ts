@@ -1,12 +1,12 @@
 import { Temporal } from "temporal-polyfill";
-import type { Clock } from "../shared/clock.js";
 import { Id } from "../shared/id.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
-import type { Crypto, IdentityRepository, Mailer, PasswordHasher, TotpVerifier } from "./ports.js";
+import { Accounts, tooShort } from "./base.js";
 import type {
   GrantRecord,
   Invitation,
   IssuedTokens,
+  OpenedBy,
   RefreshedSession,
   Organization,
   Session,
@@ -15,37 +15,6 @@ import type {
 
 /** How long a just-rotated refresh token still works: covers parallel requests and other tabs. */
 export const REFRESH_GRACE_SECONDS = 60;
-
-export interface IdentityDeps {
-  repo: IdentityRepository;
-  hasher: PasswordHasher;
-  totp: TotpVerifier;
-  crypto: Crypto;
-  mailer: Mailer;
-  clock: Clock;
-  config?: Partial<IdentityConfig>;
-}
-
-export interface IdentityConfig {
-  /** Refresh-token lifetime. Access tokens are minted by the adapter for 15 minutes (spec 02 §2.6). */
-  refreshTtlDays: number;
-  invitationTtlDays: number;
-  magicLinkTtlMinutes: number;
-  maxFailedLogins: number;
-  lockoutBaseMinutes: number;
-  totpIssuer: string;
-}
-
-const DEFAULTS: IdentityConfig = {
-  refreshTtlDays: 30,
-  invitationTtlDays: 7,
-  magicLinkTtlMinutes: 15,
-  maxFailedLogins: 5,
-  lockoutBaseMinutes: 15,
-  totpIssuer: "Channex PMS",
-};
-
-const MIN_PASSWORD = 12;
 
 export interface SignUpInput {
   /** Allocated by the adapter before opening the tenant transaction (RLS needs it set). */
@@ -62,8 +31,10 @@ export type LoginResult =
   | { kind: "session"; tokens: IssuedTokens; user: User }
   | { kind: "totp_required"; challengeToken: string; userId: Id };
 
-/** Where somebody signs in to: the console, or an owner's portal. */
-export type SignInPurpose = "login" | "owner_portal";
+/** What a sign-in is for: the console, a new password for whoever forgot theirs, or an owner's portal. */
+export type SignInPurpose = "login" | "new_password" | "owner_portal";
+const purposeOf = (v: unknown): SignInPurpose =>
+  v === "owner_portal" || v === "new_password" ? v : "login";
 
 /** What an invitation says to whoever opens it. */
 export interface OpenInvitation {
@@ -80,33 +51,13 @@ const signsInAlready = (u: User): boolean => u.passwordHash !== null || u.totpEn
  * Identity: sign-up, login with lockout, TOTP, invitations, magic links and
  * rotating refresh sessions (spec 02 §2.6, spec 13 §13.5). Pure over ports.
  */
-export class IdentityService {
-  private readonly cfg: IdentityConfig;
-
-  constructor(private readonly deps: IdentityDeps) {
-    this.cfg = { ...DEFAULTS, ...deps.config };
-  }
-
-  private now(): string {
-    return this.deps.clock.now().toString();
-  }
-
-  private plus(duration: { days?: number; minutes?: number }): string {
-    const ms = (duration.days ?? 0) * 86_400_000 + (duration.minutes ?? 0) * 60_000;
-    return this.deps.clock.now().add({ milliseconds: ms }).toString();
-  }
-
+export class IdentityService extends Accounts {
   async signUp(
     input: SignUpInput,
   ): Promise<Result<{ user: User; organization: Organization; tokens: IssuedTokens }>> {
     const email = normaliseEmail(input.email);
-    if (input.password.length < MIN_PASSWORD)
-      return err(
-        new DomainError(
-          "identity.weak_password",
-          `Password must be at least ${String(MIN_PASSWORD)} characters`,
-        ),
-      );
+    const weak = tooShort(input.password);
+    if (weak) return err(weak);
     if (await this.deps.repo.findUserByEmail(email))
       return err(
         new DomainError("identity.email_taken", "An account with this email already exists"),
@@ -122,8 +73,11 @@ export class IdentityService {
       passwordHash: await this.deps.hasher.hash(input.password),
       totpSecretSealed: null,
       totpEnabled: false,
+      recoveryCodes: [],
       failedLoginCount: 0,
       lockedUntil: null,
+      failedCodeCount: 0,
+      codesLockedUntil: null,
       lastLoginAt: this.now(),
     };
     const organization: Organization = {
@@ -147,7 +101,7 @@ export class IdentityService {
       expiresAt: null,
       createdBy: user.id,
     });
-    const tokens = await this.issueSession(user.id, input.deviceFingerprint);
+    const tokens = await this.issueSession(user.id, input.deviceFingerprint, "password");
     return ok({ user, organization, tokens });
   }
 
@@ -157,31 +111,10 @@ export class IdentityService {
     deviceFingerprint: string,
   ): Promise<Result<LoginResult>> {
     const user = await this.deps.repo.findUserByEmail(normaliseEmail(email));
-    const invalid = new DomainError("identity.invalid_credentials", "Invalid email or password");
-    if (!user?.passwordHash) return err(invalid);
-    if (user.lockedUntil && user.lockedUntil > this.now()) {
-      return err(
-        new DomainError("identity.locked", "Account temporarily locked", {
-          until: user.lockedUntil,
-        }),
-      );
-    }
-    if (!(await this.deps.hasher.verify(user.passwordHash, password))) {
-      const failed = user.failedLoginCount + 1;
-      const patch: Partial<User> = { failedLoginCount: failed };
-      if (failed >= this.cfg.maxFailedLogins) {
-        const minutes = this.cfg.lockoutBaseMinutes * 2 ** (failed - this.cfg.maxFailedLogins);
-        patch.lockedUntil = this.plus({ minutes });
-      }
-      await this.deps.repo.updateUser(user.id, patch);
-      return err(invalid);
-    }
-    await this.deps.repo.updateUser(user.id, {
-      failedLoginCount: 0,
-      lockedUntil: null,
-      lastLoginAt: this.now(),
-    });
-    return ok(await this.letIn(user, deviceFingerprint, "login"));
+    if (!user?.passwordHash)
+      return err(new DomainError("identity.invalid_credentials", "Invalid email or password"));
+    const wrong = await this.checkPassword(user, password);
+    return wrong ? err(wrong) : ok(await this.letIn(user, deviceFingerprint, "login", "password"));
   }
 
   /**
@@ -192,11 +125,17 @@ export class IdentityService {
     user: User,
     deviceFingerprint: string,
     purpose: SignInPurpose,
+    by: OpenedBy,
   ): Promise<LoginResult> {
+    await this.deps.repo.updateUser(user.id, {
+      failedLoginCount: 0,
+      lockedUntil: null,
+      lastLoginAt: this.now(),
+    });
     if (!user.totpEnabled)
       return {
         kind: "session",
-        tokens: await this.issueSession(user.id, deviceFingerprint),
+        tokens: await this.issueSession(user.id, deviceFingerprint, by),
         user,
       };
     const challengeToken = this.deps.crypto.randomToken(32);
@@ -205,59 +144,40 @@ export class IdentityService {
       email: user.email,
       purpose: "login",
       tokenHash: this.deps.crypto.sha256Hex(challengeToken),
-      payload: { userId: user.id, stage: "totp", deviceFingerprint, for: purpose },
+      payload: { userId: user.id, stage: "totp", deviceFingerprint, for: purpose, by },
       expiresAt: this.plus({ minutes: 5 }),
       usedAt: null,
     });
     return { kind: "totp_required", challengeToken, userId: user.id };
   }
 
-  /** The code after a password or a link; `purpose` is what the link was for, so they get where they were going. */
+  /**
+   * The code after a password or a link; `purpose` is what the link was for, so they get where they were
+   * going. A mistyped one can be typed again for as long as the question stands.
+   */
   async completeTotpLogin(
     challengeToken: string,
     code: string,
   ): Promise<Result<{ tokens: IssuedTokens; user: User; purpose: SignInPurpose }>> {
+    const expired = new DomainError("identity.challenge_invalid", "Login challenge expired");
     const link = await this.deps.repo.consumeMagicLink(
       this.deps.crypto.sha256Hex(challengeToken),
       this.now(),
     );
-    if (!link || link.payload.stage !== "totp")
-      return err(new DomainError("identity.challenge_invalid", "Login challenge expired"));
+    if (!link || link.payload.stage !== "totp") return err(expired);
     const user = await this.deps.repo.findUserById(link.payload.userId as Id);
-    if (!user?.totpSecretSealed)
-      return err(new DomainError("identity.challenge_invalid", "Login challenge expired"));
-    const secret = await this.deps.crypto.open(user.totpSecretSealed);
-    if (!this.deps.totp.verify(secret, code, this.deps.clock.now().epochMilliseconds / 1000)) {
-      return err(new DomainError("identity.totp_invalid", "Invalid code"));
+    if (!user?.totpEnabled) return err(expired);
+    const wrong = await this.checkCode(user, code);
+    if (wrong) {
+      await this.deps.repo.reopenMagicLink(link.id);
+      return err(wrong);
     }
+    const by: OpenedBy = link.payload.by === "link" ? "link" : "password";
     return ok({
-      tokens: await this.issueSession(user.id, String(link.payload.deviceFingerprint)),
+      tokens: await this.issueSession(user.id, String(link.payload.deviceFingerprint), by),
       user,
-      purpose: link.payload.for === "owner_portal" ? "owner_portal" : "login",
+      purpose: purposeOf(link.payload.for),
     });
-  }
-
-  async beginTotpEnrolment(userId: Id): Promise<Result<{ secret: string; uri: string }>> {
-    const user = await this.deps.repo.findUserById(userId);
-    if (!user) return err(new DomainError("identity.not_found", "User not found"));
-    const secret = this.deps.totp.generateSecret();
-    await this.deps.repo.updateUser(userId, {
-      totpSecretSealed: await this.deps.crypto.seal(secret),
-      totpEnabled: false,
-    });
-    return ok({ secret, uri: this.deps.totp.uri(secret, user.email, this.cfg.totpIssuer) });
-  }
-
-  async confirmTotpEnrolment(userId: Id, code: string): Promise<Result<void>> {
-    const user = await this.deps.repo.findUserById(userId);
-    if (!user?.totpSecretSealed)
-      return err(new DomainError("identity.totp_not_started", "Enrolment not started"));
-    const secret = await this.deps.crypto.open(user.totpSecretSealed);
-    if (!this.deps.totp.verify(secret, code, this.deps.clock.now().epochMilliseconds / 1000)) {
-      return err(new DomainError("identity.totp_invalid", "Invalid code"));
-    }
-    await this.deps.repo.updateUser(userId, { totpEnabled: true });
-    return ok(undefined);
   }
 
   /** Rotating refresh: the presented token is invalidated, a new one issued. Reuse of a rotated token revokes the session (theft signal). */
@@ -317,21 +237,12 @@ export class IdentityService {
     await this.deps.repo.updateSession(sessionId, { revokedAt: this.now() });
   }
 
-  async signOutEverywhere(userId: Id): Promise<void> {
-    await this.deps.repo.revokeAllSessions(userId, this.now());
-  }
-
   /** Step-up: re-authentication within the last 5 minutes (spec 02 §2.6). */
   async stepUp(sessionId: Id, password: string): Promise<Result<void>> {
     const session = await this.deps.repo.findSessionById(sessionId);
     const user = session ? await this.deps.repo.findUserById(session.userId) : null;
-    if (
-      !session ||
-      !user?.passwordHash ||
-      !(await this.deps.hasher.verify(user.passwordHash, password))
-    ) {
+    if (!user || !(await this.rightPassword(user, password)))
       return err(new DomainError("identity.invalid_credentials", "Invalid password"));
-    }
     await this.deps.repo.updateSession(sessionId, { stepUpAt: this.now() });
     return ok(undefined);
   }
@@ -415,13 +326,8 @@ export class IdentityService {
       );
     const { invitation, account } = found;
     const known = account !== null && signsInAlready(account);
-    if (!known && (acceptor.password?.length ?? 0) < MIN_PASSWORD)
-      return err(
-        new DomainError(
-          "identity.weak_password",
-          `Password must be at least ${String(MIN_PASSWORD)} characters`,
-        ),
-      );
+    const weak = known ? null : tooShort(acceptor.password);
+    if (weak) return err(weak);
     const user = known ? account : await this.newcomer(invitation.email, account, acceptor);
     const grant: GrantRecord = {
       id: Id.next(),
@@ -436,7 +342,9 @@ export class IdentityService {
     return ok({
       user,
       grant,
-      tokens: known ? null : await this.issueSession(user.id, acceptor.deviceFingerprint),
+      tokens: known
+        ? null
+        : await this.issueSession(user.id, acceptor.deviceFingerprint, "invitation"),
     });
   }
 
@@ -460,8 +368,11 @@ export class IdentityService {
       passwordHash,
       totpSecretSealed: null,
       totpEnabled: false,
+      recoveryCodes: [],
       failedLoginCount: 0,
       lockedUntil: null,
+      failedCodeCount: 0,
+      codesLockedUntil: null,
       lastLoginAt: this.now(),
     };
     await this.deps.repo.createUser(user);
@@ -532,8 +443,11 @@ export class IdentityService {
       passwordHash: null,
       totpSecretSealed: null,
       totpEnabled: false,
+      recoveryCodes: [],
       failedLoginCount: 0,
       lockedUntil: null,
+      failedCodeCount: 0,
+      codesLockedUntil: null,
       lastLoginAt: null,
     };
     await this.deps.repo.createUser(user);
@@ -560,7 +474,7 @@ export class IdentityService {
     });
     await this.deps.mailer.send({
       to: user.email,
-      template: "magic_link",
+      template: purpose === "new_password" ? "new_password" : "magic_link",
       locale,
       params: { token, purpose },
     });
@@ -585,17 +499,24 @@ export class IdentityService {
       return err(invalid);
     const user = await this.deps.repo.findUserById(link.payload.userId as Id);
     if (!user) return err(invalid);
-    const purpose: SignInPurpose = link.purpose === "owner_portal" ? "owner_portal" : "login";
-    await this.deps.repo.updateUser(user.id, { lastLoginAt: this.now() });
-    return ok({ ...(await this.letIn(user, deviceFingerprint, purpose)), purpose });
+    const purpose = purposeOf(link.purpose);
+    return ok({ ...(await this.letIn(user, deviceFingerprint, purpose, "link")), purpose });
   }
 
-  private async issueSession(userId: Id, deviceFingerprint: string): Promise<IssuedTokens> {
+  private async issueSession(
+    userId: Id,
+    deviceFingerprint: string,
+    openedBy: OpenedBy,
+  ): Promise<IssuedTokens> {
     const refreshToken = this.deps.crypto.randomToken(32);
     const expiresAt = this.plus({ days: this.cfg.refreshTtlDays });
     const session: Session = {
       id: Id.next(),
       userId,
+      openedBy,
+      openedAt: this.now(),
+      deviceName: null,
+      browser: null,
       refreshHash: this.deps.crypto.sha256Hex(refreshToken),
       deviceFingerprint,
       expiresAt,

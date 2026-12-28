@@ -101,6 +101,12 @@ export default async function CleanerPage() {
                 ))}
               </form>
               <span className="flex-1" />
+              <Link
+                href="/account"
+                className="px-2 py-2.5 font-semibold text-accent hover:underline"
+              >
+                {tn("account")}
+              </Link>
               {startPage(rights) === "/cleaner" ? (
                 <form action={logoutAction}>
                   <Button type="submit" variant="ghost" size="lg" data-testid="sign-out">

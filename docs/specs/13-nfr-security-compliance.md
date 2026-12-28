@@ -91,7 +91,8 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 ## 13.5 Application security
 
 - OWASP ASVS L2 as the baseline; the OWASP Top 10 covered by explicit tests.
-- Argon2id password hashing, TOTP 2FA, breached-password checks, account lockout
+- Argon2id password hashing, TOTP 2FA with recovery codes that are stored as hashes
+  ([02 §2.6a](./02-personas-and-rbac.md#26a-your-account)), breached-password checks, account lockout
   with backoff, secure session cookies (`HttpOnly`, `Secure`, `SameSite=Lax`).
 - Strict CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy`, subresource
   integrity on the widget; CSRF protection on cookie-authenticated routes.

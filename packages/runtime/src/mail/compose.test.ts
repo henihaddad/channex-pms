@@ -46,7 +46,9 @@ const MAILS: Record<string, Record<string, string>> = {
   quote_offer: { ...QUOTE, words: "Dear Clara,\n\nthe terrace is yours for the whole week." },
   quote_changed: QUOTE,
   quote_reminder: { ...QUOTE, kept: "yes" },
-  magic_link: { token: "t0k/en" },
+  magic_link: { token: "t0k/en", purpose: "login" },
+  new_password: { token: "t0k/en", purpose: "new_password" },
+  account_notice: { kind: "password_changed" },
   invitation: { org: "Casa Atlântico", token: "t1", orgId: "o1" },
   owner_statement: {
     period: "2026-11",
@@ -127,6 +129,7 @@ describe("mail", () => {
     for (const c of Object.values(GUEST)) expect(keys(c)).toEqual(keys(GUEST.en));
     for (const c of Object.values(TEAM)) {
       expect(keys(c)).toEqual(keys(TEAM.en));
+      expect(keys(c.account)).toEqual(keys(TEAM.en.account));
       expect(keys(c.notices)).toEqual(keys(TEAM.en.notices));
     }
   });

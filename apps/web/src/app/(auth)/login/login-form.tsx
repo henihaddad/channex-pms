@@ -14,6 +14,7 @@ import { Alert, Button, Field, Input, Label } from "@/components/ui";
 export function LoginForm({
   labels,
   linkOnly,
+  forgot = false,
   next = "",
 }: {
   labels: Record<
@@ -21,6 +22,8 @@ export function LoginForm({
     string
   >;
   linkOnly: boolean;
+  /** The link leads to a new password. */
+  forgot?: boolean;
   /** The page to return to after signing in. */
   next?: string;
 }) {
@@ -34,6 +37,7 @@ export function LoginForm({
       {error ? <Alert>{error}</Alert> : null}
       {link.message ? <Alert tone="success">{link.message}</Alert> : null}
       {next ? <input type="hidden" name="next" value={next} /> : null}
+      {forgot ? <input type="hidden" name="forgot" value="1" /> : null}
       <Field
         label={labels.email}
         name="email"
@@ -48,7 +52,7 @@ export function LoginForm({
             <div className="flex items-baseline justify-between">
               <Label htmlFor="field-password">{labels.password}</Label>
               <Link
-                href="/login?link=1"
+                href="/login?forgot=1"
                 className="text-sm font-medium text-accent hover:text-accent-soft-foreground"
               >
                 {labels.forgot}
