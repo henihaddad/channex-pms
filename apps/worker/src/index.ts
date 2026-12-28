@@ -1,36 +1,9 @@
 import { DelayedError, Worker, type Job } from "bullmq";
-import {
-  isHosted,
-  nodeCalendarReader,
-  QUEUES,
-  selectMailer,
-  selectPushSender,
-  type QueueName,
-} from "@pms/runtime";
-import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
-import {
-  FakeBillingProvider,
-  FakeLockProvider,
-  FakePaymentProvider,
-  FakePayoutProvider,
-} from "@pms/core";
-import {
-  StripeBillingProvider,
-  StripeConnectPayoutProvider,
-  StripePaymentProvider,
-  stripeTransport,
-} from "@pms/connectivity";
-import {
-  buildWorkerDeps,
-  handleQueueJob,
-  SCHEDULE,
-  selectProvider,
-  type Enqueue,
-  type WorkerWiring,
-} from "@pms/jobs";
+import { QUEUES, type QueueName } from "@pms/runtime";
+import { buildWorkerDeps, handleQueueJob, SCHEDULE, type Enqueue } from "@pms/jobs";
 import { buildContainer } from "./container.js";
 import { bullJobId, bullPublisher, startOutboxPublisher } from "./jobs/outbox-publisher.js";
-import { redisLease } from "./lease.js";
+import { workerWiring } from "./wiring.js";
 
 /**
  * BullMQ adapter around the shared job runtime (@pms/jobs/worker). The
@@ -39,40 +12,7 @@ import { redisLease } from "./lease.js";
  */
 const c = await buildContainer();
 const log = c.log;
-const { provider, kind: providerKind } = selectProvider(c.config, process.env, log, {
-  onResponse: ({ op, status, durationMs }) =>
-    log.debug({ op, status, durationMs }, "provider.response"),
-});
-const stripeKey = process.env.STRIPE_SECRET_KEY;
-const wiring: WorkerWiring = {
-  db: c.db.db,
-  provider,
-  clock: c.clock,
-  crypto: c.crypto,
-  log,
-  mailer: selectMailer(c.config, log),
-  lock: new FakeLockProvider(),
-  payments: stripeKey
-    ? new StripePaymentProvider(stripeTransport(), stripeKey)
-    : new FakePaymentProvider(),
-  payouts: stripeKey
-    ? new StripeConnectPayoutProvider(stripeTransport(), stripeKey)
-    : new FakePayoutProvider(),
-  billing: stripeKey
-    ? new StripeBillingProvider(stripeTransport(), stripeKey)
-    : new FakeBillingProvider(),
-  calendars: nodeCalendarReader(),
-  push: selectPushSender(c.config, log),
-  // Channex: 10 restriction and 10 availability calls a minute per property (docs: Rate Limits)
-  limiter: new TokenBucket(c.clock, { baseRatePerSecond: 10 / 60, burst: 10 }),
-  breaker: new MemoryCircuitBreaker(c.clock, { failureThreshold: 5, cooldownMs: 60_000 }),
-  lease: redisLease(c.redis),
-  sha256Hex: c.sha256Hex,
-  appUrl: c.config.NEXT_PUBLIC_APP_URL,
-  hosted: isHosted(c.config),
-  sellerCountry: process.env.PMS_SELLER_COUNTRY ?? "PT",
-  realtime: c.redis,
-};
+const { wiring, provider, processor } = workerWiring(c, process.env);
 const deps = buildWorkerDeps(wiring);
 
 const enqueue: Enqueue = async (queue, name, data, opts = {}) => {
@@ -163,7 +103,8 @@ async function main(): Promise<void> {
     {
       queues: Object.values(QUEUES),
       driver: c.db.driver,
-      provider: providerKind,
+      provider,
+      processor,
       concurrency: c.config.WORKER_CONCURRENCY,
     },
     "worker.started",

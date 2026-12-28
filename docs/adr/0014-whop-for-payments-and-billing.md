@@ -23,7 +23,8 @@ account an owner simply holds.
 1. **Selection.** `selectMoneyProviders` (`packages/connectivity`) picks Whop when its key is
    there, then Stripe, and the fakes only outside production. In production with neither, the
    `Unconfigured…` providers decline payments, refuse cards and fail automatic payouts, so nothing
-   is ever reported paid without money moving. The web app and the jobs Worker both use it.
+   is ever reported paid without money moving. The web app and both workers use it, the
+   self-hosted one since 2026-12-28 (`workerWiring`): until then it knew Stripe only.
 2. **The key.** `WHOP_API_KEY` is a Secrets Store binding in both `wrangler.jsonc` files; the
    adapter resolves it per call (`whopKeyFrom` takes the binding's `get()` or a plain variable).
    The company id comes from `GET /accounts/me`, once per isolate.

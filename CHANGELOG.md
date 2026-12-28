@@ -79,6 +79,12 @@ All notable changes to this project are documented here. The format follows
   hosted service a closed console leads to the billing page instead of "You don't have access to this
   page".
 
+- The self-hosted worker knew no processor but Stripe (personas: finance and whoever runs OTAbridge
+  themselves, spec 02, ADR-0014). With Whop, or with none, it worked with the stand-in of development,
+  which says yes to everything: refunds, instalments and invoices were written down as paid, and owner
+  payouts as on their way, with nobody having sent anything. It follows the same keys as the app now, and
+  without a processor it says that no money can be moved.
+
 - The quick start never reached the database it had just started (persona: whoever tries OTAbridge or
   works on a screen, CONTRIBUTING). Nothing read the `.env` it asks for, Turborepo kept the settings of the
   shell from the app and the worker as well, and no step made the tables: each of the two ran on an
