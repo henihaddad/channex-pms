@@ -114,7 +114,9 @@ test("two-step sign-in asks for a code from the app, or for a recovery code", as
   await expect(page.getByTestId("two-step-key")).toHaveText(key);
   await code.fill(codeFrom(key));
   await page.getByTestId("two-step-confirm").click();
-  const recovery = await page.getByTestId("recovery-codes").locator("li").allInnerTexts();
+  const codes = page.getByTestId("recovery-codes").locator("li");
+  await expect(codes).toHaveCount(8);
+  const recovery = await codes.allInnerTexts();
   expect(new Set(recovery).size).toBe(8);
   await page.getByTestId("codes-kept").click();
   await expect(page.getByTestId("two-step-on")).toContainText("8 recovery codes");
