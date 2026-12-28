@@ -1,13 +1,21 @@
 import {
   createProperty,
+  DEFAULT_PRICING,
   Id,
   listingConflictMessage,
   listingConflicts,
   LocalDate,
+  Money,
   nameSimilarity,
+  oursFromListing,
   type ListingClaim,
 } from "@pms/core";
-import { DrizzleAriStore, DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
+import {
+  DrizzleAriStore,
+  DrizzleChannelRepository,
+  DrizzlePricingDefaultsRepository,
+  DrizzlePropertyRepository,
+} from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -186,8 +194,9 @@ export interface ImportedListing {
 /**
  * Match-or-create (CH-5): link one listing to a property. With no property named, one is built
  * from the listing itself — title, place, capacity, photos and description as Airbnb reports
- * them, a Standard plan at the median of the host's prices for the coming year, and the host's
- * per-day prices and minimum stays written into the calendar. Availability is not copied:
+ * them, a Standard plan at the median of the host's prices for the coming year, the host's
+ * per-day prices and minimum stays written into the calendar, and their fees and discounts, so a
+ * guest who books directly pays what the listing asks. Availability is not copied:
  * Airbnb's blocks are its own bookings, imported on activation. A listing another property
  * already links is refused by name. The connection ends `mapped`; activation is a separate step
  * (a new property is first created on the channel manager by the worker).
@@ -213,6 +222,9 @@ export async function importAirbnbListing(
   const range = { from: today.toString(), to: today.plusDays(IMPORT_HORIZON_DAYS).toString() };
   let propertyId = input.propertyId;
   let calendar: Awaited<ReturnType<typeof c.provider.getChannelListingCalendar>> | null = null;
+  let currency = "EUR";
+  /** A day's price as Airbnb writes it, in whole units and sometimes a fraction. */
+  const minor = (price: number): number => Math.round(price * 10 ** Money.exponent(currency));
   if (!propertyId) {
     const details = await c.provider.getChannelListingDetails(
       { id: account.channelId },
@@ -228,7 +240,7 @@ export async function importAirbnbListing(
     const prices = calendar.days
       .map((x) => x.price)
       .filter((p): p is number => p !== null && p > 0);
-    const currency = /^[A-Z]{3}$/.test(calendar.currency) ? calendar.currency : "EUR";
+    if (/^[A-Z]{3}$/.test(calendar.currency)) currency = calendar.currency;
     const country = details.countryCode ?? "DE";
     const r = await createProperty(
       {
@@ -249,7 +261,7 @@ export async function importAirbnbListing(
         ratePlans: [
           {
             title: "Standard",
-            baseRateMinor: Math.round(median(prices) * 100) || 10000,
+            baseRateMinor: minor(median(prices)) || minor(100),
             minStay: mode(calendar.days.map((x) => x.minNights ?? 1)) ?? 1,
           },
         ],
@@ -274,6 +286,11 @@ export async function importAirbnbListing(
       lastError: null,
     });
     propertyId = r.value.property.id;
+    if (details.pricing?.currency === currency)
+      await new DrizzlePricingDefaultsRepository(ctx.tx).save(propertyId, {
+        ...DEFAULT_PRICING,
+        ...oursFromListing(details.pricing),
+      });
   }
   const detail = await repo.get(propertyId);
   const plan = detail?.ratePlans.find((p) => !p.parentRatePlanId) ?? detail?.ratePlans[0];
@@ -287,7 +304,7 @@ export async function importAirbnbListing(
         plan.id,
         day.date,
         {
-          rate: Math.round(day.price * 100),
+          rate: minor(day.price),
           ...(day.minNights !== undefined ? { minStay: day.minNights } : {}),
           ...(day.maxNights !== undefined ? { maxStay: day.maxNights } : {}),
           ...(day.closedToArrival !== undefined ? { closedToArrival: day.closedToArrival } : {}),

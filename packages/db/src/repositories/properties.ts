@@ -20,6 +20,15 @@ import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { DrizzleAriStore } from "./ari.js";
 
+/** Another property was linked to the same provider property between asking and writing (PROV-3). */
+export class RemotePropertyTaken extends Error {
+  constructor() {
+    super("this provider property already belongs to another property");
+  }
+}
+const lostTheRace = (e: unknown): boolean =>
+  (e as { cause?: { constraint?: string } } | null)?.cause?.constraint === "property_remote_once";
+
 export interface PropertySummary {
   id: string;
   title: string;
@@ -725,10 +734,14 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     ratePlans?: Array<{ local: string; remote: string }>;
   }): Promise<void> {
     if (input.propertyId)
-      await this.tx
-        .update(s.property)
-        .set({ channexPropertyId: input.propertyId.remote })
-        .where(eq(s.property.id, input.propertyId.local));
+      try {
+        await this.tx
+          .update(s.property)
+          .set({ channexPropertyId: input.propertyId.remote })
+          .where(eq(s.property.id, input.propertyId.local));
+      } catch (e) {
+        throw lostTheRace(e) ? new RemotePropertyTaken() : e;
+      }
     for (const r of input.roomTypes ?? [])
       await this.tx
         .update(s.roomType)
@@ -740,6 +753,18 @@ export class DrizzlePropertyRepository implements PropertyRepository {
         .set({ channexRatePlanId: r.remote })
         .where(eq(s.ratePlan.id, r.local));
   }
+  /**
+   * Whether the provider's property already belongs to another property here, whoever owns it: two
+   * customers with a "Sea View" must never meet on one (PROV-3). It answers yes or no, nothing else.
+   */
+  async remoteLinkedElsewhere(remoteId: string, exceptId: string | null): Promise<boolean> {
+    const [r] = await rawRows<{ linked: boolean }>(
+      this.tx,
+      sql`select remote_property_linked(${remoteId}, ${exceptId}::uuid) as linked`,
+    );
+    return r?.linked === true;
+  }
+
   /** Local ↔ provider ids for the translating provider decorator. */
   async idMap(propertyId: string): Promise<{
     property: { local: string; remote: string };
@@ -914,40 +939,23 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     const store = new DrizzleAriStore(this.tx);
     const graph = await this.planGraph(propertyId);
     let derived = 0;
-    for (const c of cells)
-      await store.setRate(
-        propertyId,
-        this.orgId,
-        c.ratePlanId,
-        c.date,
-        c.values,
-        source,
-        updatedBy,
-      );
+    await store.setRates(propertyId, this.orgId, cells, source, updatedBy);
     const byPlan = new Map<string, RateCell[]>();
     for (const c of cells) byPlan.set(c.ratePlanId, [...(byPlan.get(c.ratePlanId) ?? []), c]);
     for (const [planId, planCells] of byPlan) {
       const dates = planCells.map((c) => c.date);
+      const touched = new Set(dates);
       const min = dates.reduce((a, b) => (a < b ? a : b));
       const max = dates.reduce((a, b) => (a > b ? a : b));
       for (const childId of descendants(planId, graph)) {
         const child = graph.get(childId)!;
         const parentCells = (await this.rateCells(child.parentRatePlanId!, min, max)).filter((c) =>
-          dates.includes(c.date),
+          touched.has(c.date),
         );
         const childCells = child.derivedOption
           ? deriveCells(parentCells, childId, child.derivedOption)
           : [];
-        for (const c of childCells)
-          await store.setRate(
-            propertyId,
-            this.orgId,
-            c.ratePlanId,
-            c.date,
-            c.values,
-            "derived",
-            updatedBy,
-          );
+        await store.setRates(propertyId, this.orgId, childCells, "derived", updatedBy);
         derived += childCells.length;
       }
     }

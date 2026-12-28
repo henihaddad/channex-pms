@@ -1,0 +1,1 @@
+ALTER TABLE "fact_room_night" ADD COLUMN "rooms" integer DEFAULT 1 NOT NULL;

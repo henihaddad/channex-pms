@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Chip, DataTable } from "@/components/ui";
-import { day, money } from "@/lib/format";
+import { day, money, signed } from "@/lib/format";
 import type { TransactionRow } from "./financials.actions";
 
 type Tone = "success" | "warning" | "info" | "default" | "danger";
@@ -46,11 +46,11 @@ export async function TransactionsTable({
       testId={testId}
       rowTestId="transaction-row"
       columns={[
-        t("date"),
-        t("type"),
-        t("reservationProperty"),
-        { label: t("amount"), align: "end" },
-        t("status"),
+        { label: t("date"), card: "meta" },
+        { label: t("type"), card: "title" },
+        { label: t("reservationProperty"), card: "meta" },
+        { label: t("amount"), align: "end", card: "aside" },
+        { label: t("status"), card: "tag" },
       ]}
       empty={t("noTransactions")}
       rows={rows.map((r) => {
@@ -69,8 +69,7 @@ export async function TransactionsTable({
             where
           ),
           <span key="a" className="whitespace-nowrap">
-            {r.amountMinor > 0 ? "+" : ""}
-            {money(r.amountMinor, r.currency, locale)}
+            {signed(r.amountMinor, money(Math.abs(r.amountMinor), r.currency, locale), locale)}
           </span>,
           <Chip key="s" color={s.tone} size="sm">
             {s.label}

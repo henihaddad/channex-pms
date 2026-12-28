@@ -19,6 +19,7 @@ import {
   type OurRatePlan,
   type Suggestion,
   type TheirRoom,
+  ProviderError,
 } from "@pms/core";
 import {
   DrizzleChannelRepository,
@@ -30,9 +31,11 @@ import {
   sql,
   DrizzleSyncHealthRepository,
   type SyncSummary,
+  inTurn,
 } from "@pms/db";
 import {
   activateConnection,
+  askForEarlier,
   pauseConnection,
   queueAriPush,
   removeConnection,
@@ -42,9 +45,12 @@ import { CHANNEX_PRODUCTION, CHANNEX_STAGING, channexChannelScreenUrl } from "@p
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { icalPath, icalToken } from "@/server/ical";
-import { HttpProblem } from "@/server/errors";
+import { HttpProblem, Refusal } from "@/server/errors";
+import { rightsOf } from "@/server/rights";
 import { airbnbAccount, importAirbnbListing } from "@/server/airbnb";
 import { ADAPTERS } from "@/api/schemas";
+import { channelOf } from "./channel-meta";
+import { issueTexts } from "./words";
 
 const byProperty = {
   scope: "property" as const,
@@ -77,10 +83,10 @@ export const loadHealthBoard = withPermission<[], HealthBoard>(
   { scope: "organization", audit: false },
   async (ctx) => {
     const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);
-    const [rows, accounts, events] = await Promise.all([
-      ch.health(),
-      ch.listAccounts(),
-      ch.listEvents({ limit: 30, openOnly: true }),
+    const [rows, accounts, events] = await inTurn([
+      () => ch.health(),
+      () => ch.listAccounts(),
+      () => ch.listEvents({ limit: 30, openOnly: true }),
     ]);
     return { connections: sortWorstFirst(rows), accounts, events };
   },
@@ -99,13 +105,14 @@ export const loadChannelsOverview = withPermission<[], ChannelsOverview>(
   { scope: "organization", audit: false },
   async (ctx) => {
     const c = await container();
-    const [rooms, props, sync] = await Promise.all([
-      new DrizzleChannelRepository(ctx.tx, ctx.orgId).roomsPerChannel(),
-      rawRows<{ id: string; title: string; webhook_token: string | null }>(
-        ctx.tx,
-        sql`select id, title, webhook_token from property where archived_at is null order by title`,
-      ),
-      new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId).summary(new Date().toISOString()),
+    const [rooms, props, sync] = await inTurn([
+      () => new DrizzleChannelRepository(ctx.tx, ctx.orgId).roomsPerChannel(),
+      () =>
+        rawRows<{ id: string; title: string; webhook_token: string | null }>(
+          ctx.tx,
+          sql`select id, title, webhook_token from property where archived_at is null order by title`,
+        ),
+      () => new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId).summary(new Date().toISOString()),
     ]);
     const ical = props
       .filter((p) => p.webhook_token)
@@ -373,7 +380,10 @@ export const createConnectionAction = withPermission<
     const s2 = s1.ok ? transition(s1.value, "mappings_saved") : s1;
     await ch.updateConnection(id, {
       state: s2.ok ? s2.value : "draft",
-      readiness: { ready: warnings.length === 0, issues: warnings.map((w) => w.message) },
+      readiness: {
+        ready: warnings.length === 0,
+        issues: [...new Set(warnings.map((w) => w.code))],
+      },
     });
     await ch.replaceMappings(id, input.mappings, () => Id.next());
     revalidatePath("/channels");
@@ -398,7 +408,11 @@ export const activateAction = withPermission<
         (fn) => fn(ctx.tx),
       );
       revalidatePath("/channels");
-      return { activated: r.activated, issues: r.readiness.issues };
+      const t = await getTranslations({ locale: ctx.locale, namespace: "channels" });
+      return {
+        activated: r.activated,
+        issues: r.readiness.issues.length > 0 ? [issueTexts(r.readiness.issues, t)] : [],
+      };
     } catch (e) {
       // the provider's refusal is the answer the operator needs (a hotel already connected
       // elsewhere, a rejected mapping); production hides thrown server errors, so it is returned
@@ -459,6 +473,8 @@ export interface ConnectionView {
   suggestions: Suggestion[];
   warnings: CoverageWarning[];
   events: ChannelEventRow[];
+  /** Whether whoever looks at it may switch it on, or have the channel asked again. */
+  mayActivate: boolean;
 }
 
 export const loadConnection = withPermission<[string], ConnectionView>(
@@ -489,7 +505,24 @@ export const loadConnection = withPermission<[string], ConnectionView>(
       suggestions: suggestMappings(ours, theirs, mappings),
       warnings: coverageWarnings(ours, theirs, mappings),
       events: await ch.listEvents({ connectionId: id, limit: 20 }),
+      mayActivate: (await rightsOf(ctx))("channel:activate"),
     };
+  },
+);
+
+/** CH-11: ask the channel (again) for the reservations it had before it was connected. */
+export const askEarlierAction = withPermission<[FormData], void>(
+  "channel:activate",
+  {
+    scope: "organization",
+    subject: (fd) => ({ kind: "channel_connection", id: String(fd.get("connectionId")) }),
+  },
+  async (ctx, fd) => {
+    const id = z.uuid().parse(fd.get("connectionId"));
+    const connection = await new DrizzleChannelRepository(ctx.tx, ctx.orgId).getConnection(id);
+    if (!connection?.isActive) throw new HttpProblem(404, "not_found", "No live connection");
+    await askForEarlier({ clock: (await container()).clock }, ctx.tx, ctx.orgId, id);
+    revalidatePath(`/channels/${id}`);
   },
 );
 
@@ -504,6 +537,7 @@ export const saveMappingsAction = withPermission<
     scope: "organization",
     schema: z.object({ connectionId: z.string(), mappings: z.array(mappingRowSchema) }),
     subject: (i) => ({ kind: "channel_connection", id: i.connectionId }),
+    refused: (words) => ({ error: words }),
   },
   async (ctx, { connectionId, mappings }) => {
     const c = await container();
@@ -539,16 +573,31 @@ export const saveMappingsAction = withPermission<
     const before = await ch.listMappings(connectionId);
     const diff = mappingDiff(before, mappings);
     await ch.replaceMappings(connectionId, mappings, () => Id.next());
-    // the provider holds the mapping set too: replaced as a whole (docs: PUT /channels/{id})
-    await syncMappings(
-      { provider: c.provider, clock: c.clock, log: c.log },
-      ctx.orgId,
-      connectionId,
-      (fn) => fn(ctx.tx),
-    );
+    // the provider holds the mapping set too: replaced as a whole (docs: PUT /channels/{id}), and
+    // listing by listing on Airbnb
+    try {
+      await syncMappings(
+        { provider: c.provider, clock: c.clock, log: c.log },
+        ctx.orgId,
+        connectionId,
+        (fn) => fn(ctx.tx),
+        before,
+      );
+    } catch (e) {
+      if (!(e instanceof ProviderError)) throw e;
+      const t = await getTranslations({ locale: ctx.locale, namespace: "channels.mapping" });
+      throw new Refusal(
+        409,
+        "channel_refused",
+        t("refusedBy", { channel: channelOf(connection.adapterCode).name, said: e.message }),
+      );
+    }
     const warnings = coverageWarnings(ours, rooms, mappings);
     await ch.updateConnection(connectionId, {
-      readiness: { ready: warnings.length === 0, issues: warnings.map((w) => w.message) },
+      readiness: {
+        ready: warnings.length === 0,
+        issues: [...new Set(warnings.map((w) => w.code))],
+      },
     });
     await ctx.audit.append({
       orgId: ctx.orgId,
@@ -721,7 +770,6 @@ export const syncConnectionsAction = withPermission<[FormData], void>(
     const remote = await c.provider.listChannels(idMap.property.remote, meta(ctx, "channel.list"));
     const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);
     const existing = await ch.listConnections(propertyId);
-    const t = await getTranslations({ locale: ctx.locale, namespace: "channels.detail" });
     for (const r of remote) {
       let rowId = existing.find((e) => e.channexChannelId === r.id)?.id;
       if (!rowId) {
@@ -745,11 +793,11 @@ export const syncConnectionsAction = withPermission<[FormData], void>(
       // signals for every channel are is_active and the mapping set, and the health poll asks
       // check_readiness for the real answer once the row exists
       const issues = [
-        ...(r.mappings.length === 0 ? [t("issueNoRooms")] : []),
+        ...(r.mappings.length === 0 ? ["no_rooms"] : []),
         ...(r.status === "permanent_error"
-          ? [t("issuePermanent")]
+          ? ["refused"]
           : r.status === "temporal_error"
-            ? [t("issueTemporary")]
+            ? ["not_answering"]
             : []),
       ];
       await ch.updateConnection(rowId, {
@@ -759,6 +807,9 @@ export const syncConnectionsAction = withPermission<[FormData], void>(
         readiness: { ready: issues.length === 0, issues },
       });
       if (mappings.length > 0) await ch.replaceMappings(rowId, mappings, () => Id.next());
+      // switched on over there: nobody has asked it for the reservations it already had (CH-11)
+      if (r.isActive && !existing.some((e) => e.id === rowId && e.isActive))
+        await askForEarlier({ clock: c.clock }, ctx.tx, ctx.orgId, rowId);
     }
     revalidatePath("/channels");
     revalidatePath("/channels/connect");

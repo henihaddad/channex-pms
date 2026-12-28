@@ -20,8 +20,10 @@ project.addSourceFilesAtPaths([resolve(webRoot, "src/**/*.ts"), resolve(webRoot,
 const ROUTE_WRAPPERS = new Set(["withPermission.route", "publicRoute", "withOperator.route"]);
 const ACTION_WRAPPERS = new Set([
   "withPermission",
+  "withPermission.outside",
   "publicAction",
   "withGuestSession",
+  "withGuestSession.outside",
   "withOperator",
 ]);
 const ROUTE_CONFIG_EXPORTS = new Set([
@@ -43,7 +45,39 @@ interface ManifestEntry {
   permission?: string;
   publicReason?: string;
   scope?: string;
+  /** Answers people whose right covers their own rows only (spec 02 RBAC-10). */
+  ownRows?: true;
 }
+
+/**
+ * Every handler that opens for a right to own rows only, and what keeps it to those rows (RBAC-10).
+ * `ownRows` is a promise the wrapper cannot check, so a new one is a decision: read its query, then
+ * write the reason here.
+ */
+const THEIRS = "the cleans and repairs whose assignee is the caller";
+const PORTAL = "the places in the owner record linked to this login (portalOwner)";
+const TOLD = "what the caller was told, their devices and choices: every query names the caller";
+const OWN_ROWS = new Map([
+  ["src/app/api/v1/cleaner/day/route.ts#GET", THEIRS],
+  ["src/app/api/v1/cleaner/repairs/route.ts#GET", THEIRS],
+  ["src/app/api/v1/cleaner/repairs/[id]/route.ts#PATCH", THEIRS],
+  ["src/app/api/v1/cleaner/tasks/[id]/route.ts#PATCH", THEIRS],
+  ["src/app/api/v1/cleaner/tasks/[id]/problems/route.ts#POST", THEIRS],
+  ["src/app/api/v1/cleaner/tasks/[id]/code/route.ts#POST", THEIRS],
+  ["src/app/api/v1/notices/route.ts#GET", TOLD],
+  ["src/app/api/v1/notices/look/route.ts#POST", TOLD],
+  ["src/app/api/v1/notices/seen/route.ts#POST", TOLD],
+  ["src/app/api/v1/notices/devices/route.ts#GET", TOLD],
+  ["src/app/api/v1/notices/devices/route.ts#POST", TOLD],
+  ["src/app/api/v1/notices/devices/[id]/route.ts#DELETE", TOLD],
+  ["src/app/n/route.ts#GET", TOLD],
+  ["src/app/n/[id]/route.ts#GET", TOLD],
+  ["src/app/n/settings/route.ts#GET", TOLD],
+]);
+const OWN_ROWS_FILES = new Map([
+  ["src/app/(owner)/owner/portal.actions.ts", PORTAL],
+  ["src/app/notices.actions.ts", TOLD],
+]);
 
 const errors: string[] = [];
 const manifest: ManifestEntry[] = [];
@@ -59,15 +93,26 @@ function literalArg(init: Node, index: number): string | undefined {
   return arg && Node.isStringLiteral(arg) ? arg.getLiteralValue() : undefined;
 }
 
-function scopeArg(init: Node): string | undefined {
-  if (!Node.isCallExpression(init)) return undefined;
-  const opts = init.getArguments()[1];
-  if (!opts || !Node.isObjectLiteralExpression(opts)) return undefined;
-  const prop = opts.getProperty("scope");
-  if (!prop || !Node.isPropertyAssignment(prop)) return undefined;
-  const v = prop.getInitializer();
-  return v && Node.isStringLiteral(v) ? v.getLiteralValue() : undefined;
+/** The value an option is written with, also where the options are shared or spread. */
+function written(node: Node | undefined, option: string): Node | undefined {
+  if (!node) return undefined;
+  if (Node.isAsExpression(node) || Node.isSatisfiesExpression(node))
+    return written(node.getExpression(), option);
+  if (Node.isIdentifier(node)) {
+    const [d] = node.getDefinitionNodes();
+    return d && Node.isVariableDeclaration(d) ? written(d.getInitializer(), option) : undefined;
+  }
+  if (!Node.isObjectLiteralExpression(node)) return undefined;
+  // the last one wins, as it does when the program runs
+  for (const p of node.getProperties().reverse()) {
+    if (Node.isPropertyAssignment(p) && p.getName() === option) return bare(p.getInitializer());
+    const spread = Node.isSpreadAssignment(p) ? written(p.getExpression(), option) : undefined;
+    if (spread) return spread;
+  }
+  return undefined;
 }
+const bare = (node: Node | undefined): Node | undefined =>
+  node && Node.isAsExpression(node) ? bare(node.getExpression()) : node;
 
 function hasUseServerDirective(sf: SourceFile): boolean {
   const first = sf.getStatements()[0];
@@ -116,8 +161,16 @@ function checkExports(sf: SourceFile, kind: "route" | "action"): void {
         if (!permission)
           errors.push(`${file}: withPermission for "${name}" needs a literal permission`);
         else entry.permission = permission;
-        const scope = scopeArg(init);
-        if (scope) entry.scope = scope;
+        const options = Node.isCallExpression(init) ? init.getArguments()[1] : undefined;
+        const scope = written(options, "scope");
+        if (scope && Node.isStringLiteral(scope)) entry.scope = scope.getLiteralValue();
+        if (written(options, "ownRows")) {
+          entry.ownRows = true;
+          if (!OWN_ROWS.has(`${file}#${name}`) && !OWN_ROWS_FILES.has(file))
+            errors.push(
+              `${file}: "${name}" opens for a right to own rows only; say in OWN_ROWS what keeps it to them`,
+            );
+        }
       }
       manifest.push(entry);
     }

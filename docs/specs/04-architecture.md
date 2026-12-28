@@ -72,7 +72,7 @@ import another module's internals:
 | `messaging` | threads, messages, templates, automation |
 | `reviews` | reviews, responses |
 | `insight` | reports, KPI aggregates, exports, saved views |
-| `notifications` | preferences, delivery, digests |
+| `notify` | who is told what, their devices, choices and quiet hours ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)) |
 | `audit` | append-only log, hash chain |
 | `platform` | plans, subscriptions, quotas, operator console *(hosted service; v1)* |
 | `plugins` | registry, installation, sandboxed execution |
@@ -108,11 +108,15 @@ interface ConnectivityProvider {
   createChannel(c: ChannelSpec): Promise<ProviderRef>
   checkReadiness(ref: ProviderRef): Promise<Readiness>
   setChannelActive(ref: ProviderRef, active: boolean): Promise<void>
+  mapListing(ref: ProviderRef, m: ListingMapping): Promise<ProviderRef>       // Airbnb, with its markup
+  setMarkup(ref: ProviderRef, changes: MarkupChange[]): Promise<RemoteMapping[]>   // spec 07 §7.4b
+  setListingPricing(ref: ProviderRef, mapping: string, next: ListingPricing): Promise<ListingPricing>
 
   // reservations
   listBookingRevisions(cursor?: string): Promise<BookingRevisionPage>
   ackBookingRevisions(ids: string[]): Promise<void>
   getBooking(ref: ProviderRef): Promise<BookingPayload>
+  reportBooking(ref: ProviderRef, report: BookingReport): Promise<void>       // no-show, invalid card
 
   // messaging + reviews
   listThreads(q: ThreadQuery): Promise<ThreadPage>
@@ -124,7 +128,7 @@ interface ConnectivityProvider {
 }
 ```
 
-Also ported: `PaymentProvider`, `NotificationTransport`, `ObjectStorage`,
+Also ported: `PaymentProvider`, `Mailer`, `WebPush`, `ObjectStorage`,
 `SearchIndex`, `GeoLookup`.
 
 Three implementations of `ConnectivityProvider` ship in-repo:
@@ -164,8 +168,8 @@ sequenceDiagram
   W->>DB: INSERT outbox_event booking.revision_applied
   W->>DB: COMMIT
   W->>CX: POST /ack (revision ids)
-  W->>Q: fan-out: recalc availability · notify · message-thread link · KPI
-  Q-->>UI: realtime push (new booking toast + list refresh)
+  W->>Q: fan-out: recalc availability · notify.look · message-thread link · KPI
+  Q-->>UI: notice on the open page, else on the phone (spec 09 §9.11)
 ```
 
 Non-negotiables in this flow:
@@ -209,15 +213,36 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | Queue | Concurrency | Notes |
 |---|---|---|
 | `webhook.ingest` | high | Tiny, fast, never calls Channex synchronously. |
-| `ari.push` | **1 per property** | Serialised per property so pushes cannot race. Coalescing window 2–5 s. |
+| `ari.push` | **1 per property** | Serialised per property so pushes cannot race. Changes made before a push leaves share it ([05 §5.4.1](./05-channex-integration.md#541-pipeline)). |
 | `booking.process` | medium | Revision application + ack. |
 | `booking.ack_sweep` | 1 | Safety net: re-ack anything unacked after 5 min. |
 | `messages.sync` | medium | Thread/message pull, send retries. |
 | `automation.run` | medium | Scheduled guest messaging, yield rules. |
 | `reconcile.ari` | low | Nightly drift detection per property. |
 | `reports.build` | low | Aggregate rollups, scheduled exports. |
-| `notify.deliver` | high | Email/push/webhook fan-out. |
+| `notify.deliver` | high | Who has to be told what, then pushes and mails ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)). |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
+
+**Calls somebody waits for** go through the outbox to the `system` queue, first in line and tried
+again for about half an hour when the other side cannot be reached: `payment.refund` and
+`payout.execute` (processor, bank), `guest.confirmation` and `account.mail` (letters,
+[09 §9.5a](./09-messaging-and-inbox.md)), `channel.report` (a no-show or a
+card that does not work, to Booking.com), `listing.fees` and `channel.markup` (what a channel
+charges on top of our prices, [07 §7.4b](./07-channels-and-mapping.md)). Each keeps the outcome in
+a table of its own, so a page can say "on its way", "done" or "refused, because …".
+
+**Nothing disappears between the outbox and a queue.** An event a queue refuses is logged and does
+not hold up the ones behind it; every event is tried as often as its queue allows (`TRIES`,
+`packages/jobs/src/worker/route.ts`), with a doubling wait. What an event written by a job asks for
+is taken up right after that job, not at the next tick.
+
+**"Look at this again" is asked for once, and never dropped.** Prices that changed, a channel that
+has news: one event is enough for all that happened before somebody looks, so an asking that still
+waits in the outbox is shared (`enqueueCoalesced`). One that has left is not shared: whoever took it
+may have read the old state already. The shared event stays locked until the change it stands for is
+committed, and the publisher passes over locked rows, so it cannot leave too early. A window of time
+("one push every three seconds") must not be used for this: what falls into the window behind a push
+that has left is lost.
 
 **Priority rule:** anything that can lose money (booking ingest, ack, ARI push)
 outranks anything cosmetic (reports, thumbnails). Under saturation we shed
@@ -277,20 +302,43 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   |---|---|---|
   | `GET /api/v1/today` | `booking:read` | `get_today` |
   | `GET /api/v1/properties/inventory` | `property:read` | `list_properties` |
-  | `GET /api/v1/ari/calendar?firstNight&lastNight&propertyId` (≤ 62 nights) | `ari:read` | `get_calendar` |
+  | `GET /api/v1/ari/calendar?firstNight&lastNight&propertyId` (≤ 62 nights; `available` is what guests can book, `heldBack` the free rooms the booking rules keep and why) | `ari:read` | `get_calendar` |
   | `PUT /api/v1/ari/prices` | `ari:update_rate` | `set_prices` |
   | `PUT /api/v1/ari/availability` (open/close = stop-sell) | `ari:update_restriction` | `set_availability` |
   | `PUT /api/v1/ari/min-stay` | `ari:update_restriction` | `set_min_stay` |
+  | `GET /api/v1/ari/booking-rules?propertyId` (how late and how far ahead guests may book, nights between stays, rooms for direct guests, the first and last night on offer) | `yield_rule:read` | `get_booking_rules` |
+  | `PUT /api/v1/ari/booking-rules` (says what the rules would close and open unless `confirm`) | `yield_rule:update` | `set_booking_rules` |
+  | `GET /api/v1/pricing/suggestions?propertyId&firstNight&lastNight` | `yield_rule:read` | `get_price_suggestions` |
+  | `GET /api/v1/pricing/explain?propertyId&ratePlanId&date` | `ari:read` | `explain_price` |
+  | `POST /api/v1/pricing/apply` | `ari:update_rate` | `apply_price_suggestions` |
+  | `PUT /api/v1/pricing/settings` (mode, strategy, limits) | `yield_rule:update` | `set_smart_pricing` |
+  | `GET /api/v1/pricing/fees?propertyId` (fees, discounts, taxes of direct stays; whether Airbnb has the same; per channel what it adds, what it keeps and the markup that covers it) | `yield_rule:read` | `get_fees` |
+  | `PUT /api/v1/pricing/fees` (taxes also need `tax:manage`, `sameOnAirbnb` also `channel:update_settings`; a channel named in `channelMarkups` is told at once) | `yield_rule:update` | `set_fees` |
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
-  | `POST /api/v1/reservations` (direct booking) | `booking:create` | `create_reservation` |
-  | `POST /api/v1/reservations/{id}/cancel` (direct only) | `booking:cancel` | `cancel_reservation` |
+  | `GET /api/v1/pricing/quote` (what a direct stay costs, all in, and what stands in the way) | `ari:read` | `quote_stay` |
+  | `POST /api/v1/reservations` (direct booking, priced like the website) | `booking:create` | `create_reservation` |
+  | `POST /api/v1/reservations/{id}/room` (a room by its name) | `booking:assign_unit` | `move_reservation` |
+  | `POST /api/v1/reservations/{id}/dates` (direct only; quotes everything the guest pays, now and after, unless `confirm`; `totalMinor` is everything the guest pays, `sendConfirmation` mails them the new dates) | `booking:modify` | `change_reservation_dates` |
+  | `POST /api/v1/reservations/{id}/hours` (an agreed arrival or departure hour) | `booking:modify` | `agree_hours` |
+  | `POST /api/v1/reservations/{id}/cancel` (direct only; `waiveFee`, `sendConfirmation`) | `booking:cancel` | `cancel_reservation` |
+  | `GET /api/v1/requests?filter=waiting\|answered` (Airbnb guests who ask first: what it is worth, whether the nights are free, the minutes left) | `booking:read` | `list_booking_requests` |
+  | `POST /api/v1/requests/{id}/answer` (final on Airbnb, so nothing is sent without `confirm`; `totalMinor` for an offer) | `booking:modify` | `answer_booking_request` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
-  | `POST /api/v1/conversations/{id}/messages` | `message:send` | `send_message` |
+  | `POST /api/v1/conversations/{id}/messages` (now, or at `sendAt`) | `message:send` | `send_message` |
+  | `POST /api/v1/messages/{id}/cancel` (a reply still waiting) | `message:send` | `cancel_message` |
+  | `POST /api/v1/conversations/{id}/problems` (opens a repair) | `maintenance:create` | `report_problem` |
   | `POST /api/v1/conversations/{id}/notes` | `message:send` | `add_note` |
   | `GET /api/v1/reviews?filter=needs_reply\|all` | `review:read` | `list_reviews` |
   | `POST /api/v1/reviews/{id}/reply` | `review:respond` | `reply_to_review` |
+  | `GET /api/v1/cleans?firstDay&lastDay&propertyId&filter=all\|open` (a week unless asked otherwise; for a clean without anybody, who suits it and why) | `turnover:read` | `list_cleans` |
+  | `POST /api/v1/cleans` (one more clean, in a room by its name) | `turnover:assign` | `add_clean` |
+  | `POST /api/v1/cleans/{id}/assign` (`cleanerId`, or null for nobody) | `turnover:assign` | `assign_clean` |
+  | `POST /api/v1/cleans/{id}/skip` (no clean needed; `needed: true` puts it back) | `turnover:assign` | `skip_clean` |
+  | `GET /api/v1/repairs?propertyId&filter=open\|all` | `maintenance:read` | `list_repairs` |
+  | `POST /api/v1/repairs` (`assignTo` also needs `maintenance:assign`, `offSale` also `block:manage`) | `maintenance:create` | `open_repair` |
+  | `POST /api/v1/repairs/{id}` (who, what was done, the cost and whether the owner pays, fixed; only what is given changes) | `maintenance:update` | `update_repair` |
   | `GET /api/v1/channels` | `channel:read` | `list_channels` |
   | `GET /api/v1/sync-health` | `ari:read` | `get_sync_health` |
   | `GET /api/v1/channels/airbnb/connect-link?propertyId` | `channel:read` | `connect_airbnb` |
@@ -299,6 +347,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/channels/{id}/activate` | `channel:activate` | `activate_channel` |
   | `POST /api/v1/channels/{id}/pause` | `channel:deactivate` | `pause_channel` |
   | `POST /api/v1/channels/{id}/resume` | `channel:activate` | `resume_channel` |
+  | `POST /api/v1/channels/{id}/earlier-reservations` (asks the channel; the reservations follow) | `channel:activate` | `load_earlier_reservations` |
 
   The channel operations (added 2026-11-11) let the assistant run the whole Airbnb path.
   Airbnb's consent is the one step it cannot take: `connect_airbnb` returns a console link
@@ -319,15 +368,26 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   more than 366 nights or 2,000 cells rather than truncating, and the edits go through the
   calendar's own path (`applyCellEdits`: version check, undo record, push queue) with source
   `manual`, so a rate import never overwrites what the host's assistant set. Money is
-  integer minor units (`priceMinor`, `totalMinor`). A guest message goes out through the
+  integer minor units (`priceMinor`, `totalMinor`). A reservation's `totalMinor` is everything the
+  stay costs the guest, fees, extras and taxes inside, whoever collects it; `balanceMinor` is what
+  the guest still owes the host, which is nothing where the channel took the money. Until 2026-12-28
+  `totalMinor` was the nights alone and `balanceMinor` only what the daily close had posted. A guest message goes out through the
   same queue as the console's composer (the channel, or email for a direct booking); an
   internal note needs `message:send` here (the console's note composer sits under
   `message:read`) so a read-only key never writes. Reading a conversation does not mark it
-  read for the team. Searching reservations by `q` also matches the lead guest's decrypted
+  read for the team. It also says what the inbox knows (spec 09 §9.2a): under `open`, each
+  question with the guest's sentence, the fact from the calendar, the booking or the guide,
+  the possible answers in the guest's language, whether the host has to decide, and the whole
+  reply already written, so the assistant answers from facts and not from a guess. A promise
+  is its own call: `agree_hours` moves the cleaning and the door code, `report_problem` opens
+  the repair. A door code is never in an answer to a key ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)):
+  the fact says that the door knows one, and no reply is written with it. `sendAt` keeps a reply until its moment, and holds it back when the guest writes
+  first unless `holdIfGuestWrites` is false. Searching reservations by `q` also matches the lead guest's decrypted
   name on a bounded page, since names are sealed in SQL. The existing per-cell routes
   (`PATCH /api/v1/ari/rates`, `/restrictions`, `POST /api/v1/ari/bulk`, `GET
   /api/v1/ari/grid`, `GET|POST /api/v1/properties`) stay as they were. The OpenAPI document
-  lists the operations from the same table; `@channex-pms/sdk` has a method for each.
+  lists the operations from the same table; `@channex-pms/sdk` has a method for each, which a
+  test checks against the table.
 - **Settings → Connect Claude & API** (`/settings/api`): create a key (name, access level,
   Read only preselected so a new key can change nothing until someone chooses more), shown once
   with a copy button; the list shows name, access, visible prefix, created, last used and

@@ -5,8 +5,6 @@ import { z } from "zod";
 import { Id, type ExpenseCategory } from "@pms/core";
 import {
   DrizzleIdentityRepository,
-  DrizzleMessagingRepository,
-  enqueueOutbox,
   rawRows,
   sql,
   type AgreementRow,
@@ -15,9 +13,16 @@ import {
   type PayoutRow,
   type StatementLineRow,
   type StatementRow,
+  inTurn,
 } from "@pms/db";
-import { generateDueStatements, generateStatement, initiatePayout, sendStatement } from "@pms/jobs";
-import { withPermission, type ActorCtx } from "@/server/with-permission";
+import {
+  askPayout,
+  generateDueStatements,
+  generateStatement,
+  initiatePayout,
+  sendStatement,
+} from "@pms/jobs";
+import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import { identity } from "@/server/auth-flows";
@@ -61,12 +66,12 @@ export const loadOwnersBoard = withPermission<[], OwnersBoard>(
   { ...org, audit: false },
   async (ctx) => {
     const repo = await owners(ctx);
-    const [list, agreements, statements, on, days] = await Promise.all([
-      repo.listOwners(),
-      repo.listAgreements(),
-      repo.statements({}),
-      repo.orgSetting("statement_auto_send"),
-      repo.orgSetting("statement_auto_send_days"),
+    const [list, agreements, statements, on, days] = await inTurn([
+      () => repo.listOwners(),
+      () => repo.listAgreements(),
+      () => repo.statements({}),
+      () => repo.orgSetting("statement_auto_send"),
+      () => repo.orgSetting("statement_auto_send_days"),
     ]);
     const today = (await container()).clock.today("UTC").toString();
     return {
@@ -91,9 +96,7 @@ export const generateDueStatementsAction = withPermission<[FormData], void>(
         clock: c.clock,
         crypto: c.crypto,
         log: c.log,
-        mailer: c.mailer,
         payouts: c.payouts,
-        appUrl: c.config.NEXT_PUBLIC_APP_URL,
       },
       ctx.orgId,
       (fn) => fn(ctx.tx),
@@ -450,9 +453,7 @@ export const generateStatementAction = withPermission<[FormData], void>(
         clock: c.clock,
         crypto: c.crypto,
         log: c.log,
-        mailer: c.mailer,
         payouts: c.payouts,
-        appUrl: c.config.NEXT_PUBLIC_APP_URL,
       },
       ctx.orgId,
       String(fd.get("agreementKey")),
@@ -484,9 +485,7 @@ export const sendStatementAction = withPermission<[FormData], void>(
         clock: c.clock,
         crypto: c.crypto,
         log: c.log,
-        mailer: c.mailer,
         payouts: c.payouts,
-        appUrl: c.config.NEXT_PUBLIC_APP_URL,
       },
       ctx.orgId,
       String(fd.get("id")),
@@ -522,7 +521,8 @@ export const initiatePayoutAction = withPermission<[FormData], void>(
     }).catch((e: unknown) => {
       throw new HttpProblem(422, "payout", e instanceof Error ? e.message : String(e));
     });
-    if (!r.awaitingApproval) await queuePayoutExecution(ctx, r.payoutId);
+    if (!r.awaitingApproval)
+      await askPayout(ctx.tx, ctx.orgId, r.payoutId, new Date().toISOString());
     revalidatePath(`/owners/statements/${String(fd.get("statementId"))}`);
     revalidatePath("/owners/payouts");
   },
@@ -539,22 +539,10 @@ export const approvePayoutAction = withPermission<[FormData], void>(
       .catch((e: unknown) => {
         throw new HttpProblem(422, "four_eyes", e instanceof Error ? e.message : String(e));
       });
-    await queuePayoutExecution(ctx, String(fd.get("id")));
+    await askPayout(ctx.tx, ctx.orgId, String(fd.get("id")), new Date().toISOString());
     revalidatePath("/owners/payouts");
   },
 );
-
-/** The provider call runs after the transaction (ADR-0007): the worker or the test drain picks up `payout.execute`. */
-async function queuePayoutExecution(ctx: ActorCtx, payoutId: string): Promise<void> {
-  await enqueueOutbox(ctx.tx, {
-    type: "payout.execute",
-    orgId: ctx.orgId as Id,
-    aggregate: { kind: "owner_payout", id: payoutId as Id },
-    payload: { payoutId },
-    occurredAt: new Date().toISOString(),
-    dedupeKey: `payout.execute:${payoutId}`,
-  });
-}
 
 export const listPayouts = withPermission<[], PayoutRow[]>(
   "payout:read",

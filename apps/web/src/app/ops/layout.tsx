@@ -2,6 +2,7 @@ import type React from "react";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { askedPath, via } from "@/server/asked";
 import { currentSession } from "@/server/session";
 import { currentImpersonation, currentOperator } from "@/server/operator";
 import { Alert, Card } from "@/components/ui";
@@ -11,7 +12,7 @@ import { leaveImpersonationAction } from "./ops.actions";
 /** The operator console shell (spec 12 §12.1): outside tenancy, operators only, no guest data anywhere. */
 export default async function OpsLayout({ children }: { children: React.ReactNode }) {
   const session = await currentSession();
-  if (!session) redirect("/login");
+  if (!session) redirect(via("/login", await askedPath()));
   const t = await getTranslations("ops");
   const op = await currentOperator();
   if (!op)

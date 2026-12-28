@@ -14,6 +14,11 @@ export interface SeasonInput {
   name: string;
   ranges: SeasonRange[];
   colour?: string;
+  /**
+   * What the host says the season is worth against an average night, basis points; smart
+   * pricing uses it instead of what it learned (spec 06 §6.5c). Null leaves it to learn.
+   */
+  upliftBps?: number | null;
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -34,6 +39,12 @@ export function validateSeason(s: SeasonInput): string[] {
   if (s.name.length > 60) out.push("Keep the name under 60 characters.");
   if (s.ranges.length === 0) out.push("Add at least one range of nights.");
   if (s.colour !== undefined && !COLOUR.test(s.colour)) out.push("Pick a colour like #94a3b8.");
+  if (
+    s.upliftBps !== undefined &&
+    s.upliftBps !== null &&
+    (!Number.isSafeInteger(s.upliftBps) || s.upliftBps < -9_000 || s.upliftBps > 50_000)
+  )
+    out.push("A season changes prices by −90 % to +500 %.");
   const sorted = [...s.ranges].sort((a, b) => (a.from < b.from ? -1 : 1));
   for (const r of sorted) {
     if (!isNight(r.from) || !isNight(r.to)) {

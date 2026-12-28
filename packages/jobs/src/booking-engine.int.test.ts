@@ -3,10 +3,10 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   createProperty,
   FakeClock,
-  FakeLockProvider,
   FakePaymentProvider,
   Id,
   type Crypto,
+  type DomainEvent,
   type PaymentIntent,
   type PaymentIntentRequest,
   type PaymentProvider,
@@ -14,7 +14,9 @@ import {
 import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
+  drainOutbox,
   DrizzleBookingEngineRepository,
+  DrizzleChannelMarkupRepository,
   DrizzleChannelRepository,
   DrizzleGuideRepository,
   DrizzlePropertyRepository,
@@ -24,6 +26,7 @@ import {
   withoutTenant,
   withTenant,
   type DbHandle,
+  DrizzleAccessRepository,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import {
@@ -35,10 +38,12 @@ import {
   guestMessage,
   guestPortal,
   saveHoldGuest,
+  searchPortfolio,
   searchProperty,
   sendAbandonmentMails,
   type EngineDeps,
 } from "./booking-engine.js";
+import { refundAsked } from "./refunds.js";
 
 /**
  * M7 exit (spec 15, spec 10): a hold takes the room out of availability for every
@@ -110,7 +115,6 @@ beforeAll(async () => {
       },
     },
     payments,
-    lock: new FakeLockProvider(() => 0.42),
     appUrl: "https://pms.example",
   };
   await withoutTenant(handle.db, (tx) =>
@@ -145,6 +149,25 @@ beforeAll(async () => {
       accessRevealHours: 24,
       abandonmentEmails: true,
     }),
+  );
+  await run((tx) =>
+    new DrizzleAccessRepository(tx, ORG, crypto).saveWays(
+      propertyId,
+      [
+        {
+          unitId: null,
+          way: "per_guest",
+          opens: "door",
+          code: null,
+          digits: 5,
+          setter: "office",
+          notes: { en: "Lift the cover first.", pt: "Levante a tampa primeiro." },
+          mainLocale: "en",
+          staffNote: null,
+        },
+      ],
+      clock.now().toString(),
+    ),
   );
 });
 afterAll(() => handle.close());
@@ -190,6 +213,40 @@ describe("holds (BE-5)", () => {
       rawRows<{ state: string }>(tx, sql`select state from booking_hold where id = ${hold.holdId}`),
     );
     expect(row?.state).toBe("expired");
+  });
+
+  it("offers the nearest free dates when the ones asked for are taken, and never a day that is over", async () => {
+    const hold = await run((tx) =>
+      createHold(deps, tx, ORG, holdInput("2026-05-12", "2026-05-14")),
+    );
+    const q = { arrivalDate: "2026-05-11", departureDate: "2026-05-14", adults: 2, children: 0 };
+    const search = await run((tx) => searchProperty(deps, tx, ORG, propertyId, q));
+    expect(search.offers).toEqual([]);
+    expect(search.others.map((o) => [o.how, o.arrivalDate, o.departureDate])).toEqual([
+      ["shorter", "2026-05-11", "2026-05-12"],
+      ["earlier", "2026-05-09", "2026-05-12"],
+      ["later", "2026-05-14", "2026-05-17"],
+    ]);
+    // the price is the whole price of those nights: the city tax is in it
+    const earlier = search.others[1]!;
+    expect(earlier.quote.nights).toBe(3);
+    expect(earlier.quote.cityTaxMinor).toBe(3 * 2 * 200);
+    // the list of places does the same when nothing at all is free
+    const [card] = await run((tx) => searchPortfolio(deps, tx, ORG, q));
+    expect(card).toMatchObject({
+      property: { id: propertyId },
+      instead: { arrivalDate: "2026-05-09", departureDate: "2026-05-12" },
+      quote: { totalMinor: earlier.quote.totalMinor },
+    });
+    clock.advance({ minutes: 16 });
+    await expireHolds(deps);
+
+    const gone = { ...q, arrivalDate: "2026-05-02", departureDate: "2026-05-05" };
+    expect((await run((tx) => searchProperty(deps, tx, ORG, propertyId, gone))).offers).toEqual([]);
+    await expect(
+      run((tx) => createHold(deps, tx, ORG, holdInput("2026-05-02", "2026-05-05"))),
+    ).rejects.toThrow();
+    expect(hold.holdId).toBeTruthy();
   });
 
   it("abandonment mails go once, only with consent and only where enabled", async () => {
@@ -290,12 +347,13 @@ describe("confirm (BE-6, BE-7)", () => {
     expect(pay?.state).toBe("captured");
     expect(pay?.provider_ref).toMatch(/^pi_fake_/);
     const [cred] = await run((tx) =>
-      rawRows<{ type: string; revoked_at: string | null }>(
+      rawRows<{ opens: string; made_by: string; code: string; set: boolean; gone: boolean }>(
         tx,
-        sql`select type, revoked_at from access_credential where booking_id = ${bookingId}`,
+        sql`select opens, made_by, substr(value_enc, 3) as code, set_at is not null as set, revoked_at is not null as gone from access_credential where booking_id = ${bookingId}`,
       ),
     );
-    expect(cred).toEqual({ type: "door_code", revoked_at: null });
+    expect(cred).toMatchObject({ opens: "door", made_by: "guest", set: false, gone: false });
+    expect(cred?.code).toMatch(/^[1-9]{5}$/);
     const [thread] = await run((tx) =>
       rawRows<{ provider: string }>(
         tx,
@@ -355,12 +413,19 @@ describe("confirm (BE-6, BE-7)", () => {
     await run((tx) => guideRepo(tx).setPublished(propertyId, "pt", true));
     const pt = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
     expect(pt?.guide.find((g) => g.kind === "parking")?.body).toBe("Lugar 4, na garagem.");
+    // but whoever opens the page on a device that asks for English reads English
+    const en = await run((tx) => guestPortal(deps, tx, ORG, bookingId, ["de", "en", "pt"]));
+    expect(en?.guide.find((g) => g.kind === "parking")?.body).not.toBe("Lugar 4, na garagem.");
 
-    // inside the window the code appears, and the English guide's Wi-Fi with it
+    // inside the window the Wi-Fi is told; the code as soon as the door knows it
     clock.set("2026-05-09T15:00:00Z");
     await run((tx) => guideRepo(tx).setPublished(propertyId, "pt", false));
     const open = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
-    expect(open?.access.state).toBe("revealed");
+    expect(open?.access).toEqual({
+      state: "waiting",
+      met: false,
+      opensAt: "2026-05-09T13:00:00.000Z",
+    });
     expect(open?.guide.find((g) => g.kind === "wifi")?.fields).toEqual({
       name: "Loft-Guest",
       password: "tejo2026",
@@ -385,20 +450,52 @@ describe("confirm (BE-6, BE-7)", () => {
       ),
     );
     expect(t?.unread_count).toBe(1);
+    const access = <T>(fn: (r: DrizzleAccessRepository) => Promise<T>) =>
+      run((tx) => fn(new DrizzleAccessRepository(tx, ORG, crypto)));
+    const [code] = await access((r) => r.ofStay(bookingId));
+    expect(code).toMatchObject({ due: "code", told: false });
+    await access((r) => r.markSet(code!.id, clock.now().toString()));
+    // on the door already, and still too early to tell
+    expect((await run((tx) => guestPortal(deps, tx, ORG, bookingId)))?.access.state).toBe("hidden");
     // the day before arrival at 16:00 local: 23 h before check-in, inside the 24 h window
     clock.set("2026-05-09T15:00:00Z");
     const open = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
-    expect(open?.access.state).toBe("revealed");
+    expect(open?.access).toEqual({
+      state: "revealed",
+      met: false,
+      codes: [{ code: (await access((r) => r.codeOf(code!.id)))!.code, opens: "door", room: null }],
+      note: "Levante a tampa primeiro.",
+      foreign: false,
+      validFrom: "2026-05-10T13:00:00.000Z",
+      validTo: "2026-05-12T11:00:00.000Z",
+    });
+    expect((await access((r) => r.ofStay(bookingId)))[0]).toMatchObject({ due: null, told: true });
     clock.set("2026-05-04T09:00:00Z");
-    const cancel = await guestCancel(deps, ORG, bookingId, run);
+    const cancel = await run((tx) => guestCancel(deps, tx, ORG, bookingId));
     expect(cancel.feeMinor).toBe(0);
-    // everything the card paid comes back: room nights plus the city tax
-    expect(cancel.refundedMinor).toBe(before!.totalMinor + 800);
+    // everything the card paid goes back: room nights plus the city tax
+    expect(cancel.backMinor).toBe(before!.totalMinor + 800);
+    const asked: DomainEvent[] = [];
+    await withoutTenant(handle.db, (tx) =>
+      drainOutbox(tx, { publish: async (e) => void asked.push(e) }, 1_000),
+    );
+    for (const e of asked.filter((x) => x.type === "payment.refund")) await refundAsked(deps, e);
     expect(payments.refunds).toHaveLength(1);
     expect(await availability("2026-05-10")).toBe(1);
+    // GUIDE-2: with the booking goes everything that says how to get in, the open parts of the
+    // guide and the house manual as well: that is where hosts write the code of a key box
+    await run((tx) => new DrizzleGuideRepository(tx, ORG).setPublished(propertyId, "en", true));
+    await run((tx) =>
+      tx.execute(
+        sql`update booking_engine_settings set house_manual = 'Key box: 4711' where property_id = ${propertyId}`,
+      ),
+    );
     const gone = await run((tx) => guestPortal(deps, tx, ORG, bookingId));
     expect(gone?.status).toBe("cancelled");
     expect(gone?.cancellation.allowed).toBe(false);
+    expect(gone?.access).toEqual({ state: "over", off: true });
+    expect(gone?.guide).toEqual([]);
+    expect(gone?.property.houseManual).toBeNull();
   });
 });
 
@@ -425,8 +522,15 @@ describe("storefront card (spec 10 §10.3)", () => {
         settings: {},
       });
       await channels.updateConnection(airbnb, { state: "active", isActive: true });
+      // set here, 15 %; Airbnb confirmed 10 % and that is what its guests pay
       await tx.execute(
-        sql`update property set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{pricing}', '{"markupBps":{"airbnb":1000},"rounding":"unit"}'::jsonb) where id = ${propertyId}`,
+        sql`update property set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{pricing}', '{"markupBps":{"airbnb":1500}}'::jsonb) where id = ${propertyId}`,
+      );
+      await new DrizzleChannelMarkupRepository(tx, ORG).took(
+        airbnb,
+        1000,
+        "test",
+        "2026-05-01T00:00:00Z",
       );
       for (const [i, rating, hidden] of [
         [1, 10, false],
@@ -447,7 +551,7 @@ describe("storefront card (spec 10 §10.3)", () => {
     });
     const after = await card();
     expect(after.listedOn).toEqual(["airbnb"]);
-    expect(after.pricing.markupBps).toEqual({ airbnb: 1000 });
+    expect(after.markupBps).toEqual({ airbnb: 1000 });
     // the hidden review (Airbnb holds it back until the host reviews) does not count
     expect(after.reviews).toEqual({ count: 2, ratingSum: 18 });
   });

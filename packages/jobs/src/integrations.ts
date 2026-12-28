@@ -10,7 +10,8 @@ export interface IntegrationUsage {
   bookingSites: number;
   rateImports: number;
   plugins: number;
-  lockCredentials: number;
+  waysIn: number;
+  assistants: number;
 }
 
 export async function integrationUsage(tx: Tx): Promise<IntegrationUsage> {
@@ -21,9 +22,17 @@ export async function integrationUsage(tx: Tx): Promise<IntegrationUsage> {
           (select count(*)::int from booking_engine_settings where enabled) as "bookingSites",
           (select count(*)::int from rate_import_settings) as "rateImports",
           (select count(*)::int from plugin) as "plugins",
-          (select count(*)::int from access_credential) as "lockCredentials"`,
+          (select count(distinct property_id)::int from way_in) as "waysIn",
+          (select count(*)::int from assistant_connection) as "assistants"`,
   );
   return (
-    r ?? { channelConnections: 0, bookingSites: 0, rateImports: 0, plugins: 0, lockCredentials: 0 }
+    r ?? {
+      channelConnections: 0,
+      bookingSites: 0,
+      rateImports: 0,
+      plugins: 0,
+      waysIn: 0,
+      assistants: 0,
+    }
   );
 }

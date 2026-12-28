@@ -1,21 +1,11 @@
-import {
-  credentialActionForDiff,
-  credentialWindow,
-  dueEscalations,
-  Id,
-  LocalDate,
-  type Clock,
-  type Crypto,
-  type DomainEvent,
-  type LockProvider,
-  type RevisionDiff,
-} from "@pms/core";
+import { dueEscalations, LocalDate, type Clock, type Crypto, type DomainEvent } from "@pms/core";
 import {
   asSystem,
+  askNews,
   claimEvent,
   DrizzleBillingRepository,
   DrizzleOperationsRepository,
-  enqueueOutbox,
+  DrizzleRoomsRepository,
   rawRows,
   sql,
   withoutTenant,
@@ -23,126 +13,168 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { planAccess } from "./access.js";
+import { followMoney } from "./booking-money.js";
+import { eachOrg, orgsWithPlaces } from "./each-org.js";
 
 export interface OpsDeps {
   db: Db;
   clock: Clock;
   crypto: Crypto;
-  lock: LockProvider;
   log: Logger;
-  /** Where notifications go (OPS-3, OPS-4); the outbox carries them to notify.deliver. */
-  notify?: (
-    tx: Tx,
-    orgId: string,
-    n: { kind: string; to: string | null; text: string; ref: Record<string, unknown> },
-  ) => Promise<void>;
 }
 
 export const PLAN_WINDOW_DAYS = 400;
 
-async function notify(
-  deps: OpsDeps,
+/** A place's cleans planned again, from yesterday there on, as its bookings and habits say now. */
+export async function planPlace(
   tx: Tx,
+  clock: Clock,
   orgId: string,
-  n: { kind: string; to: string | null; text: string; ref: Record<string, unknown> },
-): Promise<void> {
-  if (deps.notify) return deps.notify(tx, orgId, n);
-  await enqueueOutbox(tx, {
-    type: `notify.${n.kind}`,
-    orgId: orgId as Id,
-    aggregate: { kind: "notification", id: Id.next() },
-    payload: n,
-    occurredAt: deps.clock.now().toString(),
-    dedupeKey: `notify:${n.kind}:${JSON.stringify(n.ref)}:${String(deps.clock.now().epochMilliseconds)}`,
+  propertyId: string,
+): Promise<Awaited<ReturnType<DrizzleOperationsRepository["replan"]>>> {
+  const [prop] = await rawRows<{ timezone: string }>(
+    tx,
+    sql`select timezone from property where id = ${propertyId}`,
+  );
+  const today = clock.today(prop?.timezone ?? "UTC");
+  return new DrizzleOperationsRepository(tx, orgId).replan(
+    propertyId,
+    today.minusDays(1).toString(),
+    today.plusDays(PLAN_WINDOW_DAYS).toString(),
+  );
+}
+
+/**
+ * Every place of one customer planned again, one after the other: when what holds for all of them
+ * was changed (OPS-13), and every night, so that no clean and no door code (OPS-15) is missing for
+ * longer than a day whatever went wrong, and bookings far ahead get their cleans once they are near
+ * enough (OPS-11).
+ */
+export async function planAllPlaces(
+  deps: OpsDeps,
+  orgId: string,
+): Promise<{
+  places: number;
+  created: number;
+  cancelled: number;
+  changed: number;
+  codes: number;
+}> {
+  const sum = { places: 0, created: 0, cancelled: 0, changed: 0, codes: 0 };
+  const places = await asSystem(deps.db, orgId, (tx) =>
+    rawRows<{ id: string }>(
+      tx,
+      sql`select id from property where org_id = ${orgId} and archived_at is null order by id`,
+    ),
+  );
+  for (const { id } of places) {
+    const { cleans, codes } = await asSystem(deps.db, orgId, async (tx) => ({
+      // the codes first: they take the place in hand, and nobody waits for it holding a clean
+      codes: await planAccess(deps, tx, orgId, { propertyId: id }),
+      cleans: await planPlace(tx, deps.clock, orgId, id),
+    }));
+    sum.places += 1;
+    sum.created += cleans.created;
+    sum.cancelled += cleans.cancelled;
+    sum.changed += cleans.changed.length;
+    sum.codes += codes.issued + codes.moved + codes.revoked;
+  }
+  if (sum.created + sum.cancelled + sum.changed + sum.codes > 0)
+    deps.log.info({ orgId, ...sum }, "cleaning.planned");
+  return sum;
+}
+
+/** OPS-11 every night, for every customer. */
+export async function nightlyCleans(deps: OpsDeps): Promise<{ orgs: number; created: number }> {
+  const orgs = await orgsWithPlaces(deps.db);
+  let created = 0;
+  await eachOrg(deps.log, "cleaning.nightly", orgs, async (orgId) => {
+    created += (await planAllPlaces(deps, orgId)).created;
   });
+  return { orgs: orgs.length, created };
 }
 
 /**
  * Consumer of booking.revision_applied for operations (RES-4, OPS-1, OPS-3, INV-14):
- * re-plan the property's turnover tasks, tell assignees what changed, and revoke
- * or reissue access credentials when the stay was cancelled or its dates moved.
+ * re-plan the property's turnover tasks, have everybody told who has to hear of the booking and
+ * of cleans that moved (spec 09 §9.11), and have the money and the door codes follow the stay.
  */
 export async function replanOperations(
   deps: OpsDeps,
   event: DomainEvent,
-): Promise<{ created: number; cancelled: number; changed: number; credentials: string }> {
-  const payload = event.payload as { propertyId: string; bookingId?: string; diff: RevisionDiff };
+): Promise<{ created: number; cancelled: number; changed: number; codes: number }> {
+  const { propertyId, ...payload } = event.payload as { propertyId: string; bookingId?: string };
   return asSystem(deps.db, event.orgId, async (tx) => {
-    if (!(await claimEvent(tx, event.orgId, "ops.replan", event.dedupeKey)))
-      return { created: 0, cancelled: 0, changed: 0, credentials: "skipped" };
-    const ops = new DrizzleOperationsRepository(tx, event.orgId);
-    const [prop] = await rawRows<{
-      timezone: string;
-      check_in: string | null;
-      check_out: string | null;
-    }>(
-      tx,
-      sql`select p.timezone, (select check_in_time from policy where property_id = p.id limit 1) as check_in, (select check_out_time from policy where property_id = p.id limit 1) as check_out from property p where p.id = ${payload.propertyId}`,
-    );
-    const today = deps.clock.today(prop?.timezone ?? "UTC");
-    const r = await ops.replan(
-      payload.propertyId,
-      today.minusDays(1).toString(),
-      today.plusDays(PLAN_WINDOW_DAYS).toString(),
-      { checkInTime: prop?.check_in ?? "15:00", checkOutTime: prop?.check_out ?? "10:00" },
-    );
-    for (const c of r.changed)
-      if (c.assigneeId)
-        await notify(deps, tx, event.orgId, {
-          kind: "task_changed",
-          to: c.assigneeId,
-          text: `A turnover you are assigned to changed: ${c.change}`,
-          ref: { taskId: c.id },
-        });
-    // INV-14: the credential follows the stay
-    let credentials = "none";
+    const done = { created: 0, cancelled: 0, changed: 0, codes: 0 };
+    if (!(await claimEvent(tx, event.orgId, "ops.replan", event.dedupeKey))) return done;
+    // the place first, as whoever moves a guest in the console does: nobody waits for the other
+    await new DrizzleRoomsRepository(tx).lockProperty(propertyId);
+    const r = await planPlace(tx, deps.clock, event.orgId, propertyId);
+    Object.assign(done, { ...r, changed: r.changed.length });
+    await askNews(tx, event.orgId);
     const bookingId = payload.bookingId ?? (await bookingIdFromEvent(tx, event));
     if (bookingId) {
-      const active = await ops.activeCredentials(bookingId);
-      const action = credentialActionForDiff(payload.diff, active.length > 0);
-      if (action !== "none") {
-        for (const c of active) {
-          await deps.lock.revoke({
-            unitRef: c.unitId ?? payload.propertyId,
-            providerRef: c.providerRef,
-          });
-          await ops.revokeCredential(
-            c.id,
-            action === "revoke" ? "booking cancelled" : "dates changed",
-          );
-        }
-        if (action === "reissue") {
-          const [b] = await rawRows<{ arrival_date: string; departure_date: string }>(
-            tx,
-            sql`select arrival_date::text, departure_date::text from booking where id = ${bookingId}`,
-          );
-          if (b)
-            for (const c of active)
-              await issueCredential(deps, tx, event.orgId, {
-                propertyId: payload.propertyId,
-                bookingId,
-                unitId: c.unitId,
-                type: c.type,
-                timezone: prop?.timezone ?? "UTC",
-                arrivalDate: b.arrival_date,
-                departureDate: b.departure_date,
-                issuedBy: "system:inv-14",
-              });
-        }
-        credentials = action;
-      }
+      // PAY-6: the money, for a booking a channel changed: what a no-show it cancelled still owes,
+      // and the amounts still to be paid here
+      await followMoney(deps, tx, event.orgId, bookingId);
+      const codes = await planAccess(deps, tx, event.orgId, {
+        propertyId,
+        bookingIds: [bookingId],
+      });
+      done.codes = codes.issued + codes.moved + codes.revoked;
     }
-    deps.log.info(
-      {
-        orgId: event.orgId,
-        propertyId: payload.propertyId,
-        ...r,
-        changed: r.changed.length,
-        credentials,
-      },
-      "ops.replan.done",
-    );
-    return { created: r.created, cancelled: r.cancelled, changed: r.changed.length, credentials };
+    deps.log.info({ orgId: event.orgId, propertyId, ...done }, "ops.replan.done");
+    return done;
+  });
+}
+
+/** A stay moved to another room, or out of its room (to null). */
+export interface RoomChange {
+  bookingId: string;
+  from: string | null;
+  to: string | null;
+}
+
+/**
+ * Consumer of booking.room_changed (CAL-12, INV-14): the code of the old room stops counting and
+ * the stay gets the one of its new room. A stay taken out of its room gets it with the next.
+ */
+export async function followRoomChange(
+  deps: OpsDeps,
+  event: DomainEvent,
+): Promise<{ issued: number; moved: number; revoked: number }> {
+  const { propertyId, changes } = event.payload as { propertyId: string; changes: RoomChange[] };
+  return followStays(deps, event, "ops.room_changed", {
+    propertyId,
+    bookingIds: changes.map((ch) => ch.bookingId),
+  });
+}
+
+/**
+ * Consumer of booking.times_agreed (spec 09 §9.2a): the code opens when the guest was told it
+ * would, and stays the one they were sent.
+ */
+export async function followAgreedTimes(
+  deps: OpsDeps,
+  event: DomainEvent,
+): Promise<{ issued: number; moved: number; revoked: number }> {
+  const { propertyId, bookingId } = event.payload as { propertyId: string; bookingId: string };
+  return followStays(deps, event, "ops.times_agreed", { propertyId, bookingIds: [bookingId] });
+}
+
+async function followStays(
+  deps: OpsDeps,
+  event: DomainEvent,
+  consumer: string,
+  at: { propertyId: string; bookingIds: readonly string[] },
+): Promise<{ issued: number; moved: number; revoked: number }> {
+  return asSystem(deps.db, event.orgId, async (tx) => {
+    if (!(await claimEvent(tx, event.orgId, consumer, event.dedupeKey)))
+      return { issued: 0, moved: 0, revoked: 0 };
+    const done = await planAccess(deps, tx, event.orgId, at);
+    deps.log.info({ orgId: event.orgId, propertyId: at.propertyId, ...done }, `${consumer}.done`);
+    return done;
   });
 }
 
@@ -157,50 +189,7 @@ async function bookingIdFromEvent(tx: Tx, event: DomainEvent): Promise<string | 
   return null;
 }
 
-/** Issue a credential through the lock port and seal it; the plain value never leaves this function except to the caller who displays it once. */
-export async function issueCredential(
-  deps: OpsDeps,
-  tx: Tx,
-  orgId: string,
-  input: {
-    propertyId: string;
-    bookingId: string;
-    unitId: string | null;
-    type: "door_code" | "lockbox" | "smart_lock" | "key_handover";
-    timezone: string;
-    arrivalDate: string;
-    departureDate: string;
-    issuedBy: string;
-  },
-): Promise<{ id: string; value: string; validFrom: string; validTo: string }> {
-  const window = credentialWindow({
-    arrivalDate: input.arrivalDate,
-    departureDate: input.departureDate,
-    timezone: input.timezone,
-  });
-  const issued = await deps.lock.issue({
-    unitRef: input.unitId ?? input.propertyId,
-    bookingId: input.bookingId,
-    window,
-    type: input.type,
-  });
-  const id = Id.next();
-  await new DrizzleOperationsRepository(tx, orgId).insertCredential({
-    id,
-    propertyId: input.propertyId,
-    bookingId: input.bookingId,
-    unitId: input.unitId,
-    type: input.type,
-    valueEnc: await deps.crypto.seal(issued.value),
-    value: issued.value,
-    window,
-    providerRef: issued.providerRef,
-    issuedBy: input.issuedBy,
-  });
-  return { id, value: issued.value, ...window };
-}
-
-/** OPS-4 every minute: escalate unassigned same-day changeovers; each level notifies once. */
+/** OPS-4 every minute: escalate unassigned same-day changeovers; each level is told once. */
 export async function escalateTurnovers(deps: OpsDeps): Promise<{ escalated: number }> {
   const today = deps.clock.now().toString().slice(0, 10);
   const orgs = await withoutTenant(deps.db, (tx) =>
@@ -215,15 +204,10 @@ export async function escalateTurnovers(deps: OpsDeps): Promise<{ escalated: num
       const ops = new DrizzleOperationsRepository(tx, orgId);
       const open = await ops.openSameDayTasks(today);
       for (const e of dueEscalations(open, deps.clock.now().toString())) {
-        const cur = (e.task as (typeof open)[number]).escalatedLevel;
+        const cur = e.task.escalatedLevel;
         if (cur === e.level || cur === "property_manager") continue;
+        // which asks for the people in charge to be told
         await ops.markEscalated(e.task.id, e.level);
-        await notify(deps, tx, orgId, {
-          kind: "turnover_escalation",
-          to: null,
-          text: `Same-day changeover on ${e.task.date} has no cleaner; ${String(Math.max(0, e.minutesLeft))} minutes left in its window (${e.level.replace("_", " ")})`,
-          ref: { taskId: e.task.id, level: e.level },
-        });
         escalated++;
       }
     });

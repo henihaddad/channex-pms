@@ -1,0 +1,125 @@
+import type { HouseAnswers } from "@pms/core";
+import { answersFor, type ThreadAnswers } from "@pms/jobs";
+import type { ActorCtx } from "../with-permission";
+import { mayDo } from "../assistant";
+import { container } from "../container";
+import { assertThreadInProperty, messaging, providerLabel } from "../inbox";
+import { portfolioToday } from "../portfolio-day";
+import { urgentFirst } from "../replies";
+
+/** Guests waiting for an answer (spec 09 §9.2a), with the reply already written. */
+
+export interface GuestsNeed {
+  waiting: number;
+  /** Past the time a channel gives us. */
+  late: number;
+  since: string | null;
+  names: string[];
+}
+
+export async function guestsNeed(ctx: ActorCtx, today: string): Promise<GuestsNeed> {
+  const rows = await waitingThreads(ctx, today);
+  return {
+    waiting: rows.length,
+    late: rows.filter((r) => r.sla.breached).length,
+    since: rows.reduce<string | null>(
+      (min, r) => (r.lastInboundAt && (!min || r.lastInboundAt < min) ? r.lastInboundAt : min),
+      null,
+    ),
+    names: rows.slice(0, 3).map((r) => r.guestName),
+  };
+}
+
+async function waitingThreads(ctx: ActorCtx, today: string) {
+  const c = await container();
+  const repo = await messaging(ctx);
+  return urgentFirst(
+    await repo.list({
+      view: "needs_reply",
+      userId: ctx.userId,
+      nowIso: c.clock.now().toString(),
+      today,
+      propertyId: null,
+      provider: null,
+      search: null,
+    }),
+  );
+}
+
+export interface WaitingGuest {
+  threadId: string;
+  propertyId: string;
+  bookingId: string | null;
+  guest: string;
+  place: string;
+  channel: string;
+  /** What they wrote last, whole. */
+  said: string;
+  at: string;
+  urgency: "now" | "today" | "normal";
+  answers: ThreadAnswers;
+  /** What this place already answers the same way for every guest. */
+  known: HouseAnswers;
+}
+const GUESTS_HERE = 3;
+
+/** The most urgent conversations with the reply already written, to answer without leaving Today. */
+export async function waitingGuests(ctx: ActorCtx): Promise<WaitingGuest[]> {
+  const c = await container();
+  const repo = await messaging(ctx);
+  const nowIso = c.clock.now().toString();
+  const covered = !(await mayDo(ctx, "access_credential:read"));
+  const out: WaitingGuest[] = [];
+  for (const row of (await waitingThreads(ctx, await portfolioToday(ctx))).slice(0, GUESTS_HERE)) {
+    const detail = await repo.detail(row.id, nowIso);
+    const last = detail?.messages.filter((m) => m.direction === "inbound").at(-1);
+    if (!detail || !last) continue;
+    out.push({
+      threadId: row.id,
+      propertyId: row.propertyId,
+      bookingId: row.bookingId,
+      guest: row.guestName,
+      place: row.propertyTitle,
+      channel: providerLabel(row.provider),
+      said: last.body,
+      at: last.sentAt,
+      urgency: row.triage?.urgency ?? "normal",
+      answers: await answersFor(
+        { tx: ctx.tx, orgId: ctx.orgId, crypto: c.crypto, clock: c.clock },
+        detail,
+        ctx.locale,
+        { covered },
+      ),
+      known: (await repo.inboxSettings(row.propertyId)).houseAnswers,
+    });
+  }
+  return out;
+}
+
+/** How long a reply sent from Today can be called back before it leaves. */
+const SECOND_THOUGHT_MS = 30_000;
+
+/**
+ * Queue a reply that waits half a minute first, so "Undo" is a real one. The page lets it go when
+ * the time is over; with the page closed, the worker's next minute does.
+ */
+export async function answerGuest(
+  ctx: ActorCtx,
+  i: { threadId: string; propertyId: string; body: string; asks: string[] },
+): Promise<{ messageId: string }> {
+  await assertThreadInProperty(ctx, i.threadId, i.propertyId);
+  const c = await container();
+  const repo = await messaging(ctx);
+  const now = c.clock.now().toString();
+  const messageId = await repo.queueGuestMessage(i.threadId, {
+    authorType: "staff",
+    authorId: ctx.userId,
+    body: i.body,
+    sentAt: now,
+    scheduledFor: new Date(Date.parse(now) + SECOND_THOUGHT_MS).toISOString(),
+    holdIfReply: true,
+    assist: i.asks.length > 0 ? { by: "guide", asks: i.asks } : null,
+  });
+  await repo.saveDraft(i.threadId, ctx.userId, "");
+  return { messageId };
+}

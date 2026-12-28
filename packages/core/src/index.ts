@@ -3,8 +3,16 @@
 // <module>/: one directory per module of spec 04 §4.2, importable only via its index.
 
 export { Money, CurrencyMismatchError, type Rounding } from "./shared/money.js";
+export { addressLine, type PostalAddress } from "./shared/address.js";
+export { placeName } from "./shared/place-name.js";
+export { amountText } from "./shared/amount-text.js";
+export { frenchSpacing, plainRange } from "./shared/typography.js";
+export { withoutEnding } from "./shared/trim.js";
+export { byText } from "./shared/order.js";
+export { readLanguages, type Reads } from "./shared/reads.js";
 export { LocalDate } from "./shared/local-date.js";
 export { DateRange } from "./shared/date-range.js";
+export { firstAfter, isWithin, localTime, localToInstant, type Hours } from "./shared/zone-time.js";
 export { Occupancy, type OccupancyLimits } from "./shared/occupancy.js";
 export { bookingReference, Id } from "./shared/id.js";
 export { SystemClock, FakeClock, type Clock } from "./shared/clock.js";
@@ -21,10 +29,14 @@ export * from "./channels/index.js";
 export * from "./operations/index.js";
 export * from "./messaging/index.js";
 export * from "./guides/index.js";
+export * from "./assistant/index.js";
 export * from "./replies/index.js";
+export * from "./triage/index.js";
 export * from "./pricing/index.js";
 export * from "./owners/index.js";
 export * from "./analytics/index.js";
 export * from "./booking-engine/index.js";
 export * from "./platform/index.js";
 export * from "./agent/index.js";
+export * from "./mail/index.js";
+export * from "./notify/index.js";

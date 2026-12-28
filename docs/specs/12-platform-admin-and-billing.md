@@ -64,7 +64,9 @@ stateDiagram-v2
 - **Onboarding** — sign-up, org creation, Channex credential entry (or a guided
   Channex account creation), property wizard, first channel connected, first ARI
   push. A visible checklist with progress, because time-to-first-value is the whole
-  adoption story.
+  adoption story. Then what takes work off the host: how guests get in
+  ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)) comes before the messages
+  that tell them.
 - **Suspension** — degraded, not destroyed: **ARI sync keeps running and bookings
   keep being ingested and acknowledged**, while UI access is restricted. Suspending
   sync would cause overbookings and harm guests who did nothing wrong. This is a
@@ -103,7 +105,8 @@ the complimentary plan and self-hosted installs.
 - **Invoicing** — automatic, with VAT/GST handling and reverse charge for EU B2B,
   tax IDs, and PDF delivery.
 - **Dunning** — retry schedule, escalating notices, grace period, then suspension
-  per §12.3.
+  per §12.3. The notices are letters in the account's language with a button to the billing page
+  ([09 §9.5a](./09-messaging-and-inbox.md)).
 - **Self-service** — plan changes with proration, payment method updates, invoice
   history, cancellation with an export prompt (never a retention dark pattern).
 - **Complimentary plan** — a zero-priced plan (`complimentary`, unlimited quotas, no trial)
@@ -124,23 +127,23 @@ and version already attached.
 
 ## 12.7 Plugins and extensibility
 
-The pressure valve that keeps core small ([01 §1.4](./01-vision-and-scope.md#14-what-we-are-explicitly-not)).
+The pressure valve that keeps core small ([01 §1.5](./01-vision-and-scope.md#15-what-we-are-explicitly-not)).
 
 - **Extension points:** domain event subscribers, scheduled jobs, custom dashboard
   widgets, report definitions, message-template functions, provider
-  implementations (payment, notification, LLM, connectivity), settings pages,
+  implementations (payment, notification, connectivity), settings pages,
   webhook transformers.
 - **Manifest** declares permissions requested, extension points used, config
   schema, and compatible core versions. Installation shows the permission grant
-  explicitly.
+  explicitly, and the page of each plugin keeps saying what it hears about and what it may read, how
+  its last deliveries went, and why one failed.
 - **Isolation:** plugins run out-of-process (v1: server-side webhooks and
   containerised workers) with scoped API tokens, per-plugin rate limits, timeouts
   and circuit breakers. **A misbehaving plugin may never delay an ARI push or a
   booking ack.**
 - **Registry:** a signed, versioned index; self-hosters may point at their own.
 - Reference plugins we ship: accounting export (Xero/QuickBooks CSV), Slack
-  notifications, door-lock integration example, competitor rate shopper stub,
-  LLM reply assistant.
+  notifications, door-lock integration example, competitor rate shopper stub.
 - **The directory (§12.7b).** Every extension point and vendor we connect to, listed with
   how far it is built, so a prospect can tell what is real before they buy.
 
@@ -163,7 +166,11 @@ act on: **Connected** (built, keyed on this deployment and in use by this organi
 a channel connection made, a booking site switched on, a pricing import set up, a plugin
 installed), **Available** (can be set up today, including interfaces whose only adapter is
 the built-in stand-in) or **Planned**. `integrationState()` decides; filter chips count each.
-WhatsApp and Home Assistant are listed as planned; the iCal export (closed nights per property, CX-9) is listed as partly built, since importing from iCal is not.
+**Door codes, for any lock** is `partial`: codes are planned, handed to whoever puts them on the door
+and told to the guest ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)), and no lock
+is spoken to yet; it counts as connected once a place has said how guests get in.
+Claude in the inbox ([09 §9.3a](./09-messaging-and-inbox.md)) is listed as built and counts as
+connected once the organization has connected its key. WhatsApp and Home Assistant are listed as planned; the iCal export (closed nights per property, CX-9) is listed as partly built, since importing from iCal is not.
 
 ## 12.8 Upgrades and operations
 

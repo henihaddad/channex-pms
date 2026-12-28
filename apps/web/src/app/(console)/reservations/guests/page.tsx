@@ -5,7 +5,6 @@ import {
   Card,
   Chip,
   Input,
-  LinkButton,
   PageHeader,
   Stat,
   TBody,
@@ -16,8 +15,7 @@ import {
   Tr,
   cn,
 } from "@/components/ui";
-import { dayMonth, money, percent } from "@/lib/format";
-import { channelLook } from "@/lib/channel";
+import { channelLabel, dayMonth, money, percent, commas } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { loadGuests, type GuestPill } from "./guests.actions";
 
@@ -88,14 +86,18 @@ export default async function GuestsPage({
           </Link>
         ))}
         <span className="flex-1" />
-        <form method="get" className="flex items-center gap-2" role="search">
+        <form
+          method="get"
+          className="flex min-w-0 items-center gap-2 max-sm:flex-1 max-sm:basis-48"
+          role="search"
+        >
           {pill !== "all" ? <input type="hidden" name="pill" value={pill} /> : null}
           <Input
             name="q"
             defaultValue={sp.q}
             placeholder={t("search")}
             aria-label={t("search")}
-            className="h-8.5 w-64"
+            className="h-8.5 w-64 max-sm:w-full"
           />
         </form>
         <AnchorButton href="/api/v1/guests/export" size="sm">
@@ -103,7 +105,7 @@ export default async function GuestsPage({
         </AnchorButton>
       </div>
 
-      <Table data-testid="guests-table" className="min-w-[900px]">
+      <Table data-testid="guests-table" className="sm:min-w-[900px]" cards="phone">
         <THead>
           <Tr className="hover:bg-transparent">
             <Th>{t("col.guest")}</Th>
@@ -126,10 +128,11 @@ export default async function GuestsPage({
           ) : null}
           {v.rows.map((g) => (
             <Tr key={g.id} data-guest={g.id}>
-              <Td>
+              <Td card="title">
                 <Link
                   href={g.lastBookingId ? `/reservations/${g.lastBookingId}` : "/reservations"}
                   className="font-semibold text-foreground hover:underline"
+                  data-row
                 >
                   {g.name}
                 </Link>
@@ -151,12 +154,14 @@ export default async function GuestsPage({
                     .join(" · ")}
                 </span>
               </Td>
-              <Td className="tabular-nums">{g.stays}</Td>
-              <Td>{g.properties.join(", ") || "—"}</Td>
-              <Td className="tabular-nums">
+              <Td className="tabular-nums" label={t("col.stays")}>
+                {g.stays}
+              </Td>
+              <Td label={t("col.properties")}>{commas(g.properties, locale) || "—"}</Td>
+              <Td className="tabular-nums" card="aside">
                 {g.value.map((x) => money(x.amountMinor, x.currency, locale)).join(" + ") || "—"}
               </Td>
-              <Td>
+              <Td card="meta">
                 {g.inHouseBookingId ? (
                   <Chip color="info">{t("status.inHouse")}</Chip>
                 ) : g.nextArrival ? (
@@ -171,7 +176,12 @@ export default async function GuestsPage({
                   <Chip color="success">★ {g.lastRating.toFixed(1)}</Chip>
                 ) : null}
               </Td>
-              <Td>{[...new Set(g.channels.map((c) => channelLook(c).label))].join(", ") || "—"}</Td>
+              <Td label={t("col.via")}>
+                {commas(
+                  [...new Set(g.channels.map((c) => channelLabel(c, t("direct"))))],
+                  locale,
+                ) || "—"}
+              </Td>
             </Tr>
           ))}
         </TBody>
@@ -196,7 +206,7 @@ export default async function GuestsPage({
 
       <Card title={t("winBack.title")} description={t("winBack.lead")}>
         <div className="flex flex-wrap items-center gap-3">
-          <LinkButton href="/inbox/automation">{t("winBack.open")}</LinkButton>
+          <AnchorButton href="/api/v1/guests/export?said=yes">{t("winBack.open")}</AnchorButton>
           <span className="text-sm text-muted">{t("winBack.audience", { n: v.winBack })}</span>
         </div>
       </Card>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
-import { AuthError, ThrottleError, TransientError } from "@pms/core";
+import { AuthError, ThrottleError, TransientError, ValidationError } from "@pms/core";
 import { ChannexProvider, maskPan, parseTestResult, pushResult } from "./provider.js";
 import { loadFixtures, ReplayTransport } from "../transport/fixtures.js";
 
@@ -15,6 +15,44 @@ function provider() {
 }
 
 describe("ChannexProvider contract (fixtures)", () => {
+  it("finds a property again by its title, and never one that belongs to somebody else (PROV-3)", async () => {
+    const spec = {
+      title: "Sea View",
+      currency: "EUR",
+      timezone: "Europe/Lisbon",
+      settings: { state_length: 730 },
+    };
+    const first = "aaaaaaaa-0000-4000-8000-000000000001";
+    const second = "aaaaaaaa-0000-4000-8000-000000000002";
+    // a retry after a lost response: the one it created is there, linked to nobody
+    const retry = provider();
+    expect(await retry.p.ensureProperty(spec, meta, async () => false)).toEqual({ id: first });
+    expect(retry.http.calls).toHaveLength(1);
+    // the first is another customer's: pass it over
+    const theirs = provider();
+    expect(await theirs.p.ensureProperty(spec, meta, async (id) => id === first)).toEqual({
+      id: second,
+    });
+    // both are taken: a property of its own
+    const own = provider();
+    const taken = new Set([first, second]);
+    expect(await own.p.ensureProperty(spec, meta, async (id) => taken.has(id))).toEqual({
+      id: "aaaaaaaa-0000-4000-8000-000000000003",
+    });
+    expect(own.http.calls.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/api/v1/properties",
+      body: {
+        property: {
+          title: "Sea View",
+          currency: "EUR",
+          timezone: "Europe/Lisbon",
+          settings: { state_length: 730 },
+        },
+      },
+    });
+  });
+
   it("pushes availability with date ranges and reads task ids", async () => {
     const { p, http } = provider();
     const r = await p.pushAvailability(
@@ -243,6 +281,28 @@ describe("ChannexProvider contract (fixtures)", () => {
     });
   });
 
+  it("tells Booking.com about a no-show and a dead card the way the Reporting API describes", async () => {
+    const { p, http } = provider();
+    const ref = { id: "0e3a1c5f-6b1d-4a56-9d0e-6a1f4a0c7b11" };
+    await p.reportBooking(ref, { kind: "no_show", waivedFees: true }, meta);
+    await p.reportBooking(ref, { kind: "invalid_card" }, meta);
+    await p.reportBooking(ref, { kind: "cancel_invalid_card" }, meta);
+    expect(http.calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      ["POST", `/api/v1/bookings/${ref.id}/no_show`, { no_show_report: { waived_fees: true } }],
+      // "Payload should be empty."
+      ["POST", `/api/v1/bookings/${ref.id}/invalid_card`, undefined],
+      ["POST", `/api/v1/bookings/${ref.id}/cancel_due_invalid_card`, undefined],
+    ]);
+    // a booking of another channel is refused, which is no reason to try again
+    await expect(
+      p.reportBooking(
+        { id: "7d0c2b9a-52f4-4f0e-8a53-0a8c1f0f7e22" },
+        { kind: "no_show", waivedFees: false },
+        meta,
+      ),
+    ).rejects.toThrow(ValidationError);
+  });
+
   it("classifies errors per spec 05 §5.10", async () => {
     const { p } = provider();
     await expect(p.ensureGroup({ title: "x" }, meta)).rejects.toBeInstanceOf(AuthError);
@@ -391,6 +451,7 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
             pricingType: "Standard",
             primaryOcc: true,
             readonly: false,
+            markupBps: 1500,
           },
         ],
       },
@@ -418,6 +479,7 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
                 pricing_type: "Standard",
                 primary_occ: true,
                 readonly: false,
+                derived_option: { rate: [["increase_by_percent", "15.00"]] },
               },
             },
           ],
@@ -448,6 +510,25 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
     expect(gap).toEqual({ ready: false, issues: ["Channel Mapping: required"], inactive: true });
   });
 
+  it("knows which channels hand over the reservations they already have, and asks for all of them (CH-11)", async () => {
+    const { p, http } = provider();
+    const channel = "ca4ac55f-3be1-4039-9542-21e8285ffbf9";
+    expect(await p.checkReadiness({ id: channel }, meta)).toMatchObject({
+      ready: true,
+      handsOverReservations: true,
+    });
+    // the action is named by the connection itself: one that lists none has none
+    expect(
+      await p.checkReadiness({ id: "7c0e2b1a-0000-4000-8000-000000000001" }, meta),
+    ).not.toHaveProperty("handsOverReservations");
+    await p.loadFutureReservations({ id: channel }, meta);
+    expect(http.calls.at(-1)).toMatchObject({
+      method: "POST",
+      path: `/api/v1/channels/${channel}/execute/load_future_reservations`,
+      body: {},
+    });
+  });
+
   it("test_connection: a 200 with success false is a failed test (docs, recorded on staging)", async () => {
     const { p } = provider();
     const r = await p.testConnection(
@@ -467,6 +548,61 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
     });
   });
 
+  it("puts a markup on one mapping and sends every other back as it was read", async () => {
+    const { p, http } = provider();
+    const CH = "5b0f6c1e-7d2a-4f83-9c55-1e8a4d3b2f60";
+    const mine = { ratePlanId: "a35f1fd4-63c6-4fbc-8fbe-359869bd9958", listingId: "12345678" };
+    const after = await p.setMarkup({ id: CH }, [{ ...mine, bps: 1770 }], meta);
+    expect(after.map((m) => [m.listingId, m.markupBps])).toEqual([
+      ["12345678", 1770],
+      ["87654321", 1500],
+    ]);
+    expect(http.calls.map((c) => c.method)).toEqual(["GET", "PUT"]);
+    expect(http.calls[1]).toMatchObject({ path: `/api/v1/channels/${CH}` });
+    // no `settings` of the connection and no `properties`: what is left out is kept
+    expect(http.calls[1]?.body).toEqual({
+      channel: {
+        channel: "AirBNB",
+        rate_plans: [
+          {
+            rate_plan_id: mine.ratePlanId,
+            settings: {
+              listing_id: "12345678",
+              published: true,
+              availability_rule: { default_min_nights: 2 },
+              derived_option: { rate: [["increase_by_percent", "17.70"]] },
+            },
+          },
+          {
+            rate_plan_id: "2a0c416b-d8e6-4950-b52e-e7821030fd9d",
+            settings: {
+              listing_id: 87654321,
+              published: true,
+              derived_option: { rate: [["increase_by_percent", "15.00"]] },
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  it("takes a markup off with an empty rule, and asks for nothing when nothing changes", async () => {
+    const { p, http } = provider();
+    const CH = "5b0f6c1e-7d2a-4f83-9c55-1e8a4d3b2f60";
+    const other = { ratePlanId: "2a0c416b-d8e6-4950-b52e-e7821030fd9d", listingId: "87654321" };
+    await p.setMarkup({ id: CH }, [{ ...other, bps: 1500 }], meta);
+    expect(http.calls.map((c) => c.method)).toEqual(["GET"]);
+    await p.setMarkup({ id: CH }, [{ ...other, bps: 0 }], meta);
+    const sent = http.calls[2]?.body as {
+      channel: { rate_plans: Array<{ settings: Record<string, unknown> }> };
+    };
+    expect(sent.channel.rate_plans[1]?.settings).toEqual({
+      listing_id: 87654321,
+      published: true,
+      derived_option: {},
+    });
+  });
+
   it("replaces the mapping set with PUT /channels/{id} and deletes a connection with DELETE", async () => {
     const { p, http } = provider();
     const CH = "7c0e2b1a-0000-4000-8000-000000000001";
@@ -483,6 +619,7 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
             pricingType: "Standard",
             primaryOcc: true,
             readonly: false,
+            markupBps: 1500,
           },
         ],
       },
@@ -504,6 +641,7 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
                 pricing_type: "Standard",
                 primary_occ: true,
                 readonly: false,
+                derived_option: { rate: [["increase_by_percent", "15.00"]] },
               },
             },
           ],
@@ -545,6 +683,7 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
             roomCode: "12345",
             rateCode: "12345-STD",
             occupancy: 2,
+            markupBps: 0,
           },
         ],
       },
@@ -609,8 +748,22 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
     expect(http.calls[1]?.body).toEqual({
       mapping: { rate_plan_id: "rp-remote-1", settings: { listing_id: "12345678" } },
     });
+    await p.mapListing(
+      { id: CHANNEL },
+      { ratePlanId: "rp-remote-1", listingId: "12345678", markupBps: 1550 },
+      meta,
+    );
+    expect(http.calls[2]?.body).toEqual({
+      mapping: {
+        rate_plan_id: "rp-remote-1",
+        settings: {
+          listing_id: "12345678",
+          derived_option: { rate: [["increase_by_percent", "15.50"]] },
+        },
+      },
+    });
     await p.loadFutureReservations({ id: CHANNEL }, meta, "12345678");
-    expect(http.calls[2]).toMatchObject({
+    expect(http.calls[3]).toMatchObject({
       method: "POST",
       path: `/api/v1/channels/${CHANNEL}/execute/load_future_reservations`,
       body: { listing_id: "12345678" },
@@ -643,10 +796,104 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
       ["2026-10-03", true, 160, 2],
     ]);
     await p.removeMapping({ id: CHANNEL }, "8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e", meta);
-    expect(http.calls[5]).toMatchObject({
+    expect(http.calls[6]).toMatchObject({
       method: "DELETE",
       path: `/api/v1/channels/${CHANNEL}/mappings/8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e`,
     });
+  });
+
+  it("reads what a listing charges on Airbnb and changes it, leaving what we do not manage", async () => {
+    const { p, http } = provider();
+    const { pricing } = await p.getChannelListingDetails({ id: CHANNEL }, "12345678", meta);
+    expect(pricing).toEqual({
+      currency: "EUR",
+      defaultDailyPrice: 140,
+      weekendPrice: 160,
+      guestsIncluded: 2,
+      pricePerExtraPerson: 10,
+      fees: [
+        {
+          type: "PASS_THROUGH_CLEANING_FEE",
+          amountType: "flat",
+          amount: 40,
+          charge: "PER_GROUP",
+          period: "PER_BOOKING",
+          offline: false,
+        },
+        {
+          type: "PASS_THROUGH_ELECTRICITY_FEE",
+          amountType: "flat",
+          amount: 1,
+          charge: "PER_GROUP",
+          period: "PER_BOOKING",
+          offline: true,
+          unit: "PER_KILOWATT_HOUR",
+        },
+      ],
+      rules: [{ type: "STAYED_AT_LEAST_X_DAYS", percent: 10, days: 7 }],
+      taxes: [
+        {
+          tax_type: "pass_through_tourist_tax",
+          amount: 2,
+          amount_type: "flat_per_guest_per_night",
+          attestation: true,
+          no_business_tax_id_declaration: true,
+          no_tot_registration_id_declaration: true,
+        },
+      ],
+    });
+    const next = {
+      ...pricing!,
+      guestsIncluded: 4,
+      pricePerExtraPerson: 12,
+      fees: [{ ...pricing!.fees[0]!, amount: 60 }, pricing!.fees[1]!],
+      rules: [{ type: "STAYED_AT_LEAST_X_DAYS" as const, percent: 12.5, days: 7 }],
+    };
+    const after = await p.setListingPricing(
+      { id: CHANNEL },
+      "8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+      next,
+      meta,
+    );
+    expect(http.calls[1]).toMatchObject({
+      method: "PUT",
+      path: `/api/v1/channels/${CHANNEL}/mappings/8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e/pricing_settings`,
+    });
+    // every required key of Mappings.PricingSettingsInput, and the fees that are not ours as they came
+    expect(http.calls[1]?.body).toEqual({
+      pricing_settings: {
+        currency: "EUR",
+        default_daily_price: 140,
+        weekend_price: 160,
+        guests_included: 4,
+        price_per_extra_person: 12,
+        pass_through_taxes: pricing!.taxes,
+        standard_fees: [
+          {
+            fee_type: "PASS_THROUGH_CLEANING_FEE",
+            amount_type: "flat",
+            amount: 60,
+            charge_type: "PER_GROUP",
+            charge_period: "PER_BOOKING",
+            offline: false,
+          },
+          {
+            fee_type: "PASS_THROUGH_ELECTRICITY_FEE",
+            amount_type: "flat",
+            amount: 1,
+            charge_type: "PER_GROUP",
+            charge_period: "PER_BOOKING",
+            offline: true,
+            fee_unit_type: "PER_KILOWATT_HOUR",
+          },
+        ],
+        default_pricing_rules: [
+          { rule_type: "STAYED_AT_LEAST_X_DAYS", price_change: 12.5, threshold_one: 7 },
+        ],
+      },
+    });
+    expect(after).toMatchObject({ guestsIncluded: 4, pricePerExtraPerson: 12 });
+    expect(after.fees).toHaveLength(1);
   });
 
   it("reads a thread's conversation from its own collection, oldest first", async () => {

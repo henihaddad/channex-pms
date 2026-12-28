@@ -10,6 +10,8 @@ export interface PaymentIntentRequest {
   description: string;
   idempotencyKey: string;
   metadata: Record<string, string>;
+  /** Keep the card for later amounts of the same stay; the guest agreed to it (PAY-8). */
+  keepFor?: { name: string; email: string };
 }
 export type PaymentIntentStatus = "succeeded" | "requires_action" | "requires_capture" | "failed";
 export interface PaymentIntent {
@@ -18,9 +20,13 @@ export interface PaymentIntent {
   /** For SCA: what the browser must do next; opaque to us. */
   nextAction?: string;
   failureReason?: string;
+  /** The card kept for later, when that was asked for: the provider's reference, stored sealed. */
+  savedCard?: string;
 }
 export interface PaymentProvider {
   readonly kind: string;
+  /** Whether a card can be kept, and charged later without the guest there (PAY-8). */
+  readonly keepsCards?: boolean;
   /**
    * `fields`: the card is entered in the provider's hosted field on our page and arrives as a
    * token. `redirect`: the guest pays on the provider's hosted page; `createIntent` answers
@@ -36,21 +42,41 @@ export interface PaymentProvider {
    */
   confirmIntent(intentId: string): Promise<PaymentIntent>;
   capture(intentId: string, amountMinor?: number): Promise<PaymentIntent>;
+  /** Let go of an amount that is only held, so it never leaves the guest's card. */
+  release?(intentId: string): Promise<{ released: boolean }>;
   refund(
     intentId: string,
     amountMinor: number,
     idempotencyKey: string,
   ): Promise<{ refundId: string; status: "succeeded" | "failed" }>;
+  /** Keep a card and charge nothing: the guarantee of a stay that is paid later. */
+  keepCard?(req: KeepCardRequest): Promise<PaymentIntent>;
+  /**
+   * Charge a card kept earlier. The guest is not there: a bank that wants them to approve it
+   * answers `failed`, and the guest is asked to pay on their own page instead.
+   */
+  chargeSaved?(savedCard: string, req: SavedCardCharge): Promise<PaymentIntent>;
 }
+export type KeepCardRequest = Pick<
+  PaymentIntentRequest,
+  "paymentMethodToken" | "idempotencyKey" | "metadata"
+> & { keepFor: { name: string; email: string } };
+export type SavedCardCharge = Pick<
+  PaymentIntentRequest,
+  "amountMinor" | "currency" | "description" | "idempotencyKey" | "metadata"
+>;
 
 /**
  * In-memory provider for tests and the demo: a token containing "decline" fails,
- * one containing "3ds" needs an action first, everything else succeeds. Idempotent per key.
+ * one containing "3ds" needs an action first, everything else succeeds. A card kept from a
+ * token containing "later" is good once and declined when charged again. Idempotent per key.
  */
 export class FakePaymentProvider implements PaymentProvider {
   readonly kind = "fake";
+  readonly keepsCards = true;
   readonly intents = new Map<string, PaymentIntent & { req: PaymentIntentRequest }>();
   readonly refunds: Array<{ intentId: string; amountMinor: number }> = [];
+  private readonly refundIds = new Map<string, string>();
   private seq = 0;
   async createIntent(req: PaymentIntentRequest): Promise<PaymentIntent> {
     const existing = [...this.intents.values()].find(
@@ -72,9 +98,28 @@ export class FakePaymentProvider implements PaymentProvider {
       req,
       ...(status === "failed" ? { failureReason: "card_declined" } : {}),
       ...(status === "requires_action" ? { nextAction: "3ds:fake" } : {}),
+      ...(req.keepFor && status !== "failed"
+        ? { savedCard: `card:${req.paymentMethodToken}` }
+        : {}),
     };
     this.intents.set(intentId, intent);
     return strip(intent);
+  }
+  async keepCard(req: KeepCardRequest): Promise<PaymentIntent> {
+    return this.createIntent({
+      ...req,
+      amountMinor: 0,
+      currency: "EUR",
+      capture: "automatic",
+      description: "card kept",
+    });
+  }
+  async chargeSaved(savedCard: string, req: SavedCardCharge): Promise<PaymentIntent> {
+    return this.createIntent({
+      ...req,
+      paymentMethodToken: savedCard.includes("later") ? "decline" : savedCard,
+      capture: "automatic",
+    });
   }
   async confirmIntent(intentId: string): Promise<PaymentIntent> {
     const i = this.intents.get(intentId);
@@ -89,12 +134,23 @@ export class FakePaymentProvider implements PaymentProvider {
     if (i.status === "requires_capture") i.status = "succeeded";
     return strip(i);
   }
+  async release(intentId: string): Promise<{ released: boolean }> {
+    const i = this.intents.get(intentId);
+    if (i?.status !== "requires_capture") return { released: false };
+    this.intents.delete(intentId);
+    return { released: true };
+  }
   async refund(
     intentId: string,
     amountMinor: number,
+    idempotencyKey: string,
   ): Promise<{ refundId: string; status: "succeeded" | "failed" }> {
+    const made = this.refundIds.get(idempotencyKey);
+    if (made) return { refundId: made, status: "succeeded" };
     this.refunds.push({ intentId, amountMinor });
-    return { refundId: `re_fake_${String(this.refunds.length)}`, status: "succeeded" };
+    const refundId = `re_fake_${String(this.refunds.length)}`;
+    this.refundIds.set(idempotencyKey, refundId);
+    return { refundId, status: "succeeded" };
   }
 }
 const strip = (i: PaymentIntent & { req?: PaymentIntentRequest }): PaymentIntent => ({
@@ -102,6 +158,8 @@ const strip = (i: PaymentIntent & { req?: PaymentIntentRequest }): PaymentIntent
   status: i.status,
   ...(i.nextAction ? { nextAction: i.nextAction } : {}),
   ...(i.failureReason ? { failureReason: i.failureReason } : {}),
+  // like the real ones: a card is kept once the payment has gone through
+  ...(i.savedCard && i.status !== "requires_action" ? { savedCard: i.savedCard } : {}),
 });
 
 /**

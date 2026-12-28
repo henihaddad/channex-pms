@@ -1,27 +1,18 @@
 "use server";
 
-import { sql, rawRows } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
+import { portfolioZone } from "@/server/portfolio-day";
+import { activity, actors, type ActivityQuery } from "@/server/activity";
 
-export interface AuditRow {
-  seq: number;
-  action: string;
-  actor: { type: string; id: string; label?: string; via?: "api_key" | "app" };
-  subject: { kind: string; id: string };
-  surface: string;
-  occurredAt: string;
-  hash: string;
-}
-
-export const listAudit = withPermission<[{ limit?: number }], AuditRow[]>(
-  "audit:read",
-  { scope: "organization", audit: false },
-  async (ctx, input) =>
-    rawRows<AuditRow>(
-      ctx.tx,
-      sql`select seq, action, actor, subject, surface, occurred_at as "occurredAt", hash from audit_log order by seq desc limit ${input.limit ?? 100}`,
-    ),
-);
+/** A page of the log with everybody who can stand in it. */
+export const loadActivity = withPermission<
+  [ActivityQuery],
+  Awaited<ReturnType<typeof activity>> & Awaited<ReturnType<typeof actors>> & { zone: string }
+>("audit:read", { scope: "organization", audit: false }, async (ctx, query) => ({
+  ...(await activity(ctx, query)),
+  ...(await actors(ctx)),
+  zone: await portfolioZone(ctx),
+}));
 
 export const verifyAudit = withPermission<
   [],

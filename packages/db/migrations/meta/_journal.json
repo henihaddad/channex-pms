@@ -225,6 +225,146 @@
       "when": 1794327447323,
       "tag": "0031_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798371282101,
+      "tag": "0032_smart_pricing",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798372988207,
+      "tag": "0033_calendar_rooms",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798378383928,
+      "tag": "0034_inbox_copilot",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798381871641,
+      "tag": "0035_remote_property_owner",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798383927023,
+      "tag": "0036_inbox_assistant",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798385581721,
+      "tag": "0037_remote_property_once",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798387459338,
+      "tag": "0038_alert_params",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798388797648,
+      "tag": "0039_room_nights",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798392335602,
+      "tag": "0040_direct_money",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798398402648,
+      "tag": "0041_channel_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798402495834,
+      "tag": "0042_listing_fees",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798405763905,
+      "tag": "0043_channel_markup",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798417133194,
+      "tag": "0044_booking_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798429985207,
+      "tag": "0045_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798444798567,
+      "tag": "0046_cleaning_plan",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798460143210,
+      "tag": "0047_indexes_for_every_question",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798464734256,
+      "tag": "0048_earlier_reservations",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798467334676,
+      "tag": "0049_automatic_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798468108971,
+      "tag": "0050_door_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798477581294,
+      "tag": "0051_way_in",
+      "breakpoints": true
     }
   ]
 }

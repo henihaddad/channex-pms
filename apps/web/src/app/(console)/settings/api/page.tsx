@@ -44,12 +44,16 @@ export default async function ApiSettingsPage() {
             empty={t("empty")}
             columns={[
               t("colName"),
-              t("colAccess"),
+              { label: t("colAccess"), card: "aside" },
               t("colKey"),
               t("colCreated"),
               t("colLastUsed"),
               t("colCreatedBy"),
-              { label: <span className="sr-only">{t("colActions")}</span>, align: "end" },
+              {
+                label: <span className="sr-only">{t("colActions")}</span>,
+                align: "end",
+                card: "wide",
+              },
             ]}
             rowKey={(_r, i) => keys[i]!.id}
             rows={keys.map((k) => [
@@ -96,11 +100,15 @@ export default async function ApiSettingsPage() {
             empty={t("appsEmpty")}
             columns={[
               t("colApp"),
-              t("colAccess"),
+              { label: t("colAccess"), card: "aside" },
               t("colConnected"),
               t("colLastUsed"),
               t("colApprovedBy"),
-              { label: <span className="sr-only">{t("colActions")}</span>, align: "end" },
+              {
+                label: <span className="sr-only">{t("colActions")}</span>,
+                align: "end",
+                card: "wide",
+              },
             ]}
             rowKey={(_r, i) => apps[i]!.grantId}
             rows={apps.map((a) => [

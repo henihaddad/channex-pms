@@ -277,7 +277,17 @@ export interface ChannelSpec extends ConnectionSettings {
     /** Exactly one mapping per room + rate pair sends availability and restrictions. */
     primaryOcc?: boolean;
     readonly?: boolean;
+    /** What the channel adds to the rate plan's price, in basis points; left out: nothing. */
+    markupBps?: number;
   }>;
+}
+
+/** The markup one mapping gets from now on; 0 takes it off (docs: Channel API, `derived_option`). */
+export interface MarkupChange {
+  ratePlanId: string;
+  /** Airbnb: the listing, since its connection holds the listings of every property. */
+  listingId?: string;
+  bps: number;
 }
 
 /** Changes to an existing connection (docs: Channel API › PUT /channels/{id}). */
@@ -301,6 +311,8 @@ export interface Readiness {
   inactive?: boolean;
   /** Channex removes an inactive connection 30 days after deactivation; the date it will do so. */
   expectedRemovalDate?: string;
+  /** The channel hands over the reservations it already has when asked (`loadFutureReservations`). */
+  handsOverReservations?: boolean;
 }
 
 /** What the provider needs to start Airbnb's authorisation on our behalf (Channex: connection link). */
@@ -342,6 +354,46 @@ export interface RemoteListingDetails {
   /** Photo URLs in Airbnb's order. */
   photos: string[];
   amenities: string[];
+  /** What the listing charges besides its nightly prices, when Airbnb reports it. */
+  pricing?: ListingPricing;
+}
+
+/**
+ * What a listing charges on Airbnb besides the calendar's prices (docs: Airbnb API, Pricing
+ * Settings): fees, guests included, discounts, taxes. Amounts are whole units of the currency.
+ * What we do not manage is carried as it came and goes back unchanged.
+ */
+export interface ListingPricing {
+  currency: string;
+  defaultDailyPrice: number;
+  weekendPrice: number | null;
+  guestsIncluded: number;
+  /** A night, for each guest above `guestsIncluded`; 0 for no charge. */
+  pricePerExtraPerson: number;
+  fees: ListingFee[];
+  rules: ListingRule[];
+  /** Occupancy taxes the host attests to on Airbnb. */
+  taxes: Record<string, unknown>[];
+}
+
+export interface ListingFee {
+  /** `PASS_THROUGH_CLEANING_FEE`, `PASS_THROUGH_PET_FEE`… */
+  type: string;
+  amountType: "flat" | "percent";
+  amount: number;
+  charge: "PER_GROUP" | "PER_PERSON" | "PER_PET";
+  period: "PER_BOOKING" | "PER_NIGHT";
+  /** Paid at the property instead of with the booking. */
+  offline?: boolean;
+  /** Electricity, water: what one unit is. */
+  unit?: string;
+}
+
+export interface ListingRule {
+  type: "STAYED_AT_LEAST_X_DAYS" | "BOOKED_WITHIN_AT_MOST_X_DAYS" | "BOOKED_BEYOND_AT_LEAST_X_DAYS";
+  /** Percent off, at most two decimals. */
+  percent: number;
+  days: number;
 }
 
 /** One day of a listing's calendar as Airbnb holds it: the host's current prices and blocks. */
@@ -362,6 +414,19 @@ export interface RemoteListingCalendar {
 }
 
 /** A channel connection as the provider holds it, for mirroring connections made in the provider's own UI. */
+export interface RemoteMapping {
+  /** The mapping's own id on the provider, needed to remove it. */
+  id?: string;
+  ratePlanId: string;
+  roomCode?: string;
+  rateCode?: string;
+  occupancy?: number;
+  /** Airbnb: the listing this mapping sells. */
+  listingId?: string;
+  /** What the channel adds to the rate plan's price; null when it follows a rule we did not write. */
+  markupBps: number | null;
+}
+
 export interface RemoteChannel {
   id: string;
   adapterCode: string;
@@ -370,16 +435,7 @@ export interface RemoteChannel {
   /** docs: Channel API — present on Google Hotel ARI connections only; absent elsewhere. */
   status?: "active" | "pending" | "temporal_error" | "permanent_error";
   /** Provider-side rate plan ids the connection maps, with the channel's codes where known. */
-  mappings: Array<{
-    /** The mapping's own id on the provider, needed to remove it. */
-    id?: string;
-    ratePlanId: string;
-    roomCode?: string;
-    rateCode?: string;
-    occupancy?: number;
-    /** Airbnb: the listing this mapping sells. */
-    listingId?: string;
-  }>;
+  mappings: RemoteMapping[];
 }
 
 export interface ThreadQuery {
@@ -539,6 +595,12 @@ export interface ReviewPage {
   }>;
 }
 
+/** What a property may tell the OTA about a booking (docs: Reporting API; Booking.com only). */
+export type BookingReport =
+  | { kind: "no_show"; waivedFees: boolean }
+  | { kind: "invalid_card" }
+  | { kind: "cancel_invalid_card" };
+
 /**
  * The connectivity port (spec 04 §4.3). Channex is the reference provider;
  * FakeProvider simulates it, including the failures that matter (CX-1..CX-8).
@@ -546,7 +608,16 @@ export interface ReviewPage {
 export interface ConnectivityProvider {
   // provisioning
   ensureGroup(g: GroupSpec, meta: CallMeta): Promise<ProviderRef>;
-  ensureProperty(p: PropertySpec, meta: CallMeta): Promise<ProviderRef>;
+  /**
+   * Find the property by its title, or create it (PROV-3). One provider account can hold the
+   * properties of many customers, and titles repeat ("Sea View"): a match that `linkedElsewhere`
+   * claims for another property is passed over, never shared.
+   */
+  ensureProperty(
+    p: PropertySpec,
+    meta: CallMeta,
+    linkedElsewhere?: (remoteId: string) => Promise<boolean>,
+  ): Promise<ProviderRef>;
   ensureRoomType(rt: RoomTypeSpec, meta: CallMeta): Promise<ProviderRef>;
   ensureRatePlan(rp: RatePlanSpec, meta: CallMeta): Promise<ProviderRef>;
   ensureWebhook(w: WebhookSpec, meta: CallMeta): Promise<ProviderRef>;
@@ -599,17 +670,35 @@ export interface ConnectivityProvider {
     range: { from: string; to: string },
     meta: CallMeta,
   ): Promise<RemoteListingCalendar>;
+  /** Airbnb: change what a mapped listing charges besides its nightly prices; answers with what it has then. */
+  setListingPricing(
+    ref: ProviderRef,
+    mappingId: string,
+    next: ListingPricing,
+    meta: CallMeta,
+  ): Promise<ListingPricing>;
   /** Map one listing to one rate plan on an Airbnb connection (asynchronous on the provider side). */
   mapListing(
     ref: ProviderRef,
-    mapping: { ratePlanId: string; listingId: string },
+    mapping: { ratePlanId: string; listingId: string; markupBps?: number },
     meta: CallMeta,
   ): Promise<ProviderRef>;
+  /**
+   * Change what a connection adds to the prices of these rate plans, leaving every other mapping
+   * and setting as it is; answers with the mappings it has then. The provider sends all prices
+   * again. Never two at once on one connection: the whole mapping set is written back.
+   */
+  setMarkup(
+    ref: ProviderRef,
+    changes: readonly MarkupChange[],
+    meta: CallMeta,
+  ): Promise<RemoteMapping[]>;
   /** Remove one rate plan mapping from a connection (Airbnb: un-map a listing). */
   removeMapping(ref: ProviderRef, mappingId: string, meta: CallMeta): Promise<void>;
   /**
-   * Import the account's future reservations after activation, without guest notifications.
-   * Per listing when one is given (the provider's preferred form), else every mapped listing.
+   * Bring in the future reservations a channel already has: those made before it was connected or
+   * while it was paused. Per listing when one is given (Airbnb's preferred form), else all of the
+   * connection. They arrive in the booking feed like any other, a little later.
    */
   loadFutureReservations(ref: ProviderRef, meta: CallMeta, listingId?: string): Promise<void>;
   // reservations
@@ -623,6 +712,8 @@ export interface ConnectivityProvider {
   getBooking(ref: ProviderRef, meta: CallMeta): Promise<BookingRevisionPayload>;
   /** One revision by its own id, the pull a booking webhook asks for (docs: Get Booking Revision by ID). */
   getBookingRevision(ref: ProviderRef, meta: CallMeta): Promise<BookingRevisionPayload>;
+  /** Tell the OTA that a guest did not come or that their card does not work (docs: Reporting API). */
+  reportBooking(ref: ProviderRef, report: BookingReport, meta: CallMeta): Promise<void>;
   // messaging + reviews
   listThreads(q: ThreadQuery, meta: CallMeta): Promise<ThreadPage>;
   sendMessage(m: OutboundMessage, meta: CallMeta): Promise<ProviderRef>;

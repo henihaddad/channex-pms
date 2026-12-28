@@ -13,21 +13,27 @@ What to watch, what runs when, and where to look when something is off.
 
 ## Scheduled jobs (worker)
 
-| Job                                                                             | When         | What                                                       |
-| ------------------------------------------------------------------------------- | ------------ | ---------------------------------------------------------- |
-| `booking.ack_sweep`, `booking.poll`                                             | every minute | Acknowledge stored revisions; pull the feed (BK-3, HOOK-6) |
-| `holds.expire`                                                                  | every minute | Release expired booking-engine holds (BE-5)                |
-| `messages.poll`                                                                 | 2 min        | Mirror threads for properties without webhooks             |
-| `automation.tick`, `ops.escalate`                                               | every minute | Guest automation, turnover escalation                      |
-| `plugins.deliver`, `ops.jobs`                                                   | 30 s         | Signed plugin deliveries; operator-requested jobs          |
-| `exports.run`                                                                   | every minute | Build requested data exports                               |
-| `otb.snapshot`, `daily_close`, `payouts.poll`, `reviews.sweep`                  | hourly       | Snapshots, night audit, payouts, reviews                   |
-| `horizon.extend`                                                                | 02:15        | Roll the 730-day ARI horizon                               |
-| `usage.meter`                                                                   | 02:45        | Active-unit metering (hosted)                              |
-| `reconcile.nightly`                                                             | 03:30        | Read every cell back and repair drift                      |
-| `tenants.purge`                                                                 | 03:15        | Purge tenants 30 days into offboarding                     |
-| `rollups.nightly`, `statements.sweep`, `statements.autosend`, `retention.purge` | 04:00–04:40  | Analytics, owner statements, retention                     |
-| `billing.close`, `dunning.run`                                                  | 05:00, 05:30 | Period invoices, dunning and trial expiry (hosted)         |
+| Job                                                                                  | When (UTC)   | What                                                                             |
+| ------------------------------------------------------------------------------------ | ------------ | -------------------------------------------------------------------------------- |
+| `heartbeat`, `booking.ack_sweep`, `booking.poll`                                     | every minute | Life sign; acknowledge stored revisions; pull the feed (BK-3, HOOK-6)            |
+| `holds.expire`                                                                       | every minute | Release expired booking-engine holds (BE-5)                                      |
+| `automation.tick`, `ops.escalate`                                                    | every minute | Automatic messages and answers; changeovers nobody has (OPS-4)                   |
+| `notify.tick`                                                                        | every minute | Notifications that are due, and what no event announced (NOTIFY-5)               |
+| `exports.run`                                                                        | every minute | Build requested data exports                                                     |
+| `provisioning.sweep`, `plugins.deliver`, `ops.jobs`                                  | 30 s         | Properties still being set up; signed plugin deliveries; operator-requested jobs |
+| `messages.poll`, `requests.poll`                                                     | 2 min        | Threads and Airbnb requests for properties without webhooks                      |
+| `channel.health_poll`, `booking_rules.tick`                                          | 5 min        | Connections that stopped; nights that open or close by a booking rule            |
+| `ari.sweep`                                                                          | 5 min        | Sends again what is still on its way to the channels and was asked for by nobody |
+| `alerts.compute`, `payments.collect`                                                 | 15 min       | Alerts; guests' payments that fall due                                           |
+| `otb.snapshot`, `payouts.poll`, `daily_close`, `holds.abandoned`, `reviews.sweep`    | hourly       | Snapshots, payouts, night audit, abandoned checkouts, reviews                    |
+| `horizon.extend`, `rates.import`                                                     | 02:15, 02:40 | Roll the 730-day ARI horizon; prices from an outside engine                      |
+| `usage.meter`, `rollups.nightly`, `smart_pricing.nightly`                            | 02:45–02:55  | Active units (hosted); the nightly figures; price suggestions                    |
+| `tenants.purge`, `reconcile.nightly`                                                 | 03:15, 03:30 | Purge tenants 30 days into offboarding; read every cell back and repair drift    |
+| `cleaning.nightly`                                                                   | 03:20        | The cleans of the next 400 days, planned again for every place (OPS-11)          |
+| `statements.sweep`, `statements.autosend`, `retention.purge`, `statements.reconcile` | 04:00–04:45  | Owner statements; retention; statements checked against the books                |
+| `billing.close`, `dunning.run`                                                       | 05:00, 05:30 | Period invoices, dunning and trial expiry (hosted)                               |
+| `reports.scheduled`                                                                  | 06:00–10:00  | Reports by mail; the later runs send what failed before                          |
+| `audit.verify`                                                                       | Sunday 03:00 | The audit log's hash chain                                                       |
 
 On Cloudflare (ADR-0008) the same table applies with one difference: the worker has a single
 Cron Trigger every minute and `dueJobs()` decides what is due, so anything scheduled more often

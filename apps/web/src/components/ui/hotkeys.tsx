@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import type { PaletteItem, PaletteLabels } from "./command-palette";
+import type { PaletteCan, PaletteItem, PaletteLabels } from "./command-palette";
 import { OPEN_PALETTE_EVENT, shortcutsEnabled } from "./palette-event";
 
 // cmdk and the palette (about 20 KB gzipped) load on first use, not with every console page
@@ -34,6 +34,7 @@ export function ConsoleHotkeys({
   pages,
   actions,
   goTo,
+  can,
   labels,
   onLocale,
   shortcutsHref = "/shortcuts",
@@ -41,8 +42,9 @@ export function ConsoleHotkeys({
   search: SearchFn;
   pages: PaletteItem[];
   actions: PaletteItem[];
-  /** Letter after "g" → href. */
+  /** Letter after "g" → href; a section the person cannot open has no letter. */
   goTo: Record<string, string>;
+  can: PaletteCan;
   labels: PaletteLabels;
   onLocale?: (form: FormData) => Promise<void>;
   shortcutsHref?: string;
@@ -91,7 +93,7 @@ export function ConsoleHotkeys({
         return;
       }
       // a page with its own single-letter keys (calendar, inbox, a reservation) claims them first
-      if (k === "n" && !document.querySelector("[data-own-keys]")) {
+      if (k === "n" && can.book && !document.querySelector("[data-own-keys]")) {
         e.preventDefault();
         router.push("/reservations/new");
       }
@@ -128,7 +130,7 @@ export function ConsoleHotkeys({
       box?.removeEventListener("focus", onBoxOpen);
       box?.removeEventListener("pointerenter", preload);
     };
-  }, [goTo, router, shortcutsHref]);
+  }, [goTo, can.book, router, shortcutsHref]);
 
   if (!used && !palette) return null;
   return (
@@ -138,6 +140,7 @@ export function ConsoleHotkeys({
       search={search}
       pages={pages}
       actions={actions}
+      can={can}
       labels={labels}
       onLocale={onLocale}
     />

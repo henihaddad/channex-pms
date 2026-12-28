@@ -1,14 +1,15 @@
-import type {
-  BillingProvider,
-  Clock,
-  ConnectivityProvider,
-  Crypto,
-  DomainEvent,
-  LockProvider,
-  Mailer,
-  PaymentProvider,
-  PayoutProvider,
-  RateImportProvider,
+import {
+  TRIAGE_VERSION,
+  type BillingProvider,
+  type Clock,
+  type ConnectivityProvider,
+  type Crypto,
+  type DomainEvent,
+  type Mailer,
+  type PaymentProvider,
+  type PayoutProvider,
+  type PushSender,
+  type RateImportProvider,
 } from "@pms/core";
 import { withIdMap } from "@pms/connectivity";
 import { asSystem, DrizzlePropertyRepository, rawRows, sql, withoutTenant, type Db } from "@pms/db";
@@ -21,31 +22,46 @@ import {
   sendScheduledReports,
   snapshotSource,
 } from "../analytics.js";
+import { orgsWithInboxWork, refreshInboxReading, runInbox } from "../answers.js";
+import { moveBookingRules } from "../availability.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
+import { eachOrg } from "../each-org.js";
+import { sendAccountMail } from "../account-mail.js";
+import { sendConfirmation } from "../guest-mail.js";
 import { extendHorizons } from "../horizon.js";
+import { orgsWithAutomation, runAutomation } from "../journey.js";
 import { runScheduledRateImports } from "../pricing.js";
+import { runSmartPricing, smartPricingWatches } from "../smart-pricing.js";
 import {
   closeThreadRemote,
   deliverOutbound,
-  orgsWithAutomation,
   pollReviews,
   pollThreads,
-  runAutomation,
   syncReviews,
   syncThreads,
   syncRequests,
   deliverRequestDecision,
   pollRequests,
 } from "../messaging.js";
+import { forgetOldNotices, orgsToTell, tellPeople } from "../notices.js";
 import {
   escalateTurnovers,
+  nightlyCleans,
+  planAllPlaces,
   purgeCardMetadata,
+  followAgreedTimes,
+  followRoomChange,
   replanOperations,
   runDailyCloses,
 } from "../operations.js";
-import { autoSendStatements, generateDueStatements, pollPayouts } from "../owners.js";
+import {
+  autoSendStatements,
+  executePayout,
+  generateDueStatements,
+  pollPayouts,
+} from "../owners.js";
 import {
   closeBillingPeriods,
   deliverPluginEvents,
@@ -62,7 +78,13 @@ import {
   runProvisioning,
   type ProvisioningJob,
 } from "../provisioning.js";
+import { sweepAri } from "../ari-events.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
+import { refundAsked } from "../refunds.js";
+import { sendChannelReport } from "../channel-reports.js";
+import { sendListingFees } from "../listing-fees.js";
+import { sendMarkup } from "../channel-markup.js";
+import { fetchEarlier } from "../earlier-reservations.js";
 import { processAriPush, type AriPushJob, type JobControl } from "./ari-push.js";
 import { verifyAllAuditChains } from "./audit-verify.js";
 import { deriveAvailability } from "./availability-derive.js";
@@ -74,7 +96,7 @@ import {
 } from "./booking-process.js";
 import type { Lease } from "./lease.js";
 import { runOtbSnapshots } from "./otb-snapshot.js";
-import { reconcileProperty } from "./reconcile.js";
+import { reconcileProperty, untilMinuteEnds } from "./reconcile.js";
 import { processWebhook } from "./webhook-ingest.js";
 
 /** Everything a worker process wires once at boot; the queue library is not part of it. */
@@ -85,7 +107,8 @@ export interface WorkerWiring {
   crypto: Crypto;
   log: Logger;
   mailer: Mailer;
-  lock: LockProvider;
+  /** Messages to people's phones and computers (spec 09 §9.11). */
+  push: PushSender;
   payments: PaymentProvider;
   payouts: PayoutProvider;
   billing: BillingProvider;
@@ -140,25 +163,21 @@ export function buildWorkerDeps(w: WorkerWiring) {
     },
     booking: { ...base, provider: w.provider, alerts },
     provisioning: { ...base, provider: w.provider, callbackBase: w.appUrl },
-    channel: { db: w.db, provider: w.provider, clock: w.clock, log: w.log },
-    // Lock providers (spec 08 §8.4): manual door codes and the fake smart lock until a vendor adapter lands.
-    ops: { ...base, lock: w.lock },
+    channel: { db: w.db, provider: w.provider, clock: w.clock, log: w.log, lease: w.lease },
+    // spec 08: the cleans, and the door code of every guest
+    ops: base,
     // spec 09: threads and reviews mirrored from the provider; direct threads go out over mail
-    messaging: { ...base, provider: w.provider, mailer: w.mailer },
+    messaging: { ...base, provider: w.provider, mailer: w.mailer, appUrl: w.appUrl },
+    // spec 09 §9.11: who has to hear of what, on their phone or by mail
+    notices: { ...base, mailer: w.mailer, push: w.push, appUrl: w.appUrl },
     // spec 17: statements, PDFs and payouts
-    owner: { ...base, mailer: w.mailer, payouts: w.payouts, appUrl: w.appUrl },
+    owner: { ...base, payouts: w.payouts },
     // spec 11: rollups, alerts, reconciliation and scheduled reports
     analytics: { ...base, mailer: w.mailer },
     // spec 10: holds expire every minute; abandonment mails (consent, opt-in) hourly
-    engine: { ...base, mailer: w.mailer, payments: w.payments, lock: w.lock, appUrl: w.appUrl },
+    engine: { ...base, mailer: w.mailer, payments: w.payments, appUrl: w.appUrl },
     // spec 12: metering, billing, dunning, plugins, exports, purge and operator-requested jobs
-    platform: {
-      ...base,
-      mailer: w.mailer,
-      billing: w.billing,
-      sellerCountry: w.sellerCountry,
-      appUrl: w.appUrl,
-    },
+    platform: { ...base, billing: w.billing, sellerCountry: w.sellerCountry },
   };
 }
 export type WorkerDeps = ReturnType<typeof buildWorkerDeps>;
@@ -205,7 +224,7 @@ export async function handleQueueJob(
       }
       await processAriPush(
         { ...d.ari, provider: await mappedProvider(w, orgId, propertyId) },
-        { orgId, propertyId },
+        { orgId, propertyId, ...(ev.occurredAt ? { askedAt: ev.occurredAt } : {}) },
         ctl,
       );
       if (await markLiveIfSynced(w.db, orgId, propertyId))
@@ -227,6 +246,23 @@ export async function handleQueueJob(
           log.debug({ ...r, dedupeKey: ev.dedupeKey }, "availability.derived");
           // RES-4, OPS-1, OPS-3, INV-14: turnover tasks and access credentials follow the revision
           await replanOperations(d.ops, ev);
+          // YR-1: a booking changes what the nights around it are worth. One run a minute per
+          // property is enough, however many revisions a busy morning brings.
+          const { propertyId } = ev.payload as { propertyId?: string };
+          if (propertyId && (await smartPricingWatches(w.db, ev.orgId, propertyId)))
+            await enqueue(
+              QUEUES.system,
+              "smart_pricing.property",
+              { orgId: ev.orgId, propertyId },
+              {
+                jobId: `smart_pricing:${propertyId}:${String(Math.floor(Date.now() / 60_000))}`,
+                delayMs: 60_000,
+              },
+            );
+        } else if (ev.type === "booking.room_changed") {
+          await followRoomChange(d.ops, ev);
+        } else if (ev.type === "booking.times_agreed") {
+          await followAgreedTimes(d.ops, ev);
         } else if (ev.type === "booking.pull") {
           const pull = ev.payload as BookingProcessJob;
           await processBookings(
@@ -250,6 +286,10 @@ export async function handleQueueJob(
     case QUEUES.reconcileAri: {
       const ev = data as DomainEvent | { orgId: string; propertyId: string; timezone: string };
       const payload = "type" in ev ? (ev.payload as { orgId: string; propertyId: string }) : ev;
+      if ("type" in ev) {
+        const waitMs = untilMinuteEnds(ev.occurredAt, w.clock.now().epochMilliseconds);
+        if (waitMs > 0) return ctl.delay(waitMs);
+      }
       const [prop] = await rawRows<{ timezone: string }>(
         w.db,
         sql`select timezone from property where id = ${payload.propertyId}`,
@@ -321,8 +361,27 @@ export async function handleQueueJob(
     }
     case QUEUES.automationRun: {
       const orgId = (data as { orgId: string }).orgId;
+      // an answer the guide has ready comes before "we will answer you in the morning"
+      const inbox = await runInbox(d.messaging, orgId);
+      if (inbox.released + inbox.answered > 0) log.info({ orgId, ...inbox }, "inbox.run.done");
       const r = await runAutomation(d.messaging, orgId);
-      if (r.sent + r.skipped + r.failed > 0) log.info({ orgId, ...r }, "automation.run.done");
+      if (r.sent + r.skipped + r.held > 0) log.info({ orgId, ...r }, "automation.run.done");
+      return;
+    }
+    case QUEUES.notifyDeliver: {
+      // an outbox event (something was written that may be news) or the minute tick
+      const { orgId } = data as { orgId: string };
+      const { nextMs, ...r } = await tellPeople(d.notices, orgId);
+      if (r.told + r.pushed + r.mailed > 0) log.info({ orgId, ...r }, "notices.run");
+      // a push that waits a few seconds is not left to the tick
+      const wait = nextMs === null ? 0 : nextMs - w.clock.now().epochMilliseconds;
+      if (nextMs !== null && wait > 0 && wait <= 120_000)
+        await enqueue(
+          QUEUES.notifyDeliver,
+          "notify.due",
+          { orgId },
+          { jobId: `notify.due:${orgId}:${String(Math.ceil(nextMs / 1000))}`, delayMs: wait },
+        );
       return;
     }
     case QUEUES.system:
@@ -342,7 +401,7 @@ async function deliverOutbox(w: WorkerWiring, d: WorkerDeps): Promise<void> {
   for (const o of orgs) await deliverOutbound(d.messaging, o.org_id);
 }
 
-/** The scheduled jobs of the `system` queue, by name. */
+/** The jobs of the `system` queue, by name: the scheduled ones, and events that belong to no other queue. */
 export async function runSystemJob(
   w: WorkerWiring,
   d: WorkerDeps,
@@ -402,6 +461,10 @@ export async function runSystemJob(
     case "horizon.extend":
       await extendHorizons({ db, clock: w.clock, log });
       return;
+    case "booking_rules.saved":
+    case "booking_rules.tick":
+      await moveBookingRules({ db, clock: w.clock, log });
+      return;
     case "rates.import": {
       const runs = await runScheduledRateImports({
         db,
@@ -412,11 +475,33 @@ export async function runSystemJob(
       if (runs.length > 0) log.info({ runs: runs.length }, "rate_import.swept");
       return;
     }
+    case "smart_pricing.nightly":
+      await runSmartPricing({ db, clock: w.clock, log });
+      return;
+    case "smart_pricing.property":
+      await runSmartPricing(
+        { db, clock: w.clock, log },
+        data as { orgId: string; propertyId: string },
+      );
+      return;
     case "channel.health_poll":
       await pollChannelHealth(d.channel);
       return;
+    case "ari.sweep": {
+      const places = await sweepAri({ db, clock: w.clock });
+      if (places > 0) log.warn({ places }, "ari.sweep.asked_again");
+      return;
+    }
     case "ops.escalate":
       await escalateTurnovers(d.ops);
+      return;
+    case "cleaning.nightly": {
+      const r = await nightlyCleans(d.ops);
+      log.info(r, "cleaning.nightly.run");
+      return;
+    }
+    case "cleaning.plan":
+      await planAllPlaces(d.ops, (data as DomainEvent).orgId);
       return;
     case "daily_close":
       await runDailyCloses({ db, clock: w.clock, log });
@@ -424,11 +509,26 @@ export async function runSystemJob(
     case "messages.poll": {
       const r = await pollThreads(d.messaging);
       if (r.newInbound > 0) log.info(r, "messages.poll.run");
+      const read = await refreshInboxReading(d.messaging, TRIAGE_VERSION);
+      if (read > 0) log.info({ read }, "messages.reread.run");
       await deliverOutbox(w, d);
       return;
     }
+    case "notify.tick": {
+      for (const orgId of await orgsToTell(db, w.clock.now().toString()))
+        await enqueue(
+          QUEUES.notifyDeliver,
+          "notify.look",
+          { orgId },
+          { jobId: `notify.look:${orgId}:${String(Math.floor(Date.now() / 60_000))}` },
+        );
+      return;
+    }
     case "automation.tick": {
-      for (const orgId of await orgsWithAutomation(db))
+      for (const orgId of new Set([
+        ...(await orgsWithAutomation(db)),
+        ...(await orgsWithInboxWork(db, w.clock.now().toString())),
+      ]))
         await enqueue(
           QUEUES.automationRun,
           "automation.run",
@@ -457,6 +557,46 @@ export async function runSystemJob(
       if (n > 0) log.info({ sent: n }, "statements.autosend.run");
       return;
     }
+    case "payout.execute": {
+      const e = data as DomainEvent;
+      const { payoutId } = e.payload as { payoutId: string };
+      log.info(
+        { payoutId, ...(await executePayout(d.owner, e.orgId, payoutId, e.occurredAt)) },
+        "payout.execute.run",
+      );
+      return;
+    }
+    case "payment.refund": {
+      const r = await refundAsked(d.engine, data as DomainEvent);
+      log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "payment.refund.run");
+      return;
+    }
+    case "guest.confirmation":
+      await sendConfirmation(d.engine, data as DomainEvent);
+      return;
+    case "account.mail":
+      await sendAccountMail(d.engine, data as DomainEvent);
+      return;
+    case "channel.report": {
+      const r = await sendChannelReport(d.channel, data as DomainEvent);
+      log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "channel.report.run");
+      return;
+    }
+    case "channel.markup": {
+      const r = await sendMarkup(d.channel, data as DomainEvent);
+      log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "channel.markup.run");
+      return;
+    }
+    case "channel.earlier": {
+      const r = await fetchEarlier(d.channel, data as DomainEvent);
+      log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "channel.earlier.run");
+      return;
+    }
+    case "listing.fees": {
+      const r = await sendListingFees(d.channel, data as DomainEvent);
+      log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "listing.fees.run");
+      return;
+    }
     case "payouts.poll": {
       const r = await pollPayouts(d.owner);
       if (r.paid + r.failed > 0) log.info(r, "payouts.poll.run");
@@ -473,13 +613,19 @@ export async function runSystemJob(
       return;
     }
     case "statements.reconcile": {
-      for (const o of await rawRows<{ org_id: string }>(
+      const orgs = await rawRows<{ id: string }>(
         db,
-        sql`select distinct org_id from owner_statement where state in ('sent', 'paid')`,
-      )) {
-        const r = await reconcileStatements(d.analytics, o.org_id);
-        if (r.mismatches > 0) log.error({ orgId: o.org_id, ...r }, "statements.reconcile.mismatch");
-      }
+        sql`select distinct org_id as id from owner_statement where state in ('sent', 'paid')`,
+      );
+      await eachOrg(
+        log,
+        name,
+        orgs.map((o) => o.id),
+        async (orgId) => {
+          const r = await reconcileStatements(d.analytics, orgId);
+          if (r.mismatches > 0) log.error({ orgId, ...r }, "statements.reconcile.mismatch");
+        },
+      );
       return;
     }
     case "reports.scheduled": {
@@ -497,7 +643,10 @@ export async function runSystemJob(
         db,
         payments: d.engine.payments,
         clock: w.clock,
+        crypto: w.crypto,
+        mailer: w.mailer,
         log,
+        appUrl: w.appUrl,
       });
       if (r.charged + r.failed + r.cancelled > 0) log.info(r, "payments.collect.run");
       return;
@@ -582,7 +731,8 @@ export async function runSystemJob(
     }
     case "retention.purge": {
       const r = await purgeCardMetadata({ db, clock: w.clock, log });
-      log.info(r, "retention.purge.run");
+      const notices = await forgetOldNotices(d.notices);
+      log.info({ ...r, notices }, "retention.purge.run");
       return;
     }
     case "audit.verify": {
@@ -600,21 +750,37 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "heartbeat", every: 60_000 },
   { name: "provisioning.sweep", every: 30_000 },
   { name: "horizon.extend", pattern: "15 2 * * *" },
+  // each place's own midnight, or the hour its host chose, closes a night and opens another
+  { name: "booking_rules.tick", pattern: "*/5 * * * *" },
   // after the horizon is extended, so an engine's prices land on nights that exist
   { name: "rates.import", pattern: "40 2 * * *" },
+  // after the imports, so a night an outside engine priced is not priced twice
+  { name: "smart_pricing.nightly", pattern: "55 2 * * *" },
+  // spec 11 §11.1: the nightly figures, then what they show (alerts), then the reports made of them
+  { name: "rollups.nightly", pattern: "50 2 * * *" },
+  { name: "alerts.compute", pattern: "7,22,37,52 * * * *" },
+  { name: "reports.scheduled", pattern: "0 6-10 * * *" },
+  // OPS-11: what an event missed, and the bookings the plan has just come near enough to
+  { name: "cleaning.nightly", pattern: "20 3 * * *" },
   { name: "channel.health_poll", every: 300_000 },
+  // nights whose push got lost, or that a channel shows differently
+  { name: "ari.sweep", every: 300_000 },
   { name: "ops.escalate", every: 60_000 },
   { name: "messages.poll", every: 120_000 },
   { name: "requests.poll", every: 120_000 },
   { name: "statements.sweep", pattern: "0 4 * * *" },
   { name: "statements.autosend", pattern: "30 4 * * *" },
+  // STMT-4: what was sent is checked against the books once more
+  { name: "statements.reconcile", pattern: "45 4 * * *" },
   { name: "payouts.poll", pattern: "10 * * * *" },
   { name: "automation.tick", every: 60_000 },
+  { name: "notify.tick", every: 60_000 },
   { name: "reviews.sweep", pattern: "50 * * * *" },
   { name: "daily_close", pattern: "20 * * * *" },
   { name: "retention.purge", pattern: "40 4 * * *" },
   { name: "holds.expire", every: 60_000 },
-  { name: "payments.collect", pattern: "0 6 * * *" },
+  // each property's own day and hours decide what is due; most runs find nothing
+  { name: "payments.collect", pattern: "*/15 * * * *" },
   { name: "usage.meter", pattern: "45 2 * * *" },
   { name: "billing.close", pattern: "0 5 * * *" },
   { name: "dunning.run", pattern: "30 5 * * *" },

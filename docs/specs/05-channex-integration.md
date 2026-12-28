@@ -88,6 +88,15 @@ Rules:
   plan is created with every `inherit_*` flag off, because derivation is ours
   ([06](./06-inventory-and-rates.md)) and Channex would otherwise overwrite the
   child's cells whenever the parent changes.
+  One Channex account serves every organization of an installation, so a title is not enough for a
+  property: two customers may both have a "Sea View". A property found by title is adopted only if
+  no other property here is linked to it, in any organization (`remote_property_linked`, a
+  `SECURITY DEFINER` function that answers yes or no and nothing else); otherwise a new one is
+  created. Adopting a Channex property by its ID refuses one that is already linked. Two
+  organizations can ask in the same moment, so the link is checked again when it is written: the
+  `property_remote_once` trigger lets one writer at a time through per Channex property and refuses
+  the second, which then looks again and gets a property of its own. It is a trigger and not a
+  unique index because an old database may already hold such a pair.
 - **PROV-4** We register exactly one webhook endpoint per property, with the full
   event mask we handle (§5.5), and `send_data` enabled where it saves a round
   trip — but handlers never *depend* on payload contents (§5.5.3).
@@ -123,7 +132,7 @@ The heart of the system. Channex splits the write path exactly as we do:
 flowchart LR
   A[Change source] --> B[Write desired value<br/>sync_state=pending]
   B --> C[Outbox event ari.changed]
-  C --> D[Coalescer<br/>debounce 2-5s per property]
+  C --> D[Coalescer<br/>shared per property while it waits]
   D --> E[Batch builder<br/>compress to date ranges]
   E --> F[Rate-limited pusher<br/>token bucket per org]
   F --> G{Response}
@@ -134,10 +143,19 @@ flowchart LR
   G -->|5xx / timeout| L[retry w/ jitter<br/>circuit breaker per org]
   H --> M[Nightly drift check<br/>read back and compare]
   M -->|mismatch| B
+  N[Sweep every 5 min<br/>nights nobody asks for any more] --> C
 ```
 
 Change sources: calendar cell edits, bulk edits, yield rules, booking-driven
 availability recalculation, imports, public API, plugins.
+
+**A change is never forgotten on its way.** All changes at a place that are made before its push
+leaves share that push; a change made after it has left asks for its own, however short after
+([04 §4.5](./04-architecture.md#45-queues)). A push that cannot get through (throttle, outage) tries
+for a quarter of an hour and then gives its place in the queue back. `ari.sweep` looks every five
+minutes for nights that still wait and that nobody has asked for in that quarter of an hour, whatever
+the reason (a queue that lost its jobs, a worker that died), and asks for them again. A night of a
+rate plan the channel manager does not know yet waits for the setup.
 
 ### 5.4.2 Availability is derived, not typed
 
@@ -146,15 +164,24 @@ Staff never type an availability number for a date with bookings. We compute:
 ```
 available(room_type, date) =
     count_of_rooms
-  - confirmed_booked_units(room_type, date)
+  - confirmed_booked_units(room_type, date)   # and live holds of guests at the checkout
   - out_of_order_rooms(room_type, date)
   - blocks(room_type, date)
-  - keep_back(room_type, date)          # optional safety buffer
+
+open_direct(…)   = available - kept                  # offered on the host's own site
+open_channels(…) = available - kept - kept_direct    # sent to Channex
 ```
 
-Recomputation is triggered by every booking revision diff, room-status change,
-block, or inventory-count edit. `keep_back` guards against the classic overbooking
-scenario where two OTAs sell the last room within the same sync window.
+`kept` and `kept_direct` are what the booking rules hold back ([06 §6.4](./06-inventory-and-rates.md)):
+too late, too far ahead, preparation between two stays, rooms for direct guests. They stand beside
+the count and never change it, so the host can still book a room that guests are not offered.
+
+One function counts (`nightsOnOffer` in `packages/core`, fed by `roomUse`), and one writes the
+result (`recomputeAvailability`). Everything that changes the use of a room goes through it: a
+booking revision, a hold, a room's status, a block, the number of rooms, saved rules, and the clock
+that moves them. It locks the place first, so two of these at the same moment wait for each other:
+a guest and the host on the phone cannot both get the last room, and no recount misses a booking
+that is being written.
 
 **Overbooking is allowed but never silent.** If the computed value goes negative
 we clamp the pushed value to 0, raise a P1 alert with the offending dates, and
@@ -228,16 +255,22 @@ Because Channex is a mirror, we verify it:
 
 1. **Nightly full reconcile** per property, off-peak in property-local time: read
    ARI back for the horizon, compare against desired values, and record
-   `ari_drift_cells`. Differences re-enter the push pipeline.
+   `ari_drift_cells`. Only nights the channel had taken are compared, as they stood before the read:
+   one that is still on its way is no difference, and one the channel refused keeps its reason until
+   somebody edits it. What differs becomes `conflicted`, and the check itself asks for the push that
+   puts it right. A night that keeps coming back different is sent again after 10 minutes, then 20,
+   40 and so on, in the end once a day, so that a value a channel never takes does not use up the
+   place's requests; an edit starts it over.
 2. **Post-push verification** — sampled read-back (default 5% of batches, 100% for
    the first week of a new property or channel) to catch silent no-ops. Read-back
    rates are decimal strings in the plan's currency, parsed with that currency's
    exponent (the push job passes plan → currency; the provider looks it up
    otherwise). Per-occupancy `rates` cannot be read back (`GET /restrictions` has
    no such value), so a cell priced by occupancy is compared on everything else.
-3. **`ari` webhook** as a change signal: any ARI change reported for a property we
-   did not originate refreshes our mirror and flags an external edit (someone
-   editing in the Channex dashboard or an OTA extranet directly).
+3. **`ari` webhook** as a change signal: a reported ARI change asks for the same check, so an edit
+   made in the Channex dashboard or an OTA extranet is found and put right within a minute or two.
+   Our own pushes come back as this webhook too: one check a minute per property, at the end of the
+   minute, sees everything reported in it.
 4. **Force resync** — an operator action (`ari:force_resync`) that marks a
    date range and rate-plan set as `pending` and re-pushes everything. This is the
    "just make it right" button every support conversation eventually needs.

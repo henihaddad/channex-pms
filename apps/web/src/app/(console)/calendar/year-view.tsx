@@ -8,9 +8,9 @@ import { withPermission } from "@/server/with-permission";
 import { CalendarViewSwitch } from "@/components/calendar-view";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import { addDays, fmt, HATCH, mondayIndex } from "@/components/calendar-shared";
-import { money, percent } from "@/lib/format";
+import { money, percent, signed, onward } from "@/lib/format";
 import { removeSeasonAction } from "./calendar.actions";
-import { AddSeasonForm, PropertySelect } from "./year-forms";
+import { PropertySelect, SeasonsHeader } from "./year-forms";
 
 const monthFirst = (iso: string, plus = 0): string => {
   const d = new Date(`${iso.slice(0, 7)}-01T00:00:00Z`);
@@ -199,14 +199,17 @@ export async function YearView({
         })}
       </div>
 
-      <Card
-        title={fmt(L.seasonsOf, { property: d.title })}
-        actions={<AddSeasonForm propertyId={propertyId} labels={L} from={from} />}
-      >
+      <Card>
+        <SeasonsHeader
+          title={fmt(L.seasonsOf, { property: d.title })}
+          propertyId={propertyId}
+          labels={L}
+          from={from}
+        />
         {d.seasons.length === 0 ? (
           <p className="text-sm text-muted">{L.seasonsEmpty}</p>
         ) : (
-          <Table>
+          <Table cards="phone">
             <THead>
               <Tr>
                 <Th>{L.season}</Th>
@@ -224,22 +227,33 @@ export async function YearView({
                 const p = seasonPrices(nights, s.ranges);
                 return (
                   <Tr key={s.id} data-testid="season-row">
-                    <Td>
+                    <Td card="title">
                       <span className="inline-flex items-center gap-2 font-semibold">
                         <span
                           className="h-2.5 w-2.5 rounded-full"
                           style={{ background: s.colour }}
                         />
                         {s.name}
+                        {s.upliftBps !== null ? (
+                          <bdi dir="ltr" className="text-xs font-normal text-muted">
+                            {signed(
+                              s.upliftBps,
+                              percent(Math.abs(s.upliftBps) / 10_000, { locale }),
+                              locale,
+                            )}
+                          </bdi>
+                        ) : null}
                       </span>
                     </Td>
-                    <Td>
-                      {s.ranges.map((r) => `${shortDate(r.from)} → ${shortDate(r.to)}`).join(" · ")}
+                    <Td card="meta">
+                      {s.ranges
+                        .map((r) => `${shortDate(r.from)} ${onward(locale)} ${shortDate(r.to)}`)
+                        .join(" · ")}
                     </Td>
-                    <Td>{money(p.weekdayMinor, d.currency, locale)}</Td>
-                    <Td>{money(p.weekendMinor, d.currency, locale)}</Td>
-                    <Td>{p.minStay ?? "—"}</Td>
-                    <Td className="text-end">
+                    <Td label={L.basePrice}>{money(p.weekdayMinor, d.currency, locale)}</Td>
+                    <Td label={L.weekendPrice}>{money(p.weekendMinor, d.currency, locale)}</Td>
+                    <Td label={L.minNights}>{p.minStay ?? "—"}</Td>
+                    <Td className="text-end" card="aside">
                       {s.propertyId ? (
                         <form action={removeSeasonAction}>
                           <input type="hidden" name="propertyId" value={propertyId} />

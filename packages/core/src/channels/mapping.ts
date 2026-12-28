@@ -126,27 +126,20 @@ export function coverageWarnings(
     const rt = roomTypes.get(rp.roomTypeId) ?? { title: rp.roomTypeTitle, mapped: false };
     if (mappedPlans.has(rp.id)) rt.mapped = true;
     roomTypes.set(rp.roomTypeId, rt);
-    if (!mappedPlans.has(rp.id))
+  }
+  for (const [id, rt] of roomTypes)
+    if (!rt.mapped) out.push({ code: "unmapped_room_type", ref: id, values: { room: rt.title } });
+  // a room that is not sold at all says so once, not again for each of its plans
+  for (const rp of ours)
+    if (!mappedPlans.has(rp.id) && roomTypes.get(rp.roomTypeId)!.mapped)
       out.push({
         code: "unmapped_rate_plan",
         ref: rp.id,
-        message: `Rate plan "${rp.title}" (${rp.roomTypeTitle}) is not mapped; bookings on it would arrive unmapped.`,
-      });
-  }
-  for (const [id, rt] of roomTypes)
-    if (!rt.mapped)
-      out.push({
-        code: "unmapped_room_type",
-        ref: id,
-        message: `Room type "${rt.title}" has no mapped rate plan; it will not sell on this channel.`,
+        values: { room: rp.roomTypeTitle, plan: rp.title },
       });
   for (const room of theirs) {
     if (!mappedRooms.has(room.code))
-      out.push({
-        code: "channel_room_unmapped",
-        ref: room.code,
-        message: `Channel room "${room.title}" (${room.code}) is not linked to any of our rate plans.`,
-      });
+      out.push({ code: "channel_room_unmapped", ref: room.code, values: { room: room.title } });
     for (const rate of room.rates) {
       if (rate.occupancy === undefined) continue;
       const mappedHere = rows.filter((r) => r.roomCode === room.code && r.rateCode === rate.code);
@@ -158,19 +151,23 @@ export function coverageWarnings(
         out.push({
           code: "occupancy_gap",
           ref: `${room.code}::${rate.code}`,
-          message: `Channel rate "${rate.title}" expects occupancy ${String(rate.occupancy)}, which the mapped rate plan does not sell.`,
+          values: { room: room.title, rate: rate.title, n: rate.occupancy },
         });
     }
   }
   const seen = new Map<string, number>();
   for (const r of rows) seen.set(key(r), (seen.get(key(r)) ?? 0) + 1);
-  for (const [k, n] of seen)
-    if (n > 1)
-      out.push({
-        code: "duplicate_target",
-        ref: k,
-        message: `Channel rate ${k.replace("::", "/")} is targeted by ${String(n)} rate plans; the channel will take one and drop the rest.`,
-      });
+  for (const [k, n] of seen) {
+    if (n < 2) continue;
+    const [roomCode, rateCode] = k.split("::");
+    const room = theirs.find((r) => r.code === roomCode);
+    const rate = room?.rates.find((r) => r.code === rateCode);
+    out.push({
+      code: "duplicate_target",
+      ref: k,
+      values: { room: room?.title ?? roomCode!, rate: rate?.title ?? rateCode!, n },
+    });
+  }
   return out;
 }
 

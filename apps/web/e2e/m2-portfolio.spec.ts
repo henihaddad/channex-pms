@@ -174,7 +174,7 @@ test("20 listings from a template connect Airbnb and Booking.com, map, and sync 
 
   // undo is server-backed (CAL-4): survives a reload
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("status")).toContainText("Undone");
+  await expect(page.getByTestId("calendar").getByRole("status")).toContainText("Undone");
   await page.reload();
   await expect(page.locator(`[data-cell="${cellKey}"]`)).toContainText("100");
 
@@ -190,10 +190,10 @@ test("20 listings from a template connect Airbnb and Booking.com, map, and sync 
   await expect(page.getByTestId("selection-panel")).toContainText("4 nights");
   await page.getByTestId("panel-price").fill("130");
   await page.getByTestId("panel-save-price").click();
-  await expect(page.getByRole("status")).toContainText("Saved");
+  await expect(page.getByTestId("calendar").getByRole("status")).toContainText("Saved");
   await expect(page.locator(`[data-cell="${firstKey}"]`)).toContainText("130");
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("status")).toContainText("Undone");
+  await expect(page.getByTestId("calendar").getByRole("status")).toContainText("Undone");
   await expect(page.locator(`[data-cell="${firstKey}"]`)).toContainText("100");
 
   // drag across nights selects them (CAL-2); cells are addressed by key because columns virtualise
@@ -213,9 +213,9 @@ test("20 listings from a template connect Airbnb and Booking.com, map, and sync 
   await expect(page.getByTestId("bulk-preview")).toContainText("nights would change");
   await expect(page.locator(`[data-cell="${firstKey}"]`)).toContainText("100");
   await page.getByTestId("bulk-apply").click();
-  await expect(page.getByRole("status")).toContainText("Applied to");
+  await expect(page.getByTestId("calendar").getByRole("status")).toContainText("Applied to");
   await expect(page.locator(`[data-cell="${firstKey}"]`)).toContainText("130");
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("status")).toContainText("Undone");
+  await expect(page.getByTestId("calendar").getByRole("status")).toContainText("Undone");
   await expect(page.locator(`[data-cell="${firstKey}"]`)).toContainText("100");
 });

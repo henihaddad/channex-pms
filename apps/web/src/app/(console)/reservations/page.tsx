@@ -1,6 +1,6 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { bookingBalance, stayPhase, stayStatus } from "@pms/core";
+import { bookingBalance, placeName, stayPhase, stayStatus } from "@pms/core";
 import { LIST_PILLS, SHIPPED_VIEWS, type ReservationFilters } from "@pms/db";
 import {
   AnchorButton,
@@ -21,10 +21,9 @@ import {
   Tr,
   cn,
 } from "@/components/ui";
-import { money, nightsBetween, stay } from "@/lib/format";
+import { channelLabel, money, nightsBetween, stay } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { listReservations, saveViewAction } from "./reservations.actions";
-import { channelLook } from "@/lib/channel";
 import { BalanceWords, ChannelDot, StatusChip, partyWords, phaseWords } from "./words";
 
 const PAGE = 50;
@@ -52,7 +51,10 @@ export default async function ReservationsPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const sp = await searchParams;
+  const asked = await searchParams;
+  // a view from an old link or a typo shows every reservation, not an error
+  const sp: Record<string, string | undefined> = { ...asked };
+  if (sp.view && !(sp.view in SHIPPED_VIEWS)) delete sp.view;
   const t = await getTranslations("reservations");
   const locale = await getLocale();
   const limit = Math.min(Math.max(Number(sp.limit) || PAGE, PAGE), 1000);
@@ -204,7 +206,7 @@ export default async function ReservationsPage({
                   <option key={c} value={c}>
                     {DIRECT_WORDS[c.toLowerCase()]
                       ? t(DIRECT_WORDS[c.toLowerCase()]!)
-                      : channelLook(c).label}
+                      : channelLabel(c, t("direct"))}
                   </option>
                 ))}
               </Select>
@@ -308,8 +310,7 @@ export default async function ReservationsPage({
                   <span className="min-w-0">
                     <strong className="block truncate font-semibold">{r.guestFullName}</strong>
                     <span className="block truncate text-xs text-muted">
-                      {r.propertyTitle}
-                      {r.unitNames ? ` · ${r.unitNames}` : ""}
+                      {placeName(r.propertyTitle, r.unitNames)}
                     </span>
                   </span>
                   <StatusChip status={status} t={t} />
@@ -412,10 +413,7 @@ export default async function ReservationsPage({
                         <span className="block text-xs text-muted">{r.propertyTitle}</span>
                       </>
                     ) : (
-                      <>
-                        {r.propertyTitle}
-                        {r.unitNames ? ` · ${r.unitNames}` : ""}
-                      </>
+                      placeName(r.propertyTitle, r.unitNames)
                     )}
                   </Td>
                   <Td className="whitespace-nowrap">
@@ -430,13 +428,15 @@ export default async function ReservationsPage({
                     </span>
                   </Td>
                   <Td>
-                    <ChannelDot otaName={r.otaName} />
+                    <ChannelDot otaName={r.otaName}>
+                      {channelLabel(r.otaName, t("direct"))}
+                    </ChannelDot>
                   </Td>
                   <Td>
                     <StatusChip status={status} t={t} />
                   </Td>
                   <Td className="text-end tabular-nums">
-                    {money(Number(r.totalAmountMinor), r.currency, locale)}
+                    {money(r.stayTotalMinor, r.currency, locale)}
                   </Td>
                   <Td className="text-end tabular-nums">
                     <BalanceWords

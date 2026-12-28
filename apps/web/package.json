@@ -20,7 +20,7 @@
     "upload:cf": "wrangler versions upload --config dist/server/wrangler.json --preview-alias next"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@pms/authz": "workspace:*",
     "@pms/cloudflare": "workspace:*",
     "@pms/connectivity": "workspace:*",
@@ -33,15 +33,16 @@
     "clsx": "^2.1.1",
     "cmdk": "1.1.1",
     "ioredis": "^6.0.0",
-    "next": "^16.3.4",
+    "next": "^16.5.3",
     "next-intl": "^4.14.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.3.1",
-    "zod": "^4.5.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.70.1",
+    "@cloudflare/vite-plugin": "1.72.4",
+    "@formatjs/icu-messageformat-parser": "^3.5.17",
     "@playwright/test": "1.56.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^22",
@@ -50,16 +51,16 @@
     "@vitejs/plugin-react": "^6.3.0",
     "@vitejs/plugin-rsc": "^0.5.39",
     "eslint": "^9",
-    "eslint-config-next": "^16.3.4",
+    "eslint-config-next": "^16.5.3",
     "fast-check": "^4.9.0",
     "react-server-dom-webpack": "19.3.1",
     "tailwindcss": "^4.3.3",
     "ts-morph": "^28.0.0",
     "tsx": "^4.23.13",
     "typescript": "^5",
-    "vinext": "1.4.6",
-    "vite": "8.2.2",
-    "vitest": "^4.1.11",
-    "wrangler": "4.164.0"
+    "vinext": "1.4.9",
+    "vite": "8.4.6",
+    "vitest": "^4.1.12",
+    "wrangler": "4.177.0"
   }
 }

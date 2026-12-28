@@ -38,11 +38,16 @@ import {
   type ThreadQuery,
   type WebhookSpec,
   type ImportedProperty,
+  type MarkupChange,
   type RemoteChannel,
+  type RemoteMapping,
   type AirbnbConnectionLinkSpec,
   type RemoteListing,
   type RemoteListingCalendar,
   type RemoteListingDetails,
+  type ListingPricing,
+  type ListingRule,
+  type BookingReport,
   type GuestReview,
   type LiveFeedEvent,
   type LiveFeedPage,
@@ -115,13 +120,18 @@ export class ChannexProvider implements ConnectivityProvider {
     return { id: idOf(body) };
   }
 
-  async ensureProperty(p: PropertySpec, meta: CallMeta): Promise<ProviderRef> {
+  async ensureProperty(
+    p: PropertySpec,
+    meta: CallMeta,
+    linkedElsewhere?: (remoteId: string) => Promise<boolean>,
+  ): Promise<ProviderRef> {
     const existing = await this.findExisting(
       "properties.list",
       "/api/v1/properties",
       {},
       (a) => a.title === p.title,
       meta,
+      linkedElsewhere,
     );
     if (existing) return { id: existing };
     // docs: hotels-collection (Create a property)
@@ -337,6 +347,7 @@ export class ChannexProvider implements ConnectivityProvider {
     query: Record<string, string>,
     match: (attrs: Record<string, unknown>, item: Record<string, unknown>) => boolean,
     meta: CallMeta,
+    passOver?: (remoteId: string) => Promise<boolean>,
   ): Promise<string | null> {
     for (let page = 1; page < 50; page++) {
       const body = await this.call(
@@ -355,7 +366,7 @@ export class ChannexProvider implements ConnectivityProvider {
       const data = arr(obj(body).data);
       for (const item of data) {
         const o = obj(item);
-        if (match(obj(o.attributes), o)) return String(o.id);
+        if (match(obj(o.attributes), o) && !(await passOver?.(String(o.id)))) return String(o.id);
       }
       const total = Number(obj(obj(body).meta).total ?? data.length);
       if (page * PAGE_LIMIT >= total || data.length === 0) break;
@@ -691,6 +702,10 @@ export class ChannexProvider implements ConnectivityProvider {
       ...(typeof attrs.expected_removal_date === "string" && attrs.expected_removal_date !== ""
         ? { expectedRemovalDate: attrs.expected_removal_date }
         : {}),
+      // docs: channel-api-examples/booking.com (Actions); the Expedia page says the same
+      ...(arr(attrs.actions).includes("load_future_reservations")
+        ? { handsOverReservations: true }
+        : {}),
     };
   }
 
@@ -766,18 +781,7 @@ export class ChannexProvider implements ConnectivityProvider {
         title: String(a.title ?? a.channel ?? ""),
         isActive: a.is_active === true,
         ...(status ? { status } : {}),
-        mappings: (Array.isArray(a.rate_plans) ? a.rate_plans : []).map((m) => {
-          const mm = obj(m);
-          const st = obj(mm.settings);
-          return {
-            ...(typeof mm.id === "string" ? { id: mm.id } : {}),
-            ratePlanId: String(mm.rate_plan_id ?? ""),
-            ...(typeof st.room_type_code === "string" ? { roomCode: st.room_type_code } : {}),
-            ...(typeof st.rate_plan_code === "string" ? { rateCode: st.rate_plan_code } : {}),
-            ...(typeof st.occupancy === "number" ? { occupancy: st.occupancy } : {}),
-            ...(st.listing_id !== undefined ? { listingId: String(st.listing_id) } : {}),
-          };
-        }),
+        mappings: arr(a.rate_plans).map(mappingOf),
       };
     });
   }
@@ -893,10 +897,54 @@ export class ChannexProvider implements ConnectivityProvider {
       ...(typeof listing.country_code === "string" ? { countryCode: listing.country_code } : {}),
       ...(capacity !== undefined ? { capacity } : {}),
       ...(bedrooms !== undefined ? { bedrooms } : {}),
-
+      ...pricingOf(listing.pricing_settings),
       photos,
       amenities,
     };
+  }
+
+  async setListingPricing(
+    ref: ProviderRef,
+    mappingId: string,
+    next: ListingPricing,
+    meta: CallMeta,
+  ): Promise<ListingPricing> {
+    // docs: airbnb-api (Update the pricing settings of a listing)
+    const body = await this.call(
+      "airbnb.pricing_settings",
+      {
+        method: "PUT",
+        path: `/api/v1/channels/${ref.id}/mappings/${mappingId}/pricing_settings`,
+        body: {
+          pricing_settings: {
+            currency: next.currency,
+            default_daily_price: next.defaultDailyPrice,
+            ...(next.weekendPrice === null ? {} : { weekend_price: next.weekendPrice }),
+            guests_included: next.guestsIncluded,
+            price_per_extra_person: next.pricePerExtraPerson,
+            pass_through_taxes: next.taxes,
+            standard_fees: next.fees.map((f) => ({
+              fee_type: f.type,
+              amount_type: f.amountType,
+              amount: f.amount,
+              charge_type: f.charge,
+              charge_period: f.period,
+              ...(f.offline === undefined ? {} : { offline: f.offline }),
+              ...(f.unit === undefined ? {} : { fee_unit_type: f.unit }),
+            })),
+            default_pricing_rules: next.rules.map((r) => ({
+              rule_type: r.type,
+              price_change: r.percent,
+              threshold_one: r.days,
+            })),
+          },
+        },
+      },
+      meta,
+    );
+    const { pricing } = pricingOf(obj(obj(body).data).attributes);
+    if (!pricing) throw new ContractError("pricing settings without a currency", { body });
+    return pricing;
   }
 
   async getChannelListingCalendar(
@@ -938,9 +986,63 @@ export class ChannexProvider implements ConnectivityProvider {
     };
   }
 
+  async setMarkup(
+    ref: ProviderRef,
+    changes: readonly MarkupChange[],
+    meta: CallMeta,
+  ): Promise<RemoteMapping[]> {
+    const path = `/api/v1/channels/${ref.id}`;
+    // docs: channel-api (Retrieve a channel connection) — the stored mappings, settings included
+    const now = await this.call(
+      "channels.get",
+      { method: "GET", path },
+      { ...meta, dedupeKey: `${meta.dedupeKey}:read` },
+    );
+    const attributes = (body: unknown) => obj(obj(obj(body).data).attributes);
+    const channel = attributes(now);
+    const held = arr(channel.rate_plans);
+    const before = held.map(mappingOf);
+    const wanted = before.map(
+      (m) =>
+        changes.find(
+          (c) =>
+            c.ratePlanId === m.ratePlanId &&
+            (c.listingId === undefined || c.listingId === listingOf(m)),
+        )?.bps,
+    );
+    if (wanted.every((bps, i) => bps === undefined || bps === before[i]!.markupBps)) return before;
+    // docs: channel-api (Update a channel connection) — `rate_plans` replaces the stored set as a
+    // whole, so every mapping goes back as it was read and only the rule on the price differs
+    const answer = await this.call(
+      "channels.update",
+      {
+        method: "PUT",
+        path,
+        body: {
+          channel: {
+            channel: channel.channel,
+            rate_plans: held.map((raw, i) => {
+              const settings = obj(obj(raw).settings);
+              const bps = wanted[i];
+              return {
+                rate_plan_id: obj(raw).rate_plan_id,
+                settings:
+                  bps === undefined
+                    ? settings
+                    : { ...settings, derived_option: markupRule(bps, settings.derived_option) },
+              };
+            }),
+          },
+        },
+      },
+      meta,
+    );
+    return arr(attributes(answer).rate_plans).map(mappingOf);
+  }
+
   async mapListing(
     ref: ProviderRef,
-    mapping: { ratePlanId: string; listingId: string },
+    mapping: { ratePlanId: string; listingId: string; markupBps?: number },
     meta: CallMeta,
   ): Promise<ProviderRef> {
     // docs: channel-api-examples/airbnb (mappings)
@@ -952,7 +1054,10 @@ export class ChannexProvider implements ConnectivityProvider {
         body: {
           mapping: {
             rate_plan_id: mapping.ratePlanId,
-            settings: { listing_id: mapping.listingId },
+            settings: {
+              listing_id: mapping.listingId,
+              ...(mapping.markupBps ? { derived_option: markupRule(mapping.markupBps) } : {}),
+            },
           },
         },
       },
@@ -975,9 +1080,10 @@ export class ChannexProvider implements ConnectivityProvider {
     meta: CallMeta,
     listingId?: string,
   ): Promise<void> {
-    // docs: channel-api (load_future_reservations action)
+    // docs: channel-api-examples/airbnb (Load the existing reservations),
+    // channel-api-examples/booking.com, channel-api-examples/expedia (Actions)
     await this.call(
-      "airbnb.load_future_reservations",
+      "channels.load_future_reservations",
       {
         method: "POST",
         path: `/api/v1/channels/${ref.id}/execute/load_future_reservations`,
@@ -1047,6 +1153,35 @@ export class ChannexProvider implements ConnectivityProvider {
       meta,
     );
     return parseRevision(obj(obj(body).data));
+  }
+
+  async reportBooking(ref: ProviderRef, report: BookingReport, meta: CallMeta): Promise<void> {
+    const at = `/api/v1/bookings/${ref.id}`;
+    if (report.kind === "no_show")
+      await this.call(
+        "bookings.no_show",
+        // docs: bookings-collection (Reporting API › No Show Report API)
+        {
+          method: "POST",
+          path: `${at}/no_show`,
+          body: { no_show_report: { waived_fees: report.waivedFees } },
+        },
+        meta,
+      );
+    else if (report.kind === "invalid_card")
+      // docs: bookings-collection (Reporting API › Invalid Card Report API), payload empty
+      await this.call(
+        "bookings.invalid_card",
+        { method: "POST", path: `${at}/invalid_card` },
+        meta,
+      );
+    // docs: bookings-collection (Reporting API › Cancel Due Invalid Card Report API), payload empty
+    else
+      await this.call(
+        "bookings.cancel_due_invalid_card",
+        { method: "POST", path: `${at}/cancel_due_invalid_card` },
+        meta,
+      );
   }
 
   // ---- messaging + reviews -----------------------------------------------------------
@@ -1402,9 +1537,52 @@ function wireMappings(mappings: ChannelSpec["mappings"]): Array<Record<string, u
       ...(m.pricingType ? { pricing_type: m.pricingType } : {}),
       ...(m.primaryOcc !== undefined ? { primary_occ: m.primaryOcc } : {}),
       ...(m.readonly !== undefined ? { readonly: m.readonly } : {}),
+      ...(m.markupBps ? { derived_option: markupRule(m.markupBps) } : {}),
     },
   }));
 }
+
+/**
+ * docs: Channel API › ChannelMappingSettings.derived_option: rules applied to the mapped rate
+ * plan's value, keyed by restriction, each a `[rule, argument]` pair with the percent as a decimal
+ * string. Rules on anything but the price are kept; no markup leaves the price without a rule.
+ */
+function markupRule(bps: number, held?: unknown): Record<string, unknown> {
+  const { rate: _, ...others } = obj(held);
+  const percent = `${String(Math.floor(bps / 100))}.${String(bps % 100).padStart(2, "0")}`;
+  return bps > 0 ? { ...others, rate: [["increase_by_percent", percent]] } : others;
+}
+
+/** The markup a mapping carries: 0 without a rule on the price, null under a rule we do not write. */
+function markupOf(settings: Record<string, unknown>): number | null {
+  const steps = arr(obj(settings.derived_option).rate);
+  if (steps.length === 0) return 0;
+  const [rule, argument] = arr(steps[0]);
+  const m = /^(\d{1,3})(?:\.(\d{1,2})0*)?$/.exec(String(argument));
+  return steps.length === 1 && rule === "increase_by_percent" && m
+    ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"))
+    : null;
+}
+
+function mappingOf(raw: unknown): RemoteMapping {
+  const m = obj(raw);
+  const st = obj(m.settings);
+  return {
+    ...(typeof m.id === "string" ? { id: m.id } : {}),
+    ratePlanId: String(m.rate_plan_id ?? ""),
+    ...(code(st.room_type_code) ? { roomCode: code(st.room_type_code)! } : {}),
+    ...(code(st.rate_plan_code) ? { rateCode: code(st.rate_plan_code)! } : {}),
+    ...(typeof st.occupancy === "number" ? { occupancy: st.occupancy } : {}),
+    ...(code(st.listing_id) ? { listingId: code(st.listing_id)! } : {}),
+    markupBps: markupOf(st),
+  };
+}
+
+/** Booking.com's codes come back as numbers (docs: Channel API examples), others as text. */
+const code = (v: unknown): string | undefined =>
+  typeof v === "string" || typeof v === "number" ? String(v) : undefined;
+
+const listingOf = (m: RemoteMapping): string | undefined => m.listingId ?? m.roomCode;
 
 /** docs: Channel API › test_connection: `{data: {success, errors}}`; errors is a string, a list, an object or null. */
 export function parseTestResult(body: unknown): TestResult {
@@ -1900,6 +2078,53 @@ function parseLiveFeedEvent(e: unknown): LiveFeedEvent | null {
     event.resolution =
       typeof p.resolution === "string" ? p.resolution : JSON.stringify(p.resolution);
   return event;
+}
+
+/**
+ * What a listing charges, from its details as Airbnb reports them (`listing_currency`) or from
+ * the settings of its mapping (`currency`): docs: airbnb-api (Pricing Settings). A listing that
+ * reports no currency or no nightly price cannot be changed, so it is left out.
+ */
+function pricingOf(raw: unknown): { pricing?: ListingPricing } {
+  const o = obj(raw);
+  const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const currency = o.currency ?? o.listing_currency;
+  const nightly = n(o.default_daily_price);
+  if (typeof currency !== "string" || nightly === null) return {};
+  return {
+    pricing: {
+      currency,
+      defaultDailyPrice: nightly,
+      weekendPrice: n(o.weekend_price),
+      guestsIncluded: n(o.guests_included) ?? 1,
+      pricePerExtraPerson: n(o.price_per_extra_person) ?? 0,
+      fees: arr(o.standard_fees).map((raw) => {
+        const f = obj(raw);
+        return {
+          type: String(f.fee_type),
+          amountType: f.amount_type === "percent" ? ("percent" as const) : ("flat" as const),
+          amount: n(f.amount) ?? 0,
+          charge:
+            f.charge_type === "PER_PERSON" || f.charge_type === "PER_PET"
+              ? f.charge_type
+              : ("PER_GROUP" as const),
+          period:
+            f.charge_period === "PER_NIGHT" ? ("PER_NIGHT" as const) : ("PER_BOOKING" as const),
+          ...(typeof f.offline === "boolean" ? { offline: f.offline } : {}),
+          ...(typeof f.fee_unit_type === "string" ? { unit: f.fee_unit_type } : {}),
+        };
+      }),
+      rules: arr(o.default_pricing_rules).map((raw) => {
+        const r = obj(raw);
+        return {
+          type: String(r.rule_type) as ListingRule["type"],
+          percent: n(r.price_change) ?? 0,
+          days: n(r.threshold_one) ?? 0,
+        };
+      }),
+      taxes: arr(o.pass_through_taxes).map(obj),
+    },
+  };
 }
 
 /** The id under `relationships.<name>.data`, where Channex links a resource to another. */

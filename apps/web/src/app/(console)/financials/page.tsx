@@ -1,9 +1,17 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { channelBucket } from "@pms/core";
-import { Card, DataTable, LinkButton, PageHeader, SectionTitle, Stat } from "@/components/ui";
+import {
+  Card,
+  type Column,
+  DataTable,
+  LinkButton,
+  PageHeader,
+  SectionTitle,
+  Stat,
+} from "@/components/ui";
 import { BUCKET_COLOR, Legend, StackedBars, amounts } from "@/components/finance";
-import { channelLabel, dayMonth, money } from "@/lib/format";
+import { channelLabel, dayMonth, money, percent, signed } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { loadFinancialOverview, loadFinancials } from "./financials.actions";
 import { TransactionsTable } from "./transactions-table";
@@ -42,7 +50,13 @@ export default async function FinancialsPage() {
   const cur = o.currency;
   const fmt = (minor: number, currency: string) => money(minor, currency, locale);
   // the link column has no visible heading; screen readers still hear what it holds (axe th-has-data-cells)
-  const actionsCol = { label: <span className="sr-only">{t("actions")}</span> };
+  const actionsCol: Column = {
+    label: <span className="sr-only">{t("actions")}</span>,
+    card: "tag",
+  };
+  // on a phone each row is two lines: who or what and how much, then when and the way there
+  const sum = (label: string): Column => ({ label, align: "end", card: "aside" });
+  const quiet = (label: string): Column => ({ label, card: "meta" });
   const thisMonth = monthName(o.month, locale);
   // "+18% vs Oct same days", only when both sides are in one currency and comparable
   const now = o.revenueMtd.length === 1 ? o.revenueMtd[0]! : null;
@@ -72,7 +86,11 @@ export default async function FinancialsPage() {
             change === null
               ? t("revenueMtdHint")
               : t("vsSameDays", {
-                  change: `${change >= 0 ? "+" : ""}${String(change)}%`,
+                  change: signed(
+                    change,
+                    percent(Math.abs(change), { ratio: false, locale }),
+                    locale,
+                  ),
                   month: monthName(prevMonthOf(o.month), locale),
                 })
           }
@@ -240,7 +258,7 @@ export default async function FinancialsPage() {
         <Card title={t("statementsToApprove")} description={t("statementsToApproveHint")}>
           <DataTable
             testId="statements-to-approve"
-            columns={[t("owner"), t("period"), { label: t("net"), align: "end" }, actionsCol]}
+            columns={[t("owner"), quiet(t("period")), sum(t("net")), actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.statementsToApprove.map((s) => [
               s.owner,
@@ -260,7 +278,7 @@ export default async function FinancialsPage() {
         <Card title={t("statementsToSend")} description={t("statementsToSendHint")}>
           <DataTable
             testId="statements-to-send"
-            columns={[t("owner"), t("period"), { label: t("net"), align: "end" }, actionsCol]}
+            columns={[t("owner"), quiet(t("period")), sum(t("net")), actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.statementsToSend.map((s) => [
               s.owner,
@@ -280,7 +298,7 @@ export default async function FinancialsPage() {
         <Card title={t("payoutsToRecord")} description={t("payoutsToRecordHint")}>
           <DataTable
             testId="payouts-to-record"
-            columns={[t("owner"), t("state"), { label: t("amount"), align: "end" }, actionsCol]}
+            columns={[t("owner"), quiet(t("state")), sum(t("amount")), actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.payoutsToRecord.map((p) => [
               p.owner,
@@ -296,7 +314,12 @@ export default async function FinancialsPage() {
         <Card title={t("expensesToApprove")} description={t("expensesToApproveHint")}>
           <DataTable
             testId="expenses-to-approve"
-            columns={[t("property"), t("what"), { label: t("amount"), align: "end" }, actionsCol]}
+            columns={[
+              quiet(t("property")),
+              { label: t("what"), card: "title" },
+              sum(t("amount")),
+              actionsCol,
+            ]}
             empty={t("nothingWaiting")}
             rows={d.expensesToApprove.map((e) => [
               e.property,
@@ -312,13 +335,7 @@ export default async function FinancialsPage() {
         <Card title={t("instalmentsDue")} description={t("instalmentsDueHint")}>
           <DataTable
             testId="instalments-due"
-            columns={[
-              t("reference"),
-              t("due"),
-              { label: t("amount"), align: "end" },
-              t("attempts"),
-              actionsCol,
-            ]}
+            columns={[t("reference"), quiet(t("due")), sum(t("amount")), t("attempts"), actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.instalmentsDue.map((i) => [
               i.reference,

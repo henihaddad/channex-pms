@@ -50,6 +50,14 @@ export interface IdentityRepository {
 
   createInvitation(invitation: Invitation): Promise<void>;
   findInvitationByTokenHash(hash: string): Promise<Invitation | null>;
+  /** The invitations of an organization nobody has accepted, those that ran out too; the newest first. */
+  openInvitations(orgId: Id): Promise<Invitation[]>;
+  /** A new link and a new last day: whoever holds the link sent before can do nothing with it. */
+  renewInvitation(
+    id: Id,
+    link: Pick<Invitation, "tokenHash" | "expiresAt" | "createdBy">,
+  ): Promise<void>;
+  withdrawInvitation(id: Id): Promise<void>;
   markInvitationAccepted(id: Id, at: string): Promise<void>;
 
   createSession(session: Session): Promise<void>;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { PERMISSIONS, SYSTEM_ROLES } from "./catalogue.js";
-import { evaluate, type Grant, type ScopeGraph } from "./evaluate.js";
+import { evaluate, mayGive, type Grant, type ScopeGraph } from "./evaluate.js";
 import { SYSTEM_ROLE_TABLE } from "./roles.js";
 
 const ORG = "org-1";
@@ -165,6 +165,57 @@ describe("evaluate", () => {
           const d = evaluate({ grants, permission, target, graph });
           if (d.allow) {
             expect(grants.some((g) => SYSTEM_ROLE_TABLE[g.role].allow.has(permission))).toBe(true);
+          }
+        },
+      ),
+    );
+  });
+});
+
+describe("mayGive (RBAC-11)", () => {
+  const whole = (role: (typeof SYSTEM_ROLES)[number], more: Partial<Grant> = {}): Grant[] => [
+    { role, scope: org, ...more },
+  ];
+  const givenBy = (grants: Grant[]) => SYSTEM_ROLES.filter((r) => mayGive(grants, r, graph));
+
+  it("lets the company's owner give every role", () => {
+    expect(givenBy(whole("org_owner"))).toEqual([...SYSTEM_ROLES]);
+  });
+
+  it("stops an admin from making an owner, and lets them invite the bookkeeper", () => {
+    const admin = givenBy(whole("org_admin"));
+    expect(admin).not.toContain("org_owner");
+    expect(admin).toEqual(expect.arrayContaining(["org_admin", "finance", "cleaner", "viewer"]));
+  });
+
+  it("a right to own rows gives no more than own rows, and no grant gives nothing", () => {
+    expect(givenBy(whole("cleaner"))).toEqual(["cleaner", "maintenance_tech"]);
+    expect(givenBy([])).toEqual([]);
+    expect(
+      SYSTEM_ROLES.filter((r) =>
+        mayGive(whole("org_owner", { expiresAt: "2026-01-01T00:00:00Z" }), r, graph, "2026-02-01"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("counts what was taken away from a person as not theirs to give", () => {
+    const admin = whole("org_admin", { overrides: { deny: ["message:send"] } });
+    expect(givenBy(admin)).not.toContain("guest_relations");
+    expect(givenBy(admin)).toContain("cleaner");
+  });
+
+  it("never gives a role with a right its giver lacks", () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...SYSTEM_ROLES),
+        fc.constantFrom(...SYSTEM_ROLES),
+        (giver, role) => {
+          if (!mayGive(whole(giver), role, graph)) return;
+          for (const permission of SYSTEM_ROLE_TABLE[role].allow) {
+            if (permission === "billing:read" || permission.endsWith("_own")) continue;
+            const ask = (r: (typeof SYSTEM_ROLES)[number]) =>
+              evaluate({ grants: whole(r), permission, target: org, graph }).allow;
+            expect(ask(giver) || !ask(role)).toBe(true);
           }
         },
       ),

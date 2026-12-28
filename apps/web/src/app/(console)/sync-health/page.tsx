@@ -14,7 +14,9 @@ import {
   Tr,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { day, elapsed, money } from "@/lib/format";
+import { Dotted } from "@/components/dotted";
+import { day, elapsed, money, onward } from "@/lib/format";
+import { placeName } from "@/lib/place";
 import { forceResyncAction } from "../properties/[id]/property.actions";
 import { loadSyncHealth, loadSyncOverview, verifyNowAction } from "./sync-health.actions";
 
@@ -160,7 +162,7 @@ export default async function SyncHealthPage() {
                 {t("nothingDiffers")}
               </p>
             ) : (
-              <Table className="mt-3" dense data-testid="differing">
+              <Table className="mt-3" dense data-testid="differing" cards="phone">
                 <THead>
                   <Tr className="hover:bg-transparent">
                     <Th>{t("roomPlan")}</Th>
@@ -177,19 +179,22 @@ export default async function SyncHealthPage() {
                       data-testid="differing-row"
                       data-state={r.state}
                     >
-                      <Td>
-                        {[r.propertyTitle, r.roomTitle, r.planTitle ?? t("availability")].join(
-                          " · ",
-                        )}
+                      <Td card="title">
+                        <Dotted
+                          parts={[
+                            placeName(r.propertyTitle, r.roomTitle),
+                            r.planTitle ?? t("availability"),
+                          ]}
+                        />
                       </Td>
-                      <Td className="whitespace-nowrap">
+                      <Td className="whitespace-nowrap" card="meta">
                         {r.to === r.date
                           ? day(r.date, locale)
-                          : `${day(r.date, locale)} → ${day(r.to, locale)}`}
+                          : `${day(r.date, locale)} ${onward(locale)} ${day(r.to, locale)}`}
                       </Td>
-                      <Td>{value(r, r.local)}</Td>
-                      <Td>{value(r, r.channel)}</Td>
-                      <Td>
+                      <Td label={t("local")}>{value(r, r.local)}</Td>
+                      <Td label={t("channel")}>{value(r, r.channel)}</Td>
+                      <Td card="wide">
                         {r.state === "conflicted" ? (
                           <Chip size="sm" color="info">
                             {t("repushed")}
@@ -251,7 +256,7 @@ export default async function SyncHealthPage() {
                 <dd>{t("lastReceived", { n: s.bookingsReceived24h })}</dd>
               </div>
             </dl>
-            <Table className="mt-4 text-xs" dense variant="secondary">
+            <Table className="mt-4 text-xs" dense variant="secondary" cards="phone">
               <THead>
                 <Tr className="hover:bg-transparent">
                   <Th>{t("colProperty")}</Th>
@@ -266,16 +271,22 @@ export default async function SyncHealthPage() {
               <TBody>
                 {perProperty.map((p) => (
                   <Tr key={p.propertyId}>
-                    <Td className="font-medium">{p.title}</Td>
+                    <Td className="font-medium" card="title">
+                      {p.title}
+                    </Td>
                     {STATES.map((st) => (
                       <Td
                         key={st}
+                        label={t(`states.${st}`)}
                         className={`text-end font-mono ${(st === "failed" || st === "conflicted") && p.cells[st] ? "text-danger" : ""}`}
                       >
                         {p.cells[st] ?? 0}
                       </Td>
                     ))}
-                    <Td className={`text-end font-mono ${p.unackedBookings ? "text-danger" : ""}`}>
+                    <Td
+                      className={`text-end font-mono ${p.unackedBookings ? "text-danger" : ""}`}
+                      label={t("colUnacked")}
+                    >
                       {p.unackedBookings}
                     </Td>
                   </Tr>

@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { AUTOMATED_RATE_SOURCES } from "@pms/core";
+import { AUTOMATED_RATE_SOURCES, type DerivedOption } from "@pms/core";
 import { DrizzleRateImportRepository, rawRows, sql, type RateImportSettings } from "@pms/db";
 import {
   Alert,
@@ -23,6 +23,7 @@ import {
 import { withPermission } from "@/server/with-permission";
 import { clock, day, elapsed, money } from "@/lib/format";
 import { minorToDecimal } from "@/lib/amounts";
+import { derivedChange } from "../../derived-label";
 import { ImportForm } from "./import-form";
 import { saveRateImportAction } from "./pricing.actions";
 
@@ -30,7 +31,7 @@ type PlanRow = {
   id: string;
   title: string;
   parentTitle: string | null;
-  derivedOption: { kind: string; direction: string; value: number } | null;
+  derivedOption: DerivedOption | null;
   todayRate: number | null;
   todaySource: string | null;
 };
@@ -243,7 +244,7 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
             title={t("railsTitle")}
             actions={<span className="text-xs text-muted">{t("railsBody")}</span>}
           >
-            <Table>
+            <Table cards="phone">
               <THead>
                 <Tr>
                   <Th>{t("colPlan")}</Th>
@@ -265,26 +266,30 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
                       (ceiling !== null && p.todayRate > ceiling));
                   return (
                     <Tr key={p.id} data-testid="rails-row">
-                      <Td>
+                      <Td card="title">
                         <strong>{p.title}</strong>
                         {derived && p.derivedOption ? (
                           <span className="block text-xs text-muted">
                             {t("derivedFrom", {
-                              change: `${p.derivedOption.direction === "decrease" ? "−" : "+"}${p.derivedOption.kind === "percent" ? `${String(p.derivedOption.value)}%` : money(p.derivedOption.value, d.currency, locale)}`,
+                              change: derivedChange(p.derivedOption, d.currency, locale),
                             })}
                           </span>
                         ) : null}
                       </Td>
-                      <Td>{derived ? "—" : money(floor, d.currency, locale)}</Td>
-                      <Td>{derived ? "—" : money(ceiling, d.currency, locale)}</Td>
-                      <Td>{money(p.todayRate, d.currency, locale)}</Td>
-                      <Td>{sourceName(p.todaySource)}</Td>
-                      <Td>
+                      <Td label={t("colFloor")}>
+                        {derived ? "—" : money(floor, d.currency, locale)}
+                      </Td>
+                      <Td label={t("colCeiling")}>
+                        {derived ? "—" : money(ceiling, d.currency, locale)}
+                      </Td>
+                      <Td label={t("colToday")}>{money(p.todayRate, d.currency, locale)}</Td>
+                      <Td label={t("colSource")}>{sourceName(p.todaySource)}</Td>
+                      <Td label={t("colImported")}>
                         {!derived && p.todaySource === "rate_import" && d.lastImport
                           ? t("ago", { when: elapsed(d.lastImport.at, now, locale) })
                           : "—"}
                       </Td>
-                      <Td>
+                      <Td card="aside">
                         {derived ? (
                           <Chip size="sm">{t("follows", { plan: p.parentTitle! })}</Chip>
                         ) : outside ? (
@@ -312,7 +317,7 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
             ) : d.outside.length === 0 ? (
               <p className="text-sm text-muted">{t("outsideNone")}</p>
             ) : (
-              <Table>
+              <Table cards="phone">
                 <THead>
                   <Tr>
                     <Th>{t("colNight")}</Th>
@@ -326,15 +331,17 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
                     const low = floor !== null && o.rate < floor;
                     return (
                       <Tr key={`${o.plan}-${o.date}`}>
-                        <Td>
+                        <Td card="title">
                           {day(o.date, locale)}
                           {d.ratePlans.length > 1 ? (
                             <span className="block text-xs text-muted">{o.plan}</span>
                           ) : null}
                         </Td>
-                        <Td>{money(o.rate, d.currency, locale)}</Td>
-                        <Td>{money(low ? floor : ceiling, d.currency, locale)}</Td>
-                        <Td>{low ? t("belowFloor") : t("aboveCeiling")}</Td>
+                        <Td card="aside">{money(o.rate, d.currency, locale)}</Td>
+                        <Td label={t("colRail")}>
+                          {money(low ? floor : ceiling, d.currency, locale)}
+                        </Td>
+                        <Td card="meta">{low ? t("belowFloor") : t("aboveCeiling")}</Td>
                       </Tr>
                     );
                   })}

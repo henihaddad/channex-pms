@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { pickOption } from "./ui";
+import { pickOption, readLog } from "./ui";
 
 /**
  * M0 exit criterion (spec 15): sign up, create an org, invite a colleague with a
@@ -40,13 +40,11 @@ test("sign up, invite a colleague, accept, and see it audited", async ({
   await page.goto("/settings/members");
   await page.getByLabel("Email").fill(`bob-${stamp}@example.com`);
   await pickOption(page, { label: "Role" }, { value: "property_manager" });
-  await page.getByRole("button", { name: "Invite a colleague" }).click();
+  await page.getByRole("button", { name: "Send the invitation" }).click();
   await expect(page.locator(".alert")).toContainText(`bob-${stamp}@example.com`);
 
   // the audit log shows the invitation and verifies
-  await page.goto("/settings/audit");
-  await expect(page.getByText(/chain intact/)).toBeVisible();
-  await expect(page.locator("code", { hasText: "member:invite" }).first()).toBeVisible();
+  await readLog(page, "member:invite");
 
   // fetch the invitation token through the test-only hook (console mailer logs it); use the API to read pending invites
   const invites = await request.get("/api/v1/test/last-invitation", {
@@ -60,7 +58,7 @@ test("sign up, invite a colleague, accept, and see it audited", async ({
   await bob.goto(`/invite/${orgId}/${token}`);
   await bob.getByLabel("Your name").fill("Bob");
   await bob.getByLabel(/Choose a password/).fill("another strong password!");
-  await bob.getByRole("button", { name: "Accept invitation" }).click();
+  await bob.getByRole("button", { name: "Join the team" }).click();
   await expect(bob.getByRole("heading", { name: /Welcome/ })).toBeVisible();
   // property_manager has no audit:read: the page must deny, not leak
   const res = await bob.goto("/settings/audit");
@@ -78,7 +76,10 @@ test("cross-tenant: a user cannot act inside an organization they hold no grant 
   await page.context().addCookies([{ name: "pms_org", value: a.orgId, url: baseURL! }]);
   const res = await page.goto("/settings/members");
   expect(res?.status()).toBe(403);
-  await expect(page.getByRole("heading", { name: /have access to this page/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /nothing here for you/ })).toBeVisible();
+  // the way back to where they do belong
+  await page.getByRole("button", { name: "Open b" }).click();
+  await expect(page.getByRole("heading", { name: /Welcome/ })).toBeVisible();
 });
 
 async function signUp(

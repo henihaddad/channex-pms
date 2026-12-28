@@ -6,6 +6,7 @@ import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { listGroups } from "../properties/properties.actions";
 import { CalendarView, type CalendarMode } from "@/components/calendar-view";
+import { ClientMessages } from "@/components/client-messages";
 import { CALENDAR_LABEL_KEYS, type CalendarLabels } from "@/components/calendar-labels";
 import { YearView } from "./year-view";
 
@@ -105,17 +106,21 @@ export default async function CalendarPage({
           labels={labels}
         />
       ) : (
-        <CalendarView
-          view={view}
-          start={from}
-          days={days}
-          propertyId={propertyId}
-          groups={groups}
-          properties={ctx.properties}
-          tips={ctx.tips}
-          phone={phone}
-          labels={labels}
-        />
+        <ClientMessages
+          namespaces={["stays", "stayPrice", "nightCard", "smartPricing", "holidays"]}
+        >
+          <CalendarView
+            view={view}
+            start={from}
+            days={days}
+            propertyId={propertyId}
+            groups={groups}
+            properties={ctx.properties}
+            tips={ctx.tips}
+            phone={phone}
+            labels={labels}
+          />
+        </ClientMessages>
       )}
     </div>
   );

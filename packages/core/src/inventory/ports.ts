@@ -1,4 +1,4 @@
-import type { AvailabilityCell, RateCell } from "./ari.js";
+import type { AvailabilityCell, RateCell, SyncState } from "./ari.js";
 
 export type CellRef =
   | { kind: "rate"; ratePlanId: string; date: string }
@@ -19,12 +19,15 @@ export interface AriCellStore {
   markInFlight(propertyId: string, cells: Array<CellRef & { version: number }>): Promise<void>;
   /** Applies outcomes only where the cell's version is unchanged; cells edited mid-flight stay pending. */
   applyOutcomes(propertyId: string, outcomes: CellOutcome[]): Promise<void>;
-  markConflicted(propertyId: string, cells: CellRef[]): Promise<void>;
-  loadDesired(
-    propertyId: string,
-    dateFrom: string,
-    dateTo: string,
-  ): Promise<{ rate: RateCell[]; availability: AvailabilityCell[] }>;
+  /** Only cells the channel had taken and nobody has changed since they were loaded. */
+  markConflicted(propertyId: string, cells: Array<CellRef & { version: number }>): Promise<void>;
+  loadDesired(propertyId: string, dateFrom: string, dateTo: string): Promise<DesiredAri>;
+}
+
+/** What we want the channel to show, and whether it has taken it (`synced`) or not yet. */
+export interface DesiredAri {
+  rate: Array<RateCell & { version: number; state: SyncState }>;
+  availability: Array<AvailabilityCell & { version: number; state: SyncState }>;
 }
 
 export const cellKey = (c: CellRef): string =>

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
+import { sql } from "drizzle-orm";
 import {
   createProperty,
   FakeClock,
@@ -15,10 +16,12 @@ import type { DbHandle } from "../client.js";
 import { withoutTenant, withTenant, type Tx } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzlePropertyRepository } from "./properties.js";
+import { roomUse } from "./booking-rules.js";
 import { DrizzleBookingRepository } from "./bookings.js";
 import { DrizzleOperationsRepository } from "./operations.js";
 import { DrizzleBillingRepository } from "./billing.js";
 import { DrizzleReservationRepository } from "./reservations.js";
+import { DrizzleRoomsRepository } from "./rooms.js";
 
 let handle: DbHandle;
 const causeChain = (e: unknown): string => {
@@ -246,34 +249,31 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
         reducesAvailability: true,
       }),
     );
-    const counts = await run((tx) =>
-      new DrizzleOperationsRepository(tx, ORG).blockedCount(
-        propertyId,
-        roomTypeId,
-        "2026-10-31",
-        "2026-11-03",
-      ),
-    );
-    expect([...counts.entries()]).toEqual([
-      ["2026-11-01", 1],
-      ["2026-11-02", 1],
-    ]);
+    const use = () =>
+      run((tx) =>
+        roomUse(tx, {
+          propertyId,
+          roomTypeId,
+          from: "2026-10-31",
+          to: "2026-11-03",
+          nowIso: "2026-10-31T09:00:00Z",
+        }),
+      );
+    expect(await use()).toMatchObject({
+      blocks: [{ from: "2026-11-01", to: "2026-11-03", unitId }],
+      outOfOrder: 0,
+    });
     await run((tx) =>
       new DrizzleOperationsRepository(tx, ORG).setUnitStatus(unitId, "out_of_order"),
     );
-    expect(
-      (
-        await run((tx) =>
-          new DrizzleOperationsRepository(tx, ORG).blockedCount(
-            propertyId,
-            roomTypeId,
-            "2026-11-01",
-            "2026-11-01",
-          ),
-        )
-      ).get("2026-11-01"),
-    ).toBe(2);
+    expect((await use())?.outOfOrder).toBe(1);
+    // the guest leaves and the room is cleaned: neither puts it back on sale
+    for (const found of ["dirty", "clean"] as const)
+      await run((tx) => new DrizzleOperationsRepository(tx, ORG).roomIs(unitId, found));
+    expect((await use())?.outOfOrder).toBe(1);
     await run((tx) => new DrizzleOperationsRepository(tx, ORG).setUnitStatus(unitId, "clean"));
+    await run((tx) => new DrizzleOperationsRepository(tx, ORG).roomIs(unitId, "dirty"));
+    expect((await use())?.outOfOrder).toBe(0);
     await expect(
       run((tx) =>
         new DrizzleOperationsRepository(tx, ORG).insertBlock({
@@ -288,47 +288,6 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
         }),
       ),
     ).rejects.toThrow();
-  });
-  it("access credentials are sealed, masked and PAN-shaped values refused (INV-7)", async () => {
-    const cid = Id.next();
-    await run((tx) =>
-      new DrizzleOperationsRepository(tx, ORG).insertCredential({
-        id: cid,
-        propertyId,
-        bookingId,
-        unitId,
-        type: "door_code",
-        valueEnc: "s:482910",
-        value: "482910",
-        window: { validFrom: "2026-10-04T13:00:00Z", validTo: "2026-10-08T10:00:00Z" },
-        providerRef: null,
-        issuedBy: actor.id,
-      }),
-    );
-    const active = await run((tx) =>
-      new DrizzleOperationsRepository(tx, ORG).activeCredentials(bookingId),
-    );
-    expect(active[0]).toMatchObject({ valueMasked: "••••10", type: "door_code" });
-    await expect(
-      run((tx) =>
-        new DrizzleOperationsRepository(tx, ORG).insertCredential({
-          id: Id.next(),
-          propertyId,
-          bookingId,
-          unitId,
-          type: "door_code",
-          valueEnc: "s:x",
-          value: "4111111111111111",
-          window: { validFrom: "2026-10-04T13:00:00Z", validTo: "2026-10-08T10:00:00Z" },
-          providerRef: null,
-          issuedBy: actor.id,
-        }),
-      ),
-    ).rejects.toThrow(/INV-7/);
-    await run((tx) => new DrizzleOperationsRepository(tx, ORG).revokeCredential(cid, "test"));
-    expect(
-      await run((tx) => new DrizzleOperationsRepository(tx, ORG).activeCredentials(bookingId)),
-    ).toEqual([]);
   });
 });
 
@@ -419,8 +378,38 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       nights: 4,
       status: "modified",
       unacknowledged: true,
-      credentials: 0,
+      wayIn: "none",
     });
+    // the total is everything the guest pays, and what is still open is a part of it, whether or
+    // not the days have been closed: the nights, the charges beside them, less what came in
+    const money = all.rows.find((r) => r.id === bookingId)!;
+    expect(money.stayTotalMinor).toBe(
+      Math.max(money.totalAmountMinor, money.roomChargesMinor) + money.otherChargesMinor,
+    );
+    expect(money.balanceMinor).toBe(money.stayTotalMinor - money.paidMinor);
+    await run((tx) =>
+      tx.execute(sql`update booking set payment_collect = 'ota' where id = ${bookingId}`),
+    );
+    const collected = (
+      await run((tx) =>
+        new DrizzleReservationRepository(tx, ORG, crypto).list({ bookingId }, "2026-10-04"),
+      )
+    ).rows[0]!;
+    // the channel took the nights: only what was charged here is still ours to ask for
+    expect(collected.stayTotalMinor).toBe(money.stayTotalMinor);
+    expect(collected.balanceMinor).toBe(money.otherChargesMinor - money.paidMinor);
+    await run((tx) =>
+      tx.execute(
+        sql`update booking set payment_collect = ${money.paymentCollect} where id = ${bookingId}`,
+      ),
+    );
+    // who comes next stands first; once everybody has left, the latest stay does
+    const later = await run((tx) =>
+      new DrizzleReservationRepository(tx, ORG, crypto).list({}, "2026-12-01"),
+    );
+    const byArrival = [...all.rows].sort((a, b) => a.arrivalDate.localeCompare(b.arrivalDate));
+    expect(all.rows).toEqual(byArrival);
+    expect(later.rows.map((r) => r.id)).toEqual(byArrival.map((r) => r.id).reverse());
     const arrivals = await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).list(
         { view: "arrivals_today" },
@@ -548,7 +537,7 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       new DrizzleReservationRepository(tx, ORG, crypto).detail(bookingId),
     ))!;
     await run((tx) =>
-      new DrizzleReservationRepository(tx, ORG, crypto).assignUnit(d.rooms[0]!.id, unitId),
+      new DrizzleRoomsRepository(tx).place([{ bookingRoomId: d.rooms[0]!.id, unitId }]),
     );
     await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).setStayState(

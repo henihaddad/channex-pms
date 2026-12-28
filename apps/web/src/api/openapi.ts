@@ -189,6 +189,7 @@ export function openApiDocument(baseUrl: string) {
                 "application/json": { schema: { $ref: "#/components/schemas/PropertySummary" } },
               },
             },
+            "400": problem,
             "422": problem,
           },
         },
@@ -212,6 +213,7 @@ export function openApiDocument(baseUrl: string) {
               description: "OK",
               content: { "application/json": { schema: { $ref: "#/components/schemas/Grid" } } },
             },
+            "400": problem,
           },
         },
       },
@@ -222,6 +224,7 @@ export function openApiDocument(baseUrl: string) {
           requestBody: json("RateEdits"),
           responses: {
             "200": { description: "Applied", ...json("EditResult") },
+            "400": problem,
             "409": {
               description: "Version conflict; outcomes carry both values",
               ...json("EditResult"),
@@ -236,6 +239,7 @@ export function openApiDocument(baseUrl: string) {
           requestBody: json("RestrictionEdits"),
           responses: {
             "200": { description: "Applied", ...json("EditResult") },
+            "400": problem,
             "409": { description: "Version conflict", ...json("EditResult") },
           },
         },
@@ -247,6 +251,7 @@ export function openApiDocument(baseUrl: string) {
           requestBody: json("BulkRequest"),
           responses: {
             "200": { description: "Plan or result", ...json("BulkResult") },
+            "400": problem,
             "422": { description: "Blocked by guard rails", ...json("BulkResult") },
           },
         },

@@ -124,7 +124,6 @@ export function CalendarView({
   const desktop = useSyncExternalStore<boolean | null>(subscribeToWidth, isDesktop, unknownWidth);
   if (!view && desktop === null) return phone ? <MonthSkeleton /> : <StripSkeleton />;
   const mode: CalendarMode = view ?? (desktop ? "strip" : "month");
-  const yearHref = `/calendar?view=year${propertyId ? `&propertyId=${propertyId}` : ""}`;
   const viewSwitch = <CalendarViewSwitch active={mode} propertyId={propertyId} labels={L} />;
   if (mode === "strip")
     return (
@@ -141,21 +140,15 @@ export function CalendarView({
     );
   return (
     <div className="space-y-3">
-      <div className="hidden lg:flex">{viewSwitch}</div>
-      <div className="flex items-center justify-end gap-2 lg:hidden">
+      {mode === "day" ? viewSwitch : null}
+      {tips.length > 0 ? (
         <Link
           href="/calendar?view=strip"
-          className={`inline-flex h-[34px] items-center rounded-full border px-3 text-[13px] font-semibold ${tips.length > 0 ? "border-amber-300 bg-amber-50 text-warning-soft-foreground" : "border-border bg-surface"}`}
+          className="inline-flex h-[34px] items-center rounded-full border border-amber-300 bg-amber-50 px-3 text-[13px] font-semibold text-warning-soft-foreground lg:hidden"
         >
-          {tips.length > 0 ? plural(L.tipsShort, { n: tips.length }, locale) : L.priceTips}
+          {plural(L.tipsShort, { n: tips.length }, locale)}
         </Link>
-        <Link
-          href={yearHref}
-          className="inline-flex h-[34px] items-center rounded-full border border-border bg-surface px-3 text-[13px] font-semibold"
-        >
-          {L.viewYear}
-        </Link>
-      </div>
+      ) : null}
       {mode === "day" ? (
         <DayWrapper start={start} propertyId={propertyId} groups={groups} labels={L} />
       ) : (
@@ -163,7 +156,7 @@ export function CalendarView({
           properties={properties}
           propertyId={propertyId}
           start={start}
-          tipsCount={tips.length}
+          viewSwitch={viewSwitch}
           labels={L}
         />
       )}

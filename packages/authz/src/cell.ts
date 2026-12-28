@@ -34,6 +34,7 @@ const stripSensitive = (xs: readonly Permission[]): Permission[] =>
  * Parse one cell of spec 02 §2.4. Grammar (whitespace-insensitive):
  *   base := ✓ | R | · | ! | ○ | ⊙ | R⊙ | create
  *   cell := base [ '(' scope ')' | '+' named | named | filter ]
+ * What follows a `+` in a `⊙` cell is for the person's own rows too.
  * Unknown qualifiers throw so a spec change cannot silently widen a role.
  */
 export function parseCell(raw: string, row: RowDef, rowLabel: string): CellGrant {
@@ -41,7 +42,7 @@ export function parseCell(raw: string, row: RowDef, rowLabel: string): CellGrant
   const none: CellGrant = { allow: [], stepUp: false, grantable: [] };
   if (text === "·" || text === "") return none;
 
-  const m = /^(R⊙|✓|R|!|○|⊙|create)\s*(.*)$/u.exec(text);
+  const m = /^(R⊙|✓|R|!|○|⊙|create)(.*)$/u.exec(text);
   if (!m) throw new Error(`Unparseable cell "${raw}" in row "${rowLabel}"`);
   const base = m[1] as "R⊙" | "✓" | "R" | "!" | "○" | "⊙" | "create";
   let qualifier = (m[2] ?? "").trim();
@@ -98,7 +99,10 @@ export function parseCell(raw: string, row: RowDef, rowLabel: string): CellGrant
     }
     case "⊙": {
       result.allow = [...(row.own ?? row.read)];
-      result.rowFilter = qualifier === "" ? "own" : filterOf(qualifier);
+      result.rowFilter = "own";
+      if (qualifier.startsWith("+"))
+        result.allow = uniq([...result.allow, ...named(qualifier.slice(1).trim())]);
+      else if (qualifier !== "") result.rowFilter = filterOf(qualifier);
       return result;
     }
     case "R⊙": {

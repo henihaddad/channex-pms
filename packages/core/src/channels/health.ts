@@ -84,6 +84,23 @@ export function describeChannelEvent(type: string, ctx: EventContext): Alert {
         consequence: ctx.detail ?? "Some inventory is no longer mapped and will not sell.",
         action: "Open the mapping screen and close the listed gaps.",
       };
+    case "reservations_refused":
+      // CH-11: until they are here, their nights are offered everywhere else
+      return {
+        severity: "p1",
+        title: `${ctx.channelTitle} did not hand over the reservations of ${ctx.propertyTitle}`,
+        consequence:
+          "Stays booked there before it was connected are missing here, and their nights still look free.",
+        action:
+          "Ask for them again on the connection's page, or block those nights in the calendar.",
+      };
+    case "reservations_by_hand":
+      return {
+        severity: "p2",
+        title: `${ctx.channelTitle} does not hand over reservations made before it was connected`,
+        consequence: `Stays of ${ctx.propertyTitle} already booked there are missing here, and their nights look free.`,
+        action: "If there are any, block those nights in the calendar.",
+      };
     case "drift":
       return {
         severity: "p2",

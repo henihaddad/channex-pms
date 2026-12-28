@@ -1,6 +1,5 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Id, LocalDate } from "@pms/core";
@@ -17,21 +16,23 @@ import { queueAriPush, recomputeAvailability } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { HttpProblem } from "@/server/errors";
 import { dayMonth } from "@/lib/format";
-import { OWNER_SCOPE_COOKIE } from "@/server/auth-flows";
-import { notifyManager, openDisputeThread, owners, portalOwner } from "@/server/owners";
+import { openDisputeThread, owners, portalOwner } from "@/server/owners";
+import { replanProperty } from "@/server/rooms";
 
 /**
- * Portal permission checks target the owner's own group (set at magic-link sign-in),
- * so the `owner` role's group-scoped grant satisfies them and nothing wider does.
- * Every handler then narrows again to the owner record linked to this login (OWN-3).
+ * Portal permission checks target the owner's own group, so the `owner` role's group-scoped grant
+ * satisfies them and nothing wider does. Every handler then narrows again to the owner record
+ * linked to this login (OWN-3).
  */
-async function ownerGroupScope(): Promise<{ kind: "group"; id: string }> {
-  const id = (await cookies()).get(OWNER_SCOPE_COOKIE)?.value ?? "";
-  return { kind: "group", id };
-}
-const ownScope = { scope: "group" as const, resolveScope: ownerGroupScope, audit: false };
+const ownScope = {
+  scope: "group" as const,
+  ownGroup: true as const,
+  audit: false,
+  ownRows: true as const,
+};
 const propertyScope = {
   scope: "property" as const,
+  ownRows: true as const,
   resolveScope: (fd: FormData) => ({ kind: "property" as const, id: String(fd.get("propertyId")) }),
 };
 async function assertOwnerProperty(
@@ -121,6 +122,7 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
   "block:manage",
   {
     scope: "property",
+    ownRows: true,
     resolveScope: (_prev, fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
     subject: () => ({ kind: "unit_block", id: "owner_stay" }),
   },
@@ -133,7 +135,7 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
       lastNight: String(fd.get("lastNight") ?? ""),
       note: String(fd.get("note") ?? ""),
     };
-    const { ownerId, ownerName } = await assertOwnerProperty(ctx, propertyId);
+    const { ownerId } = await assertOwnerProperty(ctx, propertyId);
     const from = values.dateFrom;
     const lastNight = values.lastNight;
     if (!ISO_DATE.test(from) || !ISO_DATE.test(lastNight) || lastNight < from)
@@ -159,7 +161,7 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
       dateTo: to,
       reason: "owner_stay",
       reducesAvailability: true,
-      note: values.note || `Owner stay: ${ownerName}`,
+      ...(values.note ? { note: values.note } : {}),
       ownerId,
       createdBy: ctx.userId,
     });
@@ -174,11 +176,7 @@ export const ownerStayAction = withPermission<[OwnerStayState, FormData], OwnerS
       "owner_stay",
     );
     await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "owner_stay");
-    await notifyManager(ctx, "owner_stay", `${ownerName} blocked ${from} → ${to}`, {
-      propertyId,
-      from,
-      to,
-    });
+    await replanProperty(ctx, propertyId);
     revalidatePath("/owner/calendar");
     revalidatePath("/owner");
     const locale = await getLocale();
@@ -232,12 +230,6 @@ export const disputeStatementAction = withPermission<[FormData], void>(
     const reason = String(fd.get("reason") ?? "").trim();
     if (reason === "") throw new HttpProblem(422, "reason", "Say what looks wrong");
     await openDisputeThread(ctx, id, o.name, reason);
-    await notifyManager(
-      ctx,
-      "statement_dispute",
-      `${o.name} disputed statement ${st.periodFrom.slice(0, 7)}`,
-      { statementId: id },
-    );
     revalidatePath(`/owner/statements/${id}`);
   },
 );
@@ -273,7 +265,7 @@ export const raiseIssueAction = withPermission<[FormData], void>(
   { ...propertyScope, subject: () => ({ kind: "maintenance_issue", id: "owner" }) },
   async (ctx, fd) => {
     const propertyId = String(fd.get("propertyId"));
-    const { ownerName } = await assertOwnerProperty(ctx, propertyId);
+    await assertOwnerProperty(ctx, propertyId);
     const description = String(fd.get("description") ?? "").trim();
     if (description === "") throw new HttpProblem(422, "description", "Describe the problem");
     await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).insertIssue({
@@ -284,9 +276,8 @@ export const raiseIssueAction = withPermission<[FormData], void>(
       reportedVia: "owner",
       severity: "normal",
       category: "general",
-      description: `${description} (raised by owner ${ownerName})`,
+      description,
     });
-    await notifyManager(ctx, "owner_issue", `${ownerName} raised an issue`, { propertyId });
     revalidatePath("/owner/maintenance");
   },
 );

@@ -1,26 +1,15 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import {
   coverageWarnings,
+  type CoverageWarning,
   type MappingRow,
   type OurRatePlan,
   type Suggestion,
   type TheirRoom,
 } from "@pms/core";
-import { Select, TBody, THead, Table, Td, Th, Tr } from "@/components/ui";
-import { fill } from "./fill";
-
-/** Raw messages from `channels.mapping` (see mapping-labels.ts), filled here. */
-export interface MappingLabels {
-  colOurs: string;
-  colTheirs: string;
-  colSuggestion: string;
-  guests: string;
-  derived: string;
-  notMatched: string;
-  match: string;
-  allMatched: string;
-}
+import { Alert, Select, TBody, THead, Table, Td, Th, Tr } from "@/components/ui";
 
 /** The mapping screen (spec 07 §7.3): two panes, one row per rate plan, suggestions with confidence, coverage warnings live. */
 export function MappingEditor({
@@ -29,15 +18,14 @@ export function MappingEditor({
   suggestions,
   rows,
   onChange,
-  labels: L,
 }: {
-  labels: MappingLabels;
   ours: OurRatePlan[];
   theirs: TheirRoom[];
   suggestions: Suggestion[];
   rows: MappingRow[];
   onChange: (rows: MappingRow[]) => void;
 }) {
+  const t = useTranslations("channels.mapping");
   const warnings = coverageWarnings(ours, theirs, rows);
   const set = (ratePlanId: string, value: string) => {
     const others = rows.filter((r) => r.ratePlanId !== ratePlanId);
@@ -56,12 +44,12 @@ export function MappingEditor({
   };
   return (
     <div className="space-y-3" data-testid="mapping-editor">
-      <Table>
+      <Table cards="phone">
         <THead>
           <Tr className="hover:bg-transparent">
-            <Th>{L.colOurs}</Th>
-            <Th>{L.colTheirs}</Th>
-            <Th>{L.colSuggestion}</Th>
+            <Th>{t("colOurs")}</Th>
+            <Th>{t("colTheirs")}</Th>
+            <Th>{t("colSuggestion")}</Th>
           </Tr>
         </THead>
         <TBody>
@@ -70,21 +58,21 @@ export function MappingEditor({
             const s = suggestions.find((x) => x.ratePlanId === rp.id);
             return (
               <Tr key={rp.id}>
-                <Td>
+                <Td card="title">
                   {rp.roomTypeTitle} · {rp.title}{" "}
                   <span className="text-xs text-muted">
-                    {fill(L.guests, { n: rp.occupancy })}
-                    {rp.isDerived ? ` · ${L.derived}` : ""}
+                    {t("guests", { n: rp.occupancy })}
+                    {rp.isDerived ? ` · ${t("derived")}` : ""}
                   </span>
                 </Td>
-                <Td>
+                <Td card="wide">
                   <Select
                     value={row ? `${row.roomCode}::${row.rateCode}` : ""}
                     onChange={(v) => set(rp.id, v)}
                     data-testid={`map-${rp.id}`}
-                    aria-label={`${L.colTheirs}: ${rp.roomTypeTitle} · ${rp.title}`}
+                    aria-label={`${t("colTheirs")}: ${rp.roomTypeTitle} · ${rp.title}`}
                   >
-                    <option value="">{L.notMatched}</option>
+                    <option value="">{t("notMatched")}</option>
                     {theirs.map((room) =>
                       room.rates.map((rate) => (
                         <option
@@ -92,14 +80,17 @@ export function MappingEditor({
                           value={`${room.code}::${rate.code}`}
                         >
                           {room.title}, {rate.title}
-                          {rate.occupancy ? ` (${fill(L.guests, { n: rate.occupancy })})` : ""}
+                          {rate.occupancy ? ` (${t("guests", { n: rate.occupancy })})` : ""}
                         </option>
                       )),
                     )}
                   </Select>
                 </Td>
-                <Td className="tabular-nums">
-                  {s ? fill(L.match, { pct: Math.round(s.confidence * 100) }) : "—"}
+                <Td
+                  className="tabular-nums"
+                  {...(s ? { label: t("colSuggestion") } : { card: "hide" })}
+                >
+                  {s ? t("match", { pct: Math.round(s.confidence * 100) }) : "—"}
                 </Td>
               </Tr>
             );
@@ -107,17 +98,24 @@ export function MappingEditor({
         </TBody>
       </Table>
       {warnings.length > 0 ? (
-        <div
-          className="rounded-md border border-warning/50 bg-warning-soft p-2 text-xs text-warning-soft-foreground"
-          data-testid="coverage-warnings"
-        >
-          {warnings.map((w) => (
-            <p key={w.code + w.ref}>{w.message}</p>
-          ))}
-        </div>
+        <CoverageWarnings warnings={warnings} />
       ) : (
-        <p className="text-xs text-success-soft-foreground">{L.allMatched}</p>
+        <p className="text-sm text-success-soft-foreground">{t("allMatched")}</p>
       )}
     </div>
+  );
+}
+
+/** What the channel will not sell, or would sell without us knowing the room. */
+export function CoverageWarnings({ warnings }: { warnings: readonly CoverageWarning[] }) {
+  const t = useTranslations("channels.mapping");
+  return (
+    <Alert tone="warning" live={false} data-testid="coverage-warnings">
+      <ul className="flex flex-col gap-1">
+        {warnings.map((w) => (
+          <li key={w.code + w.ref}>{t(`warning.${w.code}`, w.values)}</li>
+        ))}
+      </ul>
+    </Alert>
   );
 }

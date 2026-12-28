@@ -41,14 +41,22 @@ export function touristTax(
   };
 }
 
+/**
+ * What a payment adds to the money in hand. A refund is an entry of its own with a negative
+ * amount; a payment that was only marked refunded, as older ones were, counts for nothing: it
+ * came in and went out again. One rule, written once more in SQL (`MONEY_IN`, packages/db).
+ */
+export function moneyIn(p: Pick<Payment, "state" | "amountMinor">): number {
+  if (p.state === "captured") return p.amountMinor;
+  return p.state === "refunded" ? Math.min(0, p.amountMinor) : 0;
+}
+
 export function folioBalance(
   lines: readonly FolioLine[],
   payments: readonly Payment[],
 ): { chargesMinor: number; paidMinor: number; heldMinor: number; balanceMinor: number } {
   const chargesMinor = lines.reduce((a, l) => a + l.amountMinor, 0);
-  const paidMinor =
-    payments.filter((p) => p.state === "captured").reduce((a, p) => a + p.amountMinor, 0) -
-    payments.filter((p) => p.state === "refunded").reduce((a, p) => a + p.amountMinor, 0);
+  const paidMinor = payments.reduce((a, p) => a + moneyIn(p), 0);
   const heldMinor = payments
     .filter((p) => p.state === "held")
     .reduce((a, p) => a + p.amountMinor, 0);
@@ -83,6 +91,75 @@ export function cancellationFee(
   return daysBefore >= policy.freeUntilDaysBefore
     ? 0
     : Math.round((stay.totalMinor * policy.lateFeePercent) / 100);
+}
+
+/** What is on the bill of a stay the day it is cancelled. Rooms nobody came to count as `chargedMinor`: their fee stands. */
+export interface BillToCancel {
+  arrivalDate: string;
+  /** Its nights, the first night of every room, and those already slept. */
+  nightsMinor: number;
+  firstNightMinor: number;
+  sleptMinor: number;
+  /** What somebody put on the bill by hand, and what somebody took off it (a positive amount). */
+  chargedMinor: number;
+  reducedMinor: number;
+}
+
+/**
+ * What a cancellation leaves owed (spec 08 §8.4): `usedMinor`, the nights already slept and what
+ * was charged by hand, and `feeMinor`, the policy's share of the rest. A reduction counts against
+ * what was used first; what is left of it was for nights nobody sleeps now and goes with them
+ * (`goneMinor`). So a stay never costs more cancelled than kept, and never less than nothing.
+ */
+export function cancelBill(
+  policy: CancellationPolicy,
+  bill: BillToCancel,
+  cancelledOn: string,
+): { feeMinor: number; usedMinor: number; goneMinor: number } {
+  const used = bill.sleptMinor + bill.chargedMinor;
+  const kept = Math.min(bill.reducedMinor, used);
+  const goneMinor = bill.reducedMinor - kept;
+  const left = Math.max(0, bill.nightsMinor - bill.sleptMinor - goneMinor);
+  const fee = cancellationFee(
+    policy,
+    {
+      arrivalDate: bill.arrivalDate,
+      totalMinor: left,
+      firstNightMinor: Math.max(0, bill.firstNightMinor - bill.sleptMinor),
+    },
+    cancelledOn,
+  );
+  return { feeMinor: Math.min(left, fee), usedMinor: used - kept, goneMinor };
+}
+
+/**
+ * What a guest who never came owes for a room (spec 08 §8.4): what the policy says of a
+ * cancellation once the arrival has passed, and never more than its nights. The nights stay on
+ * the bill, so `notChargedMinor` is what has to come off it. `byHand` is what else is on the
+ * bill when nobody else of the party came either.
+ */
+export function noShowFee(
+  policy: CancellationPolicy,
+  room: { arrivalDate: string; nightsMinor: readonly number[] },
+  byHand: { chargedMinor: number; reducedMinor: number } = { chargedMinor: 0, reducedMinor: 0 },
+): { feeMinor: number; notChargedMinor: number; goneMinor: number } {
+  const nightsMinor = room.nightsMinor.reduce((a, b) => a + b, 0);
+  const { feeMinor, goneMinor } = cancelBill(
+    policy,
+    {
+      arrivalDate: room.arrivalDate,
+      nightsMinor,
+      firstNightMinor: room.nightsMinor[0] ?? 0,
+      sleptMinor: 0,
+      ...byHand,
+    },
+    LocalDate.parse(room.arrivalDate).plusDays(1).toString(),
+  );
+  return {
+    feeMinor,
+    notChargedMinor: Math.max(0, nightsMinor - goneMinor - feeMinor),
+    goneMinor: Math.min(goneMinor, nightsMinor),
+  };
 }
 
 /** Invoice numbers are gapless per property and year (a legal requirement in most of Europe). The store takes the row lock; this formats. */

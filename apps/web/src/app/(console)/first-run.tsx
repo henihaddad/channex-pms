@@ -1,5 +1,5 @@
 import Link from "@/components/link";
-import type { OnboardingTrack } from "@/server/console-context";
+import type { OnboardingTrack } from "@/server/onboarding";
 import { Card, LinkButton } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 

@@ -3,7 +3,8 @@
  * (spec 12 §12.7). Written down in one place because the honest answer is a selling
  * point: every competitor's integrations page lists logos, and a manager cannot tell
  * which ones work. Ours says `built`, `partial`, `port` or `planned`, and the console
- * reads the runtime to say whether the built ones are configured here.
+ * reads the runtime to say whether the built ones are configured here, and says what each one
+ * does in the reader's language (`integrations.about.<key>`).
  *
  * Persona: the `org_owner` deciding whether this product reaches their tools.
  */
@@ -31,8 +32,6 @@ export interface IntegrationEntry {
   group: IntegrationGroup;
   /** The vendor or category, as a manager would say it. */
   name: string;
-  /** What it does for them, in one sentence. */
-  summary: string;
   status: IntegrationStatus;
   /** Where it is set up in the console, when it is set up here at all. */
   href?: string;
@@ -53,8 +52,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     key: "channex",
     group: "distribution",
     name: "Channex",
-    summary:
-      "Every channel: availability and rates out, bookings, messages and reviews in. The one connection the product is built on.",
     status: "built",
     href: "/channels",
     port: "ConnectivityProvider",
@@ -64,8 +61,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     key: "booking_engine",
     group: "distribution",
     name: "Booking site",
-    summary:
-      "Your own commission-free booking pages, one per property, with the same availability and rates every channel gets.",
     status: "built",
     href: "/booking-engine",
     spec: "10",
@@ -74,8 +69,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     key: "ical",
     group: "distribution",
     name: "iCal export",
-    summary:
-      "A read-only feed of each property's closed nights for any site that only reads iCal. Import from iCal is not built: Channex carries the channels that matter.",
     status: "partial",
     href: "/channels",
     spec: "05 CX-9",
@@ -84,7 +77,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     key: "stripe_payments",
     group: "money",
     name: "Stripe (guest payments)",
-    summary: "Cards for direct bookings, deposits and instalments, with refunds on cancellation.",
     status: "built",
     href: "/financials/payment-rules",
     port: "PaymentProvider",
@@ -95,7 +87,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     key: "stripe_connect",
     group: "money",
     name: "Stripe Connect (owner payouts)",
-    summary: "Paying owners what a statement says they are owed, with the four-eyes step.",
     status: "built",
     href: "/owners/payouts",
     port: "PayoutProvider",
@@ -106,7 +97,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     key: "stripe_billing",
     group: "money",
     name: "Stripe Billing (your subscription)",
-    summary: "Your own plan, metered on peak active units. Hosted mode only; self-hosting is free.",
     status: "built",
     href: "/settings/billing",
     port: "BillingProvider",
@@ -117,7 +107,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     key: "mail",
     group: "guest_ops",
     name: "Email (SMTP or Resend)",
-    summary: "Confirmations, statements, scheduled reports and the guest's portal link.",
     status: "built",
     port: "Mailer",
     spec: "04 §4.8",
@@ -127,8 +116,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     key: "pricing",
     group: "money",
     name: "Pricing engines (PriceLabs, Wheelhouse)",
-    summary:
-      "Prices computed elsewhere, through guard rails and a dry run. A CSV export works today; a scheduled pull needs an adapter.",
     status: "partial",
     href: "/properties",
     port: "RateImportProvider",
@@ -137,32 +124,25 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
   {
     key: "locks",
     group: "guest_ops",
-    name: "Smart locks (Nuki, TTLock, Igloomome)",
-    summary:
-      "Door codes issued and revoked per stay. The built-in provider issues codes you set by hand; a lock vendor is a plugin.",
-    status: "port",
-    href: "/operations",
-    port: "LockProvider",
-    spec: "08 §8.4",
+    name: "Door codes, for any lock",
+    // codes are planned and handed out; a person or the cleaner puts them on the door
+    status: "partial",
+    href: "/properties/getting-in",
+    spec: "08 §8.4a",
   },
   {
-    key: "llm",
+    key: "assistant",
     group: "guest_ops",
-    name: "Reply drafting (a model of your choice)",
-    summary:
-      "Optional and off by default. The guest guide drafts replies without any model; point this at a local one if you want more.",
-    status: "port",
-    href: "/inbox",
-    port: "LlmProvider",
+    name: "Claude in your inbox (your own key)",
+    status: "built",
+    href: "/settings/assistant",
+    port: "AssistantPort",
     spec: "09 §9.3",
-    configurable: true,
   },
   {
     key: "plugins",
     group: "guest_ops",
     name: "Your own code (outbound webhooks)",
-    summary:
-      "Signed, retried deliveries of the events you choose, so anything you run can react to a booking.",
     status: "built",
     href: "/settings/plugins",
     spec: "12 §12.6",
@@ -171,7 +151,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     key: "whatsapp",
     group: "guest_ops",
     name: "WhatsApp",
-    summary: "Guest messaging on your own business number, in the same inbox as the channels.",
     status: "planned",
     spec: "09",
   },
@@ -179,8 +158,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     key: "home_assistant",
     group: "guest_ops",
     name: "Home Assistant",
-    summary:
-      "Arrival and departure events for your own automations. Outbound webhooks carry the same events today.",
     status: "planned",
     spec: "12 §12.7",
   },
@@ -188,7 +165,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     key: "guest_registration",
     group: "guest_ops",
     name: "Guest registration (Alloggiati, SES, AIMA)",
-    summary: "Filing guest details where the law requires it, per country.",
     status: "planned",
     spec: "13 §13.9",
   },
@@ -196,7 +172,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     key: "accounting",
     group: "money",
     name: "Accounting exports",
-    summary: "Handing the ledger to the software your accountant already uses.",
     status: "planned",
     spec: "15",
   },

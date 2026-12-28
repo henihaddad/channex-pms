@@ -7,25 +7,24 @@ import {
   taskKey,
   transitionTask,
 } from "./turnover.js";
-import { dueEscalations, localToInstant, suggestRoute } from "./routing.js";
+import { dueEscalations } from "./routing.js";
+import { credentialWindow, maskCredential } from "./access.js";
 import {
-  credentialActionForDiff,
-  credentialWindow,
-  FakeLockProvider,
-  maskCredential,
-} from "./access.js";
-import {
+  cancelBill,
   cancellationFee,
   folioBalance,
   invoiceNumber,
+  noShowFee,
   planDailyClose,
   settleDeposit,
   touristTax,
 } from "./billing.js";
 import { autoAssign } from "./assignment.js";
 import { checkSellable, directBookingChange, directBookingRevision } from "./staff-booking.js";
-import type { ExistingTask, Stay } from "./types.js";
+import type { ExistingTask, Stay, TaskState } from "./types.js";
 import { Id } from "../shared/id.js";
+import { LocalDate } from "../shared/local-date.js";
+import { localToInstant } from "../shared/zone-time.js";
 
 const day = (n: number) => `2026-10-${String(n).padStart(2, "0")}`;
 const arbStay = fc
@@ -91,7 +90,6 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
     const tasks = planTurnovers(stays, {
       midStayCadenceNights: 3,
       checkInTime: "15:00",
-      cleanMinutes: 120,
       travelMinutes: 30,
     });
     const change = tasks.find((t) => t.type === "changeover")!;
@@ -107,6 +105,64 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
       "2026-10-07",
       "2026-10-10",
     ]);
+  });
+  it("plans no clean on the eve of a departure, but every day where that is the custom", () => {
+    const stay = (nights: number): Stay[] => [
+      {
+        bookingId: "a",
+        unitId: "u",
+        arrivalDate: "2026-10-01",
+        departureDate: LocalDate.parse("2026-10-01").plusDays(nights).toString(),
+        status: "new",
+      },
+    ];
+    const during = (nights: number, every: number) =>
+      planTurnovers(stay(nights), { midStayCadenceNights: every })
+        .filter((t) => t.type === "mid_stay")
+        .map((t) => t.date.slice(-2));
+    expect(during(7, 7)).toEqual([]);
+    expect(during(8, 7)).toEqual([]);
+    expect(during(9, 7)).toEqual(["08"]);
+    expect(during(3, 1)).toEqual(["02", "03"]);
+  });
+  it("cleans after an owner's own stay too, and before it (OPS-1)", () => {
+    const stays: Stay[] = [
+      { bookingId: "a", arrivalDate: "2026-10-01", departureDate: "2026-10-04" },
+      { bookingId: null, arrivalDate: "2026-10-04", departureDate: "2026-10-30" },
+      { bookingId: "b", arrivalDate: "2026-10-30", departureDate: "2026-10-31" },
+    ].map((s) => ({ ...s, unitId: "u", status: "new" as const }));
+    expect(
+      planTurnovers(stays, { midStayCadenceNights: 7 }).map((t) => [
+        t.date.slice(-2),
+        t.type,
+        t.departingBookingId,
+        t.arrivingBookingId,
+      ]),
+    ).toEqual([
+      ["04", "changeover", "a", null],
+      ["30", "changeover", null, "b"],
+      ["31", "departure", "b", null],
+    ]);
+  });
+  it("leaves out a clean somebody said is not needed, until another guest leaves (OPS-12)", () => {
+    const stay = (bookingId: string): Stay[] => [
+      {
+        bookingId,
+        unitId: "u",
+        arrivalDate: "2026-10-01",
+        departureDate: "2026-10-04",
+        status: "new",
+      },
+    ];
+    const skipped: ExistingTask[] = planTurnovers(stay("a")).map((t) => ({
+      ...t,
+      id: "1",
+      state: "cancelled",
+      assigneeId: null,
+      skipped: true,
+    }));
+    expect(reconcileTasks(skipped, planTurnovers(stay("a"))).create).toEqual([]);
+    expect(reconcileTasks(skipped, planTurnovers(stay("b"))).create).toHaveLength(1);
   });
   it("re-planning creates, cancels and reports changed windows; finished tasks are untouched", () => {
     const stays: Stay[] = [
@@ -140,9 +196,73 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
         status: "new",
       },
     ]);
+    // the clean of the day somebody else arrives now has a deadline, and keeps its person
     const r2 = reconcileTasks(first, sameDay);
-    expect(r2.create.map((t) => t.type)).toEqual(["changeover", "departure"]);
-    expect(r2.cancel.map((t) => t.type)).toEqual(["departure"]);
+    expect(r2.create.map((t) => [t.date, t.type])).toEqual([["2026-10-05", "departure"]]);
+    expect(r2.cancel).toEqual([]);
+    expect(r2.changed.map((c) => [c.task.id, c.task.assigneeId, c.next.type])).toEqual([
+      ["0", "c1", "changeover"],
+    ]);
+    // a room that was cleaned before the new guest booked it is not cleaned again
+    expect(reconcileTasks(done, sameDay).create.map((t) => t.date)).toEqual(["2026-10-05"]);
+  });
+  it("leaves exactly one clean per departure, whatever happened before (OPS-11)", () => {
+    const states = ["planned", "assigned", "accepted", "on_site", "done", "inspected", "cancelled"];
+    const dates = ["2026-10-02", "2026-10-04", "2026-10-06"];
+    const task = fc.record({
+      type: fc.constantFrom("changeover" as const, "departure" as const, "mid_stay" as const),
+      date: fc.constantFrom(...dates),
+      state: fc.constantFrom(...(states as TaskState[])),
+    });
+    const stay = fc.record({
+      from: fc.integer({ min: 0, max: 8 }),
+      nights: fc.integer({ min: 1, max: 5 }),
+      cancelled: fc.boolean(),
+    });
+    const day = (n: number) => LocalDate.parse("2026-10-01").plusDays(n).toString();
+    fc.assert(
+      fc.property(
+        fc.array(task, { maxLength: 8 }),
+        fc.array(stay, { maxLength: 4 }),
+        (was, now) => {
+          const existing: ExistingTask[] = was.map((t, i) => ({
+            ...t,
+            id: String(i),
+            unitId: "u",
+            windowFrom: "10:00",
+            windowTo: "23:59",
+            isSameDay: t.type === "changeover",
+            departingBookingId: null,
+            arrivingBookingId: null,
+            assigneeId: t.state === "planned" || t.state === "cancelled" ? null : "c1",
+          }));
+          const planned = planTurnovers(
+            now.map((s, i) => ({
+              bookingId: String(i),
+              unitId: "u",
+              arrivalDate: day(s.from),
+              departureDate: day(s.from + s.nights),
+              status: s.cancelled ? ("cancelled" as const) : ("new" as const),
+            })),
+          );
+          const r = reconcileTasks(existing, planned);
+          const kept = [...r.unchanged, ...r.changed.map((c) => ({ ...c.task, ...c.next }))];
+          const finished = existing.filter((t) => t.state === "done" || t.state === "inspected");
+          const open = [...kept, ...r.create].map(taskKey).sort();
+          const cleaned = new Set(finished.map(taskKey));
+          expect(open).toEqual(
+            planned
+              .map(taskKey)
+              .filter((k) => !cleaned.has(k))
+              .sort(),
+          );
+          // nobody loses a clean that is still to be done
+          const kinds = new Map(kept.map((t) => [taskKey(t), t.assigneeId]));
+          for (const t of r.cancel)
+            if (t.assigneeId && kinds.has(taskKey(t))) expect(kinds.get(taskKey(t))).not.toBeNull();
+        },
+      ),
+    );
   });
   it("task state machine and checklist enforcement", () => {
     expect(transitionTask("assigned", "accepted").ok).toBe(true);
@@ -167,28 +287,7 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
   });
 });
 
-describe("routing and escalation (OPS-2, OPS-4)", () => {
-  it("orders each cleaner's day by deadline and geography and never exceeds capacity", () => {
-    const tasks = [
-      { id: "t1", lat: 38.71, lng: -9.13, deadline: "2026-10-04T14:00:00Z", durationMinutes: 90 },
-      { id: "t2", lat: 38.72, lng: -9.14, deadline: "2026-10-04T12:00:00Z", durationMinutes: 90 },
-      { id: "t3", lat: 38.75, lng: -9.2, deadline: "2026-10-04T16:00:00Z", durationMinutes: 90 },
-      { id: "t4", lat: 38.7, lng: -9.1, deadline: "2026-10-04T18:00:00Z", durationMinutes: 400 },
-    ];
-    const workers = [
-      { id: "w1", lat: 38.71, lng: -9.13, startsAt: "2026-10-04T09:00:00Z", capacityMinutes: 300 },
-      { id: "w2", lat: 38.75, lng: -9.2, startsAt: "2026-10-04T09:00:00Z", capacityMinutes: 300 },
-    ];
-    const r = suggestRoute(tasks, workers);
-    expect(r.unassigned).toEqual(["t4"]);
-    for (const p of r.plans) {
-      expect(p.stops.map((s) => s.sequence)).toEqual(p.stops.map((_, i) => i + 1));
-      expect(
-        p.stops.reduce((a, s) => a + s.travelMinutesEstimate, 0) + p.stops.length * 90,
-      ).toBeLessThanOrEqual(300);
-    }
-    expect(r.plans.flatMap((p) => p.stops).every((s) => !s.late)).toBe(true);
-  });
+describe("escalation (OPS-4)", () => {
   it("escalates unassigned same-day changeovers by time left", () => {
     const base: ExistingTask & { timezone: string } = {
       id: "t",
@@ -213,6 +312,9 @@ describe("routing and escalation (OPS-2, OPS-4)", () => {
     expect(dueEscalations([base], new Date(deadline - 2 * 3_600_000).toISOString())[0]?.level).toBe(
       "property_manager",
     );
+    // still said in the evening, no longer when the guest has slept there
+    expect(dueEscalations([base], "2026-10-04T21:00:00Z")[0]?.minutesLeft).toBeLessThan(0);
+    expect(dueEscalations([base], "2026-10-05T07:00:00Z")).toEqual([]);
     expect(
       dueEscalations([{ ...base, assigneeId: "c" }], new Date(deadline - 3_600_000).toISOString()),
     ).toEqual([]);
@@ -222,8 +324,8 @@ describe("routing and escalation (OPS-2, OPS-4)", () => {
   });
 });
 
-describe("access credentials (INV-14)", () => {
-  it("window brackets the stay in the property zone; cancellation revokes, moved dates reissue", async () => {
+describe("door codes", () => {
+  it("open an hour before the stay in the place's zone, and an hour after it", () => {
     const w = credentialWindow({
       arrivalDate: "2026-10-04",
       departureDate: "2026-10-06",
@@ -233,47 +335,14 @@ describe("access credentials (INV-14)", () => {
       validFrom: "2026-10-04T13:00:00.000Z",
       validTo: "2026-10-06T10:00:00.000Z",
     });
-    const noDiff = {
-      first: false,
-      statusChanged: null,
-      datesChanged: null,
-      amountChanged: true,
-      nightsAdded: [],
-      nightsRemoved: [],
-      mappingState: "mapped" as const,
-    };
-    expect(credentialActionForDiff(noDiff, true)).toBe("none");
-    expect(
-      credentialActionForDiff({ ...noDiff, statusChanged: { from: "new", to: "cancelled" } }, true),
-    ).toBe("revoke");
-    expect(
-      credentialActionForDiff(
-        {
-          ...noDiff,
-          datesChanged: {
-            from: { arrival: "2026-10-04", departure: "2026-10-06" },
-            to: { arrival: "2026-10-04", departure: "2026-10-07" },
-          },
-        },
-        true,
-      ),
-    ).toBe("reissue");
-    expect(
-      credentialActionForDiff(
-        { ...noDiff, statusChanged: { from: "new", to: "cancelled" } },
-        false,
-      ),
-    ).toBe("none");
-    const lock = new FakeLockProvider(() => 0.5);
-    const issued = await lock.issue({
-      unitRef: "u",
-      bookingId: "b",
-      window: w,
-      type: "smart_lock",
-    });
-    expect(issued.value).toMatch(/^\d{6}$/);
-    expect(maskCredential(issued.value)).toBe("••••" + issued.value.slice(-2));
-    expect(issued.providerRef).toBe("fake-lock:u:1");
+  });
+  it("are told apart by their end, and never by half of a short one", () => {
+    expect(["4711", "739154", "73915482", "7"].map(maskCredential)).toEqual([
+      "•••1",
+      "•••••4",
+      "••••••82",
+      "••",
+    ]);
   });
 });
 
@@ -346,6 +415,123 @@ describe("folios, tax, deposits, daily close (spec 08 §8.9)", () => {
     expect(cancellationFee({ type: "non_refundable" }, stay, "2026-09-01")).toBe(30000);
     expect(cancellationFee({ type: "first_night" }, stay, "2026-09-01")).toBe(10000);
     expect(invoiceNumber("ALF", 2026, 7)).toBe("ALF-2026-000007");
+  });
+  it("a guest who never came owes what the policy says once the arrival has passed", () => {
+    const room = { arrivalDate: "2026-10-10", nightsMinor: [10_000, 12_000, 8_000] };
+    expect(noShowFee({ type: "first_night" }, room)).toMatchObject({
+      feeMinor: 10_000,
+      notChargedMinor: 20_000,
+    });
+    expect(noShowFee({ type: "non_refundable" }, room)).toMatchObject({
+      feeMinor: 30_000,
+      notChargedMinor: 0,
+    });
+    // free until the day itself is still not free for somebody who never cancelled
+    expect(
+      noShowFee({ type: "flexible", freeUntilDaysBefore: 0, lateFeePercent: 50 }, room),
+    ).toMatchObject({ feeMinor: 15_000, notChargedMinor: 15_000 });
+    // a percentage over a hundred never charges more than the nights
+    expect(
+      noShowFee({ type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 150 }, room),
+    ).toEqual({ feeMinor: 30_000, notChargedMinor: 0, goneMinor: 0 });
+    // €40 were taken off the price before: the policy's half is half of what was left to pay
+    expect(
+      noShowFee({ type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 50 }, room, {
+        chargedMinor: 0,
+        reducedMinor: 4_000,
+      }),
+    ).toEqual({ feeMinor: 13_000, notChargedMinor: 13_000, goneMinor: 4_000 });
+  });
+
+  describe("what a cancellation leaves owed", () => {
+    const bill = {
+      arrivalDate: "2026-10-10",
+      nightsMinor: 30_000,
+      firstNightMinor: 10_000,
+      sleptMinor: 0,
+      chargedMinor: 0,
+      reducedMinor: 0,
+    };
+    const half = { type: "flexible", freeUntilDaysBefore: 3, lateFeePercent: 50 } as const;
+
+    it("a reduction goes with the nights it was for", () => {
+      // cancelled in time: nothing is owed, and nobody is owed the reduction on top
+      expect(cancelBill(half, { ...bill, reducedMinor: 4_000 }, "2026-10-01")).toEqual({
+        feeMinor: 0,
+        usedMinor: 0,
+        goneMinor: 4_000,
+      });
+      // too late: half of what the guest was still to pay
+      expect(cancelBill(half, { ...bill, reducedMinor: 4_000 }, "2026-10-09")).toEqual({
+        feeMinor: 13_000,
+        usedMinor: 0,
+        goneMinor: 4_000,
+      });
+    });
+
+    it("a reduction counts first against what was used", () => {
+      // two nights slept, €40 off for a cold shower: that stays off what they slept
+      expect(
+        cancelBill(half, { ...bill, sleptMinor: 20_000, reducedMinor: 4_000 }, "2026-10-12"),
+      ).toEqual({ feeMinor: 5_000, usedMinor: 16_000, goneMinor: 0 });
+      // €30 for the airport run, €40 off: €10 of it was for the nights
+      expect(
+        cancelBill(half, { ...bill, chargedMinor: 3_000, reducedMinor: 4_000 }, "2026-10-01"),
+      ).toEqual({ feeMinor: 0, usedMinor: 0, goneMinor: 1_000 });
+    });
+
+    it("a night already slept is not charged a second time as a fee", () => {
+      const midway = { ...bill, sleptMinor: 20_000 };
+      expect(cancelBill({ type: "non_refundable" }, midway, "2026-10-12").feeMinor).toBe(10_000);
+      expect(cancelBill({ type: "first_night" }, midway, "2026-10-12").feeMinor).toBe(0);
+    });
+
+    it("never costs more than the stay did, nor less than nothing", () => {
+      const minor = fc.integer({ min: 0, max: 1_000_000 });
+      fc.assert(
+        fc.property(
+          fc.record({
+            nights: fc.array(minor, { minLength: 1, maxLength: 7 }),
+            slept: fc.nat(7),
+            chargedMinor: minor,
+            reducedMinor: minor,
+          }),
+          fc.constantFrom(
+            { type: "non_refundable" } as const,
+            { type: "first_night" } as const,
+            half,
+            { type: "flexible", freeUntilDaysBefore: 0, lateFeePercent: 150 } as const,
+          ),
+          fc.integer({ min: 1, max: 20 }),
+          ({ nights, slept, chargedMinor, reducedMinor }, policy, on) => {
+            const sum = (n: number[]) => n.reduce((a, b) => a + b, 0);
+            const nightsMinor = sum(nights);
+            const r = cancelBill(
+              policy,
+              {
+                arrivalDate: "2026-10-10",
+                nightsMinor,
+                firstNightMinor: nights[0]!,
+                sleptMinor: sum(nights.slice(0, slept)),
+                chargedMinor,
+                reducedMinor,
+              },
+              day(on),
+            );
+            const owed = r.usedMinor + r.feeMinor;
+            expect(r.feeMinor).toBeGreaterThanOrEqual(0);
+            expect(r.usedMinor).toBeGreaterThanOrEqual(0);
+            expect(owed).toBeLessThanOrEqual(
+              Math.max(0, nightsMinor + chargedMinor - reducedMinor),
+            );
+            // what is on the bill afterwards adds up to exactly that
+            expect(
+              sum(nights.slice(0, slept)) + chargedMinor - reducedMinor + r.goneMinor + r.feeMinor,
+            ).toBe(owed);
+          },
+        ),
+      );
+    });
   });
   it("daily close posts each night once and flags unbalanced departed folios", () => {
     const nights = [
@@ -610,6 +796,14 @@ describe("staff booking on the single creation path (spec 08 §8.11, BE-2)", () 
       status: "cancelled",
       amount: 0,
     });
+    // every room of a party goes with the booking, and stays on it
+    const party = { ...r.value, rooms: [...r.value.rooms, ...r.value.rooms] };
+    const none = directBookingChange(party, {
+      status: "cancelled",
+      nowIso: "2026-09-03T10:00:00Z",
+      sequence: 2,
+    });
+    expect(none.rooms.map((x) => x.days)).toEqual([{}, {}]);
     expect(
       directBookingRevision(
         {

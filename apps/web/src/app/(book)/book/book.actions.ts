@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { asSystem } from "@pms/db";
 import { confirmBooking, createHold, EngineError, saveHoldGuest } from "@pms/jobs";
 import { engineDeps, orgForHold, orgForProperty } from "@/server/booking-engine";
+import { enterGuestPortal } from "@/server/guest-session";
 import { publicAction } from "@/server/public";
 import { currentLocale } from "@/server/session";
 
@@ -32,6 +33,7 @@ export const holdAction = publicAction<[FormData], void>("booking_engine", async
           adults: Number(str(fd, "adults") || 2),
           children: Number(str(fd, "children") || 0),
           childAges: [],
+          pets: Math.max(0, Number(str(fd, "pets") || 0) || 0),
           extras: fd.getAll("extra").map((id) => ({ id: String(id), quantity: 1 })),
           promoCode: str(fd, "promo") || null,
           locale,
@@ -39,10 +41,12 @@ export const holdAction = publicAction<[FormData], void>("booking_engine", async
       )
     ).holdId;
   } catch (e) {
-    if (e instanceof EngineError)
-      redirect(
-        `/book/${propertyId}?arrival=${str(fd, "arrival")}&departure=${str(fd, "departure")}&error=${e.code}`,
-      );
+    if (e instanceof EngineError) {
+      const back = new URLSearchParams({ error: e.code });
+      for (const k of ["arrival", "departure", "adults", "children", "pets", "promo", "embed"])
+        if (str(fd, k)) back.set(k, str(fd, k));
+      redirect(`/book/${propertyId}?${back.toString()}`);
+    }
     throw e;
   }
   redirect(`/book/${propertyId}/checkout/${holdId}${fd.get("embed") ? "?embed=1" : ""}`);
@@ -57,15 +61,29 @@ export interface ConfirmState {
   requiresAction?: string;
   idempotencyKey?: string;
   /** What the guest typed, so a retry after a decline does not start from an empty form (§10.4). */
-  guest?: {
-    name: string;
-    surname: string;
-    email: string;
-    phone: string | null;
-    requests: string;
-    consent: boolean;
-  };
+  guest?: TypedGuest | undefined;
 }
+interface TypedGuest {
+  name: string;
+  surname: string;
+  email: string;
+  phone: string | null;
+  requests: string;
+  consent: boolean;
+}
+
+/** Who is staying, as typed; nothing when the form only carries on with a payment. */
+const typedGuest = (fd: FormData): TypedGuest | undefined =>
+  str(fd, "firstName")
+    ? {
+        name: str(fd, "firstName"),
+        surname: str(fd, "lastName"),
+        email: str(fd, "email"),
+        phone: str(fd, "phone") || null,
+        requests: str(fd, "requests"),
+        consent: fd.get("consent") === "on",
+      }
+    : undefined;
 
 /** `book.errors.<code>` when there is one, the "you haven't been charged" sentence otherwise. */
 async function engineMessage(code: string): Promise<string> {
@@ -82,33 +100,23 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
     if (!orgId) return { error: await engineMessage("hold_gone"), errorCode: "hold_gone" };
     const deps = await engineDeps();
     const idempotencyKey = str(fd, "idempotencyKey");
-    const typed = {
-      name: str(fd, "firstName"),
-      surname: str(fd, "lastName"),
-      email: str(fd, "email"),
-      phone: str(fd, "phone") || null,
-      requests: str(fd, "requests"),
-      consent: fd.get("consent") === "on",
-    };
+    const guest = typedGuest(fd);
+    // the language they booked in is the one we write to them in
+    const language = await currentLocale();
     try {
-      if (str(fd, "firstName"))
+      if (guest) {
+        const { consent, requests, ...who } = guest;
         await asSystem(deps.db, orgId, (tx) =>
           saveHoldGuest(
             deps,
             tx,
             orgId,
             holdId,
-            {
-              name: str(fd, "firstName"),
-              surname: str(fd, "lastName"),
-              email: str(fd, "email"),
-              phone: str(fd, "phone") || null,
-              language: str(fd, "language") || "en",
-              requests: typed.requests || null,
-            },
-            typed.consent,
+            { ...who, language, requests: requests || null },
+            consent,
           ),
         );
+      }
       const r = await confirmBooking(
         deps,
         orgId,
@@ -116,11 +124,13 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
         (fn) => asSystem(deps.db, orgId, fn),
       );
       if (r.state === "declined")
-        return { declined: r.reason, idempotencyKey: deps.crypto.randomToken(8), guest: typed };
+        return { declined: r.reason, idempotencyKey: deps.crypto.randomToken(8), guest };
       if (r.state === "requires_action")
-        return { requiresAction: r.nextAction, idempotencyKey, guest: typed };
+        return { requiresAction: r.nextAction, idempotencyKey, guest };
+      // the guest who just booked is let into their own page; the same link is in their mail
+      if (r.portalToken) await enterGuestPortal(r.portalToken);
       redirect(
-        `/book/confirmed/${r.bookingId}?ref=${encodeURIComponent(r.reference)}&email=${encodeURIComponent(str(fd, "email"))}`,
+        `/book/confirmed/${r.bookingId}?ref=${encodeURIComponent(r.reference)}${fd.get("embed") ? "&embed=1" : ""}`,
       );
     } catch (e) {
       if (e instanceof EngineError)
@@ -128,7 +138,7 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
           error: await engineMessage(e.code),
           errorCode: e.code,
           idempotencyKey,
-          guest: typed,
+          guest,
         };
       throw e;
     }

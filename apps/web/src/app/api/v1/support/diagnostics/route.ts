@@ -1,4 +1,4 @@
-import { rawRows, sql } from "@pms/db";
+import { ofItsPlaces, rawRows, sql } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
@@ -16,7 +16,7 @@ export const GET = withPermission.route(
       ctx.tx,
       sql`select
         (select count(*)::int from property where org_id = ${ctx.orgId} and archived_at is null) as properties,
-        (select count(*)::int from availability_day where org_id = ${ctx.orgId} and sync_state in ('pending', 'failed')) as pending_cells,
+        (select count(*)::int from availability_day where ${ofItsPlaces(ctx.orgId)} and sync_state in ('pending', 'failed')) as pending_cells,
         (select count(*)::int from booking_revision where org_id = ${ctx.orgId} and acked_at is null) as unacked,
         (select count(*)::int from sync_operation where org_id = ${ctx.orgId} and state in ('failed', 'dead')) as failed_ops,
         (select count(*)::int from inbound_webhook where org_id = ${ctx.orgId} and state = 'received') as webhooks_pending`,

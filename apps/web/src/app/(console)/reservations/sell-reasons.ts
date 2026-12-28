@@ -14,6 +14,12 @@ export type SellReasonKind =
   | "no_rate"
   | "stop_sell"
   | "no_availability"
+  /** The booking rules (spec 06 §6.4): they hold guests, not the host. */
+  | "past_notice"
+  | "too_far"
+  | "preparation"
+  /** The very room asked for has another guest: `room` is its name. */
+  | "room_taken"
   | "other";
 
 export interface SellReason {
@@ -22,6 +28,7 @@ export interface SellReason {
   dates: string[];
   /** The stay length named by a minimum or maximum stay. */
   n: number | null;
+  room?: string;
   /** The original text, for a reason this parser does not know. */
   raw: string;
 }
@@ -36,12 +43,20 @@ const PATTERNS: Array<[RegExp, SellReasonKind]> = [
   [/^no rate for (\d{4}-\d{2}-\d{2})$/, "no_rate"],
   [/^stop sell on (\d{4}-\d{2}-\d{2})$/, "stop_sell"],
   [/^no availability on (\d{4}-\d{2}-\d{2})$/, "no_availability"],
+  [/^past the notice on (\d{4}-\d{2}-\d{2})$/, "past_notice"],
+  [/^too far ahead on (\d{4}-\d{2}-\d{2})$/, "too_far"],
+  [/^kept for preparation on (\d{4}-\d{2}-\d{2})$/, "preparation"],
 ];
 
 /** Parse and group the check's reasons: one entry per kind (and stay length), dates collected. */
 export function groupSellReasons(reasons: readonly string[]): SellReason[] {
   const out: SellReason[] = [];
   for (const raw of reasons) {
+    const room = /^room_taken:(.+)$/.exec(raw)?.[1];
+    if (room) {
+      out.push({ kind: "room_taken", dates: [], n: null, room, raw });
+      continue;
+    }
     let hit: SellReason = { kind: "other", dates: [], n: null, raw };
     for (const [re, kind] of PATTERNS) {
       const m = re.exec(raw.trim());

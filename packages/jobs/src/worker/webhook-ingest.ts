@@ -1,6 +1,7 @@
 import {
   asSystem,
   DrizzleChannelRepository,
+  enqueueCoalesced,
   enqueueOutbox,
   markWebhook,
   rawRows,
@@ -58,49 +59,34 @@ export async function processWebhook(
   log: Logger,
 ): Promise<"booking" | "ari" | "message" | "review" | "request" | "warning" | "other"> {
   const p = event.payload as { webhookId: string; propertyId: string; event: string };
+  const toProperty = {
+    orgId: event.orgId,
+    aggregate: { kind: "property", id: p.propertyId as DomainEvent["aggregate"]["id"] },
+    payload: { orgId: event.orgId, propertyId: p.propertyId, reason: "webhook" },
+    occurredAt: event.occurredAt,
+  };
   return asSystem(db, event.orgId, async (tx) => {
+    // several webhooks before the worker looks need one look; one that comes later needs its own
+    const ask = (type: string) => enqueueCoalesced(tx, { ...toProperty, type });
     let kind: "booking" | "ari" | "message" | "review" | "request" | "warning" | "other" = "other";
     if (BOOKING_EVENTS.has(p.event)) {
       kind = "booking";
-      await enqueueOutbox(tx, {
-        type: "booking.pull",
-        orgId: event.orgId,
-        aggregate: { kind: "property", id: p.propertyId as DomainEvent["aggregate"]["id"] },
-        payload: { orgId: event.orgId, propertyId: p.propertyId, reason: "webhook" },
-        occurredAt: event.occurredAt,
-        dedupeKey: `booking.pull:${p.propertyId}:${String(Math.floor(Date.parse(event.occurredAt) / 5000))}`,
-      });
+      await ask("booking.pull");
     } else if (p.event === "ari") {
+      // our own pushes come back as this webhook too: one check a minute, at the end of the minute
       kind = "ari";
       await enqueueOutbox(tx, {
+        ...toProperty,
         type: "ari.reconcile",
-        orgId: event.orgId,
-        aggregate: { kind: "property", id: p.propertyId as DomainEvent["aggregate"]["id"] },
-        payload: { orgId: event.orgId, propertyId: p.propertyId, reason: "webhook" },
-        occurredAt: event.occurredAt,
         dedupeKey: `ari.reconcile:${p.propertyId}:${String(Math.floor(Date.parse(event.occurredAt) / 60000))}`,
       });
     } else if (p.event === "message") {
       // CXMSG-2: the webhook triggers a thread pull; the 2-minute poll makes it exact
       kind = "message";
-      await enqueueOutbox(tx, {
-        type: "message.sync",
-        orgId: event.orgId,
-        aggregate: { kind: "property", id: p.propertyId as DomainEvent["aggregate"]["id"] },
-        payload: { orgId: event.orgId, propertyId: p.propertyId, reason: "webhook" },
-        occurredAt: event.occurredAt,
-        dedupeKey: `message.sync:${p.propertyId}:${String(Math.floor(Date.parse(event.occurredAt) / 5000))}`,
-      });
+      await ask("message.sync");
     } else if (REQUEST_EVENTS.has(p.event)) {
       kind = "request";
-      await enqueueOutbox(tx, {
-        type: "requests.sync",
-        orgId: event.orgId,
-        aggregate: { kind: "property", id: p.propertyId as DomainEvent["aggregate"]["id"] },
-        payload: { orgId: event.orgId, propertyId: p.propertyId, reason: "webhook" },
-        occurredAt: event.occurredAt,
-        dedupeKey: `requests.sync:${p.propertyId}:${String(Math.floor(Date.parse(event.occurredAt) / 5000))}`,
-      });
+      await ask("requests.sync");
     } else if (CHANNEL_STATE_EVENTS.has(p.event)) {
       kind = "warning";
       await recordChannelStateEvent(tx, event.orgId, p);
@@ -111,14 +97,7 @@ export async function processWebhook(
     } else if (p.event === "review" || p.event === "updated_review") {
       // `updated_review`: guest feedback revealed, or our reply confirmed or refused (docs)
       kind = "review";
-      await enqueueOutbox(tx, {
-        type: "review.sync",
-        orgId: event.orgId,
-        aggregate: { kind: "property", id: p.propertyId as DomainEvent["aggregate"]["id"] },
-        payload: { orgId: event.orgId, propertyId: p.propertyId, reason: "webhook" },
-        occurredAt: event.occurredAt,
-        dedupeKey: `review.sync:${p.propertyId}:${String(Math.floor(Date.parse(event.occurredAt) / 60000))}`,
-      });
+      await ask("review.sync");
     }
     await markWebhook(tx, p.webhookId, "processed");
     log.debug({ event: p.event, propertyId: p.propertyId, kind }, "webhook.ingest");

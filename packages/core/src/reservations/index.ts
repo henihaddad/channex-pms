@@ -19,16 +19,37 @@ export {
 export { MemoryBookingRepository } from "./memory-repo.js";
 export {
   bookingBalance,
+  owedMinor,
+  stayTotalMinor,
   stayStatus,
   stayPhase,
+  stayStands,
   checkinFormState,
   splitFullName,
   revisionEvent,
   spreadTotal,
+  DIRECT_SOURCES,
+  soldHere,
   type BalanceState,
   type BalanceInput,
   type StayStatus,
   type StayPhase,
+  type StayStands,
   type CheckinFormState,
   type RevisionEvent,
 } from "./front-office.js";
+export {
+  moneyMoves,
+  unplannedMinor,
+  type MoneyMove,
+  type MoneyReason,
+  type PaymentEntry,
+  type PlannedEntry,
+} from "./money-moves.js";
+export {
+  openReports,
+  type ChannelReportKind,
+  type ChannelReportState,
+  type OpenReports,
+  type ReportedStay,
+} from "./channel-reports.js";

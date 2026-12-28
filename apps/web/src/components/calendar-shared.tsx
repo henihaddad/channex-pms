@@ -12,18 +12,49 @@ export type Values = {
 };
 export type SyncState = "pending" | "in_flight" | "synced" | "failed" | "conflicted";
 export type RateCell = [string, Values, SyncState, number];
-export type AvailCell = [string, number, SyncState, number];
+/** Free rooms that guests are not offered, and why (spec 06 §6.4). */
+export interface Kept {
+  /** Kept from everybody but the host. */
+  n: number;
+  why: "notice" | "window" | "preparation" | null;
+  /** Kept from the channels only: still on the host's own site. */
+  direct?: number;
+}
+export type AvailCell = [string, number, SyncState, number, Kept?];
+/** A better price waiting for a yes: the night, the price, and a new minimum stay if it has one. */
+export type Tip = [date: string, priceMinor: number, minStay: number | null];
 export interface GridRatePlan {
   id: string;
   title: string;
   parentRatePlanId: string | null;
+  smart: "off" | "suggest" | "autopilot";
+  tips: Tip[];
   cells: RateCell[];
+}
+/** One physical room of a type that has several. */
+export interface GridUnit {
+  id: string;
+  name: string;
+  floor: string | null;
+  status: string;
+}
+export interface GridSeason {
+  name: string;
+  colour: string;
+  upliftBps: number | null;
+  ranges: Array<{ from: string; to: string }>;
+}
+export interface GridHoliday {
+  date: string;
+  code: string;
+  countries: string[];
 }
 export interface GridRoomType {
   id: string;
   title: string;
   countOfRooms: number;
   isSystemManaged: boolean;
+  units: GridUnit[];
   cells: AvailCell[];
   ratePlans: GridRatePlan[];
 }
@@ -36,26 +67,40 @@ export interface GridProperty {
   groups: string[];
   photoUrl: string | null;
   city: string | null;
+  country: string | null;
   channels: string[];
-  pricing: { markupBps: Record<string, number | undefined>; rounding: "none" | "unit" | "five" };
+  /** What each connected channel adds to the price it is sent (spec 06 §6.6). */
+  markupBps: Record<string, number | undefined>;
+  /** How many months ahead guests may book (spec 06 §6.4); null is without a limit. */
+  windowMonths: number | null;
   notes: Record<string, string>;
+  seasons: GridSeason[];
   roomTypes: GridRoomType[];
 }
 export interface Stay {
   bookingId: string;
+  /** One bar per room: a booking of two rooms is two stays. */
+  bookingRoomId: string;
   propertyId: string;
   roomTypeId: string | null;
+  /** Null while the stay waits for a room. */
+  unitId: string | null;
+  state: "expected" | "checked_in" | "checked_out" | "no_show";
+  locked: boolean;
   from: string;
   to: string;
   guest: string;
   otaName: string | null;
 }
 export interface Block {
+  id: string;
   propertyId: string;
   roomTypeId: string;
+  unitId: string | null;
   from: string;
   to: string;
   reason: string;
+  note: string | null;
 }
 
 export const fmt = (s: string, vars: Record<string, string | number>): string =>
@@ -103,6 +148,13 @@ export function cellOn<C extends readonly [string, ...unknown[]]>(
   }
   return m.get(date);
 }
+
+/** Rooms a guest can book that night, on a channel or on the host's own site. */
+export const onSale = (c: AvailCell | undefined): number =>
+  Math.max(0, (c?.[1] ?? 0) - (c?.[4]?.n ?? 0));
+/** Why only the host can book a night with a free room; null when guests can, or it is full. */
+export const keptWhy = (c: AvailCell | undefined): Kept["why"] =>
+  c && c[1] > 0 && onSale(c) === 0 ? (c[4]?.why ?? null) : null;
 
 /** The words for a night's sync state, from the calendar's labels. */
 export function syncWord(
@@ -205,26 +257,6 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
     >
       {children}
     </kbd>
-  );
-}
-
-/** A listing's cover photo, or a soft tile with its initial. */
-export function ListingThumb({ property }: { property: Pick<GridProperty, "photoUrl" | "title"> }) {
-  return property.photoUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element -- remote listing photo, no loader configured
-    <img
-      src={property.photoUrl}
-      alt=""
-      className="h-7 w-9 shrink-0 rounded-md object-cover"
-      loading="lazy"
-    />
-  ) : (
-    <span
-      aria-hidden="true"
-      className="flex h-7 w-9 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-accent-soft to-default text-xs font-semibold text-accent-soft-foreground"
-    >
-      {property.title.slice(0, 1).toUpperCase()}
-    </span>
   );
 }
 

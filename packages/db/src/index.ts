@@ -20,6 +20,9 @@ export {
   type Actor,
   type TenantContext,
   type Tx,
+  inTurn,
+  isoAt,
+  uuids,
 } from "./tenant.js";
 export * from "./repositories/index.js";
-export { sql, eq, and, isNull, desc, asc } from "drizzle-orm";
+export { sql, eq, and, isNull, desc, asc, type SQL } from "drizzle-orm";

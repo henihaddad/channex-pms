@@ -104,7 +104,11 @@ export const property = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),
   },
-  (t) => [index("property_org_idx").on(t.orgId)],
+  (t) => [
+    index("property_org_idx").on(t.orgId),
+    // asked before a provider property is linked; not unique, because old databases may hold twins
+    index("property_channex_property_idx").on(t.channexPropertyId),
+  ],
 );
 
 /** Many-to-many: a property may sit in a city group and an owner group (spec 02 §2.1). */
@@ -121,7 +125,11 @@ export const propertyGroupMembership = pgTable(
       .notNull()
       .references(() => property.id),
   },
-  (t) => [primaryKey({ columns: [t.groupId, t.propertyId] })],
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.propertyId] }),
+    index("property_group_membership_property_idx").on(t.propertyId),
+    index("property_group_membership_org_idx").on(t.orgId),
+  ],
 );
 
 export const customRole = pgTable("custom_role", {
@@ -168,6 +176,7 @@ export const invitation = pgTable("invitation", {
   email: text("email").notNull(),
   intendedGrant: jsonb("intended_grant").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
+  locale: text("locale").notNull().default("en"),
   expiresAt: ts("expires_at").notNull(),
   acceptedAt: ts("accepted_at"),
   createdBy: uuid("created_by"),
@@ -252,5 +261,8 @@ export const orgMembership = pgTable(
       .references(() => organization.id),
     createdAt: ts("created_at").notNull().default(now()),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.orgId] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.orgId] }),
+    index("org_membership_org_idx").on(t.orgId),
+  ],
 );

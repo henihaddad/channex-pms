@@ -1,19 +1,31 @@
 import type { Id } from "../shared/id.js";
 
-export type TaskType = "changeover" | "departure" | "mid_stay" | "deep" | "inspection" | "linen";
+export type TaskType =
+  | "changeover"
+  | "departure"
+  | "mid_stay"
+  /** Added by hand on a day nobody leaves or stays: after a repair, before a guest who comes late. */
+  | "extra"
+  | "deep"
+  | "inspection"
+  | "linen";
 export type TaskState =
   "planned" | "assigned" | "accepted" | "on_site" | "done" | "inspected" | "cancelled";
 
 /** A stay on a unit, the input of turnover planning (spec 08 §8.6). */
 export interface Stay {
-  bookingId: string;
+  /** Null for somebody of the house: an owner's own stay, or somebody of the team. */
+  bookingId: string | null;
   unitId: string;
   arrivalDate: string;
   departureDate: string;
   status: "new" | "modified" | "cancelled";
+  /** "HH:MM" agreed with this guest; the house times apply where there is none. */
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
 }
 
-/** What planning produces: one task per (unit, date, type) (spec 03 §3.6 TurnoverTask). */
+/** What planning produces: one task per unit, date and kind of clean (spec 03 §3.6 TurnoverTask). */
 export interface PlannedTask {
   unitId: string;
   date: string;
@@ -31,8 +43,7 @@ export interface PlanningOptions {
   checkInTime?: string;
   /** Mid-stay clean every N nights for long stays; 0 disables. */
   midStayCadenceNights?: number;
-  /** Minutes a standard clean takes; the same-day window ends this long before check-in plus travel. */
-  cleanMinutes?: number;
+  /** A room is ready this long before the next guest may come, so that the cleaner is gone. */
   travelMinutes?: number;
 }
 
@@ -40,6 +51,8 @@ export interface ExistingTask extends PlannedTask {
   id: string;
   state: TaskState;
   assigneeId: string | null;
+  /** Somebody said that this one is not needed (OPS-12): not planned again for the same departure. */
+  skipped?: boolean;
 }
 
 export interface ReplanResult {
@@ -61,56 +74,20 @@ export interface ChecklistProgress {
   photoRef?: string;
 }
 
-export interface RoutePoint {
-  id: string;
-  lat: number;
-  lng: number;
-  /** ISO instant by which the task must be done. */
-  deadline: string;
-  durationMinutes: number;
-}
-export interface RouteWorker {
-  id: string;
-  lat: number;
-  lng: number;
-  /** ISO instant the worker can start. */
-  startsAt: string;
-  capacityMinutes: number;
-}
-export interface RouteStop {
-  taskId: string;
-  sequence: number;
-  travelMinutesEstimate: number;
-  etaStart: string;
-  etaEnd: string;
-  late: boolean;
-}
-export interface RoutePlan {
-  workerId: string;
-  stops: RouteStop[];
-}
-
-export type CredentialType = "door_code" | "lockbox" | "smart_lock" | "key_handover";
 export interface CredentialWindow {
   validFrom: string;
   validTo: string;
-}
-
-/** The lock port (spec 08 §8.4): a smart-lock integration or manual code entry. */
-export interface LockProvider {
-  issue(input: {
-    unitRef: string;
-    bookingId: string;
-    window: CredentialWindow;
-    type: CredentialType;
-  }): Promise<{ value: string; providerRef: string | null }>;
-  revoke(input: { unitRef: string; providerRef: string | null }): Promise<void>;
 }
 
 export type FolioLineKind =
   | "room"
   | "extra"
   | "cleaning_fee"
+  | "linen_fee"
+  | "pet_fee"
+  | "extra_guest_fee"
+  /** Any other fee of the property, named by it. */
+  | "fee"
   | "tourist_tax"
   | "tax"
   | "damage"
@@ -128,14 +105,20 @@ export interface FolioLine {
   postingKey?: string;
 }
 export type PaymentMethod = "card" | "cash" | "bank_transfer" | "ota_collected" | "virtual_card";
+/** Captured, or a held deposit (pre-authorisation) not yet captured. */
+export type PaymentState = "captured" | "held" | "released" | "refunded";
 export interface Payment {
   id: Id;
   method: PaymentMethod;
+  /** Negative for money that went back to the guest. */
   amountMinor: number;
   receivedAt: string;
-  /** Captured, or a held deposit (pre-authorisation) not yet captured. */
-  state: "captured" | "held" | "released" | "refunded";
+  state: PaymentState;
   reason?: string;
+  /** For a refund: the payment it gives back, in whole or in part. */
+  refundOf?: string;
+  /** The payment provider's own id, when it was taken online. */
+  providerRef?: string;
 }
 
 export interface TouristTaxRule {

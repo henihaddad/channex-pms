@@ -80,7 +80,17 @@ records the audit entry, and opens the tenant-scoped transaction (setting the RL
 session variable). A build-time check enumerates every exported action and route
 handler and **fails the build** on any that is not wrapped — this is how
 [RBAC-1](./02-personas-and-rbac.md#29-requirements) ("a route with no declaration
-fails closed") is satisfied without a framework.
+fails closed") is satisfied without a framework. The same check writes `handlers.manifest.json`
+(permission, scope, reason of every public one) and holds the list of handlers that serve a right to
+one's own rows, each with the reason it is safe (RBAC-10). A route whose input cannot be read
+answers 400 with the fields that are wrong, before anything else happens.
+
+An action that has to call somebody else's server (a model, today) must not hold a database
+transaction open while it waits ([ADR-0007](../adr/0007-single-connection-transactions.md)).
+`withPermission.outside(permission, opts, read, act)` splits it: `read` runs like any handler, in the
+transaction and with the audit entry; `act` runs after the commit, with what `read` returned and a
+`write` that opens a new short transaction for the result. The build check accepts it like
+`withPermission`.
 
 **C3 — The worker is a separate process from day one.**
 Next.js has no worker model, and this product is queue-shaped: per-property
@@ -156,10 +166,10 @@ a Postgres pool. Therefore:
 | Charts | Recharts, escalating to visx for heatmaps | |
 | Forms | React Hook Form + Zod | Channel settings forms are built from runtime descriptors. |
 | i18n | next-intl + ICU | RTL from day one. |
-| Dates | Temporal (polyfilled) | **A night is a `LocalDate`, never an instant.** |
+| Dates | Our own `LocalDate`, a whole number of days; Temporal (polyfilled) for instants and time zones | **A night is a `LocalDate`, never an instant.** Counting nights is what a calendar page does most: a day as a number makes it free, and the tests hold every answer against Temporal's. |
 | Money | Integer minor units in a `Money` value object | Floats banned by lint rule. |
 | Object storage | S3-compatible (MinIO self-host) | Photos, attachments, statements, exports. |
-| Email | React Email + pluggable transport | |
+| Email | Our own letters (`packages/core/src/mail`, one layout, no library) + pluggable transport: Resend, SMTP (`nodemailer`), console | A pure function from words and values to HTML and text runs on Node and on Workers alike, and is tested in every language. |
 | Payments | Whop on the hosted service (ADR-0014), Stripe supported, behind a `PaymentProvider` port | Also `BillingProvider` for subscriptions, `PayoutProvider` for owner payouts. |
 | Testing | Vitest, Testcontainers, Playwright, fast-check | Property-based tests for ARI diffing, date compression, money, and statement maths. |
 | Observability | OpenTelemetry → Prometheus + Grafana + Loki/Tempo | Self-hostable by default. |

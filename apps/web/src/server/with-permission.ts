@@ -1,58 +1,43 @@
 import type { NextRequest } from "next/server";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import type { ZodType } from "zod";
+import { ZodError, type ZodType } from "zod";
 import {
   evaluate,
   type Permission,
   type ScopeKind,
   type ScopeRef,
-  type ScopeGraph,
   type RowFilter,
 } from "@pms/authz";
 import type { Id, AuditActor } from "@pms/core";
 import {
   DrizzleAuditWriter,
   DrizzleIdentityRepository,
+  evaluated,
   rawRows,
+  scopeGraph,
   sql,
   withTenant,
   type Tx,
   type Actor,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { askedPath, via } from "./asked";
 import { container } from "./container";
-import { badRequest, forbidden, HttpProblem, stepUpRequired, unauthorized } from "./errors";
+import {
+  badRequest,
+  forbidden,
+  HttpProblem,
+  Refusal,
+  stepUpRequired,
+  unauthorized,
+} from "./errors";
 import { clientIp, currentLocale, currentOrgId, currentSession, requestId } from "./session";
 import { currentImpersonation } from "./operator";
+import { closedToOperator, openWhenSuspended } from "./closed";
 import { consoleAccess, type TenantState } from "@pms/core";
 import { DrizzleOperatorRepository, withoutTenant } from "@pms/db";
 import { kickOutbox } from "./outbox-kick";
 import { currentApiKey } from "./api-key";
-
-/** Permissions that reveal guest PII or message bodies: never available to an impersonating operator (OPCON-1). */
-const IMPERSONATION_BLOCKED: ReadonlySet<string> = new Set([
-  "booking:read_pii",
-  "booking:read_payment_instrument",
-  "message:read",
-  "message:send",
-  "access_credential:read",
-  "channel:read_credentials",
-  "api_key:create",
-  "impersonation:execute",
-  "org:transfer_ownership",
-  "org:delete",
-]);
-const isReadPermission = (p: string): boolean =>
-  /:(read|read_own|read_financial|read_aggregate)$/.test(p);
-/** What a suspended or expired tenant can still do: reach billing, read the org, sign out (§12.3). */
-const BILLING_ONLY_ALLOWED: ReadonlySet<string> = new Set([
-  "billing:read",
-  "billing:manage",
-  "org:read",
-  "member:read",
-  "export:execute",
-]);
 
 /** What a permission-wrapped handler receives. Everything it needs; nothing it could misuse. */
 export interface ActorCtx {
@@ -62,7 +47,7 @@ export interface ActorCtx {
   actor: Actor;
   tx: Tx;
   audit: DrizzleAuditWriter;
-  /** Row filter the repository must honour (`⊙` cells), if any. */
+  /** Set when the person holds the right for their own rows only; `ownRows` handlers alone see it. */
   rowFilter?: RowFilter;
   requestId: string;
   locale: string;
@@ -85,8 +70,21 @@ export interface PermissionOptions<A extends unknown[]> {
   redact?: readonly string[];
   /** Reads of non-PII data are permission-checked but not written to the audit log. Default true. */
   audit?: boolean;
+  /**
+   * This handler reads and writes nothing but the acting person's own rows, so a right to those
+   * alone (`⊙` in the role table, spec 02 §2.4) is enough. Everywhere else such a right is refused
+   * (RBAC-10): a query that forgot to narrow itself would show a cleaner every guest there is.
+   */
+  ownRows?: true;
   /** Set by `withPermission.route`: the route flavour builds its own step-up redirect. */
   routeFlavour?: boolean;
+  /** Nobody waits for what this writes: asked for twice a minute, it leaves the outbox alone. */
+  kick?: false;
+  /**
+   * The action lands on the places the acting person owns: the group their own `owner` grant is on
+   * (spec 17 §17.5). The grant itself says which, however they signed in and on whichever browser.
+   */
+  ownGroup?: true;
   /**
    * The organization the action lands in, when the person picks it in the form instead of the
    * console's current one (the MCP consent screen, spec 04 §4.7b). A person only: an API key
@@ -96,23 +94,32 @@ export interface PermissionOptions<A extends unknown[]> {
   org?: (...args: A) => string | null | undefined;
 }
 
+interface InPlace<O> {
+  /**
+   * What to answer when the password must be typed again, for a page that asks for it over what
+   * the person is doing and then sends the same thing once more (`usePasswordAgain`). Without it
+   * the browser goes to the password page and back, and what was typed is lost.
+   */
+  passwordNeeded?: O;
+  /**
+   * What to answer when the handler throws a `Refusal`: its words, for a page that shows them next
+   * to what was asked. Nothing was done and nothing is on record, exactly as with any other error.
+   */
+  refused?: (words: string) => O;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The group of an owner's own places; nobody else has one, and "" is no group at all. */
+const ownedGroup = (
+  grants: ReadonlyArray<{ roleKey: string | null; scopeType: string; scopeId: string }>,
+): ScopeRef => ({
+  kind: "group",
+  id: grants.find((g) => g.roleKey === "owner" && g.scopeType === "group")?.scopeId ?? "",
+});
 
 const WRAPPED = Symbol.for("pms.wrapped");
 const STEP_UP_WINDOW_MS = 5 * 60 * 1000;
-
-async function scopeGraph(tx: Tx, orgId: Id): Promise<ScopeGraph> {
-  const rows = await rawRows<{ group_id: string; property_id: string }>(
-    tx,
-    sql`select group_id, property_id from property_group_membership`,
-  );
-  const groupProperties = new Map<string, Set<string>>();
-  for (const r of rows) {
-    if (!groupProperties.has(r.group_id)) groupProperties.set(r.group_id, new Set());
-    groupProperties.get(r.group_id)!.add(r.property_id);
-  }
-  return { orgId, groupProperties };
-}
 
 /**
  * The single authorization chokepoint (spec 14 §14.3, C2; spec 02 RBAC-1..7).
@@ -121,7 +128,7 @@ async function scopeGraph(tx: Tx, orgId: Id): Promise<ScopeGraph> {
  */
 export function withPermission<A extends unknown[], O>(
   permission: Permission,
-  opts: PermissionOptions<A>,
+  opts: PermissionOptions<A> & InPlace<O>,
   handler: (ctx: ActorCtx, ...args: A) => Promise<O>,
 ): (...args: A) => Promise<O> {
   const wrapped = async (...rawArgs: A): Promise<O> => {
@@ -157,10 +164,8 @@ export function withPermission<A extends unknown[], O>(
         ? { type: "user", id: subjectId, impersonatedBy: subjectId }
         : { type: "user", id: subjectId };
     if (imp) {
-      if (IMPERSONATION_BLOCKED.has(permission))
-        throw forbidden(permission, "redacted during impersonation (OPCON-1)");
-      if (!imp.writeApproved && !isReadPermission(permission))
-        throw forbidden(permission, "impersonation session is read-only");
+      const closed = closedToOperator(permission, imp.writeApproved);
+      if (closed) throw forbidden(permission, closed);
       await withoutTenant(c.db.db, (tx) =>
         new DrizzleOperatorRepository(tx).transcribe(
           imp.id,
@@ -182,7 +187,7 @@ export function withPermission<A extends unknown[], O>(
         if (
           orgRow &&
           consoleAccess(orgRow.state) === "billing_only" &&
-          !BILLING_ONLY_ALLOWED.has(permission)
+          !openWhenSuspended(permission)
         )
           throw new HttpProblem(
             403,
@@ -208,40 +213,20 @@ export function withPermission<A extends unknown[], O>(
               },
             ]
           : await repo.listGrantsForSubject(key ? "service_account" : "user", subjectId);
-        const target = opts.resolveScope
-          ? await opts.resolveScope(...args)
-          : { kind: "organization" as const, id: orgId };
+        const target = opts.ownGroup
+          ? ownedGroup(grants)
+          : opts.resolveScope
+            ? await opts.resolveScope(...args)
+            : { kind: "organization" as const, id: orgId };
         const decision = evaluate({
           permission,
           target,
           graph: await scopeGraph(tx, orgId),
           now: c.clock.now().toString(),
-          grants: grants.map((g) => ({
-            role: g.roleKey
-              ? (g.roleKey as Parameters<typeof evaluate>[0]["grants"][number]["role"])
-              : {
-                  custom: {
-                    key: "custom",
-                    allow: new Set(),
-                    stepUp: new Set(),
-                    rowFilter: new Map(),
-                    grantable: new Set(),
-                    maxScope: new Map(),
-                  },
-                },
-            scope: { kind: g.scopeType, id: g.scopeId },
-            ...(g.overrides
-              ? {
-                  overrides: {
-                    ...(g.overrides.allow ? { allow: g.overrides.allow as Permission[] } : {}),
-                    ...(g.overrides.deny ? { deny: g.overrides.deny as Permission[] } : {}),
-                  },
-                }
-              : {}),
-            expiresAt: g.expiresAt,
-          })),
+          grants: evaluated(grants),
         });
         if (!decision.allow) throw forbidden(decision.missing, decision.reason);
+        if (decision.rowFilter && !opts.ownRows) throw forbidden(permission, "own_rows_only");
         // PMS_STEP_UP=off (a development install) skips only the password re-check
         // an API key never meets step-up: what needs it for a person is never on a key (NEVER_ON_A_KEY)
         if (session && (decision.stepUp || opts.stepUp) && c.config.PMS_STEP_UP !== "off") {
@@ -278,19 +263,15 @@ export function withPermission<A extends unknown[], O>(
         if (decision.rowFilter) ctx.rowFilter = decision.rowFilter;
         return handler(ctx, ...args);
       });
-      await kickOutbox();
+      if (opts.kick !== false) await kickOutbox();
       return result;
     } catch (e) {
       // a form action that needs step-up sends the browser to re-authenticate and back (spec 02 §2.6)
       if (e instanceof HttpProblem && e.code === "step_up_required" && !opts.routeFlavour) {
-        const referer = (await headers()).get("referer");
-        let next = "/";
-        if (referer) {
-          const u = new URL(referer);
-          next = `${u.pathname}${u.search}`;
-        }
-        redirect(`/step-up?next=${encodeURIComponent(next)}`);
+        if (opts.passwordNeeded !== undefined) return opts.passwordNeeded;
+        redirect(via("/step-up", await askedPath()));
       }
+      if (e instanceof Refusal && opts.refused) return opts.refused(e.words);
       throw e;
     }
   };
@@ -308,6 +289,11 @@ withPermission.route = function route<I>(
   permission: Permission,
   opts: PermissionOptions<[I, NextRequest]> & {
     input: (req: NextRequest, params: RouteParams) => I | Promise<I>;
+    /**
+     * For an address people open themselves, from a mail or a phone: the page that takes them in
+     * when it is not for them, instead of a problem in JSON.
+     */
+    otherwise?: string;
   },
   handler: (ctx: ActorCtx, input: I, req: NextRequest) => Promise<Response>,
 ): RouteHandler {
@@ -318,7 +304,8 @@ withPermission.route = function route<I>(
   );
   const routeFn: RouteHandler = async (req, { params }) => {
     try {
-      return await inner(await opts.input(req, await params), req);
+      const found = await params;
+      return await inner(await readable(() => opts.input(req, found)), req);
     } catch (e) {
       // a browser navigation that needs step-up goes to the re-authentication page and comes back (spec 02 §2.6)
       if (
@@ -330,10 +317,61 @@ withPermission.route = function route<I>(
         to.searchParams.set("next", req.nextUrl.pathname + req.nextUrl.search);
         return Response.redirect(to.toString(), 302);
       }
+      if (e instanceof HttpProblem && opts.otherwise)
+        return Response.redirect(new URL(opts.otherwise, req.nextUrl.origin).toString(), 302);
       return problemResponse(e);
     }
   };
   return Object.assign(routeFn, { [WRAPPED]: permission });
+};
+
+/** What an outside call may still do once the transaction that allowed it has ended. */
+export interface AfterCtx {
+  orgId: Id;
+  userId: Id;
+  locale: string;
+  log: Logger;
+  /** A short transaction of its own, in the same organization and as the same person. */
+  write: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
+}
+
+/**
+ * An action that asks somebody else's server (a model, spec 09 §9.3a). ADR-0007: nothing waits for a
+ * network inside a transaction. `read` runs behind the same chokepoint and gathers what the request
+ * needs; `act` runs once that transaction has committed and opens a short one only to write.
+ */
+withPermission.outside = function outside<A extends unknown[], R, O>(
+  permission: Permission,
+  { passwordNeeded, ...opts }: PermissionOptions<A> & Pick<InPlace<O>, "passwordNeeded">,
+  read: (ctx: ActorCtx, ...args: A) => Promise<R>,
+  act: (found: R, after: AfterCtx, ...args: A) => Promise<O>,
+): (...args: A) => Promise<O> {
+  const inner = withPermission<A, { found: R; after: AfterCtx; args: A } | null>(
+    permission,
+    { ...opts, ...(passwordNeeded === undefined ? {} : { passwordNeeded: null }) },
+    async (ctx, ...args) => {
+      const { orgId, userId, actor, requestId: rid, locale, log } = ctx;
+      const { db } = await container();
+      return {
+        found: await read(ctx, ...args),
+        // the arguments as the schema left them, not as they arrived
+        args,
+        after: {
+          orgId,
+          userId,
+          locale,
+          log,
+          write: (fn) => withTenant(db.db, { orgId, actor, requestId: rid }, fn),
+        },
+      };
+    },
+  );
+  const wrapped = async (...raw: A): Promise<O> => {
+    const allowed = await inner(...raw);
+    if (allowed === null) return passwordNeeded!;
+    return act(allowed.found, allowed.after, ...allowed.args);
+  };
+  return Object.assign(wrapped, { [WRAPPED]: permission });
 };
 
 export function problemResponse(e: unknown): Response {
@@ -347,6 +385,17 @@ export function problemResponse(e: unknown): Response {
     e instanceof Error ? { name: e.name, message: e.message, stack: e.stack, cause: e.cause } : e,
   );
   return new HttpProblem(500, "internal", "Internal error").toResponse();
+}
+
+/** What a request asks for, or a 400 that says what is wrong with it: never an error of ours. */
+async function readable<I>(read: () => I | Promise<I>): Promise<I> {
+  try {
+    return await read();
+  } catch (e) {
+    if (e instanceof ZodError) throw badRequest("Validation failed", e.issues);
+    if (e instanceof SyntaxError) throw badRequest("The body is not JSON");
+    throw e;
+  }
 }
 
 function parseInput<I>(schema: ZodType<I>, raw: I): I {

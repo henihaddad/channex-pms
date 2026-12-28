@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import Link from "@/components/link";
 import { usePathname } from "next/navigation";
+import { bringCurrentIntoRow } from "@/lib/in-sight";
 
 export interface SectionTab {
   href: string;
@@ -16,9 +17,11 @@ export interface SectionTab {
 /** Local navigation inside a section: the current tab is underlined, so the page always answers "where am I". */
 export function SectionTabs({ items, ariaLabel }: { items: SectionTab[]; ariaLabel: string }) {
   const pathname = usePathname();
+  const row = useRef<HTMLElement>(null);
+  useEffect(() => bringCurrentIntoRow(row.current), [pathname]);
   return (
-    <nav aria-label={ariaLabel} className="scrollbar-none overflow-x-auto">
-      <ul className="flex gap-0.5 border-b border-border">
+    <nav ref={row} aria-label={ariaLabel} className="scrollbar-none overflow-x-auto">
+      <ul className="flex w-max min-w-full gap-0.5 border-b border-border">
         {items.map((it) => {
           const active = it.exact
             ? pathname === it.href

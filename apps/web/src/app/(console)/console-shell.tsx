@@ -5,6 +5,7 @@ import Link from "@/components/link";
 import { usePathname } from "next/navigation";
 import { SectionTabs, SectionTabsContext } from "@/components/ui";
 import { OPEN_PALETTE_EVENT } from "@/components/ui/palette-event";
+import { useClosingMenus } from "@/lib/use-closing-menus";
 import { NavLink, type NavItem } from "./nav-link";
 
 export interface NavSectionDef {
@@ -57,7 +58,7 @@ export function ConsoleShell({
     search: string;
     skip: string;
   };
-  /** The alerts bell, shown in the phone header as well. */
+  /** The bell, shown in the phone header as well. */
   bell: ReactNode;
   /** The phone's bottom bar (design canvas "Today — phone"); "More" opens the full menu. */
   phoneTabs: Array<{ href: string; label: string; badge?: number }>;
@@ -86,36 +87,13 @@ export function ConsoleShell({
     };
   }, [open]);
 
-  // header and account menus are <details>: close them on navigation, Escape and outside clicks
-  useEffect(() => {
-    for (const d of document.querySelectorAll<HTMLDetailsElement>("details[open]"))
-      if (d.closest("header, [data-menu]")) d.open = false;
-  }, [pathname]);
-  useEffect(() => {
-    const openMenus = () =>
-      [...document.querySelectorAll<HTMLDetailsElement>("details[open]")].filter((d) =>
-        d.closest("header, [data-menu]"),
-      );
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      for (const d of openMenus()) {
-        d.open = false;
-        d.querySelector("summary")?.focus();
-      }
-    };
-    const onDown = (e: PointerEvent) => {
-      for (const d of openMenus()) if (!d.contains(e.target as Node)) d.open = false;
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("pointerdown", onDown);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointerdown", onDown);
-    };
-  }, []);
+  useClosingMenus(pathname);
 
   const all = [...sections, ...footerSections];
   const current = all.find((s) => inSection(pathname, s));
+  /** On a phone: this section has no place of its own in the bar. */
+  const underMore =
+    current !== undefined && !phoneTabs.some((tab) => tab.href === current.item.href);
   const tabs =
     current && current.tabs.length > 0
       ? [
@@ -136,7 +114,7 @@ export function ConsoleShell({
         <ul className="flex flex-col gap-0.5">
           {sections.map((s) => (
             <li key={s.item.href}>
-              <NavLink {...s.item} />
+              <NavLink {...s.item} active={s === current} />
             </li>
           ))}
         </ul>
@@ -145,7 +123,7 @@ export function ConsoleShell({
         <ul className="flex flex-col gap-0.5">
           {footerSections.map((s) => (
             <li key={s.item.href}>
-              <NavLink {...s.item} />
+              <NavLink {...s.item} active={s === current} />
             </li>
           ))}
         </ul>
@@ -236,7 +214,7 @@ export function ConsoleShell({
         <main
           id="main"
           tabIndex={-1}
-          className="console-main flex-1 outline-none px-4 pt-6 pb-24 lg:px-8 lg:pt-7 lg:pb-10"
+          className="console-main flex-1 outline-none px-4 pt-4 pb-24 lg:px-8 lg:pt-7 lg:pb-10"
         >
           <div className="flex w-full max-w-[1200px] flex-col gap-5">
             {banners}
@@ -246,14 +224,12 @@ export function ConsoleShell({
         </main>
         <nav
           aria-label={labels.menu}
-          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+          // as many tabs as this person can open, and "More"
+          className="fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
           data-testid="phone-tabs"
         >
           {phoneTabs.map((tab) => {
-            const active =
-              tab.href === "/"
-                ? pathname === "/"
-                : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+            const active = tab.href === current?.item.href;
             return (
               <Link
                 key={tab.href}
@@ -280,10 +256,13 @@ export function ConsoleShell({
             onClick={() => setOpen(true)}
             aria-expanded={open}
             aria-haspopup="dialog"
-            className="flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold text-muted"
+            className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ${underMore ? "text-accent" : "text-muted"}`}
             data-testid="nav-menu"
           >
-            <span className="h-1 w-6 rounded-full bg-transparent" aria-hidden="true" />
+            <span
+              className={`h-1 w-6 rounded-full ${underMore ? "bg-accent" : "bg-transparent"}`}
+              aria-hidden="true"
+            />
             {labels.more}
           </button>
         </nav>

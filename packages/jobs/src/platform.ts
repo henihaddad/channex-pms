@@ -12,7 +12,6 @@ import {
   type CardSetup,
   type Clock,
   type Crypto,
-  type Mailer,
   type Plan,
   type PluginManifest,
   type QuotaDecision,
@@ -31,6 +30,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { askAccountMail } from "./account-mail.js";
 import type { TxRunner } from "./channels.js";
 
 /** Every plan is priced in euros (spec 12 §12.5); a card is set up for that currency. */
@@ -41,13 +41,11 @@ export interface PlatformDeps {
   clock: Clock;
   crypto: Crypto;
   log: Logger;
-  mailer: Mailer;
   billing: BillingProvider;
   /** The operator's own country for VAT (§12.5); defaults to PT. */
   sellerCountry?: string;
   /** Outbound HTTP for plugin deliveries; injectable for tests. */
   fetchImpl?: typeof fetch;
-  appUrl?: string;
 }
 
 const repoFor = (deps: { crypto: Crypto }, tx: Tx, orgId: string) =>
@@ -364,7 +362,7 @@ export async function quotaFor(
 ): Promise<QuotaDecision> {
   const repo = repoFor(deps, tx, orgId);
   const sub = await repo.subscription();
-  if (!sub) return { allow: true, warnings: [] };
+  if (!sub) return { allow: true, warnings: [], meters: [] };
   const u = await repo.usageSnapshot();
   return quotaCheck(sub.plan.quotas, { ...u, apiRequestsLastMinute: 0, storageMb: 0 }, kind);
 }
@@ -477,15 +475,10 @@ export async function invoicePeriod(
       });
       await transitionTenant(deps, tx, orgId, "payment_failed", { type: "system", id: "billing" });
       if (built.sub.billingEmail)
-        await deps.mailer.send({
-          to: built.sub.billingEmail,
+        await askAccountMail(deps, tx, orgId, {
           template: "billing_payment_failed",
-          locale: "en",
-          params: {
-            amount: String(built.draft.totalMinor / 100),
-            currency: built.draft.currency,
-            url: `${deps.appUrl ?? ""}/settings/billing`,
-          },
+          amountMinor: built.draft.totalMinor,
+          currency: built.draft.currency,
         });
     }
     return { invoiceId, state: result.state, totalMinor: built.draft.totalMinor };
@@ -512,33 +505,27 @@ export async function runDunning(
       out.retried++;
       if (paid) out.recovered++;
       else {
-        await asSystem(deps.db, org, (tx) =>
-          repoFor(deps, tx, org).updateSubscription({ dunningRetries: step.attempt }),
-        );
-        if (sub.billingEmail) {
-          await deps.mailer.send({
-            to: sub.billingEmail,
-            template: "billing_dunning",
-            locale: "en",
-            params: { attempt: String(step.attempt), url: `${deps.appUrl ?? ""}/settings/billing` },
-          });
-          out.notified++;
-        }
+        await asSystem(deps.db, org, async (tx) => {
+          await repoFor(deps, tx, org).updateSubscription({ dunningRetries: step.attempt });
+          if (sub.billingEmail)
+            await askAccountMail(deps, tx, org, {
+              template: "billing_dunning",
+              attempt: step.attempt,
+            });
+        });
+        if (sub.billingEmail) out.notified++;
       }
     } else if (step.kind === "suspend") {
-      const t = await asSystem(deps.db, org, (tx) =>
-        transitionTenant(deps, tx, org, "dunning_exhausted", { type: "system", id: "billing" }),
-      );
-      if (t) {
-        out.suspended++;
-        if (sub.billingEmail)
-          await deps.mailer.send({
-            to: sub.billingEmail,
-            template: "billing_suspended",
-            locale: "en",
-            params: { url: `${deps.appUrl ?? ""}/settings/billing` },
-          });
-      }
+      const t = await asSystem(deps.db, org, async (tx) => {
+        const to = await transitionTenant(deps, tx, org, "dunning_exhausted", {
+          type: "system",
+          id: "billing",
+        });
+        if (to && sub.billingEmail)
+          await askAccountMail(deps, tx, org, { template: "billing_suspended" });
+        return to;
+      });
+      if (t) out.suspended++;
     }
   }
   return out;

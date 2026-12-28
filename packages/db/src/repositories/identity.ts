@@ -1,4 +1,5 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import type { Grant, Permission, RoleKey, ScopeGraph } from "@pms/authz";
 import type {
   GrantRecord,
   IdentityRepository,
@@ -10,7 +11,50 @@ import type {
   Id,
 } from "@pms/core";
 import * as s from "../schema/index.js";
-import type { Tx } from "../tenant.js";
+import { rawRows, type Tx } from "../tenant.js";
+
+/** Stored grants as the evaluator takes them (spec 02 §2.4). A custom role allows only what its overrides say. */
+export const evaluated = (
+  grants: ReadonlyArray<
+    Pick<GrantRecord, "roleKey" | "scopeType" | "scopeId" | "overrides" | "expiresAt">
+  >,
+): Grant[] =>
+  grants.map((g) => ({
+    role: g.roleKey
+      ? (g.roleKey as RoleKey)
+      : {
+          custom: {
+            key: "custom",
+            allow: new Set(),
+            stepUp: new Set(),
+            rowFilter: new Map(),
+            grantable: new Set(),
+            maxScope: new Map(),
+          },
+        },
+    scope: { kind: g.scopeType, id: g.scopeId },
+    ...(g.overrides
+      ? {
+          overrides: {
+            ...(g.overrides.allow ? { allow: g.overrides.allow as Permission[] } : {}),
+            ...(g.overrides.deny ? { deny: g.overrides.deny as Permission[] } : {}),
+          },
+        }
+      : {}),
+    expiresAt: g.expiresAt,
+  }));
+
+/** Which places every group of the organization holds (spec 02 §2.1). */
+export async function scopeGraph(tx: Tx, orgId: string): Promise<ScopeGraph> {
+  const rows = await rawRows<{ group: string; property: string }>(
+    tx,
+    sql`select group_id as "group", property_id as property from property_group_membership where org_id = ${orgId}`,
+  );
+  const groupProperties = new Map<string, Set<string>>();
+  for (const r of rows)
+    groupProperties.set(r.group, (groupProperties.get(r.group) ?? new Set()).add(r.property));
+  return { orgId, groupProperties };
+}
 
 /**
  * Identity repository over a transaction. Global tables (user, session,
@@ -147,6 +191,7 @@ export class DrizzleIdentityRepository implements IdentityRepository {
       email: i.email,
       intendedGrant: i.intendedGrant,
       tokenHash: i.tokenHash,
+      locale: i.locale,
       expiresAt: i.expiresAt,
       acceptedAt: i.acceptedAt,
       createdBy: i.createdBy,
@@ -159,17 +204,29 @@ export class DrizzleIdentityRepository implements IdentityRepository {
       .from(s.invitation)
       .where(eq(s.invitation.tokenHash, hash))
       .limit(1);
-    if (!row) return null;
-    return {
-      id: row.id as Id,
-      orgId: row.orgId as Id,
-      email: row.email,
-      intendedGrant: row.intendedGrant as Invitation["intendedGrant"],
-      tokenHash: row.tokenHash,
-      expiresAt: row.expiresAt,
-      acceptedAt: row.acceptedAt,
-      createdBy: row.createdBy as Id | null,
-    };
+    return row ? toInvitation(row) : null;
+  }
+
+  async openInvitations(orgId: Id): Promise<Invitation[]> {
+    const rows = await this.tx
+      .select()
+      .from(s.invitation)
+      .where(and(eq(s.invitation.orgId, orgId), isNull(s.invitation.acceptedAt)))
+      .orderBy(desc(s.invitation.createdAt), desc(s.invitation.id));
+    return rows.map(toInvitation);
+  }
+
+  async renewInvitation(
+    id: Id,
+    link: Pick<Invitation, "tokenHash" | "expiresAt" | "createdBy">,
+  ): Promise<void> {
+    await this.tx.update(s.invitation).set(link).where(eq(s.invitation.id, id));
+  }
+
+  async withdrawInvitation(id: Id): Promise<void> {
+    await this.tx
+      .delete(s.invitation)
+      .where(and(eq(s.invitation.id, id), isNull(s.invitation.acceptedAt)));
   }
 
   async markInvitationAccepted(id: Id, at: string): Promise<void> {
@@ -214,6 +271,8 @@ export class DrizzleIdentityRepository implements IdentityRepository {
 
   async updateSession(id: Id, patch: Partial<Omit<Session, "id" | "userId">>): Promise<void> {
     await this.tx.update(s.session).set(patch).where(eq(s.session.id, id));
+    // a browser that was signed out of shows no more notices (spec 09 §9.11)
+    if (patch.revokedAt) await this.tx.delete(s.pushDevice).where(eq(s.pushDevice.sessionId, id));
   }
 
   async revokeAllSessions(userId: Id, at: string): Promise<void> {
@@ -221,6 +280,7 @@ export class DrizzleIdentityRepository implements IdentityRepository {
       .update(s.session)
       .set({ revokedAt: at })
       .where(and(eq(s.session.userId, userId), isNull(s.session.revokedAt)));
+    await this.tx.delete(s.pushDevice).where(eq(s.pushDevice.userId, userId));
   }
 
   async createMagicLink(l: MagicLink): Promise<void> {
@@ -260,18 +320,19 @@ export class DrizzleIdentityRepository implements IdentityRepository {
     };
   }
 
-  /** Organizations a user belongs to (global index, no tenant context needed). */
+  /**
+   * The organizations somebody can open today, the one they joined last first: whoever left one
+   * team for another lands with the new one (global index, no tenant context needed).
+   */
   async listMemberships(userId: Id): Promise<Array<{ orgId: Id; name: string; slug: string }>> {
-    const rows = await this.tx
-      .select({
-        orgId: s.orgMembership.orgId,
-        name: s.organization.name,
-        slug: s.organization.slug,
-      })
-      .from(s.orgMembership)
-      .leftJoin(s.organization, eq(s.organization.id, s.orgMembership.orgId))
-      .where(eq(s.orgMembership.userId, userId));
-    return rows.map((r) => ({ orgId: r.orgId as Id, name: r.name ?? "", slug: r.slug ?? "" }));
+    return rawRows<{ orgId: Id; name: string; slug: string }>(
+      this.tx,
+      sql`select o.id as "orgId", o.name, o.slug from org_membership m join organization o on o.id = m.org_id
+          join lateral (select max(g.created_at) as since from "grant" g
+            where g.org_id = m.org_id and g.subject_type = 'user' and g.subject_id = m.user_id
+              and g.revoked_at is null and (g.expires_at is null or g.expires_at > now())) live on live.since is not null
+        where m.user_id = ${userId} order by live.since desc, o.id`,
+    );
   }
 }
 
@@ -287,6 +348,20 @@ function toUser(row: typeof s.user.$inferSelect): User {
     failedLoginCount: row.failedLoginCount,
     lockedUntil: row.lockedUntil,
     lastLoginAt: row.lastLoginAt,
+  };
+}
+
+function toInvitation(row: typeof s.invitation.$inferSelect): Invitation {
+  return {
+    id: row.id as Id,
+    orgId: row.orgId as Id,
+    email: row.email,
+    intendedGrant: row.intendedGrant as Invitation["intendedGrant"],
+    tokenHash: row.tokenHash,
+    locale: row.locale,
+    expiresAt: row.expiresAt,
+    acceptedAt: row.acceptedAt,
+    createdBy: row.createdBy as Id | null,
   };
 }
 

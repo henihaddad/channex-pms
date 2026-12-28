@@ -15,9 +15,12 @@ import {
   DrizzleOwnerRepository,
   DrizzlePaymentRuleRepository,
   DrizzlePropertyRepository,
+  OWED,
+  owesBy,
   rawRows,
   sql,
   type Tx,
+  inTurn,
 } from "@pms/db";
 
 /**
@@ -177,25 +180,17 @@ export async function financialOverview(
     balanceMinor: number;
   }>(
     tx,
-    // charged minus received, the arithmetic of the guest portal and the money queue
-    sql`select f.booking_id as "bookingId",
+    // the same arithmetic as the reservation list and the money queue
+    sql`select b.id as "bookingId",
                coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
                g.name_enc as "nameEnc", g.surname_enc as "surnameEnc", pr.title as "propertyTitle",
-               b.arrival_date::text as arrival, b.departure_date::text as departure, f.currency,
-               (coalesce(li.total, 0) - coalesce(pm.total, 0))::int as "balanceMinor"
-        from folio f
-          join booking b on b.id = f.booking_id
-          join property pr on pr.id = f.property_id
+               b.arrival_date::text as arrival, b.departure_date::text as departure, b.currency,
+               ${OWED}::int as "balanceMinor"
+        from booking b
+          join property pr on pr.id = b.property_id
           left join guest g on g.id = b.guest_id
-          left join lateral (
-            select sum(amount_minor)::int as total from folio_line l where l.folio_id = f.id
-          ) li on true
-          left join lateral (
-            select sum(amount_minor)::int as total from payment p
-            where p.folio_id = f.id and p.state in ('captured', 'refunded')
-          ) pm on true
-        where b.status <> 'cancelled' and coalesce(li.total, 0) - coalesce(pm.total, 0) > 0
-        order by b.arrival_date, "balanceMinor" desc`,
+        where ${owesBy(today)}
+        order by b.arrival_date desc, "balanceMinor" desc`,
   );
   const expenses = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,
@@ -203,9 +198,9 @@ export async function financialOverview(
         where state <> 'rejected' and date >= ${from} and date < ${to} group by 1`,
   );
   const owners = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
-  const [drafts, approved] = await Promise.all([
-    owners.statements({ state: "draft" }),
-    owners.statements({ state: "approved" }),
+  const [drafts, approved] = await inTurn([
+    () => owners.statements({ state: "draft" }),
+    () => owners.statements({ state: "approved" }),
   ]);
   const tax = await rawRows<{ currency: string; minor: number; stays: number }>(
     tx,
@@ -296,8 +291,9 @@ export async function paymentRuleStats(deps: { clock: Clock }, tx: Tx): Promise<
   );
   const [failures] = await rawRows<{ failed: number; retrying: number }>(
     tx,
-    sql`select count(*) filter (where state = 'failed')::int as failed,
-               count(*) filter (where state = 'scheduled' and attempts > 0)::int as retrying
+    // a card refused three times is left alone; before that it is tried again the next day
+    sql`select count(*) filter (where state = 'failed' or (state = 'scheduled' and attempts >= 3))::int as failed,
+               count(*) filter (where state = 'scheduled' and attempts between 1 and 2)::int as retrying
         from payment_schedule`,
   );
   const held = await rawRows<{ currency: string; minor: number; n: number }>(

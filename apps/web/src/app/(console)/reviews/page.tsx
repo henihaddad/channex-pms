@@ -1,3 +1,4 @@
+import { Dotted } from "@/components/dotted";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
@@ -14,14 +15,10 @@ import {
   cn,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
+import { whenWords } from "@/components/automatic/words";
 import { providerLabel } from "@/server/inbox";
-import { channelLabel, dayMonth, percent } from "@/lib/format";
-import {
-  listReviews,
-  loadAutomation,
-  respondReviewAction,
-  reviewGuestAction,
-} from "../inbox/inbox.actions";
+import { channelLabel, dayMonth, figure, percent } from "@/lib/format";
+import { listReviews, respondReviewAction, reviewGuestAction } from "../inbox/inbox.actions";
 
 export async function generateMetadata() {
   const t = await getTranslations("inbox");
@@ -43,8 +40,8 @@ function Stars({ rating }: { rating: number }) {
 
 /**
  * Reviews (spec 09 §9.7, design canvas board): the rating and reply rate on top, reviews that
- * need a reply first with a reply already started, and beside them the review requests the
- * after-check-out rule sends, the guests Airbnb wants you to review, and the rating by property.
+ * need a reply first with a reply already started, and beside them the message that asks guests
+ * for a review, the guests Airbnb wants you to review, and the rating by property.
  */
 export default async function ReviewsPage({
   searchParams,
@@ -54,10 +51,9 @@ export default async function ReviewsPage({
   const sp = await searchParams;
   const t = await getTranslations("inbox");
   const tr = await getTranslations("inbox.rev");
-  const ta = await getTranslations("inbox.auto");
-  const [{ rows: all, properties }, automation, locale] = await Promise.all([
+  const ta = await getTranslations("automatic");
+  const [{ rows: all, properties, ask }, locale] = await Promise.all([
     guard(() => listReviews({})),
-    loadAutomation().catch(() => null),
     getLocale(),
   ]);
   const today = isoDaysAgo(0).slice(0, 10);
@@ -69,8 +65,6 @@ export default async function ReviewsPage({
   const answerable = all.filter((r) => r.responseState !== "not_supported");
   const replied = answerable.filter((r) => r.response !== null).length;
   const pending = all.filter((r) => r.responseState === "pending");
-  const requests = automation?.stats.reviewRequests ?? 0;
-  const afterRule = automation?.rules.find((r) => r.trigger === "after_departure") ?? null;
   const toReviewGuests = all.filter(
     (r) => r.provider.toLowerCase().includes("airbnb") && !r.guestReview,
   );
@@ -122,29 +116,26 @@ export default async function ReviewsPage({
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label={tr("rating12")}
-          value={avg === null ? "—" : avg.toFixed(2)}
+          value={avg === null ? "—" : figure(avg, locale, 2)}
           hint={tr("acrossChannels", { n: year.length })}
         />
         <Stat
           label={tr("replyRate")}
-          value={answerable.length ? percent(replied / answerable.length) : "—"}
+          value={answerable.length ? percent(replied / answerable.length, { locale }) : "—"}
           hint={tr("replied", { n: replied })}
         />
         <Stat label={tr("awaiting")} value={String(pending.length)} />
-        <Stat
-          label={tr("requests30")}
-          value={String(requests)}
-          hint={
-            requests > 0
-              ? tr("leftReview", {
-                  pct: Math.min(
-                    100,
-                    Math.round(((automation?.stats.reviewsReceived ?? 0) / requests) * 100),
-                  ),
-                })
-              : undefined
-          }
-        />
+        {ask ? (
+          <Stat
+            label={tr("requests30")}
+            value={String(ask.asked)}
+            hint={
+              ask.asked > 0
+                ? tr("leftReview", { pct: percent(ask.reviewed / ask.asked, { locale }) })
+                : undefined
+            }
+          />
+        ) : null}
       </section>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -194,16 +185,20 @@ export default async function ReviewsPage({
             const channel = channelLabel(providerLabel(r.provider));
             const first = r.guestName.split(" ")[0] ?? r.guestName;
             return (
-              <Card key={r.id} data-testid="review-row" data-state={r.responseState}>
+              <Card
+                key={r.id}
+                className="flex flex-col gap-3"
+                data-testid="review-row"
+                data-state={r.responseState}
+              >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <p className="text-sm">
-                    <strong className="font-semibold">{r.guestName}</strong> ·{" "}
-                    <Stars rating={r.rating} />
+                    <bdi className="font-semibold">{r.guestName}</bdi> · <Stars rating={r.rating} />
                     <span className="sr-only" data-testid="rating">
                       {r.rating}/10
                     </span>
-                    <span className="block text-xs text-muted">
-                      {r.propertyTitle} · {channel} · {ago(r.receivedAt)}
+                    <span className="mt-0.5 block text-xs text-muted">
+                      <Dotted parts={[r.propertyTitle, channel, ago(r.receivedAt)]} />
                     </span>
                   </p>
                   <span className="flex flex-wrap gap-1.5">
@@ -227,7 +222,9 @@ export default async function ReviewsPage({
                     ) : null}
                   </span>
                 </div>
-                <p className="text-sm leading-relaxed whitespace-pre-wrap">{r.body}</p>
+                <p dir="auto" className="text-sm leading-relaxed whitespace-pre-wrap">
+                  {r.body}
+                </p>
                 {r.response ? (
                   <p className="rounded-xl bg-selected p-3 text-sm" data-testid="review-response">
                     <strong className="block text-xs text-accent-soft-foreground">
@@ -347,37 +344,39 @@ export default async function ReviewsPage({
         </div>
 
         <div className="flex flex-col gap-5">
-          <Card title={tr("requestsTitle")}>
-            <p className="text-sm text-muted">{tr("requestsBody")}</p>
-            {afterRule ? (
-              <p className="mt-3 flex items-center gap-2 text-sm">
-                <Chip size="sm" color={afterRule.enabled ? "success" : "default"}>
-                  {afterRule.enabled ? ta("on") : ta("offPill")}
-                </Chip>
-                {tr("requestsRule", {
-                  rule: afterRule.name,
-                  when:
-                    Math.abs(afterRule.offsetDays ?? 0) === 0
-                      ? ta("when.after")
-                      : ta("when.daysAfter", { n: Math.abs(afterRule.offsetDays ?? 0) }),
-                })}
-              </p>
-            ) : (
-              <p className="mt-3 text-sm text-muted">{tr("requestsNone")}</p>
-            )}
-            <div className="mt-3">
-              <LinkButton
-                href={
-                  afterRule
-                    ? `/inbox/automation?rule=${afterRule.id}`
-                    : "/inbox/automation?rule=new"
-                }
-                size="sm"
-              >
-                {afterRule ? tr("requestsEdit") : tr("requestsCreate")}
-              </LinkButton>
-            </div>
-          </Card>
+          {ask ? (
+            <Card title={tr("requestsTitle")}>
+              <p className="text-sm text-muted">{tr("requestsBody")}</p>
+              {ask.message ? (
+                <div
+                  className="mt-3 flex items-start justify-between gap-3"
+                  data-testid="review-ask"
+                >
+                  <p className="min-w-0 text-sm">
+                    <bdi className="font-semibold wrap-anywhere">{ask.message.name}</bdi>
+                    <span className="block text-muted">{whenWords(ta, ask.message)}</span>
+                  </p>
+                  <Chip size="sm" color={ask.message.enabled ? "success" : "default"}>
+                    {ask.message.enabled ? ta("list.on") : ta("list.off")}
+                  </Chip>
+                </div>
+              ) : (
+                <p className="mt-3 text-sm text-muted">{tr("requestsNone")}</p>
+              )}
+              <div className="mt-3">
+                <LinkButton
+                  href={
+                    ask.message
+                      ? `/inbox/automation/${ask.message.id}`
+                      : "/inbox/automation/new?kind=goodbye"
+                  }
+                  size="sm"
+                >
+                  {ask.message ? tr("requestsEdit") : tr("requestsCreate")}
+                </LinkButton>
+              </div>
+            </Card>
+          ) : null}
           <Card title={tr("guestsTitle")}>
             <p className="text-sm text-muted">{tr("guestsBody")}</p>
             <p className="mt-3 text-sm">
@@ -400,7 +399,7 @@ export default async function ReviewsPage({
                   >
                     <span>{p.title}</span>
                     <strong className="tabular-nums">
-                      {p.avg === null ? "—" : p.avg.toFixed(2)} · {p.n}
+                      {p.avg === null ? "—" : figure(p.avg, locale, 2)} · {p.n}
                     </strong>
                   </li>
                 ))}

@@ -11,6 +11,7 @@ import {
   asSystem,
   drainOutbox,
   rawRows,
+  RemotePropertyTaken,
   schema,
   sql,
   withoutTenant,
@@ -98,9 +99,9 @@ describe("provisioning (PROV-1..5)", () => {
     // the property is created with state_length at our horizon (docs: Hotels Collection; Channex defaults to 500)
     const seen: Array<Record<string, unknown> | undefined> = [];
     const realEnsure = fake.ensureProperty.bind(fake);
-    fake.ensureProperty = async (spec, m) => {
+    fake.ensureProperty = async (spec, ...rest) => {
       seen.push(spec.settings);
-      return realEnsure(spec, m);
+      return realEnsure(spec, ...rest);
     };
     expect(await propertiesToProvision(handle.db)).toEqual([{ orgId: ORG, propertyId }]);
     await expect(runProvisioning(d, { orgId: ORG, propertyId })).rejects.toThrow(/simulated 5xx/);
@@ -246,7 +247,7 @@ describe("channel activation and health (CH-4, CH-6, CH-8, spec 07 §7.4)", () =
       new DrizzleChannelRepository(tx, ORG).getConnection(connId),
     ))!;
     expect(c.state).toBe("error");
-    expect(c.lastError).toContain("deactivated");
+    expect(c.lastError).toBe("switched_off");
     await pollChannelHealth(cd);
   });
 });
@@ -549,5 +550,98 @@ describe("removal warnings (docs: Webhook Collection, Channel API)", () => {
     expect(warn).toMatchObject({ severity: "p1", connectionId: null });
     expect(warn?.message).toContain("2026-11-04");
     expect(warn?.message).toContain("Connect and activate a channel");
+  });
+});
+
+describe("namesakes (spec 05 PROV-3)", () => {
+  /** Another customer of this installation, with a property of that name. */
+  async function customer(slug: string, title: string): Promise<{ org: string; id: string }> {
+    const org = Id.next();
+    await withoutTenant(handle.db, (tx) =>
+      tx
+        .insert(schema.organization)
+        .values({ id: org, name: slug, slug, country: "PT", defaultCurrency: "EUR" }),
+    );
+    const created = await withTenant(handle.db, { orgId: org, actor }, (tx) =>
+      createProperty(
+        {
+          repo: new DrizzlePropertyRepository(tx, org),
+          clock,
+          orgId: org,
+          horizonDays: 5,
+          webhookCredentials: async () => ({ token: `tok-${slug}`, secretSealed: "s:secret" }),
+        },
+        { title, kind: "single_unit", currency: "EUR", timezone: "Europe/Lisbon" },
+      ),
+    );
+    if (!created.ok) throw created.error;
+    return { org, id: created.value.property.id };
+  }
+  const remoteOf = (org: string, id: string) =>
+    asSystem(handle.db, org, (tx) =>
+      rawRows<{ remote: string }>(
+        tx,
+        sql`select channex_property_id as remote from property where id = ${id}`,
+      ),
+    ).then((r) => r[0]?.remote);
+
+  it("two customers with a property of the same name never share one on the provider", async () => {
+    const twin = await customer("p-jobs", "Chiado Studio");
+    await runProvisioning({ ...deps, db: handle.db }, { orgId: twin.org, propertyId: twin.id });
+    const mine = await remoteOf(ORG, propertyId);
+    const theirs = await remoteOf(twin.org, twin.id);
+    expect(theirs).toBeTruthy();
+    expect(theirs).not.toBe(mine);
+    // the question crosses tenants, the answer is yes or no
+    await asSystem(handle.db, twin.org, async (tx) => {
+      const repo = new DrizzlePropertyRepository(tx, twin.org);
+      expect(await repo.remoteLinkedElsewhere(mine!, twin.id)).toBe(true);
+      expect(await repo.remoteLinkedElsewhere(theirs!, twin.id)).toBe(false);
+      expect(await repo.remoteLinkedElsewhere(theirs!, null)).toBe(true);
+    });
+    // and the database refuses the link whatever was asked before
+    const link = (remote: string) =>
+      asSystem(handle.db, twin.org, (tx) =>
+        new DrizzlePropertyRepository(tx, twin.org).setRemoteIds({
+          propertyId: { local: twin.id, remote },
+        }),
+      );
+    await expect(link(mine!)).rejects.toThrow(RemotePropertyTaken);
+    await link(theirs!);
+    expect(await remoteOf(twin.org, twin.id)).toBe(theirs);
+  });
+
+  it("nor when both are set up in the same moment", async () => {
+    const a = await customer("q-jobs", "Sea View");
+    const b = await customer("r-jobs", "Sea View");
+    // both have heard that the same property is free before either of them has written it down
+    const told: string[] = [];
+    let open = (): void => undefined;
+    const both = new Promise<void>((done) => {
+      open = done;
+    });
+    const real = fake.ensureProperty.bind(fake);
+    fake.ensureProperty = async (...args) => {
+      const ref = await real(...args);
+      told.push(ref.id);
+      if (told.length === 2) open();
+      await both;
+      return ref;
+    };
+    try {
+      await Promise.all(
+        [a, b].map((x) =>
+          runProvisioning({ ...deps, db: handle.db }, { orgId: x.org, propertyId: x.id }),
+        ),
+      );
+    } finally {
+      fake.ensureProperty = real;
+    }
+    expect(told[0]).toBe(told[1]);
+    const [ra, rb] = [await remoteOf(a.org, a.id), await remoteOf(b.org, b.id)];
+    expect([ra, rb]).toContain(told[0]);
+    expect(ra).toBeTruthy();
+    expect(rb).toBeTruthy();
+    expect(ra).not.toBe(rb);
   });
 });

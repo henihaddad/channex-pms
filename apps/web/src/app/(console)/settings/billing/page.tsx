@@ -1,10 +1,13 @@
+import type { QuotaMeter } from "@pms/core";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
   Alert,
   Card,
+  Checkbox,
+  Chip,
   ConfirmSubmit,
+  Facts,
   Field,
-  Label,
   SectionTitle,
   SubmitButton,
   Table,
@@ -18,8 +21,10 @@ import { guard } from "@/server/guard";
 import { CardField } from "@/components/card-field";
 import { container } from "@/server/container";
 import { HostedCardButton, SaveHostedCard } from "./hosted-card";
-import { money } from "@/server/booking-engine";
-import { percent } from "@/lib/format";
+import { addDays } from "@/components/calendar-shared";
+import { accountState } from "@/lib/account-state";
+import { colon, dayMonthYear, exactMoney, listed, moment, percent, shortStay } from "@/lib/format";
+import { InvoiceLines } from "./invoice-lines";
 import {
   attachCardAction,
   cancelSubscriptionAction,
@@ -46,6 +51,7 @@ export default async function BillingPage({
   const cardParam = (await searchParams).card;
   const cardReturn = cardParam === "saved";
   const t = await getTranslations("billing");
+  const to = await getTranslations("org.states");
   const locale = await getLocale();
   const v = await guard(() => loadBilling());
   const off = (bps: number) => percent(bps / 10_000, { locale });
@@ -56,6 +62,13 @@ export default async function BillingPage({
       maximumFractionDigits: 0,
     }).format(bytes / 1024);
   const sub = v.subscription;
+  const over = v.meters.filter((m) => m.used > m.limit);
+  const near = v.meters.filter((m) => m.used <= m.limit);
+  const meters = (list: QuotaMeter[]) =>
+    listed(
+      list.map((m) => t(`meter.${m.what}`, { used: m.used, limit: m.limit })),
+      locale,
+    );
   return (
     <div className="space-y-6">
       <SectionTitle>{t("title")}</SectionTitle>
@@ -64,68 +77,90 @@ export default async function BillingPage({
       {v.state === "expired" ? <Alert>{t("expired")}</Alert> : null}
       {sub?.paymentFailedOn ? (
         <Alert>
-          <span data-testid="dunning-notice">{t("dunning", { date: sub.paymentFailedOn })}</span>
+          <span data-testid="dunning-notice">
+            {t("dunning", { date: dayMonthYear(sub.paymentFailedOn, locale) })}
+          </span>
         </Alert>
       ) : null}
-      {v.quota.exceeded ? (
+      {over.length > 0 ? (
         <Alert>
-          <span data-testid="quota-exceeded">{t("quotaExceeded", { what: v.quota.exceeded })}</span>
+          <span data-testid="quota-exceeded">{t("quotaExceeded", { what: meters(over) })}</span>
         </Alert>
       ) : null}
-      {v.quota.warnings.map((w) => (
-        <p key={w} className="text-xs text-warning-soft-foreground">
-          {t("quotaWarning", { what: w })}
-        </p>
-      ))}
+      {near.length > 0 ? (
+        <Alert tone="warning">{t("quotaWarning", { what: meters(near) })}</Alert>
+      ) : null}
       {v.hosted ? (
         <Card data-testid="billing-plan" data-state={v.state}>
-          <h2 className="font-semibold">
-            {t("currentPlan")}: {sub ? sub.plan.name : t("noPlan")}{" "}
-            <span
-              className="ms-2 rounded bg-background px-2 py-0.5 text-xs"
+          <h2 className="flex flex-wrap items-center gap-2 font-semibold">
+            {t("currentPlan")}
+            {colon(locale)}
+            {sub ? sub.plan.name : t("noPlan")}
+            <Chip
+              size="sm"
+              color={v.state === "active" ? "success" : v.state === "trial" ? "accent" : "warning"}
               data-testid="tenant-state"
+              data-state={v.state}
             >
-              {v.state}
-            </span>
+              {accountState(v.state, to)}
+            </Chip>
           </h2>
           {sub?.trialEndsOn && v.state === "trial" ? (
-            <p className="text-xs text-muted">{t("trialEnds", { date: sub.trialEndsOn })}</p>
+            <p className="mt-1 text-sm text-muted">
+              {t("trialEnds", { date: dayMonthYear(sub.trialEndsOn, locale) })}
+            </p>
           ) : null}
           {sub?.cancelAtPeriodEnd ? (
-            <p className="text-xs text-danger">{t("cancelled", { date: sub.periodTo })}</p>
+            <p className="mt-1 text-sm text-danger">
+              {t("cancelled", { date: dayMonthYear(sub.periodTo, locale) })}
+            </p>
           ) : null}
-          <form action={choosePlanAction} className="mt-3 space-y-3" data-testid="plan-form">
+          <form action={choosePlanAction} className="mt-4 space-y-4" data-testid="plan-form">
             <div className="grid gap-3 sm:grid-cols-3">
               {v.plans.map((p) => (
-                <Label key={p.key} data-testid="plan-card" data-plan={p.key}>
-                  <input
-                    type="radio"
-                    name="planKey"
-                    value={p.key}
-                    defaultChecked={sub ? sub.plan.key === p.key : p.key === "growth"}
-                    data-testid={`plan-radio-${p.key}`}
-                  />{" "}
-                  <strong>{p.name}</strong>
-                  <p className="text-xs text-muted">
-                    {money(p.tiers[0]!.unitMinor, p.currency)} {t("perUnit")}
-                  </p>
-                  <ul className="mt-1 text-xs text-muted">
-                    {p.tiers.map((tier) => (
-                      <li key={tier.fromUnits}>
-                        {t("from", { n: tier.fromUnits })}: {money(tier.unitMinor, p.currency)}
-                      </li>
+                <label
+                  key={p.key}
+                  className="flex cursor-pointer flex-col gap-2 rounded-card border border-border p-4 text-sm has-checked:border-accent has-checked:bg-accent-soft/40"
+                  data-testid="plan-card"
+                  data-plan={p.key}
+                >
+                  <span className="flex items-center gap-2 text-[15px] font-semibold">
+                    <input
+                      type="radio"
+                      name="planKey"
+                      value={p.key}
+                      defaultChecked={sub ? sub.plan.key === p.key : p.key === "growth"}
+                      data-testid={`plan-radio-${p.key}`}
+                    />
+                    {p.name}
+                  </span>
+                  <span>
+                    <strong className="text-lg tabular-nums">
+                      {exactMoney(p.tiers[0]!.unitMinor, p.currency, locale)}
+                    </strong>{" "}
+                    <span className="text-muted">{t("perUnit")}</span>
+                  </span>
+                  <span className="flex flex-col gap-0.5 text-xs text-muted">
+                    {p.tiers.slice(1).map((tier) => (
+                      <span key={tier.fromUnits}>
+                        {t("from", { n: tier.fromUnits })}
+                        {colon(locale)}
+                        {exactMoney(tier.unitMinor, p.currency, locale)}
+                      </span>
                     ))}
-                  </ul>
-                  <p className="mt-1 text-xs text-muted">
-                    {t("annual", { pct: off(p.annualDiscountBps) })} ·{" "}
-                    {p.addOns
-                      .map((a) => `${a.name} ${money(a.monthlyMinor, p.currency)}`)
-                      .join(", ")}
-                  </p>
-                </Label>
+                    <span>{t("annual", { pct: off(p.annualDiscountBps) })}</span>
+                    {p.addOns.map((a) => (
+                      <span key={a.key}>
+                        {a.key === "priority_support" ? t("prioritySupport") : a.name}
+                        {colon(locale)}
+                        {exactMoney(a.monthlyMinor, p.currency, locale)}
+                      </span>
+                    ))}
+                  </span>
+                </label>
               ))}
             </div>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-3">
               <Field
                 label={t("billingName")}
                 name="billingName"
@@ -144,20 +179,17 @@ export default async function BillingPage({
                 defaultValue={sub?.vatId ?? ""}
               />
             </div>
-            <div className="flex flex-wrap gap-4 text-xs">
-              <Label>
-                <input type="checkbox" name="annual" defaultChecked={sub?.annual} />{" "}
+            <div className="flex flex-wrap gap-x-6 gap-y-3">
+              <Checkbox name="annual" defaultChecked={sub?.annual ?? false}>
                 {t("annual", { pct: off(1500) })}
-              </Label>
-              <Label>
-                <input
-                  type="checkbox"
-                  name="addOn"
-                  value="priority_support"
-                  defaultChecked={sub?.addOns.includes("priority_support")}
-                />{" "}
+              </Checkbox>
+              <Checkbox
+                name="addOn"
+                value="priority_support"
+                defaultChecked={sub?.addOns.includes("priority_support") ?? false}
+              >
                 {t("prioritySupport")}
-              </Label>
+              </Checkbox>
             </div>
             <SubmitButton testId="choose-plan">
               {sub ? t("changePlan") : t("subscribe")}
@@ -220,77 +252,59 @@ export default async function BillingPage({
       ) : null}
       {v.hosted ? (
         <Card title={t("usage")}>
-          <dl className="mt-1 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-            <dt>{t("today")}</dt>
-            <dd data-testid="usage-units">{v.usage.activeUnits}</dd>
-            <dt>{t("peak")}</dt>
-            <dd data-testid="usage-peak">{v.peak}</dd>
-            <dt>{t("properties")}</dt>
-            <dd>{v.usage.properties}</dd>
-            <dt>{t("users")}</dt>
-            <dd>{v.usage.users}</dd>
-          </dl>
+          <Facts
+            className="sm:grid-cols-[fit-content(45%)_minmax(0,1fr)_fit-content(45%)_minmax(0,1fr)]"
+            items={[
+              [
+                t("today"),
+                <span key="u" data-testid="usage-units">
+                  {v.usage.activeUnits}
+                </span>,
+              ],
+              [
+                t("peak"),
+                <span key="p" data-testid="usage-peak">
+                  {v.peak}
+                </span>,
+              ],
+              [t("properties"), v.usage.properties],
+              [t("users"), v.usage.users],
+            ]}
+          />
         </Card>
       ) : null}
       {v.hosted ? (
         <Card title={t("invoices")}>
-          <Table className="mt-1" data-testid="invoices">
-            <THead>
-              <Tr>
-                <Th>{t("period")}</Th>
-                <Th className="text-end">{t("total")}</Th>
-                <Th>{t("status")}</Th>
-                <Th />
-              </Tr>
-            </THead>
-            <TBody>
-              {v.invoices.map((i) => (
-                <Tr key={i.id} data-testid="invoice-row" data-state={i.state}>
-                  <Td>
-                    {i.periodFrom} → {i.periodTo}
-                  </Td>
-                  <Td className="text-end">{money(i.totalMinor, i.currency)}</Td>
-                  <Td>{i.state}</Td>
-                  <Td className="text-end">
-                    <details>
-                      <summary className="cursor-pointer text-xs underline">{t("explain")}</summary>
-                      <p className="text-xs">
-                        {t("peakBilled", {
-                          n: String((i.draft as { peakUnits?: number }).peakUnits ?? 0),
-                        })}
-                      </p>
-                      <ul className="text-xs">
-                        {(
-                          (
-                            i.draft as {
-                              lines?: Array<{
-                                key: string;
-                                description: string;
-                                amountMinor: number;
-                              }>;
-                            }
-                          ).lines ?? []
-                        ).map((l) => (
-                          <li key={l.key}>
-                            {l.description}: {money(l.amountMinor, i.currency)}
-                          </li>
-                        ))}
-                        <li>
-                          {(i.draft as { vat?: { note: string } }).vat?.note}:{" "}
-                          {money(i.vatMinor, i.currency)}
-                        </li>
-                      </ul>
-                      {i.pdfUrl ? (
-                        <a className="text-xs underline" href={i.pdfUrl}>
-                          {t("pdf")}
-                        </a>
-                      ) : null}
-                    </details>
-                  </Td>
+          {v.invoices.length === 0 ? (
+            <p className="text-sm text-muted">{t("noInvoices")}</p>
+          ) : (
+            <Table className="mt-1" data-testid="invoices" cards="phone">
+              <THead>
+                <Tr>
+                  <Th>{t("period")}</Th>
+                  <Th className="text-end">{t("total")}</Th>
+                  <Th>{t("status")}</Th>
+                  <Th />
                 </Tr>
-              ))}
-            </TBody>
-          </Table>
+              </THead>
+              <TBody>
+                {v.invoices.map((i) => (
+                  <Tr key={i.id} data-testid="invoice-row" data-state={i.state}>
+                    <Td card="title">{shortStay(i.periodFrom, addDays(i.periodTo, -1), locale)}</Td>
+                    <Td className="text-end tabular-nums" card="aside">
+                      {exactMoney(i.totalMinor, i.currency, locale)}
+                    </Td>
+                    <Td card="meta">
+                      {t.has(`invoiceState.${i.state}`) ? t(`invoiceState.${i.state}`) : i.state}
+                    </Td>
+                    <Td className="text-end" card="wide">
+                      <InvoiceLines invoice={i} />
+                    </Td>
+                  </Tr>
+                ))}
+              </TBody>
+            </Table>
+          )}
         </Card>
       ) : null}
       <Card title={t("export")}>
@@ -303,7 +317,7 @@ export default async function BillingPage({
         <ul className="mt-2 text-sm" data-testid="exports">
           {v.exports.map((e) => (
             <li key={e.id} data-testid="export-row" data-state={e.state}>
-              {e.createdAt.slice(0, 16)} ·{" "}
+              {moment(e.createdAt, locale)} ·{" "}
               {e.state === "ready" ? t("exportReady") : t("exportRequested")}
               {e.state === "ready" ? (
                 <a
@@ -325,7 +339,7 @@ export default async function BillingPage({
             <ConfirmSubmit
               size="md"
               title={t("cancelTitle")}
-              body={t("cancelBody", { date: sub.periodTo })}
+              body={t("cancelBody", { date: dayMonthYear(sub.periodTo, locale) })}
               confirmLabel={t("cancel")}
               cancelLabel={t("keepSubscription")}
               pendingLabel={t("cancelling")}

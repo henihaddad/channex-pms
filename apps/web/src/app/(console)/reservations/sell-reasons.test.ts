@@ -55,11 +55,21 @@ describe("groupSellReasons", () => {
         { date: "2026-11-25", values: { rate: 10000, maxStay: 2, minStayThrough: 6 } },
         { date: "2026-11-26", values: { rate: 10000, closedToDeparture: true } },
       ] as never,
-      availability: new Map([["2026-11-24", 0]]),
+      availability: new Map([
+        ["2026-11-24", 0],
+        ["2026-11-25", 1],
+        ["2026-11-26", 1],
+      ]),
+      kept: new Map([
+        ["2026-11-25", "preparation"],
+        ["2026-11-26", "window"],
+      ]),
     });
     expect(check.ok).toBe(false);
     const kinds = groupSellReasons(check.reasons).map((r) => r.kind);
     expect(kinds).not.toContain("other");
+    expect(kinds).toEqual(expect.arrayContaining(["preparation", "too_far"]));
+    expect(groupSellReasons(["past the notice on 2026-11-24"])[0]!.kind).toBe("past_notice");
     expect(groupSellReasons(["departure must be after arrival"])[0]!.kind).toBe(
       "departure_before_arrival",
     );

@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import {
   DrizzleOperatorRepository,
   DrizzleSyncHealthRepository,
+  ofItsPlaces,
   rawRows,
   sql,
   type DifferingNight,
   type SyncSummary,
+  inTurn,
 } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
@@ -37,29 +39,33 @@ export const loadSyncHealth = withPermission<[], PropertySyncHealth[]>(
   "ari:read",
   { scope: "organization", audit: false },
   async (ctx) => {
-    const [props, cells, unacked, ops] = await Promise.all([
-      rawRows<{ id: string; title: string; state: string }>(
-        ctx.tx,
-        sql`select id, title, state from property where org_id = ${ctx.orgId} and archived_at is null order by title`,
-      ),
-      rawRows<{ property_id: string; sync_state: string; n: number }>(
-        ctx.tx,
-        sql`select property_id, sync_state, count(*)::int as n from (
-              select property_id, sync_state from rate_day where org_id = ${ctx.orgId}
+    const [props, cells, unacked, ops] = await inTurn([
+      () =>
+        rawRows<{ id: string; title: string; state: string }>(
+          ctx.tx,
+          sql`select id, title, state from property where org_id = ${ctx.orgId} and archived_at is null order by title`,
+        ),
+      () =>
+        rawRows<{ property_id: string; sync_state: string; n: number }>(
+          ctx.tx,
+          sql`select property_id, sync_state, count(*)::int as n from (
+              select property_id, sync_state from rate_day where ${ofItsPlaces(ctx.orgId)}
               union all
-              select property_id, sync_state from availability_day where org_id = ${ctx.orgId}
+              select property_id, sync_state from availability_day where ${ofItsPlaces(ctx.orgId)}
             ) x group by property_id, sync_state`,
-      ),
-      rawRows<{ property_id: string; n: number }>(
-        ctx.tx,
-        sql`select b.property_id, count(*)::int as n
+        ),
+      () =>
+        rawRows<{ property_id: string; n: number }>(
+          ctx.tx,
+          sql`select b.property_id, count(*)::int as n
               from booking_revision r join booking b on b.id = r.booking_id
              where b.org_id = ${ctx.orgId} and r.acked_at is null
              group by b.property_id`,
-      ),
-      rawRows<PropertySyncHealth["recentOperations"][number] & { propertyId: string }>(
-        ctx.tx,
-        sql`select property_id as "propertyId", kind, state, entries, accepted, rejected,
+        ),
+      () =>
+        rawRows<PropertySyncHealth["recentOperations"][number] & { propertyId: string }>(
+          ctx.tx,
+          sql`select property_id as "propertyId", kind, state, entries, accepted, rejected,
                    last_error as "lastError", created_at as "createdAt"
               from (
                 select o.*, row_number() over (partition by o.property_id order by o.created_at desc) as rn
@@ -67,7 +73,7 @@ export const loadSyncHealth = withPermission<[], PropertySyncHealth[]>(
               ) ranked
              where rn <= 20
              order by property_id, created_at desc`,
-      ),
+        ),
     ]);
     const cellsBy = new Map<string, Record<string, number>>();
     for (const c of cells)
@@ -100,13 +106,14 @@ export const loadSyncOverview = withPermission<
   }
 >("ari:read", { scope: "organization", audit: false }, async (ctx) => {
   const repo = new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId);
-  const [summary, differing, pending] = await Promise.all([
-    repo.summary(new Date().toISOString()),
-    repo.differing(),
-    rawRows<{ n: number }>(
-      ctx.tx,
-      sql`select count(*)::int as n from platform_job_request where kind = 'reconcile.org' and org_id = ${ctx.orgId} and state in ('requested', 'running')`,
-    ),
+  const [summary, differing, pending] = await inTurn([
+    () => repo.summary(new Date().toISOString()),
+    () => repo.differing(),
+    () =>
+      rawRows<{ n: number }>(
+        ctx.tx,
+        sql`select count(*)::int as n from platform_job_request where kind = 'reconcile.org' and org_id = ${ctx.orgId} and state in ('requested', 'running')`,
+      ),
   ]);
   return {
     summary,

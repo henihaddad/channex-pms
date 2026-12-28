@@ -1,3 +1,4 @@
+import { readLanguages, type Reads } from "../shared/reads.js";
 import type { GuideSection, GuideSectionKind, GuideSectionSpec, PropertyGuide } from "./types.js";
 
 /**
@@ -153,16 +154,14 @@ export function guideForGuest(
  */
 export function pickGuide(
   guides: readonly PropertyGuide[],
-  guestLanguage: string | null | undefined,
+  guestReads: Reads,
   fallbackLocale = "en",
 ): PropertyGuide | null {
-  const lang = clean(guestLanguage).slice(0, 2).toLowerCase();
-  return (
-    (lang ? guides.find((g) => g.locale === lang) : undefined) ??
-    guides.find((g) => g.locale === fallbackLocale) ??
-    guides[0] ??
-    null
-  );
+  for (const language of [...readLanguages(guestReads), fallbackLocale]) {
+    const found = guides.find((g) => g.locale === language);
+    if (found) return found;
+  }
+  return guides[0] ?? null;
 }
 
 /**
@@ -173,11 +172,11 @@ export function pickGuide(
  */
 export function guestGuide(
   guides: readonly PropertyGuide[],
-  guestLanguage: string | null | undefined,
+  guestReads: Reads,
   opts: { accessOpen: boolean; fallbackLocale?: string },
 ): readonly GuestGuideSection[] {
   const published = guides.filter((g) => g.published);
-  return guideForGuest(pickGuide(published, guestLanguage, opts.fallbackLocale), opts);
+  return guideForGuest(pickGuide(published, guestReads, opts.fallbackLocale), opts);
 }
 
 /**

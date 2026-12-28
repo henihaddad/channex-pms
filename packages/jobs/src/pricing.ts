@@ -11,6 +11,7 @@ import {
   DrizzleAnalyticsRepository,
   DrizzlePropertyRepository,
   DrizzleRateImportRepository,
+  DrizzleSmartPricingRepository,
   rawRows,
   sql,
   withoutTenant,
@@ -170,7 +171,9 @@ async function runOne(
       unmapped: plan.unmapped.length,
     };
 
-    if (settings.autoApply && plan.cellCount > 0) {
+    // one driver per listing (spec 06 SP-9): with smart pricing at the wheel, an engine only proposes
+    const alone = !(await new DrizzleSmartPricingRepository(tx, orgId).onAutopilot(propertyId));
+    if (settings.autoApply && alone && plan.cellCount > 0) {
       await applyPlan(tx, orgId, propertyId, plan.changes, plan.inverse);
       await settingsRepo.recordRun(propertyId, nowIso, null);
       deps.log.info({ ...base }, "rate_import.applied");
@@ -197,6 +200,13 @@ async function runOne(
               .filter(Boolean)
               .join("; "),
             link: `/properties/${propertyId}/pricing`,
+            params: {
+              provider: plan.provider,
+              count: plan.cellCount,
+              nights: plan.fetched,
+              refused: plan.refused.length,
+              held: plan.held.length,
+            },
           },
         ],
         today,

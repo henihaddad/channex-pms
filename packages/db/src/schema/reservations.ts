@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   bigint,
   date,
   index,
@@ -90,7 +91,11 @@ export const booking = pgTable(
     paymentType: text("payment_type"),
     guestId: uuid("guest_id").references(() => guest.id),
     mappingState: text("mapping_state").notNull().default("mapped"), // mapped|unmapped_room|unmapped_rate
+    /** Written by nobody: `stay_state` says per room who has arrived, left or not come. */
     opsState: text("ops_state").notNull().default("expected"),
+    /** "HH:MM" agreed with this guest instead of the house times: the plan, the codes and the portal follow. */
+    agreedCheckin: text("agreed_checkin"),
+    agreedCheckout: text("agreed_checkout"),
     lastRevisionId: uuid("last_revision_id"),
     lastRevisionInsertedAt: text("last_revision_inserted_at"),
     lastSystemId: text("last_system_id"),
@@ -101,6 +106,11 @@ export const booking = pgTable(
   (t) => [
     index("booking_property_arrival_idx").on(t.propertyId, t.arrivalDate),
     index("booking_mapping_idx").on(t.orgId, t.mappingState),
+    // who arrives and who leaves, over all places of an organization
+    index("booking_org_arrival_idx").on(t.orgId, t.arrivalDate),
+    index("booking_org_departure_idx").on(t.orgId, t.departureDate),
+    // the stays of one guest: a guest's page and the guest list ask a dozen questions about them
+    index("booking_guest_idx").on(t.guestId),
   ],
 );
 
@@ -125,10 +135,13 @@ export const bookingRevision = pgTable(
     receivedAt: ts("received_at").notNull().default(now()),
     appliedAt: ts("applied_at"),
     ackedAt: ts("acked_at"),
+    /** Who wrote it, from the transaction itself: a channel, a guest, or somebody in the console. */
+    actorType: text("actor_type").default(sql`nullif(current_setting('app.actor_type', true), '')`),
   },
   (t) => [
     index("booking_revision_booking_idx").on(t.bookingId, t.insertedAt),
     index("booking_revision_unacked_idx").on(t.orgId, t.ackedAt),
+    index("booking_revision_received_idx").on(t.orgId, t.receivedAt),
   ],
 );
 
@@ -152,9 +165,15 @@ export const bookingRoom = pgTable(
     guestNames: jsonb("guest_names").notNull().$type<Array<{ name: string; surname: string }>>(),
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
     assignedUnitId: uuid("assigned_unit_id"),
+    /** The host promised this very room: nobody moves the stay until it is unlocked (CAL-12). */
+    roomLocked: boolean("room_locked").notNull().default(false),
     createdAt: ts("created_at").notNull().default(now()),
   },
-  (t) => [index("booking_room_booking_idx").on(t.bookingId)],
+  (t) => [
+    index("booking_room_booking_idx").on(t.bookingId),
+    // who sleeps in this room, for the room plan and for the clash check on every move
+    index("booking_room_unit_idx").on(t.assignedUnitId, t.checkinDate),
+  ],
 );
 
 /** The basis for revenue reports and owner statements (spec 03 §3.5). */
@@ -178,28 +197,39 @@ export const bookingRoomDay = pgTable(
   (t) => [
     primaryKey({ columns: [t.bookingRoomId, t.date] }),
     index("booking_room_day_property_date_idx").on(t.propertyId, t.date),
+    index("booking_room_day_org_date_idx").on(t.orgId, t.date),
   ],
 );
 
 /** Masked card metadata only (BK-7, INV-7: a check constraint rejects PAN-shaped values). */
-export const paymentInstrument = pgTable("payment_instrument", {
-  id: uuid("id").primaryKey(),
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  bookingId: uuid("booking_id")
-    .notNull()
-    .references(() => booking.id),
-  type: text("type").notNull().default("card"),
-  cardType: text("card_type"),
-  maskedNumber: text("masked_number"),
-  expiry: text("expiry"),
-  cardholder: text("cardholder"),
-  providerTokenRef: text("provider_token_ref"),
-  /** Virtual card: balance and charge window surfaced with a deadline reminder (spec 08 §8.9). */
-  vccBalanceMinor: bigint("vcc_balance_minor", { mode: "number" }),
-  vccEffectiveFrom: ts("vcc_effective_from"),
-  vccEffectiveTo: ts("vcc_effective_to"),
-  createdAt: ts("created_at").notNull().default(now()),
-  purgeAfter: ts("purge_after"),
-});
+export const paymentInstrument = pgTable(
+  "payment_instrument",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => booking.id),
+    type: text("type").notNull().default("card"),
+    cardType: text("card_type"),
+    maskedNumber: text("masked_number"),
+    expiry: text("expiry"),
+    cardholder: text("cardholder"),
+    providerTokenRef: text("provider_token_ref"),
+    /** Virtual card: balance and charge window surfaced with a deadline reminder (spec 08 §8.9). */
+    vccBalanceMinor: bigint("vcc_balance_minor", { mode: "number" }),
+    vccEffectiveFrom: ts("vcc_effective_from"),
+    vccEffectiveTo: ts("vcc_effective_to"),
+    createdAt: ts("created_at").notNull().default(now()),
+    purgeAfter: ts("purge_after"),
+  },
+  (t) => [
+    index("payment_instrument_booking_idx").on(t.bookingId),
+    // virtual cards that stop working soon
+    index("payment_instrument_vcc_idx")
+      .on(t.orgId, t.vccEffectiveTo)
+      .where(sql`vcc_effective_to is not null`),
+  ],
+);

@@ -1,9 +1,11 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type {
   AriCellStore,
-  AvailabilityCell,
   CellOutcome,
   CellRef,
+  DesiredAri,
+  KeptWhy,
+  NightOnOffer,
   PendingAri,
   RateCell,
   RestrictionValues,
@@ -40,6 +42,15 @@ const versions = (v: Array<{ version: number }>) => list(v.map((c) => c.version)
 const reasons = (v: CellOutcome[]) =>
   list(v.map((c) => (c.status === "failed" && c.reason !== "retry" ? c.reason : "")));
 
+/** A night of a room type as the host sees it: free rooms, and how many the rules keep back. */
+export interface RoomsLeft {
+  roomTypeId: string;
+  date: string;
+  available: number;
+  kept: number;
+  why: KeptWhy | null;
+}
+
 /**
  * ARI cell store over availability_day / rate_day (spec 05 §5.4.5). Versions
  * make "edited during flight" safe: an outcome applies only when the version
@@ -62,24 +73,88 @@ export class DrizzleAriStore implements AriCellStore {
       insert into rate_day (org_id, property_id, rate_plan_id, date, values, sync_state, source, version, updated_by, updated_at)
       values (${orgId}, ${propertyId}, ${ratePlanId}, ${date}, ${JSON.stringify(values)}::jsonb, 'pending', ${source}, 1, ${updatedBy ?? null}, now())
       on conflict (rate_plan_id, date) do update set
-        values = rate_day.values || excluded.values, sync_state = 'pending', source = excluded.source,
+        values = rate_day.values || excluded.values, sync_state = 'pending', source = excluded.source, attempts = 0,
         version = rate_day.version + 1, updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
   }
 
-  async setAvailability(
+  /**
+   * Many nights in one statement per thousand: a year of prices is one round trip, not 365.
+   * Two edits of the same night in one call are merged first, the later one winning.
+   */
+  async setRates(
+    propertyId: string,
+    orgId: string,
+    cells: readonly RateCell[],
+    source = "manual",
+    updatedBy?: string,
+  ): Promise<void> {
+    const merged = new Map<string, RateCell>();
+    for (const c of cells) {
+      const key = `${c.ratePlanId}|${c.date}`;
+      const had = merged.get(key);
+      merged.set(key, had ? { ...c, values: { ...had.values, ...c.values } } : c);
+    }
+    for (const part of chunks([...merged.values()]))
+      await this.tx.execute(sql`
+        insert into rate_day (org_id, property_id, rate_plan_id, date, values, sync_state, source, version, updated_by, updated_at)
+        select ${orgId}, ${propertyId}, x."ratePlanId", x.date, x.values, 'pending', ${source}, 1, ${updatedBy ?? null}, now()
+        from jsonb_to_recordset(${JSON.stringify(part)}::jsonb) as x("ratePlanId" uuid, date date, values jsonb)
+        on conflict (rate_plan_id, date) do update set
+          values = rate_day.values || excluded.values, sync_state = 'pending', source = excluded.source, attempts = 0,
+          version = rate_day.version + 1, updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+  }
+
+  /**
+   * The counted nights of one room type (INV-2, spec 06 §6.4). Nights somebody asked to count are
+   * always written and sent again. With `onlyChanged`, for the nights around them, a night that
+   * comes out as it was is left alone, and one whose number for the channels stays the same is
+   * stored without being sent.
+   */
+  async setNights(
     propertyId: string,
     orgId: string,
     roomTypeId: string,
-    date: string,
-    available: number,
-    updatedBy?: string,
+    nights: readonly NightOnOffer[],
+    updatedBy: string,
+    opts: { onlyChanged?: boolean } = {},
   ): Promise<void> {
-    await this.tx.execute(sql`
-      insert into availability_day (org_id, property_id, room_type_id, date, available, sync_state, version, updated_by, updated_at)
-      values (${orgId}, ${propertyId}, ${roomTypeId}, ${date}, ${available}, 'pending', 1, ${updatedBy ?? null}, now())
-      on conflict (room_type_id, date) do update set
-        available = excluded.available, sync_state = 'pending', version = availability_day.version + 1,
-        updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+    const columns = sql`date date, available int, kept int, why text, "keptDirect" int`;
+    for (const part of chunks([...nights])) {
+      const rows = sql`jsonb_to_recordset(${JSON.stringify(part)}::jsonb) as x(${columns})`;
+      if (opts.onlyChanged)
+        await this.tx.execute(sql`
+          update availability_day a set
+            available = x.available, kept = x.kept, kept_why = x.why, kept_direct = x."keptDirect",
+            sync_state = case when x.sent = a.open_channels then a.sync_state else 'pending' end,
+            last_error = case when x.sent = a.open_channels then a.last_error end,
+            attempts = case when x.sent = a.open_channels then a.attempts else 0 end,
+            version = a.version + (x.sent <> a.open_channels)::int,
+            updated_by = ${updatedBy}, updated_at = now()
+          from (select x.*, greatest(x.available - x.kept - x."keptDirect", 0) as sent from ${rows}) x
+          where a.room_type_id = ${roomTypeId} and a.date = x.date
+            and (a.available, a.kept, a.kept_why, a.kept_direct) is distinct from (x.available, x.kept, x.why, x."keptDirect")`);
+      else
+        await this.tx.execute(sql`
+          insert into availability_day (org_id, property_id, room_type_id, date, available, kept, kept_why, kept_direct, sync_state, version, updated_by, updated_at)
+          select ${orgId}, ${propertyId}, ${roomTypeId}, x.date, x.available, x.kept, x.why, x."keptDirect", 'pending', 1, ${updatedBy}, now()
+          from ${rows}
+          on conflict (room_type_id, date) do update set
+            available = excluded.available, kept = excluded.kept, kept_why = excluded.kept_why, kept_direct = excluded.kept_direct,
+            sync_state = 'pending', attempts = 0, version = availability_day.version + 1,
+            updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+    }
+  }
+
+  /**
+   * Rooms nobody is in, night by night: what the host can still sell, whatever the booking rules
+   * keep from guests. The channels and the booking site read what is open to them instead.
+   */
+  async roomsLeft(propertyId: string, dateFrom: string, dateTo: string): Promise<RoomsLeft[]> {
+    return rawRows<RoomsLeft>(
+      this.tx,
+      sql`select room_type_id as "roomTypeId", date::text as date, available, kept, kept_why as why
+          from availability_day where property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}`,
+    );
   }
 
   async loadPending(propertyId: string): Promise<PendingAri> {
@@ -102,7 +177,7 @@ export class DrizzleAriStore implements AriCellStore {
       .select({
         roomTypeId: s.availabilityDay.roomTypeId,
         date: s.availabilityDay.date,
-        available: s.availabilityDay.available,
+        available: s.availabilityDay.openChannels,
         version: s.availabilityDay.version,
         lastError: s.availabilityDay.lastError,
       })
@@ -127,7 +202,7 @@ export class DrizzleAriStore implements AriCellStore {
         .map((r) => ({
           roomTypeId: r.roomTypeId,
           date: r.date,
-          availability: r.available,
+          availability: r.available ?? 0,
           version: r.version,
         })),
     };
@@ -186,7 +261,7 @@ export class DrizzleAriStore implements AriCellStore {
         where r.rate_plan_id = v.rate_plan_id and r.date = v.date and r.version = v.version`);
     for (const chunk of chunks(a.synced))
       await this.tx.execute(sql`
-        update availability_day a set sync_state = 'synced', synced_available = a.available, synced_at = now(), last_error = null
+        update availability_day a set sync_state = 'synced', synced_available = a.open_channels, synced_at = now(), last_error = null
         from unnest(${ids(chunk.map((c) => c.roomTypeId))}::uuid[], ${dates(chunk)}::date[], ${versions(chunk)}::int[]) as v(room_type_id, date, version)
         where a.room_type_id = v.room_type_id and a.date = v.date and a.version = v.version`);
     for (const chunk of chunks(a.retry))
@@ -201,41 +276,39 @@ export class DrizzleAriStore implements AriCellStore {
         where a.room_type_id = v.room_type_id and a.date = v.date and a.version = v.version`);
   }
 
-  async markConflicted(_propertyId: string, cells: CellRef[]): Promise<void> {
-    const rate = cells.filter((c): c is RateRef => c.kind === "rate");
-    const avail = cells.filter((c): c is AvailRef => c.kind === "availability");
+  async markConflicted(
+    _propertyId: string,
+    cells: Array<CellRef & { version: number }>,
+  ): Promise<void> {
+    const rate = cells.filter((c): c is RateRef & { version: number } => c.kind === "rate");
+    const avail = cells.filter(
+      (c): c is AvailRef & { version: number } => c.kind === "availability",
+    );
     for (const chunk of chunks(rate))
       await this.tx.execute(sql`
-        update rate_day r set sync_state = 'conflicted', last_error = null
-        from unnest(${ids(chunk.map((c) => c.ratePlanId))}::uuid[], ${dates(chunk)}::date[]) as v(rate_plan_id, date)
-        where r.rate_plan_id = v.rate_plan_id and r.date = v.date`);
+        update rate_day r set sync_state = 'conflicted'
+        from unnest(${ids(chunk.map((c) => c.ratePlanId))}::uuid[], ${dates(chunk)}::date[], ${versions(chunk)}::int[]) as v(rate_plan_id, date, version)
+        where r.rate_plan_id = v.rate_plan_id and r.date = v.date and r.version = v.version and r.sync_state = 'synced'`);
     for (const chunk of chunks(avail))
       await this.tx.execute(sql`
-        update availability_day a set sync_state = 'conflicted', last_error = null
-        from unnest(${ids(chunk.map((c) => c.roomTypeId))}::uuid[], ${dates(chunk)}::date[]) as v(room_type_id, date)
-        where a.room_type_id = v.room_type_id and a.date = v.date`);
+        update availability_day a set sync_state = 'conflicted'
+        from unnest(${ids(chunk.map((c) => c.roomTypeId))}::uuid[], ${dates(chunk)}::date[], ${versions(chunk)}::int[]) as v(room_type_id, date, version)
+        where a.room_type_id = v.room_type_id and a.date = v.date and a.version = v.version and a.sync_state = 'synced'`);
   }
 
-  async loadDesired(
-    propertyId: string,
-    dateFrom: string,
-    dateTo: string,
-  ): Promise<{ rate: RateCell[]; availability: AvailabilityCell[] }> {
-    const rate = await rawRows<{ rate_plan_id: string; date: string; values: RestrictionValues }>(
-      this.tx,
-      sql`select rate_plan_id, date::text, values from rate_day where property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}`,
-    );
-    const availability = await rawRows<{ room_type_id: string; date: string; available: number }>(
-      this.tx,
-      sql`select room_type_id, date::text, available from availability_day where property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}`,
-    );
+  async loadDesired(propertyId: string, dateFrom: string, dateTo: string): Promise<DesiredAri> {
+    const asked = sql`property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}`;
     return {
-      rate: rate.map((r) => ({ ratePlanId: r.rate_plan_id, date: r.date, values: r.values })),
-      availability: availability.map((a) => ({
-        roomTypeId: a.room_type_id,
-        date: a.date,
-        availability: a.available,
-      })),
+      rate: await rawRows<DesiredAri["rate"][number]>(
+        this.tx,
+        sql`select rate_plan_id as "ratePlanId", date::text as date, values, version, sync_state as state
+            from rate_day where ${asked}`,
+      ),
+      availability: await rawRows<DesiredAri["availability"][number]>(
+        this.tx,
+        sql`select room_type_id as "roomTypeId", date::text as date, open_channels as availability, version, sync_state as state
+            from availability_day where ${asked}`,
+      ),
     };
   }
 

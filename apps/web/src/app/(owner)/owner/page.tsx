@@ -1,9 +1,9 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { Card, Chip, Stat } from "@/components/ui";
+import { Card, Chip, Stat, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
 import { Eyebrow } from "@/components/site";
 import { guard } from "@/server/guard";
-import { channelLabel, dayMonth, money, nightsBetween, percent } from "@/lib/format";
+import { channelLabel, dayMonth, money, nightsBetween, percent, onward } from "@/lib/format";
 import {
   loadPortalCalendar,
   loadPortalHome,
@@ -127,70 +127,74 @@ export default async function OwnerHome() {
             {statements.length === 0 ? (
               <p className="text-sm text-muted">{t("noStatements")}</p>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-border">
-                <table className="w-full text-sm">
-                  <thead className="bg-surface-secondary text-xs text-muted">
-                    <tr>
-                      <th className="px-4 py-2.5 text-start font-semibold">{t("month")}</th>
-                      <th className="px-4 py-2.5 text-end font-semibold">{t("netRevenue")}</th>
-                      <th className="px-4 py-2.5 text-end font-semibold">{t("yourShare")}</th>
-                      <th className="px-4 py-2.5 text-start font-semibold">{t("state")}</th>
-                      <th className="px-4 py-2.5" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {statements.slice(0, 6).map((s) => (
-                      <tr key={s.id} className="border-t border-border">
-                        <td className="px-4 py-3">
-                          <Link href={`/owner/statements/${s.id}`} className="hover:text-accent">
-                            {monthName(s.periodFrom, "long", locale)} {s.periodFrom.slice(0, 4)}
-                            {titles.length > 1 ? (
-                              <span className="block text-xs text-muted">{s.propertyTitle}</span>
-                            ) : null}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-3 text-end tabular-nums">
-                          {money(Number(s.totals.revenueBasis ?? 0), s.currency, locale)}
-                        </td>
-                        <td className="px-4 py-3 text-end tabular-nums">
-                          {money(Number(s.totals.netDue ?? 0), s.currency, locale)}
-                        </td>
-                        <td className="px-4 py-3">
-                          {s.disputeState === "open" ? (
-                            <Chip color="warning" size="sm">
-                              {t("disputeOpen")}
-                            </Chip>
-                          ) : s.state === "paid" ? (
-                            <Chip color="success" size="sm">
-                              {t("statePaid")}
-                            </Chip>
-                          ) : (
-                            <Chip color="accent" size="sm">
-                              {s.sentAt
-                                ? t("stateSentOn", { date: dayMonth(s.sentAt, locale) })
-                                : t("stateReady")}
-                            </Chip>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-end">
-                          {s.pdfRef ? (
-                            <a
-                              href={s.pdfRef}
-                              download={`statement-${s.periodFrom.slice(0, 7)}.pdf`}
-                              className="font-semibold text-accent"
-                              aria-label={t("downloadFor", {
-                                month: `${monthName(s.periodFrom, "long", locale)} ${s.periodFrom.slice(0, 4)}`,
-                              })}
-                            >
-                              PDF
-                            </a>
+              <Table cards="phone">
+                <THead>
+                  <Tr className="hover:bg-transparent">
+                    <Th>{t("month")}</Th>
+                    <Th className="text-end">{t("netRevenue")}</Th>
+                    <Th className="text-end">{t("yourShare")}</Th>
+                    <Th>{t("state")}</Th>
+                    <Th>
+                      <span className="sr-only">PDF</span>
+                    </Th>
+                  </Tr>
+                </THead>
+                <TBody>
+                  {statements.slice(0, 6).map((s) => (
+                    <Tr key={s.id}>
+                      <Td card="title">
+                        <Link
+                          href={`/owner/statements/${s.id}`}
+                          className="hover:text-accent"
+                          data-row
+                        >
+                          {monthName(s.periodFrom, "long", locale)} {s.periodFrom.slice(0, 4)}
+                          {titles.length > 1 ? (
+                            <span className="block text-xs text-muted">{s.propertyTitle}</span>
                           ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        </Link>
+                      </Td>
+                      <Td className="text-end tabular-nums" label={t("netRevenue")}>
+                        {money(Number(s.totals.revenueBasis ?? 0), s.currency, locale)}
+                      </Td>
+                      <Td className="text-end tabular-nums" card="aside">
+                        {money(Number(s.totals.netDue ?? 0), s.currency, locale)}
+                      </Td>
+                      <Td label={t("state")}>
+                        {s.disputeState === "open" ? (
+                          <Chip color="warning" size="sm">
+                            {t("disputeOpen")}
+                          </Chip>
+                        ) : s.state === "paid" ? (
+                          <Chip color="success" size="sm">
+                            {t("statePaid")}
+                          </Chip>
+                        ) : (
+                          <Chip color="accent" size="sm">
+                            {s.sentAt
+                              ? t("stateSentOn", { date: dayMonth(s.sentAt, locale) })
+                              : t("stateReady")}
+                          </Chip>
+                        )}
+                      </Td>
+                      <Td className="text-end" card={s.pdfRef ? "wide" : "hide"}>
+                        {s.pdfRef ? (
+                          <a
+                            href={s.pdfRef}
+                            download={`statement-${s.periodFrom.slice(0, 7)}.pdf`}
+                            className="font-semibold text-accent"
+                            aria-label={t("downloadFor", {
+                              month: `${monthName(s.periodFrom, "long", locale)} ${s.periodFrom.slice(0, 4)}`,
+                            })}
+                          >
+                            PDF
+                          </a>
+                        ) : null}
+                      </Td>
+                    </Tr>
+                  ))}
+                </TBody>
+              </Table>
             )}
           </Card>
           <Card title={t("next60")}>
@@ -246,7 +250,8 @@ export default async function OwnerHome() {
                 {upcoming.map((b) => (
                   <li key={b.id} className="flex justify-between gap-3">
                     <span>
-                      {dayMonth(b.arrivalDate, locale)} → {dayMonth(b.departureDate, locale)} ·{" "}
+                      {dayMonth(b.arrivalDate, locale)} {onward(locale)}{" "}
+                      {dayMonth(b.departureDate, locale)} ·{" "}
                       {t("nightsCount", { count: nightsBetween(b.arrivalDate, b.departureDate) })}
                     </span>
                     <span className="text-muted">{channelLabel(b.channel, t("direct"))}</span>

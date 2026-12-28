@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { rawRows, type Tx } from "../tenant.js";
+import { lastSentAt, ofItsPlaces } from "./its-places.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
 
@@ -50,20 +51,17 @@ export class DrizzleSyncHealthRepository {
     const [c] = await rawRows<Record<string, unknown>>(
       this.tx,
       sql`select
-        (select count(*) from rate_day where org_id = ${this.orgId} and sync_state = 'failed')::int
-          + (select count(*) from availability_day where org_id = ${this.orgId} and sync_state = 'failed')::int as failed,
-        (select count(*) from rate_day where org_id = ${this.orgId} and sync_state = 'conflicted')::int
-          + (select count(*) from availability_day where org_id = ${this.orgId} and sync_state = 'conflicted')::int as conflicted,
-        (select count(*) from rate_day where org_id = ${this.orgId} and sync_state in ('pending', 'in_flight'))::int
-          + (select count(*) from availability_day where org_id = ${this.orgId} and sync_state in ('pending', 'in_flight'))::int as pending,
-        (select count(*) from rate_day where org_id = ${this.orgId} and synced_at >= ${since})::int
-          + (select count(*) from availability_day where org_id = ${this.orgId} and synced_at >= ${since})::int as sent,
+        (select count(*) from rate_day where ${ofItsPlaces(this.orgId)} and sync_state = 'failed')::int
+          + (select count(*) from availability_day where ${ofItsPlaces(this.orgId)} and sync_state = 'failed')::int as failed,
+        (select count(*) from rate_day where ${ofItsPlaces(this.orgId)} and sync_state = 'conflicted')::int
+          + (select count(*) from availability_day where ${ofItsPlaces(this.orgId)} and sync_state = 'conflicted')::int as conflicted,
+        (select count(*) from rate_day where ${ofItsPlaces(this.orgId)} and sync_state in ('pending', 'in_flight'))::int
+          + (select count(*) from availability_day where ${ofItsPlaces(this.orgId)} and sync_state in ('pending', 'in_flight'))::int as pending,
+        (select count(*) from rate_day where ${ofItsPlaces(this.orgId)} and synced_at >= ${since})::int
+          + (select count(*) from availability_day where ${ofItsPlaces(this.orgId)} and synced_at >= ${since})::int as sent,
         (select count(*) from booking_revision where org_id = ${this.orgId} and received_at >= ${since})::int as received,
         (select count(*) from booking_revision where org_id = ${this.orgId} and acked_at is null and received_at < ${nowIso}::timestamptz - interval '15 minutes')::int as unacked,
-        greatest(
-          (select max(synced_at) from rate_day where org_id = ${this.orgId}),
-          (select max(synced_at) from availability_day where org_id = ${this.orgId})
-        )::text as last_push,
+        ${lastSentAt(this.orgId)}::text as last_push,
         (select max(settings->>'lastVerifiedAt') from property where org_id = ${this.orgId} and archived_at is null) as last_verified,
         (select sum((settings->>'lastDrift')::int) from property where org_id = ${this.orgId} and archived_at is null and settings ? 'lastDrift')::int as last_drift,
         (select count(*) from property where org_id = ${this.orgId} and archived_at is null and state = 'live')::int as live`,
@@ -71,8 +69,8 @@ export class DrizzleSyncHealthRepository {
     const hours = await rawRows<{ h: number; n: number }>(
       this.tx,
       sql`select floor(extract(epoch from (${nowIso}::timestamptz - synced_at)) / 3600)::int as h, count(*)::int as n
-          from (select synced_at from rate_day where org_id = ${this.orgId} and synced_at >= ${since}
-                union all select synced_at from availability_day where org_id = ${this.orgId} and synced_at >= ${since}) x
+          from (select synced_at from rate_day where ${ofItsPlaces(this.orgId)} and synced_at >= ${since}
+                union all select synced_at from availability_day where ${ofItsPlaces(this.orgId)} and synced_at >= ${since}) x
           group by 1`,
     );
     const perHour = Array.from({ length: 24 }, () => 0);
@@ -114,11 +112,11 @@ export class DrizzleSyncHealthRepository {
       sql`(select p.title as property_title, rt.title as room_title, rp.title as plan_title, rp.currency, 'rate' as kind,
                   r.date::text as date, r.sync_state as state, r.values::text as local, r.synced_values::text as channel, r.last_error, p.id as property_id
              from rate_day r join rate_plan rp on rp.id = r.rate_plan_id join room_type rt on rt.id = rp.room_type_id join property p on p.id = r.property_id
-            where r.org_id = ${this.orgId} and r.sync_state in ('failed', 'conflicted'))
+            where p.org_id = ${this.orgId} and r.sync_state in ('failed', 'conflicted'))
           union all
-          (select p.title, rt.title, null, null, 'availability', a.date::text, a.sync_state, a.available::text, a.synced_available::text, a.last_error, p.id
+          (select p.title, rt.title, null, null, 'availability', a.date::text, a.sync_state, a.open_channels::text, a.synced_available::text, a.last_error, p.id
              from availability_day a join room_type rt on rt.id = a.room_type_id join property p on p.id = a.property_id
-            where a.org_id = ${this.orgId} and a.sync_state in ('failed', 'conflicted'))
+            where p.org_id = ${this.orgId} and a.sync_state in ('failed', 'conflicted'))
           order by 1, 2, 3 nulls first, 6
           limit ${limit}`,
     );

@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { Card, PageTitle } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { channelLabel, dayMonth } from "@/lib/format";
+import { channelLabel, dayMonth, onward } from "@/lib/format";
 import { loadPortalCalendar } from "../portal.actions";
 import { OwnerStayForm } from "../owner-stay-form";
 
@@ -26,7 +26,8 @@ export default async function OwnerCalendar() {
   const [t, locale] = await Promise.all([getTranslations("owner"), getLocale()]);
   const { from, to } = window90();
   const v = await guard(() => loadPortalCalendar({ from, to }));
-  const range = (a: string, b: string) => `${dayMonth(a, locale)} → ${dayMonth(b, locale)}`;
+  const range = (a: string, b: string) =>
+    `${dayMonth(a, locale)} ${onward(locale)} ${dayMonth(b, locale)}`;
   return (
     <div className="space-y-4">
       <PageTitle>{t("nav.calendar")}</PageTitle>

@@ -27,7 +27,7 @@
     "@types/node": "^22",
     "eslint": "^9",
     "typescript": "^5",
-    "vitest": "^4.1.11",
-    "wrangler": "^4.128.0"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
   }
 }

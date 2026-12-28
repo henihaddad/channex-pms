@@ -28,8 +28,7 @@ const loadIntegrations = withPermission<
       stripe_payments: Boolean(process.env.STRIPE_SECRET_KEY),
       stripe_connect: Boolean(process.env.STRIPE_SECRET_KEY),
       stripe_billing: Boolean(process.env.STRIPE_SECRET_KEY) && c.hosted,
-      mail: c.config.MAIL_TRANSPORT !== "console",
-      llm: c.llm.name !== "none",
+      mail: c.mails,
     },
     usage: await integrationUsage(ctx.tx),
     channexEnv: process.env.CHANNEX_ENV === "production" ? "production" : "staging",
@@ -63,6 +62,8 @@ export default async function IntegrationsPage({
     booking_engine: usage.bookingSites > 0,
     pricing: usage.rateImports > 0,
     plugins: usage.plugins > 0,
+    assistant: usage.assistants > 0,
+    locks: usage.waysIn > 0,
   };
   const stateOf = (i: IntegrationEntry): IntegrationState =>
     integrationState(i, { configured: configured[i.key], inUse: inUse[i.key] });
@@ -92,7 +93,9 @@ export default async function IntegrationsPage({
         data-state={state}
       >
         <div className="flex items-start justify-between gap-2">
-          <strong className="text-[15px] font-bold text-foreground">{i.name}</strong>
+          <strong className="text-[15px] font-bold text-foreground">
+            {t.has(`names.${i.key}`) ? t(`names.${i.key}`) : i.name}
+          </strong>
           <Chip
             color={
               i.key === "channex" && state === "connected" && channexEnv !== "production"
@@ -106,7 +109,7 @@ export default async function IntegrationsPage({
             {chip}
           </Chip>
         </div>
-        <p className="text-[13px] text-muted">{i.summary}</p>
+        <p className="text-[13px] text-muted">{t(`about.${i.key}`)}</p>
         {i.configurable ? (
           <span className="sr-only" data-testid={`integration-configured-${i.key}`}>
             {configured[i.key] ? t("configured") : t("notConfigured")}

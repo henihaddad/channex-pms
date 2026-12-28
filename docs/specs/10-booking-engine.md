@@ -19,7 +19,7 @@ through the same pipeline as any OTA, and a direct booking enters through the sa
 Consequences we want:
 
 - one booking-creation code path for OTA, direct, and staff/walk-in
-  ([08 §8.9](./08-operations-and-turnover.md#89-direct-and-walk-in-bookings));
+  ([08 §8.11](./08-operations-and-turnover.md#811-direct-and-staff-bookings));
 - availability decrements identically, so direct sales cannot overbook the OTAs;
 - channel-mix reporting includes direct without special-casing;
 - rate parity is visible against real OTA prices in one table.
@@ -45,10 +45,11 @@ flowchart LR
 
 Requirements:
 
-- **BE-1** Availability and price shown must be the price charged. Taxes and fees
-  are itemised before payment, never revealed at the last step.
+- **BE-1** Availability and price shown must be the price charged, from the first card of the
+  results to the receipt: the total with fees and taxes, never a nightly price that grows. The
+  lines are itemised before payment, never revealed at the last step.
 - **BE-2** Restrictions are honoured in search: min/max stay, CTA/CTD, stop-sell,
-  cut-off and release rules.
+  and the booking rules ([06 §6.4](./06-inventory-and-rates.md)).
 - **BE-3** Multi-room and multi-room-type bookings in one transaction.
 - **BE-4** Occupancy-aware pricing including children's ages, matching the rate
   plan configuration.
@@ -61,6 +62,48 @@ Requirements:
   an `.ics` attachment.
 - **BE-8** Full audit trail from search to confirmation for dispute resolution.
 
+## 10.2b What a direct stay costs
+
+**Personas:** the guest who wants the whole price before booking, and the owner-operator who is
+tired of adding the cleaning fee by hand.
+
+One function in `packages/core` prices every direct stay (`priceStay`): the nights, one discount,
+the property's fees, the extras and the taxes. The booking site, the staff form, a change of dates,
+the answers in the inbox, `quote_stay` and the calendar's example all call it, so a guest is never
+quoted one figure and charged another.
+
+- **BE-12 Fees.** A property has up to twelve: cleaning, linen, pets, extra guests above a number
+  the price covers, and any others by name. Each is charged per stay, night, guest or guest and
+  night, as its kind allows, and can be kept to stays from or up to a number of nights (a smaller
+  cleaning fee for one or two). A stored fee that does not read is dropped, never guessed at.
+- **BE-13 One discount.** A stay earns the largest discount that applies: seven nights, 28 nights,
+  booked early, or booked late. They never add up, and a promo code counts instead of them when it
+  is worth more, so an owner who offers 10 % for a week and 15 % for booking early never finds a
+  guest paying 25 % less. A code worth no more than the stay's own discount says so. The discount
+  comes off the nights, which are stored with it already off.
+- **Taxes.** VAT on nights, fees and extras, on top or already inside the prices; city tax per adult
+  and night, up to a number of nights, which a booking can be exempt from.
+- **BE-14 Sold on its own terms.** A booking keeps the fees, taxes, discount and payment rules it was
+  sold with (`booking_terms`), so a price change next month never reprices a stay that is sold. Its
+  charges are lines on its folio from the first day and follow the stay (BILL-1,
+  [08 §8.9](./08-operations-and-turnover.md#89-folios-charges-and-invoices)). A channel booking has
+  no such terms: what the channel charged is what the channel says.
+
+**One page for all of it.** Calendar › Fees & discounts lists every place with what it charges in
+words and what an example stay comes to. A panel per place edits fees, discounts and taxes beside a
+worked example that follows what is typed; "Use for other places" copies the parts that are ticked;
+every save can be undone, and a panel closed by accident keeps what was typed. Fees and discounts
+need `yield_rule:update`, taxes `tax:manage`.
+
+**The same on Airbnb.** A switch per place keeps the listing's cleaning, short-stay cleaning, linen,
+pet and extra-guest fees and its weekly, monthly, early and last-minute discounts the same as ours.
+What Airbnb cannot charge the way we do is named with the reason before saving (a fee with a name of
+its own, cents, only some lengths of stay, a second fee of one kind), never bent into something
+close. Changes go out with every save, are read back and compared, and the page says "the same",
+"being sent" or why Airbnb refused. An imported listing brings its fees and discounts along. Taxes
+stay as they are on Airbnb, where the host attests to them, and the other channels keep the fees set
+there: their prices are matched with a markup ([06 §6.6](./06-inventory-and-rates.md)).
+
 ## 10.3 Distribution and embedding
 
 - **Hosted page** at a per-property path or custom domain, server-rendered for SEO.
@@ -68,22 +111,45 @@ Requirements:
   iframe with `postMessage` resizing so it never breaks a hotel's WordPress theme.
 - **Deep links** honouring dates, promo code, room type and language, so campaigns
   can land directly on results.
-- **Portfolio storefront is the default**: multi-listing search with a map, dates,
-  guests and attribute filters (pets, pool, workspace) — an STR manager sells a
-  portfolio, not a property. Single-property pages exist per listing beneath it.
-- **The site wears the manager's brand** (organization name in the header) with a
-  hero, a search pill (dates, guests, promo code; attribute filters behind a
-  "Filters" disclosure), one card per place (photo or tint, a badge — direct-only
-  rate, rooms left on a multi-unit, or the first attribute — visible review rating,
-  city, who it sleeps, the average nightly price for the dates) and a "why book
-  direct" band. When the place is live on an OTA whose per-channel markup (spec 06
-  §6.6) makes it dearer there, the card strikes through that price and the property
-  page and checkout say "€122 on Airbnb" / "You save €37 vs Airbnb"; no listed
-  channel with a markup, no comparison. The property page shows a month of nightly
-  prices read from our own ARI (taken or stop-sold nights greyed, a night links to a
-  stay starting there), "good to know" from the policy and taxes, and a booking card
-  whose price breakdown is the same `quote` the hold uses.
-- **White-label theming**: logo, colours, fonts, custom CSS, per property.
+- **Portfolio storefront is the default**: multi-listing search by dates, guests,
+  town and amenities — an STR manager sells a portfolio, not a property.
+  Single-property pages exist per listing beneath it.
+- **The site wears the manager's brand**: the organization's name and initial in the
+  header, and the colour chosen for it on every button, link and selected night, in the
+  letters (09 §9.5a) and in the embed. Text on that colour turns black or white by contrast,
+  and a colour too light for words is darkened for them, so no choice makes the site unreadable.
+- **The list**: a search pill (dates, guests), with amenities behind "Filters" and the promo
+  code behind "I have a promo code", since a box for a code tells everybody else they are paying
+  too much. Filters work without dates. A row of towns with how many places each has. One card
+  per place: photo, one badge (direct-only rate, rooms left on a multi-unit, or what draws people
+  to this place and not to its neighbours: a pool, the beach, a garden), rating, town, who it
+  sleeps, the whole price for the dates.
+- **Claims are earned.** The headline says that the price here is better only while a channel has
+  confirmed a dearer one for a place on the page (06 §6.6); the card and the place then say by how
+  much ("€12.25 less than on Airbnb"), and checkout "You save €37 vs Airbnb". No confirmed markup,
+  no comparison.
+- **The place**: every photo in a gallery (keyboard, swipe, and a viewer that fills the
+  screen), amenities in the guest's language (03 §3.2a), a month of nightly prices read from our own ARI
+  (nights that cannot be booked are struck through, a night links to a stay starting there), "good to know" from
+  the policy, fees and taxes, and a booking card whose price breakdown is the same `quote` the
+  hold uses. On a phone the price and the way to book stay in reach at the bottom edge until the
+  booking card is on screen. The exact spot is never shown before a booking.
+- **BE-15 Taken dates are not a dead end.** When a place is not free on the dates asked for, it
+  offers the nearest stays that are, each with its whole price and one press away: a little longer
+  when only the minimum stay is in the way, the part of the dates that is free, and the same number
+  of nights earlier and later, up to three weeks off. When no place at all is free the list does
+  the same for each of them, nearest first, and says so in its heading.
+- **BE-16 Any address opens.** Dates come from links people kept, shortened and typed. What cannot
+  be read is left out; one date, a departure before the arrival and a day that is over say so in a
+  sentence beside the form. A day that is over where the place is can be neither searched nor held.
+- **BE-17 Too late and too far ahead are said.** When the host's booking rules
+  ([06 §6.4](./06-inventory-and-rates.md)) are what refuses the dates, the page says so ("It is too
+  late to book an arrival on Mon 28 Dec", "These dates open for booking on 3 Feb 2027") instead of
+  letting the guest think the place is taken, and offers the nearest stays as in BE-15. The date boxes
+  offer only days that can be booked, "good to know" names the notice and the window, and the
+  bottom bar on a phone says that the dates are not free instead of showing a price for them.
+- **White-label theming**: name and colour per property. Logo upload, fonts and custom CSS are not
+  built.
 - **Localisation**: full i18n, RTL, per-locale currency display with a clear
   statement of the charge currency.
 
@@ -106,15 +172,16 @@ available" (pay-at-property rates still book); the demo's fake provider never ru
 
 - Policy-driven guarantee: card-on-file, deposit (fixed or %), full prepayment, or
   pay-at-property. The settings form takes amounts in the property currency and
-  percentages in % (deposit, VAT, city tax, extras, amount promo codes); the action converts
+  percentages in % (deposit, extras, amount promo codes); the action converts
   them exactly to minor units and basis points, and a value that does not read is refused
-  with the field named, before anything is saved.
+  with the field named, before anything is saved. Fees, discounts and taxes are set on their own
+  page (§10.2b); the booking site's settings show what they come to and link there.
 - SCA / 3-D Secure where applicable; failures surface as recoverable, with a retry
   that does not lose the booking form.
 - **We never see a PAN.** Card fields are provider-hosted elements; our servers
   receive a token ([13](./13-nfr-security-compliance.md)).
 - Refunds and cancellation fees are computed from the policy and executed under
-  step-up auth.
+  step-up auth; the money goes back to the card it came from (PAY-9).
 - Multi-currency: display currency vs charge currency always stated explicitly.
 - The checkout ("Almost there") is numbered sections — who is staying, payment, and
   the guest ticking that they accept the rate's cancellation policy, written out
@@ -130,44 +197,94 @@ rule never overshoots the stay: each takes at most what is unallocated, and a `r
 closes the plan exactly. A moment already past is due on the day of booking, never in the past.
 
 `planPayments()` in `packages/core/src/booking-engine/payment-rules.ts` is the pure function,
-covered by property tests; confirmation writes the instalments due after today into
-`payment_schedule`, and the daily `payments.collect` job charges each one through the
-`PaymentProvider` with `schedule:<id>` as the idempotency key, records it on the folio, and
-cancels the rest when a booking is cancelled. Attempts stop after six failures. The console page
-is Financials → Payment rules (the design canvas puts it with money; `/booking-engine/payments`
-redirects there): what the rules collected and refunded in 30 days, failed charges and deposits
-held, the rules in the order they run with an editor under each row, and the rules worked on a
-1 000.00 stay and on the same stay grown to 1 500.00, instalment by instalment. Recomputing the
-schedule of a booking whose total changes after confirmation is not built yet; the page shows
-what the rules would ask for, not a recomputation that happened.
+covered by property tests. The guest sees the whole plan before booking: what is taken today, what
+on which day, what at the property.
+
+- **PAY-6 The plan follows the booking.** The amounts still to come (`payment_schedule`) are worked
+  out again whenever the stay or its money changes: new dates, an extra, a charge written by hand,
+  cash taken at the desk, a refund, a no-show. They are the rules read on what the stay costs now,
+  less what was received or asked for in the meantime. A cheaper stay asks for less, a dearer one for
+  more, and a guest who paid cash is not charged the same money again a week later. What a settled
+  instalment lacks on the new price is asked for with the next one, not as eight euros today.
+- **PAY-7 A page to pay on.** Every open amount has an address of its own (`/pay/<token>`, the same
+  each time it is asked for): what for, how much, what is still to come, and the card form or the
+  hosted checkout. The token is stored hashed and sealed. It is mailed when an amount falls due,
+  copied by the host, or opened from the guest page. The host can ask for an amount by hand at any
+  time, with a note; what the rules still expect is asked for less it. An amount that is no longer
+  owed says so on its page instead of taking money.
+- **PAY-8 A card kept for the rest.** When something is due later, or the property only wants a card
+  as a guarantee, the checkout says so and keeps the guest's card at the processor (a Stripe
+  customer; only the reference is stored, sealed). It is charged on the day. A refused card is tried
+  on three days, and the guest is told at the first refusal with the link to pay another way. Where
+  the processor cannot keep cards (Whop) the guest gets the link.
+- **PAY-9 Money back.** A refund is an entry of its own beside the payment it returns, never a change
+  to it, so a part can go back today and the rest next week. Money that came by card goes back to
+  that card through the processor, outside any transaction and once, whatever is retried; money that
+  came another way is given back by hand and written down. The host says whether the stay costs that
+  much less from now on (goodwill) or the guest pays it another way.
+
+The `payments.collect` job runs every quarter of an hour. It finishes payments guests completed
+without coming back, charges kept cards, and mails links, twice at most, three days apart and
+between nine and eight in the evening where the stay is; after that the amount waits for the host
+as overdue. A channel's guest is never written to by it. Without a payment processor nobody is
+asked for money online.
+
+The console page is Financials → Payment rules (the design canvas puts it with money;
+`/booking-engine/payments` redirects there): what the rules collected and refunded in 30 days,
+failed charges and deposits held, the rules in the order they run with an editor under each row,
+and the rules worked on a 1 000.00 stay and on the same stay grown to 1 500.00, instalment by
+instalment.
 
 ## 10.5 Direct-only commercial tools
 
 - **Promo codes** — percentage or amount, date and stay constraints, usage caps,
-  single-use codes.
+  single-use codes. A code counts instead of the discount a stay earns by itself, never on top
+  (BE-13).
+- **Stay discounts** — a week, a month, booked early, booked late (§10.2b).
 - **Direct-only rate plans** — mapped to the direct channel and nowhere else, which
   is the entire point of parity-compliant direct discounting.
 - **Upsells and extras** — breakfast, parking, transfers, early/late checkout,
   posted to the folio as charges.
 - **Abandonment recovery** — an optional email to a guest who entered contact
-  details and did not complete, subject to consent, throttled, and off by default.
+  details and did not complete, subject to consent, throttled, and off by default. It says for how
+  long and what the stay costs, and its button brings them back to the same dates.
 - **Best-rate messaging** — an honest comparison against the mapped OTA price for
   the same dates, using our own parity data rather than a scraped guess.
 
 ## 10.6 Guest portal
 
-Magic-link authenticated, scoped to one booking, no account required.
+Magic-link authenticated, scoped to one booking, no account required. The link is in every letter
+the guest gets (09 §9.5a).
 
 - View and download the reservation and invoice.
+- **How to reach the host and the place**: a button that calls, when a number is set; directions to
+  the exact spot, when one is set (§10.9), else to the address. The spot is one field that takes two
+  numbers or a link copied from Google Maps or OpenStreetMap.
+- **A calendar file that follows the booking**: the same event is updated when the dates change and
+  taken away when the stay is cancelled, instead of a second one beside it.
+- **The bill**: everything the stay costs line by line, what was paid, what is due when, whether the
+  kept card will be charged, and "Pay now" for each open amount (PAY-7). A guest who booked through a
+  channel that took the money sees only what was added here.
 - **Online pre-check-in**: guest details, ID/passport upload where legally
   required, arrival time, preferences — feeding the front desk board and cutting
   arrival queues.
 - Purchase extras and upgrades.
-- **Access code reveal** at the configured time before arrival, plus arrival
-  instructions and house manual — the portal is how guests reach an empty flat.
+- **Getting in** ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)): from the
+  configured time before arrival the code of every door the guest passes with what it opens, or that
+  somebody lets them in, and the host's words about it; plus arrival instructions and house manual —
+  the portal is how guests reach an empty flat. Before that it says from when, on the clock of the
+  place. A code no door knows yet is not shown: the page says that it is not ready. After the stay
+  there is nothing there any more.
+- **In the reader's language**: the page, the guide and the words about getting in follow the
+  languages the reader's own device asks for, the first of them that was written, also ones the
+  product itself does not speak; then the language of the booking. A letter goes to the guest who
+  booked and is in theirs.
+- The check-in form is there until the day of arrival, and for somebody who has arrived only while
+  the names are missing.
 - Message the property (creating a `direct` thread in the unified inbox).
-- Self-service cancellation or date change **only where the policy allows it**,
-  with the fee shown before confirming.
+- Self-service cancellation until the day of arrival, with the fee and what goes back shown before
+  confirming; the money goes back to the card (PAY-9). A change of dates is asked for in a message,
+  and the host answers with a price (RES-8).
 - Post-stay: invoice, review link.
 
 Security: single-use, short-lived, rate-limited links; no enumeration of other
@@ -175,13 +292,14 @@ bookings; every portal action audited as an `actor_type = guest` entry.
 
 **The check-in board** (Reservations › Check-in, design canvas November 2026; persona
 `reservations_agent`) is the staff side of pre-check-in: tiles for arrivals in the next seven
-days, forms done (with how many are missing), reminders a before-arrival automation will still
+days, forms done (with how many are missing), reminders a message before arrival (09 §9.5) will still
 send, and registrations to file (shown as "—" until a filing integration exists: SEF, Alloggiati
 and the like are not connected). The table lists everyone arriving within seven days or in
 house: the form state (done, missing n guests, not started; a saved form with no names counts
 the booker), guests listed of guests expected, whether an ID is on file (the portal has no
-upload yet, so this reads "—"), the balance in words and the door code (code ready from its
-validity start, sent once delivered, not issued). Rows that still need the form are amber.
+upload yet, so this reads "—"), the balance in words and how they get in ("Code sent", "Code ready",
+"Code not on the door yet", "Room first, then the code", "Met at the door", "No way in yet"). Rows
+that still need the form are amber.
 **Send reminders · n** writes one staff message per unfinished arrival on the booking's thread,
 in the guest's language, with a fresh portal link (`message:send`). **Export registrations**
 downloads the named guests as CSV (`booking:read_pii`, audited). "What guests fill in" lists what
@@ -219,18 +337,22 @@ PMS can do about repetitive guest messages, and it needs no AI: the guide *is* t
   than facing an empty editor. `wifi` and `emergency` also hold structured fields
   (network, password, phone); the rest are prose. A manager may retitle any section.
 - **GUIDE-1 — publishing is a deliberate act.** A guide reaches no guest, through the portal
-  or a template, until the manager publishes it. Saving never publishes; a draft in the
+  or a message, until the manager publishes it. Saving never publishes; a draft in the
   guest's language never shadows a published guide in another.
 - **GUIDE-2 — the Wi-Fi follows the door code.** A section marked sensitive (the Wi-Fi by
-  default) appears only once the access window is open — the window that reveals the code
-  (§10.6). A stay with no access credential uses the stay's own window instead, opening
-  `access_reveal_hours` before arrival and closing at departure, so the guest is never
-  left without the network.
-- **The guide is template variables.** Every section is readable from any message template
-  as `{{guide.<section>}}`, and every field as `{{guide.<section>_<field>}}`, so the
-  pre-arrival message answers the question before it is asked. Unwritten sections are
-  reported as missing by the interpolator, never sent as a blank line
-  ([09 §9.3](./09-messaging-and-inbox.md)).
+  default) appears only once the access window is open: `access_reveal_hours` before the code's
+  first hour, which is one hour before the arrival, until one hour after the departure. That window
+  belongs to the stay, not to a code, so it is the same where somebody meets the guests or nobody has
+  said how they get in: nobody is left without the network. Whether the *code* is shown in it depends
+  on the door (OPS-15). A stay that is off, cancelled or marked as a no-show, has no window, and its
+  guest reads nothing of the guide or the house manual any more, also not in an answer to a message:
+  hosts write the code of a key box into the open parts too, and it is still the code for the next
+  guest.
+- **The guide speaks in messages too.** Every section can be put into any saved reply or
+  automatic message as `{{guide.<section>}}`, and every field as `{{guide.<section>_<field>}}`, so
+  the message before arrival answers the question before it is asked. An unwritten section is
+  never sent as a blank line: the message waits and names it, or leaves the line out where the host
+  said "if any" ([09 §9.3](./09-messaging-and-inbox.md)).
 - **Completeness is a list, not a score.** The editor leads with the questions the guide
   does *not* answer, because those are the ones the inbox will still get by hand.
 - **One section at a time.** The editor lists the sections with Written or Empty and a
@@ -304,26 +426,33 @@ What v0.6 ships, where it lives, and where it deliberately stops short of the te
   back still gets the booking: the hold sweep reads the payment of an expired hold before
   giving the room back, converts a paid one at the price it quoted, and keeps one still being
   paid for 30 minutes past its expiry.
-  *Deferred:* card-on-file vaulting through a SetupIntent (the guarantee is accepted, no
-  instrument is stored in v0.6); multi-room bookings in one transaction (BE-3, one room type
-  per hold today).
-- **Confirmation (BE-7).** Mail template `booking_confirmation` in the guest's locale with an
-  `.ics` (`icsFor`) and the portal link. **Audit (BE-8):** hold, confirm, portal messages and
+  A card for later amounts is kept through a Stripe customer (`setup_future_usage`, or a
+  SetupIntent when nothing is due today) and charged with `off_session` (PAY-8, December 2026).
+  *Deferred:* multi-room bookings in one transaction (BE-3, one room type per hold today).
+- **Confirmation (BE-7).** Letter `booking_confirmation` in the guest's language with an
+  `.ics` (`icsFor`: one UID per booking, a sequence that grows) and the portal link; sent again as
+  "your stay has changed" with new dates, and `booking_cancelled` with what goes back when it ends
+  (09 §9.5a). **Audit (BE-8):** hold, confirm, portal messages and
   cancellations are `actor_type = guest` audit entries on the org chain.
-- **Storefront and embed (§10.3).** `/book` is the portfolio page (dates, guests, attribute
-  filters, a dependency-free SVG map from stored coordinates), `/book/<property>` the property
+- **Storefront and embed (§10.3).** `/book` is the portfolio page, `/book/<property>` the property
   page with deep links, `/widget.js` (under 1 kB) the embed: an iframe plus `postMessage`
-  resizing; `/book/*` sends `frame-ancestors *`, everything else `SAMEORIGIN`. Theming is a
-  per-property colour in v0.6; fonts and custom CSS are deferred. BE-9 is checked in e2e as a
+  resizing; `/book/*` sends `frame-ancestors *`, everything else `SAMEORIGIN`. The first version's
+  map of the places (dots on an empty box) went in December 2026: a real one needs a third party
+  (BE-11), and towns answer the question. The colour is one CSS variable set by `hostPalette()`
+  (`packages/core/src/mail/colour.ts`). Other dates are `otherStays()` in
+  `packages/core/src/booking-engine/other-dates.ts`, over the same `searchOffers` as the search, so
+  they obey every restriction; `searchPortfolio` looks at twelve places at most. The spot is read by
+  `parseSpot()`. BE-9 is checked in e2e as a
   navigation-timing budget on the storefront; BE-10 by a keyboard-only run of the funnel (an
   axe audit is on the M8 list, the tool is not vendored yet).
 - **Direct-only tools (§10.5).** Promo codes (`promo_code`, percent or amount, validity, caps,
-  single use), extras posted to the folio at confirm and from the portal, abandonment mails
+  single use), extras posted to the folio at confirm and from the portal (priced for the party and
+  the nights, with VAT, and followed when the stay changes, BE-14), abandonment mails
   (`holds.abandoned`, hourly, consent and per-property opt-in required, one mail per checkout,
   `recovery_mailed_at`). Best-rate messaging against OTA parity is deferred.
 - **Guest portal (§10.6).** `guest_session` tokens from the confirmation mail, cookie `pms_guest`,
   the `withGuestSession` action wrapper (recognised by the handler build check). Pre-check-in
-  feeds `pre_checkin`; the door code is revealed `access_reveal_hours` before `valid_from`;
+  feeds `pre_checkin`; the way in is shown from `access_reveal_hours` before `valid_from` (`guestAccess`);
   messages land as inbound entries on the booking's `direct` thread; cancellation follows the
   property policy with the fee shown first and the card refunded through the provider.
   *Deferred:* ID upload, invoice download, the review link.

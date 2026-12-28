@@ -34,7 +34,7 @@ import {
   type PropertyOverview,
 } from "./property.actions";
 import { AutoRefresh } from "../../auto-refresh";
-import { ChannelDot, channelName } from "../channel-dot";
+import { ChannelDot } from "../channel-dot";
 import { derivedLabel } from "../derived-label";
 
 const stateColor: Record<string, "success" | "accent" | "default" | "warning"> = {
@@ -390,7 +390,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 </li>
               ))}
               <li className="flex items-center justify-between gap-3">
-                <ChannelDot code="direct" />
+                <ChannelDot code="direct" label={t("direct")} />
                 {o.vitals.directEnabled ? (
                   <Chip color="success">{t("states.live")}</Chip>
                 ) : (
@@ -648,7 +648,7 @@ function Kpis({
         hint={
           next ? (
             <Link href={`/reservations/${next.bookingId}`} className="hover:underline">
-              {[next.guestName, channelName(channelLabel(next.channel, "direct"))]
+              {[next.guestName, channelLabel(next.channel, t("direct"))]
                 .filter(Boolean)
                 .join(" · ")}
             </Link>
@@ -717,8 +717,8 @@ function RoomsAndPlans({
     if (plans.length === 0)
       return [
         <Tr key={rt.id}>
-          <Td>{roomCell}</Td>
-          <Td>{unitsCell}</Td>
+          <Td card="title">{roomCell}</Td>
+          <Td label={t("cols.units")}>{unitsCell}</Td>
           <Td className="text-muted" colSpan={4}>
             {t("detail.noPlans")}
           </Td>
@@ -726,9 +726,11 @@ function RoomsAndPlans({
       ];
     return plans.map((rp, i) => (
       <Tr key={rp.id}>
-        <Td>{i === 0 ? roomCell : null}</Td>
-        <Td>{i === 0 ? unitsCell : null}</Td>
-        <Td>
+        <Td card={i === 0 ? "title" : "hide"}>{i === 0 ? roomCell : null}</Td>
+        <Td {...(i === 0 ? { label: t("cols.units") } : { card: "hide" as const })}>
+          {i === 0 ? unitsCell : null}
+        </Td>
+        <Td label={t("cols.ratePlan")}>
           {rp.title}
           {rp.derivedOption ? (
             <span className="block text-xs text-muted">
@@ -736,11 +738,15 @@ function RoomsAndPlans({
             </span>
           ) : null}
         </Td>
-        <Td className="tabular-nums">{money(rp.rateMinor, rp.currency, locale)}</Td>
-        <Td className="tabular-nums">{rp.minStay ?? "—"}</Td>
-        <Td>
+        <Td className="tabular-nums" label={t("cols.rateTonight")}>
+          {money(rp.rateMinor, rp.currency, locale)}
+        </Td>
+        <Td className="tabular-nums" label={t("cols.minStay")}>
+          {rp.minStay ?? "—"}
+        </Td>
+        <Td label={t("cols.channels")}>
           {rp.channels.length ? (
-            rp.channels.map(channelName).join(" · ")
+            rp.channels.map((c) => channelLabel(c, t("direct"))).join(" · ")
           ) : (
             <span className="text-muted">—</span>
           )}
@@ -760,7 +766,7 @@ function RoomsAndPlans({
         </LinkButton>
       }
     >
-      <Table data-testid="rate-plans">
+      <Table data-testid="rate-plans" cards="phone">
         <THead>
           <Tr className="hover:bg-transparent">
             <Th>{t("cols.roomType")}</Th>

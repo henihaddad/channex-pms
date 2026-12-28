@@ -4,6 +4,7 @@ import { Card, Chip, EmptyState, LinkButton, PageHeader, Stat, cn } from "@/comp
 import { PropertiesPreview } from "@/components/previews";
 import { guard } from "@/server/guard";
 import { elapsed, percent } from "@/lib/format";
+import { myRights } from "@/server/my-rights";
 import { listTemplates, loadPortfolio, type PortfolioRow } from "./properties.actions";
 import { AdoptForm } from "./adopt-form";
 import { ChannelDot } from "./channel-dot";
@@ -37,9 +38,16 @@ export default async function PropertiesPage({
   searchParams: Promise<{ show?: string }>;
 }) {
   const sp = await searchParams;
-  const [t, locale] = await Promise.all([getTranslations("properties"), getLocale()]);
+  const [t, locale, { may }] = await Promise.all([
+    getTranslations("properties"),
+    getLocale(),
+    myRights(),
+  ]);
+  // everybody in the console can look at the places; adding one is for those who may
+  const canAdd = may("property:create");
+  const canImport = may("channel_account:manage");
   const [{ rows, content }, templates] = await guard(() =>
-    Promise.all([loadPortfolio(), listTemplates()]),
+    Promise.all([loadPortfolio(), canAdd ? listTemplates() : []]),
   );
   const attention = rows.filter((r) => r.attention);
   const filter: Filter = (["attention", ...KINDS] as string[]).includes(sp.show ?? "")
@@ -61,10 +69,12 @@ export default async function PropertiesPage({
         title={t("title")}
         titleOnPhone={false}
         actions={
-          <LinkButton href="/properties/new" variant="primary" data-testid="new-property">
-            <span aria-hidden="true">+</span>
-            {t("addProperty")}
-          </LinkButton>
+          canAdd ? (
+            <LinkButton href="/properties/new" variant="primary" data-testid="new-property">
+              <span aria-hidden="true">+</span>
+              {t("addProperty")}
+            </LinkButton>
+          ) : null
         }
       />
 
@@ -75,12 +85,16 @@ export default async function PropertiesPage({
             description={t("empty")}
             action={
               <div className="flex flex-wrap gap-2">
-                <LinkButton href="/properties/new" variant="primary">
-                  {t("emptyAction")}
-                </LinkButton>
-                <LinkButton href="/properties/import" variant="secondary">
-                  {t("importAirbnb")}
-                </LinkButton>
+                {canAdd ? (
+                  <LinkButton href="/properties/new" variant="primary">
+                    {t("emptyAction")}
+                  </LinkButton>
+                ) : null}
+                {canImport ? (
+                  <LinkButton href="/properties/import" variant="secondary">
+                    {t("importAirbnb")}
+                  </LinkButton>
+                ) : null}
               </div>
             }
             preview={<PropertiesPreview />}
@@ -117,9 +131,11 @@ export default async function PropertiesPage({
               </Link>
             ) : null}
             <span className="flex-1" />
-            <Link href="/properties/import" className={pill(false)}>
-              {t("importAirbnb")}
-            </Link>
+            {canImport ? (
+              <Link href="/properties/import" className={pill(false)}>
+                {t("importAirbnb")}
+              </Link>
+            ) : null}
           </nav>
 
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="properties-table">
@@ -200,50 +216,52 @@ export default async function PropertiesPage({
         </>
       )}
 
-      <Card
-        title={t("more.title")}
-        description={t("more.hint")}
-        className="grid gap-6 md:grid-cols-3"
-        data-testid="more-ways"
-      >
-        <div className="space-y-2">
-          <p className="text-sm font-semibold text-foreground">{t("more.csv")}</p>
-          <p className="text-xs text-muted">{t("importHint")}</p>
-          <LinkButton href="/properties/import/csv" variant="secondary" size="sm">
-            {t("import")}
-          </LinkButton>
-        </div>
-        <div className="space-y-2">
-          <p className="text-sm font-semibold text-foreground">{t("templates")}</p>
-          {templates.length === 0 ? (
-            <p className="text-xs text-muted">{t("noTemplates")}</p>
-          ) : (
-            <ul className="space-y-1 text-sm text-foreground">
-              {templates.map((x) => (
-                <li key={x.id}>
-                  {x.name}{" "}
-                  <span className="text-xs text-muted">
-                    · {t(`kinds.${x.payload.kind}`)} · {x.payload.currency}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="space-y-2">
-          <p className="text-sm font-semibold text-foreground">{t("adopt")}</p>
-          <p className="text-xs text-muted">{t("adoptHint")}</p>
-          <AdoptForm
-            labels={{
-              submit: t("adoptSubmit"),
-              submitting: t("adoptSubmitting"),
-              idLabel: t("adoptIdLabel"),
-              done: t("adoptDone"),
-              open: t("adoptOpen"),
-            }}
-          />
-        </div>
-      </Card>
+      {canAdd ? (
+        <Card
+          title={t("more.title")}
+          description={t("more.hint")}
+          className="grid gap-6 md:grid-cols-3"
+          data-testid="more-ways"
+        >
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-foreground">{t("more.csv")}</p>
+            <p className="text-xs text-muted">{t("importHint")}</p>
+            <LinkButton href="/properties/import/csv" variant="secondary" size="sm">
+              {t("import")}
+            </LinkButton>
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-foreground">{t("templates")}</p>
+            {templates.length === 0 ? (
+              <p className="text-xs text-muted">{t("noTemplates")}</p>
+            ) : (
+              <ul className="space-y-1 text-sm text-foreground">
+                {templates.map((x) => (
+                  <li key={x.id}>
+                    {x.name}{" "}
+                    <span className="text-xs text-muted">
+                      · {t(`kinds.${x.payload.kind}`)} · {x.payload.currency}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-foreground">{t("adopt")}</p>
+            <p className="text-xs text-muted">{t("adoptHint")}</p>
+            <AdoptForm
+              labels={{
+                submit: t("adoptSubmit"),
+                submitting: t("adoptSubmitting"),
+                idLabel: t("adoptIdLabel"),
+                done: t("adoptDone"),
+                open: t("adoptOpen"),
+              }}
+            />
+          </div>
+        </Card>
+      ) : null}
     </div>
   );
 }
@@ -312,7 +330,9 @@ function PropertyCard({ p, t, locale }: { p: PortfolioRow; t: T; locale: string 
           {channels.length === 0 ? (
             <span className="text-muted">{t("noChannelsShort")}</span>
           ) : (
-            channels.map((c) => <ChannelDot key={c} code={c} />)
+            channels.map((c) => (
+              <ChannelDot key={c} code={c} {...(c === "direct" ? { label: t("direct") } : {})} />
+            ))
           )}
         </span>
         <span className="mt-auto flex justify-between pt-1.5 text-xs text-muted">

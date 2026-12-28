@@ -8,7 +8,8 @@ import type {
   Readiness,
 } from "@pms/core";
 import * as s from "../schema/index.js";
-import { rawRows, type Tx } from "../tenant.js";
+import { isoAt, rawRows, type Tx } from "../tenant.js";
+import { askNews } from "./outbox.js";
 
 export interface ChannelAccountRow {
   id: string;
@@ -36,13 +37,24 @@ export interface ConnectionRow {
   isActive: boolean;
   /** Set while the provider holds the connection inactive and has scheduled its deletion. */
   expectedRemovalDate: string | null;
+  /** What became of asking for the reservations it already had (spec 07 CH-11). */
+  earlierState: EarlierState | null;
+  /** When it was asked, or answered. */
+  earlierAt: string | null;
+  earlierError: string | null;
   createdAt: string;
 }
+
+/** Asked for and not answered yet; taken; turned down; or a channel that never hands them over. */
+export type EarlierState = "waiting" | "asked" | "refused" | "by_hand";
 
 export interface ChannelEventRow {
   id: string;
   connectionId: string | null;
   propertyId: string;
+  propertyTitle: string;
+  /** null when it is about the place itself, not about one of its connections */
+  adapterCode: string | null;
   type: string;
   severity: string;
   message: string | null;
@@ -154,7 +166,8 @@ export class DrizzleChannelRepository {
   private connectionColumns() {
     return sql`select c.id, c.property_id as "propertyId", p.title as "propertyTitle", c.channel_account_id as "channelAccountId", c.adapter_code as "adapterCode",
       c.channex_channel_id as "channexChannelId", c.settings, c.settings_enc as "settingsEnc", c.state, c.readiness, c.last_error as "lastError",
-      c.last_push_at as "lastPushAt", c.is_active as "isActive", c.expected_removal_date::text as "expectedRemovalDate", c.created_at as "createdAt"`;
+      c.last_push_at as "lastPushAt", c.is_active as "isActive", c.expected_removal_date::text as "expectedRemovalDate", c.earlier_state as "earlierState",
+      ${isoAt(sql`c.earlier_at`)} as "earlierAt", c.earlier_error as "earlierError", c.created_at as "createdAt"`;
   }
   async updateConnection(
     id: string,
@@ -168,6 +181,9 @@ export class DrizzleChannelRepository {
       settings: Record<string, unknown>;
       settingsEnc: string | null;
       expectedRemovalDate: string | null;
+      earlierState: EarlierState;
+      earlierAt: string;
+      earlierError: string | null;
     }>,
   ): Promise<void> {
     await this.tx
@@ -294,13 +310,20 @@ export class DrizzleChannelRepository {
       payload: e.payload ?? {},
       ...(e.occurredAt ? { occurredAt: e.occurredAt } : {}),
     });
+    if (e.severity === "p1") await askNews(this.tx, this.orgId);
   }
   async listEvents(
     opts: { connectionId?: string; propertyId?: string; limit?: number; openOnly?: boolean } = {},
   ): Promise<ChannelEventRow[]> {
     const rows = await this.tx
-      .select()
+      .select({
+        event: s.channelEvent,
+        propertyTitle: s.property.title,
+        adapterCode: s.channelConnection.adapterCode,
+      })
       .from(s.channelEvent)
+      .innerJoin(s.property, eq(s.property.id, s.channelEvent.propertyId))
+      .leftJoin(s.channelConnection, eq(s.channelConnection.id, s.channelEvent.connectionId))
       .where(
         and(
           opts.connectionId ? eq(s.channelEvent.connectionId, opts.connectionId) : undefined,
@@ -310,10 +333,12 @@ export class DrizzleChannelRepository {
       )
       .orderBy(desc(s.channelEvent.occurredAt))
       .limit(opts.limit ?? 50);
-    return rows.map((r) => ({
+    return rows.map(({ event: r, propertyTitle, adapterCode }) => ({
       id: r.id,
       connectionId: r.connectionId,
       propertyId: r.propertyId,
+      propertyTitle,
+      adapterCode,
       type: r.type,
       severity: r.severity,
       message: r.message,

@@ -1,0 +1,710 @@
+import type { GuestLanguage } from "./types.js";
+
+/**
+ * What the letters to guests say, in the eight languages the inbox answers in (spec 09 §9.2a). The
+ * same form of address as there: "vous", "usted", "Sie", "u", "voi" and the polite plural in Arabic.
+ * Short, and never more than the booking supports.
+ */
+
+interface Said {
+  subject: string;
+  title: string;
+  lead: string;
+}
+
+export interface GuestWords {
+  hello: string;
+  helloAnyone: string;
+  regards: string;
+  nights: Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
+  label: {
+    checkIn: string;
+    checkOut: string;
+    from: string;
+    until: string;
+    stay: string;
+    address: string;
+    reference: string;
+    total: string;
+    paid: string;
+    payBy: string;
+    cardOn: string;
+    onSite: string;
+    fee: string;
+    back: string;
+    next: string;
+  };
+  booked: Said;
+  changed: Said;
+  page: { button: string; what: string; calendar: string };
+  cancelled: Said & { back: string };
+  received: Said;
+  due: Said & { button: string; how: string };
+  reminder: Said;
+  declined: Said;
+  abandoned: Said & { button: string; why: string };
+  message: { subject: string; title: string; button: string };
+  why: string;
+  answer: string;
+  noAnswer: string;
+}
+
+export const GUEST_WORDS: Record<GuestLanguage, GuestWords> = {
+  en: {
+    hello: "Hi {name},",
+    helloAnyone: "Hello,",
+    regards: "Kind regards,",
+    nights: { one: "{n} night", other: "{n} nights" },
+    label: {
+      checkIn: "Check-in",
+      checkOut: "Check-out",
+      from: "from {time}",
+      until: "until {time}",
+      stay: "Stay",
+      address: "Address",
+      reference: "Booking number",
+      total: "Total, taxes and fees included",
+      paid: "Already paid",
+      payBy: "To pay by {date}",
+      cardOn: "From your card on {date}",
+      onSite: "To pay at the place",
+      fee: "Cancellation fee",
+      back: "Coming back to you",
+      next: "Next payment, {date}",
+    },
+    booked: {
+      subject: "You are booked: {place}, {dates}",
+      title: "Your stay is booked",
+      lead: "We look forward to welcoming you. Here is your booking at a glance.",
+    },
+    changed: {
+      subject: "Your new dates: {place}, {dates}",
+      title: "Your stay has new dates",
+      lead: "Your booking has changed. This email replaces the one we sent you before.",
+    },
+    page: {
+      button: "Open your booking page",
+      what: "There you can tell us when you arrive, write to us and pay. You also find the guide to the place there, and your door code when it is time.",
+      calendar: "The attached file puts your stay in your calendar.",
+    },
+    cancelled: {
+      subject: "Booking cancelled: {place}, {dates}",
+      title: "Your booking is cancelled",
+      lead: "Your stay at {place}, {dates}, is cancelled. We hope to welcome you another time.",
+      back: "The money goes back the way you paid. Your bank may need a few days to show it.",
+    },
+    received: {
+      subject: "We received {amount} for {place}",
+      title: "Thank you for your payment",
+      lead: "We received {amount} for your stay at {place}, {dates}.",
+    },
+    due: {
+      subject: "{amount} to pay for your stay at {place}",
+      title: "{amount} to pay by {date}",
+      lead: "This is for your stay at {place}, {dates}.",
+      button: "Pay {amount}",
+      how: "You pay by card on a secure page. It takes a minute and needs no account.",
+    },
+    reminder: {
+      subject: "Reminder: {amount} to pay for your stay at {place}",
+      title: "Your payment of {amount} is still open",
+      lead: "We have not received the payment for your stay at {place}, {dates}. If you have just paid, please ignore this email.",
+    },
+    declined: {
+      subject: "Your card was refused: {amount} for {place}",
+      title: "Your card was refused",
+      lead: "We tried to take {amount} for your stay at {place}, {dates}, and your bank refused it. Please pay with the button below, with the same card or another one.",
+    },
+    abandoned: {
+      subject: "Your dates at {place}",
+      title: "Still thinking about {place}?",
+      lead: "You started a booking from {date} and did not finish it. Nothing is reserved yet, so if you still want to come, you can carry on from here.",
+      button: "Back to your dates",
+      why: "You get this one email because you began a booking with {brand} and agreed to be written to about it.",
+    },
+    message: {
+      subject: "Message about your stay at {place}",
+      title: "A message from {brand}",
+      button: "Write back",
+    },
+    why: "You get this email because you booked {place} with {brand}.",
+    answer: "You can answer this email directly.",
+    noAnswer: "Nobody reads answers to this email. Write to us on your booking page instead.",
+  },
+  fr: {
+    hello: "Bonjour {name},",
+    helloAnyone: "Bonjour,",
+    regards: "Cordialement,",
+    nights: { one: "{n} nuit", other: "{n} nuits" },
+    label: {
+      checkIn: "Arrivée",
+      checkOut: "Départ",
+      from: "à partir de {time}",
+      until: "jusqu'à {time}",
+      stay: "Séjour",
+      address: "Adresse",
+      reference: "Numéro de réservation",
+      total: "Total, taxes et frais compris",
+      paid: "Déjà payé",
+      payBy: "À payer au plus tard le {date}",
+      cardOn: "Prélevé sur votre carte le {date}",
+      onSite: "À payer sur place",
+      fee: "Frais d'annulation",
+      back: "Remboursement",
+      next: "Prochain paiement, le {date}",
+    },
+    booked: {
+      subject: "C'est réservé : {place}, {dates}",
+      title: "Votre séjour est réservé",
+      lead: "Nous avons hâte de vous accueillir. Voici votre réservation en un coup d'œil.",
+    },
+    changed: {
+      subject: "Vos nouvelles dates : {place}, {dates}",
+      title: "Votre séjour a de nouvelles dates",
+      lead: "Votre réservation a changé. Cet e-mail remplace celui que nous vous avions envoyé.",
+    },
+    page: {
+      button: "Ouvrir votre page de réservation",
+      what: "Vous pouvez y indiquer votre heure d'arrivée, nous écrire et payer. Vous y trouverez aussi le guide du logement et, le moment venu, le code de la porte.",
+      calendar: "Le fichier joint ajoute votre séjour à votre agenda.",
+    },
+    cancelled: {
+      subject: "Réservation annulée : {place}, {dates}",
+      title: "Votre réservation est annulée",
+      lead: "Votre séjour à {place}, {dates}, est annulé. Nous espérons vous accueillir une autre fois.",
+      back: "L'argent revient par le moyen de paiement que vous avez utilisé. Votre banque peut mettre quelques jours à l'afficher.",
+    },
+    received: {
+      subject: "Nous avons reçu {amount} pour {place}",
+      title: "Merci pour votre paiement",
+      lead: "Nous avons bien reçu {amount} pour votre séjour à {place}, {dates}.",
+    },
+    due: {
+      subject: "{amount} à payer pour votre séjour à {place}",
+      title: "{amount} à payer au plus tard le {date}",
+      lead: "Ce montant concerne votre séjour à {place}, {dates}.",
+      button: "Payer {amount}",
+      how: "Vous payez par carte sur une page sécurisée. Cela prend une minute, sans créer de compte.",
+    },
+    reminder: {
+      subject: "Rappel : {amount} à payer pour votre séjour à {place}",
+      title: "Votre paiement de {amount} est toujours attendu",
+      lead: "Nous n'avons pas encore reçu le paiement de votre séjour à {place}, {dates}. Si vous venez de payer, ne tenez pas compte de cet e-mail.",
+    },
+    declined: {
+      subject: "Votre carte a été refusée : {amount} pour {place}",
+      title: "Votre carte a été refusée",
+      lead: "Nous avons essayé de prélever {amount} pour votre séjour à {place}, {dates}, et votre banque a refusé. Payez avec le bouton ci-dessous, avec la même carte ou une autre.",
+    },
+    abandoned: {
+      subject: "Vos dates à {place}",
+      title: "{place} vous tente toujours ?",
+      lead: "Vous avez commencé une réservation à partir du {date} sans la terminer. Rien n'est encore réservé : si vous voulez toujours venir, vous pouvez reprendre ici.",
+      button: "Revenir à vos dates",
+      why: "Vous recevez ce seul e-mail parce que vous avez commencé une réservation chez {brand} et accepté qu'on vous écrive à ce sujet.",
+    },
+    message: {
+      subject: "Message au sujet de votre séjour à {place}",
+      title: "Un message de {brand}",
+      button: "Répondre",
+    },
+    why: "Vous recevez cet e-mail parce que vous avez réservé {place} auprès de {brand}.",
+    answer: "Vous pouvez répondre directement à cet e-mail.",
+    noAnswer:
+      "Personne ne lit les réponses à cet e-mail. Écrivez-nous plutôt sur votre page de réservation.",
+  },
+  es: {
+    hello: "Hola, {name}:",
+    helloAnyone: "Hola:",
+    regards: "Un cordial saludo,",
+    nights: { one: "{n} noche", other: "{n} noches" },
+    label: {
+      checkIn: "Entrada",
+      checkOut: "Salida",
+      from: "a partir de las {time}",
+      until: "hasta las {time}",
+      stay: "Estancia",
+      address: "Dirección",
+      reference: "Número de reserva",
+      total: "Total, impuestos y gastos incluidos",
+      paid: "Ya pagado",
+      payBy: "A pagar, como muy tarde, el {date}",
+      cardOn: "Se cobrará en su tarjeta el {date}",
+      onSite: "A pagar en el alojamiento",
+      fee: "Gastos de cancelación",
+      back: "Se le devuelve",
+      next: "Próximo pago, el {date}",
+    },
+    booked: {
+      subject: "Reserva confirmada: {place}, {dates}",
+      title: "Su estancia está reservada",
+      lead: "Tenemos muchas ganas de recibirle. Aquí tiene su reserva de un vistazo.",
+    },
+    changed: {
+      subject: "Sus nuevas fechas: {place}, {dates}",
+      title: "Su estancia tiene nuevas fechas",
+      lead: "Su reserva ha cambiado. Este correo sustituye al que le enviamos antes.",
+    },
+    page: {
+      button: "Abrir la página de su reserva",
+      what: "Allí puede decirnos a qué hora llega, escribirnos y pagar. También encontrará la guía del alojamiento y, cuando llegue el momento, el código de la puerta.",
+      calendar: "El archivo adjunto añade su estancia a su calendario.",
+    },
+    cancelled: {
+      subject: "Reserva cancelada: {place}, {dates}",
+      title: "Su reserva está cancelada",
+      lead: "Su estancia en {place}, {dates}, está cancelada. Esperamos recibirle en otra ocasión.",
+      back: "El dinero vuelve por el mismo medio con el que pagó. Su banco puede tardar unos días en mostrarlo.",
+    },
+    received: {
+      subject: "Hemos recibido {amount} por {place}",
+      title: "Gracias por su pago",
+      lead: "Hemos recibido {amount} por su estancia en {place}, {dates}.",
+    },
+    due: {
+      subject: "{amount} por pagar de su estancia en {place}",
+      title: "{amount} por pagar, como muy tarde, el {date}",
+      lead: "Este importe corresponde a su estancia en {place}, {dates}.",
+      button: "Pagar {amount}",
+      how: "Se paga con tarjeta en una página segura. Lleva un minuto y no hace falta una cuenta.",
+    },
+    reminder: {
+      subject: "Recordatorio: {amount} por pagar de su estancia en {place}",
+      title: "Su pago de {amount} sigue pendiente",
+      lead: "Todavía no hemos recibido el pago de su estancia en {place}, {dates}. Si acaba de pagar, no tenga en cuenta este correo.",
+    },
+    declined: {
+      subject: "Su tarjeta fue rechazada: {amount} por {place}",
+      title: "Su tarjeta fue rechazada",
+      lead: "Intentamos cobrar {amount} por su estancia en {place}, {dates}, y su banco lo rechazó. Pague con el botón de abajo, con la misma tarjeta o con otra.",
+    },
+    abandoned: {
+      subject: "Sus fechas en {place}",
+      title: "¿Sigue pensando en {place}?",
+      lead: "Empezó una reserva a partir del {date} y no la terminó. Todavía no hay nada reservado: si aún quiere venir, puede continuar desde aquí.",
+      button: "Volver a sus fechas",
+      why: "Recibe este único correo porque empezó una reserva con {brand} y aceptó que le escribiéramos sobre ella.",
+    },
+    message: {
+      subject: "Mensaje sobre su estancia en {place}",
+      title: "Un mensaje de {brand}",
+      button: "Responder",
+    },
+    why: "Recibe este correo porque ha reservado {place} con {brand}.",
+    answer: "Puede responder directamente a este correo.",
+    noAnswer: "Nadie lee las respuestas a este correo. Escríbanos en la página de su reserva.",
+  },
+  pt: {
+    hello: "Olá {name},",
+    helloAnyone: "Olá,",
+    regards: "Com os melhores cumprimentos,",
+    nights: { one: "{n} noite", other: "{n} noites" },
+    label: {
+      checkIn: "Entrada",
+      checkOut: "Saída",
+      from: "a partir das {time}",
+      until: "até às {time}",
+      stay: "Estadia",
+      address: "Morada",
+      reference: "Número da reserva",
+      total: "Total, com impostos e taxas",
+      paid: "Já pago",
+      payBy: "A pagar até {date}",
+      cardOn: "Cobrado no seu cartão em {date}",
+      onSite: "A pagar no local",
+      fee: "Taxa de cancelamento",
+      back: "Devolvido a si",
+      next: "Próximo pagamento, {date}",
+    },
+    booked: {
+      subject: "Reserva confirmada: {place}, {dates}",
+      title: "A sua estadia está reservada",
+      lead: "Esperamos por si. Aqui está a sua reserva num relance.",
+    },
+    changed: {
+      subject: "As suas novas datas: {place}, {dates}",
+      title: "A sua estadia tem novas datas",
+      lead: "A sua reserva mudou. Este e-mail substitui o que lhe enviámos antes.",
+    },
+    page: {
+      button: "Abrir a página da sua reserva",
+      what: "Aí pode dizer-nos a que horas chega, escrever-nos e pagar. Também encontra o guia do alojamento e, na altura certa, o código da porta.",
+      calendar: "O ficheiro em anexo põe a sua estadia no seu calendário.",
+    },
+    cancelled: {
+      subject: "Reserva cancelada: {place}, {dates}",
+      title: "A sua reserva está cancelada",
+      lead: "A sua estadia em {place}, {dates}, está cancelada. Esperamos por si noutra ocasião.",
+      back: "O dinheiro volta pelo meio com que pagou. O seu banco pode demorar alguns dias a mostrá-lo.",
+    },
+    received: {
+      subject: "Recebemos {amount} por {place}",
+      title: "Obrigado pelo seu pagamento",
+      lead: "Recebemos {amount} pela sua estadia em {place}, {dates}.",
+    },
+    due: {
+      subject: "{amount} a pagar pela sua estadia em {place}",
+      title: "{amount} a pagar até {date}",
+      lead: "Este valor é da sua estadia em {place}, {dates}.",
+      button: "Pagar {amount}",
+      how: "Paga com cartão numa página segura. Demora um minuto e não precisa de conta.",
+    },
+    reminder: {
+      subject: "Lembrete: {amount} a pagar pela sua estadia em {place}",
+      title: "O seu pagamento de {amount} continua por fazer",
+      lead: "Ainda não recebemos o pagamento da sua estadia em {place}, {dates}. Se acabou de pagar, ignore este e-mail.",
+    },
+    declined: {
+      subject: "O seu cartão foi recusado: {amount} por {place}",
+      title: "O seu cartão foi recusado",
+      lead: "Tentámos cobrar {amount} pela sua estadia em {place}, {dates}, e o seu banco recusou. Pague com o botão abaixo, com o mesmo cartão ou com outro.",
+    },
+    abandoned: {
+      subject: "As suas datas em {place}",
+      title: "Ainda a pensar em {place}?",
+      lead: "Começou uma reserva a partir de {date} e não a terminou. Ainda não há nada reservado: se continua a querer vir, pode retomar aqui.",
+      button: "Voltar às suas datas",
+      why: "Recebe este único e-mail porque começou uma reserva com {brand} e aceitou que lhe escrevêssemos sobre ela.",
+    },
+    message: {
+      subject: "Mensagem sobre a sua estadia em {place}",
+      title: "Uma mensagem de {brand}",
+      button: "Responder",
+    },
+    why: "Recebe este e-mail porque reservou {place} com {brand}.",
+    answer: "Pode responder diretamente a este e-mail.",
+    noAnswer: "Ninguém lê as respostas a este e-mail. Escreva-nos na página da sua reserva.",
+  },
+  it: {
+    hello: "Buongiorno {name},",
+    helloAnyone: "Buongiorno,",
+    regards: "Cordiali saluti,",
+    nights: { one: "{n} notte", other: "{n} notti" },
+    label: {
+      checkIn: "Arrivo",
+      checkOut: "Partenza",
+      from: "dalle {time}",
+      until: "entro le {time}",
+      stay: "Soggiorno",
+      address: "Indirizzo",
+      reference: "Numero di prenotazione",
+      total: "Totale, tasse e costi inclusi",
+      paid: "Già pagato",
+      payBy: "Da pagare entro il {date}",
+      cardOn: "Addebitato sulla vostra carta il {date}",
+      onSite: "Da pagare sul posto",
+      fee: "Costo di cancellazione",
+      back: "Vi viene rimborsato",
+      next: "Prossimo pagamento, il {date}",
+    },
+    booked: {
+      subject: "Prenotazione confermata: {place}, {dates}",
+      title: "Il vostro soggiorno è prenotato",
+      lead: "Non vediamo l'ora di accogliervi. Ecco la vostra prenotazione in breve.",
+    },
+    changed: {
+      subject: "Le vostre nuove date: {place}, {dates}",
+      title: "Il vostro soggiorno ha nuove date",
+      lead: "La vostra prenotazione è cambiata. Questa e-mail sostituisce quella che vi avevamo inviato.",
+    },
+    page: {
+      button: "Aprite la pagina della prenotazione",
+      what: "Lì potete dirci a che ora arrivate, scriverci e pagare. Trovate anche la guida dell'alloggio e, al momento giusto, il codice della porta.",
+      calendar: "Il file allegato aggiunge il soggiorno al vostro calendario.",
+    },
+    cancelled: {
+      subject: "Prenotazione cancellata: {place}, {dates}",
+      title: "La vostra prenotazione è cancellata",
+      lead: "Il vostro soggiorno presso {place}, {dates}, è cancellato. Speriamo di accogliervi un'altra volta.",
+      back: "Il denaro torna con lo stesso mezzo con cui avete pagato. La vostra banca può impiegare qualche giorno a mostrarlo.",
+    },
+    received: {
+      subject: "Abbiamo ricevuto {amount} per {place}",
+      title: "Grazie per il pagamento",
+      lead: "Abbiamo ricevuto {amount} per il vostro soggiorno presso {place}, {dates}.",
+    },
+    due: {
+      subject: "{amount} da pagare per il vostro soggiorno presso {place}",
+      title: "{amount} da pagare entro il {date}",
+      lead: "Questo importo riguarda il vostro soggiorno presso {place}, {dates}.",
+      button: "Pagate {amount}",
+      how: "Si paga con carta su una pagina sicura. Basta un minuto e non serve un account.",
+    },
+    reminder: {
+      subject: "Promemoria: {amount} da pagare per il vostro soggiorno presso {place}",
+      title: "Il vostro pagamento di {amount} è ancora in sospeso",
+      lead: "Non abbiamo ancora ricevuto il pagamento del vostro soggiorno presso {place}, {dates}. Se avete appena pagato, ignorate questa e-mail.",
+    },
+    declined: {
+      subject: "La vostra carta è stata rifiutata: {amount} per {place}",
+      title: "La vostra carta è stata rifiutata",
+      lead: "Abbiamo provato ad addebitare {amount} per il vostro soggiorno presso {place}, {dates}, e la vostra banca ha rifiutato. Pagate con il pulsante qui sotto, con la stessa carta o con un'altra.",
+    },
+    abandoned: {
+      subject: "Le vostre date presso {place}",
+      title: "State ancora pensando a {place}?",
+      lead: "Avete iniziato una prenotazione a partire dal {date} senza concluderla. Non c'è ancora nulla di prenotato: se volete ancora venire, potete riprendere da qui.",
+      button: "Tornate alle vostre date",
+      why: "Ricevete quest'unica e-mail perché avete iniziato una prenotazione con {brand} e accettato che vi scrivessimo al riguardo.",
+    },
+    message: {
+      subject: "Messaggio sul vostro soggiorno presso {place}",
+      title: "Un messaggio da {brand}",
+      button: "Rispondete",
+    },
+    why: "Ricevete questa e-mail perché avete prenotato {place} con {brand}.",
+    answer: "Potete rispondere direttamente a questa e-mail.",
+    noAnswer:
+      "Nessuno legge le risposte a questa e-mail. Scriveteci dalla pagina della prenotazione.",
+  },
+  de: {
+    hello: "Hallo {name},",
+    helloAnyone: "Hallo,",
+    regards: "Freundliche Grüße",
+    nights: { one: "{n} Nacht", other: "{n} Nächte" },
+    label: {
+      checkIn: "Anreise",
+      checkOut: "Abreise",
+      from: "ab {time} Uhr",
+      until: "bis {time} Uhr",
+      stay: "Aufenthalt",
+      address: "Adresse",
+      reference: "Buchungsnummer",
+      total: "Gesamt, inklusive Steuern und Gebühren",
+      paid: "Bereits bezahlt",
+      payBy: "Zu zahlen bis {date}",
+      cardOn: "Abbuchung von Ihrer Karte am {date}",
+      onSite: "Vor Ort zu zahlen",
+      fee: "Stornogebühr",
+      back: "Wird Ihnen erstattet",
+      next: "Nächste Zahlung am {date}",
+    },
+    booked: {
+      subject: "Ihre Buchung steht: {place}, {dates}",
+      title: "Ihr Aufenthalt ist gebucht",
+      lead: "Wir freuen uns auf Sie. Hier ist Ihre Buchung auf einen Blick.",
+    },
+    changed: {
+      subject: "Ihre neuen Reisedaten: {place}, {dates}",
+      title: "Ihre Reisedaten haben sich geändert",
+      lead: "Ihre Buchung wurde geändert. Diese E-Mail ersetzt die vorherige.",
+    },
+    page: {
+      button: "Buchungsseite öffnen",
+      what: "Dort können Sie uns Ihre Ankunftszeit mitteilen, uns schreiben und bezahlen. Sie finden dort auch den Leitfaden zur Unterkunft und rechtzeitig den Türcode.",
+      calendar: "Die angehängte Datei trägt Ihren Aufenthalt in Ihren Kalender ein.",
+    },
+    cancelled: {
+      subject: "Buchung storniert: {place}, {dates}",
+      title: "Ihre Buchung ist storniert",
+      lead: "Ihr Aufenthalt in der Unterkunft {place}, {dates}, ist storniert. Wir hoffen, Sie ein anderes Mal begrüßen zu dürfen.",
+      back: "Das Geld geht auf dem Weg zurück, auf dem Sie bezahlt haben. Bei Ihrer Bank kann es einige Tage dauern, bis es erscheint.",
+    },
+    received: {
+      subject: "Zahlung eingegangen: {amount} für {place}",
+      title: "Danke für Ihre Zahlung",
+      lead: "Wir haben {amount} für Ihren Aufenthalt in der Unterkunft {place}, {dates}, erhalten.",
+    },
+    due: {
+      subject: "{amount} für Ihren Aufenthalt: {place}",
+      title: "{amount} zu zahlen bis {date}",
+      lead: "Dieser Betrag gehört zu Ihrem Aufenthalt in der Unterkunft {place}, {dates}.",
+      button: "{amount} bezahlen",
+      how: "Sie zahlen mit Karte auf einer sicheren Seite. Das dauert eine Minute und braucht kein Konto.",
+    },
+    reminder: {
+      subject: "Erinnerung: {amount} für Ihren Aufenthalt, {place}",
+      title: "Ihre Zahlung von {amount} ist noch offen",
+      lead: "Die Zahlung für Ihren Aufenthalt in der Unterkunft {place}, {dates}, ist noch nicht bei uns eingegangen. Falls Sie gerade bezahlt haben, ignorieren Sie diese E-Mail bitte.",
+    },
+    declined: {
+      subject: "Ihre Karte wurde abgelehnt: {amount} für {place}",
+      title: "Ihre Karte wurde abgelehnt",
+      lead: "Wir wollten {amount} für Ihren Aufenthalt in der Unterkunft {place}, {dates}, abbuchen, und Ihre Bank hat abgelehnt. Bitte bezahlen Sie über die Schaltfläche unten, mit derselben oder einer anderen Karte.",
+    },
+    abandoned: {
+      subject: "Ihre Reisedaten: {place}",
+      title: "Denken Sie noch an {place}?",
+      lead: "Sie haben eine Buchung ab dem {date} begonnen und nicht abgeschlossen. Es ist noch nichts reserviert. Wenn Sie noch kommen möchten, können Sie hier weitermachen.",
+      button: "Zurück zu Ihren Daten",
+      why: "Sie erhalten diese eine E-Mail, weil Sie bei {brand} eine Buchung begonnen und zugestimmt haben, dass wir Ihnen dazu schreiben.",
+    },
+    message: {
+      subject: "Nachricht zu Ihrem Aufenthalt: {place}",
+      title: "Eine Nachricht von {brand}",
+      button: "Antworten",
+    },
+    why: "Sie erhalten diese E-Mail, weil Sie {place} bei {brand} gebucht haben.",
+    answer: "Sie können direkt auf diese E-Mail antworten.",
+    noAnswer:
+      "Antworten auf diese E-Mail liest niemand. Schreiben Sie uns bitte auf Ihrer Buchungsseite.",
+  },
+  nl: {
+    hello: "Hallo {name},",
+    helloAnyone: "Hallo,",
+    regards: "Met vriendelijke groet,",
+    nights: { one: "{n} nacht", other: "{n} nachten" },
+    label: {
+      checkIn: "Aankomst",
+      checkOut: "Vertrek",
+      from: "vanaf {time} uur",
+      until: "tot {time} uur",
+      stay: "Verblijf",
+      address: "Adres",
+      reference: "Boekingsnummer",
+      total: "Totaal, inclusief belastingen en kosten",
+      paid: "Al betaald",
+      payBy: "Te betalen uiterlijk {date}",
+      cardOn: "Van uw kaart op {date}",
+      onSite: "Ter plaatse te betalen",
+      fee: "Annuleringskosten",
+      back: "Krijgt u terug",
+      next: "Volgende betaling, {date}",
+    },
+    booked: {
+      subject: "Uw boeking staat vast: {place}, {dates}",
+      title: "Uw verblijf is geboekt",
+      lead: "We kijken ernaar uit u te ontvangen. Hier ziet u uw boeking in één oogopslag.",
+    },
+    changed: {
+      subject: "Uw nieuwe data: {place}, {dates}",
+      title: "Uw verblijf heeft nieuwe data",
+      lead: "Uw boeking is gewijzigd. Deze e-mail vervangt de vorige.",
+    },
+    page: {
+      button: "Open uw boekingspagina",
+      what: "Daar kunt u ons laten weten hoe laat u aankomt, ons schrijven en betalen. U vindt er ook de gids van de accommodatie en op tijd de deurcode.",
+      calendar: "Het bijgevoegde bestand zet uw verblijf in uw agenda.",
+    },
+    cancelled: {
+      subject: "Boeking geannuleerd: {place}, {dates}",
+      title: "Uw boeking is geannuleerd",
+      lead: "Uw verblijf in {place}, {dates}, is geannuleerd. We hopen u een andere keer te ontvangen.",
+      back: "Het geld gaat terug zoals u hebt betaald. Uw bank heeft soms een paar dagen nodig om het te tonen.",
+    },
+    received: {
+      subject: "We hebben {amount} ontvangen voor {place}",
+      title: "Bedankt voor uw betaling",
+      lead: "We hebben {amount} ontvangen voor uw verblijf in {place}, {dates}.",
+    },
+    due: {
+      subject: "{amount} te betalen voor uw verblijf in {place}",
+      title: "{amount} te betalen uiterlijk {date}",
+      lead: "Dit bedrag is voor uw verblijf in {place}, {dates}.",
+      button: "{amount} betalen",
+      how: "U betaalt met kaart op een beveiligde pagina. Het duurt een minuut en u hebt geen account nodig.",
+    },
+    reminder: {
+      subject: "Herinnering: {amount} te betalen voor uw verblijf in {place}",
+      title: "Uw betaling van {amount} staat nog open",
+      lead: "We hebben de betaling voor uw verblijf in {place}, {dates}, nog niet ontvangen. Hebt u net betaald, dan kunt u deze e-mail negeren.",
+    },
+    declined: {
+      subject: "Uw kaart is geweigerd: {amount} voor {place}",
+      title: "Uw kaart is geweigerd",
+      lead: "We wilden {amount} afschrijven voor uw verblijf in {place}, {dates}, en uw bank heeft dat geweigerd. Betaal met de knop hieronder, met dezelfde kaart of een andere.",
+    },
+    abandoned: {
+      subject: "Uw data in {place}",
+      title: "Denkt u nog aan {place}?",
+      lead: "U bent een boeking vanaf {date} begonnen en hebt die niet afgemaakt. Er is nog niets gereserveerd. Wilt u nog steeds komen, dan kunt u hier verdergaan.",
+      button: "Terug naar uw data",
+      why: "U krijgt deze ene e-mail omdat u een boeking bij {brand} bent begonnen en ermee instemde dat we u daarover schrijven.",
+    },
+    message: {
+      subject: "Bericht over uw verblijf in {place}",
+      title: "Een bericht van {brand}",
+      button: "Antwoorden",
+    },
+    why: "U krijgt deze e-mail omdat u {place} bij {brand} hebt geboekt.",
+    answer: "U kunt deze e-mail gewoon beantwoorden.",
+    noAnswer: "Niemand leest antwoorden op deze e-mail. Schrijf ons op uw boekingspagina.",
+  },
+  ar: {
+    hello: "مرحبًا {name}،",
+    helloAnyone: "مرحبًا،",
+    regards: "مع أطيب التحيات،",
+    nights: {
+      one: "ليلة واحدة",
+      two: "ليلتان",
+      few: "{n} ليالٍ",
+      many: "{n} ليلة",
+      other: "{n} ليلة",
+    },
+    label: {
+      checkIn: "الوصول",
+      checkOut: "المغادرة",
+      from: "ابتداءً من الساعة {time}",
+      until: "حتى الساعة {time}",
+      stay: "الإقامة",
+      address: "العنوان",
+      reference: "رقم الحجز",
+      total: "المجموع شاملًا الضرائب والرسوم",
+      paid: "المدفوع",
+      payBy: "يُدفع في موعد أقصاه {date}",
+      cardOn: "يُخصم من بطاقتكم في {date}",
+      onSite: "يُدفع في المكان",
+      fee: "رسوم الإلغاء",
+      back: "يُعاد إليكم",
+      next: "الدفعة التالية، {date}",
+    },
+    booked: {
+      subject: "تم تأكيد حجزكم: {place}، {dates}",
+      title: "إقامتكم محجوزة",
+      lead: "يسعدنا استقبالكم. إليكم حجزكم باختصار.",
+    },
+    changed: {
+      subject: "تواريخكم الجديدة: {place}، {dates}",
+      title: "تغيّرت تواريخ إقامتكم",
+      lead: "تغيّر حجزكم. تحل هذه الرسالة محل الرسالة السابقة.",
+    },
+    page: {
+      button: "افتحوا صفحة حجزكم",
+      what: "يمكنكم هناك إخبارنا بموعد وصولكم ومراسلتنا والدفع. وتجدون فيها أيضًا دليل المكان، ورمز الباب عندما يحين الوقت.",
+      calendar: "الملف المرفق يضيف إقامتكم إلى تقويمكم.",
+    },
+    cancelled: {
+      subject: "أُلغي الحجز: {place}، {dates}",
+      title: "أُلغي حجزكم",
+      lead: "أُلغيت إقامتكم في {place}، {dates}. نأمل أن نستقبلكم في مرة أخرى.",
+      back: "يعود المبلغ بالطريقة التي دفعتم بها. وقد يحتاج مصرفكم إلى بضعة أيام لإظهاره.",
+    },
+    received: {
+      subject: "استلمنا {amount} عن {place}",
+      title: "شكرًا على دفعتكم",
+      lead: "استلمنا {amount} عن إقامتكم في {place}، {dates}.",
+    },
+    due: {
+      subject: "{amount} للدفع عن إقامتكم في {place}",
+      title: "{amount} للدفع في موعد أقصاه {date}",
+      lead: "هذا المبلغ يخص إقامتكم في {place}، {dates}.",
+      button: "ادفعوا {amount}",
+      how: "الدفع بالبطاقة على صفحة آمنة. يستغرق دقيقة ولا يحتاج إلى حساب.",
+    },
+    reminder: {
+      subject: "تذكير: {amount} للدفع عن إقامتكم في {place}",
+      title: "لم نستلم دفعة {amount} بعد",
+      lead: "لم نستلم بعد دفعة إقامتكم في {place}، {dates}. إذا دفعتم للتو فتجاهلوا هذه الرسالة.",
+    },
+    declined: {
+      subject: "رُفضت بطاقتكم: {amount} عن {place}",
+      title: "رُفضت بطاقتكم",
+      lead: "حاولنا خصم {amount} عن إقامتكم في {place}، {dates}، ورفض مصرفكم العملية. ادفعوا من الزر أدناه، بالبطاقة نفسها أو بغيرها.",
+    },
+    abandoned: {
+      subject: "تواريخكم في {place}",
+      title: "هل ما زلتم تفكرون في {place}؟",
+      lead: "بدأتم حجزًا ابتداءً من {date} ولم تكملوه. لم يُحجز شيء بعد، فإذا كنتم لا تزالون ترغبون في المجيء يمكنكم المتابعة من هنا.",
+      button: "العودة إلى تواريخكم",
+      why: "تصلكم هذه الرسالة الوحيدة لأنكم بدأتم حجزًا لدى {brand} ووافقتم على أن نراسلكم بشأنه.",
+    },
+    message: {
+      subject: "رسالة بخصوص إقامتكم في {place}",
+      title: "رسالة من {brand}",
+      button: "الرد",
+    },
+    why: "تصلكم هذه الرسالة لأنكم حجزتم {place} لدى {brand}.",
+    answer: "يمكنكم الرد على هذه الرسالة مباشرةً.",
+    noAnswer: "لا أحد يقرأ الردود على هذه الرسالة. راسلونا من صفحة حجزكم.",
+  },
+};

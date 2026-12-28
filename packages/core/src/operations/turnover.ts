@@ -16,7 +16,6 @@ const DEFAULTS: Required<PlanningOptions> = {
   checkOutTime: "10:00",
   checkInTime: "15:00",
   midStayCadenceNights: 0,
-  cleanMinutes: 120,
   travelMinutes: 30,
 };
 
@@ -27,14 +26,19 @@ const minutes = (hhmm: string): number => {
 const hhmm = (mins: number): string =>
   `${String(Math.floor(Math.max(0, mins) / 60)).padStart(2, "0")}:${String(Math.max(0, mins) % 60).padStart(2, "0")}`;
 
+/**
+ * What makes two tasks the same one: the room, the day and what is done there. A room is turned over
+ * once a day, whether somebody arrives after it (a changeover) or not (a departure).
+ */
 export const taskKey = (t: Pick<PlannedTask, "unitId" | "date" | "type">): string =>
-  `${t.unitId}|${t.date}|${t.type}`;
+  `${t.unitId}|${t.date}|${t.type === "changeover" ? "departure" : t.type}`;
 
 /**
  * OPS-1: tasks from stays. A departure clean on every checkout date; a
  * changeover (same-day, hard window) when another stay arrives that day on the
- * same unit; a mid-stay clean per cadence for long stays. Cancelled stays plan
- * nothing. Deterministic and idempotent: same stays, same tasks.
+ * same unit; a mid-stay clean per cadence for a guest's long stay, unless they leave
+ * the next day. Cancelled stays plan nothing. Deterministic and idempotent: same stays,
+ * same tasks.
  */
 export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}): PlannedTask[] {
   const o = { ...DEFAULTS, ...opts };
@@ -46,28 +50,28 @@ export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}
     const arrivals = new Map(list.map((s) => [s.arrivalDate, s]));
     for (const s of list) {
       const arriving = arrivals.get(s.departureDate);
-      const sameDay = arriving !== undefined && arriving.bookingId !== s.bookingId;
-      const windowTo = sameDay
-        ? hhmm(minutes(o.checkInTime) - o.cleanMinutes - o.travelMinutes + o.cleanMinutes)
-        : "23:59";
+      const sameDay =
+        arriving !== undefined && (s.bookingId === null || arriving.bookingId !== s.bookingId);
+      // a late departure or an early arrival agreed with the guest squeezes the clean: the plan
+      // has to know, or the cleaner stands in front of a sleeping guest
+      const leaves = s.checkOutTime ?? o.checkOutTime;
+      const enters = arriving?.checkInTime ?? o.checkInTime;
+      const windowTo = sameDay ? hhmm(minutes(enters) - o.travelMinutes) : "23:59";
       const task: PlannedTask = {
         unitId,
         date: s.departureDate,
         type: sameDay ? "changeover" : "departure",
-        windowFrom: o.checkOutTime,
-        windowTo: sameDay
-          ? minutes(windowTo) > minutes(o.checkOutTime)
-            ? windowTo
-            : o.checkInTime
-          : windowTo,
+        windowFrom: leaves,
+        windowTo: sameDay ? (minutes(windowTo) > minutes(leaves) ? windowTo : enters) : windowTo,
         isSameDay: sameDay,
         departingBookingId: s.bookingId,
         arrivingBookingId: arriving?.bookingId ?? null,
       };
       out.set(taskKey(task), task);
-      if (o.midStayCadenceNights > 0) {
+      if (o.midStayCadenceNights > 0 && s.bookingId !== null) {
         const nights = LocalDate.parse(s.arrivalDate).daysUntil(LocalDate.parse(s.departureDate));
-        for (let n = o.midStayCadenceNights; n < nights; n += o.midStayCadenceNights) {
+        const last = nights - Math.min(2, o.midStayCadenceNights);
+        for (let n = o.midStayCadenceNights; n <= last; n += o.midStayCadenceNights) {
           const date = LocalDate.parse(s.arrivalDate).plusDays(n).toString();
           const mid: PlannedTask = {
             unitId,
@@ -93,44 +97,49 @@ export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}
 }
 
 const sameShape = (a: PlannedTask, b: PlannedTask): boolean =>
+  a.type === b.type &&
   a.windowFrom === b.windowFrom &&
   a.windowTo === b.windowTo &&
   a.isSameDay === b.isSameDay &&
   a.departingBookingId === b.departingBookingId &&
   a.arrivingBookingId === b.arrivingBookingId;
 
+const over = (t: ExistingTask): boolean => t.state === "done" || t.state === "inspected";
+
 /**
- * OPS-3: re-plan after a revision. Tasks keyed by (unit, date, type): missing
- * ones are created, obsolete open ones cancelled, kept ones reported as changed
- * when their window or bookings moved so the assignee is told exactly what changed.
- * Finished tasks are never touched.
+ * OPS-3, OPS-11: re-plan after a revision. Tasks are the same by `taskKey`: missing ones are
+ * created, whatever was cancelled there before; open ones that nothing needs any more are cancelled;
+ * kept ones keep their person and are reported as changed when their hours, their bookings or what
+ * they are moved, so that whoever has them is told. Finished tasks are never touched, and a room
+ * that was cleaned that day is not cleaned again; nor is one of which somebody said that it needs
+ * no clean when that guest leaves.
  */
 export function reconcileTasks(
   existing: readonly ExistingTask[],
   planned: readonly PlannedTask[],
 ): ReplanResult {
   const result: ReplanResult = { create: [], cancel: [], changed: [], unchanged: [] };
-  const open = new Map(
-    existing
-      .filter((t) => t.state !== "cancelled" && t.state !== "done" && t.state !== "inspected")
-      .map((t) => [taskKey(t), t]),
+  const finished = new Set(existing.filter(over).map(taskKey));
+  const leaves = (t: PlannedTask): string => `${taskKey(t)}|${t.departingBookingId ?? ""}`;
+  const skipped = new Set(existing.filter((t) => t.skipped).map(leaves));
+  const wanted = new Map(
+    planned
+      .filter((p) => !finished.has(taskKey(p)) && !skipped.has(leaves(p)))
+      .map((p) => [taskKey(p), p]),
   );
-  const seen = new Set<string>();
-  for (const p of planned) {
-    const key = taskKey(p);
-    seen.add(key);
-    const cur = open.get(key);
-    if (!cur) {
-      if (
-        !existing.some((t) => taskKey(t) === key && (t.state === "done" || t.state === "inspected"))
-      )
-        result.create.push(p);
+  const open = existing.filter((t) => t.state !== "cancelled" && !over(t));
+  // of two for the same room and day, the one somebody has stays
+  for (const cur of open.sort((a, b) => Number(!a.assigneeId) - Number(!b.assigneeId))) {
+    const next = wanted.get(taskKey(cur));
+    if (!next) {
+      result.cancel.push(cur);
       continue;
     }
-    if (sameShape(cur, p)) result.unchanged.push(cur);
-    else result.changed.push({ task: cur, next: p });
+    wanted.delete(taskKey(cur));
+    if (sameShape(cur, next)) result.unchanged.push(cur);
+    else result.changed.push({ task: cur, next });
   }
-  for (const [key, t] of open) if (!seen.has(key)) result.cancel.push(t);
+  result.create.push(...wanted.values());
   return result;
 }
 

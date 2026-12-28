@@ -70,6 +70,8 @@ gross booking revenue (nights in period, per BookingRoomDay)
   and anomaly flags) → `approved` → `sent` (PDF + portal + email) → `paid`.
   Approval is `statement:approve`; sending can be automated after N days if the org
   enables it.
+  The owner's email leaves once the statement is saved as sent, in the manager's name, with the
+  period, the net amount and a button to the portal ([09 §9.5a](./09-messaging-and-inbox.md)).
 - **STMT-6** Statements render in the owner's locale and the agreement's currency;
   when property currency differs, the conversion date and rate are printed.
 - **STMT-7** Consolidated statements for owners with multiple properties, with
@@ -91,7 +93,9 @@ gross booking revenue (nights in period, per BookingRoomDay)
 ## 17.3 Expenses
 
 - Captured in the field ([08 §8.8](./08-operations-and-turnover.md#88-maintenance))
-  with photographed receipts, or entered by finance, or imported (CSV).
+  with photographed receipts, or entered by finance, or imported (CSV). A repair has at most one
+  expense, linked to it (`maintenance_issue_id`), which follows its cost until somebody approves or
+  rejects it.
 - Categorised; `rebillable` flag per the agreement's deductible rules, suggested
   automatically, overridable with a reason.
 - **EXP-1** Approval (`expense:approve`) is required before an expense reaches a
@@ -113,11 +117,17 @@ gross booking revenue (nights in period, per BookingRoomDay)
   the statement and the portal. Failures alert `finance` with the provider reason.
 - **PAY-3** Minimum-threshold and hold-back rules from the agreement are applied
   and itemised on the statement.
+- **PAY-4** An order to pay stands for two days. One that nobody carried out by then (a worker that
+  was off) MUST NOT be carried out later by itself, because the owner may have been paid another way:
+  the payout fails with "never sent" and can be paid again from the statement. A transfer recorded by
+  hand moves no money and is written down whenever its turn comes. A failed payout asks for somebody
+  until a later one for the same statement takes its place.
 
 ## 17.5 The owner portal
 
 Scoped hard to the `owner` role (`⊙` rows only, RBAC-9). Mobile-first, magic-link
-login, in the owner's language.
+login, in the owner's language. Which places are theirs comes from the grant on their own group,
+read with every request, never from the browser.
 
 | Area | Contents |
 |---|---|
@@ -133,7 +143,8 @@ login, in the owner's language.
   details, staff identities beyond a display name, or manager-side margins beyond
   what the agreement discloses.
 - **PORT-2** Owner actions (block dates, raise issue, dispute a statement) notify
-  the responsible manager and appear in the audit log like any other actor.
+  the people who can act on them ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)) and appear in
+  the audit log like any other actor.
 - **PORT-3** An owner blocking dates pushes availability changes through the normal
   ARI pipeline — an owner stay is distribution-relevant inventory, not a note. The
   portal asks for the first and the last night (the block ends the morning after the
@@ -167,8 +178,12 @@ Deferred, but the statement data model already supports it.
   and OTA-withheld taxes are allocated over all its nights by amount, so a night's share is the
   same whichever period bills it; the cleaning fee (a service named "clean…") sits on the first
   night. Commission is `actual` when the booking reports it; otherwise an `estimate` at the
-  channel's usual rate (Booking.com 15 %, Airbnb 3 %, Expedia 18 %), labelled on the line and
-  counted in the review flags.
+  channel's usual rate (Airbnb 15.5 %, Booking.com 15 %, Vrbo 12 %, Expedia 18 %: what they keep
+  from hosts with connected software since autumn 2026), labelled on the line and
+  counted in the review flags. For a stay sold here the cleaning fee and the taxes are read from the
+  booking's own terms ([10 §10.2b](./10-booking-engine.md#102b-what-a-direct-stay-costs)). Until
+  December 2026 no statement carried a cleaning fee or a withheld tax; the next statement of a period
+  that was already sent says the difference as a restatement (STMT-4).
 - **Basis.** `net_of_tax` uses the taxes the OTA withheld; inclusive taxes are not yet separated.
 - **Models.** `fixed_fee` and `guaranteed_rent` are prorated by the segment's share of the period's
   days; under guaranteed rent the fee line is whatever keeps the owner at the rent, positive when
@@ -188,7 +203,9 @@ Deferred, but the statement data model already supports it.
 - **Payouts.** `PayoutProvider` port with `FakePayoutProvider` and a Stripe Connect adapter over
   the REST API (unit-tested with a fake transport; no live account). `payout:execute` is step-up
   gated by the matrix; above `payout_four_eyes_minor` (default 5,000.00) the payout waits for a
-  second person. Manual bank transfers record a reference and mark the statement paid.
+  second person. Manual bank transfers record a reference and mark the statement paid. The worker
+  carries out an approved payout and tries again for half an hour when the provider cannot be
+  reached (`payout.execute`); a payout that is no longer pending is left alone.
 - **Portal.** The `owner` role on the owner's own group (spec 02 §2.1), magic-link sign-in, every
   read scoped through `owner.user_id` (OWN-3). Owner stays go through `unit_block` and the ARI
   pipeline (PORT-3); disputes open an inbox thread tagged `dispute` and set `dispute_state`

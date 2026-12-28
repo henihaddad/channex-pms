@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { kpis, KPI_DICTIONARY, type KpiDefinition, type KpiKey } from "@pms/core";
-import { DrizzleMessagingRepository, type AlertRow, type PropertyLeagueRow } from "@pms/db";
+import { rawRows, sql, type AlertRow, type PropertyLeagueRow } from "@pms/db";
 import {
   dashboardKpis,
   REPORT_CATALOGUE,
@@ -19,39 +19,29 @@ import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import { analytics, dashboardRole, monthWindow, type DashboardRole } from "@/server/analytics";
+import { portfolioToday, portfolioZone } from "@/server/portfolio-day";
+import { rightsOf } from "@/server/rights";
+import { decimalToMinor } from "@/lib/amounts";
 
 const org = { scope: "organization" as const, audit: false };
-const today = () => new Date().toISOString().slice(0, 10);
 
-export interface DashboardData {
+export interface MonthData {
   role: DashboardRole;
-  today: string;
+  /** The time zone the freshness of the figures is told in. */
+  zone: string;
   month: DashboardKpis;
-  board: Awaited<ReturnType<ReturnType<typeof analytics>["today"]>>;
-  queue: Awaited<ReturnType<ReturnType<typeof analytics>["actionQueue"]>>;
-  details: Awaited<ReturnType<ReturnType<typeof analytics>["todayDetails"]>>;
-  next7: Array<{ date: string; occupancyBps: number | null }>;
   league: Array<PropertyLeagueRow & { kpi: ReturnType<typeof kpis>; outlier: boolean }>;
-  alerts: AlertRow[];
-  inbox: { needsReply: number; breaching: number };
-  dictionary: Record<KpiKey, KpiDefinition>;
-  properties: Array<{ id: string; title: string }>;
 }
 
-/** Every role dashboard reads the same rollups (spec 11 §11.2); widgets the role cannot see are simply not rendered. */
-export const loadDashboard = withPermission<[{ propertyId?: string | null }], DashboardData>(
+/** This month's numbers and the property league table (spec 11 §11.2), off the rollups. */
+export const loadMonth = withPermission<[{ propertyId?: string | null }], MonthData>(
   "report:read",
   org,
   async (ctx, f) => {
-    const c = await container();
     const repo = analytics(ctx);
-    const t = today();
+    const t = await portfolioToday(ctx);
     const w = monthWindow(t);
     const ids = f.propertyId ? [f.propertyId] : null;
-    const month = await dashboardKpis(ctx.tx, ctx.orgId, { ...w, propertyIds: ids, today: t });
-    const next = await repo.daily({ from: t, to: shift(t, 7), propertyIds: ids });
-    const byDate = new Map<string, typeof next>();
-    for (const r of next) byDate.set(r.date, [...(byDate.get(r.date) ?? []), r]);
     const league = (await repo.league(w.from, w.to)).map((p) => ({
       ...p,
       kpi: kpis(p.facts),
@@ -62,23 +52,11 @@ export const loadDashboard = withPermission<[{ propertyId?: string | null }], Da
       const ly = kpis(lastYear.filter((x) => x.propertyId === p.propertyId));
       p.outlier = ly.roomRevenueMinor > 0 && p.kpi.roomRevenueMinor < ly.roomRevenueMinor * 0.9;
     }
-    const msgs = new DrizzleMessagingRepository(ctx.tx, ctx.orgId, c.crypto);
-    const counts = await msgs.counts(ctx.userId, new Date().toISOString());
     return {
       role: await dashboardRole(ctx),
-      today: t,
-      month,
-      board: await repo.today(t, ids),
-      queue: await repo.actionQueue(t),
-      details: await repo.todayDetails(t, ids),
-      next7: [...byDate.entries()]
-        .sort()
-        .map(([date, rows]) => ({ date, occupancyBps: kpis(rows).occupancyBps })),
+      zone: await portfolioZone(ctx),
+      month: await dashboardKpis(ctx.tx, ctx.orgId, { ...w, propertyIds: ids, today: t }),
       league: league.sort((a, b) => (b.kpi.revparMinor ?? -1) - (a.kpi.revparMinor ?? -1)),
-      alerts: await repo.alerts("open", 10),
-      inbox: { needsReply: counts.needsReply, breaching: counts.breaching },
-      dictionary: KPI_DICTIONARY as Record<KpiKey, KpiDefinition>,
-      properties: league.map((p) => ({ id: p.propertyId, title: p.title })),
     };
   },
 );
@@ -95,7 +73,7 @@ export const loadReportsOverview = withPermission<
   ReportsOverview & { dictionary: Record<KpiKey, KpiDefinition> }
 >("report:read", org, async (ctx, f) => ({
   ...(await reportsOverview(ctx.tx, ctx.orgId, {
-    today: today(),
+    today: await portfolioToday(ctx),
     days: [7, 30, 90, 365].includes(f.days) ? f.days : 30,
     propertyIds: f.propertyId ? [f.propertyId] : null,
   })),
@@ -107,7 +85,7 @@ export const refreshRollupsAction = withPermission<[FormData], void>(
   "report:read",
   { scope: "organization" },
   async (ctx) => {
-    const t = today();
+    const t = await portfolioToday(ctx);
     await rollup(
       {
         db: (await container()).db.db,
@@ -125,20 +103,31 @@ export const refreshRollupsAction = withPermission<[FormData], void>(
   },
 );
 
-export const listReports = withPermission<
-  [],
-  {
-    catalogue: ReportDefinition[];
-    schedules: Awaited<ReturnType<ReturnType<typeof analytics>["schedules"]>>;
-    properties: Array<{ id: string; title: string }>;
-  }
->("report:read", org, async (ctx) => {
+export interface ReportsList {
+  /** The reports this person may run. */
+  catalogue: ReportDefinition[];
+  schedules: Awaited<ReturnType<ReturnType<typeof analytics>["schedules"]>>;
+  properties: Array<{ id: string; title: string }>;
+  today: string;
+  /** A file or a mail with a report is an export (spec 02 §2.4). */
+  mayExport: boolean;
+  mayBudget: boolean;
+  mayExportAll: boolean;
+}
+
+export const listReports = withPermission<[], ReportsList>("report:read", org, async (ctx) => {
   const repo = analytics(ctx);
-  const league = await repo.league(today(), today());
+  const today = await portfolioToday(ctx);
+  const league = await repo.league(today, today);
+  const may = await rightsOf(ctx);
   return {
-    catalogue: REPORT_CATALOGUE,
-    schedules: await repo.schedules(),
+    catalogue: REPORT_CATALOGUE.filter((r) => may(r.permission)),
+    schedules: may("export:execute") ? await repo.schedules() : [],
     properties: league.map((p) => ({ id: p.propertyId, title: p.title })),
+    today,
+    mayExport: may("export:execute"),
+    mayBudget: may("report:read_financial"),
+    mayExportAll: may("billing:read"),
   };
 });
 
@@ -189,12 +178,15 @@ export const runFinancialReport = withPermission<[z.infer<typeof filtersSchema>]
 );
 
 export const saveScheduleAction = withPermission<[FormData], void>(
-  "report:read",
+  "export:execute",
   {
     scope: "organization",
     subject: (fd) => ({ kind: "report_schedule", id: String(fd.get("reportKey")) }),
   },
   async (ctx, fd) => {
+    const def = await gatedReport(ctx, String(fd.get("reportKey")));
+    if (!(await rightsOf(ctx))(def.permission))
+      throw new HttpProblem(403, "financial", "This is a financial report");
     const recipients = String(fd.get("recipients") ?? "")
       .split(/[,\s]+/)
       .map((x) => x.trim())
@@ -203,8 +195,8 @@ export const saveScheduleAction = withPermission<[FormData], void>(
       throw new HttpProblem(422, "recipients", "Add at least one email address");
     const cadence = String(fd.get("cadence") ?? "weekly");
     await analytics(ctx).saveSchedule({
-      reportKey: String(fd.get("reportKey")),
-      name: String(fd.get("name") ?? "") || String(fd.get("reportKey")),
+      reportKey: def.key,
+      name: String(fd.get("name") ?? "") || def.name,
       filters: fd.get("propertyId") ? { propertyId: String(fd.get("propertyId")) } : {},
       recipients,
       cadence: cadence === "daily" ? "daily" : cadence === "monthly" ? "monthly" : "weekly",
@@ -216,7 +208,7 @@ export const saveScheduleAction = withPermission<[FormData], void>(
 );
 
 export const deleteScheduleAction = withPermission<[FormData], void>(
-  "report:read",
+  "export:execute",
   {
     scope: "organization",
     subject: (fd) => ({ kind: "report_schedule", id: String(fd.get("id")) }),
@@ -236,10 +228,18 @@ export const saveBudgetAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     const month = String(fd.get("month") ?? "");
     if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpProblem(422, "month", "Pick a month");
+    const propertyId = String(fd.get("propertyId"));
+    const [place] = await rawRows<{ currency: string }>(
+      ctx.tx,
+      sql`select currency from property where id = ${propertyId}`,
+    );
+    const roomRevenueMinor = decimalToMinor(String(fd.get("roomRevenue") ?? ""), place!.currency);
+    if (roomRevenueMinor === null || roomRevenueMinor === undefined)
+      throw new HttpProblem(422, "amount", "The revenue is not an amount");
     await analytics(ctx).upsertBudget({
-      propertyId: String(fd.get("propertyId")),
+      propertyId,
       month: `${month}-01`,
-      roomRevenueMinor: Math.round(Number(fd.get("roomRevenue") ?? 0) * 100),
+      roomRevenueMinor,
       occupancyBps: fd.get("occupancy") ? Math.round(Number(fd.get("occupancy")) * 100) : null,
       createdBy: ctx.userId,
     });

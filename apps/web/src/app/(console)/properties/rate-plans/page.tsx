@@ -29,17 +29,18 @@ export default async function RatePlansPage() {
         testId="rate-plans-table"
         columns={[
           t("cols.property"),
-          t("cols.ratePlan"),
-          t("cols.roomType"),
-          { label: t("cols.rateTonight"), align: "end" },
+          { label: t("cols.ratePlan"), card: "meta" },
+          { label: t("cols.roomType"), card: "meta" },
+          { label: t("cols.rateTonight"), align: "end", card: "aside" },
           { label: t("cols.minStay"), align: "end" },
-          t("cols.channels"),
+          { label: t("cols.channels"), card: "wide" },
         ]}
         empty={t("tabs.plansEmpty")}
         rows={inv.ratePlans.map((rp) => [
           <Link
             key="p"
             href={`/properties/${rp.propertyId}`}
+            data-row
             className="font-semibold text-foreground hover:underline"
           >
             {rp.propertyTitle}

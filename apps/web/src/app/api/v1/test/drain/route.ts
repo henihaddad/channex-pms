@@ -11,31 +11,48 @@ import {
 import { withIdMap } from "@pms/connectivity";
 import {
   closeThreadRemote,
+  collectDuePayments,
   deliverRequestDecision,
   computeAlerts,
   deliverOutbound,
+  deriveAvailability,
   executePayout,
   nightlyRollups,
   generateDueStatements,
   pollPayouts,
   escalateTurnovers,
   expireHolds,
+  followAgreedTimes,
+  followRoomChange,
   closeBillingPeriods,
   deliverPluginEvents,
   meterUsage,
+  moveBookingRules,
   runDunning,
   runExports,
   markLiveIfSynced,
+  memoryLease,
   orgsWithAutomation,
   pollRequests,
   pollReviews,
   pollThreads,
   runAutomation,
+  runInbox,
   pollChannelHealth,
+  processBookings,
   propertiesToProvision,
+  refundAsked,
+  planAllPlaces,
   replanOperations,
   runDailyCloses,
   runProvisioning,
+  sendChannelReport,
+  sendListingFees,
+  sendMarkup,
+  fetchEarlier,
+  sendAccountMail,
+  sendConfirmation,
+  tellPeople,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
 import { container } from "@/server/container";
@@ -58,8 +75,12 @@ export const POST = publicRoute("test_hook", async (req) => {
     rollups?: boolean;
     /** Test-only: expire every live hold now instead of in 15 minutes (BE-5 without waiting). */
     expireHoldsNow?: boolean;
+    /** Collect every amount that is due by now, as the worker does four times an hour (PAY-8). */
+    collectDue?: boolean;
     /** spec 12: metering, billing close, dunning, plugin deliveries and exports for the org. */
     platform?: boolean;
+    /** Send every push and mail of the bell now instead of after its wait (NOTIFY-5). */
+    noticesNow?: boolean;
   };
   const log = c.log.child({ hook: "drain" });
   let provisioned = 0;
@@ -94,13 +115,18 @@ export const POST = publicRoute("test_hook", async (req) => {
       1000,
     ),
   );
-  const opsDeps = { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log };
+  const opsDeps = { db: c.db.db, clock: c.clock, crypto: c.crypto, log };
   let replanned = 0;
+  // the same consumers, in the same order, as the worker (packages/jobs worker/runtime.ts)
   for (const e of events)
     if (e.type === "booking.revision_applied") {
+      await deriveAvailability(c.db.db, e, log, Date.now());
       await replanOperations(opsDeps, e);
       replanned++;
-    }
+    } else if (e.type === "booking.room_changed") await followRoomChange(opsDeps, e);
+    else if (e.type === "booking.times_agreed") await followAgreedTimes(opsDeps, e);
+  // spec 06 §6.4: rules saved for many places, and the lines the day has moved
+  await moveBookingRules(opsDeps);
   const escalations = await escalateTurnovers(opsDeps);
   // spec 09: mirror threads and reviews, run automation, deliver what the console queued
   const messagingDeps = {
@@ -110,6 +136,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     crypto: c.crypto,
     log,
     mailer: c.mailer,
+    appUrl: c.config.NEXT_PUBLIC_APP_URL,
   };
   for (const e of events)
     if (e.type === "request.resolve") {
@@ -127,14 +154,15 @@ export const POST = publicRoute("test_hook", async (req) => {
   const messages = await pollThreads(messagingDeps, body.orgId);
   const reviews = await pollReviews(messagingDeps, body.orgId);
   const requests = await pollRequests(messagingDeps, body.orgId);
-  const automation = { sent: 0, skipped: 0, failed: 0 };
+  const automation = { sent: 0, held: 0, skipped: 0 };
   for (const orgId of await orgsWithAutomation(c.db.db)) {
     if (body.orgId && orgId !== body.orgId) continue;
     const r = await runAutomation(messagingDeps, orgId);
     automation.sent += r.sent;
+    automation.held += r.held;
     automation.skipped += r.skipped;
-    automation.failed += r.failed;
   }
+  const inbox = body.orgId ? await runInbox(messagingDeps, body.orgId) : null;
   const delivered = body.orgId ? await deliverOutbound(messagingDeps, body.orgId) : null;
   // spec 17: payouts queued by the console run here in tests; statements sweep on request
   const ownerDeps = {
@@ -142,13 +170,13 @@ export const POST = publicRoute("test_hook", async (req) => {
     clock: c.clock,
     crypto: c.crypto,
     log,
-    mailer: c.mailer,
     payouts: c.payouts,
   };
   let payouts = 0;
   for (const e of events)
     if (e.type === "payout.execute") {
-      await executePayout(ownerDeps, e.orgId, (e.payload as { payoutId: string }).payoutId);
+      const { payoutId } = e.payload as { payoutId: string };
+      await executePayout(ownerDeps, e.orgId, payoutId, e.occurredAt);
       payouts++;
     }
   if (c.payouts instanceof FakePayoutProvider) c.payouts.settle();
@@ -162,21 +190,62 @@ export const POST = publicRoute("test_hook", async (req) => {
   // spec 10: holds expire on request so the funnel's BE-5 path can be asserted without the worker
   if (body.expireHoldsNow && body.orgId)
     await asSystem(c.db.db, body.orgId, (tx) =>
-      tx.execute(sql`update booking_hold set expires_at = now() where state = 'held'`),
+      tx.execute(
+        sql`update booking_hold set expires_at = now() - interval '1 second' where state = 'held'`,
+      ),
     );
-  const holds = await expireHolds(
-    {
-      db: c.db.db,
-      clock: c.clock,
-      crypto: c.crypto,
-      log,
-      mailer: c.mailer,
-      payments: c.payments,
-      lock: c.lock,
-      appUrl: c.config.NEXT_PUBLIC_APP_URL,
-    },
-    body.orgId,
-  );
+  const engine = {
+    db: c.db.db,
+    clock: c.clock,
+    crypto: c.crypto,
+    log,
+    mailer: c.mailer,
+    payments: c.payments,
+    appUrl: c.config.NEXT_PUBLIC_APP_URL,
+  };
+  const holds = await expireHolds(engine, body.orgId);
+  // PAY-9: what a cancellation left to give back; PAY-8: what is due by now
+  let refundedMinor = 0;
+  for (const e of events)
+    if (e.type === "payment.refund") refundedMinor += (await refundAsked(engine, e)).refundedMinor;
+    else if (e.type === "guest.confirmation") await sendConfirmation(engine, e);
+    else if (e.type === "account.mail") await sendAccountMail(engine, e);
+  // spec 08 §8.4: what a channel is told about a booking, and the cancellation that comes of it
+  let told = 0;
+  for (const e of events)
+    if (e.type === "channel.report") {
+      await sendChannelReport({ db: c.db.db, provider: c.provider, clock: c.clock, log }, e);
+      const [at] = await asSystem(c.db.db, e.orgId, (tx) =>
+        rawRows<{ propertyId: string }>(
+          tx,
+          sql`select property_id as "propertyId" from booking where id = ${e.aggregate.id}`,
+        ),
+      );
+      if (at) {
+        const idMap = await asSystem(c.db.db, e.orgId, (tx) =>
+          new DrizzlePropertyRepository(tx, e.orgId).idMap(at.propertyId),
+        );
+        await processBookings(
+          { ...opsDeps, provider: withIdMap(c.provider, idMap) },
+          { orgId: e.orgId, propertyId: at.propertyId, reason: "webhook" },
+          e.dedupeKey,
+        );
+      }
+      told++;
+    }
+  // the fees set here on their way to Airbnb (spec 10 §10.2b), and each channel's markup (06 §6.6)
+  for (const e of events)
+    if (e.type === "listing.fees")
+      await sendListingFees({ db: c.db.db, provider: c.provider, clock: c.clock, log }, e);
+    else if (e.type === "channel.markup")
+      await sendMarkup(
+        { db: c.db.db, provider: c.provider, clock: c.clock, log, lease: memoryLease() },
+        e,
+      );
+    else if (e.type === "channel.earlier")
+      await fetchEarlier({ db: c.db.db, provider: c.provider, clock: c.clock, log }, e);
+    else if (e.type === "cleaning.plan") await planAllPlaces(opsDeps, e.orgId);
+  const collected = body.collectDue ? await collectDuePayments(engine) : null;
   let platform: Record<string, unknown> | null = null;
   if (body.platform && body.orgId) {
     const platformDeps = {
@@ -184,9 +253,7 @@ export const POST = publicRoute("test_hook", async (req) => {
       clock: c.clock,
       crypto: c.crypto,
       log,
-      mailer: c.mailer,
       billing: c.billing,
-      appUrl: c.config.NEXT_PUBLIC_APP_URL,
     };
     platform = {
       metered: await meterUsage(platformDeps, body.orgId),
@@ -232,6 +299,16 @@ export const POST = publicRoute("test_hook", async (req) => {
     clock: c.clock,
     log,
   });
+  // spec 09 §9.11: whoever is to be told of all this
+  const noticeDeps = { ...messagingDeps, push: c.push };
+  let notices = body.orgId ? await tellPeople(noticeDeps, body.orgId) : null;
+  if (body.orgId && body.noticesNow) {
+    await asSystem(c.db.db, body.orgId, (tx) =>
+      tx.execute(sql`update notification set push_at = case when push_at is null then null else now() end,
+        mail_at = case when mail_at is null then null else now() end where org_id = ${body.orgId} and seen_at is null`),
+    );
+    notices = await tellPeople(noticeDeps, body.orgId);
+  }
   return Response.json({
     provisioned,
     published,
@@ -245,6 +322,7 @@ export const POST = publicRoute("test_hook", async (req) => {
     reviews,
     requests,
     automation,
+    inbox,
     delivered,
     payouts,
     payoutPoll,
@@ -252,6 +330,10 @@ export const POST = publicRoute("test_hook", async (req) => {
     rollups,
     alerts,
     holds,
+    refundedMinor,
+    told,
+    collected,
     platform,
+    notices,
   });
 });

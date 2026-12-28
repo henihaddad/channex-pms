@@ -1,0 +1,527 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { ISOLATE } from "../mail/html.js";
+import { channelTitle } from "../channels/names.js";
+import {
+  afterQuiet,
+  DEFAULT_NOTICE_SETTINGS,
+  firstWords,
+  groupPushes,
+  isQuiet,
+  MAIL_AFTER_MS,
+  MAIL_ALONE_AFTER_MS,
+  manyText,
+  MESSAGE_WAITS_MS,
+  moreText,
+  NOTICE_KINDS,
+  NOTICE_TOPICS,
+  NOTICE_WORDS,
+  noticeMark,
+  noticePath,
+  openThread,
+  noticeText,
+  parseNoticeSettings,
+  testText,
+  whenToTell,
+  ACTIVE_WAITS_MS,
+  type Notice,
+  type NoticeFacts,
+  type NoticeKind,
+  type NoticeNames,
+  type NoticeWords,
+} from "./index.js";
+import { localTime } from "../shared/zone-time.js";
+
+const LANGUAGES = ["en", "fr", "ar"] as const;
+/** The sentences of the kinds: not the words shared by several, nor those a count chooses. */
+const kindsOf = (w: NoticeWords): object =>
+  Object.fromEntries(
+    Object.entries(w).filter(
+      ([k]) =>
+        ![
+          "someone",
+          "topics",
+          "many",
+          "more",
+          "mail",
+          "test",
+          "nights",
+          "bookingsNew",
+          "cleansGiven",
+        ].includes(k),
+    ),
+  );
+const NOW = Date.parse("2027-01-05T09:00:00Z");
+const names: NoticeNames = {
+  place: "Alfama Loft",
+  guest: "Camille L.",
+  who: "Ana Marques",
+  words: "The shower drips\nand the door sticks",
+  zone: "Europe/Lisbon",
+};
+const stay = {
+  bookingId: "b1",
+  channel: "BookingCom",
+  from: "2027-01-12",
+  to: "2027-01-15",
+  minor: 121_400,
+  currency: "EUR",
+} satisfies NoticeFacts;
+const clean = { date: "2027-01-08", from: "11:00", to: "15:00" };
+
+/** One of every kind, with everything it can say, and every way it can happen. */
+const EVERY: Record<NoticeKind, NoticeFacts[]> = {
+  booking_new: [stay, { ...stay, channel: null }],
+  bookings_new: [
+    {
+      count: 7,
+      each: [
+        ["AirBNB", 5],
+        [null, 2],
+      ],
+    },
+  ],
+  booking_changed: [
+    { ...stay, wasFrom: "2027-01-12", wasTo: "2027-01-14", wasMinor: 80_000 },
+    { ...stay, wasMinor: 80_000 },
+  ],
+  booking_cancelled: [stay],
+  booking_unplaced: [stay],
+  request_new: [
+    { ...stay, why: "inquiry", at: "2027-01-06T10:00:00Z" },
+    { ...stay, why: "reservation_request", at: "2027-01-06T10:00:00Z" },
+    { ...stay, why: "alteration_request" },
+  ],
+  request_ending: [{ ...stay, at: "2027-01-05T12:00:00Z", threadId: "t1" }],
+  message_new: [{ threadId: "t1", channel: "AirBNB" }],
+  message_waiting: [{ threadId: "t1", at: "2027-01-05T07:30:00Z" }],
+  review_new: [
+    { rating: 9.6, channel: "BookingCom" },
+    { why: "hidden", channel: "AirBNB" },
+  ],
+  payment_in: [stay],
+  card_refused: [
+    { ...stay, why: "again" },
+    { ...stay, why: "link" },
+    { ...stay, why: "last" },
+  ],
+  payout_failed: [{ minor: 98_050, currency: "EUR", statementId: "s1" }],
+  channel_stopped: [
+    { channel: "AirBNB", why: "off" },
+    { channel: "AirBNB", why: "listing" },
+    { channel: "AirBNB", why: "refused" },
+    { channel: "AirBNB", why: "gone" },
+  ],
+  channel_ending: [
+    { channel: "BookingCom", why: "channel", at: "2027-01-20" },
+    { why: "place", at: "2027-01-20" },
+  ],
+  sync_refused: [{ count: 3 }],
+  changeover_open: [{ clean, time: "15:00" }],
+  place_ready: [{ clean, at: "2027-01-05T08:40:00Z", next: { date: "2027-01-05", time: "15:00" } }],
+  problem_reported: [{ why: "cleaner" }, { why: "guest", threadId: "t1" }],
+  repair_done: [{}, { minor: 4500, currency: "EUR" }],
+  owner_blocked: [{ from: "2027-02-01", to: "2027-02-08" }],
+  owner_dispute: [{ from: "2026-12-01" }],
+  clean_given: [{ clean, sameDay: true }, { clean }],
+  cleans_given: [
+    { clean, count: 5 },
+    { clean: { ...clean, to: "23:59" }, count: 2 },
+  ],
+  clean_changed: [{ clean, wasClean: { date: "2027-01-09", from: "11:00", to: "16:00" } }],
+  clean_gone: [
+    { clean, why: "unneeded" },
+    { clean, why: "other" },
+    { clean, why: "taken" },
+  ],
+  repair_given: [{}],
+};
+const every = (Object.keys(EVERY) as NoticeKind[]).flatMap((kind) =>
+  EVERY[kind].map((facts): Notice => ({ kind, facts, subjectId: "s1" })),
+);
+/** Without the marks around values, and with the spaces French holds together as plain ones. */
+const plain = (s: string): string =>
+  s.replaceAll(ISOLATE.open, "").replaceAll(ISOLATE.close, "").replaceAll("\u00a0", " ");
+/** Why a payout failed, where the reason is a code. */
+const CODES = Object.keys(NOTICE_WORDS.en.payoutFailed.why);
+const en = (n: Notice, who: Partial<NoticeNames> = {}) =>
+  noticeText(n, { ...names, ...who }, "en", NOW);
+
+describe("what a notice says", () => {
+  it("has a title and a line for every kind, in every language, with nothing left open", () => {
+    for (const locale of LANGUAGES)
+      for (const n of every) {
+        const text = noticeText(n, names, locale, NOW);
+        const label = `${locale} ${n.kind} ${n.facts.why ?? ""}`;
+        for (const line of [text.title, text.body]) {
+          expect(line, label).not.toMatch(/[{}]|undefined|null|NaN|\bInvalid\b/);
+          expect(line, label).toBe(line.trim());
+          expect(plain(line), label).not.toMatch(/ {2}|\.\.|, ,|· ·|·$|^·|: *$/);
+        }
+        expect(text.title.length, label).toBeGreaterThan(3);
+        expect(text.body.length, label).toBeGreaterThan(3);
+        // the place is named, unless many places are meant or an owner's money
+        if (!["bookings_new", "payout_failed"].includes(n.kind))
+          expect(plain(`${text.title} ${text.body}`), label).toContain("Alfama Loft");
+      }
+  });
+
+  it("still reads well when nobody knows the guest, the amount or the words", () => {
+    const nobody: NoticeNames = { ...names, guest: null, who: null, words: null };
+    for (const locale of LANGUAGES)
+      for (const n of every) {
+        const { minor: _m, currency: _c, wasMinor: _w, ...rest } = n.facts;
+        const text = noticeText({ ...n, facts: rest }, nobody, locale, NOW);
+        const label = `${locale} ${n.kind}`;
+        expect(text.title.length, label).toBeGreaterThan(3);
+        for (const line of [text.title, text.body])
+          expect(plain(line), label).not.toMatch(/[{}]|undefined|null| {2}|· ·|·$|^·/);
+      }
+  });
+
+  it("uses every sentence there is", () => {
+    const flat = (o: object): string[] =>
+      Object.values(o).flatMap((v: unknown) =>
+        typeof v === "string" ? [v] : flat(v as Record<string, unknown>),
+      );
+    for (const locale of LANGUAGES) {
+      const w = NOTICE_WORDS[locale];
+      const said = every
+        .flatMap((n) =>
+          [names, { ...names, words: null }, ...CODES.map((words) => ({ ...names, words }))].map(
+            (x) => noticeText(n, x, locale, NOW),
+          ),
+        )
+        .flatMap((x) => [x.title, x.body])
+        .map(plain)
+        .join("\n");
+      const ones = kindsOf(w);
+      for (const sentence of flat(ones)) {
+        // what stands before, between and after the values must appear as written
+        for (const piece of sentence.split(/\{\w+\}/).map((x) => x.trim()))
+          if (piece.length > 3) expect(said, `${locale}: ${sentence}`).toContain(piece);
+      }
+      // the same values in every language
+      const values = (s: string): string[] =>
+        [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
+      const english = flat(kindsOf(NOTICE_WORDS.en));
+      flat(ones).forEach((s, i) =>
+        expect(values(s), `${locale}: ${s}`).toEqual(values(english[i]!)),
+      );
+    }
+  });
+
+  it("says it like a person would", () => {
+    const say = (kind: NoticeKind, i = 0) => en({ kind, facts: EVERY[kind][i]!, subjectId: "s1" });
+    expect(say("booking_new")).toEqual({
+      title: "New booking: Alfama Loft",
+      body: "Camille L. · 12–15 January · 3 nights · €1,214 · Booking.com",
+    });
+    expect(say("booking_new", 1).body).toMatch(/€1,214 · direct$/);
+    expect(say("bookings_new")).toEqual({
+      title: "7 new bookings",
+      body: "Airbnb 5 · direct 2",
+    });
+    expect(say("booking_changed").body).toBe(
+      "Camille L. · 12–15 January instead of 12–14 January · €1,214 instead of €800",
+    );
+    expect(say("booking_changed", 1).body).toBe(
+      "Camille L. · 12–15 January · €1,214 instead of €800",
+    );
+    expect(say("booking_cancelled").body).toBe(
+      "Camille L. · 12–15 January · Booking.com. These nights are free again.",
+    );
+    expect(say("request_new")).toEqual({
+      title: "Question before booking: Alfama Loft",
+      body: "Camille L. · 12–15 January. Answer by Wed 6 Jan, 10:00.",
+    });
+    expect(say("request_ending").title).toBe("Answer by 12:00: Alfama Loft");
+    expect(say("message_new")).toEqual({
+      title: "Camille L. · Alfama Loft",
+      body: "The shower drips and the door sticks",
+    });
+    expect(say("message_waiting").body).toBe("Alfama Loft, since 07:30");
+    expect(say("review_new").title).toBe("★★★★★ Alfama Loft");
+    expect(say("review_new", 1).title).toBe("Camille L. reviewed Alfama Loft");
+    expect(say("card_refused").body).toBe(
+      "Camille L. · Alfama Loft · 12–15 January. We try again tomorrow.",
+    );
+    const payout = (words: string) =>
+      en({ kind: "payout_failed", facts: EVERY.payout_failed[0]!, subjectId: "s1" }, { words });
+    expect(payout("account_closed")).toEqual({
+      title: "The payout to Ana Marques failed",
+      body: "€980.50 · The owner's bank account is closed.",
+    });
+    expect(payout("No such account").body).toBe("€980.50 · No such account");
+    expect(payout("err_4711").body).toBe("€980.50");
+    expect(say("changeover_open").body).toBe(
+      "Fri 8 Jan: one guest leaves, the next comes at 15:00.",
+    );
+    expect(say("place_ready").body).toBe(
+      "Ana Marques finished at 08:40 · next guest Tue 5 Jan, 15:00",
+    );
+    expect(say("problem_reported", 1).body).toBe(
+      "Camille L.: The shower drips and the door sticks",
+    );
+    expect(say("clean_given").body).toBe(
+      "Fri 8 Jan, 11:00–15:00. The next guest comes the same day.",
+    );
+    // nobody comes that day
+    expect(say("cleans_given", 1).body).toBe("First: Alfama Loft, Fri 8 Jan, from 11:00");
+    expect(say("clean_changed").body).toBe(
+      "Now Fri 8 Jan, 11:00–15:00. It was Sat 9 Jan, 11:00–16:00.",
+    );
+  });
+
+  it("reads an hour on the clock of the place, and names the day when it is not today", () => {
+    const at = (iso: string, zone: string) =>
+      en({ kind: "message_waiting", facts: { at: iso }, subjectId: "t" }, { zone }).body;
+    expect(at("2027-01-05T08:30:00Z", "Africa/Tunis")).toBe("Alfama Loft, since 09:30");
+    expect(at("2027-01-04T23:30:00Z", "Europe/Lisbon")).toBe("Alfama Loft, since Mon 4 Jan, 23:30");
+    expect(at("2027-01-04T23:30:00Z", "Africa/Tunis")).toBe("Alfama Loft, since 00:30");
+  });
+
+  it("counts in Arabic the six ways it needs", () => {
+    const n = (count: number) =>
+      plain(
+        noticeText({ kind: "bookings_new", facts: { count }, subjectId: "x" }, names, "ar", NOW)
+          .title,
+      );
+    expect([1, 2, 5, 11, 100].map(n)).toEqual([
+      "حجز جديد",
+      "حجزان جديدان",
+      "5 حجوزات جديدة",
+      "11 حجزًا جديدًا",
+      "100 حجز جديد",
+    ]);
+  });
+
+  it("shortens somebody's words between two words, on one line", () => {
+    expect(firstWords("Hello\n\nthere")).toBe("Hello there");
+    const long = "We would love to stay a little longer, ".repeat(8);
+    const cut = firstWords(long);
+    expect(cut.length).toBeLessThanOrEqual(161);
+    expect(cut).toMatch(/[a-z]…$/);
+    expect(firstWords("x".repeat(400))).toHaveLength(161);
+  });
+
+  it("sums up several on a phone, and in a subject", () => {
+    expect(manyText(["bookings", "messages", "bookings"], "en")).toEqual({
+      title: "3 new things",
+      body: "Bookings 2 · Messages 1",
+    });
+    expect(plain(manyText(["bookings", "messages"], "ar").title)).toBe("شيئان جديدان");
+    expect(moreText("New booking: Alfama Loft", 0, "en")).toBe("New booking: Alfama Loft");
+    expect(moreText("New booking: Alfama Loft", 3, "en")).toBe(
+      "New booking: Alfama Loft, and 3 more",
+    );
+    expect(moreText("Nouvelle réservation : Alfama Loft", 1, "fr")).toBe(
+      "Nouvelle réservation : Alfama Loft, et 1 autre",
+    );
+    for (const locale of LANGUAGES) expect(testText(locale).title).not.toBe("");
+  });
+});
+
+describe("where a notice leads", () => {
+  it("opens a page of the console for every kind", () => {
+    for (const n of every)
+      for (const may of [true, false])
+        expect(
+          noticePath(n, "p1", () => may),
+          n.kind,
+        ).toMatch(/^\/[a-z-]+/);
+  });
+
+  it("opens the thing itself", () => {
+    const path = (kind: NoticeKind, facts: NoticeFacts, may = true) =>
+      noticePath({ kind, facts, subjectId: "s1" }, "p1", () => may);
+    expect(path("booking_new", stay)).toBe("/reservations/b1");
+    expect(path("message_new", { threadId: "t1" })).toBe("/inbox?thread=t1");
+    expect(path("owner_blocked", { from: "2027-02-01" })).toBe(
+      "/calendar?propertyId=p1&from=2027-02-01",
+    );
+    expect(path("clean_given", { clean })).toBe("/operations?date=2027-01-08");
+    expect(path("clean_given", { clean }, false)).toBe("/cleaner?date=2027-01-08");
+  });
+
+  it("goes round the pages that are closed to its reader", () => {
+    const without = (closed: string) => (right: string) => right !== closed;
+    const said = { threadId: "t1" };
+    const problem = { kind: "problem_reported", facts: said, subjectId: "s1" } as const;
+    expect(noticePath(problem, "p1", () => true)).toBe("/inbox?thread=t1");
+    // whoever coordinates the cleaning has no inbox, and no calendar
+    expect(noticePath(problem, "p1", without("message:read"))).toBe("/maintenance?issue=s1");
+    const blocked = { kind: "owner_blocked", facts: {}, subjectId: "s1" } as const;
+    expect(noticePath(blocked, "p1", without("ari:read"))).toBe("/operations/blocks");
+  });
+
+  it("knows which conversation its reader has open", () => {
+    expect(openThread("/inbox?view=mine&thread=t1")).toBe("t1");
+    expect(openThread("/inbox")).toBeNull();
+    expect(openThread("/inbox/templates?thread=t1")).toBeNull();
+    expect(openThread("/reservations/b1?thread=t1")).toBeNull();
+  });
+
+  it("lets a later notice take the place of an earlier one about the same thing", () => {
+    const mark = (kind: NoticeKind, subjectId = "s1") => noticeMark({ kind, facts: {}, subjectId });
+    expect(mark("message_new")).toBe(mark("message_waiting"));
+    expect(mark("booking_new")).toBe(mark("booking_cancelled"));
+    expect(mark("booking_new")).not.toBe(mark("booking_new", "s2"));
+    expect(mark("booking_new")).not.toBe(mark("card_refused"));
+  });
+});
+
+describe("when a notice is told", () => {
+  const quiet = { on: true, from: "22:00", to: "07:00" };
+  const s = DEFAULT_NOTICE_SETTINGS;
+  const person = { devices: true, active: false, zone: "Europe/Lisbon" };
+  const at = Date.parse("2027-01-05T09:00:00Z");
+
+  it("rings at once, and mails what nobody looked at", () => {
+    expect(whenToTell({ kind: "booking_new", urgent: false, atMs: at }, s, person)).toEqual({
+      pushAt: at,
+      mailAt: at + MAIL_AFTER_MS,
+    });
+    // a guest writes three lines: the phone waits for the last one, unless it cannot wait
+    expect(whenToTell({ kind: "message_new", urgent: false, atMs: at }, s, person).pushAt).toBe(
+      at + MESSAGE_WAITS_MS,
+    );
+    expect(whenToTell({ kind: "message_new", urgent: true, atMs: at }, s, person).pushAt).toBe(at);
+    // at work in the app they see it there: the phone gives them a moment, unless it cannot wait
+    const busy = { ...person, active: true };
+    expect(whenToTell({ kind: "booking_new", urgent: false, atMs: at }, s, busy).pushAt).toBe(
+      at + ACTIVE_WAITS_MS,
+    );
+    expect(whenToTell({ kind: "booking_new", urgent: true, atMs: at }, s, busy).pushAt).toBe(at);
+  });
+
+  it("mails sooner where there is no phone, and never what is switched off", () => {
+    expect(
+      whenToTell({ kind: "booking_new", urgent: false, atMs: at }, s, {
+        ...person,
+        devices: false,
+      }),
+    ).toEqual({ pushAt: null, mailAt: at + MAIL_ALONE_AFTER_MS });
+    const off = parseNoticeSettings({ topics: { bookings: { push: false, mail: false } } });
+    expect(whenToTell({ kind: "booking_new", urgent: false, atMs: at }, off, person)).toEqual({
+      pushAt: null,
+      mailAt: null,
+    });
+  });
+
+  it("waits for the morning, except for what cannot", () => {
+    const night = Date.parse("2027-01-05T23:30:00Z");
+    const asleep = { ...s, quiet };
+    const morning = Date.parse("2027-01-06T07:00:00Z");
+    expect(whenToTell({ kind: "booking_new", urgent: false, atMs: night }, asleep, person)).toEqual(
+      {
+        pushAt: morning,
+        mailAt: morning + MAIL_AFTER_MS,
+      },
+    );
+    expect(
+      whenToTell({ kind: "booking_new", urgent: true, atMs: night }, asleep, person).pushAt,
+    ).toBe(night);
+    // the person's own clock, not the portfolio's
+    const inTokyo = { ...asleep, zone: "Asia/Tokyo" };
+    expect(
+      whenToTell({ kind: "booking_new", urgent: false, atMs: night }, inTokyo, person).pushAt,
+    ).toBe(night);
+  });
+
+  it("never rings inside the quiet hours, never before the news, and always within a day", () => {
+    const clock = fc
+      .tuple(fc.integer({ min: 0, max: 23 }), fc.integer({ min: 0, max: 59 }))
+      .map(([h, m]) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
+    fc.assert(
+      fc.property(
+        // through both nights the clocks change
+        fc.integer({
+          min: Date.parse("2027-01-01T00:00:00Z"),
+          max: Date.parse("2028-01-01T00:00:00Z"),
+        }),
+        clock,
+        clock,
+        fc.constantFrom("Europe/Lisbon", "Africa/Tunis", "America/New_York", "Asia/Kolkata", "UTC"),
+        (ms, from, to, zone) => {
+          const q = { on: true, from, to };
+          const then = afterQuiet(ms, q, zone);
+          expect(then).toBeGreaterThanOrEqual(ms);
+          expect(then - ms).toBeLessThanOrEqual(26 * 3_600_000);
+          expect(isQuiet(then, q, zone)).toBe(false);
+          if (!isQuiet(ms, q, zone)) expect(then).toBe(ms);
+        },
+      ),
+      { numRuns: 400 },
+    );
+  });
+
+  it("knows the hours before and after midnight, and hours by day", () => {
+    const t = (iso: string) => Date.parse(iso);
+    expect(isQuiet(t("2027-01-05T22:00:00Z"), quiet, "UTC")).toBe(true);
+    expect(isQuiet(t("2027-01-05T06:59:00Z"), quiet, "UTC")).toBe(true);
+    expect(isQuiet(t("2027-01-05T07:00:00Z"), quiet, "UTC")).toBe(false);
+    const nap = { on: true, from: "13:00", to: "15:00" };
+    expect(afterQuiet(t("2027-01-05T13:30:00Z"), nap, "UTC")).toBe(t("2027-01-05T15:00:00Z"));
+    expect(isQuiet(t("2027-01-05T13:30:00Z"), { ...nap, to: "13:00" }, "UTC")).toBe(false);
+    expect(localTime(t("2027-01-05T23:30:00Z"), "Africa/Tunis")).toEqual({
+      date: "2027-01-06",
+      time: "00:30",
+    });
+  });
+
+  it("shows two one by one, and more as one line; what is urgent stays on its own", () => {
+    const n = (urgent: boolean) => ({ urgent });
+    expect(groupPushes([n(false), n(false)])).toMatchObject({ each: [{}, {}], together: [] });
+    const five = [n(false), n(true), n(false), n(false), n(false)];
+    const g = groupPushes(five);
+    expect(g.each).toEqual([five[1]]);
+    expect(g.together).toHaveLength(4);
+    fc.assert(
+      fc.property(fc.array(fc.record({ urgent: fc.boolean(), id: fc.nat() })), (due) => {
+        const { each, together } = groupPushes(due);
+        expect([...each, ...together]).toHaveLength(due.length);
+        expect(new Set([...each, ...together]).size).toBe(new Set(due).size);
+        expect(together.length).not.toBe(1);
+      }),
+    );
+  });
+});
+
+describe("what somebody chose", () => {
+  it("fills in what was never chosen, and ignores what makes no sense", () => {
+    expect(parseNoticeSettings(null)).toEqual(DEFAULT_NOTICE_SETTINGS);
+    expect(parseNoticeSettings("x")).toEqual(DEFAULT_NOTICE_SETTINGS);
+    const s = parseNoticeSettings({
+      topics: { reviews: { push: false }, nonsense: { push: true } },
+      quiet: { on: true, from: "25:00", to: "06:30" },
+      zone: "Mars/Olympus",
+    });
+    expect(s.topics.reviews).toEqual({ push: false, mail: true });
+    expect(Object.keys(s.topics)).toEqual([...NOTICE_TOPICS]);
+    expect(s.quiet).toEqual({ on: true, from: "22:00", to: "06:30" });
+    expect(s.zone).toBeNull();
+  });
+
+  it("keeps a cleaner's evenings quiet until they say otherwise", () => {
+    expect(parseNoticeSettings({}, { quiet: true }).quiet.on).toBe(true);
+    expect(parseNoticeSettings({ quiet: { on: false } }, { quiet: true }).quiet.on).toBe(false);
+  });
+
+  it("gives every kind a topic people can switch", () => {
+    for (const topic of NOTICE_TOPICS) expect(Object.values(NOTICE_KINDS)).toContain(topic);
+    for (const topic of Object.values(NOTICE_KINDS)) expect(NOTICE_TOPICS).toContain(topic);
+  });
+});
+
+describe("the name of a channel", () => {
+  it("is the same whatever spelling a booking or an adapter carries", () => {
+    expect(["AirBNB", "airbnb", "ABB"].map(channelTitle)).toEqual(["Airbnb", "Airbnb", "ABB"]);
+    expect(channelTitle("BookingCom")).toBe("Booking.com");
+    expect(channelTitle("Booking.com")).toBe("Booking.com");
+    expect(channelTitle("VRBO")).toBe("Vrbo");
+    expect(channelTitle("Agoda")).toBe("Agoda");
+    expect(channelTitle(null)).toBeNull();
+    expect(channelTitle("direct")).toBeNull();
+  });
+});

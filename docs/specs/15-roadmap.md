@@ -154,7 +154,7 @@ automatically, and shows up in the owner's statement. `v0.6`.
 
 - **Billing**: plans, Stripe Billing integration, metering (peak active
   units/period), dunning, self-service plan management, VAT handling
-  ([12 §12.5](./12-platform-admin-and-billing.md#125-billing-saas-mode-only)).
+  ([12 §12.5](./12-platform-admin-and-billing.md#125-billing-hosted-service-v1-scope)).
 - Quotas with the connectivity exemption (QUOTA-1). Operator console complete.
 - **Channex PMS certification tests passing** against staging.
 - Independent penetration test + remediation; load/soak to the
@@ -171,7 +171,7 @@ paying tenants.
 
 | Theme | Contents |
 |---|---|
-| Plugin ecosystem | Registry, sandboxing; guest-registration providers per country (Alloggiati, SES, AIMA…); accounting exports; smart-lock providers (Nuki, TTLock, Igloohome). |
+| Plugin ecosystem | Registry, sandboxing; guest-registration providers per country (Alloggiati, SES, AIMA…); accounting exports; connections to locks (Nuki, TTLock, Igloohome), as a third way to put a code on a door ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)). |
 | Hostels | Bed-level inventory — the deferred segment. |
 | Revenue | Competitor rate shopping, demand signals, ML pricing behind the yield port. |
 | Distribution | Vrbo/Google via Channex adapters as they mature, metasearch, more direct channels (WhatsApp, SMS). |

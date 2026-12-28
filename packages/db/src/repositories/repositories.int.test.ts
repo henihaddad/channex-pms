@@ -3,10 +3,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeClock, Id, IdentityService, type DomainEvent } from "@pms/core";
 import { createTestDb } from "../testing/index.js";
 import type { DbHandle } from "../client.js";
-import { asSystem, withoutTenant, withTenant } from "../tenant.js";
+import { asSystem, withoutTenant, withTenant, type Tx } from "../tenant.js";
 import { DrizzleAuditWriter } from "./audit.js";
 import { DrizzleIdentityRepository } from "./identity.js";
-import { claimEvent, drainOutbox, enqueueOutbox, pendingOutboxCount } from "./outbox.js";
+import {
+  claimEvent,
+  drainOutbox,
+  enqueueCoalesced,
+  enqueueOutbox,
+  pendingOutboxCount,
+} from "./outbox.js";
 import * as s from "../schema/index.js";
 
 let handle: DbHandle;
@@ -133,6 +139,68 @@ describe("outbox", () => {
     );
     expect([first, second]).toEqual([true, false]);
   });
+
+  describe("asking to look at something again", () => {
+    const place = Id.next();
+    const look = (tx: Tx, id: Id = place, type = "ari.changed") =>
+      enqueueCoalesced(tx, {
+        orgId: ORG,
+        type,
+        aggregate: { kind: "property", id },
+        payload: {},
+        occurredAt: "2026-09-02T00:00:00Z",
+      });
+    const act = <T>(fn: (tx: Tx) => Promise<T>): Promise<T> =>
+      withTenant(handle.db, { orgId: ORG, actor }, fn);
+    const waiting = () => act((tx) => pendingOutboxCount(tx, ORG));
+    const publish = async (): Promise<string[]> => {
+      const got: string[] = [];
+      await drainOutbox(handle.db, { publish: async (e) => void got.push(e.type) });
+      return got;
+    };
+
+    it("shares the asking that still waits, and never one that has left", async () => {
+      await act(async (tx) => {
+        await look(tx);
+        await look(tx);
+      });
+      await act((tx) => look(tx));
+      expect(await waiting()).toBe(1);
+      // another place and another kind of look are askings of their own
+      await act((tx) => look(tx, Id.next()));
+      await act((tx) => look(tx, place, "booking.pull"));
+      expect(await publish()).toEqual(["ari.changed", "ari.changed", "booking.pull"]);
+      // a change made right after the event has left: whoever took it may have read already
+      await act((tx) => look(tx));
+      expect(await publish()).toEqual(["ari.changed"]);
+      expect(await publish()).toEqual([]);
+    });
+
+    // two transactions at once need a server; the in-process database has one connection
+    it.skipIf(!process.env.TEST_DATABASE_URL && !process.env.DATABASE_URL)(
+      "does not leave before the change that shares it can be seen",
+      async () => {
+        await act((tx) => look(tx));
+        let commit = (): void => undefined;
+        const held = new Promise<void>((resolve) => (commit = resolve));
+        let asked = (): void => undefined;
+        const shares = new Promise<void>((resolve) => (asked = resolve));
+        const change = act(async (tx) => {
+          await look(tx);
+          asked();
+          await held;
+        });
+        await shares;
+        expect(await publish()).toEqual([]);
+        // a third change does not wait for the second: it asks for itself
+        await act((tx) => look(tx));
+        expect(await publish()).toEqual(["ari.changed"]);
+        commit();
+        await change;
+        expect(await publish()).toEqual(["ari.changed"]);
+      },
+    );
+  });
 });
 
 describe("identity repository", () => {
@@ -190,8 +258,7 @@ describe("identity repository", () => {
           orgId,
           email: "bob@example.com",
           invitedBy: ana.id,
-          locale: "en",
-          orgName: "Coastal",
+          letter: { locale: "en", orgName: "Coastal" },
           grant: {
             roleKey: "property_manager",
             customRoleId: null,
@@ -214,8 +281,8 @@ describe("identity repository", () => {
           deviceFingerprint: "d2",
         }),
     );
-    expect(accept.ok).toBe(true);
-    if (!accept.ok) return;
+    if (!accept.ok || accept.value.entry.kind !== "session") throw new Error("not signed in");
+    const { tokens } = accept.value.entry;
 
     const grants = await withTenant(
       handle.db,
@@ -238,18 +305,76 @@ describe("identity repository", () => {
     expect(foreign).toEqual([]);
 
     // refresh rotation works through the real session table
-    const r = await withoutTenant(handle.db, (tx) =>
-      svcFor(tx).refresh(accept.value.tokens.refreshToken, "d2"),
-    );
+    const r = await withoutTenant(handle.db, (tx) => svcFor(tx).refresh(tokens.refreshToken, "d2"));
     expect(r.ok && typeof r.value.refreshToken).toBe("string");
     // the token just replaced still works for a moment (another tab), without rotating again
     const reuse = await withoutTenant(handle.db, (tx) =>
-      svcFor(tx).refresh(accept.value.tokens.refreshToken, "d2"),
+      svcFor(tx).refresh(tokens.refreshToken, "d2"),
     );
     expect(reuse.ok && reuse.value.refreshToken).toBe(null);
     const elsewhere = await withoutTenant(handle.db, (tx) =>
-      svcFor(tx).refresh(accept.value.tokens.refreshToken, "d3"),
+      svcFor(tx).refresh(tokens.refreshToken, "d3"),
     );
     expect(elsewhere.ok).toBe(false);
+
+    // the invitations nobody accepted: renewed, withdrawn, and never those of somebody else
+    const as = <T>(fn: (tx: Tx) => Promise<T>): Promise<T> =>
+      withTenant(handle.db, { orgId, actor: { type: "user", id: ana.id } }, fn);
+    const ask = (email: string) =>
+      as((tx) =>
+        svcFor(tx).invite({
+          orgId,
+          email,
+          invitedBy: ana.id,
+          letter: { locale: "en", orgName: "Coastal" },
+          grant: {
+            roleKey: "cleaner",
+            customRoleId: null,
+            scopeType: "organization",
+            scopeId: orgId,
+            overrides: null,
+            expiresAt: null,
+          },
+        }),
+      );
+    const open = () => as((tx) => new DrizzleIdentityRepository(tx).openInvitations(orgId));
+    await ask("ines@example.com");
+    await ask("rui@example.com");
+    expect((await open()).map((i) => i.email)).toEqual(["rui@example.com", "ines@example.com"]);
+    const [rui, ines] = await open();
+    const { token } = await as((tx) =>
+      svcFor(tx).inviteAgain(rui!, ana.id, { locale: "en", orgName: "Coastal" }),
+    );
+    await as((tx) => new DrizzleIdentityRepository(tx).withdrawInvitation(ines!.id));
+    await as((tx) =>
+      new DrizzleIdentityRepository(tx).withdrawInvitation(invite.value.invitation.id),
+    );
+    expect((await open()).map((i) => [i.email, i.tokenHash === rui!.tokenHash])).toEqual([
+      ["rui@example.com", false],
+    ]);
+    expect((await as((tx) => svcFor(tx).invitationFor(token)))?.invitation.id).toBe(rui!.id);
+
+    // somebody belongs where they have access today, the team they joined last first
+    const bob = accept.value.user.id;
+    const teams = () =>
+      withoutTenant(handle.db, (tx) => new DrizzleIdentityRepository(tx).listMemberships(bob));
+    expect((await teams()).map((m) => m.name)).toEqual(["Coastal"]);
+    const access = { roleKey: "viewer", customRoleId: null, overrides: null, expiresAt: null };
+    const there = Id.next();
+    await withoutTenant(handle.db, (tx) =>
+      new DrizzleIdentityRepository(tx).createGrant({
+        id: there,
+        orgId: other,
+        subjectType: "user",
+        subjectId: bob,
+        scopeType: "organization",
+        scopeId: other,
+        createdBy: null,
+        ...access,
+      }),
+    );
+    expect((await teams()).map((m) => m.name)).toEqual(["Other", "Coastal"]);
+    await as((tx) => svcFor(tx).revokeGrant(grants[0]!, ana.id));
+    expect((await teams()).map((m) => m.name)).toEqual(["Other"]);
   });
 });

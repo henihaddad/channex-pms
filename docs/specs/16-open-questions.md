@@ -130,26 +130,25 @@ A real portfolio on `v0.1` at M2 matters more than anything else on this page.
 
 ### Q12 — AI features
 
-Spec stance: opt-in reply drafting behind an `LlmProvider` port, human always
-sends, off by default, self-hostable models supported. Confirm or extend
-(review responses? pricing suggestions?).
-
-**Partly answered by shipping it** (2026-10-26): the port exists with
-`NoLlmProvider` as the default, and reply drafting works without any model at all because
-the guest guide ([10 §10.6b](./10-booking-engine.md)) is the answer. What is left to confirm
-is which concrete adapter ships as the reference plugin, and whether review responses and
-pricing suggestions go the same way.
+**Answered by shipping it** (2026-10-26, 2026-12-27). Replies are written without any model, from the
+calendar, the booking and the guide ([09 §9.2a](./09-messaging-and-inbox.md)). An organization may
+connect Claude with its own key, and a self-hosted one its own server, for writing, changing and
+translating replies (§9.3a): on request only, with placeholders for names, codes and contacts, and
+with no way to send. Pricing suggestions need no model either
+([06 §6.5c](./06-inventory-and-rates.md)). Review responses stay with templates for now.
 
 ### Q13 — Mobile
 
 PWA-only for v1 (assumed), including the cleaner app. Native shells post-v1 if
-offline/push limits bite. Confirm.
+offline/push limits bite. Confirm. Since December 2026 both the console and the phone page can be
+put on a Home Screen and send notifications ([09 §9.11](./09-messaging-and-inbox.md#911-notifications));
+the one limit met so far is Apple's: on an iPhone they work only from the Home Screen.
 
 ### Q14 — Small technical items
 
 - ✅ On-the-books snapshots start at **M0** (decided with D2 — cannot be backfilled).
 - Direct booking engine: purely local (assumed) vs also registered as a Channex
   Open Channel. Revisit at M7.
-- Availability keep-back default for new properties: **off** for `single_unit`
-  (you cannot hold back your only unit), suggested `1` for hotel kinds. Confirm.
+- ✅ Keeping rooms back is a booking rule the host chooses ([06 §6.4](./06-inventory-and-rates.md)),
+  **off** for every new property; a type always leaves one room to the channels.
 - Reporting horizon before archival: suggested 3 years hot, then parquet export.

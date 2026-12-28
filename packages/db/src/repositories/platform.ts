@@ -1,9 +1,10 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { Id, type Crypto, type Plan, type PluginManifest, type TenantState } from "@pms/core";
 import * as s from "../schema/index.js";
-import { rawRows, type Tx } from "../tenant.js";
+import { rawRows, type Tx, inTurn } from "../tenant.js";
 import type { Db } from "../client.js";
 import { ORG_TABLES } from "../schema/registry.js";
+import { ofItsPlaces } from "./its-places.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
 
@@ -767,71 +768,87 @@ export class DrizzlePlatformRepository {
   async exportTables(): Promise<Record<string, unknown[]>> {
     const q = async (name: string, query: ReturnType<typeof sql>) =>
       [name, await rawRows<Record<string, unknown>>(this.tx, query)] as const;
-    const parts = await Promise.all([
-      q(
-        "organization",
-        sql`select id, name, slug, country, default_currency, locale, created_at from organization where id = ${this.orgId}`,
-      ),
-      q(
-        "properties",
-        sql`select id, title, kind, currency, timezone, address, state, created_at from property where org_id = ${this.orgId}`,
-      ),
-      q(
-        "room_types",
-        sql`select id, property_id, title, count_of_rooms, created_at from room_type where org_id = ${this.orgId}`,
-      ),
-      q(
-        "rate_plans",
-        sql`select id, property_id, room_type_id, title, currency, created_at from rate_plan where org_id = ${this.orgId}`,
-      ),
-      q(
-        "bookings",
-        sql`select id, property_id, channex_booking_id, ota_name, ota_reservation_code, status, arrival_date, departure_date, currency, total_amount_minor, created_at from booking where org_id = ${this.orgId}`,
-      ),
-      q(
-        "booking_revisions",
-        sql`select id, booking_id, revision_type, system_id, normalised, inserted_at from booking_revision where org_id = ${this.orgId}`,
-      ),
-      q(
-        "guests",
-        sql`select id, name_enc, surname_enc, email_enc, phone_enc, language, country from guest where org_id = ${this.orgId}`,
-      ),
-      q(
-        "availability_history",
-        sql`select property_id, room_type_id, date, available, updated_at from availability_day where org_id = ${this.orgId}`,
-      ),
-      q(
-        "rate_history",
-        sql`select property_id, rate_plan_id, date, values, updated_at from rate_day where org_id = ${this.orgId}`,
-      ),
-      q(
-        "threads",
-        sql`select id, property_id, provider, booking_id, kind, state, created_at from message_thread where org_id = ${this.orgId}`,
-      ),
-      q(
-        "messages",
-        sql`select id, thread_id, kind, direction, author_type, body_enc, sent_at from message where org_id = ${this.orgId}`,
-      ),
-      q(
-        "folios",
-        sql`select id, booking_id, property_id, label, currency, state from folio where org_id = ${this.orgId}`,
-      ),
-      q(
-        "folio_lines",
-        sql`select id, folio_id, kind, description, date, amount_minor from folio_line where org_id = ${this.orgId}`,
-      ),
-      q(
-        "invoices",
-        sql`select id, folio_id, number, kind, total_minor, issued_at from invoice where org_id = ${this.orgId}`,
-      ),
-      q(
-        "owner_statements",
-        sql`select id, owner_id, property_id, period_from, period_to, state, totals from owner_statement where org_id = ${this.orgId}`,
-      ),
-      q(
-        "audit_log",
-        sql`select seq, actor, action, subject, occurred_at from audit_log where org_id = ${this.orgId} order by seq`,
-      ),
+    const parts = await inTurn([
+      () =>
+        q(
+          "organization",
+          sql`select id, name, slug, country, default_currency, locale, created_at from organization where id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "properties",
+          sql`select id, title, kind, currency, timezone, address, state, created_at from property where org_id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "room_types",
+          sql`select id, property_id, title, count_of_rooms, created_at from room_type where org_id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "rate_plans",
+          sql`select id, property_id, room_type_id, title, currency, created_at from rate_plan where org_id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "bookings",
+          sql`select id, property_id, channex_booking_id, ota_name, ota_reservation_code, status, arrival_date, departure_date, currency, total_amount_minor, created_at from booking where org_id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "booking_revisions",
+          sql`select id, booking_id, revision_type, system_id, normalised, inserted_at from booking_revision where org_id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "guests",
+          sql`select id, name_enc, surname_enc, email_enc, phone_enc, language, country from guest where org_id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "availability_history",
+          sql`select property_id, room_type_id, date, available, kept, kept_why, open_channels as offered_on_channels, updated_at from availability_day where ${ofItsPlaces(this.orgId)}`,
+        ),
+      () =>
+        q(
+          "rate_history",
+          sql`select property_id, rate_plan_id, date, values, updated_at from rate_day where ${ofItsPlaces(this.orgId)}`,
+        ),
+      () =>
+        q(
+          "threads",
+          sql`select id, property_id, provider, booking_id, kind, state, created_at from message_thread where org_id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "messages",
+          sql`select id, thread_id, kind, direction, author_type, body_enc, sent_at from message where org_id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "folios",
+          sql`select id, booking_id, property_id, label, currency, state from folio where org_id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "folio_lines",
+          sql`select id, folio_id, kind, description, date, amount_minor from folio_line where org_id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "invoices",
+          sql`select id, folio_id, number, kind, total_minor, issued_at from invoice where org_id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "owner_statements",
+          sql`select id, owner_id, property_id, period_from, period_to, state, totals from owner_statement where org_id = ${this.orgId}`,
+        ),
+      () =>
+        q(
+          "audit_log",
+          sql`select seq, actor, action, subject, occurred_at from audit_log where org_id = ${this.orgId} order by seq`,
+        ),
     ]);
     const out: Record<string, unknown[]> = {};
     for (const [name, rows] of parts) out[name] = rows;
@@ -1114,7 +1131,7 @@ export class DrizzleOperatorRepository {
             (select count(*)::int from channel_connection cc where cc.org_id = o.id) as connections,
             coalesce((select sum(rt.count_of_rooms) from room_type rt join property p on p.id = rt.property_id where p.org_id = o.id and p.state = 'live' and rt.archived_at is null), 0)::int as units,
             (select max(occurred_at)::text from audit_log a where a.org_id = o.id) as last_activity,
-            (select count(*)::int from availability_day a where a.org_id = o.id and a.sync_state in ('pending', 'failed')) as pending,
+            (select count(*)::int from property p join availability_day a on a.property_id = p.id and a.sync_state in ('pending', 'failed') where p.org_id = o.id) as pending,
             (select count(*)::int from booking_revision br where br.org_id = o.id and br.acked_at is null) as unacked,
             (select count(*)::int from alert al where al.org_id = o.id and al.state = 'open' and al.severity = 'p1') as incidents,
             o.created_at::text

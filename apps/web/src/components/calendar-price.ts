@@ -13,6 +13,9 @@ const latinDigit = (d: string): string => {
   return String(c >= 0x06f0 ? c - 0x06f0 : c - 0x0660);
 };
 
+/** The text with its figures as an English keyboard types them. */
+export const latinDigits = (text: string): string => text.replace(DIGITS, latinDigit);
+
 /** The decimal mark of a locale ("," in French, "." in English), "." when it is neither. */
 export function decimalMark(locale: string): "," | "." {
   const part = new Intl.NumberFormat(locale)
@@ -29,8 +32,7 @@ export function decimalMark(locale: string): "," | "." {
  */
 export function parsePrice(text: string, currency: string): number | null {
   const exp = Money.exponent(currency);
-  const t = text
-    .replace(DIGITS, latinDigit)
+  const t = latinDigits(text)
     .replace(/٫/g, ".")
     .replace(/٬/g, ",")
     .replace(/[\s  ']/g, "")

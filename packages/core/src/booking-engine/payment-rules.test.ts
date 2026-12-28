@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
   defaultPaymentRules,
+  followPlan,
   planPayments,
+  reducePlan,
   uncoveredMinor,
   type PaymentRule,
 } from "./payment-rules.js";
@@ -150,5 +152,119 @@ describe("payment rules (spec 10 §10.4)", () => {
       ],
     });
     expect(plan.map((i) => i.ruleId)).toEqual(["early", "late"]);
+  });
+});
+
+describe("a plan that follows the booking (PAY-6)", () => {
+  const rules = [
+    rule({ id: "deposit", amount: { kind: "percent", percentBps: 3000 }, position: 0 }),
+    rule({
+      id: "rest",
+      trigger: "before_arrival",
+      offsetDays: 14,
+      amount: { kind: "remainder" },
+      position: 1,
+    }),
+  ];
+  const now = {
+    ...base,
+    rules,
+    today: "2026-09-10",
+    receivedMinor: 30_000,
+    requestedMinor: 0,
+    open: [{ ruleId: "rest", dueOn: "2026-10-06" }],
+    planned: true,
+  };
+
+  it("asks for the rest once the deposit is in", () => {
+    expect(followPlan(now)).toEqual([
+      { ruleId: "rest", name: "rest", dueOn: "2026-10-06", amountMinor: 70_000 },
+    ]);
+  });
+
+  it("a longer stay asks for more, a shorter one for less, and an overpaid one for nothing", () => {
+    // 30 % of the new total is 45 000: the 15 000 missing from the deposit comes with the balance
+    expect(followPlan({ ...now, totalMinor: 150_000 })).toEqual([
+      { ruleId: "rest", name: "rest", dueOn: "2026-10-06", amountMinor: 120_000 },
+    ]);
+    expect(followPlan({ ...now, totalMinor: 60_000 }).map((i) => i.amountMinor)).toEqual([30_000]);
+    expect(followPlan({ ...now, totalMinor: 25_000 })).toEqual([]);
+  });
+
+  it("money taken at the desk and money already asked for are not asked for again", () => {
+    expect(
+      followPlan({ ...now, receivedMinor: 50_000, requestedMinor: 20_000 }).map(
+        (i) => i.amountMinor,
+      ),
+    ).toEqual([30_000]);
+  });
+
+  it("an instalment whose day has passed is due today, or since the day it was asked for", () => {
+    const late = { ...now, today: "2026-10-12" };
+    expect(followPlan({ ...late, open: [] })[0]?.dueOn).toBe("2026-10-12");
+    expect(followPlan(late)[0]?.dueOn).toBe("2026-10-06");
+  });
+
+  it("a deposit nobody has paid stays a deposit, and a first plan asks for it today", () => {
+    const unpaid = { ...now, receivedMinor: 0, totalMinor: 150_000 };
+    expect(
+      followPlan({ ...unpaid, open: [{ ruleId: "deposit", dueOn: "2026-09-01" }, ...now.open] }),
+    ).toEqual([
+      { ruleId: "deposit", name: "deposit", dueOn: "2026-09-01", amountMinor: 45_000 },
+      { ruleId: "rest", name: "rest", dueOn: "2026-10-06", amountMinor: 105_000 },
+    ]);
+    // a channel's booking that reached us the day after it was made
+    expect(followPlan({ ...unpaid, open: [], planned: false }).map((i) => i.dueOn)).toEqual([
+      "2026-09-10",
+      "2026-10-06",
+    ]);
+  });
+
+  it("asks once for what a paid stay lacks after it got dearer", () => {
+    expect(
+      followPlan({
+        ...now,
+        today: "2026-10-12",
+        open: [],
+        totalMinor: 120_000,
+        receivedMinor: 100_000,
+      }),
+    ).toEqual([{ ruleId: "rest", name: "rest", dueOn: "2026-10-12", amountMinor: 20_000 }]);
+  });
+
+  it("what is received, asked for and still to come never exceeds the total", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 300_000 }),
+        fc.integer({ min: 0, max: 300_000 }),
+        fc.integer({ min: 0, max: 300_000 }),
+        fc.constantFrom("2026-09-01", "2026-09-10", "2026-10-06", "2026-10-25"),
+        fc.subarray(["deposit", "rest"]),
+        fc.boolean(),
+        (totalMinor, receivedMinor, requestedMinor, today, asked, planned) => {
+          const open = followPlan({
+            ...now,
+            totalMinor,
+            receivedMinor,
+            requestedMinor,
+            today,
+            open: asked.map((ruleId) => ({ ruleId, dueOn: "2026-09-01" })),
+            planned,
+          }).reduce((n, i) => n + i.amountMinor, 0);
+          // the rules cover the whole stay here, so nothing is forgotten either
+          expect(open).toBe(Math.max(0, totalMinor - receivedMinor - requestedMinor));
+        },
+      ),
+    );
+  });
+
+  it("covers a plan from its earliest instalment on", () => {
+    const plan = planPayments({ ...base, rules });
+    expect(reducePlan(plan, 0)).toEqual(plan);
+    expect(reducePlan(plan, 40_000).map((i) => [i.ruleId, i.amountMinor])).toEqual([
+      ["rest", 60_000],
+    ]);
+    expect(reducePlan(plan, 10_000).map((i) => i.amountMinor)).toEqual([20_000, 70_000]);
+    expect(reducePlan(plan, 100_000)).toEqual([]);
   });
 });

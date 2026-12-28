@@ -1,7 +1,9 @@
 import { LocalDate } from "../shared/local-date.js";
 import { checkSellable } from "../operations/staff-booking.js";
+import type { PricingDiscounts } from "../pricing/defaults.js";
+import { planPayments, reducePlan, type PaymentRule } from "./payment-rules.js";
+import { priceStay, shareOf, type ChosenExtra, type StayFee } from "./stay-price.js";
 import type {
-  Extra,
   GuaranteePolicy,
   Offer,
   PromoCode,
@@ -70,100 +72,187 @@ export function searchOffers(
   );
 }
 
+/** Why a guest's code takes nothing off this stay; `minNights` names the length it needs. */
+export type PromoProblem =
+  | { kind: "unknown" | "other_property" | "not_yet" | "expired" | "used_up" }
+  | { kind: "stay_too_early"; from: string }
+  | { kind: "stay_too_late"; to: string }
+  | { kind: "too_short"; minNights: number };
+
 /** Spec 10 §10.5 promo codes: percentage or amount within their validity, stay and usage constraints. */
 export function promoDiscount(
   promo: PromoCode | null,
   offer: Pick<Offer, "roomMinor" | "nights" | "propertyId">,
   q: Pick<SearchQuery, "arrivalDate" | "departureDate">,
   nowIso: string,
-): { discountMinor: number; reason: string | null } {
-  if (!promo) return { discountMinor: 0, reason: null };
+): { discountMinor: number; problem: PromoProblem | null } {
+  const no = (problem: PromoProblem | null) => ({ discountMinor: 0, problem });
+  if (!promo) return no(null);
   const today = nowIso.slice(0, 10);
-  if (!promo.active) return { discountMinor: 0, reason: "code is not active" };
+  if (!promo.active) return no({ kind: "unknown" });
   if (promo.propertyId && promo.propertyId !== offer.propertyId)
-    return { discountMinor: 0, reason: "code is for another property" };
-  if (promo.validFrom && today < promo.validFrom)
-    return { discountMinor: 0, reason: "code not valid yet" };
-  if (promo.validTo && today > promo.validTo) return { discountMinor: 0, reason: "code expired" };
+    return no({ kind: "other_property" });
+  if (promo.validFrom && today < promo.validFrom) return no({ kind: "not_yet" });
+  if (promo.validTo && today > promo.validTo) return no({ kind: "expired" });
   if (promo.stayFrom && q.arrivalDate < promo.stayFrom)
-    return { discountMinor: 0, reason: "stay too early for this code" };
+    return no({ kind: "stay_too_early", from: promo.stayFrom });
   if (promo.stayTo && q.departureDate > promo.stayTo)
-    return { discountMinor: 0, reason: "stay too late for this code" };
+    return no({ kind: "stay_too_late", to: promo.stayTo });
   if (promo.minNights && offer.nights < promo.minNights)
-    return { discountMinor: 0, reason: `code needs ${String(promo.minNights)} nights` };
-  if (promo.maxUses !== null && promo.uses >= promo.maxUses)
-    return { discountMinor: 0, reason: "code fully used" };
-  if (promo.singleUse && promo.uses >= 1) return { discountMinor: 0, reason: "code already used" };
+    return no({ kind: "too_short", minNights: promo.minNights });
+  if (
+    (promo.maxUses !== null && promo.uses >= promo.maxUses) ||
+    (promo.singleUse && promo.uses > 0)
+  )
+    return no({ kind: "used_up" });
   const discount =
     promo.kind === "percent"
       ? Math.round((offer.roomMinor * promo.value) / 100)
       : Math.min(offer.roomMinor, promo.value);
-  return { discountMinor: discount, reason: null };
+  return { discountMinor: discount, problem: null };
 }
 
-/** BE-1: the itemised quote; taxes and fees shown before payment, and what is due now under the guarantee policy. */
-export function quote(input: {
+/** The guarantee policy's own share of the total, taken when the guest books (spec 10 §10.4). */
+export function guaranteeMinor(g: GuaranteePolicy, totalMinor: number, currency: string): number {
+  if (g.kind === "prepay") return totalMinor;
+  if (g.kind === "deposit_fixed") return Math.min(totalMinor, g.amountMinor);
+  if (g.kind === "deposit_percent") return shareOf(totalMinor, g.percentBps, currency);
+  return 0;
+}
+
+export interface QuoteInput {
   offer: Offer;
   adults: number;
   children: number;
-  extras: Array<{ extra: Extra; quantity: number }>;
+  pets?: number;
+  extras: ChosenExtra[];
   promo: PromoCode | null;
   taxes: TaxRules;
   guarantee: GuaranteePolicy;
+  /** The property's fees and stay discounts; none unless given. */
+  fees?: readonly StayFee[];
+  discounts?: PricingDiscounts | null;
+  /** The payment rules that apply to a direct booking; none unless given. */
+  rules?: readonly PaymentRule[];
   nowIso: string;
+  /** The property's own day, which a stay's lead time and its first instalment count from. */
+  bookedOn?: string;
   arrivalDate: string;
   departureDate: string;
-}): Quote {
-  const persons = input.adults + input.children;
-  const extras = input.extras.map(({ extra, quantity }) => {
-    const units = extra.per === "night" ? input.offer.nights : extra.per === "person" ? persons : 1;
-    return {
-      id: extra.id,
-      name: extra.name,
-      quantity,
-      amountMinor: extra.priceMinor * units * quantity,
-    };
-  });
-  const extrasMinor = extras.reduce((a, e) => a + e.amountMinor, 0);
-  const { discountMinor } = promoDiscount(input.promo, input.offer, input, input.nowIso);
-  const taxable = input.offer.roomMinor - discountMinor + extrasMinor;
-  const vatMinor = Math.round((taxable * input.taxes.vatBps) / 10_000);
-  const taxedNights =
-    input.taxes.cityTaxMaxNights === null
-      ? input.offer.nights
-      : Math.min(input.offer.nights, input.taxes.cityTaxMaxNights);
-  const cityTaxMinor = input.taxes.cityTaxPerPersonNightMinor * input.adults * taxedNights;
-  const totalMinor = taxable + vatMinor + cityTaxMinor;
-  const g = input.guarantee;
-  const dueNow =
-    g.kind === "prepay"
-      ? totalMinor
-      : g.kind === "deposit_fixed"
-        ? Math.min(totalMinor, g.amountMinor)
-        : g.kind === "deposit_percent"
-          ? Math.round((totalMinor * g.percentBps) / 10_000)
-          : 0;
-  const label =
-    g.kind === "prepay"
-      ? "full prepayment"
-      : g.kind === "deposit_fixed" || g.kind === "deposit_percent"
-        ? "deposit"
-        : g.kind === "card_on_file"
-          ? "card held as guarantee, nothing charged now"
-          : "pay at the property";
-  return {
-    currency: input.offer.currency,
-    nights: input.offer.nights,
+}
+
+/**
+ * BE-1: the itemised quote. Fees, discount and taxes are shown before payment, with what is
+ * due now and what is taken later. What is due now is the larger of the guarantee and what
+ * the payment rules ask on the day of booking: a property that asks for a 30 % deposit and
+ * has a rule for half at confirmation takes half, once.
+ */
+export function quote(input: QuoteInput): Quote {
+  const { currency } = input.offer;
+  const bookedOn = input.bookedOn ?? input.nowIso.slice(0, 10);
+  const worth = promoDiscount(input.promo, input.offer, input, input.nowIso);
+  const price = priceStay({
+    currency,
     roomMinor: input.offer.roomMinor,
-    extrasMinor,
-    extras,
+    nights: input.offer.nights,
+    party: { adults: input.adults, children: input.children, pets: input.pets ?? 0 },
+    arrivalDate: input.arrivalDate,
+    bookedOn,
+    fees: input.fees ?? [],
+    discounts: input.discounts ?? null,
+    code: input.promo && {
+      code: input.promo.code,
+      amountMinor: worth.discountMinor,
+      bps: input.promo.kind === "percent" ? input.promo.value * 100 : null,
+    },
+    extras: input.extras,
+    taxes: input.taxes,
+  });
+  const plan = planPayments({
+    rules: input.rules ?? [],
+    totalMinor: price.totalMinor,
+    currency,
+    propertyId: input.offer.propertyId,
+    channel: "direct",
+    arrival: input.arrivalDate,
+    bookedOn,
+  });
+  const byRule = plan.filter((i) => i.dueOn <= bookedOn).reduce((n, i) => n + i.amountMinor, 0);
+  const dueNowMinor = Math.max(guaranteeMinor(input.guarantee, price.totalMinor, currency), byRule);
+  const later = reducePlan(plan, dueNowMinor).map(({ dueOn, amountMinor }) => ({
+    dueOn,
+    amountMinor,
+  }));
+  const { discount } = price;
+  return {
+    currency,
+    nights: input.offer.nights,
+    roomMinor: price.roomMinor,
+    nightly: input.offer.nightly,
+    fees: price.fees,
+    feesMinor: price.feesMinor,
+    extrasMinor: price.extrasMinor,
+    extras: price.extras,
+    discountMinor: discount?.amountMinor ?? 0,
+    discount,
+    codeBeaten: price.codeBeaten,
+    codeProblem: worth.problem,
+    promoCode: discount?.kind === "code" ? discount.code : null,
+    vatMinor: price.vatMinor,
+    vatIncluded: price.vatIncluded,
+    cityTaxMinor: price.cityTaxMinor,
+    totalMinor: price.totalMinor,
+    dueNowMinor,
+    dueNow:
+      dueNowMinor === 0
+        ? input.guarantee.kind === "card_on_file"
+          ? "card_on_file"
+          : "pay_at_property"
+        : dueNowMinor < price.totalMinor
+          ? "part"
+          : "full",
+    later,
+    onSiteMinor: price.totalMinor - dueNowMinor - later.reduce((n, i) => n + i.amountMinor, 0),
+  };
+}
+
+/**
+ * A quote as stored with a hold. A hold made just before an upgrade has none of the newer
+ * fields; it is completed here rather than failing under a guest who is paying.
+ */
+export function readQuote(raw: unknown): Quote {
+  const q = (raw ?? {}) as Partial<Quote> & { totalMinor?: number };
+  const totalMinor = q.totalMinor ?? 0;
+  const dueNowMinor = q.dueNowMinor ?? 0;
+  const discountMinor = q.discountMinor ?? 0;
+  return {
+    currency: q.currency ?? "EUR",
+    nights: q.nights ?? 1,
+    roomMinor: q.roomMinor ?? 0,
+    nightly: q.nightly ?? null,
+    fees: q.fees ?? [],
+    feesMinor: q.feesMinor ?? 0,
+    extrasMinor: q.extrasMinor ?? 0,
+    extras: q.extras ?? [],
     discountMinor,
-    promoCode: discountMinor > 0 && input.promo ? input.promo.code : null,
-    vatMinor,
-    cityTaxMinor,
+    discount:
+      q.discount ??
+      (discountMinor > 0
+        ? { kind: "code", bps: null, code: q.promoCode ?? null, amountMinor: discountMinor }
+        : null),
+    codeBeaten: q.codeBeaten ?? false,
+    codeProblem: q.codeProblem ?? null,
+    promoCode: q.promoCode ?? null,
+    vatMinor: q.vatMinor ?? 0,
+    vatIncluded: q.vatIncluded ?? false,
+    cityTaxMinor: q.cityTaxMinor ?? 0,
     totalMinor,
-    dueNowMinor: dueNow,
-    dueNowLabel: label,
+    dueNowMinor,
+    dueNow:
+      q.dueNow ??
+      (dueNowMinor === 0 ? "pay_at_property" : dueNowMinor < totalMinor ? "part" : "full"),
+    later: q.later ?? [],
+    onSiteMinor: q.onSiteMinor ?? totalMinor - dueNowMinor,
   };
 }
 
@@ -172,34 +261,16 @@ export function holdExpiry(nowIso: string, minutes = 15): string {
   return new Date(Date.parse(nowIso) + minutes * 60_000).toISOString();
 }
 
-export function activeHoldsByDate(
-  holds: ReadonlyArray<{
-    roomTypeId: string;
-    arrivalDate: string;
-    departureDate: string;
-    rooms: number;
-    expiresAt: string;
-    state: string;
-  }>,
-  roomTypeId: string,
-  nowIso: string,
-): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const h of holds) {
-    if (h.roomTypeId !== roomTypeId || h.state !== "held" || h.expiresAt <= nowIso) continue;
-    for (
-      let d = LocalDate.parse(h.arrivalDate);
-      d.isBefore(LocalDate.parse(h.departureDate));
-      d = d.plusDays(1)
-    )
-      out.set(d.toString(), (out.get(d.toString()) ?? 0) + h.rooms);
-  }
-  return out;
-}
-
-/** BE-7: an iCalendar file for the stay; times are property check-in/out, all-day otherwise. */
+/**
+ * BE-7: an iCalendar file for the stay, with the property's check-in and check-out hours. It holds
+ * names, a reference and a link and no sentence, so it reads the same in every language. Each
+ * booking is one entry wherever the guest got it from, and a later `now` replaces the one they
+ * have: their calendar follows when the dates change.
+ */
 export function icsFor(b: {
-  uid: string;
+  bookingId: string;
+  /** When this version was written, as an instant. */
+  now: string;
   propertyTitle: string;
   address: string;
   arrivalDate: string;
@@ -210,6 +281,7 @@ export function icsFor(b: {
   portalUrl: string;
 }): string {
   const stamp = (d: string, t: string) => `${d.replace(/-/g, "")}T${t.replace(":", "")}00`;
+  const written = new Date(b.now);
   const esc = (s: string) =>
     s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
   return [
@@ -219,13 +291,14 @@ export function icsFor(b: {
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
-    `UID:${b.uid}`,
-    `DTSTAMP:${stamp(b.arrivalDate, "00:00")}Z`,
+    `UID:${b.bookingId}@channex-pms`,
+    `DTSTAMP:${written.toISOString().replace(/[-:]|\.\d+/g, "")}`,
+    `SEQUENCE:${String(Math.floor(written.getTime() / 60_000))}`,
     `DTSTART:${stamp(b.arrivalDate, b.checkInTime)}`,
     `DTEND:${stamp(b.departureDate, b.checkOutTime)}`,
-    `SUMMARY:${esc(`Stay at ${b.propertyTitle}`)}`,
+    `SUMMARY:${esc(b.propertyTitle)}`,
     `LOCATION:${esc(b.address)}`,
-    `DESCRIPTION:${esc(`Reference ${b.reference}. Manage your stay: ${b.portalUrl}`)}`,
+    `DESCRIPTION:${esc(`${b.reference}\n${b.portalUrl}`)}`,
     `URL:${b.portalUrl}`,
     "END:VEVENT",
     "END:VCALENDAR",

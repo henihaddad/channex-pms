@@ -26,9 +26,47 @@ export async function enqueueOutbox(
   return full;
 }
 
+/**
+ * "Look at this again" (spec 05 §5.4.1): prices that changed, a channel that has news. One event is
+ * enough for everything that happened before somebody looks, so one that still waits for the same
+ * thing is shared. One that has left is not: whoever took it may have read the old state already.
+ *
+ * The shared event stays locked until this transaction is over, and the publisher passes over
+ * locked rows, so it cannot leave before the change it stands for can be seen. Nobody waits here:
+ * an event somebody else holds counts as gone, and at worst two looks are asked for.
+ */
+export async function enqueueCoalesced(
+  tx: Tx,
+  event: Omit<DomainEvent, "id" | "dedupeKey">,
+): Promise<void> {
+  const waiting = rowsOf(
+    await tx.execute(sql`
+      select id from outbox_event
+      where published_at is null and type = ${event.type} and aggregate ->> 'id' = ${event.aggregate.id}
+      limit 1 for update skip locked`),
+  );
+  if (waiting.length > 0) return;
+  const id = Id.next();
+  await enqueueOutbox(tx, { ...event, id, dedupeKey: `${event.type}:${event.aggregate.id}:${id}` });
+}
+
+/**
+ * Something was written here that somebody may have to hear of (spec 09 §9.11): once the
+ * transaction is committed, the worker looks. One event for a transaction, however much it wrote.
+ */
+export async function askNews(tx: Tx, orgId: string): Promise<void> {
+  await tx.execute(sql`
+    insert into outbox_event (id, org_id, type, aggregate, payload, dedupe_key, occurred_at)
+    values (${Id.next()}, ${orgId}, 'notify.look', jsonb_build_object('kind', 'organization', 'id', ${orgId}::text), jsonb_build_object('orgId', ${orgId}::text),
+      'notify.look:' || ${orgId}::text || ':' || pg_current_xact_id()::text, now())
+    on conflict (dedupe_key) do nothing`);
+}
+
 export interface OutboxPublisher {
   /** Deliver the event to the queue. Must be idempotent on dedupeKey. */
   publish(event: DomainEvent): Promise<void>;
+  /** The queue did not take it, for the `tries`th time. It stays in the outbox. */
+  refused?(event: DomainEvent, error: unknown, tries: number): void;
 }
 
 /**
@@ -45,9 +83,9 @@ export async function drainOutbox(
   return db.transaction(async (tx) => {
     const list = rowsOf(
       await tx.execute(sql`
-      select id, org_id, type, aggregate, payload, dedupe_key, request_id, occurred_at
+      select id, org_id, type, aggregate, payload, dedupe_key, request_id, occurred_at, attempts
       from outbox_event where published_at is null
-      order by occurred_at limit ${batch} for update skip locked`),
+      order by attempts, occurred_at limit ${batch} for update skip locked`),
     );
     let published = 0;
     for (const r of list) {
@@ -67,7 +105,9 @@ export async function drainOutbox(
           sql`update outbox_event set published_at = now(), attempts = attempts + 1 where id = ${event.id}`,
         );
         published += 1;
-      } catch {
+      } catch (e) {
+        // tried again behind the others, so what the queue will not take holds nobody up
+        publisher.refused?.(event, e, Number(r.attempts) + 1);
         await tx.execute(
           sql`update outbox_event set attempts = attempts + 1 where id = ${event.id}`,
         );

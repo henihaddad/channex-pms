@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { LocalDate } from "../shared/local-date.js";
@@ -14,7 +13,6 @@ import {
 } from "./api-key.js";
 import { MAX_CELLS_PER_CALL, nightEdits, nightRange, nightsOf } from "./night-edits.js";
 
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const body = fc.stringMatching(/^[A-Za-z0-9_-]{32,64}$/);
 
 // a slice of the real catalogue: enough to exercise every rule
@@ -71,15 +69,16 @@ describe("API key format", () => {
     expect(isApiKey(null)).toBe(false);
   });
 
-  it("stores a hash: deterministic, never the secret, different keys differ", () => {
+  it("stores what the hash makes of the whole key, and nothing of the key itself", () => {
     fc.assert(
-      fc.property(body, body, (a, b) => {
-        const ka = formatApiKey(a);
-        const h = hashApiKey(sha, ka);
-        expect(h).toBe(hashApiKey(sha, ka));
-        expect(h).not.toContain(a);
-        expect(h).toMatch(/^[0-9a-f]{64}$/);
-        if (a !== b) expect(hashApiKey(sha, formatApiKey(b))).not.toBe(h);
+      fc.property(body, (secret) => {
+        const hashed: string[] = [];
+        const stored = hashApiKey((s) => {
+          hashed.push(s);
+          return "digest";
+        }, formatApiKey(secret));
+        expect(stored).toBe("digest");
+        expect(hashed).toEqual([formatApiKey(secret)]);
       }),
     );
   });

@@ -2,17 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { Id, Money, parseMinor, parseSignedPercentBps, validateSeason } from "@pms/core";
 import {
-  Id,
-  Money,
-  OTA_CHANNELS,
-  parseMinor,
-  parsePercentBps,
-  parsePricingDefaults,
-  validateSeason,
-} from "@pms/core";
-import {
-  DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
   DrizzleSeasonRepository,
   loadStays,
@@ -20,6 +11,8 @@ import {
   type GridBlock,
   type GridStay,
 } from "@pms/db";
+import { savePricingRules } from "@/server/fees";
+import { repriceProperty } from "@/server/smart-pricing";
 import { withPermission } from "@/server/with-permission";
 
 const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -59,50 +52,37 @@ const propertyScope = {
   scope: "property" as const,
   resolveScope: (fd: FormData) => ({ kind: "property" as const, id: String(fd.get("propertyId")) }),
 };
-const pct = (fd: FormData, k: string): number | null => parsePercentBps(String(fd.get(k) ?? ""));
 
-/** The form of the Pricing & availability page, read into stored settings. */
-function pricingFromForm(fd: FormData) {
-  return parsePricingDefaults({
-    markupBps: Object.fromEntries(OTA_CHANNELS.map((c) => [c, pct(fd, `markup.${c}`)])),
-    rounding: fd.get("rounding"),
-    discounts: {
-      weeklyBps: pct(fd, "weekly"),
-      monthlyBps: pct(fd, "monthly"),
-      earlyBirdBps: pct(fd, "earlyBird"),
-      earlyBirdDays: Number(fd.get("earlyBirdDays")),
-      lastMinuteBps: pct(fd, "lastMinute"),
-      lastMinuteDays: Number(fd.get("lastMinuteDays")),
-    },
-  });
-}
 /** A price field in the form's currency, with that currency's exponent (yen have none). */
 const minorOrNull = (fd: FormData, k: string): number | null =>
   parseMinor(String(fd.get(k) ?? ""), Money.exponent(String(fd.get("currency") ?? "EUR")));
 
 /**
- * "Pricing & availability" (spec 06 §6.6): channel markup, rounding and discounts, plus the
- * price-tips mode and the floor and ceiling, which are the rate import's own settings.
+ * "Pricing & availability" (spec 06 §6.6): how suggested prices are rounded, and where an outside
+ * pricing engine is connected, whether it may apply its prices and within what limits.
  */
 export const savePricingDefaultsAction = withPermission<[FormData], void>(
   "yield_rule:update",
   propertyScope,
   async (ctx, fd) => {
     const propertyId = String(fd.get("propertyId"));
-    await new DrizzlePricingDefaultsRepository(ctx.tx).save(propertyId, pricingFromForm(fd));
-    const imports = new DrizzleRateImportRepository(ctx.tx, ctx.orgId);
-    const stored = await imports.get(propertyId);
-    const mode = String(fd.get("tips") ?? "suggest");
-    await imports.save(propertyId, {
-      ...stored,
-      enabled: mode !== "off",
-      autoApply: mode === "auto",
-      guardRails: {
-        ...stored.guardRails,
-        floorMinor: minorOrNull(fd, "floor"),
-        ceilingMinor: minorOrNull(fd, "ceiling"),
-      },
-    });
+    await savePricingRules(ctx, propertyId, { rounding: fd.get("rounding") });
+    // the form asks about an outside engine only where one is connected
+    if (fd.has("tips")) {
+      const imports = new DrizzleRateImportRepository(ctx.tx, ctx.orgId);
+      const stored = await imports.get(propertyId);
+      const mode = String(fd.get("tips"));
+      await imports.save(propertyId, {
+        ...stored,
+        enabled: mode !== "off",
+        autoApply: mode === "auto",
+        guardRails: {
+          ...stored.guardRails,
+          floorMinor: minorOrNull(fd, "floor"),
+          ceilingMinor: minorOrNull(fd, "ceiling"),
+        },
+      });
+    }
     revalidatePath("/calendar/settings");
   },
 );
@@ -116,6 +96,7 @@ export const addSeasonAction = withPermission<[FormData], { errors: string[] }>(
       name: String(fd.get("name") ?? ""),
       ranges: [{ from: String(fd.get("from") ?? ""), to: String(fd.get("to") ?? "") }],
       colour: String(fd.get("colour") || "#94a3b8"),
+      upliftBps: parseSignedPercentBps(String(fd.get("uplift") ?? "")),
     };
     const errors = validateSeason(input);
     if (errors.length > 0) return { errors };
@@ -125,6 +106,7 @@ export const addSeasonAction = withPermission<[FormData], { errors: string[] }>(
       propertyId,
       ...input,
     });
+    await repriceProperty(ctx, propertyId);
     revalidatePath("/calendar");
     return { errors: [] };
   },
@@ -134,10 +116,12 @@ export const removeSeasonAction = withPermission<[FormData], void>(
   "yield_rule:update",
   propertyScope,
   async (ctx, fd) => {
+    const propertyId = String(fd.get("propertyId"));
     await new DrizzleSeasonRepository(ctx.tx, ctx.orgId).remove(
       String(fd.get("seasonId")),
-      String(fd.get("propertyId")),
+      propertyId,
     );
+    await repriceProperty(ctx, propertyId);
     revalidatePath("/calendar");
   },
 );

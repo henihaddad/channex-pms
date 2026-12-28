@@ -15,11 +15,14 @@ import {
   type CallMeta,
   type ChannelSpec,
   type ChannelUpdate,
+  type MarkupChange,
   type RemoteChannel,
+  type RemoteMapping,
   type AirbnbConnectionLinkSpec,
   type RemoteListing,
   type RemoteListingCalendar,
   type RemoteListingDetails,
+  type ListingPricing,
   type CloseReason,
   type ConnectionSettings,
   type ConnectivityProvider,
@@ -38,6 +41,7 @@ import {
   type TestResult,
   type ThreadPage,
   type ThreadQuery,
+  type BookingReport,
   type GuestReview,
   type LiveFeedEvent,
   type LiveFeedPage,
@@ -93,6 +97,7 @@ export interface Ledger {
   /** Every guest-facing message the fake accepted (MSG-6 oracle: notes never appear here). */
   messagesSent: Array<{ threadId: string; id: string; body: string; dedupeKey: string }>;
   reviewResponses: Array<{ reviewId: string; body: string }>;
+  bookingReports: Array<{ bookingId: string } & BookingReport>;
   guestReviews: Array<{ reviewId: string; review: GuestReview }>;
   /** Every booking-request decision that reached the OTA. */
   requestResolutions: Array<{ eventId: string; resolution: LiveFeedResolution }>;
@@ -101,6 +106,8 @@ export interface Ledger {
   channelUpdates: Array<{ channelId: string; changes: ChannelUpdate }>;
   /** DELETE /channels/{id} calls. */
   channelDeletes: string[];
+  /** Channels asked for the reservations they already had; `listingId` null when for all of them. */
+  reservationLoads: Array<{ channelId: string; listingId: string | null }>;
   calls: Array<{ op: string; dedupeKey: string; outcome: "ok" | FaultKind }>;
 }
 
@@ -161,6 +168,17 @@ export interface BookingSpec {
   otaName?: string;
   paymentCollect?: "property" | "ota";
   paymentType?: "credit_card" | "bank_transfer";
+  children?: number;
+  /** The guest; without one the booking is "Guest <suffix>". */
+  customer?: BookingRevisionPayload["customer"];
+  otaReservationCode?: string;
+  /** What the channel says it keeps, minor units. */
+  otaCommission?: number;
+  /** Fees and taxes the channel reports beside the nights. */
+  services?: BookingRevisionPayload["services"];
+  taxes?: BookingRevisionPayload["taxes"];
+  /** The card the channel passes on for the property to charge. */
+  guarantee?: BookingRevisionPayload["guarantee"];
 }
 
 /**
@@ -178,11 +196,13 @@ export class FakeProvider implements ConnectivityProvider {
     webhooksDropped: 0,
     messagesSent: [],
     reviewResponses: [],
+    bookingReports: [],
     guestReviews: [],
     requestResolutions: [],
     propertySettings: [],
     channelUpdates: [],
     channelDeletes: [],
+    reservationLoads: [],
     calls: [],
   };
   /** Set by the harness: where webhooks go. */
@@ -199,8 +219,10 @@ export class FakeProvider implements ConnectivityProvider {
   private readonly liveFeed = new Map<string, LiveFeedEvent & { propertyId: string }>();
   private readonly listingMappings = new Map<
     string,
-    Array<{ id: string; ratePlanId: string; listingId: string }>
+    Array<{ id: string; ratePlanId: string; listingId: string; markupBps: number }>
   >();
+  /** What each listing charges on Airbnb: read and written by tests as the host would in the app. */
+  readonly listingPricing = new Map<string, ListingPricing>();
   private readonly pendingWebhooks: WebhookPayload[] = [];
   private readonly threads = new Map<string, FakeThread>();
   private readonly reviews = new Map<string, FakeReview>();
@@ -208,10 +230,12 @@ export class FakeProvider implements ConnectivityProvider {
   /** Harness hook: message and review timestamps come from here (defaults to the synthetic clock). */
   nowSource: (() => string) | null = null;
   private clock = 0;
-  private systemSeq = 1000;
+  /** Revision numbers are unique in the database, so another seed counts in another million. */
+  private systemSeq: number;
 
   constructor(readonly plan: FaultPlan = { seed: 1, rules: [] }) {
     this.rand = mulberry32(plan.seed);
+    this.systemSeq = 1000 + (plan.seed - 1) * 1_000_000;
   }
 
   // ---- fault machinery --------------------------------------------------------------
@@ -251,9 +275,17 @@ export class FakeProvider implements ConnectivityProvider {
     this.guard("ensureGroup", meta);
     return this.remember("group", g);
   }
-  async ensureProperty(p: PropertySpec, meta: CallMeta): Promise<ProviderRef> {
+  async ensureProperty(
+    p: PropertySpec,
+    meta: CallMeta,
+    linkedElsewhere?: (remoteId: string) => Promise<boolean>,
+  ): Promise<ProviderRef> {
     this.guard("ensureProperty", meta);
-    return this.remember("property", p);
+    // namesakes of other customers live in the same account; `twin` keeps them apart
+    for (let twin = 0; ; twin++) {
+      const ref = this.remember("property", twin === 0 ? p : { ...p, twin });
+      if (!(await linkedElsewhere?.(ref.id))) return ref;
+    }
   }
   async ensureRoomType(rt: RoomTypeSpec, meta: CallMeta): Promise<ProviderRef> {
     this.guard("ensureRoomType", meta);
@@ -514,7 +546,17 @@ export class FakeProvider implements ConnectivityProvider {
       ready: true,
       issues: [],
       ...(removal ? { inactive: true, expectedRemovalDate: removal } : {}),
+      // docs: channel-api-examples/booking.com, channel-api-examples/expedia; the others list none
+      ...(/^(BookingCom|Expedia)$/.test(this.adapterOf(ref.id) ?? "")
+        ? { handsOverReservations: true }
+        : {}),
     };
+  }
+  private adapterOf(channelId: string): string | null {
+    for (const [key, id] of this.created)
+      if (id === channelId && key.startsWith("channel:"))
+        return (JSON.parse(key.slice("channel:".length)) as ChannelSpec).adapterCode;
+    return null;
   }
   /** Test knob: the provider deleted this channel outright (a shared test hotel reclaimed, a removal in Channex). */
   providerDeletedChannel(channelId: string): void {
@@ -578,6 +620,7 @@ export class FakeProvider implements ConnectivityProvider {
             roomCode: m.roomCode,
             rateCode: m.rateCode,
             ...(m.occupancy !== undefined ? { occupancy: m.occupancy } : {}),
+            markupBps: m.markupBps ?? 0,
           })),
           ...(this.listingMappings.get(id) ?? []).map((m) => ({
             id: m.id,
@@ -585,6 +628,7 @@ export class FakeProvider implements ConnectivityProvider {
             roomCode: m.listingId,
             rateCode: m.listingId,
             listingId: m.listingId,
+            markupBps: m.markupBps ?? 0,
           })),
         ],
       });
@@ -652,7 +696,53 @@ export class FakeProvider implements ConnectivityProvider {
         `https://fake.example/photos/${l.id}/2.jpg`,
       ],
       amenities: ["wifi", "kitchen", "washer"],
+      pricing: structuredClone(this.pricingOf(l.id)),
     };
+  }
+  /** The first listing already charges on Airbnb what a host has usually typed there. */
+  private pricingOf(listingId: string): ListingPricing {
+    const held = this.listingPricing.get(listingId);
+    if (held) return held;
+    const loft = listingId === "10000001";
+    const fresh: ListingPricing = {
+      currency: "EUR",
+      defaultDailyPrice: loft ? 140 : 95,
+      weekendPrice: null,
+      guestsIncluded: loft ? 2 : 1,
+      pricePerExtraPerson: loft ? 10 : 0,
+      fees: loft
+        ? [
+            {
+              type: "PASS_THROUGH_CLEANING_FEE",
+              amountType: "flat",
+              amount: 45,
+              charge: "PER_GROUP",
+              period: "PER_BOOKING",
+            },
+          ]
+        : [],
+      rules: loft ? [{ type: "STAYED_AT_LEAST_X_DAYS", days: 7, percent: 10 }] : [],
+      taxes: [],
+    };
+    this.listingPricing.set(listingId, fresh);
+    return fresh;
+  }
+  async setListingPricing(
+    ref: ProviderRef,
+    mappingId: string,
+    next: ListingPricing,
+    meta: CallMeta,
+  ): Promise<ListingPricing> {
+    this.guard("airbnb.pricing_settings", meta);
+    const mapping = (this.listingMappings.get(ref.id) ?? []).find((m) => m.id === mappingId);
+    if (!mapping) throw new ValidationError("airbnb.pricing_settings: not found");
+    // docs: "Price per guest per night … between 5 and 300 USD; 0 means no extra-person charge"
+    if (next.pricePerExtraPerson !== 0 && next.pricePerExtraPerson < 5)
+      throw new ValidationError(
+        "airbnb.pricing_settings: price_per_extra_person must be at least 5",
+      );
+    this.listingPricing.set(mapping.listingId, structuredClone(next));
+    return structuredClone(next);
   }
   async getChannelListingCalendar(
     _ref: ProviderRef,
@@ -682,9 +772,38 @@ export class FakeProvider implements ConnectivityProvider {
     }
     return { currency: "EUR", days };
   }
+  /** PUT /channels/{id} with the mapping set as it is held and other rules on the price. */
+  async setMarkup(
+    ref: ProviderRef,
+    changes: readonly MarkupChange[],
+    meta: CallMeta,
+  ): Promise<RemoteMapping[]> {
+    this.guard("channels.update", meta);
+    const held = [...this.created].find(([k, id]) => id === ref.id && k.startsWith("channel:"));
+    if (!held || this.deletedChannels.has(ref.id))
+      throw new ValidationError("channels.update: Resource Not Found", {
+        op: "channels.update",
+        status: 404,
+      });
+    const spec = JSON.parse(held[0].slice("channel:".length)) as ChannelSpec;
+    const property = Array.isArray(spec.settings.properties)
+      ? String(spec.settings.properties[0])
+      : spec.propertyId;
+    const bpsFor = (m: { ratePlanId: string; listingId?: string }) =>
+      changes.find(
+        (c) =>
+          c.ratePlanId === m.ratePlanId &&
+          (c.listingId === undefined || c.listingId === m.listingId),
+      )?.bps;
+    for (const m of this.listingMappings.get(ref.id) ?? []) m.markupBps = bpsFor(m) ?? m.markupBps;
+    const next = spec.mappings.map((m) => ({ ...m, markupBps: bpsFor(m) ?? m.markupBps ?? 0 }));
+    this.created.delete(held[0]);
+    this.created.set(`channel:${JSON.stringify({ ...spec, mappings: next })}`, held[1]);
+    return (await this.listChannels(property, meta)).find((c) => c.id === ref.id)?.mappings ?? [];
+  }
   async mapListing(
     ref: ProviderRef,
-    mapping: { ratePlanId: string; listingId: string },
+    mapping: { ratePlanId: string; listingId: string; markupBps?: number },
     meta: CallMeta,
   ): Promise<ProviderRef> {
     this.guard("airbnb.mapping.create", meta);
@@ -692,9 +811,33 @@ export class FakeProvider implements ConnectivityProvider {
     if (list.some((m) => m.listingId === mapping.listingId))
       throw new ValidationError("mapping the same listing twice is rejected");
     const id = Id.next();
-    list.push({ id, ...mapping });
+    list.push({ id, ...mapping, markupBps: mapping.markupBps ?? 0 });
     this.listingMappings.set(ref.id, list);
+    this.attachProperty(ref.id, mapping.ratePlanId);
     return { id };
+  }
+  /** docs: "If the rate plan's property is not attached to the channel connection yet, it is attached automatically." */
+  private attachProperty(channelId: string, ratePlanId: string): void {
+    const specOf = (kind: string, id: string): [string, unknown] | null => {
+      for (const [key, value] of this.created)
+        if (value === id && key.startsWith(`${kind}:`))
+          return [key, JSON.parse(key.slice(kind.length + 1))];
+      return null;
+    };
+    const plan = specOf("rate_plan", ratePlanId)?.[1] as RatePlanSpec | undefined;
+    const channel = specOf("channel", channelId) as [string, ChannelSpec] | null;
+    if (!plan || !channel) return;
+    const [key, spec] = channel;
+    const has = Array.isArray(spec.settings.properties)
+      ? (spec.settings.properties as string[])
+      : [spec.propertyId];
+    if (has.includes(plan.propertyId)) return;
+    const next = {
+      ...spec,
+      settings: { ...spec.settings, properties: [...has, plan.propertyId] },
+    };
+    this.created.delete(key);
+    this.created.set(`channel:${JSON.stringify(next)}`, channelId);
   }
   async removeMapping(ref: ProviderRef, mappingId: string, meta: CallMeta): Promise<void> {
     this.guard("channels.mapping.delete", meta);
@@ -704,11 +847,25 @@ export class FakeProvider implements ConnectivityProvider {
     );
   }
   async loadFutureReservations(
-    _ref: ProviderRef,
+    ref: ProviderRef,
     meta: CallMeta,
-    _listingId?: string,
+    listingId?: string,
   ): Promise<void> {
-    this.guard("airbnb.load_future_reservations", meta);
+    this.guard("channels.load_future_reservations", meta);
+    this.ledger.reservationLoads.push({ channelId: ref.id, listingId: listingId ?? null });
+    const held = this.heldThere.get(ref.id) ?? [];
+    const wanted = (h: { listingId?: string }) => !listingId || h.listingId === listingId;
+    this.heldThere.set(
+      ref.id,
+      held.filter((h) => !wanted(h)),
+    );
+    for (const h of held.filter(wanted)) this.emitBooking(h.spec);
+  }
+  private readonly heldThere = new Map<string, Array<{ spec: BookingSpec; listingId?: string }>>();
+  /** A stay sold on the channel before it was connected: it only arrives when it is asked for. */
+  soldBefore(channelId: string, spec: BookingSpec, listingId?: string): void {
+    const held = this.heldThere.get(channelId) ?? [];
+    this.heldThere.set(channelId, [...held, { spec, ...(listingId ? { listingId } : {}) }]);
   }
 
   // ---- reservations ------------------------------------------------------------------
@@ -731,7 +888,8 @@ export class FakeProvider implements ConnectivityProvider {
         otaName: spec.otaName ?? "Booking.com",
         ...(spec.paymentCollect ? { paymentCollect: spec.paymentCollect } : {}),
         ...(spec.paymentType ? { paymentType: spec.paymentType } : {}),
-        otaReservationCode: `OTA-${bookingId.slice(-8)}`,
+        otaReservationCode: spec.otaReservationCode ?? `OTA-${bookingId.slice(-8)}`,
+        ...(spec.otaCommission !== undefined ? { otaCommission: spec.otaCommission } : {}),
         insertedAt: this.now(),
         rooms: [
           {
@@ -740,17 +898,22 @@ export class FakeProvider implements ConnectivityProvider {
             checkinDate: spec.arrivalDate,
             checkoutDate: spec.departureDate,
             days: spec.days,
-            occupancy: { adults: spec.adults ?? 2, children: 0, infants: 0 },
-            guests: [{ name: "Guest", surname: bookingId.slice(-4) }],
+            occupancy: { adults: spec.adults ?? 2, children: spec.children ?? 0, infants: 0 },
+            guests: [
+              spec.customer
+                ? { name: spec.customer.name, surname: spec.customer.surname }
+                : { name: "Guest", surname: bookingId.slice(-4) },
+            ],
           },
         ],
-        customer: {
+        customer: spec.customer ?? {
           name: "Guest",
           surname: bookingId.slice(-4),
           email: `guest-${bookingId.slice(-6)}@example.com`,
         },
-        services: [],
-        taxes: [],
+        services: spec.services ?? [],
+        taxes: spec.taxes ?? [],
+        ...(spec.guarantee ? { guarantee: spec.guarantee } : {}),
         raw: { fake: true },
       },
       "booking_new",
@@ -759,7 +922,7 @@ export class FakeProvider implements ConnectivityProvider {
 
   modifyBooking(
     bookingId: string,
-    change: { departureDate?: string; days?: Record<string, number> },
+    change: { arrivalDate?: string; departureDate?: string; days?: Record<string, number> },
   ): BookingRevisionPayload {
     const prev = this.bookings.get(bookingId);
     if (!prev) throw new ContractError("unknown booking", { bookingId });
@@ -772,9 +935,17 @@ export class FakeProvider implements ConnectivityProvider {
         systemId: String(this.systemSeq++),
         status: "modified",
         insertedAt: this.now(),
+        arrivalDate: change.arrivalDate ?? prev.arrivalDate,
         departureDate: change.departureDate ?? prev.departureDate,
         amount: Object.values(days).reduce((a, b) => a + b, 0),
-        rooms: [{ ...room, checkoutDate: change.departureDate ?? room.checkoutDate, days }],
+        rooms: [
+          {
+            ...room,
+            checkinDate: change.arrivalDate ?? room.checkinDate,
+            checkoutDate: change.departureDate ?? room.checkoutDate,
+            days,
+          },
+        ],
       },
       "booking_modification",
     );
@@ -793,6 +964,17 @@ export class FakeProvider implements ConnectivityProvider {
       },
       "booking_cancellation",
     );
+  }
+
+  /** Booking.com cancels a stay it is told nobody came to, or whose card never worked. */
+  async reportBooking(ref: ProviderRef, report: BookingReport, meta: CallMeta): Promise<void> {
+    this.guard(`bookings.${report.kind}`, meta);
+    const b = this.bookings.get(ref.id);
+    if (!b) throw new ValidationError("resource_not_found", { id: ref.id });
+    if (!/^booking/i.test(b.otaName) || b.status === "cancelled")
+      throw new ValidationError("method_not_supported", { id: ref.id });
+    this.ledger.bookingReports.push({ bookingId: ref.id, ...report });
+    if (report.kind !== "invalid_card") this.cancelBooking(ref.id);
   }
 
   private emitRevision(rev: BookingRevisionPayload, event: string): BookingRevisionPayload {
@@ -949,7 +1131,7 @@ export class FakeProvider implements ConnectivityProvider {
 
   /**
    * An Airbnb guest asks for something that waits on the host: an inquiry, a reservation
-   * request or an alteration (spec 09 §9.8). Lands in the live feed; an inquiry also opens a
+   * request or an alteration (spec 09 §9.12). Lands in the live feed; an inquiry also opens a
    * thread with a system message, as Channex does. Queues the matching webhook.
    */
   emitBookingRequest(input: {

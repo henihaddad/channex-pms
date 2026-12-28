@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { DrizzlePlatformRepository, type ImpersonationRow } from "@pms/db";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { portfolioZone } from "@/server/portfolio-day";
 
 const str = (fd: FormData, k: string): string => String(fd.get(k) ?? "").trim();
 
@@ -13,6 +14,8 @@ export const loadSupport = withPermission<
     access: { writeAllowed: boolean; expiresAt: string } | null;
     requests: ImpersonationRow[];
     version: string;
+    /** The clock the times are written on. */
+    zone: string;
   }
 >("org:read", { scope: "organization", audit: false }, async (ctx) => {
   const c = await container();
@@ -20,6 +23,7 @@ export const loadSupport = withPermission<
   return {
     access: await repo.supportAccess(),
     requests: await repo.impersonations(),
+    zone: await portfolioZone(ctx),
     version: `${process.env.PMS_VERSION ?? "dev"}${process.env.PMS_GIT_SHA ? ` (${process.env.PMS_GIT_SHA.slice(0, 7)})` : ""}`,
   };
 });

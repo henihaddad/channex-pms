@@ -155,6 +155,113 @@ export interface BulkResult {
   blocked: string[];
 }
 
+export type FeeKind = "cleaning" | "linen" | "pet" | "extra_guest" | "other";
+
+/** Something every direct stay pays on top of its nights. */
+export interface Fee {
+  /** Omit for a new fee. */
+  id?: string;
+  kind: FeeKind;
+  /** Only for `other`: what the guest reads. */
+  name?: string;
+  amountMinor: number;
+  /** A pet fee is for each pet, an extra-guest fee for each guest above `includedGuests`. */
+  per?: "stay" | "night" | "guest" | "guest_night";
+  includedGuests?: number;
+  minNights?: number | null;
+  maxNights?: number | null;
+}
+
+/** A stay gets one discount: the largest it has earned. */
+export interface StayDiscounts {
+  weeklyPercent: number | null;
+  monthlyPercent: number | null;
+  earlyBirdPercent: number | null;
+  earlyBirdDays: number;
+  lastMinutePercent: number | null;
+  lastMinuteDays: number;
+}
+
+export interface StayTaxes {
+  vatPercent: number | null;
+  vatIncluded: boolean;
+  cityTaxPerAdultNightMinor: number | null;
+  cityTaxMaxNights: number | null;
+}
+
+export type SalesChannel = "airbnb" | "booking_com" | "vrbo" | "expedia";
+
+/** What a channel adds to the nightly prices for its own guests. */
+export interface ChannelMarkup {
+  channel: SalesChannel;
+  markupPercent: number;
+  /** `not_sent`: set here, but the channel was never told; `when_activated`: it goes along with the first prices. */
+  status: "not_connected" | "when_activated" | "not_sent" | "sending" | "in_force" | "refused";
+  error?: string;
+  /** What guests there pay on top now, while the channel goes by another figure. */
+  addsNowPercent?: number;
+  /** The share of its bookings the channel kept over the last 12 months, once there are a few. */
+  keepsPercent?: number;
+  /** The markup that leaves the host the calendar's whole price after that share. */
+  coveringPercent?: number;
+}
+
+/** What a direct stay costs besides its nights at one property. */
+export interface PlaceCharges {
+  propertyId: string;
+  property: string;
+  currency: string;
+  fees: Fee[];
+  discounts: StayDiscounts;
+  taxes: StayTaxes;
+  /** `own`: Airbnb keeps the fees set there. Null when the property has no Airbnb listing. */
+  airbnb: {
+    listingActive: boolean;
+    charges: "own" | "sending" | "same" | "refused";
+    error?: string;
+  } | null;
+  channels: ChannelMarkup[];
+}
+
+/** How late and how far ahead guests may book a property, and what stays free for the host. */
+export interface BookingRules {
+  /** Whole days between booking and arrival; 0 is the same day. */
+  noticeDays: number;
+  /** The hour at the property from which today no longer counts; `null` is midnight. */
+  noticeUntil: number | null;
+  /** How many months ahead a night can be booked; `null` is without a limit. */
+  windowMonths: number | null;
+  /** Nights that stay free between two stays. */
+  gapNights: number;
+  /** Rooms of each type that no channel gets; a type always leaves one to them. */
+  keepRooms: number;
+  /** This many days before the night the channels get those rooms too; `null` is never. */
+  releaseDays: number | null;
+}
+export interface PlaceBookingRules {
+  propertyId: string;
+  property: string;
+  rules: BookingRules;
+  /** What a guest can book right now. */
+  firstNight: string;
+  lastNight: string | null;
+  roomsOfLargestType: number;
+}
+/** Saved only with `confirm`; without it the answer says what the rules would do. */
+export interface BookingRulesResult extends PlaceBookingRules {
+  saved: boolean;
+  /** What was in force: send it again to take a change back. */
+  before: BookingRules;
+  effect: {
+    /** Free room nights guests can no longer book. */
+    nightsClosed: { tooLate: number; tooFarAhead: number; betweenStays: number };
+    betweenStaysPricedAtMinor: number;
+    currency: string;
+    nightsOpened: number;
+    nightsOffTheChannels: number;
+  };
+}
+
 /** A range of nights, both ends included (YYYY-MM-DD). */
 export interface NightRange {
   propertyId: string;
@@ -182,7 +289,15 @@ export interface Calendar {
     roomTypes: Array<{
       id: string;
       title: string;
+      /** Rooms a guest can still book, by night. */
       available: Record<string, number>;
+      /** Free rooms the booking rules keep from guests, and why; the host can still book them. */
+      heldBack?: Record<
+        string,
+        { rooms: number; why: "too_late" | "too_far_ahead" | "between_stays" }
+      >;
+      /** Rooms offered on the host's own site and on no channel. */
+      directOnly?: Record<string, number>;
       ratePlans: Array<{
         id: string;
         title: string;
@@ -231,7 +346,9 @@ export interface ReservationSummary {
   adults: number;
   children: number;
   currency: string;
+  /** Everything the guest pays for the stay, fees and taxes inside, whoever collects it. */
   totalMinor: number;
+  /** What the guest still has to pay the host; below 0 it is to be given back. */
   balanceMinor: number;
   unit: string | null;
 }
@@ -246,7 +363,7 @@ export interface ReservationQuery {
   limit?: number;
   offset?: number;
 }
-export interface DirectReservationInput {
+export interface DirectStayInput {
   propertyId: string;
   roomTypeId: string;
   ratePlanId: string;
@@ -256,16 +373,51 @@ export interface DirectReservationInput {
   departureDate: string;
   adults: number;
   children?: number;
+  pets?: number;
+  /** Everything the guest pays, fees and taxes inside, minor units; omit to follow the price list. */
+  totalMinor?: number;
+  /** Ids of the charges this guest does not pay (`charges` of a quote), separated by commas. */
+  leaveOff?: string;
+}
+export interface DirectReservationInput extends DirectStayInput {
   /** First name and surname. */
   guestName: string;
   email?: string;
   phone?: string;
   language?: string;
-  /** Overrides the rate plan's price, minor units. */
-  totalMinor?: number;
+  /** Book although it breaks the property's own rules (`ownRules` of a quote). */
+  setRulesAside?: boolean;
+  /** Email the guest the confirmation and the link to their booking page. */
+  sendConfirmation?: boolean;
+  /** Email the guest a payment link on the day each amount is due. */
+  askForPayments?: boolean;
   note?: string;
 }
-export interface ConversationSummary {
+/** What a direct stay costs, what the total is made of, and when each amount is due. */
+export interface StayPrice {
+  currency: string;
+  nights: number;
+  /** null when the stay cannot be priced. */
+  totalMinor: number | null;
+  /** The nights before the discount. */
+  nightsMinor: number | null;
+  discountMinor: number;
+  charges: Array<{ id: string; name: string; amountMinor: number; leftOff: boolean }>;
+  vatMinor: number;
+  /** The prices already contain the VAT. */
+  vatIncluded: boolean;
+  payments: Array<{ dueOn: string; amountMinor: number; for: string }>;
+}
+export interface StayQuote extends StayPrice {
+  bookable: boolean;
+  /** Why it cannot be booked. */
+  blocked: string[];
+  /** The property's own rules it breaks, which the host may set aside. */
+  ownRules: string[];
+  /** What the room sleeps, when the party is larger. */
+  tooManyGuestsFor: number | null;
+}
+export interface ConversationSummary extends ConversationReading {
   id: string;
   propertyId: string;
   property: string;
@@ -282,7 +434,39 @@ export interface ConversationSummary {
   arrival: string | null;
   departure: string | null;
 }
-export interface Conversation {
+/** What reading the guest's messages says: `asks` names a request ("early_checkin") or a problem ("no_hot_water"). */
+export interface ConversationReading {
+  needsAnswer: boolean;
+  asks: string[];
+  urgency: "now" | "today" | "normal";
+  mood: "pleased" | "neutral" | "upset";
+  /** When a reply that is already written goes out. */
+  replyScheduledAt: string | null;
+}
+export interface OpenQuestions {
+  /** This guest's hours, "HH:MM": agreed with them, or the house times. */
+  hours: { checkIn: string; checkOut: string; house: { checkIn: string; checkOut: string } } | null;
+  asks: Array<{
+    kind: string;
+    quote: string;
+    time?: string;
+    problem?: string;
+    /** Why the answer is what it is: "nobody_arrives", "night_free", "in_guide"… */
+    fact: string;
+    details: { time?: string; date?: string; priceMinor?: number; n?: number; channel?: string };
+    hostDecides: boolean;
+    answers: Array<{
+      key: string;
+      recommended: boolean;
+      /** In the guest's language, ready to send. */
+      text: string;
+      /** Pass these to `reservations.agreeHours` when this answer is sent. */
+      agreeHours?: { checkIn?: string; checkOut?: string };
+    }>;
+  }>;
+  suggestedReply: { language: string; text: string } | null;
+}
+export interface Conversation extends ConversationReading {
   id: string;
   propertyId: string;
   property: string;
@@ -291,6 +475,7 @@ export interface Conversation {
   language: string | null;
   state: string;
   reservation: Record<string, unknown> | null;
+  open: OpenQuestions;
   messages: Array<{
     id: string;
     at: string;
@@ -298,8 +483,112 @@ export interface Conversation {
     author: string | null;
     text: string;
     delivery?: string;
+    /** For a reply that waits. */
+    sendAt?: string;
   }>;
 }
+/** One step of a suggested price: the reason and the money it moved. */
+export interface PriceReason {
+  reason: string;
+  fromMinor: number;
+  toMinor: number;
+  [detail: string]: unknown;
+}
+export interface PriceSuggestions {
+  places: Array<{
+    propertyId: string;
+    property: string;
+    roomType: string;
+    ratePlanId: string;
+    mode: "off" | "suggest" | "autopilot";
+    strategy: "fill" | "balanced" | "earn";
+    minMinor: number | null;
+    maxMinor: number | null;
+    currency: string;
+    nightsWaiting: number;
+  }>;
+  nights: Array<{
+    propertyId: string;
+    ratePlanId: string;
+    date: string;
+    currency?: string;
+    nowMinor: number;
+    suggestedMinor: number;
+    minStay?: number;
+    reasons: PriceReason[];
+  }>;
+  /** True when `limit` cut the list. */
+  more: boolean;
+}
+export interface SmartPricingInput {
+  propertyId: string;
+  ratePlanId: string;
+  mode?: "off" | "suggest" | "autopilot";
+  strategy?: "fill" | "balanced" | "earn";
+  /** Price of an average night; null learns it from the calendar. */
+  baseMinor?: number | null;
+  minMinor?: number | null;
+  maxMinor?: number | null;
+}
+export interface StayDatesInput {
+  propertyId: string;
+  arrivalDate: string;
+  departureDate: string;
+  room?: string;
+  /** Everything the guest pays, fees and taxes included; omit for the quoted price. */
+  totalMinor?: number;
+  /** false (default) quotes and changes nothing. */
+  confirm?: boolean;
+  /** With `confirm`: email the guest the new dates, price and payment dates. */
+  sendConfirmation?: boolean;
+}
+/** What a direct stay comes to on some dates, part by part. */
+export interface StayDatesSide {
+  from: string;
+  to: string;
+  nights: number;
+  /** Everything the guest pays. */
+  totalMinor: number;
+  nightsMinor: number;
+  feesMinor: number;
+  extrasMinor: number;
+  /** 0 when the prices contain it. */
+  vatOnTopMinor: number;
+  cityTaxMinor: number;
+  /** Added to the bill or taken off it by hand. */
+  byHandMinor: number;
+}
+export type StayDatesResult =
+  | {
+      changed: false;
+      reservationId: string;
+      currency: string;
+      before: StayDatesSide;
+      after: StayDatesSide;
+      /** Nights that keep the agreed price, and new ones at today's. */
+      nightsKept: number;
+      nightsAdded: number;
+      nightsWithoutPrice: string[];
+      discountOnAddedNights: { kind: string; percent: number } | null;
+      /** The same stay booked today; null when a night has no price. */
+      asNewBookingMinor: number | null;
+      /** The least `totalMinor` can be: the fees and taxes. */
+      leastTotalMinor: number;
+      paidMinor: number;
+      payments: Array<{ dueOn: string; amountMinor: number; for: string }>;
+      rulesBroken: string[];
+      room: { before: string | null; after: string | null } | null;
+    }
+  | {
+      changed: true;
+      reservationId: string;
+      arrivalDate: string;
+      departureDate: string;
+      currency: string;
+      totalMinor: number;
+      needsRoom: boolean;
+      confirmationSent: boolean;
+    };
 export interface Review {
   id: string;
   propertyId: string;
@@ -314,6 +603,96 @@ export interface Review {
   replyDueAt: string | null;
   reply: { body: string; deliveryState: string; sentAt: string | null } | null;
   reservationId: string | null;
+}
+export type CleanKind =
+  "changeover" | "departure" | "mid_stay" | "deep" | "inspection" | "linen" | "extra";
+/** One clean: a room, a day, its hours, and who has it. */
+export interface Clean {
+  cleanId: string;
+  propertyId: string;
+  place: string;
+  date: string;
+  type: CleanKind;
+  /** "HH:MM", property time: the room is free from then. */
+  from: string;
+  /** Null when nothing presses that day. */
+  readyBy: string | null;
+  guestsArriveThatDay: boolean;
+  state: "planned" | "assigned" | "accepted" | "on_site" | "done" | "inspected";
+  cleaner: { cleanerId: string; name: string | null } | null;
+  reservationLeaving?: string;
+  reservationArriving?: string;
+  note?: string;
+  addedByHand: boolean;
+}
+/** An Airbnb guest who asks before booking. */
+export interface BookingRequest {
+  requestId: string;
+  propertyId: string;
+  place: string;
+  kind: "inquiry" | "reservation_request" | "alteration_request";
+  /** `waiting`, `deciding` (on its way to Airbnb), or how it ended. */
+  state: string;
+  guest: string | null;
+  arrival: string | null;
+  departure: string | null;
+  /** A change of a stay: the nights it has now. */
+  stayNow?: { arrival: string; departure: string };
+  guests: number | null;
+  children: number;
+  infants: number;
+  pets: number;
+  currency: string;
+  /** What the host gets, for an inquiry; otherwise `priceMinor`, the price of the stay. */
+  payoutMinor?: number | null;
+  priceMinor?: number | null;
+  /** The calendar's own prices for the same nights. */
+  calendarMinor?: number | null;
+  nightsFree?: boolean | null;
+  takenBy?: string;
+  closeToAnotherStay?: true;
+  lastMessage?: string | null;
+  minutesLeft?: number | null;
+  lastAnswerRefused?: string;
+  answeredAt?: string;
+  answeredBy?: string | null;
+  conversationId?: string;
+  reservationId?: string;
+}
+/** The cleans of some days; one that nobody has says who should take it, or why nobody fits. */
+export interface CleanPlan {
+  today: string;
+  firstDay: string;
+  lastDay: string;
+  total: number;
+  cleans: Array<
+    Clean & {
+      suggested?: { cleanerId: string; name: string | null; because: string };
+      nobodyFits?: string;
+    }
+  >;
+  cleaners: Array<{ cleanerId: string; name: string; crews: string[]; towns: string[] }>;
+}
+export type RepairSeverity = "low" | "normal" | "high" | "urgent";
+export interface Repair {
+  repairId: string;
+  propertyId: string;
+  place: string;
+  description: string;
+  severity: RepairSeverity;
+  state: string;
+  reportedAt: string;
+  reportedBy: string;
+  assignedTo: { personId: string; name: string | null } | null;
+  contractor: string | null;
+  outcome: string | null;
+  costMinor: number | null;
+  currency: string;
+  ownerPays: boolean;
+  roomOffSaleUntil: string | null;
+  /** The stays of the coming days in that room, while it is not fixed. */
+  guests?: Array<{ arrives: string; leaves: string; checkIn: string; checkOut: string }>;
+  conversationId?: string;
 }
 export interface Today {
   today: string;
@@ -361,7 +740,9 @@ export function createClient(opts: ClientOptions) {
     });
     const text = await res.text();
     const data = text ? (JSON.parse(text) as unknown) : null;
-    if (!res.ok && res.status !== 409)
+    // a 409 with outcomes is an edit's own report of the cells that moved; a refusal is a Problem
+    const refused = res.status !== 409 || (data as Problem | null)?.title !== undefined;
+    if (!res.ok && refused)
       throw new ApiError(res.status, (data as Problem | null) ?? { status: res.status });
     return data as T;
   }
@@ -385,12 +766,47 @@ export function createClient(opts: ClientOptions) {
         ),
       get: (id: string) => call<Record<string, unknown>>("GET", `/api/v1/reservations/${id}`),
       create: (input: DirectReservationInput) =>
-        call<{ reservationId: string; status: string }>("POST", "/api/v1/reservations", input),
-      cancel: (id: string, propertyId: string) =>
-        call<{ reservationId: string; status: string; cancellationFeeMinor: number }>(
+        call<StayPrice & { reservationId: string; status: string }>(
           "POST",
-          `/api/v1/reservations/${id}/cancel`,
-          { propertyId },
+          "/api/v1/reservations",
+          input,
+        ),
+      /**
+       * The policy's fee stays owed unless `waiveFee`; what was paid beyond it goes back. The guest
+       * is written to only with `sendConfirmation`.
+       */
+      cancel: (
+        id: string,
+        propertyId: string,
+        opts: { waiveFee?: boolean; sendConfirmation?: boolean } = {},
+      ) =>
+        call<{
+          reservationId: string;
+          status: string;
+          currency: string;
+          cancellationFeeMinor: number;
+          refundMinor: number;
+        }>("POST", `/api/v1/reservations/${id}/cancel`, { propertyId, ...opts }),
+      /** Another room of the same type, by its name. */
+      move: (id: string, propertyId: string, room: string) =>
+        call<{ reservationId: string; room: string; moved: boolean }>(
+          "POST",
+          `/api/v1/reservations/${id}/room`,
+          { propertyId, room },
+        ),
+      /** Direct reservations only. Quotes the change; `confirm: true` makes it. */
+      changeDates: (id: string, input: StayDatesInput) =>
+        call<StayDatesResult>("POST", `/api/v1/reservations/${id}/dates`, input),
+      /** "HH:MM"; null goes back to the house time, an hour left out stays as it is. */
+      agreeHours: (
+        id: string,
+        propertyId: string,
+        hours: { checkIn?: string | null; checkOut?: string | null },
+      ) =>
+        call<{ reservationId: string; checkIn: string | null; checkOut: string | null }>(
+          "POST",
+          `/api/v1/reservations/${id}/hours`,
+          { propertyId, ...hours },
         ),
     },
     conversations: {
@@ -404,12 +820,42 @@ export function createClient(opts: ClientOptions) {
           ),
         ),
       get: (id: string) => call<Conversation>("GET", `/api/v1/conversations/${id}`),
-      /** Sent to the guest through the channel they wrote on, or by email for a direct booking. */
-      send: (id: string, propertyId: string, text: string) =>
-        call<{ messageId: string; delivery: string }>(
+      /**
+       * Sent to the guest through the channel they wrote on, or by email for a direct booking; with
+       * `sendAt` at that moment, unless the guest writes first (`holdIfGuestWrites: false` sends anyway).
+       */
+      send: (
+        id: string,
+        propertyId: string,
+        text: string,
+        when: { sendAt?: string; holdIfGuestWrites?: boolean } = {},
+      ) =>
+        call<{ messageId: string; delivery: "queued" | "scheduled"; sendAt?: string }>(
           "POST",
           `/api/v1/conversations/${id}/messages`,
-          { propertyId, text },
+          { propertyId, text, ...when },
+        ),
+      /** Take back a reply that is still waiting for its time. */
+      cancelMessage: (id: string, conversationId: string, propertyId: string) =>
+        call<{ messageId: string; cancelled: boolean; text: string }>(
+          "POST",
+          `/api/v1/messages/${id}/cancel`,
+          { conversationId, propertyId },
+        ),
+      /** What a guest reported becomes a repair that knows the room, the stay and the conversation. */
+      reportProblem: (
+        id: string,
+        input: {
+          propertyId: string;
+          category: string;
+          description: string;
+          severity?: "low" | "normal" | "high" | "urgent";
+        },
+      ) =>
+        call<{ problemId: string; severity: string; state: string }>(
+          "POST",
+          `/api/v1/conversations/${id}/problems`,
+          input,
         ),
       note: (id: string, propertyId: string, text: string) =>
         call<{ noteId: string }>("POST", `/api/v1/conversations/${id}/notes`, { propertyId, text }),
@@ -430,7 +876,193 @@ export function createClient(opts: ClientOptions) {
           text,
         }),
     },
-    channels: { list: () => call<Array<Record<string, unknown>>>("GET", "/api/v1/channels") },
+    requests: {
+      /** Airbnb guests who ask before they book, the one whose time ends first on top. */
+      list: (q: { filter?: "waiting" | "answered" } = {}) =>
+        call<{ total: number; requests: BookingRequest[] }>(
+          "GET",
+          "/api/v1/requests",
+          undefined,
+          q,
+        ),
+      /**
+       * An answer is final on Airbnb: nothing is sent without `confirm: true`, and the answer says
+       * what stands against it.
+       */
+      answer: (
+        id: string,
+        input: {
+          propertyId: string;
+          answer: "accept" | "decline" | "preapprove" | "offer" | "withdraw";
+          /** With `preapprove`: nobody else can book the nights on Airbnb meanwhile. */
+          hold?: boolean;
+          /** With `offer`: the whole stay with every fee, in whole units of the currency. */
+          totalMinor?: number;
+          reason?:
+            | "dates_not_available"
+            | "not_a_good_fit"
+            | "waiting_for_better_reservation"
+            | "not_comfortable";
+          message?: string;
+          confirm?: boolean;
+        },
+      ) =>
+        call<{
+          sent: boolean;
+          possible?: boolean;
+          against?: string;
+          request: BookingRequest;
+          note?: string;
+        }>("POST", `/api/v1/requests/${id}/answer`, input),
+    },
+    cleans: {
+      /** A week from today unless said otherwise, at most 31 days; `open` are the ones nobody has. */
+      list: (
+        q: {
+          firstDay?: string;
+          lastDay?: string;
+          propertyId?: string;
+          filter?: "all" | "open";
+        } = {},
+      ) => call<CleanPlan>("GET", "/api/v1/cleans", undefined, q),
+      /** To somebody, or `null` for nobody. The answer says who had it `before`. */
+      assign: (id: string, propertyId: string, cleanerId: string | null) =>
+        call<Clean & { before: string | null }>("POST", `/api/v1/cleans/${id}/assign`, {
+          propertyId,
+          cleanerId,
+        }),
+      /** One more than the bookings ask for. Without hours it gets the ones that suit the day. */
+      add: (input: {
+        propertyId: string;
+        /** The room's name, where the property has several. */
+        room?: string;
+        date: string;
+        kind?: "clean" | "deep" | "inspection" | "linen";
+        from?: string;
+        to?: string;
+        cleanerId?: string;
+        note?: string;
+      }) => call<Clean>("POST", "/api/v1/cleans", input),
+      /** "No clean needed"; `needed: true` puts it back. */
+      skip: (id: string, propertyId: string, needed = false) =>
+        call<{ cleanId: string; needed: boolean }>("POST", `/api/v1/cleans/${id}/skip`, {
+          propertyId,
+          needed,
+        }),
+    },
+    repairs: {
+      /** What is broken, the pressing first; `all` adds what was fixed in the last 30 days. */
+      list: (q: { propertyId?: string; filter?: "open" | "all" } = {}) =>
+        call<{
+          today: string;
+          total: number;
+          repairs: Repair[];
+          people: Array<{ personId: string; name: string }>;
+        }>("GET", "/api/v1/repairs", undefined, q),
+      open: (input: {
+        propertyId: string;
+        room?: string;
+        description: string;
+        severity?: RepairSeverity;
+        assignTo?: string;
+        /** Nights to keep the room free of guests, both included. */
+        offSale?: { firstNight: string; lastNight: string };
+      }) => call<Repair>("POST", "/api/v1/repairs", input),
+      /** Only what is given changes; `fixed: true` closes it. */
+      update: (
+        id: string,
+        propertyId: string,
+        input: {
+          assignTo?: string | null;
+          contractor?: string | null;
+          outcome?: string | null;
+          costMinor?: number | null;
+          ownerPays?: boolean;
+          fixed?: boolean;
+          backOnSale?: boolean;
+        },
+      ) => call<Repair>("POST", `/api/v1/repairs/${id}`, { propertyId, ...input }),
+    },
+    pricing: {
+      /** Nights whose price could be better, each with its reasons. */
+      suggestions: (
+        q: { propertyId?: string; firstNight?: string; lastNight?: string; limit?: number } = {},
+      ) =>
+        call<PriceSuggestions>("GET", "/api/v1/pricing/suggestions", undefined, {
+          ...q,
+          limit: q.limit === undefined ? undefined : String(q.limit),
+        }),
+      /** Why a night costs what it costs. */
+      explain: (q: { propertyId: string; ratePlanId: string; date: string }) =>
+        call<Record<string, unknown>>("GET", "/api/v1/pricing/explain", undefined, q),
+      /** What a direct stay would cost, fees and taxes included, and whether it can be booked. */
+      quote: (input: DirectStayInput) =>
+        call<StayQuote>(
+          "GET",
+          "/api/v1/pricing/quote",
+          undefined,
+          Object.fromEntries(
+            Object.entries(input).map(([k, v]) => [k, v === undefined ? undefined : String(v)]),
+          ),
+        ),
+      apply: (input: {
+        propertyId: string;
+        ratePlanIds?: string[];
+        firstNight?: string;
+        lastNight?: string;
+        dates?: string[];
+      }) =>
+        call<{ nightsChanged: number; undoIds: string[] }>("POST", "/api/v1/pricing/apply", input),
+      configure: (input: SmartPricingInput) =>
+        call<Record<string, unknown>>("PUT", "/api/v1/pricing/settings", input),
+      /** Fees, discounts and taxes on direct stays, and whether Airbnb charges the same. */
+      fees: (q: { propertyId?: string } = {}) =>
+        call<{ places: PlaceCharges[] }>("GET", "/api/v1/pricing/fees", undefined, q),
+      /**
+       * `fees` is the whole list: one left out is removed. Discounts and taxes change where given.
+       * The answer carries what was set `before`, so a change can be taken back.
+       */
+      setFees: (input: {
+        propertyId: string;
+        fees?: Fee[];
+        discounts?: Partial<StayDiscounts>;
+        taxes?: Partial<StayTaxes>;
+        sameOnAirbnb?: boolean;
+        /** A channel named here is told at once; `null` takes its markup away. */
+        channelMarkups?: Partial<Record<SalesChannel, number | null>>;
+      }) => call<PlaceCharges & { before: PlaceCharges }>("PUT", "/api/v1/pricing/fees", input),
+    },
+    channels: {
+      list: () => call<Array<Record<string, unknown>>>("GET", "/api/v1/channels"),
+      activate: (id: string, propertyId: string) =>
+        call<Record<string, unknown>>("POST", `/api/v1/channels/${id}/activate`, { propertyId }),
+      pause: (id: string, propertyId: string) =>
+        call<Record<string, unknown>>("POST", `/api/v1/channels/${id}/pause`, { propertyId }),
+      resume: (id: string, propertyId: string) =>
+        call<Record<string, unknown>>("POST", `/api/v1/channels/${id}/resume`, { propertyId }),
+      /** Ask it (again) for the reservations it had before it was connected, or took during a pause. */
+      loadEarlierReservations: (id: string, propertyId: string) =>
+        call<{ asked: true; connectionId: string }>(
+          "POST",
+          `/api/v1/channels/${id}/earlier-reservations`,
+          { propertyId },
+        ),
+      airbnb: {
+        /** A link the host opens to approve the connection on airbnb.com. */
+        connectLink: (q: { propertyId?: string } = {}) =>
+          call<Record<string, unknown>>(
+            "GET",
+            "/api/v1/channels/airbnb/connect-link",
+            undefined,
+            q,
+          ),
+        listings: (q: { connectionId?: string } = {}) =>
+          call<Record<string, unknown>>("GET", "/api/v1/channels/airbnb/listings", undefined, q),
+        /** Without `propertyId` the listing becomes a new property. */
+        importListing: (input: { listingId: string; propertyId?: string; connectionId?: string }) =>
+          call<Record<string, unknown>>("POST", "/api/v1/channels/airbnb/import", input),
+      },
+    },
     syncHealth: () => call<Record<string, unknown>>("GET", "/api/v1/sync-health"),
     ari: {
       /** Night by night, both ends included, at most 62 nights. */
@@ -444,6 +1076,12 @@ export function createClient(opts: ClientOptions) {
         call<NightsResult>("PUT", "/api/v1/ari/availability", input),
       setMinStay: (input: NightRange & { minStay: number }) =>
         call<NightsResult>("PUT", "/api/v1/ari/min-stay", input),
+      /** How late and how far ahead guests may book, and the nights kept free between stays. */
+      bookingRules: (q: { propertyId?: string } = {}) =>
+        call<{ places: PlaceBookingRules[] }>("GET", "/api/v1/ari/booking-rules", undefined, q),
+      /** Only the rules given change. Says what they would do; `confirm: true` saves them. */
+      setBookingRules: (input: Partial<BookingRules> & { propertyId: string; confirm?: boolean }) =>
+        call<BookingRulesResult>("PUT", "/api/v1/ari/booking-rules", input),
       grid: (q: { from: string; to: string; propertyIds?: string[]; groupId?: string }) =>
         call<Grid>("GET", "/api/v1/ari/grid", undefined, {
           from: q.from,

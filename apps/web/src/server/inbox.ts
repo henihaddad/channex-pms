@@ -1,4 +1,4 @@
-import { channelCapabilities, Id, promotionalWarnings, type AutomationTrigger } from "@pms/core";
+import { channelCapabilities, Id } from "@pms/core";
 import {
   DrizzleMessagingRepository,
   enqueueOutbox,
@@ -14,24 +14,14 @@ export const PROVIDER_LABELS: Record<string, string> = {
   booking_com: "Booking.com",
   airbnb: "Airbnb",
   expedia: "Expedia",
+  vrbo: "Vrbo",
   direct: "Direct",
 };
 export const providerLabel = (p: string): string => PROVIDER_LABELS[p] ?? p;
 
-export const TRIGGERS: AutomationTrigger[] = [
-  "booking_confirmed",
-  "before_arrival",
-  "access_window",
-  "checked_in",
-  "mid_stay",
-  "checkout_day",
-  "after_departure",
-  "inquiry_received",
-  "message_outside_hours",
-  "booking_cancelled",
-];
-
-export async function messaging(ctx: ActorCtx): Promise<DrizzleMessagingRepository> {
+export async function messaging(
+  ctx: Pick<ActorCtx, "tx" | "orgId">,
+): Promise<DrizzleMessagingRepository> {
   const c = await container();
   return new DrizzleMessagingRepository(ctx.tx, ctx.orgId, c.crypto);
 }
@@ -106,27 +96,4 @@ export async function currentUserEmail(ctx: ActorCtx): Promise<string | null> {
     sql`select email from "user" where id = ${ctx.userId}`,
   );
   return u?.email ?? null;
-}
-
-/** A rule's message edited beside the rule: when the body changed, the template is saved with it. */
-export async function saveTemplateBody(
-  repo: DrizzleMessagingRepository,
-  templateId: string,
-  body: FormDataEntryValue | null,
-  userId: string,
-): Promise<void> {
-  const text = typeof body === "string" ? body.trim() : "";
-  if (!text) return;
-  const tpl = (await repo.listTemplates()).find((x) => x.id === templateId);
-  if (!tpl || tpl.body.trim() === text) return;
-  await repo.saveTemplate({
-    id: tpl.id,
-    name: tpl.name,
-    category: tpl.category,
-    locale: tpl.locale,
-    channelScope: tpl.channelScope ?? null,
-    body: text,
-    warnings: promotionalWarnings(text),
-    createdBy: userId,
-  });
 }

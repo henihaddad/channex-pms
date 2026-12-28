@@ -190,6 +190,14 @@ describe("worker processors end to end on PGlite", () => {
 
     // 5. an external edit at the provider is caught by the reconcile and re-pushed
     fake.driftAvailability(RT, "2026-10-01", 0);
+    const asked = () =>
+      rawRows<{ n: number }>(
+        handle.db,
+        sql`select count(*)::int as n from outbox_event where type = 'ari.changed' and published_at is null`,
+      );
+    // the first push has left the outbox, and was some time ago
+    await handle.db.execute(sql`update outbox_event set published_at = now()`);
+    await handle.db.execute(sql`update availability_day set synced_at = now() - interval '1 hour'`);
     const drift = await reconcileProperty(
       { db: handle.db, provider: fake, limiter, breaker, clock, log },
       ORG,
@@ -198,6 +206,7 @@ describe("worker processors end to end on PGlite", () => {
       "r1",
     );
     expect(drift).toBe(1);
+    expect(await asked()).toEqual([{ n: 1 }]);
     await processAriPush(deps, job, ctl);
     expect(
       (

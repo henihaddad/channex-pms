@@ -160,6 +160,12 @@ export const ROWS: Readonly<Record<string, RowDef>> = {
     own: ["report:read_own"],
   },
   Exports: { read: [], full: ["export:execute"], own: ["export:execute"] },
+  // what somebody is told of concerns nobody else, so there is no right to read a colleague's
+  "Own notifications": {
+    read: ["notification:manage_own"],
+    full: ["notification:manage_own"],
+    own: ["notification:manage_own"],
+  },
   "Audit log": { read: ["audit:read"], full: ["audit:read"] },
   "API keys & webhooks": {
     read: ["api_key:read"],

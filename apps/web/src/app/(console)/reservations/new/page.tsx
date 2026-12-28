@@ -10,7 +10,10 @@ export async function generateMetadata() {
   return { title: t("newReservation") };
 }
 
-/** New reservation (spec 08 §8.11): prefilled from ?propertyId, ?arrivalDate, ?departureDate and ?guest. */
+/**
+ * New reservation (spec 08 §8.11): prefilled from ?propertyId, ?roomTypeId, ?unitId (a room picked
+ * on the calendar), ?arrivalDate, ?departureDate and ?guest.
+ */
 export default async function NewBookingPage({
   searchParams,
 }: {
@@ -47,6 +50,8 @@ export default async function NewBookingPage({
         properties={properties.map((p) => ({ id: p.id, title: p.title }))}
         initial={{
           propertyId: first?.id,
+          roomTypeId: sp.roomTypeId,
+          unitId: sp.unitId,
           arrivalDate: sp.arrivalDate,
           departureDate: sp.departureDate,
           guest: sp.guest,

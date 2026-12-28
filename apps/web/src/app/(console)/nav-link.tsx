@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "@/components/link";
-import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 export interface NavItem {
@@ -16,14 +15,20 @@ export interface NavItem {
   testId?: string;
 }
 
-function isActive(pathname: string, href: string): boolean {
-  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
-}
-
-/** A rail entry: a label, filled when active so "you are here" never needs guessing. */
-export function NavLink({ href, label, badge, alert, badgeLabel, testId }: NavItem) {
-  const pathname = usePathname();
-  const active = isActive(pathname, href);
+/**
+ * A rail entry: a label, filled when active so "you are here" never needs guessing. The shell says
+ * which one that is, the section whose tabs it shows: payouts are under Financials, though their
+ * address starts with the owners'.
+ */
+export function NavLink({
+  href,
+  label,
+  badge,
+  alert,
+  badgeLabel,
+  testId,
+  active,
+}: NavItem & { active: boolean }) {
   return (
     <Link
       href={href}

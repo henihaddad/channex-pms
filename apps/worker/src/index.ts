@@ -1,12 +1,6 @@
-import { Worker, type Job } from "bullmq";
-import { QUEUES, selectMailer, type QueueName } from "@pms/runtime";
+import { QUEUES, selectMailer, webPush, type QueueName } from "@pms/runtime";
 import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
-import {
-  FakeBillingProvider,
-  FakeLockProvider,
-  FakePaymentProvider,
-  FakePayoutProvider,
-} from "@pms/core";
+import { FakeBillingProvider, FakePaymentProvider, FakePayoutProvider } from "@pms/core";
 import {
   StripeBillingProvider,
   StripeConnectPayoutProvider,
@@ -18,11 +12,11 @@ import {
   handleQueueJob,
   SCHEDULE,
   selectProvider,
-  type Enqueue,
   type WorkerWiring,
 } from "@pms/jobs";
 import { buildContainer } from "./container.js";
-import { bullPublisher, startOutboxPublisher } from "./jobs/outbox-publisher.js";
+import { startOutboxPublisher } from "./jobs/outbox-publisher.js";
+import { bullEnqueue, bullPublisher, bullWorkers } from "./jobs/queues.js";
 import { redisLease } from "./lease.js";
 
 /**
@@ -44,7 +38,7 @@ const wiring: WorkerWiring = {
   crypto: c.crypto,
   log,
   mailer: selectMailer(c.config, log),
-  lock: new FakeLockProvider(),
+  push: webPush({ appUrl: c.config.NEXT_PUBLIC_APP_URL }),
   payments: stripeKey
     ? new StripePaymentProvider(stripeTransport(), stripeKey)
     : new FakePaymentProvider(),
@@ -65,17 +59,7 @@ const wiring: WorkerWiring = {
 };
 const deps = buildWorkerDeps(wiring);
 
-const enqueue: Enqueue = async (queue, name, data, opts = {}) => {
-  await c.queues[queue].add(name, data, {
-    ...(opts.jobId ? { jobId: opts.jobId } : {}),
-    ...(opts.delayMs ? { delay: opts.delayMs } : {}),
-    ...(opts.attempts
-      ? { attempts: opts.attempts, backoff: { type: "exponential", delay: 5_000 } }
-      : {}),
-    removeOnComplete: 500,
-    removeOnFail: 500,
-  });
-};
+const enqueue = bullEnqueue(c.queues);
 
 const CONCURRENCY: Partial<Record<QueueName, number>> = {
   [QUEUES.ariPush]: 4,
@@ -83,48 +67,18 @@ const CONCURRENCY: Partial<Record<QueueName, number>> = {
   [QUEUES.reconcileAri]: 1,
   [QUEUES.messagesSync]: 2,
   [QUEUES.automationRun]: 1,
+  [QUEUES.notifyDeliver]: 4,
   [QUEUES.system]: 2,
 };
-const CONSUMED: QueueName[] = [
-  QUEUES.ariPush,
-  QUEUES.bookingProcess,
-  QUEUES.webhookIngest,
-  QUEUES.reconcileAri,
-  QUEUES.messagesSync,
-  QUEUES.automationRun,
-  QUEUES.system,
-];
 
-const workers: Worker[] = CONSUMED.map(
-  (queue) =>
-    new Worker(
-      queue,
-      async (job: Job) =>
-        handleQueueJob(
-          wiring,
-          deps,
-          queue,
-          job.name,
-          job.data,
-          {
-            id: String(job.id ?? job.name),
-            delay: (ms) => job.moveToDelayed(Date.now() + ms, job.token),
-          },
-          enqueue,
-        ),
-      {
-        connection: c.redis,
-        concurrency: CONCURRENCY[queue] ?? c.config.WORKER_CONCURRENCY,
-      },
-    ),
-);
+const workers = bullWorkers({
+  connection: c.redis,
+  concurrency: (queue) => CONCURRENCY[queue] ?? c.config.WORKER_CONCURRENCY,
+  run: (queue, name, data, ctl) => handleQueueJob(wiring, deps, queue, name, data, ctl, enqueue),
+  log,
+});
 
-for (const w of workers)
-  w.on("failed", (job, err) =>
-    log.error({ queue: w.name, job: job?.name, id: job?.id, err: err.message }, "job.failed"),
-  );
-
-const stopOutbox = startOutboxPublisher(c.db.db, bullPublisher(c.queues), {
+const stopOutbox = startOutboxPublisher(c.db.db, bullPublisher(c.queues, log), {
   intervalMs: 1000,
   onError: (e) =>
     log.error({ err: e instanceof Error ? e.message : String(e) }, "outbox.publish.failed"),

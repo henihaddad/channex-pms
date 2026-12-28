@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { pickOption } from "./ui";
+import { pickOption, readLog, TOOLS } from "./ui";
 
 /**
  * The AI layer (spec 04 §4.7a/b): a host creates API keys on Settings → Connect Claude & API, calls the
@@ -138,7 +138,7 @@ test("API keys, the public API and the MCP server, permission-checked and audite
   const names = (listed.body.result.tools ?? []).map((t) => t.name);
   for (const n of ["get_today", "set_prices", "get_calendar", "send_message", "cancel_reservation"])
     expect(names).toContain(n);
-  expect(names).toHaveLength(24);
+  expect(names).toHaveLength(TOOLS);
 
   const firstNight = isoIn(40);
   const lastNight = isoIn(42);
@@ -175,7 +175,50 @@ test("API keys, the public API and the MCP server, permission-checked and audite
   });
   expect(closed.isError, closed.text).toBe(false);
 
-  // ---- a direct booking, the guest writes, Claude answers through the channel ---------
+  // what a direct stay pays on top: set once, quoted with it, refused by name when it makes no sense
+  const charged = await callTool(request, full, "set_fees", {
+    propertyId,
+    fees: [
+      { kind: "cleaning", amountMinor: 6000, minNights: 3 },
+      { kind: "cleaning", amountMinor: 3500, maxNights: 2 },
+    ],
+    discounts: { weeklyPercent: 7.5 },
+    taxes: { cityTaxPerAdultNightMinor: 200 },
+  });
+  expect(charged.isError, charged.text).toBe(false);
+  expect(JSON.parse(charged.text)).toMatchObject({
+    fees: [{ id: "cleaning", per: "stay" }, { id: "cleaning_2" }],
+    discounts: { weeklyPercent: 7.5, monthlyPercent: null },
+    airbnb: null,
+    before: { fees: [] },
+  });
+  const short = await callTool(request, full, "quote_stay", {
+    propertyId,
+    roomTypeId,
+    ratePlanId,
+    arrivalDate: isoIn(2),
+    departureDate: isoIn(4),
+    adults: 2,
+  });
+  expect(short.isError, short.text).toBe(false);
+  expect(short.text).toContain("3500");
+  expect(short.text).not.toContain("6000");
+  const nonsense = await callTool(request, full, "set_fees", {
+    propertyId,
+    fees: [{ kind: "cleaning", amountMinor: 6000, minNights: 5, maxNights: 2 }],
+  });
+  expect(nonsense.isError).toBe(true);
+  expect(nonsense.text).toContain("Fee 1: minNights is larger than maxNights");
+  const theirs = await callTool(request, reader, "get_fees", { propertyId });
+  expect((JSON.parse(theirs.text) as { places: unknown[] }).places).toHaveLength(1);
+  const undone = await callTool(request, full, "set_fees", {
+    propertyId,
+    fees: [],
+    taxes: { cityTaxPerAdultNightMinor: null },
+  });
+  expect(undone.isError, undone.text).toBe(false);
+
+  // ---- a direct booking, the guest writes, Claude answers -----------------------------
   const booked = await callTool(request, full, "create_reservation", {
     propertyId,
     roomTypeId,
@@ -194,6 +237,43 @@ test("API keys, the public API and the MCP server, permission-checked and audite
     guest: "Rui Costa",
     nights: 2,
   });
+
+  // a night free around every stay: said first, saved on a yes, seen in the calendar, taken back
+  const wish = { propertyId, gapNights: 1 };
+  const would = await callTool(request, full, "set_booking_rules", wish);
+  expect(would.isError, would.text).toBe(false);
+  const said = JSON.parse(would.text) as { before: Record<string, unknown> };
+  expect(said).toMatchObject({
+    saved: false,
+    rules: { gapNights: 1, noticeDays: 0 },
+    before: { gapNights: 0 },
+    effect: { nightsClosed: { tooLate: 0, betweenStays: 2 }, nightsOpened: 0 },
+  });
+  const around = { propertyId, firstNight: isoIn(1), lastNight: isoIn(4) };
+  const roomsOf = async () =>
+    (
+      JSON.parse((await callTool(request, full, "get_calendar", around)).text) as {
+        properties: Array<{ roomTypes: Array<Record<string, unknown>> }>;
+      }
+    ).properties[0]!.roomTypes[0]!;
+  expect(await roomsOf()).not.toHaveProperty("heldBack");
+  const kept = await callTool(request, full, "set_booking_rules", { ...wish, confirm: true });
+  expect(JSON.parse(kept.text)).toMatchObject({ saved: true });
+  expect(await roomsOf()).toMatchObject({
+    available: { [isoIn(1)]: 0, [isoIn(2)]: 0, [isoIn(3)]: 0, [isoIn(4)]: 0 },
+    heldBack: {
+      [isoIn(1)]: { rooms: 1, why: "between_stays" },
+      [isoIn(4)]: { rooms: 1, why: "between_stays" },
+    },
+  });
+  const backAgain = { propertyId, ...said.before, confirm: true };
+  expect((await callTool(request, full, "set_booking_rules", backAgain)).isError).toBe(false);
+  expect(await roomsOf()).toMatchObject({ available: { [isoIn(1)]: 1, [isoIn(4)]: 1 } });
+  const single = await callTool(request, full, "set_booking_rules", { propertyId, keepRooms: 1 });
+  expect(single.isError).toBe(true);
+  expect(single.text).toContain("has one room");
+  const looked = await callTool(request, reader, "get_booking_rules", { propertyId });
+  expect(JSON.parse(looked.text)).toMatchObject({ places: [{ rules: { gapNights: 0 } }] });
   await drain();
   const emitted = await request.post("/api/v1/test/message", {
     data: {
@@ -201,6 +281,7 @@ test("API keys, the public API and the MCP server, permission-checked and audite
       localBookingId: reservationId,
       body: "Is there parking?",
       guestName: "Rui Costa",
+      provider: "direct",
     },
   });
   expect(emitted.status()).toBe(201);
@@ -208,12 +289,18 @@ test("API keys, the public API and the MCP server, permission-checked and audite
   const waiting = await callTool(request, full, "list_conversations", { filter: "needs_reply" });
   const convo = (
     JSON.parse(waiting.text) as {
-      conversations: Array<{ id: string; guest: string; propertyId: string }>;
+      conversations: Array<{ id: string; guest: string; propertyId: string; asks: string[] }>;
     }
   ).conversations.find((c) => c.guest === "Rui Costa")!;
   expect(convo.propertyId).toBe(propertyId);
+  expect(convo.asks).toEqual(["parking"]);
   const thread = await callTool(request, full, "read_conversation", { conversationId: convo.id });
   expect(thread.text).toContain("Is there parking?");
+  // no guide yet: the model is told so, and nobody invents a car park
+  const { open } = JSON.parse(thread.text) as {
+    open: { asks: Array<{ kind: string; fact: string; hostDecides: boolean }> };
+  };
+  expect(open.asks).toMatchObject([{ kind: "parking", fact: "not_in_guide" }]);
   const sent = await callTool(request, full, "send_message", {
     conversationId: convo.id,
     propertyId,
@@ -226,14 +313,61 @@ test("API keys, the public API and the MCP server, permission-checked and audite
     text: "Asked about parking (via Claude).",
   });
   expect(note.isError, note.text).toBe(false);
+
+  // a reply that waits, taken back before it leaves; an hour agreed; a repair opened
+  const waits = await callTool(request, full, "send_message", {
+    conversationId: convo.id,
+    propertyId,
+    text: "This one never leaves.",
+    sendAt: new Date(Date.now() + 86_400_000).toISOString(),
+  });
+  const waiting1 = JSON.parse(waits.text) as { messageId: string; delivery: string };
+  expect(waiting1.delivery).toBe("scheduled");
+  const past = await callTool(request, full, "send_message", {
+    conversationId: convo.id,
+    propertyId,
+    text: "Too late.",
+    sendAt: new Date(Date.now() - 86_400_000).toISOString(),
+  });
+  expect(past.isError).toBe(true);
+  expect(past.text).toContain("in the past");
+  const stopped = await callTool(request, full, "cancel_message", {
+    messageId: waiting1.messageId,
+    conversationId: convo.id,
+    propertyId,
+  });
+  expect(JSON.parse(stopped.text)).toMatchObject({
+    cancelled: true,
+    text: "This one never leaves.",
+  });
+  const again = await callTool(request, full, "cancel_message", {
+    messageId: waiting1.messageId,
+    conversationId: convo.id,
+    propertyId,
+  });
+  expect(again.isError).toBe(true);
+  const hours = await callTool(request, full, "agree_hours", {
+    reservationId,
+    propertyId,
+    checkIn: "12:30",
+  });
+  expect(JSON.parse(hours.text)).toMatchObject({ checkIn: "12:30", before: { checkIn: null } });
+  const repair = await callTool(request, full, "report_problem", {
+    conversationId: convo.id,
+    propertyId,
+    category: "lock",
+    severity: "high",
+    description: "The front door does not close.",
+  });
+  expect(JSON.parse(repair.text)).toMatchObject({ severity: "high", state: "open" });
+  const reread = await callTool(request, full, "read_conversation", { conversationId: convo.id });
+  expect(JSON.parse(reread.text)).toMatchObject({ open: { hours: { checkIn: "12:30" } } });
   await drain();
-  const ledger = (await (await request.get("/api/v1/test/message")).json()) as {
-    sent: Array<{ body: string }>;
-  };
-  expect(ledger.sent.some((m) => m.body === "Yes: free parking in front of the building.")).toBe(
-    true,
+  // a guest who booked directly is answered by email; the note stays between colleagues
+  const answered = await request.get(
+    `/api/v1/test/last-mail?template=guest_message&to=rui-${stamp}@example.com`,
   );
-  expect(ledger.sent.some((m) => m.body.includes("via Claude"))).toBe(false);
+  expect(await answered.text()).toContain("Yes: free parking in front of the building.");
   const cancelled = await callTool(request, full, "cancel_reservation", {
     reservationId,
     propertyId,
@@ -297,8 +431,6 @@ test("API keys, the public API and the MCP server, permission-checked and audite
   expect((await mcp(request, reader, "tools/list")).status).toBe(401);
 
   // ---- the activity log names the key, and the chain still verifies --------------------
-  await page.goto("/settings/audit");
-  await expect(page.getByText(/chain intact/)).toBeVisible();
+  await readLog(page, "ari:update_rate");
   await expect(page.getByText("via API key ‘Claude’").first()).toBeVisible();
-  await expect(page.locator("code", { hasText: "ari:update_rate" }).first()).toBeVisible();
 });

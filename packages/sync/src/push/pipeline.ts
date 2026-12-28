@@ -295,9 +295,18 @@ function cellsOf(
   return out;
 }
 
-/** Read back and compare (spec 05 §5.4.6): differing cells become `conflicted` and re-enter the pipeline. */
+/**
+ * Read back and compare (spec 05 §5.4.6): cells that differ become `conflicted`, and whoever asked
+ * sees to it that they are sent again. Only what the channel had taken is compared, as it stood
+ * before the read: a cell that is still on its way, or was refused, is no surprise.
+ */
 export async function verify(ctx: PushContext, dateFrom: string, dateTo: string): Promise<number> {
   await ctx.limiter.acquire(limitKey(ctx, "availability"));
+  const wanted = await ctx.store.loadDesired(ctx.propertyId, dateFrom, dateTo);
+  const desired = {
+    rate: wanted.rate.filter((c) => c.state === "synced"),
+    availability: wanted.availability.filter((c) => c.state === "synced"),
+  };
   const snapshot = await ctx.provider.readAri(
     {
       propertyId: ctx.propertyId,
@@ -307,7 +316,6 @@ export async function verify(ctx: PushContext, dateFrom: string, dateTo: string)
     },
     { ...ctx.meta, dedupeKey: `${ctx.meta.dedupeKey}:verify` },
   );
-  const desired = await ctx.store.loadDesired(ctx.propertyId, dateFrom, dateTo);
   const mirror: AriState = stateFromCells(
     snapshot.restrictions.map((r) => ({
       ratePlanId: r.ratePlanId,
@@ -344,15 +352,25 @@ export async function verify(ctx: PushContext, dateFrom: string, dateTo: string)
   for (const k of [...mirror.availability.keys()])
     if (!desiredState.availability.has(k)) mirror.availability.delete(k);
   const d = diffAri(desiredState, mirror);
-  const conflicted: CellRef[] = [
-    ...d.restrictions.map((k) => {
-      const [ratePlanId, date] = k.split("|") as [string, string];
-      return { kind: "rate" as const, ratePlanId, date };
-    }),
-    ...d.availability.map((k) => {
-      const [roomTypeId, date] = k.split("|") as [string, string];
-      return { kind: "availability" as const, roomTypeId, date };
-    }),
+  const rates = new Set(d.restrictions);
+  const rooms = new Set(d.availability);
+  const conflicted: Array<CellRef & { version: number }> = [
+    ...desired.rate
+      .filter((c) => rates.has(`${c.ratePlanId}|${c.date}`))
+      .map(({ ratePlanId, date, version }) => ({
+        kind: "rate" as const,
+        ratePlanId,
+        date,
+        version,
+      })),
+    ...desired.availability
+      .filter((c) => rooms.has(`${c.roomTypeId}|${c.date}`))
+      .map(({ roomTypeId, date, version }) => ({
+        kind: "availability" as const,
+        roomTypeId,
+        date,
+        version,
+      })),
   ];
   if (conflicted.length > 0) {
     await ctx.store.markConflicted(ctx.propertyId, conflicted);

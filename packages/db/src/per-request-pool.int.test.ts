@@ -43,3 +43,21 @@ describe.skipIf(!url)("per-request connection", () => {
     await handle.close();
   });
 });
+
+describe.skipIf(!url)("the pool of a process that stays up", () => {
+  it("goes on after Postgres closed its idle connections, as a restart does", async () => {
+    const handle = connectPg(url!);
+    const pid = async (): Promise<number> => {
+      const r = await handle.db.execute(sql`select pg_backend_pid() as pid`);
+      return (r.rows[0] as { pid: number }).pid;
+    };
+    const first = await pid();
+    const other = connectPg(url!);
+    await other.db.execute(sql`select pg_terminate_backend(${first})`);
+    await other.close();
+    await new Promise((r) => setTimeout(r, 100));
+    // without a listener the event of the closed connection ends the process, and this test with it
+    expect(await pid()).not.toBe(first);
+    await handle.close();
+  });
+});

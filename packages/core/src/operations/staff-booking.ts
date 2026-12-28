@@ -1,5 +1,6 @@
 import type { BookingRevisionPayload } from "../connectivity/port.js";
 import type { RateCell, RestrictionValues } from "../inventory/ari.js";
+import type { KeptWhy } from "../inventory/booking-rules.js";
 import { bookingReference, Id } from "../shared/id.js";
 import { LocalDate } from "../shared/local-date.js";
 import { DomainError, err, ok, type Result } from "../shared/result.js";
@@ -11,16 +12,25 @@ export interface SellCheck {
   nightly: Record<string, number>;
 }
 
+const KEPT: Record<KeptWhy, string> = {
+  notice: "past the notice on",
+  window: "too far ahead on",
+  preparation: "kept for preparation on",
+};
+
 /**
  * BE-2 for the staff path: a stay is sellable when every night has a rate, is
  * not stop-sold, has availability, arrival is not CTA, departure not CTD, and
  * min/max stay hold. Same rules the booking engine uses (spec 08 §8.11: one path).
+ * `availability` is the rooms that are free; `kept` names the nights that are free but that
+ * the booking rules keep from guests (spec 06 §6.4).
  */
 export function checkSellable(input: {
   arrivalDate: string;
   departureDate: string;
   rateCells: readonly RateCell[];
   availability: ReadonlyMap<string, number>;
+  kept?: ReadonlyMap<string, KeptWhy>;
 }): SellCheck {
   const reasons: string[] = [];
   const nightly: Record<string, number> = {};
@@ -50,6 +60,10 @@ export function checkSellable(input: {
       reasons.push(`maximum stay ${String(v.maxStay)} on ${d.toString()}`);
     if ((input.availability.get(d.toString()) ?? 0) < 1)
       reasons.push(`no availability on ${d.toString()}`);
+    else {
+      const why = input.kept?.get(d.toString());
+      if (why) reasons.push(`${KEPT[why]} ${d.toString()}`);
+    }
     nightly[d.toString()] = v.rate;
   }
   const totalMinor = Object.values(nightly).reduce((a, b) => a + b, 0);
@@ -135,8 +149,18 @@ export function directBookingChange(
   },
 ): BookingRevisionPayload {
   const systemId = `${previous.bookingId}:${String(change.sequence)}`;
-  const room = previous.rooms[0];
-  const days = change.status === "cancelled" ? {} : (change.nightly ?? room?.days ?? {});
+  const cancelled = change.status === "cancelled";
+  // cancelled, no room of the party has any nights left; new dates are those of the first one
+  const rooms = previous.rooms.map((room, i) => {
+    if (cancelled) return { ...room, days: {} };
+    if (i > 0) return room;
+    return {
+      ...room,
+      checkinDate: change.arrivalDate ?? room.checkinDate,
+      checkoutDate: change.departureDate ?? room.checkoutDate,
+      days: change.nightly ?? room.days,
+    };
+  });
   return {
     ...previous,
     revisionId: Id.next(),
@@ -144,17 +168,11 @@ export function directBookingChange(
     status: change.status,
     arrivalDate: change.arrivalDate ?? previous.arrivalDate,
     departureDate: change.departureDate ?? previous.departureDate,
-    amount: Object.values(days).reduce((a, b) => a + b, 0),
+    amount: rooms.reduce(
+      (n, r) => Object.values(r.days).reduce((a: number, b: number) => a + b, n),
+      0,
+    ),
     insertedAt: change.nowIso,
-    rooms: room
-      ? [
-          {
-            ...room,
-            checkinDate: change.arrivalDate ?? room.checkinDate,
-            checkoutDate: change.departureDate ?? room.checkoutDate,
-            days,
-          },
-        ]
-      : [],
+    rooms,
   };
 }

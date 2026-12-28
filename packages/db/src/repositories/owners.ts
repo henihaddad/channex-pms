@@ -3,6 +3,7 @@ import {
   allocateOverNights,
   Id,
   providerCode,
+  usualCommissionBps,
   type AgreementTerms,
   type Crypto,
   type OwnerStayNight,
@@ -11,7 +12,8 @@ import {
   type StatementResult,
 } from "@pms/core";
 import * as s from "../schema/index.js";
-import { rawRows, type Tx } from "../tenant.js";
+import { rawRows, uuids, type Tx } from "../tenant.js";
+import { askNews } from "./outbox.js";
 
 export interface OwnerRow {
   id: string;
@@ -117,14 +119,12 @@ export interface PayoutRow {
   createdAt: string;
 }
 
-/** A uuid[] literal: drivers do not encode JS arrays as Postgres arrays. */
-const uuids = (ids: readonly string[]) =>
-  ids.length === 0
-    ? sql`array[]::uuid[]`
-    : sql`array[${sql.join(
-        ids.map((id) => sql`${id}::uuid`),
-        sql`, `,
-      )}]`;
+/** A payout that failed and that no later one for the same statement has replaced: the owner still waits. */
+export const payoutStillFailed = (alias: string) => {
+  const p = sql.raw(alias);
+  return sql`(${p}.state = 'failed' and not exists (select 1 from owner_payout later where later.statement_id = ${p}.statement_id and later.created_at > ${p}.created_at))`;
+};
+
 const mask = (v: string): string => (v.length <= 4 ? "••••" : `••••${v.slice(-4)}`);
 const num = (v: unknown): number => Number(v ?? 0);
 
@@ -502,6 +502,39 @@ export class DrizzleOwnerRepository {
     return id;
   }
 
+  /** Only while nobody has answered it. */
+  async reviseExpense(
+    id: string,
+    to: { amountMinor: number; description: string; vendor: string | null; date: string },
+  ): Promise<void> {
+    await this.tx
+      .update(s.ownerExpense)
+      .set(to)
+      .where(
+        and(
+          eq(s.ownerExpense.id, id),
+          eq(s.ownerExpense.orgId, this.orgId),
+          eq(s.ownerExpense.state, "submitted"),
+        ),
+      );
+  }
+
+  /** Taken back by those who asked for it, before anybody answered it. */
+  async withdrawExpense(id: string): Promise<void> {
+    await this.tx.execute(
+      sql`update maintenance_issue set owner_expense_id = null where owner_expense_id = ${id} and org_id = ${this.orgId}`,
+    );
+    await this.tx
+      .delete(s.ownerExpense)
+      .where(
+        and(
+          eq(s.ownerExpense.id, id),
+          eq(s.ownerExpense.orgId, this.orgId),
+          eq(s.ownerExpense.state, "submitted"),
+        ),
+      );
+  }
+
   /** The agreement's deductible rule suggests `rebillable`; an override needs a reason. */
   async suggestRebillable(propertyId: string, category: string, date: string): Promise<boolean> {
     const [a] = await rawRows<{ deductibles: Record<string, { kind?: string }> }>(
@@ -631,24 +664,28 @@ export class DrizzleOwnerRepository {
       arrival_date: string;
       departure_date: string;
       guest_label: string;
-      normalised: {
-        taxes?: Array<{ amount: number; withheldByOta?: boolean; name: string }>;
-        services?: Array<{ amount: number; name: string }>;
-      } | null;
+      channel_lines: Array<{
+        name: string;
+        amount: number;
+        isInclusive?: boolean;
+        withheldByOta?: boolean;
+      }> | null;
+      own_cleaning_minor: number;
     }>(
       this.tx,
       sql`select b.id as booking_id, min(br.assigned_unit_id::text)::uuid as unit_id, d.date::text, sum(d.amount_minor)::bigint as amount_minor,
             b.ota_name, b.ota_commission_minor, b.arrival_date::text, b.departure_date::text,
             coalesce(min(br.guest_names->0->>'name'), 'Guest') || ' ' || left(coalesce(min(br.guest_names->0->>'surname'), ''), 1) || '.' as guest_label,
-            r.normalised
+            coalesce(r.normalised->'services', '[]'::jsonb) || coalesce(r.normalised->'taxes', '[]'::jsonb) as channel_lines,
+            (select coalesce(sum(l.amount_minor), 0) from folio_line l join folio f on f.id = l.folio_id where f.booking_id = b.id and l.kind = 'cleaning_fee')::bigint as own_cleaning_minor
           from booking_room_day d
           join booking_room br on br.id = d.booking_room_id
           join booking b on b.id = br.booking_id
-          left join booking_revision r on r.id = b.last_revision_id
+          left join booking_revision r on r.channex_revision_id = b.last_revision_id::text
           where b.property_id = ${terms.propertyId} and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed'
             and not exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show')
             and b.departure_date > ${period.from} and b.arrival_date < ${period.to} ${unitFilter}
-          group by b.id, d.date, r.normalised
+          group by b.id, d.date, channel_lines
           order by b.id, d.date`,
     );
     const byBooking = new Map<string, typeof rows>();
@@ -662,14 +699,7 @@ export class DrizzleOwnerRepository {
       const channel = providerCode(first.ota_name);
       const gross = amounts.reduce((a, b) => a + b, 0);
       // no reported commission on an OTA booking: label an estimate at the channel's usual rate (spec 17 §17.2)
-      const estimateBps =
-        channel === "booking_com"
-          ? 1500
-          : channel === "airbnb"
-            ? 300
-            : channel === "expedia"
-              ? 1800
-              : 0;
+      const estimateBps = usualCommissionBps(channel);
       const kind: StatementNight["otaCommissionKind"] =
         commissionTotal !== null && commissionTotal > 0
           ? "actual"
@@ -682,12 +712,15 @@ export class DrizzleOwnerRepository {
           : kind === "estimate"
             ? Math.round((gross * estimateBps) / 10_000)
             : 0;
-      const withheld = (first.normalised?.taxes ?? [])
-        .filter((t) => t.withheldByOta)
-        .reduce((a, t) => a + Math.round(t.amount * 100), 0);
-      const cleaning = (first.normalised?.services ?? [])
-        .filter((x) => /clean/i.test(x.name))
-        .reduce((a, x) => a + Math.round(x.amount * 100), 0);
+      // amounts are minor units already: the adapter reads the wire's decimals (docs: Bookings Collection)
+      const reported = first.channel_lines ?? [];
+      const withheld = reported.filter((t) => t.withheldByOta).reduce((a, t) => a + t.amount, 0);
+      // a cleaning fee the channel reports beside the nights, as a service or as a fee, and the one
+      // charged here; a fee that is already inside the nights' price is not counted twice
+      const cleaning =
+        reported
+          .filter((x) => !x.withheldByOta && !x.isInclusive && /clean/i.test(x.name))
+          .reduce((a, x) => a + x.amount, 0) + num(first.own_cleaning_minor);
       const commissionShares = allocateOverNights(commission, amounts, terms.currency);
       const withheldShares = allocateOverNights(withheld, amounts, terms.currency);
       nights.forEach((n, i) =>
@@ -1130,6 +1163,7 @@ export class DrizzleOwnerRepository {
     await this.tx.execute(
       sql`update owner_statement set dispute_state = ${state}, dispute_thread_id = coalesce(${threadId}, dispute_thread_id), updated_at = now() where id = ${id} and org_id = ${this.orgId}`,
     );
+    if (state === "open") await askNews(this.tx, this.orgId);
   }
 
   // ---- payouts (PAY-1..3) --------------------------------------------------------------------
@@ -1182,6 +1216,7 @@ export class DrizzleOwnerRepository {
     await this.tx
       .execute(sql`update owner_payout set state = ${patch.state}, provider_ref = coalesce(${patch.providerRef ?? null}, provider_ref), failure_reason = ${patch.failureReason ?? null},
       paid_at = case when ${patch.state === "paid"} then now() else paid_at end, updated_at = now() where id = ${id} and org_id = ${this.orgId}`);
+    if (patch.state === "failed") await askNews(this.tx, this.orgId);
     if (patch.state === "paid")
       await this.tx.execute(
         sql`update owner_statement set state = 'paid', paid_at = now(), updated_at = now() where id = (select statement_id from owner_payout where id = ${id}) and state = 'sent'`,

@@ -19,6 +19,7 @@ export default defineConfig({
       { find: /^pino$/, replacement: shim("pino") },
       { find: /^@electric-sql\/pglite(\/contrib\/btree_gist)?$/, replacement: shim("pglite") },
       { find: /^ioredis$/, replacement: shim("ioredis") },
+      { find: /^nodemailer$/, replacement: shim("nodemailer") },
     ],
   },
   environments: {

@@ -86,7 +86,7 @@ workflow gets optimised when the two conflict.
 | A payment processor | We orchestrate Stripe and Channex payment apps. We never touch a raw PAN — see [13](./13-nfr-security-compliance.md). |
 | Hostel bed-level inventory (v1) | A genuine domain extension, not a flag. Post-v1. |
 | A listing marketplace | We are software for managers, not a demand source. |
-| Smart-lock / IoT drivers in core | A `LockProvider` port and reference plugins. Not core. |
+| Smart-lock / IoT drivers in core | Core plans the code of every guest and knows whether the door has it, whoever puts it there ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)). Talking to a lock belongs in an adapter outside of core. |
 
 ## 1.6 Provider abstraction (non-negotiable)
 

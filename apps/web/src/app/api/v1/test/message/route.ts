@@ -23,6 +23,8 @@ export const POST = publicRoute("test_hook", async (req) => {
     guestLanguage?: string;
     provider?: string;
     inquiry?: boolean;
+    /** Written a while ago, for whatever depends on how long the guest has waited. */
+    minutesAgo?: number;
   };
   const [p] = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ remote: string | null }>(
@@ -40,7 +42,8 @@ export const POST = publicRoute("test_hook", async (req) => {
     );
     if (b) body.bookingId = b.cid;
   }
-  c.fake.nowSource = () => new Date().toISOString();
+  const at = Date.now() - (body.minutesAgo ?? 0) * 60_000;
+  c.fake.nowSource = () => new Date(at).toISOString();
   const r = c.fake.emitGuestMessage({
     propertyId: p.remote,
     body: body.body,

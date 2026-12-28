@@ -48,6 +48,16 @@ export interface PaletteLabels {
   languages: Record<string, string>;
 }
 
+/** What the person in front of it may do: a command that leads to a closed page is not offered. */
+export interface PaletteCan {
+  search: boolean;
+  book: boolean;
+  reply: boolean;
+  calendar: boolean;
+  block: boolean;
+  price: boolean;
+}
+
 type SearchFn = (q: {
   q: string;
 }) => Promise<{ reservations: PaletteItem[]; properties: PaletteItem[] }>;
@@ -136,6 +146,7 @@ export function CommandPalette({
   search,
   pages,
   actions,
+  can,
   labels: L,
   onLocale,
 }: {
@@ -144,6 +155,7 @@ export function CommandPalette({
   search: SearchFn;
   pages: PaletteItem[];
   actions: PaletteItem[];
+  can: PaletteCan;
   labels: PaletteLabels;
   onLocale?: (form: FormData) => Promise<void>;
 }) {
@@ -169,7 +181,7 @@ export function CommandPalette({
     setQuery(q);
     if (timer.current) clearTimeout(timer.current);
     const term = parseCommand(q).search;
-    if (term.trim().length < 2) {
+    if (!can.search || term.trim().length < 2) {
       setHits(empty);
       return;
     }
@@ -199,7 +211,8 @@ export function CommandPalette({
       href: `#locale:${cmd.locale}`,
       initials: "A",
     });
-  if (cmd.kind === "block")
+  const canBlock = can.block && can.calendar;
+  if (cmd.kind === "block" && canBlock)
     for (const p of hits.properties.slice(0, 3))
       commands.push({
         id: `block-${p.id}`,
@@ -219,7 +232,7 @@ export function CommandPalette({
         initials: "▦",
         hint: "B",
       });
-  if (cmd.kind === "price")
+  if (cmd.kind === "price" && can.price)
     for (const p of hits.properties.slice(0, 3))
       commands.push({
         id: `price-${p.id}`,
@@ -238,36 +251,48 @@ export function CommandPalette({
   const contextual: PaletteItem[] =
     guest && !cmd.kind
       ? [
-          {
-            id: "reply",
-            title: fill(L.replyTo, { name: guest.guestName ?? guest.title }),
-            subtitle: L.replySub,
-            href: `/inbox?view=all&q=${encodeURIComponent(guest.guestName ?? guest.title)}`,
-            initials: "↵",
-            hint: "R",
-          },
-          {
-            id: "new-for",
-            title: fill(L.newFor, { name: guest.guestName ?? guest.title }),
-            subtitle: L.newForSub,
-            href: `/reservations/new?guest=${encodeURIComponent(guest.guestName ?? guest.title)}${guest.propertyId ? `&propertyId=${guest.propertyId}` : ""}`,
-            initials: "+",
-            hint: "N",
-          },
-          {
-            id: "block",
-            title: L.block,
-            subtitle: L.blockSub,
-            href: "/calendar",
-            initials: "▦",
-            hint: "B",
-          },
+          ...(can.reply
+            ? [
+                {
+                  id: "reply",
+                  title: fill(L.replyTo, { name: guest.guestName ?? guest.title }),
+                  subtitle: L.replySub,
+                  href: `/inbox?view=all&q=${encodeURIComponent(guest.guestName ?? guest.title)}`,
+                  initials: "↵",
+                  hint: "R",
+                },
+              ]
+            : []),
+          ...(can.book
+            ? [
+                {
+                  id: "new-for",
+                  title: fill(L.newFor, { name: guest.guestName ?? guest.title }),
+                  subtitle: L.newForSub,
+                  href: `/reservations/new?guest=${encodeURIComponent(guest.guestName ?? guest.title)}${guest.propertyId ? `&propertyId=${guest.propertyId}` : ""}`,
+                  initials: "+",
+                  hint: "N",
+                },
+              ]
+            : []),
+          ...(canBlock
+            ? [
+                {
+                  id: "block",
+                  title: L.block,
+                  subtitle: L.blockSub,
+                  href: "/calendar",
+                  initials: "▦",
+                  hint: "B",
+                },
+              ]
+            : []),
         ]
       : [];
   const visibleActions = cmd.kind ? commands : [...contextual, ...actions.filter(match)];
   const firstProperty = hits.properties[0] ?? null;
   const goTo: PaletteItem[] = [
-    ...(firstProperty && !cmd.kind
+    ...(firstProperty && !cmd.kind && can.calendar
       ? [
           {
             id: "cal-prop",
@@ -380,16 +405,18 @@ export function CommandPalette({
       </Command.List>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-2.5 text-xs text-muted">
         <span>{L.try}</span>
-        {L.examples.map((ex) => (
-          <button
-            key={ex}
-            type="button"
-            className="italic hover:text-foreground"
-            onClick={() => onQuery(ex)}
-          >
-            {ex}
-          </button>
-        ))}
+        {L.examples
+          .filter((_, i) => [canBlock, can.price, true][i])
+          .map((ex) => (
+            <button
+              key={ex}
+              type="button"
+              className="italic hover:text-foreground"
+              onClick={() => onQuery(ex)}
+            >
+              {ex}
+            </button>
+          ))}
       </div>
     </Command.Dialog>
   );

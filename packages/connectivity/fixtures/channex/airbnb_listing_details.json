@@ -72,7 +72,49 @@
             "default_daily_price": 140,
             "weekend_price": 160,
             "cleaning_fee": 40,
-            "guests_included": 2
+            "security_deposit": null,
+            "guests_included": 2,
+            "price_per_extra_person": 10,
+            "weekly_price_factor": 0.9,
+            "monthly_price_factor": 0,
+            "eligible_for_pass_through_taxes": true,
+            "pass_through_taxes": [
+              {
+                "tax_type": "pass_through_tourist_tax",
+                "amount": 2,
+                "amount_type": "flat_per_guest_per_night",
+                "attestation": true,
+                "no_business_tax_id_declaration": true,
+                "no_tot_registration_id_declaration": true
+              }
+            ],
+            "pass_through_taxes_collection_type": "NO_AIRBNB_COLLECTED_TAX",
+            "default_pass_through_taxes_collection_type": "NO_AIRBNB_COLLECTED_TAX",
+            "allowed_pass_through_taxes_collection_types": ["NO_AIRBNB_COLLECTED_TAX"],
+            "standard_fees": [
+              {
+                "fee_type": "PASS_THROUGH_CLEANING_FEE",
+                "amount_type": "flat",
+                "amount": 40,
+                "charge_type": "PER_GROUP",
+                "charge_period": "PER_BOOKING",
+                "offline": false
+              },
+              {
+                "fee_type": "PASS_THROUGH_ELECTRICITY_FEE",
+                "amount_type": "flat",
+                "amount": 1,
+                "fee_unit_type": "PER_KILOWATT_HOUR",
+                "offline": true
+              }
+            ],
+            "default_pricing_rules": [
+              {
+                "rule_type": "STAYED_AT_LEAST_X_DAYS",
+                "price_change": 10,
+                "threshold_one": 7
+              }
+            ]
           },
           "availability_rules": {
             "default_min_nights": 2,

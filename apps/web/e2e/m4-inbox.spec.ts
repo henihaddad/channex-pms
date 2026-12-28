@@ -114,16 +114,23 @@ test("guest message → inbox → template reply; note never leaves; automation 
   expect(ledger.sent.filter((m) => m.body.includes("cousin"))).toHaveLength(0);
   expect(ledger.sent.some((m) => m.body.startsWith("Hi Ana, early check-in"))).toBe(true);
 
-  // automation: a booking-confirmed rule; a new booking gets a labelled automated message
-  await page.goto("/inbox/automation");
-  await page.getByLabel("Rule name").fill("Thank you");
-  await pickOption(page, { label: "Trigger" }, { value: "booking_confirmed" });
-  await page.getByTestId("save-rule").click();
-  await expect(page.getByTestId("rule-row")).toHaveAttribute("data-enabled", "0");
-  await page.getByTestId("toggle-rule").click();
-  await expect(page.getByTestId("rule-row")).toHaveAttribute("data-enabled", "1");
-  await page.getByTestId("test-send").click();
-  await expect(page.getByTestId("test-preview")).toContainText("Hi Ana");
+  // an automatic message: read as a guest while it is written, labelled when it goes out
+  await page.goto("/inbox/automation/new");
+  await expect(async () => {
+    await pickOption(page, { testId: "message-moment" }, { value: "booking_confirmed" });
+    await expect(page.getByTestId("message-days")).toHaveCount(0, { timeout: 1_000 });
+  }).toPass();
+  await page.getByTestId("message-name").fill("Thank you");
+  await page
+    .getByTestId("message-text")
+    .fill("Hi [First name], thank you for booking [Name of the place].");
+  await expect(page.getByTestId("guest-message")).toContainText("Hi Ana, thank you for booking");
+  await page.getByTestId("message-on").click();
+  // Ana has booked a minute ago: whoever switches it on says whether she still gets it
+  await expect(page.getByTestId("late-guests")).toContainText("Ana Silva");
+  await page.getByTestId("late-not").click();
+  await page.waitForURL(/automation\?added=/);
+  await expect(page.getByTestId("message-row")).toHaveAttribute("data-on", "1");
   await page.goto("/reservations/new");
   await fillDate(page, "arrivalDate", iso(new Date(Date.now() + 5 * 86_400_000)));
   await fillDate(page, "departureDate", iso(new Date(Date.now() + 6 * 86_400_000)));
@@ -134,10 +141,12 @@ test("guest message → inbox → template reply; note never leaves; automation 
   await request.post("/api/v1/test/drain", { data: { orgId } });
   await page.goto("/inbox?view=all");
   await page.getByTestId("thread-row").filter({ hasText: "Bo Costa" }).click();
-  await expect(page.getByTestId("messages")).toContainText("Thank you v1");
-  await expect(page.getByTestId("messages")).toContainText("Hi Bo, early check-in");
+  await expect(page.getByTestId("messages")).toContainText("Thank you v");
+  await expect(page.getByTestId("messages")).toContainText("Hi Bo, thank you for booking");
   await page.goto("/inbox/automation");
-  await expect(page.getByTestId("run-row").first()).toHaveAttribute("data-state", "sent");
+  await expect(page.getByTestId("run-row")).toHaveCount(1);
+  await expect(page.getByTestId("run-row")).toHaveAttribute("data-state", "sent");
+  await expect(page.getByTestId("run-row")).toContainText("Bo Costa");
 
   // reviews: synced, responded through the provider
   await request.post("/api/v1/test/review", {
@@ -197,7 +206,7 @@ test("guest message → inbox → template reply; note never leaves; automation 
     isRecommended: true,
   });
 
-  // spec 09 §9.8: an Airbnb inquiry waits in the requests queue with its deadline; pre-approving it reaches Airbnb
+  // spec 09 §9.12: an Airbnb inquiry waits on the requests page with the time left; pre-approving it reaches Airbnb
   const q1 = iso(new Date(Date.now() + 20 * 86_400_000));
   const q2 = iso(new Date(Date.now() + 23 * 86_400_000));
   const asked = await request.post("/api/v1/test/request", {
@@ -208,28 +217,32 @@ test("guest message → inbox → template reply; note never leaves; automation 
   await page.goto("/reservations/requests");
   const reqRow = page.getByTestId("request-row").first();
   await expect(reqRow).toHaveAttribute("data-state", "open");
-  await expect(reqRow).toContainText(`${q1} → ${q2}`);
-  await expect(reqRow).toContainText("Respond by");
+  await expect(reqRow).toContainText("Rui asks about");
+  await expect(reqRow).toContainText("3 nights");
+  await expect(reqRow.getByTestId("request-left")).toContainText(/23 hrs left|1 day left/);
   await reqRow.getByTestId("request-preapprove").click();
   await expect(page.getByTestId("request-card").first()).toHaveAttribute("data-state", "deciding");
   await request.post("/api/v1/test/drain", { data: { orgId } });
-  await page.goto("/reservations/requests?state=all");
-  await expect(page.getByTestId("request-card").first()).toHaveAttribute(
+  // the page looks again by itself while an answer is on its way
+  await expect(page.getByTestId("request-row").first()).toHaveAttribute(
     "data-state",
     "preapproved",
   );
   const decided = (await (await request.get("/api/v1/test/message")).json()) as {
-    requestResolutions: Array<{ resolution: { kind: string; type?: string } }>;
+    requestResolutions: Array<{ eventId: string; resolution: { kind: string; type?: string } }>;
   };
-  expect(decided.requestResolutions).toHaveLength(1);
-  expect(decided.requestResolutions[0]!.resolution).toMatchObject({
+  // the fake Airbnb is shared with the other tests of this run
+  const { eventId } = (await asked.json()) as { eventId: string };
+  const answers = decided.requestResolutions.filter((r) => r.eventId === eventId);
+  expect(answers).toHaveLength(1);
+  expect(answers[0]!.resolution).toMatchObject({
     kind: "inquiry",
     type: "preapproval",
   });
   // the same card sits on the conversation
   await page.goto("/inbox?view=all");
   await page.getByTestId("thread-row").filter({ hasText: "Rui" }).first().click();
-  await expect(page.getByTestId("request-card")).toHaveAttribute("data-state", "preapproved");
+  await expect(page.getByTestId("request-bar")).toHaveAttribute("data-state", "preapproved");
 
   // the KPI is measurable
   await page.goto("/inbox/kpi");

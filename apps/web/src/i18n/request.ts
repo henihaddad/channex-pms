@@ -1,5 +1,6 @@
 import { cookies, headers } from "next/headers";
 import { getRequestConfig } from "next-intl/server";
+import { frenchSpacing, readLanguages } from "@pms/core";
 
 /**
  * The interface languages offered and resolved. Spanish and Portuguese (messages/es.json,
@@ -10,18 +11,22 @@ export const LOCALES = ["en", "fr", "ar"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const RTL_LOCALES: ReadonlySet<string> = new Set(["ar"]);
 
+const offered = (tag: string | undefined): tag is Locale =>
+  tag !== undefined && (LOCALES as readonly string[]).includes(tag);
+
+/**
+ * Every language the reader asks for, the best first: the one picked here (cookie), then those of
+ * the browser. Also ones we do not offer, for what a host has written in them (GUIDE-2).
+ */
+export async function readerLanguages(): Promise<string[]> {
+  const picked = (await cookies()).get("pms_locale")?.value;
+  const accept = (await headers()).get("accept-language") ?? "";
+  return readLanguages([...(offered(picked) ? [picked] : []), ...accept.split(",")]);
+}
+
 /** Per-user locale, independent of any property's locale (spec 13 §13.8): cookie, then Accept-Language, then en. */
 export async function resolveLocale(): Promise<Locale> {
-  const jar = await cookies();
-  const fromCookie = jar.get("pms_locale")?.value;
-  if (fromCookie && (LOCALES as readonly string[]).includes(fromCookie))
-    return fromCookie as Locale;
-  const accept = (await headers()).get("accept-language") ?? "";
-  for (const part of accept.split(",")) {
-    const tag = part.trim().slice(0, 2).toLowerCase();
-    if ((LOCALES as readonly string[]).includes(tag)) return tag as Locale;
-  }
-  return "en";
+  return (await readerLanguages()).find(offered) ?? "en";
 }
 
 type Messages = Record<string, unknown>;
@@ -36,6 +41,15 @@ function merge(base: Messages, over: Messages): Messages {
   return out;
 }
 
+/** Every string of a catalogue, rewritten. */
+const written = (messages: Messages, say: (text: string) => string): Messages =>
+  Object.fromEntries(
+    Object.entries(messages).map(([k, v]) => [
+      k,
+      typeof v === "string" ? say(v) : v && typeof v === "object" ? written(v as Messages, say) : v,
+    ]),
+  );
+
 /** The merged catalogue per locale, built once per server instance instead of on every request. */
 const merged = new Map<Locale, Messages>();
 
@@ -46,7 +60,8 @@ export default getRequestConfig(async () => {
     const en = (await import("../messages/en.json")).default as Messages;
     const own =
       locale === "en" ? en : ((await import(`../messages/${locale}.json`)).default as Messages);
-    messages = locale === "en" ? en : merge(en, own);
+    messages =
+      locale === "en" ? en : merge(en, locale === "fr" ? written(own, frenchSpacing) : own);
     merged.set(locale, messages);
   }
   return { locale, messages };

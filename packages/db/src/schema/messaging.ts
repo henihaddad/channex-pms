@@ -1,10 +1,18 @@
 import { sql } from "drizzle-orm";
+import type {
+  AssistantFeature,
+  AssistantProvider,
+  AssistantTone,
+  MessageAssist,
+  StoredTriage,
+} from "@pms/core";
 import {
   boolean,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -49,6 +57,10 @@ export const messageThread = pgTable(
     tags: jsonb("tags").notNull().default([]).$type<string[]>(),
     /** AUTO-3: a guest replied after the last automated message; cleared when a human answers or closes. */
     automationHandover: boolean("automation_handover").notNull().default(false),
+    /** What the guest's unanswered messages ask for (spec 09 §9.2a): kinds and times, never their words. */
+    triage: jsonb("triage").$type<StoredTriage | null>(),
+    /** False when the guest only said thank you: the thread is open and nobody owes it an answer. */
+    answerNeeded: boolean("answer_needed").notNull().default(true),
     providerUpdatedAt: ts("provider_updated_at"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
@@ -57,6 +69,9 @@ export const messageThread = pgTable(
     uniqueIndex("message_thread_provider_idx").on(t.propertyId, t.providerThreadId),
     index("message_thread_inbox_idx").on(t.orgId, t.state, t.lastInboundAt),
     index("message_thread_booking_idx").on(t.bookingId),
+    index("message_thread_due_idx")
+      .on(t.firstResponseDueAt)
+      .where(sql`first_response_due_at is not null`),
   ],
 );
 
@@ -81,13 +96,27 @@ export const message = pgTable(
     authorId: uuid("author_id"),
     bodyEnc: text("body_enc").notNull(),
     providerMessageId: text("provider_message_id"),
-    deliveryState: text("delivery_state"), // queued|sent|failed|received (guest messages only)
+    /** queued|sent|failed|received, scheduled (waits for `scheduled_for`), held (the guest wrote first) */
+    deliveryState: text("delivery_state"),
     deliveryError: text("delivery_error"),
     attempts: integer("attempts").notNull().default(0),
+    /** Somebody is handing it to the channel right now; whoever comes by meanwhile leaves it alone. */
+    sendingSince: ts("sending_since"),
     templateId: uuid("template_id"),
     automationRuleId: uuid("automation_rule_id"),
     automationRuleVersion: integer("automation_rule_version"),
     automationRuleName: text("automation_rule_name"),
+    /** Send later (spec 09 §9.3): the worker queues the message once this has passed. */
+    scheduledFor: ts("scheduled_for"),
+    /** Keep a scheduled message back when the guest writes before it goes. */
+    holdIfReply: boolean("hold_if_reply").notNull().default(false),
+    /** How the words came about: from the guide, a rule, a model or a translation. */
+    assist: jsonb("assist").$type<MessageAssist | null>(),
+    /** What the sender typed, sealed, when the guest got a translation of it. */
+    originalEnc: text("original_enc"),
+    /** A guest's message in a colleague's language, sealed, so nobody has to ask a model twice. */
+    translationEnc: text("translation_enc"),
+    translationLang: text("translation_lang"),
     sentAt: ts("sent_at").notNull(),
     createdAt: ts("created_at").notNull().default(now()),
   },
@@ -95,7 +124,58 @@ export const message = pgTable(
     uniqueIndex("message_provider_idx").on(t.threadId, t.providerMessageId),
     index("message_thread_time_idx").on(t.threadId, t.sentAt),
     index("message_delivery_idx").on(t.orgId, t.deliveryState),
+    index("message_scheduled_idx")
+      .on(t.scheduledFor)
+      .where(sql`delivery_state = 'scheduled'`),
   ],
+);
+
+/**
+ * The model an organization connected for its inbox (spec 09 §9.3a): its own key, sealed, what it may
+ * be asked, and who accepted that guests' words go there. No row, no model.
+ */
+export const assistantConnection = pgTable("assistant_connection", {
+  orgId: uuid("org_id")
+    .primaryKey()
+    .references(() => organization.id),
+  provider: text("provider").notNull().$type<AssistantProvider>(), // claude|compatible
+  /** Where a model on the operator's own server answers; null for Claude. */
+  baseUrl: text("base_url"),
+  model: text("model").notNull(),
+  modelName: text("model_name").notNull(),
+  keyEnc: text("key_enc"),
+  /** Enough of the key to recognise it in a list: the last four characters. */
+  keyHint: text("key_hint"),
+  features: jsonb("features").notNull().default([]).$type<AssistantFeature[]>(),
+  tone: text("tone").notNull().default("friendly").$type<AssistantTone>(),
+  instructions: text("instructions"),
+  acceptedBy: uuid("accepted_by")
+    .notNull()
+    .references(() => user.id),
+  acceptedAt: ts("accepted_at").notNull(),
+  lastOkAt: ts("last_ok_at"),
+  lastError: text("last_error"),
+  lastErrorAt: ts("last_error_at"),
+  updatedAt: ts("updated_at").notNull().default(now()),
+});
+
+/** What someone has typed and not sent, sealed: it survives a closed tab and warns colleagues. */
+export const messageDraft = pgTable(
+  "message_draft",
+  {
+    threadId: uuid("thread_id")
+      .notNull()
+      .references(() => messageThread.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bodyEnc: text("body_enc").notNull(),
+    updatedAt: ts("updated_at").notNull().default(now()),
+  },
+  (t) => [primaryKey({ columns: [t.threadId, t.userId] })],
 );
 
 export const attachment = pgTable(
@@ -121,7 +201,7 @@ export const attachment = pgTable(
   (t) => [index("attachment_thread_idx").on(t.threadId)],
 );
 
-/** Org-scoped templates with locale variants (spec 09 §9.3); not PII. */
+/** Saved replies, one row per language under the same name (spec 09 §9.3); not PII. */
 export const messageTemplate = pgTable(
   "message_template",
   {
@@ -134,17 +214,22 @@ export const messageTemplate = pgTable(
     locale: text("locale").notNull().default("en"),
     channelScope: jsonb("channel_scope").$type<string[] | null>(),
     body: text("body").notNull(),
-    /** AUTO-7 warnings raised by the editor, kept so the list can flag them. */
-    warnings: jsonb("warnings").notNull().default([]).$type<string[]>(),
     createdBy: uuid("created_by"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),
   },
-  (t) => [uniqueIndex("message_template_name_idx").on(t.orgId, t.name, t.locale)],
+  (t) => [
+    uniqueIndex("message_template_name_idx")
+      .on(t.orgId, t.name, t.locale)
+      .where(sql`${t.archivedAt} is null`),
+  ],
 );
 
-/** Rules over triggers (spec 09 §9.5). Every change bumps `version`; runs record the version they used (AUTO-4). */
+/**
+ * The automatic messages of the guest journey (spec 09 §9.5), each with its own words. Every change
+ * bumps `version`; runs record the version they used (AUTO-4).
+ */
 export const automationRule = pgTable(
   "automation_rule",
   {
@@ -158,20 +243,28 @@ export const automationRule = pgTable(
     offsetDays: integer("offset_days"),
     atLocalTime: text("at_local_time"),
     conditions: jsonb("conditions").notNull().default({}).$type<Record<string, unknown>>(),
-    templateId: uuid("template_id")
-      .notNull()
-      .references(() => messageTemplate.id),
+    /** What it says, per language; `main_locale` is for guests whose language is not there. */
+    texts: jsonb("texts").notNull().default({}).$type<Record<string, string>>(),
+    mainLocale: text("main_locale").notNull().default("en"),
     quietFrom: text("quiet_from"),
     quietTo: text("quiet_to"),
     enabled: boolean("enabled").notNull().default(false),
+    /** Moments before this one are left alone (AUTO-10): it was switched on, or moved, later. */
+    since: ts("since"),
+    /** The ready-made message it was added from, so the page stops offering that one. */
+    madeFrom: text("made_from"),
     createdBy: uuid("created_by"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
+    archivedAt: ts("archived_at"),
   },
   (t) => [index("automation_rule_org_idx").on(t.orgId, t.enabled)],
 );
 
-/** One row per (rule, booking, anchor): the idempotency record and the audit of why a rule did or did not send. */
+/**
+ * One row per message, guest and moment: it makes sure nobody gets it twice, and says why it did
+ * not go out. `held` waits for something and is looked at again; `executed_at` is the last look.
+ */
 export const automationRun = pgTable(
   "automation_run",
   {
@@ -189,7 +282,7 @@ export const automationRun = pgTable(
     bookingId: uuid("booking_id").references(() => booking.id),
     threadId: uuid("thread_id").references(() => messageThread.id),
     dedupeKey: text("dedupe_key").notNull(),
-    state: text("state").notNull(), // sent|skipped|failed
+    state: text("state").notNull(), // sent|held|skipped
     reason: text("reason"),
     scheduledFor: ts("scheduled_for"),
     executedAt: ts("executed_at").notNull().default(now()),
@@ -198,6 +291,10 @@ export const automationRun = pgTable(
   (t) => [
     uniqueIndex("automation_run_dedupe_idx").on(t.orgId, t.dedupeKey),
     index("automation_run_booking_idx").on(t.bookingId),
+    index("automation_run_recent_idx").on(t.orgId, t.executedAt),
+    index("automation_run_held_idx")
+      .on(t.orgId)
+      .where(sql`${t.state} = 'held'`),
   ],
 );
 
@@ -265,7 +362,7 @@ export const reviewResponse = pgTable(
 );
 
 /**
- * An Airbnb booking request waiting for the host (spec 09 §9.8): an inquiry, a reservation
+ * An Airbnb booking request waiting for the host (spec 09 §9.12): an inquiry, a reservation
  * request or an alteration request, mirrored from the provider's live feed. A decision is
  * final on the OTA's side; ours is recorded here with who made it.
  */
@@ -285,14 +382,14 @@ export const bookingRequest = pgTable(
     provider: text("provider").notNull().default("airbnb"),
     threadId: uuid("thread_id").references(() => messageThread.id),
     bookingId: uuid("booking_id").references(() => booking.id),
-    /** open, or the outcome: accepted|declined|preapproved|special_offer|cancelled|resolved_elsewhere|expired */
+    /** open, deciding (our answer is on its way), or the outcome: accepted|declined|preapproved|special_offer|cancelled|resolved_elsewhere|expired */
     state: text("state").notNull().default("open"),
     /** The stay as the guest asked for it: dates, guests, payout, listing (no PII beyond a first name). */
     details: jsonb("details").notNull().default({}),
     resolution: jsonb("resolution"),
     resolvedAt: ts("resolved_at"),
     resolvedBy: uuid("resolved_by").references(() => user.id),
-    /** When the OTA stops waiting: Airbnb's `non_response_at`, else 24 h after arrival. */
+    /** When the OTA stops waiting: Airbnb's own deadline, else 24 h after the guest asked (core `requestDeadline`). */
     respondBy: ts("respond_by"),
     providerInsertedAt: ts("provider_inserted_at").notNull(),
     createdAt: ts("created_at").notNull().default(now()),
@@ -301,5 +398,8 @@ export const bookingRequest = pgTable(
   (t) => [
     uniqueIndex("booking_request_provider_idx").on(t.propertyId, t.providerEventId),
     index("booking_request_org_idx").on(t.orgId, t.state, t.respondBy),
+    index("booking_request_open_idx")
+      .on(t.respondBy)
+      .where(sql`state = 'open'`),
   ],
 );

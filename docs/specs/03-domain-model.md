@@ -98,10 +98,14 @@ section of the guide, and price guard rails with both a floor and a ceiling (spe
 and names the ones still missing.
 
 **Amenities** are a list on the property's content (`settings.content.amenities`), filled by
-an Airbnb import and editable on the Amenities tab, one per line (`normaliseAmenities`:
-trimmed, de-duplicated ignoring case, at most 200). It is a plain list, not a mapped
+an Airbnb import and ticked on the Amenities tab from one list, grouped by where things are
+(`AMENITY_GROUPS`), with room for the host's own words (`normaliseAmenities`: trimmed, de-duplicated
+ignoring case, at most 200). It is a plain list of English names, not a mapped
 vocabulary: channels that need their own amenity codes are mapped when that channel's content
-push is built.
+push is built. Common ones are recognised however they are written ("Wifi", "Wireless Internet",
+"WLAN" are one; `amenityKey`), so the booking site names them in the guest's language, groups the
+same thing written twice, and knows which of them tell one place from the next. Anything else is
+shown as typed.
 
 **One property** has its own tabs: Overview, Rooms & rates, Guide, Pricing, Photos, Rules &
 policies and Settings (rooms, photos, rules and settings are sections of the overview; the
@@ -153,18 +157,19 @@ erDiagram
   RATE_PLAN }o--o| TAX_SET : taxed_by
   RATE_PLAN }o--o| POLICY : governed_by
   YIELD_RULE }o--|| PROPERTY : applies_to
-  AVAILABILITY_RULE }o--|| ROOM_TYPE : constrains
+  BOOKING_RULES |o--|| PROPERTY : limits
 ```
 
 | Entity | Key fields | Notes |
 |---|---|---|
 | `RoomType` | `channex_room_type_id`, `title`, `count_of_rooms`, `occ_adults/children/infants`, `max_occupancy`, `default_occupancy`, `facilities[]`, `content`, `is_system_managed` | The sellable bucket. `is_system_managed` is true for `single_unit` properties. |
-| `Unit` | `room_type_id`, `name`, `floor`, `attributes` (accessible, connecting, pets, view, wifi_name), `access` (lockbox/smart-lock ref), `status`, `owner_agreement_id?` | **Native.** Drives turnover, access codes, and owner attribution. For STR this is where the apartment's real-world detail lives. |
+| `Unit` | `room_type_id`, `name`, `floor`, `attributes` (accessible, connecting, pets, view, wifi_name), `status`, `owner_agreement_id?` (`access` is no longer read: `WayIn` has taken its place; the column goes in a later migration, because during an update old instances still read it) | **Native.** Drives turnover, access codes, and owner attribution. For STR this is where the apartment's real-world detail lives. |
+| `WayIn` | `property_id`, `unit_id?` (none: the place itself), `way` (`fixed`\|`per_guest`\|`met`), `opens` (`door`\|`key_box`), `code_enc?`, `digits`, `setter` (`office`\|`cleaner`), `notes` per language, `staff_note_enc?`, `since` | **Native, STR-critical.** How guests get into a place, and on top of it into one of its rooms: said once by the host ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)). |
 | `RatePlan` | `channex_rate_plan_id`, `room_type_id`, `title`, `currency`, `sell_mode` (`per_room`\|`per_person`), `parent_rate_plan_id`, `derived_option`, `meal_plan`, `tax_set_id`, `policy_id` | Derived plans store their modifier and are *computed*, never hand-edited. |
 | `OccupancyPrice` | `rate_plan_id`, `occupancy`, `base_offset` | Supports Channex's multi-occupancy `rates[]` payload. |
-| `AvailabilityDay` | `property_id`, `room_type_id`, `date`, `available`, `synced_available`, `sync_state`, `updated_by`, `updated_at` | One row per room type per date. `available` is desired; `synced_available` is what Channex confirmed. |
+| `AvailabilityDay` | `property_id`, `room_type_id`, `date`, `available`, `kept`, `kept_why`, `kept_direct`, `open_direct`, `open_channels`, `synced_available`, `sync_state`, `updated_by`, `updated_at` | One row per room type per date. `available` is the rooms really free; `kept` and `kept_direct` are what the booking rules hold back ([06 §6.4](./06-inventory-and-rates.md)). `open_direct` and `open_channels` are generated from them: what the booking site offers and what Channex is sent. `synced_available` is what Channex confirmed. |
 | `RateDay` | `rate_plan_id`, `date`, `rate`, `rates_by_occupancy`, `min_stay`, `min_stay_arrival`, `min_stay_through`, `max_stay`, `closed_to_arrival`, `closed_to_departure`, `stop_sell`, `synced_*`, `sync_state`, `source` | One row per rate plan per date. `source`: `manual`\|`yield_rule`\|`derived`\|`import`\|`api`. |
-| `AvailabilityRule` | `room_type_id`, `type`, `params`, `date_range` | Mirrors the Channex Availability Rules collection: keep-back, cut-off, release. |
+| `BookingRules` | `property_id` (key), `notice_days`, `notice_until`, `window_months`, `gap_nights`, `keep_rooms`, `release_days`, `applied` | How guests may book one place ([06 §6.4](./06-inventory-and-rates.md)); no row is no limit. `applied` holds the first and last night its calendar was last counted with, empty until a save has been counted. |
 | `YieldRule` | `scope`, `priority`, `trigger`, `action`, `guard_rails`, `enabled` | Deterministic, auditable, dry-runnable ([06](./06-inventory-and-rates.md)). |
 | `Season` | `name`, `date_ranges[]`, `colour` | Calendar readability and bulk-edit targeting. |
 | `TaxSet` / `Tax` | `logic`, `rate`, `applies_to`, `is_inclusive` | Mirrors Channex taxes and tax sets. Tourist tax per jurisdiction lives here. |
@@ -230,12 +235,12 @@ erDiagram
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| `Booking` | `property_id`, `channex_booking_id`, `ota_reservation_code`, `channel_connection_id`, `status` (`new`\|`modified`\|`cancelled`), `arrival_date`, `departure_date`, `currency`, `total_amount`, `ota_commission`, `guest_id`, `mapping_state`, `acked_at`, `ops_state` | The current projection. `mapping_state`: `mapped`\|`unmapped_room`\|`unmapped_rate`. |
+| `Booking` | `property_id`, `channex_booking_id`, `ota_reservation_code`, `channel_connection_id`, `status` (`new`\|`modified`\|`cancelled`), `arrival_date`, `departure_date`, `currency`, `total_amount`, `ota_commission`, `guest_id`, `mapping_state`, `acked_at` | The current projection. `mapping_state`: `mapped`\|`unmapped_room`\|`unmapped_rate`. Who has arrived, left or not come is noted per room (`stay_state`), never on the booking. |
 | `BookingRevision` | `booking_id`, `channex_revision_id`, `system_id`, `revision_type`, `raw_payload` (immutable), `normalised`, `inserted_at`, `acked_at`, `diff_from_previous` | Append-only. `system_id` is Channex's idempotency key. Raw payload retained verbatim for disputes. |
 | `BookingRoom` | `booking_id`, `room_type_id?`, `rate_plan_id?`, `checkin_date`, `checkout_date`, `occupancy` (adults/children/infants + `ages[]`), `guest_names`, `amount`, `assigned_unit_id?` | Nullable inventory refs — Channex sends `null` when unmapped. |
 | `BookingRoomDay` | `booking_room_id`, `date`, `amount` | The nightly breakdown; the basis for revenue reports **and owner statements**. |
 | `Guest` | `property_id`, `name`, `surname`, `email`, `phone`, `country`, `language`, `company` | PII: encrypted, access-logged, erasable. Deduplicated per org by email+phone hash. |
-| `AccessCredential` | `booking_id`, `unit_id`, `type` (`door_code`\|`lockbox`\|`smart_lock`\|`key_handover`), `value_encrypted`, `valid_from`, `valid_to`, `issued_at`, `revoked_at`, `provider_ref` | **STR-critical.** Generated per booking, time-boxed, revoked on cancellation, delivered by automated message. Never logged. |
+| `AccessCredential` | `booking_id`, `unit_id?` (none: the door of the whole place), `opens`, `made_by` (`fixed`: the place's own code; `guest`: made for this stay; `hand`: typed for this stay), `value_encrypted`, `valid_from`, `valid_to`, `issued_at`, `set_at?` (since when the door knows it), `set_from?`/`set_to?` (the hours the lock has with it), `set_by?`, `removed_at?`, `revoked_at?`, `revoke_reason?`, `delivery_state` | **STR-critical.** One per door a stay passes, time-boxed, gone with the stay, told once the door knows it (OPS-15). Never logged. |
 | `PaymentInstrument` | `booking_id`, `type`, `card_type`, `masked_number`, `expiry`, `cardholder`, `vcc_balance`, `vcc_effective_from/to`, `provider_token_ref` | **Never a raw PAN.** Metadata plus a provider token reference. |
 | `BookingService` / `BookingTax` | `name`, `amount`, `is_inclusive`, `withheld_by_ota` | Channex distinguishes taxes from *collected* (OTA-withheld) taxes; the flag changes both payout and statement maths. |
 | `Folio` / `FolioLine` / `Payment` / `Invoice` | see [08](./08-operations-and-turnover.md) | Native. Channex has no billing concept. |
@@ -256,12 +261,12 @@ review and a refund.
 | Entity | Key fields | Notes |
 |---|---|---|
 | `Unit.status` | `clean`\|`dirty`\|`in_progress`\|`inspected`\|`out_of_order`\|`out_of_service` | `out_of_order` reduces sellable availability; `out_of_service` does not. |
-| `TurnoverTask` | `unit_id`, `date`, `type` (`changeover`\|`departure`\|`mid_stay`\|`deep`\|`inspection`\|`linen`), `window_from/to`, `is_same_day`, `assignee_id?`, `crew_id?`, `state`, `checklist`, `photos[]`, `notes`, `duration_actual` | Generated from booking diffs. `is_same_day` (departure and arrival on one date) drives priority and the hard time window. |
+| `TurnoverTask` | `unit_id`, `date`, `type` (`changeover`\|`departure`\|`mid_stay`\|`deep`\|`inspection`\|`linen`\|`extra`), `window_from/to`, `is_same_day`, `assignee_id?`, `crew_id?`, `added_by?`, `skipped_by?`, `state`, `photos[]`, `notes`, `duration_actual` | Generated from booking diffs, or added by hand (`added_by`). `is_same_day` (departure and arrival on one date) drives priority and the hard time window. One open task per unit, date and type; cancelled ones stay for the record. `skipped_by` marks a clean somebody said is not needed ([08 OPS-12](./08-operations-and-turnover.md)). |
 | `Crew` | `org_id`, `name`, `members[]`, `service_area`, `skills` | Cleaners and companies serving many properties. |
 | `TaskAssignment` | `task_id`, `assignee_id`, `sequence`, `travel_minutes_estimate`, `accepted_at` | Ordered day route per cleaner — units are spread across a city, not a corridor. |
 | `MaintenanceIssue` | `unit_id`, `reported_by`, `severity`, `category`, `description`, `photos[]`, `state`, `blocks_availability`, `vendor_id?`, `cost` | Raised from a turnover; may create a `UnitBlock` and become an owner-billable expense. |
 | `UnitBlock` | `unit_id`\|`room_type_id`, `date_range`, `reason` (`maintenance`\|`owner_stay`\|`staff`\|`renovation`), `reduces_availability` | Owner stays are a defining STR case and feed the statement. |
-| `Checklist` | `org_id`, `name`, `items[]`, `requires_photo[]` | Per property type; completion is evidence for owners and for disputes. |
+| `Checklist` | `org_id`, `task_type`, `property_id?`, `items[]` (each with `requires_photo`) | One per kind of clean for all places, and one per kind for what a single place needs besides; completion is evidence for owners and for disputes. |
 | `SupplyItem` / `SupplyCount` | `unit_id`, `item`, `par_level`, `counted` | Linen and consumables. v2. |
 | `Note` | `subject_type/id`, `body`, `pinned`, `visibility` | Attachable to booking, guest, unit, property or owner. |
 
@@ -283,8 +288,9 @@ erDiagram
 |---|---|---|
 | `MessageThread` | `channex_thread_id`, `provider` (`booking_com`\|`airbnb`\|`expedia`\|`direct`), `booking_id?`, `guest_id?`, `state` (`open`\|`closed`\|`no_reply_needed`), `unread_count`, `last_message_at`, `first_response_due_at`, `kind` (`booking`\|`inquiry`) | Airbnb inquiries arrive as threads with **no booking** — the model must allow it. |
 | `Message` | `thread_id`, `direction`, `author_type` (`guest`\|`staff`\|`system`\|`automation`), `author_id?`, `body`, `sent_at`, `provider_message_id`, `delivery_state`, `template_id?` | `delivery_state`: `queued`\|`sent`\|`failed`. OTA sends do fail. |
-| `MessageTemplate` | `name`, `locale`, `channel_scope`, `body`, `category` | **Org-scoped**, not property-scoped: 200 listings cannot each own a copy. Variables resolve per property/unit/booking. |
-| `AutomationRule` | `trigger`, `conditions`, `action`, `quiet_hours`, `scope`, `enabled` | Org- or group-scoped, overridable per property ([09](./09-messaging-and-inbox.md)). |
+| `MessageTemplate` | `name`, `locale`, `channel_scope`, `body`, `category` | A saved reply: all rows with one name are the same reply in several languages. **Org-scoped**, not property-scoped: 200 listings cannot each own a copy. Fields resolve per property/unit/booking. |
+| `AutomationRule` | `name`, `trigger`, `offset_days`, `at_local_time`, `texts` (`{language: text}`), `main_locale`, `conditions` (channels, places, length of stay, free night), `quiet_hours`, `enabled`, `since`, `version` | An automatic message: it owns its words. Org-scoped; it can be for some places only ([09 §9.5](./09-messaging-and-inbox.md)). |
+| `AutomationRun` | `rule_id`, `booking_id?`, `thread_id?`, `dedupe_key`, `state` (`sent`\|`held`\|`skipped`), `reason`, `message_id?` | What became of one message of one guest; one per guest and occasion (AUTO-4). |
 | `Attachment` | `message_id`, `filename`, `mime`, `size`, `storage_key`, `provider_ref` | Mirrored in our object store. |
 
 ## 3.8 Owner management
@@ -328,7 +334,8 @@ by test.
 | `Review` / `ReviewResponse` | Mirrors the Channex reviews collection; responds where the OTA allows. |
 | `AuditLog` | `org_id`, `actor`, `action`, `subject`, `before`, `after`, `surface`, `ip`, `request_id`, `occurred_at`. Append-only, hash-chained per org. |
 | `OutboxEvent` | Transactional outbox: domain events written in the same transaction as the state change, then published. How "no silently lost booking" is guaranteed. |
-| `Notification` / `NotificationPreference` | Per user, per channel (in-app, email, push, Slack/webhook), with digests and severity routing. |
+| `Notification` | One row per person and piece of news: kind, place, what it is about (ids, dates, amounts, never a name or a guest's words), when it was seen, read, sent and dealt with ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)). |
+| `NotificationSettings` / `PushDevice` | What each person wants on their devices and by mail, their quiet hours; the browsers they allowed, sealed. Slack is a plugin ([12 §12.7](./12-platform-admin-and-billing.md)). |
 | `Report` / `SavedView` / `ScheduledExport` | User-defined dashboards and reports. |
 | `PluginInstallation` | `plugin_id`, `version`, `scope`, `config`, `granted_permissions[]`, `state`. |
 | `Plan` / `Subscription` / `UsageRecord` | Billing, in v1 ([12](./12-platform-admin-and-billing.md)). |
@@ -362,5 +369,6 @@ Each gets a database constraint where possible, and an integration test always.
   refused — otherwise a booking night could be paid out twice.
 - **INV-13** A `sent` `OwnerStatement` is immutable; its lines may not be inserted,
   updated or deleted.
-- **INV-14** An `AccessCredential` is revoked whenever its booking is cancelled or
-  its dates move, within one minute of the revision applying.
+- **INV-14** A stay has exactly the `AccessCredential`s of the doors it passes, within one minute
+  of the revision applying: none after a cancellation or a no-show, that of the new room after a
+  move, and the hours of the new dates when they move (the code itself stays, its guest knows it).

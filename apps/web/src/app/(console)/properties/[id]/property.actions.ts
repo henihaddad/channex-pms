@@ -14,7 +14,6 @@ import {
   type PropertyAttention,
 } from "@pms/core";
 import {
-  applyCountChange,
   DrizzleChannelRepository,
   DrizzlePropertyRepository,
   DrizzleRateImportRepository,
@@ -27,7 +26,7 @@ import {
   type PropertyVitals,
   type RateImportSettings,
 } from "@pms/db";
-import { markAllPending, queueAriPush, reopenProvisioningForPlans } from "@pms/jobs";
+import { markAllPending, queueAriPush, recountNights, reopenProvisioningForPlans } from "@pms/jobs";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
@@ -216,21 +215,22 @@ export const updateRoomTypeCountAction = withPermission<[FormData], void>(
     const count = Number(fd.get("countOfRooms"));
     if (!Number.isInteger(count) || count < 1)
       throw new HttpProblem(422, "invalid", "count must be a positive integer");
-    const [rt] = await rawRows<{ count_of_rooms: number; timezone: string; property_id: string }>(
+    const [rt] = await rawRows<{ property_id: string }>(
       ctx.tx,
-      sql`select rt.count_of_rooms, p.timezone, rt.property_id from room_type rt join property p on p.id = rt.property_id where rt.id = ${roomTypeId}`,
+      sql`select rt.property_id from room_type rt where rt.id = ${roomTypeId}`,
     );
     if (!rt) throw new HttpProblem(404, "not_found", "Room type not found");
     await ctx.tx.execute(
       sql`update room_type set count_of_rooms = ${count}, updated_at = now() where id = ${roomTypeId}`,
     );
-    await applyCountChange(
+    // counted again, not added to: on an overbooked night one more room is still not a free one
+    await recountNights(
       ctx.tx,
-      roomTypeId,
-      count - rt.count_of_rooms,
-      c.clock.today(rt.timezone).toString(),
+      ctx.orgId,
+      rt.property_id,
+      c.clock.now().epochMilliseconds,
+      "room_type.count",
     );
-    await queueAriPush(ctx.tx, ctx.orgId, rt.property_id, Date.now(), "room_type.count");
     revalidatePath(`/properties/${rt.property_id}`);
   },
 );

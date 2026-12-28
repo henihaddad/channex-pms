@@ -1,9 +1,10 @@
-import type { AvailabilityCell, RateCell, RestrictionValues, SyncState } from "@pms/core";
+import type { RestrictionValues, SyncState } from "@pms/core";
 import {
   cellKey,
   type AriCellStore,
   type CellOutcome,
   type CellRef,
+  type DesiredAri,
   type PendingAri,
 } from "@pms/core";
 
@@ -59,7 +60,8 @@ export class MemoryAriStore implements AriCellStore {
   }
 
   async loadPending(): Promise<PendingAri> {
-    const pendingStates = new Set<SyncState>(["pending", "failed", "conflicted"]);
+    // what is still in flight when a push starts was left behind by one that broke off
+    const pendingStates = new Set<SyncState>(["pending", "failed", "conflicted", "in_flight"]);
     return {
       rate: [...this.rate.values()]
         .filter((r) => pendingStates.has(r.state) && r.lastError !== "validation")
@@ -106,28 +108,30 @@ export class MemoryAriStore implements AriCellStore {
     }
   }
 
-  async markConflicted(_p: string, cells: CellRef[]): Promise<void> {
+  async markConflicted(_p: string, cells: Array<CellRef & { version: number }>): Promise<void> {
     for (const c of cells) {
       const row = this.row(c);
-      if (row) {
-        row.state = "conflicted";
-        delete row.lastError;
-      }
+      if (row?.state === "synced" && row.version === c.version) row.state = "conflicted";
     }
   }
 
-  async loadDesired(
-    _p: string,
-    dateFrom: string,
-    dateTo: string,
-  ): Promise<{ rate: RateCell[]; availability: AvailabilityCell[] }> {
+  async loadDesired(_p: string, dateFrom: string, dateTo: string): Promise<DesiredAri> {
+    const asked = (r: { date: string }) => r.date >= dateFrom && r.date <= dateTo;
     return {
-      rate: [...this.rate.values()]
-        .filter((r) => r.date >= dateFrom && r.date <= dateTo)
-        .map((r) => ({ ratePlanId: r.ratePlanId, date: r.date, values: r.values })),
-      availability: [...this.availability.values()]
-        .filter((r) => r.date >= dateFrom && r.date <= dateTo)
-        .map((r) => ({ roomTypeId: r.roomTypeId, date: r.date, availability: r.available })),
+      rate: [...this.rate.values()].filter(asked).map((r) => ({
+        ratePlanId: r.ratePlanId,
+        date: r.date,
+        values: r.values,
+        version: r.version,
+        state: r.state,
+      })),
+      availability: [...this.availability.values()].filter(asked).map((r) => ({
+        roomTypeId: r.roomTypeId,
+        date: r.date,
+        availability: r.available,
+        version: r.version,
+        state: r.state,
+      })),
     };
   }
 

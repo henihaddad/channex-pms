@@ -20,7 +20,11 @@ export const configSchema = z.object({
   SMTP_URL: z.string().optional(),
   /** HTTPS mail API (the transport Cloudflare Workers can use). */
   RESEND_API_KEY: z.string().optional(),
-  MAIL_FROM: z.string().default("OTAbridge <no-reply@otabridge.com>"),
+  /** The address mail comes from; an empty line in an `.env` file means "not set". */
+  MAIL_FROM: z
+    .string()
+    .optional()
+    .transform((from) => from || "OTAbridge <no-reply@otabridge.com>"),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(4),
   /**
    * "off" skips the password re-check before sensitive actions (spec 02 §2.6). For an install

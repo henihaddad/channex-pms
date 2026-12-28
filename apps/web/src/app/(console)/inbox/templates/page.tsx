@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { TEMPLATE_VARIABLES } from "@pms/core";
+import { TEMPLATE_FIELDS, textWarnings } from "@pms/core";
 import {
   Card,
   EmptyState,
@@ -21,6 +21,7 @@ export async function generateMetadata() {
 /** Org-scoped templates with locale variants (spec 09 §9.3); the editor warns on promotional patterns (AUTO-7). */
 export default async function TemplatesPage() {
   const t = await getTranslations("inbox");
+  const ta = await getTranslations("automatic");
   const templates = await guard(() => listTemplates());
   return (
     <div className="flex flex-col gap-5">
@@ -46,9 +47,11 @@ export default async function TemplatesPage() {
                 ) : null}
               </p>
               <p className="whitespace-pre-wrap text-xs text-muted">{tpl.body}</p>
-              {tpl.warnings.length ? (
+              {textWarnings(tpl.body).length ? (
                 <p className="text-xs text-warning-soft-foreground" data-testid="promo-warning">
-                  ⚠ {tpl.warnings.join("; ")}
+                  {textWarnings(tpl.body)
+                    .map((w) => ta(`editor.warnings.${w}`))
+                    .join(", ")}
                 </p>
               ) : null}
               <form action={archiveTemplateAction} className="mt-1">
@@ -86,7 +89,11 @@ export default async function TemplatesPage() {
             </fieldset>
             <TextareaField label={t("body")} name="body" rows={6} required />
             <p className="text-xs text-muted">
-              {t("variables")}: {TEMPLATE_VARIABLES.map((v) => `{{${v}}}`).join(" ")}
+              {t("variables")}:{" "}
+              {Object.values(TEMPLATE_FIELDS)
+                .flat()
+                .map((v) => `{{${v}}}`)
+                .join(" ")}
             </p>
             <SubmitButton testId="save-template">{t("saveTemplate")}</SubmitButton>
           </form>

@@ -13,10 +13,10 @@ permanently, so this spec is a gate, not a wish list.
 | Guest PII (name, contact, ID documents, messages) | Exfiltration, cross-tenant leakage, insider browsing | Per-tenant encryption, RLS, `booking:read_pii` gating, access logging, retention purge |
 | Payment instrument metadata | Card fraud, PCI scope creep | No PAN ever stored, tokenisation, step-up auth, per-view audit, PAN-shaped-data check constraint + scanner |
 | OTA / Channex credentials | Account takeover, malicious inventory changes | Envelope encryption, write-only fields, `channel:read_credentials` gating, rotation |
-| **Guest access credentials** (door codes, lock tokens) | Physical intrusion into homes | Encrypted at rest, never logged, time-boxed validity, auto-revocation on cancellation (INV-14), masked display, per-read audit |
+| **Guest access credentials** (door codes, lock tokens) | Physical intrusion into homes | Encrypted at rest, never logged, time-boxed validity, auto-revocation on cancellation (INV-14), covered display with at most a quarter in sight, per-read audit, never to an API key or a language model, off the cleaner's phone at sign-out, and a list of old codes that still open a door ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)) |
 | Owner data isolation | One owner reading another's revenue or bookings | `⊙` row-filtered permissions in SQL, RBAC-9 test suite, portal scoping |
 | ARI integrity | Malicious or accidental mass rate change; overbooking | Guard rails, blast-radius limits, optional four-eyes, full audit, reversible bulk ops |
-| Availability integrity | Overbooking via race conditions | Per-property serialised pushes, keep-back buffers, holds during checkout, overbooking alerts |
+| Availability integrity | Overbooking via race conditions | Per-property serialised pushes, one count of free rooms behind a lock on the place ([05 §5.4.2](./05-channex-integration.md)), holds during checkout, overbooking alerts |
 | Audit log | Tampering to hide an action | Append-only, per-org hash chain, no update/delete grants |
 | Webhook endpoint | Forged bookings, replay, DoS | Path token + secret header, IP allowlist, size limits, pull-authoritative-state, dedupe |
 | Tenant isolation | One customer reading another's data | RLS + tenant-scoped repositories + CI cross-tenant tests + prefixed storage keys |
@@ -56,7 +56,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Retention | Enforced schedule (§13.4), automatic, auditable. |
 | Breach notification | Documented 72-hour process with templates and a decision tree (`runbooks/security-incident`). |
 | Data residency | Deployment-region configurable; EU-only deployment supported and documented. |
-| Sub-processors | Channex, the payment provider, email/SMS transport, object storage, and any operator-enabled LLM provider — listed, versioned, and change-notified. |
+| Sub-processors | Channex, the payment provider, email/SMS transport and object storage — listed, versioned, and change-notified. The push service of each person's browser (Google, Mozilla, Apple, Microsoft) carries notifications it cannot read: they are sealed for that browser (RFC 8291), and only people who allow it are sent any. A model that an organization connects with its own key ([09 §9.3a](./09-messaging-and-inbox.md)) is that organization's processor, under its own contract; the settings page says so before it is connected. |
 | DPIA | A template covering guest messaging and any AI-assisted features. |
 
 - **PRIV-1** PII is encrypted at rest with per-tenant keys; keys are managed by a
@@ -65,8 +65,10 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
   payloads. A CI check greps log/telemetry calls for known-sensitive field names.
 - **PRIV-3** Non-production environments use synthetic data. Copying production
   data into staging is prohibited by policy and by tooling.
-- **PRIV-4** Any AI feature is opt-in per property, discloses where data is sent,
-  and defaults to off. A self-hoster can run it fully locally or not at all.
+- **PRIV-4** Any AI feature is opt-in per organization, discloses where data is sent before it is
+  switched on, and defaults to off. It runs only when a person asks, on the conversation in front of
+  them, and names, contacts and codes are replaced by placeholders first (MSG-14..16). A
+  self-hoster can run it fully locally or not at all.
 
 ## 13.4 Retention schedule
 
@@ -75,6 +77,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Booking + revisions (financial core) | 7 years | Usually a legal minimum for tax. |
 | Guest PII on bookings | 25 months after departure, then pseudonymised | Configurable per jurisdiction. |
 | Message bodies + attachments | 25 months after departure | Metadata retained for aggregates. |
+| Notifications to the team | 60 days | Hold ids, dates and amounts; names and words are read when shown. |
 | ID / registration documents | Statutory minimum for the jurisdiction, else 30 days | Off unless required. |
 | Payment instrument metadata | Per Channex/OTA window, typically days | Purged aggressively. |
 | Audit log | 2 years (7 for financial and security events) | Append-only. |
@@ -137,6 +140,12 @@ Load reference: 200 properties, 40 room types each, 3 years of history, 500
 bookings/day, 2k messages/day on commodity hardware (4 vCPU API, 4 vCPU worker,
 managed Postgres).
 
+What a page costs depends on the organization that opens it, never on how many others the
+installation serves. `rate_day` and `availability_day` hold hundreds of rows for every place and are
+indexed by place, so a question about an organization goes through its places (`ofItsPlaces`,
+`lastSentAt` in `packages/db`); a question that a page or the worker asks often has an index of its
+own. What only one page shows is asked by that page, not by the frame around every page.
+
 ## 13.8 Accessibility, i18n and usability
 
 - **WCAG 2.2 AA** across the staff console, booking engine and guest portal; audited
@@ -147,8 +156,12 @@ managed Postgres).
 - i18n from day one: externalised strings, ICU pluralisation, locale-aware dates,
   numbers and currencies, RTL layout support, and per-user locale independent of
   property locale. An interface language is offered only once its catalogue is complete:
-  today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23).
-  Single-key shortcuts can be switched off per device (WCAG 2.1.4).
+  today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23). A text
+  missing in one of them is shown in English, so nobody would notice: a test compares the three
+  (`apps/web/src/i18n/catalogues.test.ts`).
+  Single-key shortcuts can be switched off per device (WCAG 2.1.4). French is written with plain
+  spaces in the catalogue and set with the no-break spaces French needs before `: ; ? ! »` when it
+  is read, in letters and notifications too.
 - Housekeeping and front-desk surfaces are usable one-handed on a phone, with large
   touch targets and offline tolerance.
 - Every error message states what happened, why, and what to do next, and carries a

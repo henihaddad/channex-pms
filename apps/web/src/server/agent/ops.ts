@@ -9,14 +9,18 @@ import {
   rawRows,
   sql,
   SHIPPED_VIEWS,
+  inTurn,
 } from "@pms/db";
+import { priceStaffStay, type StaffPrice } from "@pms/jobs";
+import { onSale, type AvailCell, type Kept } from "@/components/calendar-shared";
 import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { applyCellEdits } from "../ari";
 import { assertThreadInProperty, messaging, providerLabel, queueDelivery } from "../inbox";
+import { portfolioToday } from "../portfolio-day";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
-import { op, type Op } from "./op";
+import { byProperty, day, id, op, type Op } from "./op";
 import {
   activateChannel,
   connectAirbnb,
@@ -24,25 +28,26 @@ import {
   listAirbnbListings,
   pauseChannel,
   resumeChannel,
+  loadEarlierReservations,
 } from "./channel-ops";
+import {
+  CONVERSATION_OPS,
+  deliverOrWait,
+  departure,
+  openQuestions,
+  readingOf,
+} from "./conversation-ops";
+import { FEE_OPS } from "./fee-ops";
+import { PRICING_OPS } from "./pricing-ops";
+import { REQUEST_OPS } from "./request-ops";
+import { RULE_OPS } from "./rule-ops";
+import { STAY_OPS } from "./stay-ops";
+import { WORK_OPS } from "./work-ops";
 
 // ---- shared bits -------------------------------------------------------------------------
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
-const id = z.string().min(1).max(64);
 const limit = (max: number, dflt: number) => z.coerce.number().int().min(1).max(max).default(dflt);
-const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
 const MAX_CALENDAR_NIGHTS = 62;
-
-/** "Today" is a property-local date (spec 08): the portfolio takes its oldest property's zone. */
-async function portfolioToday(ctx: ActorCtx): Promise<string> {
-  const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return c.clock.today(tz?.timezone ?? "UTC").toString();
-}
 
 /** The rate plans a range edit touches: the ones named, else every base plan of the property. */
 async function ratePlansFor(ctx: ActorCtx, propertyId: string, named?: string[]) {
@@ -147,10 +152,34 @@ export const listProperties = op({
   },
 });
 
+const HELD_BACK = {
+  notice: "too_late",
+  window: "too_far_ahead",
+  preparation: "between_stays",
+} as const satisfies Record<NonNullable<Kept["why"]>, string>;
+
+/** Night by night what guests can book, and only where it differs what the rules keep (spec 06 §6.4). */
+function roomsOf(cells: readonly AvailCell[]) {
+  const heldBack = cells.flatMap((c) => {
+    const why = c[4]?.why;
+    const rooms = c[1] - onSale(c);
+    return why && rooms > 0 ? [[c[0], { rooms, why: HELD_BACK[why] }] as const] : [];
+  });
+  const directOnly = cells.flatMap((c) => {
+    const rooms = Math.min(onSale(c), c[4]?.direct ?? 0);
+    return rooms > 0 ? [[c[0], rooms] as const] : [];
+  });
+  return {
+    available: Object.fromEntries(cells.map((c) => [c[0], onSale(c)])),
+    ...(heldBack.length > 0 && { heldBack: Object.fromEntries(heldBack) }),
+    ...(directOnly.length > 0 && { directOnly: Object.fromEntries(directOnly) }),
+  };
+}
+
 export const getCalendar = op({
   name: "get_calendar",
   title: "Read the calendar",
-  description: `Read prices, availability and restrictions night by night for a date range (at most ${String(MAX_CALENDAR_NIGHTS)} nights). Prices are integers in minor units of the property's currency (12000 = 120.00). "available" is the number of units still sellable that night; "stopSell": true means the night is closed on every channel.`,
+  description: `Read prices, availability and restrictions night by night for a date range (at most ${String(MAX_CALENDAR_NIGHTS)} nights). Prices are integers in minor units of the property's currency (12000 = 120.00). "available" is the number of rooms a guest can still book that night; "heldBack" lists free rooms the booking rules keep from guests and why (too_late to book, too_far_ahead, between_stays), which the host can still book; "directOnly" lists rooms offered on the host's own site but on no channel. "stopSell": true means the night is closed on every channel.`,
   permission: "ari:read",
   scope: "organization",
   write: false,
@@ -185,7 +214,7 @@ export const getCalendar = op({
         roomTypes: p.roomTypes.map((rt) => ({
           id: rt.id,
           title: rt.title,
-          available: Object.fromEntries(rt.cells.map(([d, n]) => [d, n])),
+          ...roomsOf(rt.cells),
           ratePlans: rt.ratePlans.map((rp) => ({
             id: rp.id,
             title: rp.title,
@@ -276,7 +305,7 @@ export const listReservations = op({
   name: "list_reservations",
   title: "List or search reservations",
   description:
-    "List reservations, newest arrival first. Use a view for the usual questions (arrivals_today, departures_today, in_stay, arriving_this_week, balance_due, cancelled), or filter by property, dates and status, or search by guest name or booking code with q. Amounts are integers in minor units.",
+    "List reservations, newest arrival first. Use a view for the usual questions (arrivals_today, departures_today, in_stay, arriving_this_week, balance_due, cancelled), or filter by property, dates and status, or search by guest name or booking code with q. Amounts are integers in minor units: totalMinor is everything the guest pays for the stay, balanceMinor what they still have to pay the host (below 0: to be given back).",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -329,7 +358,7 @@ export const listReservations = op({
         adults: r.adults,
         children: r.children,
         currency: r.currency,
-        totalMinor: r.totalAmountMinor,
+        totalMinor: r.stayTotalMinor,
         balanceMinor: r.balanceMinor,
         unit: r.unitNames,
       })),
@@ -341,7 +370,7 @@ export const getReservation = op({
   name: "get_reservation",
   title: "Read a reservation",
   description:
-    "Read one reservation: guest names, party, room and rate plan, nightly amounts, payment collection, and its history of changes from the channel.",
+    "Read one reservation: guest names, party, room and rate plan, nightly amounts, what the guest pays in all (totalMinor) and still owes the host (balanceMinor), payment collection, and its history of changes from the channel.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -349,8 +378,11 @@ export const getReservation = op({
   schema: z.object({ reservationId: id }),
   rest: { method: "GET", path: "/api/v1/reservations/{id}", idKey: "reservationId" },
   run: async (ctx, i) => {
-    const d = await (await reservationsRepo(ctx)).detail(i.reservationId);
+    const repo = await reservationsRepo(ctx);
+    const d = await repo.detail(i.reservationId);
     if (!d) throw new HttpProblem(404, "not_found", "Reservation not found");
+    const [money] = (await repo.list({ bookingId: d.id, limit: 1 }, await portfolioToday(ctx)))
+      .rows;
     return {
       id: d.id,
       code: d.otaReservationCode,
@@ -361,7 +393,8 @@ export const getReservation = op({
       arrival: d.arrivalDate,
       departure: d.departureDate,
       currency: d.currency,
-      totalMinor: d.totalAmountMinor,
+      totalMinor: money?.stayTotalMinor ?? d.totalAmountMinor,
+      balanceMinor: money?.balanceMinor ?? 0,
       commissionMinor: d.otaCommissionMinor,
       paymentCollect: d.paymentCollect,
       rooms: d.rooms.map((r) => ({
@@ -385,11 +418,91 @@ export const getReservation = op({
   },
 });
 
+/** Who stays, where and when, and what this guest is let off: the same for a price and a booking. */
+const directStay = {
+  propertyId: id,
+  roomTypeId: id,
+  ratePlanId: id,
+  arrivalDate: day.describe("First night (check-in day), YYYY-MM-DD"),
+  departureDate: day.describe("Check-out day, YYYY-MM-DD"),
+  adults: z.coerce.number().int().min(1).max(50),
+  children: z.coerce.number().int().min(0).max(50).default(0),
+  pets: z.coerce.number().int().min(0).max(20).default(0),
+  totalMinor: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe(
+      "Everything the guest pays in minor units, fees and taxes inside, when the host agreed a figure. Leave it out to follow the price list.",
+    ),
+  leaveOff: z
+    .string()
+    .max(1000)
+    .optional()
+    .describe(
+      "Ids of the charges this guest does not pay, separated by commas (the `charges` of quote_stay)",
+    ),
+};
+const listOf = (text: string | undefined) =>
+  (text ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+/** The price of a direct stay as the API says it: the total, what it is made of, when it is due. */
+function stayPriceOf(p: StaffPrice) {
+  const x = p.priced;
+  return {
+    currency: p.currency,
+    nights: p.nights,
+    totalMinor: x?.totalMinor ?? null,
+    nightsMinor: x ? x.roomMinor : null,
+    discountMinor: x?.discount?.amountMinor ?? 0,
+    charges: p.charges.map((c) => ({
+      id: c.id,
+      name: c.fee ? (c.fee.name ?? `${c.fee.kind.replace("_", " ")} fee`) : "city tax",
+      amountMinor: c.amountMinor,
+      leftOff: c.waived,
+    })),
+    vatMinor: x?.vatMinor ?? 0,
+    vatIncluded: x?.vatIncluded ?? false,
+    payments: p.plan.map((d) => ({ dueOn: d.dueOn, amountMinor: d.amountMinor, for: d.name })),
+  };
+}
+
+export const quoteStay = op({
+  name: "quote_stay",
+  title: "Price a direct stay",
+  description:
+    "What a direct stay would cost and whether it can be booked, without booking it: the total with every fee, tax and discount, when each amount is due, and what stands in the way. `blocked` cannot be booked; `ownRules` are the property's own rules (minimum stay, closed arrival) that the host may set aside. Get roomTypeId and ratePlanId from list_properties.",
+  permission: "ari:read",
+  scope: "property",
+  write: false,
+  resolveScope: byProperty,
+  schema: z.object(directStay),
+  rest: { method: "GET", path: "/api/v1/pricing/quote" },
+  run: async (ctx, i) => {
+    const p = await priceStaffStay(await container(), ctx.tx, ctx.orgId, {
+      ...i,
+      totalMinor: i.totalMinor ?? null,
+      waived: listOf(i.leaveOff),
+    });
+    return {
+      bookable: p.priced !== null && p.broken.length === 0,
+      blocked: p.blocked,
+      ownRules: p.broken,
+      tooManyGuestsFor: p.crowded?.sleeps ?? null,
+      ...stayPriceOf(p),
+    };
+  },
+});
+
 export const createReservation = op({
   name: "create_reservation",
   title: "Create a direct reservation",
   description:
-    "Book a stay directly (a phone or repeat guest, no OTA). Checks availability and restrictions first and blocks the nights on every channel. arrivalDate is the first night, departureDate the check-out day. Price comes from the rate plan unless totalMinor is given. Get roomTypeId and ratePlanId from list_properties.",
+    "Book a stay directly (a phone or repeat guest, no OTA). Checks availability and the property's rules first and blocks the nights on every channel. arrivalDate is the first night, departureDate the check-out day. Priced like the property's website, fees and taxes included, unless totalMinor is given; quote_stay shows the price first. Writes to the guest only when sendConfirmation or askForPayments is true: ask the host before setting them.",
   permission: "booking:create",
   scope: "property",
   write: true,
@@ -397,38 +510,44 @@ export const createReservation = op({
   subject: () => ({ kind: "booking", id: "new" }),
   redact: ["guestName", "email", "phone", "note"],
   schema: z.object({
-    propertyId: id,
-    roomTypeId: id,
-    ratePlanId: id,
-    arrivalDate: day.describe("First night (check-in day), YYYY-MM-DD"),
-    departureDate: day.describe("Check-out day, YYYY-MM-DD"),
-    adults: z.coerce.number().int().min(1).max(50),
-    children: z.coerce.number().int().min(0).max(50).default(0),
+    ...directStay,
     guestName: z.string().trim().min(3).max(200).describe("First name and surname"),
     email: z.string().email().optional(),
     phone: z.string().max(40).optional(),
     language: z.string().max(8).optional(),
-    totalMinor: z.coerce
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe("Total for the stay in minor units, overriding the rate plan's price"),
+    setRulesAside: z
+      .boolean()
+      .default(false)
+      .describe("Book although it breaks the property's own rules (`ownRules` of quote_stay)"),
+    sendConfirmation: z
+      .boolean()
+      .default(false)
+      .describe("Email the guest the confirmation and the link to their booking page"),
+    askForPayments: z
+      .boolean()
+      .default(false)
+      .describe("Email the guest a payment link on the day each amount is due"),
     note: z.string().max(2000).optional().describe("Internal note on the reservation"),
   }),
   rest: { method: "POST", path: "/api/v1/reservations", status: 201 },
   run: async (ctx, i) => {
     const guest = splitFullName(i.guestName);
     if (!guest) throw new HttpProblem(422, "guest_name", "Give the guest's first name and surname");
+    if ((i.sendConfirmation || i.askForPayments) && !i.email)
+      throw new HttpProblem(422, "guest_email", "Give the guest's email to write to them");
     const r = await createStaffBooking(ctx, {
       ...i,
       guest,
       totalMinor: i.totalMinor ?? null,
+      waived: listOf(i.leaveOff),
+      allowBroken: i.setRulesAside,
+      confirm: i.sendConfirmation,
+      askGuest: i.askForPayments,
       payment: "later",
       source: "staff",
     });
     if (!r.ok) throw new HttpProblem(422, "not_sellable", r.error, r.reasons.join("; "));
-    return { reservationId: r.bookingId, status: "new" };
+    return { reservationId: r.bookingId, status: "new", ...stayPriceOf(r.price) };
   },
 });
 
@@ -436,14 +555,25 @@ export const cancelReservation = op({
   name: "cancel_reservation",
   title: "Cancel a direct reservation",
   description:
-    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel; the cancellation policy fee, if any, is added to the folio. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
+    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel. The guest keeps owing the cancellation policy's fee unless waiveFee is true, and what they paid beyond it goes back to their card at once. Writes to the guest only when sendConfirmation is true: ask the host before setting it. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
   permission: "booking:cancel",
   scope: "property",
   write: true,
   destructive: true,
   resolveScope: byProperty,
   subject: (i) => ({ kind: "booking", id: i.reservationId }),
-  schema: z.object({ reservationId: id, propertyId: id }),
+  schema: z.object({
+    reservationId: id,
+    propertyId: id,
+    waiveFee: z
+      .boolean()
+      .default(false)
+      .describe("Cancel free of charge, whatever the policy says"),
+    sendConfirmation: z
+      .boolean()
+      .default(false)
+      .describe("Email the guest that the booking is cancelled, what is kept and what goes back"),
+  }),
   rest: {
     method: "POST",
     path: "/api/v1/reservations/{id}/cancel",
@@ -452,7 +582,10 @@ export const cancelReservation = op({
   run: async (ctx, i) => ({
     reservationId: i.reservationId,
     status: "cancelled",
-    ...(await cancelDirectBooking(ctx, i.reservationId, i.propertyId)),
+    ...(await cancelDirectBooking(ctx, i.reservationId, i.propertyId, {
+      waiveFee: i.waiveFee,
+      tell: i.sendConfirmation,
+    })),
   }),
 });
 
@@ -472,7 +605,7 @@ export const listConversations = op({
   name: "list_conversations",
   title: "List guest conversations",
   description:
-    "List guest conversations from every channel (Airbnb, Booking.com, direct email). filter=needs_reply (default) gives the ones waiting for the host, most urgent first; all gives every open one. Each has the last message preview and the reservation it belongs to.",
+    "List guest conversations from every channel (Airbnb, Booking.com, direct email). filter=needs_reply (default) gives the ones waiting for the host, most urgent first; all gives every open one. Each has the last message preview, what the guest asks for (asks), how urgent it is and the reservation it belongs to. needsAnswer false: the guest only said thank you.",
   permission: "message:read",
   scope: "organization",
   write: false,
@@ -505,12 +638,13 @@ export const listConversations = op({
         property: t.propertyTitle,
         channel: providerLabel(t.provider),
         guest: t.guestName,
-        language: t.guestLanguage,
+        language: t.triage?.language ?? t.guestLanguage,
         kind: t.kind,
         state: t.state,
         unread: t.unreadCount,
         lastMessage: t.preview,
         lastMessageAt: t.lastMessageAt,
+        ...readingOf(t),
         replyDueAt: t.firstResponseDueAt,
         reservationId: t.bookingId,
         arrival: t.arrivalDate,
@@ -524,7 +658,7 @@ export const readConversation = op({
   name: "read_conversation",
   title: "Read a conversation",
   description:
-    "Read a guest conversation: every message in order (guest, host, automation, internal notes), plus the reservation it belongs to. Reading here does not mark it read for the team.",
+    "Read a guest conversation: every message in order (guest, host, automation, internal notes), the reservation it belongs to, and open: what the guest is waiting to hear, the fact the calendar, the booking or the house guide gives for each question, the possible answers in the guest's language, and suggestedReply, the whole reply already written from those facts. Prefer those facts over guesses; where hostDecides is true, ask the host. Door codes stay covered (fact door_code, shown as •••1): the guest reads theirs on their own page and in the host's automatic message, never from you. Reading here does not mark it read for the team.",
   permission: "message:read",
   scope: "organization",
   write: false,
@@ -543,6 +677,8 @@ export const readConversation = op({
       language: d.guestLanguage,
       state: d.state,
       reservation: d.booking,
+      ...readingOf(d),
+      open: await openQuestions(ctx, d),
       messages: d.messages.slice(-i.limit).map((m) => ({
         id: m.id,
         at: m.sentAt,
@@ -550,6 +686,9 @@ export const readConversation = op({
         author: m.authorName,
         text: m.body,
         ...(m.deliveryState ? { delivery: m.deliveryState } : {}),
+        ...(m.scheduledFor && (m.deliveryState === "scheduled" || m.deliveryState === "held")
+          ? { sendAt: m.scheduledFor }
+          : {}),
       })),
     };
   },
@@ -571,25 +710,43 @@ export const sendMessage = op({
   name: "send_message",
   title: "Send a message to the guest",
   description:
-    "Send a reply to the guest in a conversation. It goes out through the channel the guest wrote on (Airbnb, Booking.com…) or by email for direct bookings, as the host. Sent immediately: write it as the final message, in the guest's language.",
+    "Send a reply to the guest in a conversation. It goes out through the channel the guest wrote on (Airbnb, Booking.com…) or by email for direct bookings, as the host. Sent immediately unless sendAt says when: write it as the final message, in the guest's language. If it promises an hour or a repair, also call agree_hours or report_problem.",
   permission: "message:send",
   ...threadWrite,
   write: true,
   destructive: true,
-  schema: z.object(threadInput),
+  schema: z.object({
+    ...threadInput,
+    sendAt: z.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe("When it should leave, 2026-12-28T09:00:00+01:00; omit to send now"),
+    holdIfGuestWrites: z
+      .boolean()
+      .default(true)
+      .describe("With sendAt: keep it back if the guest writes again before then"),
+  }),
   rest: { method: "POST", path: "/api/v1/conversations/{id}/messages", idKey: "conversationId" },
   run: async (ctx, i) => {
     const t = await assertThreadInProperty(ctx, i.conversationId, i.propertyId);
+    const now = new Date();
+    const scheduledFor = departure(i.sendAt, now);
     const messageId = await (
       await messaging(ctx)
     ).queueGuestMessage(i.conversationId, {
       authorType: "staff",
       authorId: ctx.userId,
       body: i.text,
-      sentAt: new Date().toISOString(),
+      sentAt: now.toISOString(),
+      scheduledFor,
+      holdIfReply: i.holdIfGuestWrites,
     });
-    await queueDelivery(ctx, messageId);
-    return { messageId, delivery: "queued", channel: providerLabel(t.provider) };
+    return {
+      messageId,
+      delivery: await deliverOrWait(ctx, messageId, scheduledFor),
+      ...(scheduledFor ? { sendAt: scheduledFor } : {}),
+      channel: providerLabel(t.provider),
+    };
   },
 });
 
@@ -701,7 +858,7 @@ export const listChannels = op({
   name: "list_channels",
   title: "List channel connections",
   description:
-    "List the OTA connections (Airbnb, Booking.com, Expedia…) per property: state, whether it is active, the last push, any error, and nights the channel refused.",
+    "List the OTA connections (Airbnb, Booking.com, Expedia…) per property: state, whether it is active, the last push, any error, nights the channel refused, and whether the reservations the channel had before it was connected were brought in (earlierReservations: waiting, asked, refused, by_hand when this channel never hands them over, or null when nobody asked).",
   permission: "channel:read",
   scope: "organization",
   write: false,
@@ -718,6 +875,7 @@ export const listChannels = op({
       active: c.isActive,
       lastPushAt: c.lastPushAt,
       lastError: c.lastError,
+      earlierReservations: c.earlierState,
       failedNights: (c as { failedCells?: number }).failedCells ?? 0,
       pendingNights: (c as { pendingCells?: number }).pendingCells ?? 0,
       bookings30d: c.bookings30d,
@@ -738,9 +896,9 @@ export const getSyncHealth = op({
   rest: { method: "GET", path: "/api/v1/sync-health" },
   run: async (ctx) => {
     const repo = new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId);
-    const [summary, differing] = await Promise.all([
-      repo.summary(new Date().toISOString()),
-      repo.differing(),
+    const [summary, differing] = await inTurn([
+      () => repo.summary(new Date().toISOString()),
+      () => repo.differing(),
     ]);
     const { perHour, ...rest } = summary;
     void perHour;
@@ -774,12 +932,12 @@ export const getToday = op({
       nights: r.nights,
       unit: r.unitNames,
     });
-    const [arrivals, departures, inStay, modified, unmapped] = await Promise.all([
-      repo.list({ view: "arrivals_today", limit: 50 }, today),
-      repo.list({ view: "departures_today", limit: 50 }, today),
-      repo.count({ view: "in_stay" }, today),
-      repo.count({ view: "modified_since_yesterday" }, today),
-      repo.count({ view: "unmapped" }, today),
+    const [arrivals, departures, inStay, modified, unmapped] = await inTurn([
+      () => repo.list({ view: "arrivals_today", limit: 50 }, today),
+      () => repo.list({ view: "departures_today", limit: 50 }, today),
+      () => repo.count({ view: "in_stay" }, today),
+      () => repo.count({ view: "modified_since_yesterday" }, today),
+      () => repo.count({ view: "unmapped" }, today),
     ]);
     const counts = await (await messaging(ctx)).counts(ctx.userId, new Date().toISOString());
     const sync = await new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId).summary(
@@ -809,16 +967,24 @@ export const OPS: readonly Op[] = [
   setPrices,
   setAvailability,
   setMinStay,
+  ...RULE_OPS,
+  ...PRICING_OPS,
+  ...FEE_OPS,
   listReservations,
   getReservation,
+  quoteStay,
   createReservation,
+  ...STAY_OPS,
   cancelReservation,
+  ...REQUEST_OPS,
   listConversations,
   readConversation,
   sendMessage,
+  ...CONVERSATION_OPS,
   addNote,
   listReviews,
   replyToReview,
+  ...WORK_OPS,
   listChannels,
   getSyncHealth,
   connectAirbnb,
@@ -827,4 +993,5 @@ export const OPS: readonly Op[] = [
   activateChannel,
   pauseChannel,
   resumeChannel,
+  loadEarlierReservations,
 ] as unknown as readonly Op[];

@@ -1,0 +1,46 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs.channex.io › Channel API examples › Booking.com: the connection resource, whose `actions` name what can be asked of it. Expedia lists the same one; the other channels list none."
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/channels/ca4ac55f-3be1-4039-9542-21e8285ffbf9"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "data": {
+        "type": "channel",
+        "id": "ca4ac55f-3be1-4039-9542-21e8285ffbf9",
+        "attributes": {
+          "id": "ca4ac55f-3be1-4039-9542-21e8285ffbf9",
+          "title": "Opera",
+          "channel": "BookingCom",
+          "currency": "GBP",
+          "is_active": false,
+          "actions": ["load_future_reservations"],
+          "properties": ["acb388d9-546b-42fc-9ae2-baf00e7f0d8c"],
+          "settings": {
+            "hotel_id": "5868189",
+            "machine_account": "Channex-staging"
+          },
+          "rate_plans": [
+            {
+              "id": "9d7e45b3-367b-4286-a081-17a6c8d3c62e",
+              "rate_plan_id": "a35f1fd4-63c6-4fbc-8fbe-359869bd9958",
+              "settings": {
+                "room_type_code": 586818903,
+                "rate_plan_code": 16385046,
+                "occupancy": 2,
+                "pricing_type": "OBP",
+                "primary_occ": true,
+                "readonly": false
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

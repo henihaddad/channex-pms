@@ -24,6 +24,7 @@ export {
 export {
   evaluate,
   covers,
+  mayGive,
   type Decision,
   type EvaluateInput,
   type Grant,

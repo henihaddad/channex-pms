@@ -101,6 +101,66 @@ export function planPayments(input: PaymentPlanInput): Instalment[] {
   return out.sort((a, b) => (a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : 0));
 }
 
+/** A plan with an amount already covered taken off it, from the earliest instalment on. */
+export function reducePlan(plan: readonly Instalment[], coveredMinor: number): Instalment[] {
+  let covered = Math.max(0, coveredMinor);
+  const out: Instalment[] = [];
+  for (const i of plan) {
+    const taken = Math.min(covered, i.amountMinor);
+    covered -= taken;
+    if (i.amountMinor > taken) out.push({ ...i, amountMinor: i.amountMinor - taken });
+  }
+  return out;
+}
+
+export interface FollowPlanInput extends PaymentPlanInput {
+  /** The property's day: an instalment whose moment has passed is due today. */
+  today: string;
+  /** Money in hand for the booking: taken, less what went back. */
+  receivedMinor: number;
+  /** Amounts asked for by hand that are still open: they count as spoken for. */
+  requestedMinor: number;
+  /** The rules' instalments the guest is still asked for, and since when. */
+  open: ReadonlyArray<{ ruleId: string | null; dueOn: string }>;
+  /** Whether the booking had a plan before this one. */
+  planned: boolean;
+}
+
+/**
+ * The instalments still to come for a booking that has moved on (spec 10 §10.4b): the rules
+ * read again on what the stay costs now, less what was received or asked for in the meantime.
+ * A cheaper stay asks for less, a dearer one for more, and a guest who paid cash at the desk
+ * is not charged the same money again a week later.
+ *
+ * What a settled instalment lacks on the new price is asked for with the next one: a guest who
+ * adds a night after paying the deposit pays it with the balance, not eight euros today. One
+ * that is still open and late stays due since the day it was.
+ */
+export function followPlan(input: FollowPlanInput): Instalment[] {
+  const spokenFor = Math.max(0, input.receivedMinor) + Math.max(0, input.requestedMinor);
+  const begun = input.planned || input.receivedMinor > 0;
+  const left = reducePlan(planPayments(input), spokenFor);
+  const out: Instalment[] = [];
+  let carried = 0;
+  left.forEach((i, n) => {
+    const open = input.open.find((o) => o.ruleId === i.ruleId);
+    const settled = begun && !open && i.dueOn <= input.today;
+    if (settled && n < left.length - 1) {
+      carried += i.amountMinor;
+      return;
+    }
+    const dueOn =
+      i.dueOn >= input.today
+        ? i.dueOn
+        : open && open.dueOn < input.today
+          ? open.dueOn
+          : input.today;
+    out.push({ ...i, dueOn, amountMinor: i.amountMinor + carried });
+    carried = 0;
+  });
+  return out;
+}
+
 /** What a plan leaves uncollected: zero when the rules cover the stay. */
 export function uncoveredMinor(input: PaymentPlanInput): number {
   const planned = planPayments(input).reduce((n, i) => n + i.amountMinor, 0);

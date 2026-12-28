@@ -9,8 +9,12 @@ const CAPS: Record<string, ChannelCapabilities> = {
   booking_com: { attachments: true, closeThread: true, noReplyNeeded: true, messaging: true },
   airbnb: { attachments: true, closeThread: false, noReplyNeeded: false, messaging: true },
   expedia: { attachments: false, closeThread: true, noReplyNeeded: false, messaging: true },
+  vrbo: { attachments: false, closeThread: true, noReplyNeeded: false, messaging: true },
   direct: { attachments: true, closeThread: true, noReplyNeeded: false, messaging: true },
 };
+/** The channels guests can be written to through. */
+export const WRITABLE_CHANNELS: readonly string[] = Object.keys(CAPS);
+
 const NONE: ChannelCapabilities = {
   attachments: false,
   closeThread: false,
@@ -24,9 +28,11 @@ export function providerCode(name: string | null | undefined): string {
   if (n === "") return "direct";
   if (n.includes("booking")) return "booking_com";
   if (n.includes("airbnb")) return "airbnb";
-  if (n.includes("expedia") || n.includes("hotels.com") || n.includes("vrbo")) return "expedia";
+  if (n.includes("vrbo") || n.includes("homeaway")) return "vrbo";
+  const code = n.replace(/[^a-z0-9]+/g, "_");
+  if (code.includes("expedia") || code.includes("hotels_com")) return "expedia";
   if (["direct", "staff", "manual", "website", "phone", "walk_in"].includes(n)) return "direct";
-  return n.replace(/[^a-z0-9]+/g, "_");
+  return code;
 }
 
 export function channelCapabilities(provider: string): ChannelCapabilities {

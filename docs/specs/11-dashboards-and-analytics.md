@@ -90,6 +90,49 @@ noise.
 ### `platform_operator` — "Is the platform healthy?"
 See [12](./12-platform-admin-and-billing.md).
 
+### 11.2a Today: the page that fixes itself
+
+Today opens on what needs a person, not on figures. Persona: the host or `property_manager` with
+ten minutes in the morning; `front_desk` and `ops_coordinator` see the part their role allows
+([02](./02-personas-and-rbac.md)).
+
+- **TOD-1** One line per matter, most pressing first, saying how many, where and since when, with
+  the fix worked out beside it: guests waiting (the reply is already written, [09 §9.2a](./09-messaging-and-inbox.md)),
+  cleans without anybody (who should take each, OPS-9), stays without a room (the free rooms,
+  CAL-12), empty nights this week (a lower price, below), nights a channel refused, repairs
+  nobody has, bookings without a rate, and what waits elsewhere (failed payouts, statements to
+  approve, disputes, cards that expire). An Airbnb request stands above all of them, because it
+  runs out ([09 §9.12](./09-messaging-and-inbox.md#912-airbnb-requests)). So do, on the day they
+  matter, a code its door does not know while the guest is on the way, and a place somebody comes to
+  without anybody having said how they get in; both look two days ahead, and an old code that still
+  opens a door is a line further down
+  ([08 §8.4a](./08-operations-and-turnover.md#84a-how-guests-get-in)). A matter that is clear is
+  not listed. When nothing is left the page says so. While the account is still being set up, the
+  page of first steps shows requests and guests who wait on top.
+- **TOD-2** A fix is one press, or "look first": the panel under the line shows what will be done
+  piece by piece, and every piece can be changed or left out before the press. "Settle at once"
+  does the safe ones together (cleans, rooms, refused nights) after listing what it will do.
+  Prices and replies are never part of it: each of those is a decision.
+- **TOD-3** Every fix says what it did in the place where the line was and can be undone there.
+  An undo takes back only what the fix did: a clean somebody else filled in, a room given
+  meanwhile or a price changed since is left alone. A reply leaves after half a minute, so
+  calling it back is real; when the guest writes in that time, it is held.
+- **TOD-4** *Empty nights* are those of the coming seven where a rental is free, or at least half
+  the rooms of a type are. Smart pricing's price is offered where it is lower (worked out on the
+  spot where smart pricing is off, and nothing is switched on), with its strongest reason and a
+  shorter minimum stay where that is what blocks the night; or 10, 15 or 20 % less; never below
+  the host's lowest price. Places on autopilot are left to it, and a night somebody priced in the
+  last 24 hours is left out for a day.
+- **TOD-5** Arrivals, departures and who stays carry the hour agreed, the form, what the guest still
+  has to pay and how they get in, with "Arrived" and "Left" on the line; leaving marks the room for
+  cleaning. Both can be undone. Somebody who pays on arrival owes the whole stay when they stand
+  there, not only the nights the daily close has posted.
+- **TOD-6** A line can be put aside for the day ("Not today"), on this device only; it comes back
+  tomorrow, or at once with "Show".
+- **TOD-7** Today counts rooms, not bookings: a booking of two rooms is two rooms sold tonight.
+  Rooms closed for repair or an owner's stay are not for sale and not counted. The day is the
+  portfolio's day, in the time zone of its first place.
+
 ### 11.2b The Reports overview
 
 Reports opens (design canvas, November 2026) with the dictionary's occupancy, ADR, RevPAR,
@@ -107,6 +150,13 @@ exports.
 
 Every report is filterable, saveable as a view, exportable (CSV/XLSX/PDF), and
 schedulable by email.
+
+A cell of a report has a kind (a date, an amount in its currency, a share, a channel, a place, a
+person, a word from a list), so the page writes it in the reader's language and the files keep plain
+values under stable English headings. "Until" includes the day chosen, and a report knows whether it
+speaks of days that were or days to come, so a daily list of arrivals is today's, on the clock of
+the places. Guests appear by name, never with contact details. Sending a report by mail is an export
+and needs `export:execute`, like the download.
 
 **Commercial** — production by day/month · KPI summary · pace & pickup · booking
 window · channel performance (incl. net ADR after commission) · rate plan
@@ -129,8 +179,8 @@ message response performance · review scores and trends · NPS (if collected).
 
 ## 11.4 Alerts and anomalies
 
-Threshold and anomaly alerts, delivered per user preference (in-app, email, push,
-Slack/webhook), each with a link to the drill-down:
+Threshold and anomaly alerts on the Alerts page, each with a link to the drill-down. They describe the business over days; what just happened and wants somebody now is a
+notification ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)), and a channel that stopped is both:
 
 - occupancy for a near date below a threshold ("next weekend at 40%, 6 days out");
 - pickup significantly below the same point last year;
@@ -144,7 +194,13 @@ Slack/webhook), each with a link to the drill-down:
 
 **ALRT-1** Alerts must be actionable and rate-limited. An alert nobody acts on is
 trained-ignored within a week, so each alert type tracks its own action rate and
-noisy types are flagged for tuning.
+noisy types are flagged for tuning. One live alert per condition: when the facts
+change (Monday's empty nights are not Thursday's) the open alert is updated, not
+raised again.
+
+**ALRT-2** An alert stores its facts (`params`), and its sentence is written from
+them in the reader's language, with the reader's dates, money and channel names.
+An alert that Today already lists with a fix is not repeated there.
 
 ## 11.5 Data architecture
 
@@ -186,8 +242,9 @@ scattered.
   Every row links to the page that clears it; nothing is actioned from here, so there is
   one place each decision is made.
 - **FIN-2 No second source of truth.** Every figure is read from the repository the linked
-  page reads — a statement's net is its own `netDue`, a folio balance is charged minus
-  received with the same arithmetic as the guest portal. A number here can disagree with
+  page reads — a statement's net is its own `netDue`, and what guests owe is what the reservation
+  list calls "Balance due" ([08 §8.1](./08-operations-and-turnover.md#81-reservation-list)): the
+  whole stay from the day of arrival, less what was paid. A number here can disagree with
   its own page only if the page is wrong.
 - **FIN-3 Currencies are not added.** A portfolio in one currency gets a total; a mixed
   one gets a count of stays, because adding EUR to GBP is the bug rule 4 exists to
@@ -234,7 +291,9 @@ expense and payout that needs them, and every guest who still owes.
   "Refresh now" on the dashboard). Because the range is recomputed, a cancellation restates its
   original stay dates and a no-show stops counting as a sold night. Commission per night is
   allocated by amount; channels without a reported commission carry an estimate at the channel's
-  usual rate, flagged `commission_estimated` and labelled on every report.
+  usual rate (`usualCommissionBps`, December 2026: Airbnb 15.5 %, Booking.com 15 %, Vrbo 12 %,
+  Expedia 18 %), flagged `commission_estimated` and labelled on every report. Vrbo is a channel of
+  its own; it was counted as Expedia.
 - **Rooms available** = Σ `count_of_rooms` − maintenance/renovation blocks that reduce availability
   on that night (out of service is not deducted). Total revenue adds folio lines other than room,
   payment and deposit lines dated that day.
@@ -251,24 +310,26 @@ expense and payout that needs them, and every guest who still owes.
   commission, withheld taxes, disputes, expiring cards. Viewer: KPIs vs last year, no PII.
   Widget rearrangement, the rate-parity table, yield rule activity and the competitor plugin are
   deferred.
-- **Today (design canvas, November 2026).** The console's front page keeps to the day: the four
-  numbers each carry the line behind them (arrivals with the check-in form done, same-day
-  changeovers, units sold tonight, revenue against the same weekday last week); "Needs you" is
-  one row per thing that names the booking, owner or property and carries the button that
-  clears it; "Arriving today" shows each guest's arrival time, form, balance and door-code
-  state; Activity lists new, changed and cancelled bookings and alerts since yesterday; the next
-  seven nights end with which nights are soft. Until the organization's first booking, and while
-  its channel is not connected, Today is the first-run checklist instead. The month's KPIs and the
-  league table moved to Reports, where the design puts occupancy, ADR and RevPAR.
+- **Today.** Built as §11.2a describes (`loadTodayView` in the web app over
+  `DrizzleTodayRepository`; the fixes themselves are the calls the calendar, the inbox and the
+  cleaning board use). The four numbers each carry the line behind them (arrivals with the
+  check-in form done, same-day changeovers, rooms sold tonight, revenue per currency against the
+  same weekday last week); the next seven nights end with which nights are soft; Activity lists
+  new, changed and cancelled bookings by the time the guest did it, with the dates they had
+  before. Until the organization's first booking, and while its channel is not connected, Today
+  is the first-run checklist instead. The month's KPIs and the league table are in Reports.
 - **Reports.** Seventeen catalogue reports run through one `runReport`, export as CSV or PDF (the
   dependency-free writer; XLSX deferred) with the basis printed on every file, and can be
-  scheduled daily, weekly or monthly by email. Financial reports need `report:read_financial`;
+  scheduled daily, weekly or monthly by email, the CSV attached; one address that bounces does not
+  stop the others. Financial reports need `report:read_financial`;
   every export is audited under `export:execute`.
-- **Alerts.** Hourly rules (low occupancy within 7 days, zero-booking channel after 14 quiet days,
+- **Alerts.** Rules that run every quarter of an hour (low occupancy within 7 days, zero-booking channel after 14 quiet days,
   cancellation spike, sync degradation, unacked revisions, SLA breaches, review-score drop,
   statement mismatch) raise one live alert per condition, resolve automatically when the condition
   clears, and track the action rate per type; types under 20 % are flagged noisy (ALRT-1).
-  Delivery is in-app; email, push and Slack channels come with the notification transport.
+  They are read on the Alerts page. A connection that stopped, a refused price or a changeover that
+  nobody has also reaches people on their devices (09 §9.11). The nightly figures are made at 02:50
+  (`rollups.nightly`), scheduled reports leave from 06:00.
 - **Reconciliation.** `statements.reconcile` (daily) compares each sent statement's booking-revenue
   lines net of later restatements with the confirmed room revenue of the same property and period;
   a mismatch is a critical alert and shows on the owner statement register. Unit-scoped

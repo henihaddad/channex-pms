@@ -1,8 +1,20 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { rawRows, sql } from "@pms/db";
+import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
-import { Card, LinkButton, PageHeader, TBody, THead, Table, Td, Th, Tr } from "@/components/ui";
+import {
+  Card,
+  Chip,
+  LinkButton,
+  PageHeader,
+  TBody,
+  THead,
+  Table,
+  Td,
+  Th,
+  Tr,
+} from "@/components/ui";
 import { money, percent } from "@/lib/format";
 
 /** What a channel would have taken on the same revenue (the "commission saved" column). */
@@ -40,7 +52,7 @@ const loadIndex = withPermission<[], Row[]>(
 
 /** Portfolio view of the direct channel: which listings sell direct, live holds, bookings and the commission they did not pay (spec 10 §10.8). */
 export default async function BookingEngineIndexPage() {
-  const rows = await loadIndex();
+  const rows = await guard(() => loadIndex());
   const [t, tp, locale] = await Promise.all([
     getTranslations("engine"),
     getTranslations("payments"),
@@ -61,7 +73,7 @@ export default async function BookingEngineIndexPage() {
         }
       />
       <Card>
-        <Table data-testid="engine-index">
+        <Table data-testid="engine-index" cards="phone">
           <THead>
             <Tr className="hover:bg-transparent">
               <Th>{t("property")}</Th>
@@ -74,15 +86,27 @@ export default async function BookingEngineIndexPage() {
           <TBody>
             {rows.map((r) => (
               <Tr key={r.id} data-testid="engine-row" data-enabled={r.enabled ? "1" : "0"}>
-                <Td>
-                  <Link href={`/properties/${r.id}/booking-engine`} className="underline">
-                    {r.title}
+                <Td card="title">
+                  <Link
+                    href={`/properties/${r.id}/booking-engine`}
+                    className="font-semibold hover:underline"
+                    data-row
+                  >
+                    <bdi>{r.title}</bdi>
                   </Link>
                 </Td>
-                <Td>{r.enabled ? t("enabled") : t("disabled")}</Td>
-                <Td className="text-end tabular-nums">{r.holds}</Td>
-                <Td className="text-end tabular-nums">{r.direct}</Td>
-                <Td className="text-end tabular-nums">
+                <Td card="aside">
+                  <Chip color={r.enabled ? "success" : "default"} size="sm">
+                    {r.enabled ? t("siteOn") : t("siteOff")}
+                  </Chip>
+                </Td>
+                <Td className="text-end tabular-nums" label={t("holdsLive")}>
+                  {r.holds}
+                </Td>
+                <Td className="text-end tabular-nums" label={t("directBookings")}>
+                  {r.direct}
+                </Td>
+                <Td className="text-end tabular-nums" label={t("commissionSaved")}>
                   {money(Number(r.saved), r.currency, locale)}
                 </Td>
               </Tr>

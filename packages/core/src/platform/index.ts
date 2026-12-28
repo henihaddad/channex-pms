@@ -18,7 +18,7 @@ export {
   trialEndsOn,
   type DunningStep,
 } from "./lifecycle.js";
-export { QUOTA_EXEMPT, quotaCheck, type QuotaDecision } from "./quotas.js";
+export { QUOTA_EXEMPT, quotaCheck, type QuotaDecision, type QuotaMeter } from "./quotas.js";
 export {
   FakeBillingProvider,
   UnconfiguredBillingProvider,

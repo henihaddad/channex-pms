@@ -2,8 +2,10 @@
 
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { LOCALES } from "@/i18n/request";
-import { COOKIES } from "@/server/session";
+import { memberships } from "@/server/auth-flows";
+import { COOKIES, currentSession, setCurrentOrg } from "@/server/session";
 import { publicAction } from "@/server/public";
 
 /** The console's language, per user and browser (spec 13 §13.8), chosen from the header. */
@@ -18,4 +20,15 @@ export const setLocaleAction = publicAction<[FormData], void>("auth", async (fd)
     maxAge: 60 * 60 * 24 * 365,
   });
   revalidatePath("/", "layout");
+});
+
+/** Another organization somebody belongs to; which one this browser is in is a cookie (spec 02 §2.6). */
+export const switchOrgAction = publicAction<[FormData], void>("auth", async (fd) => {
+  const session = await currentSession();
+  if (!session) redirect("/login");
+  const mine = await memberships(session.userId);
+  const wanted = mine.find((m) => m.orgId === fd.get("orgId"));
+  if (wanted) await setCurrentOrg(wanted.orgId);
+  revalidatePath("/", "layout");
+  redirect("/");
 });

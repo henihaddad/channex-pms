@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs: Bookings Collection \u203a Reporting API \u203a Method Not Supported"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/bookings/7d0c2b9a-52f4-4f0e-8a53-0a8c1f0f7e22/no_show"
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "errors": {
+        "code": "method_not_supported",
+        "title": "Method Not Supported"
+      }
+    }
+  }
+}

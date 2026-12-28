@@ -114,7 +114,8 @@ test("rollup → dashboard, report and export agree; alerts; 200-property dashbo
     data: { orgId, count: 200, days: 60 },
   });
   expect(seeded.ok()).toBeTruthy();
-  await request.post("/api/v1/test/drain", { data: { orgId, rollups: true } });
+  // the hook connects the 200 places one after the other; only the page itself is on the clock
+  await request.post("/api/v1/test/drain", { data: { orgId, rollups: true }, timeout: 90_000 });
   const started = Date.now();
   await page.goto("/reports");
   await expect(page.getByTestId("league-row").first()).toBeVisible();

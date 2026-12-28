@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import type { GuaranteePolicy } from "@pms/core";
+import { hexColour, parseSpot, type GuaranteePolicy, type Spot } from "@pms/core";
 import { DrizzleBookingEngineRepository, rawRows, sql } from "@pms/db";
 import { enableDirectChannel } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
@@ -29,7 +29,8 @@ async function currencyOf(ctx: ActorCtx, propertyId: string): Promise<string> {
 /**
  * Amounts are typed in the currency and percentages in % (stored as minor units and basis
  * points). A value that does not read sends the host back with the field named, before anything
- * is written; an empty one takes `fallback`.
+ * is written; an empty one takes `fallback`. A colour is a "#0f766e", a spot two numbers or the
+ * address of a map page; either may be none.
  */
 function reader(fd: FormData, currency: string) {
   const bad = (field: string): never =>
@@ -42,6 +43,12 @@ function reader(fd: FormData, currency: string) {
     percent: (field: string, fallback: number | null = 0): number | null => {
       const v = percentToBps(str(fd, field));
       return v === undefined ? bad(field) : (v ?? fallback);
+    },
+    colour: (field: string): string | null =>
+      str(fd, field) ? (hexColour(str(fd, field)) ?? bad(field)) : null,
+    spot: (field: string): Spot | null => {
+      const v = parseSpot(str(fd, field));
+      return v === undefined ? bad(field) : v;
     },
   };
 }
@@ -63,6 +70,7 @@ export const toggleEngineAction = withPermission<[FormData], void>(
   },
 );
 
+/** How the booking site looks and what it asks at booking; fees and taxes are on their own page. */
 export const saveEngineSettingsAction = withPermission<[FormData], void>(
   "channel:update_settings",
   propertyScope,
@@ -70,6 +78,8 @@ export const saveEngineSettingsAction = withPermission<[FormData], void>(
     const c = await container();
     const read = reader(fd, await currencyOf(ctx, str(fd, "propertyId")));
     const kind = str(fd, "guarantee");
+    const colour = read.colour("colour");
+    const spot = read.spot("spot");
     const guarantee: GuaranteePolicy =
       kind === "deposit_fixed"
         ? { kind, amountMinor: read.money("depositAmount")! }
@@ -78,26 +88,19 @@ export const saveEngineSettingsAction = withPermission<[FormData], void>(
           : kind === "card_on_file" || kind === "prepay"
             ? { kind }
             : { kind: "pay_at_property" };
-    const vatBps = read.percent("vatPercent")!;
-    const cityTax = read.money("cityTax")!;
     await new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto).saveSettings(
       str(fd, "propertyId"),
       {
         guarantee,
-        taxes: {
-          vatBps,
-          cityTaxPerPersonNightMinor: cityTax,
-          cityTaxMaxNights: str(fd, "cityTaxMax") ? num(fd, "cityTaxMax") : null,
-        },
         accessRevealHours: num(fd, "accessRevealHours", 24),
         description: str(fd, "description") || null,
         attributes: str(fd, "attributes")
           .split(",")
           .map((a) => a.trim())
           .filter(Boolean),
-        lat: str(fd, "lat") || null,
-        lng: str(fd, "lng") || null,
-        theme: str(fd, "colour") ? { colour: str(fd, "colour") } : {},
+        lat: spot?.lat ?? null,
+        lng: spot?.lng ?? null,
+        theme: colour ? { colour } : {},
         houseManual: str(fd, "houseManual") || null,
         abandonmentEmails: fd.get("abandonment") === "on",
       },

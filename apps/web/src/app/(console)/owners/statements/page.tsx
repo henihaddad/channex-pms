@@ -58,7 +58,7 @@ export default async function StatementsPage({
         {STATES.map((s) => chip(s, t(`statementState.${s}`)))}
       </nav>
       <Card>
-        <Table>
+        <Table cards="phone">
           <THead>
             <Tr className="hover:bg-transparent">
               <Th>{t("period")}</Th>
@@ -79,23 +79,24 @@ export default async function StatementsPage({
             ) : null}
             {rows.map((s) => (
               <Tr key={s.id} data-testid="statement-row" data-state={s.state}>
-                <Td>
+                <Td card="title">
                   <Link
                     className="font-semibold hover:underline"
                     href={`/owners/statements/${s.id}`}
+                    data-row
                   >
                     {monthYear(s.periodFrom, locale)}
                   </Link>
                 </Td>
-                <Td>{s.ownerName}</Td>
-                <Td>{s.propertyTitle}</Td>
-                <Td className="text-end tabular-nums">
+                <Td card="meta">{s.ownerName}</Td>
+                <Td card="meta">{s.propertyTitle}</Td>
+                <Td className="text-end tabular-nums" card="hide">
                   {money(Number(s.totals.grossRevenue ?? 0), s.currency, locale)}
                 </Td>
-                <Td className="text-end tabular-nums">
+                <Td className="text-end tabular-nums" card="aside">
                   {money(Number(s.totals.netDue ?? 0), s.currency, locale)}
                 </Td>
-                <Td className="whitespace-nowrap">
+                <Td className="whitespace-nowrap" card="tag">
                   <Chip color={STATE_TONE[s.state] ?? "default"} size="sm">
                     {t(`statementState.${s.state}`)}
                   </Chip>

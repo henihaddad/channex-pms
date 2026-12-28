@@ -259,7 +259,7 @@ export function RulesTable({ view }: { view: PaymentRulesView }) {
         </Button>
       }
     >
-      <Table data-testid="payment-rules">
+      <Table data-testid="payment-rules" cards="phone">
         <THead>
           <Tr className="hover:bg-transparent">
             <Th>{t("rule")}</Th>
@@ -267,13 +267,14 @@ export function RulesTable({ view }: { view: PaymentRulesView }) {
             <Th>{t("channels")}</Th>
             <Th>{t("properties")}</Th>
             <Th>{t("amount")}</Th>
+            <Th>{t("status")}</Th>
             <Th />
           </Tr>
         </THead>
         <TBody>
           {view.rules.length === 0 && editing !== "new" ? (
             <Tr>
-              <Td colSpan={6} className="text-muted">
+              <Td colSpan={7} className="text-muted">
                 {t("noRules")}
               </Td>
             </Tr>
@@ -281,19 +282,23 @@ export function RulesTable({ view }: { view: PaymentRulesView }) {
           {view.rules.map((r) => (
             <Fragment key={r.id}>
               <Tr data-testid="payment-rule-row" data-enabled={r.enabled ? "1" : "0"}>
-                <Td className="font-semibold">{r.name}</Td>
-                <Td>{when(r)}</Td>
-                <Td>{channels(r)}</Td>
-                <Td>{properties(r)}</Td>
-                <Td>{amount(r)}</Td>
-                <Td className="text-end whitespace-nowrap">
+                <Td className="font-semibold" card="title">
+                  {r.name}
+                </Td>
+                <Td card="meta">{when(r)}</Td>
+                <Td label={t("channels")}>{channels(r)}</Td>
+                <Td label={t("properties")}>{properties(r)}</Td>
+                <Td card="aside">{amount(r)}</Td>
+                <Td card="tag">
                   <Chip color={r.enabled ? "success" : "default"} size="sm">
                     {r.enabled ? t("on") : t("off")}
                   </Chip>
+                </Td>
+                <Td className="text-end whitespace-nowrap" card="wide">
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="ms-2"
+                    className="max-sm:-ms-3"
                     onClick={() => setEditing(editing === r.id ? null : r.id)}
                   >
                     {t("edit")}
@@ -302,7 +307,7 @@ export function RulesTable({ view }: { view: PaymentRulesView }) {
               </Tr>
               {editing === r.id ? (
                 <Tr className="hover:bg-transparent">
-                  <Td colSpan={6} className="bg-surface-secondary">
+                  <Td colSpan={7} className="bg-surface-secondary">
                     <RuleForm rule={r} properties={view.properties} onDone={done} />
                   </Td>
                 </Tr>
@@ -311,7 +316,7 @@ export function RulesTable({ view }: { view: PaymentRulesView }) {
           ))}
           {editing === "new" ? (
             <Tr className="hover:bg-transparent">
-              <Td colSpan={6} className="bg-surface-secondary">
+              <Td colSpan={7} className="bg-surface-secondary">
                 <RuleForm rule={empty()} properties={view.properties} onDone={done} />
               </Td>
             </Tr>

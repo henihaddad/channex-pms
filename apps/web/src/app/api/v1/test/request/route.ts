@@ -4,7 +4,7 @@ import { notFound } from "@/server/errors";
 import { publicRoute } from "@/server/public";
 import { testHooksEnabled } from "@/server/test-hooks";
 
-/** PMS_TEST_HOOKS=1 only: an Airbnb guest asks for something on the FakeProvider (spec 09 §9.8). */
+/** PMS_TEST_HOOKS=1 only: an Airbnb guest asks for something on the FakeProvider (spec 09 §9.12). */
 export const POST = publicRoute("test_hook", async (req) => {
   if (!testHooksEnabled()) throw notFound();
   const c = await container();

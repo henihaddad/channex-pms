@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs.channex.io › Channel API › POST /channels/{id}/check_readiness: an empty list means the connection is ready."
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/channels/ca4ac55f-3be1-4039-9542-21e8285ffbf9/check_readiness"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "data": [],
+      "meta": {
+        "message": "Success"
+      }
+    }
+  }
+}

@@ -4,7 +4,8 @@
  * place it becomes text. Pure, so server and client components share it.
  */
 
-import { Money } from "@pms/core";
+import { Money, plainRange } from "@pms/core";
+import { channelLook } from "./channel";
 
 /** English reads day-first and in pounds-and-pence style, as the design writes it ("Fri 14 Nov"). */
 const dateLocale = (locale: string): string => (locale === "en" ? "en-GB" : locale);
@@ -16,6 +17,13 @@ const dateLocale = (locale: string): string => (locale === "en" ? "en-GB" : loca
  */
 /** Currencies whose short symbol is unambiguous to hosts; the rest show their ISO code. */
 const SYMBOLIC = new Set(["EUR", "USD", "GBP", "JPY", "INR"]);
+
+/**
+ * A sign stands in front of its figure. In an Arabic sentence that takes the two marks the locale's
+ * own format writes: without them the sign lands behind the digits.
+ */
+const withSign = (sign: "+" | "−", size: string, locale: string): string =>
+  locale === "ar" ? `\u200f\u200e${sign}${size.replace(/^\u200f/, "")}` : `${sign}${size}`;
 
 export function money(minor: number | null | undefined, currency: string, locale: string): string {
   if (minor === null || minor === undefined) return "—";
@@ -35,7 +43,34 @@ export function money(minor: number | null | undefined, currency: string, locale
     minimumFractionDigits: whole ? 0 : exp,
     maximumFractionDigits: whole ? 0 : exp,
   }).format(Math.abs(minor) / unit);
-  return minor < 0 ? `−${n}` : n;
+  return minor < 0 ? withSign("−", n, locale) : n;
+}
+
+/**
+ * Line items read to the minor unit ("€330.00", "330,00 €", "¥12,000"), as a receipt does: the
+ * locale's currency format with every decimal the currency has (ISO 4217 exponent).
+ */
+export function exactMoney(minor: number, currency: string, locale = "en"): string {
+  const code = currency.toUpperCase();
+  const exp = Money.exponent(code);
+  const n = new Intl.NumberFormat(dateLocale(locale), {
+    style: "currency",
+    currency: code,
+    minimumFractionDigits: exp,
+    maximumFractionDigits: exp,
+  }).format(Math.abs(minor) / 10 ** exp);
+  return minor < 0 ? withSign("−", n, locale) : n;
+}
+
+/** The short sign of a currency, for beside a field: "€", "¥", "CHF". */
+export function currencySign(currency: string, locale: string): string {
+  const code = currency.toUpperCase();
+  const parts = new Intl.NumberFormat(dateLocale(locale), {
+    style: "currency",
+    currency: code,
+    currencyDisplay: SYMBOLIC.has(code) ? "narrowSymbol" : "code",
+  }).formatToParts(1);
+  return parts.find((x) => x.type === "currency")?.value ?? code;
 }
 
 /** Whole percent from a ratio (0.82 → "82%") or from a percentage (82.4 → "82%"). */
@@ -47,6 +82,32 @@ export function percent(
   const whole = Math.round(ratio ? value * 100 : value);
   return new Intl.NumberFormat(dateLocale(locale), { style: "percent" }).format(whole / 100);
 }
+
+/** Basis points to one decimal, whatever they are, so a column lines up: 6250 → "62.5%", 1000 → "10.0%". */
+export const tenths = (bps: number, locale = "en"): string =>
+  new Intl.NumberFormat(dateLocale(locale), {
+    style: "percent",
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(bps / 10_000);
+
+/** A plain figure: "1,204", "1 204"; with `decimals` always as many of them: "4.90", "4,90". */
+export const figure = (n: number, locale = "en", decimals?: number): string =>
+  new Intl.NumberFormat(dateLocale(locale), {
+    maximumFractionDigits: decimals ?? 2,
+    ...(decimals === undefined ? {} : { minimumFractionDigits: decimals }),
+  }).format(n);
+
+/** How much something moved, with its sign: "+12%", "−€40", "0". `size` is the figure without one. */
+export const signed = (moved: number, size: string, locale = "en"): string =>
+  moved === 0 ? size : withSign(moved < 0 ? "−" : "+", size, locale);
+
+/** Basis points as the percentage they are, decimals and all: 750 → "7.5%", 1000 → "10%". */
+export const share = (bps: number, locale = "en"): string =>
+  new Intl.NumberFormat(dateLocale(locale), {
+    style: "percent",
+    maximumFractionDigits: 2,
+  }).format(bps / 10_000);
 
 const parse = (iso: string): Date => new Date(`${iso.slice(0, 10)}T00:00:00Z`);
 
@@ -69,6 +130,58 @@ export function dayMonth(iso: string, locale = "en"): string {
   }).format(parse(iso));
 }
 
+/** "14 Nov 2027", for a day that may lie in another year. */
+export function dayMonthYear(iso: string, locale = "en"): string {
+  return new Intl.DateTimeFormat(dateLocale(locale), {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(parse(iso));
+}
+
+/** "Nov", for the first night of a month in a small tile. */
+export function monthShort(iso: string, locale = "en"): string {
+  return new Intl.DateTimeFormat(dateLocale(locale), { month: "short", timeZone: "UTC" }).format(
+    parse(iso),
+  );
+}
+
+/** Nights as a person says them: "15–23 Mar, 26 Mar". The dates come in order. */
+export function nightRuns(isos: readonly string[], locale = "en"): string {
+  const f = new Intl.DateTimeFormat(dateLocale(locale), {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+  const runs: Array<[Date, Date]> = [];
+  for (const iso of isos) {
+    const d = parse(iso);
+    const run = runs.at(-1);
+    if (run && d.getTime() - run[1].getTime() === 86_400_000) run[1] = d;
+    else runs.push([d, d]);
+  }
+  return runs.map(([a, b]) => (a === b ? f.format(a) : plainRange(f, a, b))).join(", ");
+}
+
+/** The same dates where a column has no room for weekdays: "14–17 Nov". */
+export const shortStay = (arrival: string, departure: string, locale = "en"): string =>
+  arrival.slice(0, 4) === departure.slice(0, 4)
+    ? plainRange(
+        new Intl.DateTimeFormat(dateLocale(locale), {
+          day: "numeric",
+          month: "short",
+          timeZone: "UTC",
+        }),
+        parse(arrival),
+        parse(departure),
+      )
+    : // over New Year the browser would write both years out, in the one column without room
+      `${dayMonth(arrival, locale)} – ${dayMonth(departure, locale)}`;
+
+/** The arrow of "from → to", pointing the way the language is read. */
+export const onward = (locale = "en"): string => (locale.startsWith("ar") ? "←" : "→");
+
 /** "Fri 14 → Mon 17 Nov", with the month once when both ends share it. */
 export function stay(arrival: string, departure: string, locale = "en"): string {
   const a = parse(arrival);
@@ -78,10 +191,37 @@ export function stay(arrival: string, departure: string, locale = "en"): string 
   const mon = (x: Date) =>
     new Intl.DateTimeFormat(dateLocale(locale), { month: "short", timeZone: "UTC" }).format(x);
   const sameMonth = a.getUTCMonth() === d.getUTCMonth();
+  const to = onward(locale);
   return sameMonth
-    ? `${wd(a)} ${a.getUTCDate()} → ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
-    : `${wd(a)} ${a.getUTCDate()} ${mon(a)} → ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
+    ? `${wd(a)} ${a.getUTCDate()} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`
+    : `${wd(a)} ${a.getUTCDate()} ${mon(a)} ${to} ${wd(d)} ${d.getUTCDate()} ${mon(d)}`;
 }
+
+/** What stands between a label and its value: French sets a space before the colon as well. */
+export const colon = (locale = "en"): string => (locale.startsWith("fr") ? "\u00a0: " : ": ");
+
+/**
+ * A row of names. In Arabic each keeps its own direction (U+2068 to U+2069) and the row still reads
+ * from the right: the mark in front keeps a Latin first name from turning the whole of it round.
+ */
+function inRow(
+  parts: readonly string[],
+  locale: string,
+  join: (parts: readonly string[]) => string,
+): string {
+  if (parts.length === 0 || !locale.startsWith("ar")) return join(parts);
+  return `\u200f${join(parts.map((p) => `\u2068${p}\u2069`))}`;
+}
+
+/** "Ana, Rui and Inês", in the locale's own way. */
+export const listed = (parts: readonly string[], locale = "en"): string =>
+  inRow(parts, locale, (p) =>
+    new Intl.ListFormat(dateLocale(locale), { type: "conjunction" }).format(p),
+  );
+
+/** "Ana 8, Rui 6": a row without an "and", for one that goes on or stands between brackets. */
+export const commas = (parts: readonly string[], locale = "en"): string =>
+  inRow(parts, locale, (p) => p.join(locale.startsWith("ar") ? "، " : ", "));
 
 /** Whole nights between two dates. */
 export function nightsBetween(arrival: string, departure: string): number {
@@ -95,7 +235,12 @@ export function daysFrom(today: string, iso: string): number {
 
 /** "12 min", "1 hr, 12 min", "3 days" (or the locale's words): how long ago, as the inbox writes it. */
 export function elapsed(fromIso: string, now: Date = new Date(), locale = "en"): string {
-  const min = Math.max(1, Math.round((now.getTime() - new Date(fromIso).getTime()) / 60_000));
+  return duration((now.getTime() - new Date(fromIso).getTime()) / 60_000, locale);
+}
+
+/** A stretch of time in the same words, from its minutes. */
+export function duration(minutes: number, locale = "en"): string {
+  const min = Math.max(1, Math.round(minutes));
   const f = (n: number, unit: "minute" | "hour" | "day") =>
     new Intl.NumberFormat(dateLocale(locale), { style: "unit", unit, unitDisplay: "short" }).format(
       n,
@@ -105,6 +250,10 @@ export function elapsed(fromIso: string, now: Date = new Date(), locale = "en"):
   if (h < 24) return min % 60 ? `${f(h, "hour")} ${f(min % 60, "minute")}` : f(h, "hour");
   return f(Math.floor(h / 24), "day");
 }
+
+/** What is left until a deadline, never more than there is: whole hours until the last three. */
+export const timeLeft = (minutes: number, locale = "en"): string =>
+  duration(minutes >= 180 ? Math.floor(minutes / 60) * 60 : minutes, locale);
 
 /**
  * "15:00" from an "HH:MM[:SS]" time as written, or from an ISO instant in the given time zone (the
@@ -120,12 +269,36 @@ export function clock(value: string, timeZone = "UTC", locale = "en"): string {
   }).format(new Date(value));
 }
 
-/** Our own sources (staff, phone, walk-in, the booking site) read as "Direct", as the design writes it. */
+/** An instant as the database or a channel writes it; without a zone it is UTC. */
+export const instantOf = (text: string): number =>
+  Date.parse(/(?:Z|[+-]\d{2}(?::?\d{2})?)$/.test(text) ? text : `${text}Z`);
+
+/** "27 Dec, 14:05" in the time zone given, or in the reader's own (browser only). */
+export function moment(iso: string, locale = "en", timeZone?: string): string {
+  return new Intl.DateTimeFormat(dateLocale(locale), {
+    ...(timeZone ? { timeZone } : {}),
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
+}
+
+/**
+ * A channel's name as it writes it itself, whatever spelling its bookings carry ("AirBNB" from
+ * Channex is Airbnb); our own sources (staff, phone, walk-in, the booking site) read as "Direct".
+ */
 export function channelLabel(ota: string | null | undefined, direct = "Direct"): string {
-  if (!ota) return direct;
-  return ["direct", "staff", "phone", "walk_in", "walk-in", "booking_engine", "website"].includes(
-    ota.toLowerCase(),
-  )
-    ? direct
-    : ota;
+  const look = channelLook(ota || null);
+  return look.direct ? direct : look.label;
+}
+
+/** A language in the reader's own words: "French", "français", "الفرنسية". */
+export function languageName(code: string, locale: string): string {
+  try {
+    return new Intl.DisplayNames([locale], { type: "language" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
 }

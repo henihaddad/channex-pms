@@ -1,18 +1,38 @@
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { channelComparison, LocalDate, Money, nightlyPrices } from "@pms/core";
+import {
+  addressLine,
+  channelComparison,
+  LocalDate,
+  Money,
+  nightlyPrices,
+  refusedByRules,
+} from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
-import { parsePolicy, searchProperty, type PropertySearch } from "@pms/jobs";
+import {
+  bookingDays,
+  parsePolicy,
+  priceSheet,
+  searchProperty,
+  type PropertySearch,
+} from "@pms/jobs";
 import { container } from "@/server/container";
 import { propertySite } from "@/server/booking-engine";
-import { dayMonth, money } from "@/lib/format";
-import { Eyebrow, Photo, SiteMain } from "@/components/site";
+import { amenityName } from "@/lib/amenities";
+import { day, dayMonth, dayMonthYear, listed, money } from "@/lib/format";
+import { feeWords } from "@/lib/fee-words";
+import { hourText } from "@/components/rules/words";
+import { ClientMessages } from "@/components/client-messages";
+import { Eyebrow, SiteMain } from "@/components/site";
 import { cn } from "@/components/ui";
+import { askedStay } from "../asked";
 import { BookFooter, BookHeader } from "../chrome";
+import { stayRange } from "../labels";
 import type { SearchParams } from "../search-form";
 import { BookingPanel, type PanelOffer } from "./booking-panel";
 import { EmbedResizer } from "./embed-resizer";
+import { Gallery } from "./gallery";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
@@ -37,49 +57,60 @@ export default async function PropertyBookingPage({
 }) {
   const [{ propertyId }, sp] = await Promise.all([params, searchParams]);
   // one cached read gives the tenant, the brand and the name (the title asked for it already)
-  const [site, t, locale, c] = await Promise.all([
+  const [site, t, tf, ta, locale, c] = await Promise.all([
     propertySite(propertyId),
     getTranslations("book"),
+    getTranslations("fees"),
+    getTranslations("amenities"),
     getLocale(),
     container(),
   ]);
   if (!site) notFound();
   const { orgId, org } = site;
-  const adults = Number(sp.adults ?? 2);
-  const children = Number(sp.children ?? 0);
   const data = await asSystem(c.db.db, orgId, async (tx) => {
     const repo = new DrizzleBookingEngineRepository(tx, orgId, c.crypto);
     const [property] = await repo.storefront({ propertyId });
     if (!property) return null;
     const extras = (await repo.extras(propertyId)).filter((e) => e.active);
-    let search: PropertySearch | null = null;
-    if (sp.arrival && sp.departure)
-      search = await searchProperty(c, tx, orgId, propertyId, {
-        arrivalDate: sp.arrival,
-        departureDate: sp.departure,
-        adults,
-        children,
-        promoCode: sp.promo ?? null,
-      });
     const today = c.clock.today(property.timezone);
-    const month = monthOf(sp.month, sp.arrival, today);
+    const stay = askedStay(sp, today.toString());
+    const search: PropertySearch | null = stay.q
+      ? await searchProperty(c, tx, orgId, propertyId, stay.q)
+      : null;
+    const sheet = await priceSheet(c, tx, orgId, propertyId);
+    const days = await bookingDays(c, tx, orgId, propertyId);
+    const month = monthOf(sp.month, stay.q?.arrivalDate, today);
     const next = addMonths(month, 1);
     const dates: string[] = [];
     for (let d = month; d.isBefore(next); d = d.plusDays(1)) dates.push(d.toString());
     const nightly = nightlyPrices(
       await repo.searchable(propertyId, month.toString(), next.toString()),
       dates,
-      adults + children,
+      stay.adults + stay.children,
     );
-    return { property, extras, search, today: today.toString(), month, dates, nightly };
+    return {
+      property,
+      extras,
+      stay,
+      search,
+      sheet,
+      days,
+      today: today.toString(),
+      month,
+      dates,
+      nightly,
+    };
   });
   if (!data) notFound();
-  const { property: p, extras, search, today, month, dates, nightly } = data;
+  const { property: p, extras, stay, search, sheet, days, today, month, dates, nightly } = data;
+  const { adults, children, pets } = stay;
+  const arrival = stay.q?.arrivalDate;
+  const departure = stay.q?.departureDate;
   const embed = Boolean(sp.embed);
   const cur = p.currency;
   const policy = parsePolicy(p.policy?.cancellation ?? null);
   const compareLabel = (perNight: number) => {
-    const cmp = channelComparison(Money.of(perNight, cur), p.pricing, p.listedOn);
+    const cmp = channelComparison(Money.of(perNight, cur), p.markupBps);
     return cmp
       ? {
           minor: cmp.price.minor,
@@ -95,10 +126,10 @@ export default async function PropertyBookingPage({
       ? t("termsNonRefundable")
       : policy.type === "first_night"
         ? t("termsFirstNight")
-        : sp.arrival
+        : arrival
           ? t("termsFreeUntil", {
               date: dayMonth(
-                LocalDate.parse(sp.arrival).plusDays(-policy.freeUntilDaysBefore).toString(),
+                LocalDate.parse(arrival).plusDays(-policy.freeUntilDaysBefore).toString(),
                 locale,
               ),
             })
@@ -110,7 +141,7 @@ export default async function PropertyBookingPage({
         terms,
       }))
     : null;
-  const where = [p.address.city, p.address.country].filter(Boolean).join(", ");
+  const where = addressLine({ city: p.address.city, country: p.address.country }, locale);
   const rating =
     p.reviews.count > 0 ? (p.reviews.ratingSum / p.reviews.count / 2).toFixed(2) : null;
   const facts = [
@@ -125,17 +156,25 @@ export default async function PropertyBookingPage({
       ][],
     ).toString();
   const stayNights =
-    sp.arrival && sp.departure
-      ? Math.max(1, LocalDate.parse(sp.arrival).daysUntil(LocalDate.parse(sp.departure)))
-      : 1;
-  const inStay = (d: string) =>
-    Boolean(sp.arrival && sp.departure && d >= sp.arrival && d < sp.departure);
+    arrival && departure ? LocalDate.parse(arrival).daysUntil(LocalDate.parse(departure)) : 1;
+  const inStay = (d: string) => Boolean(arrival && departure && d >= arrival && d < departure);
   const lead = LocalDate.parse(dates[0]!).dayOfWeek - 1;
   const monthName = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
     month: "long",
+    // February of the year after next is not the coming one
+    ...(dates[0]!.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
     timeZone: "UTC",
   }).format(new Date(`${dates[0]}T00:00:00Z`));
-  const photos = p.photos.slice(0, 5);
+  const photos = p.photos.map((x) => x.storageKey);
+  // too late or too far ahead: the guest hears that, not that everything is taken
+  const refused = stay.q && offers?.length === 0 && refusedByRules(days.rules, days.open, stay.q);
+  const because = !refused
+    ? null
+    : refused.why === "too_late"
+      ? t("others.tooLate", { date: day(stay.q!.arrivalDate, locale) })
+      : t("others.tooFar", { date: dayMonthYear(refused.opensOn, locale) });
+  const { noticeDays, noticeUntil, windowMonths } = days.rules;
+  const time = noticeUntil === null ? "" : hourText(noticeUntil);
   const guestOptions = (
     [
       [1, 0],
@@ -156,17 +195,37 @@ export default async function PropertyBookingPage({
           out: p.policy.checkOutTime.slice(0, 5),
         })
       : null,
+    noticeDays > 0
+      ? noticeUntil === null
+        ? t("goodNotice", { days: noticeDays })
+        : t("goodNoticeUntil", { days: noticeDays, time })
+      : noticeUntil === null
+        ? null
+        : t("goodNoticeToday", { time }),
+    windowMonths === null ? null : t("goodWindow", { months: windowMonths }),
     policy.type === "flexible"
       ? t("goodCancelFlexible", { days: policy.freeUntilDaysBefore })
       : policy.type === "first_night"
         ? t("termsFirstNight")
         : t("termsNonRefundable"),
+    sheet.pricing.fees.length > 0
+      ? t("goodFees", {
+          fees: listed(
+            sheet.pricing.fees.map((f) => feeWords(f, cur, tf, locale)),
+            locale,
+          ),
+        })
+      : null,
     p.settings.taxes.cityTaxPerPersonNightMinor > 0
       ? t("goodCityTax", {
           amount: money(p.settings.taxes.cityTaxPerPersonNightMinor, cur, locale),
         })
       : null,
-    p.settings.taxes.vatBps > 0 ? t("goodVat", { percent: p.settings.taxes.vatBps / 100 }) : null,
+    p.settings.taxes.vatBps > 0
+      ? t(p.settings.taxes.vatIncluded ? "goodVatIncluded" : "goodVat", {
+          percent: p.settings.taxes.vatBps / 100,
+        })
+      : null,
   ].filter(Boolean);
   return (
     <>
@@ -184,30 +243,21 @@ export default async function PropertyBookingPage({
             / {p.title}
           </p>
         )}
-        <div className="grid h-[260px] grid-cols-[2fr_1fr_1fr] grid-rows-2 gap-2.5 max-sm:grid-cols-1 sm:h-[410px]">
-          <Photo
-            src={photos[0]?.storageKey}
-            seed={p.id}
-            alt={p.title}
-            priority
-            className="row-span-2 rounded-[18px]"
-          />
-          {[1, 2, 3, 4].map((i) => (
-            <Photo
-              key={i}
-              src={photos[i]?.storageKey}
-              seed={`${p.id}${i}`}
-              alt=""
-              className="rounded-[14px] max-sm:hidden"
-            >
-              {i === 4 && p.photos.length > 5 ? (
-                <span className="absolute inset-0 flex items-center justify-center bg-accent-soft/70 text-[13px] font-semibold text-accent-soft-foreground">
-                  {t("allPhotos", { count: p.photos.length })}
-                </span>
-              ) : null}
-            </Photo>
-          ))}
-        </div>
+        <Gallery
+          photos={photos}
+          seed={p.id}
+          names={photos.map((_, i) =>
+            t("photoOf", { title: p.title, n: i + 1, count: photos.length }),
+          )}
+          words={{
+            photos: t("photos"),
+            all: t("allPhotos", { count: photos.length }),
+            next: t("photoNext"),
+            back: t("photoBack"),
+            close: t("photoClose"),
+          }}
+          enlarge={!embed}
+        />
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,3fr)_380px]">
           <div className="flex flex-col gap-7">
             <div>
@@ -219,19 +269,22 @@ export default async function PropertyBookingPage({
                 <p className="mt-2 text-[15px] text-muted">{facts.join(" · ")}</p>
               ) : null}
             </div>
-            {p.settings.description ? (
+            {p.description ? (
               <p className="max-w-[640px] text-base leading-relaxed whitespace-pre-line">
-                {p.settings.description}
+                <bdi>{p.description}</bdi>
               </p>
             ) : null}
-            {p.settings.attributes.length > 0 ? (
+            {p.amenities.length > 0 ? (
               <section>
                 <h2 className="text-lg font-bold">{t("whatsHere")}</h2>
                 <ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2">
-                  {p.settings.attributes.map((a) => (
+                  {p.amenities.map((a) => (
                     <li key={a} className="flex items-center gap-2 text-sm">
-                      <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
-                      {a}
+                      <span
+                        className="size-1.5 shrink-0 rounded-full bg-accent"
+                        aria-hidden="true"
+                      />
+                      {amenityName(a, ta)}
                     </li>
                   ))}
                 </ul>
@@ -249,7 +302,10 @@ export default async function PropertyBookingPage({
                       className="text-accent"
                       scroll={false}
                     >
-                      ← {t("earlier")}
+                      <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
+                        ←
+                      </span>{" "}
+                      {t("earlier")}
                     </Link>
                   ) : null}
                   <Link
@@ -257,7 +313,10 @@ export default async function PropertyBookingPage({
                     className="text-accent"
                     scroll={false}
                   >
-                    {t("later")} →
+                    {t("later")}{" "}
+                    <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
+                      →
+                    </span>
                   </Link>
                 </span>
               </div>
@@ -282,22 +341,37 @@ export default async function PropertyBookingPage({
                   const n = Number(d.slice(8));
                   const body = (
                     <>
-                      <span className="text-[13px] font-semibold">{n}</span>
-                      <span className="text-[10px]">
-                        {price === null ? "—" : money(price, cur, locale)}
+                      <span
+                        className={cn(
+                          "text-[13px] font-semibold",
+                          price === null && "line-through",
+                        )}
+                      >
+                        {n}
                       </span>
+                      {price === null ? (
+                        <>
+                          <span aria-hidden="true" className="text-[10px]">
+                            –
+                          </span>
+                          <span className="sr-only">{t("notOpen")}</span>
+                        </>
+                      ) : (
+                        <span className="text-[10px]">{money(price, cur, locale)}</span>
+                      )}
                     </>
                   );
                   const cls = cn(
                     "flex flex-col items-center justify-center gap-0.5 rounded-[10px] py-1.5",
-                    picked
-                      ? "bg-accent text-white"
-                      : price === null
-                        ? "text-muted/50"
+                    // a night asked for and already taken is outlined, not filled: it is not theirs
+                    price === null
+                      ? cn("text-muted/80", picked && "ring-1 ring-accent ring-inset")
+                      : picked
+                        ? "bg-accent text-accent-foreground"
                         : "text-foreground hover:bg-default",
                   );
                   return price === null ? (
-                    <span key={d} className={cls} aria-label={`${n} ${t("taken")}`}>
+                    <span key={d} className={cls}>
                       {body}
                     </span>
                   ) : (
@@ -316,6 +390,11 @@ export default async function PropertyBookingPage({
                   );
                 })}
               </div>
+              {days.open.last !== null && days.open.last < dates.at(-1)! ? (
+                <p className="mt-2 text-[13px] text-muted" data-testid="opens-later">
+                  {t("opensLater", { date: dayMonthYear(days.open.last, locale) })}
+                </p>
+              ) : null}
             </section>
             {goodToKnow.length > 0 ? (
               <section>
@@ -328,80 +407,113 @@ export default async function PropertyBookingPage({
               </section>
             ) : null}
           </div>
-          <BookingPanel
-            propertyId={propertyId}
-            currency={cur}
-            sp={{
-              arrival: sp.arrival,
-              departure: sp.departure,
-              adults,
-              children,
-              promo: sp.promo,
-              embed: sp.embed,
-            }}
-            offers={offers}
-            extras={extras}
-            taxes={p.settings.taxes}
-            guarantee={p.settings.guarantee}
-            promo={search?.promo ?? null}
-            nowIso={`${today}T00:00:00Z`}
-            fromMinor={p.minRateMinor}
-            fromCompare={p.minRateMinor !== null ? compareLabel(p.minRateMinor) : null}
-            scarce={p.kind === "multi_unit"}
-            error={
-              search?.promoProblem ??
-              (sp.error
-                ? t.has(`errors.${sp.error}`)
-                  ? t(`errors.${sp.error}`)
-                  : t("errors.generic")
-                : null)
-            }
-            guestOptions={guestOptions.map(([a, ch]) => ({
-              value: `${a}-${ch}`,
-              label: [
-                t("adultCount", { count: a }),
-                ...(ch ? [t("childCount", { count: ch })] : []),
-              ].join(", "),
-            }))}
-            labels={{
-              bookTitle: t("bookTitle"),
-              chooseDates: t("chooseDates"),
-              from: t("from"),
-              night: t("night"),
-              checkIn: t("checkIn"),
-              checkOut: t("checkOut"),
-              guests: t("guests"),
-              checkPrices: t("checkPrices"),
-              update: t("update"),
-              noResults: t("noResults"),
-              rate: t("rate"),
-              directOnly: t("directOnly"),
-              left1: t("roomsLeft", { count: 1 }),
-              left2: t("roomsLeft", { count: 2 }),
-              extras: t("extras"),
-              per_stay: t("perStayShort"),
-              per_night: t("night"),
-              per_person: t("perPerson"),
-              nightsTimes: t("nightsTimes", { nights: stayNights, price: "{price}" }),
-              discount: t("discount"),
-              vat: t("vat"),
-              cityTax: t("cityTax"),
-              total: t("total"),
-              book: t("bookTotal", { total: "{total}" }),
-              instant: t("instant"),
-              noFee: t("noFee"),
-              payPercent: t("payPercent", { percent: "{percent}" }),
-              payNow: t("payNow", { amount: "{amount}" }),
-              cardHeld: t("cardHeld"),
-              payAtProperty: t("payAtProperty"),
-            }}
-          />
+          <ClientMessages namespaces={["stayPrice"]}>
+            <BookingPanel
+              propertyId={propertyId}
+              currency={cur}
+              sp={{
+                arrival: sp.arrival,
+                departure: sp.departure,
+                adults,
+                children,
+                pets,
+                promo: sp.promo,
+                embed: sp.embed,
+              }}
+              offers={offers}
+              others={(search?.others ?? []).map((o) => ({
+                how: t(`others.${o.how}`),
+                dates: stayRange(o.arrivalDate, o.departureDate, locale),
+                nights: t("forNights", { nights: o.quote.nights }),
+                total: money(o.quote.totalMinor, cur, locale),
+                href: `?${query({
+                  arrival: o.arrivalDate,
+                  departure: o.departureDate,
+                  month: o.arrivalDate.slice(0, 7),
+                })}`,
+              }))}
+              extras={extras}
+              sheet={{
+                taxes: sheet.taxes,
+                guarantee: sheet.guarantee,
+                fees: sheet.pricing.fees,
+                discounts: sheet.pricing.discounts,
+                // the browser needs what the rules take and when, not what they are called
+                rules: sheet.rules.map((r) => ({ ...r, name: "", propertyIds: [] })),
+                bookedOn: sheet.bookedOn,
+              }}
+              because={because}
+              arrivals={{ min: days.open.first, max: days.open.last ?? undefined }}
+              departures={{
+                min: dayAfter(days.open.first),
+                max: days.open.last ? dayAfter(days.open.last) : undefined,
+              }}
+              promo={search?.promo ?? null}
+              promoProblem={search?.promoProblem ?? null}
+              nowIso={`${today}T00:00:00Z`}
+              fromMinor={p.minRateMinor}
+              fromCompare={p.minRateMinor !== null ? compareLabel(p.minRateMinor) : null}
+              scarce={p.kind === "multi_unit"}
+              error={
+                sp.error
+                  ? t.has(`errors.${sp.error}`)
+                    ? t(`errors.${sp.error}`)
+                    : t("errors.generic")
+                  : stay.problem
+                    ? t(`datesProblem.${stay.problem}`)
+                    : null
+              }
+              guestOptions={guestOptions.map(([a, ch]) => ({
+                value: `${a}-${ch}`,
+                label: [
+                  t("adultCount", { count: a }),
+                  ...(ch ? [t("childCount", { count: ch })] : []),
+                ].join(", "),
+              }))}
+              labels={{
+                bookTitle: t("bookTitle"),
+                bookShort: t("bookShort"),
+                notThen: t("notThen"),
+                otherDates: t("otherDates"),
+                forNights: t("forNights", { nights: stayNights }),
+                chooseDates: t("chooseDates"),
+                from: t("from"),
+                night: t("night"),
+                checkIn: t("checkIn"),
+                checkOut: t("checkOut"),
+                guests: t("guests"),
+                checkPrices: t("checkPrices"),
+                update: t("update"),
+                noResults: t("noResults"),
+                othersLead: because ? t("others.leadShort") : t("others.lead"),
+                rate: t("rate"),
+                directOnly: t("directOnly"),
+                left1: t("roomsLeft", { count: 1 }),
+                left2: t("roomsLeft", { count: 2 }),
+                extras: t("extras"),
+                per_stay: t("perStayShort"),
+                per_night: t("night"),
+                per_person: t("perPerson"),
+                pets: t("pets"),
+                promo: t("promo"),
+                haveCode: t("haveCode"),
+                apply: t("apply"),
+                book: t("bookTotal", { total: "{total}" }),
+                instant: t("instant"),
+                noFee: t("noFee"),
+                payNow: t("payNow", { amount: "{amount}" }),
+                payAtProperty: t("payAtProperty"),
+              }}
+            />
+          </ClientMessages>
         </div>
       </SiteMain>
       <BookFooter org={org} embed={embed} />
     </>
   );
 }
+
+const dayAfter = (iso: string): string => LocalDate.parse(iso).plusDays(1).toString();
 
 /** The first of the month `n` months away from the first of `month`. */
 function addMonths(month: LocalDate, n: number): LocalDate {
@@ -415,10 +527,8 @@ function monthOf(
   arrival: string | undefined,
   today: LocalDate,
 ): LocalDate {
-  const pick = /^\d{4}-\d{2}$/.test(month ?? "")
-    ? `${month}-01`
-    : /^\d{4}-\d{2}-\d{2}$/.test(arrival ?? "")
-      ? `${arrival!.slice(0, 7)}-01`
-      : `${today.toString().slice(0, 7)}-01`;
-  return LocalDate.parse(pick);
+  const pick = /^\d{4}-(0[1-9]|1[0-2])$/.test(month ?? "")
+    ? month!
+    : (arrival ?? today.toString()).slice(0, 7);
+  return LocalDate.parse(`${pick}-01`);
 }

@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
-  activeHoldsByDate,
   holdExpiry,
   icsFor,
   promoDiscount,
   quote,
+  readQuote,
   searchOffers,
   accessRevealOpen,
   nightlyPrices,
+  type QuoteInput,
 } from "./search.js";
+import type { PaymentRule } from "./payment-rules.js";
 import type { Offer, PromoCode, SearchableRoomType } from "./types.js";
 
 const day = (i: number) => `2026-06-${String(i).padStart(2, "0")}`;
@@ -52,16 +54,11 @@ function build(rt: {
   availability: number[];
   holds: Array<{ start: number; nights: number; rooms: number; expired: boolean }>;
 }): { roomType: SearchableRoomType; held: Map<string, number> } {
-  const holds = rt.holds.map((h, i) => ({
-    roomTypeId: "rt",
-    arrivalDate: day(h.start),
-    departureDate: day(h.start + h.nights),
-    rooms: h.rooms,
-    expiresAt: h.expired ? "2026-05-01T00:00:00Z" : "2026-12-01T00:00:00Z",
-    state: "held",
-    id: String(i),
-  }));
-  const held = activeHoldsByDate(holds, "rt", "2026-05-15T00:00:00Z");
+  const held = new Map<string, number>();
+  for (const h of rt.holds)
+    if (!h.expired)
+      for (let n = h.start; n < h.start + h.nights; n++)
+        held.set(day(n), (held.get(day(n)) ?? 0) + h.rooms);
   const availability = new Map<string, number>();
   for (let i = 1; i <= 20; i++)
     availability.set(day(i), Math.max(0, (rt.availability[i - 1] ?? 0) - (held.get(day(i)) ?? 0)));
@@ -258,16 +255,16 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
         offer,
         { arrivalDate: "2026-06-01", departureDate: "2026-06-04" },
         "2026-05-01T00:00:00Z",
-      ).reason,
-    ).toMatch(/nights/);
+      ).problem,
+    ).toEqual({ kind: "too_short", minNights: 5 });
     expect(
       promoDiscount(
         { ...promo, singleUse: true, uses: 1 },
         offer,
         { arrivalDate: "2026-06-01", departureDate: "2026-06-04" },
         "2026-05-01T00:00:00Z",
-      ).discountMinor,
-    ).toBe(0);
+      ),
+    ).toEqual({ discountMinor: 0, problem: { kind: "used_up" } });
     expect(
       quote({
         offer,
@@ -284,6 +281,91 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
     ).toBe(0);
   });
 
+  describe("what is due when (PAY-6)", () => {
+    const offer: Offer = {
+      propertyId: "p",
+      roomTypeId: "rt",
+      roomTypeTitle: "R",
+      ratePlanId: "rp",
+      ratePlanTitle: "S",
+      currency: "EUR",
+      nights: 5,
+      nightly: {},
+      roomMinor: 50_000,
+      available: 1,
+      directOnly: false,
+      mealPlan: null,
+    };
+    const rule = (over: Partial<PaymentRule> & { id: string }): PaymentRule => ({
+      name: over.id,
+      trigger: "confirmation",
+      offsetDays: 0,
+      amount: { kind: "remainder" },
+      propertyIds: [],
+      channels: ["direct"],
+      enabled: true,
+      position: 0,
+      ...over,
+    });
+    const halves = [
+      rule({ id: "a", amount: { kind: "percent", percentBps: 5000 } }),
+      rule({ id: "b", trigger: "before_arrival", offsetDays: 30, position: 1 }),
+    ];
+    const input: QuoteInput = {
+      offer,
+      adults: 2,
+      children: 0,
+      extras: [],
+      promo: null,
+      taxes: { vatBps: 0, cityTaxPerPersonNightMinor: 0, cityTaxMaxNights: null },
+      guarantee: { kind: "deposit_percent", percentBps: 3000 },
+      fees: [
+        {
+          id: "c",
+          kind: "cleaning",
+          name: null,
+          amountMinor: 10_000,
+          per: "stay",
+          includedGuests: null,
+          minNights: null,
+          maxNights: null,
+        },
+      ],
+      rules: halves,
+      nowIso: "2026-05-01T00:00:00Z",
+      arrivalDate: "2026-08-01",
+      departureDate: "2026-08-06",
+    };
+
+    it("takes the larger of the guarantee and what the rules ask on the day, once", () => {
+      const q = quote(input);
+      expect(q.totalMinor).toBe(60_000);
+      expect([q.dueNowMinor, q.dueNow]).toEqual([30_000, "part"]);
+      expect(q.later).toEqual([{ dueOn: "2026-07-02", amountMinor: 30_000 }]);
+      expect(q.onSiteMinor).toBe(0);
+      // a larger guarantee comes off the later instalments
+      const more = quote({ ...input, guarantee: { kind: "deposit_percent", percentBps: 8000 } });
+      expect(more.dueNowMinor).toBe(48_000);
+      expect(more.later).toEqual([{ dueOn: "2026-07-02", amountMinor: 12_000 }]);
+    });
+
+    it("leaves for the property what no rule collects", () => {
+      const q = quote({ ...input, rules: [], guarantee: { kind: "pay_at_property" } });
+      expect([q.dueNowMinor, q.dueNow, q.onSiteMinor]).toEqual([0, "pay_at_property", 60_000]);
+      const card = quote({ ...input, rules: [], guarantee: { kind: "card_on_file" } });
+      expect(card.dueNow).toBe("card_on_file");
+      expect(quote({ ...input, guarantee: { kind: "prepay" } }).dueNow).toBe("full");
+    });
+
+    it("completes a quote stored before the newer fields existed", () => {
+      const old = { currency: "EUR", nights: 2, roomMinor: 20_000, discountMinor: 2_000 };
+      const q = readQuote({ ...old, promoCode: "X", totalMinor: 18_000, dueNowMinor: 5_000 });
+      expect(q).toMatchObject({ fees: [], later: [], onSiteMinor: 13_000, dueNow: "part" });
+      expect(q.discount).toEqual({ kind: "code", bps: null, code: "X", amountMinor: 2_000 });
+      expect(readQuote(quote(input))).toEqual(quote(input));
+    });
+  });
+
   it("holds expire after 15 minutes; the access code reveals inside its window; the .ics is well-formed", () => {
     expect(holdExpiry("2026-06-01T10:00:00.000Z")).toBe("2026-06-01T10:15:00.000Z");
     expect(
@@ -296,7 +378,8 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
       accessRevealOpen("2026-06-05T10:00:00Z", "2026-06-01T15:00:00Z", "2026-06-04T11:00:00Z", 24),
     ).toBe(false);
     const ics = icsFor({
-      uid: "b1@pms",
+      bookingId: "b1",
+      now: "2026-05-02T09:30:15.250Z",
       propertyTitle: "Sea View",
       address: "Rua A, Lisboa",
       arrivalDate: "2026-06-01",
@@ -309,6 +392,11 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
     expect(ics).toContain("DTSTART:20260601T150000");
     expect(ics).toContain("DTEND:20260604T110000");
     expect(ics).toContain("LOCATION:Rua A\\, Lisboa");
+    // a later version of the same entry replaces it in the guest's calendar
+    expect(ics).toContain("DTSTAMP:20260502T093015Z\r\nSEQUENCE:29628570\r\n");
+    // names, a reference and a link: nothing to translate
+    expect(ics).toContain("SUMMARY:Sea View\r\n");
+    expect(ics).toContain("DESCRIPTION:ABC123\\nhttps://x/guest/t\r\n");
     expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
   });
 });

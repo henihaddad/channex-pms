@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "@/components/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/components/ui";
+import { bringCurrentIntoRow } from "@/lib/in-sight";
 
 /** The settings pages as a left sub-nav (design board "Settings — Integrations"); a row of chips on a phone. */
 export function SettingsNav({
@@ -13,9 +15,14 @@ export function SettingsNav({
   label: string;
 }) {
   const pathname = usePathname();
+  const row = useRef<HTMLUListElement>(null);
+  useEffect(() => bringCurrentIntoRow(row.current), [pathname]);
   return (
     <nav aria-label={label} className="min-w-0">
-      <ul className="scrollbar -mx-1 flex gap-1 overflow-x-auto px-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
+      <ul
+        ref={row}
+        className="scrollbar -mx-1 flex gap-1 overflow-x-auto px-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0"
+      >
         {items.map((i) => {
           const active = pathname === i.href || pathname.startsWith(`${i.href}/`);
           return (

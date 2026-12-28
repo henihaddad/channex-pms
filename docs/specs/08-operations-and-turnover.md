@@ -1,6 +1,6 @@
 # 08 — Reservations, Turnover & Field Operations
 
-**Status:** `accepted` (2026-09-02) — implemented in M3: reservation list with the shipped views, saved views and CSV export (RES-1..3); detail with revision timeline, acknowledgement, masked access credentials, audited PII and payment-instrument reveals; mapping resolution queue; turnover tasks generated and re-planned from revisions (OPS-1, OPS-3) with same-day windows, greedy routing (OPS-2), escalation (OPS-4), crews (OPS-5); the cleaner PWA with offline queue, photo-required checklists and issue reporting (OPS-6..8); maintenance with availability blocks and the rebill flag for M5; folios, charges, tourist tax, deposits, gapless invoices, daily close; front desk today board and room rack for hotel kinds; staff bookings and direct cancellations on the single booking path; blocks incl. owner stays; INV-14 within the revision's own job. Not yet built: map view, bulk actions on the list, registration cards and shift handover, recurring preventive maintenance (v1.1), automated code delivery (M4 automation).
+**Status:** `accepted` (2026-09-02) — implemented in M3: reservation list with the shipped views, saved views and CSV export (RES-1..3); detail with revision timeline, acknowledgement, masked access credentials, audited PII and payment-instrument reveals; mapping resolution queue; turnover tasks generated and re-planned from revisions (OPS-1, OPS-3) with same-day windows, greedy routing (OPS-2), escalation (OPS-4), crews (OPS-5); the cleaner PWA with offline queue, photo-required checklists and issue reporting (OPS-6..8); maintenance with availability blocks and the rebill flag for M5; folios, charges, tourist tax, deposits, gapless invoices, daily close; front desk today board and room rack for hotel kinds; staff bookings and direct cancellations on the single booking path; blocks incl. owner stays; INV-14 within the revision's own job. Not yet built: map view, bulk actions on the list, registration cards and shift handover, recurring preventive maintenance (v1.1). Revised 2026-12-28: §8.4a, how guests get in, takes the place of the door codes M3 made up for a lock that did not exist.
 
 **Primary personas:** `ops_coordinator`, `cleaner`, `maintenance_tech`,
 `reservations_agent`, `property_manager`.
@@ -21,8 +21,14 @@ group · channel · status · mapping state · payment state · unit · unassign
 access-credential state · flagged · free text (guest, email, OTA reference, phone).
 
 Shipped views: **Arrivals today**, **Departures today**, **In stay**,
-**Same-day changeovers**, **Unassigned**, **Unmapped**, **No access code issued**,
+**Same-day changeovers**, **Unassigned**, **Unmapped**, **Way in not ready** (§8.4a),
 **Cancelled this week**, **Modified since yesterday**, **Payment action needed**.
+
+The list opens with who is here and who comes next, the soonest arrival first; stays that are over
+follow, the latest first. The views of what changed or was cancelled start with the latest change.
+**Balance due** means owed today: a guest owes the whole stay from the day they arrive, or a fee
+after a cancellation. A stay still ahead is not due, and what a channel collects never is. The
+finance page counts the same way (one SQL definition, `owesBy` in `packages/db`).
 
 The list leads with four filters and their counts: **Arriving this week**, **In house**,
 **Balance due** and **Cancelled**; the other shipped views, the date and channel filters,
@@ -35,7 +41,10 @@ dot, one status word (**Confirmed**, **Checked in**, **Checked out**, **Assign a
 in words (**Paid by Airbnb** when the channel collected, **Paid**, **€450 due**). The room is
 owed from the moment of booking, not from the daily close that posts it; a channel-collected
 booking owes only what was charged locally; a cancelled one only its fees (core
-`bookingBalance`, `stayStatus`, `stayPhase`). The list shows 50 rows and loads 50 more on
+`owedMinor`, `bookingBalance`, `stayStatus`, `stayPhase`). **The total is everything the stay costs
+the guest**, fees, extras and taxes inside, whoever collects it (`stayTotalMinor`): what is still to
+pay is never more than the total beside it, here, on the calendar's card, beside a conversation, on
+Today, in the CSV and in the API. The list shows 50 rows and loads 50 more on
 request. On a phone each reservation is a card (guest, property, stay, status, balance); the
 table starts at tablet width. The channel filter lists the organization's own channels, and an
 empty result offers **Clear filters**. Persona: `reservations_agent`, `property_manager`.
@@ -52,9 +61,9 @@ channel stay) and marketing consent (said yes on a direct checkout); pills **All
 their bookings); search by name or country; a table of the guest with which contact details are
 on file (never the values), stays, properties, lifetime value per currency, what is happening
 now (in house, arrives, the pinned note, the last review score) and the channels they booked
-through; and "Win them back direct", which counts who a post-stay direct offer would reach and
-links to Automation. **Export** includes contact details and so needs `booking:read_pii`
-(audited).
+through; and "Win them back direct", which counts the guests who said yes to news and exports
+exactly those, for the mailing tool of the host (AUTO-7: never through a channel). **Export**
+includes contact details and so needs `booking:read_pii` (audited).
 
 - **RES-1** Bulk actions where safe: assign units, issue access codes, export, tag.
 - **RES-2** Every list exportable (CSV/XLSX) under `export:execute`.
@@ -67,7 +76,7 @@ links to Automation. **Export** includes contact details and so needs `booking:r
 |---|---|
 | **Header** | Guest, channel logo, OTA reference, status, dates, nights, total, balance, flags, actions bar. |
 | **Stay** | Room/unit, rate plan, occupancy (with children's ages), assigned unit, nightly price breakdown from `BookingRoomDay`. |
-| **Access** | Issued credentials: type, validity window, delivery state, rotate/revoke actions. Gated by `access_credential:read`; values masked by default. |
+| **Access** | How this guest gets in (§8.4a): the code of every door they pass, since when the door knows it, its hours, whether they were told, and another code for them alone. Codes are covered until somebody with `access_credential:read` asks, which the activity log keeps; they cover themselves after a minute. What stays in sight is never more than a quarter of a code: of four digits the last one. |
 | **Guest** | Contact, language, country, stay history, notes, preferences. Gated by `booking:read_pii`. |
 | **Financials** | Room revenue, extras, taxes, **OTA-withheld taxes separately**, OTA commission, who collects the payment (Channex `payment_collect`: the guest paid the OTA and there is nothing to collect, or we collect, by card on the booking or by bank transfer from the channel; `payment_type`), expected payout, folio balance, **owner attribution** (which agreement this revenue flows to). A booking the OTA collected never gets a payment schedule (spec 10 §10.4). |
 | **Payment** | Instrument metadata (masked card / VCC balance and window). Step-up gated, audited per view. |
@@ -80,13 +89,14 @@ On screen (design canvas, November 2026) the detail is two columns under the cru
 "Reservations / guest / reference". The wide column holds a header card (property, stay, party,
 status chips: status, channel and reference, "Updated by Airbnb today", "Check-in form done",
 and the acknowledge button while a change is unacknowledged) with four tiles (**Check-in** with
-the policy time, **Check-out**, **Room**, **Door code**: masked until revealed, issued from the
-tile when there is none); **Money** (nights × price, extras, taxes, commission, expected payout,
+the policy time, **Check-out**, **Room**, **Getting in**: the covered code with "Code not on the door
+yet", "Code ready" or "Code sent" under it, or "Met at the door"; "Details" opens every door);
+**Money** (nights × price, extras, taxes, commission, expected payout,
 what was collected and charged here, a "Dates changed" callout after a date revision, and the
 folio operations behind **Record payment**); **Conversation** (the last messages of the
 booking's thread, read under `message:read` without marking it read, a reply box and "Open in
-inbox"); **Stay and rooms** (rate plan, nightly prices, unit assignment, no-show, issued
-credentials) and **Notes**. The narrow column holds **Guest** (stays count, country, language,
+inbox"); **Stay and rooms** (rate plan, nightly prices, unit assignment, no-show) and **Notes**. The
+narrow column holds **Guest** (stays count, country, language,
 contact sealed behind an audited "Show", **Open as the guest**, which mints a one-hour portal
 session for this booking under `booking:read_pii` because the mailed link is stored only as a
 hash, and the check-in form state), **Actions** (Check in / Check out, Move to another room,
@@ -98,8 +108,19 @@ presses the button that shows it. Direct bookings change dates here: the nights 
 count as free for itself, new nights are priced from the rate plan, kept nights keep their price
 (`booking:modify`, one booking path); dates that cannot be sold come back on the form with the
 reasons in words, not as an error page. Cancel reservation, a refund (amount and method named,
-reason typed in the dialog), a no-show and revoking a door code each ask first in a dialog that
-names the consequence; an action that is off says why under it, not only in a hover title.
+reason typed in the dialog), a no-show and a new door code each ask first and name the consequence;
+an action that is off says why under it, not only in a hover title. Hours in the timeline are those
+of the place's clock, wherever the reader sits.
+
+**Hours of a stay.** Under the tiles one line gives the arrival and departure hours: the house's
+(the property's policy) until something else is agreed with the guest, then the agreed hour with the
+house's beside it. "Change" sets either; a promise made in the inbox sets it too (MSG-11). There is
+one answer to "from when may they come in", `houseTimes` plus `booking.agreed_checkin` and
+`agreed_checkout`, and everything reads it: the turnover's window and same-day squeeze, the door
+code's validity (from the arrival hour, an hour's grace after the departure hour), the guest page,
+the templates (`{{property.check_in_time}}`, `{{property.check_out_time}}`), the room board and the
+API. A changed hour raises `booking.times_agreed`; the worker re-plans the turnover and moves the
+code's window. The hours stay with the booking when its dates change.
 
 ## 8.3 Revision timeline
 
@@ -107,26 +128,144 @@ names the consequence; an action that is off says why under it, not only in a ho
 - A **human-readable diff**: "Departure 14 Mar → 16 Mar (+2 nights, +€230)".
 - Raw payload viewable by `property_manager`+ for disputes.
 - An unacknowledged-change indicator until a human confirms they saw it.
-- **RES-4** A date or unit change automatically regenerates turnover tasks and
-  revokes/reissues access credentials (INV-14), and says so in the timeline.
+- **RES-4** A date or unit change automatically regenerates turnover tasks and moves the door codes
+  with the stay (INV-14): another room has another code, other dates give the same code other hours.
+  The timeline says so.
 
 ## 8.4 Actions
 
 | Action | Notes |
 |---|---|
-| Assign / move unit | Availability-aware; warns on attribute mismatch and on moving an in-stay guest. `single_unit` properties skip this entirely. |
-| Auto-assign | For `multi_unit`/`hotel`: keeps stays contiguous, minimises moves; previewable. |
-| Issue / rotate / revoke access | Generates a `AccessCredential` via the `LockProvider` port or manual code entry; schedules delivery by automation. |
+| Assign / move unit | On the reservation, its card, and by dragging on the calendar (CAL-12). One rule for all of them, checked by the server under a lock on the property (RES-7). `single_unit` properties skip this entirely. |
+| Lock a room | "She asked for 201": the stay keeps its room until someone unlocks it; auto-assign and drags leave it alone. |
+| Auto-assign | For `multi_unit`/`hotel`: gives a room to every stay that waits for one, back to back so long free stretches survive; nobody who has a room is moved; undoable. |
+| How they get in | Nobody issues codes: they follow the stay (§8.4a). By hand, for one guest: another code, typed or made anew, and back to the usual way. |
 | Check in / out | `hotel` kind: full desk flow. STR kinds: an arrival/departure confirmation that flips unit state and starts the turnover clock. |
-| No-show | Applies policy fee, releases the unit, records the reason. |
-| Modify (direct bookings) | Dates, occupancy, rate plan, extras — reprices and recalculates availability. **OTA bookings are modified at the OTA**; we say so plainly. |
-| Cancel | Policy-driven fees, releases availability, notifies guest, revokes access, cancels turnover tasks. |
+| No-show | The policy's fee and nothing else, the nights left back on sale, Booking.com told on request, undo (RES-10, RES-12). |
+| Modify (direct bookings) | Dates: built, priced with everything the guest pays (RES-8). Extras and charges: on the bill. Occupancy and rate plan: cancel and book again for now. **OTA bookings are modified at the OTA**; we say so plainly. |
+| Cancel | The policy's fee, waived on request; the rest goes back to the guest's card (RES-11). Releases availability, revokes access, cancels turnover tasks, and writes to the guest when the box in the dialog says so: what was cancelled and what comes back ([09 §9.5a](./09-messaging-and-inbox.md)). |
 | Add charge / payment, split folio | See §8.8. |
 | Resolve unmapped | See §8.5. |
 
 - **RES-5** Every action states its side effects before committing ("releases 2
   nights on Alfama 2B, revokes the door code, cancels Thursday's clean").
 - **RES-6** Permission-blocked actions are visible but disabled with the reason.
+- **RES-7** A stay moves to a room of its own type that is in service, not blocked and free on
+  every one of its nights, unless its room is locked or the guest has left. Two stays may trade
+  rooms in one step. A refusal names the guest or the block in the way. The turnover, its
+  same-day window and the door code follow the guest: the code of the old room is revoked and
+  the new one issued (INV-14), and the timeline says so.
+- **RES-8** New dates for a stay sold here are quoted first, with everything the guest pays:
+  nights, fees, extras and taxes, now and after, side by side. Nights the guest already had keep
+  their agreed price; added nights take today's, less the discount the new length earns. Fees,
+  extras and taxes are counted again on the terms the booking was sold on (BE-14), not on today's.
+  The host takes the new price, keeps the old one or types another: a total is always everything
+  the guest pays, is spread back over the nights to the cent, and cannot be less than what the stay
+  owes besides its nights. The form says what the whole stay would cost booked today when that
+  differs, the discount a shorter stay no longer earns, the rules of the rate plan the dates break,
+  whether the room changes, what is due next, on which day and who asks for it (the kept card, a
+  mail, nobody), and what has been paid too much. Saving writes a revision like any booking change,
+  so availability, turnovers, door codes, the bill, the payments and every channel follow, and mails
+  the guest the new dates and price when the box says so. Refused when the type is full on a night.
+  Undo puts dates, price, discount and room back unless the booking changed again or a night was
+  sold, and tells the guest again if they had been told. Persona: `reservations_agent`, with the
+  guest on the phone.
+- **RES-9** A revision from a channel keeps what belongs to the property: the room, its lock
+  and the check-in state stay with each stay as long as its dates and room type still allow it.
+  A stay whose new dates clash with the next guest gives up its room and waits for one, in
+  sight, instead of overlapping silently.
+- **RES-10** A guest who never came is marked room by room, from the day of arrival on. They owe
+  what the property's policy asks of a cancellation once the arrival has passed, never more than
+  their nights, and nothing when the host waives it; the nights not charged come off the bill on a
+  line of their own. The nights left go back on sale on every channel at once, nobody cleans after
+  them, and the door code stops with the last room of the booking. The dialog says the fee, what
+  goes back to the guest and what stays owed before anything happens. When the channel took the
+  money, any fee is between the guest and the channel, and nothing changes here. One press puts a
+  guest who turns up at two in the morning back; if the room was sold meanwhile the stay waits for
+  another one, in sight.
+- **RES-11** Cancelling a stay sold here costs what the policy says of the nights not slept yet, or
+  nothing when the host waives it. The stay's own fees, extras and taxes come off with it; what
+  somebody charged by hand stays owed; a reduction given on nights that are cancelled ends with
+  them, so a stay never costs more cancelled than kept. Whatever was paid beyond that goes back to
+  the card it came from (PAY-9). Once a guest has checked in, a stay is shortened (RES-8) or checked
+  out, never cancelled: the API answers 409 `already_arrived`.
+- **RES-12** Booking.com can be told from the reservation page that a guest never came, that a
+  guest's own card does not work, and, once the guest has had Booking.com's time to give another,
+  that the booking is cancelled for it. Each appears only while Booking.com takes it (a no-show from
+  midnight of the arrival day for 48 hours; a card until the end of the arrival day). The report is
+  written down, sent, retried for half an hour when Booking.com cannot be reached, and its answer
+  kept: accepted, or refused with the reason and a way to send it again. Told that no fee is asked
+  for, Booking.com takes no commission on a no-show.
+
+## 8.4a How guests get in
+
+Personas: the `property_manager`, who is asked "how do we get in?" by every guest; the
+`ops_coordinator` and the `reservations_agent`, who put codes on doors; the `cleaner` and the
+`maintenance_tech`, who stand in front of them; the guest, at ten at night with a suitcase.
+
+A place **says once how guests get in** (Properties → Getting in, one page for all places, the ones
+nobody has said anything about on top). Where nobody has, no code is made up.
+
+| How guests get in | What it means | Who puts the code on the door |
+|---|---|---|
+| **The same code for everybody** | a keypad or a key box with one code, until the host changes it | nobody, the door knows it |
+| **A new code for each guest** | one for every stay, with four to eight digits (six to begin with) | the office, in the lock's app, which keeps a code for each guest with its days; or whoever cleans before the guest, where the keypad or the key box knows one code at a time |
+| **Somebody lets them in** | no code; the host's words say who, where, and whom to call when they are late | |
+
+With it goes what it opens (the door or a key box), what guests are told about it, per language and
+without the code (we add it, so it changes when the code does), and a note only the host's own people
+read. In a place with rooms, a room can have a code of its own on top: the guest is told both, the
+front door's and "Room 102". Guests of several rooms come through one front door at any hour, so a
+new code for each of them there needs a lock with an app; the page says why the cleaner is not
+offered. What was said of one place can be used for others, never the code itself, and "Save and next
+place" walks through the ones that are left.
+
+**A stay has exactly the codes of the doors it passes** (INV-14). They come with the booking, on
+whatever channel, and go with a cancellation or a no-show. Another room has another code; a guest who
+is moved back gets the one they had there. New dates or another hour of arrival keep the code and
+change its hours, and the guest is told again. When a place gets another code or another way in, the
+guests who were told the old one hear the new one from the automatic message; without one the page
+names them, because somebody has to write. One guest can have a code of their own: typed by hand, or
+made anew because theirs does not work.
+
+- **OPS-15 No guest is told a code the door does not know.** A code keeps since when the door knows
+  it (`set_at`) and, in a lock's app, for which hours. The guest's own page, the automatic message
+  (`access_window`) and the answer in the inbox all ask the same question; until the answer is yes the
+  page says that the code is not ready yet, the message waits and says for whom (AUTO-8), and the
+  inbox tells the host what is missing instead of writing a code. The same holds for a stay with two
+  doors of which one does not know its code, and for a stay that has no room yet where rooms have
+  codes.
+- **OPS-16 What the doors still have to learn is a list**, on "Getting in" for the coming two weeks
+  and on Today for the coming two days, the next guest first: the code, big, its hours, and "It is on
+  the door", which can be taken back. A code whose hours are wrong for the stay is on it as well (it
+  would not open in time, or half a day longer than it should). A code that still opens a door for
+  somebody who does not come any more, or who has another one, is listed until somebody took it off.
+  Where whoever cleans sets the code, the last clean before the guest shows it on the phone page. The
+  clean is not done without it, unless the cleaner says that it could not be set: then the office has
+  a problem to look at and the code is on its list again. A tick counts at once, not when the last bed
+  is made; without a signal it waits like every other step (OPS-6). When no clean is left before the
+  guest, the code is the office's.
+- **OPS-17 Whoever works there gets in, too.** The phone page of cleaners and technicians says what
+  opens the place today (the code for everybody, or the one that is on the door just now) and the
+  note for the host's own people ("the spare key is with the café next door"): for their own open
+  work only, from the day before to the day after, without any right to read codes. Nothing of it
+  stays on the phone after signing out.
+- **OPS-18 A code is a key.** One we make comes from a cryptographic random source,
+  has the digits 1 to 9, each at most once, never in steps (3456, 2468), never starting with 12, and is
+  not one a guest had at this place in the last 90 days. That fits keypads without a zero, key boxes
+  whose buttons are pressed once, and Nuki, which takes six digits, no zero and nothing that starts
+  with 12. Codes are sealed in the database, never logged, and covered on every page until somebody
+  asks, which the activity log keeps. Who may see one, or say that a door knows it, is in the matrix
+  ([02 §2.4](./02-personas-and-rbac.md)). None ever goes to an API key or to a language model: they
+  learn that there is one.
+
+`planAccess` in `@pms/jobs` keeps the codes in step, under the lock of the place, after a booking, a
+change, another room, other hours, a no-show, another way in, and every night; asked twice it does
+nothing the second time.
+
+*Not built yet:* a connection to a lock, which would put codes on doors by itself: a third answer to
+"who puts it on the door", beside the office and the cleaner. The integrations page says so
+([12 §12.7b](./12-platform-admin-and-billing.md)).
 
 ## 8.5 Mapping resolution queue
 
@@ -134,7 +273,9 @@ The operational face of [05 §5.7](./05-channex-integration.md#57-unmapped-booki
 every booking whose room type or rate plan could not be resolved, with OTA codes,
 ranked suggestions, one-click resolve, and a follow-up prompt to fix the channel
 mapping so it cannot recur. Blocks arrival preparation until resolved; never blocks
-messaging the guest.
+messaging the guest. The page (Reservations → Needs a room) leads each stay with its nights and
+channel, offers the place's rooms and rates by name, and links to the matching of rooms that would
+have prevented it.
 
 ## 8.6 The turnover board
 
@@ -142,9 +283,14 @@ The `ops_coordinator`'s home screen. Portfolio-wide, realtime.
 
 As drawn on the design canvas, the board shows four days side by side from the chosen date
 (today by default), one card per task with its status ("Needs cleaner", "Scheduled", "In
-progress", "Done"), what it is and its window, and who does it. Tiles above count the week's
-turnovers and how many are unassigned, open issues, inspections and the team. "List" and "By
-cleaner" show the same seven days as a table and grouped per cleaner. Open issues, and those
+progress", "Done"), what it is and its window, and who does it. Choosing a person on a card saves
+itself, with an undo; a clean somebody has accepted can go to somebody else but not to nobody.
+The last choice is "No clean needed", and each day has a line to add one (OPS-12).
+Tiles above count the week's turnovers and how many are unassigned, open issues, inspections and
+the team; under them one line offers people for every clean without anybody (OPS-9), the same line
+as on Today. "List" shows the same seven days as a table. "By cleaner" shows each person's days in
+the best order, with when to start, the minutes on the way, and "Too much for one day" where no
+order fits. Open issues, and those
 closed in the last week, sit below the board. Departures and arrivals for a day live on the
 reservation lists (Arrivals, Departures) rather than on this board.
 
@@ -163,28 +309,84 @@ reservation lists (Arrivals, Departures) rather than on this board.
 
 - **OPS-1** Tasks generate automatically from booking diffs the moment a revision
   lands: departure clean on checkout date, changeover when a same-day arrival
-  exists, mid-stay per configured cadence for long stays.
-- **OPS-2** Assignment: manual drag, or **suggested routing** that orders each
-  cleaner's day by geography and deadline (simple greedy + travel estimates in v1 —
-  no route-optimisation research project).
+  exists, mid-stay per configured cadence for long stays (OPS-13), but none the day before the
+  guests leave. An owner's own stay and a stay of the team are followed by a clean like any other;
+  a room closed for a repair or a renovation is not, because nobody knows how it is left.
+- **OPS-2** A cleaner's day is put in order when it is read, never stored: among all
+  orders of the day's cleans (every one of them up to six, greedy by deadline beyond),
+  the one that misses no deadline and spends least time on the way. Travel is an
+  estimate from the places' positions (20 km/h for the first 8 km, 60 km/h beyond, five
+  minutes to park and walk); unknown positions cost nothing and change no order. The
+  coordinator sees that order in "By cleaner", the cleaner in their own day.
 - **OPS-3** A booking modification or cancellation **re-plans affected tasks and
-  notifies the assignee** of exactly what changed.
-- **OPS-4** Unassigned same-day changeovers within N hours escalate: push to the
-  coordinator, then to the property manager.
+  tells the assignee** what changed, compared with what they were told before: a clean that is
+  theirs, one that moved, one that is no longer theirs ([09 §9.11](./09-messaging-and-inbox.md#911-notifications)).
+- **OPS-4** A changeover of today that nobody has escalates: six hours before its window ends the
+  coordinators are told, three hours before it everybody who gives cleans. It waits for no quiet
+  hours, names the place, and stops when that place's day is over.
 - **OPS-5** Crews (external cleaning companies) receive tasks under their own
   grants; their members see only their own assignments (`turnover:read_own`).
+- **OPS-9** Every clean without anybody comes with a person who suits it, and the reason
+  in words: they usually clean that place (from the last months), they are there that
+  day, they are near, or they are free. Only somebody whose crew works in that town is
+  suggested, and only while their day still has an order that meets every deadline
+  within eight hours. When nobody fits, the line says which: no crew works there, or
+  every day there is full. One press gives them all, any of them can be changed first,
+  and it can be undone: only cleans still with that person and not accepted yet are
+  taken back. A crew's towns are ticked from the towns the portfolio has; none ticked
+  means anywhere. A clean can be given to anybody in a crew, anybody whose role is
+  `cleaner`, and the person looking at the page: whoever is invited as a cleaner can start
+  the same day. Somebody in no crew is suggested everywhere while there are no crews;
+  beside crews, where no crew works and where they have cleaned before.
+  Persona `ops_coordinator` ([02](./02-personas-and-rbac.md)).
+- **OPS-11** Every departure of the next 400 days has exactly one clean, whatever happened
+  before it: a cancelled booking, a guest who came and went, dates that moved there and back. A
+  cancelled clean stays for the record and never stands in the way of the next one. A clean that
+  changes from "check-out" to "same-day turnover" or back is the same clean and keeps its person,
+  its ticks and its notes. Besides the planning after every booking, all places are planned again
+  every night, so that nothing that was missed stays missed. Finished cleans are never touched.
+- **OPS-12** What a person decides, the planner MUST NOT undo. A clean can be added by hand to any
+  room and day (a clean, a deep clean, an inspection, fresh linen) with its hours, a note and
+  somebody to do it; the dialog says who is in the room that day, and proposes the hours from it. It
+  stays whatever the bookings do. "No clean needed" takes a planned clean off the board until
+  another guest leaves that room that day; it can be put back, with whoever had it. A clean that has
+  begun can be neither. The host's assistant counts as a person here.
+- **OPS-13** How places are cleaned is set once for all of them and only where it differs for one:
+  how long a clean after a stay takes (a clean during a stay counts half, a deep clean twice), and
+  every how many nights a long stay gets one. The hours, the order of a day and "Too much for one
+  day" are worked out from it, and the coming cleans follow a change at once.
+- **OPS-14** There is one checklist for each kind of clean, plus what only one place needs, which
+  comes after it. A kind without its own list uses the one after a stay, so that no clean starts
+  with an empty list by accident. A line can ask for a photo. The list is read when it is needed, so
+  a change reaches every clean that is not finished.
+- **OPS-15** to **OPS-18**: how guests, and whoever works there, get in: §8.4a.
 
-## 8.7 The cleaner app
+**Crews and checklists** (`/operations/crews`) is one page: everybody who cleans, with or without a
+crew; the towns of each crew, ticked and saved with an undo; how places are cleaned; and the
+checklists, each with a ready-made list to start from, written in the person's language. Lines are
+typed one after the other with Enter, moved with the mouse or the arrow keys.
 
-A PWA designed for a phone in a stairwell, in the cleaner's language.
+## 8.7 The phone page of cleaners and technicians
 
-- **My day**: an ordered route of tasks with addresses, access instructions, and
-  time windows. One tap to navigate.
+One page (`/cleaner`) designed for a phone in a stairwell, in the person's language, for `cleaner`
+and `maintenance_tech`: their cleans of the day and the repairs given to them.
+
+- **My day**: an ordered route of tasks (OPS-2) with addresses, how to get in (OPS-17),
+  time windows and the minutes from the place before. One tap to navigate. The day is the places'
+  day, whatever the phone's clock says; a step back or forward leads to the next one. A clean says
+  when the next guest really comes ("next guest arrives 16:00", "… Wed 30 Dec, 16:00") or that
+  nobody is booked after.
+- **My repairs**: what is wrong and since when, how urgent, and whether somebody is in the room
+  ("Guests are there until Thu 31 Dec, 11:00", "Empty until …"), so that nobody knocks at the wrong
+  hour. "I'm on it" and "It is repaired", the latter with what was done and what it cost. Urgent
+  repairs stand above the cleans. A cost typed here goes to the owner where the agreement lets it,
+  and still needs an approval (§8.8).
 - Per task: a header with the place, the window and the next arrival, the manager's note,
   big checklist rows, one-tap "supplies to restock" chips (saved with the task's progress as
   `restock:<item>`, the item in the words the cleaner saw, and shown on the coordinator's card),
   and a "Mark clean · n left" button. Every control is at least 44px tall; going offline,
-  coming back and the queue emptying are announced to screen readers. Checklist item keys are
+  coming back and the queue emptying are announced to screen readers. Where the clean puts the next
+  guest's code on the door, it stands there big and counts among what is left (OPS-16). Checklist item keys are
   made from the label in any script, and fall back to the item's position when two would clash.
 - Per task: checklist (photo-required items enforced), supplies notes, "report
   issue" (creates a `MaintenanceIssue` with photos in ≤3 taps), guest-facing
@@ -192,10 +394,20 @@ A PWA designed for a phone in a stairwell, in the cleaner's language.
   beyond first name).
 - State flow: `assigned` → `accepted` → `on_site` → `done` → `inspected`
   (inspection optional per org).
-- **OPS-6** Fully offline-tolerant: the day's tasks are cached; state updates,
-  photos and issues queue locally and sync on reconnect with visible pending state.
+- A bell tells them of a clean or a repair that was given, moved or taken back, on the phone too
+  when they allow it; a tap opens that day. The page can be put on the Home Screen under its own
+  name, and has a small page of settings: language, notifications, quiet hours, signing out.
+- **OPS-6** Fully offline-tolerant: the day's tasks and repairs are cached; every step shows at
+  once, waits on the phone under the person's own name, and goes out when the signal is back, with the
+  number of waiting updates in sight. Ticks survive the phone closing the page. An update that is
+  refused is said so and holds up only later ones of the same task; one that meets a lapsed sign-in
+  is kept and goes out after signing in again. The service worker serves this page only and keeps
+  nothing of the rest of the site.
 - **OPS-7** Completing a changeover task flips unit status and can trigger the
-  "your place is ready" guest message automatically.
+  "your place is ready" guest message automatically. A finished inspection marks the room as
+  inspected, fresh linen changes nothing. A room that is out of order or out of service stays so
+  after a check-out and after a clean: only whoever put it there, or the end of its repair, puts it
+  back on sale.
 - **OPS-8** Photo evidence is timestamped, geotagged (opt-in), stored per task, and
   retained per the org's dispute-window policy — it is the manager's defence in
   damage disputes and the owner's assurance of quality.
@@ -203,14 +415,32 @@ A PWA designed for a phone in a stairwell, in the cleaner's language.
 ## 8.8 Maintenance
 
 - Issues from cleaners, guests (via portal), owners (via portal) or staff, with
-  severity, category, photos.
+  severity and photos. The product calls them repairs everywhere.
+- **The repairs page** (`/maintenance`) lists what is to be done, the most urgent first, then what
+  was repaired in the last 30 days. Every line says where, who reported it, since when and who is in
+  the room; who repairs it is chosen on the line, saved at once, with undo.
+- From a conversation (MSG-12): the job carries the thread and the booking, the conversation shows
+  its state, and closing it offers the guest a "it is fixed" in their language.
 - Triage on the coordinator's board: assign to `maintenance_tech` or vendor, block
   availability if needed (`UnitBlock`, pushed to channels), track cost.
-- Blocks are entered as first and last night (the block is stored half-open, ending the morning
-  after) on the unit picked, whose property and room type travel with the choice; removing a
-  block asks first.
-- Closing an issue with a cost prompts: **rebill to owner?** → creates an
-  `OwnerExpense` with the receipt attached, flowing to the next statement.
+- **Blocks & unit status** (`/operations/blocks`) lists the nights kept free of guests, now and
+  ahead, and the state of every room. Blocks are entered as first and last night (the block is
+  stored half-open, ending the morning after) with their reason. "Put back on sale" is one press
+  with undo. Nights a guest has are refused, with the guest's name, by the page and by everything
+  else that blocks a room.
+- A room set to "out of order" leaves the sale on every night of the calendar until somebody changes
+  it back, and the page says how many coming stays are still in it.
+- A room kept off sale for a repair is never blocked over a guest: the page says who is in it. When
+  the repair is done, the nights that are left go back on sale (a tick, on by default), and a repair
+  that is done while its room is still off sale is shown at the top of the page until somebody
+  decides.
+- **A cost follows the owner's agreement.** Where repairs are deducted from the owner, saving a cost
+  asks whether the owner pays and submits an `OwnerExpense`
+  ([17 §17.3](./17-owner-management.md#173-expenses)); it reaches the statement after an approval.
+  Another cost corrects the same expense, no cost or "we pay" withdraws it, and once it was approved
+  or rejected the repair no longer touches it. Where the agreement leaves repairs to the manager, the
+  page says so instead of asking.
+- **OPS-10** A repair's cost, outcome and vendor MUST survive every later change of the repair.
 - Recurring preventive tasks (boiler service, filter change) on a schedule. v1.1.
 
 ## 8.9 Folios, charges and invoices
@@ -218,6 +448,21 @@ A PWA designed for a phone in a stairwell, in the cleaner's language.
 Native to us; Channex has no billing concept.
 
 - **Folio per booking**, splittable, transferable between folios.
+- **BILL-1 The bill follows the stay.** For a stay sold here, its fees, extras and taxes are lines
+  of their own from the day it is booked. When its dates, party or terms change, the open lines
+  change with them. A line that is on an invoice is never touched: a second line carries the
+  difference.
+- **BILL-2 A night is posted once.** The daily close posts each night as it passes, under a key of
+  its own. When the price of a posted night changes afterwards (another total is agreed during the
+  stay, a guest leaves early, a channel corrects a booking), the line stays and a second line for
+  the same night says the difference, so yesterday's report still adds up.
+- **BILL-3 One card for the money.** The reservation page says what the stay costs and why, what was
+  paid, what is still to come and when, and what can be done about it, with the reason when
+  something cannot: record a payment, send a payment link, hold a deposit, give a part back, add a
+  charge, take something off. Lines the product writes are named in the reader's language; words
+  somebody typed stand as typed. Writing down money that arrived another way, and asking for money,
+  need `folio:update`; moving money on a card needs `payment:capture` or `payment:refund` and the
+  password again, asked over the page ([02 §2.6](./02-personas-and-rbac.md#26-authentication-and-step-up)).
 - **Charges**: nightly room revenue posting, extras, **tourist/city tax with
   per-jurisdiction rules** (per person per night, age exemptions, caps), cleaning
   fees, damage charges, cancellation and no-show fees.
@@ -230,7 +475,8 @@ Native to us; Channex has no billing concept.
 - **Invoices**: gapless sequential numbering per property (a legal requirement in
   most of Europe), templates, credit notes, PDF + email, multi-currency with the
   rate recorded at posting.
-- **Refunds** require step-up auth and a reason.
+- **Refunds** require step-up auth and a reason, and are entries of their own beside the payment
+  they return ([10 §10.4b](./10-booking-engine.md#104b-payment-rules), PAY-9).
 - **Night audit** (`hotel` kind) / **daily close** (STR kinds): posts revenue,
   rolls the business date, flags unbalanced folios, feeds the daily report.
   Idempotent and re-runnable.
@@ -240,8 +486,8 @@ Native to us; Channex has no billing concept.
 Everything above applies; additionally, `hotel` properties get:
 
 - **Today board**: arrivals, departures, in-house, with one-click check-in/out.
-- **Room rack**: rooms × 14 days, occupied/arriving/departing/blocked/dirty, with
-  drag-and-drop moves.
+- **Room rack**: rooms × 14 days, occupied/arriving/departing/blocked/dirty. Moving a guest is
+  done on the calendar, which has the same rows with prices above them (CAL-12).
 - Registration cards, walk-in creation at the desk, shift handover notes with
   acknowledgement.
 - Housekeeping runs on the same `TurnoverTask` model with corridor-style boards
@@ -257,17 +503,24 @@ one booking-creation code path, ever.
 The staff form (design canvas, November 2026) has three numbered sections, **1 · Where and
 when** (property, room / unit with its sleeping capacity, dates, party), **2 · Guest** (one
 **Full name** box split server-side into given name and surname, email, phone, language) and
-**3 · Price and payment** (rate plan, a **Total** that overrides the rate plan's price, spread
-over the nights in proportion and in whole minor units, the source, whether the money is
-already in, recorded on the folio as a payment, and an internal note), with a summary that
-stays in view: nightly lines, total, what the payment rules ask for now, **Create
-reservation** and **Cancel**. The availability check under section 1 is the same check the
-create runs ("Available. 3 nights · minimum stay 2 · …" or the reasons it is not). Typing a
+**3 · Price and payment** (rate plan, every fee, tax and discount the website would charge, each of
+which can be left off this booking, a **Total** that stands for everything the guest pays and is
+spread back over the nights in whole minor units, the source, how it is paid, and an internal
+note), with a summary that stays in view: nightly lines, charges, total, when each amount is due,
+**Create reservation** and **Cancel**. It is paid by the payment rules, all at once or not at all
+until arrival, with a payment link mailed when an amount falls due or not, or it is written down as
+already paid. The guest gets the same confirmation a booking on the website gets (BE-7), and
+`quote_stay` gives Claude and the API the same price. The availability check under section 1 is the same check the
+create runs ("Available. 3 nights · minimum stay 2 · …" or the reasons it is not). A night the
+booking rules keep from guests ([06 §6.4](./06-inventory-and-rates.md)) is a remark, like a minimum
+stay: the form names it and staff can go on. Typing a
 name looks up returning guests (sealed names, so `booking:read_pii`, audited) and picking one
 fills the contact and language (an ARIA combobox: Up/Down, Enter, Esc). Create is off while
 the check says the stay cannot be sold; a failed create says why next to the button, field by
-field, in the host's language. The form is prefilled from `propertyId`, `arrivalDate`,
-`departureDate` and `guest` in the URL (the calendar and the command palette), and a `guest`
+field, in the host's language. Where the type has several rooms, **Room number** lists them, free ones first, with "Choose
+later"; a room that is taken is refused before anything is written, by name. The form is
+prefilled from `propertyId`, `roomTypeId`, `unitId`, `arrivalDate`, `departureDate` and `guest`
+in the URL (the calendar, a room on it, and the command palette), and a `guest`
 that matches exactly one returning guest selects them. Persona: `reservations_agent`.
 
 **Owner stays** are created as `UnitBlock`s of reason `owner_stay` (by staff or by
@@ -279,7 +532,12 @@ appear on the statement per the agreement (free, at cost, or at a configured rat
 - An OTA booking is visible within 30 seconds, with turnover tasks generated and
   availability decremented, no manual step.
 - A same-day changeover that loses its cleaner is escalated within minutes, not
-  discovered at check-in.
+  discovered at check-in: on the phone of the people who can give it to somebody.
+- Somebody invited as a cleaner can be given a clean, and hears of it, without any other setup.
+- A booking that is cancelled and followed by another one leaves exactly one clean on the board, on
+  the day the new guest leaves.
+- "Water the plants" for one place is added in under a minute, by somebody who has never seen the
+  page, and stands on the cleaner's phone at the next clean there.
 - A cleaner with no signal for an hour loses zero updates and zero photos.
 - A date modification regenerates tasks and rotates the door code without human
   intervention, and the timeline shows it did.

@@ -2,85 +2,34 @@ import { and, eq, sql } from "drizzle-orm";
 import {
   Id,
   LocalDate,
+  OTA_CHANNELS,
+  usualCommissionBps,
   type DailyFact,
   type Snapshot,
   type ChannelRow,
   type AlertCandidate,
+  type AlertParams,
 } from "@pms/core";
 import * as s from "../schema/index.js";
-import { rawRows, type Tx } from "../tenant.js";
+import { rawRows, uuids, type Tx } from "../tenant.js";
+import { askNews } from "./outbox.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
-
-interface BookingPointer {
-  bookingId: string;
-  propertyTitle: string;
-  channel: string | null;
-  arrivalDate: string;
-  nights: number;
-}
-
-/** The details Today writes under its numbers and in its "Needs you" rows. */
-export interface TodayDetails {
-  /** Whether the organization has ever had a booking: until then Today is the first-run checklist. */
-  anyBooking: boolean;
-  arrivalsFormsDone: number;
-  sameDayChangeovers: number;
-  revenueSameDayLastWeekMinor: number;
-  /** When a channel last accepted a push from us (the newest synced night). */
-  lastSyncAt: string | null;
-  /** When the longest-waiting guest message past its target arrived. */
-  oldestBreachingSince: string | null;
-  /** The portfolio's city when every property is in one. */
-  city: string | null;
-  unmapped: BookingPointer | null;
-  unassigned: BookingPointer | null;
-  changeoverNoCleaner: {
-    count: number;
-    first: { propertyTitle: string; from: string; to: string } | null;
-  };
-  failedPayouts: {
-    count: number;
-    first: {
-      ownerName: string;
-      amountMinor: number;
-      currency: string;
-      reason: string | null;
-    } | null;
-  };
-  statementsToReview: {
-    count: number;
-    first: {
-      statementId: string;
-      ownerName: string;
-      netDueMinor: number | null;
-      currency: string;
-      periodFrom: string;
-    } | null;
-  };
-  arrivals: Array<{
-    bookingId: string;
-    formDone: boolean;
-    arrivalTime: string | null;
-    codeSent: boolean;
-    adults: number;
-  }>;
-}
-const uuids = (ids: readonly string[]) =>
-  ids.length === 0
-    ? sql`array[]::uuid[]`
-    : sql`array[${sql.join(
-        ids.map((id) => sql`${id}::uuid`),
-        sql`, `,
-      )}]`;
 
 /** OTA names normalised in SQL exactly as `providerCode` does in core, so facts and screens agree. */
 const CHANNEL_SQL = sql`case
   when b.ota_name is null or lower(b.ota_name) in ('', 'direct', 'staff', 'manual', 'website', 'phone', 'walk-in', 'walk_in') then 'direct'
   when lower(b.ota_name) like '%booking%' then 'booking_com'
   when lower(b.ota_name) like '%airbnb%' then 'airbnb'
-  when lower(b.ota_name) like '%expedia%' or lower(b.ota_name) like '%hotels.com%' or lower(b.ota_name) like '%vrbo%' then 'expedia'
+  when lower(b.ota_name) like '%vrbo%' or lower(b.ota_name) like '%homeaway%' then 'vrbo'
+  when lower(b.ota_name) like '%expedia%' or lower(b.ota_name) like '%hotels.com%' then 'expedia'
   else regexp_replace(lower(b.ota_name), '[^a-z0-9]+', '_', 'g') end`;
+
+/** What the channel usually keeps, in basis points, for a booking that does not say. */
+const USUAL_COMMISSION_SQL = sql`(case ${CHANNEL_SQL} ${sql.join(
+  OTA_CHANNELS.map((c) => sql.raw(`when '${c}' then ${String(usualCommissionBps(c))}`)),
+  sql` `,
+)} else 0 end)`;
 
 export interface DailyFactRow extends DailyFact {
   propertyId: string;
@@ -105,6 +54,8 @@ export interface AlertRow {
   title: string;
   detail: string;
   link: string;
+  /** What the sentence is made of; null on alerts from before it was kept. */
+  params: AlertParams | null;
   state: string;
   raisedOn: string;
   createdAt: string;
@@ -132,8 +83,8 @@ export class DrizzleAnalyticsRepository {
       sql`delete from fact_room_night where org_id = ${this.orgId} and date >= ${from} and date <= ${to}`,
     );
     const nights = await this.tx.execute(sql`
-      insert into fact_room_night (org_id, property_id, booking_id, date, room_type_id, channel, status, room_revenue_minor, commission_minor, commission_estimated, withheld_tax_minor, lead_days, is_direct, currency)
-      select b.org_id, b.property_id, b.id, d.date, min(d.room_type_id::text)::uuid,
+      insert into fact_room_night (org_id, property_id, booking_id, date, room_type_id, rooms, channel, status, room_revenue_minor, commission_minor, commission_estimated, withheld_tax_minor, lead_days, is_direct, currency)
+      select b.org_id, b.property_id, b.id, d.date, min(d.room_type_id::text)::uuid, count(*)::int as rooms,
              ${CHANNEL_SQL} as channel,
              case when b.status = 'cancelled' or bool_and(d.status = 'cancelled') then 'cancelled'
                   when exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show') then 'no_show'
@@ -148,8 +99,8 @@ export class DrizzleAnalyticsRepository {
       from booking b
       join booking_room br on br.booking_id = b.id
       join booking_room_day d on d.booking_room_id = br.id
-      left join lateral (select case ${CHANNEL_SQL} when 'booking_com' then round(b.total_amount_minor * 0.15) when 'airbnb' then round(b.total_amount_minor * 0.03) when 'expedia' then round(b.total_amount_minor * 0.18) else 0 end as minor) est on true
-      left join lateral (select coalesce(sum(round((t->>'amount')::numeric * 100)), 0) as minor from booking_revision r, jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t where r.id = b.last_revision_id and (t->>'withheldByOta')::boolean) wt on true
+      left join lateral (select round(b.total_amount_minor * ${USUAL_COMMISSION_SQL} / 10000.0) as minor) est on true
+      left join lateral (select coalesce(sum((t->>'amount')::numeric), 0) as minor from booking_revision r, jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t where r.channex_revision_id = b.last_revision_id::text and (t->>'withheldByOta')::boolean) wt on true
       where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and d.date >= ${from} and d.date <= ${to}
       group by b.id, d.date, est.minor, wt.minor`);
     await this.tx.execute(
@@ -171,24 +122,44 @@ export class DrizzleAnalyticsRepository {
     await this.tx.execute(
       sql`delete from agg_daily_kpi where org_id = ${this.orgId} and date >= ${from} and date <= ${to}`,
     );
+    // one pass over each table, then a join per property and day: 200 places × 400 days stay quick
     const days = await this.tx.execute(sql`
       insert into agg_daily_kpi (org_id, property_id, date, rooms_available, rooms_sold, room_revenue_minor, total_revenue_minor, commission_minor, withheld_tax_minor, bookings_created, cancellations, arrivals, no_shows, direct_nights, currency, computed_at)
-      select p.org_id, p.id, dd.date,
-             greatest(0, coalesce((select sum(rt.count_of_rooms) from room_type rt where rt.property_id = p.id), 0)
-               - coalesce((select count(*) from unit_block ub where ub.property_id = p.id and ub.cancelled_at is null and ub.reduces_availability and ub.reason in ('maintenance', 'renovation') and ub.date_from <= dd.date and ub.date_to > dd.date), 0)) as rooms_available,
-             coalesce((select count(*) from fact_room_night f where f.property_id = p.id and f.date = dd.date and f.status = 'confirmed'), 0),
-             coalesce((select sum(f.room_revenue_minor) from fact_room_night f where f.property_id = p.id and f.date = dd.date and f.status = 'confirmed'), 0),
-             coalesce((select sum(f.room_revenue_minor) from fact_room_night f where f.property_id = p.id and f.date = dd.date and f.status = 'confirmed'), 0)
-               + coalesce((select sum(fl.amount_minor) from folio_line fl join folio fo on fo.id = fl.folio_id where fo.property_id = p.id and fl.date = dd.date and fl.kind not in ('room', 'room_revenue', 'payment', 'deposit')), 0),
-             coalesce((select sum(f.commission_minor) from fact_room_night f where f.property_id = p.id and f.date = dd.date and f.status = 'confirmed'), 0),
-             coalesce((select sum(f.withheld_tax_minor) from fact_room_night f where f.property_id = p.id and f.date = dd.date and f.status = 'confirmed'), 0),
-             coalesce((select count(*) from fact_booking fb where fb.property_id = p.id and fb.booked_date = dd.date), 0),
-             coalesce((select count(*) from fact_booking fb where fb.property_id = p.id and fb.cancelled_date = dd.date), 0),
-             coalesce((select count(*) from fact_booking fb where fb.property_id = p.id and fb.arrival_date = dd.date and fb.status <> 'cancelled'), 0),
-             coalesce((select count(*) from fact_booking fb where fb.property_id = p.id and fb.arrival_date = dd.date and fb.status = 'no_show'), 0),
-             coalesce((select count(*) from fact_room_night f where f.property_id = p.id and f.date = dd.date and f.status = 'confirmed' and f.is_direct), 0),
-             p.currency, now()
-      from property p cross join (select generate_series(${from}::date, ${to}::date, interval '1 day')::date as date) dd
+      with d as (select generate_series(${from}::date, ${to}::date, interval '1 day')::date as date),
+        rooms as (select property_id, sum(count_of_rooms) as n from room_type where org_id = ${this.orgId} group by 1),
+        closed as (
+          select ub.property_id, d.date, count(*) as n from unit_block ub join d on d.date >= ub.date_from and d.date < ub.date_to
+          where ub.org_id = ${this.orgId} and ub.cancelled_at is null and ub.reduces_availability and ub.reason in ('maintenance', 'renovation') group by 1, 2),
+        night as (
+          select property_id, date, sum(rooms) as sold, sum(room_revenue_minor) as revenue, sum(commission_minor) as commission,
+            sum(withheld_tax_minor) as withheld, sum(rooms) filter (where is_direct) as direct
+          from fact_room_night where org_id = ${this.orgId} and date >= ${from} and date <= ${to} and status = 'confirmed' group by 1, 2),
+        extra as (
+          select fo.property_id, fl.date, sum(fl.amount_minor) as minor from folio_line fl join folio fo on fo.id = fl.folio_id
+          where fo.org_id = ${this.orgId} and fl.date >= ${from} and fl.date <= ${to} and fl.kind not in ('room', 'room_revenue', 'payment', 'deposit') group by 1, 2),
+        booked as (
+          select property_id, booked_date as date, count(*) as n from fact_booking
+          where org_id = ${this.orgId} and booked_date >= ${from} and booked_date <= ${to} group by 1, 2),
+        gone as (
+          select property_id, cancelled_date as date, count(*) as n from fact_booking
+          where org_id = ${this.orgId} and cancelled_date >= ${from} and cancelled_date <= ${to} group by 1, 2),
+        came as (
+          select property_id, arrival_date as date, count(*) filter (where status <> 'cancelled') as n, count(*) filter (where status = 'no_show') as absent
+          from fact_booking where org_id = ${this.orgId} and arrival_date >= ${from} and arrival_date <= ${to} group by 1, 2)
+      select p.org_id, p.id, d.date,
+             greatest(0, coalesce(rooms.n, 0) - coalesce(closed.n, 0)),
+             coalesce(night.sold, 0), coalesce(night.revenue, 0), coalesce(night.revenue, 0) + coalesce(extra.minor, 0),
+             coalesce(night.commission, 0), coalesce(night.withheld, 0),
+             coalesce(booked.n, 0), coalesce(gone.n, 0), coalesce(came.n, 0), coalesce(came.absent, 0),
+             coalesce(night.direct, 0), p.currency, now()
+      from property p cross join d
+      left join rooms on rooms.property_id = p.id
+      left join closed on closed.property_id = p.id and closed.date = d.date
+      left join night on night.property_id = p.id and night.date = d.date
+      left join extra on extra.property_id = p.id and extra.date = d.date
+      left join booked on booked.property_id = p.id and booked.date = d.date
+      left join gone on gone.property_id = p.id and gone.date = d.date
+      left join came on came.property_id = p.id and came.date = d.date
       where p.org_id = ${this.orgId} and p.archived_at is null`);
     const count = (r: unknown) =>
       num((r as { rowCount?: number }).rowCount ?? (Array.isArray(r) ? r.length : 0));
@@ -286,7 +257,7 @@ export class DrizzleAnalyticsRepository {
       estimated: boolean;
     }>(
       this.tx,
-      sql`select channel, count(*)::int as nights, sum(room_revenue_minor) as revenue, sum(commission_minor) as commission, bool_or(commission_estimated) as estimated
+      sql`select channel, sum(rooms)::int as nights, sum(room_revenue_minor) as revenue, sum(commission_minor) as commission, bool_or(commission_estimated) as estimated
           from fact_room_night where org_id = ${this.orgId} and status = 'confirmed' and date >= ${from} and date < ${to} ${propertyIds ? sql`and property_id = any(${uuids(propertyIds)})` : sql``} group by channel order by nights desc`,
     );
     return rows.map((r) => ({
@@ -298,10 +269,14 @@ export class DrizzleAnalyticsRepository {
     }));
   }
 
-  async leadTimes(from: string, to: string): Promise<Array<{ channel: string; leadDays: number }>> {
+  async leadTimes(
+    from: string,
+    to: string,
+    propertyIds?: string[] | null,
+  ): Promise<Array<{ channel: string; leadDays: number }>> {
     const rows = await rawRows<{ channel: string; lead_days: number }>(
       this.tx,
-      sql`select channel, lead_days from fact_booking where org_id = ${this.orgId} and booked_date >= ${from} and booked_date < ${to} and status <> 'cancelled'`,
+      sql`select channel, lead_days from fact_booking where org_id = ${this.orgId} and booked_date >= ${from} and booked_date < ${to} and status <> 'cancelled' ${propertyIds ? sql`and property_id = any(${uuids(propertyIds)})` : sql``}`,
     );
     return rows.map((r) => ({ channel: r.channel, leadDays: num(r.lead_days) }));
   }
@@ -391,306 +366,6 @@ export class DrizzleAnalyticsRepository {
       sql`select (extract(year from age(max(snapshot_date), min(snapshot_date))) * 12 + extract(month from age(max(snapshot_date), min(snapshot_date))))::int as months from otb_snapshot where org_id = ${this.orgId}`,
     );
     return num(r?.months);
-  }
-
-  // ---- today (realtime deltas off operational tables) -----------------------------------------
-
-  async today(
-    today: string,
-    propertyIds?: string[] | null,
-  ): Promise<{
-    arrivals: number;
-    departures: number;
-    inHouse: number;
-    occupancyTonightBps: number | null;
-    roomsAvailable: number;
-    roomsSoldTonight: number;
-    revenueTodayMinor: number;
-    recentBookings: Array<{
-      id: string;
-      propertyTitle: string;
-      channel: string;
-      arrivalDate: string;
-      departureDate: string;
-      totalMinor: number;
-      currency: string;
-      createdAt: string;
-    }>;
-  }> {
-    const scope = propertyIds ? sql`and b.property_id = any(${uuids(propertyIds)})` : sql``;
-    const [c] = await rawRows<{
-      arrivals: number;
-      departures: number;
-      in_house: number;
-      revenue: number;
-    }>(
-      this.tx,
-      sql`select count(*) filter (where b.arrival_date = ${today} and b.status <> 'cancelled')::int as arrivals,
-                 count(*) filter (where b.departure_date = ${today} and b.status <> 'cancelled')::int as departures,
-                 count(*) filter (where b.arrival_date <= ${today} and b.departure_date > ${today} and b.status <> 'cancelled')::int as in_house,
-                 coalesce((select sum(d.amount_minor) from booking_room_day d join booking_room br on br.id = d.booking_room_id join booking b2 on b2.id = br.booking_id where b2.org_id = ${this.orgId} and b2.status <> 'cancelled' and d.status = 'confirmed' and d.date = ${today} ${propertyIds ? sql`and b2.property_id = any(${uuids(propertyIds)})` : sql``}), 0) as revenue
-          from booking b where b.org_id = ${this.orgId} ${scope}`,
-    );
-    const [inv] = await rawRows<{ available: number }>(
-      this.tx,
-      sql`select coalesce(sum(rt.count_of_rooms), 0)::int as available from room_type rt join property p on p.id = rt.property_id where p.org_id = ${this.orgId} and p.archived_at is null ${propertyIds ? sql`and p.id = any(${uuids(propertyIds)})` : sql``}`,
-    );
-    const recent = await rawRows<{
-      id: string;
-      property_title: string;
-      ota_name: string | null;
-      arrival_date: string;
-      departure_date: string;
-      total_amount_minor: number;
-      currency: string;
-      created_at: string;
-    }>(
-      this.tx,
-      sql`select b.id, p.title as property_title, b.ota_name, b.arrival_date::text, b.departure_date::text, b.total_amount_minor, b.currency, b.created_at::text from booking b join property p on p.id = b.property_id
-          where b.org_id = ${this.orgId} and b.created_at > now() - interval '24 hours' ${scope} order by b.created_at desc limit 20`,
-    );
-    const sold = num(c?.in_house);
-    const available = num(inv?.available);
-    return {
-      arrivals: num(c?.arrivals),
-      departures: num(c?.departures),
-      inHouse: sold,
-      roomsAvailable: available,
-      roomsSoldTonight: sold,
-      occupancyTonightBps: available > 0 ? Math.round((sold * 10_000) / available) : null,
-      revenueTodayMinor: num(c?.revenue),
-      recentBookings: recent.map((r) => ({
-        id: r.id,
-        propertyTitle: r.property_title,
-        channel: r.ota_name ?? "direct",
-        arrivalDate: r.arrival_date,
-        departureDate: r.departure_date,
-        totalMinor: num(r.total_amount_minor),
-        currency: r.currency,
-        createdAt: r.created_at,
-      })),
-    };
-  }
-
-  /**
-   * What Today writes under each number and row (design canvas, November 2026): how many arrivals
-   * have their check-in form done, same-day changeovers, revenue on the same weekday last week,
-   * when a channel last accepted a push, and the first item behind each "Needs you" count so the
-   * row can say which booking, owner or property it means.
-   */
-  async todayDetails(today: string, propertyIds?: string[] | null): Promise<TodayDetails> {
-    const pscope = (col: string) =>
-      propertyIds ? sql`and ${sql.raw(col)} = any(${uuids(propertyIds)})` : sql``;
-    const [c] = await rawRows<{
-      forms_done: number;
-      changeovers: number;
-      revenue_last_week: number;
-      last_sync: string | null;
-      oldest_breaching: string | null;
-      changeover_no_cleaner: number;
-      failed_payouts: number;
-      statements_to_review: number;
-      any_booking: boolean;
-    }>(
-      this.tx,
-      sql`select
-        (select count(*) from booking b join pre_checkin pc on pc.booking_id = b.id where b.org_id = ${this.orgId} and b.status <> 'cancelled' and b.arrival_date = ${today} and pc.completed_at is not null ${pscope("b.property_id")})::int as forms_done,
-        (select count(*) from turnover_task t where t.org_id = ${this.orgId} and t.date = ${today} and t.is_same_day and t.cancelled_at is null ${pscope("t.property_id")})::int as changeovers,
-        coalesce((select sum(d.amount_minor) from booking_room_day d join booking_room br on br.id = d.booking_room_id join booking b on b.id = br.booking_id where b.org_id = ${this.orgId} and b.status <> 'cancelled' and d.status = 'confirmed' and d.date = ${today}::date - 7 ${pscope("b.property_id")}), 0)::bigint as revenue_last_week,
-        greatest((select max(synced_at) from rate_day where org_id = ${this.orgId}), (select max(synced_at) from availability_day where org_id = ${this.orgId}))::text as last_sync,
-        (select min(last_inbound_at)::text from message_thread where org_id = ${this.orgId} and state = 'open' and last_inbound_at is not null and (last_outbound_at is null or last_outbound_at < last_inbound_at)) as oldest_breaching,
-        (select count(*) from turnover_task t where t.org_id = ${this.orgId} and t.date = ${today} and t.is_same_day and t.cancelled_at is null and t.assignee_id is null and t.crew_id is null ${pscope("t.property_id")})::int as changeover_no_cleaner,
-        (select count(*) from owner_payout where org_id = ${this.orgId} and state = 'failed')::int as failed_payouts,
-        (select count(*) from owner_statement where org_id = ${this.orgId} and state = 'draft')::int as statements_to_review,
-        exists (select 1 from booking where org_id = ${this.orgId}) as any_booking`,
-    );
-    const first = async <T>(q: ReturnType<typeof sql>): Promise<T | null> =>
-      ((await rawRows<T & Record<string, unknown>>(this.tx, q))[0] as T | undefined) ?? null;
-    const unmapped = await first<{
-      property_title: string;
-      ota_name: string | null;
-      arrival_date: string;
-      nights: number;
-      id: string;
-    }>(
-      sql`select b.id, p.title as property_title, b.ota_name, b.arrival_date::text, (b.departure_date - b.arrival_date)::int as nights
-          from booking b join property p on p.id = b.property_id
-          where b.org_id = ${this.orgId} and b.mapping_state <> 'mapped' and b.status <> 'cancelled' ${pscope("b.property_id")}
-          order by b.arrival_date limit 1`,
-    );
-    const unassigned = await first<{
-      property_title: string;
-      ota_name: string | null;
-      arrival_date: string;
-      nights: number;
-      id: string;
-    }>(
-      sql`select b.id, p.title as property_title, b.ota_name, b.arrival_date::text, (b.departure_date - b.arrival_date)::int as nights
-          from booking b join booking_room br on br.booking_id = b.id join property p on p.id = b.property_id
-          where b.org_id = ${this.orgId} and b.status <> 'cancelled' and p.kind <> 'single_unit' and br.assigned_unit_id is null
-            and b.arrival_date >= ${today} and b.arrival_date < ${today}::date + 7 ${pscope("b.property_id")}
-          order by b.arrival_date limit 1`,
-    );
-    const changeover = await first<{
-      property_title: string;
-      window_from: string;
-      window_to: string;
-    }>(
-      sql`select p.title as property_title, t.window_from::text, t.window_to::text
-          from turnover_task t join property p on p.id = t.property_id
-          where t.org_id = ${this.orgId} and t.date = ${today} and t.is_same_day and t.cancelled_at is null and t.assignee_id is null and t.crew_id is null ${pscope("t.property_id")}
-          order by t.window_from limit 1`,
-    );
-    const payout = await first<{
-      owner_name: string;
-      amount_minor: number;
-      currency: string;
-      failure_reason: string | null;
-    }>(
-      sql`select o.name as owner_name, op.amount_minor, op.currency, op.failure_reason
-          from owner_payout op join owner o on o.id = op.owner_id
-          where op.org_id = ${this.orgId} and op.state = 'failed' order by op.updated_at desc limit 1`,
-    );
-    const statement = await first<{
-      id: string;
-      owner_name: string;
-      net_due: number | null;
-      currency: string;
-      period_from: string;
-    }>(
-      sql`select st.id, o.name as owner_name, (st.totals->>'netDue')::bigint as net_due, st.currency, st.period_from::text
-          from owner_statement st join owner o on o.id = st.owner_id
-          where st.org_id = ${this.orgId} and st.state = 'draft' order by st.period_from desc limit 1`,
-    );
-    const arrivals = await rawRows<{
-      booking_id: string;
-      form_done: boolean;
-      arrival_time: string | null;
-      code_sent: boolean;
-      adults: number;
-    }>(
-      this.tx,
-      sql`select b.id as booking_id,
-                 coalesce((select sum(coalesce((br.occupancy->>'adults')::int, 0)) from booking_room br where br.booking_id = b.id), 0)::int as adults,
-                 (pc.completed_at is not null) as form_done,
-                 pc.arrival_time,
-                 exists (select 1 from access_credential ac where ac.booking_id = b.id and ac.revoked_at is null and ac.delivery_state = 'delivered') as code_sent
-          from booking b left join pre_checkin pc on pc.booking_id = b.id
-          where b.org_id = ${this.orgId} and b.status <> 'cancelled' and b.arrival_date = ${today} ${pscope("b.property_id")}`,
-    );
-    const [city] = await rawRows<{ city: string | null; n: number }>(
-      this.tx,
-      sql`select max(address->>'city') as city, count(distinct nullif(address->>'city', ''))::int as n
-          from property where org_id = ${this.orgId} and archived_at is null ${pscope("id")}`,
-    );
-    return {
-      anyBooking: Boolean(c?.any_booking),
-      arrivalsFormsDone: num(c?.forms_done),
-      sameDayChangeovers: num(c?.changeovers),
-      revenueSameDayLastWeekMinor: num(c?.revenue_last_week),
-      lastSyncAt: c?.last_sync ?? null,
-      oldestBreachingSince: c?.oldest_breaching ?? null,
-      city: city && num(city.n) === 1 ? (city.city ?? null) : null,
-      unmapped: unmapped
-        ? {
-            bookingId: unmapped.id,
-            propertyTitle: unmapped.property_title,
-            channel: unmapped.ota_name,
-            arrivalDate: unmapped.arrival_date,
-            nights: num(unmapped.nights),
-          }
-        : null,
-      unassigned: unassigned
-        ? {
-            bookingId: unassigned.id,
-            propertyTitle: unassigned.property_title,
-            channel: unassigned.ota_name,
-            arrivalDate: unassigned.arrival_date,
-            nights: num(unassigned.nights),
-          }
-        : null,
-      changeoverNoCleaner: {
-        count: num(c?.changeover_no_cleaner),
-        first: changeover
-          ? {
-              propertyTitle: changeover.property_title,
-              from: changeover.window_from,
-              to: changeover.window_to,
-            }
-          : null,
-      },
-      failedPayouts: {
-        count: num(c?.failed_payouts),
-        first: payout
-          ? {
-              ownerName: payout.owner_name,
-              amountMinor: num(payout.amount_minor),
-              currency: payout.currency,
-              reason: payout.failure_reason,
-            }
-          : null,
-      },
-      statementsToReview: {
-        count: num(c?.statements_to_review),
-        first: statement
-          ? {
-              statementId: statement.id,
-              ownerName: statement.owner_name,
-              netDueMinor: statement.net_due === null ? null : num(statement.net_due),
-              currency: statement.currency,
-              periodFrom: statement.period_from,
-            }
-          : null,
-      },
-      arrivals: arrivals.map((a) => ({
-        bookingId: a.booking_id,
-        formDone: Boolean(a.form_done),
-        arrivalTime: a.arrival_time,
-        codeSent: Boolean(a.code_sent),
-        adults: num(a.adults),
-      })),
-    };
-  }
-
-  /** The action queue (spec 11 §11.2): what needs a human now. */
-  async actionQueue(today: string): Promise<{
-    unmapped: number;
-    failedCells: number;
-    conflictedCells: number;
-    pendingCells: number;
-    unassignedArrivals: number;
-    breachingMessages: number;
-    unackedRevisions: number;
-    openAlerts: number;
-    expiringCards: number;
-    openDisputes: number;
-  }> {
-    const [r] = await rawRows<Record<string, number>>(
-      this.tx,
-      sql`select
-        (select count(*) from booking where org_id = ${this.orgId} and mapping_state <> 'mapped' and status <> 'cancelled')::int as unmapped,
-        (select count(*) from rate_day where org_id = ${this.orgId} and sync_state = 'failed')::int + (select count(*) from availability_day where org_id = ${this.orgId} and sync_state = 'failed')::int as failed_cells,
-        (select count(*) from rate_day where org_id = ${this.orgId} and sync_state = 'conflicted')::int + (select count(*) from availability_day where org_id = ${this.orgId} and sync_state = 'conflicted')::int as conflicted_cells,
-        (select count(*) from rate_day where org_id = ${this.orgId} and sync_state = 'pending')::int + (select count(*) from availability_day where org_id = ${this.orgId} and sync_state = 'pending')::int as pending_cells,
-        (select count(*) from booking b join booking_room br on br.booking_id = b.id join property p on p.id = b.property_id where b.org_id = ${this.orgId} and b.status <> 'cancelled' and p.kind <> 'single_unit' and br.assigned_unit_id is null and b.arrival_date >= ${today} and b.arrival_date < ${today}::date + 7)::int as unassigned_arrivals,
-        (select count(*) from message_thread where org_id = ${this.orgId} and state = 'open' and first_response_due_at < now() and (last_outbound_at is null or last_outbound_at < last_inbound_at))::int as breaching_messages,
-        (select count(*) from booking_revision where org_id = ${this.orgId} and acked_at is null and received_at < now() - interval '15 minutes')::int as unacked_revisions,
-        (select count(*) from alert where org_id = ${this.orgId} and state = 'open')::int as open_alerts,
-        (select count(*) from payment_instrument where org_id = ${this.orgId} and vcc_effective_to is not null and vcc_effective_to < now() + interval '7 days' and vcc_effective_to > now())::int as expiring_cards,
-        (select count(*) from owner_statement where org_id = ${this.orgId} and dispute_state = 'open')::int as open_disputes`,
-    );
-    return {
-      unmapped: num(r?.unmapped),
-      failedCells: num(r?.failed_cells),
-      conflictedCells: num(r?.conflicted_cells),
-      pendingCells: num(r?.pending_cells),
-      unassignedArrivals: num(r?.unassigned_arrivals),
-      breachingMessages: num(r?.breaching_messages),
-      unackedRevisions: num(r?.unacked_revisions),
-      openAlerts: num(r?.open_alerts),
-      expiringCards: num(r?.expiring_cards),
-      openDisputes: num(r?.open_disputes),
-    };
   }
 
   // ---- alert inputs (spec 11 §11.4) -----------------------------------------------------------------
@@ -870,6 +545,7 @@ export class DrizzleAnalyticsRepository {
       propertyId: string;
       propertyTitle: string;
       period: string;
+      currency: string;
       statementMinor: number;
       reportMinor: number;
     }>
@@ -878,13 +554,14 @@ export class DrizzleAnalyticsRepository {
       id: string;
       property_id: string;
       title: string;
+      currency: string;
       period_from: string;
       billed: number;
       restated: number;
       report: number;
     }>(
       this.tx,
-      sql`select st.id, st.property_id, p.title, st.period_from::text,
+      sql`select st.id, st.property_id, p.title, st.currency, st.period_from::text,
              coalesce((select sum(l.amount_minor) from owner_statement_line l where l.statement_id = st.id and l.kind = 'booking_revenue'), 0) as billed,
              coalesce((select sum(l.amount_minor) from owner_statement_line l join owner_statement st2 on st2.id = l.statement_id where st2.agreement_key = st.agreement_key and st2.state <> 'void' and l.kind = 'adjustment' and l.basis->>'originStatementId' = st.id::text), 0) as restated,
              coalesce((select sum(f.room_revenue_minor) from fact_room_night f where f.property_id = st.property_id and f.status = 'confirmed' and f.date >= st.period_from and f.date < st.period_to), 0) as report
@@ -897,6 +574,7 @@ export class DrizzleAnalyticsRepository {
       propertyId: r.property_id,
       propertyTitle: r.title,
       period: r.period_from.slice(0, 7),
+      currency: r.currency,
       statementMinor: num(r.billed) + num(r.restated),
       reportMinor: num(r.report),
     }));
@@ -911,7 +589,21 @@ export class DrizzleAnalyticsRepository {
         this.tx,
         sql`select id from alert where org_id = ${this.orgId} and type = ${c.type} and key = ${c.key} and state in ('open', 'acknowledged') limit 1`,
       );
-      if (open) continue; // ALRT-1: one live alert per condition
+      if (open) {
+        // ALRT-1: one live alert per condition. Its words follow the facts: the empty nights of
+        // Monday are not the empty nights of Thursday
+        await this.tx
+          .update(s.alert)
+          .set({
+            severity: c.severity,
+            title: c.title,
+            detail: c.detail,
+            link: c.link,
+            params: c.params ?? null,
+          })
+          .where(eq(s.alert.id, open.id));
+        continue;
+      }
       const rows = await this.tx
         .insert(s.alert)
         .values({
@@ -924,6 +616,7 @@ export class DrizzleAnalyticsRepository {
           title: c.title,
           detail: c.detail,
           link: c.link,
+          params: c.params ?? null,
           raisedOn: today,
         })
         .onConflictDoNothing({
@@ -932,6 +625,9 @@ export class DrizzleAnalyticsRepository {
         .returning({ id: s.alert.id });
       raised += rows.length;
     }
+    // nights a channel refused are told; the other conditions wait on the alerts page
+    if (candidates.some((c) => c.type === "sync_degraded" && c.severity === "critical"))
+      await askNews(this.tx, this.orgId);
     return raised;
   }
 
@@ -945,12 +641,13 @@ export class DrizzleAnalyticsRepository {
       title: string;
       detail: string;
       link: string;
+      params: AlertParams | null;
       state: string;
       raised_on: string;
       created_at: string;
     }>(
       this.tx,
-      sql`select id, property_id, type, key, severity, title, detail, link, state, raised_on::text, created_at::text from alert where org_id = ${this.orgId} ${state ? sql`and state = ${state}` : sql``} order by case severity when 'critical' then 0 when 'warning' then 1 else 2 end, created_at desc limit ${limit}`,
+      sql`select id, property_id, type, key, severity, title, detail, link, params, state, raised_on::text, created_at::text from alert where org_id = ${this.orgId} ${state ? sql`and state = ${state}` : sql``} order by case severity when 'critical' then 0 when 'warning' then 1 else 2 end, created_at desc limit ${limit}`,
     );
     return rows.map((r) => ({
       id: r.id,
@@ -961,6 +658,7 @@ export class DrizzleAnalyticsRepository {
       title: r.title,
       detail: r.detail,
       link: r.link,
+      params: r.params,
       state: r.state,
       raisedOn: r.raised_on,
       createdAt: r.created_at,

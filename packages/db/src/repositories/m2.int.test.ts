@@ -6,13 +6,8 @@ import { withoutTenant, withTenant } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzlePropertyRepository } from "./properties.js";
 import { DrizzleChannelRepository } from "./channels.js";
-import {
-  applyCountChange,
-  checkCellVersions,
-  cellStatesSince,
-  loadGrid,
-  medianRate,
-} from "./calendar.js";
+import { DrizzleAriStore } from "./ari.js";
+import { checkCellVersions, cellStatesSince, loadGrid, medianRate } from "./calendar.js";
 
 let handle: DbHandle;
 const ORG = Id.next();
@@ -174,13 +169,57 @@ describe("properties repository", () => {
     expect(await run((tx) => medianRate(tx, propertyId, "2026-09-10"))).toBe(12000);
   });
 
-  it("capacity changes flow into availability from a date (availability is derived)", async () => {
-    const n = await run((tx) => applyCountChange(tx, roomTypeId, 1, "2026-09-20"));
-    expect(n).toBe(21);
-    const grid = await run((tx) =>
-      loadGrid(tx, { dateFrom: "2026-09-19", dateTo: "2026-09-20", propertyIds: [propertyId] }),
+  it("kept nights reach the grid with their reason, and only what is left goes to the channels", async () => {
+    const night = (date: string, kept: number, keptDirect: number) => ({
+      date,
+      available: 2,
+      overbookedBy: 0,
+      kept,
+      why: kept > 0 ? ("preparation" as const) : null,
+      keptDirect,
+    });
+    await run((tx) =>
+      new DrizzleAriStore(tx).setNights(
+        propertyId,
+        ORG,
+        roomTypeId,
+        [night("2026-09-19", 0, 0), night("2026-09-20", 1, 1), night("2026-09-21", 0, 1)],
+        "test",
+      ),
     );
-    expect(grid[0]?.roomTypes[0]?.cells.map((c) => c[1])).toEqual([1, 2]);
+    const grid = await run((tx) =>
+      loadGrid(tx, { dateFrom: "2026-09-19", dateTo: "2026-09-21", propertyIds: [propertyId] }),
+    );
+    expect(grid[0]?.roomTypes[0]?.cells.map((c) => [c[1], c[4]])).toEqual([
+      [2, undefined],
+      [2, { n: 1, why: "preparation", direct: 1 }],
+      [2, { n: 0, why: null, direct: 1 }],
+    ]);
+    const sent = await run((tx) =>
+      new DrizzleAriStore(tx).loadDesired(propertyId, "2026-09-19", "2026-09-21"),
+    );
+    expect(sent.availability.map((a) => a.availability)).toEqual([2, 0, 1]);
+    // counted again with the same outcome: nothing is stored, nothing is sent
+    const before = grid[0]!.roomTypes[0]!.cells.map((c) => c[3]);
+    await run((tx) =>
+      new DrizzleAriStore(tx).setNights(
+        propertyId,
+        ORG,
+        roomTypeId,
+        [night("2026-09-19", 0, 0), night("2026-09-20", 0, 2), night("2026-09-21", 1, 1)],
+        "test",
+        { onlyChanged: true },
+      ),
+    );
+    const after = await run((tx) =>
+      loadGrid(tx, { dateFrom: "2026-09-19", dateTo: "2026-09-21", propertyIds: [propertyId] }),
+    );
+    // the 20th changes its reason but not its number for the channels; the 21st changes both
+    expect(after[0]!.roomTypes[0]!.cells.map((c) => c[3])).toEqual([
+      before[0],
+      before[1],
+      before[2]! + 1,
+    ]);
   });
 
   it("provisioning state and remote ids persist; id map reflects them (PROV-1, PROV-2)", async () => {

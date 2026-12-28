@@ -3,12 +3,50 @@
 Sixty minutes from `docker compose up` to the first OTA booking on screen is the target; the
 steps below are everything that stands between you and it.
 
+## Try it with a sample portfolio
+
+To look around before anything is connected, Node 22 and pnpm 10 (`corepack enable`) are enough. No
+Docker, no database, no keys:
+
+```sh
+git clone https://github.com/henihaddad/channex-pms.git && cd channex-pms
+pnpm install
+pnpm sample
+```
+
+After two or three minutes, most of them for the build, it prints who can sign in at
+`http://localhost:3000/login`, all with the password `correct horse battery staple`:
+
+- **Maya**, who runs ten places in Portugal, a guest house with rooms among them: thirteen months of
+  stays from Airbnb, Booking.com, Vrbo and direct, guests who arrive today, questions in several languages,
+  reviews, repairs, crews and what the owners get;
+- three **cleaners**, whose page is made for a phone (`/cleaner`);
+- an **owner**, who sees their own places, stays and statements (`/owner`);
+- and the address of the **booking site** her guests see.
+
+The database lives in memory and the channel is a pretend one, so nothing leaves your computer: mails
+are not sent, Airbnb is not told. Everything is gone when you stop it, and `.env` is not read. Another
+port: `pnpm sample http://localhost:3005`.
+
+To fill an app that runs on a Postgres of its own instead, start it with `PMS_ENV=test
+PMS_TEST_HOOKS=1` and without `CHANNEX_API_KEY`, and name its address. Never do that with a database
+that holds real guests: the hooks let anybody who can reach the app write into it.
+
+```sh
+export DATABASE_URL=postgres://pms:pms@localhost:5432/pms_sample
+pnpm turbo run build --filter=@pms/web
+pnpm --filter @pms/db db:migrate
+(cd apps/web && PMS_ENV=test PMS_TEST_HOOKS=1 pnpm start) &
+pnpm sample http://localhost:3000
+```
+
 ## Requirements
 
 - A Linux host with Docker 24+ and Compose v2, 4 vCPU and 8 GB for the reference load
   (200 properties, spec 13 §13.7), a public hostname with DNS pointing at it.
 - A Channex account and API key (production or staging).
-- Outbound HTTPS to `channex.io`, your mail transport and, if you use one, Whop or Stripe.
+- Outbound HTTPS to `channex.io`, your mail transport and, if you use one, Whop or Stripe; for
+  [notifications](#notifications) also to the push services of your team's browsers.
 
 ## Steps
 
@@ -34,11 +72,28 @@ console tracks the five steps to the first pushed rate.
 | `PMS_SESSION_KEY`                | Signs access tokens                                                                                 |
 | `CHANNEX_API_KEY`, `CHANNEX_ENV` | Provider credentials; without a key the in-memory FakeProvider runs (development only)              |
 | `NEXT_PUBLIC_APP_URL`            | Public base URL used in mails and the booking widget                                                |
-| `MAIL_TRANSPORT`, `SMTP_URL`     | `console` or `smtp`                                                                                 |
+| `MAIL_TRANSPORT`                 | `smtp` with `SMTP_URL`, `resend` with `RESEND_API_KEY`, or `console` (writes mail to the log only)  |
+| `SMTP_URL`                       | Your mail server: `smtps://user:password@mail.example.com` (465), `smtp://…:587` (STARTTLS)         |
+| `MAIL_FROM`                      | The address mail comes from: `Your company <no-reply@example.com>`. Guests see the host's name      |
 | `STRIPE_SECRET_KEY`              | Enables Stripe for guest payments, owner payouts and (hosted mode) billing                          |
 | `WHOP_API_KEY`                   | Whop company key: guest payments and billing through Whop instead of Stripe (ADR-0014)              |
 | `PMS_MODE`                       | `hosted` turns on plans, quotas and billing; unset means self-hosted with everything included       |
 | `PMS_SELLER_COUNTRY`             | Hosted mode: the operator's VAT country                                                             |
+
+## Notifications
+
+Everybody on the team chooses in Settings → Notifications what reaches their phone, their computer
+or their mailbox (spec 09 §9.11). There is nothing to configure: the keys that sign the messages are
+made on first use and kept in the database, sealed with `PMS_MASTER_KEY`. Two things have to be true:
+
+- The site is served over HTTPS under the address in `NEXT_PUBLIC_APP_URL`. Browsers allow no
+  notifications without it (`localhost` is the exception).
+- The server and the worker may reach the push services: `fcm.googleapis.com` (Chrome and most
+  others), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari),
+  `*.notify.windows.com` (Edge). The messages are encrypted for the browser that receives them.
+
+On an iPhone or iPad notifications work once the app is on the Home Screen (Share → Add to Home
+Screen); the page explains it to whoever opens it there.
 
 ## Vercel (fallback, ADR-0009)
 

@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs: Bookings Collection \u203a Reporting API \u203a Invalid Card Report API, payload empty"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/bookings/0e3a1c5f-6b1d-4a56-9d0e-6a1f4a0c7b11/invalid_card"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "meta": {
+        "message": "Success"
+      }
+    }
+  }
+}

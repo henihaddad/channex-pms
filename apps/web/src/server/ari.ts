@@ -12,6 +12,7 @@ import { queueAriPush } from "@pms/jobs";
 import {
   checkCellVersions,
   DrizzlePropertyRepository,
+  DrizzleSmartPricingRepository,
   medianRate,
   rawRows,
   sql,
@@ -72,6 +73,45 @@ export async function applyCellEdits(
   });
   await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), source);
   return { outcomes, undoId };
+}
+
+/** A price somebody saw beside a better one, and said yes to. */
+export interface PriceChange {
+  ratePlanId: string;
+  date: string;
+  /** The price the page showed as today's. */
+  nowMinor: number;
+  toMinor: number;
+  /** A new minimum stay, where that changes with it. */
+  minStay: number | null;
+}
+
+/**
+ * Write prices from a preview (spec 11 §11.2a). A night whose price is no longer what the person
+ * saw is left alone and counted, so an old page never undoes a colleague's work.
+ */
+export async function applyPrices(
+  ctx: ActorCtx,
+  propertyId: string,
+  changes: readonly PriceChange[],
+  source: string,
+): Promise<{ nights: number; changed: number; undoId: string | null }> {
+  const current = await currentValues(new DrizzlePropertyRepository(ctx.tx, ctx.orgId), changes);
+  const still = changes.filter(
+    (c) => current.get(`${c.ratePlanId}|${c.date}`)?.rate === c.nowMinor,
+  );
+  if (still.length === 0) return { nights: 0, changed: changes.length, undoId: null };
+  const { undoId } = await applyCellEdits(
+    ctx,
+    propertyId,
+    still.map((c) => ({
+      ratePlanId: c.ratePlanId,
+      date: c.date,
+      values: { rate: c.toMinor, ...(c.minStay ? { minStay: c.minStay } : {}) },
+    })),
+    source,
+  );
+  return { nights: still.length, changed: changes.length - still.length, undoId };
 }
 
 /** BULK-1..4: dry run or apply; the plan's inverse is the undo. */
@@ -201,7 +241,20 @@ export async function undoOperation(
       Object.keys(c.values) as (keyof RestrictionValues)[],
     ),
   }));
-  await repo.applyRateCells(op.propertyId, op.inverse, "undo", ctx.userId);
+  // prices a person accepted from smart pricing go back to being suggestions; undoing what
+  // autopilot did on its own is the person's word on those nights, like a price set by hand
+  const accepted = isAcceptedPricing(op.input);
+  await repo.applyRateCells(
+    op.propertyId,
+    op.inverse,
+    accepted ? "smart_pricing_undo" : "undo",
+    ctx.userId,
+  );
+  if (accepted)
+    await new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).reopen(
+      accepted.ratePlanId,
+      op.inverse.map((c) => c.date),
+    );
   await repo.markBulkUndone(operationId);
   const redoId = Id.next();
   await repo.insertBulkOperation({
@@ -214,6 +267,13 @@ export async function undoOperation(
   });
   await queueAriPush(ctx.tx, ctx.orgId, op.propertyId, Date.now(), "undo");
   return { cellCount: op.inverse.length, redoId };
+}
+
+function isAcceptedPricing(input: unknown): { ratePlanId: string } | null {
+  const i = (input ?? {}) as { kind?: string; how?: string; ratePlanId?: string };
+  return i.kind === "smart_pricing" && i.how === "accepted" && i.ratePlanId
+    ? { ratePlanId: i.ratePlanId }
+    : null;
 }
 
 /**

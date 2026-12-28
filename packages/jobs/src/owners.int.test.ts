@@ -8,12 +8,16 @@ import {
   ingestProperty,
   type AgreementTerms,
   type Crypto,
+  type DomainEvent,
+  type Mailer,
 } from "@pms/core";
 import { FakeProvider } from "@pms/connectivity";
 import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   BookingRepositoryPerCall,
+  drainOutbox,
+  DrizzleBillingRepository,
   DrizzleOperationsRepository,
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
@@ -25,6 +29,7 @@ import {
   type DbHandle,
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
+import { sendAccountMail } from "./account-mail.js";
 import {
   autoSendStatements,
   executePayout,
@@ -34,6 +39,8 @@ import {
   pollPayouts,
   sendStatement,
 } from "./owners.js";
+import type { JobControl } from "./worker/ari-push.js";
+import { runSystemJob, type WorkerDeps, type WorkerWiring } from "./worker/runtime.js";
 import { moneyQueue } from "./financials.js";
 import { financialOverview, paymentRuleStats } from "./financial-overview.js";
 import { textPdf } from "./statement-pdf.js";
@@ -62,18 +69,13 @@ const crypto: Crypto = {
 const fake = new FakeProvider({ seed: 5, rules: [] });
 fake.nowSource = () => clock.now().toString();
 const payouts = new FakePayoutProvider();
-const mails: Array<{ to: string; template: string }> = [];
-const deps = {
-  clock,
-  crypto,
-  log,
-  payouts,
-  mailer: {
-    send: async (m: { to: string; template: string }) => {
-      mails.push(m);
-    },
+const mails: Array<Parameters<Mailer["send"]>[0]> = [];
+const mailer: Mailer = {
+  send: async (m) => {
+    mails.push(m);
   },
 };
+const deps = { clock, crypto, log, payouts };
 let propertyId: string;
 let roomTypeId: string;
 let ratePlanId: string;
@@ -355,6 +357,32 @@ describe("closing April for one owner", () => {
     expect(sent.pdfBytes).toBeGreaterThan(500);
     const frozen = (await repo((r) => r.statement(st!.id)))!;
     expect(frozen.state).toBe("sent");
+    // the owner is written to once that is committed, under the host's own name
+    expect(mails).toEqual([]);
+    const asked: DomainEvent[] = [];
+    await withoutTenant(handle.db, (tx) =>
+      drainOutbox(tx, { publish: async (e) => void asked.push(e) }, 1_000),
+    );
+    const mail = asked.filter((e) => e.type === "account.mail");
+    expect(mail).toHaveLength(1);
+    expect(JSON.stringify(mail[0]!.payload)).not.toContain("rui@example.com");
+    expect(
+      await sendAccountMail(
+        { db: handle.db, clock, crypto, mailer, appUrl: "https://pms.example/" },
+        mail[0]!,
+      ),
+    ).toBe(true);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({
+      to: "rui@example.com",
+      template: "owner_statement",
+      params: {
+        period: "2026-04",
+        portalUrl: `https://pms.example/owner/statements/${st!.id}`,
+      },
+    });
+    expect(mails[0]!.params.brand).toBeTruthy();
+    expect(mails[0]!.params.netDue).toMatch(/€/);
     expect(frozen.pdfRef).toMatch(/^data:application\/pdf;base64,/);
     await expect(
       asSystem(handle.db, ORG, (tx) =>
@@ -433,7 +461,17 @@ describe("closing April for one owner", () => {
     expect(p.amountMinor).toBe(Number(april!.totals.payable));
     await expect(repo((r) => r.approvePayout(p.payoutId, FINANCE))).rejects.toThrow(/four-eyes/);
     await repo((r) => r.approvePayout(p.payoutId, FINANCE2));
-    const r1 = await executePayout({ db: handle.db, ...deps }, ORG, p.payoutId);
+    // the approval leaves an event; the worker carries it out (it used to reach nobody)
+    const owner = { db: handle.db, ...deps };
+    await runSystemJob(
+      { log, db: handle.db } as unknown as WorkerWiring,
+      { owner } as unknown as WorkerDeps,
+      "payout.execute",
+      { type: "payout.execute", orgId: ORG, payload: { payoutId: p.payoutId } },
+      { id: "job-1" } as JobControl,
+      async () => undefined,
+    );
+    const r1 = await executePayout(owner, ORG, p.payoutId);
     expect(r1.state).toBe("in_transit");
     expect(payouts.transfers.get(r1.providerRef!)!.req.destinationRef).toContain("PT50");
     payouts.settle();
@@ -441,12 +479,52 @@ describe("closing April for one owner", () => {
     const paid = (await repo((r) => r.statement(april!.id)))!;
     expect(paid.state).toBe("paid");
     expect(paid.payouts[0]!.state).toBe("paid");
-    // executing twice is idempotent at the provider
-    expect(
-      await executePayout({ db: handle.db, ...deps }, ORG, p.payoutId).catch(
-        (e: Error) => e.message,
-      ),
-    ).toMatch(/payout is paid/);
+    // the queue may deliver it twice: nothing is sent again
+    expect(await executePayout({ db: handle.db, ...deps }, ORG, p.payoutId)).toEqual({
+      state: "paid",
+      providerRef: r1.providerRef,
+    });
+    expect(payouts.transfers.size).toBe(1);
+  });
+
+  it("an order to pay that waited for days pays nobody: the owner may have their money already", async () => {
+    const owner = { db: handle.db, ...deps };
+    const now = clock.now().epochMilliseconds;
+    const ago = (days: number) => new Date(now - days * 86_400_000).toISOString();
+    const [april] = await repo((r) => r.statements({ agreementKey, before: "2026-05-01" }));
+    /** A payout as it stands when its order was given `days` ago and nobody came for it. */
+    const order = async (method: "fake" | "manual", days: number): Promise<string> => {
+      const id = Id.next();
+      await asSystem(handle.db, ORG, (tx) =>
+        tx.execute(sql`insert into owner_payout (id, org_id, statement_id, owner_id, amount_minor, currency, method, state, reference, updated_at)
+          values (${id}, ${ORG}, ${april!.id}, ${ownerId}, 1000, 'EUR', ${method}, 'pending', ${method === "manual" ? "SEPA 77" : null}, ${ago(days)})`),
+      );
+      return id;
+    };
+    const stands = async (id: string) => {
+      const p = (await repo((r) => r.payouts({}))).find((x) => x.id === id)!;
+      return [p.state, p.failureReason];
+    };
+    const before = payouts.transfers.size;
+
+    const late = await order("fake", 3);
+    expect(await executePayout(owner, ORG, late, ago(3))).toMatchObject({ state: "failed" });
+    expect(await stands(late)).toEqual(["failed", "never_sent"]);
+
+    // an order that was lost: nothing comes for it, and the hourly look says so. What somebody paid
+    // by hand is written down as they said.
+    const lost = await order("fake", 3);
+    const byHand = await order("manual", 9);
+    const fresh = await order("fake", 1);
+    expect(await pollPayouts(owner, ORG)).toEqual({ paid: 1, failed: 1 });
+    expect(await stands(lost)).toEqual(["failed", "never_sent"]);
+    expect(await stands(byHand)).toEqual(["paid", null]);
+    expect(await stands(fresh)).toEqual(["pending", null]);
+    expect(payouts.transfers.size).toBe(before);
+    expect(await executePayout(owner, ORG, fresh, ago(1))).toMatchObject({ state: "in_transit" });
+    expect(payouts.transfers.size).toBe(before + 1);
+    payouts.settle();
+    await pollPayouts(owner, ORG);
   });
 
   it("RBAC-9 / OWN-3: portal reads are scoped to the owner; another owner sees nothing of theirs", async () => {
@@ -466,6 +544,9 @@ describe("closing April for one owner", () => {
     expect(dash.nightsSold).toBe(3);
   });
 });
+
+/** What the guest of one booking pays below: the stay and what was added to it. */
+let paidByGuest = 0;
 
 /** Spec 11 §11.6: the money queue reads the same rows these tests just created. */
 describe("what money needs from a person today", () => {
@@ -518,11 +599,12 @@ describe("what money needs from a person today", () => {
       });
   });
 
-  it("finds a folio that has been charged and not paid, and drops it once it is", async () => {
+  it("a guest who has arrived owes the whole stay and its extras, until they are paid", async () => {
     const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string; currency: string }>(
+      rawRows<{ id: string; currency: string; total: number }>(
         tx,
-        sql`select id, currency from booking where status <> 'cancelled' limit 1`,
+        sql`select id, currency, total_amount_minor::int as total from booking
+            where status <> 'cancelled' and arrival_date <= ${clock.today("UTC").toString()} limit 1`,
       ),
     );
     const folioId = Id.next();
@@ -540,18 +622,27 @@ describe("what money needs from a person today", () => {
             values (${Id.next()}, ${ORG}, ${folioId}, 'extra', 'Late checkout', '2026-05-02', 4500)`,
       ),
     );
-    const owing = (await queue()).unpaidFolios.find((f) => f.bookingId === b!.id);
-    expect(owing).toMatchObject({ balanceMinor: 4500, currency: b!.currency });
+    const owing = async () => (await queue()).unpaidFolios.find((f) => f.bookingId === b!.id);
+    const collects = (who: "ota" | "property") =>
+      asSystem(handle.db, ORG, (tx) =>
+        rawRows(tx, sql`update booking set payment_collect = ${who} where id = ${b!.id}`),
+      );
+    paidByGuest = b!.total + 4500;
+    expect(await owing()).toMatchObject({ balanceMinor: paidByGuest, currency: b!.currency });
+    // what a channel collects for the nights is not the guest's to pay here
+    await collects("ota");
+    expect(await owing()).toMatchObject({ balanceMinor: 4500 });
+    await collects("property");
 
     // paying it clears the row; a refund row is negative, so counting it would put it back
     await asSystem(handle.db, ORG, (tx) =>
       rawRows(
         tx,
         sql`insert into payment (id, org_id, folio_id, method, amount_minor, state)
-            values (${Id.next()}, ${ORG}, ${folioId}, 'card', 4500, 'captured')`,
+            values (${Id.next()}, ${ORG}, ${folioId}, 'card', ${paidByGuest}, 'captured')`,
       ),
     );
-    expect((await queue()).unpaidFolios.find((f) => f.bookingId === b!.id)).toBeUndefined();
+    expect(await owing()).toBeUndefined();
   });
 
   it("lists an instalment due today and ignores one due later", async () => {
@@ -603,7 +694,7 @@ describe("the financials overview", () => {
   it("lists payments in and expenses out, signed, newest first", async () => {
     const o = await overview();
     const payment = o.transactions.find((t) => t.kind === "payment");
-    expect(payment).toMatchObject({ amountMinor: 4500, method: "card", state: "captured" });
+    expect(payment).toMatchObject({ amountMinor: paidByGuest, method: "card", state: "captured" });
     for (const t of o.transactions.filter((x) => x.kind === "expense" || x.kind === "owner_payout"))
       expect(t.amountMinor).toBeLessThanOrEqual(0);
   });
@@ -652,5 +743,56 @@ describe("the statement schedule", () => {
       generateDueStatements({ db: handle.db, ...deps }, ORG, (fn) => fn(tx)),
     );
     expect(r).toEqual({ generated: expect.any(Number), refreshed: expect.any(Number) });
+  });
+});
+
+/** STMT-1: what a booking carries beside its nights reaches the owner's statement, once. */
+describe("fees and taxes beside the nights", () => {
+  const JUNE = { from: "2026-06-01", to: "2026-07-01" };
+  it("reads the channel's cleaning fee and withheld tax, and our own fee from the folio", async () => {
+    const stay = (arrivalDate: string, departureDate: string, nights: string[]) => ({
+      propertyId,
+      roomTypeId,
+      ratePlanId,
+      arrivalDate,
+      departureDate,
+      days: Object.fromEntries(nights.map((d) => [d, 10_000])),
+    });
+    const theirs = fake.emitBooking({
+      ...stay("2026-06-10", "2026-06-12", ["2026-06-10", "2026-06-11"]),
+      otaName: "Airbnb",
+      taxes: [
+        { name: "Cleaning fee", amount: 5_000, isInclusive: false },
+        // a fee that is already inside the price of the nights is not money on top of them
+        { name: "Cleaning (included)", amount: 1_000, isInclusive: true },
+        { name: "Occupancy tax", amount: 401, isInclusive: false, withheldByOta: true },
+      ],
+    });
+    const ours = fake.emitBooking(stay("2026-06-20", "2026-06-21", ["2026-06-20"]));
+    await ingest();
+    await asSystem(handle.db, ORG, async (tx) => {
+      const [b] = await rawRows<{ id: string }>(
+        tx,
+        sql`select id from booking where channex_booking_id = ${ours.bookingId}`,
+      );
+      const billing = new DrizzleBillingRepository(tx, ORG);
+      await billing.addLine(await billing.ensureFolio(b!.id), {
+        kind: "cleaning_fee",
+        description: "Cleaning fee",
+        date: "2026-06-20",
+        amountMinor: 6_000,
+      });
+    });
+    const nights = await repo((r) => r.nightsFor({ ...terms(), id: "x", version: 1 }, JUNE));
+    const of = (date: string) => nights.find((n) => n.date === date)!;
+    expect(of("2026-06-10")).toMatchObject({ cleaningFeeMinor: 5_000, channel: "airbnb" });
+    expect(of("2026-06-11").cleaningFeeMinor).toBe(0);
+    expect(of("2026-06-10").withheldTaxMinor + of("2026-06-11").withheldTaxMinor).toBe(401);
+    expect(of("2026-06-20")).toMatchObject({ cleaningFeeMinor: 6_000, withheldTaxMinor: 0 });
+    // a cancelled stay takes its fees with it
+    fake.cancelBooking(theirs.bookingId);
+    await ingest();
+    const left = await repo((r) => r.nightsFor({ ...terms(), id: "x", version: 1 }, JUNE));
+    expect(left.map((n) => n.date)).toEqual(["2026-06-20"]);
   });
 });

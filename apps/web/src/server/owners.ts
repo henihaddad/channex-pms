@@ -1,13 +1,11 @@
-import { Id, type AgreementTerms, type ExpenseCategory } from "@pms/core";
+import type { AgreementTerms, ExpenseCategory } from "@pms/core";
 import {
   DrizzleMessagingRepository,
   DrizzleOwnerRepository,
-  enqueueOutbox,
   rawRows,
   sql,
   type OwnerRow,
 } from "@pms/db";
-import { executePayout } from "@pms/jobs";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -115,42 +113,8 @@ export async function propertyCurrency(ctx: ActorCtx, propertyId: string): Promi
   return p.currency;
 }
 
-/** PORT-2: owner actions notify the responsible manager through the outbox like any other actor's. */
-export async function notifyManager(
-  ctx: ActorCtx,
-  kind: string,
-  text: string,
-  ref: Record<string, unknown>,
-): Promise<void> {
-  await enqueueOutbox(ctx.tx, {
-    type: `notify.${kind}`,
-    orgId: ctx.orgId as Id,
-    aggregate: { kind: "notification", id: Id.next() },
-    payload: { kind, to: null, text, ref },
-    occurredAt: new Date().toISOString(),
-    dedupeKey: `notify:${kind}:${JSON.stringify(ref)}:${String(Date.now())}`,
-  });
-}
-
 export const money = (minor: number, currency: string): string =>
   `${(minor / 100).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
-
-/** Test hooks and the drain: run a queued payout now. */
-export async function runPayoutNow(orgId: string, payoutId: string): Promise<void> {
-  const c = await container();
-  await executePayout(
-    {
-      db: c.db.db,
-      clock: c.clock,
-      crypto: c.crypto,
-      log: c.log,
-      mailer: c.mailer,
-      payouts: c.payouts,
-    },
-    orgId,
-    payoutId,
-  );
-}
 
 /** Dispute threads land in the inbox as a `owner` conversation (ADR-0003). */
 export async function openDisputeThread(

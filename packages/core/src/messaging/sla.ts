@@ -36,12 +36,17 @@ export interface SlaState {
   breached: boolean;
 }
 
-/** Needs reply = open, last message inbound, no staff reply since (spec 09 §9.1). */
+/**
+ * Needs reply = open, the guest wrote last, what they wrote wants an answer, and no answer is
+ * written and waiting for its time (spec 09 §9.1, §9.2a).
+ */
 export function slaState(t: Thread, nowIso: string): SlaState {
   const needsReply =
     t.state === "open" &&
     t.lastInboundAt !== null &&
-    (t.lastOutboundAt === null || t.lastOutboundAt < t.lastInboundAt);
+    (t.lastOutboundAt === null || t.lastOutboundAt < t.lastInboundAt) &&
+    t.answerNeeded !== false &&
+    !t.scheduledReplyAt;
   if (!needsReply || !t.firstResponseDueAt)
     return { needsReply, dueAt: null, remainingMinutes: null, breached: false };
   const remaining = Math.round((Date.parse(t.firstResponseDueAt) - Date.parse(nowIso)) / 60_000);
@@ -70,10 +75,7 @@ export function matchesView(
     case "needs_reply":
       return sla.needsReply && !snoozed;
     case "breaching_sla":
-      return (
-        sla.needsReply &&
-        (sla.breached || (sla.remainingMinutes !== null && sla.remainingMinutes <= 30))
-      );
+      return sla.breached && !snoozed;
     case "assigned_to_me":
       return t.assigneeId === ctx.userId && t.state === "open";
     case "unassigned":
@@ -98,14 +100,39 @@ export function matchesView(
   }
 }
 
-/** Median first response in minutes over (inbound, first staff reply) pairs; null with no data. */
-export function medianFirstResponseMinutes(
-  pairs: ReadonlyArray<{ inboundAt: string; repliedAt: string }>,
+/** What a guest asked and the first answer to it; null while they still wait. */
+export interface AskedAndAnswered {
+  inboundAt: string;
+  repliedAt: string | null;
+}
+
+const minutesBetween = (from: string, to: string): number =>
+  (Date.parse(to) - Date.parse(from)) / 60_000;
+
+/**
+ * The share of guests' messages answered within some minutes, 0 to 1; null with no data. One that
+ * still waits counts against it from the moment its time is over, and not before.
+ */
+export function answeredWithin(
+  pairs: readonly AskedAndAnswered[],
+  minutes: number,
+  nowIso: string,
 ): number | null {
-  if (pairs.length === 0) return null;
+  let inTime = 0;
+  let late = 0;
+  for (const p of pairs) {
+    if (p.repliedAt !== null && minutesBetween(p.inboundAt, p.repliedAt) <= minutes) inTime += 1;
+    else if (p.repliedAt !== null || minutesBetween(p.inboundAt, nowIso) > minutes) late += 1;
+  }
+  return inTime + late === 0 ? null : inTime / (inTime + late);
+}
+
+/** Median first response in minutes over the messages that got an answer; null with no data. */
+export function medianFirstResponseMinutes(pairs: readonly AskedAndAnswered[]): number | null {
   const xs = pairs
-    .map((p) => (Date.parse(p.repliedAt) - Date.parse(p.inboundAt)) / 60_000)
+    .flatMap((p) => (p.repliedAt === null ? [] : [minutesBetween(p.inboundAt, p.repliedAt)]))
     .sort((a, b) => a - b);
+  if (xs.length === 0) return null;
   const mid = Math.floor(xs.length / 2);
   return xs.length % 2 ? xs[mid]! : (xs[mid - 1]! + xs[mid]!) / 2;
 }

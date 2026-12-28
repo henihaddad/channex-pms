@@ -13,7 +13,7 @@ import {
   Tr,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { day, money } from "@/lib/format";
+import { colon, day, money } from "@/lib/format";
 import { disputeStatementAction, loadPortalStatement } from "../../portal.actions";
 import { periodLabel } from "../../period";
 
@@ -45,11 +45,11 @@ export default async function OwnerStatement({ params }: { params: Promise<{ id:
         {periodLabel(st.periodFrom, locale)} · {st.propertyTitle}
       </PageTitle>
       <p className="text-sm">
-        {t("netDue")}:{" "}
+        {t("netDue") + colon(locale)}
         <strong data-testid="owner-net-due">
           {money(Number(st.totals.netDue ?? 0), st.currency, locale)}
         </strong>{" "}
-        · {t("state")}: {st.state === "paid" ? t("statePaid") : t("stateReady")}
+        · {t("state") + colon(locale) + t(st.state === "paid" ? "statePaid" : "stateReady")}
         {st.pdfRef ? (
           <a
             className="ms-2 underline"
@@ -61,13 +61,15 @@ export default async function OwnerStatement({ params }: { params: Promise<{ id:
         ) : null}
       </p>
       <Card>
-        <Table data-testid="owner-lines">
+        <Table data-testid="owner-lines" cards="phone">
           <TBody>
             {st.lines.map((l) => (
               <Tr key={l.id}>
-                <Td>{day(l.date, locale)}</Td>
-                <Td>{l.description}</Td>
-                <Td className="text-end tabular-nums">
+                <Td className="whitespace-nowrap" card="meta">
+                  {day(l.date, locale)}
+                </Td>
+                <Td card="title">{l.description}</Td>
+                <Td className="text-end tabular-nums" card="aside">
                   {money(l.amountMinor, st.currency, locale)}
                 </Td>
               </Tr>

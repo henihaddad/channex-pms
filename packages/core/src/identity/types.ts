@@ -49,6 +49,8 @@ export interface Invitation {
     "roleKey" | "customRoleId" | "scopeType" | "scopeId" | "overrides" | "expiresAt"
   >;
   tokenHash: string;
+  /** The language the letter was written in, for when it is sent again. */
+  locale: string;
   expiresAt: string;
   acceptedAt: string | null;
   createdBy: Id | null;

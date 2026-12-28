@@ -2,7 +2,7 @@
 
 import Link from "@/components/link";
 import { useSyncExternalStore } from "react";
-import type { OnboardingTrack } from "@/server/console-context";
+import type { OnboardingTrack } from "@/server/onboarding";
 import { Card } from "@/components/ui";
 
 export interface StartLabels {

@@ -1,0 +1,563 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import {
+  bookingNews,
+  channelNews,
+  doneRepairNews,
+  messageNews,
+  NOTICE_KINDS,
+  openCleanNews,
+  ownCleanNews,
+  ownerBlockNews,
+  paymentNews,
+  problemNews,
+  readyNews,
+  refusedCardNews,
+  repairNews,
+  requestNews,
+  reviewNews,
+  rightFor,
+  syncNews,
+  tellings,
+  topicsFor,
+  type GivenClean,
+  type News,
+  type NoticeKind,
+  type NoticePerson,
+  type Told,
+  type WaitingThread,
+  type WrittenBooking,
+} from "./index.js";
+
+const NOW = Date.parse("2027-01-05T09:00:00Z");
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const kinds = (news: readonly News[]): NoticeKind[] => news.map((n) => n.kind);
+
+const booking = (over: Partial<WrittenBooking> = {}): WrittenBooking => ({
+  revisionId: "r1",
+  bookingId: "b1",
+  type: "new",
+  atMs: NOW - MIN,
+  propertyId: "p1",
+  zone: "Europe/Lisbon",
+  channel: "BookingCom",
+  from: "2027-02-12",
+  to: "2027-02-15",
+  minor: 121_400,
+  currency: "EUR",
+  placed: true,
+  was: null,
+  ...over,
+});
+
+describe("bookings", () => {
+  it("tells a new one, and says at once when the guest comes today or tomorrow", () => {
+    const [n] = bookingNews([booking()], NOW);
+    expect(n).toMatchObject({
+      kind: "booking_new",
+      subjectId: "b1",
+      urgent: false,
+      facts: { channel: "BookingCom", from: "2027-02-12", minor: 121_400 },
+    });
+    const urgent = (from: string) => bookingNews([booking({ from })], NOW)[0]!.urgent;
+    expect(urgent("2027-01-05")).toBe(true);
+    expect(urgent("2027-01-06")).toBe(true);
+    expect(urgent("2027-01-07")).toBe(false);
+  });
+
+  it("calls a booking of our own website direct, whatever it is stored as", () => {
+    expect(bookingNews([booking({ channel: "direct" })], NOW)[0]!.facts.channel).toBeNull();
+    expect(bookingNews([booking({ channel: null })], NOW)[0]!.facts.channel).toBeNull();
+  });
+
+  it("tells of a change only when the dates or the price changed", () => {
+    const changed = (was: WrittenBooking["was"]) =>
+      bookingNews([booking({ type: "modified", was })], NOW);
+    expect(changed({ from: "2027-02-12", to: "2027-02-15", minor: 121_400 })).toEqual([]);
+    expect(changed(null)).toEqual([]);
+    expect(
+      changed({ from: "2027-02-12", to: "2027-02-14", minor: 80_000 })[0]!.facts,
+    ).toMatchObject({
+      wasFrom: "2027-02-12",
+      wasTo: "2027-02-14",
+      wasMinor: 80_000,
+    });
+    const priced = changed({ from: "2027-02-12", to: "2027-02-15", minor: 80_000 })[0]!.facts;
+    expect(priced.wasMinor).toBe(80_000);
+    expect(priced.wasFrom).toBeUndefined();
+    // moved away from tomorrow: somebody may already be preparing the room
+    expect(changed({ from: "2027-01-06", to: "2027-01-08", minor: 1 })[0]!.urgent).toBe(true);
+  });
+
+  it("says nothing of a booking that was made and cancelled between two looks", () => {
+    const gone = [booking(), booking({ revisionId: "r2", type: "cancelled" })];
+    expect(bookingNews(gone, NOW)).toEqual([]);
+    expect(kinds(bookingNews([gone[1]!], NOW))).toEqual(["booking_cancelled"]);
+  });
+
+  it("tells one thing about a booking that was changed again and again", () => {
+    const was = { from: "2027-02-12", to: "2027-02-14", minor: 80_000 };
+    const second = booking({ revisionId: "r2", type: "modified", was });
+    const third = booking({
+      revisionId: "r3",
+      type: "modified",
+      was: { from: "2027-02-12", to: "2027-02-16", minor: 150_000 },
+    });
+    // nobody has heard of it yet: it is a new booking, as it is now
+    expect(kinds(bookingNews([booking(), second, third], NOW))).toEqual(["booking_new"]);
+    const [n] = bookingNews([second, third], NOW);
+    expect(n).toMatchObject({
+      kind: "booking_changed",
+      key: "booking_changed:r3",
+      facts: { wasTo: "2027-02-14", wasMinor: 80_000, to: "2027-02-15", minor: 121_400 },
+    });
+    // there and back again
+    const back = { ...third, was: { from: "2027-02-12", to: "2027-02-15", minor: 121_400 } };
+    expect(bookingNews([back, { ...third, revisionId: "r4" }], NOW)).toEqual([]);
+  });
+
+  it("asks for a room instead of celebrating a booking that has none", () => {
+    const [first] = bookingNews([booking({ placed: false })], NOW);
+    expect(first).toMatchObject({ kind: "booking_unplaced", urgent: true });
+    const [later] = bookingNews(
+      [booking({ revisionId: "r2", type: "modified", placed: false, was: null })],
+      NOW,
+    );
+    // the same key, so it is one notice
+    expect(later!.key).toBe(first!.key);
+  });
+
+  it("leaves stays alone that are over", () => {
+    expect(bookingNews([booking({ from: "2026-12-01", to: "2026-12-04" })], NOW)).toEqual([]);
+  });
+});
+
+describe("requests", () => {
+  const request = {
+    id: "q1",
+    kind: "inquiry",
+    propertyId: "p1",
+    bookingId: null,
+    threadId: "t1",
+    from: "2027-02-01",
+    to: "2027-02-04",
+    atMs: NOW - MIN,
+    untilMs: NOW + 23 * HOUR,
+  };
+  it("tells a new one, and once more shortly before it is lost", () => {
+    const at = (since: number, now: number) => requestNews([request], since, now);
+    expect(kinds(at(NOW - 2 * MIN, NOW))).toEqual(["request_new"]);
+    expect(at(NOW, NOW + MIN)).toEqual([]);
+    const ending = at(NOW + 20 * HOUR, NOW + 21 * HOUR);
+    expect(kinds(ending)).toEqual(["request_ending"]);
+    expect(ending[0]!.urgent).toBe(true);
+    expect(at(NOW + 22 * HOUR, NOW + 22.5 * HOUR)[0]!.key).toBe(ending[0]!.key);
+    expect(at(NOW + 23 * HOUR, NOW + 24 * HOUR)).toEqual([]);
+  });
+  it("is urgent from the start when little time is left", () => {
+    const [n] = requestNews([{ ...request, untilMs: NOW + HOUR }], NOW - 2 * MIN, NOW);
+    expect(n).toMatchObject({ kind: "request_new", urgent: true });
+  });
+});
+
+describe("messages", () => {
+  const thread: WaitingThread = {
+    threadId: "t1",
+    propertyId: "p1",
+    bookingId: "b1",
+    channel: "airbnb",
+    message: { id: "m1", atMs: NOW - MIN },
+    sinceMs: NOW - MIN,
+    dueMs: NOW + 29 * MIN,
+    urgent: false,
+    assigneeId: null,
+  };
+  it("tells the person who has the conversation, and everybody once they are late", () => {
+    const mine = { ...thread, assigneeId: "ana" };
+    expect(messageNews([mine], NOW - 2 * MIN, NOW)[0]).toMatchObject({
+      kind: "message_new",
+      only: ["ana"],
+    });
+    expect(messageNews([thread], NOW - 2 * MIN, NOW)[0]!.only).toBeNull();
+    const later = { ...mine, message: null };
+    expect(messageNews([later], NOW, NOW + 10 * MIN)).toEqual([]);
+    expect(messageNews([later], NOW + 28 * MIN, NOW + 30 * MIN)[0]).toMatchObject({
+      kind: "message_waiting",
+      only: null,
+      facts: { at: new Date(NOW - MIN).toISOString() },
+    });
+    expect(messageNews([later], NOW + 30 * MIN, NOW + 32 * MIN)).toEqual([]);
+  });
+});
+
+describe("money, reviews and channels", () => {
+  const paid = {
+    id: "pay1",
+    bookingId: "b1",
+    propertyId: "p1",
+    from: "2027-02-12",
+    to: "2027-02-15",
+    minor: 60_700,
+    currency: "EUR",
+    atMs: NOW,
+  };
+  it("does not say again what the new booking already said", () => {
+    expect(paymentNews([{ ...paid, bookedMs: NOW - 5 * MIN }])).toEqual([]);
+    expect(kinds(paymentNews([{ ...paid, bookedMs: NOW - HOUR }]))).toEqual(["payment_in"]);
+    expect(paymentNews([{ ...paid, minor: -100, bookedMs: 0 }])).toEqual([]);
+  });
+  it("tells the first refusal and the last one", () => {
+    const card = (tries: number, final: boolean, link = false) =>
+      refusedCardNews([{ ...paid, tries, final, link }]).map((n) => n.facts.why);
+    expect(card(1, false)).toEqual(["again"]);
+    expect(card(1, false, true)).toEqual(["link"]);
+    expect(card(2, false)).toEqual([]);
+    expect(card(3, true)).toEqual(["last"]);
+  });
+  it("ignores the old reviews an import brings", () => {
+    const review = {
+      id: "v1",
+      propertyId: "p1",
+      bookingId: null,
+      channel: "AirBNB",
+      rating: 10,
+      hidden: false,
+      atMs: NOW,
+    };
+    expect(reviewNews([{ ...review, writtenMs: NOW - 20 * 24 * HOUR }], NOW)).toEqual([]);
+    expect(reviewNews([{ ...review, writtenMs: NOW - HOUR }], NOW)[0]!.facts.rating).toBe(10);
+    const hidden = reviewNews([{ ...review, hidden: true, writtenMs: NOW }], NOW)[0]!;
+    expect(hidden.facts).toMatchObject({ why: "hidden" });
+    expect(hidden.facts.rating).toBeUndefined();
+  });
+  it("names what is wrong with a channel once a day", () => {
+    const trouble = (type: string, atMs = NOW) =>
+      channelNews([
+        {
+          id: `e${String(atMs)}`,
+          type,
+          connectionId: "c1",
+          propertyId: "p1",
+          channel: "AirBNB",
+          endsOn: "2027-01-20",
+          atMs,
+        },
+      ]);
+    expect(trouble("disconnect_channel")[0]).toMatchObject({
+      kind: "channel_stopped",
+      facts: { why: "off" },
+    });
+    expect(trouble("oauth_expired", NOW + HOUR)[0]!.key).toBe(
+      trouble("credentials_invalid")[0]!.key,
+    );
+    expect(trouble("property_removal_warning")[0]).toMatchObject({
+      kind: "channel_ending",
+      subjectId: "p1",
+      facts: { why: "place", at: "2027-01-20" },
+    });
+    expect(trouble("sync_warning")).toEqual([]);
+    expect(syncNews([{ alertId: "a", propertyId: "p1", failed: 0, atMs: NOW }])).toEqual([]);
+  });
+});
+
+const clean: GivenClean = {
+  id: "c1",
+  propertyId: "p1",
+  unitId: "u1",
+  clean: { date: "2027-01-08", from: "11:00", to: "15:00" },
+  sameDay: true,
+  state: "assigned",
+  assigneeId: "ana",
+  assignedBy: "maya",
+  told: null,
+  zone: "Europe/Lisbon",
+};
+const told = (over: Partial<Told> = {}): Told => ({
+  who: "ana",
+  date: "2027-01-08",
+  from: "11:00",
+  to: "15:00",
+  sameDay: true,
+  ...over,
+});
+
+describe("somebody's own cleans", () => {
+  const look = (over: Partial<GivenClean>) => ownCleanNews([{ ...clean, ...over }], NOW);
+
+  it("tells what is theirs now, what moved, and what is not theirs any more", () => {
+    expect(kinds(look({}).news)).toEqual(["clean_given"]);
+    expect(look({ told: told() })).toEqual({ news: [], told: [] });
+    expect(look({ told: told({ date: "2027-01-07" }) }).news[0]).toMatchObject({
+      kind: "clean_changed",
+      only: ["ana"],
+      facts: { wasClean: { date: "2027-01-07", from: "11:00", to: "15:00" } },
+    });
+    const passed = look({ told: told({ who: "rui" }) }).news;
+    expect(passed.map((n) => [n.kind, n.only, n.facts.why])).toEqual([
+      ["clean_gone", ["rui"], "other"],
+      ["clean_given", ["ana"], undefined],
+    ]);
+    expect(look({ state: "cancelled", told: told() }).news[0]!.facts.why).toBe("unneeded");
+    expect(look({ state: "planned", assigneeId: null, told: told() }).news[0]!.facts.why).toBe(
+      "taken",
+    );
+  });
+
+  it("does not tell people what they did themselves, only what happened to it since", () => {
+    const by = (over: Partial<GivenClean>) => look({ assignedBy: "ana", ...over }).news[0]!.by;
+    expect(by({})).toBe("ana");
+    expect(by({ state: "planned", assigneeId: null, told: told() })).toBe("ana");
+    // the guest left a day later, or never came: nobody here decided that
+    expect(by({ told: told({ date: "2027-01-07" }) })).toBeNull();
+    expect(by({ state: "cancelled", told: told() })).toBeNull();
+  });
+
+  it("does not wake anybody for a clean that no longer matters", () => {
+    const old = { date: "2027-01-02", from: "11:00", to: "15:00" };
+    expect(look({ clean: old }).news).toEqual([]);
+    expect(look({ state: "cancelled", told: told({ date: "2027-01-02" }) }).news).toEqual([]);
+    // the next guest comes the same day after all: the board shows it, the hours are the same
+    expect(look({ told: told({ sameDay: false }) }).news).toEqual([]);
+  });
+
+  it("cannot wait when the clean starts within hours", () => {
+    const at = (date: string, from: string) =>
+      look({ clean: { date, from, to: "23:00" } }).news[0]!.urgent;
+    expect(at("2027-01-05", "15:00")).toBe(true);
+    expect(at("2027-01-05", "20:00")).toBe(false);
+    expect(at("2027-01-06", "09:00")).toBe(false);
+    expect(
+      ownCleanNews(
+        [{ ...clean, clean: { date: "2027-01-06", from: "09:00", to: "12:00" } }],
+        NOW + 14 * HOUR,
+      ).news[0]!.urgent,
+    ).toBe(true);
+  });
+
+  it("knows after a look what everybody was told, so the next look says nothing", () => {
+    const who = fc.constantFrom("ana", "rui", null);
+    const row = fc.record({
+      state: fc.constantFrom("planned", "assigned", "accepted", "cancelled"),
+      assigneeId: who,
+      date: fc.constantFrom("2027-01-04", "2027-01-05", "2027-01-06", "2027-01-20"),
+      from: fc.constantFrom("10:00", "11:00"),
+      sameDay: fc.boolean(),
+      was: fc.option(
+        fc.record({
+          who: fc.constantFrom("ana", "rui"),
+          date: fc.constantFrom("2027-01-05", "2027-01-20"),
+        }),
+        { nil: null },
+      ),
+    });
+    fc.assert(
+      fc.property(row, (r) => {
+        const given: GivenClean = {
+          ...clean,
+          state: r.state,
+          assigneeId: r.assigneeId,
+          clean: { date: r.date, from: r.from, to: "15:00" },
+          sameDay: r.sameDay,
+          told: r.was ? told({ who: r.was.who, date: r.was.date }) : null,
+        };
+        const first = ownCleanNews([given], NOW);
+        const next = { ...given, told: first.told[0] ? first.told[0].told : given.told };
+        expect(ownCleanNews([next], NOW)).toEqual({ news: [], told: [] });
+        // whoever had it and has it no longer hears so, unless it is over
+        const lost =
+          r.was && (r.assigneeId !== r.was.who || !["assigned", "accepted"].includes(r.state));
+        expect(first.news.some((n) => n.kind === "clean_gone")).toBe(!!lost);
+      }),
+    );
+  });
+});
+
+describe("who hears it", () => {
+  const person = (id: string, ...rights: string[]): NoticePerson => ({
+    id,
+    can: (right, propertyId) => rights.includes(right) && propertyId !== "elsewhere",
+  });
+  const maya = person(
+    "maya",
+    "booking:modify",
+    "turnover:assign",
+    "property:update",
+    "booking:check_in_out",
+    "maintenance:assign",
+    "block:manage",
+  );
+  const ines = person("ines", "turnover:assign", "booking:check_in_out", "maintenance:assign");
+  const ana = person("ana", "turnover:read_own");
+  const people = [maya, ines, ana];
+  const told = (news: News[]) =>
+    tellings(news, people).map((t) => [t.person.id, kinds(t.news)] as const);
+
+  it("offers in the settings what somebody can hear of", () => {
+    expect(topicsFor(maya, [])).toEqual([
+      "bookings",
+      "requests",
+      "cleaning",
+      "ready",
+      "problems",
+      "owners",
+      "my_work",
+    ]);
+    expect(topicsFor(ana, [])).toEqual(["my_work"]);
+    // the refused payout of an owner is money news too, for whoever pays
+    expect(topicsFor(person("f", "payout:execute"), [])).toEqual(["money", "my_work"]);
+    // access to one place only is enough for its topics
+    const local = {
+      can: (right: string, at: string | null) => right === "booking:modify" && at === "p7",
+    };
+    expect(topicsFor(local, ["p7"])).toEqual(["bookings", "requests", "my_work"]);
+    expect(topicsFor(local, [])).toEqual(["my_work"]);
+  });
+
+  it("tells whoever can act on it, and nobody else", () => {
+    expect(told(bookingNews([booking()], NOW))).toEqual([["maya", ["booking_new"]]]);
+    expect(told(bookingNews([booking({ propertyId: "elsewhere" })], NOW))).toEqual([]);
+    expect(
+      told(
+        ownerBlockNews([
+          {
+            id: "x",
+            propertyId: "p1",
+            unitId: null,
+            from: "2027-02-01",
+            to: "2027-02-03",
+            atMs: NOW,
+            by: "o",
+          },
+        ]),
+      ),
+    ).toEqual([["maya", ["owner_blocked"]]]);
+  });
+
+  const finished = {
+    zone: "Europe/Lisbon",
+    doneMs: NOW,
+    doneBy: "ana",
+    next: { date: "2027-01-05", time: "15:00" },
+  };
+  it("says that a place is ready when somebody arrives there today", () => {
+    const next = (date: string | null) =>
+      readyNews([{ ...clean, ...finished, next: date ? { date, time: "15:00" } : null }]);
+    expect(next("2027-01-05")).toHaveLength(1);
+    expect(next("2027-01-06")).toEqual([]);
+    expect(next(null)).toEqual([]);
+  });
+
+  it("never tells people what they did themselves", () => {
+    const ready = (doneBy: string) => readyNews([{ ...clean, ...finished, doneBy }]);
+    expect(told(ready("ana")).map((x) => x[0])).toEqual(["maya", "ines"]);
+    expect(told(ready("ines")).map((x) => x[0])).toEqual(["maya"]);
+    expect(told(ownCleanNews([{ ...clean, assignedBy: "ana" }], NOW).news)).toEqual([]);
+    expect(
+      told(
+        problemNews([
+          {
+            id: "i",
+            propertyId: "p1",
+            unitId: null,
+            via: "cleaner",
+            severity: "high",
+            reportedBy: "maya",
+            bookingId: null,
+            threadId: null,
+            atMs: NOW,
+          },
+        ]),
+      ),
+    ).toEqual([["ines", ["problem_reported"]]]);
+  });
+
+  it("says that a repair is done to whoever gives them out, each time it is done", () => {
+    const done = (by: string, atMs = NOW) =>
+      doneRepairNews([
+        { id: "i", propertyId: "p1", unitId: null, by, minor: 4500, currency: "EUR", atMs },
+      ]);
+    expect(told(done("ana"))).toEqual([
+      ["maya", ["repair_done"]],
+      ["ines", ["repair_done"]],
+    ]);
+    expect(told(done("ines")).map((x) => x[0])).toEqual(["maya"]);
+    expect(done("ana")[0]!.key).not.toBe(done("ana", NOW + MIN)[0]!.key);
+  });
+
+  it("asks the coordinator first, then everybody, for a changeover nobody has", () => {
+    const open = (level: string) => openCleanNews([{ ...clean, level, arrives: "15:00" }], NOW);
+    expect(told(open("coordinator")).map((x) => x[0])).toEqual(["ines"]);
+    expect(told(open("property_manager")).map((x) => x[0])).toEqual(["maya", "ines"]);
+    // a host alone is their own coordinator
+    expect(tellings(open("coordinator"), [maya, ana]).map((t) => t.person.id)).toEqual(["maya"]);
+  });
+
+  it("makes one line of an import, and one of a week of cleans", () => {
+    const many = Array.from({ length: 5 }, (_, i) =>
+      booking({
+        revisionId: `r${String(i)}`,
+        bookingId: `b${String(i)}`,
+        channel: i < 3 ? "AirBNB" : "direct",
+        from: i === 0 ? "2027-01-05" : "2027-02-12",
+      }),
+    );
+    const [mine] = tellings(bookingNews(many, NOW), people);
+    expect(mine!.news).toHaveLength(1);
+    expect(mine!.news[0]).toMatchObject({
+      kind: "bookings_new",
+      urgent: true,
+      facts: {
+        count: 5,
+        each: [
+          ["AirBNB", 3],
+          [null, 2],
+        ],
+      },
+    });
+    // somebody who sees only one of the places hears of that one alone
+    const one = tellings(
+      bookingNews(
+        [...many.slice(0, 1), ...many.slice(1).map((b) => ({ ...b, propertyId: "elsewhere" }))],
+        NOW,
+      ),
+      people,
+    );
+    expect(kinds(one[0]!.news)).toEqual(["booking_new"]);
+
+    const week = ["2027-01-09", "2027-01-07", "2027-01-08"].map((date, i) => ({
+      ...clean,
+      id: `c${String(i)}`,
+      clean: { ...clean.clean, date },
+    }));
+    const [hers] = tellings(ownCleanNews(week, NOW).news, people);
+    expect(hers!.news).toEqual([
+      expect.objectContaining({
+        kind: "cleans_given",
+        facts: expect.objectContaining({ count: 3, clean: week[1]!.clean }) as unknown,
+      }),
+    ]);
+  });
+
+  it("knows the right every kind needs", () => {
+    for (const kind of Object.keys(NOTICE_KINDS) as NoticeKind[])
+      expect(rightFor(kind) === null, kind).toBe(NOTICE_KINDS[kind] === "my_work");
+    expect(
+      told(
+        repairNews(
+          [
+            {
+              id: "i",
+              propertyId: "p1",
+              unitId: null,
+              assigneeId: "ana",
+              assignedBy: "maya",
+              severity: "normal",
+            },
+          ],
+          NOW,
+        ),
+      ),
+    ).toEqual([["ana", ["repair_given"]]]);
+  });
+});

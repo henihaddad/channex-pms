@@ -13,6 +13,7 @@ import { guard } from "@/server/guard";
 import { listProperties } from "../../properties/properties.actions";
 import { channexScreenAction, loadHealthBoard, syncConnectionsAction } from "../channels.actions";
 import { channelOf } from "../channel-meta";
+import { issueTexts } from "../words";
 
 export async function generateMetadata() {
   const t = await getTranslations("channels");
@@ -114,7 +115,7 @@ export default async function ConnectViaChannexPage({
                 >
                   {t(`states.${STATES.includes(c.state) ? c.state : "draft"}`)}
                 </Chip>,
-                c.ready ? t("cols.isReady") : (c.readiness?.issues ?? []).join("; ") || "—",
+                c.ready ? t("cols.isReady") : issueTexts(c.readiness?.issues ?? [], t) || "—",
               ])}
               dense
             />

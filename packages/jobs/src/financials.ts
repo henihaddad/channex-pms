@@ -1,13 +1,23 @@
 import type { Clock, Crypto } from "@pms/core";
-import { DrizzleOwnerRepository, rawRows, sql, type Tx } from "@pms/db";
+import {
+  DrizzleOwnerRepository,
+  inTurn,
+  OWED,
+  owesBy,
+  rawRows,
+  sql,
+  type PayoutRow,
+  type Tx,
+} from "@pms/db";
 
 /**
  * Everything about money that is waiting on a person (spec 11 §11.5b).
  *
  * Composed from the repositories the owner and reservation pages already read, so a
  * figure here can never disagree with the page it links to. Nothing is computed twice:
- * the statement net is the statement's own `netDue`, and a folio balance is charged minus
- * received, the same arithmetic the guest portal uses.
+ * the statement net is the statement's own `netDue`, and what a guest owes is what the
+ * reservation list calls "Balance due" (`owesBy`): the whole stay from the day of arrival,
+ * less what was paid.
  */
 
 interface StatementSummary {
@@ -78,20 +88,27 @@ export async function moneyQueue(
 ): Promise<MoneyQueue> {
   const owners = new DrizzleOwnerRepository(tx, orgId, deps.crypto);
   const today = deps.clock.today("UTC").toString();
-  const [drafts, approved, sent, expenses, paidPayouts] = await Promise.all([
-    owners.statements({ state: "draft" }),
-    owners.statements({ state: "approved" }),
-    owners.statements({ state: "sent" }),
-    owners.listExpenses({ state: "submitted" }),
-    owners.payouts({ state: "paid" }),
+  const [drafts, approved, sent, expenses] = await inTurn([
+    () => owners.statements({ state: "draft" }),
+    () => owners.statements({ state: "approved" }),
+    () => owners.statements({ state: "sent" }),
+    () => owners.listExpenses({ state: "submitted" }),
   ]);
-  const openPayouts = (
-    await Promise.all(
-      ["pending", "awaiting_approval", "failed"].map((state) => owners.payouts({ state })),
+  const payouts = (
+    await inTurn(
+      ["paid", "in_transit", "pending", "awaiting_approval", "failed"].map(
+        (state) => () => owners.payouts({ state }),
+      ),
     )
   ).flat();
+  // one that failed needs somebody until another one has taken its place
+  const replaced = (p: PayoutRow) =>
+    payouts.some((q) => q.statementId === p.statementId && q.createdAt > p.createdAt);
+  const openPayouts = payouts.filter((p) =>
+    p.state === "failed" ? !replaced(p) : p.state !== "paid" && p.state !== "in_transit",
+  );
   // a statement the owner has seen with no payout row at all is owed money just as loudly
-  const settled = new Set([...paidPayouts, ...openPayouts].map((p) => p.statementId));
+  const settled = new Set(payouts.map((p) => p.statementId));
   return {
     statementsToApprove: drafts.map(summarise),
     statementsToSend: approved.map(summarise),
@@ -130,23 +147,13 @@ export async function moneyQueue(
           where ps.state = 'scheduled' and ps.due_on <= ${today}
           order by ps.due_on limit 25`,
     ),
-    // charged minus received; a refund row is negative, so counting it subtracts
+    // a stay in May is not owed in March, one under way is, whole
     unpaidFolios: await rawRows(
       tx,
-      sql`select f.booking_id as "bookingId",
+      sql`select b.id as "bookingId",
                  coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-                 f.currency,
-                 (coalesce(li.total, 0) - coalesce(pm.total, 0))::int as "balanceMinor"
-          from folio f
-            join booking b on b.id = f.booking_id
-            left join lateral (
-              select sum(amount_minor)::int as total from folio_line l where l.folio_id = f.id
-            ) li on true
-            left join lateral (
-              select sum(amount_minor)::int as total from payment p
-              where p.folio_id = f.id and p.state in ('captured', 'refunded')
-            ) pm on true
-          where b.status <> 'cancelled' and coalesce(li.total, 0) - coalesce(pm.total, 0) > 0
+                 b.currency, ${OWED}::int as "balanceMinor"
+          from booking b where ${owesBy(today)}
           order by "balanceMinor" desc limit 25`,
     ),
   };

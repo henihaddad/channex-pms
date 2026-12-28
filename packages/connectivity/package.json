@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./assistant": {
+      "types": "./dist/assistant/index.d.ts",
+      "default": "./dist/assistant/index.js"
     }
   },
   "files": [
@@ -24,6 +28,7 @@
     "check:docs": "node ../../scripts/check-channex-docs-refs.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@pms/core": "workspace:*",
     "@pms/sync": "workspace:*"
   },
@@ -32,6 +37,6 @@
     "eslint": "^9",
     "fast-check": "^4.9.0",
     "typescript": "^5",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }

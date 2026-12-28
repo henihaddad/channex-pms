@@ -1,27 +1,41 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ASKED_HEADER, askedOf } from "@/lib/asked";
 
-const PUBLIC_PREFIXES = [
+/** A path and everything below it: `/book` covers `/book/…`, never `/booking-engine`. */
+const PUBLIC_PATHS = [
   "/login",
   "/owner-login",
   "/book",
   "/guest",
+  // what a guest is asked to pay, opened from a message or an email
+  "/pay",
   "/widget.js",
+  // the service workers of the cleaners' page and of the notifications: a browser refuses one that
+  // answers with a redirect
+  "/sw.js",
+  "/push-sw.js",
   "/signup",
   "/totp",
   "/invite",
-  "/api/",
-  "/webhooks/",
-  "/_next/",
-  "/favicon",
-  "/icon",
+  "/api",
+  "/webhooks",
+  "/_next",
   // OAuth discovery and the endpoints MCP clients call without a session (spec 04 §4.7b);
   // /oauth/authorize is a console page and goes through the session logic below
-  "/.well-known/",
+  "/.well-known",
   "/oauth/metadata",
   "/oauth/register",
   "/oauth/token",
   "/oauth/revoke",
 ];
+
+/** `favicon.ico`, `icon-192.png`, `app.webmanifest`: fetched by the browser itself, without a session. */
+const OF_THE_BROWSER = /^\/(?:(?:favicon|icon)[-.\w]*|[-.\w]+\.webmanifest)$/;
+
+/** Whether a page is for people without a session: guests, bookers, somebody signing in. */
+export const isPublicPath = (pathname: string): boolean =>
+  OF_THE_BROWSER.test(pathname) ||
+  PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
 /**
  * Routing only; the server verifies every token. With no session at all a console page goes
@@ -31,7 +45,8 @@ const PUBLIC_PREFIXES = [
  */
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  if (PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) return NextResponse.next();
+  if (isPublicPath(pathname)) return NextResponse.next();
+  const asked = askedOf(pathname, search);
   const access = request.cookies.get("pms_at");
   const refresh = request.cookies.get("pms_rt");
   if (!access && !refresh) {
@@ -39,9 +54,7 @@ export function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search =
-      request.method === "GET" && pathname !== "/"
-        ? `?next=${encodeURIComponent(pathname + search)}`
-        : "";
+      request.method === "GET" && asked !== "/" ? `?next=${encodeURIComponent(asked)}` : "";
     return NextResponse.redirect(url);
   }
   // prefetches and form posts are left alone: the first would rotate the token behind the
@@ -54,10 +67,13 @@ export function proxy(request: NextRequest) {
   if (!access && refresh && request.method === "GET" && !prefetch) {
     const url = request.nextUrl.clone();
     url.pathname = "/api/v1/auth/refresh";
-    url.search = `?next=${encodeURIComponent(pathname + search)}`;
+    url.search = `?next=${encodeURIComponent(asked)}`;
     return NextResponse.redirect(url);
   }
-  return NextResponse.next();
+  // a page cannot see its own address, and has to name it when it sends somebody to sign in
+  const headers = new Headers(request.headers);
+  headers.set(ASKED_HEADER, asked);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = { matcher: ["/((?!_next/static|_next/image).*)"] };

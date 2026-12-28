@@ -19,6 +19,7 @@ export {
   type AriCellStore,
   type CellOutcome,
   type CellRef,
+  type DesiredAri,
   type PendingAri,
 } from "./ports.js";
 export {
@@ -62,3 +63,23 @@ export {
   type MonthSummary,
 } from "./seasons.js";
 export { closedRanges, icalFeed } from "./ical.js";
+export { gapMinStay, unsellableGaps, type GapNight, type UnsellableGap } from "./gaps.js";
+export {
+  BOOKING_RULE_LIMITS,
+  hasBookingRules,
+  hourAt,
+  nightsMoved,
+  nightsOnOffer,
+  NO_BOOKING_RULES,
+  openDirect,
+  openNights,
+  openOnChannels,
+  opensOn,
+  refusedByRules,
+  type BookingRules,
+  type KeptWhy,
+  type NightOnOffer,
+  type OpenNights,
+  type RoomUse,
+  type RulesRefusal,
+} from "./booking-rules.js";

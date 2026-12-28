@@ -7,9 +7,16 @@ import type { RevisionDiff } from "./types.js";
  * and the guest list say the same thing about the same booking.
  */
 
-/** Who owes what. `ota`: the channel collected and nothing is owed here; `none`: nothing charged. */
+/**
+ * Who owes what. `ota`: the channel collected and nothing is owed here; `none`: nothing charged;
+ * `credit`: the guest paid more than the stay costs now, after a shorter stay or a cancellation.
+ */
 export type BalanceState =
-  { kind: "ota" } | { kind: "paid" } | { kind: "due"; dueMinor: number } | { kind: "none" };
+  | { kind: "ota" }
+  | { kind: "paid" }
+  | { kind: "due"; dueMinor: number }
+  | { kind: "credit"; creditMinor: number }
+  | { kind: "none" };
 
 export interface BalanceInput {
   status: string;
@@ -25,21 +32,36 @@ export interface BalanceInput {
 }
 
 /**
- * The room is owed from the moment of booking, not from the daily close that posts it, so a
- * booking with nothing posted yet still shows its total due. A channel-collected booking owes
- * only what was charged here on top (a tourist tax taken at the door). A cancelled booking owes
- * only its fees.
+ * What a booking costs, whoever has paid what. The room is owed from the moment of booking, not
+ * from the daily close that posts it, so a booking with nothing posted yet still owes its total.
+ * A channel-collected booking owes only what was charged here on top (a tourist tax taken at the
+ * door). A cancelled booking owes only its fees.
  */
-export function bookingBalance(i: BalanceInput): BalanceState {
+export function owedMinor(i: Omit<BalanceInput, "paidMinor">): number {
   const room =
     i.paymentCollect === "ota"
       ? 0
       : i.status === "cancelled"
         ? i.roomChargesMinor
         : Math.max(i.totalMinor, i.roomChargesMinor);
-  const due = room + i.otherChargesMinor - i.paidMinor;
+  return room + i.otherChargesMinor;
+}
+
+/**
+ * Everything the stay costs the guest, whoever collects it: what a list or a card calls its total,
+ * so that what is still to collect is a part of the figure above it. A booking that was cancelled
+ * keeps the price it had.
+ */
+export function stayTotalMinor(i: Omit<BalanceInput, "paidMinor" | "paymentCollect">): number {
+  return i.status === "cancelled" ? i.totalMinor : owedMinor({ ...i, paymentCollect: null });
+}
+
+export function bookingBalance(i: BalanceInput): BalanceState {
+  const due = owedMinor(i) - i.paidMinor;
   if (due > 0) return { kind: "due", dueMinor: due };
   if (i.paymentCollect === "ota" && i.status !== "cancelled") return { kind: "ota" };
+  // what the channel collected is not ours to give back
+  if (due < 0 && i.paymentCollect !== "ota") return { kind: "credit", creditMinor: -due };
   if (i.paidMinor > 0) return { kind: "paid" };
   return { kind: "none" };
 }
@@ -49,7 +71,8 @@ export type StayStatus =
 
 /**
  * One word for the list. A booking that needs a room says so before anything else, and a
- * change nobody acknowledged stays visible until someone does (RES-3).
+ * change nobody acknowledged stays visible until someone does (RES-3). A no-show stays one when
+ * the channel cancels the booking because of it.
  */
 export function stayStatus(i: {
   status: string;
@@ -59,11 +82,12 @@ export function stayStatus(i: {
   /** Per room: expected | checked_in | checked_out | no_show. */
   stayStates: readonly string[];
 }): StayStatus {
-  if (i.status === "cancelled") return "cancelled";
+  const s = i.stayStates;
+  const nobodyCame = s.length > 0 && s.every((x) => x === "no_show");
+  if (i.status === "cancelled") return nobodyCame ? "no_show" : "cancelled";
   if (i.mappingState !== "mapped" || i.unassignedRooms > 0) return "needs_room";
   if (i.unacknowledged) return "changed";
-  const s = i.stayStates;
-  if (s.length > 0 && s.every((x) => x === "no_show")) return "no_show";
+  if (nobodyCame) return "no_show";
   if (s.length > 0 && s.every((x) => x === "checked_out")) return "checked_out";
   if (s.some((x) => x === "checked_in")) return "checked_in";
   return "confirmed";
@@ -85,6 +109,29 @@ export function stayPhase(today: string, arrival: string, departure: string): St
   if (t.isBefore(d)) return { kind: "in_house", nightsLeft: t.daysUntil(d) };
   if (t.equals(d)) return { kind: "departs_today" };
   return { kind: "departed", daysAgo: d.daysUntil(t) };
+}
+
+/** How far a stay is; `no_show` and `cancelled`: it is off. */
+export type StayStands = "ahead" | "today" | "in_house" | "over" | "no_show" | "cancelled";
+
+/** What was noted per room counts; where nobody notes who comes and goes, the calendar does. */
+export function stayStands(
+  s: {
+    status: string;
+    stayStates: readonly string[];
+    arrivalDate: string;
+    departureDate: string;
+  },
+  today: string,
+): StayStands {
+  const all = (...states: string[]): boolean =>
+    s.stayStates.length > 0 && s.stayStates.every((x) => states.includes(x));
+  if (all("no_show")) return "no_show";
+  if (s.status === "cancelled") return "cancelled";
+  if (all("no_show", "checked_out") || today > s.departureDate) return "over";
+  const came = s.stayStates.some((x) => x === "checked_in" || x === "checked_out");
+  if (came || today > s.arrivalDate) return "in_house";
+  return today === s.arrivalDate ? "today" : "ahead";
 }
 
 /** The online check-in form (spec 10 §10.6): done, short of guests, or not started. */
@@ -184,3 +231,8 @@ export function spreadTotal(
   });
   return out;
 }
+
+/** Bookings this system sold itself; a channel's booking is changed on the channel (spec 08 §8.4). */
+export const DIRECT_SOURCES: readonly string[] = ["direct", "staff", "phone", "walk_in"];
+export const soldHere = (otaName: string | null | undefined): boolean =>
+  DIRECT_SOURCES.includes(otaName ?? "");

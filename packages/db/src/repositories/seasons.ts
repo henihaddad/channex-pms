@@ -10,6 +10,8 @@ export interface SeasonRow {
   name: string;
   ranges: SeasonRange[];
   colour: string;
+  /** What smart pricing adds or takes off on these nights, basis points; null: what it learned. */
+  upliftBps: number | null;
 }
 
 /** Seasons (spec 06 §6.6): a property's own and the organization's shared ones. */
@@ -31,6 +33,7 @@ export class DrizzleSeasonRepository {
         name: r.name,
         ranges: [...r.dateRanges].sort((a, b) => (a.from < b.from ? -1 : 1)),
         colour: r.colour,
+        upliftBps: r.upliftBps,
       }))
       .sort((a, b) => ((a.ranges[0]?.from ?? "") < (b.ranges[0]?.from ?? "") ? -1 : 1));
   }
@@ -43,6 +46,7 @@ export class DrizzleSeasonRepository {
       name: row.name.trim(),
       dateRanges: row.ranges,
       colour: row.colour,
+      upliftBps: row.upliftBps,
     });
   }
 

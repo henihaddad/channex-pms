@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fillDate } from "./ui";
+import { hydrated } from "./sample";
+import { fillDate, readLog } from "./ui";
 
 /**
  * M3 exit (spec 15): a staff booking on the single creation path generates a
  * turnover task with no manual step; the cleaner completes it offline with a
- * photo and loses nothing on reconnect (OPS-6); the reservation detail issues a
- * door code, reveals PII under audit and invoices the folio gaplessly.
+ * photo and loses nothing on reconnect (OPS-6); on the reservation the guest gets
+ * a door code of their own, PII opens under audit and the folio is invoiced gaplessly.
  */
 async function signUp(page: Page, stamp: string): Promise<string> {
   await page.goto("/signup");
@@ -51,14 +52,27 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await expect(page.getByTestId("property-state")).toBeVisible();
   await request.post("/api/v1/test/drain", { data: { orgId } });
 
-  // a checklist with a photo-required item
+  // a checklist, typed line by line, with a photo needed for two of them
   await page.goto("/operations/crews");
-  await page.getByLabel("Checklist name").fill("Standard changeover");
-  await page.getByRole("button", { name: "Add checklist" }).click();
+  const list = page.locator('[data-list="changeover"]');
+  const write = list.getByRole("button", { name: "Write a list: After a stay" });
+  await hydrated(write);
+  await write.click();
+  for (const [i, line] of [
+    "Beds made",
+    "Bathroom cleaned",
+    "Bins emptied",
+    "Keys in lockbox",
+  ].entries()) {
+    if (i > 0) await page.keyboard.press("Enter");
+    await page.keyboard.type(line);
+  }
+  for (const line of ["Beds made", "Bathroom cleaned"])
+    await list.getByRole("button", { name: `Needs a photo: ${line}` }).click();
+  await list.getByTestId("list-save").click();
   // a single PGlite connection serialises the suite: the portfolio spec's provisioning can hold it for a while
-  await expect(page.getByText("Standard changeover · Same-day turnover")).toBeVisible({
-    timeout: 90_000,
-  });
+  await expect(page.getByTestId("toast")).toContainText("The list is saved", { timeout: 90_000 });
+  await expect(list.getByRole("listitem")).toHaveCount(4);
 
   // staff booking arriving today, departing tomorrow; a second one arriving tomorrow makes a same-day changeover
   const today = localToday();
@@ -85,8 +99,9 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   const lane = page.locator(`[data-lane="${d2}"]`);
   await expect(lane.locator("[data-task]")).toHaveCount(1);
   await expect(lane).toContainText("Same-day turnover");
-  await lane.getByTestId("assignee").selectOption({ label: "Me" });
-  await lane.getByRole("button", { name: "Assign", exact: true }).click();
+  // choosing saves by itself
+  await hydrated(lane.getByTestId("assignee"));
+  await lane.getByTestId("assignee").selectOption({ label: "Ops (you)" });
   await expect(lane.locator('[data-state="assigned"]')).toHaveCount(1);
 
   // the cleaner app: accept, go offline, complete with a photo, come back online, nothing lost
@@ -95,9 +110,13 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await expect(page.getByTestId("cleaner-task")).toHaveCount(1);
   await page.getByTestId("accept").click();
   await expect(page.getByTestId("cleaner-task")).toHaveAttribute("data-state", "accepted");
+  // the signal goes the moment the office has the step, before the day could be loaded again
+  await page.route("**/api/v1/cleaner/day?*", (r) => r.abort());
   await page.getByTestId("on-site").click();
-  await expect(page.getByTestId("item-beds_made")).toBeVisible();
+  await expect(page.getByTestId("cleaner-app")).toHaveAttribute("data-queued", "0");
   await context.setOffline(true);
+  await expect(page.getByTestId("item-beds_made")).toBeVisible();
+  await page.unroute("**/api/v1/cleaner/day?*");
   await expect(page.getByTestId("online-state")).toHaveText("Offline");
   for (const key of ["beds_made", "bathroom_cleaned", "bins_emptied", "keys_in_lockbox"])
     await page.getByTestId(`item-${key}`).check();
@@ -125,24 +144,38 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await page.goto("/operations/blocks");
   await expect(page.locator("select[name=status]").first()).toHaveValue("clean");
 
-  // reservation detail: door code issued and revealed, PII under audit, invoice numbered
+  // nobody has said how guests get into this place: this one gets a code all the same
   await page.goto("/reservations?view=arrivals_today");
   await page.locator("[data-booking] a").first().click();
-  await page.getByTestId("issue-code").click();
-  await expect(page.getByTestId("issued-code")).toContainText(/\d{6}/);
+  const doors = page.getByTestId("stay-doors");
+  await expect(doors).toHaveAttribute("data-state", "none");
+  await hydrated(doors.getByTestId("stay-doors-open"));
+  await doors.getByTestId("stay-doors-open").click();
+  await page.getByTestId("give-code").click();
+  await page.getByLabel("A code for this guest only").fill("4718");
+  await page.getByRole("checkbox", { name: /The door knows it already/ }).check();
+  await page.getByTestId("typed-code-save").click();
+  await expect(page.getByTestId("stay-door")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(doors).toHaveAttribute("data-state", "ready");
+  await expect(doors).not.toContainText("4718");
+  await doors.getByTestId("show-code").click();
+  await expect(doors.getByTestId("covered-code")).toContainText("4718");
+
+  // PII under audit, invoice numbered
   await page.getByTestId("reveal-pii").click();
   await expect(page.getByTestId("guest-pii")).toContainText("Ana Silva");
   // room revenue posts at daily close; a charge added now can be invoiced immediately, gaplessly numbered
-  // folio operations sit behind "Record payment" on the Money card
-  await page.getByTestId("record-payment").click();
+  await page.getByTestId("add-charge").click();
+  const dialog = page.getByTestId("money-dialog");
+  await dialog.locator("input[name=description]").fill("Late check-out");
+  await dialog.getByTestId("money-amount").fill("30");
+  await dialog.getByTestId("money-submit").click();
+  await expect(page.getByTestId("money")).toContainText("Late check-out");
+  await page.locator("#folio > summary").click();
   const folio = page.getByTestId("folio").first();
-  await folio.locator("input[name=description]").fill("Late check-out");
-  await folio.locator("input[name=amount]").first().fill("30");
-  await folio.getByRole("button", { name: "Add charge" }).click();
   await expect(folio).toContainText("Late check-out");
   await folio.getByTestId("issue-invoice").click();
   await expect(page.getByTestId("folio").first()).toContainText("INV-");
-  await page.goto("/settings/audit");
-  await expect(page.locator("code", { hasText: "booking:read_pii" }).first()).toBeVisible();
-  await expect(page.locator("code", { hasText: "access_credential:issue" }).first()).toBeVisible();
+  await readLog(page, "booking:read_pii", "access_credential:issue");
 });

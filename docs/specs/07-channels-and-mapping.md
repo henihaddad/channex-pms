@@ -85,6 +85,23 @@ Requirements:
   the connection page stays for many listings at once.
 - **CH-6** Activation triggers a full ARI push for the configured horizon, with
   visible progress and an ETA.
+- **CH-11** *The reservations a channel already has.* Nobody sends the stays that were booked there
+  before the connection went live, or while it was paused. Until they are here their nights look
+  free and are offered on every other channel, which is a double booking waiting to happen. So the
+  channel is asked for them as soon as it goes live, when it is resumed, when a connection made on
+  Channex's own screens appears here already live, and on Airbnb for each newly mapped listing
+  (`channel.earlier`, `execute/load_future_reservations`). They arrive in the booking feed like any
+  other reservation.
+  - Which channels hand them over is read from the connection itself (`actions`): Booking.com and
+    Expedia list the action, Airbnb documents it per listing, the others have none. For those the
+    connection page and a P2 event say that such nights must be blocked by hand; not for Google,
+    where nobody books.
+  - Out of reach (429, 5xx): tried again for half an hour. Refused, or still out of reach: a P1
+    event and the reason on the connection page, with "Ask again". The warning goes by itself once
+    the channel has taken the request.
+  - What became of it stays with the connection (`earlier_state`, `earlier_at`, `earlier_error`):
+    a booking that arrives right after it was asked for was not made just now, and is not treated
+    as if it were ([09 §9.5](./09-messaging-and-inbox.md#95-automatic-messages)).
 
 ## 7.3 The mapping screen
 
@@ -93,7 +110,8 @@ channel's** rooms and rates (from `POST /channels/mapping_details`). A mapping r
 links one of ours to one of theirs.
 
 Per row: our rate plan · channel room code · channel rate code · occupancy ·
-rate type · optional `derived_option` (percent/amount, increase/decrease).
+rate type. The optional `derived_option` holds the channel's markup, which is set per property
+and channel and not per row (§7.4b).
 
 - **MAP-1** **Auto-suggest** with confidence scores from name similarity,
   occupancy match, price proximity and previously accepted mappings. Suggestions
@@ -102,12 +120,16 @@ rate type · optional `derived_option` (percent/amount, increase/decrease).
   plans, a channel room with no mapping, occupancy levels the channel expects but
   we do not sell, and duplicate targets. Unmapped inventory is the direct cause of
   unmapped bookings ([05 §5.7](./05-channex-integration.md#57-unmapped-bookings)),
-  so this list is loud.
+  so this list is loud. A warning is a code with its values (`CoverageWarning`), written in the
+  reader's language and with the consequence: "if a guest books it, the reservation arrives without
+  a room". A room with nothing matched is named once, not once per rate.
 - **MAP-3** Validation blocks cross-property references (INV-8) and mapping a
   derived plan where the channel expects a base rate.
 - **MAP-4** A **diff view** before saving changes to a live connection: what will
   start selling, what will stop. Changing mappings on a live channel is a
-  high-consequence act and is treated as one.
+  high-consequence act and is treated as one. Airbnb maps listing by listing: on a live connection
+  a save links the new listings, links again one that moved to another rate plan and unlinks those
+  taken off. What the channel refuses is said in its own words and nothing is saved.
 - **MAP-5** Bulk mapping for large properties (pattern match, CSV import) plus
   **copy mapping from another property** for portfolios with identical setups.
 - **MAP-6** Mapping changes are audited with before/after and trigger a targeted
@@ -138,9 +160,54 @@ Alert handling:
 | Elevated drift | **P2** | Force-resync action offered. |
 
 - **CH-7** Every alert names the property, the channel, the business consequence
-  and the next action. "Sync error 4092" alone is a bug in this spec.
+  and the next action. "Sync error 4092" alone is a bug in this spec. What a channel reports is
+  stored as it came and told in our words and the reader's language (`channels/words.ts`), with the
+  channel's own message beside it; the reasons why a connection is not ready are stored as codes for
+  the same reason.
 - **CH-8** Pausing a channel is one click, reversible, and clearly explains that
   inventory stops updating (not that it stops selling).
+
+## 7.4b What a channel charges on top of our prices
+
+**Personas:** the owner-operator who types the same cleaning fee into three sites, and the
+`revenue_manager` who wants every channel to bring in the same (spec 02).
+
+Two things go to a channel besides the nightly prices, each set on "Fees & discounts" and each
+sent by a job of its own, because a channel may be away or say no after the page has closed:
+
+| | Fees and stay discounts | Markup |
+|---|---|---|
+| For | Airbnb listings connected here, when the host switches "the same on Airbnb" on | every connected channel |
+| Written to | the mapping's pricing settings (`PUT /channels/{id}/mappings/{mapping_id}/pricing_settings`) | `derived_option.rate` in the settings of each mapping (`PUT /channels/{id}`) |
+| Port | `setListingPricing` | `setMarkup`; `createChannel` and `mapListing` carry it along |
+| Event and table | `listing.fees`, `listing_fees` | `channel.markup`, `channel_markup` |
+
+- **CH-9** *The same fees on Airbnb.* Cleaning fee (one more for stays of one or two nights),
+  extra guests, pets, linen, management and community fees, and the weekly, monthly, early-bird and
+  last-minute discounts. What Airbnb has no field for (a fee with a name of the host's own, a
+  fee per person) is named on the page as staying behind, and what the listing charges beyond
+  ours is kept. What Airbnb answers is compared with what was sent, so "the same" is what
+  Airbnb says and not what we hope. A listing imported from Airbnb brings its fees and
+  discounts along.
+- **CH-10** *The markup.* A rule belongs to a mapping and never to the connection as a whole,
+  because one Airbnb connection serves the listings of many properties. The channel applies it
+  when a mapping is created or updated, so it goes along when a listing is switched on or mapped
+  again: the first prices a channel shows already carry it.
+  - A change is one `PUT` of the whole mapping set, read a moment before and sent back as it was
+    but for the changed rules. Taking a mapping away and creating it again would leave a live
+    listing unmapped in between.
+  - `PUT` replaces the set as a whole, so a mapping that somebody adds between the read and the
+    write would be dropped. One change runs at a time per connection (a lease), every property
+    waiting on that connection goes in the same request, and after the write each listing we sell
+    is looked for: one that went missing is mapped again at once.
+  - A pause takes an Airbnb listing's mapping away; the markup returns with the mapping when the
+    listing is resumed.
+  - Refused by the channel (400, 404, 422): kept with the reason, never retried by itself. Out of
+    reach (429, 5xx): tried again for about half an hour, then reported.
+  - Updating a live connection makes Channex send that connection's whole calendar again by itself,
+    so no price push is queued for it.
+  - *Written from the vendored documentation and its examples and tested against the simulator;
+    not yet run against a live Airbnb or Booking.com connection.*
 
 ## 7.5 Multi-property channel operations
 

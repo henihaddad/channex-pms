@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readLog } from "./ui";
 
 /**
  * M8 exit (spec 15, spec 12): the onboarding checklist, a plan chosen and a card saved on the
@@ -64,12 +65,12 @@ test("onboarding → billing → plugins → operator console → impersonation 
 
   // billing (spec 12 §12.5): trial → plan chosen → active; a card; usage and the invoice explainer
   await page.goto("/settings/billing");
-  await expect(page.getByTestId("tenant-state")).toHaveText("trial");
+  await expect(page.getByTestId("tenant-state")).toHaveAttribute("data-state", "trial");
   await page.getByTestId("plan-radio-growth").check();
   await page.getByLabel("Billing name").fill("Mia Co");
   await page.getByLabel("Billing email").fill(email);
   await page.getByTestId("choose-plan").click();
-  await expect(page.getByTestId("tenant-state")).toHaveText("active");
+  await expect(page.getByTestId("tenant-state")).toHaveAttribute("data-state", "active");
   await page.locator('input[name="cardToken"]').fill("tok_visa_4242");
   await page.getByTestId("attach-card").click();
   await expect(page.getByTestId("payment-method")).toContainText("4242");
@@ -183,8 +184,7 @@ test("onboarding → billing → plugins → operator console → impersonation 
   await expect(
     page.locator('[data-testid="impersonation-request"][data-state="active"]'),
   ).toHaveCount(1);
-  await page.goto("/settings/audit");
-  await expect(page.getByText("impersonation:started").first()).toBeVisible();
+  await readLog(page, "impersonation:started");
   await op.goto("/ops/audit");
   await expect(op.getByTestId("operator-audit-row").first()).toBeVisible();
   await opCtx.close();
@@ -199,7 +199,7 @@ test("onboarding → billing → plugins → operator console → impersonation 
     page.getByRole("heading", { name: "You don't have access to this page" }),
   ).toBeVisible();
   await page.goto("/settings/billing");
-  await expect(page.getByTestId("tenant-state")).toHaveText("suspended");
+  await expect(page.getByTestId("tenant-state")).toHaveAttribute("data-state", "suspended");
   const publicPage = await request.get(`/book/${propertyId}`);
   expect(publicPage.status()).toBe(200);
   const drained = (await (

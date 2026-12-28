@@ -1,9 +1,11 @@
 import {
   isPermission,
+  OWN_VARIANTS,
   type Permission,
   type RoleKey,
   type RowFilter,
   type ScopeKind,
+  type SystemRole,
 } from "./catalogue.js";
 import { SYSTEM_ROLE_TABLE, type RoleDefinition, type RoleTable } from "./roles.js";
 
@@ -107,4 +109,37 @@ export function evaluate(input: EvaluateInput): Decision {
   return unfiltered || !filter
     ? { allow: true, stepUp }
     : { allow: true, stepUp, rowFilter: filter };
+}
+
+/** Seeing what the software itself costs gives nobody any power over guests, money or colleagues. */
+const HARMLESS: ReadonlySet<Permission> = new Set(["billing:read"]);
+/** Whoever sees all statements sees an owner's own, though the table gives them no such right. */
+const WHOLE_OF: ReadonlyMap<string, readonly Permission[]> = Object.entries(OWN_VARIANTS).reduce(
+  (m, [whole, own]) => m.set(own, [...(m.get(own) ?? []), whole as Permission]),
+  new Map<string, Permission[]>(),
+);
+
+/**
+ * Whether somebody may give a role in this organization, or take it from a person who has it
+ * (RBAC-11): only a role that can do nothing they could not do themselves. Without this an admin
+ * could invite a second address of their own as the company's owner.
+ */
+export function mayGive(
+  grants: readonly Grant[],
+  role: SystemRole,
+  graph: ScopeGraph,
+  now?: string,
+): boolean {
+  const { allow, rowFilter } = SYSTEM_ROLE_TABLE[role];
+  const target: ScopeRef = { kind: "organization", id: graph.orgId };
+  const holds = (permission: Permission, ownIsEnough: boolean): boolean => {
+    const mine = evaluate({ grants, permission, target, graph, ...(now ? { now } : {}) });
+    return mine.allow && (ownIsEnough || !mine.rowFilter);
+  };
+  return [...allow].every(
+    (p) =>
+      HARMLESS.has(p) ||
+      holds(p, rowFilter.has(p)) ||
+      (WHOLE_OF.get(p) ?? []).some((whole) => holds(whole, false)),
+  );
 }

@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
+import { z } from "zod";
 import {
   contentCompleteness,
   createProperty,
   fromCsvRow,
   fromTemplate,
   Id,
+  AMENITIES,
   normaliseAmenities,
   occupancyBps,
   propertyAttention,
@@ -21,11 +23,13 @@ import {
 } from "@pms/core";
 import {
   DrizzlePropertyRepository,
+  RemotePropertyTaken,
   rawRows,
   sql,
   type PropertySummary,
   type PortfolioInventory,
   type PropertyVitals,
+  inTurn,
 } from "@pms/db";
 import { localRatePlanTitle } from "@pms/jobs";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
@@ -55,9 +59,9 @@ export const loadPortfolio = withPermission<
 >("property:read", { scope: "organization", audit: false }, async (ctx) => {
   const c = await container();
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const [list, vitals] = await Promise.all([
-    repo.list(),
-    repo.vitals(c.clock.today("UTC").toString(), VITALS_DAYS),
+  const [list, vitals] = await inTurn([
+    () => repo.list(),
+    () => repo.vitals(c.clock.today("UTC").toString(), VITALS_DAYS),
   ]);
   const byId = new Map(vitals.map((v) => [v.propertyId, v]));
   const rows = list.flatMap((p) => {
@@ -348,6 +352,10 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
     const c = await container();
     const remoteId = String(fd.get("channexPropertyId") ?? "").trim();
     if (!remoteId) return { error: (await errorsT(ctx))("errors.adoptId") };
+    const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
+    // the provider account may hold other customers' properties: an id that is in use is not theirs
+    if (await repo.remoteLinkedElsewhere(remoteId, null))
+      return { error: (await errorsT(ctx))("errors.adoptTaken") };
     const imp = await c.provider.importProperty(
       { id: remoteId },
       { dedupeKey: `adopt:${remoteId}`, requestId: ctx.requestId },
@@ -382,7 +390,6 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
           };
         }),
     });
-    const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
     const rtMap = created.roomTypes.map((rt, i) => ({
       local: rt.id,
       remote: imp.roomTypes[kind === "single_unit" ? 0 : i]!.id,
@@ -391,11 +398,17 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
       local: rp.id,
       remote: imp.ratePlans.find((r) => r.title === rp.title && !r.parentRatePlanId)!.id,
     }));
-    await repo.setRemoteIds({
-      propertyId: { local: created.property.id, remote: remoteId },
-      roomTypes: rtMap,
-      ratePlans: rpMap,
-    });
+    const taken = (await errorsT(ctx))("errors.adoptTaken");
+    await repo
+      .setRemoteIds({
+        propertyId: { local: created.property.id, remote: remoteId },
+        roomTypes: rtMap,
+        ratePlans: rpMap,
+      })
+      .catch((e: unknown) => {
+        // linked by somebody else since we asked: nothing of this import is kept
+        throw e instanceof RemotePropertyTaken ? new HttpProblem(409, "already_linked", taken) : e;
+      });
     await repo.saveProvisioning(created.property.id, {
       step: "webhook",
       attempts: 0,
@@ -430,18 +443,26 @@ export const loadAmenities = withPermission<
   new DrizzlePropertyRepository(ctx.tx, ctx.orgId).amenities(),
 );
 
-/** A property's amenity list, typed one per line (spec 03 §3.2a); channels read it from the content. */
-export const saveAmenitiesAction = withPermission<[FormData], void>(
+/**
+ * What a property offers (spec 03 §3.2a): a known amenity by its key, anything else in the host's
+ * own words. Known ones are kept under their English name, which every reader finds again.
+ */
+export const saveAmenitiesAction = withPermission<
+  [{ propertyId: string; amenities: string[] }],
+  void
+>(
   "property:update",
   {
     scope: "property",
-    resolveScope: (fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
-    subject: (fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
+    resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
+    subject: (i) => ({ kind: "property", id: i.propertyId }),
+    schema: z.object({ propertyId: z.uuid(), amenities: z.array(z.string().max(80)).max(200) }),
   },
-  async (ctx, fd) => {
-    const propertyId = String(fd.get("propertyId"));
+  async (ctx, { propertyId, amenities }) => {
+    const named = await getTranslations({ locale: "en", namespace: "amenities" });
+    const known = new Set<string>(AMENITIES);
     await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).setContent(propertyId, {
-      amenities: normaliseAmenities(String(fd.get("amenities") ?? "")),
+      amenities: normaliseAmenities(amenities.map((a) => (known.has(a) ? named(a) : a))),
     });
     revalidatePath("/properties/amenities");
     revalidatePath(`/properties/${propertyId}`);

@@ -87,6 +87,16 @@ API.** So we build the other half, the product, in the open:
 
 ## Quick start
 
+To see it with a portfolio in it (Node 22 and pnpm 10, nothing else): ten places in Portugal, thirteen
+months of stays, guests who write, owners and cleaners, and a login for each of them.
+
+```sh
+git clone https://github.com/henihaddad/channex-pms.git
+cd channex-pms
+pnpm install
+pnpm sample            # builds, starts on http://localhost:3000 and prints who can sign in
+```
+
 For contributors (Node 22, pnpm 10, Docker):
 
 ```sh

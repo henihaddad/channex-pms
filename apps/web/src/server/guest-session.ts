@@ -96,3 +96,40 @@ export function withGuestSession<A extends unknown[], O>(
   };
   return Object.assign(wrapped, { [PUBLIC]: "guest_portal" });
 }
+
+/** A guest's action that waits for somebody else's server, the card processor's: no `tx` to hold open. */
+export interface GuestOutsideCtx extends Omit<GuestCtx, "tx"> {
+  /** A short transaction of its own, as this guest. */
+  run: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
+}
+
+/** ADR-0007: nothing waits for a network inside a transaction. The handler opens its own, around the call. */
+withGuestSession.outside = function outside<A extends unknown[], O>(
+  handler: (ctx: GuestOutsideCtx, ...args: A) => Promise<O>,
+): (...args: A) => Promise<O> {
+  const wrapped = async (...args: A): Promise<O> => {
+    const row = await resolveGuest((await cookies()).get(GUEST_COOKIE)?.value);
+    if (!row) throw unauthorized();
+    const c = await container();
+    const [rid, locale] = await Promise.all([requestId(), currentLocale()]);
+    const out = await handler(
+      {
+        orgId: row.org_id,
+        bookingId: row.booking_id,
+        sessionId: row.id,
+        locale,
+        requestId: rid,
+        run: (fn) =>
+          withTenant(
+            c.db.db,
+            { orgId: row.org_id, actor: { type: "guest", id: row.id }, requestId: rid },
+            fn,
+          ),
+      },
+      ...args,
+    );
+    await kickOutbox();
+    return out;
+  };
+  return Object.assign(wrapped, { [PUBLIC]: "guest_portal" });
+};

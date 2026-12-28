@@ -1,5 +1,6 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import {
+  continueRooms,
   Id,
   type BookingProjection,
   type BookingRepository,
@@ -169,40 +170,7 @@ export class DrizzleBookingRepository implements BookingRepository {
             updatedAt: sql`now()`,
           },
         });
-      // rewrite rooms and nights from the projection (cancelled bookings keep rows with status cancelled for reporting, BK-6)
-      await this.tx.execute(
-        sql`delete from booking_room_day where booking_room_id in (select id from booking_room where booking_id = ${bookingId})`,
-      );
-      await this.tx.delete(s.bookingRoom).where(eq(s.bookingRoom.bookingId, bookingId));
-      for (const room of p.rooms) {
-        const roomId = Id.next();
-        await this.tx.insert(s.bookingRoom).values({
-          id: roomId,
-          orgId: this.orgId,
-          bookingId,
-          roomTypeId: room.roomTypeId,
-          ratePlanId: room.ratePlanId,
-          checkinDate: room.checkinDate,
-          checkoutDate: room.checkoutDate,
-          occupancy: room.occupancy,
-          guestNames: room.guests,
-          amountMinor: Object.values(room.days).reduce((a, b) => a + b, 0),
-        });
-        const days = Object.entries(room.days);
-        if (days.length > 0) {
-          await this.tx.insert(s.bookingRoomDay).values(
-            days.map(([date, amount]) => ({
-              orgId: this.orgId,
-              bookingRoomId: roomId,
-              propertyId: p.propertyId,
-              roomTypeId: room.roomTypeId,
-              date,
-              amountMinor: amount,
-              status: p.status === "cancelled" ? "cancelled" : "confirmed",
-            })),
-          );
-        }
-      }
+      await this.writeRooms(bookingId, p);
       if (rev.guarantee) {
         await this.tx.insert(s.paymentInstrument).values({
           id: Id.next(),
@@ -233,6 +201,85 @@ export class DrizzleBookingRepository implements BookingRepository {
     });
     for (const e of input.events) await enqueueOutbox(this.tx, e);
     return { revisionId };
+  }
+
+  /**
+   * Rooms and nights as the revision states them. A room the revision only changes keeps its row,
+   * and with it the unit it was given, its lock and its check-in: a guest who adds a night is
+   * still in room 3. Cancelled bookings keep their rows, marked cancelled, for reporting (BK-6).
+   */
+  private async writeRooms(bookingId: string, p: BookingProjection): Promise<void> {
+    const before = await rawRows<{
+      id: string;
+      roomTypeId: string | null;
+      from: string;
+      to: string;
+    }>(
+      this.tx,
+      sql`select id, room_type_id as "roomTypeId", checkin_date::text as "from", checkout_date::text as "to" from booking_room where booking_id = ${bookingId} order by created_at, id`,
+    );
+    const kept = continueRooms(
+      before,
+      p.rooms.map((r) => ({
+        roomTypeId: r.roomTypeId,
+        from: r.checkinDate,
+        to: r.checkoutDate,
+      })),
+    );
+    await this.tx.execute(
+      sql`delete from booking_room_day where booking_room_id in (select id from booking_room where booking_id = ${bookingId})`,
+    );
+    const gone = before.map((b) => b.id).filter((id) => !kept.includes(id));
+    if (gone.length > 0) await this.tx.delete(s.bookingRoom).where(inArray(s.bookingRoom.id, gone));
+    for (const [i, room] of p.rooms.entries()) {
+      const roomId = kept[i] ?? Id.next();
+      const values = {
+        roomTypeId: room.roomTypeId,
+        ratePlanId: room.ratePlanId,
+        checkinDate: room.checkinDate,
+        checkoutDate: room.checkoutDate,
+        occupancy: room.occupancy,
+        guestNames: room.guests,
+        amountMinor: Object.values(room.days).reduce((a, b) => a + b, 0),
+      };
+      if (kept[i]) {
+        await this.tx.update(s.bookingRoom).set(values).where(eq(s.bookingRoom.id, roomId));
+        await this.freeUnitIfTaken(roomId);
+      } else
+        await this.tx
+          .insert(s.bookingRoom)
+          .values({ id: roomId, orgId: this.orgId, bookingId, ...values });
+      const days = Object.entries(room.days);
+      if (days.length > 0)
+        await this.tx.insert(s.bookingRoomDay).values(
+          days.map(([date, amount]) => ({
+            orgId: this.orgId,
+            bookingRoomId: roomId,
+            propertyId: p.propertyId,
+            roomTypeId: room.roomTypeId,
+            date,
+            amountMinor: amount,
+            status: p.status === "cancelled" ? "cancelled" : "confirmed",
+          })),
+        );
+    }
+  }
+
+  /**
+   * New dates can run into the next guest of the same room or into a block. The stay then waits
+   * for a room again, where the calendar and the front desk show it, instead of two guests
+   * holding one key. A guest already in the house stays put; the later one is the one to move.
+   */
+  private async freeUnitIfTaken(bookingRoomId: string): Promise<void> {
+    await this.tx.execute(sql`
+      update booking_room br set assigned_unit_id = null, room_locked = false
+      where br.id = ${bookingRoomId} and br.assigned_unit_id is not null
+        and not exists (select 1 from stay_state ss where ss.booking_room_id = br.id and ss.state = 'checked_in')
+        and (exists (select 1 from booking_room o join booking ob on ob.id = o.booking_id
+              where o.assigned_unit_id = br.assigned_unit_id and o.id <> br.id and ob.status <> 'cancelled'
+                and o.checkin_date < br.checkout_date and br.checkin_date < o.checkout_date)
+          or exists (select 1 from unit_block ub where ub.unit_id = br.assigned_unit_id and ub.cancelled_at is null
+                and ub.date_from < br.checkout_date and br.checkin_date < ub.date_to))`);
   }
 
   async markAcked(channexRevisionIds: string[], at: string): Promise<void> {
@@ -275,11 +322,18 @@ export class DrizzleBookingRepository implements BookingRepository {
       `${(c.email ?? "").toLowerCase()}|${(c.phone ?? "").replace(/\D/g, "")}|${c.surname.toLowerCase()}`,
     );
     const [existing] = await this.tx
-      .select({ id: s.guest.id })
+      .select({ id: s.guest.id, language: s.guest.language, country: s.guest.country })
       .from(s.guest)
       .where(eq(s.guest.dedupeHash, dedupeHash))
       .limit(1);
-    if (existing) return existing.id;
+    if (existing) {
+      // they are written to in the language they booked in last
+      const language = c.language ?? existing.language;
+      const country = c.country ?? existing.country;
+      if (language !== existing.language || country !== existing.country)
+        await this.tx.update(s.guest).set({ language, country }).where(eq(s.guest.id, existing.id));
+      return existing.id;
+    }
     const id = Id.next();
     await this.tx.insert(s.guest).values({
       id,
@@ -295,21 +349,4 @@ export class DrizzleBookingRepository implements BookingRepository {
     });
     return id;
   }
-}
-
-/** Booked room-nights per (room type, date) for availability derivation (spec 05 §5.4.2). */
-export async function bookedNightsByRoomType(
-  tx: Tx,
-  propertyId: string,
-  dateFrom: string,
-  dateTo: string,
-): Promise<Map<string, number>> {
-  const rows = await rawRows<{ room_type_id: string; date: string; n: number }>(
-    tx,
-    sql`
-    select room_type_id, date::text, count(*)::int as n from booking_room_day
-    where property_id = ${propertyId} and status = 'confirmed' and room_type_id is not null and date between ${dateFrom} and ${dateTo}
-    group by room_type_id, date`,
-  );
-  return new Map(rows.map((r) => [`${r.room_type_id}|${r.date}`, r.n]));
 }

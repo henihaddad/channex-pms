@@ -3,8 +3,10 @@ export type * from "./ports.js";
 export {
   IdentityService,
   normaliseEmail,
+  signsInByLink,
   type IdentityDeps,
   type IdentityConfig,
   type SignUpInput,
   type LoginResult,
+  type InvitationLetter,
 } from "./service.js";

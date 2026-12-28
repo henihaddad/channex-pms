@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { Id, IdentityService, type Invitation } from "@pms/core";
+import { Id, IdentityService, signsInByLink } from "@pms/core";
 import {
   DrizzleAuditWriter,
   DrizzleIdentityRepository,
@@ -15,13 +15,16 @@ import { HttpProblem } from "./errors";
 import {
   clearSessionCookies,
   clientIp,
+  currentOrgId,
   currentSession,
   deviceFingerprint,
   requestId,
   setAccessCookie,
+  setCurrentOrg,
   setSessionCookies,
   COOKIES,
 } from "./session";
+import { grantsIn } from "./my-rights";
 
 export async function identity(tx: Tx): Promise<IdentityService> {
   const c = await container();
@@ -101,6 +104,17 @@ export async function signUpFlow(form: SignUpForm): Promise<{ orgId: Id; userId:
 
 export type LoginOutcome = { kind: "session"; orgId: Id | null } | { kind: "totp_required" };
 
+/** The six digits come next: the browser keeps what the password, or a link, has earned so far. */
+async function askForCode(challengeToken: string): Promise<void> {
+  (await cookies()).set("pms_totp", challengeToken, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 300,
+  });
+}
+
 export async function loginFlow(email: string, password: string): Promise<LoginOutcome> {
   const c = await container();
   const fp = await deviceFingerprint();
@@ -109,14 +123,7 @@ export async function loginFlow(email: string, password: string): Promise<LoginO
   );
   if (!r.ok) fail(r.error.code, r.error.message, r.error.code === "identity.locked" ? 423 : 401);
   if (r.value.kind === "totp_required") {
-    const jar = await cookies();
-    jar.set("pms_totp", r.value.challengeToken, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 300,
-    });
+    await askForCode(r.value.challengeToken);
     return { kind: "totp_required" };
   }
   const orgId = await pickOrg(r.value.user.id);
@@ -157,25 +164,18 @@ export async function magicLinkFlow(token: string): Promise<{ next: "/owner" | "
     (await identity(tx)).consumeMagicLink(token, fp),
   );
   if (!r.ok) fail(r.error.code, r.error.message, 401);
-  const jar = await cookies();
   const v = r.value;
   if (v.kind === "totp_required") {
-    jar.set("pms_totp", v.challengeToken, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 300,
-    });
+    await askForCode(v.challengeToken);
     return { next: "/totp" };
   }
   const ownerLink = v.purpose === "owner_portal";
-  // the owner's group scopes every portal permission check without a database read inside the transaction (ADR-0007)
+  // somebody may own places with one manager and work for another: this link is for their places
   const [ownerRow] = ownerLink
     ? await withoutTenant(c.db.db, (tx) =>
-        rawRows<{ org_id: string; group_id: string | null }>(
+        rawRows<{ org_id: string }>(
           tx,
-          sql`select org_id, group_id from owner where user_id = ${v.user.id} and archived_at is null order by created_at limit 1`,
+          sql`select org_id from owner where user_id = ${v.user.id} and archived_at is null order by created_at limit 1`,
         ),
       )
     : [];
@@ -187,17 +187,8 @@ export async function magicLinkFlow(token: string): Promise<{ next: "/owner" | "
     refreshExpiresAt: v.tokens.refreshExpiresAt,
     ...(orgId ? { orgId } : {}),
   });
-  if (ownerRow?.group_id)
-    jar.set(OWNER_SCOPE_COOKIE, ownerRow.group_id, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-    });
   return { next: ownerLink ? "/owner" : "/" };
 }
-
-export const OWNER_SCOPE_COOKIE = "pms_owner_scope";
 
 export async function totpFlow(code: string): Promise<{ orgId: Id | null }> {
   const c = await container();
@@ -257,11 +248,48 @@ export async function logoutFlow(): Promise<void> {
   await clearSessionCookies();
 }
 
+/** What the page behind an invitation says; `known` when the address has an account already. */
+export interface InvitationDetails {
+  org: string;
+  email: string;
+  roleKey: string | null;
+  by: string | null;
+  known: boolean;
+  /** Somebody who comes rarely, from a phone: a password is theirs to choose or to leave. */
+  byLink: boolean;
+}
+
+/** The invitation a link leads to, or null when it was used, replaced, withdrawn or ran out. */
+export async function invitationDetails(
+  orgId: string,
+  token: string,
+): Promise<InvitationDetails | null> {
+  if (!Id.is(orgId)) return null;
+  const c = await container();
+  return withTenant(c.db.db, { orgId, actor: { type: "user", id: "invitee" } }, async (tx) => {
+    const found = await (await identity(tx)).invitationFor(token);
+    if (!found) return null;
+    const { invitation, user } = found;
+    const [org] = await rawRows<{ name: string; by: string | null }>(
+      tx,
+      sql`select o.name, (select u.name from "user" u where u.id = ${invitation.createdBy}) as by from organization o where o.id = ${orgId}`,
+    );
+    return {
+      org: org?.name ?? "",
+      by: org?.by ?? null,
+      email: invitation.email,
+      roleKey: invitation.intendedGrant.roleKey,
+      known: user !== null,
+      byLink: signsInByLink(invitation.intendedGrant.roleKey),
+    };
+  });
+}
+
 export async function acceptInviteFlow(
   orgId: Id,
   token: string,
-  acceptor: { name: string; password?: string },
-): Promise<{ orgId: Id }> {
+  acceptor: { name: string; password?: string; locale: string },
+): Promise<{ next: "/" | "/totp" }> {
   const c = await container();
   const [fp, rid] = await Promise.all([deviceFingerprint(), requestId()]);
   const r = await withTenant(
@@ -285,30 +313,19 @@ export async function acceptInviteFlow(
       return res.value;
     },
   );
+  if (r.entry.kind === "totp_required") {
+    await askForCode(r.entry.challengeToken);
+    await setCurrentOrg(orgId);
+    return { next: "/totp" };
+  }
   await setSessionCookies({
     userId: r.user.id,
-    sessionId: r.tokens.sessionId,
-    refreshToken: r.tokens.refreshToken,
-    refreshExpiresAt: r.tokens.refreshExpiresAt,
+    sessionId: r.entry.tokens.sessionId,
+    refreshToken: r.entry.tokens.refreshToken,
+    refreshExpiresAt: r.entry.tokens.refreshExpiresAt,
     orgId,
   });
-  return { orgId };
-}
-
-export async function inviteInTx(
-  tx: Tx,
-  input: {
-    orgId: Id;
-    email: string;
-    grant: Invitation["intendedGrant"];
-    invitedBy: Id;
-    locale: string;
-    orgName: string;
-  },
-) {
-  const r = await (await identity(tx)).invite(input);
-  if (!r.ok) fail(r.error.code, r.error.message, 422);
-  return r.value;
+  return { next: "/" };
 }
 
 /** The signed-in person's name and email, for the account row in the rail. */
@@ -327,10 +344,7 @@ export const currentUserProfile = cache(currentUserProfileUncached);
 
 /** The signed-in person's role in an organization, for the account line in the rail ("Owner · Coastal Stays"). */
 async function currentRoleKeyUncached(userId: Id, orgId: Id): Promise<string | null> {
-  const c = await container();
-  const grants = await withoutTenant(c.db.db, (tx) =>
-    new DrizzleIdentityRepository(tx).listGrantsForSubject("user", userId),
-  );
+  const mine = (await grantsIn(userId, orgId)).flatMap((g) => (g.roleKey ? [g.roleKey] : []));
   const order = [
     "org_owner",
     "org_admin",
@@ -346,7 +360,6 @@ async function currentRoleKeyUncached(userId: Id, orgId: Id): Promise<string | n
     "owner",
     "viewer",
   ];
-  const mine = grants.filter((g) => g.orgId === orgId && g.roleKey).map((g) => g.roleKey!);
   return order.find((r) => mine.includes(r)) ?? mine[0] ?? null;
 }
 
@@ -363,9 +376,10 @@ async function membershipsUncached(
 /** Once per request: the layout and the page share it (React `cache`). */
 export const memberships = cache(membershipsUncached);
 
+/** Where somebody lands: the organization this browser was in, else the one they joined last. */
 async function pickOrg(userId: Id): Promise<Id | null> {
-  const list = await memberships(userId);
-  return list[0]?.orgId ?? null;
+  const [list, last] = await Promise.all([memberships(userId), currentOrgId()]);
+  return (list.find((m) => m.orgId === last) ?? list[0])?.orgId ?? null;
 }
 
 /** Step-up (spec 02 §2.6): re-enter the password; the session carries `step_up_at` for five minutes. */

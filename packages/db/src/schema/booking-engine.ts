@@ -1,4 +1,12 @@
 import { sql } from "drizzle-orm";
+import type {
+  BookedExtra,
+  PaymentRule,
+  StayDiscount,
+  StayFee,
+  StayTerms,
+  TaxRules,
+} from "@pms/core";
 import {
   boolean,
   date,
@@ -73,7 +81,10 @@ export const bookingHold = pgTable(
     adults: integer("adults").notNull(),
     children: integer("children").notNull().default(0),
     childAges: jsonb("child_ages").notNull().default([]).$type<number[]>(),
+    pets: integer("pets").notNull().default(0),
     quote: jsonb("quote").notNull().$type<Record<string, unknown>>(),
+    /** What the quote was worked out from; the booking is made on these terms, not on newer ones. */
+    terms: jsonb("terms").$type<StayTerms>(),
     promoCode: text("promo_code"),
     extras: jsonb("extras").notNull().default([]).$type<Array<{ id: string; quantity: number }>>(),
     locale: text("locale").notNull().default("en"),
@@ -94,6 +105,9 @@ export const bookingHold = pgTable(
   (t) => [
     index("booking_hold_room_type_idx").on(t.roomTypeId, t.state, t.expiresAt),
     uniqueIndex("booking_hold_idempotency_idx").on(t.orgId, t.idempotencyKey),
+    index("booking_hold_booking_idx")
+      .on(t.bookingId)
+      .where(sql`booking_id is not null`),
   ],
 );
 
@@ -144,6 +158,33 @@ export const extra = pgTable(
 );
 
 /**
+ * What a booking sold here was sold on (spec 10 §10.2b): the property's fees and taxes as they
+ * were that day, the extras, the pets and the discount. Its charges are worked out from this
+ * again whenever the stay changes, so next month's cleaning fee never reprices a sold stay.
+ */
+export const bookingTerms = pgTable("booking_terms", {
+  bookingId: uuid("booking_id")
+    .primaryKey()
+    .references(() => booking.id),
+  orgId: uuid("org_id")
+    .notNull()
+    .references(() => organization.id),
+  pets: integer("pets").notNull().default(0),
+  fees: jsonb("fees").notNull().default([]).$type<StayFee[]>(),
+  /** Ids of the fees the host took off this booking. */
+  waived: jsonb("waived").notNull().default([]).$type<string[]>(),
+  extras: jsonb("extras").notNull().default([]).$type<BookedExtra[]>(),
+  taxes: jsonb("taxes").notNull().$type<TaxRules>(),
+  discount: jsonb("discount").$type<StayDiscount>(),
+  /** The payment rules the guest was shown the day they booked. */
+  rules: jsonb("rules").notNull().default([]).$type<PaymentRule[]>(),
+  /** Whether the guest is sent a payment link by e-mail when an amount falls due. */
+  askGuest: boolean("ask_guest").notNull().default(true),
+  createdAt: ts("created_at").notNull().default(now()),
+  updatedAt: ts("updated_at").notNull().default(now()),
+});
+
+/**
  * Payment rules (spec 10 §10.4): named instalments an organisation collects, scoped to
  * properties and channels. `remainder` closes a plan; ordering is by `position`.
  */
@@ -169,7 +210,11 @@ export const paymentRule = pgTable(
   (t) => [index("payment_rule_org_idx").on(t.orgId, t.position)],
 );
 
-/** One instalment a booking owes, produced by the rules when the booking is confirmed. */
+/**
+ * One amount a booking is asked for: an instalment the rules worked out, or a payment a person
+ * asked for. Without a card to charge, the guest pays it on a page of its own; the link's
+ * token is stored as a hash to look it up and sealed to show it again.
+ */
 export const paymentSchedule = pgTable(
   "payment_schedule",
   {
@@ -178,8 +223,12 @@ export const paymentSchedule = pgTable(
       .notNull()
       .references(() => organization.id),
     bookingId: uuid("booking_id").notNull(),
+    kind: text("kind").notNull().default("rule"), // rule|request
     ruleId: uuid("rule_id"),
     name: text("name").notNull(),
+    /** What a person wrote to the guest with their request. */
+    note: text("note"),
+    requestedBy: uuid("requested_by"),
     dueOn: date("due_on", { mode: "string" }).notNull(),
     amountMinor: integer("amount_minor").notNull(),
     currency: text("currency").notNull(),
@@ -187,12 +236,30 @@ export const paymentSchedule = pgTable(
     attempts: integer("attempts").notNull().default(0),
     lastError: text("last_error"),
     paymentId: uuid("payment_id"),
+    linkTokenHash: text("link_token_hash").unique(),
+    linkTokenEnc: text("link_token_enc"),
+    /** A payment the guest started on the link and has not finished, and what it was for. */
+    intentId: text("intent_id"),
+    intentMinor: integer("intent_minor"),
+    intentAt: ts("intent_at"),
+    /** Who tried the card by hand last, and saw what came of it; null when the worker did. */
+    triedBy: uuid("tried_by"),
+    /** When the guest was last asked, and how many times. */
+    askedAt: ts("asked_at"),
+    asks: integer("asks").notNull().default(0),
     createdAt: ts("created_at").notNull().default(now()),
     settledAt: ts("settled_at"),
   },
   (t) => [
     index("payment_schedule_due_idx").on(t.state, t.dueOn),
-    uniqueIndex("payment_schedule_booking_rule_idx").on(t.bookingId, t.ruleId, t.dueOn),
+    index("payment_schedule_booking_idx").on(t.bookingId),
+    index("payment_schedule_refused_idx")
+      .on(t.orgId, t.askedAt)
+      .where(sql`attempts > 0`),
+    // one open instalment per rule and day; the paid ones stay as they are when the plan moves on
+    uniqueIndex("payment_schedule_open_rule_idx")
+      .on(t.bookingId, t.ruleId, t.dueOn)
+      .where(sql`state = 'scheduled'`),
   ],
 );
 
