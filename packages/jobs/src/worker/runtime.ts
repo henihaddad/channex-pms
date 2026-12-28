@@ -17,6 +17,7 @@ import { QUEUES, type Logger, type QueueName } from "@pms/runtime";
 import type { CircuitBreaker, RateLimiter } from "@pms/sync";
 import {
   computeAlertsForAll,
+  freshRollups,
   nightlyRollups,
   reconcileStatements,
   sendScheduledReports,
@@ -638,6 +639,11 @@ export async function runSystemJob(
       log.info(r, "rollups.nightly.run");
       return;
     }
+    case "rollups.fresh": {
+      const r = await freshRollups(d.analytics);
+      if (r.places > 0) log.info(r, "rollups.fresh.run");
+      return;
+    }
     case "alerts.compute": {
       const r = await computeAlertsForAll(d.analytics);
       if (r.raised + r.resolved > 0) log.info(r, "alerts.compute.run");
@@ -805,6 +811,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "smart_pricing.nightly", pattern: "55 2 * * *" },
   // spec 11 §11.1: the nightly figures, then what they show (alerts), then the reports made of them
   { name: "rollups.nightly", pattern: "50 2 * * *" },
+  // during the day the places where something happened, before the alerts that read them
+  { name: "rollups.fresh", pattern: "4,19,34,49 * * * *" },
   { name: "alerts.compute", pattern: "7,22,37,52 * * * *" },
   { name: "reports.scheduled", pattern: "0 6-10 * * *" },
   // OPS-11: what an event missed, and the bookings the plan has just come near enough to

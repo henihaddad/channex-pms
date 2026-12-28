@@ -174,7 +174,9 @@ export {
 export { textPdf, pdfDataUri } from "./statement-pdf.js";
 export {
   rollup,
+  restate,
   nightlyRollups,
+  freshRollups,
   snapshotSource,
   dashboardKpis,
   computeAlerts,

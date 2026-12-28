@@ -393,7 +393,7 @@ export async function restoreBlock(
     const { unit, guest } = await lookInto(ctx, { propertyId, ...b, unitId: b.unitId });
     if (guest !== null) return { ok: false, guest, room: unit.name };
   }
-  await ctx.tx.execute(sql`update unit_block set cancelled_at = null where id = ${blockId}`);
+  await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).reopenBlock(blockId);
   await recomputeAvailability(ctx.tx, ctx.orgId, b.roomTypeId, b.from, b.to, Date.now(), "block");
   if (leavesACleanBehind(b.reason)) await replanProperty(ctx, propertyId);
   return { ok: true, blockId };

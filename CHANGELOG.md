@@ -358,6 +358,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The figures behind the reports keep up during the day (personas: the owner-operator, the revenue
+  manager; spec 11 §11.5). A booking of this morning was in them the next day; it is there within a
+  quarter of an hour now, and so are a no-show, an extra on the bill and a room that is closed. Stays
+  that came along with a new channel count for three years back, not for 45 days. A place is no empty
+  home in the months before it was added, and an archived one keeps what it earned: the last 45 days
+  of it were lost. The night's figures of 200 places take two seconds instead of ten.
 - **A booking site with many places opens as fast as one with a few** (spec 10 §10.9; persona: the guest).
   The search asked the database six questions for each place, one after the other; now it asks ten in all,
   for two hundred places as well.

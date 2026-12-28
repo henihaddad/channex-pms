@@ -29,6 +29,7 @@ import {
   asSystem,
   DrizzleAnalyticsRepository,
   DrizzleMessagingRepository,
+  placesBehind,
   rawRows,
   sql,
   withoutTenant,
@@ -68,15 +69,42 @@ export async function rollup(
   return run((tx) => repoFor(tx, orgId).rebuild(from, to));
 }
 
+/** What the figures cover: the last 45 days are restated every night, 400 days ahead are drafted. */
+const WINDOW = { pastDays: 45, futureDays: 400 };
+/** Reports look back three years, so nothing older is worked out. */
+const HISTORY_DAYS = 1_100;
+/** Where a day begins first: a day that has begun there has begun, or is about to, at every place. */
+const FIRST_CLOCK = "Pacific/Kiritimati";
+
+/**
+ * The figures of an organization brought up to date, for all its places or for some: the usual
+ * window, and further back when a stay from before it came along with a new channel or was changed.
+ */
+export async function restate(
+  deps: Pick<AnalyticsDeps, "db" | "clock">,
+  orgId: string,
+  opts: { propertyIds?: readonly string[]; window?: { pastDays: number; futureDays: number } } = {},
+  run: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T> = (fn) => asSystem(deps.db, orgId, fn),
+): Promise<{ nights: number; bookings: number; days: number }> {
+  const { pastDays, futureDays } = opts.window ?? WINDOW;
+  const today = deps.clock.today("UTC").toString();
+  const usual = shiftDate(today, -pastDays);
+  return run(async (tx) => {
+    const repo = repoFor(tx, orgId);
+    const since = shiftDate(today, -HISTORY_DAYS);
+    const oldest = await repo.oldestToRestate(today, since, opts.propertyIds);
+    const from = oldest !== null && oldest < usual ? oldest : usual;
+    return repo.rebuild(from, shiftDate(today, futureDays), opts.propertyIds);
+  });
+}
+
 /** The nightly run (spec 11 §11.5): the last 45 days restated, the next 400 drafted, for every org. */
 export async function nightlyRollups(
   deps: AnalyticsDeps,
   orgId?: string,
-  window: { pastDays: number; futureDays: number } = { pastDays: 45, futureDays: 400 },
+  window: { pastDays: number; futureDays: number } = WINDOW,
 ): Promise<{ orgs: number; days: number }> {
-  const today = deps.clock.today("UTC").toString();
-  const build = (org: string) =>
-    rollup(deps, org, shiftDate(today, -window.pastDays), shiftDate(today, window.futureDays));
+  const build = (org: string) => restate(deps, org, { window });
   // one that was asked for says what went wrong to whoever asked
   if (orgId) return { orgs: 1, days: (await build(orgId)).days };
   const orgs = await orgsWithPlaces(deps.db);
@@ -85,6 +113,26 @@ export async function nightlyRollups(
     days += (await build(org)).days;
   });
   return { orgs: orgs.length, days };
+}
+
+/**
+ * Every quarter of an hour: the places where something happened since their figures were worked out,
+ * so that a booking of this morning is in the report of this morning.
+ */
+export async function freshRollups(
+  deps: AnalyticsDeps,
+  orgId?: string,
+): Promise<{ orgs: number; places: number }> {
+  const day = deps.clock.today(FIRST_CLOCK).toString();
+  const behind = new Map<string, string[]>();
+  for (const p of await withoutTenant(deps.db, (tx) => placesBehind(tx, day, orgId)))
+    behind.set(p.orgId, [...(behind.get(p.orgId) ?? []), p.propertyId]);
+  const done = await eachOrg(deps.log, "rollups.fresh", [...behind.keys()], async (org) => {
+    const propertyIds = behind.get(org) ?? [];
+    await restate(deps, org, { propertyIds });
+    return propertyIds.length;
+  });
+  return { orgs: done.length, places: done.reduce((n, k) => n + k, 0) };
 }
 
 /** The SnapshotSource the nightly on-the-books job has been waiting for since M0 (RLS scopes the org). */

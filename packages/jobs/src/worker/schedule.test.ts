@@ -62,5 +62,7 @@ describe("the schedule", () => {
     expect(at(7, 0)).toContain("reports.scheduled");
     expect(at(11, 0)).not.toContain("reports.scheduled");
     expect(at(13, 37)).toEqual(expect.arrayContaining(["alerts.compute", "notify.tick"]));
+    // and during the day the figures of what just happened before the alerts that read them
+    expect(at(13, 34)).toContain("rollups.fresh");
   });
 });

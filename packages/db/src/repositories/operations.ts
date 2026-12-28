@@ -788,7 +788,7 @@ export class DrizzleOperationsRepository {
     if (!b) return null;
     await this.tx
       .update(s.unitBlock)
-      .set({ cancelledAt: sql`now()` })
+      .set({ cancelledAt: sql`now()`, updatedAt: sql`now()` })
       .where(eq(s.unitBlock.id, id));
     return {
       propertyId: b.propertyId,
@@ -796,6 +796,13 @@ export class DrizzleOperationsRepository {
       dateFrom: b.dateFrom,
       dateTo: b.dateTo,
     };
+  }
+  /** The way back from `cancelBlock`: the block stands again, with the nights it had. */
+  async reopenBlock(id: string): Promise<void> {
+    await this.tx
+      .update(s.unitBlock)
+      .set({ cancelledAt: null, updatedAt: sql`now()` })
+      .where(eq(s.unitBlock.id, id));
   }
   /**
    * The end of a block: one that has not begun goes away, one under way keeps the nights behind it.
@@ -819,8 +826,8 @@ export class DrizzleOperationsRepository {
     const begun = b.dateFrom < today;
     await this.tx.execute(
       begun
-        ? sql`update unit_block set date_to = ${today}::date where id = ${id}`
-        : sql`update unit_block set cancelled_at = now() where id = ${id}`,
+        ? sql`update unit_block set date_to = ${today}::date, updated_at = now() where id = ${id}`
+        : sql`update unit_block set cancelled_at = now(), updated_at = now() where id = ${id}`,
     );
     return { ...b, dateFrom: begun ? today : b.dateFrom };
   }

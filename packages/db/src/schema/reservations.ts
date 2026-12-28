@@ -111,6 +111,8 @@ export const booking = pgTable(
     index("booking_org_departure_idx").on(t.orgId, t.departureDate),
     // the stays of one guest: a guest's page and the guest list ask a dozen questions about them
     index("booking_guest_idx").on(t.guestId),
+    // what changed since the figures of its place were worked out
+    index("booking_updated_idx").on(t.updatedAt),
   ],
 );
 

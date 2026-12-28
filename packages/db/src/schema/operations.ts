@@ -56,6 +56,8 @@ export const unitBlock = pgTable(
     maintenanceIssueId: uuid("maintenance_issue_id"),
     createdBy: uuid("created_by"),
     createdAt: ts("created_at").notNull().default(now()),
+    /** Also when it ends early, is taken back or comes back: the figures of the place follow it. */
+    updatedAt: ts("updated_at").notNull().default(now()),
     cancelledAt: ts("cancelled_at"),
   },
   (t) => [
@@ -386,7 +388,7 @@ export const folio = pgTable(
     createdAt: ts("created_at").notNull().default(now()),
     closedAt: ts("closed_at"),
   },
-  (t) => [index("folio_booking_idx").on(t.bookingId)],
+  (t) => [index("folio_booking_idx").on(t.bookingId), index("folio_property_idx").on(t.propertyId)],
 );
 
 export const folioLine = pgTable(
@@ -412,6 +414,8 @@ export const folioLine = pgTable(
   (t) => [
     index("folio_line_folio_idx").on(t.folioId),
     uniqueIndex("folio_line_posting_key_idx").on(t.postingKey),
+    // lines come one after the other, so the newest lie together: what was charged since the last look
+    index("folio_line_created_idx").using("brin", t.createdAt),
   ],
 );
 
@@ -542,23 +546,27 @@ export const bookingAcknowledgement = pgTable(
 );
 
 /** Front desk (hotel kind): check-in/out state per booking room. */
-export const stayState = pgTable("stay_state", {
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  bookingRoomId: uuid("booking_room_id")
-    .primaryKey()
-    .references(() => bookingRoom.id, { onDelete: "cascade" }),
-  bookingId: uuid("booking_id").notNull(),
-  state: text("state").notNull().default("expected"), // expected|checked_in|checked_out|no_show
-  checkedInAt: ts("checked_in_at"),
-  checkedOutAt: ts("checked_out_at"),
-  noShowReason: text("no_show_reason"),
-  /** What the guest was told they owe for not coming; null when the channel settles it. */
-  noShowFeeMinor: bigint("no_show_fee_minor", { mode: "number" }),
-  updatedBy: text("updated_by"),
-  updatedAt: ts("updated_at").notNull().default(now()),
-});
+export const stayState = pgTable(
+  "stay_state",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bookingRoomId: uuid("booking_room_id")
+      .primaryKey()
+      .references(() => bookingRoom.id, { onDelete: "cascade" }),
+    bookingId: uuid("booking_id").notNull(),
+    state: text("state").notNull().default("expected"), // expected|checked_in|checked_out|no_show
+    checkedInAt: ts("checked_in_at"),
+    checkedOutAt: ts("checked_out_at"),
+    noShowReason: text("no_show_reason"),
+    /** What the guest was told they owe for not coming; null when the channel settles it. */
+    noShowFeeMinor: bigint("no_show_fee_minor", { mode: "number" }),
+    updatedBy: text("updated_by"),
+    updatedAt: ts("updated_at").notNull().default(now()),
+  },
+  (t) => [index("stay_state_booking_idx").on(t.bookingId)],
+);
 
 /**
  * What a channel was told about a booking (spec 08 §8.4): the guest never came, their card does

@@ -232,7 +232,9 @@ Deliberately unfashionable, because a hotel is small data:
 
 - **Nightly rollups** into `fact_room_night`, `fact_booking`, `fact_revenue`,
   `agg_daily_kpi`, computed in Postgres from operational tables. A 200-property
-  portfolio produces a few million rows a year — no warehouse needed.
+  portfolio produces a few million rows a year — no warehouse needed. During the
+  day they follow what happens (§11.7), so that a report asked for at noon has the
+  bookings of the morning.
 - **On-the-books snapshots** written nightly per (property, stay_date,
   snapshot_date). This is the only way pace and pickup can ever be computed
   correctly, and it must exist from day one because the data cannot be
@@ -311,9 +313,18 @@ expense and payout that needs them, and every guest who still owes.
   screens can be compared for exact equality; money stays in minor units. Property tests cover
   order independence, additivity across ranges and RevPAR = occupancy × ADR within rounding.
 - **Rollups.** `fact_room_night`, `fact_booking` and `agg_daily_kpi` are rebuilt from operational
-  tables per org and date range (`rollups.nightly` at 02:45, last 45 days plus 400 ahead;
-  "Refresh now" on the dashboard). Because the range is recomputed, a cancellation restates its
-  original stay dates and a no-show stops counting as a sold night. Commission per night is
+  tables per org and date range: every night for all places (`rollups.nightly` at 02:50), every
+  quarter of an hour for those where something happened since (`rollups.fresh`: a stay came, changed
+  or went, nobody showed up, something was charged, rooms were closed, opened or added), and on
+  "Refresh now". With them come the place a guest was moved away from (spec 08 §8.4b) and whatever
+  sells the same rooms (spec 06 §6.2a), because a night sold at one of them is a room less at the
+  others. A place that a night left out is made up for in the same way; a charge that was taken off
+  again is gone the next morning. The range is the last 45 days plus 400 ahead, and further
+  back, up to three years, when an older stay came along with a new channel or was changed. A place's
+  figures begin on the day it was added or with its first stay, whichever came first, so that it is
+  no empty home in the months before; what an archived place earned stays. Because the range is
+  recomputed, a cancellation restates its original stay dates and a no-show stops counting as a sold
+  night. Commission per night is
   allocated by amount; channels without a reported commission carry an estimate at the channel's
   usual rate (`usualCommissionBps`, December 2026: Airbnb 15.5 %, Booking.com 15 %, Vrbo 12 %,
   Expedia 18 %), flagged `commission_estimated` and labelled on every report. Vrbo is a channel of

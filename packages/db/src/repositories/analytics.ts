@@ -77,6 +77,58 @@ export interface AlertRow {
   createdAt: string;
 }
 
+/** What was still being saved while the figures were worked out is looked at once more. */
+const OVERLAP = sql`interval '2 minutes'`;
+
+/**
+ * The places of every organization whose figures are older than what they are made of (spec 11
+ * §11.5): a stay came, changed, moved or went, nobody showed up, something was charged, rooms were
+ * closed, opened or added, there or at a listing that sells the same rooms. With them come those
+ * that have no figures yet, those the night left out because the worker was not running, and those
+ * that were archived and still have days ahead. `day` is one that has begun, or is about to, at
+ * every place.
+ */
+export async function placesBehind(
+  tx: Tx,
+  day: string,
+  orgId?: string,
+): Promise<Array<{ orgId: string; propertyId: string }>> {
+  const since = sql`(now() - interval '26 hours')`;
+  return rawRows<{ orgId: string; propertyId: string }>(
+    tx,
+    sql`with recursive changed as (
+          select property_id, updated_at as at from booking where updated_at > ${since}
+          union all
+          -- and wherever the guest was before (spec 08 §8.4b)
+          select rt.property_id, b.updated_at from booking b join stay_move m on m.booking_id = b.id join room_type rt on rt.id in (m.from_room_type_id, m.to_room_type_id)
+          where b.updated_at > ${since}
+          union all
+          select b.property_id, ss.updated_at from stay_state ss join booking b on b.id = ss.booking_id where ss.updated_at > ${since}
+          union all
+          select fo.property_id, fl.created_at from folio_line fl join folio fo on fo.id = fl.folio_id where fl.created_at > ${since}
+          union all
+          select property_id, updated_at from unit_block where updated_at > ${since}
+          union all
+          select property_id, updated_at from room_type where updated_at > ${since}),
+        -- a night sold at one listing takes the room of the others that sell it (spec 06 §6.2a)
+        shared(one, other) as (
+          select w.property_id, p.property_id from room_type_part x join room_type w on w.id = x.whole_id join room_type p on p.id = x.part_id
+          where w.property_id <> p.property_id),
+        reached(property_id, at) as (
+          select property_id, max(at) from changed group by 1
+          union
+          select case when x.one = r.property_id then x.other else x.one end, r.at from reached r join shared x on r.property_id in (x.one, x.other)),
+        latest as (select property_id, max(at) as at from reached group by 1)
+        select p.org_id as "orgId", p.id as "propertyId" from property p
+        left join agg_daily_kpi k on k.property_id = p.id and k.date = ${day}
+        left join latest l on l.property_id = p.id
+        where ${orgId ? sql`p.org_id = ${orgId} and` : sql``} case when p.archived_at is null
+          then k.computed_at is null or k.computed_at < ${since} or l.at > k.computed_at - ${OVERLAP}
+          else k.computed_at is not null end
+        order by 1, 2`,
+  );
+}
+
 /** Rollups, KPI reads, snapshots, alerts, budgets and report schedules (spec 11 §11.5). */
 export class DrizzleAnalyticsRepository {
   constructor(
@@ -87,16 +139,31 @@ export class DrizzleAnalyticsRepository {
   // ---- rollups ---------------------------------------------------------------------------------
 
   /**
-   * Recompute facts and the daily aggregate for every property of the org over
-   * [from, to]. Idempotent: rows in the range are replaced from operational
-   * tables, so a cancellation restates its original stay date (spec 11 §11.5).
+   * Recompute facts and the daily aggregate over [from, to], for every property of the org or for
+   * some of them. Idempotent: rows in the range are replaced from operational tables, so a
+   * cancellation restates its original stay date (spec 11 §11.5). A place's figures begin on the day
+   * it was added or with its first stay, whichever came first: before that it was no empty home. What
+   * it earned before it was archived stays. Two runs for the same organization follow one another:
+   * the second would otherwise meet rows of the first that it has not seen.
    */
   async rebuild(
     from: string,
     to: string,
+    propertyIds?: readonly string[] | null,
   ): Promise<{ nights: number; bookings: number; days: number }> {
+    const only = (property: SQL): SQL =>
+      propertyIds ? sql`and ${property} = any(${uuids(propertyIds)})` : sql``;
     await this.tx.execute(
-      sql`delete from fact_room_night where org_id = ${this.orgId} and date >= ${from} and date <= ${to}`,
+      sql`select pg_advisory_xact_lock(hashtextextended(${`rollups:${this.orgId}`}, 0))`,
+    );
+    // a guest who was moved here takes the nights along, so they go as well where they were
+    const nightsHere = propertyIds
+      ? sql`and (property_id = any(${uuids(propertyIds)}) or (booking_id, date) in (
+          select br.booking_id, d.date from booking_room_day d join booking_room br on br.id = d.booking_room_id
+          where d.property_id = any(${uuids(propertyIds)}) and d.date between ${from} and ${to}))`
+      : sql``;
+    await this.tx.execute(
+      sql`delete from fact_room_night where org_id = ${this.orgId} and date >= ${from} and date <= ${to} ${nightsHere}`,
     );
     const nights = await this.tx.execute(sql`
       insert into fact_room_night (org_id, property_id, booking_id, date, room_type_id, rooms, channel, status, room_revenue_minor, commission_minor, commission_estimated, withheld_tax_minor, lead_days, is_direct, currency)
@@ -121,11 +188,11 @@ export class DrizzleAnalyticsRepository {
       left join whole w on w.id = d.room_type_id
       left join lateral (select round(b.total_amount_minor * ${USUAL_COMMISSION_SQL} / 10000.0) as minor) est on true
       left join lateral (select coalesce(sum((t->>'amount')::numeric), 0) as minor from booking_revision r, jsonb_array_elements(coalesce(r.normalised->'taxes', '[]'::jsonb)) t
-        where r.channex_revision_id = b.last_revision_id::text and (t->>'withheldByOta')::boolean and (t->>'isInclusive')::boolean) wt on true
-      where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and d.date >= ${from} and d.date <= ${to}
+        where r.booking_id = b.id and r.channex_revision_id = b.last_revision_id::text and (t->>'withheldByOta')::boolean and (t->>'isInclusive')::boolean) wt on true
+      where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and d.date >= ${from} and d.date <= ${to} ${only(sql`d.property_id`)}
       group by b.id, d.date, est.minor, wt.minor`);
     await this.tx.execute(
-      sql`delete from fact_booking where org_id = ${this.orgId} and booking_id in (select id from booking where org_id = ${this.orgId} and departure_date > ${from} and arrival_date <= ${to})`,
+      sql`delete from fact_booking where org_id = ${this.orgId} and booking_id in (select id from booking where org_id = ${this.orgId} and departure_date > ${from} and arrival_date <= ${to} ${only(sql`property_id`)})`,
     );
     const bookings = await this.tx.execute(sql`
       insert into fact_booking (org_id, property_id, booking_id, channel, booked_date, arrival_date, departure_date, nights, status, total_minor, room_revenue_minor, commission_minor, lead_days, cancelled_date, currency)
@@ -139,44 +206,78 @@ export class DrizzleAnalyticsRepository {
              (b.arrival_date - (${BOOKED_AT} at time zone 'utc')::date),
              case when b.status = 'cancelled' then coalesce(b.last_revision_inserted_at::date, b.updated_at::date) else null end,
              b.currency
-      from booking b where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and b.departure_date > ${from} and b.arrival_date <= ${to}`);
+      from booking b where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and b.departure_date > ${from} and b.arrival_date <= ${to} ${only(sql`b.property_id`)}`);
     await this.tx.execute(
-      sql`delete from agg_daily_kpi where org_id = ${this.orgId} and date >= ${from} and date <= ${to}`,
+      sql`delete from agg_daily_kpi where org_id = ${this.orgId} and date >= ${from} and date <= ${to} ${only(sql`property_id`)}`,
     );
     // one pass over each table, then a join per property and day: 200 places × 400 days stay quick
     const days = await this.tx.execute(sql`
       insert into agg_daily_kpi (org_id, property_id, date, rooms_available, rooms_sold, room_revenue_minor, total_revenue_minor, commission_minor, withheld_tax_minor, bookings_created, cancellations, arrivals, no_shows, direct_nights, currency, computed_at)
-      with ${roomsPerNight({ where: sql`p.org_id = ${this.orgId} and p.archived_at is null`, from, to, closed: "repairs" })},
+      with ${roomsPerNight({
+        where: sql`p.org_id = ${this.orgId} and (p.archived_at is null or p.archived_at >= ${from}::date) ${only(sql`p.id`)}`,
+        from,
+        to,
+        closed: "repairs",
+      })},
+        begins as (
+          select p.id, least((p.created_at at time zone p.timezone)::date,
+            (select min(b.arrival_date) from booking b where b.property_id = p.id and b.mapping_state = 'mapped' and b.status <> 'cancelled'),
+            (select min(f.date) from fact_room_night f where f.property_id = p.id and f.status <> 'cancelled')) as day
+          from property p join asked on asked.id = p.id),
         sold as (
           select property_id, date, sum(rooms) as n, sum(room_revenue_minor) as revenue, sum(commission_minor) as commission,
             sum(withheld_tax_minor) as withheld, sum(rooms) filter (where is_direct) as direct
-          from fact_room_night where org_id = ${this.orgId} and date >= ${from} and date <= ${to} and status = 'confirmed' group by 1, 2),
+          from fact_room_night where org_id = ${this.orgId} and date >= ${from} and date <= ${to} and status = 'confirmed' ${only(sql`property_id`)} group by 1, 2),
         extra as (
           select fo.property_id, fl.date, sum(fl.amount_minor) as minor from folio_line fl join folio fo on fo.id = fl.folio_id
-          where fo.org_id = ${this.orgId} and fl.date >= ${from} and fl.date <= ${to} and fl.kind not in ('room', 'room_revenue', 'payment', 'deposit') group by 1, 2),
+          where fo.org_id = ${this.orgId} and fl.date >= ${from} and fl.date <= ${to} and fl.kind not in ('room', 'room_revenue', 'payment', 'deposit') ${only(sql`fo.property_id`)} group by 1, 2),
         booked as (
           select property_id, booked_date as date, count(*) as n from fact_booking
-          where org_id = ${this.orgId} and booked_date >= ${from} and booked_date <= ${to} group by 1, 2),
+          where org_id = ${this.orgId} and booked_date >= ${from} and booked_date <= ${to} ${only(sql`property_id`)} group by 1, 2),
         gone as (
           select property_id, cancelled_date as date, count(*) as n from fact_booking
-          where org_id = ${this.orgId} and cancelled_date >= ${from} and cancelled_date <= ${to} group by 1, 2),
+          where org_id = ${this.orgId} and cancelled_date >= ${from} and cancelled_date <= ${to} ${only(sql`property_id`)} group by 1, 2),
         came as (
           select property_id, arrival_date as date, count(*) filter (where status <> 'cancelled') as n, count(*) filter (where status = 'no_show') as absent
-          from fact_booking where org_id = ${this.orgId} and arrival_date >= ${from} and arrival_date <= ${to} group by 1, 2)
+          from fact_booking where org_id = ${this.orgId} and arrival_date >= ${from} and arrival_date <= ${to} ${only(sql`property_id`)} group by 1, 2)
       select p.org_id, p.id, d.date, d.available,
              coalesce(sold.n, 0), coalesce(sold.revenue, 0), coalesce(sold.revenue, 0) + coalesce(extra.minor, 0),
              coalesce(sold.commission, 0), coalesce(sold.withheld, 0),
              coalesce(booked.n, 0), coalesce(gone.n, 0), coalesce(came.n, 0), coalesce(came.absent, 0),
              coalesce(sold.direct, 0), p.currency, now()
-      from rooms d join property p on p.id = d.property_id
+      from rooms d join property p on p.id = d.property_id join begins on begins.id = p.id and d.date >= begins.day
       left join sold on sold.property_id = p.id and sold.date = d.date
       left join extra on extra.property_id = p.id and extra.date = d.date
       left join booked on booked.property_id = p.id and booked.date = d.date
       left join gone on gone.property_id = p.id and gone.date = d.date
-      left join came on came.property_id = p.id and came.date = d.date`);
+      left join came on came.property_id = p.id and came.date = d.date
+      where p.archived_at is null or d.date < (p.archived_at at time zone p.timezone)::date`);
     const count = (r: unknown) =>
       num((r as { rowCount?: number }).rowCount ?? (Array.isArray(r) ? r.length : 0));
     return { nights: count(nights), bookings: count(bookings), days: count(days) };
+  }
+
+  /**
+   * The first night of the oldest stay that the figures do not have as it is now: it came along with
+   * a new channel, somebody changed it long after it was over, or the figures begin after it. `null`
+   * when there is none.
+   */
+  async oldestToRestate(
+    today: string,
+    since: string,
+    propertyIds?: readonly string[] | null,
+  ): Promise<string | null> {
+    const [r] = await rawRows<{ day: string | null }>(
+      this.tx,
+      sql`select min(b.arrival_date)::text as day from booking b
+          left join fact_booking f on f.booking_id = b.id
+          left join agg_daily_kpi k on k.property_id = b.property_id and k.date = ${today}
+          where b.org_id = ${this.orgId} and b.mapping_state = 'mapped' and b.arrival_date >= ${since}
+            ${propertyIds ? sql`and b.property_id = any(${uuids(propertyIds)})` : sql``}
+            and (f.booking_id is null or b.updated_at > k.computed_at - ${OVERLAP}
+              or (b.status <> 'cancelled' and b.arrival_date < (select min(first.date) from agg_daily_kpi first where first.property_id = b.property_id)))`,
+    );
+    return r?.day ?? null;
   }
 
   // ---- reads --------------------------------------------------------------------------------------

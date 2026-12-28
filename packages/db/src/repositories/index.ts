@@ -196,6 +196,7 @@ export {
 } from "./owners.js";
 export {
   DrizzleAnalyticsRepository,
+  placesBehind,
   type DailyFactRow,
   type PropertyLeagueRow,
   type AlertRow,

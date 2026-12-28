@@ -93,14 +93,19 @@ export async function writeParts(
   by: string | null,
 ): Promise<void> {
   const ids = parts.map((p) => p.partId);
-  await tx.execute(
-    sql`delete from room_type_part where whole_id = ${wholeId} ${ids.length > 0 ? sql`and part_id <> all(${uuids(ids)})` : sql``}`,
+  const gone = await rawRows<{ id: string }>(
+    tx,
+    sql`delete from room_type_part where whole_id = ${wholeId} ${ids.length > 0 ? sql`and part_id <> all(${uuids(ids)})` : sql``} returning part_id as id`,
   );
   for (const p of parts)
     await tx.execute(
       sql`insert into room_type_part (org_id, whole_id, part_id, units, created_by) values (${orgId}, ${wholeId}, ${p.partId}, ${p.units}, ${by})
           on conflict (whole_id, part_id) do update set units = excluded.units`,
     );
+  // the figures of their places are worked out anew (spec 11 §11.5)
+  await tx.execute(
+    sql`update room_type set updated_at = now() where id = any(${uuids([wholeId, ...ids, ...gone.map((g) => g.id)])})`,
+  );
 }
 
 /** What the calendar says is left to sell, per type and night, from `from` on. */
