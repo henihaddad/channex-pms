@@ -1,0 +1,132 @@
+# Against the competition, December 2026 ("version C")
+
+This is the analysis behind the `version C` branch and the list of what the branch does about it.
+Three versions were built independently from one brief: make this product better than every
+competitor in features and in use. The last two sections are for whoever compares them.
+
+Method: the product pages, change logs and help centres of 18 products (42 pages) were read on
+2026-12-27 (list at the end), next to the two earlier rounds in this folder: review sites
+([September](./2026-09-competitors.md)) and what hosts say to each other
+([November](./2026-11-social-listening.md)). Vendors describe themselves kindly. A claim below is
+theirs unless it says otherwise, and nobody's product was used for this round.
+
+"Slombuu" in the brief was taken to be **Smoobu**.
+
+## 1. Where each one wins, and where it leaves room
+
+| Product            | Wins with                                                                                                                                                              | Leaves room                                                                                  |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| **Repull**         | One API over Airbnb, Booking.com, Vrbo and 16 PMSs; signed webhooks with replay; a migration tool with a cutover check; free to 3 listings, then 99 USD a month for 10 | It is a layer for builders. No calendar, inbox, owners or booking site for a host            |
+| **Guesty**         | The widest product: inbox autopilot with confidence limits, combinable units, owner portal, bank reconciliation, rent schedules, 100+ releases this year               | Price, onboarding fee, support, "patchwork of acquired products" (reviews)                   |
+| **Rentals United** | 90+ channels beside any PMS; no-show and invalid-card reports to Booking.com                                                                                           | Distribution only                                                                            |
+| **Beds24**         | Depth: linked prices, gap fillers, dependent availability, yield rules, 17.90 EUR a month                                                                              | A console from another decade; every rule is a form                                          |
+| **Smoobu**         | Simplicity; a price chart where every price says why; AI replies and translation in 21 languages                                                                       | Thin on teams, cleaning, owners and money                                                    |
+| **Hostaway**       | Dynamic pricing with "every price explained"; a guest portal that follows Airbnb's new rules; an assistant that prepares bookings as cards to approve                  | No public price; commission on direct bookings (hosts); owners and accounting through others |
+| **Hostex**         | The best automation builder (141 triggers, tested against 30 days of real bookings), free price suggestions, 4.80 to 9.50 USD a property                               | No owner statements, light on hotels                                                         |
+| **Hospitable**     | The inbox; dynamic pricing included; an MCP server; a guest portal per reservation                                                                                     | Few channels; money and owners through others                                                |
+| **OwnerRez**       | Honest depth in money, agreements and owner statements; read and write MCP; cleaning with approve or send back                                                         | Hard to set up; looks it                                                                     |
+| **Uplisting**      | Included e-signature, payment plans, markup per channel                                                                                                                | Entry price, reporting                                                                       |
+| **Hostfully**      | Guidebooks, a pipeline for direct leads, DAC7 report                                                                                                                   | Pricing and operations through others                                                        |
+| **Lodgify**        | Website builder; dynamic pricing "explains every change"                                                                                                               | Booking fee on lower tiers; Vrbo sync complaints                                             |
+| **iGMS**           | Many Airbnb accounts at once; paid per booked night                                                                                                                    | Direct bookings, owners                                                                      |
+| **Avantio**        | Agencies: owner area, contracts, mid-term rentals, AI agents                                                                                                           | Built for the office, not the phone                                                          |
+| **Zeevou**         | A free tier, many brands in one account, a migration manager                                                                                                           | Breadth over finish                                                                          |
+| **Cloudbeds**      | Hotels: kiosk, digital check-in, 450+ integrations, forecasting                                                                                                        | Wrong shape and price for apartments                                                         |
+| **Mews**           | The hotel operating system: 1,000+ integrations, payments, automation                                                                                                  | Same                                                                                         |
+| **PriceLabs**      | The pricing engine others are measured by: minimum stays, pacing against the market, comparable sets                                                                   | About 20 USD a listing on top of a PMS                                                       |
+
+## 2. What the market agrees on this year
+
+1. **A price nobody can explain is not trusted.** Smoobu, Hostaway, Hostex, Lodgify and Hospitable all
+   shipped "why this price" in 2026, and included the engine in the plan.
+2. **AI answers, people decide.** Every product drafts replies. The ones hosts keep are careful: they
+   say what they are based on, hand over when unsure, and send alone only what was allowed.
+3. **Assistants outside the product count.** OwnerRez, Hospitable, Hostaway and Repull offer MCP.
+4. **All-in prices.** Channels must show them; hosts want one place for fees that every channel follows.
+5. **Airbnb closed the side doors on 20 November 2026**: no identity, contact details, agreement or
+   review link outside Airbnb except where law or the listing says so
+   ([Uplisting's guide](https://www.uplisting.io/blog/airbnb-new-rules-20-november-2026)). A guest
+   journey must know which channel a guest came from.
+6. **Switching is the fear.** The most told horror story is an import that changed bedrooms, minimum
+   stays or calendars without saying so. Repull, Hostex, Hostfully and Zeevou sell a switch, not a PMS.
+7. **What nobody does well**: payments that follow a changed booking, one honest total everywhere,
+   owners told when a payout fails, filings for the police and the tax office, Vrbo.
+
+## 3. What version C does about it
+
+Every line is in the product, tested, in English, French and Arabic, and usable by Claude and the API
+([spec 04 §4.7a](../specs/04-architecture.md)). The specification says how each works.
+
+| Theme              | The best of them                           | Version C                                                                                                                                                                                                                                                                                        |
+| ------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Smart pricing      | "Every price explained" (Hostaway, Smoobu) | Suggestions from your own demand, season, holidays, weekday and gaps, each with its reasons in a sentence and what it would do to the night; apply, undo, autopilot inside a floor and a ceiling; hand-set nights are never touched; free (06 §6.5c)                                             |
+| Calendar           | Guesty's drag with the money difference    | A row per room, drag to move with the price difference and undo, holidays and price tips on the nights, the history of a price, change dates with the whole price side by side (06, 08 RES-8)                                                                                                    |
+| Inbox              | Guesty ReplyAI, Hospitable                 | Reads each message in 8 languages without any AI account and answers from the calendar, the booking and the guide, with the fact shown; "yes, 13:00 is fine" changes the booking; "one more night?" is answered with the whole price; automatic answers only to questions you allowed (09 §9.2a) |
+| Your own AI        | Hostaway CoHost                            | Bring your own Claude key: drafts, tone, translation, with a list of exactly what leaves and nothing sent alone (09 §9.3a)                                                                                                                                                                       |
+| Today              | A task list everywhere                     | What needs somebody, each with the button that fixes it, and undo (11 §11.2a)                                                                                                                                                                                                                    |
+| Cleaning           | OwnerRez, Turno                            | Who should take which clean and why, everyone's day in the best order, late arrivals and early departures seen before they hurt (08 OPS-2, OPS-9)                                                                                                                                                |
+| Fees and discounts | A page per listing                         | One page for all places with a worked example, the same fees kept on Airbnb, taxes inside every total (10 §10.2b)                                                                                                                                                                                |
+| Channel markup     | A percentage (Uplisting, Hostaway)         | The exact figure that covers what each channel really kept on your bookings, sent, confirmed and shown per night (06 §6.6)                                                                                                                                                                       |
+| Direct bookings    | Lodgify, Hostfully                         | The host's own colour, all-in price from the first card, nearest free dates instead of a dead end, a card kept for the balance, payments that follow every change, refunds to the card (10)                                                                                                      |
+| Letters            | Branded mail (Guesty)                      | Every mail in the host's name, 8 languages, seen live while you set it up, through any mail server (09 §9.5a)                                                                                                                                                                                    |
+| No-shows           | Rentals United                             | Charged by your policy, nights back on sale at once, Booking.com told (08 RES-10, RES-12)                                                                                                                                                                                                        |
+| Assistants         | MCP (OwnerRez, Hospitable)                 | 36 tools for Claude over the same permissions, limits and audit as the console (04 §4.7a)                                                                                                                                                                                                        |
+
+## 4. What it does not do
+
+Combinable units; blocks for one channel only; identity check and document upload; a signed rental
+agreement; importing from another PMS; filings with authorities; a phone app beyond the console on a
+phone; accounting exports to QuickBooks or Xero; forecasts against the market (no market data is
+bought). Channel markups and Airbnb fees were written from Channex's documentation and tested against
+recorded answers, **not yet on a live or staging connection**.
+
+## 5. For whoever compares the versions
+
+**Faults found in the code all three started from** (`6a9dccf`), repaired here with tests. Whatever is
+merged, these should come along:
+
+- Two customers with a property of the same name could end up sharing one Channex property. A change
+  for `main` alone is ready on its own branch.
+- Approved owner payouts were never carried out in production: only the test hook read the event.
+- "Refund" wrote the refund down and never told the card processor. Instalments due after the booking
+  were never collected.
+- A no-show kept its nights closed on every channel and owed the whole stay plus a fee.
+- Saving "Prices & rules" deleted the property's fees; saving the booking site's settings forgot whether
+  prices include VAT.
+- Owner statements left out cleaning fees and the taxes channels withheld.
+- Prices imported from Airbnb were a hundred times too high in yen.
+- A booking changed on a channel lost its room, its lock and its check-in.
+- Door codes were valid from 15:00 to 11:00 whatever hours the property had.
+- `MAIL_TRANSPORT=smtp` was documented and sent nothing; automatic messages could leave with raw
+  `{{…}}`; addresses were printed in the order the database keeps their parts.
+- `/booking-engine` opened without signing in as far as the router was concerned, because its name
+  starts like `/book`.
+
+**Merging.** Migrations 0032 to 0043 will clash by number with the other versions': renumber, they do
+not depend on each other beyond their order here. The pieces are separate folders and can be taken one
+by one. In `packages/core/src`: `pricing/smart`, `replies`, `triage`, `assistant`, `mail`,
+`booking-engine` (`stay-price`, `stay-lines`, `payment-rules`, `other-dates`, `listing-fees`) and
+`operations` (`rooms`, `routing`, `stay-change`). In `apps/web/src`: `components/smart-pricing`,
+`components/calendar`, `components/today`, `components/fees`, `components/guest-emails` and
+`server/agent`.
+
+## 6. Sources
+
+Read on 2026-12-27: [Repull](https://repull.dev) ([compare](https://repull.dev/compare),
+[operators](https://repull.dev/for/operators), [alongside a PMS](https://repull.dev/docs/alongside-your-pms)),
+[Guesty releases](https://www.guesty.com/product-releases/),
+[Rentals United](https://rentalsunited.com/), [Beds24](https://beds24.com/en),
+[Smoobu updates](https://www.smoobu.com/en/blog/smoobu-updates/),
+[Hostaway](https://www.hostaway.com/) ([change log](https://changelog.hostaway.com),
+[CoHost](https://www.hostaway.com/features/ai-cohost/)), [Hostex](https://hostex.io)
+([change log](https://hostex.io/changelog), [workflows](https://hostex.io/workflows),
+[pricing](https://hostex.io/smart-pricing), [switch](https://hostex.io/switch),
+[guest portal](https://hostex.io/guest-portal)), [Hospitable](https://hospitable.com/)
+([pricing](https://hospitable.com/features/dynamic-pricing), [MCP](https://hospitable.com/features/mcp),
+[portal](https://hospitable.com/features/guest-portal)), [OwnerRez](https://www.ownerrez.com/)
+([Rezzy](https://www.ownerrez.com/rezzy), [MCP](https://www.ownerrez.com/mcp),
+[updates](https://www.ownerrez.com/support/latestupdates)), [Uplisting](https://www.uplisting.io),
+[Hostfully](https://www.hostfully.com/) ([updates](https://updates.hostfully.com)),
+[Lodgify](https://www.lodgify.com/), [iGMS](https://www.igms.com/), [Avantio](https://www.avantio.com/),
+[Zeevou](https://zeevou.com/), [Cloudbeds](https://www.cloudbeds.com), [Mews](https://www.mews.com/en),
+[PriceLabs](https://hello.pricelabs.co/).
