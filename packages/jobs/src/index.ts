@@ -308,6 +308,7 @@ export {
   type ListingFeesDeps,
 } from "./listing-fees.js";
 export { askMarkup, sendMarkup, type MarkupDeps } from "./channel-markup.js";
+export { askForEarlier, fetchEarlier, type EarlierDeps } from "./earlier-reservations.js";
 export {
   addExtra,
   bookedExtras,

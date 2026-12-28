@@ -6,6 +6,7 @@ import { cronMatches, dueJobs, SCHEDULE } from "./runtime.js";
 const ASKED_FOR = [
   "account.mail",
   "booking_rules.saved",
+  "channel.earlier",
   "channel.markup",
   "channel.report",
   "cleaning.plan",

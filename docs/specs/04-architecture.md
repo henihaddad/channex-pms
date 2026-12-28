@@ -347,6 +347,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `POST /api/v1/channels/{id}/activate` | `channel:activate` | `activate_channel` |
   | `POST /api/v1/channels/{id}/pause` | `channel:deactivate` | `pause_channel` |
   | `POST /api/v1/channels/{id}/resume` | `channel:activate` | `resume_channel` |
+  | `POST /api/v1/channels/{id}/earlier-reservations` (asks the channel; the reservations follow) | `channel:activate` | `load_earlier_reservations` |
 
   The channel operations (added 2026-11-11) let the assistant run the whole Airbnb path.
   Airbnb's consent is the one step it cannot take: `connect_airbnb` returns a console link

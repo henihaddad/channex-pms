@@ -1,7 +1,7 @@
 import { withoutEnding } from "@pms/core";
 import { z } from "zod";
 import { DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
-import { activateConnection, pauseConnection } from "@pms/jobs";
+import { activateConnection, askForEarlier, pauseConnection } from "@pms/jobs";
 import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
@@ -156,7 +156,7 @@ export const activateChannel = op({
   name: "activate_channel",
   title: "Activate a channel connection",
   description:
-    "Switch a mapped channel connection on: its listings are linked on the channel manager, prices and availability start going out, and the channel's future reservations are imported. For Airbnb this waits up to about 45 seconds for Airbnb to confirm the link. When the property is still being set up, the answer says so: try again in a minute. Returns activated true, or the issues to fix.",
+    "Switch a mapped channel connection on: its listings are linked on the channel manager, prices and availability start going out, and the channel is asked for the reservations it already has (load_earlier_reservations says what became of that). For Airbnb this waits up to about 45 seconds for Airbnb to confirm the link. When the property is still being set up, the answer says so: try again in a minute. Returns activated true, or the issues to fix.",
   permission: "channel:activate",
   scope: "property",
   write: true,
@@ -242,5 +242,31 @@ export const resumeChannel = op({
       throw new HttpProblem(409, "channel_refused", e instanceof Error ? e.message : String(e));
     }
     return { resumed: true, connectionId: conn.id, state: "active" };
+  },
+});
+
+export const loadEarlierReservations = op({
+  name: "load_earlier_reservations",
+  title: "Bring in reservations a channel already had",
+  description:
+    "Ask a live channel again for the reservations it had before it was connected here, or took while it was paused: use it when a stay the host sees on the channel is missing. They arrive like new reservations within a few minutes. Airbnb, Booking.com and Expedia hand them over; for the others the host blocks those nights by hand (set_availability). list_channels says what became of it.",
+  permission: "channel:activate",
+  scope: "property",
+  write: true,
+  schema: z.object(connectionInput),
+  resolveScope: byProperty,
+  subject: (i) => ({ kind: "channel_connection", id: i.connectionId }),
+  rest: {
+    method: "POST",
+    path: "/api/v1/channels/{id}/earlier-reservations",
+    idKey: "connectionId",
+    status: 202,
+  },
+  run: async (ctx, i) => {
+    const conn = await connectionOf(ctx, i.propertyId, i.connectionId);
+    if (!conn.isActive)
+      throw new HttpProblem(409, "not_live", "This connection is not live", "Activate it first");
+    await askForEarlier(await deps(), ctx.tx, ctx.orgId, conn.id);
+    return { asked: true, connectionId: conn.id };
   },
 });

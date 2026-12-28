@@ -510,6 +510,25 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
     expect(gap).toEqual({ ready: false, issues: ["Channel Mapping: required"], inactive: true });
   });
 
+  it("knows which channels hand over the reservations they already have, and asks for all of them (CH-11)", async () => {
+    const { p, http } = provider();
+    const channel = "ca4ac55f-3be1-4039-9542-21e8285ffbf9";
+    expect(await p.checkReadiness({ id: channel }, meta)).toMatchObject({
+      ready: true,
+      handsOverReservations: true,
+    });
+    // the action is named by the connection itself: one that lists none has none
+    expect(
+      await p.checkReadiness({ id: "7c0e2b1a-0000-4000-8000-000000000001" }, meta),
+    ).not.toHaveProperty("handsOverReservations");
+    await p.loadFutureReservations({ id: channel }, meta);
+    expect(http.calls.at(-1)).toMatchObject({
+      method: "POST",
+      path: `/api/v1/channels/${channel}/execute/load_future_reservations`,
+      body: {},
+    });
+  });
+
   it("test_connection: a 200 with success false is a failed test (docs, recorded on staging)", async () => {
     const { p } = provider();
     const r = await p.testConnection(

@@ -75,6 +75,7 @@ describe("agent operations", () => {
         "activate_channel",
         "pause_channel",
         "resume_channel",
+        "load_earlier_reservations",
       ]),
     );
   });

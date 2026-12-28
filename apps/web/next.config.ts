@@ -9,7 +9,8 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
  */
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "@node-rs/argon2", "pino"],
-  experimental: { authInterrupts: true },
+  // `next dev` writes no files for coding agents: CLAUDE.md at the root is ours
+  experimental: { authInterrupts: true, agentUpgrade: false },
   agentRules: false,
   // spec 04 §4.7b: OAuth discovery documents live at well-known paths; the handlers live under /oauth
   rewrites: async () => [

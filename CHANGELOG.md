@@ -266,6 +266,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Going live on Booking.com or Expedia brings in the reservations already made there (spec 07 CH-11;
+  persona: the property manager who connects a place that is already selling). Only Airbnb was asked
+  for them: on the others the nights of guests who had long booked looked free here and were offered on
+  every other channel. A channel is also asked when it is resumed after a pause, and when a connection
+  made on Channex's own screens appears here. The connection page says what became of it, with "Ask
+  again"; a channel that never hands them over (Agoda and most others) is named, so that those nights
+  can be blocked by hand. Also for Claude and the API: `load_earlier_reservations`.
+- A listing matched on an Airbnb connection that was already live is linked at Airbnb, and one taken
+  off is unlinked (spec 07 MAP-4). It was only written down here before: the listing got no prices and
+  its bookings never arrived.
 - A change always reaches the channels (spec 05 §5.4.1; persona: whoever would have to turn a guest
   away). Changes at one place were bundled by the clock, three seconds at a time, so one made just
   after a push had left was sent only with the next change, hours or days later: a room sold on the

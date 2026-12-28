@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs.channex.io › Channel API examples › Booking.com › Actions: POST runs the action synchronously. The answer's shape is not documented, and is not read."
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/channels/ca4ac55f-3be1-4039-9542-21e8285ffbf9/execute/load_future_reservations"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "meta": {
+        "message": "Success"
+      }
+    }
+  }
+}

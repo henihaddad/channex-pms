@@ -10,6 +10,7 @@ import { EventLine } from "../event-line";
 import { issueTexts } from "../words";
 import { ConnectionMapping } from "./connection-mapping";
 import { ActivateButton } from "./activate-button";
+import { EarlierStays } from "./earlier-stays";
 import { AirbnbImport } from "../airbnb-import";
 
 /** One load per request, shared by the title and the page. */
@@ -40,6 +41,8 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
   const state = STATES.includes(c.state) ? c.state : "draft";
   const settings = Object.entries(c.settings);
   const title = `${c.propertyTitle} · ${channel}`;
+  // how it stands with them is said above, with what to do about it
+  const events = v.events.filter((e) => !e.type.startsWith("reservations_"));
   return (
     <div className="space-y-6">
       <PageHeader
@@ -78,6 +81,9 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
             {t("removalScheduled", { date: day(c.expectedRemovalDate, locale) })}
           </p>
         ) : null}
+        {c.isActive ? (
+          <EarlierStays connection={c} channel={channel} mayAsk={v.mayActivate} />
+        ) : null}
         <details className="mt-3 text-xs text-muted">
           <summary className="cursor-pointer font-medium">{td("technical")}</summary>
           <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
@@ -114,7 +120,7 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
           <ConnectionMapping view={v} channel={channel} />
         </ClientMessages>
       </Card>
-      {c.state !== "active" && c.state !== "removed" ? (
+      {c.state !== "active" && c.state !== "removed" && v.mayActivate ? (
         <Card title={td("activateTitle")}>
           <p className="mb-3 text-sm text-muted">{td("activateBody", { channel })}</p>
           <ActivateButton
@@ -130,10 +136,10 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
           />
         </Card>
       ) : null}
-      {v.events.length > 0 ? (
+      {events.length > 0 ? (
         <Card title={t("events")}>
           <ul className="text-sm">
-            {v.events.map((e) => (
+            {events.map((e) => (
               <li key={e.id} className="border-t border-border py-2 first:border-t-0">
                 <EventLine event={e} />
               </li>

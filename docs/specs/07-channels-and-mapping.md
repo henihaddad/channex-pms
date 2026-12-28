@@ -85,6 +85,23 @@ Requirements:
   the connection page stays for many listings at once.
 - **CH-6** Activation triggers a full ARI push for the configured horizon, with
   visible progress and an ETA.
+- **CH-11** *The reservations a channel already has.* Nobody sends the stays that were booked there
+  before the connection went live, or while it was paused. Until they are here their nights look
+  free and are offered on every other channel, which is a double booking waiting to happen. So the
+  channel is asked for them as soon as it goes live, when it is resumed, when a connection made on
+  Channex's own screens appears here already live, and on Airbnb for each newly mapped listing
+  (`channel.earlier`, `execute/load_future_reservations`). They arrive in the booking feed like any
+  other reservation.
+  - Which channels hand them over is read from the connection itself (`actions`): Booking.com and
+    Expedia list the action, Airbnb documents it per listing, the others have none. For those the
+    connection page and a P2 event say that such nights must be blocked by hand; not for Google,
+    where nobody books.
+  - Out of reach (429, 5xx): tried again for half an hour. Refused, or still out of reach: a P1
+    event and the reason on the connection page, with "Ask again". The warning goes by itself once
+    the channel has taken the request.
+  - What became of it stays with the connection (`earlier_state`, `earlier_at`, `earlier_error`):
+    a booking that arrives right after it was asked for was not made just now, and is not treated
+    as if it were ([09 §9.5](./09-messaging-and-inbox.md#95-automation)).
 
 ## 7.3 The mapping screen
 
@@ -110,7 +127,9 @@ and channel and not per row (§7.4b).
   derived plan where the channel expects a base rate.
 - **MAP-4** A **diff view** before saving changes to a live connection: what will
   start selling, what will stop. Changing mappings on a live channel is a
-  high-consequence act and is treated as one.
+  high-consequence act and is treated as one. Airbnb maps listing by listing: on a live connection
+  a save links the new listings, links again one that moved to another rate plan and unlinks those
+  taken off. What the channel refuses is said in its own words and nothing is saved.
 - **MAP-5** Bulk mapping for large properties (pattern match, CSV import) plus
   **copy mapping from another property** for portfolios with identical setups.
 - **MAP-6** Mapping changes are audited with before/after and trigger a targeted

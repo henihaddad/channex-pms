@@ -43,6 +43,7 @@ export {
   DrizzleChannelRepository,
   type ChannelAccountRow,
   type ConnectionRow,
+  type EarlierState,
   type ChannelEventRow,
 } from "./channels.js";
 export {

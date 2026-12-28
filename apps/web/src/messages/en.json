@@ -1559,7 +1559,7 @@
       "created": "Connection saved. It is not live yet: nothing goes to {channel} until you turn it on.",
       "activate": "Check and go live",
       "activating": "Checking…",
-      "live": "Live. Prices and availability are on their way to {channel}.",
+      "live": "Live. Prices and availability are on their way to {channel}, and it is asked for the stays already booked there.",
       "notReady": "Not ready yet: {issues}",
       "notReadyNoReason": "{channel} says the connection is not ready and gave no reason. Check the rooms, then try again.",
       "goChannels": "Go to Channels",
@@ -1574,7 +1574,7 @@
       "settings": "Settings",
       "secretsHidden": "Passwords and keys are not shown.",
       "activateTitle": "Go live",
-      "activateBody": "Match the rooms and save them first. Going live checks the connection with {channel}, then sends prices and availability for every night.",
+      "activateBody": "Match the rooms and save them first. Going live checks the connection with {channel}, sends prices and availability for every night, and asks for the stays already booked there.",
       "activateButton": "Go live",
       "issueNoRooms": "No rooms are matched on this connection yet.",
       "issuePermanent": "The channel refuses this connection. Open it on the More channels screen to see why.",
@@ -1612,7 +1612,8 @@
         "channel_room_unmapped": "“{room}” on the channel is matched with none of your rooms. If a guest books it, the reservation arrives without a room.",
         "occupancy_gap": "“{room}, {rate}” on the channel is for {n, plural, one {# guest} other {# guests}}, more than the plan matched with it takes.",
         "duplicate_target": "{n} of your plans are matched with “{room}, {rate}”. The channel takes one of them and drops the others."
-      }
+      },
+      "refusedBy": "{channel} refused this, so nothing was changed. It said: {said}"
     },
     "connectScreenCard": "Connect a site",
     "connectScreenScope": "This screen only shows the property you picked; nothing else in the account is visible here.",
@@ -1631,7 +1632,23 @@
       "sync_error": "{channel} refused a change of {property}, so prices or availability did not arrive. Check the matched rooms, then send again.",
       "channel_removed": "The connection of {property} with {channel} no longer exists. Nothing sells there and bookings do not arrive. Connect it again.",
       "sync_warning": "{channel} took a change of {property} with a remark. Nothing to do unless it comes back.",
-      "provider_error": "{channel} did not answer for {property}. It is asked again automatically."
+      "provider_error": "{channel} did not answer for {property}. It is asked again automatically.",
+      "reservations_refused": "{channel} did not hand over the stays of {property} booked there before it was connected. Their nights still look free and could be sold twice. Open the connection to ask again, or block those nights.",
+      "reservations_by_hand": "{channel} does not hand over stays booked before it was connected. If {property} has any there, block those nights in the calendar: until then they look free everywhere."
+    },
+    "earlier": {
+      "waiting": "{channel} is being asked for the stays already booked there…",
+      "asked": "The stays already booked on {channel} were asked for on {when}. They come in like new bookings, within a few minutes.",
+      "never": "Were stays already booked on {channel} before you connected it? They may be missing here, with their nights still free.",
+      "refusedTitle": "{channel} did not hand over the stays already booked there",
+      "refused": "Their nights still look free, so they could be sold twice. Ask again, or block those nights in the calendar.",
+      "unreachable": "{channel} did not answer for half an hour.",
+      "said": "{channel} said:",
+      "byHandTitle": "{channel} does not hand over stays booked before you connected it",
+      "byHand": "If there are any, block those nights in the calendar. Until then they look free on every channel.",
+      "ask": "Ask for them",
+      "again": "Ask again",
+      "calendar": "Open the calendar"
     }
   },
   "reservations": {

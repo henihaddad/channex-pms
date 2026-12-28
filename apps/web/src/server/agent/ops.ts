@@ -28,6 +28,7 @@ import {
   listAirbnbListings,
   pauseChannel,
   resumeChannel,
+  loadEarlierReservations,
 } from "./channel-ops";
 import {
   CONVERSATION_OPS,
@@ -853,7 +854,7 @@ export const listChannels = op({
   name: "list_channels",
   title: "List channel connections",
   description:
-    "List the OTA connections (Airbnb, Booking.com, Expedia…) per property: state, whether it is active, the last push, any error, and nights the channel refused.",
+    "List the OTA connections (Airbnb, Booking.com, Expedia…) per property: state, whether it is active, the last push, any error, nights the channel refused, and whether the reservations the channel had before it was connected were brought in (earlierReservations: waiting, asked, refused, by_hand when this channel never hands them over, or null when nobody asked).",
   permission: "channel:read",
   scope: "organization",
   write: false,
@@ -870,6 +871,7 @@ export const listChannels = op({
       active: c.isActive,
       lastPushAt: c.lastPushAt,
       lastError: c.lastError,
+      earlierReservations: c.earlierState,
       failedNights: (c as { failedCells?: number }).failedCells ?? 0,
       pendingNights: (c as { pendingCells?: number }).pendingCells ?? 0,
       bookings30d: c.bookings30d,
@@ -987,4 +989,5 @@ export const OPS: readonly Op[] = [
   activateChannel,
   pauseChannel,
   resumeChannel,
+  loadEarlierReservations,
 ] as unknown as readonly Op[];

@@ -28,6 +28,7 @@ import {
 import type { Logger } from "@pms/runtime";
 import { markAllPending, queueAriPush } from "./ari-events.js";
 import { askMarkup } from "./channel-markup.js";
+import { askForEarlier } from "./earlier-reservations.js";
 
 export interface ChannelDeps {
   db: Db;
@@ -51,8 +52,9 @@ export const systemRunner =
 
 /**
  * Activation (CH-4, CH-6): create the provider-side channel if needed, check
- * readiness, activate, then re-push the whole horizon. Returns the readiness
- * so the wizard can list the gaps when it is not ready.
+ * readiness, activate, then ask for the reservations it already has (CH-11) and
+ * re-push the whole horizon. Returns the readiness so the wizard can list the
+ * gaps when it is not ready.
  */
 export async function activateConnection(
   deps: Omit<ChannelDeps, "db">,
@@ -133,13 +135,6 @@ export async function activateConnection(
     return { activated: false, readiness };
   }
   await deps.provider.setChannelActive({ id: channexChannelId }, true, meta("activate"));
-  if (isAirbnbViaChannex(conn))
-    for (const m of mappings)
-      await deps.provider.loadFutureReservations(
-        { id: channexChannelId },
-        meta(`load_reservations:${m.roomCode}`),
-        m.roomCode,
-      );
   const next = transition(conn.state, "activated");
   const now = deps.clock.now().epochMilliseconds;
   await run(async (tx) => {
@@ -151,6 +146,7 @@ export async function activateConnection(
       readiness: { ready: readiness.ready, issues: readiness.issues },
       lastError: null,
     });
+    await askForEarlier(deps, tx, orgId, connectionId);
     await markAllPending(tx, conn.propertyId);
     await queueAriPush(tx, orgId, conn.propertyId, now, "channel.activate");
   });
@@ -212,20 +208,26 @@ async function remoteMappings(
 /**
  * MAP-4 on a connection the provider already holds: the saved mapping set replaces the
  * provider's as a whole (docs: Channel API › PUT /channels/{id}); Channex then pushes a full
- * synchronisation itself. Airbnb connections map listings through their own sub-resource, and a
- * connection not yet created on the provider gets its mappings at activation.
+ * synchronisation itself. Airbnb connections map listings one by one, and only while they are
+ * live; a connection not yet created on the provider gets its mappings at activation. `before` is
+ * the set that was saved until now.
  */
 export async function syncMappings(
   deps: Omit<ChannelDeps, "db">,
   orgId: string,
   connectionId: string,
   run: TxRunner,
+  before: readonly { roomCode: string }[] = [],
 ): Promise<{ pushed: boolean }> {
   const conn = await run((tx) =>
     new DrizzleChannelRepository(tx, orgId).getConnection(connectionId),
   );
   if (!conn) throw new Error("connection not found");
-  if (!conn.channexChannelId || isAirbnbViaChannex(conn)) return { pushed: false };
+  if (!conn.channexChannelId) return { pushed: false };
+  if (isAirbnbViaChannex(conn))
+    return conn.isActive
+      ? syncListings(deps, orgId, { ...conn, channexChannelId: conn.channexChannelId }, run, before)
+      : { pushed: false };
   const mappings = await run((tx) =>
     new DrizzleChannelRepository(tx, orgId).listMappings(connectionId),
   );
@@ -247,6 +249,57 @@ export async function syncMappings(
     },
     meta("update"),
   );
+  return { pushed: true };
+}
+
+/**
+ * The listings of a live Airbnb connection changed: those taken off are un-mapped, one that moved
+ * to another rate plan is mapped again, and a new one is mapped and asked for its reservations.
+ */
+async function syncListings(
+  deps: Omit<ChannelDeps, "db">,
+  orgId: string,
+  conn: { id: string; propertyId: string; channexChannelId: string },
+  run: TxRunner,
+  before: readonly { roomCode: string }[],
+): Promise<{ pushed: boolean }> {
+  const { mappings, idMap, markup } = await run(async (tx) => ({
+    mappings: await new DrizzleChannelRepository(tx, orgId).listMappings(conn.id),
+    idMap: await new DrizzlePropertyRepository(tx, orgId).idMap(conn.propertyId),
+    markup: await new DrizzleChannelMarkupRepository(tx, orgId).of(conn.id),
+  }));
+  const remotePlan = new Map(idMap.ratePlans.map((r) => [r.local, r.remote]));
+  const wanted = mappings.map((m) => ({
+    ratePlanId: remotePlan.get(m.ratePlanId) ?? m.ratePlanId,
+    listingId: m.roomCode,
+    markupBps: markup.asked === null ? 0 : markup.wantedBps,
+  }));
+  const known = new Set(before.map((m) => m.roomCode));
+  const meta = (op: string) => ({
+    dedupeKey: `channel:${conn.id}:${op}:${String(deps.clock.now().epochMilliseconds)}`,
+    requestId: `channel:${conn.id}`,
+  });
+  const target = {
+    channexChannelId: conn.channexChannelId,
+    remotePropertyId: idMap.property.remote,
+    meta,
+  };
+  const fresh = wanted.filter((w) => !known.has(w.listingId));
+  // the new ones first: one that Airbnb refuses leaves the others as they are
+  if (fresh.length > 0)
+    await ensureListingMappings(deps, { ...target, wanted: fresh, wait: false });
+  await removeListingMappings(deps, { ...target, listingIds: [...known], keep: wanted });
+  await ensureListingMappings(deps, { ...target, wanted, wait: false });
+  if (fresh.length > 0)
+    await run((tx) =>
+      askForEarlier(
+        deps,
+        tx,
+        orgId,
+        conn.id,
+        fresh.map((w) => w.listingId),
+      ),
+    );
   return { pushed: true };
 }
 
@@ -317,6 +370,8 @@ export async function pauseConnection(
       isActive: !paused,
     });
     if (!paused) {
+      // what was sold there meanwhile never reached us
+      await askForEarlier(deps, tx, orgId, connectionId);
       await markAllPending(tx, conn.propertyId);
       await queueAriPush(tx, orgId, conn.propertyId, now, "channel.resume");
     }
@@ -368,6 +423,8 @@ async function ensureListingMappings(
     /** A mapping made here carries the markup from its first price on. */
     wanted: Array<{ ratePlanId: string; listingId: string; markupBps: number }>;
     meta: (op: string) => { dedupeKey: string; requestId: string };
+    /** Only activation needs them confirmed: a connection without mappings cannot go live. */
+    wait?: boolean;
   },
 ): Promise<RemoteMapping[]> {
   const listing = (m: RemoteMapping) => m.listingId ?? m.roomCode ?? "";
@@ -393,7 +450,7 @@ async function ensureListingMappings(
     );
     created++;
   }
-  if (created === 0) return already;
+  if (created === 0 || input.wait === false) return already;
   const deadline = deps.clock.now().epochMilliseconds + MAPPING_WAIT_MS;
   for (;;) {
     const have = await current();
@@ -439,6 +496,8 @@ async function removeListingMappings(
     remotePropertyId: string;
     listingIds: string[];
     meta: (op: string) => { dedupeKey: string; requestId: string };
+    /** Left alone when they are mapped as these say. */
+    keep?: ReadonlyArray<{ listingId: string; ratePlanId: string }>;
   },
 ): Promise<void> {
   const remote = await deps.provider.listChannels(input.remotePropertyId, input.meta("list"));
@@ -446,6 +505,7 @@ async function removeListingMappings(
   for (const m of held) {
     const listing = m.listingId ?? m.roomCode ?? "";
     if (!m.id || !input.listingIds.includes(listing)) continue;
+    if (input.keep?.some((k) => k.listingId === listing && k.ratePlanId === m.ratePlanId)) continue;
     await deps.provider.removeMapping(
       { id: input.channexChannelId },
       m.id,

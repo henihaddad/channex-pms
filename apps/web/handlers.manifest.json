@@ -366,6 +366,14 @@
   },
   {
     "file": "src/app/(console)/channels/channels.actions.ts",
+    "export": "askEarlierAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:activate",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/channels/channels.actions.ts",
     "export": "channexScreenAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -2672,6 +2680,13 @@
   },
   {
     "file": "src/app/api/v1/channels/[id]/activate/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "channel:activate"
+  },
+  {
+    "file": "src/app/api/v1/channels/[id]/earlier-reservations/route.ts",
     "export": "POST",
     "kind": "route",
     "wrapper": "withPermission.route",

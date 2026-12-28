@@ -1559,7 +1559,7 @@
       "created": "Connexion enregistrée. Elle n'est pas encore en ligne : rien n'est envoyé à {channel} tant que vous ne l'activez pas.",
       "activate": "Vérifier et mettre en ligne",
       "activating": "Vérification…",
-      "live": "En ligne. Les prix et les disponibilités partent vers {channel}.",
+      "live": "En ligne. Les prix et les disponibilités partent vers {channel}, qui est interrogé sur les séjours déjà réservés chez lui.",
       "notReady": "Pas encore prête : {issues}",
       "notReadyNoReason": "{channel} indique que la connexion n'est pas prête, sans en donner la raison. Vérifiez les chambres, puis réessayez.",
       "goChannels": "Aller aux canaux",
@@ -1574,7 +1574,7 @@
       "settings": "Réglages",
       "secretsHidden": "Les mots de passe et clés ne sont pas affichés.",
       "activateTitle": "Mise en ligne",
-      "activateBody": "Associez d'abord les chambres et enregistrez. La mise en ligne vérifie la connexion avec {channel}, puis envoie les prix et disponibilités de chaque nuit.",
+      "activateBody": "Associez d'abord les chambres et enregistrez. La mise en ligne vérifie la connexion avec {channel}, envoie les prix et disponibilités de chaque nuit, puis demande les séjours déjà réservés chez lui.",
       "activateButton": "Mettre en ligne",
       "issueNoRooms": "Aucune chambre n'est encore associée sur cette connexion.",
       "issuePermanent": "Le canal refuse cette connexion. Ouvrez-la dans l'écran Plus de canaux pour savoir pourquoi.",
@@ -1612,7 +1612,8 @@
         "channel_room_unmapped": "« {room} » sur le canal n'est associée à aucune de vos chambres. Si un client la réserve, la réservation arrivera sans chambre.",
         "occupancy_gap": "« {room}, {rate} » sur le canal est prévue pour {n, plural, one {# voyageur} many {# voyageurs} other {# voyageurs}}, plus que le plan associé n'en accepte.",
         "duplicate_target": "{n} de vos plans sont associés à « {room}, {rate} ». Le canal en prend un et ignore les autres."
-      }
+      },
+      "refusedBy": "{channel} a refusé : rien n'a été modifié. Réponse : {said}"
     },
     "connectScreenCard": "Connecter un site",
     "connectScreenScope": "Cet écran ne montre que le logement choisi ; rien d’autre du compte n’y est visible.",
@@ -1631,7 +1632,23 @@
       "sync_error": "{channel} a refusé une modification de {property} : des prix ou des disponibilités ne sont pas arrivés. Vérifiez les chambres associées, puis renvoyez.",
       "channel_removed": "La connexion de {property} avec {channel} n'existe plus. Rien ne s'y vend et les réservations n'arrivent pas. Reconnectez-le.",
       "sync_warning": "{channel} a accepté une modification de {property} avec une remarque. Rien à faire, sauf si cela se répète.",
-      "provider_error": "{channel} n'a pas répondu pour {property}. Une nouvelle tentative est faite automatiquement."
+      "provider_error": "{channel} n'a pas répondu pour {property}. Une nouvelle tentative est faite automatiquement.",
+      "reservations_refused": "{channel} n'a pas transmis les séjours de {property} réservés avant la connexion. Leurs nuits semblent encore libres et pourraient être vendues deux fois. Ouvrez la connexion pour les redemander, ou bloquez ces nuits.",
+      "reservations_by_hand": "{channel} ne transmet pas les séjours réservés avant la connexion. Si {property} en a, bloquez ces nuits dans le calendrier : d'ici là, elles semblent libres partout."
+    },
+    "earlier": {
+      "waiting": "{channel} est interrogé sur les séjours déjà réservés chez lui…",
+      "asked": "Les séjours déjà réservés sur {channel} ont été demandés le {when}. Ils arrivent comme de nouvelles réservations, en quelques minutes.",
+      "never": "Des séjours étaient-ils déjà réservés sur {channel} avant la connexion ? Ils peuvent manquer ici, avec des nuits encore libres.",
+      "refusedTitle": "{channel} n'a pas transmis les séjours déjà réservés chez lui",
+      "refused": "Leurs nuits semblent encore libres et pourraient être vendues deux fois. Redemandez-les, ou bloquez ces nuits dans le calendrier.",
+      "unreachable": "{channel} n'a pas répondu pendant une demi-heure.",
+      "said": "Réponse de {channel} :",
+      "byHandTitle": "{channel} ne transmet pas les séjours réservés avant la connexion",
+      "byHand": "S'il y en a, bloquez ces nuits dans le calendrier. D'ici là, elles semblent libres sur tous les canaux.",
+      "ask": "Les demander",
+      "again": "Redemander",
+      "calendar": "Ouvrir le calendrier"
     }
   },
   "reservations": {

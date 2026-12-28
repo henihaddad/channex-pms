@@ -311,6 +311,8 @@ export interface Readiness {
   inactive?: boolean;
   /** Channex removes an inactive connection 30 days after deactivation; the date it will do so. */
   expectedRemovalDate?: string;
+  /** The channel hands over the reservations it already has when asked (`loadFutureReservations`). */
+  handsOverReservations?: boolean;
 }
 
 /** What the provider needs to start Airbnb's authorisation on our behalf (Channex: connection link). */
@@ -694,8 +696,9 @@ export interface ConnectivityProvider {
   /** Remove one rate plan mapping from a connection (Airbnb: un-map a listing). */
   removeMapping(ref: ProviderRef, mappingId: string, meta: CallMeta): Promise<void>;
   /**
-   * Import the account's future reservations after activation, without guest notifications.
-   * Per listing when one is given (the provider's preferred form), else every mapped listing.
+   * Bring in the future reservations a channel already has: those made before it was connected or
+   * while it was paused. Per listing when one is given (Airbnb's preferred form), else all of the
+   * connection. They arrive in the booking feed like any other, a little later.
    */
   loadFutureReservations(ref: ProviderRef, meta: CallMeta, listingId?: string): Promise<void>;
   // reservations

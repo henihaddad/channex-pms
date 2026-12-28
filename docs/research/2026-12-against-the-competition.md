@@ -78,7 +78,7 @@ Every line is in the product, tested, in English, French and Arabic, and usable 
 | Direct bookings    | Lodgify, Hostfully                         | The host's own colour, all-in price from the first card, nearest free dates instead of a dead end, a card kept for the balance, payments that follow every change, refunds to the card (10)                                                                                                                                             |
 | Letters            | Branded mail (Guesty)                      | Every mail in the host's name, 8 languages, seen live while you set it up, through any mail server (09 §9.5a)                                                                                                                                                                                                                           |
 | No-shows           | Rentals United                             | Charged by your policy, nights back on sale at once, Booking.com told (08 RES-10, RES-12)                                                                                                                                                                                                                                               |
-| Assistants         | MCP (OwnerRez, Hospitable)                 | 47 tools for Claude over the same permissions, limits and audit as the console (04 §4.7a)                                                                                                                                                                                                                                               |
+| Assistants         | MCP (OwnerRez, Hospitable)                 | 48 tools for Claude over the same permissions, limits and audit as the console (04 §4.7a)                                                                                                                                                                                                                                               |
 
 ## 4. What it does not do
 
@@ -103,6 +103,10 @@ merged, these should come along:
 - **A change made within three seconds of an earlier one at the same place could stay off every
   channel**, for example a room just sold on the booking site. The nightly check saw such differences
   and never repaired them. Found by a browser test that failed one time in many.
+- **Going live on Booking.com or Expedia never asked for the reservations already made there**, so
+  their nights stayed free on every other channel. Channels that do not hand them over said nothing.
+- **Rooms matched on an Airbnb connection that was already live never reached Airbnb**: a new listing
+  got no prices and its bookings never arrived, one taken off kept selling.
 - The libraries of `6a9dccf` have 6 critical and 23 high holes that are public, some of them in
   Next.js itself. Whatever is merged, take the versions from here.
 - Approved owner payouts were never carried out in production: only the test hook read the event.
@@ -154,7 +158,7 @@ merged, these should come along:
 - Every console page read the prices of all customers of the installation, up to two seconds a page at
   two million nights, and a guest's page read the bookings of all of them.
 
-**Merging.** Migrations 0032 to 0047 will clash by number with the other versions': renumber, they do
+**Merging.** Migrations 0032 to 0048 will clash by number with the other versions': renumber, they do
 not depend on each other beyond their order here. The pieces are separate folders and can be taken one
 by one. In `packages/core/src`: `pricing/smart`, `replies`, `triage`, `assistant`, `mail`, `notify`,
 `booking-engine` (`stay-price`, `stay-lines`, `payment-rules`, `other-dates`, `listing-fees`) and

@@ -702,6 +702,10 @@ export class ChannexProvider implements ConnectivityProvider {
       ...(typeof attrs.expected_removal_date === "string" && attrs.expected_removal_date !== ""
         ? { expectedRemovalDate: attrs.expected_removal_date }
         : {}),
+      // docs: channel-api-examples/booking.com (Actions); the Expedia page says the same
+      ...(arr(attrs.actions).includes("load_future_reservations")
+        ? { handsOverReservations: true }
+        : {}),
     };
   }
 
@@ -1076,9 +1080,10 @@ export class ChannexProvider implements ConnectivityProvider {
     meta: CallMeta,
     listingId?: string,
   ): Promise<void> {
-    // docs: channel-api (load_future_reservations action)
+    // docs: channel-api-examples/airbnb (Load the existing reservations),
+    // channel-api-examples/booking.com, channel-api-examples/expedia (Actions)
     await this.call(
-      "airbnb.load_future_reservations",
+      "channels.load_future_reservations",
       {
         method: "POST",
         path: `/api/v1/channels/${ref.id}/execute/load_future_reservations`,

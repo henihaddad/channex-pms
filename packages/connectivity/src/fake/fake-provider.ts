@@ -106,6 +106,8 @@ export interface Ledger {
   channelUpdates: Array<{ channelId: string; changes: ChannelUpdate }>;
   /** DELETE /channels/{id} calls. */
   channelDeletes: string[];
+  /** Channels asked for the reservations they already had; `listingId` null when for all of them. */
+  reservationLoads: Array<{ channelId: string; listingId: string | null }>;
   calls: Array<{ op: string; dedupeKey: string; outcome: "ok" | FaultKind }>;
 }
 
@@ -200,6 +202,7 @@ export class FakeProvider implements ConnectivityProvider {
     propertySettings: [],
     channelUpdates: [],
     channelDeletes: [],
+    reservationLoads: [],
     calls: [],
   };
   /** Set by the harness: where webhooks go. */
@@ -543,7 +546,17 @@ export class FakeProvider implements ConnectivityProvider {
       ready: true,
       issues: [],
       ...(removal ? { inactive: true, expectedRemovalDate: removal } : {}),
+      // docs: channel-api-examples/booking.com, channel-api-examples/expedia; the others list none
+      ...(/^(BookingCom|Expedia)$/.test(this.adapterOf(ref.id) ?? "")
+        ? { handsOverReservations: true }
+        : {}),
     };
+  }
+  private adapterOf(channelId: string): string | null {
+    for (const [key, id] of this.created)
+      if (id === channelId && key.startsWith("channel:"))
+        return (JSON.parse(key.slice("channel:".length)) as ChannelSpec).adapterCode;
+    return null;
   }
   /** Test knob: the provider deleted this channel outright (a shared test hotel reclaimed, a removal in Channex). */
   providerDeletedChannel(channelId: string): void {
@@ -834,11 +847,25 @@ export class FakeProvider implements ConnectivityProvider {
     );
   }
   async loadFutureReservations(
-    _ref: ProviderRef,
+    ref: ProviderRef,
     meta: CallMeta,
-    _listingId?: string,
+    listingId?: string,
   ): Promise<void> {
-    this.guard("airbnb.load_future_reservations", meta);
+    this.guard("channels.load_future_reservations", meta);
+    this.ledger.reservationLoads.push({ channelId: ref.id, listingId: listingId ?? null });
+    const held = this.heldThere.get(ref.id) ?? [];
+    const wanted = (h: { listingId?: string }) => !listingId || h.listingId === listingId;
+    this.heldThere.set(
+      ref.id,
+      held.filter((h) => !wanted(h)),
+    );
+    for (const h of held.filter(wanted)) this.emitBooking(h.spec);
+  }
+  private readonly heldThere = new Map<string, Array<{ spec: BookingSpec; listingId?: string }>>();
+  /** A stay sold on the channel before it was connected: it only arrives when it is asked for. */
+  soldBefore(channelId: string, spec: BookingSpec, listingId?: string): void {
+    const held = this.heldThere.get(channelId) ?? [];
+    this.heldThere.set(channelId, [...held, { spec, ...(listingId ? { listingId } : {}) }]);
   }
 
   // ---- reservations ------------------------------------------------------------------

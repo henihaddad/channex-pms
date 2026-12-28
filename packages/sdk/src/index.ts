@@ -1038,6 +1038,13 @@ export function createClient(opts: ClientOptions) {
         call<Record<string, unknown>>("POST", `/api/v1/channels/${id}/pause`, { propertyId }),
       resume: (id: string, propertyId: string) =>
         call<Record<string, unknown>>("POST", `/api/v1/channels/${id}/resume`, { propertyId }),
+      /** Ask it (again) for the reservations it had before it was connected, or took during a pause. */
+      loadEarlierReservations: (id: string, propertyId: string) =>
+        call<{ asked: true; connectionId: string }>(
+          "POST",
+          `/api/v1/channels/${id}/earlier-reservations`,
+          { propertyId },
+        ),
       airbnb: {
         /** A link the host opens to approve the connection on airbnb.com. */
         connectLink: (q: { propertyId?: string } = {}) =>

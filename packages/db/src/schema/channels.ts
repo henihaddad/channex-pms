@@ -61,6 +61,10 @@ export const channelConnection = pgTable(
     isActive: boolean("is_active").notNull().default(false),
     /** Channex deletes an inactive connection 30 days after deactivation; the date it will. */
     expectedRemovalDate: date("expected_removal_date", { mode: "string" }),
+    /** What became of asking for the reservations it already had (spec 07 CH-11); null: never asked. */
+    earlierState: text("earlier_state").$type<"waiting" | "asked" | "refused" | "by_hand">(),
+    earlierAt: ts("earlier_at"),
+    earlierError: text("earlier_error"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),

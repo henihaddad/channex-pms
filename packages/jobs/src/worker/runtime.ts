@@ -86,6 +86,7 @@ import { refundAsked } from "../refunds.js";
 import { sendChannelReport } from "../channel-reports.js";
 import { sendListingFees } from "../listing-fees.js";
 import { sendMarkup } from "../channel-markup.js";
+import { fetchEarlier } from "../earlier-reservations.js";
 import { processAriPush, type AriPushJob, type JobControl } from "./ari-push.js";
 import { verifyAllAuditChains } from "./audit-verify.js";
 import { deriveAvailability } from "./availability-derive.js";
@@ -586,6 +587,11 @@ export async function runSystemJob(
     case "channel.markup": {
       const r = await sendMarkup(d.channel, data as DomainEvent);
       log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "channel.markup.run");
+      return;
+    }
+    case "channel.earlier": {
+      const r = await fetchEarlier(d.channel, data as DomainEvent);
+      log.info({ dedupeKey: (data as DomainEvent).dedupeKey, ...r }, "channel.earlier.run");
       return;
     }
     case "listing.fees": {
