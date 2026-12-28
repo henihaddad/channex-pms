@@ -2,6 +2,7 @@ export * from "./types.js";
 export {
   planTurnovers,
   reconcileTasks,
+  stepsTo,
   transitionTask,
   checklistBlockers,
   taskKey,

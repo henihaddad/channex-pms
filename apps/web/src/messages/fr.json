@@ -2908,7 +2908,10 @@
     "nextExpected": "prochains voyageurs vers {time}",
     "tellsNext": "Pour les prochains voyageurs",
     "tellsLast": "À propos des voyageurs qui partent",
-    "nextOn": "prochains voyageurs {day}"
+    "nextOn": "prochains voyageurs {day}",
+    "dayNotLoaded": "Hors ligne : cette journée n’a pas encore été chargée sur ce téléphone.",
+    "signedOut": "Votre session a expiré. Ce que vous avez fait est gardé sur ce téléphone et sera envoyé après votre reconnexion.",
+    "signIn": "Se connecter"
   },
   "inbox": {
     "title": "Boîte de réception",

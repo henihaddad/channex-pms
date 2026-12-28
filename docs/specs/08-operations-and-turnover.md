@@ -351,8 +351,15 @@ A PWA designed for a phone in a stairwell, in the cleaner's language.
   beyond first name).
 - State flow: `assigned` → `accepted` → `on_site` → `done` → `inspected`
   (inspection optional per org).
-- **OPS-6** Fully offline-tolerant: the day's tasks are cached; state updates,
-  photos and issues queue locally and sync on reconnect with visible pending state.
+- **OPS-6** Fully offline-tolerant: the day's tasks are cached; every step and every tick is
+  kept on the phone the moment it is made, so closing the app or a slow answer of the
+  server loses none of them, and goes out when there is a signal. Updates of one task
+  arrive in the order they were made: a later one waits for one that did not get through.
+  An update stays on the phone, with a visible pending state, until the server has taken
+  or refused it; a session that lapsed meanwhile is renewed with the refresh token (spec 02
+  §2.6), and somebody who has to sign in again finds everything still waiting. The server
+  takes an update that comes twice, late, or after the office assigned the task anew, and
+  says in the cleaner's words why it refuses one. Issues still need a signal to be sent.
 - **OPS-7** Completing a changeover task flips unit status and can trigger the
   "your place is ready" guest message automatically.
 - **OPS-8** Photo evidence is timestamped, geotagged (opt-in), stored per task, and

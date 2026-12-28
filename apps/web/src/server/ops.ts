@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { checklistBlockers, type TaskState } from "@pms/core";
+import { checklistBlockers, stepsTo, type TaskState } from "@pms/core";
 import { DrizzleOperationsRepository, inTurn, rawRows, sql, type TaskRow } from "@pms/db";
 import type { ActorCtx } from "./with-permission";
 import { HttpProblem } from "./errors";
@@ -12,15 +12,21 @@ export interface TaskUpdate {
   notes?: string;
 }
 
-/** Cleaner task flow (spec 08 §8.7): assignee-only, checklist enforced on `done`, unit flips to clean (OPS-7). */
+/**
+ * What a cleaner says they did (spec 08 §8.7): assignee-only, checklist enforced on `done`, unit flips
+ * to clean (OPS-7). It may come late, twice, or after the office assigned the task anew (OPS-6).
+ */
 export async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<{ state: TaskState }> {
   const ops = new DrizzleOperationsRepository(ctx.tx, ctx.orgId);
   const task = await ops.task(input.taskId);
   // the cleaner app shows `detail` as it is: in the cleaner's language, saying what to do
   const t = await getTranslations("cleaner.errors");
-  if (!task) throw new HttpProblem(404, "not_found", t("taskGone"), t("taskGone"));
+  if (!task || task.state === "cancelled")
+    throw new HttpProblem(404, "not_found", t("taskGone"), t("taskGone"));
   if (task.assigneeId !== ctx.userId && !(await isCoordinator(ctx)))
     throw new HttpProblem(403, "not_yours", t("notYours"), t("notYours"));
+  // clean is clean: ticks that come after it change nothing
+  if (task.state === "done" || task.state === "inspected") return { state: task.state };
   if (input.progress)
     await ops.saveProgress(input.taskId, input.progress, input.photos ?? task.photos);
   if (input.state === "done") {
@@ -40,10 +46,12 @@ export async function updateTask(ctx: ActorCtx, input: TaskUpdate): Promise<{ st
     }
     await ops.setUnitStatus(task.unitId, "clean");
   }
-  const state = await ops.setState(input.taskId, input.state, {
-    ...(input.photos ? { photos: input.photos } : {}),
-    ...(input.notes ? { notes: input.notes } : {}),
-  });
+  let state = task.state as TaskState;
+  for (const step of stepsTo(state, input.state))
+    state = await ops.setState(input.taskId, step, {
+      ...(input.photos ? { photos: input.photos } : {}),
+      ...(input.notes ? { notes: input.notes } : {}),
+    });
   return { state };
 }
 

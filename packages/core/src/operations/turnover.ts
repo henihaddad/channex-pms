@@ -171,6 +171,18 @@ export function transitionTask(from: TaskState, to: TaskState): Result<TaskState
   return ok(to);
 }
 
+const STEPS: readonly TaskState[] = ["assigned", "accepted", "on_site", "done", "inspected"];
+
+/**
+ * The steps from where a task stands to what its cleaner says they did. None when it got that far
+ * already: an update whose answer got lost comes twice. Those in between when they are missing: the
+ * office may have assigned the task anew while the phone had no signal (OPS-6).
+ */
+export function stepsTo(state: TaskState, said: TaskState): TaskState[] {
+  const [at, to] = [STEPS.indexOf(state), STEPS.indexOf(said)];
+  return at < 0 || to < 0 ? [said] : STEPS.slice(at + 1, to + 1);
+}
+
 /** Completing requires every item done and a photo where the checklist demands one (OPS-8). */
 export function checklistBlockers(
   items: readonly ChecklistItem[],

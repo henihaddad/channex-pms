@@ -5,8 +5,10 @@ import {
   planTurnovers,
   reconcileTasks,
   taskKey,
+  stepsTo,
   transitionTask,
 } from "./turnover.js";
+import type { TaskState } from "./types.js";
 import {
   crewPeople,
   dueEscalations,
@@ -240,6 +242,22 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
     expect(transitionTask("assigned", "accepted").ok).toBe(true);
     expect(transitionTask("planned", "done").ok).toBe(false);
     expect(transitionTask("inspected", "on_site").ok).toBe(false);
+    // what a cleaner says they did, however late it comes and whatever the office did meanwhile
+    expect(stepsTo("assigned", "done")).toEqual(["accepted", "on_site", "done"]);
+    expect(stepsTo("accepted", "on_site")).toEqual(["on_site"]);
+    for (const state of ["on_site", "done", "inspected"] as const)
+      expect(stepsTo(state, "on_site")).toEqual([]);
+    for (const state of ["assigned", "accepted", "on_site"] as const) {
+      let at: TaskState = state;
+      for (const step of stepsTo(state, "done")) {
+        expect(transitionTask(at, step).ok).toBe(true);
+        at = step;
+      }
+      expect(at).toBe("done");
+    }
+    // one nobody has, or that was called off, does not move
+    for (const state of ["planned", "cancelled"] as const)
+      expect(stepsTo(state, "done").map((to) => transitionTask(state, to).ok)).toEqual([false]);
     const items = [
       { key: "beds", label: "Beds", requiresPhoto: true },
       { key: "bins", label: "Bins", requiresPhoto: false },

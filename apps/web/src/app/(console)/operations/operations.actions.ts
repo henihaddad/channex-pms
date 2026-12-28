@@ -25,7 +25,6 @@ import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import { amountOf } from "@/server/fields";
-import { myDay, updateTask, type MyDay, type TaskUpdate } from "@/server/ops";
 import { checklistItemsFrom, parseUnitChoice } from "@/lib/checklist";
 
 export interface Board {
@@ -535,18 +534,6 @@ export const updateIssueAction = withPermission<[FormData], void>(
 );
 
 // ---- cleaner (spec 08 §8.7) ---------------------------------------------------------------
-
-export const loadMyDay = withPermission<[string], MyDay>(
-  "turnover:read_own",
-  { scope: "organization", audit: false },
-  (ctx, date) => myDay(ctx, date),
-);
-
-export const completeTaskAction = withPermission<[TaskUpdate], { state: TaskState }>(
-  "turnover:complete",
-  { scope: "organization", subject: (i) => ({ kind: "turnover_task", id: i.taskId }) },
-  (ctx, input) => updateTask(ctx, input),
-);
 
 export const reportIssueFromTaskAction = withPermission<
   [{ taskId: string; description: string; severity?: string; photos?: string[] }],

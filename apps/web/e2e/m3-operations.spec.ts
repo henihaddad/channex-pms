@@ -120,10 +120,14 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await page.getByTestId("accept").click();
   await expect(page.getByTestId("cleaner-task")).toHaveAttribute("data-state", "accepted");
   await page.getByTestId("on-site").click();
-  await expect(page.getByTestId("item-beds_made")).toBeVisible();
+  // a tick is kept the moment it is made: the phone may die before the flat is clean
+  await page.getByTestId("item-bathroom_cleaned").check();
+  await page.reload();
+  await page.locator('input[type="date"]').fill(d2);
+  await expect(page.getByTestId("item-bathroom_cleaned")).toBeChecked();
   await context.setOffline(true);
   await expect(page.getByTestId("online-state")).toHaveText("Offline");
-  for (const key of ["beds_made", "bathroom_cleaned", "bins_emptied", "keys_in_lockbox"])
+  for (const key of ["beds_made", "bins_emptied", "keys_in_lockbox"])
     await page.getByTestId(`item-${key}`).check();
   await page.getByTestId("photo-beds_made").setInputFiles({
     name: "beds.jpg",
@@ -138,6 +142,8 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await page.getByTestId("done").click();
   await expect(page.getByTestId("pending-sync")).toContainText("waiting to sync");
   await expect(page.getByTestId("cleaner-task")).toHaveAttribute("data-state", "done");
+  // a morning without a signal outlives the session's short token
+  await context.clearCookies({ name: "pms_at" });
   await context.setOffline(false);
   await expect(page.getByTestId("online-state")).toHaveText("Online");
   await expect(page.getByTestId("pending-sync")).toHaveCount(0, { timeout: 20_000 });

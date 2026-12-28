@@ -2908,7 +2908,10 @@
     "nextExpected": "next guests about {time}",
     "tellsNext": "For the next guests",
     "tellsLast": "About the guests who leave",
-    "nextOn": "next guests {day}"
+    "nextOn": "next guests {day}",
+    "dayNotLoaded": "Offline: this day has not been loaded on this phone yet.",
+    "signedOut": "You were signed out. What you did is kept on this phone and sent once you are signed in again.",
+    "signIn": "Sign in"
   },
   "inbox": {
     "title": "Inbox",

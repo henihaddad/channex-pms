@@ -413,6 +413,14 @@ All notable changes to this project are documented here. The format follows
 - A reply to a guest whose confirmation got lost on the way was sent a second time, and stood twice
   in the conversation once the channel showed its copy. The copy was meant to be recognised by its
   words, which are sealed, and no two seals are alike.
+- The cleaner app lost work (spec 08 OPS-6). Ticks lived in the page only, so closing it, or an
+  answer of the server that came in after them, took them away and "Mark clean" could not be
+  pressed. Photos of two items added quickly one after the other could cost the first its photo.
+  Somebody who came back online after a quarter of an hour had "clean" refused and thrown away,
+  because the session had lapsed. When "on site" did not get through and "clean" did, "clean" was
+  taken for a repetition and dropped. And the reason for a refusal vanished as soon as it was shown.
+  Every tick is now kept on the phone when it is made and sent when the cleaner pauses, updates keep
+  their order, the session is renewed, and nothing leaves the phone before the office has answered.
 
 ### Added
 

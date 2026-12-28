@@ -663,14 +663,6 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "completeTaskAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "turnover:complete",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "createBlockAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -739,14 +731,6 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "maintenance:read",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "loadMyDay",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "turnover:read_own",
     "scope": "organization"
   },
   {
