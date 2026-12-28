@@ -761,6 +761,9 @@ All notable changes to this project are documented here. The format follows
   300 ms: the idle close armed by the transaction before it was never cancelled, so the booking
   storefront failed with "Client was closed and is not queryable" when several organizations
   were searched at once.
+- A reply to a guest whose confirmation got lost on the way was sent a second time, and stood twice
+  in the conversation once the channel showed its copy. The copy was meant to be recognised by its
+  words, which are sealed, and no two seals are alike.
 
 ### Added
 

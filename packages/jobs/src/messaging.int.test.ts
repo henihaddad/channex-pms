@@ -356,6 +356,60 @@ describe("thread sync (CXMSG-2/3)", () => {
     });
   });
 
+  it("a reply whose answer got lost reaches the guest once and stands in the conversation once", async () => {
+    const guest = fake.emitGuestMessage({
+      propertyId: remotePropertyId,
+      body: "Is there a garage?",
+      guestName: "Di Driver",
+      provider: "booking_com",
+    });
+    await syncThreads({ db: handle.db, ...deps }, { orgId: ORG, propertyId });
+    const [thread] = await asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ id: string }>(
+        tx,
+        sql`select id from message_thread where provider_thread_id = ${guest.threadId}`,
+      ),
+    );
+    const say = (body: string) =>
+      repo((r) =>
+        r.queueGuestMessage(thread!.id, {
+          authorType: "staff",
+          authorId: STAFF,
+          body,
+          sentAt: clock.now().toString(),
+        }),
+      );
+    const outbound = async () =>
+      (await messages(thread!.id))
+        .filter((m) => m.direction === "outbound")
+        .map((m) => [m.body, m.delivery_state]);
+    const sent = () => fake.ledger.messagesSent.filter((m) => m.threadId === guest.threadId).length;
+
+    // the channel took it and its yes never arrived: it is asked before the text goes out again
+    fake.plan.rules.push({ op: "messages.send", fault: "lost_answer", times: 1 });
+    await say("Yes, next to the house.");
+    expect(await deliverOutbound({ db: handle.db, ...deps }, ORG)).toMatchObject({ retried: 1 });
+    expect(sent()).toBe(1);
+    expect(await deliverOutbound({ db: handle.db, ...deps }, ORG)).toEqual({
+      sent: 0,
+      failed: 0,
+      retried: 0,
+    });
+    expect(sent()).toBe(1);
+    expect(await outbound()).toEqual([["Yes, next to the house.", "sent"]]);
+
+    // one that never got there does go out again
+    fake.plan.rules.push({ op: "messages.send", fault: "5xx", times: 1 });
+    await say("It is 12 euros a night.");
+    expect(await deliverOutbound({ db: handle.db, ...deps }, ORG)).toMatchObject({ retried: 1 });
+    expect(await deliverOutbound({ db: handle.db, ...deps }, ORG)).toMatchObject({ sent: 1 });
+    expect(sent()).toBe(2);
+    expect(await outbound()).toEqual([
+      ["Yes, next to the house.", "sent"],
+      ["It is 12 euros a night.", "sent"],
+    ]);
+  });
+
   it("MSG-6: an internal note is stored without direction or delivery state and no delivery path can pick it up", async () => {
     await repo((r) =>
       r.addNote(threadId, STAFF, "VIP: owner's cousin, be nice", clock.now().toString()),

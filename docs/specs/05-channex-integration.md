@@ -447,6 +447,9 @@ of it works.
 - **CXMSG-4** Outbound sends are queued with `delivery_state`; failures are retried
   and, if terminal, surfaced in-thread as a failed bubble with a retry button. We
   never show a message as delivered when it was not.
+  A send whose answer got lost may have reached the guest: before a message goes out a
+  second time the conversation is read, and a message of ours that stands there with the
+  same words is the one that waits.
 - **CXMSG-5** Provider capabilities are declared per channel and drive the UI:
   attachments, thread closing, and Booking.com's **"no reply needed"** flag (which
   protects the property's response-time score) only appear where supported.

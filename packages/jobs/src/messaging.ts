@@ -28,6 +28,7 @@ import {
   rawRows,
   sql,
   withoutTenant,
+  type QueuedOutbound,
   type Db,
   type Tx,
 } from "@pms/db";
@@ -387,6 +388,32 @@ export async function pollReviews(deps: MessagingDeps, orgId?: string): Promise<
 }
 
 /**
+ * What waits to be sent. A message that was tried before may have reached the guest while its answer
+ * got lost: the channel is asked first, and what it has already is not sent a second time.
+ */
+async function messagesToSend(deps: MessagingDeps, orgId: string): Promise<QueuedOutbound[]> {
+  const read = () =>
+    asSystem(deps.db, orgId, (tx) =>
+      repoFor(deps, tx, orgId).queuedOutbound(deps.clock.now().toString()),
+    );
+  const waiting = await read();
+  const unsure = new Set(
+    waiting.filter((m) => m.attempts > 0 && m.provider !== "direct").map((m) => m.propertyId),
+  );
+  for (const propertyId of unsure) {
+    try {
+      await syncThreads(deps, { orgId, propertyId });
+    } catch (e) {
+      deps.log.warn(
+        { propertyId, err: e instanceof Error ? e.message : String(e) },
+        "message.deliver.look_first",
+      );
+    }
+  }
+  return unsure.size > 0 ? read() : waiting;
+}
+
+/**
  * CXMSG-4: deliver queued guest messages and review responses. Only rows the
  * repository selected as guest messages get here, and `assertSendable` checks
  * the shape again: an internal note has no path to a provider (MSG-6). A failed
@@ -397,9 +424,7 @@ export async function deliverOutbound(
   orgId: string,
 ): Promise<{ sent: number; failed: number; retried: number }> {
   const nowIso = (): string => deps.clock.now().toString();
-  const queued = await asSystem(deps.db, orgId, (tx) =>
-    repoFor(deps, tx, orgId).queuedOutbound(nowIso()),
-  );
+  const queued = await messagesToSend(deps, orgId);
   const responses = await asSystem(deps.db, orgId, (tx) =>
     repoFor(deps, tx, orgId).queuedReviewResponses(),
   );

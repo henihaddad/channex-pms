@@ -71,7 +71,9 @@ export type FaultKind =
   | "duplicate_webhook"
   | "reorder_webhooks"
   | "drop_webhook"
-  | "unmapped_booking";
+  | "unmapped_booking"
+  /** It was done, and we never heard so. */
+  | "lost_answer";
 
 export interface FaultRule {
   /** Operation name prefix, e.g. "push", "ack", "feed", "webhook". Omit for all. */
@@ -1309,7 +1311,7 @@ export class FakeProvider implements ConnectivityProvider {
    * are how tests see a failed delivery rendered as failed (spec 09 §9.2).
    */
   async sendMessage(m: OutboundMessage, meta: CallMeta): Promise<ProviderRef> {
-    this.guard("messages.send", meta);
+    const fault = this.guard("messages.send", meta);
     let thread = this.threads.get(m.threadId);
     if (!thread && m.threadId.startsWith("booking:")) {
       const bookingId = m.threadId.slice("booking:".length);
@@ -1354,6 +1356,7 @@ export class FakeProvider implements ConnectivityProvider {
       body: m.body,
       dedupeKey: meta.dedupeKey,
     });
+    if (fault === "lost_answer") throw new TransientError("messages.send: the answer got lost");
     return { id: message.id };
   }
   async uploadAttachment(a: AttachmentUpload, meta: CallMeta): Promise<ProviderRef> {
