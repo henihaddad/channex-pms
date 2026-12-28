@@ -22,6 +22,7 @@ import {
   DrizzleBillingRepository,
   DrizzleMessagingRepository,
   DrizzlePropertyRepository,
+  DrizzleRoomsRepository,
   DrizzleTermsRepository,
   rawRows,
   sql,
@@ -98,20 +99,15 @@ export async function priceStaffStay(
     stay.arrivalDate,
     stay.departureDate,
   );
-  const desired = await new DrizzleAriStore(tx).loadDesired(
-    stay.propertyId,
-    stay.arrivalDate,
-    stay.departureDate,
-  );
+  const left = (
+    await new DrizzleAriStore(tx).roomsLeft(stay.propertyId, stay.arrivalDate, stay.departureDate)
+  ).filter((n) => n.roomTypeId === stay.roomTypeId);
   const check = checkSellable({
     arrivalDate: stay.arrivalDate,
     departureDate: stay.departureDate,
     rateCells: cells,
-    availability: new Map(
-      desired.availability
-        .filter((a) => a.roomTypeId === stay.roomTypeId)
-        .map((a) => [a.date, a.availability]),
-    ),
+    availability: new Map(left.map((n) => [n.date, n.available])),
+    kept: new Map(left.flatMap((n) => (n.why && n.kept >= n.available ? [[n.date, n.why]] : []))),
   });
   const [place] = await rawRows<{ currency: string; sleeps: number | null }>(
     tx,
@@ -256,6 +252,8 @@ export async function bookStaffStay(
   orgId: string,
   b: StaffBooking,
 ): Promise<StaffBooked> {
+  // a guest may be taking the same room on the website this very moment
+  await new DrizzleRoomsRepository(tx).lockProperty(b.propertyId);
   const price = await priceStaffStay(deps, tx, orgId, b);
   const { priced } = price;
   if (!priced)

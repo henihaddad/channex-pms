@@ -115,7 +115,9 @@ function PanelBody({ desk, guestName, guestLanguage, previousStays, channel }: P
                           ? ""
                           : money(night.priceMinor, s.currency, locale),
                     })
-                  : t("panel.nightTaken", { date: dayMonth(s.to, locale) })}
+                  : t(night.reason === "preparation" ? "panel.nightKept" : "panel.nightTaken", {
+                      date: dayMonth(s.to, locale),
+                    })}
               </li>
             ) : null}
           </ul>

@@ -6,6 +6,7 @@ import {
   checkSellable,
   directBookingChange,
   LocalDate,
+  openDirect,
   priceStayChange,
   soldHere,
   stayFixed,
@@ -24,6 +25,7 @@ import {
 } from "@pms/db";
 import {
   askConfirmation,
+  freeForGuest,
   rememberDiscount,
   stayChangeBasis,
   type StayChangeBasis,
@@ -213,10 +215,23 @@ async function planChange(ctx: ActorCtx, change: StayChange): Promise<Planned> {
     change.from,
     change.to,
   );
-  const { availability } = await new DrizzleAriStore(ctx.tx).loadDesired(
+  const left = await new DrizzleAriStore(ctx.tx).roomsLeft(
     change.propertyId,
     change.from,
     change.to,
+  );
+  // the nights kept free around other stays, with this one out of the way
+  const around = await freeForGuest(
+    ctx.tx,
+    ctx.orgId,
+    {
+      propertyId: change.propertyId,
+      roomTypeId,
+      from: change.from,
+      to: change.to,
+      nowMs: (await container()).clock.now().epochMilliseconds,
+    },
+    new Set([change.bookingRoomId]),
   );
   const check = checkSellable({
     arrivalDate: change.from,
@@ -224,10 +239,11 @@ async function planChange(ctx: ActorCtx, change: StayChange): Promise<Planned> {
     rateCells: cells,
     // the stay's own nights are free for it
     availability: new Map(
-      availability
-        .filter((a) => a.roomTypeId === roomTypeId)
-        .map((a) => [a.date, a.availability + (a.date in held ? 1 : 0)]),
+      left
+        .filter((n) => n.roomTypeId === roomTypeId)
+        .map((n) => [n.date, n.available + (n.date in held ? 1 : 0)]),
     ),
+    kept: new Map(around.flatMap((n) => (n.why && openDirect(n) < 1 ? [[n.date, n.why]] : []))),
   });
   const full = check.reasons.filter((r) => r.startsWith("no availability"));
   if (full.length > 0) return refuse("full", await sellReasonWords(ctx, full));
@@ -415,7 +431,7 @@ export async function undoStayChange(ctx: ActorCtx, undo: StayUndo): Promise<{ o
   const [last, before] = await lastRevisions(ctx, stay.bookingId);
   if (!last || last.id !== undo.revisionId || !before) return { ok: false };
   const room = before.normalised.rooms[0]!;
-  const { availability } = await new DrizzleAriStore(ctx.tx).loadDesired(
+  const left = await new DrizzleAriStore(ctx.tx).roomsLeft(
     undo.propertyId,
     room.checkinDate,
     room.checkoutDate,
@@ -424,8 +440,7 @@ export async function undoStayChange(ctx: ActorCtx, undo: StayUndo): Promise<{ o
   const gone = Object.keys(room.days).some(
     (d) =>
       !(d in (stay.nightly ?? {})) &&
-      (availability.find((a) => a.roomTypeId === stay.roomTypeId && a.date === d)?.availability ??
-        0) < 1,
+      (left.find((n) => n.roomTypeId === stay.roomTypeId && n.date === d)?.available ?? 0) < 1,
   );
   if (gone) return { ok: false };
   await writeDates(ctx, last, {

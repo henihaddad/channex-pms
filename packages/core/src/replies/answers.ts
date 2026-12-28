@@ -33,7 +33,12 @@ export interface StayFacts {
   /** The day they leave: nobody arrives, someone does, the room is blocked, or no room yet. */
   after: { state: "free" | "arriving" | "blocked" | "unknown"; arrivesAt?: string };
   /** The night after their last one: free and its price, or taken. */
-  extraNight: { free: boolean; priceMinor: number | null; reason?: "taken" | "closed" } | null;
+  /** `preparation`: nobody is in the room, but the host keeps that night free before the next stay. */
+  extraNight: {
+    free: boolean;
+    priceMinor: number | null;
+    reason?: "taken" | "closed" | "preparation";
+  } | null;
   guests: number;
   /** People the room sleeps, when the room type says so. */
   sleeps: number | null;
@@ -102,6 +107,7 @@ export type AnswerFact =
   | "night_free"
   | "night_taken"
   | "night_closed"
+  | "night_preparation"
   | "sleeps"
   | "too_many"
   | "sleeps_unknown"
@@ -308,38 +314,38 @@ function extraNight(ask: Ask, s: StayFacts): AnswerCard {
     return card(ask, "look", "needs_you", [seen()]);
   const date = s.departureDate;
   const no: AnswerOption = { key: "no", recommended: false, phrase: "night_no", params: { date } };
-  if (!s.extraNight.free)
+  const price = s.extraNight.priceMinor !== null ? { priceMinor: s.extraNight.priceMinor } : {};
+  const yes: AnswerOption =
+    s.channel === null
+      ? {
+          key: "yes",
+          // without a price there is nothing honest to promise yet
+          recommended: s.extraNight.priceMinor !== null,
+          phrase: "night_yes_direct",
+          params: { date, ...price },
+        }
+      : {
+          key: "yes",
+          recommended: true,
+          phrase: "night_yes_channel",
+          params: { date, channel: s.channel },
+        };
+  if (!s.extraNight.free) {
+    const kept = s.extraNight.reason === "preparation";
     return card(
       ask,
       "choose",
-      s.extraNight.reason === "closed" ? "night_closed" : "night_taken",
-      [{ ...no, recommended: true }],
+      kept
+        ? "night_preparation"
+        : s.extraNight.reason === "closed"
+          ? "night_closed"
+          : "night_taken",
+      // the host may give up their own free night; a night with a guest in it is not theirs to give
+      [{ ...no, recommended: true }, ...(kept ? [{ ...yes, recommended: false }] : [])],
       { date },
     );
-  const price = s.extraNight.priceMinor !== null ? { priceMinor: s.extraNight.priceMinor } : {};
-  return card(
-    ask,
-    "choose",
-    "night_free",
-    [
-      s.channel === null
-        ? {
-            key: "yes",
-            // without a price there is nothing honest to promise yet
-            recommended: s.extraNight.priceMinor !== null,
-            phrase: "night_yes_direct",
-            params: { date, ...price },
-          }
-        : {
-            key: "yes",
-            recommended: true,
-            phrase: "night_yes_channel",
-            params: { date, channel: s.channel },
-          },
-      no,
-    ],
-    { date, ...price },
-  );
+  }
+  return card(ask, "choose", "night_free", [yes, no], { date, ...price });
 }
 
 function extraGuest(ask: Ask, s: StayFacts): AnswerCard {

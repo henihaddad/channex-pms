@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
-  activeHoldsByDate,
   holdExpiry,
   icsFor,
   promoDiscount,
@@ -55,16 +54,11 @@ function build(rt: {
   availability: number[];
   holds: Array<{ start: number; nights: number; rooms: number; expired: boolean }>;
 }): { roomType: SearchableRoomType; held: Map<string, number> } {
-  const holds = rt.holds.map((h, i) => ({
-    roomTypeId: "rt",
-    arrivalDate: day(h.start),
-    departureDate: day(h.start + h.nights),
-    rooms: h.rooms,
-    expiresAt: h.expired ? "2026-05-01T00:00:00Z" : "2026-12-01T00:00:00Z",
-    state: "held",
-    id: String(i),
-  }));
-  const held = activeHoldsByDate(holds, "rt", "2026-05-15T00:00:00Z");
+  const held = new Map<string, number>();
+  for (const h of rt.holds)
+    if (!h.expired)
+      for (let n = h.start; n < h.start + h.nights; n++)
+        held.set(day(n), (held.get(day(n)) ?? 0) + h.rooms);
   const availability = new Map<string, number>();
   for (let i = 1; i <= 20; i++)
     availability.set(day(i), Math.max(0, (rt.availability[i - 1] ?? 0) - (held.get(day(i)) ?? 0)));

@@ -104,6 +104,23 @@ export function dayMonth(iso: string, locale = "en"): string {
   }).format(parse(iso));
 }
 
+/** "14 Nov 2027", for a day that may lie in another year. */
+export function dayMonthYear(iso: string, locale = "en"): string {
+  return new Intl.DateTimeFormat(dateLocale(locale), {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(parse(iso));
+}
+
+/** "Nov", for the first night of a month in a small tile. */
+export function monthShort(iso: string, locale = "en"): string {
+  return new Intl.DateTimeFormat(dateLocale(locale), { month: "short", timeZone: "UTC" }).format(
+    parse(iso),
+  );
+}
+
 /** Nights as a person says them: "15–23 Mar, 26 Mar". The dates come in order. */
 export function nightRuns(isos: readonly string[], locale = "en"): string {
   const f = new Intl.DateTimeFormat(dateLocale(locale), {

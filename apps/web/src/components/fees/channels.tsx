@@ -269,6 +269,7 @@ export function UnsentMarkups({
   onSend: (changes: ChargesChange[]) => void;
 }) {
   const t = useTranslations("feesPage");
+  const tp = useTranslations("perPlace");
   const locale = useLocale();
   const [open, setOpen] = useState(false);
   const waiting = places
@@ -305,7 +306,7 @@ export function UnsentMarkups({
         footer={
           <>
             <Button variant="ghost" onClick={() => setOpen(false)}>
-              {t("cancel")}
+              {tp("cancel")}
             </Button>
             <Button
               disabled={busy}

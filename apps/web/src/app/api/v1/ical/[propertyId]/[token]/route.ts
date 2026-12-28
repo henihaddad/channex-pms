@@ -6,9 +6,10 @@ import { publicRoute } from "@/server/public";
 import { icalToken } from "@/server/ical";
 
 /**
- * The iCal export of one property (Channels board): the next year's nights that cannot be sold —
- * no room left, or every rate plan stopped — as all-day events. The link carries a hash of the
- * property's webhook token, so it is unguessable and rotating that token revokes it.
+ * The iCal export of one property (Channels board): the next year's nights a channel may not sell
+ * (no room left, kept back by the booking rules, or every rate plan stopped) as all-day events.
+ * The link carries a hash of the property's webhook token, so it is unguessable and rotating that
+ * token revokes it.
  */
 export const GET = publicRoute("calendar_export", async (_req, params) => {
   const propertyId = String(params.propertyId ?? "");
@@ -27,7 +28,7 @@ export const GET = publicRoute("calendar_export", async (_req, params) => {
     rawRows<{ date: string }>(
       tx,
       sql`select date::text from availability_day where property_id = ${propertyId} and date >= ${today}::date and date < ${today}::date + 365
-            group by date having bool_and(available <= 0)
+            group by date having bool_and(open_channels <= 0)
           union
           select date::text from rate_day where property_id = ${propertyId} and date >= ${today}::date and date < ${today}::date + 365
             group by date having bool_and(coalesce((values->>'stopSell')::boolean, false))`,

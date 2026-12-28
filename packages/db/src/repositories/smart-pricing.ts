@@ -239,11 +239,13 @@ export class DrizzleSmartPricingRepository {
         bl as (select d.date, count(*)::int as n from unit_block ub join d on d.date >= ub.date_from and d.date < ub.date_to
           where ub.room_type_id = ${plan.roomTypeId} and ub.cancelled_at is null and ub.reduces_availability group by d.date)
         select d.date::text as date, (rd.values->>'rate')::bigint as rate, (rd.values->>'minStay')::int as "minStay",
-          coalesce((rd.values->>'stopSell')::boolean, false) as closed, rd.source, rd.updated_at::text as "editedAt",
+          -- a night the booking rules keep from guests has no price to improve; one that only opens later has
+          coalesce((rd.values->>'stopSell')::boolean, false) or coalesce(ad.kept_why in ('notice', 'preparation') and ad.available > 0 and ad.open_direct = 0, false) as closed, rd.source, rd.updated_at::text as "editedAt",
           coalesce(sold.n, 0) as sold, coalesce(bl.n, 0) as blocked, ps.min_stay_before as "minStayBefore"
         from d left join rate_day rd on rd.rate_plan_id = ${plan.ratePlanId} and rd.date = d.date
         left join sold on sold.date = d.date left join bl on bl.date = d.date
         left join price_suggestion ps on ps.rate_plan_id = ${plan.ratePlanId} and ps.date = d.date
+        left join availability_day ad on ad.room_type_id = ${plan.roomTypeId} and ad.date = d.date
         order by d.date`,
     );
     const automated = new Set<string>(AUTOMATED_RATE_SOURCES);

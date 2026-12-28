@@ -57,6 +57,9 @@ export function BookingPanel({
   sp,
   offers,
   others,
+  because,
+  arrivals,
+  departures,
   extras,
   sheet,
   promo,
@@ -83,6 +86,11 @@ export function BookingPanel({
   offers: PanelOffer[] | null;
   /** What is free instead, when nothing is on the dates asked for. */
   others: Array<{ how: string; dates: string; nights: string; total: string; href: string }>;
+  /** Why these dates cannot be booked when it is not that they are taken. */
+  because: string | null;
+  /** The days the host's booking rules leave to choose from. */
+  arrivals: { min: string; max: string | undefined };
+  departures: { min: string; max: string | undefined };
   extras: Extra[];
   sheet: PanelSheet;
   promo: PromoCode | null;
@@ -162,6 +170,8 @@ export function BookingPanel({
                 </strong>
                 <span className="text-[13px] text-muted">{labels.forNights}</span>
               </>
+            ) : offers?.length === 0 ? (
+              <span className="text-sm font-semibold">{labels.notThen}</span>
             ) : perNight === null ? (
               <span className="text-sm text-muted">{labels.chooseDates}</span>
             ) : (
@@ -178,7 +188,7 @@ export function BookingPanel({
             href="#book"
             className="inline-flex h-11 shrink-0 items-center rounded-full bg-accent px-6 text-[15px] font-bold text-accent-foreground"
           >
-            {q ? labels.bookShort : labels.checkPrices}
+            {q ? labels.bookShort : offers?.length === 0 ? labels.otherDates : labels.checkPrices}
           </a>
         </div>
       )}
@@ -221,7 +231,7 @@ export function BookingPanel({
               name="arrival"
               required
               defaultValue={sp.arrival}
-              min={nowIso.slice(0, 10)}
+              {...arrivals}
               onChange={resubmit}
               data-testid="date-arrival"
               className={control}
@@ -234,7 +244,7 @@ export function BookingPanel({
               name="departure"
               required
               defaultValue={sp.departure}
-              min={nowIso.slice(0, 10)}
+              {...departures}
               onChange={resubmit}
               data-testid="date-departure"
               className={control}
@@ -350,7 +360,10 @@ export function BookingPanel({
       {offers !== null && offers.length === 0 ? (
         <div data-testid="no-offers">
           <p className="rounded-xl bg-default px-3 py-3 text-sm text-muted" role="status">
-            {others.length > 0 ? labels.othersLead : labels.noResults}
+            {because ? (
+              <span className="block font-semibold text-foreground">{because}</span>
+            ) : null}
+            {others.length > 0 ? labels.othersLead : because ? null : labels.noResults}
           </p>
           {others.length > 0 ? (
             <ul className="mt-2 flex flex-col gap-2" data-testid="other-dates">

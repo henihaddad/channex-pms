@@ -650,36 +650,6 @@ export class DrizzleOperationsRepository {
       from unit_block b join property p on p.id = b.property_id left join unit u on u.id = b.unit_id where b.cancelled_at is null ${propertyId ? sql`and b.property_id = ${propertyId}` : sql``} and b.date_to >= current_date - 30 order by b.date_from`,
     );
   }
-  /** Blocking units per room type and date (for availability derivation, INV-2). */
-  async blockedCount(
-    propertyId: string,
-    roomTypeId: string,
-    dateFrom: string,
-    dateTo: string,
-  ): Promise<Map<string, number>> {
-    const rows = await rawRows<{ date: string; n: number }>(
-      this.tx,
-      sql`select d::date::text as date, count(*)::int as n from unit_block b, generate_series(greatest(b.date_from, ${dateFrom}::date), least(b.date_to - 1, ${dateTo}::date), '1 day') d
-        where b.property_id = ${propertyId} and b.room_type_id = ${roomTypeId} and b.reduces_availability and b.cancelled_at is null and b.date_from <= ${dateTo} and b.date_to > ${dateFrom} group by 1`,
-    );
-    const ooo = await rawRows<{ n: number }>(
-      this.tx,
-      sql`select count(*)::int as n from unit where room_type_id = ${roomTypeId} and status = 'out_of_order' and archived_at is null`,
-    );
-    const out = new Map(rows.map((r) => [r.date, r.n]));
-    const oooN = ooo[0]?.n ?? 0;
-    if (oooN > 0)
-      for (
-        let d = new Date(`${dateFrom}T00:00:00Z`);
-        d.toISOString().slice(0, 10) <= dateTo;
-        d.setUTCDate(d.getUTCDate() + 1)
-      ) {
-        const k = d.toISOString().slice(0, 10);
-        out.set(k, (out.get(k) ?? 0) + oooN);
-      }
-    return out;
-  }
-
   // ---- maintenance (spec 08 §8.8) ------------------------------------------------------
 
   async insertIssue(i: {

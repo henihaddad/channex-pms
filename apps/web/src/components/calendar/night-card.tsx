@@ -16,7 +16,8 @@ import {
 } from "@/components/calendar-shared";
 import { channelNameOf } from "@/lib/channels";
 import { day as dayLabel, money as moneyText, share } from "@/lib/format";
-import { tipOn, type GridGap } from "./model";
+import { KeptNote } from "./kept";
+import { hasRooms, tipOn, type GridGap } from "./model";
 import type { PlanRow } from "./rows";
 
 const TONE: Record<SyncState, string> = {
@@ -171,6 +172,13 @@ export function NightCard({
           ) : null}
         </tbody>
       </table>
+      <KeptNote
+        cell={cellOn(row.roomType.cells, date)}
+        date={date}
+        windowMonths={row.property.windowMonths}
+        several={hasRooms(row.roomType)}
+        className="mt-2 rounded-lg bg-default px-2 py-1"
+      />
       {gap ? (
         <p className="mt-2 rounded-lg bg-warning-soft px-2 py-1 text-warning-soft-foreground">
           {t("gap", { nights: nights(gap.nights), min: nights(gap.minStay) })}

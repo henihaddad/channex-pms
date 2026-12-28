@@ -8,6 +8,8 @@ import {
 import {
   cellOn,
   covers,
+  keptWhy,
+  onSale,
   type Block,
   type GridProperty,
   type GridRatePlan,
@@ -59,10 +61,14 @@ export function gapsOf(
     .filter((d) => d >= today)
     .map((date) => {
       const v = cellOn(plan.cells, date)?.[1];
-      const left = cellOn(rt.cells, date)?.[1] ?? 0;
+      const cell = cellOn(rt.cells, date);
       return {
         date,
-        free: left > 0 && v?.stopSell !== true && !mine.some((b) => covers(b, date)),
+        // one that only opens later is as bookable as any other, just not today
+        free:
+          (onSale(cell) > 0 || keptWhy(cell) === "window") &&
+          v?.stopSell !== true &&
+          !mine.some((b) => covers(b, date)),
         minStay: v?.minStay ?? 1,
         closedToArrival: v?.closedToArrival === true,
       };
@@ -91,3 +97,9 @@ export function tipOn(plan: GridRatePlan, date: string): Tip | undefined {
 /** The season a night is in; the last one added wins, as it does in smart pricing. */
 export const seasonOf = (p: GridProperty, date: string): GridSeason | undefined =>
   p.seasons.findLast((s) => s.ranges.some((r) => r.from <= date && date <= r.to));
+
+/** The stay a card was opened from, as the calendar has it now: a card opened while a change was
+ *  still on its way shows the new dates as soon as the calendar does. */
+export function asItIsNow(stays: Stay[], opened: Stay): Stay {
+  return stays.find((s) => s.bookingRoomId === opened.bookingRoomId) ?? opened;
+}

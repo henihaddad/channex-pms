@@ -12,6 +12,7 @@ import {
   inTurn,
 } from "@pms/db";
 import { priceStaffStay, type StaffPrice } from "@pms/jobs";
+import { onSale, type AvailCell, type Kept } from "@/components/calendar-shared";
 import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
@@ -37,6 +38,7 @@ import {
 } from "./conversation-ops";
 import { FEE_OPS } from "./fee-ops";
 import { PRICING_OPS } from "./pricing-ops";
+import { RULE_OPS } from "./rule-ops";
 import { STAY_OPS } from "./stay-ops";
 
 // ---- shared bits -------------------------------------------------------------------------
@@ -150,10 +152,34 @@ export const listProperties = op({
   },
 });
 
+const HELD_BACK = {
+  notice: "too_late",
+  window: "too_far_ahead",
+  preparation: "between_stays",
+} as const satisfies Record<NonNullable<Kept["why"]>, string>;
+
+/** Night by night what guests can book, and only where it differs what the rules keep (spec 06 §6.4). */
+function roomsOf(cells: readonly AvailCell[]) {
+  const heldBack = cells.flatMap((c) => {
+    const why = c[4]?.why;
+    const rooms = c[1] - onSale(c);
+    return why && rooms > 0 ? [[c[0], { rooms, why: HELD_BACK[why] }] as const] : [];
+  });
+  const directOnly = cells.flatMap((c) => {
+    const rooms = Math.min(onSale(c), c[4]?.direct ?? 0);
+    return rooms > 0 ? [[c[0], rooms] as const] : [];
+  });
+  return {
+    available: Object.fromEntries(cells.map((c) => [c[0], onSale(c)])),
+    ...(heldBack.length > 0 && { heldBack: Object.fromEntries(heldBack) }),
+    ...(directOnly.length > 0 && { directOnly: Object.fromEntries(directOnly) }),
+  };
+}
+
 export const getCalendar = op({
   name: "get_calendar",
   title: "Read the calendar",
-  description: `Read prices, availability and restrictions night by night for a date range (at most ${String(MAX_CALENDAR_NIGHTS)} nights). Prices are integers in minor units of the property's currency (12000 = 120.00). "available" is the number of units still sellable that night; "stopSell": true means the night is closed on every channel.`,
+  description: `Read prices, availability and restrictions night by night for a date range (at most ${String(MAX_CALENDAR_NIGHTS)} nights). Prices are integers in minor units of the property's currency (12000 = 120.00). "available" is the number of rooms a guest can still book that night; "heldBack" lists free rooms the booking rules keep from guests and why (too_late to book, too_far_ahead, between_stays), which the host can still book; "directOnly" lists rooms offered on the host's own site but on no channel. "stopSell": true means the night is closed on every channel.`,
   permission: "ari:read",
   scope: "organization",
   write: false,
@@ -188,7 +214,7 @@ export const getCalendar = op({
         roomTypes: p.roomTypes.map((rt) => ({
           id: rt.id,
           title: rt.title,
-          available: Object.fromEntries(rt.cells.map(([d, n]) => [d, n])),
+          ...roomsOf(rt.cells),
           ratePlans: rt.ratePlans.map((rp) => ({
             id: rp.id,
             title: rp.title,
@@ -936,6 +962,7 @@ export const OPS: readonly Op[] = [
   setPrices,
   setAvailability,
   setMinStay,
+  ...RULE_OPS,
   ...PRICING_OPS,
   ...FEE_OPS,
   listReservations,

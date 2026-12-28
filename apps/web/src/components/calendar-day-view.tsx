@@ -13,9 +13,14 @@ import {
   type GridProperty,
   type SyncState,
 } from "@/components/calendar-shared";
+import { KeptNote } from "@/components/calendar/kept";
+import { hasRooms } from "@/components/calendar/model";
 import { day, money as moneyText } from "@/lib/format";
 
-type DayProperty = Pick<GridProperty, "id" | "title" | "kind" | "currency" | "state" | "roomTypes">;
+type DayProperty = Pick<
+  GridProperty,
+  "id" | "title" | "kind" | "currency" | "state" | "windowMonths" | "roomTypes"
+>;
 
 /** A night's sync state as a mark and, for a screen reader, in words. */
 function SyncLabel({ state, L }: { state: SyncState; L: CalendarLabels }) {
@@ -263,6 +268,14 @@ export function CalendarDayView({
                         </span>
                         {avail ? <SyncLabel state={avail[2]} L={L} /> : null}
                       </p>
+                      <KeptNote
+                        cell={avail}
+                        date={date}
+                        windowMonths={p.windowMonths}
+                        several={hasRooms(rt)}
+                        propertyId={p.id}
+                        className="mt-0.5 text-xs text-muted"
+                      />
                       <ul className="mt-1 space-y-1">
                         {rt.ratePlans.map((rp) => {
                           const cell = rp.cells[0];

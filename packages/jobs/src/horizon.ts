@@ -1,14 +1,22 @@
 import {
   DEFAULT_HORIZON_DAYS,
   extendHorizon,
+  hasBookingRules,
   LocalDate,
   type Clock,
   type Id,
   type RestrictionValues,
 } from "@pms/core";
-import { asSystem, DrizzlePropertyRepository, withoutTenant, type Db } from "@pms/db";
+import {
+  asSystem,
+  DrizzleBookingRulesRepository,
+  DrizzlePropertyRepository,
+  withoutTenant,
+  type Db,
+} from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { orgsWithProperties, queueAriPush } from "./ari-events.js";
+import { recountNights } from "./availability.js";
 
 /**
  * Rolling horizon (spec 06 §6.7, PROV-5): every live rate plan always has
@@ -67,6 +75,17 @@ export async function extendHorizons(deps: {
           newCells.length,
           count,
         );
+        // nights further ahead than guests may book must not go out as free, not even for a minute
+        const rules = await new DrizzleBookingRulesRepository(tx, orgId).forPlace(e.propertyId);
+        if (rules && hasBookingRules(rules.rules))
+          await recountNights(
+            tx,
+            orgId,
+            e.propertyId,
+            deps.clock.now().epochMilliseconds,
+            "horizon",
+            { from: newCells[0]!.date, to: newCells.at(-1)!.date },
+          );
         return newCells.length;
       });
       if (n > 0) {

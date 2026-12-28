@@ -8,7 +8,6 @@ export {
   guaranteeMinor,
   type QuoteInput,
   holdExpiry,
-  activeHoldsByDate,
   icsFor,
   accessRevealOpen,
   nightlyPrices,

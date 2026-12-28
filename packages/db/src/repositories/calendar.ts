@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   channelKey,
+  type KeptWhy,
   type Markups,
   type PricingMode,
   type RestrictionValues,
@@ -16,7 +17,25 @@ export type RateCellWire = [
   state: SyncState,
   version: number,
 ];
-export type AvailCellWire = [date: string, available: number, state: SyncState, version: number];
+/** Rooms free that guests are not offered, and why (spec 06 §6.4); absent on most nights. */
+export interface KeptWire {
+  /** Kept from everybody but the host. */
+  n: number;
+  why: KeptWhy | null;
+  /** Kept from the channels only: still on the host's own site. */
+  direct?: number;
+}
+export type AvailCellWire = [
+  date: string,
+  available: number,
+  state: SyncState,
+  version: number,
+  kept?: KeptWire,
+];
+const keptOf = (c: { kept: number; why: KeptWhy | null; direct: number }): { kept?: KeptWire } =>
+  c.kept > 0 || c.direct > 0
+    ? { kept: { n: c.kept, why: c.why, ...(c.direct > 0 ? { direct: c.direct } : {}) } }
+    : {};
 
 /** A smart price waiting for a yes on a night: its price, and a new minimum stay if it has one. */
 export type TipWire = [date: string, priceMinor: number, minStay: number | null];
@@ -71,6 +90,8 @@ export interface GridProperty {
   channels: string[];
   /** What each of them adds to the price it is sent, as it confirmed (spec 06 §6.6). */
   markupBps: Markups;
+  /** How many months ahead guests may book here (spec 06 §6.4); null is without a limit. */
+  windowMonths: number | null;
   /** Private notes on nights in the range, keyed `${ratePlanId}|${date}`. */
   notes: Record<string, string>;
   /** Seasons and events that touch the range, this listing's and the shared ones. */
@@ -109,12 +130,14 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
     city: string | null;
     country: string | null;
     markups: Record<string, number> | null;
+    windowMonths: number | null;
     notes: Record<string, string> | null;
     channels: string[] | null;
   }>(
     tx,
     sql`select p.id, p.title, p.kind, p.currency, p.state,
       nullif(p.address->>'city', '') as city, upper(nullif(p.address->>'country', '')) as country, ${MARKUPS_IN_FORCE} as markups,
+      (select br.window_months from booking_rules br where br.property_id = p.id) as "windowMonths",
       (select jsonb_object_agg(n.key, n.value) from jsonb_each_text(coalesce(p.settings->'nightNotes', '{}'::jsonb)) n
         where split_part(n.key, '|', 2) between ${q.dateFrom} and ${q.dateTo}) as notes,
       (select array_agg(distinct c.adapter_code) from channel_connection c where c.property_id = p.id and c.archived_at is null and c.is_active) as channels,
@@ -186,9 +209,12 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
     available: number;
     sync_state: SyncState;
     version: number;
+    kept: number;
+    why: KeptWhy | null;
+    direct: number;
   }>(
     tx,
-    sql`select room_type_id, date::text, available, sync_state, version from availability_day where property_id in (${ids}) and date between ${q.dateFrom} and ${q.dateTo} order by room_type_id, date`,
+    sql`select room_type_id, date::text, available, sync_state, version, kept, kept_why as why, kept_direct as direct from availability_day where property_id in (${ids}) and date between ${q.dateFrom} and ${q.dateTo} order by room_type_id, date`,
   );
   const rateByPlan = new Map<string, RateCellWire[]>();
   for (const c of rateCells)
@@ -197,11 +223,13 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
       [c.date, c.values, c.sync_state, c.version],
     ]);
   const availByRt = new Map<string, AvailCellWire[]>();
-  for (const c of availCells)
+  for (const c of availCells) {
+    const { kept } = keptOf(c);
     availByRt.set(c.room_type_id, [
       ...(availByRt.get(c.room_type_id) ?? []),
-      [c.date, c.available, c.sync_state, c.version],
+      [c.date, c.available, c.sync_state, c.version, ...(kept ? [kept] : [])] as AvailCellWire,
     ]);
+  }
   const tipsByPlan = new Map<string, TipWire[]>();
   for (const t of tips)
     tipsByPlan.set(t.plan, [...(tipsByPlan.get(t.plan) ?? []), [t.date, t.price, t.minStay]]);
@@ -250,6 +278,7 @@ export async function loadGrid(tx: Tx, q: GridQuery): Promise<GridProperty[]> {
     country: p.country,
     channels: [...new Set((p.channels ?? []).map((c) => channelKey(c)))].sort(),
     markupBps: markupsInForce(p.markups),
+    windowMonths: p.windowMonths,
     notes: p.notes ?? {},
     seasons: seasons
       .filter((x) => x.propertyId === null || x.propertyId === p.id)
@@ -420,6 +449,8 @@ export async function cellStatesSince(
     state: SyncState;
     version: number;
     value: unknown;
+    /** Of an availability cell: free rooms guests are not offered. */
+    kept?: KeptWire;
     updatedAt: string;
   }>
 > {
@@ -447,9 +478,12 @@ export async function cellStatesSince(
     version: number;
     value: unknown;
     updated_at: string;
+    kept: number;
+    why: KeptWhy | null;
+    direct: number;
   }>(
     tx,
-    sql`select room_type_id as id, date::text, sync_state as state, version, available as value, greatest(updated_at, coalesce(synced_at, updated_at)) as updated_at
+    sql`select room_type_id as id, date::text, sync_state as state, version, available as value, greatest(updated_at, coalesce(synced_at, updated_at)) as updated_at, kept, kept_why as why, kept_direct as direct
       from availability_day where property_id in (${ids}) and greatest(updated_at, coalesce(synced_at, updated_at)) > ${since} order by 6 limit 5000`,
   );
   return [
@@ -469,6 +503,7 @@ export async function cellStatesSince(
       state: r.state,
       version: r.version,
       value: r.value,
+      ...keptOf(r),
       updatedAt: r.updated_at,
     })),
   ];
@@ -487,17 +522,4 @@ export async function medianRate(
       where rd.property_id = ${propertyId} and rd.date between ${today}::date - 90 and ${today}::date and rd.values ? 'rate'`,
   );
   return r?.m == null ? undefined : Number(r.m);
-}
-
-/** Room-type capacity change: availability follows for future dates (spec 06 §6.2, availability is derived). */
-export async function applyCountChange(
-  tx: Tx,
-  roomTypeId: string,
-  delta: number,
-  from: string,
-): Promise<number> {
-  const res =
-    await tx.execute(sql`update availability_day set available = greatest(0, available + ${delta}), sync_state = 'pending', version = version + 1, updated_at = now()
-    where room_type_id = ${roomTypeId} and date >= ${from}`);
-  return Number((res as { rowCount?: number }).rowCount ?? 0);
 }

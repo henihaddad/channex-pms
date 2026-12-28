@@ -261,31 +261,6 @@ export function holdExpiry(nowIso: string, minutes = 15): string {
   return new Date(Date.parse(nowIso) + minutes * 60_000).toISOString();
 }
 
-export function activeHoldsByDate(
-  holds: ReadonlyArray<{
-    roomTypeId: string;
-    arrivalDate: string;
-    departureDate: string;
-    rooms: number;
-    expiresAt: string;
-    state: string;
-  }>,
-  roomTypeId: string,
-  nowIso: string,
-): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const h of holds) {
-    if (h.roomTypeId !== roomTypeId || h.state !== "held" || h.expiresAt <= nowIso) continue;
-    for (
-      let d = LocalDate.parse(h.arrivalDate);
-      d.isBefore(LocalDate.parse(h.departureDate));
-      d = d.plusDays(1)
-    )
-      out.set(d.toString(), (out.get(d.toString()) ?? 0) + h.rooms);
-  }
-  return out;
-}
-
 /**
  * BE-7: an iCalendar file for the stay, with the property's check-in and check-out hours. It holds
  * names, a reference and a link and no sentence, so it reads the same in every language. Each

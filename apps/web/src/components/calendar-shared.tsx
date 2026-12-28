@@ -12,7 +12,15 @@ export type Values = {
 };
 export type SyncState = "pending" | "in_flight" | "synced" | "failed" | "conflicted";
 export type RateCell = [string, Values, SyncState, number];
-export type AvailCell = [string, number, SyncState, number];
+/** Free rooms that guests are not offered, and why (spec 06 §6.4). */
+export interface Kept {
+  /** Kept from everybody but the host. */
+  n: number;
+  why: "notice" | "window" | "preparation" | null;
+  /** Kept from the channels only: still on the host's own site. */
+  direct?: number;
+}
+export type AvailCell = [string, number, SyncState, number, Kept?];
 /** A better price waiting for a yes: the night, the price, and a new minimum stay if it has one. */
 export type Tip = [date: string, priceMinor: number, minStay: number | null];
 export interface GridRatePlan {
@@ -63,6 +71,8 @@ export interface GridProperty {
   channels: string[];
   /** What each connected channel adds to the price it is sent (spec 06 §6.6). */
   markupBps: Record<string, number | undefined>;
+  /** How many months ahead guests may book (spec 06 §6.4); null is without a limit. */
+  windowMonths: number | null;
   notes: Record<string, string>;
   seasons: GridSeason[];
   roomTypes: GridRoomType[];
@@ -138,6 +148,13 @@ export function cellOn<C extends readonly [string, ...unknown[]]>(
   }
   return m.get(date);
 }
+
+/** Rooms a guest can book that night, on a channel or on the host's own site. */
+export const onSale = (c: AvailCell | undefined): number =>
+  Math.max(0, (c?.[1] ?? 0) - (c?.[4]?.n ?? 0));
+/** Why only the host can book a night with a free room; null when guests can, or it is full. */
+export const keptWhy = (c: AvailCell | undefined): Kept["why"] =>
+  c && c[1] > 0 && onSale(c) === 0 ? (c[4]?.why ?? null) : null;
 
 /** The words for a night's sync state, from the calendar's labels. */
 export function syncWord(

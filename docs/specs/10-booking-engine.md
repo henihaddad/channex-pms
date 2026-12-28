@@ -49,7 +49,7 @@ Requirements:
   results to the receipt: the total with fees and taxes, never a nightly price that grows. The
   lines are itemised before payment, never revealed at the last step.
 - **BE-2** Restrictions are honoured in search: min/max stay, CTA/CTD, stop-sell,
-  cut-off and release rules.
+  and the booking rules ([06 §6.4](./06-inventory-and-rates.md)).
 - **BE-3** Multi-room and multi-room-type bookings in one transaction.
 - **BE-4** Occupancy-aware pricing including children's ages, matching the rate
   plan configuration.
@@ -130,7 +130,7 @@ there: their prices are matched with a markup ([06 §6.6](./06-inventory-and-rat
   no comparison.
 - **The place**: every photo in a gallery (keyboard, swipe, and a viewer that fills the
   screen), amenities in the guest's language (03 §3.2a), a month of nightly prices read from our own ARI
-  (nights taken are struck through, a night links to a stay starting there), "good to know" from
+  (nights that cannot be booked are struck through, a night links to a stay starting there), "good to know" from
   the policy, fees and taxes, and a booking card whose price breakdown is the same `quote` the
   hold uses. On a phone the price and the way to book stay in reach at the bottom edge until the
   booking card is on screen. The exact spot is never shown before a booking.
@@ -142,6 +142,12 @@ there: their prices are matched with a markup ([06 §6.6](./06-inventory-and-rat
 - **BE-16 Any address opens.** Dates come from links people kept, shortened and typed. What cannot
   be read is left out; one date, a departure before the arrival and a day that is over say so in a
   sentence beside the form. A day that is over where the place is can be neither searched nor held.
+- **BE-17 Too late and too far ahead are said.** When the host's booking rules
+  ([06 §6.4](./06-inventory-and-rates.md)) are what refuses the dates, the page says so ("It is too
+  late to book an arrival on Mon 28 Dec", "These dates open for booking on 3 Feb 2027") instead of
+  letting the guest think the place is taken, and offers the nearest stays as in BE-15. The date boxes
+  offer only days that can be booked, "good to know" names the notice and the window, and the
+  bottom bar on a phone says that the dates are not free instead of showing a price for them.
 - **White-label theming**: name and colour per property. Logo upload, fonts and custom CSS are not
   built.
 - **Localisation**: full i18n, RTL, per-locale currency display with a clear

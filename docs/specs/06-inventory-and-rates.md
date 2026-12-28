@@ -66,7 +66,7 @@ grouped by `PropertyGroup`, filterable, and virtualised.
 
 | Layer | Shows | Editable by |
 |---|---|---|
-| Availability (room type row) | units left, derived; red when overbooked | computed; only `count_of_rooms`, blocks and keep-back are editable |
+| Availability (room type row) | rooms guests can book, derived; red when overbooked; "+1" for a free room the booking rules keep (CAL-15) | computed; only `count_of_rooms`, blocks and the booking rules (§6.4) are editable |
 | Rate (rate plan row) | price in property currency | `ari:update_rate` |
 | Restrictions | compact badges: `MIN3` `CTA` `CTD` `STOP` `MAX7` | `ari:update_restriction` |
 | Sync state | a shape as well as a colour: green dot sent · grey ring pending · blue `↑` in-flight · red `!` failed · amber `?` drift | — |
@@ -101,7 +101,7 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   a card: your price, what the guest sees on each connected OTA (with the markup that channel
   confirmed, §6.6), the direct price, the minimum stay, any closure, the sync state and the private
   note. The toolbar carries Strip/Month/Year, the range, a property and group filter, Today,
-  the price tips, the gear to Pricing & availability and `?`; a "Tricks that save you clicks"
+  the price tips, the gear to Base prices and `?`; a "Tricks that save you clicks"
   card lists every one of these, and a toast after each save names the nights and the
   channels told, with Undo and ⌘Z.
 - **CAL-2a** Rows follow the portfolio shape: a listing with one room type and one base
@@ -171,6 +171,10 @@ grouped by `PropertyGroup`, filterable, and virtualised.
   the minimum to the length of the gap, as one undoable step.
 - **CAL-14** Public holidays of the listings' countries stand above the days, computed, never
   fetched (§6.5c), with the countries that keep them when the listings are in several.
+- **CAL-15** The number of rooms on a night is what guests can book, never "3 left" on a night
+  nobody can. A free room the booking rules (§6.4) keep stands beside it ("+1"), and a night
+  offered to nobody says why in a word: too late, later, kept free. Its card says it in a sentence,
+  that the host can still book it, and leads to the rules.
 
 ## 6.3 Bulk update
 
@@ -197,18 +201,54 @@ Requirements:
 - **BULK-5** Optional four-eyes approval above a configurable blast radius
   ([02 §2.6](./02-personas-and-rbac.md#26-authentication-and-step-up)).
 
-## 6.4 Restrictions and availability rules
+## 6.4 Restrictions and booking rules
 
 Full coverage of what Channex accepts: `min_stay`, `min_stay_arrival`,
 `min_stay_through`, `max_stay`, `closed_to_arrival`, `closed_to_departure`,
 `stop_sell`. Read-only fields (`availability_offset`, `max_availability`) are
 displayed but never editable.
 
-Plus native **availability rules** mirroring the Channex collection: keep-N-back,
-cut-off days, release windows. Each rule has a plain-language summary
-("Hold 1 room back per type inside 3 days of arrival") because opaque rules are
-how properties end up with mystery inventory. **Not built:** the table exists and nothing
-writes or applies it, so no page offers these rules.
+**Booking rules** (personas: the owner-operator who cleans their own flat, and the
+`property_manager`) say how guests may book a place. They have one page for all places,
+Calendar → Booking rules (`/calendar/rules`):
+
+| Rule | Stored | What it does |
+|---|---|---|
+| Latest booking | `notice_days` 0–90, `notice_until` an hour or none | The first night on offer is today plus the notice, and one more once the hour has passed: "1 day before arrival, until 18:00" |
+| How far ahead | `window_months` 1–24 or none | The last night on offer is the same day that many months ahead, or the last day of that month |
+| Nights between stays | `gap_nights` 0–7 | So many nights stay free after a stay and before the next one, to clean or to rest |
+| Rooms for direct guests | `keep_rooms` 0–50, `release_days` 0–365 or none | So many rooms of each type are offered on the host's own site only, until that many days before the night |
+
+- **RULE-1 They limit guests, never the host.** A night that is kept is still free: staff can book it,
+  after a remark that names the rule ([08 §8.11](./08-operations-and-turnover.md)). Bookings that
+  exist are never touched.
+- **RULE-2 Computed here.** Channex has `cut_off_time`, `cut_off_days` and `max_day_advance` on a
+  property and an Availability Rules collection. They are not used: they would close a night there
+  that our calendar shows open and our own site sells. We work out what is on offer and send that
+  number, so every channel, the booking site, the iCal feed and the calendar say the same
+  ([05 §5.4.2](./05-channex-integration.md)).
+- **RULE-3 On the clock of the place.** "Today" and "18:00" are the property's own. A worker round
+  every five minutes finds the places whose first night, last night or release day has moved, and
+  writes and sends only those nights. A worker that was away catches up.
+- **RULE-4 Exact with several rooms.** A house of three rooms with a night between stays is closed
+  only on nights when no room could have been free in time. Nights blocked by the host count as
+  preparation time: a flat can be cleaned while it waits for the plumber.
+- **RULE-5 A type always leaves one room to the channels.** A listing that shows nothing loses its
+  place in the search results there; a home rented whole is therefore never "direct only".
+- **RULE-6 Seen before saved.** Beside every choice stand the next six weeks of that very calendar as
+  guests will find them, with the nights that change marked, and in words what closes, what opens and
+  what the nights kept for preparation are priced at.
+- **RULE-7 One save for many places.** "Use for other places" copies the ticked rules and shows what
+  each place has now. What each had is kept in the answer, and Undo puts it back. The first twelve
+  calendars are counted in the request, the rest by the worker at once.
+- **RULE-8 Nobody meets a mystery.** The night card (CAL-15), the new-reservation form, the inbox's
+  answers ([09 §9.2a](./09-messaging-and-inbox.md)), the booking site ([10](./10-booking-engine.md),
+  BE-17) and `get_calendar` all name the rule that keeps a night.
+
+Days without check-in and the shortest and longest stay belong to nights: they are set on the
+calendar, and for every night at once under Base prices (§6.6). API and assistants:
+`get_booking_rules` and `set_booking_rules`, which first says what a change would do
+([04 §4.7a](./04-architecture.md)). Needs `yield_rule:read` and `yield_rule:update`.
 
 ## 6.5 Yield rules (rule-based revenue management)
 
@@ -348,14 +388,14 @@ should cost and why), migration 0032.
   minimum stay. Not stored next to the season, so they never disagree with the calendar. A
   season may carry what the host says it is worth ("+35 %"); smart pricing then uses that
   instead of what it learned, and prices the listing again at once.
-- **Pricing & availability** (the calendar's gear) — one page per base rate plan:
+- **Base prices** (the calendar's gear) — one page per base rate plan:
   base and weekend price, minimum and maximum nights, each applied to every future night
   through a dry run, as one reversible bulk operation (BULK-1/2); whether smart pricing is
   off, suggesting or on autopilot, with the way there (§6.5c), and where an outside engine is
   connected its own mode, floor and ceiling (§6.5b); how suggested prices are rounded (to the
   nearest unit or the nearest five); derived plans; check-in and check-out days read from the
-  nights; channel connections; promo codes. Fees, discounts, taxes and channel markups are
-  shown with the way to their own page.
+  nights; channel connections; promo codes. Booking rules (§6.4), fees, discounts, taxes and channel
+  markups are shown with the way to their own page.
 - **Fees, discounts and taxes** of a stay have one page for every place, "Fees & discounts"
   ([10 §10.2b](./10-booking-engine.md)): direct bookings are priced with them, and a listing on
   Airbnb can carry the same ones ([07 §7.4b](./07-channels-and-mapping.md)).

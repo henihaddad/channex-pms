@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { guestPrice, Money } from "@pms/core";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import {
+  cellOn,
   fmt,
   Kbd,
   mondayIndex,
@@ -16,8 +17,9 @@ import {
 import { parsePrice, priceInput } from "@/components/calendar-price";
 import { channelNameOf } from "@/lib/channels";
 import { money as moneyText } from "@/lib/format";
+import { KeptNote } from "./kept";
 import { NightHistory, SmartNight, useNight } from "./night-details";
-import { tipOn } from "./model";
+import { hasRooms, tipOn } from "./model";
 import type { PlanRow } from "./rows";
 
 export type SaveSpec = {
@@ -198,6 +200,16 @@ export function SelectionPanel({
         </button>
       </div>
 
+      {only ? (
+        <KeptNote
+          cell={cellOn(only.row.roomType.cells, only.cell[0])}
+          date={only.cell[0]}
+          windowMonths={only.row.property.windowMonths}
+          several={hasRooms(only.row.roomType)}
+          propertyId={only.row.property.id}
+          className="rounded-xl bg-default p-3"
+        />
+      ) : null}
       {derivedOnly ? (
         <p className="rounded-xl bg-default p-3 text-muted">{L.derivedNote}</p>
       ) : (

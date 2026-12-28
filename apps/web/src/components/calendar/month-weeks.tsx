@@ -8,7 +8,9 @@ import {
   cellOn,
   covers,
   HATCH,
+  keptWhy,
   mondayIndex,
+  onSale,
   plural,
   type Block,
   type GridRatePlan,
@@ -174,8 +176,10 @@ export function MonthWeeks({
                 />
               );
             const v = cellOn(plan.cells, d)?.[1];
-            const left = cellOn(rt.cells, d)?.[1];
+            const cell = cellOn(rt.cells, d);
+            const left = cell?.[1];
             const past = d < today;
+            const why = past ? null : keptWhy(cell);
             const stay = several ? undefined : mine.find((s) => covers(s, d));
             const blocked = v?.stopSell === true || (!several && kept.some((b) => covers(b, d)));
             const full = left !== undefined && left <= 0;
@@ -193,11 +197,12 @@ export function MonthWeeks({
                   ? L.blocked
                   : money(v?.rate, currency, locale),
               several && left !== undefined ? plural(L.left, { n: left }, locale) : null,
+              why && !stay && !blocked ? tn(`kept.short.${why}`) : null,
               tip && !stay ? `${tn("smart")} ${money(tip[1], currency, locale)}` : null,
             ]
               .filter(Boolean)
               .join(" · ");
-            const quiet = past || stay !== undefined || full;
+            const quiet = past || stay !== undefined || full || why !== null;
             return (
               <button
                 key={d}
@@ -234,19 +239,28 @@ export function MonthWeeks({
                     >
                       {blocked && !several ? "" : price}
                     </span>
-                    {tip && !blocked && !full ? (
+                    {tip && !blocked && !full && !why ? (
                       <span
                         aria-hidden="true"
                         className="text-[10px] leading-none font-bold text-warning-soft-foreground tabular-nums lg:text-[11px]"
                       >
                         ✦{priceFigure(tip[1], currency, locale)}
                       </span>
+                    ) : why && !blocked ? (
+                      <span
+                        aria-hidden="true"
+                        className="max-w-full truncate text-[10px] leading-none text-muted"
+                        data-testid="kept-mark"
+                        data-why={why}
+                      >
+                        {tn(`kept.short.${why}`)}
+                      </span>
                     ) : several && left !== undefined ? (
                       <span
                         aria-hidden="true"
                         className={`text-[10px] leading-none ${full ? "font-semibold text-danger" : "text-muted"}`}
                       >
-                        {t("freeOf", { n: Math.max(0, left) })}
+                        {t("freeOf", { n: onSale(cell) })}
                       </span>
                     ) : null}
                   </>

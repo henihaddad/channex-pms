@@ -806,7 +806,7 @@ export class DrizzlePlatformRepository {
       () =>
         q(
           "availability_history",
-          sql`select property_id, room_type_id, date, available, updated_at from availability_day where org_id = ${this.orgId}`,
+          sql`select property_id, room_type_id, date, available, kept, kept_why, open_channels as offered_on_channels, updated_at from availability_day where org_id = ${this.orgId}`,
         ),
       () =>
         q(

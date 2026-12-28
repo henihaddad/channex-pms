@@ -313,6 +313,30 @@
     "permission": "booking:modify"
   },
   {
+    "file": "src/app/(console)/calendar/rules/rules.actions.ts",
+    "export": "loadRulesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/rules/rules.actions.ts",
+    "export": "saveRulesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/rules/rules.actions.ts",
+    "export": "tryRulesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:read",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/channels/channels.actions.ts",
     "export": "acknowledgeEventAction",
     "kind": "action",
@@ -2300,6 +2324,20 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "ari:update_restriction"
+  },
+  {
+    "file": "src/app/api/v1/ari/booking-rules/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:read"
+  },
+  {
+    "file": "src/app/api/v1/ari/booking-rules/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:update"
   },
   {
     "file": "src/app/api/v1/ari/bulk/[id]/undo/route.ts",

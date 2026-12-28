@@ -9,6 +9,7 @@ import {
   addDays,
   cellOn,
   covers,
+  keptWhy,
   plural,
   type Block,
   type GridHoliday,
@@ -17,7 +18,7 @@ import {
   type Values,
 } from "@/components/calendar-shared";
 import { Dock, liftAboveDock } from "@/components/calendar/dock";
-import { gapFix, gapsOf, hasRooms, tipOn } from "@/components/calendar/model";
+import { asItIsNow, gapFix, gapsOf, hasRooms, tipOn } from "@/components/calendar/model";
 import { MonthSheet } from "@/components/calendar/month-sheet";
 import { MonthWeeks } from "@/components/calendar/month-weeks";
 import { BlockCard, type OpenBlock } from "@/components/calendar/room-panel";
@@ -150,6 +151,7 @@ export function CalendarMonth({
   );
   const ahead = dates.filter((d) => d >= today);
   const free = rt ? ahead.filter((d) => (cellOn(rt.cells, d)?.[1] ?? 0) > 0).length : 0;
+  const kept = rt ? ahead.filter((d) => keptWhy(cellOn(rt.cells, d)) !== null).length : 0;
   const tips = plan ? ahead.filter((d) => tipOn(plan, d)) : [];
   const gaps = property && rt && plan ? gapsOf(property, rt, plan, stays.blocks, dates, today) : [];
 
@@ -311,7 +313,10 @@ export function CalendarMonth({
         <>
           {ahead.length > 0 ? (
             <div className="flex min-h-8 flex-wrap items-center gap-2 text-[13px] text-muted">
-              <span className="me-auto">{t("nightsFree", { n: free })}</span>
+              <span className="me-auto">
+                {t("nightsFree", { n: free })}
+                {kept > 0 ? ` · ${tn("kept.count", { n: kept })}` : null}
+              </span>
               {gaps.length > 0 ? (
                 <Button size="sm" variant="secondary" onClick={() => void openGaps()}>
                   {tn("gapsShort", { n: gaps.length })}
@@ -385,6 +390,7 @@ export function CalendarMonth({
             key={nights.join()}
             L={L}
             property={property}
+            roomType={rt}
             plan={plan}
             dates={nights}
             cells={nights.map((d) => cellOn(plan.cells, d)?.[1] ?? {})}
@@ -410,7 +416,7 @@ export function CalendarMonth({
         </Dock>
       ) : null}
       <StayCard
-        stay={openStay}
+        stay={openStay && asItIsNow(stays.stays, openStay)}
         onClose={() => setOpenStay(null)}
         onMoved={(moves, message, propertyId) => {
           void load();

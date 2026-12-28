@@ -4,6 +4,7 @@ import {
   composeAnswers,
   LocalDate,
   mayAnswerAlone,
+  openDirect,
   pickGuide,
   soldHere,
   triage,
@@ -31,6 +32,7 @@ import {
   type ThreadDetail,
   type Tx,
 } from "@pms/db";
+import { freeForGuest } from "./availability.js";
 import { deliverOutbound, type MessagingDeps } from "./messaging.js";
 import { replyGlue, replyLanguage, sayToGuest, type ReplyLanguage } from "./reply-phrases.js";
 import { datesDifference } from "./stay-change.js";
@@ -226,41 +228,51 @@ async function extraNight(
   const night = detail.booking!.departureDate;
   const leaving = rooms.filter((r) => r.to === night);
   if (leaving.length === 0 || leaving.some((r) => r.roomTypeId === null)) return null;
-  const { availability } = await new DrizzleAriStore(tx).loadDesired(
-    detail.propertyId,
-    night,
-    night,
-  );
+  const left = await new DrizzleAriStore(tx).roomsLeft(detail.propertyId, night, night);
+  const nowMs = deps.clock.now().epochMilliseconds;
   const properties = new DrizzlePropertyRepository(tx, orgId);
   let priceMinor: number | null = 0;
-  let closed = false;
+  let reason: "closed" | "preparation" | null = null;
   for (const typeId of new Set(leaving.map((r) => r.roomTypeId!))) {
-    const free = availability.find((a) => a.roomTypeId === typeId && a.date === night);
+    const cell = left.find((n) => n.roomTypeId === typeId);
     // the calendar says nothing about that night: neither do we
-    if (!free) return null;
-    if (free.availability < leaving.filter((r) => r.roomTypeId === typeId).length)
-      return { free: false, priceMinor: null, reason: "taken" };
+    if (!cell) return null;
+    const needed = leaving.filter((r) => r.roomTypeId === typeId).length;
+    if (cell.available < needed) return { free: false, priceMinor: null, reason: "taken" };
+    // kept: after this very stay, which moves along, or before the next guest, which does not
+    if (cell.kept > 0) {
+      const [mine] = await freeForGuest(
+        tx,
+        orgId,
+        { propertyId: detail.propertyId, roomTypeId: typeId, from: night, to: night, nowMs },
+        new Set(rooms.map((r) => r.id)),
+      );
+      if (mine && openDirect(mine) < needed) reason = "preparation";
+    }
   }
   for (const r of leaving) {
     const [cell] = r.ratePlanId ? await properties.rateCells(r.ratePlanId, night, night) : [];
-    if (cell?.values.stopSell) closed = true;
+    if (cell?.values.stopSell) reason = "closed";
     const average = Math.round(Number(r.amountMinor) / Math.max(1, nights(r.from, r.to)));
     const price = cell?.values.rate ?? (average > 0 ? average : null);
     priceMinor = priceMinor === null || price === null ? null : priceMinor + price;
   }
-  if (closed) return { free: false, priceMinor, reason: "closed" };
-  if (!ours || priceMinor === null) return { free: true, priceMinor };
+  if (reason === "closed") return { free: false, priceMinor, reason };
+  const answer = (minor: number | null): StayFacts["extraNight"] =>
+    reason === null
+      ? { free: true, priceMinor: minor }
+      : { free: false, priceMinor: minor, reason };
+  if (!ours || priceMinor === null) return answer(priceMinor);
   const [room] = rooms;
   // several rooms are priced one by one on the reservation: no single figure is promised here
-  if (rooms.length !== 1 || !room) return { free: true, priceMinor: null };
+  if (rooms.length !== 1 || !room) return answer(null);
   const days = await rawRows<{ date: string; amountMinor: number }>(
     tx,
     sql`select date::text as date, amount_minor::int as "amountMinor" from booking_room_day
         where booking_room_id = ${room.id} and status = 'confirmed' order by date`,
   );
-  return {
-    free: true,
-    priceMinor: await datesDifference(deps, tx, orgId, {
+  return answer(
+    await datesDifference(deps, tx, orgId, {
       bookingId: detail.booking!.id,
       nightly: Object.fromEntries(
         days.map((d): [string, number] => [d.date, Number(d.amountMinor)]),
@@ -269,7 +281,7 @@ async function extraNight(
       from: room.from,
       to: day(night, 1),
     }),
-  };
+  );
 }
 
 export interface AnswerChoice extends AnswerOption {

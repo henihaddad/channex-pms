@@ -4,9 +4,11 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import {
+  cellOn,
   plural,
   type GridProperty,
   type GridRatePlan,
+  type GridRoomType,
   type Stay,
   type Values,
 } from "@/components/calendar-shared";
@@ -14,7 +16,8 @@ import { parsePrice, priceInput } from "@/components/calendar-price";
 import { Button } from "@/components/ui";
 import { channelColour, channelName } from "@/lib/channels";
 import { money, stay as stayRange } from "@/lib/format";
-import { tipOn } from "./model";
+import { KeptNote } from "./kept";
+import { hasRooms, tipOn } from "./model";
 import { SmartNight, useNight } from "./night-details";
 
 /**
@@ -24,6 +27,7 @@ import { SmartNight, useNight } from "./night-details";
 export function MonthSheet({
   L,
   property,
+  roomType,
   plan,
   dates,
   cells,
@@ -37,6 +41,7 @@ export function MonthSheet({
 }: {
   L: CalendarLabels;
   property: GridProperty;
+  roomType: GridRoomType;
   plan: GridRatePlan;
   dates: string[];
   cells: Values[];
@@ -131,6 +136,16 @@ export function MonthSheet({
           {L.close}
         </button>
       </div>
+      {only ? (
+        <KeptNote
+          cell={cellOn(roomType.cells, only)}
+          date={only}
+          windowMonths={property.windowMonths}
+          several={hasRooms(roomType)}
+          propertyId={property.id}
+          className="rounded-xl bg-default px-3 py-2"
+        />
+      ) : null}
       {tips.length > 0 && only ? (
         <SmartNight
           priceMinor={tips[0]![1]}

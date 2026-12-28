@@ -147,6 +147,6 @@ offline/push limits bite. Confirm.
 - ✅ On-the-books snapshots start at **M0** (decided with D2 — cannot be backfilled).
 - Direct booking engine: purely local (assumed) vs also registered as a Channex
   Open Channel. Revisit at M7.
-- Availability keep-back default for new properties: **off** for `single_unit`
-  (you cannot hold back your only unit), suggested `1` for hotel kinds. Confirm.
+- ✅ Keeping rooms back is a booking rule the host chooses ([06 §6.4](./06-inventory-and-rates.md)),
+  **off** for every new property; a type always leaves one room to the channels.
 - Reporting horizon before archival: suggested 3 years hot, then parquet export.

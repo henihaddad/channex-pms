@@ -7,10 +7,13 @@ import {
   directBookingChange,
   directBookingRevision,
   holdExpiry,
+  hourAt,
   Id,
   letterheadParams,
   LocalDate,
   moneyIn,
+  NO_BOOKING_RULES,
+  openNights,
   projectRevision,
   quote as buildQuote,
   REDUCTION_ENDED,
@@ -18,6 +21,7 @@ import {
   OTHER_DATES_WITHIN,
   searchOffers,
   type BookingRevisionPayload,
+  type BookingRules,
   type CancellationPolicy,
   type ChosenExtra,
   type Clock,
@@ -26,6 +30,7 @@ import {
   type LockProvider,
   type Mailer,
   type Offer,
+  type OpenNights,
   type OtherStay,
   type PaymentIntent,
   type PaymentProvider,
@@ -47,6 +52,7 @@ import {
   DrizzleBillingRepository,
   DrizzleBookingEngineRepository,
   DrizzleBookingRepository,
+  DrizzleBookingRulesRepository,
   DrizzleChannelRepository,
   DrizzleGuideRepository,
   DrizzleLetterheadRepository,
@@ -56,6 +62,7 @@ import {
   DrizzlePaymentScheduleRepository,
   DrizzlePricingDefaultsRepository,
   DrizzleReservationRepository,
+  DrizzleRoomsRepository,
   DrizzleTermsRepository,
   rawRows,
   sql,
@@ -235,6 +242,24 @@ export function quoteOffer(
     arrivalDate: q.arrivalDate,
     departureDate: q.departureDate,
   });
+}
+
+/** When guests can arrive and how far ahead they can book, by the host's rules (spec 06 §6.4). */
+export interface BookingDays {
+  rules: BookingRules;
+  open: OpenNights;
+}
+
+export async function bookingDays(
+  deps: { clock: Clock },
+  tx: Tx,
+  orgId: string,
+  propertyId: string,
+): Promise<BookingDays> {
+  const place = await new DrizzleBookingRulesRepository(tx, orgId).forPlace(propertyId);
+  const rules = place?.rules ?? NO_BOOKING_RULES;
+  const now = hourAt(deps.clock.now().epochMilliseconds, place?.timezone ?? "UTC");
+  return { rules, open: openNights(rules, now) };
 }
 
 /** Local search over our own ARI: no provider round trip, every restriction honoured. */
@@ -430,6 +455,8 @@ export async function createHold(
 ): Promise<HoldResult> {
   const repo = repoFor(deps, tx, orgId);
   const nowIso = deps.clock.now().toString();
+  // two guests pressing "Book" at once wait for each other: the second one sees the room gone
+  await new DrizzleRoomsRepository(tx).lockProperty(input.propertyId);
   const { offer, quote, settings, terms } = await priceHold(deps, tx, orgId, input);
   if (offer.available < 1) throw new EngineError("not_available", "The last room was just taken");
   const expiresAt = holdExpiry(nowIso);

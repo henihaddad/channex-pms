@@ -70,7 +70,23 @@ All notable changes to this project are documented here. The format follows
   - Directions on the guest page lead to the exact spot (paste a Google Maps link or two numbers), and
     a button calls the host.
 
+- **Booking rules** (spec 06 §6.4, RULE-1 to RULE-8, CAL-15; personas: the owner-operator and the
+  `property_manager`, spec 02). Calendar → Booking rules says, for every place on one page, how late
+  guests can book (and until what hour), how far ahead, how many nights stay free between two stays
+  and which rooms are for direct guests only. All channels and the booking site follow at once; you
+  can still book any free night yourself.
+  - Every choice shows the next six weeks of that calendar as guests will find them, and what the
+    nights kept for preparation are worth, before you save. "Use for other places" and Undo.
+  - The calendar's room count is what guests can book, and a night kept from them says why. So do the
+    booking site ("These dates open for booking on 3 Feb 2027"), the inbox and the reservation form.
+  - API and assistants: `get_booking_rules`, `set_booking_rules` (says what would change first);
+    `get_calendar` answers what guests can book in `available`, and `heldBack` with the reason.
+  Migration 0044.
+
 ### Changed
+
+- "Prices & rules" is called "Base prices": the rules have a page of their own. Its "availability
+  window" showed how far the calendar goes; it now shows which nights guests can book.
 
 - Values in message templates read like a person wrote them: "Monday, 12 October 2026" instead of
   `2026-10-12`, amounts with their currency, the door code's hours on the clock of the place.
@@ -125,6 +141,12 @@ All notable changes to this project are documented here. The format follows
   channex_property_id is not null group by 1 having count(*) > 1`.
 
 ### Fixed
+
+- Two guests who pressed "Book" at the same moment, or a guest and you on the phone, could both get
+  the last room. Everything that takes a room now waits for its turn at that place.
+
+- Changing how many rooms a type has no longer puts a room on sale that does not exist on nights that
+  were already overbooked.
 
 - Automations started by a guest's message no longer send raw `{{…}}` when a value is missing, and
   `{{booking.balance}}` and `{{property.contact_phone}}` have values. Totals in Japanese yen and

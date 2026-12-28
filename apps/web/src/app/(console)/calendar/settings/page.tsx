@@ -26,10 +26,11 @@ import {
   Tr,
 } from "@/components/ui";
 import { feesOverview } from "@/server/fees";
+import { rulePlaces } from "@/server/booking-rules";
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { channelName, channelNameOf } from "@/lib/channels";
-import { dayMonth, money } from "@/lib/format";
+import { dayMonth, dayMonthYear, money } from "@/lib/format";
 import { savePricingDefaultsAction } from "../calendar.actions";
 import { FutureNights } from "./future-nights";
 import { NavSelect } from "./nav-select";
@@ -37,6 +38,8 @@ import { priceInput } from "@/components/calendar-price";
 import { MarkupChip, markupList } from "@/components/fees/markup";
 import type { FeePlace } from "@/components/fees/types";
 import { discountList, feeList, taxList } from "@/components/fees/words";
+import type { RulePlace } from "@/components/rules/types";
+import { ruleList } from "@/components/rules/words";
 
 type Plan = {
   id: string;
@@ -67,6 +70,7 @@ const loadSettings = withPermission<
       };
       rounding: PriceRounding;
       charges: FeePlace;
+      booking: RulePlace;
       imports: RateImportSettings;
       smart: "off" | "suggest" | "autopilot";
       seasons: SeasonRow[];
@@ -146,6 +150,7 @@ const loadSettings = withPermission<
       },
       rounding: (await new DrizzlePricingDefaultsRepository(ctx.tx).get(pid)).rounding,
       charges: places[0]!,
+      booking: (await rulePlaces(ctx, [pid]))[0]!,
       imports: await new DrizzleRateImportRepository(ctx.tx, ctx.orgId).get(pid),
       smart:
         (
@@ -189,11 +194,12 @@ export default async function PricingSettingsPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const [t, tc, tf, tw, locale] = await Promise.all([
+  const [t, tc, tf, tw, tr, locale] = await Promise.all([
     getTranslations("calendar.settings"),
     getTranslations("calendar"),
     getTranslations("feesPage"),
     getTranslations("fees"),
+    getTranslations("rulesPage"),
     getLocale(),
   ]);
   const today = new Date().toISOString().slice(0, 10);
@@ -537,15 +543,35 @@ export default async function PricingSettingsPage({
             )}
           </Card>
 
-          <Card title={t("nav.availability")} id="availability" className="scroll-mt-4">
+          <Card
+            title={t("nav.availability")}
+            id="availability"
+            className="scroll-mt-4"
+            actions={
+              <LinkButton
+                href={`/calendar/rules?propertyId=${plan.propertyId}`}
+                variant="secondary"
+                size="sm"
+              >
+                {t("feesChange")}
+              </LinkButton>
+            }
+          >
             <div className={row}>
-              {label(t("window"))}
+              {label(tr("title"))}
               <span className="text-sm">
-                {d.stats.horizonEnd
-                  ? t("windowUntil", {
-                      date: `${short(d.stats.horizonEnd)} ${d.stats.horizonEnd.slice(0, 4)}`,
+                {ruleList(d.booking.rules, (k, v) => tr(k, v)).join(" · ") || tr("none")}
+              </span>
+            </div>
+            <div className={row}>
+              {label(tr("bookable"))}
+              <span className="text-sm">
+                {d.booking.last !== null && d.booking.first <= d.booking.last
+                  ? tr("fromTo", {
+                      first: short(d.booking.first),
+                      last: dayMonthYear(d.booking.last, locale),
                     })
-                  : t("notSet")}
+                  : tr("notBookable")}
               </span>
             </div>
             <div className={row}>

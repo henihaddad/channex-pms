@@ -289,10 +289,12 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   |---|---|---|
   | `GET /api/v1/today` | `booking:read` | `get_today` |
   | `GET /api/v1/properties/inventory` | `property:read` | `list_properties` |
-  | `GET /api/v1/ari/calendar?firstNight&lastNight&propertyId` (≤ 62 nights) | `ari:read` | `get_calendar` |
+  | `GET /api/v1/ari/calendar?firstNight&lastNight&propertyId` (≤ 62 nights; `available` is what guests can book, `heldBack` the free rooms the booking rules keep and why) | `ari:read` | `get_calendar` |
   | `PUT /api/v1/ari/prices` | `ari:update_rate` | `set_prices` |
   | `PUT /api/v1/ari/availability` (open/close = stop-sell) | `ari:update_restriction` | `set_availability` |
   | `PUT /api/v1/ari/min-stay` | `ari:update_restriction` | `set_min_stay` |
+  | `GET /api/v1/ari/booking-rules?propertyId` (how late and how far ahead guests may book, nights between stays, rooms for direct guests, the first and last night on offer) | `yield_rule:read` | `get_booking_rules` |
+  | `PUT /api/v1/ari/booking-rules` (says what the rules would close and open unless `confirm`) | `yield_rule:update` | `set_booking_rules` |
   | `GET /api/v1/pricing/suggestions?propertyId&firstNight&lastNight` | `yield_rule:read` | `get_price_suggestions` |
   | `GET /api/v1/pricing/explain?propertyId&ratePlanId&date` | `ari:read` | `explain_price` |
   | `POST /api/v1/pricing/apply` | `ari:update_rate` | `apply_price_suggestions` |

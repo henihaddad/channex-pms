@@ -22,16 +22,19 @@ import {
   fmt,
   HATCH,
   Kbd,
+  keptWhy,
   mondayIndex,
   NoteMark,
   plural,
   rich,
   SyncMark,
   syncWord,
+  type AvailCell,
   type Block,
   type GridHoliday,
   type GridProperty,
   type GridRatePlan,
+  type Kept,
   type RateCell,
   type Stay,
   type SyncState,
@@ -42,7 +45,9 @@ import { parsePrice, priceFigure, priceInput, priceText } from "@/components/cal
 import { Dock, DOCK_W, liftAboveDock } from "@/components/calendar/dock";
 import { evaluateDrop, draggedDates } from "@/components/calendar/drop";
 import { CalendarHints } from "@/components/calendar/hints";
+import { RoomsOnSale } from "@/components/calendar/kept";
 import {
+  asItIsNow,
   gapFix,
   gapsOf,
   hasRooms,
@@ -138,6 +143,11 @@ export function CalendarGrid({
   const locale = useLocale();
   const t = useTranslations("stays");
   const tn = useTranslations("nightCard");
+  /** A free night that guests cannot book, in words for a screen reader. */
+  const keptWords = (av: AvailCell | undefined): string | null => {
+    const why = keptWhy(av);
+    return why ? tn(`kept.short.${why}`) : null;
+  };
   const th = useTranslations("holidays");
   const rtl = locale === "ar";
   const dateLocale = locale === "en" ? "en-GB" : locale;
@@ -325,6 +335,7 @@ export function CalendarGrid({
         state: SyncState;
         version: number;
         value: unknown;
+        kept?: Kept;
       }>;
       // free rooms change because a stay or a block did: its bar appears without a reload
       if (changes.some((c) => c.kind === "availability")) {
@@ -339,16 +350,16 @@ export function CalendarGrid({
         m.set(ch.date, ch);
         byRow.set(k, m);
       }
-      const patch = <C extends [string, unknown, SyncState, number]>(
+      const patch = <C extends RateCell | AvailCell>(
         cells: C[],
         m: Map<string, (typeof changes)[number]> | undefined,
-        value: (v: unknown) => C[1],
+        next: (ch: (typeof changes)[number]) => C,
       ): C[] =>
         !m
           ? cells
           : cells.map((c) => {
               const ch = m.get(c[0]);
-              return ch ? ([c[0], value(ch.value), ch.state, ch.version] as C) : c;
+              return ch ? next(ch) : c;
             });
       setData((prev) =>
         prev.map((p) => {
@@ -357,11 +368,25 @@ export function CalendarGrid({
             const av = byRow.get(`availability|${rt.id}`);
             const plans = rt.ratePlans.map((rp) => {
               const m = byRow.get(`rate|${rp.id}`);
-              return m ? { ...rp, cells: patch(rp.cells, m, (v) => v as Values) } : rp;
+              return m
+                ? {
+                    ...rp,
+                    cells: patch<RateCell>(rp.cells, m, (ch) => [
+                      ch.date,
+                      ch.value as Values,
+                      ch.state,
+                      ch.version,
+                    ]),
+                  }
+                : rp;
             });
             if (!av && plans.every((rp, i) => rp === rt.ratePlans[i])) return rt;
             changed = true;
-            return { ...rt, cells: patch(rt.cells, av, Number), ratePlans: plans };
+            const cells = patch<AvailCell>(rt.cells, av, (ch) => {
+              const night = [ch.date, Number(ch.value), ch.state, ch.version] as const;
+              return ch.kept ? [...night, ch.kept] : [...night];
+            });
+            return { ...rt, cells, ratePlans: plans };
           });
           return changed ? { ...p, roomTypes } : p;
         }),
@@ -1869,6 +1894,7 @@ export function CalendarGrid({
                         rowName,
                         dayNames[c],
                         av ? fmt(L.left, { n: av[1] }) : null,
+                        keptWords(av),
                         block
                           ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
                           : null,
@@ -1886,13 +1912,7 @@ export function CalendarGrid({
                           onMouseEnter={enter}
                           onContextMenu={(e) => openMenu(e, r, c)}
                         >
-                          {av ? (
-                            <span
-                              className={av[1] <= 0 ? "font-semibold text-danger" : "text-muted"}
-                            >
-                              {fmt(L.left, { n: av[1] })}
-                            </span>
-                          ) : null}
+                          {av ? <RoomsOnSale cell={av} left={L.left} /> : null}
                           {bars(c)}
                         </div>
                       );
@@ -1907,6 +1927,7 @@ export function CalendarGrid({
                     const note = row.property.notes[`${row.ratePlan.id}|${date}`];
                     const booked = !multi && av !== undefined && av[1] <= 0 && !block;
                     const underBar = stayHere !== undefined;
+                    const kept = multi || booked ? null : keptWhy(av);
                     const sellable = !row.derived && !underBar && !hatched && !booked;
                     const tip = sellable ? tipOn(row.ratePlan, date) : undefined;
                     const gap = sellable ? gapOn(row.ratePlan, date) : undefined;
@@ -1924,6 +1945,7 @@ export function CalendarGrid({
                           ? null
                           : moneyText(v.rate, row.property.currency, locale),
                       multi && av ? fmt(L.left, { n: av[1] }) : booked ? L.booked : null,
+                      keptWords(av),
                       stayName,
                       tip
                         ? `${tn("smart")}: ${moneyText(tip[1], row.property.currency, locale)}`
@@ -1984,20 +2006,24 @@ export function CalendarGrid({
                         ) : (
                           <>
                             <span
-                              className={`font-semibold tabular-nums ${inSelection ? "text-accent" : ""}`}
+                              className={`tabular-nums ${kept ? "font-normal text-muted" : "font-semibold"} ${inSelection ? "text-accent" : ""}`}
                             >
                               {v?.rate === undefined
                                 ? "—"
                                 : priceFigure(v.rate, row.property.currency, locale)}
                             </span>
                             {multi && av ? (
-                              <span
-                                className={`text-[10px] ${av[1] <= 0 ? "font-semibold text-danger" : "text-muted"}`}
-                              >
-                                {fmt(L.left, { n: av[1] })}
-                              </span>
+                              <RoomsOnSale cell={av} left={L.left} className="text-[10px]" />
                             ) : booked ? (
                               <span className="text-[10px] text-muted">{L.booked}</span>
+                            ) : kept ? (
+                              <span
+                                className="max-w-full truncate text-[10px] text-muted"
+                                data-testid="kept-mark"
+                                data-why={kept}
+                              >
+                                {tn(`kept.short.${kept}`)}
+                              </span>
                             ) : null}
                             {booked || !cell ? null : (
                               <span className="flex items-center gap-1 text-[10px] leading-none font-bold text-warning-soft-foreground tabular-nums">
@@ -2012,7 +2038,7 @@ export function CalendarGrid({
                                   </span>
                                 ) : null}
                                 {/* sent is the quiet state: it gives way to something to read */}
-                                {(gap || tip || multi) && cell[2] === "synced" ? null : (
+                                {(gap || tip || multi || kept) && cell[2] === "synced" ? null : (
                                   <SyncMark state={cell[2]} />
                                 )}
                                 {note ? <NoteMark /> : null}
@@ -2343,7 +2369,7 @@ export function CalendarGrid({
       </div>
 
       <StayCard
-        stay={openStay?.stay ?? null}
+        stay={openStay && asItIsNow(stays.stays, openStay.stay)}
         dates={openStay?.dates ?? null}
         onClose={() => {
           setOpenStay(null);

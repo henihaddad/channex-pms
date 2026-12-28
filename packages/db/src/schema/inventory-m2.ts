@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
-  date,
   index,
   integer,
   jsonb,
@@ -10,6 +9,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { OpenNights } from "@pms/core";
 import { organization, property } from "./identity.js";
 import { roomType } from "./inventory.js";
 
@@ -134,22 +134,29 @@ export const photo = pgTable("photo", {
   channexPhotoId: text("channex_photo_id"),
 });
 
-/** Keep-back, cut-off and release rules (spec 06 §6.4). */
-export const availabilityRule = pgTable("availability_rule", {
-  id: uuid("id").primaryKey(),
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  propertyId: uuid("property_id")
-    .notNull()
-    .references(() => property.id),
-  roomTypeId: uuid("room_type_id").references(() => roomType.id),
-  type: text("type").notNull(), // keep_back|cut_off|release
-  params: jsonb("params").notNull().default({}),
-  dateFrom: date("date_from", { mode: "string" }),
-  dateTo: date("date_to", { mode: "string" }),
-  enabled: boolean("enabled").notNull().default(true),
-});
+/** How a place may be booked by guests (spec 06 §6.4). No row: no limits. */
+export const bookingRules = pgTable(
+  "booking_rules",
+  {
+    propertyId: uuid("property_id")
+      .primaryKey()
+      .references(() => property.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    noticeDays: integer("notice_days").notNull().default(0),
+    noticeUntil: integer("notice_until"),
+    windowMonths: integer("window_months"),
+    gapNights: integer("gap_nights").notNull().default(0),
+    keepRooms: integer("keep_rooms").notNull().default(0),
+    releaseDays: integer("release_days"),
+    /** The lines the stored nights were last counted with; the clock moves them (`booking_rules.tick`). */
+    applied: jsonb("applied").$type<OpenNights>(),
+    updatedBy: text("updated_by"),
+    updatedAt: ts("updated_at").notNull().default(now()),
+  },
+  (t) => [index("booking_rules_org_idx").on(t.orgId)],
+);
 
 /** One atomic, reversible, audited job (BULK-2). */
 export const bulkOperation = pgTable(

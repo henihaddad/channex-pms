@@ -67,7 +67,8 @@ export function StayCard({
     return () => {
       live = false;
     };
-  }, [id, propertyId]);
+    // new dates are a new total: ask again when the bar changes under the open card
+  }, [id, propertyId, stay?.from, stay?.to]);
 
   const card = loaded?.id === id ? loaded.card : undefined;
   const guest = card?.guest || stay?.guest || t("guest");

@@ -9,7 +9,7 @@ import {
   type Stay,
 } from "@/components/calendar-shared";
 import { draggedDates, evaluateDrop } from "./drop";
-import { gapFix, gapsOf, roomPlanOf } from "./model";
+import { asItIsNow, gapFix, gapsOf, roomPlanOf } from "./model";
 import { weekPiece, weeksOf } from "./month-weeks";
 import { buildRows, staysOnRow } from "./rows";
 import { barSpan } from "./stay-bar";
@@ -49,6 +49,7 @@ const property = (id: string, roomTypes: GridRoomType[]): GridProperty => ({
   country: "PT",
   channels: [],
   markupBps: {},
+  windowMonths: null,
   notes: {},
   seasons: [],
   roomTypes,
@@ -234,6 +235,35 @@ describe("gaps nobody can book", () => {
   });
 });
 
+describe("nights the booking rules keep", () => {
+  const D = Array.from({ length: 8 }, (_, i) => `2027-02-0${String(i + 1)}`);
+  /** Free from the 2nd to the 6th; `kept` says why guests are not offered some of them. */
+  const gaps = (kept: Record<string, "notice" | "window" | "preparation">) => {
+    const rt = roomType("flat", ["r1"], {
+      cells: D.map((d, i) =>
+        kept[d]
+          ? [d, 1, "synced", 1, { n: 1, why: kept[d] }]
+          : [d, i > 0 && i < 6 ? 1 : 0, "synced", 1],
+      ),
+    });
+    rt.ratePlans[0]!.cells = D.map((d) => [d, { rate: 10_000, minStay: 4 }, "synced", 1]);
+    return gapsOf(property("home", [rt]), rt, rt.ratePlans[0]!, [], D, D[0]!).map((g) => [
+      g.from.slice(8),
+      g.to.slice(8),
+      g.nights,
+    ]);
+  };
+  it("five free nights take a stay of four", () => expect(gaps({})).toEqual([]));
+  it("nights kept for preparation make the gap shorter, down to one nobody can book", () => {
+    expect(gaps({ "2027-02-02": "preparation", "2027-02-06": "preparation" })).toEqual([
+      ["03", "05", 3],
+    ]);
+  });
+  it("nights that open later are no gap: they can be booked then", () => {
+    expect(gaps({ "2027-02-05": "window", "2027-02-06": "window" })).toEqual([]);
+  });
+});
+
 describe("letting go of a stay", () => {
   const hotel = property("hotel", [
     roomType("double", ["r1", "r2"]),
@@ -290,5 +320,14 @@ describe("letting go of a stay", () => {
         },
       ),
     );
+  });
+});
+
+describe("an open card", () => {
+  it("shows the stay as the calendar has it, and keeps what it knew when the bar is gone", () => {
+    const ana = stay("ana", "2027-01-05", "2027-01-08");
+    const longer = { ...ana, to: "2027-01-09" };
+    expect(asItIsNow([longer], ana)).toBe(longer);
+    expect(asItIsNow([], ana)).toBe(ana);
   });
 });

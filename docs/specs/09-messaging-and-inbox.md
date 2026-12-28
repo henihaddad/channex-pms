@@ -115,7 +115,9 @@ finding the fact and writing it down again is the work; the product has all thre
   needed", is one press too.
 - **MSG-9** Under the guest's last message, one line per thing they asked with **the fact that
   decides it** and the possible answers as buttons: whether the room is free the night before
-  (an early arrival), who comes in that day (a late check-out), whether the next night is free and
+  (an early arrival), who comes in that day (a late check-out), whether the next night is free
+  (their own stay does not count, the night kept to prepare for the next guest does,
+  [06 §6.4](./06-inventory-and-rates.md)) and
   what it adds to everything a guest who booked here pays, fees and taxes inside
   ([08 §8.4](./08-operations-and-turnover.md#84-actions), RES-8), how many the place sleeps, what the guide says, what the manager answered before.
   The recommended answers are already written in the reply box as one message, in the guest's

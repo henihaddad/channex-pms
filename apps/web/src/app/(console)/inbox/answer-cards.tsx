@@ -100,7 +100,9 @@ export function AnswerCards({
                   </Link>
                 ) : null}
                 {bookingId &&
-                (c.fact === "changed_here" || (c.fact === "night_free" && !c.params.channel)) ? (
+                (c.fact === "changed_here" ||
+                  c.fact === "night_preparation" ||
+                  (c.fact === "night_free" && !c.params.channel)) ? (
                   <Link href={`/reservations/${bookingId}`} className="underline">
                     {t("openStay")}
                   </Link>

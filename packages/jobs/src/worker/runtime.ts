@@ -23,6 +23,7 @@ import {
   snapshotSource,
 } from "../analytics.js";
 import { orgsWithInboxWork, refreshInboxReading, runInbox } from "../answers.js";
+import { moveBookingRules } from "../availability.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
@@ -431,6 +432,10 @@ export async function runSystemJob(
     case "horizon.extend":
       await extendHorizons({ db, clock: w.clock, log });
       return;
+    case "booking_rules.saved":
+    case "booking_rules.tick":
+      await moveBookingRules({ db, clock: w.clock, log });
+      return;
     case "rates.import": {
       const runs = await runScheduledRateImports({
         db,
@@ -681,6 +686,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   { name: "heartbeat", every: 60_000 },
   { name: "provisioning.sweep", every: 30_000 },
   { name: "horizon.extend", pattern: "15 2 * * *" },
+  // each place's own midnight, or the hour its host chose, closes a night and opens another
+  { name: "booking_rules.tick", pattern: "*/5 * * * *" },
   // after the horizon is extended, so an engine's prices land on nights that exist
   { name: "rates.import", pattern: "40 2 * * *" },
   // after the imports, so a night an outside engine priced is not priced twice

@@ -47,6 +47,11 @@ export class LocalDate {
     return this.plusDays(-n);
   }
 
+  /** The same day of a later month; a month without that day gives its last one (31 Aug + 6 = 28 Feb). */
+  plusMonths(n: number): LocalDate {
+    return new LocalDate(this.plain.add({ months: n }));
+  }
+
   /** Signed number of days from this date until `other`. */
   daysUntil(other: LocalDate): number {
     return this.plain.until(other.plain, { largestUnit: "days" }).days;

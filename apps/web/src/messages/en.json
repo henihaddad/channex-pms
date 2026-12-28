@@ -177,8 +177,9 @@
       "overview": "Overview",
       "calendar": "Calendar",
       "smartPricing": "Smart pricing",
-      "pricingRules": "Prices & rules",
-      "fees": "Fees & discounts"
+      "pricingRules": "Base prices",
+      "fees": "Fees & discounts",
+      "bookingRules": "Booking rules"
     },
     "switchOrg": "Switch organization",
     "bookings": "Reservations",
@@ -1007,7 +1008,7 @@
     "tipsNone": "No price tips yet. Connect a pricing engine under Pricing import: what it proposes waits here for you, and nothing changes a price on its own.",
     "tipsReview": "Review",
     "noTipsYet": "none yet",
-    "pricingSettings": "Pricing & availability",
+    "pricingSettings": "Base prices",
     "shortcuts": "Keyboard shortcuts",
     "close": "Close",
     "dismiss": "Dismiss",
@@ -1102,7 +1103,7 @@
     "lastNight": "Last night",
     "colour": "Color",
     "settings": {
-      "title": "Pricing & availability",
+      "title": "Base prices",
       "nav": {
         "pricing": "Pricing",
         "promotions": "Promotions",
@@ -1150,9 +1151,6 @@
       "promoEnded": "Ended",
       "promoRunning": "Running",
       "promoRunningUses": "Running · {n, plural, one {# reservation} other {# reservations}}",
-      "notSet": "Not set",
-      "window": "Availability window",
-      "windowUntil": "Open until {date}",
       "checkIn": "Check-in allowed",
       "checkOut": "Check-out allowed",
       "everyDay": "Every day",
@@ -1916,7 +1914,10 @@
       "no_rate": "No price is set for {dates}.",
       "stop_sell": "Sales are stopped on {dates}.",
       "no_availability": "No room is free on {dates}.",
-      "room_taken": "Room {room} is taken on one of these nights. Pick another one, or choose the room later."
+      "room_taken": "Room {room} is taken on one of these nights. Pick another one, or choose the room later.",
+      "past_notice": "Too late for guests to book {dates}. You still can.",
+      "too_far": "Further ahead than guests can book: {dates}.",
+      "preparation": "Kept free between stays: {dates}."
     },
     "guestsPage": {
       "title": "Guests",
@@ -3509,8 +3510,8 @@
     "pricesByNight": "Prices by night · {month}",
     "earlier": "Earlier",
     "later": "Later",
-    "nightlyHint": "Greyed nights are taken. Pick a night to start your stay there.",
-    "nightlyHintListed": "Greyed nights are taken. The same calendar is on the booking platforms; here it costs less.",
+    "nightlyHint": "Greyed nights cannot be booked. Pick a night to start your stay there.",
+    "nightlyHintListed": "Greyed nights cannot be booked. The same calendar is on the booking platforms; here it costs less.",
     "dow": {
       "Mon": "Mon",
       "Tue": "Tue",
@@ -3520,7 +3521,6 @@
       "Sat": "Sat",
       "Sun": "Sun"
     },
-    "taken": "taken",
     "goodToKnow": "Good to know",
     "goodCheckTimes": "Check-in from {in}, check-out by {out}.",
     "goodCancelFlexible": "Free cancellation until {days, plural, one {# day} other {# days}} before arrival.",
@@ -3604,13 +3604,24 @@
       "longer": "A little longer",
       "shorter": "Part of your dates",
       "earlier": "Earlier",
-      "later": "Later"
+      "later": "Later",
+      "leadShort": "You can book these instead:",
+      "tooFar": "These dates open for booking on {date}.",
+      "tooLate": "It is too late to book an arrival on {date}."
     },
     "datesProblem": {
       "one_date": "Choose both days: when you arrive and when you leave.",
       "order": "The day you leave has to come after the day you arrive.",
       "past": "That arrival day is over. Choose another one."
-    }
+    },
+    "goodNoticeToday": "Same-day bookings until {time}.",
+    "goodNotice": "Book at least {days, plural, one {# day} other {# days}} before you arrive.",
+    "goodNoticeUntil": "Book at least {days, plural, one {# day} other {# days}} before you arrive, by {time}.",
+    "goodWindow": "Nights open for booking {months, plural, one {# month} other {# months}} ahead.",
+    "opensLater": "Nights after {date} open for booking one day at a time.",
+    "notOpen": "not available",
+    "notThen": "Not free on those dates",
+    "otherDates": "Other dates"
   },
   "guest": {
     "title": "Your stay",
@@ -4307,7 +4318,6 @@
     "tabGuide": "Guide",
     "tabPricing": "Pricing",
     "tabBookingEngine": "Booking site",
-    "tabPricingSettings": "Pricing & availability",
     "kpiSource": "Source",
     "kpiSourceScheduled": "pulled every night at {at}, property time",
     "kpiSourceManual": "upload a file when you want",
@@ -4827,7 +4837,7 @@
       "base_above_max": "The average night is above your maximum.",
       "autopilot_needs_min": "Autopilot needs a minimum price, so no night is ever sold too cheap.",
       "not_a_price": "That is not a price.",
-      "outside_engine": "Another pricing engine already sets prices here by itself. In Pricing & availability, let it only suggest, then switch autopilot on."
+      "outside_engine": "Another pricing engine already sets prices here by itself. In Base prices, let it only suggest, then switch autopilot on."
     },
     "chartTitle": "The months ahead",
     "chartHint": "Point at a night to compare, click it to see why.",
@@ -5202,7 +5212,21 @@
     "legendTip": "Better price",
     "legendGap": "Gap nobody can book",
     "keyUse": "Use the smart price",
-    "gapsShort": "{n, plural, one {Open # gap} other {Open # gaps}}"
+    "gapsShort": "{n, plural, one {Open # gap} other {Open # gaps}}",
+    "kept": {
+      "short": {
+        "notice": "Too late",
+        "window": "Later",
+        "preparation": "Kept free"
+      },
+      "notice": "Too late for guests to book. You still can.",
+      "window": "Guests can book it from {date}. You can already.",
+      "preparation": "Kept free between two stays. You can still book it yourself.",
+      "some": "{n, plural, one {# more room is} other {# more rooms are}} free but kept between stays: guests can book {open}.",
+      "direct": "{n, plural, one {# room is} other {# rooms are}} offered on your own site only.",
+      "count": "{n, plural, one {# not open to guests} other {# not open to guests}}",
+      "rules": "Booking rules"
+    }
   },
   "replies": {
     "asksTitle": "What the guest asks",
@@ -5286,7 +5310,8 @@
       "needs_you": "Yours to decide.",
       "needs_details": "You need their company details first.",
       "problem": "Something is wrong at the property.",
-      "problem_guide": "Your guide says what to try first."
+      "problem_guide": "Your guide says what to try first.",
+      "night_preparation": "Free on {date}, but you keep it between stays."
     },
     "openGuide": "Open the guide",
     "writeGuide": "Write it in the guide",
@@ -5448,7 +5473,8 @@
         "assigned": "Assigned",
         "in_progress": "In progress",
         "closed": "Done"
-      }
+      },
+      "nightKept": "One more night, {date}: free, but you keep it between stays."
     },
     "hours": {
       "title": "Hours",
@@ -5963,11 +5989,7 @@
   "feesPage": {
     "title": "Fees, discounts and taxes",
     "lead": "What guests pay on top of the nightly price when they book with you directly: on your website, by phone or through Claude. Airbnb can charge the same. Each channel can also add its own percentage, so its commission is not yours to pay.",
-    "emptyTitle": "No places yet",
     "emptyBody": "Add a place, then set its cleaning fee and discounts here.",
-    "addPlace": "Add a place",
-    "search": "Search places",
-    "noMatch": "No place matches.",
     "listNote": "Each total is what a guest would pay for that stay booked 30 days ahead, all in, at the place's middle price of the next three months.",
     "example": {
       "title": "What a guest pays",
@@ -6103,37 +6125,8 @@
         "months": "Airbnb takes 30, 60, 90… days for booking early and at most 28 for last minute."
       }
     },
-    "spread": {
-      "open": "Use for other places…",
-      "title": "The same for other places",
-      "lead": "Copies what you set for {place}. It replaces what those places have now.",
-      "what": "What to copy",
-      "part": {
-        "fees": "Fees",
-        "discounts": "Discounts",
-        "taxes": "Taxes",
-        "airbnb": "Same on Airbnb, where listed",
-        "markup": "Prices on each channel"
-      },
-      "where": "Which places",
-      "all": "All ({count})",
-      "city": "{city} ({count})",
-      "nothing": "Nothing set",
-      "note": "Places in another currency are not listed.",
-      "save": "Save for {count, plural, one {# place} other {# places}}"
-    },
-    "save": "Save",
-    "saving": "Saving…",
-    "cancel": "Cancel",
-    "failed": "That was not saved. Please try again.",
-    "saved": "{place} is saved.",
-    "savedMany": "{count, plural, one {# place} other {# places}} saved.",
     "toAirbnb": "Airbnb gets it in a moment.",
-    "undo": "Undo",
-    "undone": "Back to how it was.",
     "undoneAirbnb": "Back to how it was here. Airbnb keeps what it was already sent.",
-    "notSaved": "Your changes to {place} are not saved.",
-    "reopen": "Go back to them",
     "adds": {
       "title": "Prices on each channel",
       "hint": "Your calendar keeps one price a night. Each channel adds its percentage for its own guests, so what it keeps comes out of their price and not out of yours.",
@@ -6182,7 +6175,15 @@
         "twice": "If you raised your prices on a channel yourself, put them back there first, or guests pay both.",
         "send": "Send for {count, plural, one {# place} other {# places}}"
       }
-    }
+    },
+    "part": {
+      "fees": "Fees",
+      "discounts": "Discounts",
+      "taxes": "Taxes",
+      "airbnb": "Same on Airbnb, where listed",
+      "markup": "Prices on each channel"
+    },
+    "partNote": "Places in another currency are not listed."
   },
   "guestEmails": {
     "title": "Guest emails",
@@ -6325,5 +6326,108 @@
     "first_aid": "First aid kit",
     "bikes": "Bikes",
     "surfboards": "Room for surfboards"
+  },
+  "perPlace": {
+    "saved": "{place} is saved.",
+    "savedMany": "{count, plural, one {# place} other {# places}} saved.",
+    "undo": "Undo",
+    "undone": "Back to how it was.",
+    "failed": "That was not saved. Please try again.",
+    "notSaved": "Your changes to {place} are not saved.",
+    "reopen": "Go back to them",
+    "search": "Search places",
+    "noMatch": "No place matches.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving…",
+    "addPlace": "Add a place",
+    "emptyTitle": "No places yet",
+    "spread": {
+      "open": "Use for other places…",
+      "title": "The same for other places",
+      "lead": "Copies what you set for {place}. It replaces what those places have now.",
+      "what": "What to copy",
+      "where": "Which places",
+      "all": "All ({count})",
+      "city": "{city} ({count})",
+      "nothing": "Nothing set",
+      "save": "Save for {count, plural, one {# place} other {# places}}"
+    }
+  },
+  "rulesPage": {
+    "title": "Booking rules",
+    "lead": "How late and how far ahead guests can book, and the nights you keep free between stays. Your website and every channel follow them. You can still book any free night yourself.",
+    "editorLead": "Bookings you already have stay as they are, and you can still book any free night yourself.",
+    "emptyBody": "Add a place, then decide here how late and how far ahead guests can book it.",
+    "none": "Any free night, even for tonight",
+    "bookable": "Nights guests can book",
+    "notBookable": "No night can be booked",
+    "fromTo": "{first} – {last}",
+    "part": {
+      "notice": "Latest booking",
+      "window": "How far ahead",
+      "gap": "Nights between stays",
+      "keep": "Rooms for direct guests"
+    },
+    "hint": {
+      "notice": "Then the night closes everywhere",
+      "window": "Later nights open day by day",
+      "gap": "To clean, or for a day of rest",
+      "keep": "Of each type; no channel shows them"
+    },
+    "choice": {
+      "sameDay": "On the day of arrival",
+      "daysBefore": "{days, plural, one {# day before arrival} other {# days before arrival}}",
+      "until": "Until what time",
+      "untilTime": "until {time}",
+      "untilMidnight": "until midnight",
+      "months": "{months, plural, one {# month} other {# months}}",
+      "anyMonth": "As far as your calendar goes",
+      "noNight": "None kept free",
+      "nights": "{nights, plural, one {# night kept free} other {# nights kept free}}",
+      "noRoom": "None",
+      "rooms": "{rooms, plural, one {# room} other {# rooms}}",
+      "release": "Until when",
+      "always": "always",
+      "untilDay": "until the day itself",
+      "untilDays": "{days, plural, one {until # day before} other {until # days before}}"
+    },
+    "elsewhere": "Days without check-in are set on the <calendar>calendar</calendar>, and so are the shortest and longest stay, which <base>Base prices</base> can also set for every night at once.",
+    "preview": {
+      "title": "The next six weeks",
+      "range": "Guests can book nights from {first} to {last}.",
+      "never": "With these rules, no night can be booked.",
+      "now": "This is how guests find the calendar now. Change a rule to see what it does before you save.",
+      "nothing": "Nothing changes in your calendar as it is today.",
+      "failed": "The calendar could not be read just now. You can still save.",
+      "preparation": "{count, plural, one {# free night is kept for preparation.} other {# free nights are kept for preparation.}}",
+      "preparationWorth": "{count, plural, one {# free night is kept for preparation: {amount} at today's price.} other {# free nights are kept for preparation: {amount} at today's prices.}}",
+      "notice": "{count, plural, one {# free night closes: too late to book.} other {# free nights close: too late to book.}}",
+      "window": "{count, plural, one {# free night closes until it is nearer.} other {# free nights close until they are nearer.}}",
+      "direct": "{count, plural, one {# free night leaves the channels and stays on your own site.} other {# free nights leave the channels and stay on your own site.}}",
+      "opens": "{count, plural, one {# free night opens to guests again.} other {# free nights open to guests again.}}"
+    },
+    "look": {
+      "open": "Guests can book",
+      "direct": "Only on your own site",
+      "taken": "Taken or closed",
+      "notice": "Too late to book",
+      "preparation": "Kept for preparation",
+      "window": "Too far ahead",
+      "moved": "Changes with these rules"
+    },
+    "tile": {
+      "rooms": "{open, plural, one {# room} other {# rooms}} open to guests, {channels} on the channels"
+    },
+    "word": {
+      "sameDay": "Same-day bookings until {time}",
+      "notice": "{days, plural, one {At least # day before arrival} other {At least # days before arrival}}",
+      "noticeUntil": "{days, plural, one {At least # day before arrival} other {At least # days before arrival}}, until {time}",
+      "window": "{months, plural, one {Up to # month ahead} other {Up to # months ahead}}",
+      "gap": "{nights, plural, one {# night free between stays} other {# nights free between stays}}",
+      "keep": "{rooms, plural, one {# room for direct guests only} other {# rooms for direct guests only}}",
+      "keepToday": "{rooms, plural, one {# room for direct guests only} other {# rooms for direct guests only}}, until the day itself",
+      "keepUntil": "{rooms, plural, one {# room for direct guests only} other {# rooms for direct guests only}}, {days, plural, one {until # day before} other {until # days before}}"
+    }
   }
 }

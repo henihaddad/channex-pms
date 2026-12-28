@@ -223,6 +223,45 @@ export interface PlaceCharges {
   channels: ChannelMarkup[];
 }
 
+/** How late and how far ahead guests may book a property, and what stays free for the host. */
+export interface BookingRules {
+  /** Whole days between booking and arrival; 0 is the same day. */
+  noticeDays: number;
+  /** The hour at the property from which today no longer counts; `null` is midnight. */
+  noticeUntil: number | null;
+  /** How many months ahead a night can be booked; `null` is without a limit. */
+  windowMonths: number | null;
+  /** Nights that stay free between two stays. */
+  gapNights: number;
+  /** Rooms of each type that no channel gets; a type always leaves one to them. */
+  keepRooms: number;
+  /** This many days before the night the channels get those rooms too; `null` is never. */
+  releaseDays: number | null;
+}
+export interface PlaceBookingRules {
+  propertyId: string;
+  property: string;
+  rules: BookingRules;
+  /** What a guest can book right now. */
+  firstNight: string;
+  lastNight: string | null;
+  roomsOfLargestType: number;
+}
+/** Saved only with `confirm`; without it the answer says what the rules would do. */
+export interface BookingRulesResult extends PlaceBookingRules {
+  saved: boolean;
+  /** What was in force: send it again to take a change back. */
+  before: BookingRules;
+  effect: {
+    /** Free room nights guests can no longer book. */
+    nightsClosed: { tooLate: number; tooFarAhead: number; betweenStays: number };
+    betweenStaysPricedAtMinor: number;
+    currency: string;
+    nightsOpened: number;
+    nightsOffTheChannels: number;
+  };
+}
+
 /** A range of nights, both ends included (YYYY-MM-DD). */
 export interface NightRange {
   propertyId: string;
@@ -250,7 +289,15 @@ export interface Calendar {
     roomTypes: Array<{
       id: string;
       title: string;
+      /** Rooms a guest can still book, by night. */
       available: Record<string, number>;
+      /** Free rooms the booking rules keep from guests, and why; the host can still book them. */
+      heldBack?: Record<
+        string,
+        { rooms: number; why: "too_late" | "too_far_ahead" | "between_stays" }
+      >;
+      /** Rooms offered on the host's own site and on no channel. */
+      directOnly?: Record<string, number>;
       ratePlans: Array<{
         id: string;
         title: string;
@@ -823,6 +870,12 @@ export function createClient(opts: ClientOptions) {
         call<NightsResult>("PUT", "/api/v1/ari/availability", input),
       setMinStay: (input: NightRange & { minStay: number }) =>
         call<NightsResult>("PUT", "/api/v1/ari/min-stay", input),
+      /** How late and how far ahead guests may book, and the nights kept free between stays. */
+      bookingRules: (q: { propertyId?: string } = {}) =>
+        call<{ places: PlaceBookingRules[] }>("GET", "/api/v1/ari/booking-rules", undefined, q),
+      /** Only the rules given change. Says what they would do; `confirm: true` saves them. */
+      setBookingRules: (input: Partial<BookingRules> & { propertyId: string; confirm?: boolean }) =>
+        call<BookingRulesResult>("PUT", "/api/v1/ari/booking-rules", input),
       grid: (q: { from: string; to: string; propertyIds?: string[]; groupId?: string }) =>
         call<Grid>("GET", "/api/v1/ari/grid", undefined, {
           from: q.from,

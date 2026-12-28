@@ -14,7 +14,8 @@ import { sql } from "drizzle-orm";
 import { withoutTenant, withTenant } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzleAriStore } from "./ari.js";
-import { bookedNightsByRoomType, DrizzleBookingRepository } from "./bookings.js";
+import { roomUse } from "./booking-rules.js";
+import { DrizzleBookingRepository } from "./bookings.js";
 import { storeInboundWebhook, resolveWebhookToken } from "./webhooks.js";
 
 let handle: DbHandle;
@@ -23,6 +24,13 @@ const PROP = Id.next();
 const RT = Id.next();
 const RP = Id.next();
 const actor = { type: "system" as const, id: "t" };
+const OCTOBER = {
+  propertyId: PROP,
+  roomTypeId: RT,
+  from: "2026-10-01",
+  to: "2026-10-05",
+  nowIso: "2026-09-15T12:00:00Z",
+};
 const crypto: Crypto = {
   randomToken: () => randomBytes(8).toString("hex"),
   sha256Hex: (x) => createHash("sha256").update(x).digest("hex"),
@@ -75,7 +83,22 @@ describe("DrizzleAriStore", () => {
       const store = new DrizzleAriStore(tx);
       await store.setRate(PROP, ORG, RP, "2026-10-01", { rate: 10000, minStay: 2 });
       await store.setRate(PROP, ORG, RP, "2026-10-01", { rate: 12000 }); // merges values, version 2
-      await store.setAvailability(PROP, ORG, RT, "2026-10-01", 1);
+      await store.setNights(
+        PROP,
+        ORG,
+        RT,
+        [
+          {
+            date: "2026-10-01",
+            available: 1,
+            overbookedBy: 0,
+            kept: 0,
+            why: null,
+            keptDirect: 0,
+          },
+        ],
+        "test",
+      );
       const pending = await store.loadPending(PROP);
       expect(pending.rate).toEqual([
         { ratePlanId: RP, date: "2026-10-01", values: { rate: 12000, minStay: 2 }, version: 2 },
@@ -187,8 +210,9 @@ describe("DrizzleBookingRepository", () => {
         customer: { name: "Ana", surname: "Silva" },
       });
       expect(p?.rooms[0]?.days).toEqual({ "2026-10-01": 10000, "2026-10-02": 10000 });
-      const nights = await bookedNightsByRoomType(tx, PROP, "2026-10-01", "2026-10-05");
-      expect(nights.get(`${RT}|2026-10-01`)).toBe(1);
+      expect((await roomUse(tx, OCTOBER))?.stays.map((x) => x.nights)).toEqual([
+        ["2026-10-01", "2026-10-02"],
+      ]);
       const [g] = await tx.select().from(s.guest);
       expect(g?.nameEnc).toBe("sealed:Ana");
       expect(g?.emailEnc).toBe("sealed:ana@example.com");
@@ -224,7 +248,7 @@ describe("DrizzleBookingRepository", () => {
       ),
     );
     await withTenant(handle.db, { orgId: ORG, actor }, async (tx) => {
-      expect((await bookedNightsByRoomType(tx, PROP, "2026-10-01", "2026-10-05")).size).toBe(0);
+      expect((await roomUse(tx, OCTOBER))?.stays).toEqual([]);
       const revisions = await tx.select().from(s.bookingRevision);
       expect(revisions).toHaveLength(2);
       await expect(

@@ -27,6 +27,7 @@ export function FeesPageBody({
   open?: string;
 }) {
   const t = useTranslations("feesPage");
+  const tp = useTranslations("perPlace");
   const locale = useLocale();
   const router = useRouter();
   const [toast, show] = useToast();
@@ -50,7 +51,7 @@ export function FeesPageBody({
     // what was already sent to Airbnb stays there: leaving only stops the next sending
     const left = before.some((b) => b.airbnb === false);
     show({
-      text: r.ok ? t(left ? "undoneAirbnb" : "undone") : t("failed"),
+      text: r.ok ? (left ? t("undoneAirbnb") : tp("undone")) : tp("failed"),
       ...(r.ok ? {} : { error: true }),
     });
     router.refresh();
@@ -63,14 +64,14 @@ export function FeesPageBody({
     show({
       text: [
         r.places === 1 && place
-          ? t("saved", { place: place.name })
-          : t("savedMany", { count: r.places }),
+          ? tp("saved", { place: place.name })
+          : tp("savedMany", { count: r.places }),
         ...(r.toAirbnb > 0 ? [t("toAirbnb")] : []),
         ...(r.told.length > 0
           ? [t("adds.told", { channels: listed(r.told.map(channelNameOf), locale) })]
           : []),
       ].join(" "),
-      ...(undoable ? { action: { label: t("undo"), run: () => undo(r.before) } } : {}),
+      ...(undoable ? { action: { label: tp("undo"), run: () => undo(r.before) } } : {}),
     });
     router.refresh();
   };
@@ -78,7 +79,7 @@ export function FeesPageBody({
     tell(async () => {
       const r = await saveChargesAction(changes).catch((): SaveAnswer => ({ ok: false }));
       if (r.ok) saved(null, r);
-      else show({ text: t("failed"), error: true });
+      else show({ text: tp("failed"), error: true });
     });
 
   return (
@@ -97,8 +98,8 @@ export function FeesPageBody({
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={t("search")}
-            aria-label={t("search")}
+            placeholder={tp("search")}
+            aria-label={tp("search")}
             className="sm:max-w-64"
           />
         ) : null}
@@ -139,7 +140,7 @@ export function FeesPageBody({
           />
         ))}
         {shown.length === 0 ? (
-          <li className="px-5 py-8 text-center text-sm text-muted">{t("noMatch")}</li>
+          <li className="px-5 py-8 text-center text-sm text-muted">{tp("noMatch")}</li>
         ) : null}
       </ul>
       <p className="text-xs leading-relaxed text-muted">{t("listNote")}</p>
@@ -155,9 +156,9 @@ export function FeesPageBody({
             setOpen(null);
             if (unsaved)
               show({
-                text: t("notSaved", { place: editing.name }),
+                text: tp("notSaved", { place: editing.name }),
                 action: {
-                  label: t("reopen"),
+                  label: tp("reopen"),
                   run: () => {
                     show(null);
                     setOpen({ id: editing.propertyId, unsaved });

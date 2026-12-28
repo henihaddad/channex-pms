@@ -169,8 +169,9 @@
       "overview": "Vue d'ensemble",
       "calendar": "Calendrier",
       "smartPricing": "Prix intelligents",
-      "pricingRules": "Prix et règles",
-      "fees": "Frais et remises"
+      "pricingRules": "Prix de base",
+      "fees": "Frais et remises",
+      "bookingRules": "Règles de réservation"
     },
     "switchOrg": "Changer d'organisation",
     "bookings": "Réservations",
@@ -1007,7 +1008,7 @@
     "tipsNone": "Pas encore de conseils de prix. Branchez un moteur de prix dans Import des prix : ses propositions vous attendent ici, et rien ne change un prix tout seul.",
     "tipsReview": "Examiner",
     "noTipsYet": "aucun pour l'instant",
-    "pricingSettings": "Prix et disponibilités",
+    "pricingSettings": "Prix de base",
     "shortcuts": "Raccourcis clavier",
     "close": "Fermer",
     "dismiss": "Masquer",
@@ -1102,7 +1103,7 @@
     "lastNight": "Dernière nuit",
     "colour": "Couleur",
     "settings": {
-      "title": "Prix et disponibilités",
+      "title": "Prix de base",
       "nav": {
         "pricing": "Prix",
         "promotions": "Promotions",
@@ -1150,9 +1151,6 @@
       "promoEnded": "Terminée",
       "promoRunning": "En cours",
       "promoRunningUses": "En cours · {n, plural, one {# réservation} other {# réservations}}",
-      "notSet": "Non défini",
-      "window": "Fenêtre de disponibilité",
-      "windowUntil": "Ouvert jusqu'au {date}",
       "checkIn": "Arrivée autorisée",
       "checkOut": "Départ autorisé",
       "everyDay": "Tous les jours",
@@ -1916,7 +1914,10 @@
       "no_rate": "Aucun prix n’est défini pour le {dates}.",
       "stop_sell": "Les ventes sont arrêtées le {dates}.",
       "no_availability": "Aucune chambre n’est libre le {dates}.",
-      "room_taken": "La chambre {room} est occupée l’une de ces nuits. Choisissez-en une autre, ou décidez plus tard."
+      "room_taken": "La chambre {room} est occupée l’une de ces nuits. Choisissez-en une autre, ou décidez plus tard.",
+      "past_notice": "Trop tard pour les clients : {dates}. Vous pouvez encore réserver.",
+      "too_far": "Plus loin que ce que les clients peuvent réserver : {dates}.",
+      "preparation": "Nuit laissée libre entre deux séjours : {dates}."
     },
     "guestsPage": {
       "title": "Voyageurs",
@@ -3509,8 +3510,8 @@
     "pricesByNight": "Prix par nuit · {month}",
     "earlier": "Avant",
     "later": "Après",
-    "nightlyHint": "Les nuits grisées sont prises. Choisissez une nuit pour y commencer votre séjour.",
-    "nightlyHintListed": "Les nuits grisées sont prises. Le même calendrier est sur les plateformes de réservation ; ici, c'est moins cher.",
+    "nightlyHint": "Les nuits grisées ne sont pas réservables. Choisissez une nuit pour y commencer votre séjour.",
+    "nightlyHintListed": "Les nuits grisées ne sont pas réservables. Le même calendrier est sur les plateformes de réservation ; ici, c'est moins cher.",
     "dow": {
       "Mon": "Lun",
       "Tue": "Mar",
@@ -3520,7 +3521,6 @@
       "Sat": "Sam",
       "Sun": "Dim"
     },
-    "taken": "prise",
     "goodToKnow": "Bon à savoir",
     "goodCheckTimes": "Arrivée à partir de {in}, départ avant {out}.",
     "goodCancelFlexible": "Annulation gratuite jusqu'à {days, plural, one {# jour} other {# jours}} avant l'arrivée.",
@@ -3604,13 +3604,24 @@
       "longer": "Un peu plus long",
       "shorter": "Une partie de vos dates",
       "earlier": "Plus tôt",
-      "later": "Plus tard"
+      "later": "Plus tard",
+      "leadShort": "Ces dates sont possibles :",
+      "tooFar": "Ces dates ouvrent à la réservation le {date}.",
+      "tooLate": "Il est trop tard pour réserver une arrivée le {date}."
     },
     "datesProblem": {
       "one_date": "Choisissez les deux jours : l’arrivée et le départ.",
       "order": "Le départ doit être après l’arrivée.",
       "past": "Ce jour d’arrivée est passé. Choisissez-en un autre."
-    }
+    },
+    "goodNoticeToday": "Réservation possible le jour même jusqu'à {time}.",
+    "goodNotice": "Réservez au moins {days, plural, one {# jour} other {# jours}} avant votre arrivée.",
+    "goodNoticeUntil": "Réservez au moins {days, plural, one {# jour} other {# jours}} avant votre arrivée, avant {time}.",
+    "goodWindow": "Les nuits s'ouvrent à la réservation {months, plural, one {# mois} other {# mois}} à l'avance.",
+    "opensLater": "Les nuits après le {date} s'ouvrent à la réservation jour après jour.",
+    "notOpen": "indisponible",
+    "notThen": "Pas libre à ces dates",
+    "otherDates": "Autres dates"
   },
   "guest": {
     "title": "Votre séjour",
@@ -4307,7 +4318,6 @@
     "tabGuide": "Guide",
     "tabPricing": "Prix",
     "tabBookingEngine": "Site de réservation",
-    "tabPricingSettings": "Prix et disponibilités",
     "kpiSource": "Source",
     "kpiSourceScheduled": "récupéré chaque nuit à {at}, heure du logement",
     "kpiSourceManual": "envoyez un fichier quand vous voulez",
@@ -4827,7 +4837,7 @@
       "base_above_max": "La nuit moyenne est au-dessus de votre maximum.",
       "autopilot_needs_min": "Le mode automatique a besoin d'un prix minimum, pour qu'aucune nuit ne soit vendue trop bas.",
       "not_a_price": "Ce n'est pas un prix.",
-      "outside_engine": "Un autre outil fixe déjà les prix ici tout seul. Dans Prix et disponibilités, laissez-le seulement proposer, puis passez en mode automatique."
+      "outside_engine": "Un autre outil fixe déjà les prix ici tout seul. Dans Prix de base, laissez-le seulement proposer, puis passez en mode automatique."
     },
     "chartTitle": "Les mois à venir",
     "chartHint": "Survolez une nuit pour comparer, cliquez pour savoir pourquoi.",
@@ -5202,7 +5212,21 @@
     "legendTip": "Meilleur prix",
     "legendGap": "Trou non réservable",
     "keyUse": "Utiliser le prix intelligent",
-    "gapsShort": "{n, plural, one {Ouvrir # creux} other {Ouvrir # creux}}"
+    "gapsShort": "{n, plural, one {Ouvrir # creux} other {Ouvrir # creux}}",
+    "kept": {
+      "short": {
+        "notice": "Trop tard",
+        "window": "Plus tard",
+        "preparation": "Préparation"
+      },
+      "notice": "Trop tard pour les clients. Vous pouvez encore réserver vous-même.",
+      "window": "Réservable par les clients à partir du {date}. Vous le pouvez déjà.",
+      "preparation": "Laissée libre entre deux séjours. Vous pouvez encore la réserver vous-même.",
+      "some": "{n, plural, one {# autre chambre est libre mais gardée} other {# autres chambres sont libres mais gardées}} entre deux séjours : les clients peuvent en réserver {open}.",
+      "direct": "{n, plural, one {# chambre est proposée} other {# chambres sont proposées}} uniquement sur votre propre site.",
+      "count": "{n, plural, one {# non ouverte aux clients} other {# non ouvertes aux clients}}",
+      "rules": "Règles de réservation"
+    }
   },
   "replies": {
     "asksTitle": "Ce que demande le client",
@@ -5286,7 +5310,8 @@
       "needs_you": "À vous de décider.",
       "needs_details": "Il vous faut d’abord les coordonnées de l’entreprise.",
       "problem": "Il y a un problème dans le logement.",
-      "problem_guide": "Votre guide indique quoi essayer d’abord."
+      "problem_guide": "Votre guide indique quoi essayer d’abord.",
+      "night_preparation": "Libre le {date}, mais gardée entre deux séjours."
     },
     "openGuide": "Ouvrir le guide",
     "writeGuide": "L’écrire dans le guide",
@@ -5448,7 +5473,8 @@
         "assigned": "Attribuée",
         "in_progress": "En cours",
         "closed": "Faite"
-      }
+      },
+      "nightKept": "Une nuit de plus, {date} : libre, mais gardée entre deux séjours."
     },
     "hours": {
       "title": "Horaires",
@@ -5963,11 +5989,7 @@
   "feesPage": {
     "title": "Frais, remises et taxes",
     "lead": "Ce que paient vos clients en plus du prix des nuits quand ils réservent en direct : sur votre site, par téléphone ou avec Claude. Airbnb peut facturer la même chose. Chaque canal peut aussi ajouter son pourcentage, pour que sa commission ne soit pas à votre charge.",
-    "emptyTitle": "Aucun logement pour l'instant",
     "emptyBody": "Ajoutez un logement, puis réglez ici ses frais de ménage et ses remises.",
-    "addPlace": "Ajouter un logement",
-    "search": "Rechercher un logement",
-    "noMatch": "Aucun logement ne correspond.",
     "listNote": "Chaque total est ce qu'un client paierait pour ce séjour réservé 30 jours avant, tout compris, au prix médian du logement sur les trois prochains mois.",
     "example": {
       "title": "Ce que paie un client",
@@ -6103,37 +6125,8 @@
         "months": "Airbnb accepte 30, 60, 90… jours à l'avance, et 28 au plus pour la dernière minute."
       }
     },
-    "spread": {
-      "open": "Appliquer à d'autres logements…",
-      "title": "La même chose pour d'autres logements",
-      "lead": "Copie ce que vous avez réglé pour {place}. Cela remplace ce que ces logements ont actuellement.",
-      "what": "À copier",
-      "part": {
-        "fees": "Frais",
-        "discounts": "Remises",
-        "taxes": "Taxes",
-        "airbnb": "Pareil sur Airbnb, si l'annonce y est",
-        "markup": "Prix sur chaque canal"
-      },
-      "where": "Quels logements",
-      "all": "Tous ({count})",
-      "city": "{city} ({count})",
-      "nothing": "Rien de réglé",
-      "note": "Les logements dans une autre devise ne sont pas proposés.",
-      "save": "Enregistrer pour {count, plural, one {# logement} other {# logements}}"
-    },
-    "save": "Enregistrer",
-    "saving": "Enregistrement…",
-    "cancel": "Annuler",
-    "failed": "Ce n'est pas enregistré. Réessayez.",
-    "saved": "{place} : enregistré.",
-    "savedMany": "{count, plural, one {# logement enregistré} other {# logements enregistrés}}.",
     "toAirbnb": "Airbnb le reçoit dans un instant.",
-    "undo": "Annuler",
-    "undone": "Tout est revenu comme avant.",
     "undoneAirbnb": "Tout est revenu comme avant ici. Airbnb garde ce qui lui a déjà été envoyé.",
-    "notSaved": "Vos changements pour {place} ne sont pas enregistrés.",
-    "reopen": "Y revenir",
     "adds": {
       "title": "Prix sur chaque canal",
       "hint": "Votre calendrier garde un seul prix par nuit. Chaque canal y ajoute son pourcentage pour ses propres clients : ce qu'il retient sort de leur prix, pas du vôtre.",
@@ -6182,7 +6175,15 @@
         "twice": "Si vous avez vous-même augmenté vos prix sur un canal, remettez-les d'abord comme avant là-bas, sinon les clients paieront les deux.",
         "send": "Envoyer pour {count, plural, one {# logement} other {# logements}}"
       }
-    }
+    },
+    "part": {
+      "fees": "Frais",
+      "discounts": "Remises",
+      "taxes": "Taxes",
+      "airbnb": "Pareil sur Airbnb, si l'annonce y est",
+      "markup": "Prix sur chaque canal"
+    },
+    "partNote": "Les logements dans une autre devise ne sont pas proposés."
   },
   "guestEmails": {
     "title": "E-mails aux clients",
@@ -6325,5 +6326,108 @@
     "first_aid": "Trousse de secours",
     "bikes": "Vélos",
     "surfboards": "Rangement pour planches de surf"
+  },
+  "perPlace": {
+    "saved": "{place} : enregistré.",
+    "savedMany": "{count, plural, one {# logement enregistré} other {# logements enregistrés}}.",
+    "undo": "Annuler",
+    "undone": "Tout est revenu comme avant.",
+    "failed": "Ce n'est pas enregistré. Réessayez.",
+    "notSaved": "Vos changements pour {place} ne sont pas enregistrés.",
+    "reopen": "Y revenir",
+    "search": "Rechercher un logement",
+    "noMatch": "Aucun logement ne correspond.",
+    "cancel": "Annuler",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "addPlace": "Ajouter un logement",
+    "emptyTitle": "Aucun logement pour l'instant",
+    "spread": {
+      "open": "Appliquer à d'autres logements…",
+      "title": "La même chose pour d'autres logements",
+      "lead": "Copie ce que vous avez réglé pour {place}. Cela remplace ce que ces logements ont actuellement.",
+      "what": "À copier",
+      "where": "Quels logements",
+      "all": "Tous ({count})",
+      "city": "{city} ({count})",
+      "nothing": "Rien de réglé",
+      "save": "Enregistrer pour {count, plural, one {# logement} other {# logements}}"
+    }
+  },
+  "rulesPage": {
+    "title": "Règles de réservation",
+    "lead": "Jusqu'à quand et combien de temps à l'avance les clients peuvent réserver, et les nuits que vous gardez libres entre deux séjours. Votre site et tous les canaux les appliquent. Vous pouvez toujours réserver vous-même n'importe quelle nuit libre.",
+    "editorLead": "Les réservations que vous avez déjà ne bougent pas, et vous pouvez toujours réserver vous-même n'importe quelle nuit libre.",
+    "emptyBody": "Ajoutez un logement, puis décidez ici jusqu'à quand et combien de temps à l'avance on peut le réserver.",
+    "none": "Toute nuit libre, même pour ce soir",
+    "bookable": "Nuits réservables",
+    "notBookable": "Aucune nuit ne peut être réservée",
+    "fromTo": "{first} – {last}",
+    "part": {
+      "notice": "Dernière réservation",
+      "window": "Combien de temps à l'avance",
+      "gap": "Nuits entre deux séjours",
+      "keep": "Chambres pour le direct"
+    },
+    "hint": {
+      "notice": "Ensuite, la nuit se ferme partout",
+      "window": "Les nuits suivantes s'ouvrent jour après jour",
+      "gap": "Pour le ménage, ou un jour de repos",
+      "keep": "De chaque type ; aucun canal ne les affiche"
+    },
+    "choice": {
+      "sameDay": "Le jour de l'arrivée",
+      "daysBefore": "{days, plural, one {# jour avant l'arrivée} other {# jours avant l'arrivée}}",
+      "until": "Jusqu'à quelle heure",
+      "untilTime": "jusqu'à {time}",
+      "untilMidnight": "jusqu'à minuit",
+      "months": "{months} mois",
+      "anyMonth": "Aussi loin que va votre calendrier",
+      "noNight": "Aucune nuit gardée libre",
+      "nights": "{nights, plural, one {# nuit gardée libre} other {# nuits gardées libres}}",
+      "noRoom": "Aucune",
+      "rooms": "{rooms, plural, one {# chambre} other {# chambres}}",
+      "release": "Jusqu'à quand",
+      "always": "toujours",
+      "untilDay": "jusqu'au jour même",
+      "untilDays": "{days, plural, one {jusqu'à # jour avant} other {jusqu'à # jours avant}}"
+    },
+    "elsewhere": "Les jours sans arrivée se règlent dans le <calendar>calendrier</calendar>, tout comme les séjours minimum et maximum, que <base>Prix de base</base> peut aussi régler pour toutes les nuits à la fois.",
+    "preview": {
+      "title": "Les six prochaines semaines",
+      "range": "Les clients peuvent réserver les nuits du {first} au {last}.",
+      "never": "Avec ces règles, aucune nuit ne peut être réservée.",
+      "now": "Voici le calendrier tel que les clients le trouvent. Changez une règle pour voir son effet avant d'enregistrer.",
+      "nothing": "Rien ne change dans votre calendrier actuel.",
+      "failed": "Impossible de lire le calendrier pour l'instant. Vous pouvez tout de même enregistrer.",
+      "preparation": "{count, plural, one {# nuit libre est gardée pour la préparation.} other {# nuits libres sont gardées pour la préparation.}}",
+      "preparationWorth": "{count, plural, one {# nuit libre est gardée pour la préparation : {amount} au prix actuel.} other {# nuits libres sont gardées pour la préparation : {amount} aux prix actuels.}}",
+      "notice": "{count, plural, one {# nuit libre se ferme : trop tard pour la réserver.} other {# nuits libres se ferment : trop tard pour les réserver.}}",
+      "window": "{count, plural, one {# nuit libre se ferme en attendant d'être plus proche.} other {# nuits libres se ferment en attendant d'être plus proches.}}",
+      "direct": "{count, plural, one {# nuit libre quitte les canaux et reste sur votre site.} other {# nuits libres quittent les canaux et restent sur votre site.}}",
+      "opens": "{count, plural, one {# nuit libre s'ouvre de nouveau aux clients.} other {# nuits libres s'ouvrent de nouveau aux clients.}}"
+    },
+    "look": {
+      "open": "Réservable",
+      "direct": "Seulement sur votre site",
+      "taken": "Prise ou fermée",
+      "notice": "Trop tard pour réserver",
+      "preparation": "Gardée pour la préparation",
+      "window": "Trop loin dans le temps",
+      "moved": "Change avec ces règles"
+    },
+    "tile": {
+      "rooms": "{open, plural, one {# chambre ouverte} other {# chambres ouvertes}} aux clients, {channels} sur les canaux"
+    },
+    "word": {
+      "sameDay": "Réservations le jour même jusqu'à {time}",
+      "notice": "{days, plural, one {Au moins # jour avant l'arrivée} other {Au moins # jours avant l'arrivée}}",
+      "noticeUntil": "{days, plural, one {Au moins # jour avant l'arrivée} other {Au moins # jours avant l'arrivée}}, jusqu'à {time}",
+      "window": "Jusqu'à {months} mois à l'avance",
+      "gap": "{nights, plural, one {# nuit libre entre deux séjours} other {# nuits libres entre deux séjours}}",
+      "keep": "{rooms, plural, one {# chambre réservée au direct} other {# chambres réservées au direct}}",
+      "keepToday": "{rooms, plural, one {# chambre réservée au direct} other {# chambres réservées au direct}}, jusqu'au jour même",
+      "keepUntil": "{rooms, plural, one {# chambre réservée au direct} other {# chambres réservées au direct}}, {days, plural, one {jusqu'à # jour avant} other {jusqu'à # jours avant}}"
+    }
   }
 }

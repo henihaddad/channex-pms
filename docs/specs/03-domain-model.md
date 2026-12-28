@@ -156,7 +156,7 @@ erDiagram
   RATE_PLAN }o--o| TAX_SET : taxed_by
   RATE_PLAN }o--o| POLICY : governed_by
   YIELD_RULE }o--|| PROPERTY : applies_to
-  AVAILABILITY_RULE }o--|| ROOM_TYPE : constrains
+  BOOKING_RULES |o--|| PROPERTY : limits
 ```
 
 | Entity | Key fields | Notes |
@@ -165,9 +165,9 @@ erDiagram
 | `Unit` | `room_type_id`, `name`, `floor`, `attributes` (accessible, connecting, pets, view, wifi_name), `access` (lockbox/smart-lock ref), `status`, `owner_agreement_id?` | **Native.** Drives turnover, access codes, and owner attribution. For STR this is where the apartment's real-world detail lives. |
 | `RatePlan` | `channex_rate_plan_id`, `room_type_id`, `title`, `currency`, `sell_mode` (`per_room`\|`per_person`), `parent_rate_plan_id`, `derived_option`, `meal_plan`, `tax_set_id`, `policy_id` | Derived plans store their modifier and are *computed*, never hand-edited. |
 | `OccupancyPrice` | `rate_plan_id`, `occupancy`, `base_offset` | Supports Channex's multi-occupancy `rates[]` payload. |
-| `AvailabilityDay` | `property_id`, `room_type_id`, `date`, `available`, `synced_available`, `sync_state`, `updated_by`, `updated_at` | One row per room type per date. `available` is desired; `synced_available` is what Channex confirmed. |
+| `AvailabilityDay` | `property_id`, `room_type_id`, `date`, `available`, `kept`, `kept_why`, `kept_direct`, `open_direct`, `open_channels`, `synced_available`, `sync_state`, `updated_by`, `updated_at` | One row per room type per date. `available` is the rooms really free; `kept` and `kept_direct` are what the booking rules hold back ([06 §6.4](./06-inventory-and-rates.md)). `open_direct` and `open_channels` are generated from them: what the booking site offers and what Channex is sent. `synced_available` is what Channex confirmed. |
 | `RateDay` | `rate_plan_id`, `date`, `rate`, `rates_by_occupancy`, `min_stay`, `min_stay_arrival`, `min_stay_through`, `max_stay`, `closed_to_arrival`, `closed_to_departure`, `stop_sell`, `synced_*`, `sync_state`, `source` | One row per rate plan per date. `source`: `manual`\|`yield_rule`\|`derived`\|`import`\|`api`. |
-| `AvailabilityRule` | `room_type_id`, `type`, `params`, `date_range` | Mirrors the Channex Availability Rules collection: keep-back, cut-off, release. |
+| `BookingRules` | `property_id` (key), `notice_days`, `notice_until`, `window_months`, `gap_nights`, `keep_rooms`, `release_days`, `applied` | How guests may book one place ([06 §6.4](./06-inventory-and-rates.md)); no row is no limit. `applied` holds the first and last night its calendar was last counted with, empty until a save has been counted. |
 | `YieldRule` | `scope`, `priority`, `trigger`, `action`, `guard_rails`, `enabled` | Deterministic, auditable, dry-runnable ([06](./06-inventory-and-rates.md)). |
 | `Season` | `name`, `date_ranges[]`, `colour` | Calendar readability and bulk-edit targeting. |
 | `TaxSet` / `Tax` | `logic`, `rate`, `applies_to`, `is_inclusive` | Mirrors Channex taxes and tax sets. Tourist tax per jurisdiction lives here. |

@@ -114,6 +114,18 @@ describe("answers to what a guest asks (spec 09 §9.2a)", () => {
     expect(taken.cards[0]!.options.map((o) => o.key)).toEqual(["no"]);
   });
 
+  it("a night the host keeps free between stays is theirs to give up, not ours", () => {
+    const kept = ask("Can we stay one more night?", {
+      channel: null,
+      extraNight: { free: false, priceMinor: 9_400, reason: "preparation" },
+    });
+    expect(kept.cards[0]).toMatchObject({ fact: "night_preparation", state: "choose" });
+    expect(kept.cards[0]!.options.map((o) => [o.key, o.recommended])).toEqual([
+      ["no", true],
+      ["yes", false],
+    ]);
+    expect(kept.cards[0]!.options[1]!.params).toMatchObject({ priceMinor: 9_400 });
+  });
   it("one price is enough: the night's answer carries it", () => {
     const r = ask("How much more would that be? And can we stay one more night?");
     expect(r.t.asks.map((a) => a.kind)).toEqual(["price", "extra_night"]);

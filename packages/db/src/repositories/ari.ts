@@ -4,6 +4,8 @@ import type {
   AvailabilityCell,
   CellOutcome,
   CellRef,
+  KeptWhy,
+  NightOnOffer,
   PendingAri,
   RateCell,
   RestrictionValues,
@@ -39,6 +41,15 @@ const dates = (v: Array<{ date: string }>) => list(v.map((c) => c.date));
 const versions = (v: Array<{ version: number }>) => list(v.map((c) => c.version));
 const reasons = (v: CellOutcome[]) =>
   list(v.map((c) => (c.status === "failed" && c.reason !== "retry" ? c.reason : "")));
+
+/** A night of a room type as the host sees it: free rooms, and how many the rules keep back. */
+export interface RoomsLeft {
+  roomTypeId: string;
+  date: string;
+  available: number;
+  kept: number;
+  why: KeptWhy | null;
+}
 
 /**
  * ARI cell store over availability_day / rate_day (spec 05 §5.4.5). Versions
@@ -93,20 +104,56 @@ export class DrizzleAriStore implements AriCellStore {
           version = rate_day.version + 1, updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
   }
 
-  async setAvailability(
+  /**
+   * The counted nights of one room type (INV-2, spec 06 §6.4). Nights somebody asked to count are
+   * always written and sent again. With `onlyChanged`, for the nights around them, a night that
+   * comes out as it was is left alone, and one whose number for the channels stays the same is
+   * stored without being sent.
+   */
+  async setNights(
     propertyId: string,
     orgId: string,
     roomTypeId: string,
-    date: string,
-    available: number,
-    updatedBy?: string,
+    nights: readonly NightOnOffer[],
+    updatedBy: string,
+    opts: { onlyChanged?: boolean } = {},
   ): Promise<void> {
-    await this.tx.execute(sql`
-      insert into availability_day (org_id, property_id, room_type_id, date, available, sync_state, version, updated_by, updated_at)
-      values (${orgId}, ${propertyId}, ${roomTypeId}, ${date}, ${available}, 'pending', 1, ${updatedBy ?? null}, now())
-      on conflict (room_type_id, date) do update set
-        available = excluded.available, sync_state = 'pending', version = availability_day.version + 1,
-        updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+    const columns = sql`date date, available int, kept int, why text, "keptDirect" int`;
+    for (const part of chunks([...nights])) {
+      const rows = sql`jsonb_to_recordset(${JSON.stringify(part)}::jsonb) as x(${columns})`;
+      if (opts.onlyChanged)
+        await this.tx.execute(sql`
+          update availability_day a set
+            available = x.available, kept = x.kept, kept_why = x.why, kept_direct = x."keptDirect",
+            sync_state = case when x.sent = a.open_channels then a.sync_state else 'pending' end,
+            last_error = case when x.sent = a.open_channels then a.last_error end,
+            version = a.version + (x.sent <> a.open_channels)::int,
+            updated_by = ${updatedBy}, updated_at = now()
+          from (select x.*, greatest(x.available - x.kept - x."keptDirect", 0) as sent from ${rows}) x
+          where a.room_type_id = ${roomTypeId} and a.date = x.date
+            and (a.available, a.kept, a.kept_why, a.kept_direct) is distinct from (x.available, x.kept, x.why, x."keptDirect")`);
+      else
+        await this.tx.execute(sql`
+          insert into availability_day (org_id, property_id, room_type_id, date, available, kept, kept_why, kept_direct, sync_state, version, updated_by, updated_at)
+          select ${orgId}, ${propertyId}, ${roomTypeId}, x.date, x.available, x.kept, x.why, x."keptDirect", 'pending', 1, ${updatedBy}, now()
+          from ${rows}
+          on conflict (room_type_id, date) do update set
+            available = excluded.available, kept = excluded.kept, kept_why = excluded.kept_why, kept_direct = excluded.kept_direct,
+            sync_state = 'pending', version = availability_day.version + 1,
+            updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+    }
+  }
+
+  /**
+   * Rooms nobody is in, night by night: what the host can still sell, whatever the booking rules
+   * keep from guests. The channels and the booking site read what is open to them instead.
+   */
+  async roomsLeft(propertyId: string, dateFrom: string, dateTo: string): Promise<RoomsLeft[]> {
+    return rawRows<RoomsLeft>(
+      this.tx,
+      sql`select room_type_id as "roomTypeId", date::text as date, available, kept, kept_why as why
+          from availability_day where property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}`,
+    );
   }
 
   async loadPending(propertyId: string): Promise<PendingAri> {
@@ -129,7 +176,7 @@ export class DrizzleAriStore implements AriCellStore {
       .select({
         roomTypeId: s.availabilityDay.roomTypeId,
         date: s.availabilityDay.date,
-        available: s.availabilityDay.available,
+        available: s.availabilityDay.openChannels,
         version: s.availabilityDay.version,
         lastError: s.availabilityDay.lastError,
       })
@@ -154,7 +201,7 @@ export class DrizzleAriStore implements AriCellStore {
         .map((r) => ({
           roomTypeId: r.roomTypeId,
           date: r.date,
-          availability: r.available,
+          availability: r.available ?? 0,
           version: r.version,
         })),
     };
@@ -213,7 +260,7 @@ export class DrizzleAriStore implements AriCellStore {
         where r.rate_plan_id = v.rate_plan_id and r.date = v.date and r.version = v.version`);
     for (const chunk of chunks(a.synced))
       await this.tx.execute(sql`
-        update availability_day a set sync_state = 'synced', synced_available = a.available, synced_at = now(), last_error = null
+        update availability_day a set sync_state = 'synced', synced_available = a.open_channels, synced_at = now(), last_error = null
         from unnest(${ids(chunk.map((c) => c.roomTypeId))}::uuid[], ${dates(chunk)}::date[], ${versions(chunk)}::int[]) as v(room_type_id, date, version)
         where a.room_type_id = v.room_type_id and a.date = v.date and a.version = v.version`);
     for (const chunk of chunks(a.retry))
@@ -254,7 +301,7 @@ export class DrizzleAriStore implements AriCellStore {
     );
     const availability = await rawRows<{ room_type_id: string; date: string; available: number }>(
       this.tx,
-      sql`select room_type_id, date::text, available from availability_day where property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}`,
+      sql`select room_type_id, date::text, open_channels as available from availability_day where property_id = ${propertyId} and date between ${dateFrom} and ${dateTo}`,
     );
     return {
       rate: rate.map((r) => ({ ratePlanId: r.rate_plan_id, date: r.date, values: r.values })),

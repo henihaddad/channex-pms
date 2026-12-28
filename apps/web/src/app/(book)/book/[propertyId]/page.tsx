@@ -1,14 +1,28 @@
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { addressLine, channelComparison, LocalDate, Money, nightlyPrices } from "@pms/core";
+import {
+  addressLine,
+  channelComparison,
+  LocalDate,
+  Money,
+  nightlyPrices,
+  refusedByRules,
+} from "@pms/core";
 import { asSystem, DrizzleBookingEngineRepository } from "@pms/db";
-import { parsePolicy, priceSheet, searchProperty, type PropertySearch } from "@pms/jobs";
+import {
+  bookingDays,
+  parsePolicy,
+  priceSheet,
+  searchProperty,
+  type PropertySearch,
+} from "@pms/jobs";
 import { container } from "@/server/container";
 import { propertySite } from "@/server/booking-engine";
 import { amenityName } from "@/lib/amenities";
-import { dayMonth, listed, money } from "@/lib/format";
+import { day, dayMonth, dayMonthYear, listed, money } from "@/lib/format";
 import { feeWords } from "@/lib/fee-words";
+import { hourText } from "@/components/rules/words";
 import { ClientMessages } from "@/components/client-messages";
 import { Eyebrow, SiteMain } from "@/components/site";
 import { cn } from "@/components/ui";
@@ -64,6 +78,7 @@ export default async function PropertyBookingPage({
       ? await searchProperty(c, tx, orgId, propertyId, stay.q)
       : null;
     const sheet = await priceSheet(c, tx, orgId, propertyId);
+    const days = await bookingDays(c, tx, orgId, propertyId);
     const month = monthOf(sp.month, stay.q?.arrivalDate, today);
     const next = addMonths(month, 1);
     const dates: string[] = [];
@@ -79,6 +94,7 @@ export default async function PropertyBookingPage({
       stay,
       search,
       sheet,
+      days,
       today: today.toString(),
       month,
       dates,
@@ -86,7 +102,7 @@ export default async function PropertyBookingPage({
     };
   });
   if (!data) notFound();
-  const { property: p, extras, stay, search, sheet, today, month, dates, nightly } = data;
+  const { property: p, extras, stay, search, sheet, days, today, month, dates, nightly } = data;
   const { adults, children, pets } = stay;
   const arrival = stay.q?.arrivalDate;
   const departure = stay.q?.departureDate;
@@ -145,9 +161,20 @@ export default async function PropertyBookingPage({
   const lead = LocalDate.parse(dates[0]!).dayOfWeek - 1;
   const monthName = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
     month: "long",
+    // February of the year after next is not the coming one
+    ...(dates[0]!.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
     timeZone: "UTC",
   }).format(new Date(`${dates[0]}T00:00:00Z`));
   const photos = p.photos.map((x) => x.storageKey);
+  // too late or too far ahead: the guest hears that, not that everything is taken
+  const refused = stay.q && offers?.length === 0 && refusedByRules(days.rules, days.open, stay.q);
+  const because = !refused
+    ? null
+    : refused.why === "too_late"
+      ? t("others.tooLate", { date: day(stay.q!.arrivalDate, locale) })
+      : t("others.tooFar", { date: dayMonthYear(refused.opensOn, locale) });
+  const { noticeDays, noticeUntil, windowMonths } = days.rules;
+  const time = noticeUntil === null ? "" : hourText(noticeUntil);
   const guestOptions = (
     [
       [1, 0],
@@ -168,6 +195,14 @@ export default async function PropertyBookingPage({
           out: p.policy.checkOutTime.slice(0, 5),
         })
       : null,
+    noticeDays > 0
+      ? noticeUntil === null
+        ? t("goodNotice", { days: noticeDays })
+        : t("goodNoticeUntil", { days: noticeDays, time })
+      : noticeUntil === null
+        ? null
+        : t("goodNoticeToday", { time }),
+    windowMonths === null ? null : t("goodWindow", { months: windowMonths }),
     policy.type === "flexible"
       ? t("goodCancelFlexible", { days: policy.freeUntilDaysBefore })
       : policy.type === "first_night"
@@ -319,7 +354,7 @@ export default async function PropertyBookingPage({
                           <span aria-hidden="true" className="text-[10px]">
                             –
                           </span>
-                          <span className="sr-only">{t("taken")}</span>
+                          <span className="sr-only">{t("notOpen")}</span>
                         </>
                       ) : (
                         <span className="text-[10px]">{money(price, cur, locale)}</span>
@@ -355,6 +390,11 @@ export default async function PropertyBookingPage({
                   );
                 })}
               </div>
+              {days.open.last !== null && days.open.last < dates.at(-1)! ? (
+                <p className="mt-2 text-[13px] text-muted" data-testid="opens-later">
+                  {t("opensLater", { date: dayMonthYear(days.open.last, locale) })}
+                </p>
+              ) : null}
             </section>
             {goodToKnow.length > 0 ? (
               <section>
@@ -402,6 +442,12 @@ export default async function PropertyBookingPage({
                 rules: sheet.rules.map((r) => ({ ...r, name: "", propertyIds: [] })),
                 bookedOn: sheet.bookedOn,
               }}
+              because={because}
+              arrivals={{ min: days.open.first, max: days.open.last ?? undefined }}
+              departures={{
+                min: dayAfter(days.open.first),
+                max: days.open.last ? dayAfter(days.open.last) : undefined,
+              }}
               promo={search?.promo ?? null}
               promoProblem={search?.promoProblem ?? null}
               nowIso={`${today}T00:00:00Z`}
@@ -427,6 +473,8 @@ export default async function PropertyBookingPage({
               labels={{
                 bookTitle: t("bookTitle"),
                 bookShort: t("bookShort"),
+                notThen: t("notThen"),
+                otherDates: t("otherDates"),
                 forNights: t("forNights", { nights: stayNights }),
                 chooseDates: t("chooseDates"),
                 from: t("from"),
@@ -437,7 +485,7 @@ export default async function PropertyBookingPage({
                 checkPrices: t("checkPrices"),
                 update: t("update"),
                 noResults: t("noResults"),
-                othersLead: t("others.lead"),
+                othersLead: because ? t("others.leadShort") : t("others.lead"),
                 rate: t("rate"),
                 directOnly: t("directOnly"),
                 left1: t("roomsLeft", { count: 1 }),
@@ -464,6 +512,8 @@ export default async function PropertyBookingPage({
     </>
   );
 }
+
+const dayAfter = (iso: string): string => LocalDate.parse(iso).plusDays(1).toString();
 
 /** The first of the month `n` months away from the first of `month`. */
 function addMonths(month: LocalDate, n: number): LocalDate {

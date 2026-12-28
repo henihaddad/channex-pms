@@ -1,6 +1,5 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import {
-  activeHoldsByDate,
   amenityId,
   channelKey,
   distinctAmenities,
@@ -359,7 +358,7 @@ export class DrizzleBookingEngineRepository {
     );
     const avail = await rawRows<{ room_type_id: string; date: string; available: number }>(
       this.tx,
-      sql`select room_type_id, date::text, available from availability_day where property_id = ${propertyId} and date >= ${arrivalDate} and date < ${departureDate}`,
+      sql`select room_type_id, date::text, open_direct as available from availability_day where property_id = ${propertyId} and date >= ${arrivalDate} and date < ${departureDate}`,
     );
     return rts.map((rt) => {
       const byPlan = new Map<string, SearchableRoomType["ratePlans"][number]>();
@@ -388,17 +387,6 @@ export class DrizzleBookingEngineRepository {
   }
 
   // ---- holds (BE-5, BE-6) --------------------------------------------------------------------------
-
-  /** Live holds per date for a room type; the availability derivation subtracts them (INV-2). */
-  async activeHolds(
-    propertyId: string,
-    roomTypeId: string,
-    dateFrom: string,
-    dateTo: string,
-    nowIso: string,
-  ): Promise<Map<string, number>> {
-    return activeHoldCounts(this.tx, propertyId, roomTypeId, dateFrom, dateTo, nowIso);
-  }
 
   async createHold(h: {
     propertyId: string;
@@ -911,43 +899,4 @@ export class DrizzlePaymentRuleRepository {
   async deleteRule(id: string): Promise<void> {
     await this.tx.delete(s.paymentRule).where(eq(s.paymentRule.id, id));
   }
-}
-
-/**
- * BE-5: rooms held per date for a room type, for `recomputeAvailability` (no tenant
- * crypto needed, so callers without a repository can subtract holds too).
- */
-export async function activeHoldCounts(
-  tx: Tx,
-  propertyId: string,
-  roomTypeId: string,
-  dateFrom: string,
-  dateTo: string,
-  nowIso: string,
-): Promise<Map<string, number>> {
-  const rows = await rawRows<{
-    room_type_id: string;
-    arrival_date: string;
-    departure_date: string;
-    rooms: number;
-    expires_at: string;
-    state: string;
-  }>(
-    tx,
-    sql`select room_type_id, arrival_date::text, departure_date::text, rooms, expires_at::text, state from booking_hold
-        where property_id = ${propertyId} and room_type_id = ${roomTypeId} and state = 'held' and expires_at > ${nowIso}
-          and arrival_date <= ${dateTo} and departure_date > ${dateFrom}`,
-  );
-  return activeHoldsByDate(
-    rows.map((r) => ({
-      roomTypeId: r.room_type_id,
-      arrivalDate: r.arrival_date,
-      departureDate: r.departure_date,
-      rooms: num(r.rooms),
-      expiresAt: new Date(r.expires_at).toISOString(),
-      state: r.state,
-    })),
-    roomTypeId,
-    nowIso,
-  );
 }

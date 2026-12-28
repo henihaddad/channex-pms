@@ -155,15 +155,24 @@ Staff never type an availability number for a date with bookings. We compute:
 ```
 available(room_type, date) =
     count_of_rooms
-  - confirmed_booked_units(room_type, date)
+  - confirmed_booked_units(room_type, date)   # and live holds of guests at the checkout
   - out_of_order_rooms(room_type, date)
   - blocks(room_type, date)
-  - keep_back(room_type, date)          # optional safety buffer
+
+open_direct(…)   = available - kept                  # offered on the host's own site
+open_channels(…) = available - kept - kept_direct    # sent to Channex
 ```
 
-Recomputation is triggered by every booking revision diff, room-status change,
-block, or inventory-count edit. `keep_back` guards against the classic overbooking
-scenario where two OTAs sell the last room within the same sync window.
+`kept` and `kept_direct` are what the booking rules hold back ([06 §6.4](./06-inventory-and-rates.md)):
+too late, too far ahead, preparation between two stays, rooms for direct guests. They stand beside
+the count and never change it, so the host can still book a room that guests are not offered.
+
+One function counts (`nightsOnOffer` in `packages/core`, fed by `roomUse`), and one writes the
+result (`recomputeAvailability`). Everything that changes the use of a room goes through it: a
+booking revision, a hold, a room's status, a block, the number of rooms, saved rules, and the clock
+that moves them. It locks the place first, so two of these at the same moment wait for each other:
+a guest and the host on the phone cannot both get the last room, and no recount misses a booking
+that is being written.
 
 **Overbooking is allowed but never silent.** If the computed value goes negative
 we clamp the pushed value to 0, raise a P1 alert with the offending dates, and

@@ -11,6 +11,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { KeptWhy } from "@pms/core";
 import { organization, property } from "./identity.js";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "string" });
@@ -95,7 +96,18 @@ export const availabilityDay = pgTable(
       .notNull()
       .references(() => roomType.id),
     date: date("date", { mode: "string" }).notNull(),
+    /** Rooms nobody is in and nothing closes: what the host can still sell by hand (INV-2). */
     available: integer("available").notNull(),
+    /** Rooms the booking rules take off sale for guests, and why (spec 06 §6.4). */
+    kept: integer("kept").notNull().default(0),
+    keptWhy: text("kept_why").$type<KeptWhy>(),
+    /** Rooms offered on the host's own site only, on top of `kept`. */
+    keptDirect: integer("kept_direct").notNull().default(0),
+    /** What a guest can book on the host's own site, and what the channels are sent. */
+    openDirect: integer("open_direct").generatedAlwaysAs(sql`greatest(available - kept, 0)`),
+    openChannels: integer("open_channels").generatedAlwaysAs(
+      sql`greatest(available - kept - kept_direct, 0)`,
+    ),
     syncedAvailable: integer("synced_available"),
     syncState: text("sync_state").notNull().default("pending"),
     attempts: integer("attempts").notNull().default(0),

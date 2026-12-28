@@ -26,6 +26,7 @@ import {
   closeBillingPeriods,
   deliverPluginEvents,
   meterUsage,
+  moveBookingRules,
   runDunning,
   runExports,
   markLiveIfSynced,
@@ -117,6 +118,8 @@ export const POST = publicRoute("test_hook", async (req) => {
       await replanOperations(opsDeps, e);
       replanned++;
     } else if (e.type === "booking.room_changed") await followRoomChange(opsDeps, e);
+  // spec 06 §6.4: rules saved for many places, and the lines the day has moved
+  await moveBookingRules(opsDeps);
   const escalations = await escalateTurnovers(opsDeps);
   // spec 09: mirror threads and reviews, run automation, deliver what the console queued
   const messagingDeps = {

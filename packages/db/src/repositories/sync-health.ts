@@ -116,7 +116,7 @@ export class DrizzleSyncHealthRepository {
              from rate_day r join rate_plan rp on rp.id = r.rate_plan_id join room_type rt on rt.id = rp.room_type_id join property p on p.id = r.property_id
             where r.org_id = ${this.orgId} and r.sync_state in ('failed', 'conflicted'))
           union all
-          (select p.title, rt.title, null, null, 'availability', a.date::text, a.sync_state, a.available::text, a.synced_available::text, a.last_error, p.id
+          (select p.title, rt.title, null, null, 'availability', a.date::text, a.sync_state, a.open_channels::text, a.synced_available::text, a.last_error, p.id
              from availability_day a join room_type rt on rt.id = a.room_type_id join property p on p.id = a.property_id
             where a.org_id = ${this.orgId} and a.sync_state in ('failed', 'conflicted'))
           order by 1, 2, 3 nulls first, 6

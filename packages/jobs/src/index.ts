@@ -44,7 +44,16 @@ export {
   PLAN_WINDOW_DAYS,
   type OpsDeps,
 } from "./operations.js";
-export { recomputeAvailability } from "./availability.js";
+export {
+  freeForGuest,
+  moveBookingRules,
+  recomputeAvailability,
+  recountNights,
+  rulesEffect,
+  saveBookingRules,
+  type RulesEffect,
+  type SoonNight,
+} from "./availability.js";
 export {
   syncThreads,
   pollThreads,
@@ -118,6 +127,7 @@ export {
 } from "./analytics.js";
 export {
   enableDirectChannel,
+  bookingDays,
   searchProperty,
   searchPortfolio,
   createHold,
@@ -139,6 +149,7 @@ export {
   sendQuietly,
   parsePolicy,
   EngineError,
+  type BookingDays,
   type CancelCost,
   type PriceSheet,
   type EngineDeps,

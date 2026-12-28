@@ -15,6 +15,7 @@ import type { DbHandle } from "../client.js";
 import { withoutTenant, withTenant, type Tx } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzlePropertyRepository } from "./properties.js";
+import { roomUse } from "./booking-rules.js";
 import { DrizzleBookingRepository } from "./bookings.js";
 import { DrizzleOperationsRepository } from "./operations.js";
 import { DrizzleBillingRepository } from "./billing.js";
@@ -247,33 +248,24 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
         reducesAvailability: true,
       }),
     );
-    const counts = await run((tx) =>
-      new DrizzleOperationsRepository(tx, ORG).blockedCount(
-        propertyId,
-        roomTypeId,
-        "2026-10-31",
-        "2026-11-03",
-      ),
-    );
-    expect([...counts.entries()]).toEqual([
-      ["2026-11-01", 1],
-      ["2026-11-02", 1],
-    ]);
+    const use = () =>
+      run((tx) =>
+        roomUse(tx, {
+          propertyId,
+          roomTypeId,
+          from: "2026-10-31",
+          to: "2026-11-03",
+          nowIso: "2026-10-31T09:00:00Z",
+        }),
+      );
+    expect(await use()).toMatchObject({
+      blocks: [{ from: "2026-11-01", to: "2026-11-03", unitId }],
+      outOfOrder: 0,
+    });
     await run((tx) =>
       new DrizzleOperationsRepository(tx, ORG).setUnitStatus(unitId, "out_of_order"),
     );
-    expect(
-      (
-        await run((tx) =>
-          new DrizzleOperationsRepository(tx, ORG).blockedCount(
-            propertyId,
-            roomTypeId,
-            "2026-11-01",
-            "2026-11-01",
-          ),
-        )
-      ).get("2026-11-01"),
-    ).toBe(2);
+    expect((await use())?.outOfOrder).toBe(1);
     await run((tx) => new DrizzleOperationsRepository(tx, ORG).setUnitStatus(unitId, "clean"));
     await expect(
       run((tx) =>

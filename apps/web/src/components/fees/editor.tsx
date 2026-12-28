@@ -42,7 +42,7 @@ import {
 } from "./draft";
 import { WorkedExample } from "./example";
 import { Row, ROW } from "./fields";
-import { SpreadDialog } from "./spread";
+import { SpreadFees } from "./spread";
 import type { ChargesChange, FeePlace, FeesOverview, OnAirbnb, SaveAnswer } from "./types";
 
 /** What was typed and not saved, so closing the panel by mistake loses nothing. */
@@ -78,6 +78,7 @@ export function ChargesEditor({
 }) {
   const t = useTranslations("feesPage");
   const tp = useTranslations("stayPrice");
+  const tc = useTranslations("perPlace");
   const locale = useLocale();
   const { currency } = place;
   const sign = currencySign(currency, locale);
@@ -199,7 +200,7 @@ export function ChargesEditor({
                   }}
                   data-testid="spread-open"
                 >
-                  {t("spread.open")}
+                  {tc("spread.open")}
                 </Button>
               ) : null}
               <Button
@@ -208,7 +209,7 @@ export function ChargesEditor({
                 onClick={() => onClose(null)}
                 disabled={pending}
               >
-                {t("cancel")}
+                {tc("cancel")}
               </Button>
               <Button
                 disabled={pending || !dirty}
@@ -217,7 +218,7 @@ export function ChargesEditor({
                 }}
                 data-testid="save-charges"
               >
-                {pending ? t("saving") : t("save")}
+                {pending ? tc("saving") : tc("save")}
               </Button>
             </>
           ) : undefined
@@ -225,7 +226,7 @@ export function ChargesEditor({
       >
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
           <fieldset disabled={!can.change} className="min-w-0 space-y-7">
-            {failed ? <Alert tone="error">{t("failed")}</Alert> : null}
+            {failed ? <Alert tone="error">{tc("failed")}</Alert> : null}
             <Part title={t("fees")} hint={t("feesHint")}>
               {draft.fees.length === 0 ? (
                 <p className="mb-3 text-sm text-muted">{t("noFees")}</p>
@@ -424,10 +425,10 @@ export function ChargesEditor({
           </div>
         </div>
       </Dialog>
-      <SpreadDialog
+      <SpreadFees
         open={spreading}
         onClose={() => setSpreading(false)}
-        from={place}
+        from={place.name}
         others={others}
         values={{ ...read.charges, airbnb: follow, markupBps: read.markupBps }}
         can={can}

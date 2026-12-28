@@ -356,7 +356,9 @@ note), with a summary that stays in view: nightly lines, charges, total, when ea
 until arrival, with a payment link mailed when an amount falls due or not, or it is written down as
 already paid. The guest gets the same confirmation a booking on the website gets (BE-7), and
 `quote_stay` gives Claude and the API the same price. The availability check under section 1 is the same check the
-create runs ("Available. 3 nights · minimum stay 2 · …" or the reasons it is not). Typing a
+create runs ("Available. 3 nights · minimum stay 2 · …" or the reasons it is not). A night the
+booking rules keep from guests ([06 §6.4](./06-inventory-and-rates.md)) is a remark, like a minimum
+stay: the form names it and staff can go on. Typing a
 name looks up returning guests (sealed names, so `booking:read_pii`, audited) and picking one
 fills the contact and language (an ARIA combobox: Up/Down, Enter, Esc). Create is off while
 the check says the stay cannot be sold; a failed create says why next to the button, field by

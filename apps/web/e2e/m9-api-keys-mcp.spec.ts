@@ -237,6 +237,43 @@ test("API keys, the public API and the MCP server, permission-checked and audite
     guest: "Rui Costa",
     nights: 2,
   });
+
+  // a night free around every stay: said first, saved on a yes, seen in the calendar, taken back
+  const wish = { propertyId, gapNights: 1 };
+  const would = await callTool(request, full, "set_booking_rules", wish);
+  expect(would.isError, would.text).toBe(false);
+  const said = JSON.parse(would.text) as { before: Record<string, unknown> };
+  expect(said).toMatchObject({
+    saved: false,
+    rules: { gapNights: 1, noticeDays: 0 },
+    before: { gapNights: 0 },
+    effect: { nightsClosed: { tooLate: 0, betweenStays: 2 }, nightsOpened: 0 },
+  });
+  const around = { propertyId, firstNight: isoIn(1), lastNight: isoIn(4) };
+  const roomsOf = async () =>
+    (
+      JSON.parse((await callTool(request, full, "get_calendar", around)).text) as {
+        properties: Array<{ roomTypes: Array<Record<string, unknown>> }>;
+      }
+    ).properties[0]!.roomTypes[0]!;
+  expect(await roomsOf()).not.toHaveProperty("heldBack");
+  const kept = await callTool(request, full, "set_booking_rules", { ...wish, confirm: true });
+  expect(JSON.parse(kept.text)).toMatchObject({ saved: true });
+  expect(await roomsOf()).toMatchObject({
+    available: { [isoIn(1)]: 0, [isoIn(2)]: 0, [isoIn(3)]: 0, [isoIn(4)]: 0 },
+    heldBack: {
+      [isoIn(1)]: { rooms: 1, why: "between_stays" },
+      [isoIn(4)]: { rooms: 1, why: "between_stays" },
+    },
+  });
+  const backAgain = { propertyId, ...said.before, confirm: true };
+  expect((await callTool(request, full, "set_booking_rules", backAgain)).isError).toBe(false);
+  expect(await roomsOf()).toMatchObject({ available: { [isoIn(1)]: 1, [isoIn(4)]: 1 } });
+  const single = await callTool(request, full, "set_booking_rules", { propertyId, keepRooms: 1 });
+  expect(single.isError).toBe(true);
+  expect(single.text).toContain("has one room");
+  const looked = await callTool(request, reader, "get_booking_rules", { propertyId });
+  expect(JSON.parse(looked.text)).toMatchObject({ places: [{ rules: { gapNights: 0 } }] });
   await drain();
   const emitted = await request.post("/api/v1/test/message", {
     data: {

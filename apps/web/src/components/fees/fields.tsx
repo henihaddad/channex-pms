@@ -14,6 +14,7 @@ export function Row({
   hint,
   error,
   errorId,
+  wide = false,
   children,
   ...rest
 }: {
@@ -21,10 +22,19 @@ export function Row({
   hint?: ReactNode;
   error?: ReactNode;
   errorId?: string;
+  /** More room for what the row is about, where the choices beside it are short. */
+  wide?: boolean;
   children: ReactNode;
 } & HTMLAttributes<HTMLDivElement>) {
   return (
-    <div {...rest} className={cn(ROW, "sm:grid-cols-[9.5rem_minmax(0,1fr)] sm:items-start")}>
+    <div
+      {...rest}
+      className={cn(
+        ROW,
+        "sm:items-start",
+        wide ? "sm:grid-cols-[13rem_minmax(0,1fr)]" : "sm:grid-cols-[9.5rem_minmax(0,1fr)]",
+      )}
+    >
       <span className="flex flex-col justify-center text-sm sm:min-h-10.5">
         <span className="font-medium">{label}</span>
         {hint ? <span className="block text-xs text-muted">{hint}</span> : null}

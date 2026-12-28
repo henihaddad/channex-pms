@@ -16,9 +16,10 @@ export default async function FeesPage({
 }: {
   searchParams: Promise<{ propertyId?: string }>;
 }) {
-  const [{ propertyId }, t, overview] = await Promise.all([
+  const [{ propertyId }, t, tp, overview] = await Promise.all([
     searchParams,
     getTranslations("feesPage"),
+    getTranslations("perPlace"),
     guard(() => loadFeesOverview()),
   ]);
   return (
@@ -27,17 +28,17 @@ export default async function FeesPage({
       {overview.places.length === 0 ? (
         <Card>
           <EmptyState
-            title={t("emptyTitle")}
+            title={tp("emptyTitle")}
             description={t("emptyBody")}
             action={
               <LinkButton href="/properties/new" variant="primary">
-                {t("addPlace")}
+                {tp("addPlace")}
               </LinkButton>
             }
           />
         </Card>
       ) : (
-        <ClientMessages namespaces={["feesPage", "fees", "stayPrice"]}>
+        <ClientMessages namespaces={["feesPage", "perPlace", "fees", "stayPrice"]}>
           <FeesPageBody overview={overview} {...(propertyId ? { open: propertyId } : {})} />
         </ClientMessages>
       )}

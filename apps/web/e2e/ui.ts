@@ -57,4 +57,4 @@ export async function fillDate(scope: Page | Locator, name: string, iso: string)
 }
 
 /** What the assistant is offered: every operation of `src/server/agent/ops.ts` is one tool. */
-export const TOOLS = 36;
+export const TOOLS = 38;
