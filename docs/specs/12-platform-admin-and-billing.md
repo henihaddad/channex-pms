@@ -132,6 +132,11 @@ colleague (spec 02).
   bank refused that is tried again on Tuesday, one who was asked three times and needs a call, a
   deposit held and one of which a part was kept, and one who gets money back. The sample's card
   processor takes and returns money like the real one, so every button works.
+- **Booking.com answers in it** (`sample/booking-com.ts`): one of its guests was to come yesterday
+  and never did, and nobody has told it yet; the card of another was reported and no new one came.
+  Both can be taken to the end ([05
+  BK-13](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)): the sample
+  plays Booking.com's part, and the reservation comes back cancelled.
 - **It ends.** A banner says where you are, with "Back to my workspace" and "Delete the sample".
   A sample nobody deletes is purged after 60 days by `tenants.purge`.
 - The same builder seeds a local database: `pnpm --filter @pms/testkit seed:sample`.

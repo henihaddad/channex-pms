@@ -1264,6 +1264,19 @@ export class DrizzleAnalyticsRepository {
     return r!.live;
   }
 
+  /** The alerts of these types that a person has closed, by key: they have decided. */
+  async closedByPerson(types: readonly AlertType[]): Promise<Set<string>> {
+    const rows = await rawRows<{ key: string }>(
+      this.tx,
+      sql`select distinct key from alert where org_id = ${this.orgId} and state in ('actioned', 'resolved') and acknowledged_by is not null
+        and type in (${sql.join(
+          types.map((t) => sql`${t}`),
+          sql`, `,
+        )})`,
+    );
+    return new Set(rows.map((r) => r.key));
+  }
+
   async alerts(state: string | null = null, limit = 100): Promise<AlertRow[]> {
     const rows = await rawRows<{
       id: string;

@@ -80,7 +80,7 @@ links to Automation. **Export** includes contact details and so needs `booking:r
 | **Access** | Issued credentials: type, validity window, delivery state, rotate/revoke actions. Gated by `access_credential:read`; values masked by default. |
 | **Guest** | Contact, address and company, language, country, stay history. Gated by `booking:read_pii`. |
 | **Money** | What the stay costs and is made of: nights, each service and tax by the name the channel gives it, **taxes the OTA withheld out of the price separately**, whatever the channel's figures do not explain, and in words which taxes are inside the price, left to us to collect or paid to the channel on top (05 BK-8); OTA commission, who collects the payment (Channex `payment_collect`: the guest paid the OTA and there is nothing to collect, or we collect, by card on the booking or by bank transfer from the channel; `payment_type`), the promotions behind a lower price, what the channel says about getting the money, and what cancelling on the channel costs the guest from which day on, every payment that came in, went back or is still to come with its day, what happens next and by whom, the damage deposit (§8.9b), **owner attribution** (which agreement this revenue flows to). A booking the OTA collected never follows a payment plan (spec 10 §10.4c). |
-| **Payment** | Metadata of the card the channel sent (masked card / VCC balance and window). Step-up gated, audited per view. The card a guest let us keep is not one of these: it is named on the Money card and can only be charged or forgotten. |
+| **Payment** | Metadata of the cards the channel sent, the newest first (masked card / VCC balance and window); one that was reported to it says so (§8.9 FOL-7). Step-up gated, audited per view. The card a guest let us keep is not one of these: it is named on the Money card and can only be charged or forgotten. |
 | **Operations** | The linked turnover tasks: previous departure clean, pre-arrival inspection, states and photos. |
 | **Revisions** | The timeline (§8.3). |
 | **Messages** | The linked thread inline, sendable without leaving. |
@@ -124,7 +124,8 @@ under it, not only in a hover title.
 - An unacknowledged-change indicator until a human confirms they saw it.
 - **RES-4** A date or unit change automatically regenerates turnover tasks and
   revokes/reissues access credentials (INV-14), and says so in the timeline.
-- A new arrival time and a new wish from the channel are lines of the timeline too.
+- A new arrival time and a new wish from the channel are lines of the timeline too, and so are what
+  Booking.com was told and another card that came (05 BK-13).
 
 ## 8.4 Actions
 
@@ -135,7 +136,7 @@ under it, not only in a hover title.
 | Auto-assign | For `multi_unit`/`hotel`: keeps stays contiguous, minimises moves; previewable. |
 | Issue / rotate / revoke access | Generates a `AccessCredential` via the `LockProvider` port or manual code entry; schedules delivery by automation. |
 | Check in / out | `hotel` kind: full desk flow. STR kinds: an arrival/departure confirmation that flips unit state and starts the turnover clock. |
-| No-show, and back | From the day of arrival on, for each room whose guests have not come: charges the fee of the policy, which staff can change or waive before confirming, puts the nights that are left back on sale, stops the door code and the cleaning, and gives back what was paid beyond the fee. **They came after all** takes it back. See §8.4c. |
+| No-show, and back | From the day of arrival on, for each room whose guests have not come: charges the fee of the policy, which staff can change or waive before confirming, puts the nights that are left back on sale, stops the door code and the cleaning, gives back what was paid beyond the fee, and tells Booking.com in the same press (NS-9). **They came after all** takes it back. See §8.4c. |
 | Modify (direct bookings) | Dates, occupancy, rate plan, extras — reprices and recalculates availability. **OTA bookings are modified at the OTA**; we say so plainly. |
 | Cancel | Charges what the policy asks for on that day (staff can change or waive it), gives the rest back by the way it came, releases the nights, revokes access, cancels turnover tasks. Only for bookings made here: see RES-7. |
 | Add charge / payment, split folio, give money back | See §8.9. |
@@ -229,13 +230,14 @@ a clean flat, and the guest is asked how they liked it.
   guest disputes, so somebody decides about it. The box of FOL-1 says so and offers the card, the
   link or writing down the money. The days and amounts that were agreed ([10
   §10.4c](./10-booking-engine.md#104c-payment-plans)) rest as they are.
-- **NS-6 They came after all.** One press takes it back, for as long as the channel has not
-  cancelled the booking. The dialog first says what it found: nights that somebody else has booked
-  since, a unit that is somebody else's by now, what is then to be paid, that they need a new door
-  code. It goes ahead even when the nights are gone, because the guest is standing at the door: that
-  is a double booking, with everything that helps to solve one ([06
-  §6.2b](./06-inventory-and-rates.md#62b-double-bookings)). The nights close again on every channel,
-  the cleaning is planned, the fee comes off, what was agreed goes on, and a new code is made.
+- **NS-6 They came after all.** One press takes it back, for as long as the channel has neither
+  cancelled the booking nor heard of the no-show (NS-9). The dialog first says what it found: nights
+  that somebody else has booked since, a unit that is somebody else's by now, what is then to be
+  paid, that they need a new door code. It goes ahead even when the nights are gone, because the
+  guest is standing at the door: that is a double booking, with everything that helps to solve one
+  ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)). The nights close again on every
+  channel, the cleaning is planned, the fee comes off, what was agreed goes on, and a new code is
+  made.
 - **NS-7 What the channel says afterwards.** A cancellation leaves a no-show a no-show, with its
   fee. Other dates, another room type or a cancellation that is taken back mean that the guest comes
   after all, and everything of NS-6 follows by itself. A channel that takes one room off the booking
@@ -244,6 +246,17 @@ a clean flat, and the guest is asked how they liked it.
 - **NS-8 The guest can read it.** Their page says that the host did not see them arrive and asks
   them to write at once if they are still on their way, shows what is owed for it, and no longer how
   to get in ([10 GUIDE-3](./10-booking-engine.md#106b-guest-guide)).
+- **NS-9 Booking.com hears it in the same press.** When the last room of its reservation is marked,
+  the dialog has the box "Tell Booking.com now". It is ticked once the day of arrival is over. On
+  that evening it is not, because they may still come; the alert of the next day is what reminds of
+  it ([11 §11.4](./11-dashboards-and-analytics.md#114-alerts-and-anomalies)). The dialog says what
+  follows: Booking.com cancels the reservation, writes to the guest and takes commission on the fee,
+  and none when there is no fee. Where Booking.com collected the price, a second box waives its fee
+  instead. One room of several cannot be reported this way, and the dialog says that its extranet
+  can. Afterwards the reservation says since when Booking.com knows, or what it answered, and has
+  the button for whoever did not tick the box. Once it knows, NS-6 is over: whoever comes all the
+  same gets a new reservation, one press away with the nights and the name filled in. Times and
+  rules: [05 BK-13](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop).
 
 Core `nobodyCame`, `stayStatus`, `stayMoney`; `markNoShow`, `takeBackNoShow` and `wayBackOf` in
 `packages/jobs/src/no-show.ts`; `writeAbsence`, `comesSql` and `nobodyCameSql` in `@pms/db`. A room
@@ -417,6 +430,14 @@ reservation.
   found out (`chargeExactly`, keys `…`, `…#2`, `…#3`). So a night, a fee or an extra that comes off,
   goes on and comes off again adds up to what it should, an invoice that was issued stays as it is,
   and the next one carries the difference.
+- **FOL-7 A card that does not work.** Beside the card that came with a reservation of Booking.com
+  stands "Report invalid card" (`payment:capture`), until the day of arrival begins. Booking.com
+  asks the guest for another one, and the page says until when they have time, that another one
+  came, or that none did. Then, and not before, it offers "Cancel because of the card"
+  (`booking:cancel`), which ends the reservation over there; the nights open when its cancellation
+  is here. Neither moves money of ours, so neither asks for the password. Not for a virtual card,
+  nor where the channel collects. Times and rules: [05
+  BK-13](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop).
 
 ### 8.9b Damage deposits
 

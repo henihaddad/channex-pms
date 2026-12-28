@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   date,
   index,
   integer,
@@ -9,6 +10,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { organization, property } from "./identity.js";
@@ -296,5 +298,51 @@ export const paymentInstrument = pgTable("payment_instrument", {
   vccEffectiveFrom: ts("vcc_effective_from"),
   vccEffectiveTo: ts("vcc_effective_to"),
   createdAt: ts("created_at").notNull().default(now()),
+  /** When the guest gave this number and expiry; those from before 0043 count from `created_at`. */
+  givenAt: ts("given_at"),
   purgeAfter: ts("purge_after"),
 });
+
+/**
+ * What the channel that sold a booking is told about it (spec 05 BK-13): the guest never came, their
+ * card does not work, or the booking ends because no other card came. It is written with the press
+ * of the button and tried until the channel answers, so nothing is lost when that is busy.
+ */
+export const channelReport = pgTable(
+  "channel_report",
+  {
+    id: uuid("id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => booking.id),
+    kind: text("kind").notNull(), // no_show|invalid_card|cancel_invalid_card
+    /** Of a no-show: the guest is let off the fee, and the property the commission. */
+    waivedFees: boolean("waived_fees"),
+    state: text("state").notNull().default("waiting"), // waiting|told|refused|late|dropped
+    /** Why the channel said no, in its own words. */
+    answer: text("answer"),
+    /** A try got no answer: the channel may know all the same. */
+    unsure: boolean("unsure").notNull().default(false),
+    attempts: integer("attempts").notNull().default(0),
+    askedBy: text("asked_by"),
+    askedAt: ts("asked_at").notNull(),
+    /** The next try, while it waits. */
+    tryAt: ts("try_at"),
+    toldAt: ts("told_at"),
+    /** Until when the guest has time to give another card. */
+    otherCardBy: ts("other_card_by"),
+  },
+  (t) => [
+    index("channel_report_booking_idx").on(t.bookingId, t.askedAt),
+    uniqueIndex("channel_report_waiting_idx")
+      .on(t.bookingId, t.kind)
+      .where(sql`state = 'waiting'`),
+    index("channel_report_due_idx")
+      .on(t.tryAt)
+      .where(sql`state = 'waiting'`),
+    index("channel_report_org_idx").on(t.orgId, t.askedAt),
+  ],
+);

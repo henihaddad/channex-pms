@@ -15,6 +15,11 @@ export { DrizzleAriStore } from "./ari.js";
 export { DrizzleBookingRepository } from "./bookings.js";
 export { saveArrivalHour, sealOldForms, type GuestHome, type GuestWishes } from "./told.js";
 export {
+  DrizzleChannelReportRepository,
+  type ChannelReportRow,
+  type SoldStayRow,
+} from "./channel-reports.js";
+export {
   combinables,
   inventoryUse,
   lastNightOf,

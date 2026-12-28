@@ -103,12 +103,24 @@ All notable changes to this project are documented here. The format follows
   `client.reservations.expectAt` and `client.reservations.tellCleaners`.
 - Notes of a reservation say who wrote them and when, and can be taken back (persona: the
   reservations agent; spec 08 §8.2).
+- Booking.com hears of a guest who never came in the same press that marks them, and of a card that
+  does not work (personas: the reservations agent, the owner-operator, finance; spec 05 BK-13, spec
+  08 NS-9 and FOL-7). Without that you pay commission as if they had stayed. The dialog says what
+  Booking.com does then and what it costs. For a bad card it asks the guest for another one; the
+  reservation says until when they have time, whether one came, and afterwards has the button that
+  cancels because of it. When Booking.com is busy or does not answer it is told again by itself, and
+  an alert says what still needs somebody: a no-show marked in the evening and not reported by the
+  next day, a report it refused, a guest whose time for another card is over. `get_reservation` and
+  the SDK say what Booking.com knows (`channelKnows`); telling it stays with people.
 - Explore with sample data (persona: the host deciding whether to move, spec 02). One press opens a
   separate workspace with eleven listings, their bookings, messages, owners and cleanings, where
   nothing reaches a channel, a guest or a bank.
 
 ### Changed
 
+- An alert is three short lines: how bad it is and what happened, where and on which day, and what
+  to do about it. On a phone the name of a listing no longer breaks into pieces, and which kinds of
+  alert are noise is said once, under the list, not on every row (every persona; spec 11 §11.4).
 - Today groups problems of one kind into one row, says who leaves and who cleans by when, shows the
   four most useful opportunities, and writes amounts of two currencies side by side instead of
   adding them (personas: the property manager and the owner-operator; spec 11 §11.7).

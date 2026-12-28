@@ -357,7 +357,10 @@
           "double_booking": "{n} doubles réservations à résoudre",
           "booked_while_closed": "{n} séjours sur des nuits fermées",
           "booking_not_taken": "{n} réservations absentes de votre calendrier",
-          "bookings_taken_elsewhere": "Un autre logiciel reçoit avant nous les réservations de {n} logements"
+          "bookings_taken_elsewhere": "Un autre logiciel reçoit avant nous les réservations de {n} logements",
+          "no_show_not_told": "{n} non-présentations inconnues du canal",
+          "channel_not_told": "{n} demandes non prises en compte par un canal",
+          "card_not_replaced": "{n} réservations sans carte valable"
         },
         "giveBack": "Rendre {amount} à un voyageur",
         "giveBackMore": "{n, plural, one {# voyageur attend} other {# voyageurs attendent}} un remboursement",
@@ -2111,7 +2114,11 @@
       "arrivalChanged": "Arrivée prévue à {time}",
       "wishesChanged": "Demandes modifiées",
       "no_show": "Non-présentation enregistrée",
-      "expected_again": "De nouveau attendu"
+      "expected_again": "De nouveau attendu",
+      "told_no_show": "{channel} prévenu : personne n’est venu",
+      "told_bad_card": "{channel} prévenu : la carte ne fonctionne pas",
+      "told_card_ends_it": "Annulation à cause de la carte demandée à {channel}",
+      "card_came": "Autre carte reçue"
     },
     "turnover": {
       "title": "Ménage",
@@ -2547,7 +2554,77 @@
         "unknown_stay": "Ce séjour a changé entre-temps. Rechargez la page.",
         "cancelled": "Cette réservation a été annulée entre-temps.",
         "early": "Le jour d’arrivée n’est pas encore venu : une non-présentation se note à partir de ce jour.",
-        "arrived": "L’arrivée a été enregistrée entre-temps."
+        "arrived": "L’arrivée a été enregistrée entre-temps.",
+        "told": "Le canal sait que personne n’est venu et met fin à cette réservation. Créez-en une nouvelle pour le voyageur."
+      }
+    },
+    "tell": {
+      "box": "Prévenir {channel} maintenant",
+      "does": "{channel} annule la réservation et écrit au voyageur. C’est définitif.",
+      "fee": "Une commission est due sur les frais de {amount}.",
+      "free": "Sans frais, pas de commission.",
+      "doubt": "L’arrivée était prévue il y a plus de deux jours : {channel} peut refuser.",
+      "otherwise": "Si {channel} ne le sait pas d’ici au {day}, vous payez la commission comme si le séjour avait eu lieu.",
+      "tonight": "Le voyageur peut encore arriver ce soir : vous pouvez attendre, nous vous le rappelons demain.",
+      "waive": "Renoncer aux frais de non-présentation",
+      "waiveHint": "Le voyageur ne paie rien, et {channel} ne prend pas de commission.",
+      "confirm": "Noter et prévenir {channel}",
+      "group": "{channel} peut être prévenu d’ici quand plus personne de la réservation ne vient. Si l’absence ne concerne que {room}, signalez-la dans son extranet.",
+      "deaf": "{channel} n’en est pas informé d’ici.",
+      "title": "Prévenir {channel} que personne n’est venu ?",
+      "button": "Prévenir {channel}",
+      "again": "Réessayer",
+      "later": "Pas maintenant",
+      "telling": "Envoi à {channel}…",
+      "notYet": "{channel} ne sait pas encore que personne n’est venu. Prévenez-le d’ici au {day}, sinon vous payez la commission comme si le séjour avait eu lieu.",
+      "tooLate": "Il est trop tard pour prévenir {channel} que personne n’est venu. Si une commission est facturée, contestez-la dans son extranet.",
+      "known": "{channel} sait depuis le {when} que personne n’est venu.",
+      "knownFree": "Sans frais, pas de commission.",
+      "knownFee": "Une commission est due sur les frais de non-présentation.",
+      "ends": "La réservation y est annulée, et l’annulation arrive ici d’elle-même.",
+      "waiting": "{channel} n’a pas encore répondu. Prochain essai : {when}.",
+      "no": "{channel} refuse : « {answer} »",
+      "noDoubt": "Un essai précédent resté sans réponse a pu suffire. Vérifiez dans son extranet.",
+      "byHand": "Vous pouvez encore le faire dans son extranet.",
+      "silent": "{channel} n’a pas répondu à temps. Vérifiez dans son extranet si l’information y est.",
+      "instead": "Si le voyageur arrive quand même, créez une nouvelle réservation : {channel} a mis fin à celle-ci.",
+      "makeNew": "Nouvelle réservation",
+      "card": {
+        "button": "Signaler une carte invalide",
+        "either": "Signaler aussi celle-ci",
+        "title": "Signaler à {channel} que la carte ne fonctionne pas ?",
+        "does": "{channel} écrit à {name} pour demander une autre carte.",
+        "time": "Délai : jusqu’au {until}. Sans autre carte, vous pourrez annuler la réservation ici à cause de la carte.",
+        "confirm": "Demander une autre carte",
+        "asked": "{channel} a demandé une autre carte à {name} le {when}. Délai : jusqu’au {until}.",
+        "none": "Le délai pour une autre carte a pris fin le {until}, et aucune n’est arrivée.",
+        "came": "Une autre carte est arrivée le {when}.",
+        "end": "Annuler à cause de la carte",
+        "endTitle": "Annuler cette réservation à cause de la carte ?",
+        "endDoes": "{channel} annule la réservation et prévient {name}. C’est définitif.",
+        "endNights": "Les nuits sont remises en vente dès que l’annulation arrive ici.",
+        "endConfirm": "Annuler la réservation",
+        "ending": "{channel} annule la réservation, et l’annulation arrive ici d’elle-même.",
+        "refused": "signalée comme invalide"
+      },
+      "outcome": {
+        "told": "{channel} est prévenu.",
+        "waiting": "{channel} ne répond pas encore. Nous réessayons.",
+        "late": "Il est trop tard pour prévenir {channel} d’ici.",
+        "dropped": "Cette réservation a changé entre-temps."
+      },
+      "why": {
+        "deaf": "{channel} ne peut pas être prévenu d’ici.",
+        "over": "Cette réservation a été annulée entre-temps.",
+        "expected": "Quelqu’un de cette réservation est là ou encore attendu.",
+        "no_card": "Cette réservation n’a pas de carte que vous pourriez débiter.",
+        "early": "Le jour d’arrivée n’est pas encore venu.",
+        "late": "Il est trop tard pour prévenir {channel} d’ici. Faites-le dans son extranet.",
+        "asked": "L’envoi à {channel} est déjà en cours.",
+        "told": "{channel} le sait déjà.",
+        "not_reported": "Signalez d’abord que la carte ne fonctionne pas.",
+        "guests_turn": "Le voyageur a encore le temps de donner une autre carte.",
+        "unknown_stay": "Ce séjour a changé entre-temps. Rechargez la page."
       }
     }
   },
@@ -3616,7 +3693,10 @@
       "double_booking": "Double réservation",
       "booked_while_closed": "Réservé alors que fermé",
       "booking_not_taken": "Réservation absente ici",
-      "bookings_taken_elsewhere": "Un autre logiciel reçoit les réservations avant nous"
+      "bookings_taken_elsewhere": "Un autre logiciel reçoit les réservations avant nous",
+      "no_show_not_told": "Non-présentation non signalée au canal",
+      "channel_not_told": "Non pris en compte par le canal",
+      "card_not_replaced": "Pas d’autre carte du voyageur"
     },
     "actionedOf": "traitées",
     "text": {
@@ -3671,6 +3751,18 @@
       "bookings_taken_elsewhere": {
         "title": "{n, plural, one {Une réservation ne nous était pas parvenue} other {# réservations ne nous étaient pas parvenues}}",
         "detail": "{n, plural, one {Elle est} other {Elles sont}} maintenant dans votre calendrier. Un autre logiciel relié à ce logement reçoit les réservations avant nous, souvent celui que vous utilisiez avant. Déconnectez-le de ce logement. En attendant, nous cherchons chaque heure les réservations manquantes."
+      },
+      "no_show_not_told": {
+        "title": "{channel} ignore une non-présentation : {stay}",
+        "detail": "Prévenez {channel} d’ici au {last}, sinon vous payez la commission comme si le séjour avait eu lieu. Un clic sur la réservation suffit."
+      },
+      "channel_not_told": {
+        "title": "{report, select, no_show {{channel} n’a pas enregistré une non-présentation} invalid_card {{channel} n’a pas demandé d’autre carte} other {{channel} n’a pas annulé à cause de la carte}} : {stay}",
+        "detail": "{why, select, late {Aucune réponse n’est arrivée à temps.} other {Sa réponse : « {answer} »}} Faites-le dans son extranet."
+      },
+      "card_not_replaced": {
+        "title": "Aucune autre carte reçue pour une réservation : {stay}",
+        "detail": "{channel} en a demandé une au voyageur et le délai est passé. Sur la réservation, vous pouvez annuler à cause de la carte ou patienter encore."
       }
     }
   },

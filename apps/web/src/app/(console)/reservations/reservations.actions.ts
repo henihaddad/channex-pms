@@ -48,6 +48,7 @@ import {
   recomputeAvailability,
   replanAround,
   takeBackNoShow,
+  talkAbout,
   type NoShowProblem,
   type StaffMoneyView,
   type WhichRoom,
@@ -65,6 +66,7 @@ import {
   staffPlan,
   type StaffPlan,
 } from "@/server/reservations";
+import { channelTeller, feeWaived } from "@/server/channel-reports";
 import { absencesOf, type Absences } from "@/server/no-shows";
 import { outside } from "@/server/outside";
 import { engineDeps } from "@/server/booking-engine";
@@ -183,6 +185,8 @@ export interface ReservationView {
   cancelling: StayEnding | null;
   /** What can be said about guests who have not come, for somebody who may say it. */
   absences: Absences;
+  /** What the channel that sold it knows and can be told; null for one that does not listen. */
+  talk: Awaited<ReturnType<typeof talkAbout>>;
   can: {
     move: boolean;
     cancel: boolean;
@@ -223,6 +227,7 @@ export const loadReservation = withPermission<[string], ReservationView>(
       open: choicesOf(detail, today),
       cancelling: await cancelTerms(ctx, detail, today),
       absences: await absencesOf(ctx, detail, today),
+      talk: await talkAbout(c, ctx.tx, ctx.orgId, id),
       can: {
         move: may("booking:modify"),
         cancel: may("booking:cancel"),
@@ -658,6 +663,8 @@ const roomNamed = async (ctx: ActorCtx, fd: FormData): Promise<WhichRoom> => ({
 export interface StayAnswer {
   ok?: boolean;
   error?: string;
+  /** What the channel answered, when it was told. */
+  said?: string;
 }
 
 const aboutRoom = {
@@ -671,11 +678,19 @@ const aboutRoom = {
 
 /**
  * The guest never came (spec 08 §8.10): the nights go back on sale, and they are charged the fee the
- * form shows, which starts from the property's policy.
+ * form shows, which starts from the property's policy. The channel is told in the same go when the
+ * box for it is ticked and nobody of the booking is left (spec 05 BK-13).
  */
 export const noShowAction = withPermission<[StayAnswer, FormData], StayAnswer>(
   "booking:check_in_out",
-  { ...aboutRoom, auditInput: (_p, fd) => ({ state: "no_show", fee: fd.get("fee") }) },
+  {
+    ...aboutRoom,
+    auditInput: (_p, fd) => ({
+      state: "no_show",
+      fee: fd.get("fee"),
+      told: fd.get("tell") === "on",
+    }),
+  },
   async (ctx, _prev, fd) => {
     const which = await roomNamed(ctx, fd);
     const deps = await engineDeps();
@@ -692,10 +707,18 @@ export const noShowAction = withPermission<[StayAnswer, FormData], StayAnswer>(
     const by = moneyActor(ctx);
     const done = await markNoShow(deps, ctx.tx, ctx.orgId, { ...which, feeMinor, by });
     if (!done.ok) return { error: await absenceProblem(ctx, done.problem) };
+    const channel =
+      done.over && fd.get("tell") === "on"
+        ? await channelTeller(ctx, which.bookingId, {
+            kind: "no_show",
+            waivedFees: await feeWaived(ctx, which.bookingId, fd.get("waive") === "on"),
+          })
+        : null;
     return outside(async (run) => {
       await done.finish(run);
+      const said = channel && ("tell" in channel ? await channel.tell(run) : channel.error);
       revalidatePath(`/reservations/${which.bookingId}`);
-      return { ok: true };
+      return { ok: true, ...(said ? { said } : {}) };
     });
   },
 );

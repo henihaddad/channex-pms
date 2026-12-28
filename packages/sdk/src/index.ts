@@ -244,6 +244,92 @@ export interface ReservationSummary {
   balanceMinor: number;
   unit: string | null;
 }
+/** What somebody told Booking.com about a stay, and what came of it. */
+export interface ToldToChannel {
+  /** `waiting`: it was busy, and is told again by itself. `late`: it never answered in time. */
+  state: "waiting" | "told" | "refused" | "late";
+  toldAt: string | null;
+  /** Why it said no, in its own words. */
+  answer: string | null;
+}
+export interface Reservation {
+  id: string;
+  code: string | null;
+  propertyId: string;
+  property: string;
+  channel: string | null;
+  status: string;
+  /** Every room of it is a no-show. */
+  nobodyCame: boolean;
+  /** Null for a channel that cannot be told anything. */
+  channelKnows: {
+    noShow: (ToldToChannel & { feeWaived: boolean }) | null;
+    /** While nobody came and it does not know; until then no commission has to be paid. */
+    noShowCanBeToldUntil: string | null;
+    /** The card does not work, and the guest was asked for another one. */
+    badCard: (ToldToChannel & { guestHasUntil: string | null; anotherCame: boolean }) | null;
+    /** It was asked to cancel because no card that works came. */
+    endedForCard: ToldToChannel | null;
+  } | null;
+  /** First night. */
+  arrival: string;
+  /** Check-out day. */
+  departure: string;
+  /** "HH:MM" on the property's clock, as the guest, the channel or the team said it last. */
+  expectedAt: string | null;
+  checkInFrom: string;
+  askedFor: string[];
+  currency: string;
+  totalMinor: number;
+  commissionMinor: number | null;
+  paymentCollect: string | null;
+  /** In the channel's own words. */
+  soldWith: {
+    meals: string[];
+    promotions: string[];
+    /** What the guest pays there for cancelling, from which day on. */
+    cancelling: Array<{ from: string; amountMinor: number }>;
+    aboutPayment: string[];
+  };
+  /** Null for a key that may not see the money. */
+  money: {
+    billMinor: number;
+    paidMinor: number;
+    /** `ota`: the channel collects. `due`: open. `back`: the host owes the guest. */
+    state: string;
+    openMinor: number;
+    toGiveBackMinor: number;
+    dueNowMinor: number;
+    dueSince: string | null;
+    dueLater: Array<{ on: string; amountMinor: number }>;
+    dueOnArrivalMinor: number;
+    cardKept: boolean;
+    timesAsked: number;
+    cardIsChargedOn: string | null;
+    guestIsAskedOn: string | null;
+    deposit: {
+      state: string;
+      amountMinor: number;
+      returnOn: string | null;
+      damageMinor: number | null;
+    } | null;
+  } | null;
+  /** The guest is in another place than the one the channel sold. */
+  moved: Record<string, unknown> | null;
+  rooms: Array<{
+    roomTypeId: string | null;
+    roomType: string | null;
+    ratePlanId: string | null;
+    ratePlan: string | null;
+    guests: string[];
+    adults: number;
+    children: number;
+    unit: string | null;
+    stayState: string;
+    nights: Array<{ date: string; amountMinor: number }>;
+  }>;
+  history: Array<{ at: string; type: string; what: string }>;
+}
 export interface ReservationQuery {
   view?: string;
   propertyId?: string;
@@ -675,7 +761,7 @@ export function createClient(opts: ClientOptions) {
             Object.entries(q).map(([k, v]) => [k, v === undefined ? undefined : String(v)]),
           ),
         ),
-      get: (id: string) => call<Record<string, unknown>>("GET", `/api/v1/reservations/${id}`),
+      get: (id: string) => call<Reservation>("GET", `/api/v1/reservations/${id}`),
       create: (input: DirectReservationInput) =>
         call<{ reservationId: string; status: string }>("POST", "/api/v1/reservations", input),
       /** Note when the guest arrives, "HH:MM"; null when nobody knows any more. */

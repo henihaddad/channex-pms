@@ -48,6 +48,7 @@ export const EXPORTED: Readonly<Record<string, Exported>> = {
   booking_rooms: { table: "booking_room" },
   booking_nights: { table: "booking_room_day" },
   booking_requests: { table: "booking_request" },
+  channel_reports: { table: "channel_report", without: ["attempts", "try_at"] },
   stays: { table: "stay_state" },
   moves: { table: "stay_move" },
   registrations: { table: "pre_checkin", without: ["id_document_ref"] },

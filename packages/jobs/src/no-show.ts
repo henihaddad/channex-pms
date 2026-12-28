@@ -3,6 +3,7 @@ import {
   absentRooms,
   asSystem,
   DrizzleBillingRepository,
+  DrizzleChannelReportRepository,
   enqueueOutbox,
   lockInventory,
   rawRows,
@@ -14,6 +15,7 @@ import {
   type Tx,
 } from "@pms/db";
 import { dateRuns, freeNights, recomputeNights } from "./availability.js";
+import { settleChannelAlerts } from "./channel-reports.js";
 import type { TxRunner } from "./channels.js";
 import {
   expectedAgainToday,
@@ -51,7 +53,9 @@ export type NoShowProblem =
   /** Their day has not come yet. */
   | "early"
   /** They have checked in. */
-  | "arrived";
+  | "arrived"
+  /** The channel knows, and has ended the booking (spec 05 BK-13). */
+  | "told";
 
 function whyNot(room: StayRoom | null, today: string): NoShowProblem | null {
   if (!room) return "unknown_stay";
@@ -239,7 +243,7 @@ export async function wayBackOf(
   which: WhichRoom,
 ): Promise<WayBack> {
   const room = await stayRoom(tx, which);
-  const problem = room ? (room.status === "cancelled" ? "cancelled" : null) : "unknown_stay";
+  const problem = room ? await noWayBack(tx, orgId, room) : "unknown_stay";
   if (!room || problem)
     return { problem, taken: [], unitTaken: false, newCode: false, money: null };
   const [unit] = await rawRows<{ taken: boolean }>(
@@ -253,6 +257,13 @@ export async function wayBackOf(
     newCode: (await stoppedCodes(deps, tx, room.bookingId, room.bookingRoomId)).length > 0,
     money: await expectedAgainToday(deps, tx, orgId, which),
   };
+}
+
+/** A booking that the channel has cancelled, or is just cancelling because we told it. */
+async function noWayBack(tx: Tx, orgId: string, room: StayRoom): Promise<NoShowProblem | null> {
+  if (room.status === "cancelled") return "cancelled";
+  const said = await new DrizzleChannelReportRepository(tx, orgId).of([room.bookingId]);
+  return said.some((r) => r.kind === "no_show" && r.state === "told") ? "told" : null;
 }
 
 async function takenSince(
@@ -281,7 +292,8 @@ async function takenSince(
  * the cleaning is planned, a new door code is made and the bill is what it was before the no-show.
  * It goes ahead when somebody else has the nights by now, because the guest is at the door: the two
  * are then a double booking, with everything that offers to solve one. What cannot be taken back is
- * a booking that the channel has cancelled.
+ * a booking that the channel has cancelled, or is cancelling because it was told; a report that is
+ * still on its way there is stopped.
  */
 export async function takeBackNoShow(
   deps: NoShowDeps,
@@ -292,7 +304,9 @@ export async function takeBackNoShow(
   const room = await hold(tx, i);
   if (!room) return { ok: false, problem: "unknown_stay" };
   if (room.state !== "no_show") return { ok: true, taken: [] };
-  if (room.status === "cancelled") return { ok: false, problem: "cancelled" };
+  const problem = await noWayBack(tx, orgId, room);
+  if (problem) return { ok: false, problem };
+  await new DrizzleChannelReportRepository(tx, orgId).drop(i.bookingId, "no_show");
   const taken = await takenSince(deps, tx, room);
   const at = deps.clock.now().toString();
   await writeAbsence(tx, orgId, { ...i, absent: false, by: i.by.id, at });
@@ -310,5 +324,6 @@ export async function takeBackNoShow(
     nightsRemoved: [],
     expectedAgain: [i.bookingRoomId],
   });
+  await settleChannelAlerts(tx, orgId, deps.clock);
   return { ok: true, taken };
 }

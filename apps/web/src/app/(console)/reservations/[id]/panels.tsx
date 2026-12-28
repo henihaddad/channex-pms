@@ -21,6 +21,7 @@ import {
   KeptForm,
   Select,
   SubmitButton,
+  cn,
   useIdentity,
 } from "@/components/ui";
 import { colon, day, moment, money } from "@/lib/format";
@@ -343,8 +344,8 @@ export function InstrumentPanel({
   label: string;
   currency: string;
   locale: string;
-  /** "expires {expiry}", "Virtual card balance {amount} until {date}". */
-  words: { expires: string; vcc: string };
+  /** "expires {expiry}", "Virtual card balance {amount} until {date}", "does not work". */
+  words: { expires: string; vcc: string; refused: string };
 }) {
   const [rows, setRows] = useState<Array<{
     id: string;
@@ -353,6 +354,7 @@ export function InstrumentPanel({
     expiry: string | null;
     vccBalanceMinor: number | null;
     vccEffectiveTo: string | null;
+    refused: boolean;
   }> | null>(null);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
@@ -369,7 +371,7 @@ export function InstrumentPanel({
     });
   };
   return (
-    <div className="text-sm">
+    <div className={cn("text-sm", rows && "basis-full")}>
       {rows ? (
         rows.map((i) => (
           <p key={i.id} className="font-mono text-xs">
@@ -383,17 +385,18 @@ export function InstrumentPanel({
                     i.vccEffectiveTo ? day(i.vccEffectiveTo.slice(0, 10), locale) : "?",
                   )}`
               : ""}
+            {i.refused ? <span className="text-danger"> · {words.refused}</span> : null}
           </p>
         ))
       ) : (
         <Button
           size="sm"
-          variant="ghost"
+          variant="secondary"
           disabled={pending}
           onClick={() => void reveal()}
           data-testid="reveal-card"
         >
-          {label} ({count})
+          {count > 1 ? `${label} (${String(count)})` : label}
         </Button>
       )}
       {error ? <p className="text-xs text-danger">{error}</p> : null}

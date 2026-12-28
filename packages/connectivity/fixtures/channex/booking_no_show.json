@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs: Bookings Collection \u203a Reporting API \u203a No Show Report API."
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/bookings/603e8e9e-cc67-4ca7-bd13-3c407c6c3bbd/no_show"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "meta": {
+        "message": "Success"
+      }
+    }
+  }
+}

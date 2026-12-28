@@ -95,6 +95,33 @@ describe("FakeProvider", () => {
     expect(fake.modifyBooking(rev.bookingId, { told: {} })).not.toHaveProperty("wishes");
   });
 
+  it("listens to what is said about a booking as Booking.com does (BK-13)", async () => {
+    const fake = new FakeProvider();
+    const stay = {
+      ...{ propertyId: "p", roomTypeId: "rt", ratePlanId: "rp", days: { "2026-10-01": 10000 } },
+      ...{ arrivalDate: "2026-10-01", departureDate: "2026-10-02" },
+    };
+    const card = (maskedNumber: string) => ({
+      ...{ cardType: "visa", maskedNumber, expiry: "10/2030", cardholder: "", isVirtual: false },
+    });
+    const { bookingId: id } = fake.emitBooking({ ...stay, guarantee: card("**** 1111") });
+    await fake.reportBooking({ id }, { kind: "invalid_card" }, meta);
+    await expect(fake.reportBooking({ id }, { kind: "invalid_card" }, meta)).rejects.toThrow(
+      "Card is already marked as invalid",
+    );
+    fake.modifyBooking(id, { guarantee: card("**** 4242") });
+    await fake.reportBooking({ id }, { kind: "invalid_card" }, meta);
+    const gone = { kind: "no_show", waivedFees: true } as const;
+    await fake.reportBooking({ id }, gone, meta);
+    expect(fake.ledger.emitted.map((r) => r.status)).toEqual(["new", "modified", "cancelled"]);
+    expect(fake.ledger.bookingReports.at(-1)).toMatchObject({ bookingId: id, report: gone });
+    await expect(fake.reportBooking({ id }, gone, meta)).rejects.toThrow("unmodifiable booking");
+    const airbnb = fake.emitBooking({ ...stay, otaName: "Airbnb" });
+    await expect(fake.reportBooking({ id: airbnb.bookingId }, gone, meta)).rejects.toThrow(
+      "Method Not Supported",
+    );
+  });
+
   it("makes another property for another request, unless the answer to it was lost", async () => {
     const fake = new FakeProvider({
       seed: 1,

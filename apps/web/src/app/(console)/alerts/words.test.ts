@@ -4,6 +4,7 @@ import { nightsWords } from "@/lib/nights";
 import { LOCALES, say } from "@/test/say";
 import { alertWords } from "./words";
 
+const SOLD = { channel: "booking_com", arrival: "2027-03-12", departure: "2027-03-15" };
 /** What each kind says its sentence from; nothing raises the one that is missing here yet. */
 const FACTS: Record<Exclude<AlertType, "pickup_behind_stly">, AlertFacts> = {
   low_occupancy: { nights: ["2026-12-28", "2026-12-29", "2027-01-02"], pct: 40 },
@@ -30,6 +31,12 @@ const FACTS: Record<Exclude<AlertType, "pickup_behind_stly">, AlertFacts> = {
     departure: "2027-03-15",
   },
   bookings_taken_elsewhere: { n: 3, last: "2027-03-12" },
+  no_show_not_told: { ...SOLD, last: "2027-03-16" },
+  channel_not_told: {
+    ...{ ...SOLD, report: "no_show", why: "refused" },
+    answer: "The reservation is overbooked",
+  },
+  card_not_replaced: SOLD,
 };
 const words = (type: string, locale: string, facts = FACTS[type as keyof typeof FACTS]) =>
   alertWords(
@@ -109,6 +116,32 @@ describe("an alert in words", () => {
       detail: expect.stringMatching(/^It is in your calendar now\./) as string,
     });
     expect(words("bookings_taken_elsewhere", "en").title).toBe("3 reservations had not reached us");
+  });
+
+  it("says what a channel does not know, or did not take in, about which stay", () => {
+    expect(words("no_show_not_told", "en")).toEqual({
+      title: "Booking.com does not know about a no-show: Fri 12 → Mon 15 Mar",
+      detail:
+        "Tell it by Tue 16 Mar, or you pay commission as if the guest had stayed. One press on the reservation does it.",
+    });
+    expect(words("card_not_replaced", "fr").title).toBe(
+      "Aucune autre carte reçue pour une réservation : ven. 12 → lun. 15 mars",
+    );
+    const refused = FACTS.channel_not_told;
+    const titles = ["no_show", "invalid_card", "cancel_invalid_card"].map(
+      (report) => words("channel_not_told", "en", { ...refused, report }).title.split(":")[0],
+    );
+    expect(titles).toEqual([
+      "Booking.com did not take in a no-show",
+      "Booking.com did not ask for another card",
+      "Booking.com did not cancel because of the card",
+    ]);
+    for (const locale of LOCALES) {
+      const said = words("channel_not_told", locale).detail;
+      expect(said).toContain("\u2068The reservation is overbooked\u2069");
+      const silent = words("channel_not_told", locale, { ...refused, why: "late", answer: "" });
+      expect(silent.detail).not.toMatch(/[“«]/);
+    }
   });
 
   it("falls back on what was stored: an old alert has no facts, a new kind no words yet", () => {

@@ -47,6 +47,15 @@ export {
   type WhichRoom,
 } from "./no-show.js";
 export { watchDoubleBookings } from "./double-bookings.js";
+export {
+  askChannel,
+  sendChannelReports,
+  talkAbout,
+  tellChannel,
+  watchChannelReports,
+  type AskResult,
+  type ChannelReportDeps,
+} from "./channel-reports.js";
 export { listingsToCompare, watchNotTaken, watchTakenElsewhere } from "./missing-bookings.js";
 export {
   activateConnection,

@@ -9,6 +9,7 @@ import {
   Id,
   nextSteps,
   stayMoney,
+  type BookingReport,
   type ConnectivityProvider,
   type Crypto,
 } from "@pms/core";
@@ -27,6 +28,7 @@ import {
 import { createLogger, QUEUES } from "@pms/runtime";
 import { MemoryCircuitBreaker, TokenBucket } from "@pms/sync";
 import { queueAriPush } from "../ari-events.js";
+import { askChannel, tellChannel } from "../channel-reports.js";
 import { collectPayments } from "../guest-money/collect.js";
 import { moneyRepo } from "../guest-money/shared.js";
 import { findOpportunities } from "../opportunities.js";
@@ -228,8 +230,12 @@ describe("sample portfolio", () => {
       ),
     );
     const of = (state: string) => rows.find((r) => r.state === state)!;
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
     expect(rows.every((r) => r.ordered)).toBe(true);
+    // one was to come yesterday, or the day before, and never did
+    expect(of("no_show")).toMatchObject({ n: 1 });
+    expect(of("no_show").from).toBeGreaterThanOrEqual(-2);
+    expect(of("no_show").to).toBeGreaterThan(0);
     expect(of("expected").from).toBeGreaterThanOrEqual(0);
     expect(of("checked_in").to).toBeGreaterThanOrEqual(0);
     expect(of("checked_out").to).toBeLessThan(0);
@@ -251,6 +257,7 @@ describe("sample portfolio", () => {
             return {
               id: o.bookingId,
               ota: o.otaName,
+              missed: o.nobodyCame,
               inDays: Math.round((Date.parse(o.arrival) - Date.parse(o.today)) / 86_400_000),
               nowMinor: m.owed.nowMinor,
               late: m.instalmentsMinor,
@@ -277,14 +284,19 @@ describe("sample portfolio", () => {
     const [waiting] = by((o) => o.ota === "Booking.com" && o.inDays > 0 && o.asks === 2);
     expect(waiting!.next?.askOn).not.toBeNull();
     // asked three times and in the house by now: nothing more happens by itself
-    const [unpaid] = by((o) => o.asks === 3);
+    const [unpaid] = by((o) => o.asks === 3 && !o.missed);
     expect(unpaid).toMatchObject({ next: { askOn: null, chargeOn: null } });
     expect(unpaid!.inDays).toBeLessThan(0);
     const [tax] = by((o) => o.late === 0);
     expect(tax!.inDays).toBeLessThan(0);
     expect(tax!.nowMinor).toBeLessThan(5_000);
+    // who never came owes the fee, and only a person asks for that
+    const [missed, ...others] = by((o) => o.missed);
+    expect(others).toEqual([]);
+    expect(missed).toMatchObject({ ota: "Booking.com", next: null });
+    expect(missed!.nowMinor).toBeGreaterThan(5_000);
     // everybody else was asked this morning, for a stay in a week, and has the day to answer
-    const known = [refused, waiting, unpaid, tax].map((o) => o!.id);
+    const known = [refused, waiting, unpaid, tax, missed].map((o) => o!.id);
     for (const o of by((x) => !known.includes(x.id)))
       expect(o).toMatchObject({ ota: "Booking.com", inDays: 7, asks: 1 });
 
@@ -456,6 +468,58 @@ describe("sample portfolio", () => {
     });
     expect(paid.state).toBe("paid");
     expect(banks.transfers.size).toBe(0);
+    expect(touched).toEqual([]);
+  });
+
+  it("Booking.com has two things to hear about, and ends both reservations as it would", async () => {
+    const reminders = () =>
+      inOrg((tx) =>
+        rawRows<{ type: string; state: string }>(
+          tx,
+          sql`select type, state from alert
+              where type in ('no_show_not_told', 'channel_not_told', 'card_not_replaced') order by type`,
+        ),
+      );
+    expect(await reminders()).toEqual([
+      { type: "card_not_replaced", state: "open" },
+      { type: "no_show_not_told", state: "open" },
+    ]);
+    const [stays] = await inOrg((tx) =>
+      rawRows<{ missed: string; refused: string }>(
+        tx,
+        sql`select (select booking_id from stay_state where state = 'no_show') as missed,
+              (select booking_id from channel_report where kind = 'invalid_card') as refused`,
+      ),
+    );
+    const { missed, refused } = stays!;
+    const provider = await connectivityFor(handle.db, made.orgId, real);
+    const tell = async (bookingId: string, report: BookingReport) => {
+      const asked = await inOrg((tx) =>
+        askChannel({ clock }, tx, made.orgId, { bookingId, report, by: USER }),
+      );
+      return asked.ok
+        ? tellChannel({ clock, crypto, log, provider }, made.orgId, asked.id, inOrg)
+        : asked.why;
+    };
+    const told = { state: "told", answer: null };
+    expect(await tell(missed, { kind: "no_show", waivedFees: false })).toEqual(told);
+    expect(await tell(refused, { kind: "cancel_invalid_card" })).toEqual(told);
+
+    const after = await inOrg((tx) =>
+      rawRows<{ id: string; status: string; state: string | null; sold: number }>(
+        tx,
+        sql`select b.id, b.status, s.state, (select count(*)::int from booking_room_day d
+                where d.booking_room_id = r.id and d.status = 'confirmed') as sold
+            from booking b join booking_room r on r.booking_id = b.id
+            left join stay_state s on s.booking_room_id = r.id
+            where b.id in (${missed}, ${refused}) order by s.state nulls last`,
+      ),
+    );
+    expect(after).toEqual([
+      { id: missed, status: "cancelled", state: "no_show", sold: 0 },
+      { id: refused, status: "cancelled", state: null, sold: 0 },
+    ]);
+    expect((await reminders()).every((a) => a.state === "resolved")).toBe(true);
     expect(touched).toEqual([]);
   });
 

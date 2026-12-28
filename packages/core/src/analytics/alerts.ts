@@ -1,4 +1,5 @@
 import type { UnreadableRevision } from "../connectivity/port.js";
+import type { Reminder } from "../reservations/channel-reports.js";
 import { channelKey, channelName } from "../pricing/defaults.js";
 import { Money } from "../shared/money.js";
 
@@ -23,6 +24,12 @@ export const ALERT_TYPES = [
   "booking_not_taken",
   /** Another program on the same listing acknowledges reservations before we see them (BK-11). */
   "bookings_taken_elsewhere",
+  /** Booking.com does not know yet that a guest never came (BK-13). */
+  "no_show_not_told",
+  /** The channel did not take in what it was told about a booking. */
+  "channel_not_told",
+  /** The guest gave no other card while they had time. */
+  "card_not_replaced",
 ] as const;
 
 export type AlertType = (typeof ALERT_TYPES)[number];
@@ -308,6 +315,54 @@ export function bookingsTakenElsewhere(i: {
       "They are in the calendar now. Another program connected to this listing takes them first: disconnect it there. Until then we compare every hour.",
     link: `/properties/${i.propertyId}`,
     facts: { n: i.bookings, last: i.last },
+  };
+}
+
+/**
+ * Something the channel that sold a stay should know, or could do, and nobody has seen to (BK-13).
+ * It says the dates and never the guest: alerts are read by more people than reservations.
+ */
+export function channelReminder(i: {
+  bookingId: string;
+  propertyId: string;
+  propertyTitle: string;
+  otaName: string | null;
+  arrivalDate: string;
+  departureDate: string;
+  reminder: Reminder;
+}): AlertCandidate {
+  const { reminder: r, arrivalDate: arrival, departureDate: departure } = i;
+  const channel = channelName(i.otaName);
+  const about = {
+    ...{ type: r.kind, propertyId: i.propertyId, key: r.key, severity: "warning" as const },
+    link: `/reservations/${i.bookingId}`,
+  };
+  const facts = { channel: channelKey(i.otaName), arrival, departure };
+  const at = `${i.propertyTitle}, ${nightText(arrival)}`;
+  if (r.kind === "no_show_not_told")
+    return {
+      ...about,
+      title: `${at}: ${channel} does not know about the no-show`,
+      detail: `Tell it by ${nightText(r.last)}, or you pay commission as if they had stayed.`,
+      facts: { ...facts, last: r.last },
+    };
+  if (r.kind === "card_not_replaced")
+    return {
+      ...about,
+      title: `${at}: no other card from the guest`,
+      detail: `${channel} asked them for one and their time is over. You can end the booking now.`,
+      facts,
+    };
+  const what = {
+    no_show: "the no-show",
+    invalid_card: "that the card does not work",
+    cancel_invalid_card: "the end of the booking because of the card",
+  }[r.report];
+  return {
+    ...about,
+    title: `${at}: ${channel} did not take in ${what}`,
+    detail: `${r.why === "late" ? "It never answered." : `It says: ${r.answer}`} Do it in its extranet.`,
+    facts: { ...facts, report: r.report, why: r.why, answer: r.answer },
   };
 }
 

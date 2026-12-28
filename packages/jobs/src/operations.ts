@@ -28,6 +28,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { orgsWithProperties } from "./ari-events.js";
+import { settleChannelAlerts } from "./channel-reports.js";
 import { FOLLOWERS } from "./followers.js";
 
 export interface OpsDeps {
@@ -102,6 +103,8 @@ export async function replanOperations(
       if (payload.diff.expectedAgain) await codesAgain(deps, tx, event.orgId, bookingId);
       credentials = action;
     }
+    // another card came, or the channel has cancelled what it was to be told about
+    await settleChannelAlerts(tx, event.orgId, deps.clock);
     deps.log.info(
       {
         orgId: event.orgId,

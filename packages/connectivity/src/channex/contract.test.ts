@@ -261,6 +261,29 @@ describe("ChannexProvider contract (fixtures)", () => {
     });
   });
 
+  it("tells Booking.com about a guest who never came and a card that does not work", async () => {
+    const { p, http } = provider();
+    const booking = { id: "603e8e9e-cc67-4ca7-bd13-3c407c6c3bbd" };
+    await p.reportBooking(booking, { kind: "no_show", waivedFees: true }, meta);
+    await p.reportBooking(booking, { kind: "no_show", waivedFees: false }, meta);
+    await p.reportBooking(booking, { kind: "invalid_card" }, meta);
+    await p.reportBooking(booking, { kind: "cancel_invalid_card" }, { ...meta, dedupeKey: "one" });
+    const path = `/api/v1/bookings/${booking.id}`;
+    expect(http.calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      ["POST", `${path}/no_show`, { no_show_report: { waived_fees: true } }],
+      ["POST", `${path}/no_show`, { no_show_report: { waived_fees: false } }],
+      // "Payload should be empty."
+      ["POST", `${path}/invalid_card`, undefined],
+      ["POST", `${path}/cancel_due_invalid_card`, undefined],
+    ]);
+    expect(http.calls.at(-1)?.headers).toMatchObject({ "idempotency-key": "one" });
+    // a channel that does not listen says so
+    const other = { id: "0f6b1c5e-0000-4000-8000-0000000a1b0b" };
+    await expect(
+      p.reportBooking(other, { kind: "no_show", waivedFees: true }, meta),
+    ).rejects.toThrow("bookings.no_show: Method Not Supported");
+  });
+
   /** The documented feed with its one revision replaced by variations of it. */
   function feedOf(...rows: Array<{ id: string; attributes: Record<string, unknown> }>) {
     const key = [...fixtures.keys()].find((k) => k.includes("/booking_revisions/feed"))!;

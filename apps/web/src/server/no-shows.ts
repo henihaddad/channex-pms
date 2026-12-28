@@ -1,5 +1,5 @@
 import type { StayEnding } from "@pms/core";
-import type { ReservationDetail } from "@pms/db";
+import type { FolioView, ReservationDetail } from "@pms/db";
 import { noShowToday, wayBackOf, type WayBack } from "@pms/jobs";
 import { container } from "./container";
 import type { ActorCtx } from "./with-permission";
@@ -11,6 +11,12 @@ export interface Absences {
   /** Given up on: what it takes to expect them after all. */
   givenUp: Map<string, WayBack>;
 }
+
+/** What the guest is charged on their bill for not coming, whatever has been corrected since. */
+export const noShowFee = (folios: ReadonlyArray<Pick<FolioView, "lines">>): number =>
+  folios
+    .flatMap((f) => f.lines)
+    .reduce((sum, l) => (l.kind === "no_show_fee" ? sum + l.amountMinor : sum), 0);
 
 /**
  * Everything the two dialogs name before somebody confirms them, as it stands today. Nothing for

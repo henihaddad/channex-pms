@@ -16,6 +16,7 @@ import {
   type AriSnapshot,
   type AttachmentUpload,
   type AvailabilityBatch,
+  type BookingReport,
   type BookingRevisionPage,
   type BookingRevisionPayload,
   type BookingServiceLine,
@@ -1159,6 +1160,23 @@ export class ChannexProvider implements ConnectivityProvider {
     return parseRevision(obj(obj(body).data));
   }
 
+  async reportBooking(ref: ProviderRef, report: BookingReport, meta: CallMeta): Promise<void> {
+    const action = REPORT_ACTION[report.kind];
+    // docs: bookings-collection (Reporting API)
+    await this.call(
+      `bookings.${action}`,
+      {
+        method: "POST",
+        path: `/api/v1/bookings/${ref.id}/${action}`,
+        // "Payload should be empty" for the two about a card
+        ...(report.kind === "no_show"
+          ? { body: { no_show_report: { waived_fees: report.waivedFees } } }
+          : {}),
+      },
+      meta,
+    );
+  }
+
   // ---- messaging + reviews -----------------------------------------------------------
 
   async listThreads(q: ThreadQuery, meta: CallMeta): Promise<ThreadPage> {
@@ -1442,6 +1460,12 @@ export class ChannexProvider implements ConnectivityProvider {
     return classify(op, res);
   }
 }
+
+const REPORT_ACTION: Record<BookingReport["kind"], string> = {
+  no_show: "no_show",
+  invalid_card: "invalid_card",
+  cancel_invalid_card: "cancel_due_invalid_card",
+};
 
 /** "Pause updates for the property for 1 minute and try again" (docs: rate-limits). */
 const THROTTLED_FOR_MS = 60_000;

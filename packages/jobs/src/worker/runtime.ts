@@ -68,6 +68,7 @@ import {
   type ProvisioningJob,
 } from "../provisioning.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
+import { sendChannelReports } from "../channel-reports.js";
 import { sendScheduledReports } from "../scheduled-reports.js";
 import { runDueYieldRules } from "../yield.js";
 import {
@@ -456,6 +457,11 @@ export async function runSystemJob(
       if (left.length > 0) log.error({ events: left.length }, "events.left_behind");
       return;
     }
+    case "channel_reports.send": {
+      const r = await sendChannelReports(w);
+      if (r.tried > 0) log.info(r, "channel_reports.sent");
+      return;
+    }
     case "otb.snapshot": {
       // spec 11 §11.5: the snapshot source is live inventory and bookings since M6
       const n = await runOtbSnapshots(db, w.clock, snapshotSource(), log);
@@ -725,6 +731,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   // spec 06 §6.5 (YR-1): listings where a booking, a block or a price has changed since the last run
   { name: "yield.evaluate", every: 300_000 },
   { name: "channel.health_poll", every: 300_000 },
+  // spec 05 §5.6 (BK-13): what a channel did not take in or answer when somebody told it
+  { name: "channel_reports.send", every: 300_000 },
   { name: "ops.escalate", every: 60_000 },
   { name: "messages.poll", every: 120_000 },
   { name: "requests.poll", every: 120_000 },

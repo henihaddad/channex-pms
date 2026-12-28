@@ -601,6 +601,15 @@ export interface ReviewPage {
  * The connectivity port (spec 04 §4.3). Channex is the reference provider;
  * FakeProvider simulates it, including the failures that matter (CX-1..CX-8).
  */
+/** What a channel can be told about a booking it sold (docs: Bookings Collection › Reporting API). */
+export type BookingReport =
+  /** The guest never came. A property that waives the fee pays no commission either. */
+  | { kind: "no_show"; waivedFees: boolean }
+  /** Their card does not work: the channel asks them for another one. */
+  | { kind: "invalid_card" }
+  /** No card that works came in time: the channel ends the booking. */
+  | { kind: "cancel_invalid_card" };
+
 export interface ConnectivityProvider {
   // provisioning
   ensureGroup(g: GroupSpec, meta: CallMeta): Promise<ProviderRef>;
@@ -690,6 +699,8 @@ export interface ConnectivityProvider {
   getBooking(ref: ProviderRef, meta: CallMeta): Promise<BookingRevisionPayload>;
   /** One revision by its own id, the pull a booking webhook asks for (docs: Get Booking Revision by ID). */
   getBookingRevision(ref: ProviderRef, meta: CallMeta): Promise<BookingRevisionPayload>;
+  /** Tell the channel that sold a booking what became of it. What it answers comes back as an error. */
+  reportBooking(ref: ProviderRef, report: BookingReport, meta: CallMeta): Promise<void>;
   // messaging + reviews
   listThreads(q: ThreadQuery, meta: CallMeta): Promise<ThreadPage>;
   sendMessage(m: OutboundMessage, meta: CallMeta): Promise<ProviderRef>;

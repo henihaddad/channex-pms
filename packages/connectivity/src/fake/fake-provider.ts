@@ -12,6 +12,7 @@ import {
   type AriSnapshot,
   type AttachmentUpload,
   type AvailabilityBatch,
+  type BookingReport,
   type BookingRevisionPage,
   type BookingRevisionPayload,
   type BookingServiceLine,
@@ -107,6 +108,8 @@ export interface Ledger {
   guestReviews: Array<{ reviewId: string; review: GuestReview }>;
   /** Every booking-request decision that reached the OTA. */
   requestResolutions: Array<{ eventId: string; resolution: LiveFeedResolution }>;
+  /** What the channels were told about bookings, and believed. */
+  bookingReports: Array<{ bookingId: string; report: BookingReport; dedupeKey: string }>;
   propertySettings: Array<{ propertyId: string; settings: Record<string, unknown> }>;
   /** PUT /channels/{id} calls: the mapping or settings sets we replaced on the provider. */
   channelUpdates: Array<{ channelId: string; changes: ChannelUpdate }>;
@@ -267,6 +270,7 @@ export class FakeProvider implements ConnectivityProvider {
     reviewResponses: [],
     guestReviews: [],
     requestResolutions: [],
+    bookingReports: [],
     propertySettings: [],
     channelUpdates: [],
     channelDeletes: [],
@@ -281,6 +285,8 @@ export class FakeProvider implements ConnectivityProvider {
   private readonly acked = new Set<string>();
   private readonly unreadable = new Map<string, UnreadableRevision & { propertyId: string }>();
   private readonly bookings = new Map<string, BookingRevisionPayload>();
+  /** The card each guest was asked to replace. */
+  private readonly badCards = new Map<string, string>();
   private readonly created = new Map<string, unknown>();
   private readonly removalDates = new Map<string, string>();
   private readonly deletedChannels = new Set<string>();
@@ -932,6 +938,8 @@ export class FakeProvider implements ConnectivityProvider {
       rooms?: number;
       /** All the channel says this time, so `{}` leaves out what it said before. */
       told?: Told;
+      /** The guest gives another card. */
+      guarantee?: BookingRevisionPayload["guarantee"];
     },
   ): BookingRevisionPayload {
     const before = this.bookings.get(bookingId);
@@ -951,6 +959,7 @@ export class FakeProvider implements ConnectivityProvider {
       {
         ...prev,
         ...(change.told ?? again),
+        ...(change.guarantee ? { guarantee: change.guarantee } : {}),
         revisionId: Id.next(),
         systemId: String(this.systemSeq++),
         status: "modified",
@@ -1072,6 +1081,32 @@ export class FakeProvider implements ConnectivityProvider {
       this.ledger.emitted.find((e) => e.revisionId === ref.id);
     if (!r) throw new ValidationError("booking_revisions.get: not found", { id: ref.id });
     return r;
+  }
+
+  /** In whose words the next reports are refused, one after the other (docs of Booking.com's Reporting API). */
+  readonly refusesReports: string[] = [];
+
+  /** Booking.com is the only one that listens, and what it is told ends the booking or asks for a card. */
+  async reportBooking(ref: ProviderRef, report: BookingReport, meta: CallMeta): Promise<void> {
+    const op = `bookings.${report.kind}`;
+    const fault = this.guard(op, meta);
+    const refuse = (words: string): never => {
+      throw new ValidationError(`${op}: ${words}`, { op, status: 422 });
+    };
+    const b = this.bookings.get(ref.id);
+    if (!b) return refuse("Resource Not Found");
+    if (b.otaName !== "Booking.com") return refuse("Method Not Supported");
+    const no = this.refusesReports.shift();
+    if (no) return refuse(no);
+    if (b.status === "cancelled") return refuse("Not able to cancel unmodifiable booking.");
+    const card = b.guarantee?.maskedNumber ?? "";
+    if (report.kind === "invalid_card") {
+      if (this.badCards.get(ref.id) === card) return refuse("Card is already marked as invalid");
+      this.badCards.set(ref.id, card);
+    }
+    this.ledger.bookingReports.push({ bookingId: ref.id, report, dedupeKey: meta.dedupeKey });
+    if (report.kind !== "invalid_card") this.cancelBooking(ref.id);
+    if (fault === "lost_answer") throw new TransientError(`${op}: the answer got lost`);
   }
 
   // ---- messaging + reviews (spec 05 §5.8, spec 09) -----------------------------------

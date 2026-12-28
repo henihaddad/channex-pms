@@ -438,5 +438,11 @@ export const stayState = pgTable(
     updatedBy: text("updated_by"),
     updatedAt: ts("updated_at").notNull().default(now()),
   },
-  (t) => [index("stay_state_booking_idx").on(t.bookingId)],
+  (t) => [
+    index("stay_state_booking_idx").on(t.bookingId),
+    // the few guests who never came, for whoever looks for them among everybody who did
+    index("stay_state_no_show_idx")
+      .on(t.orgId, t.noShowAt)
+      .where(sql`state = 'no_show'`),
+  ],
 );

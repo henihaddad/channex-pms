@@ -64,6 +64,7 @@ import { FolioOperations } from "./folio";
 import { MoneyCard } from "./money-card";
 import { Notes } from "./notes";
 import { PriceLines } from "./price-lines";
+import { CardTold, NoShowTold } from "./tell";
 import { cancellingWords } from "./terms";
 import { Wishes } from "./wishes";
 import { ClashNote, MovedNoteCard } from "./move/notes";
@@ -107,9 +108,10 @@ function range(a: string, d: string, locale: string): string {
 export default async function ReservationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // the reservation and its conversation are separate reads: fetch them together
-  const [t, tm, locale, v, convo] = await Promise.all([
+  const [t, tm, told, locale, v, convo] = await Promise.all([
     getTranslations("reservations"),
     getTranslations("reservations.move"),
+    getTranslations("reservations.tell"),
     getLocale(),
     reservation(id),
     // no `message:read` (or an impersonating operator): the card is left out, the page still works
@@ -219,7 +221,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
     if (e.kind === "expected_again" && !e.byStaff) return by;
     if (e.kind === "paid" || e.kind === "gave_back") return t(`money.list.method.${e.detail}`);
     if (e.kind === "card_refused") return t(`money.refusal.${cardRefusal(e.detail ?? "")}`);
-    if (e.kind === "form_done" || (e.kind === "deposit_left" && !e.byStaff)) return t("tl.guest");
+    if (["form_done", "card_came"].includes(e.kind) || (e.kind === "deposit_left" && !e.byStaff))
+      return t("tl.guest");
     return t(e.byStaff ? "tl.staff" : "tl.automation");
   };
   // these are about one room, and name it when the booking has several
@@ -237,6 +240,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             ? t("tl.messageSentNamed", { name: e.detail })
             : t("tl.messageSent")
           : t(`tl.${e.kind}`, {
+              channel,
               amount: e.amountMinor === null ? "" : exactMoney(e.amountMinor, d.currency, locale),
             }),
       sub: dotted(locale, ofRoom.has(e.kind) && e.detail, eventBy(e), when(e.at)),
@@ -325,6 +329,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
       />
     );
   };
+  const telling = { view: v, name: firstName, channel, say: told, locale };
   const cancelsThere = cancellingWords(d.terms.cancelling, v.today, {
     say: (key, values) => t(`terms.${key}`, values),
     cash: (minor) => exactMoney(minor, d.currency, locale),
@@ -571,17 +576,20 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                       : t("money.balanceRecomputed")}
                   </div>
                 ) : null}
-                <InstrumentPanel
-                  bookingId={d.id}
-                  count={d.instruments.length}
-                  label={t("revealInstrument", { channel })}
-                  currency={d.currency}
-                  locale={locale}
-                  words={{
-                    expires: t("instrument.expires", { expiry: "{expiry}" }),
-                    vcc: t("instrument.vcc", { amount: "{amount}", date: "{date}" }),
-                  }}
-                />
+                <CardTold {...telling}>
+                  <InstrumentPanel
+                    bookingId={d.id}
+                    count={d.instruments.length}
+                    label={t("revealInstrument", { channel })}
+                    currency={d.currency}
+                    locale={locale}
+                    words={{
+                      expires: t("instrument.expires", { expiry: "{expiry}" }),
+                      vcc: t("instrument.vcc", { amount: "{amount}", date: "{date}" }),
+                      refused: t("tell.card.refused"),
+                    }}
+                  />
+                </CardTold>
               </div>
             }
           >
@@ -974,6 +982,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 </div>
               )}
               {firstRoom && d.rooms.length === 1 ? absence(firstRoom, "md") : null}
+              {missed ? <NoShowTold {...telling} guest={guestName} /> : null}
               {!open.cancel ? (
                 // on its last day a channel's stay has its own note above: longer is agreed there
                 open.dates && !direct ? null : (

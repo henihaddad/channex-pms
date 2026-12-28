@@ -101,7 +101,7 @@ class SamplePayoutProvider implements PayoutProvider {
 }
 
 const sampleConnectivity = new SampleProvider();
-const samplePayments = new SamplePaymentProvider();
+export const samplePayments: PaymentProvider = new SamplePaymentProvider();
 export const samplePayouts: PayoutProvider = new SamplePayoutProvider();
 
 export async function connectivityFor(

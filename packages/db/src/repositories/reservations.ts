@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   balanceMinor,
   bookingBalance,
@@ -24,6 +24,7 @@ import {
   roomChargesSql,
   unusedSql,
 } from "./booking-money.js";
+import { CARD_GIVEN } from "./channel-reports.js";
 import {
   ARRIVAL_HOUR,
   openHome,
@@ -357,10 +358,12 @@ export class DrizzleReservationRepository {
       ? (await this.tx.select().from(s.guest).where(eq(s.guest.id, b.guestId)).limit(1))[0]
       : undefined;
     // cards that came with the booking; the one a guest let us keep belongs to the Money card
-    const instruments = await this.tx
-      .select()
-      .from(s.paymentInstrument)
-      .where(and(eq(s.paymentInstrument.bookingId, id), isNull(s.paymentInstrument.customerRef)));
+    const instruments = await rawRows<ReservationDetail["instruments"][number]>(
+      this.tx,
+      sql`select i.id, i.type, i.card_type as "cardType", i.masked_number as "maskedNumber", i.expiry, i.vcc_balance_minor as "vccBalanceMinor", i.vcc_effective_to::text as "vccEffectiveTo",
+          coalesce(${CARD_GIVEN} <= (select max(cr.told_at) from channel_report cr where cr.booking_id = i.booking_id and cr.kind = 'invalid_card'), false) as refused
+        from payment_instrument i where i.booking_id = ${id} and i.customer_ref is null order by ${CARD_GIVEN} desc, i.id desc`,
+    );
     // what happened to the stay besides revisions, for the readable timeline (spec 08 §8.3)
     const events = await rawRows<ReservationDetail["events"][number]>(
       this.tx,
@@ -375,6 +378,10 @@ export class DrizzleReservationRepository {
             from stay_state ss join booking_room br on br.id = ss.booking_room_id left join unit u on u.id = br.assigned_unit_id left join room_type rt on rt.id = br.room_type_id
               cross join lateral (values ('no_show', ss.no_show_at), ('expected_again', ss.expected_again_at)) said(kind, at)
             where ss.booking_id = ${id} and said.at is not null
+          union all select case cr.kind when 'no_show' then 'told_no_show' when 'invalid_card' then 'told_bad_card' else 'told_card_ends_it' end, cr.told_at::text, null, null, cr.asked_by is not null
+            from channel_report cr where cr.booking_id = ${id} and cr.told_at is not null
+          union all select 'card_came', ${CARD_GIVEN}::text, null, null, false from payment_instrument i where i.booking_id = ${id} and i.customer_ref is null
+            and ${CARD_GIVEN} > (select min(cr.told_at) from channel_report cr where cr.booking_id = ${id} and cr.kind = 'invalid_card')
           union all select 'message_sent', ar.executed_at::text, coalesce(r.name, ''), null, false from automation_run ar left join automation_rule r on r.id = ar.rule_id where ar.booking_id = ${id} and ar.state = 'sent'
           union all select case q.kind when 'notice' then 'told_of_charge' when 'deposit' then 'asked_deposit' else 'asked_to_pay' end, q.created_at::text, null, q.amount_minor::float8, q.created_by is not null from payment_request q where q.booking_id = ${id}
           union all select case when pm.amount_minor > 0 then 'paid' else 'gave_back' end, pm.received_at::text, pm.method, abs(pm.amount_minor)::float8, pm.provider_ref is null
@@ -449,15 +456,7 @@ export class DrizzleReservationRepository {
             hasAddress: Boolean(b.addressEnc),
           }
         : null,
-      instruments: instruments.map((i) => ({
-        id: i.id,
-        type: i.type,
-        cardType: i.cardType,
-        maskedNumber: i.maskedNumber,
-        expiry: i.expiry,
-        vccBalanceMinor: i.vccBalanceMinor ?? null,
-        vccEffectiveTo: i.vccEffectiveTo ?? null,
-      })),
+      instruments,
       financials: {
         roomRevenueMinor,
         makeup: priceMakeup({
@@ -1018,6 +1017,10 @@ export interface ReservationDetail {
       | "checked_out"
       | "no_show"
       | "expected_again"
+      | "told_no_show"
+      | "told_bad_card"
+      | "told_card_ends_it"
+      | "card_came"
       | "message_sent"
       | "asked_to_pay"
       | "told_of_charge"
@@ -1053,6 +1056,7 @@ export interface ReservationDetail {
     /** The address or the company they gave for this stay. */
     hasAddress: boolean;
   } | null;
+  /** The cards that came with the booking, the newest first. */
   instruments: Array<{
     id: string;
     type: string;
@@ -1061,6 +1065,8 @@ export interface ReservationDetail {
     expiry: string | null;
     vccBalanceMinor: number | null;
     vccEffectiveTo: string | null;
+    /** The channel was told that it does not work (spec 05 BK-13). */
+    refused: boolean;
   }>;
   financials: {
     roomRevenueMinor: number;

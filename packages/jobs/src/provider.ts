@@ -34,10 +34,11 @@ export function selectProvider(
       kind: "channex",
     };
   }
-  globalThis.__pmsFakeProvider ??= new FakeProvider({
-    seed: Number(env.PMS_FAKE_SEED ?? 1),
-    rules: [],
-  });
+  globalThis.__pmsFakeProvider ??= new FakeProvider(
+    { seed: Number(env.PMS_FAKE_SEED ?? 1), rules: [] },
+    // Channex never counts from the start again: nor do we, on a database that outlives this process
+    Date.now() % 1_000_000_000,
+  );
   if (config.PMS_ENV === "production") throw new Error("CHANNEX_API_KEY is required in production");
   log.warn("connectivity.provider.fake: no CHANNEX_API_KEY, using the in-memory FakeProvider");
   return {

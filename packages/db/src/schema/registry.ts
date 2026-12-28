@@ -38,6 +38,7 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   booking_room: "org",
   booking_room_day: "org",
   payment_instrument: "org",
+  channel_report: "org",
   unit: "org",
   property_template: "org",
   property_provisioning: "org",

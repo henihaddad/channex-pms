@@ -208,6 +208,13 @@ Slack/webhook), each with a link to the drill-down:
   acknowledged before we saw them ([05 BK-10, BK-11](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)):
   critical, raised by the poll that notices it and among the first things on Today, because on the
   channel the guest has a room that the calendar here does not know about;
+- what Booking.com should know and does not ([05
+  BK-13](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)): a no-show
+  that was marked on the evening itself and is not reported the next day (`no_show_not_told`), a
+  report that it refused or never answered when whoever pressed the button had left the page
+  (`channel_not_told`), and a guest whose time to give another card is over (`card_not_replaced`).
+  Each leads to the reservation, where one press settles it, and goes away by itself once it is
+  settled;
 - the same rooms sold twice, or a night booked while it was closed
   ([06 §6.2b](./06-inventory-and-rates.md#62b-double-bookings)): critical, raised with the booking
   that causes it, not by the hourly run;

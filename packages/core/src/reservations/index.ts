@@ -64,6 +64,27 @@ export {
   type CancellingStep,
   type Told,
 } from "./told.js";
+export {
+  anotherCardCame,
+  arrivalDayEnds,
+  channelListens,
+  channelTalk,
+  nextTryAt,
+  noShowCertainUntil,
+  otherCardBy,
+  overtaken,
+  readRefusal,
+  remindersOf,
+  reportWindow,
+  whyNotTell,
+  type ChannelTalk,
+  type EarlierReport,
+  type Reminder,
+  type ReportKind,
+  type ReportState,
+  type SoldStay,
+  type WhyNotTell,
+} from "./channel-reports.js";
 export { rankPlaces, type FreePlace, type StayNeeds } from "./places.js";
 export { stayMovedMessage, type StayMoved } from "./moved-message.js";
 export { keptMinor, priceMakeup, type NamedAmount, type PriceMakeup } from "./price-makeup.js";

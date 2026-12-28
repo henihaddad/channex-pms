@@ -1,10 +1,13 @@
+import { ownBooking } from "@pms/core";
 import type { ReservationDetail } from "@pms/db";
 import type { WayBack } from "@pms/jobs";
 import { exactMoney } from "@/lib/format";
 import { listWords, nightsWords, stretches } from "@/lib/nights";
+import { noShowFee } from "@/server/no-shows";
 import { cameAfterAllAction, noShowAction, type ReservationView } from "../reservations.actions";
-import { CameAfterAllForm, EndStayForm, type EndingMoney } from "./end-stay";
+import { AskFirst, EndStayForm, type EndingMoney, type TellWords } from "./end-stay";
 import { endingWords } from "./ending-words";
+import { lastDay } from "./tell-words";
 
 type T = (key: string, values?: Record<string, string | number>) => string;
 
@@ -61,6 +64,7 @@ export function Absence({
             theirCode(v, room) && t("noShowDoes.code"),
             theirCleaning(v, room) && t("noShowDoes.cleaning"),
             t("noShowDoes.messages"),
+            notTold(v, room, place, { t, channel }),
           ),
           trigger: t(size === "md" ? "noShowConfirm" : "noShow"),
           confirm: t("noShowConfirm"),
@@ -68,6 +72,7 @@ export function Absence({
           done: t("ending.marked"),
           fee: t("ending.noShowFee", { currency: d.currency }),
         })}
+        tell={tellWords(v, room, ending !== null, { t, channel, locale })}
         locale={locale}
         variant={size === "md" ? "secondary" : "ghost"}
         size={size}
@@ -78,7 +83,7 @@ export function Absence({
   }
   if (!back || back.problem) return null;
   return (
-    <CameAfterAllForm
+    <AskFirst
       action={cameAfterAllAction}
       hidden={hidden}
       words={{
@@ -92,13 +97,14 @@ export function Absence({
           cleanedAfter(v, room) && t("cameAfterAll.cleaning"),
           back.newCode && t("cameAfterAll.code"),
         ),
-        money: moneyWords(back.money, { t, channel, locale }),
+        note: moneyWords(back.money, { t, channel, locale }),
         confirm: t("cameAfterAll.confirm"),
         keep: t("cameAfterAll.keep"),
         pending: t("cameAfterAll.doing"),
         done: t("cameAfterAll.done"),
       }}
       size={size}
+      {...(size === "md" ? { className: "w-full" } : {})}
       testId={`came-after-all-${room.id}`}
       {...(place === null ? {} : { label: t("cameAfterAll.named", { room: place }) })}
     />
@@ -135,6 +141,52 @@ const theirCleaning = ({ tasks, detail }: ReservationView, room: Room): boolean 
 const cleanedAfter = ({ detail, today }: ReservationView, room: Room): boolean =>
   room.checkoutDate >= today &&
   (detail.propertyKind === "single_unit" || room.assignedUnitId !== null);
+
+/** Nobody else of the booking is here or still waited for: its channel can be told that nobody came. */
+const isLast = ({ detail }: ReservationView, room: Room): boolean =>
+  detail.rooms.every((r) => r.id === room.id || r.stayState === "no_show");
+
+/** Why the channel does not learn of it: it takes nothing from here, or others of the booking come. */
+function notTold(
+  v: ReservationView,
+  room: Room,
+  place: string | null,
+  { t, channel }: { t: T; channel: string },
+): string | null {
+  if (ownBooking(v.detail.otaName)) return null;
+  if (!v.talk) return t("tell.deaf", { channel });
+  if (v.talk.noShow.whyOnceMissed !== null || isLast(v, room)) return null;
+  return t("tell.group", { channel, room: place ?? "" });
+}
+
+/** The box that tells the channel in the same go: ticked once the day they were to come is over. */
+function tellWords(
+  v: ReservationView,
+  room: Room,
+  collectsHere: boolean,
+  { t, channel, locale }: { t: T; channel: string; locale: string },
+): TellWords | null {
+  const d = v.detail;
+  const talk = v.talk?.noShow;
+  if (!talk || talk.whyOnceMissed !== null || !isLast(v, room)) return null;
+  const tonight = v.today <= d.arrivalDate;
+  const until = lastDay(talk.until, { timezone: d.timezone, locale });
+  return {
+    on: !tonight,
+    box: t("tell.box", { channel }),
+    yes: said(t("tell.does", { channel }), talk.doubtful && t("tell.doubt", { channel })),
+    no: said(tonight && t("tell.tonight"), t("tell.otherwise", { channel, day: until })),
+    fee: collectsHere
+      ? {
+          some: t("tell.fee", { amount: "{amount}" }),
+          none: t("tell.free"),
+          alreadyMinor: noShowFee(v.folios),
+        }
+      : null,
+    waive: collectsHere ? null : { label: t("tell.waive"), hint: t("tell.waiveHint", { channel }) },
+    confirm: t("tell.confirm", { channel }),
+  };
+}
 
 const takenWords = (nights: string[], t: T, locale: string) =>
   t("cameAfterAll.taken", {

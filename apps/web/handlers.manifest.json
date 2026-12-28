@@ -1455,6 +1455,27 @@
     "scope": "property"
   },
   {
+    "file": "src/app/(console)/reservations/[id]/tell.actions.ts",
+    "export": "endForCardAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:cancel"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/tell.actions.ts",
+    "export": "reportCardAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/tell.actions.ts",
+    "export": "tellNoShowAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:check_in_out"
+  },
+  {
     "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
     "export": "loadCheckinBoard",
     "kind": "action",

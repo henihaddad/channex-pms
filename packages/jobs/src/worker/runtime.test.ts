@@ -25,6 +25,12 @@ describe("the scheduler table (spec 04 §4.5)", () => {
     expect(new Set(scheduled).size).toBe(scheduled.length);
   });
 
+  it("stands in the operator's guide, every job of it", () => {
+    const guide = readFileSync(new URL("../../../../docs/operate.md", import.meta.url), "utf8");
+    // the one that only says that the worker is alive has its own place, under "Health"
+    expect(SCHEDULE.map((s) => s.name).filter((j) => !guide.includes(`\`${j}\``))).toEqual([]);
+  });
+
   it("restates the numbers at night, computes alerts every hour and mails reports in the morning", () => {
     const at = (iso: string) => dueJobs(new Date(iso));
     expect(at("2026-12-27T02:45:00Z")).toContain("rollups.nightly");

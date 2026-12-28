@@ -95,7 +95,7 @@ interface Stories {
 }
 
 function pickStories(bookings: readonly SeededBooking[], today: LocalDate): Stories {
-  const live = bookings.filter((b) => !b.stay.cancelled);
+  const live = bookings.filter((b) => !b.stay.cancelled && !b.stay.never);
   const taken = new Set<string>();
   /** The stay closest to the day that suits the story best. */
   const nearest = (
@@ -197,8 +197,9 @@ export async function sampleGuestMoney(
     const plan = direct ? by.direct : isBookingCom(b) ? by.bookingCom : null;
     // a guest who arrives this afternoon pays the city tax this afternoon
     const here =
-      s.arrival.isBefore(today) ||
-      (s.arrival.equals(today) && localToInstant(today.toString(), DOOR, SAMPLE_ZONE) <= nowMs);
+      !s.never &&
+      (s.arrival.isBefore(today) ||
+        (s.arrival.equals(today) && localToInstant(today.toString(), DOOR, SAMPLE_ZONE) <= nowMs));
     if (s.cancelled ? !direct : !plan && !here) continue;
 
     const folioId = Id.next();
@@ -294,7 +295,9 @@ export async function sampleGuestMoney(
       const amountMinor = together.reduce((n, i) => n + i.amountMinor, 0);
       const atBooking = dueOn === bookedOn;
       const due = LocalDate.parse(dueOn);
-      const late = [story.refused, story.waiting, story.unpaid].includes(b.id) && !atBooking;
+      // who never came never answered either
+      const late =
+        s.never || ([story.refused, story.waiting, story.unpaid].includes(b.id) && !atBooking);
       if (card && !atBooking) {
         const told = due.minusDays(NOTICE_DAYS);
         if (told.isAfter(s.bookedOn) && !told.isAfter(until))
@@ -321,7 +324,8 @@ export async function sampleGuestMoney(
             settledAt: iso(morning(day) + 2_000),
           });
         }
-        for (const day of c.asks) letter("ask", amountMinor, morning(day) + 5_000);
+        for (const day of c.asks)
+          letter("ask", amountMinor, Math.max(bookedMs + 60_000, morning(day) + 5_000));
       } else if (!late && (atBooking || !due.isAfter(until))) {
         const asked = atBooking ? bookedMs + 60_000 : morning(dueOn);
         if (!card) letter("ask", amountMinor, asked);

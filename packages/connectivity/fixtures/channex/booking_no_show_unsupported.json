@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "source": "docs",
+    "note": "docs: Bookings Collection \u203a Reporting API. What another channel than Booking.com answers."
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/bookings/0f6b1c5e-0000-4000-8000-0000000a1b0b/no_show"
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "errors": {
+        "code": "method_not_supported",
+        "title": "Method Not Supported"
+      }
+    }
+  }
+}

@@ -15,6 +15,7 @@ import {
   SHIPPED_VIEWS,
 } from "@pms/db";
 import type { ActorCtx } from "../with-permission";
+import { knownThere } from "../channel-reports";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { applyCellEdits, undoOperation } from "../ari";
@@ -377,7 +378,7 @@ export const getReservation = op({
   name: "get_reservation",
   title: "Read a reservation",
   description:
-    "Read one reservation: guest names, party, when they are expected and what they asked for, room and rate plan, meals and promotions the channel sold it with, what cancelling costs there, nightly amounts, its money (what is paid, what is due now and later, the damage deposit), whether it was moved away from the place the channel sold, and its history of changes from the channel.",
+    "Read one reservation: guest names, party, when they are expected and what they asked for, room and rate plan, meals and promotions the channel sold it with, what cancelling costs there, nightly amounts, its money (what is paid, what is due now and later, the damage deposit), whether it was moved away from the place the channel sold, what Booking.com was told about a no-show or a card that does not work and until when it can be (a person does that, on the reservation's page), and its history of changes from the channel.",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -396,6 +397,7 @@ export const getReservation = op({
       channel: d.otaName,
       status: d.status,
       nobodyCame: nobodyCame(d.rooms.map((r) => r.stayState)),
+      channelKnows: await knownThere(ctx, d.id),
       arrival: d.arrivalDate,
       departure: d.departureDate,
       // said last by the channel, by the guest or by the team

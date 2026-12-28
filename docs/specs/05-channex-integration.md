@@ -492,6 +492,39 @@ flowchart TD
   change like any other and stand in the timeline. The time is `booking.arrival_hour`; wishes and
   address are sealed (`wishes_enc`, `address_enc`). A booking made here or on the booking site fills
   the same places. Where it is shown: [08 OPS-9](./08-operations-and-turnover.md#86-the-turnover-board).
+- **BK-13 The channel hears what became of its guest.** Booking.com takes three reports about a
+  reservation (Channex, Bookings Collection, Reporting API: `no_show`, `invalid_card`,
+  `cancel_due_invalid_card`); no other channel has them. Without the first the host pays commission
+  as if somebody had stayed; without the other two a room is kept for somebody who cannot pay for
+  it. Personas: the reservations agent and the owner-operator, who press the button, and `finance`.
+  - *When* (core `reportWindow`, `whyNotTell`; a day begins where the property is). A no-show from
+    the day of arrival on. Channex's page ends the time 48 hours after that day began,
+    [Booking.com's
+    own](https://developers.booking.com/connectivity/docs/reporting-api/b_xml-reporting) 48 hours
+    after the day of departure: it is offered until the later of the two, and after the earlier one
+    with the words that Booking.com may say no. A card that does not work until the day of arrival
+    begins. The guest then has 24 hours to give another one; who booked less than two days before
+    arriving has twelve, or until 15:00 of that day if that is sooner; two are all for ten room
+    nights and more, and nobody has less than two (`otherCardBy`). When that time is over and no
+    other card came, the reservation can be ended because of it.
+  - *A person says it.* The channel and the guest act on it at once and nobody can take it back. So
+    nothing is reported by itself, no API key and no assistant can do it, and what it sets in motion
+    is said before anybody confirms. Where: [08
+    NS-9](./08-operations-and-turnover.md#84c-a-guest-who-never-came) and [08
+    FOL-7](./08-operations-and-turnover.md#89-folios-charges-and-invoices).
+  - *It arrives, or somebody hears that it did not.* The press writes a row of `channel_report`,
+    which is sent once that is committed. A busy channel, a rate limit and an answer that got lost
+    are tried again after 5, 10, 20, 40 and then every 60 minutes (`channel_reports.send`) for as
+    long as there is time. "Earlier than 1 day after the check in", which Booking.com may answer on
+    the day of arrival, waits for midnight. A refusal is final and shown in the channel's own words;
+    "already marked as invalid" is none, because then it knows. A report nobody needs any more is
+    dropped: they came after all, another card came, the reservation is cancelled. What is left for
+    a person to do raises an alert ([11
+    §11.4](./11-dashboards-and-analytics.md#114-alerts-and-anomalies)).
+  - *What it does then comes back as a revision,* like any other change: the reservation ends over
+    there, and `booking.status` changes here when the feed says so, not before. Another card is a
+    revision with another number or expiry; `payment_instrument.given_at` says since when we have
+    it, and a revision that repeats the same card leaves that day alone.
 
 ## 5.7 Unmapped bookings
 

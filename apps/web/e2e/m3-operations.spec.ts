@@ -219,3 +219,71 @@ test("staff booking → turnover task → cleaner completes offline → folio in
   await expect(page.locator("code", { hasText: "booking:read_pii" }).first()).toBeVisible();
   await expect(page.locator("code", { hasText: "access_credential:issue" }).first()).toBeVisible();
 });
+
+/**
+ * Spec 05 BK-13: Booking.com hears of a guest who never came in the same press that marks them, and
+ * of a card that does not work; what it does then arrives like any other change of a booking.
+ */
+test("Booking.com is told of a no-show and of a card that does not work", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const orgId = await signUp(page, `told-${Date.now().toString(36)}`);
+  const hooks = await request.post("/api/v1/test/drain", { data: { orgId } });
+  test.skip(hooks.status() === 404, "test hooks disabled");
+  await page.goto("/properties/new");
+  await page.getByLabel("Property name").fill("Told Flat");
+  await page.getByTestId("create-property").click();
+  await expect(page.getByTestId("property-state")).toBeVisible();
+  await request.post("/api/v1/test/drain", { data: { orgId } });
+  const propertyId = /[0-9a-f-]{36}/.exec(page.url())![0];
+  const channel = async (data: Record<string, unknown>) => {
+    const said = await request.post("/api/v1/test/booking", {
+      data: { propertyId, ...data },
+    });
+    expect(said.status()).toBe(201);
+    return ((await said.json()) as { bookingId: string }).bookingId;
+  };
+  const day = (n: number) => iso(new Date(localToday().getTime() + n * 86_400_000));
+
+  // expected yesterday, still not here: the arrival day is over, so Booking.com is told at once
+  const missed = await channel({
+    ...{ arrival: day(-1), departure: day(2), guest: { name: "Cleo", surname: "Reis" } },
+  });
+  await page.goto(`/reservations/${missed}`);
+  await page.locator('[data-testid^="no-show-"]').first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("checkbox", { name: "Tell Booking.com now" })).toBeChecked();
+  await expect(dialog).toContainText("This cannot be undone");
+  await dialog.locator('[data-testid$="-confirm"]').click();
+  const told = page.getByTestId("channel-told");
+  await expect(told).toContainText("Booking.com knows since");
+  // nobody can take it back any more, because the reservation is ending over there
+  await expect(page.locator('[data-testid^="came-after-all-"]')).toHaveCount(0);
+  await channel({});
+  await page.reload();
+  await expect(page.getByTestId("reservation-detail")).toHaveAttribute("data-status", "cancelled");
+  await expect(told).toContainText("Booking.com has ended this one");
+  await expect(page.getByTestId("timeline")).toContainText("Told Booking.com that nobody came");
+  const seen = await page.request.get(`/api/v1/reservations/${missed}`);
+  expect(await seen.json()).toMatchObject({
+    ...{ nobodyCame: true, status: "cancelled" },
+    channelKnows: { noShow: { state: "told", answer: null }, noShowCanBeToldUntil: null },
+  });
+
+  // a card that is refused: the channel asks the guest for another one, and gives them time
+  const refused = await channel({
+    ...{ arrival: day(20), departure: day(22), card: "4111" },
+    guest: { name: "Otto", surname: "Kern" },
+  });
+  await page.goto(`/reservations/${refused}`);
+  await page.getByTestId("report-card").click();
+  await expect(dialog).toContainText("Booking.com writes to Otto");
+  await page.getByTestId("report-card-confirm").click();
+  const card = page.getByTestId("card-told");
+  await expect(card).toContainText("Booking.com asked Otto for another card");
+  await expect(page.getByTestId("end-for-card")).toHaveCount(0);
+  await card.getByTestId("reveal-card").click();
+  await expect(card).toContainText("reported as invalid");
+});

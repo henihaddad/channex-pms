@@ -35,10 +35,8 @@ import { executePayout, generateStatement, initiatePayout, sendStatement } from 
 import { chunked } from "./bulk.js";
 import { samplePayouts } from "./sandbox.js";
 import { samplePhotos } from "./cover.js";
+import { BOOKING_COM, neverCame, sampleCards, sampleNoShow } from "./booking-com.js";
 import { sampleGuestMoney } from "./guest-money.js";
-
-/** The word on a card beside a router that does not exist, so that guests of the sample can be told one. */
-const SAMPLE_WIFI = "sardinha-2026";
 import { NEGLECTED, NOT_ON_BOOKING, sampleOversights } from "./oversights.js";
 import { samplePriceRules } from "./price-rules.js";
 import { sampleForms, sampleTold } from "./told.js";
@@ -81,6 +79,8 @@ export interface SampleWorkspace {
 }
 
 const DAY = 86_400_000;
+/** The word on a card beside a router that does not exist, so that guests of the sample can be told one. */
+const SAMPLE_WIFI = "sardinha-2026";
 /** A year back, so every report has last year's month to compare with. */
 const HISTORY_DAYS = 365;
 const FUTURE_DAYS = 160;
@@ -148,6 +148,8 @@ interface Stay {
   guest: (typeof SAMPLE_GUESTS)[number];
   bookedOn: LocalDate;
   cancelled: boolean;
+  /** Was to come yesterday, and never did. */
+  never?: true;
   adults: number;
   children: number;
 }
@@ -168,6 +170,7 @@ interface Made {
 
 export interface SeededBooking {
   id: string;
+  roomId: string;
   channexBookingId: string;
   stay: Stay;
   totalMinor: number;
@@ -196,6 +199,7 @@ export async function createSampleWorkspace(
   const hoursAgo = (h: number): string => new Date(nowMs - h * 3_600_000).toISOString();
 
   const listings: Array<{ propertyId: string } & Pick<SampleListing, "group" | "title">> = [];
+  let missed: SeededBooking | undefined;
   const counts = await asSystem(deps.db, orgId, async (tx) => {
     const identity = new DrizzleIdentityRepository(tx);
     await identity.createOrganization({
@@ -588,8 +592,16 @@ export async function createSampleWorkspace(
       }
     }
     stays.push(changedTheirMind(made[3]!, today));
+    const absent = neverCame(stays, today, (s) => s.listing.title !== NOT_ON_BOOKING);
+    if (absent)
+      Object.assign(absent, {
+        never: true,
+        channel: CHANNELS.find((c) => c.name === BOOKING_COM)!,
+      } satisfies Partial<Stay>);
     const bookings = await insertStays(tx, deps, orgId, stays, today, nowMs, rand);
+    missed = bookings.find((b) => b.stay.never);
     await sampleGuestMoney(tx, orgId, bookings, { today, nowMs, rand });
+    await sampleCards(tx, orgId, bookings, { today, nowMs, by: input.userId });
     await sampleForms(tx, deps, orgId, { userId: input.userId, today, filledIn: hoursAgo(20) });
 
     // availability = rooms minus booked nights. Counted here, not by the database: it would look
@@ -737,7 +749,7 @@ export async function createSampleWorkspace(
 
     // ---- conversations and reviews -------------------------------------------------------------
     const messaging = new DrizzleMessagingRepository(tx, orgId, deps.crypto);
-    const live = bookings.filter((b) => !b.stay.cancelled);
+    const live = bookings.filter((b) => !b.stay.cancelled && !b.stay.never);
     const isDirect = (b: (typeof live)[number]) => b.stay.channel.name === "direct";
     const used = new Set<string>();
     const pools = {
@@ -820,6 +832,7 @@ export async function createSampleWorkspace(
     for (const m of made) listings.push({ propertyId: m.propertyId, ...m.listing });
     return { properties: made.length, bookings: bookings.length, threads };
   });
+  if (missed) await sampleNoShow(deps, orgId, missed, input.userId);
   await samplePriceRules(deps, orgId, listings, input.userId);
 
   // the dashboards read rollups, exactly as they do for a real portfolio
@@ -1100,7 +1113,7 @@ async function insertStays(
         status: s.cancelled ? "cancelled" : "confirmed",
       });
     // whoever came on an earlier day was checked in, and out again; today is for whoever tries this
-    if (!s.cancelled && s.arrival.isBefore(today)) {
+    if (!s.cancelled && !s.never && s.arrival.isBefore(today)) {
       const left = s.departure.isBefore(today);
       const at = (day: LocalDate, hhmm: string, spreadMin: number) =>
         new Date(
@@ -1115,7 +1128,7 @@ async function insertStays(
         ...(left ? { checkedOutAt: at(s.departure, "09:10", 110) } : {}),
       });
     }
-    out.push({ id, channexBookingId, stay: s, totalMinor: total, bookedAt: insertedAt });
+    out.push({ id, roomId, channexBookingId, stay: s, totalMinor: total, bookedAt: insertedAt });
   }
   await chunked(guests, 200, (x) => tx.insert(schema.guest).values(x));
   await chunked(bookings, 200, (x) => tx.insert(schema.booking).values(x));

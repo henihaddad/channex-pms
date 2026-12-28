@@ -1,7 +1,7 @@
 import type { AlertRow } from "@pms/db";
 import type { ChannelKey } from "@pms/core";
 import { channelNameOf } from "@/lib/channels";
-import { money, percent, stay } from "@/lib/format";
+import { dayInText, money, percent, stay } from "@/lib/format";
 import { listWords, nightsWords, stretches } from "@/lib/nights";
 
 /** What `getTranslations("alertsPage")` can do. */
@@ -42,6 +42,11 @@ function valuesOf(facts: AlertRow["facts"], locale: string): Record<string, stri
     });
   if (typeof facts.channel === "string") v.channel = channelNameOf(facts.channel as ChannelKey);
   if ("what" in facts) Object.assign(v, missingBooking(facts, locale));
+  if ("arrival" in facts && "departure" in facts)
+    v.stay = stay(String(facts.arrival), String(facts.departure), locale);
+  if ("last" in facts) v.last = dayInText(String(facts.last), locale);
+  // a channel answers in English, whichever way the sentence around it runs
+  if ("answer" in facts) v.answer = `\u2068${String(facts.answer)}\u2069`;
   if ("pct" in facts) v.pct = pct(facts.pct);
   if ("cancelled" in facts) v.usual = pct(facts.usual);
   if ("statementMinor" in facts) {

@@ -34,8 +34,8 @@ const refuse = (): Promise<never> =>
  * The provider behind a sample portfolio (spec 12 §12.3b). It is the one place where "nothing
  * leaves the building" is decided:
  *
- * - what a person says (messages, review replies) is accepted and goes nowhere, so the inbox
- *   behaves the way it will with a real guest;
+ * - what a person says (messages, review replies, that a guest never came) is accepted and goes
+ *   nowhere, so the product behaves the way it will with a real guest;
  * - what the outside world would tell us (bookings, threads, reviews, requests) is always empty;
  * - anything that would create or change something at Channex or on a channel is refused.
  */
@@ -55,6 +55,9 @@ export class SampleProvider implements ConnectivityProvider {
     return Promise.resolve();
   }
   respondToReview(): Promise<void> {
+    return Promise.resolve();
+  }
+  reportBooking(): Promise<void> {
     return Promise.resolve();
   }
   reviewGuest(): Promise<void> {

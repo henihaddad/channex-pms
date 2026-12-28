@@ -29,6 +29,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { watchChannelReports } from "./channel-reports.js";
 import { watchDoubleBookings } from "./double-bookings.js";
 
 export interface AnalyticsDeps {
@@ -284,6 +285,9 @@ export async function computeAlerts(
     const doubles = await watchDoubleBookings(tx, orgId, deps.clock.now().epochMilliseconds, true);
     raised += doubles.raised;
     resolved += doubles.resolved;
+    const reports = await watchChannelReports(tx, orgId, deps.clock);
+    raised += reports.raised;
+    resolved += reports.resolved;
     if (raised > 0) deps.log.info({ orgId, raised, resolved }, "alerts.computed");
     return { raised, resolved };
   });

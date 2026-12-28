@@ -357,7 +357,10 @@
           "double_booking": "{n} double bookings to settle",
           "booked_while_closed": "{n} stays on nights that were closed",
           "booking_not_taken": "{n} reservations are not in your calendar",
-          "bookings_taken_elsewhere": "Another program gets the reservations of {n} listings first"
+          "bookings_taken_elsewhere": "Another program gets the reservations of {n} listings first",
+          "no_show_not_told": "{n} no-shows the channel does not know about",
+          "channel_not_told": "{n} requests a channel did not take in",
+          "card_not_replaced": "{n} reservations without a card that works"
         },
         "giveBack": "Give {amount} back to a guest",
         "giveBackMore": "{n, plural, one {# guest gets} other {# guests get}} money back",
@@ -2111,7 +2114,11 @@
       "arrivalChanged": "Expected at {time}",
       "wishesChanged": "Asks for something else",
       "no_show": "Marked as a no-show",
-      "expected_again": "Expected after all"
+      "expected_again": "Expected after all",
+      "told_no_show": "Told {channel} that nobody came",
+      "told_bad_card": "Told {channel} that the card does not work",
+      "told_card_ends_it": "Told {channel} to cancel because of the card",
+      "card_came": "Another card came"
     },
     "turnover": {
       "title": "Turnover",
@@ -2547,7 +2554,77 @@
         "unknown_stay": "This stay has changed in the meantime. Load the page again.",
         "cancelled": "This reservation has been cancelled in the meantime.",
         "early": "Their day has not come yet: a guest can be marked as a no-show from the arrival day on.",
-        "arrived": "They have checked in by now."
+        "arrived": "They have checked in by now.",
+        "told": "The channel knows that nobody came and ends this reservation. Make a new one for them."
+      }
+    },
+    "tell": {
+      "box": "Tell {channel} now",
+      "does": "{channel} cancels the reservation and writes to the guest. This cannot be undone.",
+      "fee": "It takes commission on the fee of {amount}.",
+      "free": "Without a fee it takes no commission.",
+      "doubt": "They were expected more than two days ago, so {channel} may say no.",
+      "otherwise": "If {channel} is not told by {day}, you pay commission as if they had stayed.",
+      "tonight": "They could still come tonight, so you may want to wait. We remind you tomorrow.",
+      "waive": "Waive the no-show fee",
+      "waiveHint": "The guest pays nothing for it, and {channel} takes no commission.",
+      "confirm": "Mark and tell {channel}",
+      "group": "{channel} can be told from here once nobody of the booking comes. If only {room} stays empty, report it in its extranet.",
+      "deaf": "{channel} does not learn of this from here.",
+      "title": "Tell {channel} that nobody came?",
+      "button": "Tell {channel}",
+      "again": "Try again",
+      "later": "Not now",
+      "telling": "Telling {channel}…",
+      "notYet": "{channel} does not know yet that nobody came. Tell it by {day}, or you pay commission as if they had stayed.",
+      "tooLate": "The time to tell {channel} that nobody came is over. If it charges commission, ask about it in its extranet.",
+      "known": "{channel} knows since {when} that nobody came.",
+      "knownFree": "No fee, so no commission.",
+      "knownFee": "It takes commission on the no-show fee.",
+      "ends": "It cancels the reservation, which shows here by itself.",
+      "waiting": "{channel} has not answered yet. Next try: {when}.",
+      "no": "{channel} says no: “{answer}”",
+      "noDoubt": "It may know all the same, from an earlier try that got no answer. Look in its extranet.",
+      "byHand": "You can still do it in its extranet.",
+      "silent": "{channel} did not answer while there was time. Look in its extranet whether it knows.",
+      "instead": "If they come after all, make a new reservation for them: {channel} has ended this one.",
+      "makeNew": "New reservation",
+      "card": {
+        "button": "Report invalid card",
+        "either": "Report this one too",
+        "title": "Tell {channel} that the card does not work?",
+        "does": "{channel} writes to {name} and asks for another card.",
+        "time": "There is time until {until}. If none comes, you can cancel the reservation here because of the card.",
+        "confirm": "Ask for another card",
+        "asked": "{channel} asked {name} for another card on {when}. There is time until {until}.",
+        "none": "The time for another card ended on {until}, and none came.",
+        "came": "Another card came on {when}.",
+        "end": "Cancel because of the card",
+        "endTitle": "Cancel this reservation because of the card?",
+        "endDoes": "{channel} cancels the reservation and tells {name}. This cannot be undone.",
+        "endNights": "The nights go back on sale as soon as its cancellation is here.",
+        "endConfirm": "Cancel reservation",
+        "ending": "{channel} knows and cancels the reservation, which shows here by itself.",
+        "refused": "reported as invalid"
+      },
+      "outcome": {
+        "told": "{channel} knows.",
+        "waiting": "{channel} does not answer yet. We keep trying.",
+        "late": "It is too late to tell {channel} from here.",
+        "dropped": "This reservation has changed in the meantime."
+      },
+      "why": {
+        "deaf": "{channel} cannot be told from here.",
+        "over": "This reservation has been cancelled in the meantime.",
+        "expected": "Somebody of this booking is here or still expected.",
+        "no_card": "There is no card on this reservation that you could charge.",
+        "early": "Their day has not come yet.",
+        "late": "It is too late to tell {channel} from here. Do it in its extranet.",
+        "asked": "{channel} is being told already.",
+        "told": "{channel} knows already.",
+        "not_reported": "Say first that the card does not work.",
+        "guests_turn": "The guest still has time to give another card.",
+        "unknown_stay": "This stay has changed in the meantime. Load the page again."
       }
     }
   },
@@ -3616,7 +3693,10 @@
       "double_booking": "Double booking",
       "booked_while_closed": "Booked while closed",
       "booking_not_taken": "Reservation missing here",
-      "bookings_taken_elsewhere": "Another program gets reservations first"
+      "bookings_taken_elsewhere": "Another program gets reservations first",
+      "no_show_not_told": "No-show not told to the channel",
+      "channel_not_told": "Channel did not take it in",
+      "card_not_replaced": "No other card from the guest"
     },
     "actionedOf": "actioned",
     "text": {
@@ -3671,6 +3751,18 @@
       "bookings_taken_elsewhere": {
         "title": "{n, plural, one {A reservation had not reached us} other {# reservations had not reached us}}",
         "detail": "{n, plural, one {It is} other {They are}} in your calendar now. Another program connected to this listing gets reservations before us, often the one you used before. Disconnect it there. Until then we look for missing reservations every hour."
+      },
+      "no_show_not_told": {
+        "title": "{channel} does not know about a no-show: {stay}",
+        "detail": "Tell it by {last}, or you pay commission as if the guest had stayed. One press on the reservation does it."
+      },
+      "channel_not_told": {
+        "title": "{report, select, no_show {{channel} did not take in a no-show} invalid_card {{channel} did not ask for another card} other {{channel} did not cancel because of the card}}: {stay}",
+        "detail": "{why, select, late {It never answered in time.} other {It says: “{answer}”}} Do it in its extranet."
+      },
+      "card_not_replaced": {
+        "title": "No other card came for a reservation: {stay}",
+        "detail": "{channel} asked the guest for one, and the time is over. On the reservation you can cancel because of the card, or wait a little longer."
       }
     }
   },

@@ -18,6 +18,7 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { channelEnded } from "./channel-reports.js";
 import { leaveTakenUnits, noteHereSince } from "./moves.js";
 import { absentRooms, writeAbsence } from "./no-shows.js";
 import { enqueueOutbox } from "./outbox.js";
@@ -227,7 +228,8 @@ export class DrizzleBookingRepository implements BookingRepository {
               .returning({ id: s.booking.id });
       if (written.length === 0) throw new ProjectionConflict(rev.bookingId);
       await this.writeRooms(bookingId, p, input.now);
-      if (rev.guarantee) await this.saveCard(bookingId, rev.guarantee);
+      if (rev.guarantee) await this.saveCard(bookingId, rev.guarantee, input.now);
+      if (p.status === "cancelled") await channelEnded(this.tx, bookingId, input.now);
     }
     const revisionId = Id.next();
     await this.tx.insert(s.bookingRevision).values({
@@ -353,11 +355,13 @@ export class DrizzleBookingRepository implements BookingRepository {
   /**
    * The card as the channel masks it (BK-7). Every revision repeats it, so it is one row per card,
    * not one per revision, and what a virtual card still holds and until when follows the channel:
-   * a virtual card nobody charged in time is money lost.
+   * a virtual card nobody charged in time is money lost. The same number with another expiry is
+   * another card: the guest was asked for one that works, and gave it now (BK-13).
    */
   private async saveCard(
     bookingId: string,
     card: NonNullable<BookingRevisionPayload["guarantee"]>,
+    now: string,
   ): Promise<void> {
     const vcc = card.virtualCard;
     // a card without a number is still a card on file; the empty string is not a masked number
@@ -372,7 +376,10 @@ export class DrizzleBookingRepository implements BookingRepository {
     };
     const known = await this.tx
       .update(s.paymentInstrument)
-      .set(values)
+      .set({
+        ...values,
+        givenAt: sql`case when ${s.paymentInstrument.expiry} is distinct from ${values.expiry} then ${now}::timestamptz else ${s.paymentInstrument.givenAt} end`,
+      })
       .where(
         and(
           eq(s.paymentInstrument.bookingId, bookingId),
@@ -389,6 +396,7 @@ export class DrizzleBookingRepository implements BookingRepository {
         bookingId,
         maskedNumber,
         ...values,
+        givenAt: now,
       });
   }
 

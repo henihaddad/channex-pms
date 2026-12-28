@@ -217,7 +217,7 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | `automation.run` | medium | Scheduled guest messaging. Price rules run on the `system` queue (`yield.evaluate`, [06 §6.5](./06-inventory-and-rates.md)). |
 | `reconcile.ari` | low | Comparing a property's calendar with the channel's: every night, on request, and when a webhook reports a change that was not ours. |
 | `reports.build` | low | Aggregate rollups and reports by email: `reports.scheduled` runs every hour and sends those whose morning has come where the property is ([11 §11.3](./11-dashboards-and-analytics.md#113-report-catalogue) REP-6). |
-| `system` | low | What runs on the clock: `yield.evaluate`, `alerts.compute`, `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), `ops.replan` (03:20, every turnover planned again, [08 OPS-3](./08-operations-and-turnover.md#86-the-turnover-board)), `payments.collect` (hourly, :15) and `payments.sweep` (every minute, [10 §10.4d](./10-booking-engine.md#104d-collecting)). Also the net under the other queues: `ari.sweep` (every five minutes) and `events.sweep` (every fifteen, [05 §5.4.4](./05-channex-integration.md#544-concurrency-ordering-and-rate-limits)). |
+| `system` | low | What runs on the clock: `yield.evaluate`, `alerts.compute`, `availability.recount` (03:10, every place counted again, [05 §5.4.2](./05-channex-integration.md#542-availability-is-derived-not-typed)), `ops.replan` (03:20, every turnover planned again, [08 OPS-3](./08-operations-and-turnover.md#86-the-turnover-board)), `payments.collect` (hourly, :15) and `payments.sweep` (every minute, [10 §10.4d](./10-booking-engine.md#104d-collecting)). Also the net under the other queues: `ari.sweep` (every five minutes) and `events.sweep` (every fifteen, [05 §5.4.4](./05-channex-integration.md#544-concurrency-ordering-and-rate-limits)), and `channel_reports.send` (every five minutes: what Booking.com has not answered yet, [05 BK-13](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)). |
 | `notify.deliver` | high | Email/push/webhook fan-out. |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
 
@@ -303,7 +303,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   | `PUT /api/v1/ari/min-stay` | `ari:update_restriction` | `set_min_stay` |
   | `POST /api/v1/ari/bulk/{id}/undo` (`propertyId` in the query or the body) | `ari:bulk_execute` | `undo_change` |
   | `GET /api/v1/reservations` (views, filters, `q`; `nobodyCame` on each, `status=no_show` for those) | `booking:read` | `list_reservations` |
-  | `GET /api/v1/reservations/{id}` (with when the guests come, what they asked for and on which terms they booked, [05 BK-12](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)) | `booking:read` | `get_reservation` |
+  | `GET /api/v1/reservations/{id}` (with when the guests come, what they asked for, on which terms they booked, and what Booking.com knows about a no-show or their card, [05 BK-12, BK-13](./05-channex-integration.md#56-booking-ingestion-and-the-acknowledgement-loop)) | `booking:read` | `get_reservation` |
   | `POST /api/v1/reservations` (direct booking; `expectedAt`, `askedFor`) | `booking:create` | `create_reservation` |
   | `PUT /api/v1/reservations/{id}/arrival-time` (`expectedAt` "HH:MM", or null) | `note:create` | `set_arrival_time` |
   | `POST /api/v1/reservations/{id}/cleaner-notes` ([08 OPS-9](./08-operations-and-turnover.md#86-the-turnover-board)) | `note:create` | `tell_cleaners` |
@@ -357,7 +357,9 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   card is kept, not which one. Charging a card, recording a payment, giving money back and settling a
   deposit have no operation: they stay with a person who proves who they are (step-up,
   [02 §2.8](./02-personas-and-rbac.md#28-service-accounts)), and every answer carries the link to the
-  page where that is done.
+  page where that is done. Telling Booking.com that a guest never came or that a card does not work
+  has none either, because nobody can take it back: `channelKnows` says what it knows and until when it
+  can be told.
 
   Range edits take `firstNight` and `lastNight`, both included, because that is how a host
   says it; core `nightRange` turns them into the half-open `DateRange` (rule 5), refuses
