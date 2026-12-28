@@ -48,6 +48,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Mails to the team always came in English, whatever language somebody read the console in (personas:
+  everybody of the team, spec 02 and 13 §13.8): the language chosen in the header stayed in the browser,
+  sign-up did not keep it and an invitation set English. The account now keeps the language somebody
+  signs up, accepts an invitation or signs in with, and the one they choose later. Invitations and
+  refusals ("those nights are taken") come in the language on the screen as well when the browser
+  decides it, not only once it was picked in the header.
+
 - The nightly comparison with the channels called every night different, because Channex also
   answers with the rules nobody set (`max_stay: 0`) and with two minimum stays for our one (personas:
   the revenue manager and the operator who reads Sync health, spec 02 and 05 §5.4.6). Sync health

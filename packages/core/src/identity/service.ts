@@ -350,7 +350,7 @@ export class IdentityService {
   /** Accept as an existing or new user; the intended grant is created for the accepting user. */
   async acceptInvitation(
     token: string,
-    acceptor: { name: string; password?: string; deviceFingerprint: string },
+    acceptor: { name: string; password?: string; locale?: string; deviceFingerprint: string },
   ): Promise<Result<{ user: User; grant: GrantRecord; tokens: IssuedTokens }>> {
     const invitation = await this.deps.repo.findInvitationByTokenHash(
       this.deps.crypto.sha256Hex(token),
@@ -374,7 +374,7 @@ export class IdentityService {
         id: Id.next(),
         email: invitation.email,
         name: acceptor.name,
-        locale: "en",
+        locale: acceptor.locale ?? "en",
         passwordHash: await this.deps.hasher.hash(acceptor.password),
         totpSecretSealed: null,
         totpEnabled: false,

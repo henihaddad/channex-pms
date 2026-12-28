@@ -230,9 +230,11 @@ describe("IdentityService", () => {
     const acc = await svc.acceptInvitation(inv.value.token, {
       name: "Bob",
       password: "a strong password!",
+      // the page they accept it on: mails to the team come in it from now on (spec 13 §13.8)
+      locale: "fr",
       deviceFingerprint: "d",
     });
-    expect(acc.ok).toBe(true);
+    expect(acc.ok && acc.value.user.locale).toBe("fr");
     expect(
       repo.grants.find((g) => g.subjectId === (acc.ok ? acc.value.user.id : "")),
     ).toMatchObject({ roleKey: "property_manager" });

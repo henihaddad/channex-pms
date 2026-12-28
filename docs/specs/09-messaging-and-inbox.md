@@ -531,7 +531,8 @@ be read ([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-t
 - A notice goes to the person it names (the assigned cleaner), or to the people closest to the
   property: its own managers and coordinators first, then portfolio managers, and the owner of the
   account only when there is nobody else. One leak does not wake ten people.
-- Each person gets it once, in the language of their account (English, French, Arabic), with a
+- Each person gets it once, in the language of their account (English, French, Arabic;
+  [13 §13.8](./13-nfr-security-compliance.md#138-accessibility-i18n-and-usability)), with a
   button to the place in the console where they can act. A worker that was away for more than two days
   does not send what it finds out about late. A notice carries property names, dates and
   times, and the guest's sentence for a reported problem; never a guest's contact details.

@@ -149,7 +149,9 @@ managed Postgres).
   ([06 §6.2](./06-inventory-and-rates.md#62-the-calendar-grid)).
 - i18n from day one: externalised strings, ICU pluralisation, locale-aware dates,
   numbers and currencies, RTL layout support, and per-user locale independent of
-  property locale. An interface language is offered only once its catalogue is complete:
+  property locale: a browser starts in its own language, the header changes it, and the account
+  keeps the one somebody signed in with or chose last, because mails to the team come in it
+  ([09 §9.12](./09-messaging-and-inbox.md#912-team-notices-and-emails)). An interface language is offered only once its catalogue is complete:
   today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23).
   Single-key shortcuts can be switched off per device (WCAG 2.1.4). French typography (the space
   that must not break before a colon, a question mark or a closing guillemet) is added when the

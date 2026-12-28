@@ -3,7 +3,8 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { LOCALES } from "@/i18n/request";
-import { COOKIES } from "@/server/session";
+import { keepLanguage } from "@/server/auth-flows";
+import { COOKIES, currentSession } from "@/server/session";
 import { publicAction } from "@/server/public";
 
 /** The console's language, per user and browser (spec 13 §13.8), chosen from the header. */
@@ -17,5 +18,7 @@ export const setLocaleAction = publicAction<[FormData], void>("auth", async (fd)
     path: "/",
     maxAge: 60 * 60 * 24 * 365,
   });
+  const session = await currentSession();
+  if (session) await keepLanguage({ id: session.userId }, locale);
   revalidatePath("/", "layout");
 });
