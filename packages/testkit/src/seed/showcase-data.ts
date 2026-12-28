@@ -3,6 +3,7 @@
  * invented: no real guest, owner or address. Kept apart from the seeding code so the copy
  * can be edited without reading SQL.
  */
+import type { CleanerLanguage } from "@pms/core";
 
 export interface ShowcaseProperty {
   key: string;
@@ -33,6 +34,8 @@ export interface ShowcaseProperty {
   }>;
   scene: "city" | "coast" | "forest" | "cliff";
   guide: "full" | "partial" | "none";
+  /** The listing that is sold as a whole and has these rooms in it (spec 06 §6.7b). */
+  partOf?: string;
 }
 
 export const SHOWCASE_PROPERTIES: readonly ShowcaseProperty[] = [
@@ -155,6 +158,48 @@ export const SHOWCASE_PROPERTIES: readonly ShowcaseProperty[] = [
     roomTypes: [{ title: "Whole villa", count: 1, adults: 10, children: 2, priceFactor: 1 }],
     scene: "cliff",
     guide: "full",
+  },
+  {
+    key: "lagos_ground",
+    title: "Cliff Villa, Ground Floor",
+    kind: "single_unit",
+    city: "Lagos",
+    street: "Estrada da Falésia 21, ground floor",
+    postcode: "8600-006",
+    lat: "37.0890",
+    lng: "-8.6690",
+    description: "Two bedrooms of the villa with a kitchen of their own, a step from the pool.",
+    attributes: ["pool", "parking", "air_conditioning"],
+    baseMinor: 21000,
+    weekendMinor: 3000,
+    minStay: 3,
+    demand: 0.3,
+    channels: ["AirBNB", "direct"],
+    roomTypes: [{ title: "Ground floor", count: 1, adults: 4, children: 1, priceFactor: 1 }],
+    scene: "cliff",
+    guide: "partial",
+    partOf: "lagos",
+  },
+  {
+    key: "lagos_upper",
+    title: "Cliff Villa, Upper Floor",
+    kind: "single_unit",
+    city: "Lagos",
+    street: "Estrada da Falésia 21, upper floor",
+    postcode: "8600-006",
+    lat: "37.0890",
+    lng: "-8.6690",
+    description: "Three bedrooms and the terrace of the villa, with the sea in every window.",
+    attributes: ["sea_view", "pool", "parking", "air_conditioning"],
+    baseMinor: 29000,
+    weekendMinor: 4500,
+    minStay: 3,
+    demand: 0.25,
+    channels: ["AirBNB", "direct"],
+    roomTypes: [{ title: "Upper floor", count: 1, adults: 6, children: 1, priceFactor: 1 }],
+    scene: "cliff",
+    guide: "partial",
+    partOf: "lagos",
   },
   {
     key: "baixa",
@@ -477,7 +522,91 @@ export const SHOWCASE_GUIDE: Record<string, { body: string; fields?: Record<stri
 
 export const SHOWCASE_TEAM = [
   { role: "property_manager", name: "Rui Tavares", email: "rui" },
-  { role: "accountant", name: "Ivone Prates", email: "ivone" },
+  { role: "finance", name: "Ivone Prates", email: "ivone" },
   { role: "cleaner", name: "Dulce Amaral", email: "dulce" },
   { role: "cleaner", name: "Nuno Bastos", email: "nuno" },
 ] as const;
+
+/** Cleaners without an account: each works from a link, in their own language. */
+export const SHOWCASE_CLEANERS: ReadonlyArray<{
+  key: string;
+  name: string;
+  email: string | null;
+  /** With the country code, digits only. */
+  phone: string | null;
+  language: CleanerLanguage;
+}> = [
+  {
+    key: "rosa",
+    name: "Rosa Almeida",
+    email: "rosa@example.com",
+    phone: "351910000901",
+    language: "pt",
+  },
+  { key: "karim", name: "Karim Haddou", email: null, phone: "351910000902", language: "ar" },
+];
+
+/** Who cleans a home as a rule (a cleaner above, or somebody of the team), and how they get in. */
+export const SHOWCASE_WAYS_IN: Readonly<Record<string, { by: string; access: string }>> = {
+  alfama: {
+    by: "dulce",
+    access: "Blue door next to the bakery, second floor. The linen is in the hall cupboard.",
+  },
+  chiado: {
+    by: "rosa",
+    access: "The key box is behind the drainpipe, code 4410. Third floor, take the lift.",
+  },
+  principe: {
+    by: "rosa",
+    access: "Go through the garden gate, it is never locked. The spare key hangs in the shed.",
+  },
+  cascais: {
+    by: "nuno",
+    access: "The gate opens with the remote from the office. Cleaning things are in the garage.",
+  },
+  sintra: {
+    by: "karim",
+    access: "Park in front of the wall. The key is in the box by the well, code 2710.",
+  },
+  lagos: {
+    by: "nuno",
+    access: "Ring the caretaker, house 19. The pool room is locked with the small key.",
+  },
+  lagos_ground: { by: "nuno", access: "The door by the pool. The key is with the caretaker." },
+  lagos_upper: { by: "nuno", access: "The outside stairs. The key is with the caretaker." },
+  baixa: {
+    by: "dulce",
+    access: "Start on the first floor. The trolley is in the room next to the lift.",
+  },
+  ericeira: {
+    by: "karim",
+    access: "The key box is at the bicycle stand, code 1700. Sand goes out before the mop.",
+  },
+};
+
+/** Where the guests of a country come from, for the forms of the online check-in. */
+export const SHOWCASE_TOWNS: Readonly<Record<string, string>> = {
+  AT: "Graz",
+  BE: "Gent",
+  BR: "Recife",
+  CZ: "Brno",
+  DE: "Bremen",
+  DK: "Aarhus",
+  DZ: "Oran",
+  ES: "Zaragoza",
+  FR: "Nantes",
+  GB: "Leeds",
+  IE: "Galway",
+  IN: "Pune",
+  IS: "Akureyri",
+  IT: "Bologna",
+  JP: "Sendai",
+  MA: "Fes",
+  NL: "Utrecht",
+  NO: "Bergen",
+  PL: "Lublin",
+  RO: "Cluj-Napoca",
+  SE: "Uppsala",
+  TN: "Sfax",
+  US: "Portland",
+};

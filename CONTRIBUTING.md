@@ -71,10 +71,11 @@ pnpm format          # Prettier
 ```
 
 To work on a screen with something in it, fill the local database with an invented portfolio
-(eight listings, a year of prices, months of bookings, conversations, reviews and owners):
+(ten listings, a year of prices, months of bookings, and every feature switched on and used). It
+takes about half a minute:
 
 ```sh
-pnpm --filter @pms/testkit showcase     # prints the sign-in; add a number for another account
+pnpm --filter @pms/testkit showcase     # prints the sign-in and the pages to open; add a number for another account
 ```
 
 `packages/core` is framework-free by lint rule; the worker is a separate process; every Server

@@ -1,7 +1,10 @@
+import { FakeProvider } from "@pms/connectivity";
 import {
   bookingReference,
   channelKey,
   FakeClock,
+  FakeLockProvider,
+  FakePaymentProvider,
   Id,
   IdentityService,
   LocalDate,
@@ -23,6 +26,7 @@ import {
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
   rawRows,
+  saveCombinedParts,
   schema,
   sql,
   withTenant,
@@ -35,6 +39,7 @@ import {
   generateDueStatements,
   nightlyRollups,
   recomputeAvailability,
+  runAutopilot,
 } from "@pms/jobs";
 import {
   argon2Hasher,
@@ -53,12 +58,31 @@ import {
   SHOWCASE_THREADS,
   type ShowcaseProperty,
 } from "./showcase-data.js";
+import type { Kit, Listing, MadeBooking } from "./showcase-kit.js";
+import {
+  recount,
+  seedPaymentLinks,
+  seedPayments,
+  seedQuotes,
+  SHOWCASE_TAXES,
+} from "./showcase-money.js";
+import {
+  pagesToTry,
+  seedAirbnbRequests,
+  seedCalendarLink,
+  seedOwnerPortal,
+  seedPriceHistory,
+  seedStays,
+} from "./showcase-stays.js";
+import { seedPast } from "./showcase-past.js";
+import { hireCleaners, suggestPrices, switchEverythingOn } from "./showcase-switches.js";
 
 /**
- * The showcase portfolio: eight invented listings in Portugal with a year of prices, months of
- * bookings, conversations, reviews, cleaners and owners. For screenshots, demos and design
- * review; it writes to whatever database it is given and calls nothing outside it. Every number
- * comes from one seed, so two runs with the same clock draw the same calendar.
+ * The showcase portfolio: ten invented listings in Portugal with a year of prices, months of
+ * bookings, conversations, reviews, cleaners and owners, and every feature a host can switch on
+ * switched on. For screenshots, demos and design review; it writes to whatever database it is
+ * given and calls nothing outside it. Every number comes from one seed, so two runs with the
+ * same clock draw the same calendar.
  */
 
 export const SHOWCASE_PASSWORD = "showcase-password";
@@ -70,36 +94,8 @@ export interface ShowcaseSeed {
   team: Record<string, { id: string; email: string }>;
   propertyIds: Record<string, string>;
   bookings: number;
-}
-
-interface Listing {
-  spec: ShowcaseProperty;
-  id: string;
-  roomTypes: Array<{
-    id: string;
-    title: string;
-    count: number;
-    adults: number;
-    ratePlanId: string;
-    unitIds: string[];
-    factor: number;
-  }>;
-}
-
-interface MadeBooking {
-  id: string;
-  propertyId: string;
-  roomTypeId: string;
-  arrival: string;
-  departure: string;
-  bookedOn: string;
-  cancelled: boolean;
-  channel: string;
-  channexBookingId: string;
-  code: string;
-  nightly: Record<string, number>;
-  guest: string;
-  commission: number;
+  /** Pages outside the console: the booking site, and what a guest, a payer and a cleaner get. */
+  pages: Record<"bookingSite" | "guest" | "offer" | "payment" | "cleaner", string | null>;
 }
 
 /** Mulberry32: a small deterministic generator, so a screenshot taken twice matches. */
@@ -198,7 +194,14 @@ const COMMISSION_BPS: Record<string, number> = {
 
 export async function seedShowcase(
   db: Db,
-  opts: { masterKeyHex?: string; stamp?: string; seed?: number; nowIso?: string } = {},
+  opts: {
+    masterKeyHex?: string;
+    stamp?: string;
+    seed?: number;
+    nowIso?: string;
+    /** Where the web app runs, for the links in messages. */
+    appUrl?: string;
+  } = {},
 ): Promise<ShowcaseSeed> {
   const stamp = opts.stamp ?? "";
   const crypto = createCrypto(opts.masterKeyHex ?? DEV_MASTER_KEY);
@@ -298,6 +301,13 @@ export async function seedShowcase(
   const first = today.minusDays(150);
   for (const l of listings) {
     const batch: MadeBooking[] = [];
+    // a floor of a house is not free while somebody has the whole house
+    const whole = listings.find((x) => x.spec.key === l.spec.partOf)?.id;
+    const taken = new Set(
+      made
+        .filter((b) => b.propertyId === whole && !b.cancelled)
+        .flatMap((b) => Object.keys(b.nightly)),
+    );
     for (const rt of l.roomTypes) {
       for (let unit = 0; unit < rt.count; unit++) {
         let d = first.plusDays(between(0, 3));
@@ -314,6 +324,15 @@ export async function seedShowcase(
             l.spec.minStay + between(0, l.spec.kind === "multi_unit" ? 2 : 4),
           );
           const departure = d.plusDays(nights);
+          const start = d;
+          if (
+            Array.from({ length: nights }, (_, i) => start.plusDays(i)).some((n) =>
+              taken.has(n.toString()),
+            )
+          ) {
+            d = d.plusDays(1);
+            continue;
+          }
           const lead = ahead > 0 ? ahead + between(1, 40) : between(2, 75);
           const bookedOn = d.minusDays(lead).isAfter(today) ? today : d.minusDays(lead);
           batch.push(
@@ -346,7 +365,7 @@ export async function seedShowcase(
     }
     await asSystem(db, orgId, async (tx) => {
       const repo = new DrizzleBookingRepository(tx, orgId, crypto);
-      for (const b of batch) await saveBooking(repo, l, b, crypto, orgId);
+      for (const b of batch) await saveBooking(repo, l, b, nowMs);
       for (const rt of l.roomTypes) {
         await recomputeAvailability(
           tx,
@@ -364,42 +383,73 @@ export async function seedShowcase(
     made.push(...batch);
   }
 
-  // everything above is already on the channels: the showcase shows a calm sync page
+  const kit: Kit = {
+    db,
+    orgId,
+    clock,
+    crypto,
+    log,
+    mailer,
+    payments: new FakePaymentProvider(),
+    // six digits from the same generator, so that two runs give the same codes
+    lock: new FakeLockProvider(rand),
+    // the guests and requests of the showcase are the provider's too: a message to them is delivered
+    provider: new FakeProvider(undefined, { trusting: true }),
+    appUrl: opts.appUrl ?? "http://localhost:3000",
+    stamp,
+    today,
+    nowIso,
+    owner: people.owner,
+    team: people.team,
+    listings,
+    made,
+  };
+
+  // the villa is sold whole or by the floor (spec 06 §6.7b)
+  const villa = listings.find((l) => l.spec.key === "lagos")!;
+  const floors = listings.filter((l) => l.spec.partOf === "lagos");
   await asSystem(db, orgId, async (tx) => {
-    await tx.execute(
-      sql`update rate_day set synced_values = values, sync_state = 'synced', synced_at = now() where org_id = ${orgId}`,
+    await saveCombinedParts(
+      tx,
+      orgId,
+      villa.roomTypes[0]!.id,
+      floors.map((l) => ({ partId: l.roomTypes[0]!.id, needs: 1 })),
+      people.owner.id,
     );
-    await tx.execute(
-      sql`update availability_day set synced_available = available, sync_state = 'synced', synced_at = now() where org_id = ${orgId}`,
-    );
-    await tx.execute(
-      sql`update outbox_event set published_at = now() where org_id = ${orgId} and published_at is null`,
-    );
-    await tx.execute(
-      sql`update booking set acked_at = now(), created_at = last_revision_inserted_at::timestamptz where org_id = ${orgId}`,
-    );
-    await tx.execute(
-      sql`update booking_revision set acked_at = now() where org_id = ${orgId} and acked_at is null`,
-    );
+    await recount(kit, tx, [villa, ...floors]);
   });
 
   // ---- what happens around a stay ---------------------------------------------------------------
+  await hireCleaners(kit);
   await seedOperations(db, orgId, listings, today, people, nowIso);
+  await switchEverythingOn(kit);
+  await bookedWhen(kit);
+  await seedPast(kit);
   await seedConversations(db, orgId, crypto, listings, made, today, nowMs, people.owner.id);
   await seedReviews(db, orgId, crypto, made, today, nowMs, rand);
   await seedOwners(db, orgId, crypto, listings, today, people.owner.id);
+  await seedOwnerPortal(kit);
+  await seedPriceHistory(kit);
 
   const analytics = { db, clock, crypto, log, mailer };
   await nightlyRollups(analytics, orgId, { pastDays: 150, futureDays: 365 });
   await seedSnapshots(db, orgId, listings, made, today);
+
+  // ---- what everything a host can switch on leads to --------------------------------------------
+  await suggestPrices(kit);
+  await seedPayments(kit);
+  await seedStays(kit);
+  await seedAirbnbRequests(kit);
+  await seedCalendarLink(kit);
+  const offer = await seedQuotes(kit);
+  const payment = await seedPaymentLinks(kit);
+  await runAutopilot(kit, orgId);
+
+  await calm(kit);
   await computeAlerts(analytics, orgId);
   await generateDueStatements(
     {
-      db,
-      clock,
-      crypto,
-      log,
-      mailer,
+      ...analytics,
       payouts: {
         name: "fake",
         createTransfer: async () => ({ providerRef: "showcase", status: "in_transit" as const }),
@@ -409,6 +459,9 @@ export async function seedShowcase(
     orgId,
   );
 
+  await calm(kit);
+  await bookedWhen(kit);
+
   return {
     orgId,
     slug: `casa-atlantico${stamp}`,
@@ -416,7 +469,53 @@ export async function seedShowcase(
     team: people.team,
     propertyIds: Object.fromEntries(listings.map((l) => [l.spec.key, l.id])),
     bookings: made.length,
+    pages: {
+      bookingSite: `${kit.appUrl}/book?org=casa-atlantico${stamp}`,
+      offer,
+      payment,
+      ...(await pagesToTry(kit)),
+    },
   };
+}
+
+/**
+ * Everything so far is on the channels, and every message is out: the showcase opens on a calm
+ * sync page, and a worker that starts on it finds nothing old to send.
+ */
+async function calm({ db, orgId, nowIso }: Kit): Promise<void> {
+  await asSystem(db, orgId, async (tx) => {
+    await tx.execute(
+      sql`update rate_day set synced_values = values, sync_state = 'synced', synced_at = ${nowIso}::timestamptz
+          where org_id = ${orgId} and sync_state <> 'synced'`,
+    );
+    await tx.execute(
+      sql`update availability_day set synced_available = available, sync_state = 'synced', synced_at = ${nowIso}::timestamptz
+          where org_id = ${orgId} and sync_state <> 'synced'`,
+    );
+    await tx.execute(
+      sql`update message set delivery_state = 'sent' where org_id = ${orgId} and delivery_state = 'queued'`,
+    );
+    await tx.execute(
+      sql`update booking_revision set acked_at = ${nowIso}::timestamptz where org_id = ${orgId} and acked_at is null`,
+    );
+    await tx.execute(
+      sql`update booking set acked_at = ${nowIso}::timestamptz where org_id = ${orgId} and acked_at is null`,
+    );
+    await tx.execute(
+      sql`update outbox_event set published_at = ${nowIso}::timestamptz where org_id = ${orgId} and published_at is null`,
+    );
+  });
+}
+
+/** A booking came in when its channel says so, and changed last with its last revision. */
+async function bookedWhen({ db, orgId }: Kit): Promise<void> {
+  await asSystem(db, orgId, (tx) =>
+    tx.execute(
+      sql`update booking b set updated_at = b.last_revision_inserted_at::timestamptz, created_at = (
+            select min(r.inserted_at::timestamptz) from booking_revision r where r.booking_id = b.id)
+          where b.org_id = ${orgId}`,
+    ),
+  );
 }
 
 async function createListing(
@@ -575,7 +674,7 @@ async function createListing(
       attributes: spec.attributes,
       lat: spec.lat,
       lng: spec.lng,
-      taxes: { vatBps: 600, cityTaxPerPersonNightMinor: 200, cityTaxMaxNights: 7 },
+      taxes: { ...SHOWCASE_TAXES },
       guarantee: { kind: "deposit_percent", percentBps: 3000 },
     });
     for (const [name, priceMinor, per] of [
@@ -630,6 +729,7 @@ function makeBooking(
     nightly[d.toString()] = nightPrice(l.spec, rt.factor, d);
   const amount = Object.values(nightly).reduce((a, b) => a + b, 0);
   const id = Id.next();
+  const guest = String(Math.floor(g.rand() * SHOWCASE_GUEST_COUNT));
   return {
     id,
     propertyId: l.id,
@@ -642,7 +742,8 @@ function makeBooking(
     channexBookingId: channel === "direct" ? `direct:${id}` : `showcase:${id}`,
     code: bookingReference(id),
     nightly,
-    guest: String(Math.floor(g.rand() * SHOWCASE_GUEST_COUNT)),
+    guest,
+    adults: Math.max(1, Math.min(rt.adults, 1 + (Number(guest) % rt.adults))),
     commission: Math.round((amount * COMMISSION_BPS[channel]!) / 10_000),
   };
 }
@@ -651,12 +752,16 @@ async function saveBooking(
   repo: DrizzleBookingRepository,
   l: Listing,
   b: MadeBooking,
-  crypto: ReturnType<typeof createCrypto>,
-  orgId: string,
+  nowMs: number,
 ): Promise<void> {
   const rt = l.roomTypes.find((r) => r.id === b.roomTypeId)!;
   const g = showcaseGuest(Number(b.guest));
-  const adults = Math.max(1, Math.min(rt.adults, 1 + (Number(b.guest) % rt.adults)));
+  // people book at any hour of the day, and nobody later today
+  const at = (day: string): string => {
+    const n = Number(b.guest);
+    const time = Date.parse(`${day}T00:00:00.000Z`) + (480 + ((n * 97) % 840)) * 60_000;
+    return new Date(time < nowMs ? time : nowMs - (4 + (n % 170)) * 60_000).toISOString();
+  };
   const revision = (
     status: BookingRevisionPayload["status"],
     n: number,
@@ -673,7 +778,7 @@ async function saveBooking(
     amount: Object.values(b.nightly).reduce((x, y) => x + y, 0),
     otaName: b.channel,
     otaReservationCode: b.code,
-    insertedAt: `${day}T${String(8 + (Number(b.guest) % 12)).padStart(2, "0")}:24:00.000Z`,
+    insertedAt: at(day),
     rooms: [
       {
         roomTypeId: rt.id,
@@ -681,7 +786,7 @@ async function saveBooking(
         checkinDate: b.arrival,
         checkoutDate: b.departure,
         days: b.nightly,
-        occupancy: { adults, children: 0, infants: 0 },
+        occupancy: { adults: b.adults, children: 0, infants: 0 },
         guests: [{ name: g.name, surname: g.surname }],
       },
     ],
@@ -702,8 +807,6 @@ async function saveBooking(
     ...(b.channel === "AirBNB" ? { paymentCollect: "ota" as const } : {}),
     raw: { source: "showcase" },
   });
-  void crypto;
-  void orgId;
   const created = revision("new", 1, b.bookedOn);
   const projection = projectRevision(created, b.id);
   await repo.applyRevision({
@@ -892,61 +995,7 @@ async function seedConversations(
         }
       }
     }
-    await seedAutomation(repo, ownerId);
   });
-}
-
-async function seedAutomation(repo: DrizzleMessagingRepository, ownerId: string): Promise<void> {
-  const template = (name: string, category: string, body: string) =>
-    repo.saveTemplate({
-      name,
-      category,
-      locale: "en",
-      channelScope: null,
-      body,
-      warnings: [],
-      createdBy: ownerId,
-    });
-  const confirm = await template(
-    "Booking confirmed",
-    "booking",
-    "Hi {{guest.first_name}}, thank you for booking {{property.name}}. We look forward to welcoming you on {{booking.arrival}}.",
-  );
-  const arrival = await template(
-    "Before arrival",
-    "arrival",
-    "Hi {{guest.first_name}}, two days to go. {{guide.arrival}}\n\n{{guide.parking}}",
-  );
-  const checkout = await template(
-    "Check-out morning",
-    "departure",
-    "Good morning {{guest.first_name}}. {{guide.departure}}",
-  );
-  const rules: Array<
-    [
-      string,
-      "booking_confirmed" | "before_arrival" | "checkout_day",
-      number | null,
-      string | null,
-      string,
-    ]
-  > = [
-    ["Confirm the booking", "booking_confirmed", null, null, confirm],
-    ["Send arrival instructions", "before_arrival", 2, "10:00", arrival],
-    ["Check-out reminder", "checkout_day", null, "08:00", checkout],
-  ];
-  for (const [name, trigger, offsetDays, atLocalTime, templateId] of rules)
-    await repo.saveRule({
-      name,
-      trigger,
-      offsetDays,
-      atLocalTime,
-      conditions: {},
-      templateId,
-      quietFrom: "22:00",
-      quietTo: "08:00",
-      createdBy: ownerId,
-    });
 }
 
 async function seedReviews(
@@ -1004,7 +1053,11 @@ async function seedOwners(
     const owners = new DrizzleOwnerRepository(tx, orgId, crypto);
     const people = [
       { name: "Família Moreira", email: "moreira@example.com", keys: ["alfama", "chiado"] },
-      { name: "Helena Duarte", email: "helena@example.com", keys: ["lagos"] },
+      {
+        name: "Helena Duarte",
+        email: "helena@example.com",
+        keys: ["lagos", "lagos_ground", "lagos_upper"],
+      },
     ];
     const from = today.minusDays(200).toString().slice(0, 8) + "01";
     for (const p of people) {

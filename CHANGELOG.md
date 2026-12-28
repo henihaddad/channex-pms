@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `pnpm --filter @pms/testkit showcase` fills the database with every feature at work (persona: whoever
+  tries OTAbridge or works on a screen, CONTRIBUTING): ten listings, two weeks of automatic messages and
+  autopilot answers behind them, quotes and payment links waiting, online check-ins, cleans with
+  photos, owner statements, a double booking to solve. It prints the pages worth opening.
+
+- A quote that was never sent says so in the list, instead of "waiting for the guest" (persona: the
+  reservations agent, spec 02).
+
 - Closed nights on the calendar say why, once per stretch instead of in every night, and nights
   closed by a block are hatched in the month view instead of looking booked (persona: every console
   user, spec 02). The list of blocks fits on a phone. The Channels page leads to calendar links for

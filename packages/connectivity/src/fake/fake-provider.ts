@@ -231,8 +231,21 @@ export class FakeProvider implements ConnectivityProvider {
   private clock = 0;
   private systemSeq = 1000;
 
-  constructor(readonly plan: FaultPlan = { seed: 1, rules: [] }) {
+  constructor(
+    readonly plan: FaultPlan = { seed: 1, rules: [] },
+    /**
+     * `trusting`: a conversation, a request or a review this memory does not hold is taken to
+     * exist. A development database outlives the process that filled it, and is shared by two of
+     * them; without this every answer to a guest of yesterday would end as "not delivered". Tests
+     * leave it off: there an unknown id is a mistake.
+     */
+    private readonly opts: { trusting?: boolean } = {},
+  ) {
     this.rand = mulberry32(plan.seed);
+  }
+
+  private unknown(message: string, details: Record<string, unknown>): void {
+    if (!this.opts.trusting) throw new ValidationError(message, details);
   }
 
   // ---- fault machinery --------------------------------------------------------------
@@ -550,6 +563,7 @@ export class FakeProvider implements ConnectivityProvider {
       break;
     }
     this.listingMappings.set(ref.id, (this.listingMappings.get(ref.id) ?? []).map(put));
+    if (this.opts.trusting) return { missing: [] };
     return { missing: [...wanted.keys()].filter((id) => !held.has(id)) };
   }
   /** What a connection adds per rate plan now, as the provider holds it (test read-back). */
@@ -1088,8 +1102,19 @@ export class FakeProvider implements ConnectivityProvider {
     meta: CallMeta,
   ): Promise<LiveFeedEvent> {
     this.guard("live_feed.resolve", meta);
-    const e = this.liveFeed.get(ref.id);
-    if (!e) throw new ValidationError("live_feed.resolve: not found", { id: ref.id });
+    let e = this.liveFeed.get(ref.id);
+    if (!e) {
+      this.unknown("live_feed.resolve: not found", { id: ref.id });
+      e = {
+        id: ref.id,
+        propertyId: "",
+        kind: r.kind,
+        insertedAt: this.stamp(),
+        resolved: false,
+        details: {},
+      };
+      this.liveFeed.set(ref.id, e);
+    }
     if (e.kind !== r.kind)
       throw new ValidationError("live_feed.resolve: resolution kind does not match the event", {
         id: ref.id,
@@ -1195,23 +1220,14 @@ export class FakeProvider implements ConnectivityProvider {
       thread = [...this.threads.values()].find((t) => t.bookingId === bookingId);
       if (!thread) {
         const b = this.bookings.get(bookingId);
-        if (!b) throw new ValidationError("messages.send: unknown booking", { id: bookingId });
-        thread = {
-          id: Id.next(),
-          propertyId: b.propertyId,
-          bookingId,
-          provider: b.otaName,
-          guestName: `${b.customer.name} ${b.customer.surname}`,
-          guestLanguage: "en",
-          kind: "booking",
-          state: "open",
-          updatedAt: this.stamp(),
-          messages: [],
-        };
-        this.threads.set(thread.id, thread);
+        if (!b) this.unknown("messages.send: unknown booking", { id: bookingId });
+        thread = this.openThread(Id.next(), bookingId, b);
       }
     }
-    if (!thread) throw new ValidationError("messages.send: thread not found", { id: m.threadId });
+    if (!thread) {
+      this.unknown("messages.send: thread not found", { id: m.threadId });
+      thread = this.openThread(m.threadId);
+    }
     if (m.body.trim() === "") throw new ValidationError("messages.send: empty body");
     const at = this.stamp();
     const message: FakeMessage = {
@@ -1235,6 +1251,22 @@ export class FakeProvider implements ConnectivityProvider {
     });
     return { id: message.id };
   }
+  private openThread(id: string, bookingId?: string, b?: BookingRevisionPayload): FakeThread {
+    const thread: FakeThread = {
+      id,
+      propertyId: b?.propertyId ?? "",
+      bookingId,
+      provider: b?.otaName ?? "",
+      guestName: b ? `${b.customer.name} ${b.customer.surname}` : "",
+      guestLanguage: "en",
+      kind: "booking",
+      state: "open",
+      updatedAt: this.stamp(),
+      messages: [],
+    };
+    this.threads.set(thread.id, thread);
+    return thread;
+  }
   async uploadAttachment(a: AttachmentUpload, meta: CallMeta): Promise<ProviderRef> {
     this.guard("attachments.upload", meta);
     const id = Id.next();
@@ -1244,7 +1276,7 @@ export class FakeProvider implements ConnectivityProvider {
   async closeThread(ref: ProviderRef, _reason: CloseReason, meta: CallMeta): Promise<void> {
     this.guard("threads.close", meta);
     const t = this.threads.get(ref.id);
-    if (!t) throw new ValidationError("threads.close: not found", { id: ref.id });
+    if (!t) return this.unknown("threads.close: not found", { id: ref.id });
     t.state = "closed";
     t.updatedAt = this.stamp();
   }
@@ -1289,19 +1321,19 @@ export class FakeProvider implements ConnectivityProvider {
   async respondToReview(ref: ProviderRef, body: string, meta: CallMeta): Promise<void> {
     this.guard("reviews.reply", meta);
     const r = this.reviews.get(ref.id);
-    if (!r) throw new ValidationError("reviews.reply: not found", { id: ref.id });
-    r.response = body;
+    if (r) r.response = body;
+    else this.unknown("reviews.reply: not found", { id: ref.id });
     this.ledger.reviewResponses.push({ reviewId: ref.id, body });
   }
 
   async reviewGuest(ref: ProviderRef, review: GuestReview, meta: CallMeta): Promise<void> {
     this.guard("reviews.guest_review", meta);
     const r = this.reviews.get(ref.id);
-    if (!r) throw new ValidationError("reviews.guest_review: not found", { id: ref.id });
-    if (!r.ota.toLowerCase().includes("airbnb"))
+    if (!r) this.unknown("reviews.guest_review: not found", { id: ref.id });
+    if (r && !r.ota.toLowerCase().includes("airbnb"))
       throw new ValidationError("reviews.guest_review: Airbnb only", { id: ref.id });
     // Airbnb reveals the guest's review once the host has written theirs
-    r.hidden = false;
+    if (r) r.hidden = false;
     this.ledger.guestReviews.push({ reviewId: ref.id, review });
   }
 

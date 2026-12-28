@@ -164,4 +164,32 @@ describe("FakeProvider", () => {
     expect(seen).toEqual([a.revisionId, a.revisionId]);
     expect(fake.ledger.webhooksDropped).toBe(1);
   });
+
+  it("takes what it does not know on trust only when it is told to", async () => {
+    const meta = { dedupeKey: "d", requestId: "r" };
+    const actions = (p: FakeProvider) => [
+      () => p.sendMessage({ threadId: "yesterday", body: "Hello" }, meta),
+      () => p.sendMessage({ threadId: "booking:yesterday", body: "Hello" }, meta),
+      () => p.closeThread({ id: "older" }, "no_reply_needed", meta),
+      () => p.respondToReview({ id: "review" }, "Thank you", meta),
+      () =>
+        p.resolveLiveFeedEvent(
+          { id: "request" },
+          { kind: "reservation_request", accept: true },
+          meta,
+        ),
+    ];
+    for (const act of actions(new FakeProvider())) await expect(act()).rejects.toThrow();
+
+    const trusting = new FakeProvider(undefined, { trusting: true });
+    for (const act of actions(trusting)) await expect(act()).resolves.not.toThrow();
+    expect(trusting.ledger.messagesSent.map((m) => m.body)).toEqual(["Hello", "Hello"]);
+    // a booking that was written to has its conversation from then on
+    await trusting.sendMessage({ threadId: "booking:yesterday", body: "Again" }, meta);
+    const [, second, third] = trusting.ledger.messagesSent;
+    expect(third!.threadId).toBe(second!.threadId);
+    expect(
+      await trusting.setChannelMarkups({ id: "ch" }, [{ ratePlanId: "p", markupBps: 1500 }], meta),
+    ).toEqual({ missing: [] });
+  });
 });
