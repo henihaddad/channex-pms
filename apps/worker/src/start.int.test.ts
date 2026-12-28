@@ -139,8 +139,8 @@ describe.runIf(url)("the whole worker, over a real queue", () => {
       await queueAriPush(tx, ORG, propertyId, clock.now().epochMilliseconds, "test");
     });
   /** What the channel shows, once it shows it (or what it still shows after ten seconds). */
-  const soon = async <T>(read: () => T, wanted: T): Promise<T> => {
-    for (let i = 0; i < 400 && read() !== wanted; i += 1)
+  const soon = async <T>(read: () => T | Promise<T>, wanted: T): Promise<T> => {
+    for (let i = 0; i < 400 && (await read()) !== wanted; i += 1)
       await new Promise((r) => setTimeout(r, 25));
     return read();
   };
@@ -161,18 +161,20 @@ describe.runIf(url)("the whole worker, over a real queue", () => {
     await fake.flushWebhooks();
     expect(await soon(() => open(night(10)), 0)).toBe(0);
     expect([night(9), night(11), night(12)].map(open)).toEqual([1, 0, 1]);
-    expect(fake.unackedRevisionIds()).toEqual([]);
-    // and everybody else who follows a booking has done their part
-    const followed = await rawRows<{ consumer: string }>(
-      handle.db,
-      sql`select consumer from processed_event where dedupe_key like 'booking.revision_applied:%'
-        order by consumer`,
-    );
-    expect(followed.map((f) => f.consumer)).toEqual([
-      "availability.derive",
-      "guest_money.follow",
-      "ops.replan",
-    ]);
+    expect(await soon(() => fake.unackedRevisionIds().length, 0)).toBe(0);
+    // and everybody else who follows a booking does their part, each in their own time
+    const followed = async () =>
+      (
+        await rawRows<{ consumer: string }>(
+          handle.db,
+          sql`select consumer from processed_event where dedupe_key like 'booking.revision_applied:%'
+            order by consumer`,
+        )
+      )
+        .map((f) => f.consumer)
+        .join();
+    const all = "availability.derive,guest_money.follow,ops.replan";
+    expect(await soon(followed, all)).toBe(all);
   });
 
   it("two prices changed one right after the other both reach the channel", async () => {
