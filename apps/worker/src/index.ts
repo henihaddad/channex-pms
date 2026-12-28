@@ -3,6 +3,7 @@ import { QUEUES, type QueueName } from "@pms/runtime";
 import { buildWorkerDeps, handleQueueJob, SCHEDULE, type Enqueue } from "@pms/jobs";
 import { buildContainer } from "./container.js";
 import { bullJobId, bullPublisher, startOutboxPublisher } from "./jobs/outbox-publisher.js";
+import { keepSchedule, KEPT, tidy } from "./jobs/schedule.js";
 import { workerWiring } from "./wiring.js";
 
 /**
@@ -22,8 +23,7 @@ const enqueue: Enqueue = async (queue, name, data, opts = {}) => {
     ...(opts.attempts
       ? { attempts: opts.attempts, backoff: { type: "exponential", delay: 5_000 } }
       : {}),
-    removeOnComplete: 500,
-    removeOnFail: 500,
+    ...KEPT,
   });
 };
 
@@ -93,12 +93,9 @@ const stopOutbox = startOutboxPublisher(c.db.db, bullPublisher(c.queues, log), {
 
 async function main(): Promise<void> {
   const system = c.queues[QUEUES.system];
-  for (const s of SCHEDULE)
-    await system.upsertJobScheduler(
-      s.name,
-      s.pattern ? { pattern: s.pattern } : { every: s.every ?? 60_000 },
-      { name: s.name },
-    );
+  const gone = await tidy(system);
+  if (gone > 0) log.info({ jobs: gone }, "worker.tidied");
+  await keepSchedule(system, SCHEDULE);
   log.info(
     {
       queues: Object.values(QUEUES),

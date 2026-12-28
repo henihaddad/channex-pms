@@ -102,6 +102,11 @@ All notable changes to this project are documented here. The format follows
   more at the end, then logged with the organization. A hold that cannot be settled keeps no other guest from
   their booking, and what is purged at night is purged kind by kind.
 
+- The self-hosted worker (persona: the operator, spec 02 and docs/operate.md): a job of the night that failed is
+  tried again for half an hour, where it used to be lost until the next night. Jobs that are over no longer pile
+  up in Redis, some twenty thousand a day. An installation that has run for months is cleared when it starts,
+  and a job that is no longer on the timetable leaves it.
+
 - Alerts weigh what is usual (persona: the owner-operator, spec 02 and 11 ALRT-4). A villa with a booking a month
   is no longer told after two weeks that its channel is broken, one cancelled stay is no spike, one bad review no
   trend, and a push that is under way no fault. An owner statement and the report no longer differ because the
