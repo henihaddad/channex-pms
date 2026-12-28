@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -9,14 +10,17 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import dynamic from "next/dynamic";
 import Link from "@/components/link";
+import type { HistoryOf } from "@/components/night-history";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
-import { guestPrice, Money } from "@pms/core";
+import { byCharacter, guestPrice, Money } from "@pms/core";
 import { type CalendarLabels } from "@/components/calendar-labels";
 import {
   addDays,
+  blockWords,
   cellOn,
   covers,
   fmt,
@@ -38,10 +42,13 @@ import {
   type Stay,
   type SyncState,
   type Values,
+  stayHref,
 } from "@/components/calendar-shared";
 import { parsePrice, priceFigure, priceInput, priceText } from "@/components/calendar-price";
+import { useClosed, useMay, WhenOpen } from "@/components/doors";
 import { channelColour, channelInk, channelName, channelNameOf } from "@/lib/channels";
 import { day as dayLabel, money as moneyText } from "@/lib/format";
+import { useToday } from "@/lib/use-today";
 import { loadStaysAction, saveNightNotesAction } from "@/app/(console)/calendar/calendar.actions";
 
 type Row =
@@ -58,9 +65,17 @@ type Row =
       hero: boolean;
     };
 type PlanRow = Extract<Row, { kind: "rate_plan" }>;
+
+/** Loaded when somebody asks what happened to a price, not with the calendar. */
+const NightHistory = dynamic(
+  () => import("@/components/night-history").then((m) => m.NightHistory),
+  { ssr: false },
+);
 type Rect = { r1: number; r2: number; c1: number; c2: number };
 type Target = { property: GridProperty; ratePlan: GridRatePlan; cell: RateCell };
 
+/** So many price tips are named above the grid; the rest is a number. */
+const TIPS_SHOWN = 3;
 const HEADER_H = 50;
 const LABEL_W = 260;
 const MIN_COL_W = 64;
@@ -92,6 +107,8 @@ export function CalendarGrid({
   groups,
   properties: allProperties,
   tips,
+  smartPlanIds,
+  dayHere,
   viewSwitch,
   labels: L,
 }: {
@@ -101,11 +118,21 @@ export function CalendarGrid({
   groups: Array<{ id: string; name: string }>;
   properties: Array<{ id: string; title: string }>;
   tips: Array<{ propertyId: string | null; title: string; link: string }>;
+  /** Rate plans with smart pricing on: their nights can say why they cost what they cost. */
+  smartPlanIds: string[];
+  /** The day it is at the listings, and the clock that says so. */
+  dayHere: { today: string; zone: string };
   viewSwitch: ReactNode;
   labels: CalendarLabels;
 }) {
   const locale = useLocale();
   const dateLocale = locale === "en" ? "en-GB" : locale;
+  const may = useMay();
+  /** Finance and a viewer read the calendar: no night opens a field for them. */
+  const edits = may("ari:update_rate");
+  const books = may("booking:create");
+  /** The page that explains a price tip does not open for finance. */
+  const tipsShut = useClosed("/calendar/smart-pricing");
   const [start, setStart] = useState(initialStart);
   const [days, setDays] = useState(initialDays);
   const [groupId, setGroupId] = useState<string>("");
@@ -138,6 +165,9 @@ export function CalendarGrid({
     ops?: unknown[];
   }>({});
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [history, setHistory] = useState<HistoryOf | null>(null);
+  /** Goes up when prices were put back under the panel: it starts again from what they are now. */
+  const [reset, setReset] = useState(0);
   /** The night card: under the pointer after a pause, or beside the cell the keyboard is on. */
   const [hover, setHover] = useState<{
     r: number;
@@ -162,7 +192,7 @@ export function CalendarGrid({
   /** "Tue 24 Dec" per column, for the header's and the cells' accessible names. */
   const dayNames = useMemo(() => dates.map((d) => dayLabel(d, locale)), [dates, locale]);
   const end = dates[dates.length - 1] ?? start;
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const today = useToday(dayHere);
   const colW = Math.max(MIN_COL_W, Math.floor((width - LABEL_W - 2) / days));
 
   // the strip fills the width it is given; the page never scrolls sideways on 14 nights
@@ -399,7 +429,7 @@ export function CalendarGrid({
   const selectedDates = useMemo(() => {
     const s = new Set<string>();
     for (const sel of rects) for (let c = sel.c1; c <= sel.c2; c++) s.add(dates[c]!);
-    return [...s].sort();
+    return [...s].sort(byCharacter);
   }, [rects, dates]);
   const derivedOnly = useMemo(() => {
     if (rects.length === 0 || selected.length > 0) return false;
@@ -548,6 +578,7 @@ export function CalendarGrid({
 
   /** Write the same values to every selected night (keys, menu, paste). */
   const writeSelection = async (kind: "rates" | "restrictions", values: Values) => {
+    if (!edits) return;
     const ok = await writeTargets(
       selected.map(({ row, cell }) => ({
         t: { property: row.property, ratePlan: row.ratePlan, cell },
@@ -604,6 +635,7 @@ export function CalendarGrid({
     setUndoStack((s) => s.slice(0, -1));
     setMessage(L.undone);
     await load();
+    setReset((n) => n + 1);
   };
 
   /** A percentage change goes through the bulk operation: preview first (BULK-1), then apply. */
@@ -677,20 +709,38 @@ export function CalendarGrid({
     const pid = focusProperty();
     router.push(`/calendar?view=year${pid ? `&propertyId=${pid}` : ""}`);
   };
-  /** "R" and the menu: a staff booking on the selected listing and nights, dates filled in. */
-  const newReservationHere = () => {
-    if (!current) return;
-    const property = selectedPlans[0]?.property ?? rows[current.r1]?.property;
+  /** "R", "Q" and the menu: a staff booking, or a quote, on the selected listing and nights. */
+  const startHere = (path: "/reservations/new" | "/reservations/quotes/new") => {
+    if (!current || !books) return;
+    const row = selectedPlans[0] ?? rows[current.r1];
     const q = new URLSearchParams({
       arrivalDate: dates[current.c1]!,
       departureDate: addDays(dates[current.c2]!, 1),
     });
-    if (property) q.set("propertyId", property.id);
-    router.push(`/reservations/new?${q.toString()}`);
+    if (row) q.set("propertyId", row.property.id);
+    if (row && "roomType" in row) q.set("roomTypeId", row.roomType.id);
+    router.push(`${path}?${q.toString()}`);
   };
   const focusPanel = (id: string) => {
     setMenu(null);
     requestAnimationFrame(() => document.getElementById(id)?.focus());
+  };
+  /** "H", the menu and the panel: who or what changed this night (CAL-8). */
+  const openHistory = (at: { row: PlanRow; night: string } | null) => {
+    if (!at) return;
+    setHover(null);
+    setHistory({
+      propertyId: at.row.property.id,
+      ratePlanId: at.row.ratePlan.id,
+      night: at.night,
+      listing: at.row.property.title,
+      plan: at.row.ratePlan.title,
+      onChannels: at.row.property.channels.some((c) => c !== "direct"),
+    });
+  };
+  const focusedNight = (): { row: PlanRow; night: string } | null => {
+    const row = focus ? rows[focus.r] : undefined;
+    return row?.kind === "rate_plan" && focus ? { row, night: dates[focus.c]! } : null;
   };
   const copyPrice = () => {
     const row = focus ? rows[focus.r] : undefined;
@@ -705,7 +755,10 @@ export function CalendarGrid({
   const pastePrice = () => {
     if (clip !== null && selected.length > 0) void writeSelection("rates", { rate: clip });
   };
+  /** Somebody who only reads finds something in the menu of a night with a price, nowhere else. */
+  const hasMenu = (r: number) => edits || books || rows[r]?.kind === "rate_plan";
   const openMenu = (e: React.MouseEvent, r: number, c: number) => {
+    if (!hasMenu(r)) return;
     e.preventDefault();
     if (!inRects(r, c)) {
       setExtra([]);
@@ -718,7 +771,7 @@ export function CalendarGrid({
   };
   /** Shift+F10 or the menu key: the same menu, beside the night the keyboard is on. */
   const openMenuAtFocus = () => {
-    if (!focus) return;
+    if (!focus || !hasMenu(focus.r)) return;
     const rect = document.getElementById(cellId(focus.r, focus.c))?.getBoundingClientRect();
     const box = parentRef.current?.getBoundingClientRect();
     setIsEditing(false);
@@ -890,11 +943,13 @@ export function CalendarGrid({
     } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") {
       handled();
       pastePrice();
-    } else if (plain && /^[bomrpn]$/i.test(e.key)) {
+    } else if (plain && /^[bomrqpnh]$/i.test(e.key)) {
       // the same verbs as the right-click menu, one letter each
       const k = e.key.toLowerCase();
       handled();
-      if (k === "r") newReservationHere();
+      if (k === "r") startHere("/reservations/new");
+      else if (k === "q") startHere("/reservations/quotes/new");
+      else if (k === "h") openHistory(focusedNight());
       else if (selected.length > 0) {
         if (k === "b") await writeSelection("restrictions", { stopSell: true });
         else if (k === "o") await writeSelection("restrictions", { stopSell: false });
@@ -902,7 +957,7 @@ export function CalendarGrid({
         else if (k === "n") focusPanel("panel-note");
         else focusPanel("panel-price");
       }
-    } else if (/^[0-9]$/.test(e.key) || e.key === "Enter") {
+    } else if (edits && (/^[0-9]$/.test(e.key) || e.key === "Enter")) {
       const row = rows[focus.r];
       if (row?.kind === "rate_plan" && !row.derived) {
         handled();
@@ -919,7 +974,7 @@ export function CalendarGrid({
   };
 
   const nightsCount = selectedDates.length;
-  const panelOpen = rects.length > 0 && (selected.length > 0 || derivedOnly);
+  const panelOpen = edits && rects.length > 0 && (selected.length > 0 || derivedOnly);
   const monthLabel = new Intl.DateTimeFormat(dateLocale, {
     month: "long",
     year: "numeric",
@@ -1024,18 +1079,22 @@ export function CalendarGrid({
           {L.today}
         </button>
         <span className="flex-1" />
-        <button
-          type="button"
-          onClick={() => setTipsOpen((v) => !v)}
-          aria-expanded={tipsOpen}
-          className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 font-semibold ${tips.length > 0 ? "border-amber-300 bg-amber-50 text-warning-soft-foreground" : "border-border bg-surface text-muted hover:text-foreground"}`}
-          data-testid="price-tips"
-        >
-          <span aria-hidden="true">✦</span>
-          {tips.length > 0 ? plural(L.priceTipsCount, { n: tips.length }, locale) : L.priceTips}
-        </button>
+        {/* a tip leads to the page that explains it, and is only for whoever can open that one */}
+        <WhenOpen href="/calendar/smart-pricing">
+          <button
+            type="button"
+            onClick={() => setTipsOpen((v) => !v)}
+            aria-expanded={tipsOpen}
+            className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 font-semibold ${tips.length > 0 ? "border-amber-300 bg-amber-50 text-warning-soft-foreground" : "border-border bg-surface text-muted hover:text-foreground"}`}
+            data-testid="price-tips"
+          >
+            <span aria-hidden="true">✦</span>
+            {tips.length > 0 ? plural(L.priceTipsCount, { n: tips.length }, locale) : L.priceTips}
+          </button>
+        </WhenOpen>
         <Link
           href={settingsHref}
+          closed="gone"
           className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-border bg-surface px-3 font-semibold hover:bg-default"
           data-testid="pricing-settings"
         >
@@ -1057,7 +1116,7 @@ export function CalendarGrid({
         </span>
       </div>
 
-      {tipsOpen ? (
+      {tipsOpen && !tipsShut ? (
         <div
           className="flex flex-wrap items-center gap-3 rounded-card border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] dark:bg-warning-soft"
           data-testid="price-tips-banner"
@@ -1065,10 +1124,27 @@ export function CalendarGrid({
           <strong>{L.priceTips}</strong>
           {tips.length > 0 ? (
             <>
-              <span className="text-muted">{tips.map((t) => t.title).join(" · ")}</span>
-              <span className="flex-1" />
+              <span className="min-w-0 flex-1 text-muted">
+                <span className="max-sm:hidden">
+                  {tips.slice(0, TIPS_SHOWN).map((t, i) => (
+                    <Fragment key={`${t.link}-${String(i)}`}>
+                      {i > 0 ? (
+                        <span aria-hidden="true" className="mx-2 opacity-40">
+                          |
+                        </span>
+                      ) : null}
+                      <Link href={t.link} className="hover:text-foreground hover:underline">
+                        <bdi>{t.title}</bdi>
+                      </Link>
+                    </Fragment>
+                  ))}
+                  {tips.length > TIPS_SHOWN
+                    ? ` ${plural(L.tipsMore, { n: tips.length - TIPS_SHOWN }, locale)}`
+                    : null}
+                </span>
+              </span>
               <Link
-                href={tips[0]!.link}
+                href={tips.length > 1 ? "/calendar/smart-pricing" : tips[0]!.link}
                 className="inline-flex h-8 items-center rounded-full bg-accent px-3 font-bold text-accent-foreground"
               >
                 {L.tipsReview}
@@ -1226,31 +1302,71 @@ export function CalendarGrid({
                   : row.hero
                     ? `${row.property.title} · ${row.ratePlan.title}`
                     : `${row.property.title} · ${row.roomType.title} · ${row.ratePlan.title}`;
-            // a booking bar sits in the first rendered night it covers, so it is in a cell
+            // a bar sits in the first rendered night it covers, so it is in a cell
             const firstCol = virtualCols[0]?.index ?? 0;
-            const barsAt = new Map<number, Stay[]>();
-            for (const s of rowStays) {
-              const a = Math.max(0, dates.indexOf(s.from < start ? start : s.from));
-              const lastNight = addDays(s.to, -1);
-              const bEnd = lastNight > end ? dates.length - 1 : dates.indexOf(lastNight);
-              if (bEnd < 0 || s.from > end || bEnd < firstCol) continue;
-              const at = Math.max(a, firstCol);
-              barsAt.set(at, [...(barsAt.get(at) ?? []), s]);
-            }
+            /** First and last column of a stay or a block, as far as they are on the page. */
+            const columns = (x: { from: string; to: string }): [number, number] => {
+              const lastNight = addDays(x.to, -1);
+              return [
+                Math.max(0, dates.indexOf(x.from < start ? start : x.from)),
+                lastNight > end ? dates.length - 1 : dates.indexOf(lastNight),
+              ];
+            };
+            const byColumn = <T extends { from: string; to: string }>(items: readonly T[]) => {
+              const at = new Map<number, T[]>();
+              for (const x of items) {
+                const [a, b] = columns(x);
+                if (b < 0 || x.from > end || b < firstCol) continue;
+                const c = Math.max(a, firstCol);
+                at.set(c, [...(at.get(c) ?? []), x]);
+              }
+              return at;
+            };
+            const barsAt = byColumn(rowStays);
+            // closed nights say why once, across all of them; the night itself stays clickable
+            const reasonsAt = byColumn(single ? rowBlocks : []);
+            const place = (x: { from: string; to: string }, c: number) => {
+              const [a, b] = columns(x);
+              return { left: (a - c) * colW + 4, width: (b - a + 1) * colW - 8 };
+            };
+            const reasons = (c: number): ReactNode =>
+              (reasonsAt.get(c) ?? []).map((b) =>
+                b.quoteId ? (
+                  // somebody may still say yes: from here to the offer they have
+                  <Link
+                    key={b.quoteId}
+                    href={`/reservations/quotes/${b.quoteId}`}
+                    className="absolute top-1/2 z-[4] -translate-y-1/2 truncate rounded-full border border-dashed border-accent bg-accent-soft px-2.5 py-1 text-start text-[11px] font-semibold whitespace-nowrap text-accent-soft-foreground hover:border-solid"
+                    style={place(b, c)}
+                    data-testid="quote-bar"
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onContextMenu={(e) => e.stopPropagation()}
+                    onMouseEnter={() => setHover(null)}
+                  >
+                    {blockWords(b, L)}
+                  </Link>
+                ) : (
+                  <span
+                    key={`${b.reason}-${b.site ?? ""}-${b.from}`}
+                    className="pointer-events-none absolute top-1/2 z-[4] -translate-y-1/2 truncate rounded-full border border-dashed border-border-control/60 bg-surface px-2.5 py-1 text-start text-[11px] whitespace-nowrap text-muted"
+                    style={place(b, c)}
+                    aria-hidden
+                    data-testid="closed-bar"
+                  >
+                    {blockWords(b, L)}
+                  </span>
+                ),
+              );
             const bars = (c: number): ReactNode =>
               (barsAt.get(c) ?? []).map((s) => {
-                const a = Math.max(0, dates.indexOf(s.from < start ? start : s.from));
-                const lastNight = addDays(s.to, -1);
-                const bEnd = lastNight > end ? dates.length - 1 : dates.indexOf(lastNight);
                 const ch = channelName(s.otaName);
                 return (
                   <Link
-                    key={s.bookingId}
-                    href={`/reservations/${s.bookingId}`}
+                    key={`${s.bookingId ?? s.linkId ?? ""}-${s.from}`}
+                    href={stayHref(s)}
                     className="absolute top-1/2 z-[5] -translate-y-1/2 truncate rounded-full px-2.5 py-[5px] text-start text-[11px] font-semibold whitespace-nowrap shadow-sm hover:brightness-110"
                     style={{
-                      left: (a - c) * colW + 4,
-                      width: (bEnd - a + 1) * colW - 8,
+                      ...place(s, c),
                       background: channelColour(s.otaName),
                       color: channelInk(s.otaName),
                     }}
@@ -1403,7 +1519,9 @@ export function CalendarGrid({
                     setIsEditing(false);
                     setBulk({});
                     setHover(null);
-                    parentRef.current?.focus();
+                    // a page that scrolls to the grid moves another listing under the pointer, and the
+                    // press would become a drag across both
+                    parentRef.current?.focus({ preventScroll: true });
                   };
                   const enter = (e: React.MouseEvent) => {
                     if (dragging.current) {
@@ -1442,9 +1560,7 @@ export function CalendarGrid({
                       rowName,
                       dayNames[c],
                       av ? fmt(L.left, { n: av[1] }) : null,
-                      block
-                        ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
-                        : null,
+                      block ? blockWords(block, L) : null,
                       stayName,
                       inSelection ? L.selected : null,
                     ];
@@ -1464,6 +1580,7 @@ export function CalendarGrid({
                             {fmt(L.left, { n: av[1] })}
                           </span>
                         ) : null}
+                        {reasons(c)}
                         {bars(c)}
                       </div>
                     );
@@ -1474,13 +1591,13 @@ export function CalendarGrid({
                   const av = row.hero ? cellOn(row.roomType.cells, date) : undefined;
                   const multi = row.hero && row.roomType.countOfRooms > 1;
                   const blocked = v?.stopSell === true;
-                  const hatched = !multi && (blocked || block !== undefined);
+                  // one of several rooms is closed: the others still sell at this price
+                  const closed = block !== undefined && row.roomType.countOfRooms === 1;
+                  const hatched = blocked || closed;
                   const note = row.property.notes[`${row.ratePlan.id}|${date}`];
                   const booked = !multi && av !== undefined && av[1] <= 0 && !block;
                   const underBar = stayHere !== undefined;
-                  const blockWord = block
-                    ? (L[`block_${block.reason}` as keyof CalendarLabels] ?? L.blocked)
-                    : L.blocked;
+                  const blockWord = closed ? blockWords(block, L) : L.blocked;
                   // "Sea View · Standard · Tue 24 Dec · €120 · Sent · Note: owner's cousin"
                   const label = [
                     rowName,
@@ -1501,7 +1618,7 @@ export function CalendarGrid({
                       key={col.key}
                       {...aria}
                       aria-label={label.filter(Boolean).join(" · ")}
-                      aria-readonly={row.derived || undefined}
+                      aria-readonly={row.derived || !edits || undefined}
                       aria-describedby={focused && cardId ? cardId : undefined}
                       className={`${common} flex flex-col items-center justify-center gap-0.5 px-1 ${row.derived ? "text-muted" : ""}`}
                       style={{ ...style, ...(hatched ? { backgroundImage: HATCH } : {}) }}
@@ -1509,7 +1626,7 @@ export function CalendarGrid({
                       onMouseEnter={enter}
                       onContextMenu={(e) => openMenu(e, r, c)}
                       onDoubleClick={() => {
-                        if (!row.derived) {
+                        if (!row.derived && edits) {
                           setEditing(
                             priceInput(cell?.[1].rate ?? 0, row.property.currency, locale),
                           );
@@ -1535,7 +1652,9 @@ export function CalendarGrid({
                       ) : underBar ? null : hatched ? (
                         <>
                           <span className="font-semibold text-muted">—</span>
-                          <span className="text-[10px] text-muted">{blockWord}</span>
+                          {closed ? null : (
+                            <span className="text-[10px] text-muted">{L.blocked}</span>
+                          )}
                         </>
                       ) : (
                         <>
@@ -1562,6 +1681,7 @@ export function CalendarGrid({
                           ) : null}
                         </>
                       )}
+                      {reasons(c)}
                       {bars(c)}
                     </div>
                   );
@@ -1580,6 +1700,7 @@ export function CalendarGrid({
           x={hover.x}
           y={hover.y}
           id={cardId}
+          edits={edits}
           onPointerEnter={holdCard}
           onPointerLeave={() => setHover(null)}
         />
@@ -1595,7 +1716,7 @@ export function CalendarGrid({
           className="fixed z-50 w-[230px] overflow-hidden rounded-card border border-border bg-surface p-1.5 text-[13px] shadow-float"
           style={{
             left: Math.min(menu.x, (typeof window === "undefined" ? 0 : window.innerWidth) - 240),
-            top: Math.min(menu.y, (typeof window === "undefined" ? 0 : window.innerHeight) - 330),
+            top: Math.min(menu.y, (typeof window === "undefined" ? 0 : window.innerHeight) - 366),
           }}
           onKeyDown={onMenuKeyDown}
           data-testid="context-menu"
@@ -1609,14 +1730,16 @@ export function CalendarGrid({
           </p>
           {(
             [
-              ["price", L.setPrice, "P", selected.length > 0],
-              ["block", L.blockNights, "B", selected.length > 0],
-              ["open", L.open, "O", selected.length > 0],
-              ["min", L.minStayMenu, "M", selected.length > 0],
-              ["note", L.addNote, "N", selected.length > 0],
-              ["new", L.newReservationHere, "R", true],
+              ["price", L.setPrice, "P", edits && selected.length > 0],
+              ["block", L.blockNights, "B", edits && selected.length > 0],
+              ["open", L.open, "O", edits && selected.length > 0],
+              ["min", L.minStayMenu, "M", edits && selected.length > 0],
+              ["note", L.addNote, "N", edits && selected.length > 0],
+              ["history", L.history, "H", focusedNight() !== null],
+              ["new", L.newReservationHere, "R", books],
+              ["quote", L.newQuoteHere, "Q", books],
               ["copy", L.copyPrice, "⌘C", selected.length > 0],
-              ["paste", L.pastePrice, "⌘V", selected.length > 0],
+              ["paste", L.pastePrice, "⌘V", edits && selected.length > 0],
             ] as const
           )
             .filter(([, , , show]) => show)
@@ -1630,17 +1753,20 @@ export function CalendarGrid({
                 aria-keyshortcuts={key.replace("⌘", "Meta+")}
                 className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-start outline-none hover:bg-default focus-visible:bg-default focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:hover:bg-transparent"
                 onClick={() => {
-                  const keepsFocus =
-                    id === "price" || id === "min" || id === "note" || id === "new";
+                  const keepsFocus = ["price", "min", "note", "new", "quote", "history"].includes(
+                    id,
+                  );
                   closeMenu(!keepsFocus);
                   if (id === "price") focusPanel("panel-price");
                   else if (id === "min") focusPanel("panel-min-stay");
                   else if (id === "note") focusPanel("panel-note");
                   else if (id === "block") void writeSelection("restrictions", { stopSell: true });
                   else if (id === "open") void writeSelection("restrictions", { stopSell: false });
+                  else if (id === "history") openHistory(focusedNight());
                   else if (id === "copy") copyPrice();
                   else if (id === "paste") pastePrice();
-                  else newReservationHere();
+                  else if (id === "quote") startHere("/reservations/quotes/new");
+                  else startHere("/reservations/new");
                 }}
               >
                 <span>{label}</span>
@@ -1674,28 +1800,38 @@ export function CalendarGrid({
               {L.privateNote}
             </li>
           </ul>
-          <section
-            id="shortcuts"
-            tabIndex={-1}
-            aria-label={L.shortcuts}
-            className="rounded-card border border-border bg-surface px-[18px] py-3.5 outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            data-testid="calendar-tips-sheet"
-          >
-            <h2 className="font-sans text-sm font-bold">{L.tipsTitle}</h2>
-            <ul className="mt-2.5 grid gap-x-5 gap-y-2 text-[13px] sm:grid-cols-2">
-              {[L.trickDrag, L.trickType, L.trickMenu, L.trickHeader, L.trickKeys, L.trickCopy].map(
-                (t) => (
+          {edits ? (
+            <section
+              id="shortcuts"
+              tabIndex={-1}
+              aria-label={L.shortcuts}
+              className="rounded-card border border-border bg-surface px-[18px] py-3.5 outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              data-testid="calendar-tips-sheet"
+            >
+              <h2 className="font-sans text-sm font-bold">{L.tipsTitle}</h2>
+              <ul className="mt-2.5 grid gap-x-5 gap-y-2 text-[13px] sm:grid-cols-2">
+                {[
+                  L.trickDrag,
+                  L.trickType,
+                  L.trickMenu,
+                  L.trickHeader,
+                  L.trickKeys,
+                  L.trickCopy,
+                ].map((t) => (
                   <li key={t}>{rich(t)}</li>
-                ),
-              )}
-            </ul>
-          </section>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </div>
         {panelOpen && current ? (
           <SelectionPanel
-            key={rects
-              .map((s) => `${String(s.r1)}-${String(s.r2)}-${String(s.c1)}-${String(s.c2)}`)
-              .join("|")}
+            key={[
+              reset,
+              ...rects.map(
+                (s) => `${String(s.r1)}-${String(s.r2)}-${String(s.c1)}-${String(s.c2)}`,
+              ),
+            ].join("|")}
             L={L}
             nights={nightsCount}
             dates={selectedDates}
@@ -1704,8 +1840,10 @@ export function CalendarGrid({
             cells={selected}
             data={data}
             derivedOnly={derivedOnly}
+            smartPlanIds={smartPlanIds}
             bulk={bulk}
             onClose={clearSelection}
+            onHistory={focusedNight() ? () => openHistory(focusedNight()) : null}
             onSave={async (s) => {
               const targets: Target[] = [];
               const plansFor = (p: GridProperty) =>
@@ -1768,6 +1906,28 @@ export function CalendarGrid({
           />
         ) : null}
       </div>
+
+      {history ? (
+        <NightHistory
+          of={history}
+          versionOf={(night) => {
+            const plan = data
+              .find((p) => p.id === history.propertyId)
+              ?.roomTypes.flatMap((rt) => rt.ratePlans)
+              .find((rp) => rp.id === history.ratePlanId);
+            return plan && cellOn(plan.cells, night)?.[3];
+          }}
+          onClose={() => {
+            setHistory(null);
+            parentRef.current?.focus({ preventScroll: true });
+          }}
+          onPutBack={(undo) => {
+            setUndoStack((s) => [...s, [undo]]);
+            setMessage(L.putBackDone);
+            void load().then(() => setReset((n) => n + 1));
+          }}
+        />
+      ) : null}
 
       {/* both live regions stay mounted and only their text changes, so a screen reader
           hears every toast; an error interrupts (alert), the rest waits its turn (status) */}
@@ -1853,6 +2013,7 @@ function HoverCard({
   x,
   y,
   id,
+  edits,
   onPointerEnter,
   onPointerLeave,
 }: {
@@ -1863,6 +2024,8 @@ function HoverCard({
   y: number;
   /** Set when the card describes the focused night (it is then the cell's description). */
   id?: string;
+  /** A click on the night opens its fields. */
+  edits: boolean;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
 }) {
@@ -1879,6 +2042,7 @@ function HoverCard({
     in_flight: "text-info",
     failed: "text-danger",
     conflicted: "text-warning-soft-foreground",
+    past: "text-muted",
   };
   const left = Math.min(x + 8, (typeof window === "undefined" ? 1440 : window.innerWidth) - 262);
   return (
@@ -1906,11 +2070,7 @@ function HoverCard({
           {v?.rate !== undefined
             ? otas.map((ch) => {
                 const bps = row.property.pricing.markupBps[ch] ?? 0;
-                const shown = guestPrice(
-                  Money.of(v.rate!, cur),
-                  bps,
-                  row.property.pricing.rounding,
-                );
+                const shown = guestPrice(Money.of(v.rate!, cur), bps);
                 return (
                   <tr key={ch} className="text-muted">
                     <td className="py-[3px]">
@@ -1961,7 +2121,7 @@ function HoverCard({
           {note}
         </p>
       ) : null}
-      <p className="mt-2 text-muted">{L.hoverHint}</p>
+      {edits ? <p className="mt-2 text-muted">{L.hoverHint}</p> : null}
     </div>
   );
 }
@@ -1975,6 +2135,20 @@ type SaveSpec = {
   note: string | null;
 };
 
+function HistoryLink({ label, onOpen }: { label: string; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      className="self-start font-semibold text-accent hover:underline"
+      data-testid="panel-history"
+    >
+      {label}
+    </button>
+  );
+}
+
 /** The editor for the selected nights (design: the side panel), saved with one press. */
 function SelectionPanel({
   L,
@@ -1985,8 +2159,10 @@ function SelectionPanel({
   cells,
   data,
   derivedOnly,
+  smartPlanIds,
   bulk,
   onClose,
+  onHistory,
   onSave,
   onPreviewPercent,
   onApply,
@@ -2000,8 +2176,11 @@ function SelectionPanel({
   cells: Array<{ row: PlanRow; cell: RateCell }>;
   data: GridProperty[];
   derivedOnly: boolean;
+  smartPlanIds: string[];
   bulk: { preview?: { cellCount: number; warnings: string[]; blocked: string[] }; ops?: unknown[] };
   onClose: () => void;
+  /** Opens the price history of the night in focus; null when no price is. */
+  onHistory: (() => void) | null;
   onSave: (s: SaveSpec) => Promise<void>;
   onPreviewPercent: (pct: number) => void;
   onApply: () => void;
@@ -2033,7 +2212,7 @@ function SelectionPanel({
   const [blocked, setBlocked] = useState(initialBlocked);
   const initialMinText =
     initialMin !== undefined ? String(initialMin) : cells.length > 1 ? "" : "1";
-  const initialMaxText = initialMax !== undefined ? String(initialMax) : "";
+  const initialMaxText = initialMax ? String(initialMax) : "";
   const [minStay, setMinStay] = useState(initialMinText);
   const [maxStay, setMaxStay] = useState(initialMaxText);
   const [checkIn, setCheckIn] = useState(initialCheckIn);
@@ -2065,10 +2244,11 @@ function SelectionPanel({
       return;
     }
     const min = Number(minStay);
-    const max = maxStay.trim() === "" || maxStay.trim() === "—" ? undefined : Number(maxStay);
+    // an empty field is no maximum, which the channels write as 0
+    const max = ["", "—"].includes(maxStay.trim()) ? 0 : Number(maxStay);
     if (
       (minStay !== initialMinText && (!Number.isInteger(min) || min < 1)) ||
-      (max !== undefined && (!Number.isInteger(max) || max < Math.max(1, min || 1)))
+      (max !== 0 && (!Number.isInteger(max) || max < Math.max(1, min || 1)))
     ) {
       setError(L.invalidStay);
       return;
@@ -2084,8 +2264,7 @@ function SelectionPanel({
         if (blocked !== initialBlocked && (cur.stopSell === true) !== blocked)
           out.stopSell = blocked;
         if (minStay !== initialMinText && (cur.minStay ?? 1) !== min) out.minStay = min;
-        if (maxStay !== initialMaxText && max !== undefined && cur.maxStay !== max)
-          out.maxStay = max;
+        if (maxStay !== initialMaxText && (cur.maxStay ?? 0) !== max) out.maxStay = max;
         const wd = mondayIndex(date);
         if (checkIn[wd] !== initialCheckIn[wd] && (cur.closedToArrival === true) === checkIn[wd])
           out.closedToArrival = !checkIn[wd];
@@ -2129,7 +2308,10 @@ function SelectionPanel({
       </div>
 
       {derivedOnly ? (
-        <p className="rounded-xl bg-default p-3 text-muted">{L.derivedNote}</p>
+        <>
+          <p className="rounded-xl bg-default p-3 text-muted">{L.derivedNote}</p>
+          {onHistory ? <HistoryLink label={L.history} onOpen={onHistory} /> : null}
+        </>
       ) : (
         <>
           <label className="flex flex-col gap-1.5 font-semibold" htmlFor="panel-price">
@@ -2174,7 +2356,6 @@ function SelectionPanel({
                   const shown = guestPrice(
                     Money.of(priceMinor, currency),
                     p0.pricing.markupBps[ch] ?? 0,
-                    p0.pricing.rounding,
                   );
                   return (
                     <span
@@ -2190,6 +2371,18 @@ function SelectionPanel({
                 })
               : null}
           </div>
+          {listing && listing.ratePlan.parentRatePlanId === null ? (
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              <Link
+                href={`/calendar/smart-pricing/${listing.ratePlan.id}?night=${dates[0]!}`}
+                className="font-semibold text-accent hover:underline"
+                data-testid="panel-why-price"
+              >
+                {smartPlanIds.includes(listing.ratePlan.id) ? L.whyPrice : L.suggestPrice}
+              </Link>
+              {onHistory ? <HistoryLink label={L.history} onOpen={onHistory} /> : null}
+            </div>
+          ) : null}
           <div className="flex gap-1.5" role="group">
             <button
               type="button"
@@ -2240,7 +2433,9 @@ function SelectionPanel({
               <input
                 id="panel-max-stay"
                 inputMode="numeric"
-                placeholder="—"
+                placeholder={
+                  initialMax === undefined && cells.some((c) => c.cell[1].maxStay) ? L.mixed : "—"
+                }
                 className="h-9 rounded-[10px] border border-border bg-surface text-center font-semibold outline-none focus:ring-2 focus:ring-accent"
                 value={maxStay}
                 onChange={(e) => setMaxStay(e.target.value)}

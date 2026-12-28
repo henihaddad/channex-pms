@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  byCharacter,
   createProperty,
   FakeClock,
   Id,
@@ -207,7 +208,7 @@ describe("turnover tasks from bookings (OPS-1, OPS-3)", () => {
     const week = await run((tx) =>
       new DrizzleOperationsRepository(tx, ORG).tasksBetween("2026-10-07", "2026-10-13"),
     );
-    expect(week.map((t) => t.date)).toEqual([...week.map((t) => t.date)].sort());
+    expect(week.map((t) => t.date)).toEqual([...week.map((t) => t.date)].sort(byCharacter));
     expect(week.some((t) => t.id === board[0]!.id)).toBe(true);
     expect(
       await run((tx) =>
@@ -449,7 +450,12 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       "Departure 2026-10-07 → 2026-10-08 · +1 nights · turnover tasks re-planned, access code rotated",
       "Booking received",
     ]);
-    expect(d.financials).toMatchObject({ roomRevenueMinor: 40000, withheldTaxesMinor: 600 });
+    // the city tax comes on top of the price: the channel collects it and pays it itself
+    expect(d.financials).toMatchObject({
+      roomRevenueMinor: 40000,
+      withheldMinor: 0,
+      channelPaysMinor: 600,
+    });
     expect(d.unacknowledged).toBe(true);
     await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).acknowledge(
@@ -481,6 +487,46 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
       ).total,
     ).toBe(0);
   });
+  it("finds a stay by who booked it: part of a name, a whole e-mail address, a phone number", async () => {
+    // the channel's room names nobody, so only the sealed guest can answer
+    await apply(
+      revision(1, {
+        revisionId: Id.next(),
+        systemId: "sys-search",
+        bookingId: "cx-search",
+        otaReservationCode: "ZZZ999",
+        arrivalDate: "2026-11-04",
+        departureDate: "2026-11-05",
+        rooms: [
+          {
+            ...revision(1).rooms[0]!,
+            checkinDate: "2026-11-04",
+            checkoutDate: "2026-11-05",
+            days: { "2026-11-04": 10000 },
+            guests: [],
+          },
+        ],
+        customer: {
+          name: "Zoé",
+          surname: "Müller",
+          email: "Zoe@Example.org",
+          phone: "+33 6 12 34 56 78",
+        },
+      }),
+    );
+    const found = async (q: string) => {
+      const { rows, total } = await run((tx) =>
+        new DrizzleReservationRepository(tx, ORG, crypto).list({ q }, "2026-10-04"),
+      );
+      expect(rows, q).toHaveLength(total);
+      return rows.map((r) => r.otaReservationCode);
+    };
+    for (const q of ["zoe", "MULLER", " zoé mül", "zoe@example.org", "06 12 34 56 78", "zz999"])
+      expect(await found(q), q).toEqual(["ZZZ999"]);
+    // a part of an address or a number says nothing, or the list would give them away bit by bit
+    for (const q of ["zoe@", "example.org", "34 56", "+33 6 12"])
+      expect(await found(q), q).toEqual([]);
+  });
   it("unmapped bookings queue and one-click resolve", async () => {
     await apply(
       revision(4, {
@@ -505,8 +551,14 @@ describe("reservation list, detail, timeline, queue (spec 08 §8.1–8.5)", () =
     );
     const q = await run((tx) => new DrizzleReservationRepository(tx, ORG, crypto).unmappedQueue());
     expect(q).toHaveLength(2);
-    expect(q.map((b) => b.rooms[0]?.otaRoomCode).sort()).toEqual(["651942002", "R1"]);
-    expect(q.map((b) => b.rooms[0]?.otaRateCode).sort()).toEqual(["18527583", "STD"]);
+    expect(q.map((b) => b.rooms[0]?.otaRoomCode ?? "").sort(byCharacter)).toEqual([
+      "651942002",
+      "R1",
+    ]);
+    expect(q.map((b) => b.rooms[0]?.otaRateCode ?? "").sort(byCharacter)).toEqual([
+      "18527583",
+      "STD",
+    ]);
     await run((tx) =>
       new DrizzleReservationRepository(tx, ORG, crypto).resolveMapping(
         q.find((b) => b.rooms[0]?.otaRoomCode === "651942002")!.id,

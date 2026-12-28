@@ -5,8 +5,8 @@ import { getTranslations } from "next-intl/server";
 import { asSystem } from "@pms/db";
 import { confirmBooking, createHold, EngineError, saveHoldGuest } from "@pms/jobs";
 import { engineDeps, orgForHold, orgForProperty } from "@/server/booking-engine";
+import { guestLanguage } from "@/server/guest-language";
 import { publicAction } from "@/server/public";
-import { currentLocale } from "@/server/session";
 
 const str = (fd: FormData, k: string): string => String(fd.get(k) ?? "").trim();
 
@@ -14,9 +14,10 @@ const str = (fd: FormData, k: string): string => String(fd.get(k) ?? "").trim();
 export const holdAction = publicAction<[FormData], void>("booking_engine", async (fd) => {
   const propertyId = str(fd, "propertyId");
   const orgId = await orgForProperty(propertyId);
-  if (!orgId) redirect("/book");
+  // its page says that there is nothing to book here
+  if (!orgId) redirect(`/book/${encodeURIComponent(propertyId)}`);
   const deps = await engineDeps();
-  const locale = await currentLocale();
+  const locale = await guestLanguage();
   // the booking card sends its radio choice as "roomTypeId:ratePlanId"
   const [pickedRoomType, pickedRatePlan] = str(fd, "offer").split(":");
   let holdId: string;
@@ -81,6 +82,7 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
     const orgId = await orgForHold(holdId);
     if (!orgId) return { error: await engineMessage("hold_gone"), errorCode: "hold_gone" };
     const deps = await engineDeps();
+    const language = await guestLanguage();
     const idempotencyKey = str(fd, "idempotencyKey");
     const typed = {
       name: str(fd, "firstName"),
@@ -103,7 +105,7 @@ export const confirmAction = publicAction<[ConfirmState, FormData], ConfirmState
               surname: str(fd, "lastName"),
               email: str(fd, "email"),
               phone: str(fd, "phone") || null,
-              language: str(fd, "language") || "en",
+              language,
               requests: typed.requests || null,
             },
             typed.consent,

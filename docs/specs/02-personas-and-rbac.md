@@ -141,7 +141,9 @@ Never included in any system role; granted deliberately only:
 - `payout:execute` — moves real money to owners. Step-up auth, and four-eyes where
   the org enables it.
 - `impersonation:execute` — see §2.7.
-- `org:delete` / `property:delete` — irreversible, step-up auth.
+- `org:delete` / `property:delete` — irreversible, step-up auth. The organization's owner holds
+  `org:delete` through its own row (*Leave the platform*): a right that nobody holds is a button
+  that ends in an error for everybody.
 
 ### `*_own` permissions
 
@@ -149,6 +151,12 @@ Never included in any system role; granted deliberately only:
 variants: the subject sees only rows they are the assignee or the owner of. They are
 enforced in the query, never by post-filtering, and they are what make the `cleaner`
 and `owner` roles safe.
+
+The same holds for every `⊙` and every qualified cell of the matrix below (`today`, `limited`, `aggregate`,
+`name only`, `own stays`): it is a right to some rows, and only what narrows to those rows answers to it.
+Such a handler says so where it declares its permission (`narrows` in `withPermission`): the cleaner's day,
+the technician's repairs, the calendar without its bookings, the owner portal. All others refuse. A filter
+that a page forgot is then a closed door, not everybody's rows (RBAC-10).
 
 ## 2.4 Role → permission matrix
 
@@ -158,6 +166,7 @@ and `owner` roles safe.
 | Domain | `org_owner` | `org_admin` | `portfolio_manager` | `property_manager` | `revenue_manager` | `reservations_agent` | `ops_coordinator` | `cleaner` | `maintenance_tech` | `guest_relations` | `finance` | `owner` | `viewer` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Organization | ✓ | R+update | R | R | R | · | R | · | · | · | R | · | R |
+| Leave the platform | ! | · | · | · | · | · | · | · | · | · | · | · | · |
 | Groups | ✓ | ✓ | R+update | R | R | · | R | · | · | · | R | · | R |
 | Properties | ✓ | ✓ | ✓ | ✓ | R | R | R | R⊙ | R⊙ | R | R | R⊙ | R |
 | Clone / bulk import property | ✓ | ✓ | ✓ | ○ | · | · | · | · | · | · | · | · | · |
@@ -204,6 +213,38 @@ and `owner` roles safe.
 This table is **normative**: `packages/authz/roles.ts` is generated from it and a
 test asserts they agree. Changing a cell means changing the spec.
 
+## 2.4a What each role sees
+
+Personas: everybody who works in the console and does not own the business. A menu full of doors that end in
+"you don't have access" is a console made for somebody else.
+
+- **Only pages that open.** The menu, the tabs, the settings and the search list what opens for whoever is
+  signed in. A section whose own page is closed starts on its first page that opens, and is called what that
+  page is called when nothing else is left in it.
+- **Everybody starts on a page of theirs**: Today for whoever reads reports, the day's cleans for a cleaner,
+  the repairs for a technician, the portal for a property owner.
+- **A part that takes another right is left out**, never shown empty or as an error. Names of guests, the
+  arrivals and the activity take `booking:read`; "worth doing" takes `ari:bulk_execute`.
+- **No link ends at a refusal.** A link to a page that is closed to the reader is not there, and where it is
+  the name of something, the name stays as words. The components for links know it by themselves
+  (`components/link.tsx`, `LinkButton`), from the same list that draws the menu (`lib/console-map.ts`), so a new
+  page needs one line there and nothing where it is linked.
+- **A button is there for whoever it works for.** It asks for the right that its own action asks for, so the two
+  cannot drift apart (`May` in `components/doors.tsx`).
+- **What a role can read and not change** is a page to read and not a form that is broken (`ReadOnly`): it says
+  so first, shows every value at full strength, has no buttons to save with, and leaves working what only
+  helps to read, such as the choice of another listing or a preview.
+- **Nobody is asked for what they can only look at.** The things that "need you" on Today and in the morning
+  brief are those that the reader can put right ([11 §11.2a](./11-dashboards-and-analytics.md), DAY-4).
+- **A refusal says what it is**: "Your role doesn't include this", that nothing was changed, and who can give
+  another role. It never looks like something broke.
+- **An invitation says what the role sees**, in one sentence under the choice. A property owner is not on that
+  list: their access belongs to one of the owners and is given on that owner's page (§2.2).
+- **Somebody who works for two organizations** changes between them in the account menu, a cleaner at the foot
+  of their page.
+
+None of this is a control (RBAC-2): each page and each action asks again on the server.
+
 ## 2.5 Custom roles
 
 `org_owner` / `org_admin` may clone a system role and adjust it. Custom roles:
@@ -224,17 +265,35 @@ access).
 
 ## 2.6 Authentication and step-up
 
-- Email + password (Argon2id) plus **TOTP 2FA**; WebAuthn/passkeys planned.
+- Email + password (Argon2id) plus **TOTP 2FA**, which everybody switches on for themselves (§2.6a);
+  WebAuthn/passkeys planned.
+- From the fifth wrong password in a row on, passwords are refused for fifteen minutes, and each time
+  after that for twice as long; a sign-in link still lets its owner in. A mistyped code is typed again. Wrong
+  codes are counted apart, and only a right one starts the count again: knowing the password buys no new
+  guesses, and a stranger who doesn't know it closes nothing at the second step.
 - **OIDC / SAML SSO** with domain auto-provisioning for larger tenants; SSO group
   claims may map to grants.
 - Owners and cleaners get **passwordless magic-link login** by default — they log in
   rarely, and a forgotten password is the main reason an owner portal goes unused.
+- A cleaner needs no account at all: a personal link opens a page with their own jobs and nothing
+  else ([08 §8.7a](./08-operations-and-turnover.md#87a-a-cleaner-without-an-account)).
 - Console users can ask for a **sign-in link** instead of typing the password ("Email
-  me a sign-in link"; "Forgot?" opens the link-only form). The answer never says
-  whether the address has an account. The link replaces the password, never the
-  second factor: a user with TOTP enabled lands on the TOTP step. A TOTP challenge
-  token is never accepted as a sign-in link. An owner-portal link lands in the owner
-  portal, a console link in the console.
+  me a sign-in link"), and at "Forgot?" for one that leads to choosing a new password. The
+  answer never says whether the address has an account. An owner-portal link lands in the owner
+  portal, a console link in the console, and a link that has been used or has run out on
+  the page that sends a new one of the same kind.
+- **The second factor stands behind every way in.** A password, a console link and an
+  owner-portal link each lead a user with TOTP enabled to the TOTP step, and from there to
+  where they were going (RBAC-12). A TOTP challenge token is never accepted as a sign-in
+  link.
+- **An invitation** says which organization it comes from, for which address and as what,
+  before it asks for anything; one that has been used or has run out says that. Accepting it
+  makes the account behind the address a member. It signs in only somebody who had no way in
+  of their own yet: a new account, or a property owner whom only links let in so far. They
+  choose a password there. Whoever has a password or a second factor keeps both, is told that
+  they are on the team, and signs in as always.
+- Signing in opens the organization this browser was in last, or has just joined; with none of
+  those, the first one of theirs.
 - Sign-up asks for the country and currency from ISO lists named in the visitor's
   language (country guessed from the browser's language region, currency following
   it), and derives the URL slug (shown as the "web address") from the organization name,
@@ -252,12 +311,42 @@ access).
   are always audited with actor, reason and IP: payment capture/refund, **executing
   an owner payout**, reading card metadata or channel credentials, deleting a
   property or org, transferring ownership, removing the last owner's access.
+  A *page* that asks for the password before it opens (payouts, an Airbnb import) is the page the
+  person lands on afterwards. An *action* that asks for it has not run yet: the person comes back to
+  where they were, is told so, and presses once more.
   An install still in development can set `PMS_STEP_UP=off` to skip the password
   re-check (the permission, scope and audit checks still run); the default is on, and it
   must be on before real customers sign in.
 - **Optional four-eyes mode** (per org) for bulk ARI operations above a configurable
   blast radius, and for owner payouts above a configurable amount.
 - Enforceable IP allowlists per grant for `service_account` and `platform_operator`.
+
+## 2.6a Your account
+
+Personas: everybody who signs in to the console, a cleaner with an account included. One account opens
+every organization somebody works for, so it belongs to the person and not to a role: the page
+(*account menu → Your account*) asks for no permission, and nobody else can see or change what is on it.
+
+- **ACC-1 A new password** takes the old one. Whoever forgot it asks for a link at "Forgot?" and has a
+  quarter of an hour to choose a new one without the old; somebody who never had one just chooses. A new
+  password signs them out everywhere else.
+- **ACC-2 Two-step sign-in is switched on in three steps**: the password, a key that an authenticator app
+  scans (on a phone a button opens the app with it), and a first code from the app. Before that code has
+  come nothing is asked for at sign-in, because a key that nobody scanned would lock its owner out. In the
+  app the entry is called OTAbridge.
+- **ACC-3 Eight recovery codes** are shown this once, to copy or to keep as a file. Each of them stands in
+  for the app one time. The page says how many are left and makes new ones, which end the old. Only their
+  hashes are stored.
+- **ACC-4 It takes a code to weaken it.** Switching the second step off and making new recovery codes ask
+  for a code: somebody else at an open computer has none.
+- **ACC-5 Where you're signed in** lists each device ("iPhone", "Windows · Firefox") with when it was used
+  last. One of them, or all the others, are signed out from here. Notifications on a phone stop with it
+  ([09 §9.13](./09-messaging-and-inbox.md), RING-7). A page that is open there closes when its access token
+  runs out, within a quarter of an hour, and the page says so.
+- **ACC-6 The mailbox hears of it.** A new password, the second step switched on or off and new recovery
+  codes each send a mail, and stand in the activity log of every organization the person works for.
+- **ACC-7 The team page says who has it on.** Nobody can switch it off for somebody else. Whoever has lost
+  the phone and the codes is invited again under another address.
 
 ## 2.7 Impersonation and break-glass
 
@@ -293,7 +382,7 @@ operators to authorise.
   | Full access | Every permission except the list below |
   | Read only | Every `:read`, `:read_pii`, `:read_financial` permission except the list below |
   | Messages only | Read properties and bookings (with guest names), read and send guest messages, close threads, read templates, read and answer reviews, read channels |
-  | Prices & availability only | Read properties, inventory, bookings and channels; read and change rates, availability and restrictions; bulk edits |
+  | Prices & availability only | Read properties, inventory, bookings and channels; read and change rates, availability and restrictions; bulk edits; smart pricing settings |
 
   **Never on a key**, whatever the level: `api_key:*`, `webhook:manage`, `member:invite`,
   `member:update_role`, `member:remove`, `role:manage_custom`, `org:update`, `org:delete`,
@@ -339,3 +428,10 @@ operators to authorise.
 - **RBAC-9** A dedicated test suite MUST prove that an `owner` subject cannot read
   any row belonging to another owner, through any endpoint, action, export or
   report. This is the isolation guarantee the commercial relationship rests on.
+- **RBAC-10** A right to one's own rows only (`⊙` and the qualified cells of §2.4) MUST open only handlers
+  that declare that they narrow to them; every other handler MUST refuse it as if there were no right.
+- **RBAC-11** Who owns the organization is the owners' to say: only an active `org_owner` may invite or
+  remove one. An `org_admin` runs everything else.
+- **RBAC-12** No link opens an account that asks for more than a link: with a second factor enabled every
+  way in MUST ask for it, and accepting an invitation MUST NOT start a session for an account that has a
+  password or a second factor.

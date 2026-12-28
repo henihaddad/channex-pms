@@ -4,7 +4,10 @@ import { Card, Chip, DataTable, Facts, PageHeader, Stat } from "@/components/ui"
 import { amounts } from "@/components/finance";
 import { dayMonth, money } from "@/lib/format";
 import { guard } from "@/server/guard";
-import { loadPaymentRules } from "../../booking-engine/payments/payments.actions";
+import {
+  loadPaymentRules,
+  mayEditPaymentRules,
+} from "../../booking-engine/payments/payments.actions";
 import { RulesTable } from "../../booking-engine/payments/rules-editor";
 
 export async function generateMetadata() {
@@ -18,7 +21,13 @@ export async function generateMetadata() {
  * order they run; and what a change in a stay's total does to each instalment, worked on
  * the organisation's own rules.
  */
-export default async function PaymentRulesPage() {
+export default async function PaymentRulesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ edit?: string }>;
+}) {
+  const { edit } = await searchParams;
+  if (edit) await guard(() => mayEditPaymentRules(edit));
   const t = await getTranslations("payments");
   const locale = await getLocale();
   const v = await guard(() => loadPaymentRules());
@@ -58,7 +67,7 @@ export default async function PaymentRulesPage() {
         />
       </div>
 
-      <RulesTable view={v} />
+      <RulesTable view={v} editing={edit ?? null} />
 
       <Card
         title={t("changeTitle")}
@@ -117,6 +126,7 @@ export default async function PaymentRulesPage() {
         <Card title={t("whenFails")}>
           <Facts
             items={[
+              [t("noCard"), t("noCardValue")],
               [t("retry"), t("retryValue")],
               [t("declined"), t("declinedValue")],
               [t("cancelledStay"), t("cancelledStayValue")],
@@ -128,7 +138,12 @@ export default async function PaymentRulesPage() {
             items={[
               [
                 v.processor.name,
-                <Chip key="p" color={v.processor.configured ? "success" : "warning"} size="sm">
+                <Chip
+                  key="p"
+                  color={v.processor.configured ? "success" : "warning"}
+                  size="sm"
+                  className="h-auto py-0.5 whitespace-normal"
+                >
                   {v.processor.configured ? t("connected") : t("testMode")}
                 </Chip>,
               ],
@@ -137,6 +152,7 @@ export default async function PaymentRulesPage() {
           />
           <Link
             href="/settings/integrations"
+            closed="gone"
             className="mt-2.5 inline-block text-[13px] font-semibold text-accent hover:underline"
           >
             {t("manageInSettings")}

@@ -1,10 +1,9 @@
 import { getTranslations } from "next-intl/server";
-import { Logo, LogoMark } from "@/components/logo";
-import { Brand, SiteFooter, SiteHeader, SiteLink } from "@/components/site";
+import { LogoMark } from "@/components/logo";
+import { Brand, SecureLine, SiteFooter, SiteHeader, SiteLink } from "@/components/site";
 
 /**
- * The booking site's header and footer. With one organization the site wears its
- * name; the cross-tenant storefront wears the product's. Embedded in a manager's own
+ * The booking site's header and footer, which wear the manager's name. Embedded in a manager's own
  * site (`embed=1`) neither is drawn: the host page has its own.
  */
 export async function BookHeader({
@@ -12,32 +11,18 @@ export async function BookHeader({
   embed,
   secure,
 }: {
-  org: { id: string; name: string } | null;
+  org: { id: string; name: string };
   embed?: boolean;
   /** Checkout: a padlock line instead of the site navigation. */
   secure?: boolean;
 }) {
   if (embed) return null;
   const t = await getTranslations("book");
-  const home = org ? `/book?org=${org.id}` : "/book";
+  const home = `/book?org=${org.id}`;
   return (
-    <SiteHeader brand={org ? <Brand name={org.name} href={home} /> : <Logo size={30} />}>
+    <SiteHeader brand={<Brand name={org.name} href={home} />}>
       {secure ? (
-        <span className="inline-flex items-center gap-1.5 text-muted">
-          <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true" fill="none">
-            <rect
-              x="3"
-              y="7"
-              width="10"
-              height="7"
-              rx="1.5"
-              stroke="currentColor"
-              strokeWidth="1.4"
-            />
-            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" strokeWidth="1.4" />
-          </svg>
-          {t("secureCheckout")}
-        </span>
+        <SecureLine>{t("secureCheckout")}</SecureLine>
       ) : (
         <>
           <SiteLink href={`${home}#stays`} className="hidden sm:inline">
@@ -60,7 +45,7 @@ export async function BookFooter({
   org,
   embed,
 }: {
-  org: { id: string; name: string } | null;
+  org: { id: string; name: string };
   embed?: boolean;
 }) {
   const t = await getTranslations("book");
@@ -75,7 +60,7 @@ export async function BookFooter({
       left={
         <>
           <LogoMark size={18} />
-          {org ? <span>© {org.name} · </span> : null}
+          <span>© {org.name} · </span>
           <span>
             {t("engineBy")} <strong className="text-foreground">OTAbridge</strong>
           </span>

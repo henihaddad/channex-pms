@@ -40,6 +40,7 @@ export type TenantEvent =
   | "dunning_exhausted"
   | "reactivated"
   | "offboarding_requested"
+  | "offboarding_withdrawn"
   | "retention_expired"
   | "purged";
 

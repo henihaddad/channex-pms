@@ -8,7 +8,9 @@ support tooling, plugins, and — for anyone running the SaaS mode — billing.
 **Parity guarantee:** nothing in this spec may cripple the self-hosted build. A
 self-hoster gets the full product; the billing module is simply unconfigured and
 its UI absent. Feature flags exist for rollout and experiments, **never** to
-paywall functionality in the open-source distribution.
+paywall functionality in the open-source distribution. There is no trial there
+either: where no plan is sold, an organization is active from the first day and
+no sweep ever closes its console (`isHosted`, `stateHere`).
 
 ## 12.1 Operator console
 
@@ -58,8 +60,14 @@ stateDiagram-v2
   expired --> active: converts
   suspended --> active: reactivated
   suspended --> offboarding: requested or retention expired
-  offboarding --> [*]: data exported then purged
+  trial --> offboarding: requested
+  active --> offboarding: requested
+  past_due --> offboarding: requested
+  expired --> offboarding: requested or retention expired
+  offboarding --> [*]: data exported, purged after 30 days
 ```
+
+A tenant that changes its mind goes from `offboarding` back to the state it left.
 
 - **Onboarding** — sign-up, org creation, Channex credential entry (or a guided
   Channex account creation), property wizard, first channel connected, first ARI
@@ -72,7 +80,12 @@ stateDiagram-v2
 - **Offboarding** — full data export (bookings, guests, ARI history, messages,
   invoices) in documented JSON + CSV, a 30-day grace period, then hard purge with a
   certificate of deletion. **No hostage data, ever** — it is the reason to choose an
-  open platform.
+  open platform. During the grace period everything keeps working, sync included, so
+  that a host can move without a night sold twice. Every page of the console names the
+  day on which everything is deleted, the export is made the moment the host decides to
+  leave, and staying after all is one press until that day. The billing page also says
+  how many channels are still connected, because after the purge nobody here sees what
+  is booked there.
 
 ## 12.4 Quotas and fair use (SaaS mode)
 
@@ -163,7 +176,7 @@ act on: **Connected** (built, keyed on this deployment and in use by this organi
 a channel connection made, a booking site switched on, a pricing import set up, a plugin
 installed), **Available** (can be set up today, including interfaces whose only adapter is
 the built-in stand-in) or **Planned**. `integrationState()` decides; filter chips count each.
-WhatsApp and Home Assistant are listed as planned; the iCal export (closed nights per property, CX-9) is listed as partly built, since importing from iCal is not.
+WhatsApp and Home Assistant are listed as planned. Calendar links (iCal in both directions, [06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection)) are listed as built and lead to *Channels → Calendar links*.
 
 ## 12.8 Upgrades and operations
 
@@ -173,7 +186,9 @@ WhatsApp and Home Assistant are listed as planned; the iCal export (closed night
   explicit job; every release documents its expected migration duration.
 - **Backups** — nightly full plus WAL/PITR, restore tested quarterly, and a
   documented one-command restore for self-hosters. An untested backup is not a
-  backup.
+  backup. A restore is all or nothing and gives the app's role its rights back
+  (`packages/db/rights.sql`): an archive carries none, and a new server has never
+  heard of that role.
 - **Zero-downtime deploys** for the API; workers drain gracefully so no job is
   killed mid-push.
 - **Version and trace visible in the UI footer**, so bug reports are actionable.
@@ -209,13 +224,19 @@ product and is not shown.
   Provider status is derived from operations and connections; the worker's in-memory breaker
   state is not yet surfaced (post-v1).
 - **Runbooks**: the fifteen of §12.2 in `docs/runbooks/`.
-- **Tenant lifecycle** (`nextTenantState`, `transitionTenant`): the diagram of §12.3 as code, illegal
-  transitions refused. Suspension and expiry close the console except billing and export
-  (`withPermission` gate); the worker keeps every state but `offboarding` in `syncingOrgIds`. The
-  onboarding checklist sits in the console shell until the first push. Offboarding produces the
-  documented JSON bundle (`channex-pms-export/1`, sealed columns opened) and `tenants.purge`
-  deletes tenant tables children-first from the foreign-key graph after 30 days, leaving the
-  audit chain and a tombstone; the certificate is the operator-log row.
+- **Tenant lifecycle** (`nextTenantState`, `transitionTenant`): the diagram of §12.3 as code,
+  illegal transitions refused. Suspension and expiry close the console except billing and export
+  (`withPermission` gate), and a page that is closed leads to the billing page, where it is opened
+  again. Trials end only on the hosted service (`expireTrials`); elsewhere `trial` and `expired`
+  count as active, so an installation that closed itself before is open again after the update.
+  Sync asks for no state: it runs for every tenant that still has data (`syncingOrgIds`). A tenant
+  that leaves is remembered with the state it had and the time it decided (`settings.leaving`), so
+  that it keeps the access it had, goes back there with `offboarding_withdrawn`, and is purged
+  `LEAVING_DAYS` later whatever is changed in the organization meanwhile. The onboarding checklist
+  sits in the console shell until the first push. Offboarding produces the documented JSON bundle
+  (`channex-pms-export/1`, sealed columns opened) and `tenants.purge` deletes tenant tables
+  children-first from the foreign-key graph after 30 days, leaving the audit chain and a
+  tombstone; the certificate is the operator-log row.
 - **Quotas** (`quotaCheck`, `assertQuota`): warnings from 80 %, throttling of reports, exports and
   bulk past a limit; `ari.push`, `booking.*`, `webhook.ingest` and `reconcile` are exempt by the
   type itself (QUOTA-1, property-tested). API request-rate and storage quotas are declared in the
@@ -243,8 +264,9 @@ product and is not shown.
   per-plugin cursor over the outbox, timeouts, exponential retries, a circuit breaker and a
   dedicated job (`plugins.deliver`), so a slow plugin never touches `ari.push`. Reference plugins
   `plugins/accounting-csv` and `plugins/slack-notify`; verification helpers in `@channex-pms/sdk`.
-- **Operations** (§12.8): backup and restore scripts, the drills workflow (backup → restore,
-  upgrade from the previous tag → rollback, `docker compose up` from the README), the security
+- **Operations** (§12.8): backup and restore scripts, the drills workflow (backup → restore on a
+  server that has never seen the app, upgrade from the previous tag → rollback, `docker compose up`
+  from the README followed by a backup, its restore and a sign-in), the security
   workflow (gitleaks, PAN scan, `pnpm audit`, SBOM, CodeQL) and k6 scenarios for the §13.7
   budgets. Version and request id are in the diagnostics bundle; the UI footer shows them from
   `PMS_VERSION` when set.

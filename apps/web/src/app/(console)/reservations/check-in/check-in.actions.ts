@@ -2,119 +2,187 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { checkinFormState } from "@pms/core";
+import { z } from "zod";
+import type { CheckInSettings, Establishment, EstablishmentField } from "@pms/core";
 import {
-  DrizzleBookingEngineRepository,
-  DrizzleMessagingRepository,
-  DrizzleReservationRepository,
-  rawRows,
-  sql,
-  type CheckinRow,
-} from "@pms/db";
-import { withPermission, type ActorCtx } from "@/server/with-permission";
-import { container } from "@/server/container";
-import { queueDelivery } from "@/server/inbox";
+  askGuests,
+  checkInDesk,
+  checkInPanel,
+  letGuestIn,
+  markReported,
+  unmarkReported,
+  type CheckInDesk,
+  type CheckInPanel,
+} from "@/server/check-in-desk";
+import {
+  checkInMessages,
+  checkInSetup,
+  clearCheckIn,
+  saveCheckIn,
+  saveNumbers,
+  setCheckInMessage,
+  type CheckInMessages,
+  type CheckInSetup,
+} from "@/server/check-in-setup";
+import { staySheets, type StaySheets } from "@/server/check-in-sheets";
+import { HttpProblem } from "@/server/errors";
+import { withPermission } from "@/server/with-permission";
 
-const WINDOW_DAYS = 7;
+const id = z.string().uuid();
+interface OfStay {
+  propertyId: string;
+  bookingId: string;
+}
+const atProperty = {
+  scope: "property" as const,
+  resolveScope: (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId }),
+};
+const theBooking = (i: OfStay) => ({ kind: "booking", id: i.bookingId });
+const ofStay = z.object({ propertyId: id, bookingId: id });
 
-async function propertyToday(ctx: ActorCtx): Promise<string> {
-  const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return c.clock.today(tz?.timezone ?? "UTC").toString();
+/** What the page shows: done, or which rule said no. */
+export type Outcome<T = object> = ({ ok: true } & T) | { ok: false; code: string };
+async function outcome<T extends object>(fn: () => Promise<T | void>): Promise<Outcome<T>> {
+  try {
+    const more = await fn();
+    revalidatePath("/reservations", "layout");
+    revalidatePath("/inbox", "layout");
+    return { ok: true, ...more } as Outcome<T>;
+  } catch (e) {
+    if (e instanceof HttpProblem && e.status < 500) return { ok: false, code: e.code };
+    throw e;
+  }
 }
 
-const formDone = (r: CheckinRow) =>
-  checkinFormState({
-    completedAt: r.formCompletedAt,
-    guestsListed: r.guestsListed,
-    guestsExpected: r.guestsExpected,
-  }).kind === "done";
+// ---- the board -------------------------------------------------------------------------------
 
-export interface CheckinBoard {
-  today: string;
-  rows: CheckinRow[];
-  /** Booking ids a before-arrival message will still reach (an enabled rule covers the property). */
-  remindersScheduled: string[];
-  /** Arrivals in the window whose form is not done and who can be written to. */
-  remindable: string[];
-  hasHotel: boolean;
+export interface CheckInBoard extends CheckInDesk {
+  messages: CheckInMessages;
 }
 
-/** The online check-in board (spec 10 §10.6). Persona: `reservations_agent`. */
-export const loadCheckinBoard = withPermission<[], CheckinBoard>(
+/** Who arrives, what is missing and what an authority has to hear of (spec 10 §10.6a). */
+export const loadCheckInBoard = withPermission<[], CheckInBoard>(
   "booking:read",
   { scope: "organization", audit: false },
-  async (ctx) => {
-    const c = await container();
-    const repo = new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto);
-    const today = await propertyToday(ctx);
-    const rows = await repo.checkinBoard(today, WINDOW_DAYS);
-    const rules = await repo.beforeArrivalRules();
-    const [hotel] = await rawRows<{ n: number }>(
-      ctx.tx,
-      sql`select count(*)::int as n from property where kind = 'hotel' and archived_at is null`,
-    );
-    const pending = rows.filter((r) => r.arrivalDate >= today && !formDone(r));
-    return {
-      today,
-      rows,
-      remindersScheduled: pending
-        .filter((r) => rules.some((x) => !x.propertyIds || x.propertyIds.includes(r.propertyId)))
-        .map((r) => r.id),
-      remindable: pending.filter((r) => r.hasThread || r.hasEmail).map((r) => r.id),
-      hasHotel: (hotel?.n ?? 0) > 0,
-    };
+  async (ctx) => ({ ...(await checkInDesk(ctx)), messages: await checkInMessages(ctx) }),
+);
+
+const ask = z.object({ bookingIds: z.array(id).min(1).max(200) });
+export const askGuestsAction = withPermission<[z.infer<typeof ask>], Outcome<{ asked: string[] }>>(
+  "message:send",
+  {
+    scope: "organization",
+    schema: ask,
+    subject: (i) => ({
+      kind: "booking",
+      id: i.bookingIds.length === 1 ? i.bookingIds[0]! : "checkin-reminders",
+    }),
+  },
+  (ctx, i) => outcome(async () => ({ asked: await askGuests(ctx, i.bookingIds) })),
+);
+
+const mark = z.object({
+  stays: z
+    .array(z.object({ bookingId: id, fingerprint: z.string().max(200) }))
+    .min(1)
+    .max(500),
+  number: z.number().int().min(1).max(99_999).nullable(),
+});
+/** "I have uploaded it": from now on the stays count as reported, until something changes. */
+export const markReportedAction = withPermission<[z.infer<typeof mark>], Outcome>(
+  "booking:modify",
+  {
+    scope: "organization",
+    schema: mark,
+    subject: (i) => ({ kind: "registration", id: i.stays[0]!.bookingId }),
+    auditInput: (i) => ({ stays: i.stays.map((s) => s.bookingId), number: i.number }),
+  },
+  (ctx, i) =>
+    outcome(async () => {
+      await markReported(ctx, i);
+    }),
+);
+
+export const unmarkReportedAction = withPermission<[OfStay], Outcome>(
+  "booking:modify",
+  { ...atProperty, schema: ofStay, subject: theBooking },
+  (ctx, i) => outcome(() => unmarkReported(ctx, i)),
+);
+
+// ---- one stay --------------------------------------------------------------------------------
+
+export const loadCheckInPanel = withPermission<[OfStay], CheckInPanel | null>(
+  "booking:read",
+  { ...atProperty, audit: false },
+  async (ctx, i) => {
+    const panel = await checkInPanel(ctx, i.bookingId);
+    return panel?.propertyId === i.propertyId ? panel : null;
   },
 );
 
-/**
- * "Send reminders": one message per arrival whose form is not done, on the booking's thread,
- * in the guest's language, with a fresh portal link. Staff-authored, so it hands the thread
- * back to a human like any reply (AUTO rules see it).
- */
-export const sendCheckinRemindersAction = withPermission<[FormData], void>(
-  "message:send",
-  { scope: "organization", subject: () => ({ kind: "booking", id: "checkin-reminders" }) },
-  async (ctx, fd) => {
-    const c = await container();
-    const ids = new Set(fd.getAll("bookingId").map(String));
-    const today = await propertyToday(ctx);
-    const messaging = new DrizzleMessagingRepository(ctx.tx, ctx.orgId, c.crypto);
-    const engine = new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto);
-    const bookings = await messaging.bookingsForAutomation(today, 1, WINDOW_DAYS + 1);
-    const rows = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).checkinBoard(
-      today,
-      WINDOW_DAYS,
-    );
-    for (const r of rows) {
-      const b = bookings.find((x) => x.bookingId === r.id);
-      if (!ids.has(r.id) || !b || formDone(r)) continue;
-      const token = c.crypto.randomToken(32);
-      await engine.createGuestSession(
-        r.id,
-        c.crypto.sha256Hex(token),
-        new Date(Date.parse(`${r.departureDate}T00:00:00Z`) + 30 * 86_400_000).toISOString(),
-      );
-      const t = await getTranslations({
-        locale: ["en", "fr", "ar"].includes(r.guestLanguage ?? "") ? r.guestLanguage! : "en",
-        namespace: "reservations.checkin",
-      });
-      const threadId = await messaging.ensureThreadForBooking(b);
-      const messageId = await messaging.queueGuestMessage(threadId, {
-        authorType: "staff",
-        authorId: ctx.userId,
-        body: t("reminderBody", {
-          name: r.guestName.split(" ")[0] ?? "",
-          property: r.propertyTitle,
-          url: `${c.config.NEXT_PUBLIC_APP_URL ?? ""}/guest?token=${token}`,
-        }),
-        sentAt: c.clock.now().toString(),
-      });
-      await queueDelivery(ctx, messageId);
-    }
-    revalidatePath("/reservations/check-in");
+const letIn = ofStay.extend({ yes: z.boolean() });
+export const letInAction = withPermission<[z.infer<typeof letIn>], Outcome>(
+  "booking:modify",
+  { ...atProperty, schema: letIn, subject: theBooking },
+  (ctx, i) => outcome(() => letGuestIn(ctx, i)),
+);
+
+/** The answers themselves, for paper: guest data, so it is written down who looked. */
+export const loadStaySheets = withPermission<[OfStay], StaySheets>(
+  "booking:read_pii",
+  { ...atProperty, schema: ofStay, subject: theBooking },
+  (ctx, i) => staySheets(ctx, i),
+);
+
+// ---- the settings ----------------------------------------------------------------------------
+
+export const loadCheckInSetup = withPermission<[{ listing: string | null }], CheckInSetup>(
+  "property:read",
+  { scope: "organization", audit: false },
+  (ctx, i) => checkInSetup(ctx, i.listing),
+);
+
+/** What the listings ask of their guests before they arrive. */
+export const saveCheckInAction = withPermission<[{ settings: CheckInSettings }], Outcome>(
+  "property:update",
+  { scope: "organization", subject: () => ({ kind: "check_in", id: "portfolio" }) },
+  (ctx, i) => outcome(() => saveCheckIn(ctx, null, i.settings)),
+);
+
+/** One listing with its own settings; `null` follows the others again. */
+export const saveListingCheckInAction = withPermission<
+  [{ propertyId: string; settings: CheckInSettings | null }],
+  Outcome
+>("property:update", atProperty, (ctx, i) =>
+  outcome(() =>
+    i.settings === null
+      ? clearCheckIn(ctx, i.propertyId)
+      : saveCheckIn(ctx, i.propertyId, i.settings),
+  ),
+);
+
+/** The numbers an authority gave the listing; the ones that cannot be right come back. */
+export const saveNumbersAction = withPermission<
+  [{ propertyId: string; numbers: Establishment }],
+  Outcome<{ problems: readonly EstablishmentField[] }>
+>("property:update", atProperty, (ctx, i) =>
+  outcome(async () => ({ problems: await saveNumbers(ctx, i.propertyId, i.numbers) })),
+);
+
+const message = z.object({ which: z.enum(["invite", "remind"]), on: z.boolean() });
+export const setCheckInMessageAction = withPermission<[z.infer<typeof message>], Outcome>(
+  "automation:manage",
+  {
+    scope: "organization",
+    schema: message,
+    subject: (i) => ({ kind: "automation_rule", id: `check_in:${i.which}` }),
   },
+  (ctx, i) =>
+    outcome(async () => {
+      const t = await getTranslations({ locale: ctx.locale, namespace: "checkInDesk.messages" });
+      await setCheckInMessage(ctx, i.which, i.on, {
+        template: t(`${i.which}.template`),
+        rule: t(`${i.which}.rule`),
+      });
+    }),
 );

@@ -5,9 +5,19 @@ import { kickOutbox } from "./outbox-kick";
 export type PublicReason =
   | "health"
   | "auth"
+  /** Somebody's own account: who is signed in decides, no role of an organization (spec 02 §2.6a). */
+  | "own_account"
   | "webhook"
   | "booking_engine"
   | "guest_portal"
+  /** The page behind a payment link: the token in the address names one link of one booking. */
+  | "payment_link"
+  /** The page behind a quote: the token in the address names one offer to one guest. */
+  | "stay_quote"
+  /** A cleaner's page: the token in the address names one person who cleans for one host. */
+  | "cleaner_link"
+  /** What a phone reads to put us on its Home Screen: a name, icons and the first page. */
+  | "app_manifest"
   | "catalogue"
   | "calendar_export"
   | "test_hook"
@@ -47,9 +57,12 @@ export function publicAction<A extends unknown[], O>(
   handler: (...args: A) => Promise<O>,
 ): (...args: A) => Promise<O> {
   const wrapped = async (...args: A): Promise<O> => {
-    const out = await handler(...args);
-    await kickOutbox();
-    return out;
+    try {
+      return await handler(...args);
+    } finally {
+      // a redirect is thrown, and the booking made before it has to reach the channels all the same
+      await kickOutbox();
+    }
   };
   return Object.assign(wrapped, { [PUBLIC]: reason });
 }

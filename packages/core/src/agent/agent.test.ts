@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { LocalDate } from "../shared/local-date.js";
@@ -14,7 +14,7 @@ import {
 } from "./api-key.js";
 import { MAX_CELLS_PER_CALL, nightEdits, nightRange, nightsOf } from "./night-edits.js";
 
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const sha = (s: string) => hash("sha256", s);
 const body = fc.stringMatching(/^[A-Za-z0-9_-]{32,64}$/);
 
 // a slice of the real catalogue: enough to exercise every rule

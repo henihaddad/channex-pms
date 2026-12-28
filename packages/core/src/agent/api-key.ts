@@ -1,3 +1,4 @@
+import { byCharacter } from "../shared/text.js";
 /**
  * API keys for the public API and the MCP server (spec 04 §4.7a, spec 02 §2.8). A key is
  * `otab_` plus at least 32 URL-safe random characters, shown once and stored as its SHA-256.
@@ -111,6 +112,7 @@ const PRICES = [
   "ari:update_restriction",
   "ari:bulk_execute",
   "yield_rule:read",
+  "yield_rule:update",
 ];
 
 /**
@@ -120,7 +122,7 @@ const PRICES = [
 export function apiKeyPermissions(level: ApiKeyAccess, catalogue: readonly string[]): string[] {
   const known = new Set(catalogue);
   const pick = (ps: Iterable<string>) =>
-    [...new Set(ps)].filter((p) => known.has(p) && !NEVER_ON_A_KEY.has(p)).sort();
+    [...new Set(ps)].filter((p) => known.has(p) && !NEVER_ON_A_KEY.has(p)).sort(byCharacter);
   switch (level) {
     case "full":
       return pick(catalogue);

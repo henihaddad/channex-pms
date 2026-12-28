@@ -78,6 +78,41 @@
     "publicReason": "booking_engine"
   },
   {
+    "file": "src/app/(console)/account/account.actions.ts",
+    "export": "passwordAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "own_account"
+  },
+  {
+    "file": "src/app/(console)/account/account.actions.ts",
+    "export": "renameAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "own_account"
+  },
+  {
+    "file": "src/app/(console)/account/account.actions.ts",
+    "export": "signOutDeviceAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "own_account"
+  },
+  {
+    "file": "src/app/(console)/account/account.actions.ts",
+    "export": "signOutElsewhereAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "own_account"
+  },
+  {
+    "file": "src/app/(console)/account/account.actions.ts",
+    "export": "twoStepAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "own_account"
+  },
+  {
     "file": "src/app/(console)/booking-engine/payments/payments.actions.ts",
     "export": "deletePaymentRule",
     "kind": "action",
@@ -95,11 +130,47 @@
   },
   {
     "file": "src/app/(console)/booking-engine/payments/payments.actions.ts",
+    "export": "mayEditPaymentRules",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:capture",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/booking-engine/payments/payments.actions.ts",
     "export": "savePaymentRule",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "payment:capture",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/brief/brief.actions.ts",
+    "export": "loadBrief",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/brief/brief.actions.ts",
+    "export": "loadCleansForNobody",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:read"
+  },
+  {
+    "file": "src/app/(console)/brief/brief.actions.ts",
+    "export": "saveBriefAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/brief/brief.actions.ts",
+    "export": "sendBriefNowAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
   },
   {
     "file": "src/app/(console)/calendar/calendar.actions.ts",
@@ -115,6 +186,22 @@
     "wrapper": "withPermission",
     "permission": "booking:read",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/calendar.actions.ts",
+    "export": "nightHistoryAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:read",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/calendar/calendar.actions.ts",
+    "export": "putBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:update_rate",
+    "scope": "property"
   },
   {
     "file": "src/app/(console)/calendar/calendar.actions.ts",
@@ -137,6 +224,132 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "yield_rule:update"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "applyAllSmartPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "applySmartPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "copySmartPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "saveSmartPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "setNightPriceAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:update_rate"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "setSmartPricingModeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "setUpSmartPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/calendar/smart-pricing/smart-pricing.actions.ts",
+    "export": "undoSmartPricingAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "checkCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:update_settings"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "linkCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:create"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "loadCalendarLink",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "loadCalendarLinks",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "loadLinkForm",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:create",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "pauseCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:update_settings"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "previewCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:create"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "removeCalendarAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:delete"
+  },
+  {
+    "file": "src/app/(console)/channels/calendars/calendars.actions.ts",
+    "export": "takeClosedAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "channel:update_settings"
   },
   {
     "file": "src/app/(console)/channels/channels.actions.ts",
@@ -279,6 +492,30 @@
     "permission": "channel:create"
   },
   {
+    "file": "src/app/(console)/channels/prices/prices.actions.ts",
+    "export": "loadChannelPrices",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/channels/prices/prices.actions.ts",
+    "export": "retryChannelPriceAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/channels/prices/prices.actions.ts",
+    "export": "saveChannelPricesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "yield_rule:update",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/financials/financials.actions.ts",
     "export": "loadFinancialOverview",
     "kind": "action",
@@ -301,6 +538,80 @@
     "wrapper": "withPermission",
     "permission": "statement:read",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "holdDraftAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "loadAutopilot",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "loadLookBack",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "pauseAutopilotAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "saveRulesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "sendDraftAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "setListingModeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "setPortfolioModeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "tryAutopilotAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:read"
+  },
+  {
+    "file": "src/app/(console)/inbox/autopilot/autopilot.actions.ts",
+    "export": "wrongAnswerAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
   },
   {
     "file": "src/app/(console)/inbox/inbox.actions.ts",
@@ -355,14 +666,6 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "review:read",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/inbox/inbox.actions.ts",
-    "export": "listTemplates",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "template:read",
     "scope": "organization"
   },
   {
@@ -505,6 +808,115 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/inbox/messages.actions.ts",
+    "export": "loadMessageLibrary",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/messages.actions.ts",
+    "export": "loadTemplateDesk",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/messages.actions.ts",
+    "export": "previewTemplateAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "template:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/inbox/messages.actions.ts",
+    "export": "setReadyMessagesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/maintenance/maintenance.actions.ts",
+    "export": "loadRepairPlaces",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:create",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/maintenance/maintenance.actions.ts",
+    "export": "loadRepairs",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/maintenance/maintenance.actions.ts",
+    "export": "reportRepairAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:create",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/maintenance/maintenance.actions.ts",
+    "export": "saveRepairAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "maintenance:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
+    "export": "loadCleaners",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
+    "export": "mailLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
+    "export": "newLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
+    "export": "removeCleanerAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
+    "export": "saveCleanerAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/cleaners/cleaners.actions.ts",
+    "export": "saveHomeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:assign",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "addCrewMemberAction",
     "kind": "action",
@@ -526,14 +938,6 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "block:manage",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "completeTaskAction",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "turnover:complete",
     "scope": "organization"
   },
   {
@@ -562,11 +966,11 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "createIssueAction",
+    "export": "finishCleanAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "maintenance:create",
-    "scope": "property"
+    "permission": "turnover:update",
+    "scope": "organization"
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
@@ -578,7 +982,7 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "loadBoard",
+    "export": "loadClean",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "turnover:read",
@@ -602,22 +1006,6 @@
   },
   {
     "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "loadIssues",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "maintenance:read",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "loadMyDay",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "turnover:read_own",
-    "scope": "organization"
-  },
-  {
-    "file": "src/app/(console)/operations/operations.actions.ts",
     "export": "loadWeekBoard",
     "kind": "action",
     "wrapper": "withPermission",
@@ -630,6 +1018,14 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "maintenance:create",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/operations/operations.actions.ts",
+    "export": "saveCleanNoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:update",
     "scope": "organization"
   },
   {
@@ -657,12 +1053,48 @@
     "scope": "organization"
   },
   {
-    "file": "src/app/(console)/operations/operations.actions.ts",
-    "export": "updateIssueAction",
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "applyOpportunitiesAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "maintenance:update",
+    "permission": "ari:bulk_execute",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "applyOpportunityAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "putAsideAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "restoreOpportunityAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "undoOpportunitiesAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/opportunities/opportunities.actions.ts",
+    "export": "undoOpportunityAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "ari:bulk_execute"
   },
   {
     "file": "src/app/(console)/owners/owners.actions.ts",
@@ -688,6 +1120,13 @@
   {
     "file": "src/app/(console)/owners/owners.actions.ts",
     "export": "approveStatementAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "statement:approve"
+  },
+  {
+    "file": "src/app/(console)/owners/owners.actions.ts",
+    "export": "approveStatementsAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "statement:approve"
@@ -785,6 +1224,13 @@
   },
   {
     "file": "src/app/(console)/owners/owners.actions.ts",
+    "export": "reopenStatementAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "statement:approve"
+  },
+  {
+    "file": "src/app/(console)/owners/owners.actions.ts",
     "export": "resolveDisputeAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -795,7 +1241,8 @@
     "export": "saveAgreementAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "agreement:manage"
+    "permission": "agreement:manage",
+    "scope": "property"
   },
   {
     "file": "src/app/(console)/owners/owners.actions.ts",
@@ -813,18 +1260,88 @@
   },
   {
     "file": "src/app/(console)/owners/owners.actions.ts",
+    "export": "sendStatementsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "statement:send"
+  },
+  {
+    "file": "src/app/(console)/owners/owners.actions.ts",
     "export": "setPayoutDetailsAction",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "owner:update"
   },
   {
+    "file": "src/app/(console)/owners/owners.actions.ts",
+    "export": "takeBackStatementLineAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "statement:generate"
+  },
+  {
+    "file": "src/app/(console)/owners/owners.actions.ts",
+    "export": "writeStatementLineAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "statement:generate"
+  },
+  {
     "file": "src/app/(console)/palette.actions.ts",
     "export": "paletteSearch",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "booking:read",
+    "permission": "property:read",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "forgetPhoneAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "keepPhoneAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "loadPhone",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "savePhoneAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "switchOffAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "switchOnAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/(console)/phone/phone.actions.ts",
+    "export": "tryPhoneAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read"
   },
   {
     "file": "src/app/(console)/properties/[id]/booking-engine/booking-engine.actions.ts",
@@ -951,6 +1468,41 @@
     "scope": "property"
   },
   {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "loadCombinedForm",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:update"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "loadCombinedListings",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:read"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "previewCombinedAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:update"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "saveCombinedAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:update"
+  },
+  {
+    "file": "src/app/(console)/properties/combined/combined.actions.ts",
+    "export": "takeApartAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "room_type:update"
+  },
+  {
     "file": "src/app/(console)/properties/import/airbnb.actions.ts",
     "export": "loadAirbnbImport",
     "kind": "action",
@@ -1075,7 +1627,7 @@
     "export": "deleteScheduleAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "report:read",
+    "permission": "export:execute",
     "scope": "organization"
   },
   {
@@ -1116,14 +1668,7 @@
   },
   {
     "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "runFinancialReport",
-    "kind": "action",
-    "wrapper": "withPermission",
-    "permission": "report:read_financial"
-  },
-  {
-    "file": "src/app/(console)/reports/reports.actions.ts",
-    "export": "runOperationalReport",
+    "export": "runCatalogueReport",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "report:read"
@@ -1141,12 +1686,62 @@
     "export": "saveScheduleAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "report:read",
+    "permission": "export:execute",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/payment-links.actions.ts",
+    "export": "askForPaymentAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "charge:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/payment-links.actions.ts",
+    "export": "loadPaymentPanel",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "charge:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/payment-links.actions.ts",
+    "export": "previewAskAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "charge:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/payment-links.actions.ts",
+    "export": "sendLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "charge:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/[id]/payment-links.actions.ts",
+    "export": "withdrawLinkAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "charge:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "askGuestsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send",
     "scope": "organization"
   },
   {
     "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
-    "export": "loadCheckinBoard",
+    "export": "letInAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "loadCheckInBoard",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "booking:read",
@@ -1154,10 +1749,194 @@
   },
   {
     "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
-    "export": "sendCheckinRemindersAction",
+    "export": "loadCheckInPanel",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "message:send",
+    "permission": "booking:read"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "loadCheckInSetup",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "property:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "loadStaySheets",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read_pii"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "markReportedAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "saveCheckInAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "property:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "saveListingCheckInAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "property:update"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "saveNumbersAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "property:update"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "setCheckInMessageAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/check-in/check-in.actions.ts",
+    "export": "unmarkReportedAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "endHereAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:cancel"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "keepFreeAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "block:manage"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "leaveAsIsAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "letGoAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "block:manage"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "loadDoubleBookings",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "loadNightsAtRisk",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "report:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "loadRebookingDraft",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "sameGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/double-bookings/double-bookings.actions.ts",
+    "export": "writeToGuestAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/(console)/reservations/extras/extras.actions.ts",
+    "export": "answerExtraAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/extras/extras.actions.ts",
+    "export": "cancelExtraAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/extras/extras.actions.ts",
+    "export": "giveExtraAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/(console)/reservations/extras/extras.actions.ts",
+    "export": "loadExtras",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/extras/extras.actions.ts",
+    "export": "loadStayExtras",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read"
+  },
+  {
+    "file": "src/app/(console)/reservations/extras/extras.actions.ts",
+    "export": "saveListingOffersAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "rate_plan:update"
+  },
+  {
+    "file": "src/app/(console)/reservations/extras/extras.actions.ts",
+    "export": "saveOffersAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "rate_plan:update",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/extras/extras.actions.ts",
+    "export": "setOfferMessageAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "automation:manage",
     "scope": "organization"
   },
   {
@@ -1169,8 +1948,98 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "bookQuoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "extendQuoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "loadQuote",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "loadQuoteForm",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "loadQuotes",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "loadQuotesEndingToday",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "previewQuoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "saveQuoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "sendQuoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/(console)/reservations/quotes/quotes.actions.ts",
+    "export": "withdrawQuoteAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:create"
+  },
+  {
     "file": "src/app/(console)/reservations/requests/requests.actions.ts",
     "export": "listRequests",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/requests/requests.actions.ts",
+    "export": "loadGuestWords",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "message:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/(console)/reservations/requests/requests.actions.ts",
+    "export": "loadRequestsWaiting",
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "booking:read",
@@ -1261,6 +2130,13 @@
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
+    "export": "giveBackAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:refund"
+  },
+  {
+    "file": "src/app/(console)/reservations/reservations.actions.ts",
     "export": "issueCredentialAction",
     "kind": "action",
     "wrapper": "withPermission",
@@ -1320,6 +2196,13 @@
     "wrapper": "withPermission",
     "permission": "booking:create",
     "scope": "property"
+  },
+  {
+    "file": "src/app/(console)/reservations/reservations.actions.ts",
+    "export": "refundPaymentAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "payment:refund"
   },
   {
     "file": "src/app/(console)/reservations/reservations.actions.ts",
@@ -1493,6 +2376,14 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/(console)/settings/billing/billing.actions.ts",
+    "export": "stayAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "billing:manage",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/(console)/settings/members/members.actions.ts",
     "export": "inviteMember",
     "kind": "action",
@@ -1612,6 +2503,13 @@
     "publicReason": "auth"
   },
   {
+    "file": "src/app/(console)/shell.actions.ts",
+    "export": "switchOrgAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "auth"
+  },
+  {
     "file": "src/app/(console)/sync-health/sync-health.actions.ts",
     "export": "loadSyncHealth",
     "kind": "action",
@@ -1636,8 +2534,38 @@
     "scope": "organization"
   },
   {
-    "file": "src/app/(guest)/guest/guest.actions.ts",
-    "export": "addExtraAction",
+    "file": "src/app/(guest)/guest/check-in/check-in.actions.ts",
+    "export": "removePersonAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/check-in/check-in.actions.ts",
+    "export": "saveArrivalAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/check-in/check-in.actions.ts",
+    "export": "saveNamesAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/check-in/check-in.actions.ts",
+    "export": "savePartyAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/check-in/check-in.actions.ts",
+    "export": "savePersonAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/check-in/check-in.actions.ts",
+    "export": "signRulesAction",
     "kind": "action",
     "wrapper": "withGuestSession"
   },
@@ -1649,7 +2577,13 @@
   },
   {
     "file": "src/app/(guest)/guest/guest.actions.ts",
-    "export": "savePreCheckinAction",
+    "export": "orderExtraAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/guest/guest.actions.ts",
+    "export": "payNowAction",
     "kind": "action",
     "wrapper": "withGuestSession"
   },
@@ -1660,6 +2594,40 @@
     "wrapper": "withGuestSession"
   },
   {
+    "file": "src/app/(guest)/guest/guest.actions.ts",
+    "export": "withdrawExtraAction",
+    "kind": "action",
+    "wrapper": "withGuestSession"
+  },
+  {
+    "file": "src/app/(guest)/offer/[token]/offer.actions.ts",
+    "export": "bookOfferAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "stay_quote"
+  },
+  {
+    "file": "src/app/(guest)/offer/[token]/offer.actions.ts",
+    "export": "offerOpenedAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "stay_quote"
+  },
+  {
+    "file": "src/app/(guest)/pay/[token]/pay.actions.ts",
+    "export": "linkOpenedAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "payment_link"
+  },
+  {
+    "file": "src/app/(guest)/pay/[token]/pay.actions.ts",
+    "export": "payLinkAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "payment_link"
+  },
+  {
     "file": "src/app/(owner)/owner/portal.actions.ts",
     "export": "disputeStatementAction",
     "kind": "action",
@@ -1668,10 +2636,11 @@
   },
   {
     "file": "src/app/(owner)/owner/portal.actions.ts",
-    "export": "loadPortalCalendar",
+    "export": "giveStayBackAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "booking:read"
+    "permission": "block:manage",
+    "scope": "property"
   },
   {
     "file": "src/app/(owner)/owner/portal.actions.ts",
@@ -1700,6 +2669,13 @@
     "kind": "action",
     "wrapper": "withPermission",
     "permission": "maintenance:read"
+  },
+  {
+    "file": "src/app/(owner)/owner/portal.actions.ts",
+    "export": "loadPortalMonth",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "booking:read"
   },
   {
     "file": "src/app/(owner)/owner/portal.actions.ts",
@@ -1742,7 +2718,15 @@
     "export": "raiseIssueAction",
     "kind": "action",
     "wrapper": "withPermission",
-    "permission": "maintenance:create"
+    "permission": "maintenance:create",
+    "scope": "property"
+  },
+  {
+    "file": "src/app/(owner)/owner/receipts/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "expense:read"
   },
   {
     "file": "src/app/api/health/route.ts",
@@ -1844,8 +2828,7 @@
     "export": "GET",
     "kind": "route",
     "wrapper": "withPermission.route",
-    "permission": "audit:read",
-    "scope": "organization"
+    "permission": "ari:read"
   },
   {
     "file": "src/app/api/v1/ari/min-stay/route.ts",
@@ -1934,6 +2917,20 @@
     "publicReason": "catalogue"
   },
   {
+    "file": "src/app/api/v1/autopilot/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "message:read"
+  },
+  {
+    "file": "src/app/api/v1/autopilot/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "automation:manage"
+  },
+  {
     "file": "src/app/api/v1/billing/card-setup/route.ts",
     "export": "POST",
     "kind": "route",
@@ -1984,6 +2981,20 @@
     "permission": "channel:read"
   },
   {
+    "file": "src/app/api/v1/channels/calendars/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "channel:read"
+  },
+  {
+    "file": "src/app/api/v1/channels/calendars/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "channel:create"
+  },
+  {
     "file": "src/app/api/v1/channels/oauth/airbnb/callback/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2015,12 +3026,49 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/api/v1/cleaner/tasks/[id]/photos/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:complete",
+    "scope": "organization"
+  },
+  {
     "file": "src/app/api/v1/cleaner/tasks/[id]/route.ts",
     "export": "PATCH",
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "turnover:complete",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/cleaners/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/api/v1/cleans/[id]/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:assign"
+  },
+  {
+    "file": "src/app/api/v1/cleans/photos/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/cleans/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "turnover:read"
   },
   {
     "file": "src/app/api/v1/conversations/[id]/messages/route.ts",
@@ -2051,12 +3099,42 @@
     "permission": "message:read"
   },
   {
+    "file": "src/app/api/v1/expenses/[id]/receipt/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "expense:read",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/expenses/[id]/receipt/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "expense:create",
+    "scope": "property"
+  },
+  {
     "file": "src/app/api/v1/exports/[id]/route.ts",
     "export": "GET",
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "export:execute",
     "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/extras/[id]/answer/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/api/v1/extras/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
   },
   {
     "file": "src/app/api/v1/guest/enter/route.ts",
@@ -2088,6 +3166,90 @@
     "publicReason": "catalogue"
   },
   {
+    "file": "src/app/api/v1/opportunities/apply/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/api/v1/opportunities/dismiss/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/api/v1/opportunities/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "report:read"
+  },
+  {
+    "file": "src/app/api/v1/payment-requests/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "folio:read"
+  },
+  {
+    "file": "src/app/api/v1/pricing/channels/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:read"
+  },
+  {
+    "file": "src/app/api/v1/pricing/channels/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:update"
+  },
+  {
+    "file": "src/app/api/v1/pricing/explain/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:read"
+  },
+  {
+    "file": "src/app/api/v1/pricing/smart/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:update"
+  },
+  {
+    "file": "src/app/api/v1/pricing/suggestions/apply/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "ari:bulk_execute"
+  },
+  {
+    "file": "src/app/api/v1/pricing/suggestions/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "yield_rule:read"
+  },
+  {
+    "file": "src/app/api/v1/properties/combined/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "room_type:read"
+  },
+  {
+    "file": "src/app/api/v1/properties/combined/route.ts",
+    "export": "PUT",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "room_type:update"
+  },
+  {
     "file": "src/app/api/v1/properties/inventory/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2111,6 +3273,42 @@
     "scope": "organization"
   },
   {
+    "file": "src/app/api/v1/quotes/[id]/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/api/v1/quotes/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
+  },
+  {
+    "file": "src/app/api/v1/quotes/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:create"
+  },
+  {
+    "file": "src/app/api/v1/registrations/file/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read_pii",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/api/v1/registrations/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
+  },
+  {
     "file": "src/app/api/v1/reports/[key]/route.ts",
     "export": "GET",
     "kind": "route",
@@ -2126,7 +3324,63 @@
     "permission": "booking:cancel"
   },
   {
+    "file": "src/app/api/v1/reservations/[id]/check-in/let-in/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/check-in/link/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "message:send"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/check-in/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/extras/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/extras/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:modify"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/payment-requests/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "charge:create"
+  },
+  {
+    "file": "src/app/api/v1/reservations/[id]/registration/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:modify"
+  },
+  {
     "file": "src/app/api/v1/reservations/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "booking:read"
+  },
+  {
+    "file": "src/app/api/v1/reservations/double-bookings/route.ts",
     "export": "GET",
     "kind": "route",
     "wrapper": "withPermission.route",
@@ -2190,6 +3444,13 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "ari:read"
+  },
+  {
+    "file": "src/app/api/v1/test/calendar/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "test_hook"
   },
   {
     "file": "src/app/api/v1/test/channex-screen/route.ts",
@@ -2276,6 +3537,13 @@
     "publicReason": "test_hook"
   },
   {
+    "file": "src/app/api/v1/test/push/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "test_hook"
+  },
+  {
     "file": "src/app/api/v1/test/request/route.ts",
     "export": "POST",
     "kind": "route",
@@ -2309,6 +3577,140 @@
     "kind": "route",
     "wrapper": "withPermission.route",
     "permission": "booking:read"
+  },
+  {
+    "file": "src/app/api/v1/transactions/export/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "withPermission.route",
+    "permission": "export:execute",
+    "scope": "organization"
+  },
+  {
+    "file": "src/app/app.webmanifest/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "app_manifest"
+  },
+  {
+    "file": "src/app/clean/[token]/app.webmanifest/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/calendar.ics/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "acceptAllAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "cleanerLanguageAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "cleanerOpenedAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "cleanerPhoneOffAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "cleanerPhoneOnAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "declineCleanAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "keepCleanerPhoneAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "reportProblemAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "stepCleanAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/clean.actions.ts",
+    "export": "tickCleanAction",
+    "kind": "action",
+    "wrapper": "publicAction",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/photos/[id]/route.ts",
+    "export": "GET",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/clean/[token]/photos/route.ts",
+    "export": "POST",
+    "kind": "route",
+    "wrapper": "publicRoute",
+    "publicReason": "cleaner_link"
+  },
+  {
+    "file": "src/app/cleaner/phone.actions.ts",
+    "export": "keepMyPhoneAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:read_own"
+  },
+  {
+    "file": "src/app/cleaner/phone.actions.ts",
+    "export": "myPhoneOffAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:read_own"
+  },
+  {
+    "file": "src/app/cleaner/phone.actions.ts",
+    "export": "myPhoneOnAction",
+    "kind": "action",
+    "wrapper": "withPermission",
+    "permission": "turnover:read_own"
   },
   {
     "file": "src/app/oauth/metadata/resource/route.ts",

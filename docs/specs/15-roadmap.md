@@ -136,7 +136,7 @@ finance reports. `v0.5`.
 ## M7 — Direct booking engine *(~4 weeks)* ✅ shipped 2026-09-02 as v0.6
 
 - Direct channel as a `ChannelConnection`; local availability search honouring all
-  restrictions; **multi-property search with map** (portfolio-first).
+  restrictions; **multi-property search by town** (portfolio-first; the map gave way to towns in December 2026, [10 §10.3](./10-booking-engine.md#103-distribution-and-embedding)).
 - Funnel with holds, Stripe payments incl. deposits, confirmations, `.ics`.
 - Embeddable widget, hosted page per property *and* per portfolio, theming, i18n,
   accessibility audit.
@@ -171,7 +171,7 @@ paying tenants.
 
 | Theme | Contents |
 |---|---|
-| Plugin ecosystem | Registry, sandboxing; guest-registration providers per country (Alloggiati, SES, AIMA…); accounting exports; smart-lock providers (Nuki, TTLock, Igloohome). |
+| Plugin ecosystem | Registry, sandboxing; guest-registration providers that send directly to an authority, and further countries (files for SIBA, SES, Alloggiati and the French form are built in, spec 10 §10.6a); accounting exports; smart-lock providers (Nuki, TTLock, Igloohome). |
 | Hostels | Bed-level inventory — the deferred segment. |
 | Revenue | Competitor rate shopping, demand signals, ML pricing behind the yield port. |
 | Distribution | Vrbo/Google via Channex adapters as they mature, metasearch, more direct channels (WhatsApp, SMS). |

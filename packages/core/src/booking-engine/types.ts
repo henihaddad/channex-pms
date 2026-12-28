@@ -1,4 +1,5 @@
 import type { RateCell } from "../inventory/ari.js";
+import type { DirectDiscountKind } from "../pricing/direct-discounts.js";
 
 /** Spec 10 §10.2: what the guest asked for. */
 export interface SearchQuery {
@@ -66,19 +67,38 @@ export type GuaranteePolicy =
   | { kind: "prepay" }
   | { kind: "pay_at_property" };
 
+/** Why the price went down: the guest's code, or a discount every direct booking like it gets. */
+export interface QuoteDiscount {
+  kind: "promo" | DirectDiscountKind;
+  /** The share taken off, in basis points; null for a code worth a fixed amount. */
+  bps: number | null;
+  /** Nights or days ahead the discount asks for; null for a code. */
+  threshold: number | null;
+}
+
 /** Everything itemised before payment (BE-1). */
 export interface Quote {
   currency: string;
   nights: number;
+  /** What each night costs before the discount; absent on quotes stored before it was kept. */
+  nightly?: Record<string, number>;
   roomMinor: number;
   extrasMinor: number;
   extras: Array<{ id: string; name: string; quantity: number; amountMinor: number }>;
   discountMinor: number;
+  /** The code that was counted; null when the stay's own discount is larger. */
   promoCode: string | null;
+  /** Absent on quotes stored before direct discounts existed. */
+  discount?: QuoteDiscount | null;
+  /** The code is good, but this stay already gets at least as much off without it. */
+  promoBeaten?: boolean;
   vatMinor: number;
   cityTaxMinor: number;
   totalMinor: number;
   dueNowMinor: number;
+  /** How the stay is paid for, for a page that says it in the guest's language. */
+  due?: "prepay" | "deposit" | "card_on_file" | "pay_at_property";
+  /** The same in English, for quotes stored before `due` existed and for the API. */
   dueNowLabel: string;
 }
 

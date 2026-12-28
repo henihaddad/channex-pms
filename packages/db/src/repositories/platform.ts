@@ -27,6 +27,12 @@ export interface SubscriptionRow {
   cancelAtPeriodEnd: boolean;
 }
 
+/** What is remembered of a tenant that is leaving, in the settings of the organization (§12.3). */
+export interface Leaving {
+  from: TenantState;
+  since: string;
+}
+
 export interface InvoiceRow {
   id: string;
   periodFrom: string;
@@ -192,31 +198,36 @@ export class DrizzlePlatformRepository {
 
   async orgState(): Promise<{
     state: TenantState;
+    /** Since when, and out of which state, a tenant is leaving; null for everybody else. */
+    leaving: Leaving | null;
     name: string;
     country: string;
     createdAt: string;
   }> {
     const [r] = await rawRows<{
       state: TenantState;
+      leaving: Leaving | null;
       name: string;
       country: string;
       created_at: string;
     }>(
       this.tx,
-      sql`select state, name, country, created_at::text from organization where id = ${this.orgId}`,
+      sql`select state, settings->'leaving' as leaving, name, country, created_at::text from organization where id = ${this.orgId}`,
     );
     if (!r) throw new Error("organization missing");
     return {
       state: r.state,
+      leaving: r.leaving,
       name: r.name,
       country: r.country,
       createdAt: new Date(r.created_at).toISOString(),
     };
   }
 
-  async setOrgState(state: TenantState): Promise<void> {
+  async setOrgState(state: TenantState, leaving: Leaving | null = null): Promise<void> {
+    const kept = JSON.stringify(leaving ? { leaving } : {});
     await this.tx.execute(
-      sql`update organization set state = ${state}, updated_at = now() where id = ${this.orgId}`,
+      sql`update organization set state = ${state}, settings = (settings - 'leaving') || ${kept}::jsonb, updated_at = now() where id = ${this.orgId}`,
     );
   }
 
@@ -1652,11 +1663,21 @@ export class DrizzleOperatorRepository {
       .where(eq(s.platformJobRequest.id, id));
   }
 
-  /** Tenants whose state keeps sync running (spec 12 §12.3): everything but offboarding. */
+  /** Tenants whose sync runs (spec 12 §12.3): all that still have data, whatever their state. */
   async syncingOrgIds(): Promise<string[]> {
     const rows = await rawRows<{ id: string }>(
       this.tx,
-      sql`select id from organization where archived_at is null and state <> 'offboarding'`,
+      sql`select id from organization where archived_at is null`,
+    );
+    return rows.map((r) => r.id);
+  }
+
+  /** Tenants that asked to leave at or before `cutoff` and still have their data. */
+  async leftBefore(cutoff: string): Promise<string[]> {
+    const rows = await rawRows<{ id: string }>(
+      this.tx,
+      sql`select id from organization where state = 'offboarding' and archived_at is null
+            and coalesce((settings->'leaving'->>'since')::timestamptz, updated_at) <= ${cutoff}::timestamptz`,
     );
     return rows.map((r) => r.id);
   }

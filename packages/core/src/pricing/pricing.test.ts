@@ -10,6 +10,7 @@ const base = {
   mapping: new Map([["L1", "rp1"]]),
   horizonEnd: "2027-09-30",
   nowIso: NOW,
+  today: NOW.slice(0, 10),
 };
 const row = (
   date: string,
@@ -46,6 +47,16 @@ describe("reading what an engine exported (spec 06 §6.7)", () => {
     expect(parseMinor("1.005")).toBe(100500);
     expect(parseMinor("1.0056")).toBeNull();
     expect(parseMinor("12.34.56")).toBeNull();
+  });
+
+  it("reads the currency's own places: none for yen, three for dinars", () => {
+    expect(parseMinor("18000", 0)).toBe(18_000);
+    expect(parseMinor("18,000", 0)).toBe(18_000);
+    expect(parseMinor("18,000.00", 0)).toBe(18_000);
+    expect(parseMinor("250", 3)).toBe(250_000);
+    expect(parseMinor("250.000", 3)).toBe(250_000);
+    expect(parseMinor("1,250.500", 3)).toBe(1_250_500);
+    expect(parseMinor("250,5", 3)).toBe(250_500);
   });
 
   it("never loses or gains a cent on a two-decimal amount", () => {

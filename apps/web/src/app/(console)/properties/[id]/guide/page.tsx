@@ -1,7 +1,8 @@
+import { May, ReadOnly } from "@/components/doors";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import {
   GUIDE_SECTIONS,
   emptyGuide,
@@ -13,6 +14,7 @@ import {
   type PropertyGuide,
 } from "@pms/core";
 import { DrizzleGuideRepository, rawRows, sql } from "@pms/db";
+import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import {
   Button,
@@ -29,10 +31,15 @@ import { publishGuideAction, saveGuideSectionAction } from "./guide.actions";
 
 const LOCALES = ["en", "fr", "ar", "es", "pt"] as const;
 
-/** "saved just now", "saved 12 min ago". */
-function savedAgo(iso: string, t: (k: "savedNow" | "savedAgo", v?: { ago: string }) => string) {
-  const ago = elapsed(iso);
-  return ago === "0 min" ? t("savedNow") : t("savedAgo", { ago });
+/** "saved just now", "saved 12 mins ago". */
+function savedAgo(
+  iso: string,
+  t: (k: "savedNow" | "savedAgo", v?: { ago: string }) => string,
+  locale: string,
+) {
+  const now = new Date();
+  if (now.getTime() - Date.parse(iso) < 60_000) return t("savedNow");
+  return t("savedAgo", { ago: elapsed(iso, now, locale) });
 }
 
 const loadGuide = withPermission<
@@ -62,7 +69,9 @@ const loadGuide = withPermission<
 );
 
 /** One load per request, shared by the title and the page. */
-const load = cache((propertyId: string, locale: string) => loadGuide({ propertyId, locale }));
+const load = cache((propertyId: string, locale: string) =>
+  guard(() => loadGuide({ propertyId, locale })),
+);
 const guideLocale = (raw?: string) =>
   LOCALES.includes((raw ?? "en") as (typeof LOCALES)[number]) ? (raw ?? "en") : "en";
 
@@ -98,6 +107,7 @@ export default async function GuidePage({
   if (!d) notFound();
   const t = await getTranslations("guides");
   const tp = await getTranslations("properties");
+  const reader = await getLocale();
   const g = d.guide;
   const byKind = new Map(g.sections.map((s) => [s.kind, s]));
   const done = guideCompleteness(g);
@@ -219,53 +229,55 @@ export default async function GuidePage({
                 {t("sensitiveChip")}
               </Chip>
             ) : null}
-            <form action={saveGuideSectionAction} className="flex flex-col gap-4">
-              <input type="hidden" name="propertyId" value={id} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="kind" value={spec.kind} />
-              {spec.fields.map((f) => (
-                <Field
-                  key={f}
-                  label={t(`fields.${spec.kind}_${f}`)}
-                  name={`field.${f}`}
-                  required={false}
-                  defaultValue={section?.fields?.[f] ?? ""}
-                  testId={`guide-field-${spec.kind}-${f}`}
+            <ReadOnly unless="property:publish_content">
+              <form action={saveGuideSectionAction} className="flex flex-col gap-4">
+                <input type="hidden" name="propertyId" value={id} />
+                <input type="hidden" name="locale" value={locale} />
+                <input type="hidden" name="kind" value={spec.kind} />
+                {spec.fields.map((f) => (
+                  <Field
+                    key={f}
+                    label={t(`fields.${spec.kind}_${f}`)}
+                    name={`field.${f}`}
+                    required={false}
+                    defaultValue={section?.fields?.[f] ?? ""}
+                    testId={`guide-field-${spec.kind}-${f}`}
+                  />
+                ))}
+                <TextareaField
+                  label={t(`bodyLabels.${spec.kind}`)}
+                  name="body"
+                  rows={4}
+                  defaultValue={section?.body ?? ""}
                 />
-              ))}
-              <TextareaField
-                label={t(`bodyLabels.${spec.kind}`)}
-                name="body"
-                rows={4}
-                defaultValue={section?.body ?? ""}
-              />
-              <Field
-                label={t("heading")}
-                name="heading"
-                required={false}
-                placeholder={t(`sections.${spec.kind}`)}
-                defaultValue={section?.heading ?? ""}
-              />
-              <Checkbox name="sensitive" defaultChecked={sensitive}>
-                {t("sensitive")}
-              </Checkbox>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button type="submit" data-testid="save-guide">
-                  {t("saveSection")}
-                </Button>
-                <a
-                  href="#preview"
-                  className="inline-flex h-10 items-center rounded-full border border-border px-4 text-sm font-semibold hover:border-muted"
-                >
-                  {t("previewAsGuest")}
-                </a>
-                <span className="flex-1" />
-                <span className="text-xs text-muted">
-                  {g.published ? t("published") : t("draft")}
-                  {g.updatedAt ? ` · ${savedAgo(g.updatedAt, t)}` : ""}
-                </span>
-              </div>
-            </form>
+                <Field
+                  label={t("heading")}
+                  name="heading"
+                  required={false}
+                  placeholder={t(`sections.${spec.kind}`)}
+                  defaultValue={section?.heading ?? ""}
+                />
+                <Checkbox name="sensitive" defaultChecked={sensitive}>
+                  {t("sensitive")}
+                </Checkbox>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="submit" data-testid="save-guide">
+                    {t("saveSection")}
+                  </Button>
+                  <a
+                    href="#preview"
+                    className="inline-flex h-10 items-center rounded-full border border-border px-4 text-sm font-semibold hover:border-muted"
+                  >
+                    {t("previewAsGuest")}
+                  </a>
+                  <span className="flex-1" />
+                  <span className="text-xs text-muted">
+                    {g.published ? t("published") : t("draft")}
+                    {g.updatedAt ? ` · ${savedAgo(g.updatedAt, t, reader)}` : ""}
+                  </span>
+                </div>
+              </form>
+            </ReadOnly>
           </Card>
 
           <Card title={t("variablesTitle")} description={t("variablesBody")}>
@@ -340,19 +352,21 @@ export default async function GuidePage({
                   ? t("draftGaps", { count: empty })
                   : t("draftFull")}
             </p>
-            <form action={publishGuideAction} className="mt-4">
-              <input type="hidden" name="propertyId" value={id} />
-              <input type="hidden" name="locale" value={locale} />
-              <input type="hidden" name="published" value={g.published ? "0" : "1"} />
-              <Button
-                type="submit"
-                fullWidth
-                variant={g.published ? "secondary" : "primary"}
-                data-testid="toggle-publish"
-              >
-                {g.published ? t("unpublish") : t("publishGuide")}
-              </Button>
-            </form>
+            <May do="property:publish_content">
+              <form action={publishGuideAction} className="mt-4">
+                <input type="hidden" name="propertyId" value={id} />
+                <input type="hidden" name="locale" value={locale} />
+                <input type="hidden" name="published" value={g.published ? "0" : "1"} />
+                <Button
+                  type="submit"
+                  fullWidth
+                  variant={g.published ? "secondary" : "primary"}
+                  data-testid="toggle-publish"
+                >
+                  {g.published ? t("unpublish") : t("publishGuide")}
+                </Button>
+              </form>
+            </May>
             <p className="mt-3 text-xs text-muted">
               <Chip
                 color={g.published ? "success" : "default"}

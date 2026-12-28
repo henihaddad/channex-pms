@@ -1,12 +1,14 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import type {
-  AriCellStore,
-  AvailabilityCell,
-  CellOutcome,
-  CellRef,
-  PendingAri,
-  RateCell,
-  RestrictionValues,
+import {
+  NO_RULE,
+  toTell,
+  type AriCellStore,
+  type AvailabilityCell,
+  type CellOutcome,
+  type CellRef,
+  type PendingAri,
+  type RateCell,
+  type RestrictionValues,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
@@ -66,6 +68,45 @@ export class DrizzleAriStore implements AriCellStore {
         version = rate_day.version + 1, updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
   }
 
+  /**
+   * The same for many nights at once: a season on three rate plans is one statement, not three
+   * hundred. One cell per plan and night, because one statement cannot write a row twice.
+   */
+  async setRates(
+    propertyId: string,
+    orgId: string,
+    cells: readonly RateCell[],
+    source: string,
+    updatedBy?: string,
+  ): Promise<void> {
+    for (const chunk of chunks([...cells]))
+      await this.tx.execute(sql`
+        insert into rate_day (org_id, property_id, rate_plan_id, date, values, sync_state, source, version, updated_by, updated_at)
+        select ${orgId}::uuid, ${propertyId}::uuid, v.plan, v.night, v.vals, 'pending', ${source}, 1, ${updatedBy ?? null}, now()
+        from jsonb_to_recordset(${JSON.stringify(
+          chunk.map((c) => ({ plan: c.ratePlanId, night: c.date, vals: c.values })),
+        )}::jsonb) as v(plan uuid, night date, vals jsonb)
+        on conflict (rate_plan_id, date) do update set
+          values = rate_day.values || excluded.values, sync_state = 'pending', source = excluded.source,
+          version = rate_day.version + 1, updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+  }
+
+  /** What these nights say now, held until the transaction ends so nobody writes in between. */
+  async lockRates(
+    ratePlanIds: readonly string[],
+    nights: readonly string[],
+  ): Promise<Map<string, RestrictionValues>> {
+    if (ratePlanIds.length === 0 || nights.length === 0) return new Map();
+    const rows = await rawRows<{ plan: string; night: string; values: RestrictionValues }>(
+      this.tx,
+      sql`select rate_plan_id as plan, date::text as night, values from rate_day
+          where rate_plan_id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(ratePlanIds)}::jsonb))
+            and date in (select value::date from jsonb_array_elements_text(${JSON.stringify(nights)}::jsonb))
+          order by rate_plan_id, date for update`,
+    );
+    return new Map(rows.map((r) => [`${r.plan}|${r.night}`, r.values]));
+  }
+
   async setAvailability(
     propertyId: string,
     orgId: string,
@@ -82,6 +123,48 @@ export class DrizzleAriStore implements AriCellStore {
         updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
   }
 
+  /** The same for many nights at once: a stay of a year is one statement, not 365. */
+  async setAvailabilities(
+    orgId: string,
+    cells: ReadonlyArray<{
+      propertyId: string;
+      roomTypeId: string;
+      date: string;
+      available: number;
+    }>,
+    updatedBy?: string,
+  ): Promise<void> {
+    for (const chunk of chunks([...cells]))
+      await this.tx.execute(sql`
+        insert into availability_day (org_id, property_id, room_type_id, date, available, sync_state, version, updated_by, updated_at)
+        select ${orgId}::uuid, v.property_id, v.room_type_id, v.date, v.available, 'pending', 1, ${updatedBy ?? null}, now()
+        from unnest(${ids(chunk.map((c) => c.propertyId))}::uuid[], ${ids(chunk.map((c) => c.roomTypeId))}::uuid[], ${dates(chunk)}::date[], ${list(chunk.map((c) => c.available))}::int[])
+          as v(property_id, room_type_id, date, available)
+        on conflict (room_type_id, date) do update set
+          available = excluded.available, sync_state = 'pending', version = availability_day.version + 1,
+          updated_by = excluded.updated_by, updated_at = now(), last_error = null`);
+  }
+
+  async settlePast(propertyId: string, today: string): Promise<number> {
+    const open = sql.join(
+      PENDING_STATES.map((state) => sql`${state}`),
+      sql`, `,
+    );
+    let settled = 0;
+    for (const table of [s.rateDay, s.availabilityDay]) {
+      const rows = await rawRows<{ n: number }>(
+        this.tx,
+        sql`with settled as (
+              update ${table} set sync_state = 'past', last_error = null
+              where property_id = ${propertyId} and sync_state in (${open}) and date < ${today}
+              returning 1)
+            select count(*)::int as n from settled`,
+      );
+      settled += rows[0]?.n ?? 0;
+    }
+    return settled;
+  }
+
   async loadPending(propertyId: string): Promise<PendingAri> {
     const rate = await this.tx
       .select({
@@ -89,6 +172,7 @@ export class DrizzleAriStore implements AriCellStore {
         date: s.rateDay.date,
         values: s.rateDay.values,
         version: s.rateDay.version,
+        state: s.rateDay.syncState,
         lastError: s.rateDay.lastError,
       })
       .from(s.rateDay)
@@ -119,7 +203,9 @@ export class DrizzleAriStore implements AriCellStore {
         .map((r) => ({
           ratePlanId: r.ratePlanId,
           date: r.date,
-          values: r.values,
+          // a night the channel tells differently gets every rule, also those we never set:
+          // the difference may be one of them, and it would stay for good
+          values: { ...(r.state === "conflicted" ? NO_RULE : {}), ...toTell(r.values) },
           version: r.version,
         })),
       availability: availability

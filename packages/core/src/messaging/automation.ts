@@ -1,7 +1,11 @@
 import { localToInstant } from "../operations/routing.js";
-import type { AutomationRule, GuardContext } from "./types.js";
+import type { AutomationRule, AutomationTrigger, GuardContext } from "./types.js";
 
-export const DEFAULT_LIMITS = { perDay: 1, perStay: 4 };
+/**
+ * Two a day leave room for a check-out text and an offer. Twelve a stay: a guest whose host has
+ * switched on every ready-made message hears eleven, and the goodbye must not be the one held back.
+ */
+export const DEFAULT_LIMITS = { perDay: 2, perStay: 12 };
 
 export type GuardDecision = { allow: true; sendAt: string } | { allow: false; reason: string };
 
@@ -68,12 +72,15 @@ export function guardAutomation(ctx: GuardContext): GuardDecision {
   const limits = ctx.limits ?? DEFAULT_LIMITS;
   if (!ctx.rule.enabled) return { allow: false, reason: "rule disabled" };
   if (ctx.propertyKillSwitch) return { allow: false, reason: "property kill switch (AUTO-6)" };
-  if (ctx.guestRepliedSinceLastAutomation && !ctx.humanClosedLoop)
-    return { allow: false, reason: "guest replied; handed over to a human (AUTO-3)" };
-  if (ctx.sentTodayToGuest >= limits.perDay)
-    return { allow: false, reason: `daily limit ${String(limits.perDay)} reached (AUTO-2)` };
-  if (ctx.sentDuringStayToGuest >= limits.perStay)
-    return { allow: false, reason: `stay limit ${String(limits.perStay)} reached (AUTO-2)` };
+  // a guest without the way in stands in front of a closed door, whatever else was written
+  if (ctx.essential !== true) {
+    if (ctx.guestRepliedSinceLastAutomation && !ctx.humanClosedLoop)
+      return { allow: false, reason: "guest replied; handed over to a human (AUTO-3)" };
+    if (ctx.sentTodayToGuest >= limits.perDay)
+      return { allow: false, reason: `daily limit ${String(limits.perDay)} reached (AUTO-2)` };
+    if (ctx.sentDuringStayToGuest >= limits.perStay)
+      return { allow: false, reason: `stay limit ${String(limits.perStay)} reached (AUTO-2)` };
+  }
   if (ctx.rule.trigger === "access_window") {
     if (!ctx.accessValidFrom) return { allow: false, reason: "no access credential yet" };
     const windowOpens = Date.parse(ctx.accessValidFrom) - 24 * 3_600_000;
@@ -92,6 +99,10 @@ export interface BookingForAutomation {
   status: "new" | "modified" | "cancelled";
   timezone: string;
   checkedInAt?: string | null;
+  /** When it was booked: too late for a rule that goes out before the arrival means right away. */
+  createdAt?: string;
+  /** Something of the online check-in is still missing, and the guest may be asked for it. */
+  checkInOpen?: boolean;
 }
 
 /** When a rule fires for a booking: the local instant of its anchor, or null when the trigger is event-driven. */
@@ -103,10 +114,29 @@ export function scheduledAt(rule: AutomationRule, b: BookingForAutomation): stri
     return d.toISOString().slice(0, 10);
   };
   switch (rule.trigger) {
-    case "before_arrival":
-      return new Date(
-        localToInstant(shift(b.arrivalDate, -Math.abs(rule.offsetDays ?? 1)), time, b.timezone),
-      ).toISOString();
+    case "before_arrival": {
+      const at = localToInstant(
+        shift(b.arrivalDate, -Math.abs(rule.offsetDays ?? 1)),
+        time,
+        b.timezone,
+      );
+      const booked = b.createdAt === undefined ? at : Date.parse(b.createdAt);
+      const late =
+        booked > at && localDate(new Date(booked).toISOString(), b.timezone) <= b.arrivalDate;
+      return new Date(late ? booked : at).toISOString();
+    }
+    case "after_arrival": {
+      // whoever stays one night is leaving by the time they would be asked how they slept
+      const on = shift(b.arrivalDate, Math.abs(rule.offsetDays ?? 1));
+      if (on >= b.departureDate) return null;
+      return new Date(localToInstant(on, time, b.timezone)).toISOString();
+    }
+    case "before_departure": {
+      // the evening before, unless the rule says otherwise; never before the guest has come
+      const on = shift(b.departureDate, -Math.abs(rule.offsetDays ?? 1));
+      if (on < b.arrivalDate) return null;
+      return new Date(localToInstant(on, rule.atLocalTime ?? "17:00", b.timezone)).toISOString();
+    }
     case "checkout_day":
       return new Date(
         localToInstant(b.departureDate, rule.atLocalTime ?? "08:00", b.timezone),
@@ -129,6 +159,25 @@ export function scheduledAt(rule: AutomationRule, b: BookingForAutomation): stri
   }
 }
 
+/**
+ * How far from today a stay can be for one of these rules to be about it: "30 days before
+ * arrival" and "a week after they left" reach further than the usual two weeks and two days.
+ */
+export function reachOf(rules: ReadonlyArray<Pick<AutomationRule, "trigger" | "offsetDays">>): {
+  pastDays: number;
+  futureDays: number;
+} {
+  const furthest = (trigger: AutomationTrigger) =>
+    Math.max(
+      0,
+      ...rules.filter((r) => r.trigger === trigger).map((r) => Math.abs(r.offsetDays ?? 1)),
+    );
+  return {
+    pastDays: furthest("after_departure") + 2,
+    futureDays: Math.max(14, furthest("before_arrival") + 2),
+  };
+}
+
 export function ruleApplies(rule: AutomationRule, b: BookingForAutomation): boolean {
   const c = rule.conditions ?? {};
   if (
@@ -140,6 +189,7 @@ export function ruleApplies(rule: AutomationRule, b: BookingForAutomation): bool
   const nights = Math.round((Date.parse(b.departureDate) - Date.parse(b.arrivalDate)) / 86_400_000);
   if (c.minNights !== undefined && nights < c.minNights) return false;
   if (c.maxNights !== undefined && nights > c.maxNights) return false;
+  if (c.checkIn === "open" && b.checkInOpen !== true) return false;
   if (rule.trigger === "booking_cancelled") return b.status === "cancelled";
   return b.status !== "cancelled";
 }

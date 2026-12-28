@@ -1,4 +1,4 @@
-import { FakePayoutProvider, type DomainEvent } from "@pms/core";
+import { FakeClock, FakePayoutProvider, type DomainEvent } from "@pms/core";
 import {
   AriStorePerCall,
   asSystem,
@@ -7,21 +7,30 @@ import {
   rawRows,
   sql,
   withoutTenant,
+  type Db,
 } from "@pms/db";
 import { withIdMap } from "@pms/connectivity";
 import {
+  checkPaymentAttempts,
   closeThreadRemote,
+  collectDuePayments,
   deliverRequestDecision,
   computeAlerts,
+  deliverNotice,
   deliverOutbound,
-  executePayout,
+  deriveAvailability,
+  carryOutPayout,
+  followBill,
+  followUpPaymentLinks,
   nightlyRollups,
   generateDueStatements,
+  judgeCalendarsAgain,
   pollPayouts,
   escalateTurnovers,
   expireHolds,
   closeBillingPeriods,
   deliverPluginEvents,
+  deliverQuote,
   meterUsage,
   runDunning,
   runExports,
@@ -31,17 +40,35 @@ import {
   pollReviews,
   pollThreads,
   runAutomation,
+  runAutopilot,
   pollChannelHealth,
+  pushChannelPrices,
   propertiesToProvision,
+  readDueCalendars,
+  replanForExtra,
   replanOperations,
+  ringPhones,
   runDailyCloses,
   runProvisioning,
+  runSmartPricing,
+  tellOfBooking,
+  tellOfUnmappedBooking,
+  watchDoubleBookings,
 } from "@pms/jobs";
 import { MemoryCircuitBreaker, pushProperty, TokenBucket } from "@pms/sync";
 import { container } from "@/server/container";
 import { notFound } from "@/server/errors";
 import { publicRoute } from "@/server/public";
 import { testHooksEnabled } from "@/server/test-hooks";
+
+/** What the outbox holds now, handed over as the publisher would. */
+async function drained(db: Db): Promise<DomainEvent[]> {
+  const events: DomainEvent[] = [];
+  await withoutTenant(db, (tx) =>
+    drainOutbox(tx, { publish: async (e) => void events.push(e) }, 1000),
+  );
+  return events;
+}
 
 /**
  * PMS_TEST_HOOKS=1 only: run the worker's M2 jobs in-process against the shared
@@ -58,6 +85,10 @@ export const POST = publicRoute("test_hook", async (req) => {
     rollups?: boolean;
     /** Test-only: expire every live hold now instead of in 15 minutes (BE-5 without waiting). */
     expireHoldsNow?: boolean;
+    /** Test-only: read every linked calendar now instead of within ten minutes (LINK-1). */
+    calendarsNow?: boolean;
+    /** Test-only: ask for what is due, and remind, as on this day at noon (spec 10 §10.4c). */
+    paymentsOn?: string;
     /** spec 12: metering, billing close, dunning, plugin deliveries and exports for the org. */
     platform?: boolean;
   };
@@ -82,25 +113,34 @@ export const POST = publicRoute("test_hook", async (req) => {
       log.warn({ err: e instanceof Error ? e.message : String(e) }, "drain.provisioning.failed");
     }
   }
-  const events: DomainEvent[] = [];
-  const published = await withoutTenant(c.db.db, (tx) =>
-    drainOutbox(
-      tx,
-      {
-        publish: async (e) => {
-          events.push(e);
-        },
-      },
-      1000,
-    ),
-  );
+  const events = await drained(c.db.db);
+  const published = events.length;
   const opsDeps = { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log };
+  const calendarDeps = { ...opsDeps, calendars: c.calendars };
   let replanned = 0;
   for (const e of events)
     if (e.type === "booking.revision_applied") {
+      await deriveAvailability(c.db.db, e, log, Date.now());
       await replanOperations(opsDeps, e);
+      await judgeCalendarsAgain(calendarDeps, e);
+      await followBill(opsDeps, e);
+      await tellOfBooking(opsDeps, e);
       replanned++;
-    }
+    } else if (e.type === "booking.unmapped") await tellOfUnmappedBooking(opsDeps, e);
+    else if (e.type === "booking.extra_agreed") await replanForExtra(opsDeps, e);
+  // spec 06 §6.7a, spec 08 §8.11a: the calendars of other sites, and who is booked twice
+  if (body.calendarsNow && body.orgId)
+    await asSystem(c.db.db, body.orgId, (tx) =>
+      tx.execute(
+        sql`update calendar_link set next_read_at = now() - interval '1 second' where state = 'active'`,
+      ),
+    );
+  const calendars = await readDueCalendars(calendarDeps);
+  const doubleBookings = body.orgId ? await watchDoubleBookings(opsDeps, body.orgId) : null;
+  // spec 06 §6.5: automatic listings are priced again, as they are after every booking
+  const smartPricing = body.orgId
+    ? await runSmartPricing({ db: c.db.db, clock: c.clock, crypto: c.crypto, log }, body.orgId)
+    : [];
   const escalations = await escalateTurnovers(opsDeps);
   // spec 09: mirror threads and reviews, run automation, deliver what the console queued
   const messagingDeps = {
@@ -110,23 +150,38 @@ export const POST = publicRoute("test_hook", async (req) => {
     crypto: c.crypto,
     log,
     mailer: c.mailer,
+    appUrl: c.config.NEXT_PUBLIC_APP_URL,
+    payments: c.payments,
+  };
+  const closeRemote = async (e: DomainEvent) => {
+    if (e.type !== "thread.close") return;
+    const p = e.payload as { threadId: string; reason: string };
+    await closeThreadRemote(
+      messagingDeps,
+      e.orgId,
+      p.threadId,
+      p.reason === "no_reply_needed" ? "no_reply_needed" : "resolved",
+    );
   };
   for (const e of events)
     if (e.type === "request.resolve") {
       const p = e.payload as { requestId: string };
       await deliverRequestDecision(messagingDeps, e.orgId, p.requestId);
-    } else if (e.type === "thread.close") {
-      const p = e.payload as { threadId: string; reason: string };
-      await closeThreadRemote(
-        messagingDeps,
-        e.orgId,
-        p.threadId,
-        p.reason === "no_reply_needed" ? "no_reply_needed" : "resolved",
-      );
-    }
+    } else await closeRemote(e);
   const messages = await pollThreads(messagingDeps, body.orgId);
   const reviews = await pollReviews(messagingDeps, body.orgId);
   const requests = await pollRequests(messagingDeps, body.orgId);
+  // spec 10 §10.4c: payments begun elsewhere, instalments whose day has come, one reminder
+  const onDay = {
+    ...messagingDeps,
+    clock: body.paymentsOn ? new FakeClock(`${body.paymentsOn}T12:00:00Z`) : c.clock,
+  };
+  const payments = {
+    checked: await checkPaymentAttempts(messagingDeps),
+    ...(body.paymentsOn
+      ? { collected: await collectDuePayments(onDay), links: await followUpPaymentLinks(onDay) }
+      : {}),
+  };
   const automation = { sent: 0, skipped: 0, failed: 0 };
   for (const orgId of await orgsWithAutomation(c.db.db)) {
     if (body.orgId && orgId !== body.orgId) continue;
@@ -135,6 +190,17 @@ export const POST = publicRoute("test_hook", async (req) => {
     automation.skipped += r.skipped;
     automation.failed += r.failed;
   }
+  // spec 09 §9.11: the autopilot reads what came in, then the team's notices go out
+  const autopilot = body.orgId ? await runAutopilot(messagingDeps, body.orgId) : null;
+  const later = await drained(c.db.db);
+  for (const e of later) await closeRemote(e);
+  for (const e of [...events, ...later])
+    if (e.type.startsWith("notify.")) await deliverNotice(messagingDeps, e);
+    else if (e.type === "quote.send") await deliverQuote(messagingDeps, e);
+  // spec 09 §9.13: and whoever wants to hear it on their phone does
+  const phones = body.orgId
+    ? await ringPhones({ ...messagingDeps, push: c.push }, body.orgId)
+    : null;
   const delivered = body.orgId ? await deliverOutbound(messagingDeps, body.orgId) : null;
   // spec 17: payouts queued by the console run here in tests; statements sweep on request
   const ownerDeps = {
@@ -148,7 +214,7 @@ export const POST = publicRoute("test_hook", async (req) => {
   let payouts = 0;
   for (const e of events)
     if (e.type === "payout.execute") {
-      await executePayout(ownerDeps, e.orgId, (e.payload as { payoutId: string }).payoutId);
+      await carryOutPayout(ownerDeps, e.orgId, (e.payload as { payoutId: string }).payoutId);
       payouts++;
     }
   if (c.payouts instanceof FakePayoutProvider) c.payouts.settle();
@@ -162,7 +228,9 @@ export const POST = publicRoute("test_hook", async (req) => {
   // spec 10: holds expire on request so the funnel's BE-5 path can be asserted without the worker
   if (body.expireHoldsNow && body.orgId)
     await asSystem(c.db.db, body.orgId, (tx) =>
-      tx.execute(sql`update booking_hold set expires_at = now() where state = 'held'`),
+      tx.execute(
+        sql`update booking_hold set expires_at = now() - interval '1 second' where state = 'held'`,
+      ),
     );
   const holds = await expireHolds(
     {
@@ -226,12 +294,10 @@ export const POST = publicRoute("test_hook", async (req) => {
     if (!summary.skipped) pushed++;
     if (await markLiveIfSynced(c.db.db, t.org_id, t.id)) live++;
   }
-  const health = await pollChannelHealth({
-    db: c.db.db,
-    provider: c.provider,
-    clock: c.clock,
-    log,
-  });
+  const channelDeps = { db: c.db.db, provider: c.provider, clock: c.clock, log };
+  // spec 06 §6.6a: markups the host changed reach the channels
+  const channelPrices = await pushChannelPrices(channelDeps, body.orgId);
+  const health = await pollChannelHealth(channelDeps);
   return Response.json({
     provisioned,
     published,
@@ -244,7 +310,10 @@ export const POST = publicRoute("test_hook", async (req) => {
     messages,
     reviews,
     requests,
+    payments,
     automation,
+    autopilot,
+    phones,
     delivered,
     payouts,
     payoutPoll,
@@ -253,5 +322,9 @@ export const POST = publicRoute("test_hook", async (req) => {
     alerts,
     holds,
     platform,
+    smartPricing,
+    channelPrices,
+    calendars,
+    doubleBookings,
   });
 });

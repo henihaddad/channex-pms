@@ -1,3 +1,4 @@
+import { ReadOnly } from "@/components/doors";
 import Link from "@/components/link";
 import { cache, type ReactNode } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -7,6 +8,7 @@ import {
   Button,
   Card,
   Chip,
+  DataTable,
   Field,
   Input,
   LinkButton,
@@ -14,15 +16,14 @@ import {
   Select,
   Stat,
   SubmitButton,
-  TBody,
-  THead,
-  Table,
-  Td,
-  Th,
-  Tr,
+  cn,
 } from "@/components/ui";
+import { Dots } from "@/components/dots";
 import { guard } from "@/server/guard";
-import { channelLabel, day, elapsed, money, percent } from "@/lib/format";
+import { myButtons, myRights } from "@/server/my-rights";
+import { opens } from "@/lib/console-map";
+import { channelLabel, dateThere, day, elapsed, money, percent } from "@/lib/format";
+import { countryOptions } from "@/lib/iso";
 import {
   addDerivedPlanAction,
   addPolicyAction,
@@ -68,11 +69,20 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
     getTranslations("syncHealth"),
     getLocale(),
   ]);
-  const [d, o] = await Promise.all([load(id), guard(() => loadPropertyOverview(id))]);
+  const [d, o, rights, can] = await Promise.all([
+    load(id),
+    guard(() => loadPropertyOverview(id)),
+    myRights(),
+    myButtons(),
+  ]);
+  const leads = (href: string) => opens(rights, href);
+  const mayEdit = can(updateDetailsAction);
   const stepIndex = d.provisioning ? PROVISION_STEPS.indexOf(d.provisioning.step) : -1;
   const state = d.property.state;
   const policy = d.policies[0];
   const settingUp = state === "syncing" || state === "draft";
+  // the booking site has a line of its own
+  const channels = d.connections.filter((c) => c.adapterCode !== "direct");
   return (
     <div className="space-y-5">
       <PageHeader
@@ -91,14 +101,16 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
         }
         actions={
           <>
-            <LinkButton href={`/calendar?propertyId=${d.property.id}`} variant="secondary">
-              {t("openCalendar")}
-            </LinkButton>
+            {leads("/calendar") ? (
+              <LinkButton href={`/calendar?propertyId=${d.property.id}`} variant="secondary">
+                {t("openCalendar")}
+              </LinkButton>
+            ) : null}
             {o.vitals.directEnabled ? (
               <LinkButton href={`/book/${d.property.id}`} variant="primary" target="_blank">
                 {t("detail.viewBookingPage")}
               </LinkButton>
-            ) : (
+            ) : !rights.may("channel:activate") ? null : (
               <LinkButton href={`/properties/${d.property.id}/booking-engine`} variant="primary">
                 {t("detail.setUpBookingPage")}
               </LinkButton>
@@ -107,7 +119,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
         }
       />
 
-      {state === "live" && d.connections.length === 0 ? (
+      {state === "live" && channels.length === 0 && leads("/channels") ? (
         <Alert tone="success" title={t("whatsNext")}>
           {t("nextLive")}{" "}
           <Link href="/channels" className="font-medium underline">
@@ -126,25 +138,32 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
               <span className="text-xs break-words">{d.provisioning.lastError}</span>
             </p>
           ) : null}
-          <form action={forceResyncAction} className="mt-3">
-            <input type="hidden" name="propertyId" value={d.property.id} />
-            <SubmitButton variant="secondary" size="sm" pendingLabel={t("retrying")}>
-              {t("retry")}
-            </SubmitButton>
-          </form>
+          {can(forceResyncAction) ? (
+            <form action={forceResyncAction} className="mt-3">
+              <input type="hidden" name="propertyId" value={d.property.id} />
+              <SubmitButton variant="secondary" size="sm" pendingLabel={t("retrying")}>
+                {t("retry")}
+              </SubmitButton>
+            </form>
+          ) : null}
         </Alert>
       ) : null}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-5">
           <Card id="photos" className="scroll-mt-24">
-            <PhotoMosaic photos={o.extras.photos} t={t} />
-            <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <PhotoMosaic
+              photos={o.extras.photos}
+              t={t}
+              more={leads("/properties/import") ? "/properties/import" : null}
+            />
+            {/* who comes next is only for whoever may read a booking: the others share the row */}
+            <div className="mt-4 grid grid-cols-2 gap-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">
               <Kpis o={o} currency={d.property.currency} t={t} locale={locale} />
             </div>
           </Card>
 
-          <RoomsAndPlans d={d} o={o} t={t} locale={locale} />
+          <RoomsAndPlans d={d} o={o} t={t} locale={locale} can={can} />
 
           <Card
             id="rules"
@@ -166,91 +185,120 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 ))}
               </ul>
             )}
-            <p className="mt-3 text-sm">
-              <Link
-                href={`/properties/${d.property.id}/guide?section=house_rules`}
-                className="font-semibold text-accent hover:underline"
-              >
-                {o.guide?.houseRules ? t("detail.editHouseRules") : t("detail.writeHouseRules")}
-              </Link>
-            </p>
-            <details className="mt-3 rounded-xl border border-border p-4">
-              <summary className="cursor-pointer text-sm font-medium">{t("policyTitle")}</summary>
-              <form action={addPolicyAction} className="mt-3 grid items-end gap-2 sm:grid-cols-4">
-                <input type="hidden" name="propertyId" value={d.property.id} />
-                <Field label={t("policyName")} name="title" placeholder={t("policyPlaceholder")} />
-                <Field label={t("checkIn")} name="checkInTime" defaultValue="15:00" />
-                <Field label={t("checkOut")} name="checkOutTime" defaultValue="11:00" />
-                <SubmitButton variant="secondary" pendingLabel={t("adding")}>
-                  {t("addPolicy")}
-                </SubmitButton>
-              </form>
-            </details>
+            {rights.may("property:publish_content") ? (
+              <p className="mt-3 text-sm">
+                <Link
+                  href={`/properties/${d.property.id}/guide?section=house_rules`}
+                  className="font-semibold text-accent hover:underline"
+                >
+                  {o.guide?.houseRules ? t("detail.editHouseRules") : t("detail.writeHouseRules")}
+                </Link>
+              </p>
+            ) : null}
+            {can(addPolicyAction) ? (
+              <details className="mt-3 rounded-xl border border-border p-4">
+                <summary className="cursor-pointer text-sm font-medium">{t("policyTitle")}</summary>
+                <form action={addPolicyAction} className="mt-3 grid items-end gap-2 sm:grid-cols-4">
+                  <input type="hidden" name="propertyId" value={d.property.id} />
+                  <Field
+                    label={t("policyName")}
+                    name="title"
+                    placeholder={t("policyPlaceholder")}
+                  />
+                  <Field label={t("checkIn")} name="checkInTime" defaultValue="15:00" />
+                  <Field label={t("checkOut")} name="checkOutTime" defaultValue="11:00" />
+                  <SubmitButton variant="secondary" pendingLabel={t("adding")}>
+                    {t("addPolicy")}
+                  </SubmitButton>
+                </form>
+              </details>
+            ) : null}
           </Card>
 
           <Card id="settings" title={t("detail.details")} className="scroll-mt-24">
-            <form
-              action={updateDetailsAction}
-              className="grid gap-3 sm:grid-cols-2"
-              data-testid="details-form"
-            >
-              <input type="hidden" name="propertyId" value={d.property.id} />
-              <Field label={t("detail.name")} name="title" defaultValue={d.property.title} />
-              <Select
-                label={t("detail.propertyType")}
-                name="kindShown"
-                defaultValue={d.property.kind}
-                disabled
-                description={t("detail.propertyTypeHint")}
+            {/* whoever may only look reads the same fields, and has nothing to save */}
+            <ReadOnly unless="property:update">
+              <form
+                action={updateDetailsAction}
+                className="grid gap-3 sm:grid-cols-2"
+                data-testid="details-form"
               >
-                {(["single_unit", "multi_unit", "hotel"] as const).map((k) => (
-                  <option key={k} value={k}>
-                    {t(`kinds.${k}`)}
-                  </option>
-                ))}
-              </Select>
-              <Field
-                label={t("wizard.street")}
-                name="street"
-                required={false}
-                defaultValue={d.property.address.street ?? ""}
-              />
-              <div className="grid grid-cols-[1fr_2fr] gap-3">
+                <input type="hidden" name="propertyId" value={d.property.id} />
+                <Field label={t("detail.name")} name="title" defaultValue={d.property.title} />
+                <Select
+                  label={t("detail.propertyType")}
+                  name="kindShown"
+                  defaultValue={d.property.kind}
+                  disabled
+                  description={t("detail.propertyTypeHint")}
+                >
+                  {(["single_unit", "multi_unit", "hotel"] as const).map((k) => (
+                    <option key={k} value={k}>
+                      {t(`kinds.${k}`)}
+                    </option>
+                  ))}
+                </Select>
                 <Field
-                  label={t("wizard.postcode")}
-                  name="postcode"
+                  label={t("wizard.street")}
+                  name="street"
                   required={false}
-                  defaultValue={d.property.address.postcode ?? ""}
+                  defaultValue={d.property.address.street ?? ""}
+                />
+                <div className="grid grid-cols-[1fr_2fr] gap-3">
+                  <Field
+                    label={t("wizard.postcode")}
+                    name="postcode"
+                    required={false}
+                    defaultValue={d.property.address.postcode ?? ""}
+                  />
+                  <Field
+                    label={t("wizard.city")}
+                    name="city"
+                    required={false}
+                    defaultValue={d.property.address.city ?? ""}
+                  />
+                </div>
+                {/* whose guests an authority hears of goes by the country (spec 10 §10.6a) */}
+                <Select
+                  label={t("wizard.country")}
+                  name="country"
+                  defaultValue={d.property.address.country?.toUpperCase() ?? ""}
+                  className="sm:col-span-2"
+                >
+                  {d.property.address.country ? null : (
+                    <option value="">{t("detail.noCountry")}</option>
+                  )}
+                  {countryOptions(locale).map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </Select>
+                <Field
+                  label={t("detail.checkInFrom")}
+                  name="checkInTime"
+                  type="time"
+                  defaultValue={policy?.checkInTime ?? "15:00"}
                 />
                 <Field
-                  label={t("wizard.city")}
-                  name="city"
-                  required={false}
-                  defaultValue={d.property.address.city ?? ""}
+                  label={t("detail.checkOutBy")}
+                  name="checkOutTime"
+                  type="time"
+                  defaultValue={policy?.checkOutTime ?? "11:00"}
                 />
-              </div>
-              <Field
-                label={t("detail.checkInFrom")}
-                name="checkInTime"
-                type="time"
-                defaultValue={policy?.checkInTime ?? "15:00"}
-              />
-              <Field
-                label={t("detail.checkOutBy")}
-                name="checkOutTime"
-                type="time"
-                defaultValue={policy?.checkOutTime ?? "11:00"}
-              />
-              <p className="text-xs text-muted sm:col-span-2">
-                {t("detail.timezoneLine", { tz: d.property.timezone.replace(/_/g, " ") })}
-              </p>
-              <div className="flex gap-2 sm:col-span-2">
-                <SubmitButton pendingLabel={t("saving")}>{t("detail.save")}</SubmitButton>
-                <Button type="reset" variant="secondary">
-                  {t("detail.discard")}
-                </Button>
-              </div>
-            </form>
+                <p className="text-xs text-muted sm:col-span-2">
+                  {t("detail.timezoneLine", { tz: d.property.timezone.replace(/_/g, " ") })}
+                </p>
+                {mayEdit ? (
+                  <div className="flex gap-2 sm:col-span-2">
+                    <SubmitButton pendingLabel={t("saving")}>{t("detail.save")}</SubmitButton>
+                    <Button type="reset" variant="secondary">
+                      {t("detail.discard")}
+                    </Button>
+                  </div>
+                ) : null}
+              </form>
+            </ReadOnly>
           </Card>
 
           <details
@@ -291,7 +339,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                   .join(", ") || "—"}
               </dd>
             </dl>
-            {state === "live" ? (
+            {state === "live" && can(forceResyncAction) ? (
               <form action={forceResyncAction} className="mt-3">
                 <input type="hidden" name="propertyId" value={d.property.id} />
                 <SubmitButton variant="ghost" size="sm" pendingLabel={t("retrying")}>
@@ -305,7 +353,8 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 <ul className="text-xs text-muted">
                   {d.bulkOps.map((op) => (
                     <li key={op.id}>
-                      {day(op.createdAt, locale)} · {t("detail.bulkCells", { count: op.cellCount })}
+                      {day(dateThere(op.createdAt, d.property.timezone), locale)} ·{" "}
+                      {t("detail.bulkCells", { count: op.cellCount })}
                     </li>
                   ))}
                 </ul>
@@ -349,41 +398,62 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 label={t("content.photos")}
                 chip={<Chip>{o.extras.photos.length}</Chip>}
               />
-              <StatusRow
-                href={`/properties/${d.property.id}/pricing`}
-                label={t("pricingImport")}
-                chip={
-                  o.pricing.enabled ? (
-                    <Chip color="accent">
-                      {t("detail.pricingScheduled", { provider: providerName(o.pricing.provider) })}
+              {o.smart && leads("/calendar/smart-pricing") ? (
+                <StatusRow
+                  href={`/calendar/smart-pricing/${o.smart.ratePlanId}`}
+                  label={t("detail.smartPricing")}
+                  chip={
+                    <Chip color={o.smart.mode === "off" ? "default" : "success"}>
+                      {t(`detail.smart.${o.smart.mode}`)}
                     </Chip>
-                  ) : (
-                    <Chip>{t("detail.pricingManual")}</Chip>
-                  )
-                }
-              />
-              <StatusRow
-                href={`/properties/${d.property.id}/booking-engine`}
-                label={t("detail.bookingPage")}
-                testId="open-booking-engine"
-                chip={
-                  o.vitals.directEnabled ? (
-                    <Chip color="success">{t("states.live")}</Chip>
-                  ) : (
-                    <Chip>{t("detail.off")}</Chip>
-                  )
-                }
-              />
+                  }
+                />
+              ) : null}
+              {leads(`/properties/${d.property.id}/pricing`) ? (
+                <StatusRow
+                  href={`/properties/${d.property.id}/pricing`}
+                  label={t("pricingImport")}
+                  chip={
+                    o.pricing.enabled ? (
+                      <Chip color="accent">
+                        {t("detail.pricingScheduled", {
+                          provider: providerName(o.pricing.provider),
+                        })}
+                      </Chip>
+                    ) : (
+                      <Chip>{t("detail.pricingManual")}</Chip>
+                    )
+                  }
+                />
+              ) : null}
+              {leads(`/properties/${d.property.id}/booking-engine`) ? (
+                <StatusRow
+                  href={`/properties/${d.property.id}/booking-engine`}
+                  label={t("detail.bookingPage")}
+                  testId="open-booking-engine"
+                  chip={
+                    o.vitals.directEnabled ? (
+                      <Chip color="success">{t("states.live")}</Chip>
+                    ) : (
+                      <Chip>{t("detail.off")}</Chip>
+                    )
+                  }
+                />
+              ) : null}
             </ul>
           </Card>
 
           <Card title={t("channels")} data-testid="property-channels-card">
             <ul className="flex flex-col gap-2.5 text-sm">
-              {d.connections.map((c) => (
+              {channels.map((c) => (
                 <li key={c.id} className="flex items-center justify-between gap-3">
-                  <Link href={`/channels/${c.id}`} className="hover:underline">
+                  {leads("/channels") ? (
+                    <Link href={`/channels/${c.id}`} className="hover:underline">
+                      <ChannelDot code={c.adapterCode} />
+                    </Link>
+                  ) : (
                     <ChannelDot code={c.adapterCode} />
-                  </Link>
+                  )}
                   <Chip color={connectionTone(c.state)}>
                     {t(`detail.connection.${connectionKey(c.state)}`)}
                   </Chip>
@@ -393,6 +463,8 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 <ChannelDot code="direct" />
                 {o.vitals.directEnabled ? (
                   <Chip color="success">{t("states.live")}</Chip>
+                ) : !rights.may("channel:activate") ? (
+                  <Chip>{t("detail.off")}</Chip>
                 ) : (
                   <Link
                     href={`/properties/${d.property.id}/booking-engine`}
@@ -403,7 +475,8 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 )}
               </li>
               {(["AirBNB", "BookingCom"] as const)
-                .filter((code) => !d.connections.some((c) => c.adapterCode === code))
+                .filter((code) => !channels.some((c) => c.adapterCode === code))
+                .filter(() => rights.may("channel:create"))
                 .map((code) => (
                   <li key={code} className="flex items-center justify-between gap-3">
                     <ChannelDot code={code} />
@@ -422,61 +495,65 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
             </ul>
           </Card>
 
-          <Card title={t("detail.owner")}>
-            {o.extras.owner ? (
-              <div className="text-sm">
-                <p className="font-semibold">{o.extras.owner.name}</p>
-                <p className="text-xs text-muted">
-                  {ownerTerms(
-                    o.extras.owner.model,
-                    o.extras.owner.payout,
-                    d.property.currency,
-                    t,
-                    locale,
-                  )}
-                </p>
-                <Link
-                  href={`/owners/${o.extras.owner.id}`}
-                  className="mt-2 inline-block text-[13px] font-semibold text-accent hover:underline"
-                >
-                  {t("detail.ownerSettings")}
-                </Link>
-              </div>
-            ) : (
-              <div className="text-sm">
-                <p className="text-muted">{t("detail.noOwner")}</p>
-                <Link
-                  href="/owners"
-                  className="mt-2 inline-block text-[13px] font-semibold text-accent hover:underline"
-                >
-                  {t("detail.addOwner")}
-                </Link>
-              </div>
-            )}
-          </Card>
+          {o.shows.owner ? (
+            <Card title={t("detail.owner")}>
+              {o.extras.owner ? (
+                <div className="text-sm">
+                  <p className="font-semibold">{o.extras.owner.name}</p>
+                  <p className="text-xs text-muted">
+                    {ownerTerms(
+                      o.extras.owner.model,
+                      o.extras.owner.payout,
+                      d.property.currency,
+                      t,
+                      locale,
+                    )}
+                  </p>
+                  <Link
+                    href={`/owners/${o.extras.owner.id}`}
+                    className="mt-2 inline-block text-[13px] font-semibold text-accent hover:underline"
+                  >
+                    {t("detail.ownerSettings")}
+                  </Link>
+                </div>
+              ) : (
+                <div className="text-sm">
+                  <p className="text-muted">{t("detail.noOwner")}</p>
+                  <Link
+                    href="/owners"
+                    className="mt-2 inline-block text-[13px] font-semibold text-accent hover:underline"
+                  >
+                    {t("detail.addOwner")}
+                  </Link>
+                </div>
+              )}
+            </Card>
+          ) : null}
 
-          <Card title={t("detail.team")}>
-            {o.extras.cleaner ? (
-              <p className="text-sm">
-                {t("detail.cleaning")} <strong>{o.extras.cleaner.name}</strong>
-                <span className="block text-xs text-muted">
-                  {t("detail.turnoversAhead", { count: o.extras.upcomingTurnovers })}
-                </span>
-              </p>
-            ) : (
-              <div className="text-sm">
-                <p className="text-muted">
-                  {t("detail.noCleaner", { count: o.extras.upcomingTurnovers })}
+          {o.shows.cleaning ? (
+            <Card title={t("detail.team")}>
+              {o.extras.cleaner ? (
+                <p className="text-sm">
+                  {t("detail.cleaning")} <strong>{o.extras.cleaner.name}</strong>
+                  <span className="block text-xs text-muted">
+                    {t("detail.turnoversAhead", { count: o.extras.upcomingTurnovers })}
+                  </span>
                 </p>
-                <Link
-                  href="/operations/crews"
-                  className="mt-2 inline-block text-[13px] font-semibold text-accent hover:underline"
-                >
-                  {t("detail.assignCrew")}
-                </Link>
-              </div>
-            )}
-          </Card>
+              ) : (
+                <div className="text-sm">
+                  <p className="text-muted">
+                    {t("detail.noCleaner", { count: o.extras.upcomingTurnovers })}
+                  </p>
+                  <Link
+                    href="/operations/crews"
+                    className="mt-2 inline-block text-[13px] font-semibold text-accent hover:underline"
+                  >
+                    {t("detail.assignCrew")}
+                  </Link>
+                </div>
+              )}
+            </Card>
+          ) : null}
         </div>
       </div>
     </div>
@@ -553,7 +630,16 @@ function ownerTerms(
   return `${terms} · ${t(`detail.statements.${freq}`)}`;
 }
 
-function PhotoMosaic({ photos, t }: { photos: string[]; t: T }) {
+function PhotoMosaic({
+  photos,
+  t,
+  more: importPage,
+}: {
+  photos: string[];
+  t: T;
+  /** Where more of them come from; null for whoever cannot import. */
+  more: string | null;
+}) {
   const tile = (i: number, cls: string, fallback: string) =>
     photos[i] ? (
       // eslint-disable-next-line @next/next/no-img-element -- remote OTA photo, no loader configured
@@ -562,21 +648,26 @@ function PhotoMosaic({ photos, t }: { photos: string[]; t: T }) {
       <div className={`rounded-xl ${fallback} ${cls}`} aria-hidden="true" />
     );
   const more = Math.max(0, photos.length - 3);
+  const words =
+    photos.length === 0
+      ? t("detail.noPhotos")
+      : more > 0
+        ? t("detail.morePhotos", { count: more })
+        : t("detail.photosCount", { count: photos.length });
+  const last =
+    "col-span-2 flex items-center justify-center rounded-xl bg-success-soft px-3 text-center text-[13px] font-semibold text-success-soft-foreground";
   return (
     <div className="grid h-[220px] grid-cols-[2fr_1fr_1fr] grid-rows-2 gap-2">
       {tile(0, "row-span-2", "bg-accent-soft")}
       {tile(1, "", "bg-info-soft")}
       {tile(2, "", "bg-surface-secondary")}
-      <Link
-        href="/properties/import"
-        className="col-span-2 flex items-center justify-center rounded-xl bg-success-soft px-3 text-center text-[13px] font-semibold text-success-soft-foreground hover:underline"
-      >
-        {photos.length === 0
-          ? t("detail.noPhotos")
-          : more > 0
-            ? t("detail.morePhotos", { count: more })
-            : t("detail.photosCount", { count: photos.length })}
-      </Link>
+      {importPage ? (
+        <Link href={importPage} className={cn(last, "hover:underline")}>
+          {words}
+        </Link>
+      ) : (
+        <span className={last}>{words}</span>
+      )}
     </div>
   );
 }
@@ -642,21 +733,23 @@ function Kpis({
             : undefined
         }
       />
-      <Stat
-        label={t("detail.nextArrival")}
-        value={next ? day(next.date, locale).split(" ").slice(0, 2).join(" ") : "—"}
-        hint={
-          next ? (
-            <Link href={`/reservations/${next.bookingId}`} className="hover:underline">
-              {[next.guestName, channelName(channelLabel(next.channel, "direct"))]
-                .filter(Boolean)
-                .join(" · ")}
-            </Link>
-          ) : (
-            t("detail.noArrivals")
-          )
-        }
-      />
+      {o.shows.bookings ? (
+        <Stat
+          label={t("detail.nextArrival")}
+          value={next ? day(next.date, locale).split(" ").slice(0, 2).join(" ") : "—"}
+          hint={
+            next ? (
+              <Link href={`/reservations/${next.bookingId}`} className="hover:underline">
+                {[next.guestName, channelName(channelLabel(next.channel, "direct"))]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Link>
+            ) : (
+              t("detail.noArrivals")
+            )
+          }
+        />
+      ) : null}
       <Stat
         label={t("detail.sync")}
         value={<span className={a ? "text-warning" : "text-success"}>{syncValue}</span>}
@@ -671,11 +764,13 @@ function RoomsAndPlans({
   o,
   t,
   locale,
+  can,
 }: {
   d: Awaited<ReturnType<typeof loadProperty>>;
   o: PropertyOverview;
   t: T;
   locale: string;
+  can: (action: unknown) => boolean;
 }) {
   const single = d.property.kind === "single_unit";
   const rows = d.roomTypes.flatMap((rt) => {
@@ -690,63 +785,65 @@ function RoomsAndPlans({
         </span>
       </>
     );
-    const unitsCell = single ? (
-      rt.countOfRooms
-    ) : (
-      <form action={updateRoomTypeCountAction} className="flex items-center gap-1.5">
-        <input type="hidden" name="propertyId" value={d.property.id} />
-        <input type="hidden" name="roomTypeId" value={rt.id} />
-        <Input
-          name="countOfRooms"
-          type="number"
-          min={1}
-          defaultValue={rt.countOfRooms}
-          className="w-16"
-          aria-label={t("wizard.rooms")}
-        />
-        <SubmitButton
-          variant="ghost"
-          size="sm"
-          pendingLabel={t("saving")}
-          aria-label={`${t("setCount")}: ${rt.title}`}
-        >
-          {t("setCount")}
-        </SubmitButton>
-      </form>
-    );
+    const unitsCell =
+      single || !can(updateRoomTypeCountAction) ? (
+        rt.countOfRooms
+      ) : (
+        <form action={updateRoomTypeCountAction} className="flex items-center gap-1.5">
+          <input type="hidden" name="propertyId" value={d.property.id} />
+          <input type="hidden" name="roomTypeId" value={rt.id} />
+          <Input
+            name="countOfRooms"
+            type="number"
+            min={1}
+            defaultValue={rt.countOfRooms}
+            className="w-16"
+            aria-label={t("wizard.rooms")}
+          />
+          <SubmitButton
+            variant="ghost"
+            size="sm"
+            pendingLabel={t("saving")}
+            aria-label={`${t("setCount")}: ${rt.title}`}
+          >
+            {t("setCount")}
+          </SubmitButton>
+        </form>
+      );
     if (plans.length === 0)
       return [
-        <Tr key={rt.id}>
-          <Td>{roomCell}</Td>
-          <Td>{unitsCell}</Td>
-          <Td className="text-muted" colSpan={4}>
+        [
+          roomCell,
+          unitsCell,
+          <span key="none" className="text-muted">
             {t("detail.noPlans")}
-          </Td>
-        </Tr>,
+          </span>,
+          null,
+          null,
+          null,
+        ],
       ];
-    return plans.map((rp, i) => (
-      <Tr key={rp.id}>
-        <Td>{i === 0 ? roomCell : null}</Td>
-        <Td>{i === 0 ? unitsCell : null}</Td>
-        <Td>
-          {rp.title}
-          {rp.derivedOption ? (
-            <span className="block text-xs text-muted">
-              {derivedLabel(rp.derivedOption, rp.currency, t, locale)}
-            </span>
-          ) : null}
-        </Td>
-        <Td className="tabular-nums">{money(rp.rateMinor, rp.currency, locale)}</Td>
-        <Td className="tabular-nums">{rp.minStay ?? "—"}</Td>
-        <Td>
-          {rp.channels.length ? (
-            rp.channels.map(channelName).join(" · ")
-          ) : (
-            <span className="text-muted">—</span>
-          )}
-        </Td>
-      </Tr>
-    ));
+    return plans.map((rp, i) => [
+      i === 0 ? roomCell : null,
+      i === 0 ? unitsCell : null,
+      <div key="plan">
+        {rp.title}
+        {rp.derivedOption ? (
+          <span className="block text-xs text-muted">
+            {derivedLabel(rp.derivedOption, rp.currency, t, locale)}
+          </span>
+        ) : null}
+      </div>,
+      money(rp.rateMinor, rp.currency, locale),
+      rp.minStay ?? "—",
+      rp.channels.length ? (
+        <Dots key="channels" parts={rp.channels.map(channelName)} />
+      ) : (
+        <span key="channels" className="text-muted">
+          —
+        </span>
+      ),
+    ]);
   });
   return (
     <Card
@@ -754,63 +851,67 @@ function RoomsAndPlans({
       title={t("detail.roomsTitle")}
       className="scroll-mt-24"
       actions={
-        <LinkButton href="#add-plan" variant="secondary" size="sm">
-          <span aria-hidden="true">+</span>
-          {t("detail.addRatePlan")}
-        </LinkButton>
+        can(addDerivedPlanAction) ? (
+          <LinkButton href="#add-plan" variant="secondary" size="sm">
+            <span aria-hidden="true">+</span>
+            {t("detail.addRatePlan")}
+          </LinkButton>
+        ) : null
       }
     >
-      <Table data-testid="rate-plans">
-        <THead>
-          <Tr className="hover:bg-transparent">
-            <Th>{t("cols.roomType")}</Th>
-            <Th>{t("cols.units")}</Th>
-            <Th>{t("cols.ratePlan")}</Th>
-            <Th>{t("cols.rateTonight")}</Th>
-            <Th>{t("cols.minStay")}</Th>
-            <Th>{t("cols.channels")}</Th>
-          </Tr>
-        </THead>
-        <TBody>{rows}</TBody>
-      </Table>
-      <details id="add-plan" className="mt-4 rounded-xl border border-border p-4">
-        <summary className="cursor-pointer text-sm font-medium">{t("derivedTitle")}</summary>
-        <p className="mt-1 text-xs text-muted">{t("derivedHint")}</p>
-        <form
-          action={addDerivedPlanAction}
-          className="mt-3 grid items-end gap-2 sm:grid-cols-5"
-          data-testid="derived-form"
-        >
-          <input type="hidden" name="propertyId" value={d.property.id} />
-          <Field label={t("derivedName")} name="title" placeholder={t("derivedPlaceholder")} />
-          <Select label={t("parent")} name="parentRatePlanId">
-            {d.ratePlans.map((rp) => (
-              <option key={rp.id} value={rp.id}>
-                {rp.title}
-              </option>
-            ))}
-          </Select>
-          <Select label={t("direction")} name="direction">
-            <option value="decrease">{t("decrease")}</option>
-            <option value="increase">{t("increase")}</option>
-          </Select>
-          <Select label={t("by")} name="kind">
-            <option value="percent">{t("percent")}</option>
-            <option value="amount">{t("amount")}</option>
-          </Select>
-          <div className="flex gap-2">
-            <Input
-              name="value"
-              type="number"
-              min={0}
-              step="0.01"
-              defaultValue={10}
-              aria-label={t("value")}
-            />
-            <SubmitButton pendingLabel={t("adding")}>{t("add")}</SubmitButton>
-          </div>
-        </form>
-      </details>
+      <DataTable
+        stack
+        testId="rate-plans"
+        columns={[
+          t("cols.roomType"),
+          t("cols.units"),
+          t("cols.ratePlan"),
+          { label: t("cols.rateTonight"), className: "tabular-nums" },
+          { label: t("cols.minStay"), className: "tabular-nums" },
+          t("cols.channels"),
+        ]}
+        rows={rows}
+      />
+      {can(addDerivedPlanAction) ? (
+        <details id="add-plan" className="mt-4 rounded-xl border border-border p-4">
+          <summary className="cursor-pointer text-sm font-medium">{t("derivedTitle")}</summary>
+          <p className="mt-1 text-xs text-muted">{t("derivedHint")}</p>
+          <form
+            action={addDerivedPlanAction}
+            className="mt-3 grid items-end gap-2 sm:grid-cols-5"
+            data-testid="derived-form"
+          >
+            <input type="hidden" name="propertyId" value={d.property.id} />
+            <Field label={t("derivedName")} name="title" placeholder={t("derivedPlaceholder")} />
+            <Select label={t("parent")} name="parentRatePlanId">
+              {d.ratePlans.map((rp) => (
+                <option key={rp.id} value={rp.id}>
+                  {rp.title}
+                </option>
+              ))}
+            </Select>
+            <Select label={t("direction")} name="direction">
+              <option value="decrease">{t("decrease")}</option>
+              <option value="increase">{t("increase")}</option>
+            </Select>
+            <Select label={t("by")} name="kind">
+              <option value="percent">{t("percent")}</option>
+              <option value="amount">{t("amount")}</option>
+            </Select>
+            <div className="flex gap-2">
+              <Input
+                name="value"
+                type="number"
+                min={0}
+                step="any"
+                defaultValue={10}
+                aria-label={t("value")}
+              />
+              <SubmitButton pendingLabel={t("adding")}>{t("add")}</SubmitButton>
+            </div>
+          </form>
+        </details>
+      ) : null}
     </Card>
   );
 }

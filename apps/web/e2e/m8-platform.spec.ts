@@ -5,7 +5,8 @@ import { expect, test, type Page } from "@playwright/test";
  * fake billing provider with usage the customer can see; a plugin installed with its permission
  * grant and a signed delivery landing on an endpoint; the operator console diagnosing a property
  * without guest data; an approved impersonation with the banner and PII closed; a suspended
- * tenant whose console closes while sync still runs; the full export bundle.
+ * tenant whose console closes while sync still runs; the full export bundle; leaving, and staying
+ * after all.
  */
 async function signUp(
   page: Page,
@@ -64,15 +65,19 @@ test("onboarding → billing → plugins → operator console → impersonation 
 
   // billing (spec 12 §12.5): trial → plan chosen → active; a card; usage and the invoice explainer
   await page.goto("/settings/billing");
-  await expect(page.getByTestId("tenant-state")).toHaveText("trial");
+  await expect(page.getByTestId("tenant-state")).toHaveAttribute("data-state", "trial");
   await page.getByTestId("plan-radio-growth").check();
   await page.getByLabel("Billing name").fill("Mia Co");
   await page.getByLabel("Billing email").fill(email);
   await page.getByTestId("choose-plan").click();
-  await expect(page.getByTestId("tenant-state")).toHaveText("active");
+  await expect(page.getByTestId("tenant-state")).toHaveAttribute("data-state", "active");
   await page.locator('input[name="cardToken"]').fill("tok_visa_4242");
   await page.getByTestId("attach-card").click();
   await expect(page.getByTestId("payment-method")).toContainText("4242");
+  // back from a processor's own page (ADR-0014): the save leaves that address, and is a save
+  await page.locator('input[name="cardToken"]').fill("hosted");
+  await page.getByTestId("attach-card").click();
+  await expect(page.getByTestId("payment-method")).toContainText("•••• sted");
   await request.post("/api/v1/test/drain", { data: { orgId, platform: true } });
   await page.reload();
   await expect(page.getByTestId("usage-units")).toHaveText("1");
@@ -195,11 +200,9 @@ test("onboarding → billing → plugins → operator console → impersonation 
   await expect(page.locator('[data-testid="tenant-banner"][data-state="past_due"]')).toBeVisible();
   await request.post("/api/v1/test/tenant-state", { data: { orgId, event: "dunning_exhausted" } });
   await page.goto("/reservations");
-  await expect(
-    page.getByRole("heading", { name: "You don't have access to this page" }),
-  ).toBeVisible();
-  await page.goto("/settings/billing");
-  await expect(page.getByTestId("tenant-state")).toHaveText("suspended");
+  await expect(page).toHaveURL(/\/settings\/billing$/);
+  await expect(page.locator('[data-testid="tenant-banner"][data-state="suspended"]')).toBeVisible();
+  await expect(page.getByTestId("tenant-state")).toHaveAttribute("data-state", "suspended");
   const publicPage = await request.get(`/book/${propertyId}`);
   expect(publicPage.status()).toBe(200);
   const drained = (await (
@@ -223,4 +226,26 @@ test("onboarding → billing → plugins → operator console → impersonation 
   };
   expect(bundle.format).toBe("channex-pms-export/1");
   expect(bundle.counts.properties).toBe(1);
+
+  // leaving (spec 12 §12.3): behind the password, says until when, makes the export, and can be taken back
+  await page.goto("/settings/billing");
+  const leave = async () => {
+    await page.getByTestId("leave-platform").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Leave OTAbridge" }).click();
+  };
+  await leave();
+  await expect(page.getByRole("heading", { name: "Confirm it is you" })).toBeVisible();
+  await page.getByLabel("Password").fill("correct horse battery staple");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await leave();
+  await expect(page.getByTestId("leaving")).toContainText("is deleted for good");
+  await expect(page.getByTestId("export-row")).toHaveCount(2);
+  await page.goto("/reservations");
+  await expect(page.getByTestId("reservations-table")).toBeVisible();
+  const banner = page.locator('[data-testid="tenant-banner"][data-state="offboarding"]');
+  await banner.getByRole("link", { name: "Change your mind" }).click();
+  await page.getByTestId("stay").click();
+  await expect(page.getByTestId("leaving")).toHaveCount(0);
+  await expect(banner).toHaveCount(0);
+  await expect(page.getByTestId("tenant-state")).toHaveAttribute("data-state", "active");
 });

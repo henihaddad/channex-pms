@@ -1,11 +1,19 @@
 import type { TenantEvent, TenantState } from "./types.js";
 
-/** Spec 12 §12.3 state machine. Illegal transitions return null so callers cannot skip a state. */
-export function nextTenantState(state: TenantState, event: TenantEvent): TenantState | null {
+/**
+ * Spec 12 §12.3 state machine. Illegal transitions return null so callers cannot skip a state.
+ * `leftFrom` is the state a tenant that is leaving had before.
+ */
+export function nextTenantState(
+  state: TenantState,
+  event: TenantEvent,
+  leftFrom?: TenantState | null,
+): TenantState | null {
   switch (state) {
     case "trial":
       if (event === "plan_chosen") return "active";
       if (event === "trial_ended") return "expired";
+      if (event === "offboarding_requested") return "offboarding";
       return null;
     case "active":
       if (event === "payment_failed") return "past_due";
@@ -25,22 +33,39 @@ export function nextTenantState(state: TenantState, event: TenantEvent): TenantS
       if (event === "offboarding_requested" || event === "retention_expired") return "offboarding";
       return null;
     case "offboarding":
-      return null;
+      // whoever stays after all is back where they were: what was unpaid then still is
+      return event === "offboarding_withdrawn" ? (leftFrom ?? "active") : null;
   }
 }
 
-/**
- * Suspension is degraded, not destroyed (§12.3): sync, ingest and ack keep running for
- * every state that still has data; only the console is closed. Offboarding stops the
- * outbound pushes once the export has been taken.
- */
-export function syncRunsIn(state: TenantState): boolean {
-  return state !== "offboarding";
+/** How long everything keeps working, and can be kept, for a tenant that is leaving (§12.3). */
+export const LEAVING_DAYS = 30;
+
+/** The last day on which nothing is deleted yet, for a tenant that asked to leave at `since`. */
+export function leavingUntil(since: string): string {
+  return new Date(Date.parse(since) + LEAVING_DAYS * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** Console access per state; the billing page stays reachable so the tenant can recover. */
-export function consoleAccess(state: TenantState): "full" | "billing_only" {
-  return state === "suspended" || state === "expired" ? "billing_only" : "full";
+/**
+ * The state as it counts on this installation. Only the hosted service sells plans (§12.5). Where
+ * nobody does, there is nothing to try out and nothing that runs out: everybody is active, and an
+ * organization that was closed for a trial is open again.
+ */
+export function stateHere(state: TenantState, hosted: boolean): TenantState {
+  return !hosted && (state === "trial" || state === "expired") ? "active" : state;
+}
+
+/**
+ * Console access per state; the billing page stays reachable so the tenant can recover. Whoever is
+ * leaving keeps the access they had. Sync, ingest and ack ask for none of this: they run for every
+ * tenant that still has data, because stopping them would sell nights twice.
+ */
+export function consoleAccess(
+  state: TenantState,
+  at: { hosted: boolean; leftFrom?: TenantState | null },
+): "full" | "billing_only" {
+  const now = stateHere(state === "offboarding" ? (at.leftFrom ?? "active") : state, at.hosted);
+  return now === "suspended" || now === "expired" ? "billing_only" : "full";
 }
 
 /** Dunning (§12.5, plan default): retries on days 3, 5 and 7 after the failure, then a 14-day grace period. */

@@ -16,14 +16,16 @@ export const BUCKET_COLOR = {
   other: "#c4ccc9",
 } as const;
 
-/** "€4,812" or "€4,812 · ZAR 3,350": one figure per currency, never added together. */
+/** "€4,812" or "€4,812 · ZAR 3,350": one sum per currency, never one across currencies. */
 export function amounts(
   list: ReadonlyArray<{ currency: string; minor: number }>,
   fallbackCurrency: string,
   locale = "en",
 ): string {
-  if (list.length === 0) return money(0, fallbackCurrency, locale);
-  return list.map((a) => money(a.minor, a.currency, locale)).join(" · ");
+  const sums = new Map<string, number>();
+  for (const a of list) sums.set(a.currency, (sums.get(a.currency) ?? 0) + a.minor);
+  if (sums.size === 0) return money(0, fallbackCurrency, locale);
+  return [...sums].map(([currency, minor]) => money(minor, currency, locale)).join(" · ");
 }
 
 export function Legend({ items }: { items: Array<{ label: ReactNode; color: string }> }) {
@@ -85,14 +87,8 @@ export function StackedBars({
         })}
       </div>
       <div className="mt-2 flex gap-2.5 text-[11px] text-muted">
-        {columns.map((c, i) => (
-          <span
-            key={c.label}
-            className={cn(
-              "min-w-0 flex-1",
-              i === 0 ? "text-start" : i === columns.length - 1 ? "text-end" : "text-center",
-            )}
-          >
+        {columns.map((c) => (
+          <span key={c.label} className="min-w-0 flex-1 text-center">
             {c.label}
           </span>
         ))}
@@ -113,10 +109,18 @@ export function Columns({
 }) {
   return (
     <div data-testid={testId}>
-      <div className="flex items-end gap-2" style={{ height }}>
+      <div className="flex items-end gap-1 sm:gap-2" style={{ height }}>
         {columns.map((c, i) => (
           <div key={c.label} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1">
-            <span className="text-center text-[11px] text-muted tabular-nums">{c.caption}</span>
+            {/* a phone has room for every other number: the last one, this week's, is always there */}
+            <span
+              className={cn(
+                "flex justify-center text-[11px] whitespace-nowrap text-muted tabular-nums",
+                (columns.length - 1 - i) % 2 === 1 && "max-sm:invisible",
+              )}
+            >
+              {c.caption}
+            </span>
             <div
               className="w-full rounded-t-[3px]"
               style={{
@@ -127,7 +131,7 @@ export function Columns({
           </div>
         ))}
       </div>
-      <div className="mt-2 flex gap-2 text-[11px] text-muted">
+      <div className="mt-2 flex gap-1 text-[11px] text-muted sm:gap-2">
         {columns.map((c, i) => (
           <span key={c.label} className="min-w-0 flex-1 text-center">
             {i === 0 || i === columns.length - 1 || i === Math.floor(columns.length / 2)

@@ -1,7 +1,9 @@
 import {
   AuthError,
   AuthorizationError,
+  byCharacter,
   ContractError,
+  LocalDate,
   Money,
   ThrottleError,
   TransientError,
@@ -17,6 +19,7 @@ import {
   type BookingTaxLine,
   type CallMeta,
   type ChannelSpec,
+  type ChannelMarkup,
   type ChannelUpdate,
   type CloseReason,
   type ConnectionSettings,
@@ -657,6 +660,70 @@ export class ChannexProvider implements ConnectivityProvider {
     );
   }
 
+  async setChannelMarkups(
+    ref: ProviderRef,
+    markups: readonly ChannelMarkup[],
+    meta: CallMeta,
+  ): Promise<{ missing: string[] }> {
+    // docs: channel-api (Retrieve a channel connection) — `rate_plans`: the stored mappings with their settings
+    const current = await this.call(
+      "channels.get",
+      { method: "GET", path: `/api/v1/channels/${ref.id}` },
+      { ...meta, dedupeKey: `${meta.dedupeKey}:read` },
+    );
+    const attrs = obj(obj(obj(current).data).attributes);
+    const stored = arr(attrs.rate_plans).map(obj);
+    const wanted = new Map(markups.map((m) => [m.ratePlanId, m.markupBps]));
+    const missing = [...wanted.keys()].filter((id) => !stored.some((m) => m.rate_plan_id === id));
+    let changed = false;
+    const next = stored.map((m) => {
+      const settings = obj(m.settings);
+      const bps = wanted.get(String(m.rate_plan_id));
+      if (bps === undefined) return { rate_plan_id: m.rate_plan_id, settings };
+      const before = obj(settings.derived_option);
+      const rules = withRateRule(before, bps);
+      if (JSON.stringify(rules) === JSON.stringify(before))
+        return { rate_plan_id: m.rate_plan_id, settings };
+      changed = true;
+      return { rate_plan_id: m.rate_plan_id, settings: { ...settings, derived_option: rules } };
+    });
+    if (!changed) return { missing };
+    // docs: channel-api (Update a channel connection) — `rate_plans` replaces the stored set as a
+    // whole and a mapping left out is removed, so every mapping goes back exactly as it was read;
+    // an active connection then gets a full synchronisation from Channex itself
+    const answer = await this.call(
+      "channels.update",
+      {
+        method: "PUT",
+        path: `/api/v1/channels/${ref.id}`,
+        body: { channel: { channel: attrs.channel, rate_plans: next } },
+      },
+      meta,
+    );
+    const after = arr(obj(obj(obj(answer).data).attributes).rate_plans).map(obj);
+    const ids = (rows: ReadonlyArray<Record<string, unknown>>) =>
+      rows
+        .map((m) => String(m.rate_plan_id))
+        .sort(byCharacter)
+        .join();
+    const kept =
+      ids(after) === ids(next) &&
+      after.every((m) => {
+        const bps = wanted.get(String(m.rate_plan_id));
+        const rules = obj(obj(m.settings).derived_option);
+        return (
+          bps === undefined || JSON.stringify(rules) === JSON.stringify(withRateRule(rules, bps))
+        );
+      });
+    if (!kept)
+      throw new ContractError("channels.update did not keep the mappings that were sent", {
+        channel: ref.id,
+        sent: next.length,
+        kept: after.length,
+      });
+    return { missing };
+  }
+
   async checkReadiness(ref: ProviderRef, meta: CallMeta): Promise<Readiness> {
     // docs: channel-api (Check readiness) — the problems blocking activation, each an entity
     // with a relation and an error code; an empty list means ready
@@ -917,14 +984,20 @@ export class ChannexProvider implements ConnectivityProvider {
     );
     const data = obj(obj(body).data);
     const cal = obj(data.calendar ?? data);
+    const named = String(cal.listing_currency ?? "");
+    const currency = /^[A-Z]{3}$/.test(named) ? named : "EUR";
     return {
-      currency: String(cal.listing_currency ?? ""),
+      currency,
       days: arr(cal.days).map((d) => {
         const o = obj(d);
         return {
           date: String(o.date),
           available: o.availability === "available" || o.availability === true,
-          price: typeof o.daily_price === "number" ? o.daily_price : null,
+          // a number in whole units of the currency (docs: `daily_price`, "Price of the day.")
+          priceMinor:
+            typeof o.daily_price === "number"
+              ? Money.nearest(o.daily_price.toFixed(Money.exponent(currency)), currency).minor
+              : null,
           ...(typeof o.min_nights === "number" ? { minNights: o.min_nights } : {}),
           ...(typeof o.max_nights === "number" ? { maxNights: o.max_nights } : {}),
           ...(typeof o.closed_to_arrival === "boolean"
@@ -940,10 +1013,10 @@ export class ChannexProvider implements ConnectivityProvider {
 
   async mapListing(
     ref: ProviderRef,
-    mapping: { ratePlanId: string; listingId: string },
+    mapping: { ratePlanId: string; listingId: string; markupBps?: number },
     meta: CallMeta,
   ): Promise<ProviderRef> {
-    // docs: channel-api-examples/airbnb (mappings)
+    // docs: channel-api-examples/airbnb (mappings); channel-api — `settings.derived_option` of a mapping
     const body = await this.call(
       "airbnb.mapping.create",
       {
@@ -952,7 +1025,10 @@ export class ChannexProvider implements ConnectivityProvider {
         body: {
           mapping: {
             rate_plan_id: mapping.ratePlanId,
-            settings: { listing_id: mapping.listingId },
+            settings: {
+              listing_id: mapping.listingId,
+              ...(mapping.markupBps ? { derived_option: withRateRule({}, mapping.markupBps) } : {}),
+            },
           },
         },
       },
@@ -1402,9 +1478,24 @@ function wireMappings(mappings: ChannelSpec["mappings"]): Array<Record<string, u
       ...(m.pricingType ? { pricing_type: m.pricingType } : {}),
       ...(m.primaryOcc !== undefined ? { primary_occ: m.primaryOcc } : {}),
       ...(m.readonly !== undefined ? { readonly: m.readonly } : {}),
+      ...(m.markupBps ? { derived_option: withRateRule({}, m.markupBps) } : {}),
     },
   }));
 }
+
+/**
+ * A mapping's rules with our markup as the rule for `rate` (docs: Channel API ›
+ * RatePlans.DerivedOption: steps of [rule, decimal string]). Rules for other restrictions are
+ * not ours and stay; without a markup the rate has no rule of its own any more.
+ */
+function withRateRule(rules: Record<string, unknown>, bps: number): Record<string, unknown> {
+  const { rate: _ours, ...others } = rules;
+  return bps > 0 ? { ...others, rate: [["increase_by_percent", percentText(bps)]] } : others;
+}
+
+/** 1835 basis points as Channex writes a percentage: "18.35". */
+const percentText = (bps: number): string =>
+  `${String(Math.floor(bps / 100))}.${String(bps % 100).padStart(2, "0")}`;
 
 /** docs: Channel API › test_connection: `{data: {success, errors}}`; errors is a string, a list, an object or null. */
 export function parseTestResult(body: unknown): TestResult {
@@ -1515,13 +1606,14 @@ function parseAriSnapshot(
   return { availability, restrictions };
 }
 
-/** Channex sends amounts as decimal strings ("200.00"); integers are already minor units. */
+/**
+ * Channex sends amounts as decimal strings ("200.00"); integers are already minor units. More places
+ * than the currency has ("12000.00" yen) are rounded: a booking is not refused over a fraction.
+ */
 function minorFromWire(v: unknown, currency = "EUR"): number {
-  if (typeof v === "number")
-    return Number.isInteger(v)
-      ? v
-      : Money.parse(v.toFixed(Money.exponent(currency)), currency).minor;
-  return Money.parse(String(v), currency).minor;
+  if (typeof v === "number" && Number.isInteger(v)) return v;
+  const text = typeof v === "number" ? v.toFixed(Money.exponent(currency)) : String(v);
+  return Money.nearest(text, currency).minor;
 }
 
 /**
@@ -1559,12 +1651,15 @@ export function parseRevision(
       ...(typeof o.type === "string" ? { type: o.type } : {}),
     };
   };
+  // docs: Changelog › 2026-08-20: an Airbnb booking carries what is paid out, so the tax Airbnb
+  // withheld from it is no part of its amounts any more
+  const paidOut = /airbnb/i.test(String(a.ota_name ?? ""));
   const tax = (t: unknown): BookingTaxLine => {
     const o = obj(t);
     return {
       name: String(o.name ?? ""),
       amount: money(o.total_price ?? o.amount),
-      isInclusive: Boolean(o.is_inclusive),
+      isInclusive: Boolean(o.is_inclusive) && !(paidOut && Boolean(o.is_withheld)),
       ...(o.is_withheld !== undefined ? { withheldByOta: Boolean(o.is_withheld) } : {}),
       ...(typeof o.type === "string" ? { type: o.type } : {}),
     };
@@ -1667,8 +1762,8 @@ export function parseRevision(
 
 /**
  * docs: Bookings Collection › Guarantee › meta — the balance is a string whose scale is
- * `virtual_card_decimal_places` ("6755" with "2" places is 67.55), so it is already minor units
- * unless it carries a decimal point.
+ * `virtual_card_decimal_places` ("6755" with "2" places is 67.55); without that count it is in minor
+ * units unless it carries a decimal point.
  */
 function virtualCardOf(
   meta: Record<string, unknown>,
@@ -1680,11 +1775,12 @@ function virtualCardOf(
   if (balance === undefined || balance === null || balance === "") return {};
   const currency = String(meta.virtual_card_currency_code ?? bookingCurrency);
   const text = String(balance);
-  const balanceMinor = text.includes(".")
-    ? Money.parse(text, currency).minor
-    : Number.isFinite(Number(text))
-      ? Number(text)
-      : 0;
+  const places = Number(meta.virtual_card_decimal_places ?? Money.exponent(currency));
+  const scaled =
+    /^\d+$/.test(text) && Number.isInteger(places) && places > 0
+      ? text.padStart(places + 1, "0").replace(new RegExp(`(\\d{${String(places)}})$`), ".$1")
+      : text;
+  const balanceMinor = /^\d+(\.\d+)?$/.test(scaled) ? Money.nearest(scaled, currency).minor : 0;
   return {
     virtualCard: {
       currency,
@@ -1857,6 +1953,9 @@ function parseLiveFeedEvent(e: unknown): LiveFeedEvent | null {
   if (checkOut !== undefined) details.checkOut = checkOut;
   const nights = num(bd.nights);
   if (nights !== undefined) details.nights = nights;
+  // the documented inquiry names the nights and no day of departure (docs: Airbnb API › Inquiry)
+  if (checkOut === undefined && nights !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(checkIn ?? ""))
+    details.checkOut = LocalDate.parse(checkIn!).plusDays(nights).toString();
   const adults = num(bd.number_of_adults ?? occupancy.adults);
   if (adults !== undefined) details.adults = adults;
   const children = num(bd.number_of_children ?? occupancy.children);
@@ -1886,7 +1985,8 @@ function parseLiveFeedEvent(e: unknown): LiveFeedEvent | null {
   const event: LiveFeedEvent = {
     id: String(o.id),
     kind: kind as LiveFeedEvent["kind"],
-    insertedAt: String(a.inserted_at ?? ""),
+    // Channex writes UTC without saying so; the 24 hours for an answer count from here
+    insertedAt: String(a.inserted_at ?? "").replace(/T[\d:.]+$/, "$&Z"),
     resolved: p.resolved === true,
     details,
   };

@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { createTranslator } from "next-intl";
+import type { CalendarLabels } from "@/components/calendar-labels";
 
 /** The wire shapes of `/api/v1/ari/grid` and the stays action, shared by every calendar view. */
 export type Values = {
@@ -10,7 +11,7 @@ export type Values = {
   closedToDeparture?: boolean;
   stopSell?: boolean;
 };
-export type SyncState = "pending" | "in_flight" | "synced" | "failed" | "conflicted";
+export type SyncState = "pending" | "in_flight" | "synced" | "failed" | "conflicted" | "past";
 export type RateCell = [string, Values, SyncState, number];
 export type AvailCell = [string, number, SyncState, number];
 export interface GridRatePlan {
@@ -37,12 +38,15 @@ export interface GridProperty {
   photoUrl: string | null;
   city: string | null;
   channels: string[];
-  pricing: { markupBps: Record<string, number | undefined>; rounding: "none" | "unit" | "five" };
+  /** What each channel adds, as it was sent there (spec 06 §6.6a). */
+  pricing: { markupBps: Record<string, number | undefined> };
   notes: Record<string, string>;
   roomTypes: GridRoomType[];
 }
 export interface Stay {
-  bookingId: string;
+  /** Null for a guest another site's calendar told us about (spec 06 §6.7a). */
+  bookingId: string | null;
+  linkId: string | null;
   propertyId: string;
   roomTypeId: string | null;
   from: string;
@@ -56,10 +60,29 @@ export interface Block {
   from: string;
   to: string;
   reason: string;
+  /** The site whose calendar closed the nights; for `combined`, the listing that takes them. */
+  site?: string;
+  /** Nights kept free for a guest who has an offer (spec 10 §10.5b), and their first name. */
+  quoteId?: string;
+  guest?: string | null;
 }
+
+/** Where a stay on the calendar leads: its reservation, or the calendar it was read from. */
+export const stayHref = (s: Stay): string =>
+  s.bookingId ? `/reservations/${s.bookingId}` : `/channels/calendars/${s.linkId ?? ""}`;
 
 export const fmt = (s: string, vars: Record<string, string | number>): string =>
   s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
+
+/** Why nights are closed: the site or the listing that takes them, or the reason somebody gave. */
+export const blockWords = (b: Block, L: CalendarLabels): string =>
+  b.site
+    ? fmt(b.reason === "combined" ? L.takenWith : L.takenOn, { site: b.site })
+    : b.quoteId && b.guest
+      ? fmt(L.quoteFor, { guest: b.guest })
+      : b.reason === "booked"
+        ? L.booked
+        : (L[`block_${b.reason}` as keyof CalendarLabels] ?? L.blocked);
 
 type Translate = (key: string, vars: Record<string, string | number>) => string;
 const translators = new Map<string, Translate>();
@@ -113,6 +136,7 @@ export function syncWord(
     legendSending: string;
     legendFailed: string;
     legendConflicted: string;
+    syncPast: string;
   },
 ): string {
   return {
@@ -121,15 +145,18 @@ export function syncWord(
     in_flight: L.legendSending,
     failed: L.legendFailed,
     conflicted: L.legendConflicted,
+    past: L.syncPast,
   }[state];
 }
 
 /**
  * A night's sync state as a shape as well as a colour (WCAG 1.4.1): a filled dot once sent,
  * a ring while waiting, an arrow while sending, "!" when it failed, "?" when it needs a look.
+ * A night that was over before it was sent has none: there is nothing left to do about it.
  */
 export function SyncMark({ state, className }: { state: SyncState; className?: string }) {
   const base = `inline-grid size-2.5 shrink-0 place-items-center text-[10px] leading-none font-bold ${className ?? ""}`;
+  if (state === "past") return <span aria-hidden="true" className={base} />;
   if (state === "synced")
     return (
       <span aria-hidden="true" className={base}>
@@ -186,7 +213,7 @@ export const covers = (x: { from: string; to: string }, date: string): boolean =
  * `**bold**` and `[key]` for a keycap.
  */
 export function rich(text: string): ReactNode {
-  const parts = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\])/g);
+  const parts = text.split(/(\*\*[^*]+\*\*|\[[^[\]]+\])/g);
   return parts.map((p, i) =>
     p.startsWith("**") ? (
       <strong key={i}>{p.slice(2, -2)}</strong>

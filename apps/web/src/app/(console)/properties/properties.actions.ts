@@ -12,6 +12,7 @@ import {
   occupancyBps,
   propertyAttention,
   sectionWritten,
+  startingRate,
   type ContentCompleteness,
   type GuideSection,
   type Id as IdT,
@@ -28,6 +29,7 @@ import {
   type PropertyVitals,
 } from "@pms/db";
 import { localRatePlanTitle } from "@pms/jobs";
+import { portfolioToday } from "@/server/today";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { propertyInputSchema } from "@/api/schemas";
 import { container } from "@/server/container";
@@ -53,12 +55,9 @@ export const loadPortfolio = withPermission<
   [],
   { rows: PortfolioRow[]; content: ContentCompleteness }
 >("property:read", { scope: "organization", audit: false }, async (ctx) => {
-  const c = await container();
+  const today = (await portfolioToday(ctx)).toString();
   const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-  const [list, vitals] = await Promise.all([
-    repo.list(),
-    repo.vitals(c.clock.today("UTC").toString(), VITALS_DAYS),
-  ]);
+  const [list, vitals] = await Promise.all([repo.list(), repo.vitals(today, VITALS_DAYS)]);
   const byId = new Map(vitals.map((v) => [v.propertyId, v]));
   const rows = list.flatMap((p) => {
     const v = byId.get(p.id);
@@ -326,7 +325,7 @@ export const clonePropertyAction = withPermission<[FormData], { createdId: strin
       ratePlans: base.map((r) => ({
         title: r.title,
         roomTypeTitle: src.roomTypes.find((t) => t.id === r.roomTypeId)?.title ?? "",
-        baseRateMinor: 10000,
+        baseRateMinor: startingRate(src.property.currency),
       })),
     });
     revalidatePath("/properties");
@@ -378,7 +377,7 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
           return {
             title: localRatePlanTitle(r.title, roomTypeTitle),
             roomTypeTitle,
-            baseRateMinor: 10000,
+            baseRateMinor: startingRate(imp.property.currency),
           };
         }),
     });
@@ -415,12 +414,10 @@ export const adoptPropertyAction = withPermission<[CreateState, FormData], Creat
 export const loadInventory = withPermission<[], PortfolioInventory>(
   "property:read",
   { scope: "organization", audit: false },
-  async (ctx) => {
-    const c = await container();
-    return new DrizzlePropertyRepository(ctx.tx, ctx.orgId).inventory(
-      c.clock.today("UTC").toString(),
-    );
-  },
+  async (ctx) =>
+    new DrizzlePropertyRepository(ctx.tx, ctx.orgId).inventory(
+      (await portfolioToday(ctx)).toString(),
+    ),
 );
 
 export const loadAmenities = withPermission<

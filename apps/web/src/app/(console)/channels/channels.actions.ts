@@ -90,6 +90,8 @@ export interface ChannelsOverview {
   rooms: Awaited<ReturnType<DrizzleChannelRepository["roomsPerChannel"]>>;
   /** iCal export links, one per property. */
   ical: Array<{ propertyId: string; title: string; path: string }>;
+  /** Calendars of sites without a connection (spec 06 §6.7a). */
+  calendarLinks: number;
   sync: SyncSummary;
 }
 
@@ -99,11 +101,15 @@ export const loadChannelsOverview = withPermission<[], ChannelsOverview>(
   { scope: "organization", audit: false },
   async (ctx) => {
     const c = await container();
-    const [rooms, props, sync] = await Promise.all([
+    const [rooms, props, [links], sync] = await Promise.all([
       new DrizzleChannelRepository(ctx.tx, ctx.orgId).roomsPerChannel(),
       rawRows<{ id: string; title: string; webhook_token: string | null }>(
         ctx.tx,
         sql`select id, title, webhook_token from property where archived_at is null order by title`,
+      ),
+      rawRows<{ n: number }>(
+        ctx.tx,
+        sql`select count(*)::int as n from calendar_link where state <> 'removed'`,
       ),
       new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId).summary(new Date().toISOString()),
     ]);
@@ -114,7 +120,7 @@ export const loadChannelsOverview = withPermission<[], ChannelsOverview>(
         title: p.title,
         path: icalPath(p.id, icalToken(c.crypto, p.webhook_token!)),
       }));
-    return { rooms, ical, sync };
+    return { rooms, ical, calendarLinks: links?.n ?? 0, sync };
   },
 );
 

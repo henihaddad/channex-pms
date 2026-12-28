@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import Link from "@/components/link";
 import { usePathname } from "next/navigation";
 
@@ -16,8 +16,18 @@ export interface SectionTab {
 /** Local navigation inside a section: the current tab is underlined, so the page always answers "where am I". */
 export function SectionTabs({ items, ariaLabel }: { items: SectionTab[]; ariaLabel: string }) {
   const pathname = usePathname();
+  const row = useRef<HTMLElement>(null);
+  // on a phone the row is wider than the screen: the tab one is on is never out of sight
+  useEffect(() => {
+    const nav = row.current;
+    const tab = nav?.querySelector("[aria-current=page]")?.getBoundingClientRect();
+    if (!nav || !tab || nav.scrollWidth <= nav.clientWidth) return;
+    const box = nav.getBoundingClientRect();
+    if (tab.left < box.left || tab.right > box.right)
+      nav.scrollBy({ left: tab.left + tab.width / 2 - (box.left + box.width / 2) });
+  }, [pathname]);
   return (
-    <nav aria-label={ariaLabel} className="scrollbar-none overflow-x-auto">
+    <nav ref={row} aria-label={ariaLabel} className="scrollbar-none overflow-x-auto">
       <ul className="flex gap-0.5 border-b border-border">
         {items.map((it) => {
           const active = it.exact

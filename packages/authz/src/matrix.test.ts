@@ -113,6 +113,13 @@ describe("generated system roles", () => {
     expect(roles.org_admin.allow.has("org:transfer_ownership")).toBe(false);
   });
 
+  it("the organization's owner can leave the platform, with the password again, and nobody else can", () => {
+    expect(roles.org_owner.allow.has("org:delete")).toBe(true);
+    expect(roles.org_owner.stepUp.has("org:delete")).toBe(true);
+    for (const role of SYSTEM_ROLES.filter((r) => r !== "org_owner"))
+      expect(roles[role].allow.has("org:delete"), role).toBe(false);
+  });
+
   it("scope-qualified cells record a max scope", () => {
     expect(roles.portfolio_manager.maxScope.get("member:invite")).toBe("group");
     expect(roles.property_manager.maxScope.get("member:invite")).toBe("property");

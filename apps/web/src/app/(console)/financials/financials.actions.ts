@@ -3,13 +3,17 @@
 import {
   financialOverview,
   moneyQueue,
-  transactions,
+  movementPage,
   type FinancialOverview,
   type MoneyQueue,
+  type MovementPage,
   type TransactionRow,
 } from "@pms/jobs";
+import { DrizzlePropertyRepository } from "@pms/db";
+import { z } from "zod";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { movementFilter } from "./movement-filter";
 
 export type { FinancialOverview, MoneyQueue, TransactionRow };
 
@@ -27,9 +31,20 @@ export const loadFinancialOverview = withPermission<[], FinancialOverview>(
   async (ctx) => financialOverview(await container(), ctx.tx, ctx.orgId),
 );
 
-/** Every payment, refund, expense and owner payout, newest first. */
-export const loadTransactions = withPermission<[], TransactionRow[]>(
+const movementQuery = movementFilter.extend({ after: z.string().max(100).nullish().catch(null) });
+
+/** Payments, refunds, expenses and owner payouts that a filter leaves, newest first, with their sums. */
+export const loadTransactions = withPermission<
+  [z.input<typeof movementQuery>],
+  MovementPage & { homes: Array<{ id: string; title: string }> }
+>(
   "statement:read",
-  { scope: "organization", audit: false },
-  async (ctx) => transactions(ctx.tx, 200),
+  { scope: "organization", schema: movementQuery, audit: false },
+  async (ctx, q) => ({
+    ...(await movementPage(await container(), ctx.tx, movementQuery.parse(q))),
+    homes: (await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).list()).map((p) => ({
+      id: p.id,
+      title: p.title,
+    })),
+  }),
 );

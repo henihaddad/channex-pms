@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "next-intl";
 import { Alert, announce, Button, buttonClasses, Card, Chip, Select } from "@/components/ui";
 import type { CalendarLabels } from "@/components/calendar-labels";
@@ -13,7 +13,9 @@ import {
   type GridProperty,
   type SyncState,
 } from "@/components/calendar-shared";
+import { useMay } from "@/components/doors";
 import { day, money as moneyText } from "@/lib/format";
+import { useToday } from "@/lib/use-today";
 
 type DayProperty = Pick<GridProperty, "id" | "title" | "kind" | "currency" | "state" | "roomTypes">;
 
@@ -37,16 +39,19 @@ export function CalendarDayView({
   date,
   propertyId,
   groups,
+  dayHere,
   labels: L,
   onDateChange,
 }: {
   date: string;
   propertyId?: string;
   groups: Array<{ id: string; name: string }>;
+  dayHere: { today: string; zone: string };
   labels: CalendarLabels;
   onDateChange: (date: string) => void;
 }) {
   const locale = useLocale();
+  const closesOut = useMay()("ari:bulk_execute");
   const [groupId, setGroupId] = useState("");
   const [data, setData] = useState<DayProperty[] | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -54,7 +59,7 @@ export function CalendarDayView({
   const [undo, setUndo] = useState<{ id: string; propertyId: string } | null>(null);
   const [confirming, setConfirming] = useState<DayProperty | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const today = useToday(dayHere);
 
   const say = useCallback((text: string, error = false) => {
     setMessage({ text, error });
@@ -155,7 +160,9 @@ export function CalendarDayView({
           aria-label={L.nextDay}
           data-testid="day-next"
         >
-          →
+          <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
+            →
+          </span>
         </Button>
         {date !== today ? (
           <Button type="button" variant="ghost" size="sm" onClick={() => onDateChange(today)}>
@@ -228,7 +235,7 @@ export function CalendarDayView({
                 </span>
               }
               actions={
-                plans.length > 0 ? (
+                plans.length > 0 && closesOut ? (
                   <Button
                     type="button"
                     variant={allStopped ? "secondary" : "primary"}

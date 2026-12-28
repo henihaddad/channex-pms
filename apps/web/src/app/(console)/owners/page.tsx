@@ -1,3 +1,4 @@
+import { May, ReadOnly } from "@/components/doors";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { AgreementModel } from "@pms/core";
@@ -119,7 +120,9 @@ export default async function OwnersPage() {
           {t("noAgreementYet")}
         </span>
       ) : (
-        latestByKey.map((a) => split(a.model, a.commissionBasis, a.currency)).join(" · ")
+        [...new Set(latestByKey.map((a) => split(a.model, a.commissionBasis, a.currency)))].join(
+          " · ",
+        )
       ),
       forPeriod.length ? payable : "—",
       shown ? (
@@ -144,9 +147,11 @@ export default async function OwnersPage() {
           {t("portal")}
         </Link>
       ) : (
-        <Link key="p" href={`/owners/${o.id}`} className="text-muted hover:text-foreground">
-          {t("invite")}
-        </Link>
+        <May key="p" do="owner:update">
+          <Link href={`/owners/${o.id}`} className="text-muted hover:text-foreground">
+            {t("invite")}
+          </Link>
+        </May>
       ),
     ];
   });
@@ -156,9 +161,11 @@ export default async function OwnersPage() {
       <PageHeader
         title={t("title")}
         actions={
-          <LinkButton href="#add-owner" variant="primary">
-            + {t("addOwner")}
-          </LinkButton>
+          <May do="owner:create">
+            <LinkButton href="#add-owner" variant="primary">
+              + {t("addOwner")}
+            </LinkButton>
+          </May>
         }
       />
 
@@ -209,14 +216,19 @@ export default async function OwnersPage() {
         title={t("title")}
         actions={
           <>
-            <form action={generateDueStatementsAction}>
-              <SubmitButton variant="secondary" size="sm" testId="generate-due">
-                {t("generateFor", { month: periodName })}
-              </SubmitButton>
-            </form>
-            <LinkButton href="#add-owner" variant="secondary" size="sm">
-              + {t("addOwner")}
-            </LinkButton>
+            <May do="statement:generate">
+              <form action={generateDueStatementsAction}>
+                <SubmitButton variant="secondary" size="sm" testId="generate-due">
+                  {t("generateFor", { month: periodName })}
+                </SubmitButton>
+              </form>
+            </May>
+            <May do="owner:create">
+              {/* the page's own button is in view on a phone */}
+              <LinkButton href="#add-owner" variant="secondary" size="sm" className="max-sm:hidden">
+                + {t("addOwner")}
+              </LinkButton>
+            </May>
           </>
         }
       >
@@ -229,6 +241,7 @@ export default async function OwnersPage() {
         ) : (
           <DataTable
             testId="owners-table"
+            stack
             columns={[
               t("owner"),
               t("properties"),
@@ -247,8 +260,8 @@ export default async function OwnersPage() {
           <p className="text-sm leading-relaxed text-muted">{t("howBody")}</p>
         </Card>
         <Card title={t("scheduleTitle")}>
-          <form action={saveStatementScheduleAction} className="flex flex-col gap-3">
-            <div className="grid gap-3 sm:grid-cols-2">
+          <ReadOnly unless="statement:send">
+            <form action={saveStatementScheduleAction} className="flex flex-col gap-3">
               <div className="flex flex-col gap-1">
                 <span className="text-sm font-semibold text-foreground">{t("generate")}</span>
                 <p className="text-sm text-muted">{t("generateWhen")}</p>
@@ -261,44 +274,46 @@ export default async function OwnersPage() {
                 <option value="auto">{t("sendAuto", { n: b.autoSend.days })}</option>
                 <option value="manual">{t("sendManual")}</option>
               </Select>
-            </div>
-            <input type="hidden" name="days" value={b.autoSend.days} />
-            <div>
-              <SubmitButton size="sm" testId="save-statement-schedule">
-                {t("save")}
-              </SubmitButton>
-            </div>
-          </form>
+              <input type="hidden" name="days" value={b.autoSend.days} />
+              <div>
+                <SubmitButton size="sm" testId="save-statement-schedule">
+                  {t("save")}
+                </SubmitButton>
+              </div>
+            </form>
+          </ReadOnly>
         </Card>
       </div>
 
-      <Card title={t("newOwner")} id="add-owner" className="scroll-mt-24">
-        <form action={createOwnerAction} className="grid gap-3 sm:grid-cols-3">
-          <Select label={t("type")} name="type" defaultValue="individual">
-            <option value="individual">{t("individual")}</option>
-            <option value="company">{t("company")}</option>
-          </Select>
-          <Field label={t("name")} name="name" />
-          <Field label={t("email")} name="email" type="email" required={false} />
-          <Field label={t("phone")} name="phone" required={false} />
-          <Field label={t("taxId")} name="taxId" required={false} />
-          <Select
-            label={t("locale")}
-            name="locale"
-            defaultValue={(LOCALES as readonly string[]).includes(locale) ? locale : "en"}
-            description={t("localeHint")}
-          >
-            {LOCALES.map((code) => (
-              <option key={code} value={code}>
-                {nativeName(code)}
-              </option>
-            ))}
-          </Select>
-          <div className="sm:col-span-3">
-            <SubmitButton testId="create-owner">{t("create")}</SubmitButton>
-          </div>
-        </form>
-      </Card>
+      <May do="owner:create">
+        <Card title={t("newOwner")} id="add-owner" className="scroll-mt-24">
+          <form action={createOwnerAction} className="grid gap-3 sm:grid-cols-3">
+            <Select label={t("type")} name="type" defaultValue="individual">
+              <option value="individual">{t("individual")}</option>
+              <option value="company">{t("company")}</option>
+            </Select>
+            <Field label={t("name")} name="name" />
+            <Field label={t("email")} name="email" type="email" required={false} />
+            <Field label={t("phone")} name="phone" required={false} />
+            <Field label={t("taxId")} name="taxId" required={false} />
+            <Select
+              label={t("locale")}
+              name="locale"
+              defaultValue={(LOCALES as readonly string[]).includes(locale) ? locale : "en"}
+              description={t("localeHint")}
+            >
+              {LOCALES.map((code) => (
+                <option key={code} value={code}>
+                  {nativeName(code)}
+                </option>
+              ))}
+            </Select>
+            <div className="sm:col-span-3">
+              <SubmitButton testId="create-owner">{t("create")}</SubmitButton>
+            </div>
+          </form>
+        </Card>
+      </May>
     </div>
   );
 }

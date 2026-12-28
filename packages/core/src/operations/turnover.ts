@@ -27,8 +27,12 @@ const minutes = (hhmm: string): number => {
 const hhmm = (mins: number): string =>
   `${String(Math.floor(Math.max(0, mins) / 60)).padStart(2, "0")}:${String(Math.max(0, mins) % 60).padStart(2, "0")}`;
 
+/**
+ * What makes two tasks the same job. The clean after a stay is one job per unit and day, whether
+ * or not the next guests arrive that day: only its deadline differs.
+ */
 export const taskKey = (t: Pick<PlannedTask, "unitId" | "date" | "type">): string =>
-  `${t.unitId}|${t.date}|${t.type}`;
+  `${t.unitId}|${t.date}|${t.type === "changeover" ? "departure" : t.type}`;
 
 /**
  * OPS-1: tasks from stays. A departure clean on every checkout date; a
@@ -43,28 +47,34 @@ export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}
   for (const s of active) byUnit.set(s.unitId, [...(byUnit.get(s.unitId) ?? []), s]);
   const out = new Map<string, PlannedTask>();
   for (const [unitId, list] of byUnit) {
-    const arrivals = new Map(list.map((s) => [s.arrivalDate, s]));
+    const arrivals = arrivalsBy(list, (s) => s.arrivalDate);
     for (const s of list) {
+      if (s.elsewhere) continue;
       const arriving = arrivals.get(s.departureDate);
       const sameDay = arriving !== undefined && arriving.bookingId !== s.bookingId;
-      const windowTo = sameDay
-        ? hhmm(minutes(o.checkInTime) - o.cleanMinutes - o.travelMinutes + o.cleanMinutes)
-        : "23:59";
+      // OPS-1a: a late check-out or an early check-in agreed with the guest moves the window
+      const leaves = s.checkOut ?? o.checkOutTime;
+      const arrives = arriving?.checkIn ?? o.checkInTime;
+      const windowTo = !sameDay
+        ? "23:59"
+        : minutes(arrives) - o.travelMinutes > minutes(leaves)
+          ? hhmm(minutes(arrives) - o.travelMinutes)
+          : minutes(arrives) > minutes(leaves)
+            ? arrives
+            : // promised hours that overlap (UP-5): the clean still takes its time
+              hhmm(Math.min(minutes("23:59"), minutes(leaves) + o.cleanMinutes));
       const task: PlannedTask = {
         unitId,
         date: s.departureDate,
         type: sameDay ? "changeover" : "departure",
-        windowFrom: o.checkOutTime,
-        windowTo: sameDay
-          ? minutes(windowTo) > minutes(o.checkOutTime)
-            ? windowTo
-            : o.checkInTime
-          : windowTo,
+        windowFrom: leaves,
+        windowTo,
         isSameDay: sameDay,
         departingBookingId: s.bookingId,
         arrivingBookingId: arriving?.bookingId ?? null,
       };
-      out.set(taskKey(task), task);
+      // where two stays end on one day, the clean somebody is waiting for counts
+      if (sameDay || !out.has(taskKey(task))) out.set(taskKey(task), task);
       if (o.midStayCadenceNights > 0) {
         const nights = LocalDate.parse(s.arrivalDate).daysUntil(LocalDate.parse(s.departureDate));
         for (let n = o.midStayCadenceNights; n < nights; n += o.midStayCadenceNights) {
@@ -92,6 +102,55 @@ export function planTurnovers(stays: readonly Stay[], opts: PlanningOptions = {}
   );
 }
 
+/** Who arrives when. A guest of the listing itself goes before one of a listing it is combined with. */
+const arrivalsBy = (stays: readonly Stay[], key: (s: Stay) => string): Map<string, Stay> =>
+  new Map(
+    [...stays]
+      .sort((a, b) => Number(b.elsewhere ?? false) - Number(a.elsewhere ?? false))
+      .map((s) => [key(s), s]),
+  );
+
+export interface TurnoverClash {
+  unitId: string;
+  date: string;
+  departingBookingId: string;
+  arrivingBookingId: string;
+  leaves: string;
+  arrives: string;
+}
+
+/**
+ * Days on which hours agreed with a guest leave no time for the clean (UP-5): a channel sold
+ * the night before it heard that the night was closed, or a neighbour's dates moved. House
+ * times that are tight by themselves are the host's choice and are not reported.
+ */
+export function turnoverClashes(
+  stays: readonly Stay[],
+  opts: Pick<PlanningOptions, "checkInTime" | "checkOutTime" | "cleanMinutes"> = {},
+): TurnoverClash[] {
+  const o = { ...DEFAULTS, ...opts };
+  const active = stays.filter((s) => s.status !== "cancelled" && s.arrivalDate < s.departureDate);
+  const arrivals = arrivalsBy(active, (s) => `${s.unitId}|${s.arrivalDate}`);
+  const out: TurnoverClash[] = [];
+  for (const s of active) {
+    if (s.elsewhere) continue;
+    const next = arrivals.get(`${s.unitId}|${s.departureDate}`);
+    if (!next || next.bookingId === s.bookingId || (!s.checkOut && !next.checkIn)) continue;
+    const leaves = s.checkOut ?? o.checkOutTime;
+    const arrives = next.checkIn ?? o.checkInTime;
+    if (minutes(leaves) + o.cleanMinutes <= minutes(arrives)) continue;
+    out.push({
+      unitId: s.unitId,
+      date: s.departureDate,
+      departingBookingId: s.bookingId,
+      arrivingBookingId: next.bookingId,
+      leaves,
+      arrives,
+    });
+  }
+  return out;
+}
+
 const sameShape = (a: PlannedTask, b: PlannedTask): boolean =>
   a.windowFrom === b.windowFrom &&
   a.windowTo === b.windowTo &&
@@ -100,45 +159,41 @@ const sameShape = (a: PlannedTask, b: PlannedTask): boolean =>
   a.arrivingBookingId === b.arrivingBookingId;
 
 /**
- * OPS-3: re-plan after a revision. Tasks keyed by (unit, date, type): missing
- * ones are created, obsolete open ones cancelled, kept ones reported as changed
- * when their window or bookings moved so the assignee is told exactly what changed.
- * Finished tasks are never touched.
+ * OPS-3: re-plan after a revision. Missing tasks are created, obsolete open ones cancelled, kept
+ * ones reported as changed when their window or bookings moved so the assignee is told exactly
+ * what changed. The clean after a stay stays the same task, and with the same person, when somebody
+ * books or cancels the day the guests leave. A finished task is never touched, and it is the clean
+ * of that day: nobody cleans twice.
  */
 export function reconcileTasks(
   existing: readonly ExistingTask[],
   planned: readonly PlannedTask[],
 ): ReplanResult {
   const result: ReplanResult = { create: [], cancel: [], changed: [], unchanged: [] };
-  const open = new Map(
-    existing
-      .filter((t) => t.state !== "cancelled" && t.state !== "done" && t.state !== "inspected")
-      .map((t) => [taskKey(t), t]),
-  );
-  const seen = new Set<string>();
+  const open = new Map<string, ExistingTask>();
+  const finished = new Set<string>();
+  for (const t of existing)
+    if (t.state === "done" || t.state === "inspected") finished.add(taskKey(t));
+    else if (t.state !== "cancelled") open.set(taskKey(t), t);
   for (const p of planned) {
     const key = taskKey(p);
-    seen.add(key);
+    if (finished.has(key)) continue;
     const cur = open.get(key);
-    if (!cur) {
-      if (
-        !existing.some((t) => taskKey(t) === key && (t.state === "done" || t.state === "inspected"))
-      )
-        result.create.push(p);
-      continue;
-    }
-    if (sameShape(cur, p)) result.unchanged.push(cur);
+    open.delete(key);
+    if (!cur) result.create.push(p);
+    else if (sameShape(cur, p)) result.unchanged.push(cur);
     else result.changed.push({ task: cur, next: p });
   }
-  for (const [key, t] of open) if (!seen.has(key)) result.cancel.push(t);
+  result.cancel.push(...open.values());
   return result;
 }
 
 const TRANSITIONS: Record<TaskState, readonly TaskState[]> = {
   planned: ["assigned", "cancelled"],
   assigned: ["accepted", "planned", "assigned", "cancelled"],
-  accepted: ["on_site", "assigned", "cancelled"],
-  on_site: ["done", "cancelled"],
+  accepted: ["on_site", "assigned", "planned", "cancelled"],
+  // somebody who had to leave in the middle of it hands it over
+  on_site: ["done", "assigned", "planned", "cancelled"],
   done: ["inspected", "on_site"],
   inspected: [],
   cancelled: [],

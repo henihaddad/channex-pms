@@ -29,30 +29,7 @@ import { consoleAccess, type TenantState } from "@pms/core";
 import { DrizzleOperatorRepository, withoutTenant } from "@pms/db";
 import { kickOutbox } from "./outbox-kick";
 import { currentApiKey } from "./api-key";
-
-/** Permissions that reveal guest PII or message bodies: never available to an impersonating operator (OPCON-1). */
-const IMPERSONATION_BLOCKED: ReadonlySet<string> = new Set([
-  "booking:read_pii",
-  "booking:read_payment_instrument",
-  "message:read",
-  "message:send",
-  "access_credential:read",
-  "channel:read_credentials",
-  "api_key:create",
-  "impersonation:execute",
-  "org:transfer_ownership",
-  "org:delete",
-]);
-const isReadPermission = (p: string): boolean =>
-  /:(read|read_own|read_financial|read_aggregate)$/.test(p);
-/** What a suspended or expired tenant can still do: reach billing, read the org, sign out (§12.3). */
-const BILLING_ONLY_ALLOWED: ReadonlySet<string> = new Set([
-  "billing:read",
-  "billing:manage",
-  "org:read",
-  "member:read",
-  "export:execute",
-]);
+import { closedToOperator, OPEN_WITHOUT_PLAN } from "./access-limits";
 
 /** What a permission-wrapped handler receives. Everything it needs; nothing it could misuse. */
 export interface ActorCtx {
@@ -67,6 +44,10 @@ export interface ActorCtx {
   requestId: string;
   locale: string;
   log: Logger;
+  /** Whether they may do this too, to all of it: for the parts of an answer that take another right. */
+  may: (right: Permission) => boolean;
+  /** Where the browser goes once the change is saved: a redirect thrown earlier would undo it. */
+  goTo: (path: string) => void;
 }
 
 export interface PermissionOptions<A extends unknown[]> {
@@ -75,12 +56,29 @@ export interface PermissionOptions<A extends unknown[]> {
   resolveScope?: (...args: A) => ScopeRef | Promise<ScopeRef>;
   /** Audit subject; defaults to the scope. */
   subject?: (...args: A) => { kind: string; id: string };
+  /**
+   * What else it takes: a file is no way around a page. `export:execute` lets somebody take lists
+   * out of the house, not lists they may not look at in it.
+   */
+  also?: (...args: A) => Permission | readonly Permission[];
+  /**
+   * The kinds of "own rows only" (`⊙` in spec 02 §2.4) that this handler narrows to by itself:
+   * by `ctx.rowFilter`, or because it never reads anything but the caller's own. Whoever has a
+   * right to their own rows only is refused by every other handler: a filter that nobody applies
+   * would open all of them (RBAC-10).
+   */
+  narrows?: readonly RowFilter[];
   /** Validates the first argument. */
   schema?: ZodType<A[0]>;
   /** What to record as the audit `after` payload; defaults to the first argument. */
   auditInput?: (...args: A) => unknown;
   /** Force step-up even when the role table does not mark the permission `!`. */
   stepUp?: boolean;
+  /**
+   * Set by what a page asks before it opens: the page itself, where the password leads. Without
+   * it somebody goes back to the page whose button they pressed, and presses it once more.
+   */
+  opens?: (...args: A) => string;
   /** Redact these input keys from the audit `after` payload. */
   redact?: readonly string[];
   /** Reads of non-PII data are permission-checked but not written to the audit log. Default true. */
@@ -157,10 +155,8 @@ export function withPermission<A extends unknown[], O>(
         ? { type: "user", id: subjectId, impersonatedBy: subjectId }
         : { type: "user", id: subjectId };
     if (imp) {
-      if (IMPERSONATION_BLOCKED.has(permission))
-        throw forbidden(permission, "redacted during impersonation (OPCON-1)");
-      if (!imp.writeApproved && !isReadPermission(permission))
-        throw forbidden(permission, "impersonation session is read-only");
+      const closed = closedToOperator(permission, imp.writeApproved);
+      if (closed) throw forbidden(permission, closed);
       await withoutTenant(c.db.db, (tx) =>
         new DrizzleOperatorRepository(tx).transcribe(
           imp.id,
@@ -171,18 +167,20 @@ export function withPermission<A extends unknown[], O>(
       );
     }
 
+    let next: string | null = null;
     try {
       const result = await withTenant(c.db.db, { orgId, actor, requestId: rid }, async (tx) => {
         const repo = new DrizzleIdentityRepository(tx);
         // spec 12 §12.3: a suspended or expired tenant keeps syncing but the console closes, except billing
-        const [orgRow] = await rawRows<{ state: TenantState }>(
+        const [orgRow] = await rawRows<{ state: TenantState; leftFrom: TenantState | null }>(
           tx,
-          sql`select state from organization where id = ${orgId}`,
+          sql`select state, settings->'leaving'->>'from' as "leftFrom" from organization where id = ${orgId}`,
         );
         if (
           orgRow &&
-          consoleAccess(orgRow.state) === "billing_only" &&
-          !BILLING_ONLY_ALLOWED.has(permission)
+          consoleAccess(orgRow.state, { hosted: c.hosted, leftFrom: orgRow.leftFrom }) ===
+            "billing_only" &&
+          !OPEN_WITHOUT_PLAN.has(permission)
         )
           throw new HttpProblem(
             403,
@@ -211,8 +209,7 @@ export function withPermission<A extends unknown[], O>(
         const target = opts.resolveScope
           ? await opts.resolveScope(...args)
           : { kind: "organization" as const, id: orgId };
-        const decision = evaluate({
-          permission,
+        const asked: Omit<Parameters<typeof evaluate>[0], "permission"> = {
           target,
           graph: await scopeGraph(tx, orgId),
           now: c.clock.now().toString(),
@@ -240,8 +237,22 @@ export function withPermission<A extends unknown[], O>(
               : {}),
             expiresAt: g.expiresAt,
           })),
-        });
-        if (!decision.allow) throw forbidden(decision.missing, decision.reason);
+        };
+        const decide = (right: Permission) => {
+          const closed = imp ? closedToOperator(right, imp.writeApproved) : null;
+          return closed
+            ? { allow: false as const, missing: right, reason: closed }
+            : evaluate({ permission: right, ...asked });
+        };
+        const held = (right: Permission) => {
+          const d = decide(right);
+          if (!d.allow) throw forbidden(d.missing, d.reason);
+          if (d.rowFilter && !opts.narrows?.includes(d.rowFilter))
+            throw forbidden(right, "own_rows_only");
+          return d;
+        };
+        const decision = held(permission);
+        for (const right of [opts.also?.(...args) ?? []].flat()) held(right);
         // PMS_STEP_UP=off (a development install) skips only the password re-check
         // an API key never meets step-up: what needs it for a person is never on a key (NEVER_ON_A_KEY)
         if (session && (decision.stepUp || opts.stepUp) && c.config.PMS_STEP_UP !== "off") {
@@ -274,22 +285,32 @@ export function withPermission<A extends unknown[], O>(
           requestId: rid,
           locale,
           log: c.log.child({ requestId: rid, orgId }),
+          may: (right) => {
+            const d = decide(right);
+            return d.allow && d.rowFilter === undefined;
+          },
+          goTo: (path) => {
+            next = path;
+          },
         };
         if (decision.rowFilter) ctx.rowFilter = decision.rowFilter;
         return handler(ctx, ...args);
       });
       await kickOutbox();
+      if (next !== null) redirect(next);
       return result;
     } catch (e) {
       // a form action that needs step-up sends the browser to re-authenticate and back (spec 02 §2.6)
       if (e instanceof HttpProblem && e.code === "step_up_required" && !opts.routeFlavour) {
+        if (opts.opens) redirect(`/step-up?next=${encodeURIComponent(opts.opens(...args))}`);
         const referer = (await headers()).get("referer");
         let next = "/";
         if (referer) {
           const u = new URL(referer);
           next = `${u.pathname}${u.search}`;
         }
-        redirect(`/step-up?next=${encodeURIComponent(next)}`);
+        // the action itself did not run: both pages say that its button has to be pressed again
+        redirect(`/step-up?again=1&next=${encodeURIComponent(next)}`);
       }
       throw e;
     }
@@ -372,4 +393,9 @@ function redact(input: unknown, keys: readonly string[] = []): unknown {
 
 export function isWrapped(fn: unknown): boolean {
   return typeof fn === "function" && WRAPPED in fn;
+}
+
+/** The right that a wrapped action or route asks for. */
+export function rightOf(fn: unknown): Permission | undefined {
+  return typeof fn === "function" && WRAPPED in fn ? (fn[WRAPPED] as Permission) : undefined;
 }

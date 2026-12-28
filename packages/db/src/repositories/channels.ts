@@ -5,6 +5,7 @@ import type {
   DerivedOption,
   ListingClaim,
   MappingRow,
+  MarkupProblem,
   Readiness,
 } from "@pms/core";
 import * as s from "../schema/index.js";
@@ -36,6 +37,8 @@ export interface ConnectionRow {
   isActive: boolean;
   /** Set while the provider holds the connection inactive and has scheduled its deletion. */
   expectedRemovalDate: string | null;
+  /** What the channel adds to the price, as sent; null while its price rule was never ours. */
+  sentMarkupBps: number | null;
   createdAt: string;
 }
 
@@ -154,7 +157,8 @@ export class DrizzleChannelRepository {
   private connectionColumns() {
     return sql`select c.id, c.property_id as "propertyId", p.title as "propertyTitle", c.channel_account_id as "channelAccountId", c.adapter_code as "adapterCode",
       c.channex_channel_id as "channexChannelId", c.settings, c.settings_enc as "settingsEnc", c.state, c.readiness, c.last_error as "lastError",
-      c.last_push_at as "lastPushAt", c.is_active as "isActive", c.expected_removal_date::text as "expectedRemovalDate", c.created_at as "createdAt"`;
+      c.last_push_at as "lastPushAt", c.is_active as "isActive", c.expected_removal_date::text as "expectedRemovalDate",
+      c.sent_markup_bps as "sentMarkupBps", c.created_at as "createdAt"`;
   }
   async updateConnection(
     id: string,
@@ -168,6 +172,9 @@ export class DrizzleChannelRepository {
       settings: Record<string, unknown>;
       settingsEnc: string | null;
       expectedRemovalDate: string | null;
+      sentMarkupBps: number;
+      markupSentAt: string;
+      markupProblem: MarkupProblem | null;
     }>,
   ): Promise<void> {
     await this.tx
@@ -329,7 +336,6 @@ export class DrizzleChannelRepository {
       .where(eq(s.channelEvent.id, id));
   }
 
-  /** One row per connection with the numbers the health board sorts on. */
   /**
    * "Which room is which, per channel" (design canvas Channels board): every room type with, for
    * each connected channel on its property, the channel's room code it is assigned to (or none),
@@ -373,7 +379,7 @@ export class DrizzleChannelRepository {
                    and lower(b.ota_name) = lower(c.adapter_code) and b.mapping_state <> 'mapped' and b.status <> 'cancelled') as waiting
             from room_type rt
             join property p on p.id = rt.property_id
-            left join channel_connection c on c.property_id = p.id and c.archived_at is null
+            left join channel_connection c on c.property_id = p.id and c.archived_at is null and c.adapter_code <> 'direct'
            where p.org_id = ${this.orgId} and p.archived_at is null
            order by p.title, rt.title, c.adapter_code`,
     );
@@ -391,6 +397,10 @@ export class DrizzleChannelRepository {
     }));
   }
 
+  /**
+   * One row per connection with the numbers the health board sorts on. The booking site is not one
+   * of them: nothing of ours is late, refused or waiting for a room there.
+   */
   async health(): Promise<
     Array<
       ConnectionHealth &
@@ -407,7 +417,7 @@ export class DrizzleChannelRepository {
         (select count(*)::int from booking b where b.property_id = c.property_id and lower(b.ota_name) = lower(c.adapter_code) and b.created_at > now() - interval '7 days') as "bookings7d",
         (select count(*)::int from booking b where b.property_id = c.property_id and lower(b.ota_name) = lower(c.adapter_code) and b.created_at > now() - interval '30 days') as "bookings30d",
         (select count(*)::int from booking b where b.property_id = c.property_id and lower(b.ota_name) = lower(c.adapter_code) and b.mapping_state <> 'mapped') as "unmappedBookings"
-        ${this.connectionFrom()} where c.archived_at is null`,
+        ${this.connectionFrom()} where c.archived_at is null and c.adapter_code <> 'direct'`,
     );
   }
 }

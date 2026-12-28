@@ -141,13 +141,19 @@ export const saveExtraAction = withPermission<[FormData], void>(
   propertyScope,
   async (ctx, fd) => {
     const c = await container();
-    const priceMinor = reader(fd, await currencyOf(ctx, str(fd, "propertyId"))).money("price")!;
-    await new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto).saveExtra({
-      propertyId: str(fd, "propertyId"),
+    const propertyId = str(fd, "propertyId");
+    const priceMinor = reader(fd, await currencyOf(ctx, propertyId)).money("price")!;
+    const repo = new DrizzleBookingEngineRepository(ctx.tx, ctx.orgId, c.crypto);
+    const id = str(fd, "id") || null;
+    if (id && !(await repo.extras(propertyId)).some((e) => e.id === id)) return;
+    await repo.saveExtra({
+      id,
+      propertyId,
       name: str(fd, "name"),
-      description: null,
+      description: str(fd, "description") || null,
       priceMinor,
-      active: true,
+      active: fd.get("how") !== "off",
+      needsConfirmation: fd.get("how") === "ask",
       per: (["stay", "night", "person"].includes(str(fd, "per")) ? str(fd, "per") : "stay") as
         "stay" | "night" | "person",
     });

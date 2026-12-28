@@ -3,7 +3,6 @@ import fc from "fast-check";
 import { LocalDate } from "../shared/local-date.js";
 import {
   bookingBalance,
-  checkinFormState,
   revisionEvent,
   splitFullName,
   spreadTotal,
@@ -50,6 +49,20 @@ describe("bookingBalance", () => {
       }),
     ).toEqual({ kind: "due", dueMinor: 1_200 });
   });
+  it("says what has to go back when the guest paid more than they owe", () => {
+    expect(bookingBalance({ ...base, paidMinor: 30_000 })).toEqual({
+      kind: "credit",
+      creditMinor: 6_000,
+    });
+    expect(bookingBalance({ ...base, status: "cancelled", paidMinor: 24_000 })).toEqual({
+      kind: "credit",
+      creditMinor: 24_000,
+    });
+    // a channel's payout written down as a payment is not the guest's to have back
+    expect(bookingBalance({ ...base, paymentCollect: "ota", paidMinor: 24_000 })).toEqual({
+      kind: "ota",
+    });
+  });
   it("a cancelled booking owes its fees only", () => {
     expect(bookingBalance({ ...base, status: "cancelled" })).toEqual({ kind: "none" });
     expect(bookingBalance({ ...base, status: "cancelled", otherChargesMinor: 8_000 })).toEqual({
@@ -57,7 +70,7 @@ describe("bookingBalance", () => {
       dueMinor: 8_000,
     });
   });
-  it("never reports a due amount that is not positive, in whole minor units", () => {
+  it("never reports an amount that is not positive, in whole minor units", () => {
     fc.assert(
       fc.property(
         fc.constantFrom("new", "modified", "cancelled"),
@@ -75,10 +88,9 @@ describe("bookingBalance", () => {
             otherChargesMinor,
             paidMinor,
           });
-          if (b.kind === "due") {
-            expect(b.dueMinor).toBeGreaterThan(0);
-            expect(Number.isInteger(b.dueMinor)).toBe(true);
-          }
+          const amount = b.kind === "due" ? b.dueMinor : b.kind === "credit" ? b.creditMinor : 1;
+          expect(amount).toBeGreaterThan(0);
+          expect(Number.isInteger(amount)).toBe(true);
         },
       ),
     );
@@ -137,24 +149,6 @@ describe("stayPhase", () => {
         expect(p.kind === "in_house" || (p.kind === "arrives" && p.inDays === 0)).toBe(night);
       }),
     );
-  });
-});
-
-describe("checkinFormState", () => {
-  it("counts the booker as listed once the form is saved", () => {
-    expect(checkinFormState({ completedAt: null, guestsListed: 0, guestsExpected: 2 })).toEqual({
-      kind: "not_started",
-      listed: 0,
-    });
-    expect(
-      checkinFormState({ completedAt: "2026-11-01T10:00:00Z", guestsListed: 0, guestsExpected: 1 }),
-    ).toEqual({ kind: "done", listed: 1 });
-    expect(
-      checkinFormState({ completedAt: "2026-11-01T10:00:00Z", guestsListed: 1, guestsExpected: 3 }),
-    ).toEqual({ kind: "missing_guests", missing: 2, listed: 1 });
-    expect(
-      checkinFormState({ completedAt: "2026-11-01T10:00:00Z", guestsListed: 2, guestsExpected: 2 }),
-    ).toEqual({ kind: "done", listed: 2 });
   });
 });
 

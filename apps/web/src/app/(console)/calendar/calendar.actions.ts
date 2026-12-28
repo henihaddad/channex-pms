@@ -5,21 +5,22 @@ import { z } from "zod";
 import {
   Id,
   Money,
-  OTA_CHANNELS,
   parseMinor,
   parsePercentBps,
   parsePricingDefaults,
   validateSeason,
+  type PricingDefaults,
 } from "@pms/core";
 import {
   DrizzlePricingDefaultsRepository,
   DrizzleRateImportRepository,
   DrizzleSeasonRepository,
-  loadStays,
   saveNightNotes,
   type GridBlock,
   type GridStay,
 } from "@pms/db";
+import { calendarStays } from "@/server/calendar-stays";
+import { nightHistory, putBack, type NightHistory } from "@/server/price-history";
 import { withPermission } from "@/server/with-permission";
 
 const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -29,12 +30,14 @@ const staysInput = z.object({
   propertyIds: z.array(z.string().uuid()).max(500),
 });
 
-/** The bookings and blocks behind the calendar's bars (CAL-2a), for the listings on screen. */
+/** The bookings, blocks and nights kept for quotes behind the calendar's bars (CAL-2a). */
 export const loadStaysAction = withPermission<
   [z.infer<typeof staysInput>],
   { stays: GridStay[]; blocks: GridBlock[] }
->("booking:read", { scope: "organization", schema: staysInput, audit: false }, async (ctx, q) =>
-  loadStays(ctx.tx, { dateFrom: q.from, dateTo: q.to, propertyIds: q.propertyIds }),
+>(
+  "booking:read",
+  { scope: "organization", schema: staysInput, narrows: ["aggregate"], audit: false },
+  (ctx, q) => calendarStays(ctx, q),
 );
 
 const notesInput = z.object({
@@ -55,17 +58,47 @@ export const saveNightNotesAction = withPermission<[z.infer<typeof notesInput>],
   async (ctx, i) => saveNightNotes(ctx.tx, i.propertyId, i.notes),
 );
 
+const nightInput = z.object({
+  propertyId: z.string().uuid(),
+  ratePlanId: z.string().uuid(),
+  night: iso,
+});
+const putBackInput = nightInput.extend({
+  changeId: z.string().uuid(),
+  version: z.number().int(),
+});
+const ofProperty = (i: { propertyId: string }) => ({
+  kind: "property" as const,
+  id: i.propertyId,
+});
+
+/** Who or what changed a night, and what it was before (CAL-8). */
+export const nightHistoryAction = withPermission<[z.infer<typeof nightInput>], NightHistory>(
+  "ari:read",
+  { scope: "property", schema: nightInput, resolveScope: ofProperty, audit: false },
+  (ctx, i) => nightHistory(ctx, i),
+);
+
+/** One night as it was before one of its changes; an ordinary edit, sent and undoable. */
+export const putBackAction = withPermission<
+  [z.infer<typeof putBackInput>],
+  Awaited<ReturnType<typeof putBack>>
+>(
+  "ari:update_rate",
+  { scope: "property", schema: putBackInput, resolveScope: ofProperty, subject: ofProperty },
+  (ctx, i) => putBack(ctx, i),
+);
+
 const propertyScope = {
   scope: "property" as const,
   resolveScope: (fd: FormData) => ({ kind: "property" as const, id: String(fd.get("propertyId")) }),
 };
 const pct = (fd: FormData, k: string): number | null => parsePercentBps(String(fd.get(k) ?? ""));
 
-/** The form of the Pricing & availability page, read into stored settings. */
-function pricingFromForm(fd: FormData) {
+/** The form of the Pricing & availability page; what each channel adds is kept as it stands. */
+function pricingFromForm(fd: FormData, stored: PricingDefaults) {
   return parsePricingDefaults({
-    markupBps: Object.fromEntries(OTA_CHANNELS.map((c) => [c, pct(fd, `markup.${c}`)])),
-    rounding: fd.get("rounding"),
+    markupBps: stored.markupBps,
     discounts: {
       weeklyBps: pct(fd, "weekly"),
       monthlyBps: pct(fd, "monthly"),
@@ -81,15 +114,16 @@ const minorOrNull = (fd: FormData, k: string): number | null =>
   parseMinor(String(fd.get(k) ?? ""), Money.exponent(String(fd.get("currency") ?? "EUR")));
 
 /**
- * "Pricing & availability" (spec 06 §6.6): channel markup, rounding and discounts, plus the
- * price-tips mode and the floor and ceiling, which are the rate import's own settings.
+ * "Pricing & availability" (spec 06 §6.6): the discounts of the host's own booking site, plus
+ * the price-tips mode and the floor and ceiling, which are the rate import's own settings.
  */
 export const savePricingDefaultsAction = withPermission<[FormData], void>(
   "yield_rule:update",
   propertyScope,
   async (ctx, fd) => {
     const propertyId = String(fd.get("propertyId"));
-    await new DrizzlePricingDefaultsRepository(ctx.tx).save(propertyId, pricingFromForm(fd));
+    const pricing = new DrizzlePricingDefaultsRepository(ctx.tx);
+    await pricing.save(propertyId, pricingFromForm(fd, await pricing.get(propertyId)));
     const imports = new DrizzleRateImportRepository(ctx.tx, ctx.orgId);
     const stored = await imports.get(propertyId);
     const mode = String(fd.get("tips") ?? "suggest");

@@ -1,26 +1,36 @@
 import { headers } from "next/headers";
-import { getTranslations } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { rawRows, sql } from "@pms/db";
+import { dayIn } from "@pms/core";
+import { dayHere } from "@/server/today";
 import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { listGroups } from "../properties/properties.actions";
 import { CalendarView, type CalendarMode } from "@/components/calendar-view";
 import { CALENDAR_LABEL_KEYS, type CalendarLabels } from "@/components/calendar-labels";
+import { smartSuggestions, type SmartSuggestion } from "@/server/smart-pricing";
 import { YearView } from "./year-view";
 
-/** The listings the switchers offer, and the pricing engine's open proposals (the price tips). */
+/**
+ * The listings the switchers offer, and the price tips: what a pricing engine proposes through
+ * the rate import, and what smart pricing suggests.
+ */
 const loadCalendarContext = withPermission<
   [],
   {
-    properties: Array<{ id: string; title: string }>;
+    properties: Array<{ id: string; title: string; timezone: string }>;
     tips: Array<{ propertyId: string | null; title: string; link: string }>;
+    smart: SmartSuggestion[];
+    smartPlanIds: string[];
   }
 >("ari:read", { scope: "organization", audit: false }, async (ctx) => ({
-  properties: await rawRows<{ id: string; title: string }>(
+  properties: await rawRows<{ id: string; title: string; timezone: string }>(
     ctx.tx,
-    sql`select id, title from property where archived_at is null and state <> 'archived' order by title, id`,
+    sql`select id, title, timezone from property where archived_at is null and state <> 'archived' order by title, id`,
   ),
+  ...(await smartSuggestions(ctx)),
   tips: await rawRows<{ propertyId: string | null; title: string; link: string }>(
     ctx.tx,
     sql`select property_id as "propertyId", title, link from alert where type = 'rate_import_pending' and state = 'open' order by created_at desc limit 20`,
@@ -54,18 +64,37 @@ export default async function CalendarPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const t = await getTranslations("calendar");
-  const [groups, ctx, phone] = await Promise.all([
+  const [t, tsp, locale, messages] = await Promise.all([
+    getTranslations("calendar"),
+    getTranslations("smartPricing"),
+    getLocale(),
+    getMessages(),
+  ]);
+  const [groups, ctx, phone, most] = await Promise.all([
     guard(() => listGroups()),
     guard(() => loadCalendarContext()),
     looksLikePhone(),
+    dayHere(),
   ]);
-  const today = new Date().toISOString().slice(0, 10);
   // raw: the views format placeholders and ICU plurals themselves, with the count they know
   const labels = Object.fromEntries(
     CALENDAR_LABEL_KEYS.map((k) => [k, t.raw(k) as string]),
   ) as CalendarLabels;
+  const tips = [
+    ...ctx.tips,
+    ...[...ctx.smart]
+      .sort((a, b) => b.nights - a.nights)
+      .map((s) => ({
+        propertyId: s.propertyId,
+        title: tsp("tip", { listing: s.name, n: s.nights }),
+        link: `/calendar/smart-pricing/${s.ratePlanId}#changes`,
+      })),
+  ];
   const propertyId = sp.propertyId ?? sp.property;
+  // one listing goes by its own clock, all of them by the one most of them live by
+  const own = ctx.properties.find((p) => p.id === propertyId)?.timezone;
+  const here = own ? { today: dayIn(new Date().toISOString(), own), zone: own } : most;
+  const { today } = here;
   const fromParam = sp.from ?? sp.date;
   const from = fromParam && ISO.test(fromParam) ? fromParam : today;
   const view = VIEWS.includes(sp.view as CalendarMode) ? (sp.view as CalendarMode) : undefined;
@@ -101,21 +130,26 @@ export default async function CalendarPage({
           }
           properties={ctx.properties}
           from={sp.from && ISO.test(sp.from) ? sp.from : today}
-          tipsCount={ctx.tips.length}
+          today={today}
+          tipsCount={tips.length}
           labels={labels}
         />
       ) : (
-        <CalendarView
-          view={view}
-          start={from}
-          days={days}
-          propertyId={propertyId}
-          groups={groups}
-          properties={ctx.properties}
-          tips={ctx.tips}
-          phone={phone}
-          labels={labels}
-        />
+        <NextIntlClientProvider locale={locale} messages={{ priceHistory: messages.priceHistory }}>
+          <CalendarView
+            view={view}
+            start={from}
+            days={days}
+            propertyId={propertyId}
+            groups={groups}
+            properties={ctx.properties}
+            tips={tips}
+            smartPlanIds={ctx.smartPlanIds}
+            dayHere={here}
+            phone={phone}
+            labels={labels}
+          />
+        </NextIntlClientProvider>
       )}
     </div>
   );

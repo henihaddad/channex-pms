@@ -1,10 +1,11 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
+import { periodName } from "@pms/jobs";
 import { Card, PageTitle } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { money } from "@/lib/format";
+import { capital, money } from "@/lib/format";
 import { loadPortalStatements } from "../portal.actions";
-import { periodLabel } from "../period";
+import { StatementState } from "../statement-state";
 
 export async function generateMetadata() {
   const t = await getTranslations("owner");
@@ -19,24 +20,33 @@ export default async function OwnerStatements() {
     <div className="space-y-4">
       <PageTitle>{t("nav.statements")}</PageTitle>
       <p className="text-sm text-muted">{t("statementsHint")}</p>
-      <Card className="text-sm">
-        {rows.length === 0 ? <p className="text-xs text-muted">{t("noStatements")}</p> : null}
-        {rows.map((s) => (
-          <p
-            key={s.id}
-            className="flex justify-between gap-3 border-t border-border py-1"
-            data-testid="owner-statement"
-          >
-            <Link className="underline" href={`/owner/statements/${s.id}`}>
-              {periodLabel(s.periodFrom, locale)} · {s.propertyTitle}
-            </Link>
-            <span className="text-end">
-              {money(Number(s.totals.netDue ?? 0), s.currency, locale)} ·{" "}
-              {s.state === "paid" ? t("statePaid") : t("stateReady")}
-              {s.disputeState === "open" ? ` · ${t("disputeOpen")}` : ""}
-            </span>
-          </p>
-        ))}
+      <Card>
+        {rows.length === 0 ? <p className="text-sm text-muted">{t("noStatements")}</p> : null}
+        <ul className="flex flex-col divide-y divide-border">
+          {rows.map((s) => (
+            <li key={s.id} data-testid="owner-statement">
+              <Link
+                className="-mx-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl px-2 py-3 hover:bg-surface-secondary"
+                href={`/owner/statements/${s.id}`}
+              >
+                <span className="min-w-0">
+                  <span className="block font-semibold">
+                    {capital(periodName(s.periodFrom, s.periodTo, locale), locale)}
+                  </span>
+                  <span className="block truncate text-sm text-muted">
+                    <bdi>{s.propertyTitle}</bdi>
+                  </span>
+                </span>
+                <span className="flex items-center gap-3">
+                  <StatementState s={s} />
+                  <span className="font-semibold tabular-nums">
+                    {money(Number(s.totals.netDue ?? 0), s.currency, locale)}
+                  </span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </Card>
     </div>
   );

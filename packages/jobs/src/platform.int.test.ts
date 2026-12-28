@@ -8,6 +8,7 @@ import {
   QUOTA_EXEMPT,
   type BillingProvider,
   type Crypto,
+  type TenantEvent,
 } from "@pms/core";
 import { createTestDb } from "@pms/db/testing";
 import {
@@ -34,6 +35,7 @@ import {
   closeBillingPeriods,
   compTenant,
   deliverPluginEvents,
+  expireTrials,
   installPlugin,
   meterUsage,
   purgeOffboardedTenants,
@@ -342,6 +344,7 @@ describe("metering and plans (§12.5)", () => {
     const usage = await run((tx) => integrationUsage(tx));
     expect(usage).toEqual({
       channelConnections: expect.any(Number),
+      calendarLinks: expect.any(Number),
       bookingSites: expect.any(Number),
       rateImports: expect.any(Number),
       plugins: expect.any(Number),
@@ -514,21 +517,31 @@ describe("offboarding (§12.3)", () => {
         "availability_history",
       ]),
     );
+    const decide = (event: TenantEvent) =>
+      run((tx) => transitionTenant(deps, tx, ORG, event, { type: "user", id: USER }));
+    const syncing = () =>
+      withoutTenant(handle.db, (tx) => new DrizzleOperatorRepository(tx).syncingOrgIds());
+    // thirty days to move, or to change their mind; sync goes on so that no night is sold twice
+    expect(await decide("offboarding_requested")).toEqual({ from: "active", to: "offboarding" });
+    expect(await syncing()).toContain(ORG);
+    clock.advance({ hours: 24 * 29 });
+    expect(await purgeOffboardedTenants(deps)).toBe(0);
+    expect(await decide("offboarding_withdrawn")).toEqual({ from: "offboarding", to: "active" });
+    expect((await repo((r) => r.orgState())).leaving).toBeNull();
+    clock.advance({ hours: 24 * 2 });
+    expect(await purgeOffboardedTenants(deps)).toBe(0);
+
+    // the days count from the decision, whatever is changed in the organization meanwhile
+    await decide("offboarding_requested");
+    clock.advance({ hours: 24 * 15 });
     await run((tx) =>
-      transitionTenant(deps, tx, ORG, "offboarding_requested", { type: "user", id: USER }),
-    );
-    expect(await orgState()).toBe("offboarding");
-    expect(
-      await withoutTenant(handle.db, (tx) => new DrizzleOperatorRepository(tx).syncingOrgIds()),
-    ).not.toContain(ORG);
-    clock.advance({ hours: 24 * 31 });
-    const staleAt = new Date(Date.parse(clock.now().toString()) - 40 * 86_400_000).toISOString();
-    await withoutTenant(handle.db, (tx) =>
       tx.execute(
-        sql`update organization set updated_at = ${staleAt}::timestamptz where id = ${ORG}`,
+        sql`update organization set name = 'Moving Co', updated_at = ${clock.now().toString()}::timestamptz where id = ${ORG}`,
       ),
     );
-    expect(await purgeOffboardedTenants(deps, 30)).toBe(1);
+    clock.advance({ hours: 24 * 15 });
+    expect(await purgeOffboardedTenants(deps)).toBe(1);
+    expect(await syncing()).not.toContain(ORG);
     const [left] = await withoutTenant(handle.db, (tx) =>
       rawRows<{ n: number }>(
         tx,
@@ -548,5 +561,32 @@ describe("offboarding (§12.3)", () => {
       new DrizzleOperatorRepository(tx).operatorAudit(),
     );
     expect(audit.map((a) => a.action)).toContain("tenant:purged");
+  });
+});
+
+describe("the end of a trial (§12.5)", () => {
+  it("ends where plans are sold, and never on somebody's own installation", async () => {
+    const TRYING = Id.next();
+    const signedUp = Date.parse(clock.now().toString()) - 15 * 86_400_000;
+    await withoutTenant(handle.db, (tx) =>
+      tx.insert(schema.organization).values({
+        id: TRYING,
+        name: "Just Trying",
+        slug: "just-trying",
+        country: "PT",
+        defaultCurrency: "EUR",
+        createdAt: new Date(signedUp).toISOString(),
+      }),
+    );
+    const state = async () =>
+      (
+        await asSystem(handle.db, TRYING, (tx) =>
+          new DrizzlePlatformRepository(tx, TRYING, crypto).orgState(),
+        )
+      ).state;
+    expect(await expireTrials({ ...deps, hosted: false })).toBe(0);
+    expect(await state()).toBe("trial");
+    expect(await expireTrials({ ...deps, hosted: true })).toBe(1);
+    expect(await state()).toBe("expired");
   });
 });

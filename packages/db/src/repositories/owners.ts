@@ -1,6 +1,7 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   allocateOverNights,
+  channelCharges,
   Id,
   providerCode,
   type AgreementTerms,
@@ -12,6 +13,9 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+
+/** What `receipt_ref` says when the file itself is in `expense_receipt`. */
+const KEPT = "kept";
 
 export interface OwnerRow {
   id: string;
@@ -48,7 +52,8 @@ export interface ExpenseRow {
   description: string;
   amountMinor: number;
   currency: string;
-  receiptRef: string | null;
+  /** `lost`: it was added when only the name of the file was kept. */
+  receipt: "kept" | "lost" | null;
   rebillable: boolean;
   rebillReason: string | null;
   state: string;
@@ -65,6 +70,7 @@ export interface StatementRow {
   agreementKey: string;
   propertyId: string;
   propertyTitle: string;
+  timezone: string;
   periodFrom: string;
   periodTo: string;
   state: string;
@@ -104,6 +110,8 @@ export interface PayoutRow {
   statementId: string;
   ownerId: string;
   ownerName: string;
+  /** The home whose statement it pays. */
+  propertyTitle: string;
   amountMinor: number;
   currency: string;
   method: string;
@@ -115,6 +123,8 @@ export interface PayoutRow {
   failureReason: string | null;
   paidAt: string | null;
   createdAt: string;
+  /** While it is pending: when it was started, or agreed to by a second person. */
+  updatedAt: string;
 }
 
 /** A uuid[] literal: drivers do not encode JS arrays as Postgres arrays. */
@@ -351,11 +361,8 @@ export class DrizzleOwnerRepository {
     }));
   }
 
-  /** The versions that touch a period, for one agreement key. */
-  async segmentsFor(
-    agreementKey: string,
-    period: { from: string; to: string },
-  ): Promise<AgreementTerms[]> {
+  /** Every version of an agreement, in the order they came into force. */
+  async versions(agreementKey: string): Promise<AgreementTerms[]> {
     const rows = await this.tx
       .select()
       .from(s.ownerAgreement)
@@ -366,12 +373,17 @@ export class DrizzleOwnerRepository {
         ),
       )
       .orderBy(s.ownerAgreement.version);
-    return rows
-      .filter(
-        (r) =>
-          r.effectiveFrom < period.to && (r.effectiveTo === null || r.effectiveTo > period.from),
-      )
-      .map((r) => this.toTerms(r));
+    return rows.map((r) => this.toTerms(r));
+  }
+
+  /** The versions that touch a period, for one agreement key. */
+  async segmentsFor(
+    agreementKey: string,
+    period: { from: string; to: string },
+  ): Promise<AgreementTerms[]> {
+    return (await this.versions(agreementKey)).filter(
+      (v) => v.effectiveFrom < period.to && (v.effectiveTo === null || v.effectiveTo > period.from),
+    );
   }
 
   /** Agreement keys with a version in force somewhere inside the period. */
@@ -485,7 +497,6 @@ export class DrizzleOwnerRepository {
     description: string;
     amountMinor: number;
     currency: string;
-    receiptRef: string | null;
     rebillable: boolean;
     rebillReason: string | null;
     submittedBy: string | null;
@@ -502,11 +513,77 @@ export class DrizzleOwnerRepository {
     return id;
   }
 
+  /** The paper behind an expense, or a better one; false when there is no such expense there. */
+  async keepReceipt(
+    expenseId: string,
+    propertyId: string,
+    file: { name: string; type: string; bytes: Uint8Array },
+    by: string,
+  ): Promise<boolean> {
+    const found = await this.tx
+      .update(s.ownerExpense)
+      .set({ receiptRef: KEPT })
+      .where(
+        and(
+          eq(s.ownerExpense.id, expenseId),
+          eq(s.ownerExpense.propertyId, propertyId),
+          eq(s.ownerExpense.orgId, this.orgId),
+        ),
+      )
+      .returning({ id: s.ownerExpense.id });
+    if (!found.length) return false;
+    const row = { ...file, size: file.bytes.length, createdBy: by, createdAt: sql`now()` };
+    await this.tx
+      .insert(s.expenseReceipt)
+      .values({ expenseId, orgId: this.orgId, ...row })
+      .onConflictDoUpdate({ target: s.expenseReceipt.expenseId, set: row });
+    return true;
+  }
+
+  async receipt(
+    expenseId: string,
+  ): Promise<{ name: string; type: string; bytes: Uint8Array } | null> {
+    const [r] = await this.tx
+      .select({
+        name: s.expenseReceipt.name,
+        type: s.expenseReceipt.type,
+        bytes: s.expenseReceipt.bytes,
+      })
+      .from(s.expenseReceipt)
+      .where(
+        and(eq(s.expenseReceipt.expenseId, expenseId), eq(s.expenseReceipt.orgId, this.orgId)),
+      );
+    return r ?? null;
+  }
+
+  /** Which of these expenses have their receipt. */
+  async withReceipt(expenseIds: readonly string[]): Promise<Set<string>> {
+    if (!expenseIds.length) return new Set();
+    const rows = await this.tx
+      .select({ id: s.expenseReceipt.expenseId })
+      .from(s.expenseReceipt)
+      .where(
+        and(
+          inArray(s.expenseReceipt.expenseId, [...expenseIds]),
+          eq(s.expenseReceipt.orgId, this.orgId),
+        ),
+      );
+    return new Set(rows.map((r) => r.id));
+  }
+
   /** The agreement's deductible rule suggests `rebillable`; an override needs a reason. */
-  async suggestRebillable(propertyId: string, category: string, date: string): Promise<boolean> {
+  async suggestRebillable(
+    propertyId: string,
+    category: string,
+    date: string,
+    unitId: string | null = null,
+  ): Promise<boolean> {
     const [a] = await rawRows<{ deductibles: Record<string, { kind?: string }> }>(
       this.tx,
-      sql`select deductibles from owner_agreement where property_id = ${propertyId} and effective_from <= ${date} and (effective_to is null or effective_to > ${date}) limit 1`,
+      sql`select deductibles from owner_agreement where property_id = ${propertyId}
+            and effective_from <= ${date} and (effective_to is null or effective_to > ${date})
+            and (${unitId}::text is null or unit_ids is null or jsonb_typeof(unit_ids) = 'null' or unit_ids @> to_jsonb(${unitId}::text))
+          order by effective_from desc limit 1`,
     );
     const rule = a?.deductibles[category];
     return rule ? rule.kind !== "absorbed" : true;
@@ -546,11 +623,17 @@ export class DrizzleOwnerRepository {
   }
 
   async listExpenses(
-    f: { propertyId?: string | null; state?: string | null; ownerId?: string | null } = {},
+    f: {
+      id?: string;
+      propertyId?: string | null;
+      state?: string | null;
+      ownerId?: string | null;
+    } = {},
   ): Promise<ExpenseRow[]> {
     const conds = [sql`e.org_id = ${this.orgId}`];
     if (f.propertyId) conds.push(sql`e.property_id = ${f.propertyId}`);
     if (f.state) conds.push(sql`e.state = ${f.state}`);
+    if (f.id) conds.push(sql`e.id = ${f.id}`);
     if (f.ownerId)
       conds.push(
         sql`e.property_id in (select property_id from owner_agreement where owner_id = ${f.ownerId}) and e.rebillable`,
@@ -591,7 +674,7 @@ export class DrizzleOwnerRepository {
       description: r.description,
       amountMinor: num(r.amount_minor),
       currency: r.currency,
-      receiptRef: r.receipt_ref,
+      receipt: r.receipt_ref === null ? null : r.receipt_ref === KEPT ? "kept" : "lost",
       rebillable: r.rebillable,
       rebillReason: r.rebill_reason,
       state: r.state,
@@ -631,10 +714,7 @@ export class DrizzleOwnerRepository {
       arrival_date: string;
       departure_date: string;
       guest_label: string;
-      normalised: {
-        taxes?: Array<{ amount: number; withheldByOta?: boolean; name: string }>;
-        services?: Array<{ amount: number; name: string }>;
-      } | null;
+      normalised: Parameters<typeof channelCharges>[0];
     }>(
       this.tx,
       sql`select b.id as booking_id, min(br.assigned_unit_id::text)::uuid as unit_id, d.date::text, sum(d.amount_minor)::bigint as amount_minor,
@@ -644,7 +724,7 @@ export class DrizzleOwnerRepository {
           from booking_room_day d
           join booking_room br on br.id = d.booking_room_id
           join booking b on b.id = br.booking_id
-          left join booking_revision r on r.id = b.last_revision_id
+          left join booking_revision r on r.channex_revision_id = b.last_revision_id::text
           where b.property_id = ${terms.propertyId} and b.mapping_state = 'mapped' and b.status <> 'cancelled' and d.status = 'confirmed'
             and not exists (select 1 from stay_state ss where ss.booking_id = b.id and ss.state = 'no_show')
             and b.departure_date > ${period.from} and b.arrival_date < ${period.to} ${unitFilter}
@@ -682,14 +762,9 @@ export class DrizzleOwnerRepository {
           : kind === "estimate"
             ? Math.round((gross * estimateBps) / 10_000)
             : 0;
-      const withheld = (first.normalised?.taxes ?? [])
-        .filter((t) => t.withheldByOta)
-        .reduce((a, t) => a + Math.round(t.amount * 100), 0);
-      const cleaning = (first.normalised?.services ?? [])
-        .filter((x) => /clean/i.test(x.name))
-        .reduce((a, x) => a + Math.round(x.amount * 100), 0);
+      const { withheldMinor, cleaningMinor } = channelCharges(first.normalised);
       const commissionShares = allocateOverNights(commission, amounts, terms.currency);
-      const withheldShares = allocateOverNights(withheld, amounts, terms.currency);
+      const withheldShares = allocateOverNights(withheldMinor, amounts, terms.currency);
       nights.forEach((n, i) =>
         out.push({
           bookingId: n.booking_id,
@@ -700,7 +775,7 @@ export class DrizzleOwnerRepository {
           otaCommissionMinor: commissionShares[i] ?? 0,
           otaCommissionKind: kind,
           withheldTaxMinor: withheldShares[i] ?? 0,
-          cleaningFeeMinor: i === 0 ? cleaning : 0,
+          cleaningFeeMinor: i === 0 ? cleaningMinor : 0,
           channel,
           guestLabel: n.guest_label,
           arrivalDate: n.arrival_date,
@@ -741,7 +816,7 @@ export class DrizzleOwnerRepository {
       description: r.description,
       amountMinor: num(r.amount_minor),
       vendor: r.vendor,
-      hasReceipt: r.receipt_ref !== null,
+      hasReceipt: r.receipt_ref === KEPT,
     }));
   }
 
@@ -784,82 +859,6 @@ export class DrizzleOwnerRepository {
           where property_id = ${propertyId} and owner_id = ${ownerId} and reason = 'owner_stay' and cancelled_at is null and date_from < ${periodFrom} and date_to > ${yearStart}`,
     );
     return r?.n ?? 0;
-  }
-
-  /** Nights already billed on sent/paid statements of this agreement: the restatement basis (STMT-4). */
-  async billedNights(agreementKey: string): Promise<
-    Array<{
-      statementId: string;
-      bookingId: string;
-      roomKey: string;
-      date: string;
-      amountMinor: number;
-    }>
-  > {
-    const rows = await rawRows<{
-      statement_id: string;
-      booking_id: string;
-      room_key: string;
-      date: string;
-      amount_minor: number;
-    }>(
-      this.tx,
-      sql`select n.statement_id, n.booking_id, n.room_key, n.date::text, n.amount_minor from owner_statement_night n
-          join owner_statement st on st.id = n.statement_id where st.agreement_key = ${agreementKey} and st.state in ('sent', 'paid')`,
-    );
-    return rows.map((r) => ({
-      statementId: r.statement_id,
-      bookingId: r.booking_id,
-      roomKey: r.room_key,
-      date: r.date,
-      amountMinor: num(r.amount_minor),
-    }));
-  }
-
-  /** What the bookings say now for billed nights: confirmed amount per booking-date, or cancelled. */
-  async currentNightStates(
-    bookingIds: string[],
-  ): Promise<
-    Array<{ roomKey: string; date: string; amountMinor: number; status: "confirmed" | "cancelled" }>
-  > {
-    if (bookingIds.length === 0) return [];
-    const rows = await rawRows<{
-      booking_id: string;
-      date: string;
-      amount_minor: number;
-      live: boolean;
-    }>(
-      this.tx,
-      sql`select b.id as booking_id, d.date::text, coalesce(sum(d.amount_minor) filter (where d.status = 'confirmed'), 0)::bigint as amount_minor,
-            (bool_or(d.status = 'confirmed') and b.status <> 'cancelled') as live
-          from booking b join booking_room br on br.booking_id = b.id join booking_room_day d on d.booking_room_id = br.id
-          where b.id = any(${uuids(bookingIds)}) group by b.id, d.date`,
-    );
-    return rows.map((r) => ({
-      roomKey: r.booking_id,
-      date: r.date,
-      amountMinor: num(r.amount_minor),
-      status: r.live ? "confirmed" : "cancelled",
-    }));
-  }
-
-  /** Adjustments already billed on another live statement of this key (so a restatement is applied once). */
-  async billedAdjustmentIds(
-    agreementKey: string,
-    excludeStatementId: string | null,
-  ): Promise<Set<string>> {
-    const rows = await rawRows<{ adjustment_id: string }>(
-      this.tx,
-      sql`select l.adjustment_id from owner_statement_line l join owner_statement st on st.id = l.statement_id
-          where st.agreement_key = ${agreementKey} and st.state <> 'void' and l.adjustment_id is not null
-            and st.id <> ${excludeStatementId ?? "00000000-0000-0000-0000-000000000000"}`,
-    );
-    return new Set(rows.map((r) => r.adjustment_id));
-  }
-
-  async previousStatement(agreementKey: string, periodFrom: string): Promise<StatementRow | null> {
-    const rows = await this.statements({ agreementKey, before: periodFrom });
-    return rows[0] ?? null;
   }
 
   // ---- statements (STMT-5, INV-13, OWN-1) ----------------------------------------------------
@@ -960,6 +959,7 @@ export class DrizzleOwnerRepository {
 
   async statements(
     f: {
+      id?: string | null;
       ownerId?: string | null;
       agreementKey?: string | null;
       state?: string | null;
@@ -968,6 +968,7 @@ export class DrizzleOwnerRepository {
     } = {},
   ): Promise<StatementRow[]> {
     const conds = [sql`st.org_id = ${this.orgId}`, sql`st.state <> 'void'`];
+    if (f.id) conds.push(sql`st.id = ${f.id}`);
     if (f.ownerId) conds.push(sql`st.owner_id = ${f.ownerId}`);
     if (f.agreementKey) conds.push(sql`st.agreement_key = ${f.agreementKey}`);
     if (f.state) conds.push(sql`st.state = ${f.state}`);
@@ -980,6 +981,7 @@ export class DrizzleOwnerRepository {
       agreement_key: string;
       property_id: string;
       property_title: string;
+      timezone: string;
       period_from: string;
       period_to: string;
       state: string;
@@ -999,7 +1001,7 @@ export class DrizzleOwnerRepository {
       previous_statement_id: string | null;
     }>(
       this.tx,
-      sql`select st.id, st.owner_id, o.name as owner_name, st.agreement_key, st.property_id, p.title as property_title, st.period_from::text, st.period_to::text, st.state, st.dispute_state,
+      sql`select st.id, st.owner_id, o.name as owner_name, st.agreement_key, st.property_id, p.title as property_title, p.timezone, st.period_from::text, st.period_to::text, st.state, st.dispute_state,
             st.dispute_thread_id, st.currency, st.totals, st.segments, st.warnings, st.anomalies, st.input_hash, st.generated_at::text, st.approved_at::text, st.sent_at::text, st.paid_at::text, st.pdf_ref, st.previous_statement_id
           from owner_statement st join owner o on o.id = st.owner_id join property p on p.id = st.property_id
           where ${sql.join(conds, sql` and `)} order by st.period_from desc, o.name limit 500`,
@@ -1011,6 +1013,7 @@ export class DrizzleOwnerRepository {
       agreementKey: r.agreement_key,
       propertyId: r.property_id,
       propertyTitle: r.property_title,
+      timezone: r.timezone,
       periodFrom: r.period_from,
       periodTo: r.period_to,
       state: r.state,
@@ -1034,19 +1037,8 @@ export class DrizzleOwnerRepository {
   async statement(
     id: string,
   ): Promise<(StatementRow & { lines: StatementLineRow[]; payouts: PayoutRow[] }) | null> {
-    const [row] = await rawRows<{ id: string }>(
-      this.tx,
-      sql`select id from owner_statement where id = ${id} and org_id = ${this.orgId}`,
-    );
-    if (!row) return null;
-    const [st] = (await this.statements({})).filter((x) => x.id === id);
-    if (!st) {
-      const [v] = await rawRows<{ state: string }>(
-        this.tx,
-        sql`select state from owner_statement where id = ${id}`,
-      );
-      if (v?.state === "void") return null;
-    }
+    const [st] = await this.statements({ id });
+    if (!st) return null;
     const lines = await this.tx
       .select()
       .from(s.ownerStatementLine)
@@ -1054,7 +1046,7 @@ export class DrizzleOwnerRepository {
       .orderBy(s.ownerStatementLine.seq);
     const payouts = await this.payouts({ statementId: id });
     return {
-      ...st!,
+      ...st,
       lines: lines.map((l) => ({
         id: l.id,
         seq: l.seq,
@@ -1077,6 +1069,14 @@ export class DrizzleOwnerRepository {
     await this.expectState(id, "draft", "only a draft can be approved");
     await this.tx.execute(
       sql`update owner_statement set state = 'approved', approved_by = ${userId}, approved_at = now(), updated_at = now() where id = ${id}`,
+    );
+  }
+
+  /** An approved statement that has not gone out can still be changed: it is a draft again. */
+  async reopen(id: string): Promise<void> {
+    await this.expectState(id, "approved", "only an approved statement goes back to draft");
+    await this.tx.execute(
+      sql`update owner_statement set state = 'draft', approved_by = null, approved_at = null, updated_at = now() where id = ${id}`,
     );
   }
 
@@ -1107,6 +1107,9 @@ export class DrizzleOwnerRepository {
     );
     await this.tx.execute(
       sql`update owner_expense set statement_id = null where statement_id = ${id} and statement_id in (select id from owner_statement where state = 'draft')`,
+    );
+    await this.tx.execute(
+      sql`update owner_adjustment set statement_id = null where statement_id = ${id} and statement_id in (select id from owner_statement where state = 'draft')`,
     );
     await this.tx.execute(
       sql`update owner_statement set state = 'void', updated_at = now() where id = ${id} and org_id = ${this.orgId} and state = 'draft'`,
@@ -1177,14 +1180,21 @@ export class DrizzleOwnerRepository {
 
   async updatePayout(
     id: string,
-    patch: { state: string; providerRef?: string | null; failureReason?: string | null },
+    patch: {
+      state: string;
+      providerRef?: string | null;
+      failureReason?: string | null;
+      /** When the money moved, if that was not just now. */
+      paidAt?: string;
+    },
   ): Promise<void> {
+    const paidAt = patch.paidAt ? sql`${patch.paidAt}::timestamptz` : sql`now()`;
     await this.tx
       .execute(sql`update owner_payout set state = ${patch.state}, provider_ref = coalesce(${patch.providerRef ?? null}, provider_ref), failure_reason = ${patch.failureReason ?? null},
-      paid_at = case when ${patch.state === "paid"} then now() else paid_at end, updated_at = now() where id = ${id} and org_id = ${this.orgId}`);
+      paid_at = case when ${patch.state === "paid"} then ${paidAt} else paid_at end, updated_at = now() where id = ${id} and org_id = ${this.orgId}`);
     if (patch.state === "paid")
       await this.tx.execute(
-        sql`update owner_statement set state = 'paid', paid_at = now(), updated_at = now() where id = (select statement_id from owner_payout where id = ${id}) and state = 'sent'`,
+        sql`update owner_statement set state = 'paid', paid_at = ${paidAt}, updated_at = now() where id = (select statement_id from owner_payout where id = ${id}) and state = 'sent'`,
       );
   }
 
@@ -1200,6 +1210,7 @@ export class DrizzleOwnerRepository {
       statement_id: string;
       owner_id: string;
       owner_name: string;
+      property_title: string;
       amount_minor: number;
       currency: string;
       method: string;
@@ -1211,16 +1222,20 @@ export class DrizzleOwnerRepository {
       failure_reason: string | null;
       paid_at: string | null;
       created_at: string;
+      updated_at: string;
     }>(
       this.tx,
-      sql`select p.id, p.statement_id, p.owner_id, o.name as owner_name, p.amount_minor, p.currency, p.method, p.provider_ref, p.state, p.initiated_by, p.approved_by, p.reference, p.failure_reason, p.paid_at::text, p.created_at::text
-          from owner_payout p join owner o on o.id = p.owner_id where ${sql.join(conds, sql` and `)} order by p.created_at desc limit 500`,
+      sql`select p.id, p.statement_id, p.owner_id, o.name as owner_name, h.title as property_title, p.amount_minor, p.currency, p.method, p.provider_ref, p.state, p.initiated_by, p.approved_by, p.reference, p.failure_reason, p.paid_at::text, p.created_at::text, p.updated_at::text
+          from owner_payout p join owner o on o.id = p.owner_id
+            join owner_statement st on st.id = p.statement_id join property h on h.id = st.property_id
+          where ${sql.join(conds, sql` and `)} order by p.created_at desc limit 500`,
     );
     return rows.map((r) => ({
       id: r.id,
       statementId: r.statement_id,
       ownerId: r.owner_id,
       ownerName: r.owner_name,
+      propertyTitle: r.property_title,
       amountMinor: num(r.amount_minor),
       currency: r.currency,
       method: r.method,
@@ -1232,6 +1247,7 @@ export class DrizzleOwnerRepository {
       failureReason: r.failure_reason,
       paidAt: r.paid_at,
       createdAt: r.created_at,
+      updatedAt: r.updated_at,
     }));
   }
 
@@ -1261,242 +1277,5 @@ export class DrizzleOwnerRepository {
       sql`select settings->>${key} as v from organization where id = ${this.orgId}`,
     );
     return r?.v ?? null;
-  }
-
-  // ---- portal reads (spec 17 §17.5, PORT-1) ----------------------------------------------------
-
-  /** The properties and units an owner may see: everything an agreement of theirs has ever covered. */
-  async portalScope(ownerId: string): Promise<{
-    properties: Array<{ id: string; title: string; timezone: string; currency: string }>;
-    unitIds: string[] | null;
-  }> {
-    const props = await rawRows<{ id: string; title: string; timezone: string; currency: string }>(
-      this.tx,
-      sql`select distinct p.id, p.title, p.timezone, p.currency from owner_agreement a join property p on p.id = a.property_id where a.owner_id = ${ownerId} and a.org_id = ${this.orgId} order by p.title`,
-    );
-    const units = await rawRows<{ unit_ids: string[] | null }>(
-      this.tx,
-      sql`select unit_ids from owner_agreement where owner_id = ${ownerId}`,
-    );
-    const all = units.some((u) => u.unit_ids === null);
-    return { properties: props, unitIds: all ? null : units.flatMap((u) => u.unit_ids ?? []) };
-  }
-
-  /** Limited booking rows: first name, dates, channel, unit. No contact details, no totals beyond the owner's basis. */
-  async portalBookings(
-    ownerId: string,
-    from: string,
-    to: string,
-  ): Promise<
-    Array<{
-      id: string;
-      propertyId: string;
-      propertyTitle: string;
-      unit: string | null;
-      guestFirstName: string;
-      arrivalDate: string;
-      departureDate: string;
-      channel: string;
-      status: string;
-      nights: number;
-    }>
-  > {
-    const scope = await this.portalScope(ownerId);
-    if (scope.properties.length === 0) return [];
-    const ids = scope.properties.map((p) => p.id);
-    const unitFilter = scope.unitIds
-      ? sql`and br.assigned_unit_id = any(${uuids(scope.unitIds)})`
-      : sql``;
-    const rows = await rawRows<{
-      id: string;
-      property_id: string;
-      property_title: string;
-      unit: string | null;
-      first: string;
-      arrival_date: string;
-      departure_date: string;
-      ota_name: string | null;
-      status: string;
-    }>(
-      this.tx,
-      sql`select b.id, b.property_id, p.title as property_title, u.name as unit, coalesce(br.guest_names->0->>'name', 'Guest') as first, b.arrival_date::text, b.departure_date::text, b.ota_name, b.status
-          from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id left join unit u on u.id = br.assigned_unit_id
-          where b.property_id = any(${uuids(ids)}) and b.departure_date > ${from} and b.arrival_date < ${to} ${unitFilter} order by b.arrival_date`,
-    );
-    return rows.map((r) => ({
-      id: r.id,
-      propertyId: r.property_id,
-      propertyTitle: r.property_title,
-      unit: r.unit,
-      guestFirstName: r.first,
-      arrivalDate: r.arrival_date,
-      departureDate: r.departure_date,
-      channel: providerCode(r.ota_name),
-      status: r.status,
-      nights: Math.round((Date.parse(r.departure_date) - Date.parse(r.arrival_date)) / 86_400_000),
-    }));
-  }
-
-  async portalBlocks(
-    ownerId: string,
-    from: string,
-    to: string,
-  ): Promise<
-    Array<{
-      id: string;
-      propertyTitle: string;
-      dateFrom: string;
-      dateTo: string;
-      reason: string;
-      note: string | null;
-    }>
-  > {
-    const rows = await rawRows<{
-      id: string;
-      property_title: string;
-      date_from: string;
-      date_to: string;
-      reason: string;
-      note: string | null;
-    }>(
-      this.tx,
-      sql`select b.id, p.title as property_title, b.date_from::text, b.date_to::text, b.reason, b.note from unit_block b join property p on p.id = b.property_id
-          where b.cancelled_at is null and b.date_from < ${to} and b.date_to > ${from} and b.property_id in (select property_id from owner_agreement where owner_id = ${ownerId}) order by b.date_from`,
-    );
-    return rows.map((r) => ({
-      id: r.id,
-      propertyTitle: r.property_title,
-      dateFrom: r.date_from,
-      dateTo: r.date_to,
-      reason: r.reason,
-      note: r.note,
-    }));
-  }
-
-  async portalIssues(ownerId: string): Promise<
-    Array<{
-      id: string;
-      propertyTitle: string;
-      description: string;
-      severity: string;
-      state: string;
-      photos: string[];
-      createdAt: string;
-      rebilled: boolean;
-    }>
-  > {
-    const rows = await rawRows<{
-      id: string;
-      property_title: string;
-      description: string;
-      severity: string;
-      state: string;
-      photos: string[];
-      created_at: string;
-      rebill_to_owner: boolean;
-    }>(
-      this.tx,
-      sql`select m.id, p.title as property_title, m.description, m.severity, m.state, m.photos, m.created_at::text, m.rebill_to_owner from maintenance_issue m join property p on p.id = m.property_id
-          where m.property_id in (select property_id from owner_agreement where owner_id = ${ownerId}) order by m.created_at desc limit 200`,
-    );
-    return rows.map((r) => ({
-      id: r.id,
-      propertyTitle: r.property_title,
-      description: r.description,
-      severity: r.severity,
-      state: r.state,
-      photos: r.photos,
-      createdAt: r.created_at,
-      rebilled: r.rebill_to_owner,
-    }));
-  }
-
-  async portalReviews(ownerId: string): Promise<
-    Array<{
-      id: string;
-      propertyTitle: string;
-      rating: number;
-      body: string;
-      ota: string;
-      insertedAt: string;
-    }>
-  > {
-    const rows = await rawRows<{
-      id: string;
-      property_title: string;
-      rating: number;
-      body: string;
-      ota: string;
-      inserted_at: string;
-    }>(
-      this.tx,
-      sql`select r.id, p.title as property_title, r.rating, r.body, r.ota, r.inserted_at::text from review r join property p on p.id = r.property_id
-          where r.property_id in (select property_id from owner_agreement where owner_id = ${ownerId}) order by r.inserted_at desc limit 100`,
-    );
-    return rows.map((r) => ({
-      id: r.id,
-      propertyTitle: r.property_title,
-      rating: r.rating,
-      body: r.body,
-      ota: r.ota,
-      insertedAt: r.inserted_at,
-    }));
-  }
-
-  /** Dashboard numbers for the portal: this month's nights, occupancy, gross and projected net from the draft. */
-  async portalDashboard(
-    ownerId: string,
-    monthFrom: string,
-    monthTo: string,
-  ): Promise<{
-    nightsSold: number;
-    unitNights: number;
-    grossMinor: number;
-    projectedNetMinor: number | null;
-    currency: string;
-    nextArrivals: Array<{ guestFirstName: string; arrivalDate: string; propertyTitle: string }>;
-  }> {
-    const scope = await this.portalScope(ownerId);
-    const ids = scope.properties.map((p) => p.id);
-    if (ids.length === 0)
-      return {
-        nightsSold: 0,
-        unitNights: 0,
-        grossMinor: 0,
-        projectedNetMinor: null,
-        currency: "EUR",
-        nextArrivals: [],
-      };
-    const [agg] = await rawRows<{ nights: number; gross: number }>(
-      this.tx,
-      sql`select count(*)::int as nights, coalesce(sum(d.amount_minor), 0)::bigint as gross from booking_room_day d join booking b on b.id = (select booking_id from booking_room where id = d.booking_room_id)
-          where d.property_id = any(${uuids(ids)}) and d.status = 'confirmed' and b.status <> 'cancelled' and d.date >= ${monthFrom} and d.date < ${monthTo}`,
-    );
-    const [units] = await rawRows<{ n: number }>(
-      this.tx,
-      sql`select count(*)::int as n from unit where property_id = any(${uuids(ids)}) ${scope.unitIds ? sql`and id = any(${uuids(scope.unitIds)})` : sql``}`,
-    );
-    const days = Math.round((Date.parse(monthTo) - Date.parse(monthFrom)) / 86_400_000);
-    const drafts = await this.statements({ ownerId, state: "draft" });
-    const current = drafts.filter((d) => d.periodFrom === monthFrom);
-    const next = await rawRows<{ first: string; arrival_date: string; property_title: string }>(
-      this.tx,
-      sql`select coalesce(br.guest_names->0->>'name', 'Guest') as first, b.arrival_date::text, p.title as property_title from booking b join property p on p.id = b.property_id join booking_room br on br.booking_id = b.id
-          where b.property_id = any(${uuids(ids)}) and b.status <> 'cancelled' and b.arrival_date >= current_date order by b.arrival_date limit 5`,
-    );
-    return {
-      nightsSold: agg?.nights ?? 0,
-      unitNights: (units?.n ?? 0) * days,
-      grossMinor: num(agg?.gross),
-      projectedNetMinor: current.length
-        ? current.reduce((a, d) => a + num(d.totals.netDue), 0)
-        : null,
-      currency: scope.properties[0]?.currency ?? "EUR",
-      nextArrivals: next.map((n) => ({
-        guestFirstName: n.first,
-        arrivalDate: n.arrival_date,
-        propertyTitle: n.property_title,
-      })),
-    };
   }
 }

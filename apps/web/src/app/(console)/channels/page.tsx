@@ -1,3 +1,4 @@
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
@@ -13,7 +14,7 @@ import {
 } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { container } from "@/server/container";
-import { day, elapsed } from "@/lib/format";
+import { dayInWords, elapsed } from "@/lib/format";
 import { acknowledgeEventAction, loadChannelsOverview, loadHealthBoard } from "./channels.actions";
 import { CHANNELS, channelOf, type ChannelKey } from "./channel-meta";
 import { IcalCopy } from "./copy-link";
@@ -28,7 +29,7 @@ const STATES = ["draft", "testing", "mapped", "active", "paused", "error", "remo
 
 /**
  * Channels (design canvas board): what is connected and whether every room is assigned, one card
- * per channel with the one action it needs, the iCal export for anything else, and which room is
+ * per channel with the one action it needs, calendar links for anything else, and which room is
  * which on each channel. Each connection keeps its own element (data-state) inside its card.
  */
 export default async function ChannelsPage({
@@ -124,7 +125,13 @@ export default async function ChannelsPage({
               ? tb("ago", { ago: elapsed(o.sync.lastVerifiedAt, new Date(), locale) })
               : tb("notYet")
           }
-          hint={drift ? tb("drift", { n: drift }) : tb("noDrift")}
+          hint={
+            drift
+              ? tb("drift", { n: drift })
+              : o.sync.lastVerifiedAt
+                ? tb("noDrift")
+                : tb("checkedNightly")
+          }
         />
       </section>
 
@@ -158,9 +165,15 @@ export default async function ChannelsPage({
               ? tb("notAssigned", {
                   rooms: missing.map((r) => `${r.propertyTitle} · ${r.roomTitle}`).join(", "),
                 })
-              : tb(`blurb.${key}`);
+              : mine.length > 0 && (key === "expedia" || key === "vrbo")
+                ? tb("blurbConnected")
+                : tb(`blurb.${key}`);
           return (
-            <Card key={key} className={cn("gap-2", trouble && "border-warning/60")}>
+            <Card
+              key={key}
+              className={cn("flex flex-col gap-2", trouble && "border-warning/60")}
+              data-testid={`channel-${key}`}
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-base font-bold">
                   <span
@@ -200,7 +213,9 @@ export default async function ChannelsPage({
                       </span>
                       {c.expectedRemovalDate ? (
                         <span className="text-danger" data-testid="removal-scheduled">
-                          {t("removalScheduled", { date: day(c.expectedRemovalDate, locale) })}
+                          {t("removalScheduled", {
+                            date: dayInWords(c.expectedRemovalDate, locale, true),
+                          })}
                         </span>
                       ) : null}
                     </li>
@@ -244,20 +259,33 @@ export default async function ChannelsPage({
             </Card>
           );
         })}
-        <div className="flex flex-col items-center justify-center gap-3 rounded-card border border-dashed border-border p-5 text-center text-sm text-muted md:col-span-2 xl:col-span-1">
-          <span>{tb("ical")}</span>
-          {o.ical.length ? (
-            <IcalCopy
-              feeds={o.ical.map((f) => ({
-                propertyId: f.propertyId,
-                title: f.title,
-                url: `${appUrl}${f.path}`,
-              }))}
-              labels={{ copy: tb("icalCopy"), copied: tb("copied"), pick: tb("icalPick") }}
-            />
-          ) : (
-            <span>—</span>
-          )}
+        <div className="flex flex-col gap-2 rounded-card border border-dashed border-border p-5 text-sm md:col-span-2 xl:col-span-1">
+          <h2 className="text-base font-bold">{tb("anySite")}</h2>
+          <p className="text-muted">{tb("anySiteBody")}</p>
+          <div className="mt-1">
+            <LinkButton
+              href={o.calendarLinks > 0 ? "/channels/calendars" : "/channels/calendars/new"}
+              size="sm"
+              data-testid="any-site"
+            >
+              {o.calendarLinks > 0
+                ? tb("calendarLinks", { n: o.calendarLinks })
+                : tb("linkCalendar")}
+            </LinkButton>
+          </div>
+          {o.ical.length > 0 ? (
+            <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-xs text-muted">
+              <span>{tb("ical")}</span>
+              <IcalCopy
+                feeds={o.ical.map((f) => ({
+                  propertyId: f.propertyId,
+                  title: f.title,
+                  url: `${appUrl}${f.path}`,
+                }))}
+                labels={{ copy: tb("icalCopy"), copied: tb("copied"), pick: tb("icalPick") }}
+              />
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -296,12 +324,15 @@ export default async function ChannelsPage({
                   </Chip>
                   {e.message}
                 </span>
-                <form action={acknowledgeEventAction}>
-                  <input type="hidden" name="eventId" value={e.id} />
-                  <SubmitButton size="sm" variant="ghost" pendingLabel={t("acking")}>
-                    {t("ack")}
-                  </SubmitButton>
-                </form>
+                <May do="channel:update_settings">
+                  {" "}
+                  <form action={acknowledgeEventAction}>
+                    <input type="hidden" name="eventId" value={e.id} />
+                    <SubmitButton size="sm" variant="ghost" pendingLabel={t("acking")}>
+                      {t("ack")}
+                    </SubmitButton>
+                  </form>
+                </May>
               </li>
             ))}
           </ul>

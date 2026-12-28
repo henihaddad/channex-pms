@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { orgBrand, orgForBooking } from "@/server/booking-engine";
 import { SiteMain } from "@/components/site";
@@ -20,7 +21,8 @@ export default async function ConfirmedPage({
   const sp = await searchParams;
   const t = await getTranslations("book");
   const orgId = await orgForBooking(bookingId);
-  const org = orgId ? await orgBrand(orgId) : null;
+  if (!orgId) notFound();
+  const org = await orgBrand(orgId);
   const embed = Boolean(sp.embed);
   return (
     <>

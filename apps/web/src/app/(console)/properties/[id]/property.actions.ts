@@ -6,8 +6,11 @@ import {
   averageDailyRateMinor,
   guideCompleteness,
   Id,
+  Money,
   normaliseSections,
   occupancyBps,
+  parseMinor,
+  parsePercentBps,
   propertyAttention,
   sectionWritten,
   type GuideSection,
@@ -18,6 +21,7 @@ import {
   DrizzleChannelRepository,
   DrizzlePropertyRepository,
   DrizzleRateImportRepository,
+  DrizzleSmartPricingRepository,
   rawRows,
   sql,
   type ConnectionRow,
@@ -26,11 +30,26 @@ import {
   type PropertyOverviewExtras,
   type PropertyVitals,
   type RateImportSettings,
+  type SmartPricingPlan,
 } from "@pms/db";
-import { markAllPending, queueAriPush, reopenProvisioningForPlans } from "@pms/jobs";
+import {
+  followCheckInSettings,
+  markAllPending,
+  queueAriPush,
+  reopenProvisioningForPlans,
+} from "@pms/jobs";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
+import { propertyCurrency } from "@/server/owners";
+
+/** The plan of a home that smart pricing works on, or its first one while it is switched off. */
+function smartAt(
+  plans: SmartPricingPlan[],
+): { ratePlanId: string; mode: SmartPricingPlan["settings"]["mode"] } | null {
+  const plan = plans.find((p) => p.settings.mode !== "off") ?? plans[0];
+  return plan ? { ratePlanId: plan.ratePlanId, mode: plan.settings.mode } : null;
+}
 
 const byProperty = {
   scope: "property" as const,
@@ -70,7 +89,11 @@ export interface PropertyOverview {
   attention: PropertyAttention;
   inventory: PortfolioInventory;
   extras: PropertyOverviewExtras;
+  /** Who arrives, whose it is and who cleans take a right of their own; without it the part is empty. */
+  shows: { bookings: boolean; owner: boolean; cleaning: boolean };
   pricing: RateImportSettings;
+  /** Where smart pricing is set up for this home, and what it does there. */
+  smart: ReturnType<typeof smartAt>;
   /** The guide in the locale with the most written, for the content list. */
   guide: { published: boolean; written: number; total: number; houseRules: boolean } | null;
 }
@@ -99,6 +122,12 @@ export const loadPropertyOverview = withPermission<[string], PropertyOverview>(
       .sort(
         (a, b) => Number(b.published) - Number(a.published) || b.done.written - a.done.written,
       )[0];
+    const extras = await repo.overviewExtras(id, today);
+    const shows = {
+      bookings: ctx.may("booking:read"),
+      owner: ctx.may("owner:read"),
+      cleaning: ctx.may("turnover:read"),
+    };
     return {
       today,
       vitals,
@@ -111,8 +140,17 @@ export const loadPropertyOverview = withPermission<[string], PropertyOverview>(
         provisioningError: p.error,
       }),
       inventory: await repo.inventory(today, id),
-      extras: await repo.overviewExtras(id, today),
+      extras: {
+        ...extras,
+        nextArrival: shows.bookings ? extras.nextArrival : null,
+        owner: shows.owner ? extras.owner : null,
+        cleaner: shows.cleaning ? extras.cleaner : null,
+      },
+      shows,
       pricing: await new DrizzleRateImportRepository(ctx.tx, ctx.orgId).get(id),
+      smart: smartAt(
+        await new DrizzleSmartPricingRepository(ctx.tx, ctx.orgId).plans({ propertyId: id }),
+      ),
       guide: best
         ? {
             published: best.published,
@@ -133,6 +171,7 @@ const detailsSchema = z.object({
   street: z.string().trim().max(200),
   postcode: z.string().trim().max(20),
   city: z.string().trim().max(100),
+  country: z.string().regex(/^(?:[A-Z]{2})?$/),
   checkInTime: z.string().regex(/^\d{2}:\d{2}$/),
   checkOutTime: z.string().regex(/^\d{2}:\d{2}$/),
 });
@@ -150,9 +189,14 @@ export const updateDetailsAction = withPermission<[FormData], void>(
     if (!p.success)
       throw new HttpProblem(422, "invalid", p.error.issues.map((i) => i.message).join("; "));
     const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
-    const { propertyId, title, street, postcode, city, checkInTime, checkOutTime } = p.data;
-    await repo.updateDetails(propertyId, { title, address: { street, postcode, city } });
+    const { propertyId, title, street, postcode, city, country, checkInTime, checkOutTime } =
+      p.data;
+    const address = { street, postcode, city, ...(country ? { country } : {}) };
+    await repo.updateDetails(propertyId, { title, address });
     await repo.setHouseTimes(propertyId, { checkInTime, checkOutTime }, () => Id.next());
+    // another country has another law about its guests
+    const { clock, crypto } = await container();
+    await followCheckInSettings({ clock, crypto }, ctx.tx, ctx.orgId);
     revalidatePath(`/properties/${propertyId}`);
     revalidatePath("/properties");
   },
@@ -164,7 +208,7 @@ const derivedSchema = z.object({
   title: z.string().min(1),
   kind: z.enum(["percent", "amount"]),
   direction: z.enum(["increase", "decrease"]),
-  value: z.coerce.number().min(0),
+  value: z.string().trim().min(1).max(20),
 });
 
 /** Derived rate plan (spec 06 §6.1, INV-6): seeded from the parent for the whole horizon, then follows every parent edit. */
@@ -179,18 +223,20 @@ export const addDerivedPlanAction = withPermission<[FormData], void>(
     const p = derivedSchema.safeParse(Object.fromEntries(fd.entries()));
     if (!p.success)
       throw new HttpProblem(422, "invalid", p.error.issues.map((i) => i.message).join("; "));
+    // typed as a percentage or an amount in the property's currency; kept in basis points or minor units
+    const value =
+      p.data.kind === "percent"
+        ? parsePercentBps(p.data.value)
+        : parseMinor(p.data.value, Money.exponent(await propertyCurrency(ctx, p.data.propertyId)));
+    if (value === null)
+      throw new HttpProblem(422, "invalid", "The percentage or amount is unreadable");
     try {
       await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).addDerivedRatePlan({
         id: Id.next(),
         propertyId: p.data.propertyId,
         parentRatePlanId: p.data.parentRatePlanId,
         title: p.data.title,
-        // typed as a percentage or an amount in the property's currency; stored in basis points or minor units
-        option: {
-          kind: p.data.kind,
-          direction: p.data.direction,
-          value: Math.round(p.data.value * 100),
-        },
+        option: { kind: p.data.kind, direction: p.data.direction, value },
       });
     } catch (e) {
       if (e instanceof RangeError) throw new HttpProblem(422, "derivation", e.message);
@@ -268,8 +314,9 @@ export const forceResyncAction = withPermission<[FormData], void>(
     const propertyId = String(fd.get("propertyId"));
     // plans the provider does not hold yet are created by the setup sweep; the push follows
     await reopenProvisioningForPlans(ctx.tx, ctx.orgId, propertyId);
-    await markAllPending(ctx.tx, propertyId);
-    await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "force_resync");
+    const now = Date.now();
+    await markAllPending(ctx.tx, propertyId, now);
+    await queueAriPush(ctx.tx, ctx.orgId, propertyId, now, "force_resync");
     revalidatePath(`/properties/${propertyId}`);
     revalidatePath("/sync-health");
   },

@@ -1,6 +1,11 @@
 import {
+  ALERT_DEFAULTS,
+  byCharacter,
   cancellationSpike,
   channelMix,
+  csvCell,
+  DAY_BEGINS_AT,
+  dayIn,
   kpis,
   lowOccupancy,
   median,
@@ -21,11 +26,17 @@ import {
   type KpiSet,
   type LocalDate,
   type Mailer,
+  type NearNight,
 } from "@pms/core";
 import {
   asSystem,
+  dayThere,
   DrizzleAnalyticsRepository,
   DrizzleMessagingRepository,
+  listingsBehind,
+  onDaysThere,
+  portfolioToday,
+  portfolioZone,
   rawRows,
   sql,
   withoutTenant,
@@ -33,6 +44,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { eachOrg, oneByOne, orgsWithListings } from "./each-org.js";
 import { pdfDataUri, textPdf } from "./statement-pdf.js";
 
 export interface AnalyticsDeps {
@@ -62,34 +74,73 @@ export async function rollup(
   return run((tx) => repoFor(tx, orgId).rebuild(from, to));
 }
 
+/** What the figures cover: the last 45 days are restated every night, 400 days ahead are drafted. */
+const WINDOW = { pastDays: 45, futureDays: 400 };
+/** Reports look back three years, so nothing older is worked out. */
+const HISTORY_DAYS = 1_100;
+/** Statements of the last year or so are held against the figures. */
+const STATEMENT_DAYS = 400;
+
+/**
+ * The figures of an organization brought up to date, for all its listings or for some: the usual
+ * window, and further back when a stay from before it came along with a new channel or was changed.
+ */
+export async function restate(
+  deps: Pick<AnalyticsDeps, "db" | "clock">,
+  orgId: string,
+  opts: { propertyIds?: readonly string[]; window?: { pastDays: number; futureDays: number } } = {},
+  run: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T> = (fn) => asSystem(deps.db, orgId, fn),
+): Promise<{ nights: number; bookings: number; days: number }> {
+  const { pastDays, futureDays } = opts.window ?? WINDOW;
+  return run(async (tx) => {
+    const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
+    const repo = repoFor(tx, orgId);
+    const usual = shiftDate(today, -pastDays);
+    const oldest = await repo.oldestToRestate(
+      today,
+      shiftDate(today, -HISTORY_DAYS),
+      opts.propertyIds,
+    );
+    return repo.rebuild(
+      oldest !== null && oldest < usual ? oldest : usual,
+      shiftDate(today, futureDays),
+      opts.propertyIds,
+    );
+  });
+}
+
 /** The nightly run (spec 11 §11.5): the last 45 days restated, the next 400 drafted, for every org. */
 export async function nightlyRollups(
   deps: AnalyticsDeps,
   orgId?: string,
-  window: { pastDays: number; futureDays: number } = { pastDays: 45, futureDays: 400 },
+  window: { pastDays: number; futureDays: number } = WINDOW,
 ): Promise<{ orgs: number; days: number }> {
-  const orgs = orgId
-    ? [orgId]
-    : (
-        await withoutTenant(deps.db, (tx) =>
-          rawRows<{ id: string }>(
-            tx,
-            sql`select distinct org_id as id from property where archived_at is null`,
-          ),
-        )
-      ).map((r) => r.id);
-  const today = deps.clock.today("UTC").toString();
-  let days = 0;
-  for (const org of orgs) {
-    const r = await rollup(
-      deps,
-      org,
-      shiftDate(today, -window.pastDays),
-      shiftDate(today, window.futureDays),
-    );
-    days += r.days;
-  }
-  return { orgs: orgs.length, days };
+  const orgs = orgId ? [orgId] : await orgsWithListings(deps.db);
+  const done = await eachOrg(deps.log, "rollups.nightly", orgs, (org) =>
+    restate(deps, org, { window }),
+  );
+  return { orgs: done.length, days: done.reduce((n, r) => n + r.days, 0) };
+}
+
+/**
+ * Every quarter of an hour: the listings where something happened since their figures were worked
+ * out, so that a booking of this morning is in the report of this morning.
+ */
+export async function freshRollups(
+  deps: AnalyticsDeps,
+  orgId?: string,
+): Promise<{ orgs: number; listings: number }> {
+  // the most forward clock there is: every listing has figures for the day that begins there
+  const day = deps.clock.today(DAY_BEGINS_AT).toString();
+  const behind = new Map<string, string[]>();
+  for (const l of await withoutTenant(deps.db, (tx) => listingsBehind(tx, day, orgId)))
+    behind.set(l.orgId, [...(behind.get(l.orgId) ?? []), l.propertyId]);
+  const done = await eachOrg(deps.log, "rollups.fresh", [...behind.keys()], async (org) => {
+    const propertyIds = behind.get(org) ?? [];
+    await restate(deps, org, { propertyIds });
+    return propertyIds.length;
+  });
+  return { orgs: done.length, listings: done.reduce((n, k) => n + k, 0) };
 }
 
 /** The SnapshotSource the nightly on-the-books job has been waiting for since M0 (RLS scopes the org). */
@@ -176,25 +227,22 @@ export async function computeAlerts(
   deps: AnalyticsDeps,
   orgId: string,
 ): Promise<{ raised: number; resolved: number }> {
-  const today = deps.clock.today("UTC").toString();
   const nowIso = deps.clock.now().toString();
   return asSystem(deps.db, orgId, async (tx) => {
     const repo = repoFor(tx, orgId);
+    const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
     const candidates: AlertCandidate[] = [];
-    const byProperty = new Map<
-      string,
-      {
-        propertyTitle: string;
-        nights: Array<{ date: string; occupancyBps: number | null; daysOut: number }>;
-      }
-    >();
-    for (const d of await repo.nearDates(today, 8)) {
-      const e = byProperty.get(d.propertyId) ?? { propertyTitle: d.propertyTitle, nights: [] };
-      e.nights.push({ date: d.date, occupancyBps: d.occupancyBps, daysOut: d.daysOut });
-      byProperty.set(d.propertyId, e);
+    const near = new Map<string, Parameters<typeof lowOccupancy>[0] & { nights: NearNight[] }>();
+    for (const { propertyId, propertyTitle, rooms, ...night } of await repo.nearDates(
+      today,
+      ALERT_DEFAULTS.lowOccupancyNights,
+    )) {
+      const home = near.get(propertyId) ?? { propertyId, propertyTitle, rooms, nights: [] };
+      home.nights.push(night);
+      near.set(propertyId, home);
     }
-    for (const [propertyId, e] of byProperty) {
-      const c = lowOccupancy({ propertyId, ...e });
+    for (const home of near.values()) {
+      const c = lowOccupancy(home);
       if (c) candidates.push(c);
     }
     for (const ch of await repo.channelSilence()) {
@@ -218,7 +266,7 @@ export async function computeAlerts(
       const c = reviewScoreDrop(r);
       if (c) candidates.push(c);
     }
-    for (const r of await repo.statementReconciliation()) {
+    for (const r of await repo.statementReconciliation(shiftDate(today, -STATEMENT_DAYS))) {
       const c = statementMismatch(r);
       if (c) candidates.push(c);
     }
@@ -243,40 +291,37 @@ export async function computeAlerts(
   });
 }
 
+/** Every hour (`alerts.compute`). */
 export async function computeAlertsForAll(
   deps: AnalyticsDeps,
 ): Promise<{ raised: number; resolved: number }> {
-  const orgs = (
-    await withoutTenant(deps.db, (tx) =>
-      rawRows<{ id: string }>(
-        tx,
-        sql`select distinct org_id as id from property where archived_at is null`,
-      ),
-    )
-  ).map((r) => r.id);
-  const out = { raised: 0, resolved: 0 };
-  for (const org of orgs) {
-    const r = await computeAlerts(deps, org);
-    out.raised += r.raised;
-    out.resolved += r.resolved;
-  }
-  return out;
+  const done = await eachOrg(deps.log, "alerts.compute", await orgsWithListings(deps.db), (org) =>
+    computeAlerts(deps, org),
+  );
+  return {
+    raised: done.reduce((n, r) => n + r.raised, 0),
+    resolved: done.reduce((n, r) => n + r.resolved, 0),
+  };
 }
 
-/** The statement-to-report reconciliation job (spec 11 §11.3): mismatches become critical alerts. */
+/**
+ * The statement-to-report reconciliation job (spec 11 §11.3): a mismatch becomes a critical alert, a
+ * stay that `changed` after its statement went out a piece of news.
+ */
 export async function reconcileStatements(
   deps: AnalyticsDeps,
   orgId: string,
-): Promise<{ checked: number; mismatches: number }> {
-  const today = deps.clock.today("UTC").toString();
+): Promise<{ checked: number; mismatches: number; changed: number }> {
   return asSystem(deps.db, orgId, async (tx) => {
     const repo = repoFor(tx, orgId);
-    const rows = await repo.statementReconciliation();
-    const bad = rows
+    const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
+    const rows = await repo.statementReconciliation(shiftDate(today, -STATEMENT_DAYS));
+    const differ = rows
       .map((r) => statementMismatch(r))
       .filter((c): c is AlertCandidate => c !== null);
-    await repo.raise(bad, today);
-    return { checked: rows.length, mismatches: bad.length };
+    await repo.raise(differ, today);
+    const mismatches = differ.filter((c) => c.severity === "critical").length;
+    return { checked: rows.length, mismatches, changed: differ.length - mismatches };
   });
 }
 
@@ -288,6 +333,8 @@ export interface ReportDefinition {
   group: "commercial" | "operational" | "financial" | "guest";
   /** Which permission gates it in the console. */
   permission: "report:read" | "report:read_financial";
+  /** A report that lists bookings or statements one by one is for whoever may read those. */
+  lists?: "booking:read" | "statement:read";
   description: string;
 }
 
@@ -332,6 +379,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     name: "Arrivals manifest",
     group: "operational",
     permission: "report:read",
+    lists: "booking:read",
     description: "Who arrives on a date, with unit and channel.",
   },
   {
@@ -339,6 +387,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     name: "Departures manifest",
     group: "operational",
     permission: "report:read",
+    lists: "booking:read",
     description: "Who leaves on a date.",
   },
   {
@@ -346,6 +395,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     name: "In-house manifest",
     group: "operational",
     permission: "report:read",
+    lists: "booking:read",
     description: "Who is staying on a date.",
   },
   {
@@ -360,6 +410,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     name: "Unmapped booking history",
     group: "operational",
     permission: "report:read",
+    lists: "booking:read",
     description: "Bookings that arrived without a mapping.",
   },
   {
@@ -374,6 +425,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     name: "Commission reconciliation",
     group: "financial",
     permission: "report:read_financial",
+    lists: "booking:read",
     description: "Reported vs estimated commission per booking.",
   },
   {
@@ -388,6 +440,7 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     name: "Owner statement register",
     group: "financial",
     permission: "report:read_financial",
+    lists: "statement:read",
     description: "Every statement with its reconciliation to the revenue report.",
   },
   {
@@ -412,6 +465,14 @@ export const REPORT_CATALOGUE: ReportDefinition[] = [
     description: "First-response medians per property and channel.",
   },
 ];
+
+/** Every right a report takes: on the screen, as a file and in a schedule. */
+export function reportRights(
+  key: string,
+): Array<ReportDefinition["permission"] | NonNullable<ReportDefinition["lists"]>> {
+  const def = REPORT_CATALOGUE.find((r) => r.key === key);
+  return def ? [def.permission, ...(def.lists ? [def.lists] : [])] : ["report:read"];
+}
 
 export interface ReportResult {
   key: string;
@@ -447,7 +508,7 @@ const rowOf = (f: DailyFact & { propertyId?: string }, currency: string) => {
 export async function runReport(
   tx: Tx,
   orgId: string,
-  crypto: Crypto,
+  { crypto, clock }: { crypto: Crypto; clock: Clock },
   key: string,
   f: ReportFilters,
 ): Promise<ReportResult> {
@@ -455,7 +516,7 @@ export async function runReport(
   const def = REPORT_CATALOGUE.find((r) => r.key === key);
   if (!def) throw new Error(`unknown report ${key}`);
   const ids = f.propertyId ? [f.propertyId] : null;
-  const generatedAt = new Date().toISOString();
+  const generatedAt = clock.now().toString();
   const base = {
     key,
     name: def.name,
@@ -482,26 +543,28 @@ export async function runReport(
           "room_revenue",
           "total_revenue",
         ],
-        rows: [...byDate.entries()].sort().map(([date, fs]) =>
-          rowOf(
-            {
-              ...kpis(fs),
-              date,
-              roomsAvailable: kpis(fs).roomsAvailable,
-              roomsSold: kpis(fs).roomsSold,
-              roomRevenueMinor: kpis(fs).roomRevenueMinor,
-              totalRevenueMinor: kpis(fs).totalRevenueMinor,
-              commissionMinor: 0,
-              withheldTaxMinor: 0,
-              bookingsCreated: 0,
-              cancellations: 0,
-              arrivals: 0,
-              noShows: 0,
-              directNights: 0,
-            },
-            currency,
+        rows: [...byDate.entries()]
+          .sort(([a], [b]) => byCharacter(a, b))
+          .map(([date, fs]) =>
+            rowOf(
+              {
+                ...kpis(fs),
+                date,
+                roomsAvailable: kpis(fs).roomsAvailable,
+                roomsSold: kpis(fs).roomsSold,
+                roomRevenueMinor: kpis(fs).roomRevenueMinor,
+                totalRevenueMinor: kpis(fs).totalRevenueMinor,
+                commissionMinor: 0,
+                withheldTaxMinor: 0,
+                bookingsCreated: 0,
+                cancellations: 0,
+                arrivals: 0,
+                noShows: 0,
+                directNights: 0,
+              },
+              currency,
+            ),
           ),
-        ),
       };
     }
     case "kpi_summary": {
@@ -544,7 +607,7 @@ export async function runReport(
       };
     }
     case "pace_pickup": {
-      const today = f.date ?? generatedAt.slice(0, 10);
+      const today = f.date ?? dayIn(generatedAt, await portfolioZone(tx, orgId));
       const rows: ReportResult["rows"] = [];
       let m = new Date(`${f.from.slice(0, 7)}-01T00:00:00Z`);
       while (m.toISOString().slice(0, 10) < f.to) {
@@ -593,7 +656,7 @@ export async function runReport(
                   : d <= 60
                     ? "31-60"
                     : "61+";
-      const channels = [...new Set(leads.map((l) => l.channel))].sort();
+      const channels = [...new Set(leads.map((l) => l.channel))].sort(byCharacter);
       return {
         ...base,
         basis: "bookings by booked date",
@@ -688,7 +751,7 @@ export async function runReport(
     case "sync_health_history": {
       const rows = await rawRows<{ day: string; property: string; kind: string; n: number }>(
         tx,
-        sql`select e.created_at::date::text as day, p.title as property, e.kind, count(*)::int as n from channel_event e join property p on p.id = e.property_id where e.org_id = ${orgId} and e.created_at >= ${f.from} and e.created_at < ${f.to} ${f.propertyId ? sql`and e.property_id = ${f.propertyId}` : sql``} group by 1, 2, 3 order by 1 desc, 2`,
+        sql`select ${dayThere(sql`e.created_at`)}::text as day, p.title as property, e.kind, count(*)::int as n from channel_event e join property p on p.id = e.property_id where e.org_id = ${orgId} and ${onDaysThere(sql`e.created_at`, f.from, f.to)} ${f.propertyId ? sql`and e.property_id = ${f.propertyId}` : sql``} group by 1, 2, 3 order by 1 desc, 2`,
       ).catch(() => []);
       return {
         ...base,
@@ -706,7 +769,7 @@ export async function runReport(
         state: string;
       }>(
         tx,
-        sql`select b.created_at::date::text as day, p.title as property, b.ota_name as channel, b.ota_reservation_code as code, b.mapping_state as state from booking b join property p on p.id = b.property_id where b.org_id = ${orgId} and (b.mapping_state <> 'mapped' or exists (select 1 from booking_revision r where r.booking_id = b.id and r.revision_type = 'new' and r.normalised->'rooms'->0->>'roomTypeId' is null)) and b.created_at >= ${f.from} and b.created_at < ${f.to} ${scope} order by b.created_at desc`,
+        sql`select ${dayThere(sql`b.created_at`)}::text as day, p.title as property, b.ota_name as channel, b.ota_reservation_code as code, b.mapping_state as state from booking b join property p on p.id = b.property_id where b.org_id = ${orgId} and (b.mapping_state <> 'mapped' or exists (select 1 from booking_revision r where r.booking_id = b.id and r.revision_type = 'new' and r.normalised->'rooms'->0->>'roomTypeId' is null)) and ${onDaysThere(sql`b.created_at`, f.from, f.to)} ${scope} order by b.created_at desc`,
       );
       return {
         ...base,
@@ -784,7 +847,7 @@ export async function runReport(
         currency: string;
       }>(
         tx,
-        sql`select i.number, i.kind, i.issued_at::date::text as issued, p.title as property, i.total_minor as total, i.currency from invoice i join property p on p.id = i.property_id where i.org_id = ${orgId} and i.issued_at >= ${f.from} and i.issued_at < ${f.to} ${f.propertyId ? sql`and i.property_id = ${f.propertyId}` : sql``} order by i.issued_at`,
+        sql`select i.number, i.kind, ${dayThere(sql`i.issued_at`)}::text as issued, p.title as property, i.total_minor as total, i.currency from invoice i join property p on p.id = i.property_id where i.org_id = ${orgId} and ${onDaysThere(sql`i.issued_at`, f.from, f.to)} ${f.propertyId ? sql`and i.property_id = ${f.propertyId}` : sql``} order by i.issued_at`,
       ).catch(() => []);
       return {
         ...base,
@@ -800,7 +863,7 @@ export async function runReport(
       };
     }
     case "owner_statement_register": {
-      const rec = await repo.statementReconciliation();
+      const rec = await repo.statementReconciliation(f.from);
       const rows = await rawRows<{
         id: string;
         owner: string;
@@ -837,7 +900,13 @@ export async function runReport(
             money(Number(r.net), r.currency),
             x ? money(x.statementMinor, r.currency) : "",
             x ? money(x.reportMinor, r.currency) : "",
-            x ? (x.statementMinor === x.reportMinor ? "yes" : "NO") : "n/a",
+            x
+              ? x.statementMinor === x.reportMinor
+                ? "yes"
+                : x.follows
+                  ? "next statement"
+                  : "NO"
+              : "n/a",
           ];
         }),
       };
@@ -876,7 +945,7 @@ export async function runReport(
         n: number;
       }>(
         tx,
-        sql`select to_char(r.inserted_at, 'YYYY-MM') as month, p.title as property, r.ota, round(avg(r.rating)::numeric, 2) as avg, count(*)::int as n from review r join property p on p.id = r.property_id where r.org_id = ${orgId} and r.inserted_at >= ${f.from} and r.inserted_at < ${f.to} ${f.propertyId ? sql`and r.property_id = ${f.propertyId}` : sql``} group by 1, 2, 3 order by 1 desc, 2`,
+        sql`select to_char(${dayThere(sql`r.inserted_at`)}, 'YYYY-MM') as month, p.title as property, r.ota, round(avg(r.rating)::numeric, 2) as avg, count(*)::int as n from review r join property p on p.id = r.property_id where r.org_id = ${orgId} and ${onDaysThere(sql`r.inserted_at`, f.from, f.to)} ${f.propertyId ? sql`and r.property_id = ${f.propertyId}` : sql``} group by 1, 2, 3 order by 1 desc, 2`,
       );
       return {
         ...base,
@@ -905,9 +974,10 @@ export async function runReport(
 }
 
 export function toCsv(r: ReportResult): string {
+  // quotes only where they are needed: numbers and dates stay bare, as in every report so far
   const esc = (v: string | number | null) => {
-    const s = v === null ? "" : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    const cell = csvCell(v);
+    return /^"[^",\n\r]*"$/.test(cell) ? cell.slice(1, -1) : cell;
   };
   return (
     [
@@ -936,7 +1006,13 @@ export function toPdf(r: ReportResult): Uint8Array {
   );
 }
 
-/** Scheduled email reports (spec 11 §11.3): due schedules run against their filters and go out as CSV or PDF. */
+/** Reports are in the mailbox when people begin their day. */
+const MORNING = 7;
+
+/**
+ * Scheduled email reports (spec 11 §11.3), looked at every hour: from seven in the morning at the
+ * listings, schedules that are due run against their filters and go out as CSV or PDF.
+ */
 export async function sendScheduledReports(deps: AnalyticsDeps, orgId?: string): Promise<number> {
   const orgs = orgId
     ? [orgId]
@@ -944,54 +1020,82 @@ export async function sendScheduledReports(deps: AnalyticsDeps, orgId?: string):
         await withoutTenant(deps.db, (tx) =>
           rawRows<{ id: string }>(
             tx,
-            sql`select distinct org_id as id from report_schedule where enabled`,
+            sql`select distinct org_id as id from report_schedule where enabled order by 1`,
           ),
         )
       ).map((r) => r.id);
-  const today = deps.clock.today("UTC").toString();
-  let sent = 0;
-  for (const org of orgs) {
-    const due = await asSystem(deps.db, org, async (tx) =>
-      (await repoFor(tx, org).schedules()).filter(
-        (s) => s.enabled && isDue(s.cadence, s.lastSentAt, today),
-      ),
-    );
-    for (const sch of due) {
-      const window = sch.cadence === "daily" ? 1 : sch.cadence === "weekly" ? 7 : 30;
-      const filters = {
-        from: shiftDate(today, -window),
-        to: today,
-        ...(sch.filters as Partial<ReportFilters>),
+  const sent = await eachOrg(deps.log, "reports.scheduled", orgs, async (org) => {
+    const { today, due } = await asSystem(deps.db, org, async (tx) => {
+      const zone = await portfolioZone(tx, org);
+      const day = deps.clock.today(zone).toString();
+      if (deps.clock.now().toZonedDateTimeISO(zone).hour < MORNING) return { today: day, due: [] };
+      const all = await repoFor(tx, org).schedules();
+      return {
+        today: day,
+        due: all.filter(
+          (s) => s.enabled && isDue(s.cadence, s.lastSentAt && dayThen(s.lastSentAt, zone), day),
+        ),
       };
-      const result = await asSystem(deps.db, org, (tx) =>
-        runReport(tx, org, deps.crypto, sch.reportKey, filters),
-      );
-      const attachment =
-        sch.format === "pdf"
-          ? pdfDataUri(toPdf(result))
-          : `data:text/csv;base64,${Buffer.from(toCsv(result)).toString("base64")}`;
-      for (const to of sch.recipients)
-        await deps.mailer.send({
-          to,
-          template: "scheduled_report",
-          locale: "en",
-          params: {
-            name: sch.name,
-            report: result.name,
-            rows: String(result.rows.length),
-            attachment,
-          },
-        });
-      await asSystem(deps.db, org, (tx) => repoFor(tx, org).markScheduleSent(sch.id));
-      sent++;
-    }
-  }
-  return sent;
+    });
+    const done = await oneByOne(
+      due,
+      (sch) => sendReport(deps, org, sch, today),
+      (sch, err) => {
+        deps.log.error({ orgId: org, scheduleId: sch.id, err }, "reports.scheduled.failed");
+      },
+    );
+    return done.length;
+  });
+  return sent.reduce((n, k) => n + k, 0);
 }
 
-function isDue(cadence: string, lastSentAt: string | null, today: string): boolean {
-  if (!lastSentAt) return true;
-  const last = lastSentAt.slice(0, 10);
+async function sendReport(
+  deps: AnalyticsDeps,
+  orgId: string,
+  sch: Awaited<ReturnType<DrizzleAnalyticsRepository["schedules"]>>[number],
+  today: string,
+): Promise<void> {
+  const window = sch.cadence === "daily" ? 1 : sch.cadence === "weekly" ? 7 : 30;
+  const filters = {
+    from: shiftDate(today, -window),
+    to: today,
+    ...(sch.filters as Partial<ReportFilters>),
+  };
+  const result = await asSystem(deps.db, orgId, (tx) =>
+    runReport(tx, orgId, deps, sch.reportKey, filters),
+  );
+  const attachment =
+    sch.format === "pdf"
+      ? pdfDataUri(toPdf(result))
+      : `data:text/csv;base64,${Buffer.from(toCsv(result)).toString("base64")}`;
+  // an address that takes no mail keeps nobody else from theirs, and nobody gets it twice
+  await oneByOne(
+    sch.recipients,
+    (to) =>
+      deps.mailer.send({
+        to,
+        template: "scheduled_report",
+        locale: "en",
+        params: {
+          name: sch.name,
+          report: result.name,
+          rows: String(result.rows.length),
+          attachment,
+        },
+      }),
+    (_, err) => {
+      deps.log.error({ orgId, scheduleId: sch.id, err }, "reports.scheduled.undelivered");
+    },
+  );
+  await asSystem(deps.db, orgId, (tx) => repoFor(tx, orgId).markScheduleSent(sch.id));
+}
+
+/** The day of a moment as the database writes it ("2026-12-28 05:00:00+00"). */
+const dayThen = (moment: string, zone: string): string =>
+  dayIn(new Date(moment).toISOString(), zone);
+
+function isDue(cadence: string, last: string | null, today: string): boolean {
+  if (!last) return true;
   const days = Math.round((Date.parse(today) - Date.parse(last)) / 86_400_000);
   return cadence === "daily" ? days >= 1 : cadence === "weekly" ? days >= 7 : days >= 28;
 }

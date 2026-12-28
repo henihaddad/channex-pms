@@ -1,6 +1,10 @@
 export {
   WEEKDAYS,
   RESTRICTION_FIELDS,
+  NO_RULE,
+  settled,
+  toTell,
+  inForce,
   DEFAULT_BATCH_LIMITS,
   computeAvailable,
   nextSyncState,
@@ -14,6 +18,14 @@ export {
   type AvailabilityEntry,
   type BatchLimits,
 } from "./ari.js";
+export {
+  availableOn,
+  combineProblem,
+  connectedListings,
+  type CombineProblem,
+  type OwnTaken,
+  type Part,
+} from "./combined.js";
 export {
   cellKey,
   type AriCellStore,
@@ -31,6 +43,7 @@ export {
   type RatePlanNode,
 } from "./derive.js";
 export { expandOccupancyRates, type OccupancyPricing } from "./occupancy-pricing.js";
+export { alreadyBack, beforeChange, nightChange, type NightChange } from "./history.js";
 export {
   planBulkUpdate,
   applyOps,

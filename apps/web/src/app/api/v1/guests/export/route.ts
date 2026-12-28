@@ -1,4 +1,6 @@
+import { csvLine, Money } from "@pms/core";
 import { DrizzleReservationRepository } from "@pms/db";
+import { portfolioToday } from "@/server/today";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
@@ -11,16 +13,15 @@ export const GET = withPermission.route<Record<string, never>>(
   { scope: "organization", input: () => ({}), subject: () => ({ kind: "export", id: "guests" }) },
   async (ctx) => {
     const c = await container();
-    const today = c.clock.today("UTC").toString();
+    const today = (await portfolioToday(ctx)).toString();
     const repo = new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto);
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = [
       "name,email,phone,country,language,stays,properties,lifetime value,booked via,marketing consent",
     ];
     for (const g of await repo.guestList(today)) {
       const pii = await repo.guestPii(g.id);
       lines.push(
-        [
+        csvLine([
           g.name,
           pii?.email,
           pii?.phone,
@@ -28,12 +29,12 @@ export const GET = withPermission.route<Record<string, never>>(
           g.language,
           g.stays,
           g.properties.join("; "),
-          g.value.map((v) => `${v.currency} ${(v.amountMinor / 100).toFixed(2)}`).join("; "),
+          g.value
+            .map((v) => `${v.currency} ${Money.of(v.amountMinor, v.currency).toDecimalString()}`)
+            .join("; "),
           g.channels.join("; "),
           g.consent ? "yes" : "no",
-        ]
-          .map(esc)
-          .join(","),
+        ]),
       );
     }
     return new Response(lines.join("\n"), {

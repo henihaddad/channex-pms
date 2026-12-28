@@ -5,6 +5,7 @@ import {
   TransientError,
   ValidationError,
   ContractError,
+  inForce,
   type AdapterDescriptor,
   type AriQuery,
   type AriSnapshot,
@@ -14,6 +15,7 @@ import {
   type BookingRevisionPayload,
   type CallMeta,
   type ChannelSpec,
+  type ChannelMarkup,
   type ChannelUpdate,
   type RemoteChannel,
   type AirbnbConnectionLinkSpec,
@@ -83,6 +85,23 @@ export interface FaultPlan {
   rules: FaultRule[];
 }
 
+type Refusal = { reason: string; field: string };
+
+/** What Channex refuses in an entry of POST /restrictions (docs: ari), the first reason it finds. */
+function refusedValue(e: RestrictionEntry): Refusal | undefined {
+  for (const [field, value] of Object.entries(e))
+    if (value === null)
+      return { field, reason: `${field}: Should be a non null value or not existed field` };
+  if (e.rate !== undefined && e.rate < 0)
+    return { field: "rate", reason: "rate: must be greater than 0" };
+  for (const field of ["minStay", "minStayArrival", "minStayThrough"] as const)
+    if (e[field] !== undefined && e[field] < 1)
+      return { field, reason: `${field}: must be greater than 0` };
+  if (e.maxStay !== undefined && e.maxStay < 0)
+    return { field: "maxStay", reason: "maxStay: must be greater than or equal to 0" };
+  return undefined;
+}
+
 /** Everything the fake has seen and done: the oracle for the chaos runner. */
 export interface Ledger {
   emitted: BookingRevisionPayload[];
@@ -99,6 +118,7 @@ export interface Ledger {
   propertySettings: Array<{ propertyId: string; settings: Record<string, unknown> }>;
   /** PUT /channels/{id} calls: the mapping or settings sets we replaced on the provider. */
   channelUpdates: Array<{ channelId: string; changes: ChannelUpdate }>;
+  channelMarkups: Array<{ channelId: string; markups: ChannelMarkup[] }>;
   /** DELETE /channels/{id} calls. */
   channelDeletes: string[];
   calls: Array<{ op: string; dedupeKey: string; outcome: "ok" | FaultKind }>;
@@ -161,6 +181,10 @@ export interface BookingSpec {
   otaName?: string;
   paymentCollect?: "property" | "ota";
   paymentType?: "credit_card" | "bank_transfer";
+  /** What the channel says besides the price of the nights, in minor units. */
+  taxes?: BookingRevisionPayload["taxes"];
+  services?: BookingRevisionPayload["services"];
+  otaCommission?: number;
 }
 
 /**
@@ -182,6 +206,7 @@ export class FakeProvider implements ConnectivityProvider {
     requestResolutions: [],
     propertySettings: [],
     channelUpdates: [],
+    channelMarkups: [],
     channelDeletes: [],
     calls: [],
   };
@@ -199,7 +224,7 @@ export class FakeProvider implements ConnectivityProvider {
   private readonly liveFeed = new Map<string, LiveFeedEvent & { propertyId: string }>();
   private readonly listingMappings = new Map<
     string,
-    Array<{ id: string; ratePlanId: string; listingId: string }>
+    Array<{ id: string; ratePlanId: string; listingId: string; markupBps?: number }>
   >();
   private readonly pendingWebhooks: WebhookPayload[] = [];
   private readonly threads = new Map<string, FakeThread>();
@@ -210,8 +235,21 @@ export class FakeProvider implements ConnectivityProvider {
   private clock = 0;
   private systemSeq = 1000;
 
-  constructor(readonly plan: FaultPlan = { seed: 1, rules: [] }) {
+  constructor(
+    readonly plan: FaultPlan = { seed: 1, rules: [] },
+    /**
+     * `trusting`: a conversation, a request or a review this memory does not hold is taken to
+     * exist. A development database outlives the process that filled it, and is shared by two of
+     * them; without this every answer to a guest of yesterday would end as "not delivered". Tests
+     * leave it off: there an unknown id is a mistake.
+     */
+    private readonly opts: { trusting?: boolean } = {},
+  ) {
     this.rand = mulberry32(plan.seed);
+  }
+
+  private unknown(message: string, details: Record<string, unknown>): void {
+    if (!this.opts.trusting) throw new ValidationError(message, details);
   }
 
   // ---- fault machinery --------------------------------------------------------------
@@ -374,21 +412,17 @@ export class FakeProvider implements ConnectivityProvider {
 
   async pushRatesAndRestrictions(batch: RestrictionBatch, meta: CallMeta): Promise<PushResult> {
     const fault = this.guard("push.restrictions", meta);
-    const invalid = batch.entries
-      .map((e, i) => ({ e, i }))
-      .filter(
-        ({ e }) =>
-          (e.rate !== undefined && e.rate < 0) || (e.minStay !== undefined && e.minStay < 1),
-      );
-    if (invalid.length === batch.entries.length && batch.entries.length > 0)
-      throw new ValidationError("restrictions.push: every entry invalid", {
-        count: invalid.length,
-      });
-    const { accepted, rejected } = this.partial(
-      batch.entries,
-      fault,
-      new Set(invalid.map((x) => x.i)),
+    const invalid = new Map(
+      batch.entries.flatMap((e, i) => {
+        const why = refusedValue(e);
+        return why ? [[i, why] as const] : [];
+      }),
     );
+    if (invalid.size === batch.entries.length && batch.entries.length > 0)
+      throw new ValidationError("restrictions.push: every entry invalid", {
+        count: invalid.size,
+      });
+    const { accepted, rejected } = this.partial(batch.entries, fault, invalid);
     applyRestrictionEntries(this.ledger.ari, accepted);
     return { accepted: accepted.length, rejected, warnings: [], taskIds: [Id.next()] };
   }
@@ -397,13 +431,13 @@ export class FakeProvider implements ConnectivityProvider {
   private partial<T extends RestrictionEntry | AvailabilityEntry>(
     entries: T[],
     fault: FaultKind | null,
-    alwaysInvalid = new Set<number>(),
+    alwaysInvalid = new Map<number, Refusal>(),
   ): { accepted: T[]; rejected: PushResult["rejected"] } {
     const accepted: T[] = [];
     const rejected: PushResult["rejected"] = [];
     entries.forEach((e, i) => {
-      if (alwaysInvalid.has(i))
-        rejected.push({ index: i, reason: "rate: must be non-negative", field: "rate" });
+      const why = alwaysInvalid.get(i);
+      if (why) rejected.push({ index: i, ...why });
       else if (fault === "partial_422" && i % 2 === 1)
         rejected.push({ index: i, reason: "date: simulated validation error", field: "date" });
       else accepted.push(e);
@@ -422,7 +456,8 @@ export class FakeProvider implements ConnectivityProvider {
     const restrictions: AriSnapshot["restrictions"] = [];
     for (const [k, v] of this.ledger.ari.restrictions) {
       const [ratePlanId, date] = k.split("|") as [string, string];
-      if (inRange(date)) restrictions.push({ ratePlanId, date, ...v });
+      // every rule, also those nobody ever sent, as GET /restrictions answers (docs: ari)
+      if (inRange(date)) restrictions.push({ ratePlanId, date, ...inForce(v) });
     }
     return { availability, restrictions };
   }
@@ -501,6 +536,50 @@ export class FakeProvider implements ConnectivityProvider {
       this.created.set(`channel:${JSON.stringify(next)}`, id);
       break;
     }
+  }
+  async setChannelMarkups(
+    ref: ProviderRef,
+    markups: readonly ChannelMarkup[],
+    meta: CallMeta,
+  ): Promise<{ missing: string[] }> {
+    this.guard("channels.markup", meta);
+    if (this.deletedChannels.has(ref.id))
+      throw new ValidationError("channels.get: Resource Not Found", {
+        op: "channels.get",
+        status: 404,
+      });
+    this.ledger.channelMarkups.push({ channelId: ref.id, markups: [...markups] });
+    const wanted = new Map(markups.map((m) => [m.ratePlanId, m.markupBps]));
+    const held = new Set<string>();
+    const put = <M extends { ratePlanId: string; markupBps?: number }>(m: M): M => {
+      held.add(m.ratePlanId);
+      const bps = wanted.get(m.ratePlanId);
+      return bps === undefined ? m : { ...m, markupBps: bps };
+    };
+    for (const [key, id] of this.created.entries()) {
+      if (id !== ref.id || !key.startsWith("channel:")) continue;
+      const spec = JSON.parse(key.slice("channel:".length)) as ChannelSpec;
+      this.created.delete(key);
+      this.created.set(
+        `channel:${JSON.stringify({ ...spec, mappings: spec.mappings.map(put) })}`,
+        id,
+      );
+      break;
+    }
+    this.listingMappings.set(ref.id, (this.listingMappings.get(ref.id) ?? []).map(put));
+    if (this.opts.trusting) return { missing: [] };
+    return { missing: [...wanted.keys()].filter((id) => !held.has(id)) };
+  }
+  /** What a connection adds per rate plan now, as the provider holds it (test read-back). */
+  markupsOf(channelId: string): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [key, id] of this.created.entries()) {
+      if (id !== channelId || !key.startsWith("channel:")) continue;
+      const spec = JSON.parse(key.slice("channel:".length)) as ChannelSpec;
+      for (const m of spec.mappings) out[m.ratePlanId] = m.markupBps ?? 0;
+    }
+    for (const m of this.listingMappings.get(channelId) ?? []) out[m.ratePlanId] = m.markupBps ?? 0;
+    return out;
   }
   async checkReadiness(ref: ProviderRef, meta: CallMeta): Promise<Readiness> {
     this.guard("channels.readiness", meta);
@@ -673,7 +752,7 @@ export class FakeProvider implements ConnectivityProvider {
       days.push({
         date: iso,
         available: iso.slice(8, 10) !== "15",
-        price: weekend ? base + 20 : base,
+        priceMinor: (weekend ? base + 20 : base) * 100,
         minNights: 2,
         maxNights: 30,
         closedToArrival: false,
@@ -684,7 +763,7 @@ export class FakeProvider implements ConnectivityProvider {
   }
   async mapListing(
     ref: ProviderRef,
-    mapping: { ratePlanId: string; listingId: string },
+    mapping: { ratePlanId: string; listingId: string; markupBps?: number },
     meta: CallMeta,
   ): Promise<ProviderRef> {
     this.guard("airbnb.mapping.create", meta);
@@ -749,8 +828,9 @@ export class FakeProvider implements ConnectivityProvider {
           surname: bookingId.slice(-4),
           email: `guest-${bookingId.slice(-6)}@example.com`,
         },
-        services: [],
-        taxes: [],
+        services: spec.services ?? [],
+        taxes: spec.taxes ?? [],
+        ...(spec.otaCommission === undefined ? {} : { otaCommission: spec.otaCommission }),
         raw: { fake: true },
       },
       "booking_new",
@@ -1027,8 +1107,19 @@ export class FakeProvider implements ConnectivityProvider {
     meta: CallMeta,
   ): Promise<LiveFeedEvent> {
     this.guard("live_feed.resolve", meta);
-    const e = this.liveFeed.get(ref.id);
-    if (!e) throw new ValidationError("live_feed.resolve: not found", { id: ref.id });
+    let e = this.liveFeed.get(ref.id);
+    if (!e) {
+      this.unknown("live_feed.resolve: not found", { id: ref.id });
+      e = {
+        id: ref.id,
+        propertyId: "",
+        kind: r.kind,
+        insertedAt: this.stamp(),
+        resolved: false,
+        details: {},
+      };
+      this.liveFeed.set(ref.id, e);
+    }
     if (e.kind !== r.kind)
       throw new ValidationError("live_feed.resolve: resolution kind does not match the event", {
         id: ref.id,
@@ -1134,23 +1225,14 @@ export class FakeProvider implements ConnectivityProvider {
       thread = [...this.threads.values()].find((t) => t.bookingId === bookingId);
       if (!thread) {
         const b = this.bookings.get(bookingId);
-        if (!b) throw new ValidationError("messages.send: unknown booking", { id: bookingId });
-        thread = {
-          id: Id.next(),
-          propertyId: b.propertyId,
-          bookingId,
-          provider: b.otaName,
-          guestName: `${b.customer.name} ${b.customer.surname}`,
-          guestLanguage: "en",
-          kind: "booking",
-          state: "open",
-          updatedAt: this.stamp(),
-          messages: [],
-        };
-        this.threads.set(thread.id, thread);
+        if (!b) this.unknown("messages.send: unknown booking", { id: bookingId });
+        thread = this.openThread(Id.next(), bookingId, b);
       }
     }
-    if (!thread) throw new ValidationError("messages.send: thread not found", { id: m.threadId });
+    if (!thread) {
+      this.unknown("messages.send: thread not found", { id: m.threadId });
+      thread = this.openThread(m.threadId);
+    }
     if (m.body.trim() === "") throw new ValidationError("messages.send: empty body");
     const at = this.stamp();
     const message: FakeMessage = {
@@ -1174,6 +1256,22 @@ export class FakeProvider implements ConnectivityProvider {
     });
     return { id: message.id };
   }
+  private openThread(id: string, bookingId?: string, b?: BookingRevisionPayload): FakeThread {
+    const thread: FakeThread = {
+      id,
+      propertyId: b?.propertyId ?? "",
+      bookingId,
+      provider: b?.otaName ?? "",
+      guestName: b ? `${b.customer.name} ${b.customer.surname}` : "",
+      guestLanguage: "en",
+      kind: "booking",
+      state: "open",
+      updatedAt: this.stamp(),
+      messages: [],
+    };
+    this.threads.set(thread.id, thread);
+    return thread;
+  }
   async uploadAttachment(a: AttachmentUpload, meta: CallMeta): Promise<ProviderRef> {
     this.guard("attachments.upload", meta);
     const id = Id.next();
@@ -1183,7 +1281,7 @@ export class FakeProvider implements ConnectivityProvider {
   async closeThread(ref: ProviderRef, _reason: CloseReason, meta: CallMeta): Promise<void> {
     this.guard("threads.close", meta);
     const t = this.threads.get(ref.id);
-    if (!t) throw new ValidationError("threads.close: not found", { id: ref.id });
+    if (!t) return this.unknown("threads.close: not found", { id: ref.id });
     t.state = "closed";
     t.updatedAt = this.stamp();
   }
@@ -1228,19 +1326,19 @@ export class FakeProvider implements ConnectivityProvider {
   async respondToReview(ref: ProviderRef, body: string, meta: CallMeta): Promise<void> {
     this.guard("reviews.reply", meta);
     const r = this.reviews.get(ref.id);
-    if (!r) throw new ValidationError("reviews.reply: not found", { id: ref.id });
-    r.response = body;
+    if (r) r.response = body;
+    else this.unknown("reviews.reply: not found", { id: ref.id });
     this.ledger.reviewResponses.push({ reviewId: ref.id, body });
   }
 
   async reviewGuest(ref: ProviderRef, review: GuestReview, meta: CallMeta): Promise<void> {
     this.guard("reviews.guest_review", meta);
     const r = this.reviews.get(ref.id);
-    if (!r) throw new ValidationError("reviews.guest_review: not found", { id: ref.id });
-    if (!r.ota.toLowerCase().includes("airbnb"))
+    if (!r) this.unknown("reviews.guest_review: not found", { id: ref.id });
+    if (r && !r.ota.toLowerCase().includes("airbnb"))
       throw new ValidationError("reviews.guest_review: Airbnb only", { id: ref.id });
     // Airbnb reveals the guest's review once the host has written theirs
-    r.hidden = false;
+    if (r) r.hidden = false;
     this.ledger.guestReviews.push({ reviewId: ref.id, review });
   }
 

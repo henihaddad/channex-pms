@@ -13,8 +13,11 @@ import {
 import {
   createCrypto,
   createLogger,
+  fetchCalendarReader,
+  isHosted,
   loadConfig,
   selectMailer,
+  selectPushSender,
   type Config,
   type Logger,
 } from "@pms/runtime";
@@ -76,12 +79,15 @@ export function runtime(env: Env): Runtime {
     payments: money.payments,
     payouts: money.payouts,
     billing: money.billing,
+    calendars: fetchCalendarReader(),
+    push: selectPushSender(config, log),
     // Channex: 10 restriction and 10 availability calls a minute per property (docs: Rate Limits)
     limiter: new TokenBucket(clock, { baseRatePerSecond: 10 / 60, burst: 10 }),
     breaker: new MemoryCircuitBreaker(clock, { failureThreshold: 5, cooldownMs: 60_000 }),
     lease: durableLease(env.LEASE),
     sha256Hex: (s) => createHash("sha256").update(s).digest("hex"),
     appUrl: config.NEXT_PUBLIC_APP_URL,
+    hosted: isHosted(config),
     sellerCountry: penv.PMS_SELLER_COUNTRY ?? "PT",
     realtime: null,
   };

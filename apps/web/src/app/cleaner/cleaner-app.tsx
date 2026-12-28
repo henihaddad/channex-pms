@@ -1,9 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { PhoneSwitch, type PhoneWords } from "@/components/phone-switch";
 import { announce, Button, Label, TextareaField, cn } from "@/components/ui";
-import { day } from "@/lib/format";
+import { clock, day } from "@/lib/format";
+import { dropPhoto, isWaiting, photoFrom, shelvePhoto } from "@/lib/photo-shelf";
+import { shrinkPhoto } from "@/lib/shrink-photo";
+import { useToday } from "@/lib/use-today";
+import { keepMyPhoneAction, myPhoneOffAction, myPhoneOnAction } from "./phone.actions";
 
 type Progress = { key: string; done: boolean; photoRef?: string };
 interface Task {
@@ -16,9 +28,14 @@ interface Task {
   windowTo: string;
   isSameDay: boolean;
   state: string;
+  timezone: string;
+  /** The guests have gone: checked out, or they wrote so. */
+  guestsLeftAt: string | null;
   address: Record<string, string>;
   arrivalTime: string | null;
   notes: string | null;
+  /** How to get in, from the day before until the clean is finished (spec 08 §8.7a). */
+  access: string | null;
   progress: Progress[];
   photos: Array<{ ref: string; takenAt: string }>;
   checklist: Array<{ key: string; label: string; requiresPhoto: boolean }>;
@@ -76,6 +93,40 @@ const RESTOCK = ["toiletPaper", "dishwasherTabs", "coffeePods", "soap", "binBags
 const TAP = "min-h-11";
 const FOCUS = "focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none";
 const nowMs = () => Date.now();
+/** Keeps a photo on the server and returns its id; null when it is not wanted there. */
+async function upload(taskId: string, key: string, photo: Blob): Promise<string | null> {
+  const res = await fetch(
+    `/api/v1/cleaner/tasks/${taskId}/photos?item=${encodeURIComponent(key)}`,
+    { method: "POST", headers: { "content-type": "image/jpeg" }, body: photo },
+  );
+  if (res.status >= 500) throw new Error("retry");
+  return res.ok ? ((await res.json()) as { id: string }).id : null;
+}
+/**
+ * The queued update with its photos sent first: what was taken without a signal goes now. The
+ * server knows a photo it already has, so a second try after a break costs nothing.
+ */
+async function withPhotosSent({ taskId, body }: Queued): Promise<Queued["body"]> {
+  const sent = new Map<string, string | null>();
+  for (const p of body.progress ?? []) {
+    if (!isWaiting(p.photoRef)) continue;
+    const photo = await photoFrom(p.photoRef);
+    sent.set(p.photoRef, photo && (await upload(taskId, p.key, photo)));
+  }
+  if (sent.size === 0) return body;
+  const now = (ref: string) => (sent.has(ref) ? sent.get(ref) : ref);
+  return {
+    ...body,
+    progress: (body.progress ?? []).map(({ photoRef, ...p }) => {
+      const ref = photoRef && now(photoRef);
+      return ref ? { ...p, photoRef: ref } : p;
+    }),
+    photos: (body.photos ?? []).flatMap((x) => {
+      const ref = now(x.ref);
+      return ref ? [{ ...x, ref }] : [];
+    }),
+  };
+}
 const save = (k: string, v: unknown) => {
   try {
     localStorage.setItem(k, JSON.stringify(v));
@@ -89,10 +140,20 @@ const save = (k: string, v: unknown) => {
  * reconnect with a visible pending state. Nothing here needs a signal to work.
  * Persona: the cleaner (spec 02), on a phone in a stairwell, in their own language.
  */
-export function CleanerApp({ today }: { today: string }) {
+export function CleanerApp({
+  here,
+  children,
+}: {
+  /** The day it is at the homes, and the clock that says so. */
+  here: { today: string; zone: string };
+  children?: ReactNode;
+}) {
   const t = useTranslations("cleaner");
   const locale = useLocale();
-  const [date, setDate] = useState(today);
+  const today = useToday(here);
+  /** Another day than today, once somebody asked for it; a phone left on turns to the new day. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const date = picked ?? today;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [queue, setQueue] = useState<Queued[]>(() =>
     typeof window === "undefined" ? [] : load<Queued[]>(KEY_QUEUE, []),
@@ -111,8 +172,8 @@ export function CleanerApp({ today }: { today: string }) {
   const dayInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const typed = dayInput.current?.value;
-    if (typed && typed !== today) setDate(typed);
-  }, [today]);
+    if (typed && typed !== here.today) setPicked(typed);
+  }, [here.today]);
   const shownDate = useRef(date);
   useEffect(() => {
     shownDate.current = date;
@@ -143,10 +204,11 @@ export function CleanerApp({ today }: { today: string }) {
     const sent = new Set<string>();
     for (const item of q) {
       try {
+        const body = await withPhotosSent(item);
         const res = await fetch(`/api/v1/cleaner/tasks/${item.taskId}`, {
           method: "PATCH",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(item.body),
+          body: JSON.stringify(body),
         });
         if (res.status >= 500 || res.status === 0) throw new Error("retry");
         if (!res.ok) {
@@ -154,6 +216,8 @@ export function CleanerApp({ today }: { today: string }) {
           setStatus(t("rejected", { detail: p.detail ?? "" }));
         }
         sent.add(item.id);
+        for (const p of item.body.progress ?? [])
+          if (isWaiting(p.photoRef)) await dropPhoto(p.photoRef);
       } catch {
         /* stays queued */
       }
@@ -238,30 +302,40 @@ export function CleanerApp({ today }: { today: string }) {
     });
     if (navigator.onLine) await flush();
   };
+  // on what is ticked now, not on what was when a photo was taken: sending one takes a while
   const toggle = (task: Task, key: string, photoRef?: string) => {
-    const cur = task.progress.find((p) => p.key === key);
-    const next = [
-      ...task.progress.filter((p) => p.key !== key),
-      {
-        key,
-        done: photoRef ? true : !cur?.done,
-        ...(photoRef ? { photoRef } : cur?.photoRef ? { photoRef: cur.photoRef } : {}),
-      },
-    ];
-    setTasks((ts) => ts.map((x) => (x.id === task.id ? { ...x, progress: next } : x)));
-  };
-  const attachPhoto = (task: Task, key: string, file: File | undefined) => {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      toggle(
-        task,
-        key,
-        `data:${file.type};name=${file.name};len=${String(reader.result?.toString().length ?? 0)}`,
-      );
-      announce(t("photoAdded"));
+    const change = (progress: Progress[]): Progress[] => {
+      const cur = progress.find((p) => p.key === key);
+      const ref = photoRef ?? cur?.photoRef;
+      return [
+        ...progress.filter((p) => p.key !== key),
+        { key, done: photoRef ? true : !cur?.done, ...(ref ? { photoRef: ref } : {}) },
+      ];
     };
-    reader.readAsDataURL(file);
+    setTasks((ts) =>
+      ts.map((x) => (x.id === task.id ? { ...x, progress: change(x.progress) } : x)),
+    );
+  };
+  /** OPS-8: made small on this phone, then sent, or kept here until there is a signal again. */
+  const attachPhoto = async (task: Task, key: string, file: File | undefined) => {
+    if (!file) return;
+    const photo = await shrinkPhoto(file);
+    if (!photo) {
+      setStatus(t("photoUnreadable"));
+      return;
+    }
+    let ref: string | null;
+    try {
+      ref = navigator.onLine ? await upload(task.id, key, photo) : await shelvePhoto(photo);
+    } catch {
+      ref = await shelvePhoto(photo);
+    }
+    if (!ref) {
+      setStatus(t("photoRefused"));
+      return;
+    }
+    toggle(task, key, ref);
+    announce(t("photoAdded"));
   };
 
   const typeLabel = (type: string) => (t.has(`type.${type}`) ? t(`type.${type}`) : type);
@@ -285,8 +359,12 @@ export function CleanerApp({ today }: { today: string }) {
             ref={dayInput}
             type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className={cn(TAP, FOCUS, "rounded-input border border-border-control bg-surface px-2")}
+            onChange={(e) => setPicked(e.target.value === today ? null : e.target.value)}
+            className={cn(
+              TAP,
+              FOCUS,
+              "rounded-control border border-border-control bg-surface px-2",
+            )}
             aria-label={t("day")}
           />
           <span
@@ -358,6 +436,14 @@ export function CleanerApp({ today }: { today: string }) {
                 <span className="rounded-full bg-info-soft px-2 py-0.5 text-xs font-medium text-info-soft-foreground">
                   {stateLabel(task.state)}
                 </span>
+                {task.guestsLeftAt && !["done", "inspected"].includes(task.state) ? (
+                  <span
+                    className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-soft-foreground"
+                    data-testid="guests-left"
+                  >
+                    {t("guestsLeft", { time: clock(task.guestsLeftAt, task.timezone, locale) })}
+                  </span>
+                ) : null}
                 {task.address.city ? (
                   <a
                     className={cn(
@@ -376,6 +462,17 @@ export function CleanerApp({ today }: { today: string }) {
                 <div className="rounded-card border border-warning/40 bg-warning-soft p-3 text-xs text-warning-soft-foreground">
                   <p className="font-semibold">{t("note")}</p>
                   <p>{task.notes}</p>
+                </div>
+              ) : null}
+              {task.access && !["done", "inspected"].includes(task.state) ? (
+                <div className="rounded-card bg-accent-soft p-3" data-testid="way-in">
+                  <p className="text-xs font-semibold text-accent-soft-foreground">{t("access")}</p>
+                  <p
+                    className="mt-1 text-sm font-medium whitespace-pre-line [overflow-wrap:anywhere]"
+                    dir="auto"
+                  >
+                    {task.access}
+                  </p>
                 </div>
               ) : null}
               {task.state === "assigned" ? (
@@ -441,7 +538,9 @@ export function CleanerApp({ today }: { today: string }) {
                                   capture="environment"
                                   className="sr-only"
                                   aria-label={t("photoFor", { item: c.label })}
-                                  onChange={(e) => attachPhoto(task, c.key, e.target.files?.[0])}
+                                  onChange={(e) =>
+                                    void attachPhoto(task, c.key, e.target.files?.[0])
+                                  }
                                   data-testid={`photo-${c.key}`}
                                 />
                               </label>
@@ -500,7 +599,7 @@ export function CleanerApp({ today }: { today: string }) {
                           className={cn(
                             TAP,
                             FOCUS,
-                            "min-w-0 flex-1 rounded-input border border-border-control bg-surface px-2 text-sm",
+                            "min-w-0 flex-1 rounded-control border border-border-control bg-surface px-2 text-sm",
                           )}
                         />
                         <Button type="submit" variant="secondary" size="lg">
@@ -561,7 +660,26 @@ export function CleanerApp({ today }: { today: string }) {
           </section>
         );
       })}
+      {children}
     </main>
+  );
+}
+
+/** Hears at once about a clean that is new, changed or called off (spec 09 §9.13). */
+export function MyPhone(props: {
+  who: string;
+  publicKey: string;
+  title: string;
+  words: PhoneWords;
+}) {
+  return (
+    <PhoneSwitch
+      {...props}
+      register={myPhoneOnAction}
+      keep={keepMyPhoneAction}
+      stop={myPhoneOffAction}
+      className="rounded-card border border-border bg-surface p-4"
+    />
   );
 }
 

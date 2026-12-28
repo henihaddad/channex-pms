@@ -1,8 +1,11 @@
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { noisyTypes, type AlertType } from "@pms/core";
-import { Card, EmptyState, PageHeader, SubmitButton, cn } from "@/components/ui";
+import { Card, Chip, EmptyState, LinkButton, PageHeader, SubmitButton, cn } from "@/components/ui";
+import { alertText } from "@/components/alert-text";
 import { guard } from "@/server/guard";
+import { myRights } from "@/server/my-rights";
+import { opens } from "@/lib/console-map";
 import { day } from "@/lib/format";
 import { alertStateAction, listAlerts } from "../reports/reports.actions";
 
@@ -23,10 +26,14 @@ export default async function AlertsPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const t = await getTranslations("alertsPage");
-  const locale = await getLocale();
+  const [t, tw, locale] = await Promise.all([
+    getTranslations("alertsPage"),
+    getTranslations("alertWords"),
+    getLocale(),
+  ]);
   const current = STATES.find((s) => s === sp.state) ?? "open";
-  const v = await guard(() => listAlerts({ state: current }));
+  const [v, rights] = await Promise.all([guard(() => listAlerts({ state: current })), myRights()]);
+  const mayClose = rights.may("booking:read");
   const noisy = new Set(noisyTypes(v.stats.map((s) => ({ ...s, type: s.type as AlertType }))));
   const type = (k: string) => (t.has(`types.${k}`) ? t(`types.${k}`) : k.replace(/_/g, " "));
   const severity = (k: string) => (t.has(`severity.${k}`) ? t(`severity.${k}`) : k);
@@ -58,62 +65,93 @@ export default async function AlertsPage({
             }
           />
         ) : null}
-        {v.rows.map((a) => (
-          <div
-            key={a.id}
-            className="flex flex-wrap items-start justify-between gap-2 border-t border-border py-3 text-sm first:border-t-0"
-            data-testid="alert-item"
-            data-type={a.type}
-            data-state={a.state}
-          >
-            <div>
-              <p>
-                <span
-                  className={`me-1 rounded px-1 text-xs ${a.severity === "critical" ? "bg-danger-soft text-danger" : a.severity === "warning" ? "bg-warning-soft text-warning-soft-foreground" : "bg-background"}`}
-                >
-                  {severity(a.severity)}
-                </span>
-                <Link className="underline" href={a.link}>
-                  {a.title}
-                </Link>
-                <span className="ms-2 text-xs text-muted">
-                  {raised(a.raisedOn)} · {type(a.type)}
-                  {noisy.has(a.type as AlertType) ? ` · ${t("noisy")}` : ""}
-                </span>
-              </p>
-              <p className="text-xs text-muted">{a.detail}</p>
-            </div>
-            {a.state === "open" || a.state === "acknowledged" ? (
-              <div className="flex gap-2">
-                {a.state === "open" ? (
-                  <form action={alertStateAction}>
-                    <input type="hidden" name="id" value={a.id} />
-                    <input type="hidden" name="state" value="acknowledged" />
-                    <SubmitButton
-                      variant="secondary"
-                      testId="ack-alert"
-                      size="sm"
-                      aria-label={t("acknowledgeLabel", { title: a.title })}
-                    >
-                      {t("acknowledge")}
-                    </SubmitButton>
-                  </form>
-                ) : null}
-                <form action={alertStateAction}>
-                  <input type="hidden" name="id" value={a.id} />
-                  <input type="hidden" name="state" value="actioned" />
-                  <SubmitButton
-                    testId="action-alert"
+        {v.rows
+          .map((row) => ({
+            ...row,
+            ...alertText(row, tw, locale),
+            link: opens(rights, row.link) ? row.link : null,
+          }))
+          .map((a) => (
+            <div
+              key={a.id}
+              className="flex flex-wrap items-start justify-between gap-2 border-t border-border py-3 text-sm first:border-t-0"
+              data-testid="alert-item"
+              data-type={a.type}
+              data-state={a.state}
+            >
+              <div className="min-w-0 flex-1 basis-72">
+                <p className="font-semibold">
+                  <Chip
                     size="sm"
-                    aria-label={t("actionedLabel", { title: a.title })}
+                    className="me-2 align-[1px]"
+                    color={
+                      a.severity === "critical"
+                        ? "danger"
+                        : a.severity === "warning"
+                          ? "warning"
+                          : "default"
+                    }
                   >
-                    {t("actioned")}
-                  </SubmitButton>
-                </form>
+                    {severity(a.severity)}
+                  </Chip>
+                  {a.link ? (
+                    <Link className="hover:underline" href={a.link}>
+                      {a.title}
+                    </Link>
+                  ) : (
+                    a.title
+                  )}
+                </p>
+                <p className="mt-0.5 text-muted">{a.detail}</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {raised(a.raisedOn)}
+                  {noisy.has(a.type as AlertType) ? ` · ${t("noisy")}` : ""}
+                </p>
               </div>
-            ) : null}
-          </div>
-        ))}
+              {a.state === "open" || a.state === "acknowledged" ? (
+                <div className="flex flex-wrap gap-2">
+                  {mayClose && a.state === "open" ? (
+                    <form action={alertStateAction}>
+                      <input type="hidden" name="id" value={a.id} />
+                      <input type="hidden" name="state" value="acknowledged" />
+                      <SubmitButton
+                        variant="ghost"
+                        testId="ack-alert"
+                        size="sm"
+                        aria-label={t("acknowledgeLabel", { title: a.title })}
+                      >
+                        {t("acknowledge")}
+                      </SubmitButton>
+                    </form>
+                  ) : null}
+                  {mayClose ? (
+                    <form action={alertStateAction}>
+                      <input type="hidden" name="id" value={a.id} />
+                      <input type="hidden" name="state" value="actioned" />
+                      <SubmitButton
+                        variant="secondary"
+                        testId="action-alert"
+                        size="sm"
+                        aria-label={t("actionedLabel", { title: a.title })}
+                      >
+                        {t("actioned")}
+                      </SubmitButton>
+                    </form>
+                  ) : null}
+                  {a.link ? (
+                    <LinkButton
+                      href={a.link}
+                      size="sm"
+                      variant="primary"
+                      aria-label={t("goTo", { title: a.title })}
+                    >
+                      {t("go")}
+                    </LinkButton>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ))}
       </Card>
       {v.stats.length > 0 ? (
         <Card className="text-xs" title={t("actionRates")}>

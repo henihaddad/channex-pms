@@ -20,9 +20,20 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U pms" --health-interval 5s --health-timeout 3s --health-retries 10
+      # where the backup goes: a server that has never heard of the app or of its role
+      new-server:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: pms, POSTGRES_PASSWORD: pms, POSTGRES_DB: pms }
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pms" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       DATABASE_URL: postgres://pms:pms@localhost:5432/pms
       PGPASSWORD: pms
+      # every table with its number of rows
+      COUNTS: >-
+        select table_name, (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from public.%I', table_name), false, true, '')))[1]
+        from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -32,20 +43,28 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run build --filter=@pms/testkit
       - run: pnpm --filter @pms/db db:migrate
-      - name: Seed, count, back up
+      - name: Fill, count, back up
         run: |
-          pnpm --filter @pms/testkit seed > /tmp/seed.json
-          psql "$DATABASE_URL" -Atc "select count(*) from booking" > /tmp/before.txt
-          psql "$DATABASE_URL" -Atc "select count(*) from audit_log" >> /tmp/before.txt
+          pnpm --filter @pms/testkit showcase > /tmp/showcase.txt
+          psql "$DATABASE_URL" -Atc "$COUNTS" > /tmp/before.txt
           scripts/backup.sh /tmp/backups
-      - name: Destroy and restore
+      - name: Restore on another server
+        env: { DATABASE_URL: "postgres://pms:pms@localhost:5433/pms" }
         run: |
-          psql postgres://pms:pms@localhost:5432/postgres -c "drop database pms" -c "create database pms"
           scripts/restore.sh $(ls /tmp/backups/pms-*.dump | tail -1)
-          psql "$DATABASE_URL" -Atc "select count(*) from booking" > /tmp/after.txt
-          psql "$DATABASE_URL" -Atc "select count(*) from audit_log" >> /tmp/after.txt
+          psql "$DATABASE_URL" -Atc "$COUNTS" > /tmp/after.txt
+          grep '^booking|' /tmp/after.txt
           diff /tmp/before.txt /tmp/after.txt
+      - name: The app sees its data there, and only one tenant's at a time
+        env: { DATABASE_URL: "postgres://pms:pms@localhost:5433/pms" }
+        run: |
+          ORG=$(psql "$DATABASE_URL" -Atc "select org_id from booking limit 1")
+          OWNER=$(psql "$DATABASE_URL" -Atc "select count(*) from booking where org_id = '$ORG'")
+          APP=$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qAt -c "set role pms_app" -c "set app.org_id = '$ORG'" -c "select count(*) from booking")
+          echo "bookings of $ORG: $OWNER for the owner of the database, $APP for the app"
+          test "$OWNER" -gt 0 && test "$APP" = "$OWNER"
       - name: Migrations are a no-op on the restored schema
+        env: { DATABASE_URL: "postgres://pms:pms@localhost:5433/pms" }
         run: pnpm --filter @pms/db db:migrate
 
   upgrade-rollback:
@@ -103,18 +122,18 @@ jobs:
           cp .env.example .env
           echo "PMS_MASTER_KEY=$(openssl rand -hex 32)" >> .env
           echo "PMS_SESSION_KEY=$(openssl rand -hex 32)" >> .env
+          echo "CHANNEX_API_KEY=drill-no-real-key" >> .env
           echo "PUBLIC_URL=http://localhost" >> .env
-          echo "PUBLIC_HOST=localhost" >> .env
+          echo "PUBLIC_HOST=http://localhost" >> .env
       - name: Up
         run: docker compose -f compose.selfhost.yml up -d --build
-      - name: Health
+      - name: Sign up, back up, restore, sign in
+        run: scripts/drill-restore.sh http://localhost
+      - name: Nothing keeps restarting
         run: |
-          for i in $(seq 1 90); do
-            if curl -sf http://localhost/api/health; then echo; exit 0; fi
-            sleep 5
-          done
-          docker compose -f compose.selfhost.yml logs --tail 200
-          exit 1
+          docker compose -f compose.selfhost.yml ps --all
+          docker compose -f compose.selfhost.yml logs worker --tail 50
+          test "$(docker inspect -f '{{.RestartCount}}' $(docker compose -f compose.selfhost.yml ps -q web worker) | sort -u)" = 0
       - name: Down
         if: always()
         run: docker compose -f compose.selfhost.yml down -v

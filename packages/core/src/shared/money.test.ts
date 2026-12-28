@@ -15,6 +15,26 @@ describe("Money", () => {
     expect(() => Money.parse("abc", "EUR")).toThrow(/parse/);
   });
 
+  it("rounds the amounts of other systems to the places the currency has", () => {
+    expect(Money.nearest("12000.00", "JPY").minor).toBe(12000);
+    expect(Money.nearest("200.00", "TND").minor).toBe(200000);
+    expect(Money.nearest("33.3333", "EUR").minor).toBe(3333);
+    expect(Money.nearest("33.335", "EUR").minor).toBe(3334);
+    expect(Money.nearest("-0.005", "EUR").minor).toBe(-1);
+    expect(Object.is(Money.nearest("-0.001", "EUR").minor, 0)).toBe(true);
+    expect(Money.nearest("0.999", "EUR").minor).toBe(100);
+    expect(() => Money.nearest("1,50", "EUR")).toThrow(/parse/);
+  });
+
+  it("rounds nothing that fits: nearest reads what parse reads", () => {
+    fc.assert(
+      fc.property(minor, currency, (m, c) => {
+        const text = Money.of(m, c).toDecimalString();
+        expect(Money.nearest(text, c).minor).toBe(Money.parse(text, c).minor);
+      }),
+    );
+  });
+
   it("round-trips through toDecimalString", () => {
     fc.assert(
       fc.property(minor, currency, (m, c) => {

@@ -1,14 +1,35 @@
 export * from "./types.js";
 export {
+  extraAmount,
   searchOffers,
   promoDiscount,
+  directDiscountMinor,
+  countedDiscount,
   quote,
   holdExpiry,
   activeHoldsByDate,
   icsFor,
   accessRevealOpen,
+  arrivalDays,
+  departureDays,
+  nearestStays,
   nightlyPrices,
+  rateForParty,
 } from "./search.js";
+export {
+  siteStay,
+  guaranteeFor,
+  stayQuote,
+  goodUntil,
+  quoteStanding,
+  quoteReminderDue,
+  type SiteRefusal,
+  type SiteStay,
+  type PayNow,
+  type StayQuoteExtra,
+  type StayQuoteState,
+  type StayQuoteStanding,
+} from "./stay-quotes.js";
 export {
   FakePaymentProvider,
   UnconfiguredPaymentProvider,
@@ -19,6 +40,8 @@ export {
 } from "./payment-port.js";
 export {
   planPayments,
+  planAfterCheckout,
+  replanInstalments,
   uncoveredMinor,
   defaultPaymentRules,
   type PaymentRule,
@@ -26,4 +49,20 @@ export {
   type PaymentAmount,
   type PaymentPlanInput,
   type Instalment,
+  type InstalmentTerms,
+  type WaitingInstalment,
+  type BillNow,
 } from "./payment-rules.js";
+export {
+  askedNow,
+  attemptFor,
+  lookAgainAt,
+  remindsOn,
+  linkFollowUp,
+  REMIND_AFTER_DAYS,
+  type AskedNow,
+  type PaymentRequestKind,
+  type PaymentRequestState,
+  type PaymentAttempt,
+  type SentLink,
+} from "./payment-requests.js";

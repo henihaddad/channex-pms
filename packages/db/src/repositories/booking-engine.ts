@@ -1,7 +1,8 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
   activeHoldsByDate,
   channelKey,
+  markupsOnChannels,
   parsePricingDefaults,
   type ChannelKey,
   type PricingDefaults,
@@ -13,13 +14,33 @@ import {
   type Quote,
   type SearchableRoomType,
   type TaxRules,
+  type BillNow,
   type Instalment,
+  type InstalmentTerms,
   type PaymentRule,
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { BOOKING_DUE, PAID } from "./booking-money.js";
 
 const num = (v: unknown): number => Number(v ?? 0);
+
+const inList = (ids: readonly string[]): SQL =>
+  sql.join(
+    ids.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+
+/** The rows of each of them, in the order they came. */
+function groupedBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(key(row));
+    if (group) group.push(row);
+    else groups.set(key(row), [row]);
+  }
+  return groups;
+}
 
 export interface EngineSettings {
   propertyId: string;
@@ -60,8 +81,8 @@ export interface StorefrontProperty {
   sleeps: number | null;
   /** Visible reviews: the count and the sum of their ratings out of ten (no float average stored). */
   reviews: { count: number; ratingSum: number };
-  /** Per-channel markup and rounding (spec 06 §6.6), for the "€122 on Airbnb" comparison. */
-  pricing: Pick<PricingDefaults, "markupBps" | "rounding">;
+  /** What each channel adds now, for the "€122 on Airbnb" comparison, and what booking direct takes off. */
+  pricing: Pick<PricingDefaults, "markupBps" | "discounts">;
   /** The channels the property is live on, by channel key, direct excluded. */
   listedOn: ChannelKey[];
 }
@@ -95,6 +116,22 @@ export interface HoldRow {
   idempotencyKey: string | null;
   bookingId: string | null;
   paymentIntentId: string | null;
+  /** The offer whose nights it keeps (spec 10 §10.5b). */
+  stayQuoteId: string | null;
+}
+
+/** A hold as far as giving its room back, or finding out about its payment, goes. */
+export interface HeldRoom {
+  id: string;
+  propertyId: string;
+  roomTypeId: string;
+  arrivalDate: string;
+  departureDate: string;
+  state: string;
+  /** A payment started for this hold (a redirect checkout the guest may still complete). */
+  paymentIntentId: string | null;
+  paymentStartedAt: string | null;
+  expiresAt: string;
 }
 
 const DEFAULT_SETTINGS = (propertyId: string): EngineSettings => ({
@@ -115,6 +152,27 @@ const DEFAULT_SETTINGS = (propertyId: string): EngineSettings => ({
 });
 
 /** The direct channel's storage: settings, storefront reads, holds, promo codes, extras, guest sessions, pre-check-in (spec 10). */
+/**
+ * The organization whose places `/book` shows (spec 10 §10.3): the one the address names, by its id
+ * or by the short name it chose, if it has a booking site. An address that names nobody opens the
+ * only booking site there is, and nothing where there are several. Runs without a tenant.
+ */
+export async function storefrontOrg(
+  tx: Tx,
+  named: string | null,
+): Promise<{ id: string; name: string } | null> {
+  const asked =
+    named === null ? sql`` : Id.is(named) ? sql`and o.id = ${named}` : sql`and o.slug = ${named}`;
+  const found = await rawRows<{ id: string; name: string }>(
+    tx,
+    sql`select o.id, o.name from organization o
+        where exists (select 1 from booking_engine_settings s join property p on p.id = s.property_id
+                      where s.org_id = o.id and s.enabled and p.archived_at is null) ${asked}
+        limit 2`,
+  );
+  return found.length === 1 ? found[0]! : null;
+}
+
 export class DrizzleBookingEngineRepository {
   constructor(
     private readonly tx: Tx,
@@ -125,27 +183,34 @@ export class DrizzleBookingEngineRepository {
   // ---- settings ---------------------------------------------------------------------------------
 
   async settings(propertyId: string): Promise<EngineSettings> {
-    const [r] = await this.tx
+    return (await this.settingsOf([propertyId])).get(propertyId)!;
+  }
+
+  /** The settings of each of them; what nobody has set up yet has the defaults. */
+  private async settingsOf(propertyIds: string[]): Promise<Map<string, EngineSettings>> {
+    const rows = await this.tx
       .select()
       .from(s.bookingEngineSettings)
-      .where(eq(s.bookingEngineSettings.propertyId, propertyId));
-    if (!r) return DEFAULT_SETTINGS(propertyId);
-    return {
-      propertyId,
-      enabled: r.enabled,
-      connectionId: r.connectionId,
-      guarantee: r.guarantee as unknown as GuaranteePolicy,
-      taxes: r.taxes as unknown as TaxRules,
-      theme: r.theme,
-      description: r.description,
-      attributes: r.attributes,
-      lat: r.lat,
-      lng: r.lng,
-      accessRevealHours: r.accessRevealHours,
-      analyticsSnippet: r.analyticsSnippet,
-      abandonmentEmails: r.abandonmentEmails,
-      houseManual: r.houseManual,
-    };
+      .where(inArray(s.bookingEngineSettings.propertyId, propertyIds));
+    const of = new Map(propertyIds.map((id) => [id, DEFAULT_SETTINGS(id)]));
+    for (const r of rows)
+      of.set(r.propertyId, {
+        propertyId: r.propertyId,
+        enabled: r.enabled,
+        connectionId: r.connectionId,
+        guarantee: r.guarantee as unknown as GuaranteePolicy,
+        taxes: r.taxes as unknown as TaxRules,
+        theme: r.theme,
+        description: r.description,
+        attributes: r.attributes,
+        lat: r.lat,
+        lng: r.lng,
+        accessRevealHours: r.accessRevealHours,
+        analyticsSnippet: r.analyticsSnippet,
+        abandonmentEmails: r.abandonmentEmails,
+        houseManual: r.houseManual,
+      });
+    return of;
   }
 
   async saveSettings(
@@ -196,9 +261,12 @@ export class DrizzleBookingEngineRepository {
 
   // ---- storefront reads (public, no PII) ---------------------------------------------------------
 
-  /** Properties with the engine enabled, for the portfolio storefront (spec 10 §10.3). */
+  /**
+   * Properties with the engine enabled, for the portfolio storefront (spec 10 §10.3). A guest with
+   * an offer of their own sees the listing `evenIfOff`: a host can quote without a booking site.
+   */
   async storefront(
-    filter: { propertyId?: string | null; attributes?: string[] } = {},
+    filter: { propertyId?: string | null; attributes?: string[]; evenIfOff?: boolean } = {},
   ): Promise<StorefrontProperty[]> {
     const rows = await rawRows<{
       id: string;
@@ -212,36 +280,46 @@ export class DrizzleBookingEngineRepository {
       review_count: number;
       rating_sum: number;
       pricing: unknown;
+      markups: Record<string, number | null> | null;
       content_photos: unknown;
       channels: string[] | null;
     }>(
       this.tx,
       sql`select p.id, p.title, p.currency, p.timezone, p.address, p.kind,
-            (select min((rd.values->>'rate')::bigint) from rate_day rd join rate_plan rp on rp.id = rd.rate_plan_id where rp.property_id = p.id and rd.date >= current_date and rd.date < current_date + 60 and rd.values ? 'rate') as min_rate,
+            (select min((rd.values->>'rate')::bigint) from rate_day rd join rate_plan rp on rp.id = rd.rate_plan_id where rp.property_id = p.id and rd.date >= (now() at time zone p.timezone)::date and rd.date < (now() at time zone p.timezone)::date + 60 and rd.values ? 'rate') as min_rate,
             (select max(rt.max_occupancy) from room_type rt where rt.property_id = p.id and rt.archived_at is null) as sleeps,
             (select count(*)::int from review rv where rv.property_id = p.id and not rv.hidden) as review_count,
             (select coalesce(sum(rv.rating), 0)::int from review rv where rv.property_id = p.id and not rv.hidden) as rating_sum,
             p.settings -> 'pricing' as pricing,
+            (select jsonb_object_agg(cc.adapter_code, cc.sent_markup_bps) from channel_connection cc
+              where cc.property_id = p.id and cc.archived_at is null and cc.state = 'active') as markups,
             p.settings #> '{content,photos}' as content_photos,
             (select array_agg(distinct cc.adapter_code) from channel_connection cc
               where cc.property_id = p.id and cc.archived_at is null and cc.adapter_code <> 'direct' and cc.state in ('active', 'mapped')) as channels
-          from property p join booking_engine_settings bes on bes.property_id = p.id
-          where p.org_id = ${this.orgId} and p.archived_at is null and p.state = 'live' and bes.enabled ${filter.propertyId ? sql`and p.id = ${filter.propertyId}` : sql``}
+          from property p left join booking_engine_settings bes on bes.property_id = p.id
+          where p.org_id = ${this.orgId} and p.archived_at is null
+            ${filter.evenIfOff ? sql`` : sql`and p.state = 'live' and bes.enabled`}
+            ${filter.propertyId ? sql`and p.id = ${filter.propertyId}` : sql``}
           order by p.title`,
     );
-    const out: StorefrontProperty[] = [];
-    for (const r of rows) {
-      const settings = await this.settings(r.id);
-      if (
-        filter.attributes?.length &&
-        !filter.attributes.every((a) => settings.attributes.includes(a))
-      )
-        continue;
-      const photos = await rawRows<{ id: string; storage_key: string; kind: string }>(
+    if (rows.length === 0) return [];
+    // one question for all of them: a portfolio of two hundred would ask six hundred otherwise
+    const ids = rows.map((r) => r.id);
+    const settingsOf = await this.settingsOf(ids);
+    const photosOf = groupedBy(
+      await rawRows<{ property_id: string; id: string; storage_key: string; kind: string }>(
         this.tx,
-        sql`select id, storage_key, kind from photo where property_id = ${r.id} order by position limit 12`,
-      );
-      const [policy] = await rawRows<{
+        sql`select property_id, id, storage_key, kind from (
+              select property_id, id, storage_key, kind, position,
+                row_number() over (partition by property_id order by position) as place
+              from photo where property_id in (${inList(ids)})) ph
+            where place <= 12 order by property_id, place`,
+      ),
+      (p) => p.property_id,
+    );
+    const policyOf = groupedBy(
+      await rawRows<{
+        property_id: string;
         title: string;
         cancellation: Record<string, unknown>;
         deposit: Record<string, unknown>;
@@ -249,8 +327,21 @@ export class DrizzleBookingEngineRepository {
         check_out_time: string;
       }>(
         this.tx,
-        sql`select title, cancellation, deposit, check_in_time, check_out_time from policy where property_id = ${r.id} order by id limit 1`,
-      );
+        sql`select distinct on (property_id) property_id, title, cancellation, deposit, check_in_time, check_out_time
+            from policy where property_id in (${inList(ids)}) order by property_id, id`,
+      ),
+      (p) => p.property_id,
+    );
+    const out: StorefrontProperty[] = [];
+    for (const r of rows) {
+      const settings = settingsOf.get(r.id)!;
+      if (
+        filter.attributes?.length &&
+        !filter.attributes.every((a) => settings.attributes.includes(a))
+      )
+        continue;
+      const photos = photosOf.get(r.id) ?? [];
+      const [policy] = policyOf.get(r.id) ?? [];
       out.push({
         id: r.id,
         title: r.title,
@@ -269,9 +360,10 @@ export class DrizzleBookingEngineRepository {
         kind: r.kind,
         sleeps: r.sleeps === null ? null : num(r.sleeps),
         reviews: { count: num(r.review_count), ratingSum: num(r.rating_sum) },
-        pricing: (({ markupBps, rounding }) => ({ markupBps, rounding }))(
-          parsePricingDefaults(r.pricing),
-        ),
+        pricing: {
+          markupBps: markupsOnChannels(r.markups),
+          discounts: parsePricingDefaults(r.pricing).discounts,
+        },
         listedOn: [...new Set((r.channels ?? []).map((c) => channelKey(c)))].filter(
           (c) => c !== "direct",
         ),
@@ -288,6 +380,20 @@ export class DrizzleBookingEngineRepository {
       });
     }
     return out;
+  }
+
+  /** What booking this listing direct takes off, and the calendar its days are counted in. */
+  async directPricing(
+    propertyId: string,
+  ): Promise<{ discounts: PricingDefaults["discounts"]; timezone: string }> {
+    const [r] = await rawRows<{ pricing: unknown; timezone: string }>(
+      this.tx,
+      sql`select settings -> 'pricing' as pricing, timezone from property where id = ${propertyId}`,
+    );
+    return {
+      discounts: parsePricingDefaults(r?.pricing).discounts,
+      timezone: r?.timezone ?? "UTC",
+    };
   }
 
   /** The names a guest sees for a held room and rate, for the checkout summary. */
@@ -309,17 +415,30 @@ export class DrizzleBookingEngineRepository {
     arrivalDate: string,
     departureDate: string,
   ): Promise<SearchableRoomType[]> {
+    return (
+      (await this.searchableOf([propertyId], arrivalDate, departureDate)).get(propertyId) ?? []
+    );
+  }
+
+  /** The same for several listings, by listing. */
+  async searchableOf(
+    propertyIds: string[],
+    arrivalDate: string,
+    departureDate: string,
+  ): Promise<Map<string, SearchableRoomType[]>> {
+    if (propertyIds.length === 0) return new Map();
     const rts = await rawRows<{
       id: string;
+      property_id: string;
       title: string;
       max_occupancy: number | null;
       occ_adults: number;
       occ_children: number;
     }>(
       this.tx,
-      sql`select id, title, max_occupancy, occ_adults, occ_children from room_type where property_id = ${propertyId} and archived_at is null order by title`,
+      sql`select id, property_id, title, max_occupancy, occ_adults, occ_children from room_type where property_id in (${inList(propertyIds)}) and archived_at is null order by title`,
     );
-    const plans = await rawRows<{
+    const cells = await rawRows<{
       id: string;
       room_type_id: string;
       title: string;
@@ -332,38 +451,43 @@ export class DrizzleBookingEngineRepository {
       this.tx,
       sql`select rp.id, rp.room_type_id, rp.title, rp.currency, rp.direct_only, rp.meal_plan, rd.date::text, rd.values
           from rate_plan rp join rate_day rd on rd.rate_plan_id = rp.id
-          where rp.property_id = ${propertyId} and rp.archived_at is null and rd.date >= ${arrivalDate} and rd.date < ${departureDate}
+          where rp.property_id in (${inList(propertyIds)}) and rp.archived_at is null and rd.date >= ${arrivalDate} and rd.date < ${departureDate}
             and not exists (select 1 from channel_mapping cm join channel_connection cc on cc.id = cm.connection_id where cm.rate_plan_id = rp.id and cc.adapter_code <> 'direct' and cc.archived_at is null and rp.direct_only)
           order by rp.title, rd.date`,
     );
     const avail = await rawRows<{ room_type_id: string; date: string; available: number }>(
       this.tx,
-      sql`select room_type_id, date::text, available from availability_day where property_id = ${propertyId} and date >= ${arrivalDate} and date < ${departureDate}`,
+      sql`select ad.room_type_id, ad.date::text, ad.available
+          from availability_day ad join room_type rt on rt.id = ad.room_type_id
+          where rt.property_id in (${inList(propertyIds)}) and rt.archived_at is null and ad.date >= ${arrivalDate} and ad.date < ${departureDate}`,
     );
-    return rts.map((rt) => {
-      const byPlan = new Map<string, SearchableRoomType["ratePlans"][number]>();
-      for (const p of plans.filter((x) => x.room_type_id === rt.id)) {
-        const entry = byPlan.get(p.id) ?? {
-          ratePlanId: p.id,
-          title: p.title,
-          currency: p.currency,
-          directOnly: p.direct_only,
-          mealPlan: p.meal_plan,
-          cells: [],
-        };
-        entry.cells = [...entry.cells, { ratePlanId: p.id, date: p.date, values: p.values }];
-        byPlan.set(p.id, entry);
-      }
-      return {
+    const cellsOf = groupedBy(cells, (c) => c.room_type_id);
+    const availabilityOf = groupedBy(avail, (a) => a.room_type_id);
+    const rooms = rts.map((rt) => ({
+      propertyId: rt.property_id,
+      roomType: {
         roomTypeId: rt.id,
         title: rt.title,
         maxOccupancy: rt.max_occupancy ?? rt.occ_adults + rt.occ_children,
         availability: new Map(
-          avail.filter((a) => a.room_type_id === rt.id).map((a) => [a.date, num(a.available)]),
+          (availabilityOf.get(rt.id) ?? []).map((a) => [a.date, num(a.available)]),
         ),
-        ratePlans: [...byPlan.values()],
-      };
-    });
+        ratePlans: [...groupedBy(cellsOf.get(rt.id) ?? [], (c) => c.id).values()].map((nights) => {
+          const [plan] = nights;
+          return {
+            ratePlanId: plan!.id,
+            title: plan!.title,
+            currency: plan!.currency,
+            directOnly: plan!.direct_only,
+            mealPlan: plan!.meal_plan,
+            cells: nights.map((c) => ({ ratePlanId: c.id, date: c.date, values: c.values })),
+          };
+        }),
+      } satisfies SearchableRoomType,
+    }));
+    return new Map(
+      [...groupedBy(rooms, (r) => r.propertyId)].map(([id, of]) => [id, of.map((r) => r.roomType)]),
+    );
   }
 
   // ---- holds (BE-5, BE-6) --------------------------------------------------------------------------
@@ -393,6 +517,8 @@ export class DrizzleBookingEngineRepository {
     extras: Array<{ id: string; quantity: number }>;
     locale: string;
     expiresAt: string;
+    guest?: NonNullable<HoldRow["guest"]>;
+    stayQuoteId?: string;
   }): Promise<string> {
     const id = Id.next();
     await this.tx.insert(s.bookingHold).values({
@@ -411,6 +537,8 @@ export class DrizzleBookingEngineRepository {
       extras: h.extras,
       locale: h.locale,
       expiresAt: h.expiresAt,
+      ...(h.guest ? { guestEnc: await this.crypto.seal(JSON.stringify(h.guest)) } : {}),
+      ...(h.stayQuoteId ? { stayQuoteId: h.stayQuoteId } : {}),
     });
     return id;
   }
@@ -445,6 +573,7 @@ export class DrizzleBookingEngineRepository {
       idempotencyKey: r.idempotencyKey,
       bookingId: r.bookingId,
       paymentIntentId: r.paymentIntentId,
+      stayQuoteId: r.stayQuoteId,
     };
   }
 
@@ -457,6 +586,10 @@ export class DrizzleBookingEngineRepository {
       guest?: NonNullable<HoldRow["guest"]>;
       consentMarketing?: boolean;
       paymentIntentId?: string | null;
+      paymentStartedAt?: string | null;
+      paymentCheckAt?: string | null;
+      state?: "held";
+      expiresAt?: string;
     },
   ): Promise<void> {
     await this.tx
@@ -470,6 +603,12 @@ export class DrizzleBookingEngineRepository {
           ? { consentMarketing: patch.consentMarketing }
           : {}),
         ...(patch.paymentIntentId !== undefined ? { paymentIntentId: patch.paymentIntentId } : {}),
+        ...(patch.paymentStartedAt !== undefined
+          ? { paymentStartedAt: patch.paymentStartedAt }
+          : {}),
+        ...(patch.paymentCheckAt !== undefined ? { paymentCheckAt: patch.paymentCheckAt } : {}),
+        ...(patch.state ? { state: patch.state } : {}),
+        ...(patch.expiresAt ? { expiresAt: patch.expiresAt } : {}),
         updatedAt: sql`now()`,
       })
       .where(and(eq(s.bookingHold.id, id), eq(s.bookingHold.orgId, this.orgId)));
@@ -504,7 +643,8 @@ export class DrizzleBookingEngineRepository {
 
   async convertHold(id: string, bookingId: string): Promise<void> {
     await this.tx.execute(
-      sql`update booking_hold set state = 'converted', booking_id = ${bookingId}, updated_at = now() where id = ${id} and org_id = ${this.orgId}`,
+      sql`update booking_hold set state = 'converted', booking_id = ${bookingId}, payment_check_at = null, updated_at = now()
+          where id = ${id} and org_id = ${this.orgId}`,
     );
   }
 
@@ -515,44 +655,39 @@ export class DrizzleBookingEngineRepository {
   }
 
   /** Holds past their expiry, still counted against availability: the sweep releases them (BE-5). */
-  async expiredHolds(nowIso: string): Promise<
-    Array<{
-      id: string;
-      propertyId: string;
-      roomTypeId: string;
-      arrivalDate: string;
-      departureDate: string;
-      /** A payment started for this hold (a redirect checkout the guest may still complete). */
-      paymentIntentId: string | null;
-      expiresAt: string;
-    }>
-  > {
-    const rows = await rawRows<{
-      id: string;
-      property_id: string;
-      room_type_id: string;
-      arrival_date: string;
-      departure_date: string;
-      payment_intent_id: string | null;
-      expires_at: string;
-    }>(
-      this.tx,
-      sql`select id, property_id, room_type_id, arrival_date::text, departure_date::text, payment_intent_id,
-            to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as expires_at
-          from booking_hold where org_id = ${this.orgId} and state = 'held' and expires_at <= ${nowIso}`,
+  async expiredHolds(nowIso: string): Promise<HeldRoom[]> {
+    return this.heldRooms(sql`state = 'held' and expires_at <= ${nowIso}`);
+  }
+
+  /**
+   * Holds whose guest went to pay and did not come back, when it is time to ask the service again:
+   * the nights of an offer are kept for days, and a page that was opened can be paid after the
+   * room was given back.
+   */
+  async paymentsToCheck(nowIso: string): Promise<HeldRoom[]> {
+    return this.heldRooms(
+      sql`payment_check_at <= ${nowIso} and payment_intent_id is not null and state <> 'converted'
+            and not (state = 'held' and expires_at <= ${nowIso})`,
     );
-    return rows.map((r) => ({
-      id: r.id,
-      propertyId: r.property_id,
-      roomTypeId: r.room_type_id,
-      arrivalDate: r.arrival_date,
-      departureDate: r.departure_date,
-      paymentIntentId: r.payment_intent_id,
-      expiresAt: r.expires_at,
-    }));
+  }
+
+  private async heldRooms(where: ReturnType<typeof sql>): Promise<HeldRoom[]> {
+    const utc = (column: string) =>
+      sql`to_char(${sql.raw(column)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+    return rawRows<HeldRoom>(
+      this.tx,
+      sql`select id, property_id as "propertyId", room_type_id as "roomTypeId", arrival_date::text as "arrivalDate",
+            departure_date::text as "departureDate", state, payment_intent_id as "paymentIntentId",
+            ${utc("payment_started_at")} as "paymentStartedAt", ${utc("expires_at")} as "expiresAt"
+          from booking_hold where org_id = ${this.orgId} and ${where}`,
+    );
   }
 
   /** Abandoned checkouts with consent (spec 10 §10.5): guest details entered, no booking, hold gone. */
+  /**
+   * Checkouts that a guest left and asked to be written to about. The one of a quote is no such
+   * checkout: a quote has a reminder and an address of its own (spec 10 §10.5b).
+   */
   async abandoned(sinceIso: string): Promise<
     Array<{
       id: string;
@@ -570,7 +705,7 @@ export class DrizzleBookingEngineRepository {
       locale: string;
     }>(
       this.tx,
-      sql`select id, property_id, guest_enc, arrival_date::text, locale from booking_hold where org_id = ${this.orgId} and state in ('expired', 'released') and consent_marketing and guest_enc is not null and recovery_mailed_at is null and updated_at >= ${sinceIso}`,
+      sql`select id, property_id, guest_enc, arrival_date::text, locale from booking_hold where org_id = ${this.orgId} and state in ('expired', 'released') and stay_quote_id is null and consent_marketing and guest_enc is not null and recovery_mailed_at is null and updated_at >= ${sinceIso}`,
     );
     const out = [];
     for (const r of rows)
@@ -690,7 +825,9 @@ export class DrizzleBookingEngineRepository {
 
   async extras(
     propertyId: string,
-  ): Promise<Array<Extra & { description: string | null; active: boolean }>> {
+  ): Promise<
+    Array<Extra & { description: string | null; active: boolean; needsConfirmation: boolean }>
+  > {
     const rows = await this.tx
       .select()
       .from(s.extra)
@@ -703,6 +840,7 @@ export class DrizzleBookingEngineRepository {
       per: r.per as Extra["per"],
       description: r.description,
       active: r.active,
+      needsConfirmation: r.needsConfirmation,
     }));
   }
 
@@ -714,6 +852,7 @@ export class DrizzleBookingEngineRepository {
     priceMinor: number;
     per: Extra["per"];
     active: boolean;
+    needsConfirmation?: boolean;
   }): Promise<string> {
     const id = e.id ?? Id.next();
     await this.tx
@@ -727,6 +866,7 @@ export class DrizzleBookingEngineRepository {
         priceMinor: e.priceMinor,
         per: e.per,
         active: e.active,
+        needsConfirmation: e.needsConfirmation ?? false,
       })
       .onConflictDoUpdate({
         target: s.extra.id,
@@ -736,6 +876,7 @@ export class DrizzleBookingEngineRepository {
           priceMinor: e.priceMinor,
           per: e.per,
           active: e.active,
+          needsConfirmation: e.needsConfirmation ?? false,
         },
       });
     return id;
@@ -761,6 +902,32 @@ export class DrizzleBookingEngineRepository {
     return id;
   }
 
+  /**
+   * The token of the stay's own link to the guest page: the same one each time, so a message, an
+   * automatic answer and the team all point at one address. Works until 30 days after departure.
+   */
+  async stayToken(bookingId: string, nowIso: string): Promise<string | null> {
+    const [b] = await rawRows<{ token: string | null; expires: string }>(
+      this.tx,
+      sql`select (select g.token_enc from guest_session g where g.booking_id = b.id and g.token_enc is not null
+              and g.expires_at > ${nowIso} order by g.created_at desc limit 1) as token,
+            to_char(b.departure_date + 30, 'YYYY-MM-DD"T00:00:00Z"') as expires
+          from booking b where b.id = ${bookingId}`,
+    );
+    if (!b) return null;
+    if (b.token) return this.crypto.open(b.token);
+    const token = this.crypto.randomToken(32);
+    await this.tx.insert(s.guestSession).values({
+      id: Id.next(),
+      orgId: this.orgId,
+      bookingId,
+      tokenHash: this.crypto.sha256Hex(token),
+      tokenEnc: await this.crypto.seal(token),
+      expiresAt: b.expires,
+    });
+    return token;
+  }
+
   async guestSession(
     tokenHash: string,
     nowIso: string,
@@ -772,46 +939,6 @@ export class DrizzleBookingEngineRepository {
     if (!r) return null;
     await this.tx.execute(sql`update guest_session set last_seen_at = now() where id = ${r.id}`);
     return { id: r.id, bookingId: r.booking_id };
-  }
-
-  async preCheckin(bookingId: string): Promise<{
-    arrivalTime: string | null;
-    idDocumentRef: string | null;
-    preferences: string | null;
-    guests: Array<{ name: string; surname: string }>;
-    completedAt: string | null;
-  } | null> {
-    const [r] = await this.tx
-      .select()
-      .from(s.preCheckin)
-      .where(eq(s.preCheckin.bookingId, bookingId));
-    return r
-      ? {
-          arrivalTime: r.arrivalTime,
-          idDocumentRef: r.idDocumentRef,
-          preferences: r.preferences,
-          guests: r.guests,
-          completedAt: r.completedAt,
-        }
-      : null;
-  }
-
-  async savePreCheckin(
-    bookingId: string,
-    p: {
-      arrivalTime: string | null;
-      idDocumentRef: string | null;
-      preferences: string | null;
-      guests: Array<{ name: string; surname: string }>;
-    },
-  ): Promise<void> {
-    await this.tx
-      .insert(s.preCheckin)
-      .values({ bookingId, orgId: this.orgId, ...p, completedAt: sql`now()` })
-      .onConflictDoUpdate({
-        target: s.preCheckin.bookingId,
-        set: { ...p, completedAt: sql`now()`, updatedAt: sql`now()` },
-      });
   }
 }
 
@@ -890,9 +1017,86 @@ export class DrizzlePaymentRuleRepository {
           name: i.name,
           dueOn: i.dueOn,
           amountMinor: i.amountMinor,
+          trigger: i.terms.trigger,
+          offsetDays: i.terms.offsetDays,
+          amountKind: i.terms.amount.kind,
+          amountValue:
+            i.terms.amount.kind === "percent"
+              ? i.terms.amount.percentBps
+              : i.terms.amount.kind === "fixed"
+                ? i.terms.amount.amountMinor
+                : null,
           currency,
         })
         .onConflictDoNothing();
+  }
+
+  /** The bill that the instalments of a stay follow (core `replanInstalments`). */
+  async billOf(bookingId: string): Promise<ScheduledBill | null> {
+    const [r] = await rawRows<{
+      status: string;
+      currency: string;
+      arrival: string;
+      timezone: string;
+      due: string;
+      paid: string;
+      extra: string;
+    }>(
+      this.tx,
+      sql`select b.status, b.currency, b.arrival_date::text as arrival, p.timezone,
+            ${BOOKING_DUE}::bigint as due, ${PAID}::bigint as paid,
+            coalesce((select sum(m.amount_minor) from payment m join folio o on o.id = m.folio_id
+              where o.booking_id = b.id and m.state in ('captured', 'refunded')
+                and m.received_at > (select min(x.created_at) from payment_schedule x where x.booking_id = b.id)
+                and not exists (select 1 from payment_schedule x
+                  where x.booking_id = b.id and x.payment_id = coalesce(m.refund_of, m.id))), 0)::bigint as extra
+          from booking b join property p on p.id = b.property_id where b.id = ${bookingId}`,
+    );
+    if (!r) return null;
+    const open = num(r.due);
+    return {
+      cancelled: r.status === "cancelled",
+      currency: r.currency,
+      arrival: r.arrival,
+      timezone: r.timezone,
+      openMinor: open,
+      totalMinor: open + num(r.paid),
+      extraPaidMinor: num(r.extra),
+    };
+  }
+
+  /** Its new sum and day; an open payment link of it asks for the same. */
+  async moveInstalment(id: string, to: { dueOn: string; amountMinor: number }): Promise<void> {
+    await this.tx.execute(
+      sql`update payment_schedule set amount_value = case when amount_kind = 'fixed' then coalesce(amount_value, amount_minor) else amount_value end,
+            due_on = ${to.dueOn}, amount_minor = ${to.amountMinor} where id = ${id}`,
+    );
+    await this.tx.execute(
+      sql`update payment_request set amount_minor = ${to.amountMinor}, updated_at = now()
+          where schedule_id = ${id} and state = 'open'`,
+    );
+  }
+
+  /** What came of trying to collect an instalment. */
+  async settleInstalment(
+    id: string,
+    o: {
+      state: "scheduled" | "paid" | "failed" | "cancelled";
+      triedOn?: string;
+      declined?: boolean;
+      error?: string | null;
+      paymentId?: string;
+    },
+  ): Promise<void> {
+    await this.tx.execute(
+      sql`update payment_schedule set state = ${o.state},
+            tried_on = coalesce(${o.triedOn ?? null}::date, tried_on),
+            attempts = attempts + ${o.declined ? 1 : 0},
+            last_error = ${o.error ?? null},
+            payment_id = coalesce(${o.paymentId ?? null}::uuid, payment_id),
+            settled_at = ${o.state === "scheduled" ? null : sql`now()`}
+          where id = ${id}`,
+    );
   }
 
   async listSchedule(bookingId: string): Promise<ScheduledPayment[]> {
@@ -925,7 +1129,15 @@ export interface ScheduledPayment {
   currency: string;
   state: "scheduled" | "paid" | "failed" | "cancelled";
   attempts: number;
+  /** The day it was last tried, on the listing's clock. */
+  triedOn: string | null;
   lastError: string | null;
+  terms: InstalmentTerms;
+}
+
+export interface ScheduledBill extends Omit<BillNow, "today"> {
+  cancelled: boolean;
+  timezone: string;
 }
 
 const toScheduled = (r: typeof s.paymentSchedule.$inferSelect): ScheduledPayment => ({
@@ -938,22 +1150,37 @@ const toScheduled = (r: typeof s.paymentSchedule.$inferSelect): ScheduledPayment
   currency: r.currency,
   state: r.state as ScheduledPayment["state"],
   attempts: r.attempts,
+  triedOn: r.triedOn,
   lastError: r.lastError,
+  terms: {
+    trigger: r.trigger as InstalmentTerms["trigger"],
+    offsetDays: r.offsetDays,
+    amount:
+      r.amountKind === "percent"
+        ? { kind: "percent", percentBps: r.amountValue ?? 0 }
+        : r.amountKind === "remainder"
+          ? { kind: "remainder" }
+          : { kind: "fixed", amountMinor: r.amountValue ?? r.amountMinor },
+  },
 });
 
-/** Instalments due on or before a date, across tenants: the collection job's queue. */
-export async function duePayments(
+/**
+ * Stays with an instalment that is due and that nobody was asked for yet, across tenants: the
+ * queue of the collection job. The caller compares the day with the clock of each listing.
+ */
+export async function staysWithDuePayments(
   tx: Tx,
   onOrBefore: string,
-  limit = 200,
-): Promise<Array<ScheduledPayment & { orgId: string }>> {
-  const rows = await rawRows<typeof s.paymentSchedule.$inferSelect & { org_id: string }>(
+  limit = 500,
+): Promise<Array<{ orgId: string; bookingId: string; timezone: string; dueOn: string }>> {
+  return rawRows(
     tx,
-    sql`select * from payment_schedule
-      where state = 'scheduled' and due_on <= ${onOrBefore} and attempts < 6
-      order by due_on limit ${limit}`,
+    sql`select ps.org_id as "orgId", ps.booking_id as "bookingId", p.timezone, min(ps.due_on)::text as "dueOn"
+        from payment_schedule ps join booking b on b.id = ps.booking_id join property p on p.id = b.property_id
+        where ps.state = 'scheduled' and ps.due_on <= ${onOrBefore}
+          and not exists (select 1 from payment_request r where r.schedule_id = ps.id and r.state <> 'withdrawn')
+        group by ps.org_id, ps.booking_id, p.timezone order by min(ps.due_on) limit ${limit}`,
   );
-  return rows.map((r) => ({ ...toScheduled(r), orgId: r.org_id }));
 }
 
 /**

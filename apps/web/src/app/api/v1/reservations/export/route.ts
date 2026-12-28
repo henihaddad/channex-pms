@@ -1,4 +1,6 @@
+import { csvLine, Money } from "@pms/core";
 import { DrizzleReservationRepository, type ReservationFilters } from "@pms/db";
+import { portfolioToday } from "@/server/today";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
@@ -27,9 +29,10 @@ export const GET = withPermission.route<ReservationFilters>(
   },
   async (ctx, filters) => {
     const c = await container();
+    const today = (await portfolioToday(ctx)).toString();
     const { rows } = await new DrizzleReservationRepository(ctx.tx, ctx.orgId, c.crypto).list(
       { ...filters, limit: 5000 },
-      c.clock.today("UTC").toString(),
+      today,
     );
     const head = [
       "id",
@@ -47,11 +50,11 @@ export const GET = withPermission.route<ReservationFilters>(
       "units",
       "mapping",
     ];
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const amount = (minor: number, currency: string) => Money.of(minor, currency).toDecimalString();
     const body = [
       head.join(","),
       ...rows.map((r) =>
-        [
+        csvLine([
           r.id,
           r.propertyTitle,
           r.guestName,
@@ -62,19 +65,17 @@ export const GET = withPermission.route<ReservationFilters>(
           r.departureDate,
           r.nights,
           r.currency,
-          (r.totalAmountMinor / 100).toFixed(2),
-          (r.balanceMinor / 100).toFixed(2),
+          amount(r.totalAmountMinor, r.currency),
+          amount(r.balanceMinor, r.currency),
           r.unitNames,
           r.mappingState,
-        ]
-          .map(esc)
-          .join(","),
+        ]),
       ),
     ].join("\n");
     return new Response(body, {
       headers: {
         "content-type": "text/csv; charset=utf-8",
-        "content-disposition": `attachment; filename="reservations-${c.clock.today("UTC").toString()}.csv"`,
+        "content-disposition": `attachment; filename="reservations-${today}.csv"`,
       },
     });
   },

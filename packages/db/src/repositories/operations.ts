@@ -13,7 +13,9 @@ import {
   type TaskState,
 } from "@pms/core";
 import * as s from "../schema/index.js";
+import { dayThere } from "../moments.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { TIED_LISTINGS } from "./availability.js";
 
 /** An issue as the operations board lists it: open ones first, then those closed this week. */
 export interface RecentIssue {
@@ -23,7 +25,7 @@ export interface RecentIssue {
   unitName: string | null;
   category: string;
   state: string;
-  createdAt: string;
+  createdOn: string;
   assigneeName: string | null;
   reportedVia: string;
 }
@@ -41,23 +43,53 @@ export interface TaskRow {
   windowTo: string;
   isSameDay: boolean;
   state: TaskState;
+  /** A team member, or a cleaner who has a link instead of an account (spec 08 §8.7a). */
   assigneeId: string | null;
   assigneeName: string | null;
+  /** The assignee has no account: their page is behind their own link. */
+  byLink: boolean;
+  /** Who was asked and could not, the latest last. */
+  declined: Array<{ by: string; name: string; at: string; why?: string }>;
   crewId: string | null;
   sequence: number | null;
   departingBookingId: string | null;
   arrivingBookingId: string | null;
   arrivalTime: string | null;
+  /** When the departing guests were checked out, or wrote that they had gone (spec 09 §9.11). */
+  guestsLeftAt: string | null;
   escalatedLevel: string | null;
   lastChange: string | null;
   progress: Array<{ key: string; done: boolean; photoRef?: string }>;
   photos: Array<{ ref: string; takenAt: string }>;
+  /** Photos of this clean that are kept (OPS-8). */
+  photoCount: number;
   notes: string | null;
   checklistId: string | null;
   address: Record<string, string>;
   lat: string | null;
   lng: string | null;
 }
+
+/** What a new plan did to the tasks of a property, with what their cleaners need to hear. */
+export interface Replanned {
+  created: number;
+  cancelled: number;
+  changed: {
+    id: string;
+    assigneeId: string | null;
+    change: string;
+    date: string;
+    windowFrom: string;
+    windowTo: string;
+  }[];
+  /** New tasks that found their cleaner by themselves: whoever cleans the home as a rule (CLN-2). */
+  given: { id: string; assigneeId: string; date: string; windowFrom: string; windowTo: string }[];
+  /** Tasks nobody has to do any more. */
+  dropped: { id: string; assigneeId: string | null; date: string }[];
+}
+
+/** Marks a stay that is only in a calendar we read, so that it is never taken for a booking. */
+const CALENDAR_STAY = "calendar:";
 
 /** Turnover, crews, blocks, maintenance, notes and access credentials (spec 08 §8.4, §8.6–8.8). */
 export class DrizzleOperationsRepository {
@@ -72,10 +104,29 @@ export class DrizzleOperationsRepository {
   async staysForProperty(propertyId: string, from: string, to: string): Promise<Stay[]> {
     return rawRows<Stay>(
       this.tx,
-      sql`select b.id as "bookingId", coalesce(br.assigned_unit_id, su.id) as "unitId", br.checkin_date::text as "arrivalDate", br.checkout_date::text as "checkoutDate", b.status
+      sql`select b.id::text as "bookingId", coalesce(br.assigned_unit_id, su.id) as "unitId", br.checkin_date::text as "arrivalDate", br.checkout_date::text as "checkoutDate", b.status,
+          (select x.time from stay_extra x where x.booking_id = b.id and x.kind = 'early_check_in' and x.state = 'confirmed' and x.day = br.checkin_date limit 1) as "checkIn",
+          (select x.time from stay_extra x where x.booking_id = b.id and x.kind = 'late_check_out' and x.state = 'confirmed' and x.day = br.checkout_date limit 1) as "checkOut",
+          false as elsewhere
         from booking b join booking_room br on br.booking_id = b.id
         left join lateral (select u.id from unit u where u.property_id = b.property_id and u.is_system_managed and u.archived_at is null limit 1) su on true
-        where b.property_id = ${propertyId} and br.checkout_date >= ${from} and br.checkin_date <= ${to} and coalesce(br.assigned_unit_id, su.id) is not null`,
+        where b.property_id = ${propertyId} and br.checkout_date >= ${from} and br.checkin_date <= ${to} and coalesce(br.assigned_unit_id, su.id) is not null
+        union all
+        -- guests we only know from another site's calendar leave a flat to clean as well (LINK-9)
+        select ${CALENDAR_STAY} || e.id::text, one.id, e.date_from::text, e.date_to::text, 'new', null, null, false
+        from calendar_link_entry e join calendar_link l on l.id = e.link_id
+        join lateral (select (array_agg(u.id))[1] as id from unit u where u.room_type_id = l.room_type_id and u.archived_at is null having count(*) = 1) one on true
+        where l.property_id = ${propertyId} and l.state <> 'removed' and e.gone_at is null and e.kind = 'stay' and e.outcome = 'adds'
+          and e.date_to >= ${from} and e.date_from <= ${to}
+        union all
+        -- who comes into these rooms under another listing: the clean has to be ready for them (COMB-4)
+        select b.id::text, one.id, br.checkin_date::text, br.checkout_date::text, b.status,
+          (select x.time from stay_extra x where x.booking_id = b.id and x.kind = 'early_check_in' and x.state = 'confirmed' and x.day = br.checkin_date limit 1), null, true
+        from ${TIED_LISTINGS} d join room_type t on t.id = d.target and t.property_id = ${propertyId}
+        join room_type s on s.id = d.source
+        join lateral (select (array_agg(u.id))[1] as id from unit u where u.room_type_id = t.id and u.archived_at is null having count(*) = 1) one on true
+        join booking b on b.property_id = s.property_id and b.status <> 'cancelled'
+        join booking_room br on br.booking_id = b.id and br.room_type_id = s.id and br.checkin_date between ${from} and ${to}`,
     ).then((rows) =>
       rows.map((r) => ({
         ...r,
@@ -115,16 +166,20 @@ export class DrizzleOperationsRepository {
     from: string,
     to: string,
     opts: Parameters<typeof planTurnovers>[1] = {},
-  ): Promise<{
-    created: number;
-    cancelled: number;
-    changed: Array<{ id: string; assigneeId: string | null; change: string }>;
-  }> {
+  ): Promise<Replanned> {
     const stays = await this.staysForProperty(propertyId, from, to);
-    const planned = planTurnovers(stays, opts).filter((t) => t.date >= from && t.date <= to);
+    // a calendar's guest has no reservation here to point at
+    const known = (id: string | null) => (id?.startsWith(CALENDAR_STAY) ? null : id);
+    const planned = planTurnovers(stays, opts)
+      .filter((t) => t.date >= from && t.date <= to)
+      .map((t) => ({
+        ...t,
+        departingBookingId: known(t.departingBookingId),
+        arrivingBookingId: known(t.arrivingBookingId),
+      }));
     const existing = await this.existingTasks(propertyId, from, to);
     const r = reconcileTasks(existing, planned);
-    for (const t of r.create) await this.insertTask(propertyId, t);
+    // what falls away goes first: a day has room for one clean that is not cancelled
     for (const t of r.cancel)
       await this.tx
         .update(s.turnoverTask)
@@ -135,7 +190,7 @@ export class DrizzleOperationsRepository {
           updatedAt: sql`now()`,
         })
         .where(eq(s.turnoverTask.id, t.id));
-    const changed: Array<{ id: string; assigneeId: string | null; change: string }> = [];
+    const changed: Replanned["changed"] = [];
     for (const { task, next } of r.changed) {
       const change = `window ${task.windowFrom}-${task.windowTo} → ${next.windowFrom}-${next.windowTo}${next.isSameDay !== task.isSameDay ? (next.isSameDay ? "; now a same-day changeover" : "; no longer same-day") : ""}`;
       await this.tx
@@ -145,19 +200,62 @@ export class DrizzleOperationsRepository {
           windowTo: next.windowTo,
           isSameDay: next.isSameDay,
           type: next.type,
+          // another deadline: whoever was called about the old one is called again if need be
+          ...(next.isSameDay === task.isSameDay ? {} : { escalatedLevel: null }),
           departingBookingId: next.departingBookingId,
           arrivingBookingId: next.arrivingBookingId,
           lastChange: change,
           updatedAt: sql`now()`,
         })
         .where(eq(s.turnoverTask.id, task.id));
-      changed.push({ id: task.id, assigneeId: task.assigneeId, change });
+      changed.push({
+        id: task.id,
+        assigneeId: task.assigneeId,
+        change,
+        date: next.date,
+        windowFrom: next.windowFrom,
+        windowTo: next.windowTo,
+      });
     }
-    return { created: r.create.length, cancelled: r.cancel.length, changed };
+    const regular = r.create.length > 0 ? await this.regularCleaner(propertyId) : null;
+    const given: Replanned["given"] = [];
+    for (const t of r.create) {
+      const id = await this.insertTask(propertyId, t, regular);
+      if (id && regular)
+        given.push({
+          id,
+          assigneeId: regular,
+          date: t.date,
+          windowFrom: t.windowFrom,
+          windowTo: t.windowTo,
+        });
+    }
+    return {
+      created: r.create.length,
+      cancelled: r.cancel.length,
+      changed,
+      given,
+      dropped: r.cancel.map((t) => ({ id: t.id, assigneeId: t.assigneeId, date: t.date })),
+    };
   }
 
-  private async insertTask(propertyId: string, t: PlannedTask): Promise<void> {
-    await this.tx
+  /** Who cleans the home unless somebody says otherwise; nobody when that person has left. */
+  private async regularCleaner(propertyId: string): Promise<string | null> {
+    const [r] = await rawRows<{ id: string }>(
+      this.tx,
+      sql`select h.assignee_id as id from home_cleaning h where h.property_id = ${propertyId}
+          and (exists (select 1 from cleaner c where c.id = h.assignee_id and c.archived_at is null)
+            or exists (select 1 from org_membership m where m.user_id = h.assignee_id and m.org_id = h.org_id))`,
+    );
+    return r?.id ?? null;
+  }
+
+  private async insertTask(
+    propertyId: string,
+    t: PlannedTask,
+    assigneeId: string | null,
+  ): Promise<string | null> {
+    const [r] = await this.tx
       .insert(s.turnoverTask)
       .values({
         id: Id.next(),
@@ -171,19 +269,26 @@ export class DrizzleOperationsRepository {
         isSameDay: t.isSameDay,
         departingBookingId: t.departingBookingId,
         arrivingBookingId: t.arrivingBookingId,
+        ...(assigneeId ? { assigneeId, state: "assigned" } : {}),
       })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ id: s.turnoverTask.id });
+    return r?.id ?? null;
   }
 
   // ---- board and cleaner reads ------------------------------------------------------
 
   private taskSelect() {
     return sql`select t.id, t.property_id as "propertyId", p.title as "propertyTitle", p.timezone, t.unit_id as "unitId", u.name as "unitName", t.date::text, t.type, t.window_from as "windowFrom", t.window_to as "windowTo",
-      t.is_same_day as "isSameDay", t.state, t.assignee_id as "assigneeId", usr.name as "assigneeName", t.crew_id as "crewId", t.sequence, t.departing_booking_id as "departingBookingId", t.arriving_booking_id as "arrivingBookingId",
+      t.is_same_day as "isSameDay", t.state, t.assignee_id as "assigneeId", coalesce(usr.name, cl.name) as "assigneeName", (cl.id is not null) as "byLink", t.declined, t.crew_id as "crewId", t.sequence, t.departing_booking_id as "departingBookingId", t.arriving_booking_id as "arrivingBookingId",
       (select coalesce(pol.check_in_time, '15:00') from policy pol where pol.property_id = t.property_id limit 1) as "arrivalTime",
-      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, t.notes, t.checklist_id as "checklistId", p.address, (u.attributes->>'lat') as lat, (u.attributes->>'lng') as lng
-      from turnover_task t join property p on p.id = t.property_id join unit u on u.id = t.unit_id left join "user" usr on usr.id = t.assignee_id`;
+      (select to_char(max(coalesce(ss.checked_out_at, ss.guest_left_at)) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+        from booking_room br join stay_state ss on ss.booking_room_id = br.id
+        where br.booking_id = t.departing_booking_id and (br.assigned_unit_id = t.unit_id or (br.assigned_unit_id is null and u.is_system_managed))) as "guestsLeftAt",
+      t.escalated_level as "escalatedLevel", t.last_change as "lastChange", t.progress, t.photos, (select count(*)::int from clean_photo ph where ph.task_id = t.id) as "photoCount", t.notes, t.checklist_id as "checklistId", p.address, map.lat, map.lng
+      from turnover_task t join property p on p.id = t.property_id join unit u on u.id = t.unit_id left join booking_engine_settings map on map.property_id = t.property_id left join "user" usr on usr.id = t.assignee_id left join cleaner cl on cl.id = t.assignee_id`;
   }
+  /** A day by urgency; the day of one person in the order they were given it, if there is one. */
   async tasksOn(
     date: string,
     opts: { propertyId?: string; assigneeId?: string; includeCancelled?: boolean } = {},
@@ -191,7 +296,7 @@ export class DrizzleOperationsRepository {
     return rawRows<TaskRow>(
       this.tx,
       sql`${this.taskSelect()} where t.date = ${date} ${opts.propertyId ? sql`and t.property_id = ${opts.propertyId}` : sql``} ${opts.assigneeId ? sql`and t.assignee_id = ${opts.assigneeId}` : sql``} ${opts.includeCancelled ? sql`` : sql`and t.state <> 'cancelled'`}
-        order by t.is_same_day desc, t.window_to, t.sequence nulls last, t.id`,
+        order by ${opts.assigneeId ? sql`t.sequence nulls last,` : sql``} t.is_same_day desc, t.window_to, t.sequence nulls last, t.id`,
     );
   }
   /** Tasks from `from` to `to` inclusive, by day then deadline: the multi-day turnover board. */
@@ -212,9 +317,9 @@ export class DrizzleOperationsRepository {
     const [r] = await rawRows<TaskRow>(this.tx, sql`${this.taskSelect()} where t.id = ${id}`);
     return r ?? null;
   }
-  /** Same-day changeovers still without a cleaner, from yesterday on (`today` defaults to the database's date). */
+  /** Same-day changeovers still without a cleaner, from the day before this one on. */
   async openSameDayTasks(
-    today?: string,
+    today: string,
   ): Promise<
     Array<ExistingTask & { timezone: string; propertyId: string; escalatedLevel: string | null }>
   > {
@@ -236,7 +341,7 @@ export class DrizzleOperationsRepository {
     }>(
       this.tx,
       sql`select t.id, t.unit_id, t.date::text, t.type, t.window_from, t.window_to, t.is_same_day, t.departing_booking_id, t.arriving_booking_id, t.state, t.assignee_id, p.timezone, t.property_id, t.escalated_level
-        from turnover_task t join property p on p.id = t.property_id where t.is_same_day and t.assignee_id is null and t.state in ('planned','assigned') and t.date >= ${today ? sql`${today}::date` : sql`current_date`} - 1`,
+        from turnover_task t join property p on p.id = t.property_id where t.is_same_day and t.assignee_id is null and t.state in ('planned','assigned') and t.date >= ${today}::date - 1`,
     );
     return rows.map((r) => ({
       id: r.id,
@@ -288,6 +393,9 @@ export class DrizzleOperationsRepository {
         sequence: sequence ?? null,
         travelMinutesEstimate: travelMinutesEstimate ?? null,
         escalatedLevel: null,
+        // the yes and the start were the person's before
+        acceptedAt: null,
+        startedAt: null,
         updatedAt: sql`now()`,
       })
       .where(eq(s.turnoverTask.id, id));
@@ -396,6 +504,24 @@ export class DrizzleOperationsRepository {
         .map((m) => ({ userId: m.user_id, name: m.name, role: m.role })),
     }));
   }
+  /** The listings, where they are (when somebody has put them on the map), and who cleans there as a rule. */
+  async homesOnMap(): Promise<
+    Array<{
+      id: string;
+      title: string;
+      lat: string | null;
+      lng: string | null;
+      cleanerId: string | null;
+    }>
+  > {
+    return rawRows(
+      this.tx,
+      sql`select p.id, p.title, map.lat, map.lng, h.assignee_id as "cleanerId" from property p
+          left join booking_engine_settings map on map.property_id = p.id
+          left join home_cleaning h on h.property_id = p.id
+          where p.archived_at is null order by p.title, p.id`,
+    );
+  }
   async insertChecklist(c: {
     id: string;
     name: string;
@@ -447,6 +573,8 @@ export class DrizzleOperationsRepository {
     note?: string;
     ownerId?: string;
     maintenanceIssueId?: string;
+    calendarLinkId?: string;
+    keptFor?: string;
     createdBy?: string;
   }): Promise<void> {
     await this.tx.insert(s.unitBlock).values({
@@ -462,14 +590,21 @@ export class DrizzleOperationsRepository {
       note: b.note ?? null,
       ownerId: b.ownerId ?? null,
       maintenanceIssueId: b.maintenanceIssueId ?? null,
+      calendarLinkId: b.calendarLinkId ?? null,
+      keptFor: b.keptFor ?? null,
       createdBy: b.createdBy ?? null,
     });
   }
+  /**
+   * `byHand`: somebody on the team takes it away. Nights that a guest of another site sleeps in
+   * stay closed then; they open when that site's calendar says so (LINK-1).
+   */
   async cancelBlock(
     id: string,
+    o: { byHand?: boolean } = {},
   ): Promise<{ propertyId: string; roomTypeId: string; dateFrom: string; dateTo: string } | null> {
     const [b] = await this.tx.select().from(s.unitBlock).where(eq(s.unitBlock.id, id)).limit(1);
-    if (!b) return null;
+    if (!b || (o.byHand && b.calendarLinkId)) return null;
     await this.tx
       .update(s.unitBlock)
       .set({ cancelledAt: sql`now()` })
@@ -494,12 +629,15 @@ export class DrizzleOperationsRepository {
       reason: string;
       reducesAvailability: boolean;
       note: string | null;
+      /** The linked calendar that closed them: they open again by themselves, never by hand. */
+      linkId: string | null;
     }>
   > {
     return rawRows(
       this.tx,
-      sql`select b.id, b.property_id as "propertyId", p.title as "propertyTitle", b.room_type_id as "roomTypeId", b.unit_id as "unitId", u.name as "unitName", b.date_from::text as "dateFrom", b.date_to::text as "dateTo", b.reason, b.reduces_availability as "reducesAvailability", b.note
-      from unit_block b join property p on p.id = b.property_id left join unit u on u.id = b.unit_id where b.cancelled_at is null ${propertyId ? sql`and b.property_id = ${propertyId}` : sql``} and b.date_to >= current_date - 30 order by b.date_from`,
+      sql`select b.id, b.property_id as "propertyId", p.title as "propertyTitle", b.room_type_id as "roomTypeId", b.unit_id as "unitId", u.name as "unitName", b.date_from::text as "dateFrom", b.date_to::text as "dateTo", b.reason, b.reduces_availability as "reducesAvailability", b.note,
+        b.calendar_link_id as "linkId"
+      from unit_block b join property p on p.id = b.property_id left join unit u on u.id = b.unit_id where b.cancelled_at is null ${propertyId ? sql`and b.property_id = ${propertyId}` : sql``} and b.date_to >= ${dayThere(sql`now()`)} - 30 order by b.date_from`,
     );
   }
   /** Blocking units per room type and date (for availability derivation, INV-2). */
@@ -562,61 +700,13 @@ export class DrizzleOperationsRepository {
       blocksAvailability: i.blocksAvailability ?? false,
     });
   }
-  async updateIssue(
-    id: string,
-    patch: Partial<{
-      state: string;
-      assigneeId: string | null;
-      vendor: string | null;
-      costMinor: number | null;
-      rebillToOwner: boolean;
-      ownerExpenseId: string | null;
-      severity: string;
-    }>,
-  ): Promise<void> {
-    await this.tx
-      .update(s.maintenanceIssue)
-      .set({ ...patch, ...(patch.state === "closed" ? { closedAt: sql`now()` } : {}) })
-      .where(eq(s.maintenanceIssue.id, id));
-  }
   async recentIssues(limit = 20): Promise<RecentIssue[]> {
     return rawRows<RecentIssue>(
       this.tx,
-      sql`select i.id, i.description, p.title as "propertyTitle", u.name as "unitName", i.category, i.state, i.created_at::text as "createdAt", usr.name as "assigneeName", i.reported_via as "reportedVia"
+      sql`select i.id, i.description, p.title as "propertyTitle", u.name as "unitName", i.category, i.state, ${dayThere(sql`i.created_at`)}::text as "createdOn", coalesce(usr.name, i.vendor) as "assigneeName", i.reported_via as "reportedVia"
         from maintenance_issue i join property p on p.id = i.property_id left join unit u on u.id = i.unit_id left join "user" usr on usr.id = i.assignee_id
         where i.state <> 'closed' or i.closed_at > now() - interval '7 days'
         order by i.state = 'closed', i.created_at desc limit ${limit}`,
-    );
-  }
-  async listIssues(
-    opts: { propertyId?: string; open?: boolean; assigneeId?: string } = {},
-  ): Promise<
-    Array<{
-      id: string;
-      propertyId: string;
-      propertyTitle: string;
-      unitId: string | null;
-      unitName: string | null;
-      severity: string;
-      category: string;
-      description: string;
-      state: string;
-      blocksAvailability: boolean;
-      assigneeId: string | null;
-      vendor: string | null;
-      costMinor: number | null;
-      rebillToOwner: boolean;
-      reportedVia: string;
-      createdAt: string;
-      photos: string[];
-    }>
-  > {
-    return rawRows(
-      this.tx,
-      sql`select i.id, i.property_id as "propertyId", p.title as "propertyTitle", i.unit_id as "unitId", u.name as "unitName", i.severity, i.category, i.description, i.state, i.blocks_availability as "blocksAvailability", i.assignee_id as "assigneeId", i.vendor, i.cost_minor as "costMinor", i.rebill_to_owner as "rebillToOwner", i.reported_via as "reportedVia", i.created_at as "createdAt", i.photos
-      from maintenance_issue i join property p on p.id = i.property_id left join unit u on u.id = i.unit_id
-      where true ${opts.propertyId ? sql`and i.property_id = ${opts.propertyId}` : sql``} ${opts.open ? sql`and i.state <> 'closed'` : sql``} ${opts.assigneeId ? sql`and i.assignee_id = ${opts.assigneeId}` : sql``}
-      order by case i.severity when 'urgent' then 0 when 'high' then 1 when 'normal' then 2 else 3 end, i.created_at desc`,
     );
   }
 

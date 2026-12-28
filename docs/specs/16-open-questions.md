@@ -123,6 +123,11 @@ and flag any launch market whose guest-registration or e-invoicing obligations
 v1 rather than a plugin. Tunisia/France specifics worth an early check given likely
 first markets.
 
+*Guest registration, December 2026:* Portugal, Spain, Italy and France are in the product now, as
+files and forms the host sends or keeps ([10 §10.6a](./10-booking-engine.md#106a-online-check-in)).
+Still open: whether a design partner in one of them wants the report sent without a click, which
+needs their own access to the authority's web service, and what Tunisia asks for.
+
 ### Q11 — Design partners
 
 Who is portfolio #1? Ideally one STR manager (20–60 units) and one small hotel.
@@ -140,10 +145,19 @@ the guest guide ([10 §10.6b](./10-booking-engine.md)) is the answer. What is le
 is which concrete adapter ships as the reference plugin, and whether review responses and
 pricing suggestions go the same way.
 
+**Extended** (2026-12-27): "human always sends" holds for text a model wrote. The inbox autopilot
+([09 §9.11](./09-messaging-and-inbox.md#911-inbox-autopilot)) may send the host's own words by
+itself, once the host has switched that on; it understands a message only when every word in it is
+accounted for, and uses no model.
+
 ### Q13 — Mobile
 
 PWA-only for v1 (assumed), including the cleaner app. Native shells post-v1 if
 offline/push limits bite. Confirm.
+
+Since 2026-12-28 the web app can be installed and rings on Android, on computers and, from the Home
+Screen, on iPhones ([09 §9.13](./09-messaging-and-inbox.md#913-on-the-phone)). What only a native app
+could add: being found in a store, answering from the notification, and a sound of its own.
 
 ### Q14 — Small technical items
 

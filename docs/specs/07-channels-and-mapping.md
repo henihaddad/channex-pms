@@ -17,6 +17,16 @@ capabilities (rates, availability, restrictions, content, messaging, reviews,
 virtual cards), what credentials are needed, expected setup time, and a link to
 the channel-specific guide. Filter by "already connected", region, or capability.
 
+A site that is in no catalogue but shares a calendar is linked instead of connected
+([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection)):
+nights only, no prices and no guests. Where a channel can be connected for real, the page of the
+link says so.
+
+The booking site is stored as a connection too (`adapter_code` `direct`, [10 §10.1](./10-booking-engine.md#101-architectural-stance))
+so that channel mix and prices need no special case. On screen it is no channel to look after: it has
+a card and a column of its own, and is in none of the numbers of connections, health or rooms still
+to assign, nor in `GET /api/v1/channels`.
+
 ## 7.2 Connection wizard
 
 Mirrors the documented Channex connection flow, one screen per step, resumable,
@@ -83,6 +93,9 @@ Requirements:
   report is never written — then maps the listing to the base plan so it is not offered
   again. Bookings and blocks come in at step 4, activation, as before. The bulk import on
   the connection page stays for many listings at once.
+  When the property adds a markup on Airbnb ([06 §6.6a](./06-inventory-and-rates.md#66a-prices-on-each-channel)),
+  the preview and the write take it out of Airbnb's prices: it goes on top again once the
+  listing is connected, and guests there keep paying what they pay today.
 - **CH-6** Activation triggers a full ARI push for the configured horizon, with
   visible progress and an ETA.
 
@@ -134,6 +147,7 @@ Alert handling:
 | `channel_removal_warning`, `property_removal_warning` | **P1** | Deadline countdown and the exact required action. |
 | Credentials invalid / expired | **P1** | Reconnect flow, queue paused for that channel. |
 | Repeated `rate_error` | **P2** | Grouped by cause with a suggested fix (e.g. rate below the OTA's minimum). |
+| Markup refused (`markup_refused`, our own event) | **P2** | The channel's words, and a link to *Channels → Prices* to change it or try again. |
 | Readiness regression | **P2** | Mapping gaps listed with jump links. |
 | Elevated drift | **P2** | Force-resync action offered. |
 

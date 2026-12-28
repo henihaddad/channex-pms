@@ -93,6 +93,45 @@ describe("FakeProvider", () => {
     expect(snap.restrictions.map((x) => x.date)).toEqual(["2026-10-01", "2026-10-03"]);
   });
 
+  it("refuses an empty value and answers with every rule, as Channex does", async () => {
+    const fake = new FakeProvider({ seed: 1, rules: [] });
+    const night = (date: string) => ({ ratePlanId: "rp", dateFrom: date, dateTo: date });
+    const r = await fake.pushRatesAndRestrictions(
+      {
+        propertyId: "p",
+        entries: [
+          { ...night("2026-10-01"), rate: 100, minStay: 3 },
+          { ...night("2026-10-02"), rate: 200, maxStay: null as unknown as number },
+        ],
+      },
+      meta,
+    );
+    expect(r.rejected).toEqual([
+      {
+        index: 1,
+        field: "maxStay",
+        reason: "maxStay: Should be a non null value or not existed field",
+      },
+    ]);
+    const snap = await fake.readAri(
+      { propertyId: "p", dateFrom: "2026-10-01", dateTo: "2026-10-02" },
+      meta,
+    );
+    expect(snap.restrictions).toEqual([
+      {
+        ratePlanId: "rp",
+        date: "2026-10-01",
+        rate: 100,
+        minStayArrival: 3,
+        minStayThrough: 3,
+        maxStay: 0,
+        closedToArrival: false,
+        closedToDeparture: false,
+        stopSell: false,
+      },
+    ]);
+  });
+
   it("duplicates, reorders and drops webhooks per plan", async () => {
     const fake = new FakeProvider({
       seed: 7,
@@ -124,5 +163,33 @@ describe("FakeProvider", () => {
     await fake.flushWebhooks();
     expect(seen).toEqual([a.revisionId, a.revisionId]);
     expect(fake.ledger.webhooksDropped).toBe(1);
+  });
+
+  it("takes what it does not know on trust only when it is told to", async () => {
+    const meta = { dedupeKey: "d", requestId: "r" };
+    const actions = (p: FakeProvider) => [
+      () => p.sendMessage({ threadId: "yesterday", body: "Hello" }, meta),
+      () => p.sendMessage({ threadId: "booking:yesterday", body: "Hello" }, meta),
+      () => p.closeThread({ id: "older" }, "no_reply_needed", meta),
+      () => p.respondToReview({ id: "review" }, "Thank you", meta),
+      () =>
+        p.resolveLiveFeedEvent(
+          { id: "request" },
+          { kind: "reservation_request", accept: true },
+          meta,
+        ),
+    ];
+    for (const act of actions(new FakeProvider())) await expect(act()).rejects.toThrow();
+
+    const trusting = new FakeProvider(undefined, { trusting: true });
+    for (const act of actions(trusting)) await expect(act()).resolves.not.toThrow();
+    expect(trusting.ledger.messagesSent.map((m) => m.body)).toEqual(["Hello", "Hello"]);
+    // a booking that was written to has its conversation from then on
+    await trusting.sendMessage({ threadId: "booking:yesterday", body: "Again" }, meta);
+    const [, second, third] = trusting.ledger.messagesSent;
+    expect(third!.threadId).toBe(second!.threadId);
+    expect(
+      await trusting.setChannelMarkups({ id: "ch" }, [{ ratePlanId: "p", markupBps: 1500 }], meta),
+    ).toEqual({ missing: [] });
   });
 });

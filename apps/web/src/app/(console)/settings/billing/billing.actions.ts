@@ -1,8 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-import { DrizzlePlatformRepository, type InvoiceRow, type SubscriptionRow } from "@pms/db";
+import {
+  DrizzlePlatformRepository,
+  rawRows,
+  sql,
+  type InvoiceRow,
+  type SubscriptionRow,
+} from "@pms/db";
 import {
   attachPaymentMethod,
   choosePlan,
@@ -10,13 +15,13 @@ import {
   transitionTenant,
   type TxRunner,
 } from "@pms/jobs";
-import type { Plan } from "@pms/core";
+import { leavingUntil, stateHere, type Plan, type TenantState } from "@pms/core";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
 export interface BillingView {
   hosted: boolean;
-  state: string;
+  state: TenantState;
   createdAt: string;
   plans: Plan[];
   subscription: SubscriptionRow | null;
@@ -31,6 +36,8 @@ export interface BillingView {
     createdAt: string;
   }>;
   quota: { warnings: string[]; exceeded: string | null };
+  /** Leaving (§12.3): whose data goes, until when it is kept, and which channels would go on selling. */
+  leaving: { org: string; until: string; channels: number };
 }
 
 const str = (fd: FormData, k: string): string => String(fd.get(k) ?? "").trim();
@@ -42,6 +49,11 @@ export const loadBilling = withPermission<[], BillingView>(
     const c = await container();
     const repo = new DrizzlePlatformRepository(ctx.tx, ctx.orgId, c.crypto);
     const org = await repo.orgState();
+    const [connected] = await rawRows<{ n: number }>(
+      ctx.tx,
+      sql`select count(*)::int as n from channel_connection
+          where org_id = ${ctx.orgId} and archived_at is null and state = 'active' and adapter_code <> 'direct'`,
+    );
     const subscription = await repo.subscription();
     const usage = await repo.usageSnapshot();
     const records = subscription
@@ -58,7 +70,7 @@ export const loadBilling = withPermission<[], BillingView>(
       : { allow: true as const, warnings: [] };
     return {
       hosted: c.hosted,
-      state: org.state,
+      state: stateHere(org.state, c.hosted),
       createdAt: org.createdAt,
       plans: await repo.plans(),
       subscription,
@@ -67,6 +79,11 @@ export const loadBilling = withPermission<[], BillingView>(
       invoices: await repo.invoices(),
       exports: await repo.exports(),
       quota: { warnings: q.warnings, exceeded: q.allow ? null : q.reason },
+      leaving: {
+        org: org.name,
+        until: leavingUntil(org.leaving?.since ?? c.clock.now().toString()),
+        channels: connected?.n ?? 0,
+      },
     };
   },
 );
@@ -129,7 +146,9 @@ export const attachCardAction = withPermission<[FormData], void>(
     if (str(fd, "cardToken") === "hosted") {
       const saved = await saveHostedCard(deps, ctx.orgId, run);
       revalidatePath("/settings/billing");
-      redirect(saved ? "/settings/billing" : "/settings/billing?card=failed");
+      // after the save is stored: a redirect thrown in here would take the card back with it
+      ctx.goTo(saved ? "/settings/billing" : "/settings/billing?card=failed");
+      return;
     }
     await attachPaymentMethod(deps, ctx.orgId, str(fd, "cardToken"), run);
     revalidatePath("/settings/billing");
@@ -159,16 +178,28 @@ export const requestExportAction = withPermission<[FormData], void>(
   },
 );
 
-/** Leaving: the console closes, sync stops, purge after 30 days. Step-up: this is the one irreversible button. */
+/** Leaving: everything goes on for 30 days, then all data is deleted. The export is made without being asked for. */
 export const leavePlatformAction = withPermission<[FormData], void>(
   "org:delete",
   { scope: "organization", subject: () => ({ kind: "organization", id: "current" }) },
   async (ctx) => {
     const c = await container();
-    await transitionTenant(c, ctx.tx, ctx.orgId, "offboarding_requested", {
+    const by = { type: "user", id: ctx.userId } as const;
+    if (!(await transitionTenant(c, ctx.tx, ctx.orgId, "offboarding_requested", by))) return;
+    await new DrizzlePlatformRepository(ctx.tx, ctx.orgId, c.crypto).requestExport(ctx.userId);
+    revalidatePath("/", "layout");
+  },
+);
+
+/** Staying after all, until the last day: the organization is back where it was. */
+export const stayAction = withPermission<[FormData], void>(
+  "billing:manage",
+  { scope: "organization", subject: () => ({ kind: "organization", id: "current" }) },
+  async (ctx) => {
+    await transitionTenant(await container(), ctx.tx, ctx.orgId, "offboarding_withdrawn", {
       type: "user",
       id: ctx.userId,
     });
-    revalidatePath("/settings/billing");
+    revalidatePath("/", "layout");
   },
 );

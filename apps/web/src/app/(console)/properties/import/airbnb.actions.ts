@@ -10,13 +10,21 @@ import {
   LocalDate,
   nameSimilarity,
   normaliseAmenities,
+  startingRate,
+  withoutMarkup,
   type ImportNight,
   type ImportPreview,
   type ListingSnapshot,
   type LocalSnapshot,
+  type RateCell,
 } from "@pms/core";
-import { DrizzleAriStore, DrizzleChannelRepository, DrizzlePropertyRepository } from "@pms/db";
+import {
+  DrizzleChannelRepository,
+  DrizzlePricingDefaultsRepository,
+  DrizzlePropertyRepository,
+} from "@pms/db";
 import { queueAriPush } from "@pms/jobs";
+import { listingToday } from "@/server/today";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
@@ -59,7 +67,7 @@ async function airbnbChannel(ctx: ActorCtx, connectionId: string) {
   return { channelId: conn.channexChannelId, mapped };
 }
 
-/** Airbnb's listing as the preview compares it, prices turned into minor units once, here. */
+/** Airbnb's listing as the preview compares it. */
 async function readListing(ctx: ActorCtx, channelId: string, listingId: string, today: LocalDate) {
   const c = await container();
   const details = await c.provider.getChannelListingDetails(
@@ -73,7 +81,6 @@ async function readListing(ctx: ActorCtx, channelId: string, listingId: string, 
     { from: today.toString(), to: today.plusDays(HORIZON_DAYS).toString() },
     meta(ctx, `airbnb.calendar:${listingId}`),
   );
-  const currency = /^[A-Z]{3}$/.test(calendar.currency) ? calendar.currency : "EUR";
   const snapshot: ListingSnapshot = {
     title: details.title,
     ...(details.city ? { city: details.city } : {}),
@@ -83,11 +90,11 @@ async function readListing(ctx: ActorCtx, channelId: string, listingId: string, 
     ...(details.summary ? { summary: details.summary } : {}),
     amenities: details.amenities,
     photos: details.photos,
-    currency,
+    currency: calendar.currency,
     nights: calendar.days.map((d) => ({
       date: d.date,
       available: d.available,
-      priceMinor: d.price === null ? null : Math.round(d.price * 100),
+      priceMinor: d.priceMinor,
       ...(d.minNights !== undefined ? { minNights: d.minNights } : {}),
     })),
   };
@@ -99,8 +106,14 @@ async function readLocal(
   ctx: ActorCtx,
   propertyId: string | null,
   today: LocalDate,
-): Promise<{ local: LocalSnapshot | null; ratePlanId: string | null; title: string | null }> {
-  if (!propertyId) return { local: null, ratePlanId: null, title: null };
+): Promise<{
+  local: LocalSnapshot | null;
+  ratePlanId: string | null;
+  title: string | null;
+  /** What the property adds on Airbnb, taken out of the prices read there. */
+  markupBps: number;
+}> {
+  if (!propertyId) return { local: null, ratePlanId: null, title: null, markupBps: 0 };
   const s = await new DrizzlePropertyRepository(ctx.tx, ctx.orgId).importSnapshot(
     propertyId,
     today.toString(),
@@ -126,7 +139,13 @@ async function readLocal(
       ...(x.minStay !== null ? { minNights: x.minStay } : {}),
     })),
   };
-  return { local, ratePlanId: s.ratePlanId, title: s.title };
+  const pricing = await new DrizzlePricingDefaultsRepository(ctx.tx).get(propertyId);
+  return {
+    local,
+    ratePlanId: s.ratePlanId,
+    title: s.title,
+    markupBps: pricing.markupBps.airbnb ?? 0,
+  };
 }
 
 export interface AirbnbImportView {
@@ -138,6 +157,8 @@ export interface AirbnbImportView {
   /** The property the listing goes into, or null for a new property. */
   propertyId: string | null;
   preview: ImportPreview | null;
+  /** What that property adds on Airbnb: its prices are read without it. */
+  markupBps: number;
 }
 
 /**
@@ -145,12 +166,21 @@ export interface AirbnbImportView {
  * the chosen one every field the import would write, compared with the property it goes into
  * (the closest by name, or the manager's choice, or a new one). Reads only; writes nothing.
  */
+/** Where the password leads when it is asked for: back to the same listing. */
+const importPage = (i: { connectionId?: string; listingId?: string; propertyId?: string }) => {
+  const q = new URLSearchParams();
+  if (i.connectionId) q.set("connection", i.connectionId);
+  if (i.listingId) q.set("listing", i.listingId);
+  if (i.propertyId) q.set("property", i.propertyId);
+  return `/properties/import${q.size ? `?${q.toString()}` : ""}`;
+};
+
 export const loadAirbnbImport = withPermission<
   [{ connectionId?: string; listingId?: string; propertyId?: string }],
   AirbnbImportView
 >(
   "channel_account:manage",
-  { scope: "organization", audit: false, stepUp: false },
+  { scope: "organization", audit: false, opens: importPage },
   async (ctx, input) => {
     const c = await container();
     const ch = new DrizzleChannelRepository(ctx.tx, ctx.orgId);
@@ -163,7 +193,14 @@ export const loadAirbnbImport = withPermission<
       id: p.id,
       title: p.title,
     }));
-    const empty = { connections, listings: [], listingId: null, properties, propertyId: null };
+    const empty = {
+      connections,
+      listings: [],
+      listingId: null,
+      properties,
+      propertyId: null,
+      markupBps: 0,
+    };
     const conn = connections.find((x) => x.id === input.connectionId) ?? connections[0];
     if (!conn) return { ...empty, connectionId: null, preview: null };
     const { channelId, mapped } = await airbnbChannel(ctx, conn.id);
@@ -190,9 +227,9 @@ export const loadAirbnbImport = withPermission<
         : properties.some((p) => p.id === input.propertyId)
           ? input.propertyId!
           : listing.matchId;
-    const today = LocalDate.today("UTC");
+    const today = await listingToday(ctx, propertyId);
     const { snapshot } = await readListing(ctx, channelId, listing.code, today);
-    const { local } = await readLocal(ctx, propertyId, today);
+    const { local, markupBps } = await readLocal(ctx, propertyId, today);
     return {
       connections,
       connectionId: conn.id,
@@ -200,7 +237,8 @@ export const loadAirbnbImport = withPermission<
       listingId: listing.code,
       properties,
       propertyId,
-      preview: listingImportPreview(snapshot, local),
+      preview: listingImportPreview(snapshot, local, markupBps),
+      markupBps,
     };
   },
 );
@@ -242,10 +280,15 @@ export const runAirbnbImportAction = withPermission<[RunImportState, FormData], 
       const t = await getTranslations({ locale: ctx.locale, namespace: "properties" });
       return { error: t("airbnbImport.alreadyImported") };
     }
-    const today = LocalDate.today("UTC");
+    const today = await listingToday(ctx, target);
     const { snapshot } = await readListing(ctx, channelId, listingId, today);
-    const { local, ratePlanId: existingPlan, title } = await readLocal(ctx, target, today);
-    const preview = listingImportPreview(snapshot, local);
+    const {
+      local,
+      ratePlanId: existingPlan,
+      title,
+      markupBps,
+    } = await readLocal(ctx, target, today);
+    const preview = listingImportPreview(snapshot, local, markupBps);
     const apply = fieldsToApply(preview, new Set(fd.getAll("fields").map(String)));
     const repo = new DrizzlePropertyRepository(ctx.tx, ctx.orgId);
     const content: Record<string, unknown> = { source: "airbnb", listingId };
@@ -284,7 +327,9 @@ export const runAirbnbImportAction = withPermission<[RunImportState, FormData], 
             {
               title: "Standard",
               baseRateMinor:
-                apply.has("prices") && prices?.kind === "prices" ? prices.medianMinor : 10000,
+                apply.has("prices") && prices?.kind === "prices"
+                  ? prices.medianMinor
+                  : startingRate(snapshot.currency),
               minStay: apply.has("minStay") && minStay?.kind === "nights" ? minStay.value : 1,
             },
           ],
@@ -312,18 +357,19 @@ export const runAirbnbImportAction = withPermission<[RunImportState, FormData], 
     // the calendar: every priced night and/or its minimum stay, onto the base plan
     let nights = 0;
     if (planId && (apply.has("prices") || apply.has("minStay"))) {
-      const store = new DrizzleAriStore(ctx.tx);
-      for (const n of snapshot.nights) {
+      const cells: RateCell[] = [];
+      for (const n of withoutMarkup(snapshot.nights, snapshot.currency, markupBps)) {
         const values = {
           ...(apply.has("prices") && n.priceMinor !== null && n.priceMinor > 0
             ? { rate: n.priceMinor }
             : {}),
           ...(apply.has("minStay") && n.minNights !== undefined ? { minStay: n.minNights } : {}),
         };
-        if (Object.keys(values).length === 0) continue;
-        await store.setRate(propertyId, ctx.orgId, planId, n.date, values, "airbnb_import");
-        nights++;
+        if (Object.keys(values).length > 0)
+          cells.push({ ratePlanId: planId, date: n.date, values });
       }
+      await repo.applyRateCells(propertyId, cells, "airbnb_import", ctx.userId);
+      nights = cells.length;
       if (target) await queueAriPush(ctx.tx, ctx.orgId, propertyId, Date.now(), "airbnb_import");
     }
 

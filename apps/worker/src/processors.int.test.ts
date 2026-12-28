@@ -65,6 +65,17 @@ beforeAll(async () => {
       title: "Standard",
       currency: "EUR",
     });
+    // as a new listing is seeded: a price and a minimum stay, no word about a maximum
+    await tx.insert(schema.rateDay).values(
+      ["2026-10-01", "2026-10-02"].map((date) => ({
+        orgId: ORG,
+        propertyId: PROP,
+        ratePlanId: RP,
+        date,
+        values: { rate: 10000, minStay: 2, stopSell: false },
+        source: "seed",
+      })),
+    );
   });
 });
 afterAll(() => handle.close());
@@ -188,17 +199,31 @@ describe("worker processors end to end on PGlite", () => {
     );
     expect(after.every((r) => r.sync_state === "synced" && r.synced_available === 1)).toBe(true);
 
-    // 5. an external edit at the provider is caught by the reconcile and re-pushed
+    // 5. the nightly check finds nothing when nothing changed, though the provider answers with
+    // more rules than we ever wrote; an edit made on its side is found and sent again at once
+    const check = (id: string) =>
+      reconcileProperty(
+        { db: handle.db, provider: fake, limiter, breaker, clock, log },
+        ORG,
+        PROP,
+        "Europe/Lisbon",
+        id,
+      );
+    const sentAgain = async () =>
+      (
+        await rawRows<{ n: number }>(
+          handle.db,
+          sql`select count(*)::int as n from outbox_event where type = 'ari.changed' and payload ->> 'source' = 'reconcile'`,
+        )
+      )[0]!.n;
+    expect(await check("r0")).toBe(0);
+    expect(await sentAgain()).toBe(0);
     fake.driftAvailability(RT, "2026-10-01", 0);
-    const drift = await reconcileProperty(
-      { db: handle.db, provider: fake, limiter, breaker, clock, log },
-      ORG,
-      PROP,
-      "Europe/Lisbon",
-      "r1",
-    );
-    expect(drift).toBe(1);
+    fake.driftRestriction(RP, "2026-10-02", { maxStay: 5 });
+    expect(await check("r1")).toBe(2);
+    expect(await sentAgain()).toBe(1);
     await processAriPush(deps, job, ctl);
+    expect(await check("r2")).toBe(0);
     expect(
       (
         await fake.readAri(

@@ -3,9 +3,10 @@ import fc from "fast-check";
 import {
   allocateOverNights,
   computeStatement,
+  lateExpenses,
   periodEndingBefore,
-  restatementAdjustments,
 } from "./statement.js";
+import { readLine, readNote, readNotes } from "./statement-lines.js";
 import type { AgreementTerms, StatementInput, StatementNight } from "./types.js";
 
 const agreement = (over: Partial<AgreementTerms> = {}): AgreementTerms => ({
@@ -52,8 +53,10 @@ const base = (over: Partial<StatementInput> = {}): StatementInput => ({
   segments: [agreement()],
   nights: [],
   expenses: [],
+  lateExpenses: [],
   ownerStays: [],
   adjustments: [],
+  openingBalanceMinor: 0,
   holdBackReleasedMinor: 0,
   ownerStayNightsUsedBefore: 0,
   ...over,
@@ -187,33 +190,80 @@ describe("computeStatement", () => {
     expect(r.lines.find((l) => l.kind === "management_fee")!.amountMinor).toBe(150000 - 20000);
   });
 
-  it("STMT-4: restatement after a sent statement produces a linked negative adjustment", () => {
-    const adj = restatementAdjustments(
-      [
-        {
-          statementId: "st-march",
-          bookingId: "b1",
-          roomKey: "r1",
-          date: "2026-03-30",
-          amountMinor: 10000,
-        },
-      ],
-      [{ roomKey: "r1", date: "2026-03-30", amountMinor: 10000, status: "cancelled" }],
-      "2026-04-30",
-    );
-    expect(adj).toEqual([
-      expect.objectContaining({
-        kind: "restatement",
-        amountMinor: -10000,
-        originStatementId: "st-march",
-        originBookingId: "b1",
-      }),
-    ]);
+  it("guaranteed rent: the channel's fee comes out of the manager's part, never out of the rent", () => {
     const r = computeStatement(
-      base({ adjustments: adj.map((a) => ({ ...a, kind: "restatement" as const })) }),
+      base({
+        segments: [
+          agreement({
+            model: { kind: "guaranteed_rent", amountMinor: 150_000 },
+            vat: { onFee: true, rateBps: 2300 },
+          }),
+        ],
+        nights: [night("2026-04-01", { amountMinor: 200_000, otaCommissionMinor: 30_000 })],
+      }),
     );
-    expect(r.totals.adjustments).toBe(-10000);
-    expect(r.lines[0]!.adjustmentId).toBe(adj[0]!.id);
+    expect(r.lines.map((l) => [l.kind, l.amountMinor])).toEqual([
+      ["booking_revenue", 200_000],
+      ["ota_commission", -30_000],
+      ["management_fee", -20_000],
+    ]);
+    expect(r.totals.netDue).toBe(150_000);
+  });
+
+  it("PAY-3: what was not paid out opens the next statement, whichever way it goes", () => {
+    const small = agreement({
+      payout: { frequency: "monthly", dayOfMonth: 1, minimumMinor: 5_000, holdBackBps: 1_000 },
+    });
+    const first = computeStatement(
+      base({ segments: [small], nights: [night("2026-04-03", { amountMinor: 6_000 })] }),
+    );
+    expect(first.totals).toMatchObject({ netDue: 3_240, payable: 0, carriedForward: 3_240 });
+    const next = computeStatement(
+      base({
+        segments: [small],
+        nights: [night("2026-04-03", { amountMinor: 6_000 })],
+        openingBalanceMinor: first.totals.carriedForward,
+      }),
+    );
+    expect(next.lines[0]).toMatchObject({ kind: "balance_forward", amountMinor: 3_240 });
+    // nothing is held back a second time from an amount that is only brought over
+    expect(next.totals.holdBackRetained).toBe(first.totals.holdBackRetained);
+    expect(next.totals).toMatchObject({ netDue: 6_480, payable: 6_480, carriedForward: 0 });
+
+    const owes = computeStatement(base({ openingBalanceMinor: -2_500 }));
+    expect(owes.totals).toMatchObject({ netDue: -2_500, payable: 0, carriedForward: -2_500 });
+    expect(owes.warnings.map(readNote)).toEqual([{ is: "below_zero" }]);
+  });
+
+  it("an expense that was approved after its month was closed is billed under the terms of its own day", () => {
+    const made = (id: string, date: string, category: "maintenance" | "consumables") => ({
+      id,
+      date,
+      category,
+      description: "Boiler",
+      amountMinor: 5_000,
+      vendor: null,
+      hasReceipt: true,
+    });
+    const versions = [
+      agreement({ effectiveFrom: "2026-02-01", effectiveTo: "2026-04-01" }),
+      agreement({ version: 2, effectiveFrom: "2026-04-01", deductibles: {} }),
+    ];
+    const late = lateExpenses(
+      [
+        made("e1", "2026-03-30", "maintenance"),
+        made("e2", "2026-03-30", "consumables"),
+        made("e3", "2026-01-15", "maintenance"),
+      ],
+      versions,
+    );
+    const r = computeStatement(base({ segments: [versions[1]!], lateExpenses: late }));
+    expect(r.lines.map((l) => [l.kind, l.date, l.amountMinor, l.agreementVersion])).toEqual([
+      ["expense", "2026-03-30", -5_000, 1],
+      ["expense_markup", "2026-03-30", -500, 1],
+    ]);
+    expect(r.totals.expenses).toBe(5_500);
+    expect(readLine(r.lines[0]!)).toMatchObject({ is: "expense", text: "Boiler", late: true });
   });
 
   it("periods: monthly and fortnightly windows ending before today", () => {
@@ -339,6 +389,8 @@ describe("statement arithmetic (property-based, OWN-1, spec 17 §17.7)", () => {
           const input = inputFrom(nights, terms, expenses);
           const r = computeStatement(input);
           expect(sum(r.lines.map((l) => l.amountMinor))).toBe(r.totals.netDue);
+          expect(r.lines.filter((l) => readLine(l).is === "written")).toEqual([]);
+          expect(readNotes(r.warnings).filter((n) => n.is === "written")).toEqual([]);
           for (const l of r.lines)
             expect(l.date >= "2026-04-01" && l.date <= "2026-04-30").toBe(true);
           const inPeriod = nights.filter(

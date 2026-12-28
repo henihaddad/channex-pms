@@ -58,7 +58,8 @@ const restrictionValues = z.object({
   minStay: z.number().int().min(1).nullable().optional(),
   minStayArrival: z.number().int().min(1).nullable().optional(),
   minStayThrough: z.number().int().min(1).nullable().optional(),
-  maxStay: z.number().int().min(1).nullable().optional(),
+  /** 0, like null: no maximum. */
+  maxStay: z.number().int().min(0).nullable().optional(),
   closedToArrival: z.boolean().optional(),
   closedToDeparture: z.boolean().optional(),
   stopSell: z.boolean().optional(),

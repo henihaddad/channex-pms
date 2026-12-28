@@ -28,7 +28,7 @@ export function StatusChip({ status, t }: { status: StayStatus; t: T }) {
   );
 }
 
-/** "Paid by Airbnb", "Paid" (green), "ZAR 450 due" (amber), "—". */
+/** "Paid by Airbnb", "Paid" (green), "ZAR 450 due" and "ZAR 450 to give back" (amber), "—". */
 export function BalanceWords({
   balance,
   currency,
@@ -54,6 +54,12 @@ export function BalanceWords({
     return (
       <span className="font-semibold text-warning">
         {t("balanceWords.due", { amount: money(balance.dueMinor, currency, locale) })}
+      </span>
+    );
+  if (balance.kind === "credit")
+    return (
+      <span className="font-semibold text-warning">
+        {t("balanceWords.credit", { amount: money(balance.creditMinor, currency, locale) })}
       </span>
     );
   return <span className="text-muted">—</span>;
@@ -82,6 +88,12 @@ export function BalanceChip({
     return (
       <Chip color="warning">
         {t("balanceWords.due", { amount: money(balance.dueMinor, currency, locale) })}
+      </Chip>
+    );
+  if (balance.kind === "credit")
+    return (
+      <Chip color="warning">
+        {t("balanceWords.credit", { amount: money(balance.creditMinor, currency, locale) })}
       </Chip>
     );
   return <span className="text-muted">—</span>;

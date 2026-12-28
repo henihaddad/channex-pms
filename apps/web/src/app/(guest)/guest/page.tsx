@@ -1,58 +1,25 @@
-import type React from "react";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { icsFor } from "@pms/core";
+import { addressLine, icsFor } from "@pms/core";
 import { asSystem } from "@pms/db";
-import { guestPortal } from "@pms/jobs";
+import { guestPortal, noLinkFor, paymentsAhead } from "@pms/jobs";
 import { container } from "@/server/container";
 import { orgBrand } from "@/server/booking-engine";
 import { currentGuest } from "@/server/guest-session";
-import { clock, day, daysFrom, money } from "@/lib/format";
+import { clock, dateThere, day, dayInWords, daysFrom, money } from "@/lib/format";
+import { CopyButton } from "@/components/copy-button";
+import { MessageText } from "@/components/message-text";
 import { Brand, SiteFooter, SiteHeader, SiteMain } from "@/components/site";
-import { cn, Input, SubmitButton, Textarea } from "@/components/ui";
-import { money2 } from "../../(book)/book/labels";
-import {
-  addExtraAction,
-  cancelBookingAction,
-  savePreCheckinAction,
-  sendGuestMessageAction,
-} from "./guest.actions";
-
-/** A white card of the portal grid. */
-function Tile({
-  title,
-  children,
-  className,
-  ...rest
-}: { title?: React.ReactNode; children: React.ReactNode; className?: string } & Omit<
-  React.ComponentProps<"section">,
-  "title"
->) {
-  return (
-    <section
-      className={cn(
-        "flex flex-col gap-2 rounded-2xl border border-border bg-surface p-[18px]",
-        className,
-      )}
-      {...rest}
-    >
-      {title ? <h2 className="text-base font-bold text-foreground">{title}</h2> : null}
-      {children}
-    </section>
-  );
-}
-
-/** "Thu 13 Nov, 15:00" in the property's own time zone and the guest's language, from an instant. */
-function localWhen(iso: string, timeZone: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone,
-  }).format(new Date(iso));
-}
+import type { SayExtras } from "@/components/stay-extras-text";
+import { cn, Input, SubmitButton } from "@/components/ui";
+import Link from "@/components/link";
+import { Bill, cancelWords } from "./bill";
+import { CheckInCard } from "./check-in-card";
+import { cancelBookingAction, sendGuestMessageAction } from "./guest.actions";
+import { PayNow } from "./pay-now";
+import { offersShown, StayOffers } from "./stay-offers";
+import { Tile } from "./tile";
+import { localWhen } from "./when";
 
 const pill =
   "inline-flex h-10 items-center justify-center rounded-full border px-4 text-sm font-semibold transition-colors";
@@ -65,19 +32,21 @@ export async function generateMetadata() {
 /**
  * The guest portal (spec 10 §10.6; persona: the guest before and during the stay): a
  * greeting that counts down to arrival, the door code at its window, the guide written
- * for the place, pre-check-in, the bill with extras and cancellation, and the thread
- * with the host. The same page reads as a single column on a phone.
+ * for the place, how far the online check-in is, the bill with extras and cancellation, and
+ * the thread with the host. The same page reads as a single column on a phone.
  */
 export default async function GuestPortalPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string; error?: string }>;
+  searchParams: Promise<{ token?: string; error?: string; extras?: string }>;
 }) {
   const sp = await searchParams;
   if (sp.token) redirect(`/api/v1/guest/enter?token=${encodeURIComponent(sp.token)}`);
-  const [t, tg, locale] = await Promise.all([
+  const [t, tg, te, tc, locale] = await Promise.all([
     getTranslations("guest"),
     getTranslations("guides"),
+    getTranslations("stayExtras"),
+    getTranslations("charges"),
     getLocale(),
   ]);
   const guest = await currentGuest();
@@ -95,9 +64,10 @@ export default async function GuestPortalPage({
       </>
     );
   const c = await container();
-  const [p, org] = await Promise.all([
+  const [p, org, ahead] = await Promise.all([
     asSystem(c.db.db, guest.orgId, (tx) => guestPortal(c, tx, guest.orgId, guest.bookingId)),
     orgBrand(guest.orgId),
+    asSystem(c.db.db, guest.orgId, (tx) => paymentsAhead(c, tx, guest.orgId, guest.bookingId)),
   ]);
   if (!p) redirect("/guest?error=invalid");
   const cur = p.currency;
@@ -115,9 +85,10 @@ export default async function GuestPortalPage({
         : until === 0
           ? t("greetToday", { name: first })
           : today < p.departureDate
-            ? t("greetStaying", { name: first, date: day(p.departureDate, locale) })
+            ? t("greetStaying", { name: first, date: dayInWords(p.departureDate, locale, true) })
             : t("greetAfter", { name: first });
-  const address = Object.values(p.property.address).filter(Boolean).join(", ");
+  const address = addressLine(p.property.address);
+  const payable = p.folio.balanceMinor > 0 && noLinkFor(c, p.cancellation.onChannel) === null;
   const ics = icsFor({
     uid: p.bookingId,
     propertyTitle: p.property.title,
@@ -129,11 +100,34 @@ export default async function GuestPortalPage({
     reference: p.reference,
     portalUrl: `${c.config.NEXT_PUBLIC_APP_URL}/guest`,
   });
-  const extrasLines = p.folio.lines.filter((l) => l.kind !== "room");
-  const charges =
-    (cancelled ? 0 : p.totalMinor) + extrasLines.reduce((a, l) => a + l.amountMinor, 0);
-  const paid = charges - p.folio.balanceMinor;
   const city = p.property.address.city;
+  const gone = sp.extras === "gone";
+  const offered =
+    !cancelled &&
+    (gone || p.extras.length > 0 || offersShown(p, te as unknown as SayExtras, locale).length > 0);
+  // what the guest has to do comes first, on a phone too
+  const { view, row } = p.checkIn;
+  const toDo =
+    !cancelled &&
+    view.progress.steps.length > 0 &&
+    // once it is done there is nothing to look at here while they stay
+    (view.progress.done ? today <= p.arrivalDate : today < p.departureDate);
+  const opens = (iso: string): string => localWhen(iso, p.property.timezone, locale);
+  const leaving = (
+    <p className="text-[13px] leading-relaxed text-muted">
+      {t("checkOutLine", {
+        date: day(p.departureDate, locale),
+        time: clock(p.property.checkOutTime),
+      })}
+    </p>
+  );
+  const beforeArrival = toDo ? (
+    <CheckInCard
+      view={view}
+      completedOn={row.completedAt && dateThere(row.completedAt, p.property.timezone)}
+      held={p.access.state === "held"}
+    />
+  ) : null;
   return (
     <>
       <SiteHeader brand={<Brand name={org.name} />}>
@@ -150,7 +144,7 @@ export default async function GuestPortalPage({
               <p className="text-xs font-semibold tracking-[0.08em] text-accent-soft uppercase">
                 {[p.property.title, city].filter(Boolean).join(" · ")}
               </p>
-              <h1 className="font-display text-[26px] leading-tight font-extrabold tracking-[-0.025em] sm:text-[34px]">
+              <h1 className="font-display text-[26px] leading-tight font-extrabold tracking-[-0.025em] text-balance sm:text-[34px]">
                 {greeting}
               </h1>
               <p className="text-sm text-rail-foreground sm:text-[15px]">
@@ -169,6 +163,15 @@ export default async function GuestPortalPage({
                 >
                   {t("messageHost", { host })}
                 </a>
+                {payable ? (
+                  <a
+                    href="#bill"
+                    className={cn(pill, "border-accent-soft text-accent-soft hover:bg-white/10")}
+                    data-testid="to-bill"
+                  >
+                    {t("stillToPay")} · {money(p.folio.balanceMinor, cur, locale)}
+                  </a>
+                ) : null}
                 {address ? (
                   <a
                     href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`}
@@ -200,7 +203,7 @@ export default async function GuestPortalPage({
                     className="font-display text-[28px] font-bold tracking-[0.2em] text-accent-soft"
                     data-testid="door-code"
                   >
-                    {p.access.code}
+                    <bdi dir="ltr">{p.access.code}</bdi>
                   </code>
                   <span className="text-xs text-rail-foreground">
                     {t("accessValid", {
@@ -215,15 +218,25 @@ export default async function GuestPortalPage({
                     className="font-display text-[26px] tracking-[0.35em] text-accent-soft"
                     aria-hidden="true"
                   >
-                    ••••#
+                    <bdi dir="ltr">••••#</bdi>
                   </span>
                   <span className="text-xs leading-relaxed text-rail-foreground">
                     {p.access.state === "hidden"
-                      ? t("accessHidden", {
-                          when: localWhen(p.access.opensAt, p.property.timezone, locale),
-                        })
-                      : t("accessNone")}
+                      ? t("accessHidden", { when: opens(p.access.opensAt) })
+                      : p.access.state === "held"
+                        ? c.clock.now().toString() < p.access.opensAt
+                          ? t("accessHeldFrom", { when: opens(p.access.opensAt) })
+                          : t("accessHeld")
+                        : t("accessNone")}
                   </span>
+                  {p.access.state === "held" ? (
+                    <Link
+                      href="/guest/check-in"
+                      className={cn(pill, "mt-1 self-start border-white bg-white text-foreground")}
+                    >
+                      {t("checkInNow")}
+                    </Link>
+                  ) : null}
                 </>
               )}
             </div>
@@ -237,84 +250,53 @@ export default async function GuestPortalPage({
             </Tile>
           ) : null}
 
+          {offered ? (
+            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-3">
+              {beforeArrival}
+              <StayOffers p={p} host={host} gone={gone} />
+            </div>
+          ) : null}
+
           {/* before you arrive, then the guide the manager wrote */}
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {!cancelled ? (
-              <Tile
-                title={t("beforeArrive")}
-                className={
-                  p.preCheckin.completedAt ? undefined : "border-warning/40 bg-warning-soft/60"
-                }
-              >
-                {p.preCheckin.completedAt ? (
-                  <p
-                    className="text-[13px] text-success-soft-foreground"
-                    data-testid="precheckin-done"
-                  >
-                    {t("preCheckinDone", { time: day(p.preCheckin.completedAt, locale) })}
-                  </p>
-                ) : (
-                  <p className="text-[13px] text-muted">{t("preCheckinHint")}</p>
-                )}
-                <form action={savePreCheckinAction} className="mt-1 flex flex-col gap-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="flex flex-col gap-1 text-xs font-semibold">
-                      {t("arrivalTime")}
-                      <Input
-                        id="arrivalTime"
-                        name="arrivalTime"
-                        type="time"
-                        defaultValue={p.preCheckin.arrivalTime ?? ""}
-                        className="h-9"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs font-semibold">
-                      {t("preferences")}
-                      <Input
-                        id="preferences"
-                        name="preferences"
-                        defaultValue={p.preCheckin.preferences ?? ""}
-                        className="h-9"
-                      />
-                    </label>
-                  </div>
-                  <label className="flex flex-col gap-1 text-xs font-semibold">
-                    {t("guests")}
-                    <Textarea
-                      id="guests"
-                      name="guests"
-                      rows={2}
-                      className="font-normal"
-                      defaultValue={p.preCheckin.guests
-                        .map((g) => `${g.name} ${g.surname}`)
-                        .join("\n")}
-                    />
-                  </label>
-                  <SubmitButton
-                    size="sm"
-                    className="self-start"
-                    testId="save-precheckin"
-                    pendingLabel={t("saving")}
-                  >
-                    {t("savePreCheckin")}
-                  </SubmitButton>
-                </form>
-              </Tile>
-            ) : null}
+            {offered ? null : beforeArrival}
             {p.guide.map((section) => (
               <Tile
                 key={section.kind}
                 title={section.heading ?? tg(`sections.${section.kind}`)}
                 data-testid="guest-guide"
               >
+                {section.kind === "departure" ? leaving : null}
                 {Object.entries(section.fields).map(([field, value]) => (
-                  <p key={field} className="text-[13px]">
-                    <span className="text-muted">{tg(`fields.${section.kind}_${field}`)}:</span>{" "}
-                    <code className="rounded bg-background px-1.5 py-0.5">{value}</code>
+                  <p
+                    key={field}
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]"
+                  >
+                    <span className="text-muted">{tg(`fields.${section.kind}_${field}`)}:</span>
+                    {field === "phone" ? (
+                      <a
+                        href={`tel:${value.replace(/[^\d+]/g, "")}`}
+                        dir="ltr"
+                        className="font-semibold text-accent underline underline-offset-2"
+                        data-testid="call"
+                      >
+                        {value}
+                      </a>
+                    ) : (
+                      <code dir="ltr" className="rounded bg-background px-1.5 py-0.5">
+                        {value}
+                      </code>
+                    )}
+                    {field === "password" ? (
+                      <CopyButton value={value} label={t("copy")} copied={t("copied")} />
+                    ) : null}
                   </p>
                 ))}
                 {section.body ? (
-                  <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
+                  <p
+                    className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted [overflow-wrap:anywhere]"
+                    dir="auto"
+                  >
                     {section.body}
                   </p>
                 ) : null}
@@ -322,86 +304,31 @@ export default async function GuestPortalPage({
             ))}
             {p.property.houseManual ? (
               <Tile title={t("houseManual")}>
-                <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
+                <p
+                  className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted [overflow-wrap:anywhere]"
+                  dir="auto"
+                >
                   {p.property.houseManual}
                 </p>
               </Tile>
             ) : null}
-            <Tile title={t("checkOutTitle")}>
-              <p className="text-[13px] leading-relaxed text-muted">
-                {t("checkOutLine", {
-                  date: day(p.departureDate, locale),
-                  time: clock(p.property.checkOutTime),
-                })}
-              </p>
-            </Tile>
+            {p.guide.some((s) => s.kind === "departure") ? null : (
+              <Tile title={t("checkOutTitle")}>{leaving}</Tile>
+            )}
           </div>
 
           {/* the bill and the conversation */}
           <div className="grid items-start gap-4 lg:grid-cols-2">
-            <Tile title={t("yourBooking")} className="p-5">
-              <table className="w-full text-sm" data-testid="guest-folio">
-                <tbody>
-                  <tr>
-                    <td className="py-1.5">{t("stayNights", { count: p.nights })}</td>
-                    <td className="py-1.5 text-end tabular-nums">
-                      {money2(p.totalMinor, cur, locale)}
-                    </td>
-                  </tr>
-                  {extrasLines.map((l, i) => (
-                    <tr key={i} data-kind={l.kind}>
-                      <td className="py-1.5">{l.description}</td>
-                      <td className="py-1.5 text-end tabular-nums">
-                        {money2(l.amountMinor, cur, locale)}
-                      </td>
-                    </tr>
-                  ))}
-                  <tr className="border-t border-border font-bold">
-                    <td className="pt-2.5 pb-1.5">{t("total")}</td>
-                    <td className="pt-2.5 pb-1.5 text-end tabular-nums">
-                      {money2(charges, cur, locale)}
-                    </td>
-                  </tr>
-                  {paid > 0 ? (
-                    <tr className="text-success">
-                      <td className="py-1.5">{t("paid")}</td>
-                      <td className="py-1.5 text-end tabular-nums">{money2(paid, cur, locale)}</td>
-                    </tr>
-                  ) : null}
-                  <tr>
-                    <td className="py-1.5">{t("balance")}</td>
-                    <td className="py-1.5 text-end tabular-nums" data-testid="guest-balance">
-                      {money2(p.folio.balanceMinor, cur, locale)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-              {p.extras.length > 0 && !cancelled ? (
-                <div className="mt-2 border-t border-border pt-3">
-                  <h3 className="text-sm font-semibold">{t("extras")}</h3>
-                  <ul className="mt-1.5 flex flex-col gap-1.5 text-sm">
-                    {p.extras.map((e) => (
-                      <li key={e.id} className="flex items-center justify-between gap-3">
-                        <span>
-                          {e.name} ·{" "}
-                          {t("extraPrice", { price: money(e.priceMinor, cur, locale), per: e.per })}
-                        </span>
-                        <form action={addExtraAction}>
-                          <input type="hidden" name="propertyId" value={p.property.id} />
-                          <input type="hidden" name="extraId" value={e.id} />
-                          <SubmitButton
-                            variant="secondary"
-                            size="sm"
-                            testId="add-extra"
-                            aria-label={t("addExtraNamed", { extra: e.name })}
-                          >
-                            {t("addExtra")}
-                          </SubmitButton>
-                        </form>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+            <Tile title={t("yourBooking")} className="scroll-mt-4 p-5" id="bill">
+              <Bill p={p} locale={locale} t={t} tc={tc} />
+              {payable ? (
+                <PayNow
+                  openMinor={p.folio.balanceMinor}
+                  ahead={ahead}
+                  currency={cur}
+                  locale={locale}
+                  t={t}
+                />
               ) : null}
               {!cancelled ? (
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -423,13 +350,7 @@ export default async function GuestPortalPage({
                         action={cancelBookingAction}
                         className="mt-2 flex flex-col gap-2 rounded-xl bg-default p-3 text-sm"
                       >
-                        <p>
-                          {p.cancellation.feeNowMinor > 0
-                            ? t("cancelFee", {
-                                fee: money(p.cancellation.feeNowMinor, cur, locale),
-                              })
-                            : t("cancelFree")}
-                        </p>
+                        <p data-testid="cancel-terms">{cancelWords(p, locale, t).join(" ")}</p>
                         <SubmitButton
                           variant="danger"
                           size="sm"
@@ -442,34 +363,49 @@ export default async function GuestPortalPage({
                       </form>
                     </details>
                   ) : (
-                    <p className="text-[13px] text-muted">{t("cancelNotAllowed")}</p>
+                    <p className="text-[13px] text-muted" data-testid="cancel-elsewhere">
+                      {p.cancellation.onChannel
+                        ? t("cancelOnChannel", { channel: p.cancellation.onChannel })
+                        : t("cancelNotAllowed")}
+                    </p>
                   )}
                 </div>
               ) : null}
             </Tile>
             <Tile title={t("messagesTitle")} className="p-5" id="messages">
-              <ul className="flex flex-col gap-2 text-sm" data-testid="guest-messages">
-                {p.messages.length === 0 ? (
-                  <li className="text-[13px] text-muted">{t("noMessages", { host })}</li>
-                ) : null}
-                {p.messages.map((m, i) => (
-                  <li
-                    key={i}
-                    data-direction={m.direction}
-                    className={cn(
-                      "max-w-[85%] rounded-2xl px-3 py-2",
-                      m.direction === "inbound"
-                        ? "self-end bg-accent-soft text-accent-soft-foreground"
-                        : "self-start bg-default",
-                    )}
-                  >
-                    <p className="whitespace-pre-wrap">{m.body}</p>
-                    <span className="mt-0.5 block text-[11px] text-muted">
-                      {m.direction === "inbound" ? t("you") : host} · {day(m.sentAt, locale)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              {/* reversed, so that it opens at its end: the newest message is what people look for */}
+              <div
+                className="scrollbar -mx-2 flex max-h-[min(460px,60vh)] flex-col-reverse overflow-y-auto overscroll-contain px-2"
+                role="log"
+                aria-label={t("messagesTitle")}
+                tabIndex={0}
+              >
+                <ul className="flex shrink-0 flex-col gap-2 text-sm" data-testid="guest-messages">
+                  {p.messages.length === 0 ? (
+                    <li className="text-[13px] text-muted">{t("noMessages", { host })}</li>
+                  ) : null}
+                  {p.messages.map((m, i) => (
+                    <li
+                      key={i}
+                      data-direction={m.direction}
+                      className={cn(
+                        "max-w-[85%] rounded-2xl px-3 py-2",
+                        m.direction === "inbound"
+                          ? "self-end bg-accent-soft text-accent-soft-foreground"
+                          : "self-start bg-default",
+                      )}
+                    >
+                      <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {m.direction === "inbound" ? m.body : <MessageText text={m.body} />}
+                      </p>
+                      <span className="mt-0.5 block text-[11px] text-muted">
+                        {m.direction === "inbound" ? t("you") : host} ·{" "}
+                        {day(dateThere(m.sentAt, p.property.timezone), locale)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
               <form action={sendGuestMessageAction} className="mt-2 flex gap-2">
                 <Input
                   name="body"

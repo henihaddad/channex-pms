@@ -24,6 +24,7 @@ import {
   Textarea,
   cn,
 } from "@/components/ui";
+import Link from "@/components/link";
 import { controlClasses } from "@/components/ui/controls";
 import { day, money, stay } from "@/lib/format";
 
@@ -78,7 +79,20 @@ export function StaffBookingForm({
 }: {
   properties: Array<{ id: string; title: string }>;
   /** The calendar's "new reservation here" and the palette's "for <guest>" arrive prefilled. */
-  initial?: { propertyId?: string; arrivalDate?: string; departureDate?: string; guest?: string };
+  initial?: {
+    propertyId?: string | undefined;
+    arrivalDate?: string | undefined;
+    departureDate?: string | undefined;
+    guest?: string | undefined;
+    roomTypeId?: string | undefined;
+    adults?: string | undefined;
+    children?: string | undefined;
+    /** As typed, in major units. */
+    total?: string | undefined;
+    currency?: string | undefined;
+    /** The closed nights that are kept free for this guest (spec 08 §8.11a). */
+    kept?: string | undefined;
+  };
   /** The first property's rooms and rate plans, already loaded by the page. */
   initialInventory: Inventory;
   /** The `reservations.new` messages, ICU as written: plurals are formatted here. */
@@ -97,7 +111,11 @@ export function StaffBookingForm({
   );
   const firstProperty =
     properties.find((p) => p.id === initial.propertyId)?.id ?? properties[0]?.id ?? "";
-  const firstRoom = initialInventory.roomTypes[0]?.id ?? "";
+  const firstRoom =
+    (
+      initialInventory.roomTypes.find((r) => r.id === initial.roomTypeId) ??
+      initialInventory.roomTypes[0]
+    )?.id ?? "";
   const [propertyId, setPropertyId] = useState(firstProperty);
   const [inventory, setInventory] = useState<Inventory>(initialInventory);
   const [roomTypeId, setRoomTypeId] = useState(firstRoom);
@@ -106,13 +124,14 @@ export function StaffBookingForm({
   );
   const [arrival, setArrival] = useState(initial.arrivalDate ?? "");
   const [departure, setDeparture] = useState(initial.departureDate ?? "");
-  const [adults, setAdults] = useState("2");
-  const [children, setChildren] = useState("0");
+  const [adults, setAdults] = useState(initial.adults ?? "2");
+  const [children, setChildren] = useState(initial.children ?? "0");
   const [fullName, setFullName] = useState(initial.guest ?? "");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [language, setLanguage] = useState("");
-  const [total, setTotal] = useState("");
+  const [total, setTotal] = useState(initial.total ?? "");
+  const [payment, setPayment] = useState("later");
   const [quote, setQuote] = useState<StaffQuote | null>(null);
   const [matches, setMatches] = useState<ReturningGuest[]>([]);
   const [active, setActive] = useState(-1);
@@ -122,6 +141,12 @@ export function StaffBookingForm({
   const errorRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const optionId = (i: number) => `${listId}-opt-${i}`;
+
+  // the nights are kept in one home: in another one there is nothing to open
+  const kept =
+    initial.kept && propertyId === initial.propertyId && roomTypeId === initial.roomTypeId
+      ? initial.kept
+      : undefined;
 
   // a different property: load its rooms (the first property's came with the page)
   const loadedFor = useRef(firstProperty);
@@ -142,7 +167,9 @@ export function StaffBookingForm({
       const h = setTimeout(() => setQuote(null), 0);
       return () => clearTimeout(h);
     }
-    const typed = total.trim() ? toMinor(total, quote?.currency ?? "EUR") : undefined;
+    const typed = total.trim()
+      ? toMinor(total, quote?.currency ?? initial.currency ?? "EUR")
+      : undefined;
     const h = setTimeout(() => {
       void quoteStaffBookingAction({
         propertyId,
@@ -151,6 +178,7 @@ export function StaffBookingForm({
         arrivalDate: arrival,
         departureDate: departure,
         ...(typed !== undefined ? { totalMinor: typed } : {}),
+        ...(kept ? { kept } : {}),
       })
         .then(setQuote)
         .catch(() => setQuote(null));
@@ -158,7 +186,7 @@ export function StaffBookingForm({
     return () => clearTimeout(h);
     // the currency only changes with the property, which re-quotes anyway
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [propertyId, roomTypeId, ratePlanId, arrival, departure, total]);
+  }, [propertyId, roomTypeId, ratePlanId, arrival, departure, total, kept]);
 
   // returning guests: needs `booking:read_pii`; without it the box is a plain name field
   useEffect(() => {
@@ -187,8 +215,10 @@ export function StaffBookingForm({
   }, [fullName]);
 
   useEffect(() => {
-    if (state.bookingId) router.push(`/reservations/${state.bookingId}`);
-  }, [state.bookingId, router]);
+    if (!state.bookingId) return;
+    // the stay that has to go is still there: back to the page that ends it
+    router.push(kept ? "/reservations/double-bookings" : `/reservations/${state.bookingId}`);
+  }, [state.bookingId, router, kept]);
   // a failed create: the message sits next to the button and takes focus, so it is read
   useEffect(() => {
     if (state.error) errorRef.current?.focus();
@@ -268,6 +298,12 @@ export function StaffBookingForm({
       data-testid="staff-booking-form"
     >
       <div className="flex min-w-0 flex-col gap-5">
+        {kept ? (
+          <Alert tone="info" live={false} title={tr("keptTitle")} data-testid="kept-for">
+            <input type="hidden" name="kept" value={kept} />
+            {tr("keptBody")}
+          </Alert>
+        ) : null}
         <Card title={tr("where")}>
           <div className={section}>
             <div className={grid}>
@@ -509,7 +545,9 @@ export function StaffBookingForm({
                   aria-invalid={fieldError("total") ? true : undefined}
                 />
                 <span id="field-total-hint" className="text-xs text-muted">
-                  {tr("totalHint")}
+                  {kept && initial.total !== undefined && total === initial.total
+                    ? tr("keptTotal")
+                    : tr("totalHint")}
                 </span>
                 {fieldError("total") ? <FieldError>{fieldError("total")}</FieldError> : null}
               </div>
@@ -521,7 +559,7 @@ export function StaffBookingForm({
               </Select>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Select label={tr("payment")} name="payment" defaultValue="later">
+              <Select label={tr("payment")} name="payment" value={payment} onChange={setPayment}>
                 <option value="later">{tr("payLater")}</option>
                 <option value="card">{tr("payCard")}</option>
                 <option value="cash">{tr("payCash")}</option>
@@ -572,13 +610,43 @@ export function StaffBookingForm({
                 <dt>{tr("totalLabel")}</dt>
                 <dd className="tabular-nums">{cur(quote.totalMinor)}</dd>
               </div>
-              {quote.dueNow ? (
-                <div className="flex justify-between py-1.5">
-                  <dt>{tr("dueNow", { name: quote.dueNow.name })}</dt>
-                  <dd className="tabular-nums">{cur(quote.dueNow.amountMinor)}</dd>
-                </div>
-              ) : null}
             </dl>
+          ) : null}
+          {quote?.ok && quote.asks.length > 0 && payment === "later" ? (
+            <div className="flex flex-col gap-2 rounded-xl bg-default p-3" data-testid="ruled">
+              <p className="font-semibold">{tr("rules")}</p>
+              <dl className="flex flex-col gap-1">
+                {quote.asks.map((a) => (
+                  <div
+                    key={`${a.name}:${a.dueOn ?? ""}`}
+                    className="flex justify-between gap-3"
+                    data-testid="ruled-payment"
+                  >
+                    <dt>
+                      <bdi>{a.name}</bdi>{" "}
+                      <span className="text-muted">
+                        {a.dueOn ? day(a.dueOn, locale) : tr("rulesToday")}
+                      </span>
+                    </dt>
+                    <dd className="tabular-nums">{cur(a.amountMinor)}</dd>
+                  </div>
+                ))}
+              </dl>
+              <label className="flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  name="byRules"
+                  value="1"
+                  defaultChecked
+                  aria-describedby={`${listId}-by-rules`}
+                  className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
+                />
+                <span>{tr("rulesAsk")}</span>
+              </label>
+              <p id={`${listId}-by-rules`} className="text-xs text-muted">
+                {quote.byLink && email.includes("@") ? tr("rulesByLink") : tr("rulesByHand")}
+              </p>
+            </div>
           ) : null}
           {state.error ? (
             <Alert ref={errorRef} tabIndex={-1} data-testid="create-error">
@@ -602,10 +670,34 @@ export function StaffBookingForm({
             {tr("create")}
           </SubmitButton>
           {unavailable ? <p className="-mt-2 text-xs text-muted">{tr("pickOtherDates")}</p> : null}
-          <LinkButton href="/reservations" fullWidth>
+          <LinkButton
+            href={initial.kept ? "/reservations/double-bookings" : "/reservations"}
+            fullWidth
+          >
             {tr("cancel")}
           </LinkButton>
           <p className="text-xs text-muted">{tr("sideEffects")}</p>
+          {initial.kept ? null : (
+            <p className="border-t border-border pt-4 text-xs text-muted">
+              {tr("quoteHint")}{" "}
+              {/* what is typed so far goes along, but never an address or a telephone number */}
+              <Link
+                href={`/reservations/quotes/new?${new URLSearchParams({
+                  propertyId,
+                  roomTypeId,
+                  arrivalDate: arrival,
+                  departureDate: departure,
+                  adults,
+                  children,
+                  guest: fullName,
+                }).toString()}`}
+                className="font-semibold text-accent hover:underline"
+                data-testid="quote-instead"
+              >
+                {tr("quoteInstead")}
+              </Link>
+            </p>
+          )}
         </div>
       </Card>
     </form>

@@ -79,6 +79,8 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   owner_document: "org",
   owner_agreement: "org",
   owner_expense: "org",
+  expense_receipt: "org",
+  owner_adjustment: "org",
   owner_statement: "org",
   owner_statement_line: "org",
   owner_statement_night: "org",
@@ -97,6 +99,9 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   extra: "org",
   property_guide: "org",
   rate_import_settings: "org",
+  smart_pricing: "org",
+  smart_price_night: "org",
+  opportunity_action: "org",
   guest_session: "org",
   pre_checkin: "org",
   user: "global",
@@ -118,6 +123,37 @@ export const TENANCY: Readonly<Record<string, Tenancy>> = {
   plugin_delivery: "org",
   data_export: "org",
   platform_job_request: "global",
+  // the inbox autopilot (spec 09 §9.11)
+  autopilot_settings: "org",
+  autopilot_decision: "org",
+  // what guests add to a stay (spec 10 §10.5a)
+  stay_offer_settings: "org",
+  stay_extra: "org",
+  // online check-in and guest registration (spec 10 §10.6a)
+  check_in_settings: "org",
+  registration_establishment: "org",
+  stay_person: "org",
+  stay_agreement: "org",
+  registration_filing: "org",
+  calendar_link: "org",
+  calendar_link_entry: "org",
+  room_type_part: "org",
+  // payment links (spec 10 §10.4c)
+  payment_request: "org",
+  payment_attempt: "org",
+  // a price for one guest (spec 10 §10.5b)
+  stay_quote: "org",
+  // cleaners without an account (spec 08 §8.7a)
+  cleaner: "org",
+  home_cleaning: "org",
+  clean_photo: "org",
+  // who or what changed a price, and what it was before (spec 06 CAL-8)
+  rate_change: "org",
+  morning_brief: "org",
+  // what rings on whose phone (spec 09 §9.13)
+  push_device: "org",
+  phone_setting: "org",
+  phone_notice: "org",
   // MCP sign-in (spec 04 §4.7b): clients, codes and refresh tokens are found before a tenant exists
   oauth_client: "global",
   oauth_grant: "org",

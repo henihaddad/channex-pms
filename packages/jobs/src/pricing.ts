@@ -11,6 +11,8 @@ import {
   DrizzleAnalyticsRepository,
   DrizzlePropertyRepository,
   DrizzleRateImportRepository,
+  erasePriceHistory,
+  listingToday,
   rawRows,
   sql,
   withoutTenant,
@@ -19,6 +21,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { queueAriPush } from "./ari-events.js";
+import { eachOrg } from "./each-org.js";
 
 export interface RateImportDeps {
   db: Db;
@@ -130,7 +133,7 @@ async function runOne(
     const settings = await settingsRepo.get(propertyId);
     const repo = new DrizzlePropertyRepository(tx, orgId);
     const ratePlanIds = [...new Set(Object.values(settings.mapping))];
-    const today = nowIso.slice(0, 10);
+    const today = (await listingToday(tx, propertyId, deps.clock)).toString();
     const [horizon] = await rawRows<{ horizon_end: string | null }>(
       tx,
       sql`select max(date)::text as horizon_end from availability_day where property_id = ${propertyId}`,
@@ -156,6 +159,7 @@ async function runOne(
         manualEditedAt: await repo.manualEditedAt(ratePlanIds, today, horizonEnd),
         holdHours: settings.holdHours,
         nowIso,
+        today,
       },
       current,
     );
@@ -197,6 +201,13 @@ async function runOne(
               .filter(Boolean)
               .join("; "),
             link: `/properties/${propertyId}/pricing`,
+            facts: {
+              provider: plan.provider,
+              changes: plan.cellCount,
+              fetched: plan.fetched,
+              refused: plan.refused.length,
+              held: plan.held.length,
+            },
           },
         ],
         today,
@@ -225,4 +236,32 @@ async function applyPlan(
     // no createdBy: a scheduled pull has no user, and the audit trail says "rate_import"
   });
   await queueAriPush(tx, orgId, propertyId, Date.now(), "rate_import");
+}
+
+/** Thirteen months: this season can still be compared with the last one (spec 13 §13.4). */
+const KEEP_CHANGES_DAYS = 396;
+
+/** What changed a price longer ago than that is forgotten (CAL-8). */
+export async function forgetPriceHistory(deps: {
+  db: Db;
+  clock: Clock;
+  log: Logger;
+}): Promise<number> {
+  const before = deps.clock
+    .now()
+    .subtract({ hours: KEEP_CHANGES_DAYS * 24 })
+    .toString();
+  const orgs = await withoutTenant(deps.db, (tx) =>
+    rawRows<{ id: string }>(
+      tx,
+      sql`select distinct org_id as id from rate_change where changed_at < ${before}`,
+    ),
+  );
+  const gone = await eachOrg(
+    deps.log,
+    "retention.price_changes",
+    orgs.map((o) => o.id),
+    (orgId) => asSystem(deps.db, orgId, (tx) => erasePriceHistory(tx, before)),
+  );
+  return gone.reduce((n, k) => n + k, 0);
 }

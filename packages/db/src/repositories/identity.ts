@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import type {
   GrantRecord,
   IdentityRepository,
@@ -44,8 +44,11 @@ export class DrizzleIdentityRepository implements IdentityRepository {
       passwordHash: u.passwordHash,
       totpSecretEnc: u.totpSecretSealed,
       totpEnabled: u.totpEnabled,
+      recoveryCodes: u.recoveryCodes,
       failedLoginCount: u.failedLoginCount,
       lockedUntil: u.lockedUntil,
+      failedCodeCount: u.failedCodeCount,
+      codesLockedUntil: u.codesLockedUntil,
       lastLoginAt: u.lastLoginAt,
     });
   }
@@ -59,10 +62,15 @@ export class DrizzleIdentityRepository implements IdentityRepository {
         ...(patch.passwordHash !== undefined ? { passwordHash: patch.passwordHash } : {}),
         ...(patch.totpSecretSealed !== undefined ? { totpSecretEnc: patch.totpSecretSealed } : {}),
         ...(patch.totpEnabled !== undefined ? { totpEnabled: patch.totpEnabled } : {}),
+        ...(patch.recoveryCodes !== undefined ? { recoveryCodes: patch.recoveryCodes } : {}),
         ...(patch.failedLoginCount !== undefined
           ? { failedLoginCount: patch.failedLoginCount }
           : {}),
         ...(patch.lockedUntil !== undefined ? { lockedUntil: patch.lockedUntil } : {}),
+        ...(patch.failedCodeCount !== undefined ? { failedCodeCount: patch.failedCodeCount } : {}),
+        ...(patch.codesLockedUntil !== undefined
+          ? { codesLockedUntil: patch.codesLockedUntil }
+          : {}),
         ...(patch.lastLoginAt !== undefined ? { lastLoginAt: patch.lastLoginAt } : {}),
         updatedAt: sql`now()`,
       })
@@ -180,6 +188,10 @@ export class DrizzleIdentityRepository implements IdentityRepository {
     await this.tx.insert(s.session).values({
       id: x.id,
       userId: x.userId,
+      openedBy: x.openedBy,
+      createdAt: x.openedAt,
+      deviceName: x.deviceName,
+      browser: x.browser,
       refreshHash: x.refreshHash,
       deviceFingerprint: x.deviceFingerprint,
       expiresAt: x.expiresAt,
@@ -212,15 +224,42 @@ export class DrizzleIdentityRepository implements IdentityRepository {
     return row ? toSession(row) : null;
   }
 
-  async updateSession(id: Id, patch: Partial<Omit<Session, "id" | "userId">>): Promise<void> {
+  async updateSession(
+    id: Id,
+    patch: Partial<Omit<Session, "id" | "userId" | "openedBy" | "openedAt">>,
+  ): Promise<void> {
     await this.tx.update(s.session).set(patch).where(eq(s.session.id, id));
   }
 
-  async revokeAllSessions(userId: Id, at: string): Promise<void> {
+  async revokeAllSessions(userId: Id, at: string, except?: Id): Promise<void> {
     await this.tx
       .update(s.session)
       .set({ revokedAt: at })
-      .where(and(eq(s.session.userId, userId), isNull(s.session.revokedAt)));
+      .where(
+        and(
+          eq(s.session.userId, userId),
+          isNull(s.session.revokedAt),
+          ...(except ? [ne(s.session.id, except)] : []),
+        ),
+      );
+  }
+
+  async listSessions(userId: Id, now: string): Promise<Session[]> {
+    const rows = await this.tx
+      .select()
+      .from(s.session)
+      .where(
+        and(
+          eq(s.session.userId, userId),
+          isNull(s.session.revokedAt),
+          sql`${s.session.expiresAt} > ${now}`,
+        ),
+      );
+    return rows.map(toSession);
+  }
+
+  async reopenMagicLink(id: Id): Promise<void> {
+    await this.tx.update(s.magicLink).set({ usedAt: null }).where(eq(s.magicLink.id, id));
   }
 
   async createMagicLink(l: MagicLink): Promise<void> {
@@ -284,8 +323,11 @@ function toUser(row: typeof s.user.$inferSelect): User {
     passwordHash: row.passwordHash,
     totpSecretSealed: row.totpSecretEnc,
     totpEnabled: row.totpEnabled,
+    recoveryCodes: row.recoveryCodes,
     failedLoginCount: row.failedLoginCount,
     lockedUntil: row.lockedUntil,
+    failedCodeCount: row.failedCodeCount,
+    codesLockedUntil: row.codesLockedUntil,
     lastLoginAt: row.lastLoginAt,
   };
 }
@@ -310,6 +352,10 @@ function toSession(row: typeof s.session.$inferSelect): Session {
   return {
     id: row.id as Id,
     userId: row.userId as Id,
+    openedBy: row.openedBy as Session["openedBy"],
+    openedAt: row.createdAt,
+    deviceName: row.deviceName,
+    browser: row.browser,
     refreshHash: row.refreshHash,
     prevRefreshHash: row.prevRefreshHash,
     rotatedAt: row.rotatedAt,

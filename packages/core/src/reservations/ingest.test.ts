@@ -233,6 +233,20 @@ describe("ingestProperty", () => {
   });
 });
 
+describe("who has the guest's money", () => {
+  const who = (over: Partial<BookingRevisionPayload>) =>
+    projectRevision(rev(over), "b").paymentCollect;
+  it("is Airbnb for every Airbnb stay, although the feed leaves it open there", () => {
+    expect(who({ otaName: "AirBNB" })).toBe("ota");
+    expect(who({ otaName: "Airbnb", paymentCollect: "property" })).toBe("property");
+  });
+  it("is what the channel says everywhere else, and an open question when it says nothing", () => {
+    expect(who({ otaName: "Booking.com" })).toBeNull();
+    expect(who({ otaName: "Booking.com", paymentCollect: "ota" })).toBe("ota");
+    expect(who({ otaName: "staff" })).toBeNull();
+  });
+});
+
 describe("diffProjection", () => {
   it("computes nights added/removed across a date move", () => {
     const a = projectRevision(rev(), "b");

@@ -14,7 +14,6 @@ export interface OrgSettings {
   country: string;
   defaultCurrency: string;
   locale: string;
-  state: string;
 }
 
 export const loadOrganization = withPermission<[], OrgSettings>(
@@ -23,7 +22,7 @@ export const loadOrganization = withPermission<[], OrgSettings>(
   async (ctx) => {
     const [row] = await rawRows<OrgSettings>(
       ctx.tx,
-      sql`select id, name, slug, country, default_currency as "defaultCurrency", locale, state from organization where id = ${ctx.orgId}`,
+      sql`select id, name, slug, country, default_currency as "defaultCurrency", locale from organization where id = ${ctx.orgId}`,
     );
     if (!row) throw new Error("organization missing");
     return row;

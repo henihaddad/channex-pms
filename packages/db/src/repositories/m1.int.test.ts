@@ -10,7 +10,7 @@ import {
 } from "@pms/core";
 import { createTestDb } from "../testing/index.js";
 import type { DbHandle } from "../client.js";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { withoutTenant, withTenant } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzleAriStore } from "./ari.js";
@@ -231,6 +231,51 @@ describe("DrizzleBookingRepository", () => {
         tx.execute(sql`update booking_revision set system_id = 'x' where system_id = '5001'`),
       ).rejects.toThrow();
     });
+  });
+
+  it("does not take two guests for one because a channel told only their surname", async () => {
+    const clock = new FakeClock("2026-09-03T10:05:00Z");
+    const apply = (r: BookingRevisionPayload) =>
+      withTenant(handle.db, { orgId: ORG, actor }, async (tx) => {
+        await ingestProperty(
+          {
+            provider: {
+              listBookingRevisions: async () => ({ revisions: [r] }),
+              ackBookingRevisions: async () => {},
+            } as unknown as ConnectivityProvider,
+            repo: new DrizzleBookingRepository(tx, ORG, crypto),
+            clock,
+            orgId: ORG,
+          },
+          PROP,
+          { dedupeKey: r.systemId, requestId: "r" },
+        );
+        const [b] = await tx
+          .select({ guestId: s.booking.guestId, name: s.guest.nameEnc })
+          .from(s.booking)
+          .innerJoin(s.guest, eq(s.guest.id, s.booking.guestId))
+          .where(eq(s.booking.channexBookingId, r.bookingId));
+        return b!;
+      });
+    const airbnb = (bookingId: string, systemId: string, name: string, more = {}) =>
+      rev({
+        bookingId,
+        systemId,
+        revisionId: Id.next(),
+        otaName: "AirBNB",
+        insertedAt: `2026-09-03T10:00:${systemId.slice(-2)}Z`,
+        customer: { name, surname: "Silva", ...more },
+      });
+    const pedro = await apply(airbnb("cx-b2", "5011", "Pedro"));
+    const joana = await apply(airbnb("cx-b3", "5012", "Joana"));
+    expect([pedro.name, joana.name]).toEqual(["sealed:Pedro", "sealed:Joana"]);
+    expect(pedro.guestId).not.toBe(joana.guestId);
+    // the same booking again is the same guest
+    expect((await apply(airbnb("cx-b2", "5013", "Pedro"))).guestId).toBe(pedro.guestId);
+    // with a number, a second stay is recognised
+    const phone = { phone: "+351 913 000 111" };
+    const first = await apply(airbnb("cx-b4", "5014", "Rita", phone));
+    expect((await apply(airbnb("cx-b5", "5015", "Rita", phone))).guestId).toBe(first.guestId);
   });
 
   it("INV-7: a PAN-shaped masked number is rejected by the database", async () => {

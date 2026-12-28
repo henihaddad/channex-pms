@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Children, isValidElement, useId } from "react";
+import { WhenOpen } from "@/components/doors";
 import NextLink from "@/components/link";
 import { cn } from "./cn";
 import { buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
@@ -48,7 +49,7 @@ export function Button({
   );
 }
 
-/** A link that looks like a button (client-side navigation, no JavaScript of its own). */
+/** A link that looks like a button; left out where the page does not open for whoever reads this one. */
 export function LinkButton({
   variant = "secondary",
   size = "md",
@@ -60,10 +61,16 @@ export function LinkButton({
   size?: ButtonSize;
   fullWidth?: boolean;
 }) {
-  return <NextLink className={buttonClasses(variant, size, className, fullWidth)} {...rest} />;
+  return (
+    <NextLink
+      closed="gone"
+      className={buttonClasses(variant, size, className, fullWidth)}
+      {...rest}
+    />
+  );
 }
 
-/** A plain anchor that looks like a button, for downloads and API links. */
+/** A plain anchor that looks like a button, for downloads and API links; left out like `LinkButton`. */
 export function AnchorButton({
   variant = "secondary",
   size = "md",
@@ -71,21 +78,28 @@ export function AnchorButton({
   className,
   ...rest
 }: ComponentProps<"a"> & { variant?: ButtonVariant; size?: ButtonSize; fullWidth?: boolean }) {
-  return <a className={buttonClasses(variant, size, className, fullWidth)} {...rest} />;
+  const anchor = <a className={buttonClasses(variant, size, className, fullWidth)} {...rest} />;
+  return rest.href?.startsWith("/") ? <WhenOpen href={rest.href}>{anchor}</WhenOpen> : anchor;
 }
 
 // ---------------------------------------------------------------- fields
+
+/** Written from left to right in every language: "-9.129", "+351 910 000 902", "ana@…". */
+const LEFT_TO_RIGHT = new Set(["number", "tel", "email", "url", "decimal", "numeric"]);
 
 export function Input({
   className,
   variant,
   ...props
 }: ComponentProps<"input"> & { variant?: "primary" | "secondary" }) {
+  const ltr = LEFT_TO_RIGHT.has(props.type ?? "") || LEFT_TO_RIGHT.has(props.inputMode ?? "");
   return (
     <input
+      dir={ltr ? "ltr" : undefined}
       className={cn(
         controlClasses,
         controlHeight.md,
+        ltr && "rtl:text-right",
         variant === "secondary" && "bg-surface-secondary",
         className,
       )}
@@ -98,7 +112,13 @@ export function Textarea({ className, rows = 4, ...props }: ComponentProps<"text
   return (
     <textarea
       rows={rows}
-      className={cn(controlClasses, "resize-y py-2.5 leading-relaxed", className)}
+      // what is written here is often in another language than the page: each line reads its own way
+      dir="auto"
+      className={cn(
+        controlClasses,
+        "resize-y py-2.5 leading-relaxed [unicode-bidi:plaintext]",
+        className,
+      )}
       {...props}
     />
   );
@@ -228,6 +248,8 @@ export function Field({
         disabled={disabled}
         className={className}
         testId={testId}
+        description={description}
+        error={error}
       />
     );
   const id = givenId ?? `field-${name}`;
@@ -251,6 +273,7 @@ export function Field({
         defaultValue={defaultValue == null ? undefined : String(defaultValue)}
         placeholder={placeholder}
         autoComplete={autoComplete}
+        className={readOnly ? "border-border bg-surface-secondary" : undefined}
         min={min}
         max={max}
         step={step}
@@ -478,6 +501,7 @@ export function Checkbox({
   defaultChecked,
   className,
   disabled,
+  form,
 }: {
   children?: ReactNode;
   name?: string;
@@ -485,6 +509,8 @@ export function Checkbox({
   defaultChecked?: boolean;
   className?: string;
   disabled?: boolean;
+  /** The id of the form it belongs to, when it stands outside of it. */
+  form?: string;
 }) {
   return (
     <label
@@ -500,6 +526,7 @@ export function Checkbox({
         value={value}
         defaultChecked={defaultChecked}
         disabled={disabled}
+        form={form}
         className="h-4.5 w-4.5 shrink-0 rounded-md border-border accent-accent"
       />
       {children}
@@ -549,14 +576,15 @@ export function Card({
   return (
     <section className={cn("flex flex-col gap-4 rounded-card p-5", frame, own.join(" "))} {...rest}>
       {title || actions ? (
-        <header className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
+        // beside the title while there is room for both, under it when there is not (a phone)
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0 flex-1 basis-32">
             {title ? (
               <h2 className="font-sans text-base font-bold text-foreground">{title}</h2>
             ) : null}
             {description ? <p className="mt-0.5 text-sm text-muted">{description}</p> : null}
           </div>
-          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+          {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
         </header>
       ) : null}
       <div className={cn(inner.length ? inner.join(" ") : "block", contentClassName)}>
@@ -603,8 +631,14 @@ export function PageHeader({
   return (
     <div className="flex flex-col gap-5">
       {crumb ? <Breadcrumbs items={crumb} className="-mb-2 text-[13px]" /> : null}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1.5">
+      {/* nothing to show on a phone: no box either, so it leaves no empty strip above the tabs */}
+      <div
+        className={cn(
+          "flex flex-wrap items-end justify-between gap-4",
+          !titleOnPhone && !actions && "max-lg:contents",
+        )}
+      >
+        <div className={cn("flex min-w-0 flex-col gap-1.5", !titleOnPhone && "max-lg:contents")}>
           <PageTitle className={titleOnPhone ? undefined : "sr-only lg:not-sr-only"}>
             {title}
           </PageTitle>
@@ -849,7 +883,8 @@ export function Table({
   return (
     <div
       className={cn(
-        "overflow-x-auto rounded-card border border-border",
+        // `relative`: what is hidden for the eye only (sr-only) must not reach out of the frame
+        "relative overflow-x-auto rounded-card border border-border",
         variant === "secondary" ? "bg-surface-secondary" : "bg-surface",
       )}
     >
@@ -910,6 +945,17 @@ export function Td({ children, className, ...rest }: ComponentProps<"td">) {
 
 type Column = string | { label: ReactNode; align?: "start" | "end" | "center"; className?: string };
 
+/**
+ * A row on a phone (`stack`): the first cell is its heading, each of the others stands on a line
+ * of its own behind the name of its column. The table keeps its frame and its one set of markup.
+ */
+const STACKED = {
+  row: "max-sm:block max-sm:border-b max-sm:border-border/70 max-sm:py-2.5 max-sm:last:border-b-0",
+  first: "max-sm:block max-sm:border-b-0 max-sm:py-1!",
+  cell: "max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-4 max-sm:border-b-0 max-sm:py-1! max-sm:before:shrink-0 max-sm:before:text-xs max-sm:before:text-muted max-sm:before:content-[attr(data-label)]",
+  value: "max-sm:min-w-0 max-sm:flex-1 max-sm:text-end max-sm:*:justify-end",
+};
+
 /** Columns and rows in, a finished table out, with an empty state. */
 export function DataTable({
   columns,
@@ -920,6 +966,7 @@ export function DataTable({
   className,
   variant,
   dense,
+  stack,
   testId,
 }: {
   columns: Column[];
@@ -930,6 +977,8 @@ export function DataTable({
   className?: string;
   variant?: "primary" | "secondary";
   dense?: boolean;
+  /** On a phone, rows as small cards instead of a table that scrolls sideways. */
+  stack?: boolean;
   testId?: string;
 }) {
   const cols = columns.map((c) => (typeof c === "string" ? { label: c } : c));
@@ -937,7 +986,7 @@ export function DataTable({
     a === "end" ? "text-end tabular-nums" : a === "center" ? "text-center" : "";
   return (
     <Table className={className} variant={variant} dense={dense} data-testid={testId}>
-      <THead>
+      <THead className={stack ? "max-sm:hidden" : undefined}>
         <Tr className="hover:bg-transparent">
           {cols.map((c, i) => (
             <Th key={i} className={cn(align(c.align), c.className)}>
@@ -946,7 +995,7 @@ export function DataTable({
           ))}
         </Tr>
       </THead>
-      <TBody>
+      <TBody className={stack ? "max-sm:block" : undefined}>
         {rows.length === 0 ? (
           <Tr>
             <Td colSpan={cols.length} className="text-muted">
@@ -955,12 +1004,34 @@ export function DataTable({
           </Tr>
         ) : (
           rows.map((r, i) => (
-            <Tr key={rowKey ? rowKey(r, i) : i} data-testid={rowTestId}>
-              {r.map((cell, j) => (
-                <Td key={j} className={cn(align(cols[j]?.align), cols[j]?.className)}>
-                  {cell}
-                </Td>
-              ))}
+            <Tr
+              key={rowKey ? rowKey(r, i) : i}
+              data-testid={rowTestId}
+              className={stack ? STACKED.row : undefined}
+            >
+              {r.map((cell, j) => {
+                const col = cols[j];
+                if (!stack)
+                  return (
+                    <Td key={j} className={cn(align(col?.align), col?.className)}>
+                      {cell}
+                    </Td>
+                  );
+                return (
+                  <Td
+                    key={j}
+                    data-label={typeof col?.label === "string" ? col.label : ""}
+                    className={cn(
+                      align(col?.align),
+                      col?.className,
+                      // nothing to say in this column: no line of its own either
+                      cell === null ? "max-sm:hidden" : j === 0 ? STACKED.first : STACKED.cell,
+                    )}
+                  >
+                    {j === 0 ? cell : <div className={STACKED.value}>{cell}</div>}
+                  </Td>
+                );
+              })}
             </Tr>
           ))
         )}
@@ -1014,7 +1085,7 @@ export function Stat({
   const inner = (
     <>
       <span className="text-xs font-semibold text-muted">{label}</span>
-      <span className="font-display text-[1.625rem] leading-none font-bold tracking-tight text-foreground tabular-nums">
+      <span className="font-display text-[1.375rem] leading-tight font-bold tracking-tight text-foreground tabular-nums sm:text-[1.625rem] sm:leading-none">
         {value}
       </span>
       {hint ? <span className="text-xs text-muted">{hint}</span> : null}

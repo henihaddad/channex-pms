@@ -3,11 +3,20 @@ import fc from "fast-check";
 import { providerCode } from "./capabilities.js";
 import { assertSendable, toOutbound, NoteNeverSentError } from "./guard.js";
 import { firstResponseDue, matchesView, medianFirstResponseMinutes, slaState } from "./sla.js";
-import { interpolate, pickVariant, promotionalWarnings } from "./templates.js";
+import { emptyGuide, withSection } from "../guides/index.js";
 import {
+  interpolate,
+  pickVariant,
+  promotionalWarnings,
+  variablesIn,
+  wayInVariables,
+} from "./templates.js";
+import {
+  DEFAULT_LIMITS,
   guardAutomation,
   inQuietHours,
   nextAllowed,
+  reachOf,
   ruleApplies,
   scheduledAt,
 } from "./automation.js";
@@ -217,11 +226,12 @@ describe("automation guards (AUTO-1..3, AUTO-6, access window)", () => {
     expect(guardAutomation(ok)).toEqual({ allow: true, sendAt: "2026-10-03T15:00:00Z" });
     const night = guardAutomation({ ...ok, nowIso: "2026-10-03T02:00:00Z" });
     expect(night).toEqual({ allow: true, sendAt: "2026-10-03T07:00:00.000Z" }); // 08:00 Lisbon
-    expect(guardAutomation({ ...ok, sentTodayToGuest: 1 })).toMatchObject({
+    expect(guardAutomation({ ...ok, sentTodayToGuest: 1 }).allow).toBe(true);
+    expect(guardAutomation({ ...ok, sentTodayToGuest: 2 })).toMatchObject({
       allow: false,
       reason: expect.stringContaining("AUTO-2"),
     });
-    expect(guardAutomation({ ...ok, sentDuringStayToGuest: 4 })).toMatchObject({ allow: false });
+    expect(guardAutomation({ ...ok, sentDuringStayToGuest: 12 })).toMatchObject({ allow: false });
     expect(guardAutomation({ ...ok, guestRepliedSinceLastAutomation: true })).toMatchObject({
       allow: false,
       reason: expect.stringContaining("AUTO-3"),
@@ -244,14 +254,29 @@ describe("automation guards (AUTO-1..3, AUTO-6, access window)", () => {
       true,
     );
   });
+  it("lets the way in through whatever else was written, but not at night or when all is stopped", () => {
+    const busy = {
+      ...ok,
+      essential: true,
+      sentTodayToGuest: 5,
+      sentDuringStayToGuest: 20,
+      guestRepliedSinceLastAutomation: true,
+    };
+    expect(guardAutomation(busy)).toEqual({ allow: true, sendAt: ok.nowIso });
+    expect(guardAutomation({ ...busy, nowIso: "2026-10-03T02:00:00Z" })).toEqual({
+      allow: true,
+      sendAt: "2026-10-03T07:00:00.000Z",
+    });
+    expect(guardAutomation({ ...busy, propertyKillSwitch: true }).allow).toBe(false);
+  });
   it("property: a permitted send is never inside quiet hours and never past the limits", () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 24 * 60 * 3 }),
         fc.integer({ min: 0, max: 23 }),
         fc.integer({ min: 0, max: 23 }),
-        fc.integer({ min: 0, max: 3 }),
-        fc.integer({ min: 0, max: 6 }),
+        fc.integer({ min: 0, max: 4 }),
+        fc.integer({ min: 0, max: 10 }),
         (minutes, qf, qt, today, stay) => {
           const nowIso = new Date(
             Date.parse("2026-10-01T00:00:00Z") + minutes * 60_000,
@@ -268,14 +293,25 @@ describe("automation guards (AUTO-1..3, AUTO-6, access window)", () => {
             sentDuringStayToGuest: stay,
           });
           if (d.allow) {
-            expect(today).toBeLessThan(1);
-            expect(stay).toBeLessThan(4);
+            expect(today).toBeLessThan(DEFAULT_LIMITS.perDay);
+            expect(stay).toBeLessThan(DEFAULT_LIMITS.perStay);
             if (qf !== qt) expect(inQuietHours(d.sendAt, "Europe/Lisbon", quiet)).toBe(false);
             expect(Date.parse(d.sendAt)).toBeGreaterThanOrEqual(Date.parse(nowIso));
           }
         },
       ),
     );
+  });
+  it("looks as far ahead and back as the rules say (spec 09 §9.5)", () => {
+    expect(reachOf([])).toEqual({ pastDays: 2, futureDays: 14 });
+    expect(
+      reachOf([
+        { trigger: "before_arrival", offsetDays: -30 },
+        { trigger: "before_arrival", offsetDays: 3 },
+        { trigger: "after_departure", offsetDays: 7 },
+        { trigger: "before_departure", offsetDays: 90 },
+      ]),
+    ).toEqual({ pastDays: 9, futureDays: 32 });
   });
   it("schedules per trigger in property-local time and applies conditions", () => {
     const b = {
@@ -292,9 +328,30 @@ describe("automation guards (AUTO-1..3, AUTO-6, access window)", () => {
       scheduledAt({ ...rule, trigger: "after_departure", offsetDays: 1, atLocalTime: "11:00" }, b),
     ).toBe("2026-10-15T10:00:00.000Z");
     expect(scheduledAt({ ...rule, trigger: "mid_stay" }, b)).toBe("2026-10-12T16:00:00.000Z");
+    // the evening before they leave, unless that is the evening before they even arrive
+    const { offsetDays: _unset, ...unset } = rule;
+    const leaving = { ...unset, trigger: "before_departure" as const, atLocalTime: "17:00" };
+    expect(scheduledAt(leaving, b)).toBe("2026-10-13T16:00:00.000Z");
+    expect(scheduledAt({ ...leaving, offsetDays: 1 }, b)).toBe("2026-10-13T16:00:00.000Z");
+    expect(scheduledAt({ ...leaving, offsetDays: 9 }, b)).toBeNull();
     expect(
       scheduledAt({ ...rule, trigger: "mid_stay" }, { ...b, departureDate: "2026-10-12" }),
     ).toBeNull();
+    // the morning after they came, unless that is the morning they leave
+    const settled = { ...rule, trigger: "after_arrival" as const, atLocalTime: "10:00" };
+    expect(scheduledAt({ ...settled, offsetDays: 1 }, b)).toBe("2026-10-11T09:00:00.000Z");
+    expect(scheduledAt({ ...settled, offsetDays: 1 }, { ...b, departureDate: "2026-10-11" })).toBe(
+      null,
+    );
+    // booked after the moment had passed: right away, unless the guest has already come
+    const booked = (createdAt: string) => scheduledAt(rule, { ...b, createdAt });
+    expect(booked("2026-10-01T08:00:00Z")).toBe("2026-10-09T16:00:00.000Z");
+    expect(booked("2026-10-10T07:30:00Z")).toBe("2026-10-10T07:30:00.000Z");
+    expect(booked("2026-10-11T07:30:00Z")).toBe("2026-10-09T16:00:00.000Z");
+    const reminder = { ...rule, conditions: { checkIn: "open" as const } };
+    expect(ruleApplies(reminder, b)).toBe(false);
+    expect(ruleApplies(reminder, { ...b, checkInOpen: false })).toBe(false);
+    expect(ruleApplies(reminder, { ...b, checkInOpen: true })).toBe(true);
     expect(ruleApplies({ ...rule, conditions: { providers: ["booking_com"] } }, b)).toBe(false);
     expect(ruleApplies({ ...rule, conditions: { minNights: 5 } }, b)).toBe(false);
     expect(ruleApplies({ ...rule, trigger: "booking_cancelled" }, b)).toBe(false);
@@ -304,6 +361,35 @@ describe("automation guards (AUTO-1..3, AUTO-6, access window)", () => {
     expect(nextAllowed("2026-10-03T23:30:00Z", "UTC", { from: "22:00", to: "08:00" })).toBe(
       "2026-10-04T08:00:00.000Z",
     );
+  });
+});
+
+describe("what a text says", () => {
+  it("lists its variables once, however they are written", () => {
+    expect(variablesIn("Hi {{guest.first_name}}, {access.code} {{ access.code }} {no}")).toEqual([
+      "guest.first_name",
+      "access.code",
+    ]);
+  });
+
+  it("knows which of them let somebody in", () => {
+    const plain = emptyGuide("p", "en");
+    // the Wi-Fi is kept back on the guest page too, but nobody gets in with it
+    expect(wayInVariables([plain])).toEqual(["access.code", "unit.access_instructions"]);
+    const kept = {
+      sections: withSection(plain.sections, {
+        kind: "arrival",
+        heading: null,
+        body: "The key box is green.",
+        fields: {},
+        sensitive: true,
+      }),
+    };
+    expect(wayInVariables([plain, kept, kept])).toEqual([
+      "access.code",
+      "unit.access_instructions",
+      "guide.arrival",
+    ]);
   });
 });
 

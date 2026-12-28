@@ -1,6 +1,8 @@
 import { cache } from "react";
-import { rawRows, sql, withoutTenant } from "@pms/db";
+import { rawRows, sql, storefrontOrg, withoutTenant } from "@pms/db";
 import type { EngineDeps } from "@pms/jobs";
+import { isHosted } from "@pms/runtime";
+import { isId } from "../lib/from-address";
 import { container } from "./container";
 
 /** The engine's job dependencies from the web container (fake payments and lock unless configured). */
@@ -18,8 +20,23 @@ export async function engineDeps(): Promise<EngineDeps> {
   };
 }
 
+/**
+ * Whose places `/book` shows (spec 10 §10.3). Without a name in the address it opens where somebody
+ * runs OTAbridge for themselves and has the only booking site on it. Where several do, one page with
+ * everybody's homes would belong to nobody, and would tell each of them who the others are.
+ */
+export async function storefrontAt(
+  named: string | string[] | undefined,
+): Promise<{ id: string; name: string } | null> {
+  const c = await container();
+  const org = [named].flat()[0] || null;
+  if (!org && isHosted(c.config)) return null;
+  return withoutTenant(c.db.db, (tx) => storefrontOrg(tx, org));
+}
+
 /** Public pages know a property id, not a tenant: the storefront resolves the organization first. */
 export async function orgForProperty(propertyId: string): Promise<string | null> {
+  if (!isId(propertyId)) return null;
   const c = await container();
   const [r] = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ org_id: string }>(
@@ -40,6 +57,7 @@ export const propertySite = cache(
   async (
     propertyId: string,
   ): Promise<{ orgId: string; org: { id: string; name: string }; title: string } | null> => {
+    if (!isId(propertyId)) return null;
     const c = await container();
     const [r] = await withoutTenant(c.db.db, (tx) =>
       rawRows<{ org_id: string; org_name: string; title: string }>(
@@ -56,6 +74,7 @@ export const propertySite = cache(
 );
 
 export async function orgForHold(holdId: string): Promise<string | null> {
+  if (!isId(holdId)) return null;
   const c = await container();
   const [r] = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ org_id: string }>(tx, sql`select org_id from booking_hold where id = ${holdId}`),
@@ -64,6 +83,7 @@ export async function orgForHold(holdId: string): Promise<string | null> {
 }
 
 export async function orgForBooking(bookingId: string): Promise<string | null> {
+  if (!isId(bookingId)) return null;
   const c = await container();
   const [r] = await withoutTenant(c.db.db, (tx) =>
     rawRows<{ org_id: string }>(tx, sql`select org_id from booking where id = ${bookingId}`),
@@ -78,12 +98,4 @@ export async function orgBrand(orgId: string): Promise<{ id: string; name: strin
     rawRows<{ name: string }>(tx, sql`select name from organization where id = ${orgId}`),
   );
   return { id: orgId, name: r?.name ?? "" };
-}
-
-export function money(minor: number, currency: string, locale = "en"): string {
-  try {
-    return new Intl.NumberFormat(locale, { style: "currency", currency }).format(minor / 100);
-  } catch {
-    return `${(minor / 100).toFixed(2)} ${currency}`;
-  }
 }

@@ -14,6 +14,7 @@ import {
 import { organization, property } from "./identity.js";
 import { roomType, ratePlan } from "./inventory.js";
 import { booking } from "./reservations.js";
+import { stayQuote } from "./stay-quotes.js";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "string" });
 const now = () => sql`now()`;
@@ -86,6 +87,11 @@ export const bookingHold = pgTable(
     idempotencyKey: text("idempotency_key"),
     bookingId: uuid("booking_id"),
     paymentIntentId: text("payment_intent_id"),
+    /** When the guest last went to pay, and when to ask the service what became of it. */
+    paymentStartedAt: ts("payment_started_at"),
+    paymentCheckAt: ts("payment_check_at"),
+    /** The offer it keeps the nights for, or that is being paid (spec 10 §10.5b). */
+    stayQuoteId: uuid("stay_quote_id").references(() => stayQuote.id),
     /** Abandonment recovery (spec 10 §10.5): one mail per abandoned checkout, never more. */
     recoveryMailedAt: ts("recovery_mailed_at"),
     createdAt: ts("created_at").notNull().default(now()),
@@ -94,6 +100,13 @@ export const bookingHold = pgTable(
   (t) => [
     index("booking_hold_room_type_idx").on(t.roomTypeId, t.state, t.expiresAt),
     uniqueIndex("booking_hold_idempotency_idx").on(t.orgId, t.idempotencyKey),
+    index("booking_hold_payment_check_idx")
+      .on(t.paymentCheckAt)
+      .where(sql`${t.paymentCheckAt} is not null`),
+    // an offer has one hold at a time: an older one is given up when its price changes
+    uniqueIndex("booking_hold_stay_quote_uq")
+      .on(t.stayQuoteId)
+      .where(sql`${t.state} = 'held'`),
   ],
 );
 
@@ -138,6 +151,8 @@ export const extra = pgTable(
     priceMinor: integer("price_minor").notNull(),
     per: text("per").notNull().default("stay"), // stay|night|person
     active: boolean("active").notNull().default(true),
+    /** Ordered from the guest page, it waits for the host's yes (a transfer needs a driver). */
+    needsConfirmation: boolean("needs_confirmation").notNull().default(false),
     createdAt: ts("created_at").notNull().default(now()),
   },
   (t) => [index("extra_property_idx").on(t.propertyId, t.active)],
@@ -182,9 +197,19 @@ export const paymentSchedule = pgTable(
     name: text("name").notNull(),
     dueOn: date("due_on", { mode: "string" }).notNull(),
     amountMinor: integer("amount_minor").notNull(),
+    /**
+     * What the rule said when the stay was booked, so that the amount and the day can follow the
+     * bill (spec 10 §10.4b). A fixed sum without a value is the amount it started with.
+     */
+    trigger: text("trigger").notNull().default("confirmation"),
+    offsetDays: integer("offset_days").notNull().default(0),
+    amountKind: text("amount_kind").notNull().default("fixed"),
+    amountValue: integer("amount_value"),
     currency: text("currency").notNull(),
     state: text("state").notNull().default("scheduled"), // scheduled|paid|failed|cancelled
     attempts: integer("attempts").notNull().default(0),
+    /** The day it was last tried, on the clock of the listing: once a day is enough. */
+    triedOn: date("tried_on", { mode: "string" }),
     lastError: text("last_error"),
     paymentId: uuid("payment_id"),
     createdAt: ts("created_at").notNull().default(now()),
@@ -208,6 +233,8 @@ export const guestSession = pgTable(
       .notNull()
       .references(() => booking.id),
     tokenHash: text("token_hash").notNull().unique(),
+    /** The token itself, sealed, on the one link of a stay that messages and the team repeat. */
+    tokenEnc: text("token_enc"),
     expiresAt: ts("expires_at").notNull(),
     lastSeenAt: ts("last_seen_at").notNull().default(now()),
     createdAt: ts("created_at").notNull().default(now()),
@@ -215,7 +242,10 @@ export const guestSession = pgTable(
   (t) => [index("guest_session_booking_idx").on(t.bookingId)],
 );
 
-/** Online pre-check-in (spec 10 §10.6): feeds the front desk board. */
+/**
+ * How far a guest is with checking in online (spec 10 §10.6a): feeds the front desk board. Who
+ * comes is in `stay_person`; `guests` holds only what older forms wrote down.
+ */
 export const preCheckin = pgTable("pre_checkin", {
   bookingId: uuid("booking_id")
     .primaryKey()
@@ -224,9 +254,26 @@ export const preCheckin = pgTable("pre_checkin", {
     .notNull()
     .references(() => organization.id),
   arrivalTime: text("arrival_time"),
+  /** "I don't know yet" is an answer too. */
+  arrivalUnknown: boolean("arrival_unknown").notNull().default(false),
+  /** How many come, once the guest has said so. */
+  coming: integer("coming"),
+  party: text("party"), // family|group
+  /** Whose questions the guests answered (`Authority`): its law says how long the answers stay. */
+  authority: text("authority"),
   idDocumentRef: text("id_document_ref"),
   preferences: text("preferences"),
   guests: jsonb("guests").notNull().default([]).$type<Array<{ name: string; surname: string }>>(),
+  /** Since when nothing is missing; empty again when something is. */
   completedAt: ts("completed_at"),
+  /** The team let them in without the rest. */
+  codeReleasedAt: ts("code_released_at"),
+  codeReleasedBy: uuid("code_released_by"),
+  /** Since when nothing keeps the door code back; empty while the check-in does. */
+  codeFreeAt: ts("code_free_at"),
+  /** When a message last took the link to the form to the guest, whoever wrote it. */
+  linkSentAt: ts("link_sent_at"),
+  /** When the answers about the guests were deleted, as the law wants. */
+  forgottenAt: ts("forgotten_at"),
   updatedAt: ts("updated_at").notNull().default(now()),
 });

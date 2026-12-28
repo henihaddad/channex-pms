@@ -1,6 +1,7 @@
 import type { Mailer } from "@pms/core";
 import type { Logger } from "pino";
 import type { Config } from "./config.js";
+import { renderMail } from "./mail/compose.js";
 
 /** Development transport: logs the template and params (tokens included) so flows can be exercised locally. */
 export function consoleMailer(log: Logger): Mailer {
@@ -32,48 +33,17 @@ export function memoryMailer() {
   return { mailer, sent };
 }
 
-type Mail = Parameters<Mailer["send"]>[0];
-
-const SUBJECTS: Record<string, string> = {
-  magic_link: "Your sign-in link",
-  invitation: "You have been invited",
-  booking_confirmation: "Your booking is confirmed",
-  booking_abandoned: "Your stay is still available",
-  guest_message: "New message about your stay",
-  owner_statement: "Your owner statement is ready",
-  scheduled_report: "Your scheduled report",
-  billing_payment_failed: "Payment failed",
-  billing_dunning: "Action needed on your subscription",
-  billing_suspended: "Your account has been suspended",
-  break_glass_notice: "Support access notice",
-};
-
-const HIDDEN = new Set(["token"]);
-
-/** The action link of a template, when it has one. Links carry the tokens; the body never repeats them. */
-function linkFor(mail: Mail, appUrl: string): string | undefined {
-  switch (mail.template) {
-    case "magic_link":
-      return `${appUrl}/api/v1/auth/magic?token=${encodeURIComponent(mail.params.token ?? "")}`;
-    case "invitation":
-      return `${appUrl}/invite/${mail.params.orgId ?? ""}/${mail.params.token ?? ""}`;
-    default:
-      return mail.params.portalUrl ?? mail.params.url;
-  }
+/** `OTAbridge <no-reply@…>` with the property's name in front when a guest is the reader. */
+export function fromLine(configured: string, sender: string): string {
+  const address = /<([^<>]+)>/.exec(configured)?.[1] ?? configured.trim();
+  const name = sender.replace(/["<>\\\s]+/g, " ").trim();
+  return name ? `"${name}" <${address}>` : address;
 }
 
-/** Plain-text rendering shared by every HTTPS transport. Locale-specific copy is a later concern (Q10). */
-export function renderMail(mail: Mail, appUrl: string): { subject: string; text: string } {
-  const subject = SUBJECTS[mail.template] ?? mail.template.replace(/_/g, " ");
-  const link = linkFor(mail, appUrl);
-  const lines = Object.entries(mail.params)
-    .filter(([k]) => !HIDDEN.has(k) && k !== "url" && k !== "portalUrl")
-    .map(([k, v]) => `${k}: ${v}`);
-  const text = [subject, "", ...lines, ...(link ? ["", link] : [])].join("\n");
-  return { subject, text };
-}
-
-/** Resend over HTTPS: the transport that runs anywhere `fetch` does, Cloudflare Workers included. */
+/**
+ * Resend over HTTPS: the transport that runs anywhere `fetch` does, Cloudflare Workers included.
+ * Body fields and the idempotency header: https://resend.com/docs/api-reference/emails/send-email
+ */
 export function resendMailer(opts: {
   apiKey: string;
   from: string;
@@ -84,11 +54,31 @@ export function resendMailer(opts: {
   const doFetch = opts.fetchImpl ?? fetch;
   return {
     send: async (mail) => {
-      const { subject, text } = renderMail(mail, opts.appUrl);
+      const m = renderMail(mail, opts.appUrl);
       const res = await doFetch("https://api.resend.com/emails", {
         method: "POST",
-        headers: { authorization: `Bearer ${opts.apiKey}`, "content-type": "application/json" },
-        body: JSON.stringify({ from: opts.from, to: [mail.to], subject, text }),
+        headers: {
+          authorization: `Bearer ${opts.apiKey}`,
+          "content-type": "application/json",
+          ...(mail.key ? { "Idempotency-Key": mail.key.slice(0, 256) } : {}),
+        },
+        body: JSON.stringify({
+          from: fromLine(opts.from, m.sender),
+          to: [mail.to],
+          subject: m.subject,
+          html: m.html,
+          text: m.text,
+          ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
+          ...(m.attachments.length
+            ? {
+                attachments: m.attachments.map((a) => ({
+                  filename: a.filename,
+                  content: a.base64,
+                  content_type: a.contentType,
+                })),
+              }
+            : {}),
+        }),
       });
       if (!res.ok) {
         opts.log.error({ status: res.status, template: mail.template }, "mail.send.failed");

@@ -38,7 +38,7 @@ export function SiteHeader({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="border-b border-border bg-surface px-4 sm:px-6">
+    <header className="border-b border-border bg-surface px-4 sm:px-6 print:hidden">
       <div className="mx-auto flex min-h-[68px] max-w-[1200px] flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
         {brand}
         {children ? (
@@ -46,6 +46,19 @@ export function SiteHeader({
         ) : null}
       </div>
     </header>
+  );
+}
+
+/** The padlock line of a page that takes a card, in place of the site's navigation. */
+export function SecureLine({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-muted">
+      <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true" fill="none">
+        <rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
+        <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" strokeWidth="1.4" />
+      </svg>
+      {children}
+    </span>
   );
 }
 
@@ -78,7 +91,7 @@ export function SiteLink({
 
 export function SiteFooter({ left, right }: { left: React.ReactNode; right: React.ReactNode }) {
   return (
-    <footer className="mt-auto border-t border-border px-4 py-7 text-[13px] text-muted sm:px-6">
+    <footer className="mt-auto border-t border-border px-4 py-7 text-[13px] text-muted sm:px-6 print:hidden">
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4">
         <span className="inline-flex items-center gap-2">{left}</span>
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1">{right}</span>

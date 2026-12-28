@@ -221,7 +221,7 @@ describe("KPI engine over the rollups", () => {
       const fromSql = await repo((x) => x.occupancyFromSql("2026-06-01", "2026-07-01", scope));
       expect(fromSql).toBe(fromFunction);
       const report = await asSystem(handle.db, ORG, (tx) =>
-        runReport(tx, ORG, crypto, "kpi_summary", {
+        runReport(tx, ORG, { crypto, clock }, "kpi_summary", {
           from: "2026-06-01",
           to: "2026-07-01",
           propertyId: scope,
@@ -361,7 +361,7 @@ describe("KPI engine over the rollups", () => {
     expect(before.roomsSold).toBe(0);
     expect(d.snapshotMonths).toBe(0);
     const paceReport = await asSystem(handle.db, ORG, (tx) =>
-      runReport(tx, ORG, crypto, "pace_pickup", {
+      runReport(tx, ORG, { crypto, clock }, "pace_pickup", {
         from: "2026-06-01",
         to: "2026-07-01",
         date: "2026-05-27",
@@ -407,47 +407,35 @@ describe("KPI engine over the rollups", () => {
       }),
     );
     clock.set("2026-07-03T09:00:00Z");
-    const st = await generateStatement(
-      {
-        db: handle.db,
-        ...deps,
-        payouts: {
-          kind: "fake",
-          createTransfer: async () => ({ providerRef: "", state: "paid" as const }),
-          getTransfer: async () => ({ providerRef: "", state: "paid" as const }),
-        },
+    const paying = {
+      db: handle.db,
+      ...deps,
+      payouts: {
+        kind: "fake",
+        createTransfer: async () => ({ providerRef: "", state: "paid" as const }),
+        getTransfer: async () => ({ providerRef: "", state: "paid" as const }),
       },
-      ORG,
-      agreementKey,
-      { from: "2026-06-01", to: "2026-07-01" },
-    );
-    await asSystem(handle.db, ORG, (tx) =>
-      new DrizzleOwnerRepository(tx, ORG, crypto).approve(st!.id, STAFF),
-    );
-    await sendStatement(
-      {
-        db: handle.db,
-        ...deps,
-        payouts: {
-          kind: "fake",
-          createTransfer: async () => ({ providerRef: "", state: "paid" as const }),
-          getTransfer: async () => ({ providerRef: "", state: "paid" as const }),
-        },
-      },
-      ORG,
-      st!.id,
-    );
+    };
+    const draft = async (from: string, to: string) =>
+      (await generateStatement(paying, ORG, agreementKey, { from, to }))!.id;
+    const send = async (id: string) => {
+      await asSystem(handle.db, ORG, (tx) =>
+        new DrizzleOwnerRepository(tx, ORG, crypto).approve(id, STAFF),
+      );
+      await sendStatement(paying, ORG, id);
+    };
+    await send(await draft("2026-06-01", "2026-07-01"));
     const r1 = await reconcileStatements({ db: handle.db, ...deps }, ORG);
-    expect(r1).toEqual({ checked: 1, mismatches: 0 });
+    expect(r1).toEqual({ checked: 1, mismatches: 0, changed: 0 });
     const register = await asSystem(handle.db, ORG, (tx) =>
-      runReport(tx, ORG, crypto, "owner_statement_register", {
+      runReport(tx, ORG, { crypto, clock }, "owner_statement_register", {
         from: "2026-06-01",
         to: "2026-07-01",
       }),
     );
     expect(register.rows[0]!.at(-1)).toBe("yes");
-    // a booking that lands after the statement was sent (not billed yet) breaks the reconciliation until the next statement restates it
-    fake.emitBooking({
+    // a booking that lands after the statement was sent (not billed yet) is news until the next statement restates it
+    const late = fake.emitBooking({
       propertyId: props[0]!.id,
       roomTypeId: props[0]!.roomTypeId,
       ratePlanId: props[0]!.ratePlanId,
@@ -458,11 +446,49 @@ describe("KPI engine over the rollups", () => {
     await ingest(props[0]!.id);
     await rollup({ db: handle.db, ...deps }, ORG, "2026-06-01", "2026-06-30");
     const r2 = await reconcileStatements({ db: handle.db, ...deps }, ORG);
-    expect(r2.mismatches).toBe(1);
-    const alerts = await repo((x) => x.alerts("open"));
-    expect(alerts.some((a) => a.type === "statement_mismatch" && a.severity === "critical")).toBe(
-      true,
-    );
+    expect(r2).toEqual({ checked: 1, mismatches: 0, changed: 1 });
+    const about = async () =>
+      (await repo((x) => x.alerts("open"))).filter((a) => a.type === "statement_mismatch");
+    expect(await about()).toMatchObject([{ severity: "info", facts: { nextMinor: 7700 } }]);
+    const reconciled = async () =>
+      (
+        await asSystem(handle.db, ORG, (tx) =>
+          runReport(tx, ORG, { crypto, clock }, "owner_statement_register", {
+            from: "2026-06-01",
+            to: "2026-07-01",
+          }),
+        )
+      ).rows[0]!.at(-1);
+    expect(await reconciled()).toBe("next statement");
+    // without another statement to come nobody would put it right: that is an alarm
+    const ends = (day: string | null) =>
+      asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`update owner_agreement set effective_to = ${day} where agreement_key = ${agreementKey}`,
+        ),
+      );
+    await ends("2026-07-01");
+    expect(await reconcileStatements({ db: handle.db, ...deps }, ORG)).toMatchObject({
+      mismatches: 1,
+      changed: 0,
+    });
+    expect(await about()).toMatchObject([{ severity: "critical" }]);
+    expect(await reconciled()).toBe("NO");
+    await ends(null);
+    // July pays the owner their part of it; the check still compares accommodation with accommodation
+    const july = await draft("2026-07-01", "2026-08-01");
+    const check = () => reconcileStatements({ db: handle.db, ...deps }, ORG);
+    expect(await check()).toEqual({ checked: 1, mismatches: 0, changed: 0 });
+    await send(july);
+    await rollup({ db: handle.db, ...deps }, ORG, "2026-07-01", "2026-07-31");
+    expect(await check()).toEqual({ checked: 2, mismatches: 0, changed: 0 });
+    // and the guest cancels after all: what was put right once is taken back once
+    fake.cancelBooking(late.bookingId);
+    await ingest(props[0]!.id);
+    await rollup({ db: handle.db, ...deps }, ORG, "2026-06-01", "2026-06-30");
+    expect(await check()).toEqual({ checked: 2, mismatches: 0, changed: 1 });
+    await draft("2026-08-01", "2026-09-01");
+    expect(await check()).toEqual({ checked: 2, mismatches: 0, changed: 0 });
   });
 
   it("alerts raise once per condition, can be acknowledged, and resolve when the condition clears (ALRT-1)", async () => {
@@ -477,6 +503,15 @@ describe("KPI engine over the rollups", () => {
     const low = open.find((a) => a.type === "low_occupancy");
     expect(low).toBeDefined();
     expect(low!.link).toMatch(/\/calendar\?propertyId=/);
+    // a day later it is the same alert, and it speaks of the nights ahead, not of yesterday's
+    expect(low!.facts?.nights).toContain("2026-06-26");
+    clock.set("2026-06-27T09:00:00Z");
+    await computeAlerts({ db: handle.db, ...deps }, ORG);
+    const later = (await repo((x) => x.alerts("open"))).find((a) => a.id === low!.id);
+    expect(later?.facts?.nights).toContain("2026-06-27");
+    expect(later?.facts?.nights).not.toContain("2026-06-26");
+    expect(later?.detail).not.toBe(low!.detail);
+    clock.set("2026-06-26T09:00:00Z");
     await repo((x) => x.setAlertState(low!.id, "actioned", STAFF));
     expect(
       (await repo((x) => x.alertStats())).find((s) => s.type === "low_occupancy")?.actioned,
@@ -515,6 +550,38 @@ describe("KPI engine over the rollups", () => {
           a.key < `${props[1]!.id}:2026-07-04`,
       ),
     ).toHaveLength(0);
+  });
+
+  it("says nothing about empty nights that nobody could book (ALRT-3)", async () => {
+    const { id: home, roomTypeId } = props[0]!;
+    await asSystem(handle.db, ORG, (tx) =>
+      new DrizzlePropertyRepository(tx, ORG).seedAvailability(
+        home as Id,
+        roomTypeId as Id,
+        "2026-07-20",
+        7,
+        1,
+      ),
+    );
+    clock.set("2026-07-20T09:00:00Z");
+    await rollup({ db: handle.db, ...deps }, ORG, "2026-07-20", "2026-07-30");
+    const low = async () => {
+      await computeAlerts({ db: handle.db, ...deps }, ORG);
+      return (await repo((x) => x.alerts("open"))).filter(
+        (a) => a.type === "low_occupancy" && a.key === home,
+      );
+    };
+    const left = (n: number) =>
+      asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`update availability_day set available = ${n} where property_id = ${home} and date >= '2026-07-20' and date < '2026-07-28'`,
+        ),
+      );
+    await left(1);
+    expect(await low()).toHaveLength(1);
+    await left(0);
+    expect(await low()).toHaveLength(0);
+    clock.set("2026-06-26T09:00:00Z");
   });
 
   it("a scheduled report goes out by mail with its CSV", async () => {

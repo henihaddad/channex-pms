@@ -9,8 +9,6 @@ import {
   checkSellable,
   directBookingChange,
   Id,
-  Money,
-  planPayments,
   splitFullName,
   spreadTotal,
   type BookingRevisionPayload,
@@ -21,7 +19,6 @@ import {
   DrizzleBookingEngineRepository,
   DrizzleMessagingRepository,
   DrizzleOperationsRepository,
-  DrizzlePaymentRuleRepository,
   DrizzlePropertyRepository,
   DrizzleReservationRepository,
   type FolioView,
@@ -33,18 +30,29 @@ import {
   sql,
   type TaskRow,
 } from "@pms/db";
-import { issueCredential, recomputeAvailability } from "@pms/jobs";
+import { issueCredential, noLinkFor, recomputeAvailability, replanProperty } from "@pms/jobs";
+import { listingToday, portfolioToday } from "@/server/today";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import {
   applyDirect,
   cancelDirectBooking,
   createStaffBooking,
+  ruledPayments,
   DIRECT_SOURCES,
   staffCheck,
 } from "@/server/reservations";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
-import { dayMonth } from "@/lib/format";
+import {
+  assertOnBill,
+  cancellationTerms,
+  giveBack,
+  parseAmount,
+  refundOne,
+  settleHeld,
+  type CancellationTerms,
+} from "@/server/money";
+import { dayInWords } from "@/lib/format";
 import { groupSellReasons } from "./sell-reasons";
 
 /** Property scope comes from the form (no database round trip before the transaction); the handler verifies the booking belongs to it. */
@@ -73,21 +81,10 @@ async function sellReasonWords(ctx: ActorCtx, reasons: readonly string[]): Promi
     r.kind === "other"
       ? r.raw
       : t(r.kind, {
-          dates: r.dates.map((d) => dayMonth(d, ctx.locale)).join(", "),
+          dates: r.dates.map((d) => dayInWords(d, ctx.locale)).join(", "),
           n: r.n ?? 0,
         }),
   );
-}
-
-/** "375", "375.5", "375,50" in the currency's own decimals → minor units, exactly; null if not an amount. */
-function parseAmount(text: string, currency: string): number | null {
-  const clean = text.trim().replace(/\s/g, "").replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(clean)) return null;
-  try {
-    return Money.parse(clean, currency).minor;
-  } catch {
-    return null;
-  }
 }
 
 async function bookingCurrency(ctx: ActorCtx, bookingId: string): Promise<string> {
@@ -114,7 +111,7 @@ export const listReservations = withPermission<
 >("booking:read", { scope: "organization", audit: false }, async (ctx, filters) => {
   const c = await container();
   const repo = reservations(ctx, c);
-  const today = await portfolioToday(ctx);
+  const today = (await portfolioToday(ctx)).toString();
   return {
     ...(await repo.list(filters, today)),
     pills: await repo.pillCounts(today),
@@ -128,16 +125,6 @@ export const listReservations = withPermission<
     ).map((r) => r.ota_name),
   };
 });
-
-/** "Today" is a property-local date (spec 08): the portfolio takes its oldest property's zone. */
-async function portfolioToday(ctx: ActorCtx): Promise<string> {
-  const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return c.clock.today(tz?.timezone ?? "UTC").toString();
-}
 
 export const saveViewAction = withPermission<[FormData], void>(
   "booking:read",
@@ -164,6 +151,10 @@ export interface ReservationView {
   units: Awaited<ReturnType<DrizzleOperationsRepository["unitIds"]>>;
   /** The property-local date. */
   today: string;
+  /** What cancelling it would do to the money; null when it is cancelled or lives on a channel. */
+  cancellation: CancellationTerms | null;
+  /** A payment service is connected, so a card payment can go back by itself. */
+  canSendBack: boolean;
 }
 
 export const loadReservation = withPermission<[string], ReservationView>(
@@ -182,6 +173,12 @@ export const loadReservation = withPermission<[string], ReservationView>(
       notes: await ops.notesFor("booking", id),
       units: await ops.unitIds(detail.propertyId),
       today: c.clock.today(detail.timezone).toString(),
+      cancellation: await cancellationTerms(ctx, {
+        id,
+        status: detail.status,
+        direct: DIRECT_SOURCES.includes(detail.otaName ?? ""),
+      }),
+      canSendBack: c.payments.kind !== "unconfigured",
     };
   },
 );
@@ -207,6 +204,8 @@ export interface BookingConversation {
     id: string;
     direction: "inbound" | "outbound";
     author: string | null;
+    /** Written by a rule, the autopilot, a payment or a check-in, not by a person. */
+    automatic: boolean;
     body: string;
     sentAt: string;
   }>;
@@ -234,6 +233,7 @@ export const loadBookingConversation = withPermission<[string], BookingConversat
           id: m.id,
           direction: m.direction === "inbound" ? "inbound" : "outbound",
           author: m.authorName,
+          automatic: m.authorType === "automation",
           body: m.body,
           sentAt: m.sentAt,
         })),
@@ -380,19 +380,16 @@ export const autoAssignAction = withPermission<[FormData], void>(
   },
 );
 
+/** The cleans follow the stay into another unit, at the house's own hours, and the cleaners hear of it. */
 async function replanFor(ctx: ActorCtx, bookingId: string): Promise<void> {
   const c = await container();
-  const [b] = await rawRows<{ property_id: string; timezone: string }>(
+  const [b] = await rawRows<{ property_id: string }>(
     ctx.tx,
-    sql`select b.property_id, p.timezone from booking b join property p on p.id = b.property_id where b.id = ${bookingId}`,
+    sql`select property_id from booking where id = ${bookingId}`,
   );
   if (!b) return;
-  const today = c.clock.today(b.timezone);
-  await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).replan(
-    b.property_id,
-    today.minusDays(1).toString(),
-    today.plusDays(400).toString(),
-  );
+  const deps = { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log: c.log };
+  await replanProperty(deps, ctx.tx, ctx.orgId, b.property_id);
 }
 
 export const issueCredentialAction = withPermission<
@@ -410,22 +407,16 @@ export const issueCredentialAction = withPermission<
       d.rooms[0]?.assignedUnitId ??
       (await new DrizzleOperationsRepository(ctx.tx, ctx.orgId).unitIds(d.propertyId))[0]?.id ??
       null;
-    const r = await issueCredential(
-      { db: c.db.db, clock: c.clock, crypto: c.crypto, lock: c.lock, log: ctx.log },
-      ctx.tx,
-      ctx.orgId,
-      {
-        propertyId: d.propertyId,
-        bookingId,
-        unitId,
-        type: String(fd.get("type") || "door_code") as
-          "door_code" | "lockbox" | "smart_lock" | "key_handover",
-        timezone: d.timezone,
-        arrivalDate: d.arrivalDate,
-        departureDate: d.departureDate,
-        issuedBy: ctx.userId,
-      },
-    );
+    const r = await issueCredential(c, ctx.tx, ctx.orgId, {
+      propertyId: d.propertyId,
+      bookingId,
+      unitId,
+      type: String(fd.get("type") || "door_code") as
+        "door_code" | "lockbox" | "smart_lock" | "key_handover",
+      arrivalDate: d.arrivalDate,
+      departureDate: d.departureDate,
+      issuedBy: ctx.userId,
+    });
     revalidatePath(`/reservations/${bookingId}`);
     return { value: r.value, validFrom: r.validFrom, validTo: r.validTo };
   },
@@ -536,6 +527,7 @@ export const addChargeAction = withPermission<[FormData], void>(
   { ...bookingScope, subject: (fd) => ({ kind: "folio", id: String(fd.get("folioId")) }) },
   async (ctx, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
+    await assertOnBill(ctx, bookingId, { folio: String(fd.get("folioId")) });
     const amount = parseAmount(
       String(fd.get("amount") ?? ""),
       await bookingCurrency(ctx, bookingId),
@@ -563,6 +555,7 @@ export const addPaymentAction = withPermission<[FormData], void>(
   { ...bookingScope, subject: (fd) => ({ kind: "folio", id: String(fd.get("folioId")) }) },
   async (ctx, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
+    await assertOnBill(ctx, bookingId, { folio: String(fd.get("folioId")) });
     const amount = parseAmount(
       String(fd.get("amount") ?? ""),
       await bookingCurrency(ctx, bookingId),
@@ -584,6 +577,12 @@ export const addPaymentAction = withPermission<[FormData], void>(
   },
 );
 
+async function assertReason(ctx: ActorCtx, fd: FormData): Promise<void> {
+  if (String(fd.get("reason") ?? "").trim()) return;
+  const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });
+  throw new HttpProblem(422, "reason_required", t("reason"));
+}
+
 /** Refunds and deposit settlement need step-up and a reason (spec 08 §8.9). */
 export const settlePaymentAction = withPermission<[FormData], void>(
   "payment:refund",
@@ -593,18 +592,42 @@ export const settlePaymentAction = withPermission<[FormData], void>(
     subject: (fd) => ({ kind: "payment", id: String(fd.get("paymentId")) }),
   },
   async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
-    const reason = String(fd.get("reason") || "").trim();
-    if (!reason) {
-      const t = await getTranslations({ locale: ctx.locale, namespace: "reservations.errors" });
-      throw new HttpProblem(422, "reason_required", t("reason"));
-    }
-    await new DrizzleBillingRepository(ctx.tx, ctx.orgId).setPaymentState(
-      String(fd.get("paymentId")),
-      String(fd.get("state")) as never,
-      reason,
-    );
-    revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    await assertReason(ctx, fd);
+    await settleHeld(ctx, bookingId, fd);
+    revalidatePath(`/reservations/${bookingId}`);
+  },
+);
+
+/** A payment goes back to the guest, all of it or a part. */
+export const refundPaymentAction = withPermission<[FormData], void>(
+  "payment:refund",
+  {
+    ...bookingScope,
+    stepUp: true,
+    subject: (fd) => ({ kind: "payment", id: String(fd.get("paymentId")) }),
+  },
+  async (ctx, fd) => {
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    await assertReason(ctx, fd);
+    await refundOne(ctx, bookingId, fd);
+    revalidatePath(`/reservations/${bookingId}`);
+  },
+);
+
+/** What the guest paid too much goes back: after a cancellation, a shorter stay, a lower price. */
+export const giveBackAction = withPermission<[FormData], void>(
+  "payment:refund",
+  {
+    ...bookingScope,
+    stepUp: true,
+    subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }),
+  },
+  async (ctx, fd) => {
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    await assertReason(ctx, fd);
+    await giveBack(ctx, bookingId, fd);
+    revalidatePath(`/reservations/${bookingId}`);
   },
 );
 
@@ -612,10 +635,11 @@ export const issueInvoiceAction = withPermission<[FormData], void>(
   "invoice:issue",
   { ...bookingScope, subject: (fd) => ({ kind: "folio", id: String(fd.get("folioId")) }) },
   async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
-    const c = await container();
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    await assertOnBill(ctx, bookingId, { folio: String(fd.get("folioId")) });
     await new DrizzleBillingRepository(ctx.tx, ctx.orgId).issueInvoice(String(fd.get("folioId")), {
-      year: Number(c.clock.today("UTC").toString().slice(0, 4)),
+      // numbers start again with the year, which begins when it begins at the listing
+      year: (await listingToday(ctx, String(fd.get("propertyId")))).year,
       issuedBy: ctx.userId,
       kind: String(fd.get("kind") || "invoice") as never,
     });
@@ -627,14 +651,13 @@ export const splitFolioAction = withPermission<[FormData], void>(
   "folio:update",
   { ...bookingScope, subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }) },
   async (ctx, fd) => {
-    await assertBookingInProperty(ctx, fd);
+    const bookingId = await assertBookingInProperty(ctx, fd);
+    const lines = fd.getAll("lineId").map(String);
+    await assertOnBill(ctx, bookingId, { lines });
     const billing = new DrizzleBillingRepository(ctx.tx, ctx.orgId);
-    const id = await billing.splitFolio(
-      String(fd.get("bookingId")),
-      String(fd.get("label") || "Split"),
-    );
-    for (const lineId of fd.getAll("lineId").map(String)) await billing.transferLine(lineId, id);
-    revalidatePath(`/reservations/${String(fd.get("bookingId"))}`);
+    const id = await billing.splitFolio(bookingId, String(fd.get("label") || "Split"));
+    for (const lineId of lines) await billing.transferLine(lineId, id);
+    revalidatePath(`/reservations/${bookingId}`);
   },
 );
 
@@ -699,6 +722,13 @@ const staffSchema = z.object({
   payment: z.enum(["later", "card", "cash", "bank_transfer"]).default("later"),
   note: z.string().optional(),
   source: z.enum(["staff", "phone", "walk_in", "direct"]).default("staff"),
+  /** The closed nights that are kept free for this guest: they open with the booking. */
+  kept: z.string().optional(),
+  /** A checkbox: the payment rules ask the guest on their days. */
+  byRules: z
+    .string()
+    .optional()
+    .transform((v) => v === "1"),
 });
 
 export interface StaffBookingState {
@@ -718,8 +748,10 @@ export interface StaffQuote {
   nightly: Array<{ date: string; amountMinor: number }>;
   /** The longest minimum stay that applies on arrival, when one does. */
   minStay: number | null;
-  /** What the payment rules ask for at booking (spec 10 §10.4), when they ask for anything. */
-  dueNow: { name: string; amountMinor: number } | null;
+  /** What the payment rules ask of this stay (spec 10 §10.4b); `dueOn` null is right away. */
+  asks: Array<{ name: string; dueOn: string | null; amountMinor: number }>;
+  /** Whether a guest can be asked by a payment link at all. */
+  byLink: boolean;
 }
 
 export const quoteStaffBookingAction = withPermission<
@@ -731,6 +763,7 @@ export const quoteStaffBookingAction = withPermission<
       arrivalDate: string;
       departureDate: string;
       totalMinor?: number;
+      kept?: string;
     },
   ],
   StaffQuote
@@ -749,16 +782,7 @@ export const quoteStaffBookingAction = withPermission<
         ? spreadTotal(check.nightly, i.totalMinor)
         : check.nightly;
     const totalMinor = Object.values(nightly).reduce((a, b) => a + b, 0);
-    const today = c.clock.today("UTC").toString();
-    const due = planPayments({
-      rules: await new DrizzlePaymentRuleRepository(ctx.tx, ctx.orgId).listRules(),
-      totalMinor,
-      currency,
-      propertyId: i.propertyId,
-      channel: "direct",
-      arrival: i.arrivalDate,
-      bookedOn: today,
-    }).filter((x) => x.dueOn <= today);
+    const asks = await ruledPayments(ctx, { ...i, totalMinor, currency });
     return {
       ok: check.ok,
       reasons: await sellReasonWords(ctx, check.reasons),
@@ -769,13 +793,12 @@ export const quoteStaffBookingAction = withPermission<
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([date, amountMinor]) => ({ date, amountMinor })),
       minStay,
-      dueNow:
-        due.length > 0
-          ? {
-              name: due.map((x) => x.name).join(", "),
-              amountMinor: due.reduce((a, x) => a + x.amountMinor, 0),
-            }
-          : null,
+      asks: asks.list.map((a) => ({
+        name: a.name,
+        dueOn: a.dueOn <= asks.today ? null : a.dueOn,
+        amountMinor: a.amountMinor,
+      })),
+      byLink: noLinkFor(c, null) === null,
     };
   },
 );
@@ -947,7 +970,9 @@ export const cancelDirectBookingAction = withPermission<[FormData], void>(
   { ...bookingScope, subject: (fd) => ({ kind: "booking", id: String(fd.get("bookingId")) }) },
   async (ctx, fd) => {
     const bookingId = await assertBookingInProperty(ctx, fd);
-    await cancelDirectBooking(ctx, bookingId, String(fd.get("propertyId")));
+    await cancelDirectBooking(ctx, bookingId, String(fd.get("propertyId")), {
+      fee: fd.get("fee") !== "none",
+    });
     revalidatePath(`/reservations/${bookingId}`);
   },
 );

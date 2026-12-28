@@ -1,5 +1,7 @@
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
+import { payoutReason } from "@pms/jobs";
 import { Card, EmptyState, LinkButton, PageHeader, SubmitButton } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { money } from "@/lib/format";
@@ -47,17 +49,21 @@ export default async function PayoutsPage() {
               · {money(p.amountMinor, p.currency, locale)} · {method(p.method)} ·{" "}
               <span className="rounded bg-background px-1 text-xs">{state(p.state)}</span>
               {p.failureReason ? (
-                <span className="ms-1 text-xs text-danger">{p.failureReason}</span>
+                <span className="ms-1 text-xs text-danger">
+                  {payoutReason(p.failureReason, locale)}
+                </span>
               ) : null}
               {p.reference ? <span className="ms-1 text-xs text-muted">{p.reference}</span> : null}
             </span>
             {p.state === "awaiting_approval" ? (
-              <form action={approvePayoutAction}>
-                <input type="hidden" name="id" value={p.id} />
-                <SubmitButton variant="secondary" size="sm">
-                  {t("approvePayout")}
-                </SubmitButton>
-              </form>
+              <May do="payout:execute">
+                <form action={approvePayoutAction}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <SubmitButton variant="secondary" size="sm">
+                    {t("approvePayout")}
+                  </SubmitButton>
+                </form>
+              </May>
             ) : null}
           </div>
         ))}

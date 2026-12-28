@@ -10,6 +10,10 @@
  * Pure: the action reads the listing and the property, this decides, the action writes.
  */
 
+import { beforeMarkup } from "../pricing/channel-prices.js";
+import { Money } from "../shared/money.js";
+import { byCharacter } from "../shared/text.js";
+
 /** One night of the listing's calendar, prices already in minor units. */
 export interface ImportNight {
   date: string;
@@ -123,6 +127,20 @@ const isWeekendNight = (iso: string): boolean => {
   return d === 5 || d === 6;
 };
 
+/** Nights as the calendar will hold them: without what the host adds on the channel itself. */
+export function withoutMarkup(
+  nights: readonly ImportNight[],
+  currency: string,
+  markupBps: number,
+): readonly ImportNight[] {
+  if (markupBps === 0) return nights;
+  return nights.map((n) =>
+    n.priceMinor === null
+      ? n
+      : { ...n, priceMinor: beforeMarkup(Money.of(n.priceMinor, currency), markupBps).minor },
+  );
+}
+
 /** The prices a calendar carries: the median night, the median weekend night, how many nights are priced. */
 export function importPriceSummary(
   nights: readonly ImportNight[],
@@ -186,11 +204,14 @@ function row(
 /**
  * The preview, field by field. Lists (amenities, photos) compare by count and content: the
  * import replaces the property's list with Airbnb's. Prices compare the median night and the
- * median weekend night over the horizon read; applying them writes every priced night.
+ * median weekend night over the horizon read; applying them writes every priced night,
+ * without the markup the property adds on Airbnb: once the listing is connected the markup
+ * goes on top again, and its guests keep paying what they pay today.
  */
 export function listingImportPreview(
   remote: ListingSnapshot,
   local: LocalSnapshot | null,
+  markupBps = 0,
 ): ImportPreview {
   const isNew = local === null;
   const listCount = (xs: readonly string[] | undefined) =>
@@ -201,7 +222,11 @@ export function listingImportPreview(
     l: readonly string[] | undefined,
   ) => {
     const r = row(key, listCount(a), listCount(l));
-    if (r.result === "same" && l && [...a].sort().join("\n") !== [...l].sort().join("\n"))
+    if (
+      r.result === "same" &&
+      l &&
+      [...a].sort(byCharacter).join("\n") !== [...l].sort(byCharacter).join("\n")
+    )
       return { ...r, result: "change" as const };
     return r;
   };
@@ -215,11 +240,17 @@ export function listingImportPreview(
     row("summary", text(remote.summary), local ? text(local.summary) : null),
     listRow("amenities", remote.amenities, local?.amenities),
     listRow("photos", remote.photos, local?.photos),
-    row(
-      "prices",
-      importPriceSummary(remote.nights, remote.currency),
-      local ? importPriceSummary(local.nights, local.currency) : null,
-    ),
+    {
+      ...row(
+        "prices",
+        importPriceSummary(
+          withoutMarkup(remote.nights, remote.currency, markupBps),
+          remote.currency,
+        ),
+        local ? importPriceSummary(local.nights, local.currency) : null,
+      ),
+      airbnb: importPriceSummary(remote.nights, remote.currency),
+    },
     (() => {
       const a = usualMinStay(remote.nights);
       const l = local ? usualMinStay(local.nights) : null;

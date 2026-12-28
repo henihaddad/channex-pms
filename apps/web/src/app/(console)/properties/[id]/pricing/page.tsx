@@ -1,14 +1,18 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { AUTOMATED_RATE_SOURCES } from "@pms/core";
+import { AUTOMATED_RATE_SOURCES, dayIn, LocalDate } from "@pms/core";
 import { DrizzleRateImportRepository, rawRows, sql, type RateImportSettings } from "@pms/db";
+import { listingToday } from "@/server/today";
+import { May, ReadOnly } from "@/components/doors";
 import {
   Alert,
   Card,
   Chip,
+  DataTable,
   Field,
   Label,
+  LinkButton,
   PageHeader,
   Select,
   Stat,
@@ -20,8 +24,10 @@ import {
   THead,
   Tr,
 } from "@/components/ui";
+import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { clock, day, elapsed, money } from "@/lib/format";
+import { derivedChange } from "../../derived-label";
 import { minorToDecimal } from "@/lib/amounts";
 import { ImportForm } from "./import-form";
 import { saveRateImportAction } from "./pricing.actions";
@@ -36,8 +42,10 @@ type PlanRow = {
 };
 
 const loadPricing = withPermission<
-  [{ propertyId: string; today: string }],
+  [{ propertyId: string }],
   {
+    /** The day it is at the listing. */
+    today: string;
     title: string;
     currency: string;
     timezone: string;
@@ -55,7 +63,8 @@ const loadPricing = withPermission<
     resolveScope: (i) => ({ kind: "property", id: i.propertyId }),
     audit: false,
   },
-  async (ctx, { propertyId, today }) => {
+  async (ctx, { propertyId }) => {
+    const today = (await listingToday(ctx, propertyId)).toString();
     const [p] = await rawRows<{ title: string; currency: string; timezone: string }>(
       ctx.tx,
       sql`select title, currency, timezone from property where id = ${propertyId} and archived_at is null`,
@@ -102,6 +111,7 @@ const loadPricing = withPermission<
               order by rd.date limit 12`,
           );
     return {
+      today,
       title: p.title,
       currency: p.currency,
       timezone: p.timezone,
@@ -125,18 +135,20 @@ const PROVIDER: Record<string, string> = {
   pricelabs: "PriceLabs",
   wheelhouse: "Wheelhouse",
 };
-/** The worker pulls every scheduled engine at 02:40 UTC (spec 06 §6.5b, `rates.import`); shown in the property's time zone. */
-const PULL_AT = "02:40";
+/** The worker pulls every scheduled engine at 02:40 UTC (spec 06 §6.5b, `rates.import`). */
+function nextPull(now: Date): string {
+  const at = new Date(now);
+  at.setUTCHours(2, 40, 0, 0);
+  if (at <= now) at.setUTCDate(at.getUTCDate() + 1);
+  return at.toISOString();
+}
 
-const today = () => new Date().toISOString().slice(0, 10);
 /** One load per request, shared by the title and the page. */
-const load = cache((propertyId: string, night: string) =>
-  loadPricing({ propertyId, today: night }),
-);
+const load = cache((propertyId: string) => guard(() => loadPricing({ propertyId })));
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [d, t] = await Promise.all([load(id, today()), getTranslations("pricing")]);
+  const [d, t] = await Promise.all([load(id), getTranslations("pricing")]);
   return { title: d ? `${t("title")} · ${d.title}` : t("title") };
 }
 
@@ -147,12 +159,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
  */
 export default async function PricingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const todayIso = today();
-  const d = await load(id, todayIso);
+  const d = await load(id);
   if (!d) notFound();
-  const [t, tp, locale] = await Promise.all([
+  const [t, tp, tsp, locale] = await Promise.all([
     getTranslations("pricing"),
     getTranslations("properties"),
+    getTranslations("smartPricing"),
     getLocale(),
   ]);
   const s = d.settings;
@@ -163,16 +175,16 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
   const ceiling = s.guardRails.ceilingMinor ?? null;
   const major = (m: number | null) => minorToDecimal(m, d.currency);
   const now = new Date();
-  const pullToday = `${todayIso}T${PULL_AT}:00Z`;
   /** The nightly pull as the clock in the property reads it. */
-  const pullAt = clock(pullToday, d.timezone, locale);
-  const nextPullToday = now.toISOString() < pullToday;
+  const pull = nextPull(now);
+  const pullAt = clock(pull, d.timezone, locale);
+  const pullDay = dayIn(pull, d.timezone) === d.today ? t("today") : t("tomorrow");
   const when = (iso: string) => {
-    const date = iso.slice(0, 10);
+    const date = dayIn(iso, d.timezone);
     const label =
-      date === todayIso
+      date === d.today
         ? t("today")
-        : date === new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10)
+        : date === LocalDate.parse(d.today).minusDays(1).toString()
           ? t("yesterday")
           : day(date, locale);
     return `${label} ${clock(iso, d.timezone, locale)}`;
@@ -182,11 +194,13 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
       ? "—"
       : src === "rate_import"
         ? provider
-        : src === "derived"
-          ? t("sourceDerived")
-          : (AUTOMATED_RATE_SOURCES as readonly string[]).includes(src)
-            ? t("sourceDefault")
-            : t("sourceHand");
+        : src === "smart_pricing"
+          ? tsp("source")
+          : src === "derived"
+            ? t("sourceDerived")
+            : (AUTOMATED_RATE_SOURCES as readonly string[]).includes(src)
+              ? t("sourceDefault")
+              : t("sourceHand");
 
   return (
     <div className="space-y-5">
@@ -197,6 +211,13 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
           { label: t("tabPricing") },
         ]}
         title={t("tabPricing")}
+        actions={
+          d.ratePlans[0] ? (
+            <LinkButton href={`/calendar/smart-pricing/${d.ratePlans[0].id}`}>
+              {tsp("title")}
+            </LinkButton>
+          ) : null
+        }
       />
 
       {s.lastError ? (
@@ -230,7 +251,7 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
         />
         <Stat
           label={t("kpiNext")}
-          value={scheduled ? `${nextPullToday ? t("today") : t("tomorrow")} ${pullAt}` : "—"}
+          value={scheduled ? `${pullDay} ${pullAt}` : "—"}
           hint={
             scheduled ? (s.autoApply ? t("kpiNextAuto") : t("kpiNextReview")) : t("kpiNextManual")
           }
@@ -239,71 +260,64 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_440px]">
         <div className="flex min-w-0 flex-col gap-5">
-          <Card
-            title={t("railsTitle")}
-            actions={<span className="text-xs text-muted">{t("railsBody")}</span>}
-          >
-            <Table>
-              <THead>
-                <Tr>
-                  <Th>{t("colPlan")}</Th>
-                  <Th>{t("colFloor")}</Th>
-                  <Th>{t("colCeiling")}</Th>
-                  <Th>{t("colToday")}</Th>
-                  <Th>{t("colSource")}</Th>
-                  <Th>{t("colImported")}</Th>
-                  <Th>{t("colStatus")}</Th>
-                </Tr>
-              </THead>
-              <TBody>
-                {d.plans.map((p) => {
-                  const derived = p.parentTitle !== null;
-                  const outside =
-                    !derived &&
-                    p.todayRate !== null &&
-                    ((floor !== null && p.todayRate < floor) ||
-                      (ceiling !== null && p.todayRate > ceiling));
-                  return (
-                    <Tr key={p.id} data-testid="rails-row">
-                      <Td>
-                        <strong>{p.title}</strong>
-                        {derived && p.derivedOption ? (
-                          <span className="block text-xs text-muted">
-                            {t("derivedFrom", {
-                              change: `${p.derivedOption.direction === "decrease" ? "−" : "+"}${p.derivedOption.kind === "percent" ? `${String(p.derivedOption.value)}%` : money(p.derivedOption.value, d.currency, locale)}`,
-                            })}
-                          </span>
-                        ) : null}
-                      </Td>
-                      <Td>{derived ? "—" : money(floor, d.currency, locale)}</Td>
-                      <Td>{derived ? "—" : money(ceiling, d.currency, locale)}</Td>
-                      <Td>{money(p.todayRate, d.currency, locale)}</Td>
-                      <Td>{sourceName(p.todaySource)}</Td>
-                      <Td>
-                        {!derived && p.todaySource === "rate_import" && d.lastImport
-                          ? t("ago", { when: elapsed(d.lastImport.at, now, locale) })
-                          : "—"}
-                      </Td>
-                      <Td>
-                        {derived ? (
-                          <Chip size="sm">{t("follows", { plan: p.parentTitle! })}</Chip>
-                        ) : outside ? (
-                          <Chip size="sm" color="warning">
-                            {t("statusOutside")}
-                          </Chip>
-                        ) : floor === null && ceiling === null ? (
-                          <Chip size="sm">{t("statusNoRails")}</Chip>
-                        ) : (
-                          <Chip size="sm" color="success">
-                            {t("statusOk")}
-                          </Chip>
-                        )}
-                      </Td>
-                    </Tr>
-                  );
-                })}
-              </TBody>
-            </Table>
+          <Card title={t("railsTitle")} description={t("railsBody")}>
+            <DataTable
+              stack
+              rowTestId="rails-row"
+              columns={[
+                t("colPlan"),
+                t("colFloor"),
+                t("colCeiling"),
+                t("colToday"),
+                t("colSource"),
+                t("colImported"),
+                t("colStatus"),
+              ]}
+              rows={d.plans.map((p) => {
+                const derived = p.parentTitle !== null;
+                const outside =
+                  !derived &&
+                  p.todayRate !== null &&
+                  ((floor !== null && p.todayRate < floor) ||
+                    (ceiling !== null && p.todayRate > ceiling));
+                return [
+                  <div key="plan">
+                    <strong>{p.title}</strong>
+                    {derived && p.derivedOption ? (
+                      <span className="block text-xs text-muted">
+                        {t("derivedFrom", {
+                          change: derivedChange(p.derivedOption, d.currency, locale),
+                        })}
+                      </span>
+                    ) : null}
+                  </div>,
+                  derived ? "—" : money(floor, d.currency, locale),
+                  derived ? "—" : money(ceiling, d.currency, locale),
+                  money(p.todayRate, d.currency, locale),
+                  sourceName(p.todaySource),
+                  !derived && p.todaySource === "rate_import" && d.lastImport
+                    ? t("ago", { when: elapsed(d.lastImport.at, now, locale) })
+                    : "—",
+                  derived ? (
+                    <Chip key="state" size="sm">
+                      {t("follows", { plan: p.parentTitle! })}
+                    </Chip>
+                  ) : outside ? (
+                    <Chip key="state" size="sm" color="warning">
+                      {t("statusOutside")}
+                    </Chip>
+                  ) : floor === null && ceiling === null ? (
+                    <Chip key="state" size="sm">
+                      {t("statusNoRails")}
+                    </Chip>
+                  ) : (
+                    <Chip key="state" size="sm" color="success">
+                      {t("statusOk")}
+                    </Chip>
+                  ),
+                ];
+              })}
+            />
           </Card>
 
           <Card title={t("outsideTitle")}>
@@ -344,132 +358,140 @@ export default async function PricingPage({ params }: { params: Promise<{ id: st
             <p className="mt-3 text-xs text-muted">{t("outsideNote")}</p>
           </Card>
 
-          <ImportForm
-            propertyId={id}
-            ratePlans={d.ratePlans}
-            labels={{
-              heading: t("importTitle"),
-              intro: t("importBody", { currency: d.currency }),
-              paste: t("paste"),
-              dryRun: t("dryRun"),
-              running: t("running"),
-              apply: t("apply"),
-              override: t("override"),
-              nothingRead: t("nothingRead"),
-              cells: t("cells"),
-              noChange: t("noChange"),
-              applied: t("appliedTitle"),
-              undo: t("undo"),
-              refused: t("refused"),
-              unmapped: t("unmapped"),
-              held: t("held"),
-              outside: t("outside"),
-              parseErrors: t("parseErrors"),
-              readColumns: t("readColumns"),
-              before: t("before"),
-              after: t("after"),
-              mapTitle: t("mapFirstTitle"),
-              mapBody: t("mapFirstBody"),
-              allRows: t("allRows"),
-              saveMapping: t("saveMapping"),
-            }}
-          />
+          <May do="ari:bulk_execute">
+            <ImportForm
+              propertyId={id}
+              ratePlans={d.ratePlans}
+              labels={{
+                heading: t("importTitle"),
+                intro: t("importBody", { currency: d.currency }),
+                paste: t("paste"),
+                dryRun: t("dryRun"),
+                running: t("running"),
+                apply: t("apply"),
+                override: t("override"),
+                nothingRead: t("nothingRead"),
+                cells: t("cells"),
+                noChange: t("noChange"),
+                applied: t("appliedTitle"),
+                undo: t("undo"),
+                refused: t("refused"),
+                unmapped: t("unmapped"),
+                held: t("held"),
+                outside: t("outside"),
+                parseErrors: t("parseErrors"),
+                readColumns: t("readColumns"),
+                before: t("before"),
+                after: t("after"),
+                mapTitle: t("mapFirstTitle"),
+                mapBody: t("mapFirstBody"),
+                allRows: t("allRows"),
+                saveMapping: t("saveMapping"),
+              }}
+            />
+          </May>
         </div>
 
         <Card title={t("connectorTitle")}>
-          <form action={saveRateImportAction} className="flex flex-col gap-3">
-            <input type="hidden" name="propertyId" value={id} />
-            <div>
-              <Label htmlFor="provider">{t("provider")}</Label>
-              <Select id="provider" name="provider" defaultValue={s.provider}>
-                <option value="csv">{t("providerCsv")}</option>
-                <option value="pricelabs">PriceLabs</option>
-                <option value="wheelhouse">Wheelhouse</option>
-              </Select>
-            </div>
-            <Field
-              label={t("providerRef")}
-              name="providerRef"
-              required={false}
-              defaultValue={s.providerRef ?? ""}
-              description={t("providerRefHint")}
-            />
-            <div>
-              <Label htmlFor="schedule">{t("schedule")}</Label>
-              <Select id="schedule" name="schedule" defaultValue={s.enabled ? "nightly" : "manual"}>
-                <option value="nightly">{t("scheduleNightly", { at: pullAt })}</option>
-                <option value="manual">{t("scheduleManual")}</option>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field
-                label={t("floor", { currency: d.currency })}
-                name="floor"
-                required={false}
-                defaultValue={major(floor)}
-                testId="floor-minor"
-              />
-              <Field
-                label={t("ceiling", { currency: d.currency })}
-                name="ceiling"
-                required={false}
-                defaultValue={major(ceiling)}
-                testId="ceiling-minor"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field
-                label={t("maxChange")}
-                name="maxChangePercent"
-                type="number"
-                min={0}
-                required={false}
-                defaultValue={
-                  s.guardRails.maxChangeBps == null ? "" : s.guardRails.maxChangeBps / 100
-                }
-                testId="max-change"
-              />
-              <Field
-                label={t("holdHours")}
-                name="holdHours"
-                type="number"
-                min={0}
-                required={false}
-                defaultValue={s.holdHours}
-              />
-            </div>
-            <p className="-mt-1 text-xs text-muted">{t("holdHoursHint")}</p>
-            <Label className="flex items-center gap-2 font-normal">
-              <input type="checkbox" name="autoApply" defaultChecked={s.autoApply} />
-              {t("autoApply")}
-            </Label>
-            <p className="-mt-1 text-xs text-muted">{t("autoApplyHint")}</p>
-            {refs.length > 0 ? (
+          <ReadOnly unless="yield_rule:update">
+            <form action={saveRateImportAction} className="flex flex-col gap-3">
+              <input type="hidden" name="propertyId" value={id} />
               <div>
-                <p className="mb-2 text-sm font-medium">{t("mapping")}</p>
-                <div className="grid gap-2" data-testid="listing-mapping">
-                  {refs.map((ref) => (
-                    <div key={ref}>
-                      <Label htmlFor={`map.${ref}`}>{ref || t("allRows")}</Label>
-                      <Select id={`map.${ref}`} name={`map.${ref}`} defaultValue={s.mapping[ref]}>
-                        <option value="">—</option>
-                        {d.ratePlans.map((rp) => (
-                          <option key={rp.id} value={rp.id}>
-                            {rp.title}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                  ))}
-                </div>
+                <Label htmlFor="provider">{t("provider")}</Label>
+                <Select id="provider" name="provider" defaultValue={s.provider}>
+                  <option value="csv">{t("providerCsv")}</option>
+                  <option value="pricelabs">PriceLabs</option>
+                  <option value="wheelhouse">Wheelhouse</option>
+                </Select>
               </div>
-            ) : null}
-            <div>
-              <SubmitButton testId="save-pricing" pendingLabel={t("saving")}>
-                {t("save")}
-              </SubmitButton>
-            </div>
-          </form>
+              <Field
+                label={t("providerRef")}
+                name="providerRef"
+                required={false}
+                defaultValue={s.providerRef ?? ""}
+                description={t("providerRefHint")}
+              />
+              <div>
+                <Label htmlFor="schedule">{t("schedule")}</Label>
+                <Select
+                  id="schedule"
+                  name="schedule"
+                  defaultValue={s.enabled ? "nightly" : "manual"}
+                >
+                  <option value="nightly">{t("scheduleNightly", { at: pullAt })}</option>
+                  <option value="manual">{t("scheduleManual")}</option>
+                </Select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field
+                  label={t("floor", { currency: d.currency })}
+                  name="floor"
+                  required={false}
+                  defaultValue={major(floor)}
+                  testId="floor-minor"
+                />
+                <Field
+                  label={t("ceiling", { currency: d.currency })}
+                  name="ceiling"
+                  required={false}
+                  defaultValue={major(ceiling)}
+                  testId="ceiling-minor"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field
+                  label={t("maxChange")}
+                  name="maxChangePercent"
+                  type="number"
+                  min={0}
+                  required={false}
+                  defaultValue={
+                    s.guardRails.maxChangeBps == null ? "" : s.guardRails.maxChangeBps / 100
+                  }
+                  testId="max-change"
+                />
+                <Field
+                  label={t("holdHours")}
+                  name="holdHours"
+                  type="number"
+                  min={0}
+                  required={false}
+                  defaultValue={s.holdHours}
+                />
+              </div>
+              <p className="-mt-1 text-xs text-muted">{t("holdHoursHint")}</p>
+              <Label className="flex items-center gap-2 font-normal">
+                <input type="checkbox" name="autoApply" defaultChecked={s.autoApply} />
+                {t("autoApply")}
+              </Label>
+              <p className="-mt-1 text-xs text-muted">{t("autoApplyHint")}</p>
+              {refs.length > 0 ? (
+                <div>
+                  <p className="mb-2 text-sm font-medium">{t("mapping")}</p>
+                  <div className="grid gap-2" data-testid="listing-mapping">
+                    {refs.map((ref) => (
+                      <div key={ref}>
+                        <Label htmlFor={`map.${ref}`}>{ref || t("allRows")}</Label>
+                        <Select id={`map.${ref}`} name={`map.${ref}`} defaultValue={s.mapping[ref]}>
+                          <option value="">—</option>
+                          {d.ratePlans.map((rp) => (
+                            <option key={rp.id} value={rp.id}>
+                              {rp.title}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              <div>
+                <SubmitButton testId="save-pricing" pendingLabel={t("saving")}>
+                  {t("save")}
+                </SubmitButton>
+              </div>
+            </form>
+          </ReadOnly>
         </Card>
       </div>
     </div>

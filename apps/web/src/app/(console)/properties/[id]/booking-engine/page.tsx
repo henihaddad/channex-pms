@@ -1,17 +1,21 @@
+import { May, ReadOnly } from "@/components/doors";
 import Link from "@/components/link";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { DrizzleBookingEngineRepository, rawRows, sql } from "@pms/db";
+import { guard } from "@/server/guard";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 import {
   Alert,
   Card,
   Checkbox,
+  Chip,
   Field,
   Input,
-  PageTitle,
+  LinkButton,
+  PageHeader,
   Select,
   SubmitButton,
   TextareaField,
@@ -26,18 +30,16 @@ import {
   toggleEngineAction,
 } from "./booking-engine.actions";
 
-const loadEngine = withPermission<
-  [{ propertyId: string }],
-  {
-    title: string;
-    currency: string;
-    settings: Awaited<ReturnType<DrizzleBookingEngineRepository["settings"]>>;
-    promos: Awaited<ReturnType<DrizzleBookingEngineRepository["listPromos"]>>;
-    extras: Awaited<ReturnType<DrizzleBookingEngineRepository["extras"]>>;
-    ratePlans: Array<{ id: string; title: string; direct_only: boolean }>;
-    appUrl: string;
-  } | null
->(
+interface Engine {
+  title: string;
+  currency: string;
+  settings: Awaited<ReturnType<DrizzleBookingEngineRepository["settings"]>>;
+  promos: Awaited<ReturnType<DrizzleBookingEngineRepository["listPromos"]>>;
+  extras: Awaited<ReturnType<DrizzleBookingEngineRepository["extras"]>>;
+  ratePlans: Array<{ id: string; title: string; direct_only: boolean }>;
+  appUrl: string;
+}
+const loadEngine = withPermission<[{ propertyId: string }], Engine | null>(
   "channel:read",
   {
     scope: "property",
@@ -68,7 +70,7 @@ const loadEngine = withPermission<
 );
 
 /** One load per request, shared by the title and the page. */
-const load = cache((propertyId: string) => loadEngine({ propertyId }));
+const load = cache((propertyId: string) => guard(() => loadEngine({ propertyId })));
 
 const GUARANTEES = [
   "pay_at_property",
@@ -98,180 +100,197 @@ export default async function BookingEnginePage({
   const { invalid } = await searchParams;
   const d = await load(id);
   if (!d) notFound();
-  const [t, locale] = await Promise.all([getTranslations("engine"), getLocale()]);
+  const [t, tp, locale] = await Promise.all([
+    getTranslations("engine"),
+    getTranslations("properties"),
+    getLocale(),
+  ]);
   const s = d.settings;
   const g = s.guarantee;
   const cur = d.currency;
   const bad = invalid && INVALID.includes(invalid) ? invalid : null;
   const err = (field: string) => (bad === field ? t("invalidAmount") : undefined);
+  const per = (p: "stay" | "night" | "person") =>
+    t(p === "night" ? "perNight" : p === "person" ? "perPerson" : "perStay");
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageTitle>
-          {t("title")} · {d.title}
-        </PageTitle>
-        <div className="flex items-center gap-3 text-sm">
-          <span
-            className={`rounded px-2 py-0.5 text-xs ${s.enabled ? "bg-success-soft text-success-soft-foreground" : "bg-background"}`}
-            data-testid="engine-state"
-            data-enabled={s.enabled ? "1" : "0"}
-          >
-            {s.enabled ? t("enabled") : t("disabled")}
-          </span>
-          <form action={toggleEngineAction}>
-            <input type="hidden" name="propertyId" value={id} />
-            <input type="hidden" name="enabled" value={s.enabled ? "0" : "1"} />
-            <SubmitButton variant="secondary" testId="toggle-engine" size="sm">
-              {s.enabled ? t("toggleOff") : t("toggleOn")}
-            </SubmitButton>
-          </form>
-          {s.enabled ? (
-            <Link
-              href={`/book/${id}`}
-              className="underline"
-              target="_blank"
-              data-testid="open-storefront"
+      <PageHeader
+        crumb={[
+          { href: "/properties", label: tp("title") },
+          { href: `/properties/${id}`, label: d.title },
+          { label: t("title") },
+        ]}
+        title={t("title")}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip
+              color={s.enabled ? "success" : "default"}
+              data-testid="engine-state"
+              data-enabled={s.enabled ? "1" : "0"}
             >
-              {t("openStorefront")}
-            </Link>
-          ) : null}
-        </div>
-      </div>
+              {s.enabled ? t("enabled") : t("disabled")}
+            </Chip>
+            <May do="channel:activate">
+              <form action={toggleEngineAction}>
+                <input type="hidden" name="propertyId" value={id} />
+                <input type="hidden" name="enabled" value={s.enabled ? "0" : "1"} />
+                <SubmitButton variant="secondary" testId="toggle-engine">
+                  {s.enabled ? t("toggleOff") : t("toggleOn")}
+                </SubmitButton>
+              </form>
+            </May>
+            {s.enabled ? (
+              <LinkButton
+                href={`/book/${id}`}
+                variant="primary"
+                target="_blank"
+                data-testid="open-storefront"
+              >
+                {t("openStorefront")}
+              </LinkButton>
+            ) : null}
+          </div>
+        }
+      />
       {bad ? (
         <Alert tone="error" live={false}>
           {t("invalidBanner")}
         </Alert>
       ) : null}
       <Card title={t("settings")}>
-        <form action={saveEngineSettingsAction} className="grid gap-3 sm:grid-cols-3">
-          <input type="hidden" name="propertyId" value={id} />
-          <div>
-            <Select label={t("guarantee")} name="guarantee" defaultValue={g.kind}>
-              {GUARANTEES.map((k) => (
-                <option key={k} value={k}>
-                  {t(`guarantees.${k}`)}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <Field
-            label={t("depositAmount", { currency: cur })}
-            name="depositAmount"
-            inputMode="decimal"
-            required={false}
-            defaultValue={g.kind === "deposit_fixed" ? minorToDecimal(g.amountMinor, cur) : ""}
-            description={t("depositAmountHint")}
-            error={err("depositAmount")}
-          />
-          <Field
-            label={t("depositPercent")}
-            name="depositPercent"
-            inputMode="decimal"
-            required={false}
-            defaultValue={g.kind === "deposit_percent" ? bpsToPercent(g.percentBps) : ""}
-            description={t("depositPercentHint")}
-            error={err("depositPercent")}
-          />
-          <Field
-            label={t("vatBps")}
-            name="vatPercent"
-            inputMode="decimal"
-            required={false}
-            defaultValue={bpsToPercent(s.taxes.vatBps)}
-            error={err("vatPercent")}
-          />
-          <Field
-            label={t("cityTax", { currency: cur })}
-            name="cityTax"
-            inputMode="decimal"
-            required={false}
-            defaultValue={minorToDecimal(s.taxes.cityTaxPerPersonNightMinor, cur)}
-            error={err("cityTax")}
-          />
-          <Field
-            label={t("cityTaxMax")}
-            name="cityTaxMax"
-            type="number"
-            min={0}
-            required={false}
-            defaultValue={s.taxes.cityTaxMaxNights === null ? "" : String(s.taxes.cityTaxMaxNights)}
-          />
-          <Field
-            label={t("accessReveal")}
-            name="accessRevealHours"
-            type="number"
-            min={0}
-            required={false}
-            defaultValue={String(s.accessRevealHours)}
-          />
-          <Field
-            label={t("lat")}
-            name="lat"
-            inputMode="decimal"
-            required={false}
-            defaultValue={s.lat ?? ""}
-          />
-          <Field
-            label={t("lng")}
-            name="lng"
-            inputMode="decimal"
-            required={false}
-            defaultValue={s.lng ?? ""}
-          />
-          <Field
-            label={t("themeColour")}
-            name="colour"
-            required={false}
-            defaultValue={s.theme.colour ?? ""}
-            placeholder="#0f766e"
-            spellCheck={false}
-          />
-          <div className="sm:col-span-2">
+        <ReadOnly unless="channel:update_settings">
+          <form action={saveEngineSettingsAction} className="grid gap-3 sm:grid-cols-3">
+            <input type="hidden" name="propertyId" value={id} />
+            <div>
+              <Select label={t("guarantee")} name="guarantee" defaultValue={g.kind}>
+                {GUARANTEES.map((k) => (
+                  <option key={k} value={k}>
+                    {t(`guarantees.${k}`)}
+                  </option>
+                ))}
+              </Select>
+            </div>
             <Field
-              label={t("attributes")}
-              name="attributes"
+              label={t("depositAmount", { currency: cur })}
+              name="depositAmount"
+              inputMode="decimal"
               required={false}
-              defaultValue={s.attributes.join(", ")}
+              defaultValue={g.kind === "deposit_fixed" ? minorToDecimal(g.amountMinor, cur) : ""}
+              description={t("depositAmountHint")}
+              error={err("depositAmount")}
             />
-          </div>
-          <TextareaField
-            className="sm:col-span-3"
-            label={t("description")}
-            name="description"
-            rows={2}
-            defaultValue={s.description ?? ""}
-          />
-          <TextareaField
-            className="sm:col-span-3"
-            label={t("houseManual")}
-            name="houseManual"
-            rows={3}
-            defaultValue={s.houseManual ?? ""}
-            description={
-              <>
-                {t("houseManualHint")}{" "}
-                <Link
-                  href={`/properties/${id}/guide?section=arrival`}
-                  className="font-semibold text-accent hover:underline"
-                >
-                  {t("openGuide")}
-                </Link>
-              </>
-            }
-          />
-          <Checkbox
-            name="abandonment"
-            defaultChecked={s.abandonmentEmails}
-            className="sm:col-span-3"
-          >
-            {t("abandonment")}
-          </Checkbox>
-          <div>
-            <SubmitButton testId="save-engine-settings" pendingLabel={t("saving")}>
-              {t("save")}
-            </SubmitButton>
-          </div>
-        </form>
+            <Field
+              label={t("depositPercent")}
+              name="depositPercent"
+              inputMode="decimal"
+              required={false}
+              defaultValue={g.kind === "deposit_percent" ? bpsToPercent(g.percentBps) : ""}
+              description={t("depositPercentHint")}
+              error={err("depositPercent")}
+            />
+            <Field
+              label={t("vatBps")}
+              name="vatPercent"
+              inputMode="decimal"
+              required={false}
+              defaultValue={bpsToPercent(s.taxes.vatBps)}
+              error={err("vatPercent")}
+            />
+            <Field
+              label={t("cityTax", { currency: cur })}
+              name="cityTax"
+              inputMode="decimal"
+              required={false}
+              defaultValue={minorToDecimal(s.taxes.cityTaxPerPersonNightMinor, cur)}
+              error={err("cityTax")}
+            />
+            <Field
+              label={t("cityTaxMax")}
+              name="cityTaxMax"
+              type="number"
+              min={0}
+              required={false}
+              defaultValue={
+                s.taxes.cityTaxMaxNights === null ? "" : String(s.taxes.cityTaxMaxNights)
+              }
+            />
+            <Field
+              label={t("accessReveal")}
+              name="accessRevealHours"
+              type="number"
+              min={0}
+              required={false}
+              defaultValue={String(s.accessRevealHours)}
+            />
+            <Field
+              label={t("lat")}
+              name="lat"
+              inputMode="decimal"
+              required={false}
+              defaultValue={s.lat ?? ""}
+            />
+            <Field
+              label={t("lng")}
+              name="lng"
+              inputMode="decimal"
+              required={false}
+              defaultValue={s.lng ?? ""}
+            />
+            <Field
+              label={t("themeColour")}
+              name="colour"
+              required={false}
+              defaultValue={s.theme.colour ?? ""}
+              placeholder="#0f766e"
+              spellCheck={false}
+            />
+            <div className="sm:col-span-2">
+              <Field
+                label={t("attributes")}
+                name="attributes"
+                required={false}
+                defaultValue={s.attributes.join(", ")}
+              />
+            </div>
+            <TextareaField
+              className="sm:col-span-3"
+              label={t("description")}
+              name="description"
+              rows={2}
+              defaultValue={s.description ?? ""}
+            />
+            <TextareaField
+              className="sm:col-span-3"
+              label={t("houseManual")}
+              name="houseManual"
+              rows={3}
+              defaultValue={s.houseManual ?? ""}
+              description={
+                <>
+                  {t("houseManualHint")}{" "}
+                  <Link
+                    href={`/properties/${id}/guide?section=arrival`}
+                    className="font-semibold text-accent hover:underline"
+                  >
+                    {t("openGuide")}
+                  </Link>
+                </>
+              }
+            />
+            <Checkbox
+              name="abandonment"
+              defaultChecked={s.abandonmentEmails}
+              className="sm:col-span-3"
+            >
+              {t("abandonment")}
+            </Checkbox>
+            <div>
+              <SubmitButton testId="save-engine-settings" pendingLabel={t("saving")}>
+                {t("save")}
+              </SubmitButton>
+            </div>
+          </form>
+        </ReadOnly>
       </Card>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title={t("promoCodes")}>
@@ -287,68 +306,85 @@ export default async function BookingEnginePage({
               </li>
             ))}
           </ul>
-          <form action={savePromoAction} className="grid gap-2 sm:grid-cols-3">
-            <input type="hidden" name="propertyId" value={id} />
-            <Field label={t("code")} name="code" spellCheck={false} />
-            <div>
-              <Select label={t("kind")} name="kind" defaultValue="percent">
-                <option value="percent">{t("percent")}</option>
-                <option value="amount">{t("amountIn", { currency: cur })}</option>
-              </Select>
-            </div>
-            <Field
-              label={t("value")}
-              name="value"
-              inputMode="decimal"
-              description={t("valueHint", { currency: cur })}
-              error={err("value")}
-            />
-            <Field label={t("validFrom")} name="validFrom" type="date" required={false} />
-            <Field label={t("validTo")} name="validTo" type="date" required={false} />
-            <Field label={t("maxUses")} name="maxUses" type="number" min={1} required={false} />
-            <Checkbox name="singleUse">{t("singleUse")}</Checkbox>
-            <div>
-              <SubmitButton testId="add-promo" pendingLabel={t("adding")}>
-                {t("addPromo")}
-              </SubmitButton>
-            </div>
-          </form>
+          <May do="rate_plan:update">
+            <form action={savePromoAction} className="grid gap-2 sm:grid-cols-3">
+              <input type="hidden" name="propertyId" value={id} />
+              <Field label={t("code")} name="code" spellCheck={false} />
+              <div>
+                <Select label={t("kind")} name="kind" defaultValue="percent">
+                  <option value="percent">{t("percent")}</option>
+                  <option value="amount">{t("amountIn", { currency: cur })}</option>
+                </Select>
+              </div>
+              <Field
+                label={t("value")}
+                name="value"
+                inputMode="decimal"
+                description={t("valueHint", { currency: cur })}
+                error={err("value")}
+              />
+              <Field label={t("validFrom")} name="validFrom" type="date" required={false} />
+              <Field label={t("validTo")} name="validTo" type="date" required={false} />
+              <Field label={t("maxUses")} name="maxUses" type="number" min={1} required={false} />
+              <Checkbox name="singleUse">{t("singleUse")}</Checkbox>
+              <div>
+                <SubmitButton testId="add-promo" pendingLabel={t("adding")}>
+                  {t("addPromo")}
+                </SubmitButton>
+              </div>
+            </form>
+          </May>
         </Card>
-        <Card title={t("extras")}>
-          <ul className="mb-3 space-y-1 text-sm" data-testid="extra-list">
-            {d.extras.map((e) => (
-              <li key={e.id} data-testid="extra-row">
-                {e.name} · {money(e.priceMinor, cur, locale)} /{" "}
-                {e.per === "night"
-                  ? t("perNight")
-                  : e.per === "person"
-                    ? t("perPerson")
-                    : t("perStay")}
-              </li>
-            ))}
+        <Card title={t("extras")} id="extras" className="scroll-mt-24">
+          <ul className="mb-4 divide-y divide-border text-sm" data-testid="extra-list">
+            {d.extras.map((e) => {
+              const line = (
+                <>
+                  <span className={e.active ? "font-semibold" : "text-muted"}>
+                    <bdi>{e.name}</bdi>
+                  </span>
+                  <span className="text-muted tabular-nums">
+                    {money(e.priceMinor, cur, locale)} / {per(e.per)}
+                  </span>
+                  {!e.active ? (
+                    <Chip size="sm">{t("extraOff")}</Chip>
+                  ) : e.needsConfirmation ? (
+                    <Chip size="sm" color="accent">
+                      {t("extraAsk")}
+                    </Chip>
+                  ) : null}
+                </>
+              );
+              return (
+                <li key={e.id} data-testid="extra-row" data-active={e.active ? "1" : "0"}>
+                  <May
+                    do="rate_plan:update"
+                    otherwise={
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+                        {line}
+                        {e.description ? (
+                          <bdi className="basis-full text-xs text-muted">{e.description}</bdi>
+                        ) : null}
+                      </div>
+                    }
+                  >
+                    <details className="group">
+                      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 py-2.5 [&::-webkit-details-marker]:hidden">
+                        {line}
+                        <span className="ms-auto text-xs font-semibold text-accent group-open:hidden">
+                          {t("extraEdit")}
+                        </span>
+                      </summary>
+                      <ExtraForm propertyId={id} currency={cur} extra={e} />
+                    </details>
+                  </May>
+                </li>
+              );
+            })}
           </ul>
-          <form action={saveExtraAction} className="grid gap-2 sm:grid-cols-3">
-            <input type="hidden" name="propertyId" value={id} />
-            <Field label={t("extraName")} name="name" />
-            <Field
-              label={t("price", { currency: cur })}
-              name="price"
-              inputMode="decimal"
-              error={err("price")}
-            />
-            <div>
-              <Select label={t("per")} name="per" defaultValue="stay">
-                <option value="stay">{t("perStay")}</option>
-                <option value="night">{t("perNight")}</option>
-                <option value="person">{t("perPerson")}</option>
-              </Select>
-            </div>
-            <div>
-              <SubmitButton testId="add-extra" pendingLabel={t("adding")}>
-                {t("addExtra")}
-              </SubmitButton>
-            </div>
-          </form>
+          <May do="rate_plan:update">
+            <ExtraForm propertyId={id} currency={cur} error={err("price")} />
+          </May>
         </Card>
       </div>
       <Card title={t("ratePlans")}>
@@ -362,19 +398,21 @@ export default async function BookingEnginePage({
               <span>
                 {rp.title} · {rp.direct_only ? t("directOnly") : t("everywhere")}
               </span>
-              <form action={setDirectOnlyAction}>
-                <input type="hidden" name="propertyId" value={id} />
-                <input type="hidden" name="ratePlanId" value={rp.id} />
-                <input type="hidden" name="directOnly" value={rp.direct_only ? "0" : "1"} />
-                <SubmitButton
-                  variant="secondary"
-                  testId="toggle-direct-only"
-                  size="sm"
-                  aria-label={`${rp.direct_only ? t("makeShared") : t("makeDirectOnly")}: ${rp.title}`}
-                >
-                  {rp.direct_only ? t("makeShared") : t("makeDirectOnly")}
-                </SubmitButton>
-              </form>
+              <May do="rate_plan:update">
+                <form action={setDirectOnlyAction}>
+                  <input type="hidden" name="propertyId" value={id} />
+                  <input type="hidden" name="ratePlanId" value={rp.id} />
+                  <input type="hidden" name="directOnly" value={rp.direct_only ? "0" : "1"} />
+                  <SubmitButton
+                    variant="secondary"
+                    testId="toggle-direct-only"
+                    size="sm"
+                    aria-label={`${rp.direct_only ? t("makeShared") : t("makeDirectOnly")}: ${rp.title}`}
+                  >
+                    {rp.direct_only ? t("makeShared") : t("makeDirectOnly")}
+                  </SubmitButton>
+                </form>
+              </May>
             </li>
           ))}
         </ul>
@@ -392,5 +430,75 @@ export default async function BookingEnginePage({
         </p>
       </Card>
     </div>
+  );
+}
+
+/** One extra: the same fields to add it and to change it later. */
+async function ExtraForm({
+  propertyId,
+  currency,
+  extra,
+  error,
+}: {
+  propertyId: string;
+  currency: string;
+  extra?: Engine["extras"][number];
+  error?: string | undefined;
+}) {
+  const t = await getTranslations("engine");
+  // several of these forms stand on one page, so each names its own fields
+  const at = (field: string) => `extra-${extra?.id ?? "new"}-${field}`;
+  return (
+    <form
+      action={saveExtraAction}
+      className="grid items-start gap-3 pb-4 sm:grid-cols-3"
+      data-testid={extra ? "edit-extra" : "new-extra"}
+    >
+      <input type="hidden" name="propertyId" value={propertyId} />
+      {extra ? <input type="hidden" name="id" value={extra.id} /> : null}
+      <Field id={at("name")} label={t("extraName")} name="name" defaultValue={extra?.name} />
+      <Field
+        id={at("price")}
+        label={t("price", { currency })}
+        name="price"
+        inputMode="decimal"
+        defaultValue={extra ? minorToDecimal(extra.priceMinor, currency) : undefined}
+        error={error}
+      />
+      <Select id={at("per")} label={t("per")} name="per" defaultValue={extra?.per ?? "stay"}>
+        <option value="stay">{t("perStay")}</option>
+        <option value="night">{t("perNight")}</option>
+        <option value="person">{t("perPerson")}</option>
+      </Select>
+      <Field
+        id={at("text")}
+        label={t("extraText")}
+        name="description"
+        required={false}
+        description={t("extraTextHint")}
+        defaultValue={extra?.description ?? undefined}
+        className="sm:col-span-2"
+      />
+      <Select
+        id={at("how")}
+        label={t("extraHow")}
+        description={t("extraHowHint")}
+        name="how"
+        defaultValue={!extra || extra.active ? (extra?.needsConfirmation ? "ask" : "now") : "off"}
+      >
+        <option value="now">{t("extraNow")}</option>
+        <option value="ask">{t("extraAsk")}</option>
+        {extra ? <option value="off">{t("extraOff")}</option> : null}
+      </Select>
+      <div>
+        <SubmitButton
+          testId={extra ? "save-extra" : "add-extra"}
+          pendingLabel={t("adding")}
+          variant={extra ? "secondary" : "primary"}
+        >
+          {t(extra ? "extraSave" : "addExtra")}
+        </SubmitButton>
+      </div>
+    </form>
   );
 }

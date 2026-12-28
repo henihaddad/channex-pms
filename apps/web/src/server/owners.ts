@@ -1,13 +1,13 @@
-import { Id, type AgreementTerms, type ExpenseCategory } from "@pms/core";
 import {
   DrizzleMessagingRepository,
   DrizzleOwnerRepository,
-  enqueueOutbox,
   rawRows,
   sql,
   type OwnerRow,
 } from "@pms/db";
-import { executePayout } from "@pms/jobs";
+import { executePayout, notifyTeam, type TeamNotice } from "@pms/jobs";
+import { readTerms, type TermsProblem } from "@/lib/agreement-terms";
+import { isDay, isId } from "@/lib/from-address";
 import type { ActorCtx } from "./with-permission";
 import { container } from "./container";
 import { HttpProblem } from "./errors";
@@ -24,86 +24,71 @@ export async function portalOwner(ctx: ActorCtx): Promise<OwnerRow> {
   return o;
 }
 
-export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
-  "cleaning",
-  "consumables",
-  "maintenance",
-  "linen",
-  "other",
-];
-
-/** Agreement terms from the agreement form (spec 17 §17.1). Numbers arrive as decimals and become minor units or basis points here. */
-export function termsFromForm(
-  fd: FormData,
-  currency: string,
-): Omit<AgreementTerms, "id" | "version"> {
-  const str = (k: string) => String(fd.get(k) ?? "").trim();
-  const pctBps = (k: string) => Math.round(Number(str(k) || 0) * 100);
-  const minor = (k: string) => Math.round(Number(str(k) || 0) * 100);
-  const modelKind = str("model");
-  const model: AgreementTerms["model"] =
-    modelKind === "fixed_fee"
-      ? { kind: "fixed_fee", amountMinor: minor("fixedFee") }
-      : modelKind === "guaranteed_rent"
-        ? { kind: "guaranteed_rent", amountMinor: minor("guaranteedRent") }
-        : modelKind === "tiered"
-          ? {
-              kind: "tiered",
-              tiers: [
-                { uptoMinor: minor("tier1Upto"), rateBps: pctBps("tier1Rate") },
-                { uptoMinor: null, rateBps: pctBps("tier2Rate") },
-              ],
-            }
-          : { kind: "commission_pct", rateBps: pctBps("commissionPct") };
-  const deductibles: AgreementTerms["deductibles"] = {};
-  for (const cat of EXPENSE_CATEGORIES) {
-    const rule = str(`deductible_${cat}`);
-    deductibles[cat] =
-      rule === "absorbed"
-        ? { kind: "absorbed" }
-        : rule === "marked_up"
-          ? { kind: "marked_up", markupBps: pctBps(`markup_${cat}`) }
-          : { kind: "at_cost" };
+/** Driver errors wrap the database message in `cause`; read the whole chain. */
+const errorChain = (e: unknown): string => {
+  let out = "";
+  let cur: unknown = e;
+  for (let i = 0; i < 5 && cur instanceof Error; i++) {
+    out += ` ${cur.message}`;
+    cur = cur.cause;
   }
-  const cleaning = str("cleaningFees");
-  const stays = str("ownerStays");
-  const unitIds = fd.getAll("unitIds").map(String).filter(Boolean);
-  const allowance = str("ownerStayAllowanceNights");
-  return {
-    ownerId: str("ownerId"),
-    propertyId: str("propertyId"),
-    unitIds: unitIds.length ? unitIds : null,
-    model,
-    commissionBasis: (["gross", "net_of_ota_commission", "net_of_tax"].includes(
-      str("commissionBasis"),
-    )
-      ? str("commissionBasis")
-      : "net_of_ota_commission") as AgreementTerms["commissionBasis"],
-    deductibles,
-    cleaningFees:
-      cleaning === "passed"
-        ? { kind: "passed" }
-        : cleaning === "split"
-          ? { kind: "split", ownerBps: pctBps("cleaningOwnerPct") }
-          : { kind: "kept" },
-    ownerStays:
-      stays === "at_cost"
-        ? { kind: "at_cost", nightlyMinor: minor("ownerStayNightly") }
-        : stays === "rate"
-          ? { kind: "rate", nightlyMinor: minor("ownerStayNightly") }
-          : { kind: "free" },
-    ownerStayAllowanceNights: allowance === "" ? null : Number(allowance),
-    payout: {
-      frequency: str("payoutFrequency") === "fortnightly" ? "fortnightly" : "monthly",
-      dayOfMonth: Number(str("payoutDay") || 5),
-      minimumMinor: minor("payoutMinimum"),
-      holdBackBps: pctBps("holdBackPct"),
-    },
-    vat: { onFee: fd.get("vatOnFee") === "on", rateBps: pctBps("vatRate") },
-    currency,
-    effectiveFrom: str("effectiveFrom"),
-    effectiveTo: str("effectiveTo") || null,
-  };
+  return out;
+};
+
+/** Why an agreement was not saved; the form says it in the reader's language. */
+export type AgreementProblem = TermsProblem | "home" | "date" | "early" | "overlap";
+
+/**
+ * AGR-1..3: a first version, or a new one that takes over from its day on. The terms are read in the
+ * currency of the listing; two agreements over the same units and dates are refused by the database
+ * (INV-12), inside a savepoint so that the answer can still be given.
+ */
+export async function saveAgreement(
+  ctx: ActorCtx,
+  fd: FormData,
+): Promise<{ ownerId: string } | { problem: AgreementProblem }> {
+  const text = (k: string) => String(fd.get(k) ?? "").trim();
+  const [propertyId, from, agreementKey] = [
+    text("propertyId"),
+    text("effectiveFrom"),
+    text("agreementKey") || null,
+  ];
+  if (!isId(propertyId)) return { problem: "home" };
+  if (!isDay(from)) return { problem: "date" };
+  const currency = await propertyCurrency(ctx, propertyId);
+  const read = readTerms(text, currency);
+  if ("problem" in read) return read;
+  const ownerId = text("ownerId");
+  const repo = await owners(ctx);
+  if (!isId(ownerId) || !(await repo.owner(ownerId))) return { problem: "home" };
+  if (agreementKey) {
+    const before = (await repo.listAgreements({ ownerId, propertyId })).filter(
+      (a) => a.agreementKey === agreementKey,
+    );
+    if (before.length === 0) return { problem: "home" };
+    if (before.some((a) => a.effectiveFrom >= from)) return { problem: "early" };
+  }
+  const unitIds = fd.getAll("unitIds").map(String).filter(isId);
+  const { crypto } = await container();
+  try {
+    await ctx.tx.transaction((tx) =>
+      new DrizzleOwnerRepository(tx, ctx.orgId, crypto).saveAgreement({
+        ...read.terms,
+        ownerId,
+        propertyId,
+        unitIds: unitIds.length > 0 ? unitIds : null,
+        currency,
+        effectiveFrom: from,
+        effectiveTo: null,
+        agreementKey,
+        createdBy: ctx.userId,
+      }),
+    );
+  } catch (e) {
+    if (/INV-12|overlaps/.test(errorChain(e))) return { problem: "overlap" };
+    throw e;
+  }
+  return { ownerId };
 }
 
 export async function propertyCurrency(ctx: ActorCtx, propertyId: string): Promise<string> {
@@ -118,22 +103,14 @@ export async function propertyCurrency(ctx: ActorCtx, propertyId: string): Promi
 /** PORT-2: owner actions notify the responsible manager through the outbox like any other actor's. */
 export async function notifyManager(
   ctx: ActorCtx,
-  kind: string,
-  text: string,
-  ref: Record<string, unknown>,
+  notice: Pick<TeamNotice, "propertyId" | "params" | "path"> & { kind: string; text: string },
 ): Promise<void> {
-  await enqueueOutbox(ctx.tx, {
-    type: `notify.${kind}`,
-    orgId: ctx.orgId as Id,
-    aggregate: { kind: "notification", id: Id.next() },
-    payload: { kind, to: null, text, ref },
-    occurredAt: new Date().toISOString(),
-    dedupeKey: `notify:${kind}:${JSON.stringify(ref)}:${String(Date.now())}`,
+  await notifyTeam(ctx.tx, ctx.orgId, new Date().toISOString(), {
+    ...notice,
+    to: null,
+    dedupeKey: `${JSON.stringify([notice.propertyId, notice.params])}:${String(Date.now())}`,
   });
 }
-
-export const money = (minor: number, currency: string): string =>
-  `${(minor / 100).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 
 /** Test hooks and the drain: run a queued payout now. */
 export async function runPayoutNow(orgId: string, payoutId: string): Promise<void> {
@@ -150,6 +127,21 @@ export async function runPayoutNow(orgId: string, payoutId: string): Promise<voi
     orgId,
     payoutId,
   );
+}
+
+/** What an owner and the team wrote to each other about a statement, oldest first. */
+export async function ownerConversation(ctx: ActorCtx, threadId: string) {
+  const { crypto, clock } = await container();
+  const repo = new DrizzleMessagingRepository(ctx.tx, ctx.orgId, crypto);
+  const thread = await repo.detail(threadId, clock.now().toString());
+  return (thread?.messages ?? [])
+    .filter((m) => m.kind === "guest_message")
+    .map((m) => ({
+      id: m.id,
+      mine: m.direction === "inbound",
+      body: m.body,
+      sentAt: m.sentAt,
+    }));
 }
 
 /** Dispute threads land in the inbox as a `owner` conversation (ADR-0003). */
@@ -178,7 +170,7 @@ export async function openDisputeThread(
           id: `dispute:${statementId}:${String(Date.now())}`,
           direction: "inbound",
           authorType: "guest",
-          body: `Statement ${st.periodFrom.slice(0, 7)} disputed: ${body}`,
+          body,
           sentAt: new Date().toISOString(),
         },
       ],

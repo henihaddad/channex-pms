@@ -49,12 +49,12 @@ test("rollup → dashboard, report and export agree; alerts; 200-property dashbo
   await expect(page.getByTestId("property-state")).toBeVisible();
   await request.post("/api/v1/test/drain", { data: { orgId } });
 
-  // two staff bookings this month, from today
+  // two staff bookings: one from today, one after the week that the alert looks at
   const now = localToday();
   const month = iso(now).slice(0, 7);
   for (const [offset, name] of [
     [0, "Ana"],
-    [3, "Bo"],
+    [9, "Bo"],
   ] as const) {
     await page.goto("/reservations/new");
     await expect(page.locator('select[name="ratePlanId"] option:not([value=""])')).toHaveCount(1);
@@ -75,7 +75,7 @@ test("rollup → dashboard, report and export agree; alerts; 200-property dashbo
   await expect(page.getByTestId("dashboard")).toHaveAttribute("data-role", "portfolio");
   await page.goto("/reports");
   const occ = (await page.getByTestId("occupancy-mtd").textContent()) ?? "";
-  const occValue = /(\d+\.\d)%/.exec(occ)?.[1];
+  const occValue = /(\d{1,3}\.\d)%/.exec(occ)?.[1];
   expect(occValue).toBeDefined();
   await expect(page.getByTestId("pace")).toContainText("needs a year");
   await expect(page.getByTestId("league-row")).toHaveCount(1);
@@ -95,7 +95,7 @@ test("rollup → dashboard, report and export agree; alerts; 200-property dashbo
   await page.getByTestId("save-schedule").click();
   await expect(page.getByTestId("schedule-row")).toContainText("Key numbers summary");
 
-  // alerts: a single-unit listing with empty nights within 7 days is below 40 %
+  // alerts (ALRT-3): two of the next seven nights are sold in a home with one room, under 40 %
   await page.goto("/alerts");
   await expect(page.getByTestId("alert-item").first()).toHaveAttribute(
     "data-type",

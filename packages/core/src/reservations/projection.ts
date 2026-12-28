@@ -1,4 +1,5 @@
 import type { BookingRevisionPayload } from "../connectivity/port.js";
+import { channelKey } from "../pricing/defaults.js";
 import type { BookingProjection, MappingState, RevisionDiff } from "./types.js";
 
 /** Revisions apply in (inserted_at, system_id) order (BK-5). Returns true if `rev` is newer than the projection. */
@@ -18,6 +19,17 @@ export function mappingStateOf(rev: BookingRevisionPayload): MappingState {
   return "mapped";
 }
 
+/**
+ * Who has the guest's money. Channex leaves `payment_collect` empty on Airbnb bookings, and an
+ * empty one "usually" means that the property collects it; but Airbnb takes every payment itself
+ * and pays the host out, so a guest who booked there owes us nothing for the nights.
+ */
+export function collectedBy(
+  rev: Pick<BookingRevisionPayload, "paymentCollect" | "otaName">,
+): "property" | "ota" | null {
+  return rev.paymentCollect ?? (channelKey(rev.otaName) === "airbnb" ? "ota" : null);
+}
+
 export function projectRevision(rev: BookingRevisionPayload, bookingId: string): BookingProjection {
   return {
     bookingId,
@@ -29,7 +41,7 @@ export function projectRevision(rev: BookingRevisionPayload, bookingId: string):
     currency: rev.currency,
     totalAmountMinor: rev.amount,
     otaCommissionMinor: rev.otaCommission ?? null,
-    paymentCollect: rev.paymentCollect ?? null,
+    paymentCollect: collectedBy(rev),
     paymentType: rev.paymentType ?? null,
     otaName: rev.otaName,
     otaReservationCode: rev.otaReservationCode,

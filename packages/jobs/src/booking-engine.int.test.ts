@@ -15,8 +15,10 @@ import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   DrizzleBookingEngineRepository,
+  DrizzleChannelPriceRepository,
   DrizzleChannelRepository,
   DrizzleGuideRepository,
+  DrizzlePricingDefaultsRepository,
   DrizzlePropertyRepository,
   rawRows,
   schema,
@@ -31,14 +33,17 @@ import {
   createHold,
   enableDirectChannel,
   expireHolds,
-  guestCancel,
+  freeInstead,
   guestMessage,
   guestPortal,
   saveHoldGuest,
+  searchPortfolio,
   searchProperty,
   sendAbandonmentMails,
+  stayCalendar,
   type EngineDeps,
 } from "./booking-engine.js";
+import { guestCancel } from "./cancellation.js";
 
 /**
  * M7 exit (spec 15, spec 10): a hold takes the room out of availability for every
@@ -425,9 +430,9 @@ describe("storefront card (spec 10 §10.3)", () => {
         settings: {},
       });
       await channels.updateConnection(airbnb, { state: "active", isActive: true });
-      await tx.execute(
-        sql`update property set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{pricing}', '{"markupBps":{"airbnb":1000},"rounding":"unit"}'::jsonb) where id = ${propertyId}`,
-      );
+      await new DrizzleChannelPriceRepository(tx, ORG).setMarkups([
+        { propertyId, channel: "airbnb", bps: 1_000 },
+      ]);
       for (const [i, rating, hidden] of [
         [1, 10, false],
         [2, 8, false],
@@ -447,9 +452,113 @@ describe("storefront card (spec 10 §10.3)", () => {
     });
     const after = await card();
     expect(after.listedOn).toEqual(["airbnb"]);
-    expect(after.pricing.markupBps).toEqual({ airbnb: 1000 });
+    // asked for is not yet on Airbnb: the price shown there is still the direct one
+    expect(after.pricing.markupBps).toEqual({});
+    await run((tx) =>
+      new DrizzleChannelPriceRepository(tx, ORG).markSent([airbnb], 1_000, "2026-05-03T09:00:00Z"),
+    );
+    expect((await card()).pricing.markupBps).toEqual({ airbnb: 1_000 });
     // the hidden review (Airbnb holds it back until the host reviews) does not count
     expect(after.reviews).toEqual({ count: 2, ratingSum: 18 });
+  });
+});
+
+describe("what a direct stay gets off (BE-12)", () => {
+  const week = { arrivalDate: "2026-06-03", departureDate: "2026-06-10", adults: 2, children: 0 };
+  const search = (q: { arrivalDate: string; departureDate: string }) =>
+    run((tx) => searchProperty(deps, tx, ORG, propertyId, { ...week, ...q }));
+  const promo = (code: string, value: number) =>
+    run((tx) =>
+      new DrizzleBookingEngineRepository(tx, ORG, crypto).savePromo({
+        propertyId: null,
+        code,
+        kind: "percent",
+        value,
+        validFrom: null,
+        validTo: null,
+        stayFrom: null,
+        stayTo: null,
+        minNights: null,
+        maxUses: null,
+        singleUse: false,
+        active: true,
+        createdBy: Id.next(),
+      }),
+    );
+
+  beforeAll(() =>
+    run(async (tx) => {
+      const pricing = new DrizzlePricingDefaultsRepository(tx);
+      const now = await pricing.get(propertyId);
+      await pricing.save(propertyId, {
+        ...now,
+        discounts: {
+          ...now.discounts,
+          weeklyBps: 1_000,
+          lastMinuteBps: 1_500,
+          lastMinuteDays: 5,
+        },
+      });
+    }),
+  );
+
+  it("counts the largest one a stay earns, by the listing's own calendar", async () => {
+    expect((await search({ arrivalDate: "2026-06-03", departureDate: "2026-06-06" })).direct).toBe(
+      null,
+    );
+    expect((await search(week)).direct).toEqual({ kind: "weekly", bps: 1_000, threshold: 7 });
+    // a week from the day after tomorrow earns both
+    expect(
+      (await search({ arrivalDate: "2026-05-05", departureDate: "2026-05-12" })).direct,
+    ).toEqual({ kind: "last_minute", bps: 1_500, threshold: 5 });
+    const cards = await run((tx) => searchPortfolio(deps, tx, ORG, week));
+    expect(cards.map((c) => c.direct?.kind)).toEqual(["weekly"]);
+    // without dates nothing is earned yet
+    const browsing = await run((tx) => searchPortfolio(deps, tx, ORG, null));
+    expect(browsing.map((c) => c.direct)).toEqual([null]);
+  });
+
+  it("is in the hold's price, and the larger of a code and a discount counts", async () => {
+    await promo("SMALL5", 5);
+    await promo("BIG20", 20);
+    const hold = async (code: string | null) => {
+      const h = await run((tx) =>
+        createHold(deps, tx, ORG, {
+          ...holdInput(week.arrivalDate, week.departureDate),
+          promoCode: code,
+        }),
+      );
+      clock.advance({ minutes: 16 });
+      await expireHolds(deps);
+      const [row] = await run((tx) =>
+        rawRows<{ promo_code: string | null }>(
+          tx,
+          sql`select promo_code from booking_hold where id = ${h.holdId}`,
+        ),
+      );
+      return { quote: h.quote, room: h.offer.roomMinor, kept: row!.promo_code };
+    };
+    const plain = await hold(null);
+    expect(plain.quote.discount).toEqual({ kind: "weekly", bps: 1_000, threshold: 7 });
+    expect(plain.quote.discountMinor).toBe(plain.room / 10);
+    expect(plain.quote.totalMinor).toBe(
+      plain.room - plain.room / 10 + plain.quote.vatMinor + plain.quote.cityTaxMinor,
+    );
+    // the smaller code changes nothing and is not used up
+    const beaten = await hold("SMALL5");
+    expect(beaten.quote).toMatchObject({
+      discountMinor: plain.quote.discountMinor,
+      promoCode: null,
+      promoBeaten: true,
+    });
+    expect(beaten.kept).toBeNull();
+    const larger = await hold("BIG20");
+    expect(larger.quote).toMatchObject({
+      discountMinor: larger.room / 5,
+      discount: { kind: "promo" },
+      promoCode: "BIG20",
+    });
+    expect(larger.kept).toBe("BIG20");
   });
 });
 
@@ -571,5 +680,158 @@ describe("hosted checkout (spec 10 §10.4, ADR-0014)", () => {
     } finally {
       clock.set(start);
     }
+  });
+});
+
+describe("the calendar a guest taps (spec 10 §10.3)", () => {
+  const party = { adults: 2, children: 0 };
+  const calendar = (month: string, arrivalDate: string | null) =>
+    run((tx) =>
+      stayCalendar(deps, tx, ORG, propertyId, { month, today: "2026-06-22", arrivalDate, party }),
+    );
+  beforeAll(() =>
+    run(async (tx) => {
+      // three nights at least from the 22nd, and the night of the 27th is taken
+      await tx.execute(
+        sql`update rate_day set values = values || '{"minStayArrival": 3}'::jsonb where rate_plan_id = ${ratePlanId} and date >= '2026-06-22'`,
+      );
+      await tx.execute(
+        sql`update availability_day set available = 0 where room_type_id = ${roomTypeId} and date = '2026-06-27'`,
+      );
+    }),
+  );
+
+  it("lets a stay begin only where it fits and end only where it can, across the end of the month", async () => {
+    const june = await calendar("2026-06", null);
+    expect(june.month).toBe("2026-06-01");
+    // whole weeks: June, the rest of the week of 1 July, and one more
+    expect([june.days[0]?.date, june.days.at(-1)?.date]).toEqual(["2026-06-01", "2026-07-12"]);
+    const arrivals = june.days.filter((d) => d.arrive).map((d) => d.date);
+    expect(arrivals.slice(0, 4)).toEqual(["2026-06-22", "2026-06-23", "2026-06-24", "2026-06-28"]);
+    expect(june.days.some((d) => d.leave)).toBe(false);
+    // what is over has no price, and a free night on which no stay can begin keeps its own
+    const night = (date: string) => june.days.find((d) => d.date === date);
+    expect(night("2026-06-21")).toMatchObject({ priceMinor: null, arrive: false });
+    expect(night("2026-06-26")).toMatchObject({ arrive: false });
+    expect(night("2026-06-26")?.priceMinor).toBeGreaterThan(0);
+    // whatever can be tapped can also be booked
+    for (const arrivalDate of arrivals) {
+      const { firstLeave } = await calendar("2026-06", arrivalDate);
+      const found = await run((tx) =>
+        searchProperty(deps, tx, ORG, propertyId, {
+          arrivalDate,
+          departureDate: firstLeave!,
+          ...party,
+        }),
+      );
+      expect(found.offers.length, arrivalDate).toBeGreaterThan(0);
+    }
+  });
+
+  it("knows where the chosen stay can end, also when another month is on the screen", async () => {
+    const fromJune = await calendar("2026-06", "2026-06-22");
+    expect(fromJune.days.filter((d) => d.leave).map((d) => d.date)).toEqual([
+      "2026-06-25",
+      "2026-06-26",
+      "2026-06-27",
+    ]);
+    const late = await calendar("2026-07", "2026-06-28");
+    expect(late.firstLeave).toBe("2026-07-01");
+    expect(late.days.find((d) => d.date === "2026-07-01")?.leave).toBe(true);
+    // a day on which no stay can begin has no end either; a day that is over is not chosen at all
+    expect((await calendar("2026-06", "2026-06-26")).firstLeave).toBe(null);
+    expect((await calendar("2026-06", "2026-06-02")).firstLeave).toBe(null);
+  });
+
+  it("names the nearest free dates of the same length when the wished ones are gone", async () => {
+    const instead = await run((tx) =>
+      freeInstead(deps, tx, ORG, propertyId, {
+        arrivalDate: "2026-06-26",
+        departureDate: "2026-06-29",
+        today: "2026-06-22",
+        ...party,
+      }),
+    );
+    expect(instead).toEqual([
+      { arrivalDate: "2026-06-24", departureDate: "2026-06-27" },
+      { arrivalDate: "2026-06-28", departureDate: "2026-07-01" },
+    ]);
+  });
+});
+
+describe("a storefront of several listings (spec 10 §10.3)", () => {
+  it("shows each with what is its own, read together as if read alone", async () => {
+    const made = await Promise.all(
+      ["Faro Loft", "Sintra House"].map((title) =>
+        run((tx) =>
+          createProperty(
+            {
+              repo: new DrizzlePropertyRepository(tx, ORG),
+              clock,
+              orgId: ORG,
+              horizonDays: 60,
+              webhookCredentials: async () => ({ token: `tok-${title}`, secretSealed: "s:x" }),
+            },
+            { title, kind: "single_unit", currency: "EUR", timezone: "Europe/Lisbon" },
+          ),
+        ),
+      ),
+    );
+    const [faro, sintra] = made.map((m) => {
+      if (!m.ok) throw m.error;
+      return { id: m.value.property.id, plan: m.value.ratePlans[0]!.id };
+    });
+    await run(async (tx) => {
+      await tx.update(schema.property).set({ state: "live" });
+      for (const { id } of [faro!, sintra!]) await enableDirectChannel(deps, tx, ORG, id, true);
+      await new DrizzleBookingEngineRepository(tx, ORG, crypto).saveSettings(faro!.id, {
+        attributes: ["pool"],
+      });
+      // more photos than a page shows, saved in any order
+      for (const position of [7, 2, 13, 0, 5, 11, 1, 9, 3, 12, 4, 10, 6, 8])
+        await tx.insert(schema.photo).values({
+          id: Id.next(),
+          orgId: ORG,
+          propertyId: faro!.id,
+          storageKey: `faro-${String(position)}`,
+          position,
+        });
+      for (const title of ["Flexible", "Strict"])
+        await tx.insert(schema.policy).values({
+          id: Id.next(),
+          orgId: ORG,
+          propertyId: sintra!.id,
+          title,
+        });
+      await tx.execute(
+        sql`update rate_day set values = values || '{"rate": 7700}'::jsonb where rate_plan_id = ${sintra!.plan}`,
+      );
+    });
+
+    const stay = { arrivalDate: "2026-06-24", departureDate: "2026-06-27", adults: 2, children: 0 };
+    const cards = await run((tx) => searchPortfolio(deps, tx, ORG, stay));
+    expect(cards.map((c) => c.property.title)).toEqual(["Douro Flat", "Faro Loft", "Sintra House"]);
+    for (const card of cards) {
+      const { id } = card.property;
+      const [alone] = await run((tx) =>
+        new DrizzleBookingEngineRepository(tx, ORG, crypto).storefront({ propertyId: id }),
+      );
+      expect(card.property).toEqual(alone);
+      const { offers } = await run((tx) => searchProperty(deps, tx, ORG, id, stay));
+      expect(offers).toContainEqual(card.from);
+    }
+    const [, loft, house] = cards;
+    expect(loft!.property.photos.map((p) => p.storageKey)).toEqual(
+      Array.from({ length: 12 }, (_, i) => `faro-${String(i)}`),
+    );
+    expect(loft!.property.policy).toBe(null);
+    expect(house!.property.photos).toEqual([]);
+    expect(house!.property.policy?.title).toBe("Flexible");
+    expect(house!.from?.roomMinor).toBe(3 * 7_700);
+    // a filter leaves the others out, whatever was read for them
+    const withPool = await run((tx) =>
+      searchPortfolio(deps, tx, ORG, stay, { attributes: ["pool"] }),
+    );
+    expect(withPool.map((c) => c.property.title)).toEqual(["Faro Loft"]);
   });
 });

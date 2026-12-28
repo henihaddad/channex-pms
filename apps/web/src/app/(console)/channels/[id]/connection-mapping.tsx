@@ -5,6 +5,7 @@ import { mappingDiff, type MappingRow } from "@pms/core";
 import { saveMappingsAction, type ConnectionView } from "../channels.actions";
 import { MappingEditor, type MappingLabels } from "../mapping-editor";
 import { fill } from "../fill";
+import { May, ReadOnly } from "@/components/doors";
 import { Alert, Button } from "@/components/ui";
 
 /** Raw messages from `channels.mapping`, filled here. */
@@ -69,14 +70,17 @@ export function ConnectionMapping({
     });
   return (
     <div className="space-y-3">
-      <MappingEditor
-        ours={view.ours}
-        theirs={view.theirs}
-        suggestions={view.suggestions}
-        rows={rows}
-        onChange={setRows}
-        labels={L.editor}
-      />
+      <ReadOnly unless="channel:update_mapping">
+        {" "}
+        <MappingEditor
+          ours={view.ours}
+          theirs={view.theirs}
+          suggestions={view.suggestions}
+          rows={rows}
+          onChange={setRows}
+          labels={L.editor}
+        />
+      </ReadOnly>
       {saved ? <Alert tone="success">{saved}</Alert> : null}
       {error ? <Alert>{error}</Alert> : null}
       {changed && live ? (
@@ -114,14 +118,17 @@ export function ConnectionMapping({
           </ul>
         </div>
       ) : null}
-      <Button
-        disabled={pending || !changed}
-        aria-busy={pending || undefined}
-        onClick={save}
-        data-testid="save-mappings"
-      >
-        {pending ? L.saving : live && changed ? fill(L.saveLive, { channel }) : L.save}
-      </Button>
+      <May do="channel:update_mapping">
+        {" "}
+        <Button
+          disabled={pending || !changed}
+          aria-busy={pending || undefined}
+          onClick={save}
+          data-testid="save-mappings"
+        >
+          {pending ? L.saving : live && changed ? fill(L.saveLive, { channel }) : L.save}
+        </Button>
+      </May>
     </div>
   );
 }

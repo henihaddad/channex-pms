@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "@/components/link";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import { plural } from "@/components/calendar-shared";
+import { WhenOpen } from "@/components/doors";
 import { useLocale } from "next-intl";
 
 /** A placeholder at the view's real height, so nothing below it moves when the view arrives. */
@@ -106,6 +107,8 @@ export function CalendarView({
   groups,
   properties,
   tips,
+  smartPlanIds,
+  dayHere,
   phone = false,
   labels: L,
 }: {
@@ -114,8 +117,12 @@ export function CalendarView({
   days: number;
   propertyId?: string;
   groups: Array<{ id: string; name: string }>;
-  properties: Array<{ id: string; title: string }>;
+  properties: Array<{ id: string; title: string; timezone: string }>;
   tips: Array<{ propertyId: string | null; title: string; link: string }>;
+  /** Rate plans with smart pricing on: their nights can say why they cost what they cost. */
+  smartPlanIds: string[];
+  /** The day it is at the listings on the page, and the clock that says so. */
+  dayHere: { today: string; zone: string };
   /** What the request's user agent suggests, for the placeholder's shape only. */
   phone?: boolean;
   labels: CalendarLabels;
@@ -135,6 +142,8 @@ export function CalendarView({
         groups={groups}
         properties={properties}
         tips={tips}
+        smartPlanIds={smartPlanIds}
+        dayHere={dayHere}
         viewSwitch={viewSwitch}
         labels={L}
       />
@@ -143,12 +152,14 @@ export function CalendarView({
     <div className="space-y-3">
       <div className="hidden lg:flex">{viewSwitch}</div>
       <div className="flex items-center justify-end gap-2 lg:hidden">
-        <Link
-          href="/calendar?view=strip"
-          className={`inline-flex h-[34px] items-center rounded-full border px-3 text-[13px] font-semibold ${tips.length > 0 ? "border-amber-300 bg-amber-50 text-warning-soft-foreground" : "border-border bg-surface"}`}
-        >
-          {tips.length > 0 ? plural(L.tipsShort, { n: tips.length }, locale) : L.priceTips}
-        </Link>
+        <WhenOpen href="/calendar/smart-pricing">
+          <Link
+            href="/calendar?view=strip"
+            className={`inline-flex h-[34px] items-center rounded-full border px-3 text-[13px] font-semibold ${tips.length > 0 ? "border-amber-300 bg-amber-50 text-warning-soft-foreground" : "border-border bg-surface"}`}
+          >
+            {tips.length > 0 ? plural(L.tipsShort, { n: tips.length }, locale) : L.priceTips}
+          </Link>
+        </WhenOpen>
         <Link
           href={yearHref}
           className="inline-flex h-[34px] items-center rounded-full border border-border bg-surface px-3 text-[13px] font-semibold"
@@ -157,12 +168,19 @@ export function CalendarView({
         </Link>
       </div>
       {mode === "day" ? (
-        <DayWrapper start={start} propertyId={propertyId} groups={groups} labels={L} />
+        <DayWrapper
+          start={start}
+          propertyId={propertyId}
+          groups={groups}
+          dayHere={dayHere}
+          labels={L}
+        />
       ) : (
         <CalendarMonth
           properties={properties}
           propertyId={propertyId}
           start={start}
+          dayHere={dayHere}
           tipsCount={tips.length}
           labels={L}
         />
@@ -175,11 +193,13 @@ function DayWrapper({
   start,
   propertyId,
   groups,
+  dayHere,
   labels,
 }: {
   start: string;
   propertyId?: string;
   groups: Array<{ id: string; name: string }>;
+  dayHere: { today: string; zone: string };
   labels: CalendarLabels;
 }) {
   const [date, setDate] = useState(start);
@@ -188,6 +208,7 @@ function DayWrapper({
       date={date}
       propertyId={propertyId}
       groups={groups}
+      dayHere={dayHere}
       labels={labels}
       onDateChange={setDate}
     />

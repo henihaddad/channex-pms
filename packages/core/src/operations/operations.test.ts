@@ -6,8 +6,9 @@ import {
   reconcileTasks,
   taskKey,
   transitionTask,
+  turnoverClashes,
 } from "./turnover.js";
-import { dueEscalations, localToInstant, suggestRoute } from "./routing.js";
+import { dueEscalations, localToInstant, suggestRoute, travelMinutes } from "./routing.js";
 import {
   credentialActionForDiff,
   credentialWindow,
@@ -140,9 +141,50 @@ describe("turnover planning (OPS-1, OPS-3)", () => {
         status: "new",
       },
     ]);
+    // somebody books the day guest a leaves: it is the same clean, with a deadline
     const r2 = reconcileTasks(first, sameDay);
-    expect(r2.create.map((t) => t.type)).toEqual(["changeover", "departure"]);
-    expect(r2.cancel.map((t) => t.type)).toEqual(["departure"]);
+    expect(r2.create.map((t) => [t.date, t.type])).toEqual([["2026-10-05", "departure"]]);
+    expect(r2.cancel).toEqual([]);
+    expect(r2.changed).toHaveLength(1);
+    expect(r2.changed[0]!.task).toMatchObject({ date: "2026-10-04", assigneeId: "c1" });
+    expect(r2.changed[0]!.next).toMatchObject({
+      type: "changeover",
+      windowTo: "14:30",
+      arrivingBookingId: "b",
+    });
+    // and cancels again: the clean goes back to what it was
+    const both: ExistingTask[] = [
+      { ...first[0]!, ...r2.changed[0]!.next },
+      { ...r2.create[0]!, id: "9", state: "planned", assigneeId: null },
+    ];
+    const r3 = reconcileTasks(both, planTurnovers(stays));
+    expect(r3.create).toEqual([]);
+    expect(r3.changed.map((c) => [c.task.id, c.next.type])).toEqual([["0", "departure"]]);
+    expect(r3.cancel.map((t) => t.id)).toEqual(["9"]);
+    // a flat that was cleaned already is ready for whoever books it that afternoon
+    const r4 = reconcileTasks(done, sameDay);
+    expect(r4.create.map((t) => t.date)).toEqual(["2026-10-05"]);
+    expect([...r4.cancel, ...r4.changed]).toEqual([]);
+  });
+  it("one clean a day where two stays end together, the one somebody waits for", () => {
+    const stay = (bookingId: string, arrivalDate: string, departureDate: string): Stay => ({
+      bookingId,
+      unitId: "u",
+      arrivalDate,
+      departureDate,
+      status: "new",
+    });
+    // booking a has two rooms' worth of nights in one flat, back to back; b ends on the same day
+    const list = [
+      stay("b", "2026-10-02", "2026-10-04"),
+      stay("a", "2026-10-01", "2026-10-04"),
+      stay("a", "2026-10-04", "2026-10-06"),
+    ];
+    for (const stays of [list, [...list].reverse()])
+      expect(planTurnovers(stays).map((t) => [t.date, t.type, t.departingBookingId])).toEqual([
+        ["2026-10-04", "changeover", "b"],
+        ["2026-10-06", "departure", "a"],
+      ]);
   });
   it("task state machine and checklist enforcement", () => {
     expect(transitionTask("assigned", "accepted").ok).toBe(true);
@@ -189,6 +231,41 @@ describe("routing and escalation (OPS-2, OPS-4)", () => {
     }
     expect(r.plans.flatMap((p) => p.stops).every((s) => !s.late)).toBe(true);
   });
+  it("leaves a clean with whoever has it, and asks nobody twice", () => {
+    const at = { lat: 48.85, lng: 2.35, deadline: "2026-10-04T15:00:00Z", durationMinutes: 120 };
+    const day = { lat: null, lng: null, startsAt: "2026-10-04T09:00:00Z", capacityMinutes: 300 };
+    const r = suggestRoute(
+      [
+        { ...at, id: "hers", workerId: "ivone" },
+        { ...at, id: "hers-too", workerId: "ivone", deadline: "2026-10-04T18:00:00Z" },
+        { ...at, id: "open", deadline: "2026-10-04T12:00:00Z", declinedBy: ["dulce"] },
+      ],
+      [
+        { ...day, id: "dulce" },
+        { ...day, id: "ivone" },
+      ],
+    );
+    // her own two fill her day, and Dulce has said no: the third stays open
+    expect(r.unassigned).toEqual(["open"]);
+    expect(r.plans.map((p) => p.stops.map((s) => s.taskId))).toEqual([[], ["hers", "hers-too"]]);
+  });
+  it("knows what is next door, and guesses a leg to a home that is not on the map", () => {
+    const paris = { lat: 48.85, lng: 2.35 };
+    const nowhere = { lat: null, lng: null };
+    expect(travelMinutes({ ...nowhere, place: "a" }, { ...nowhere, place: "a" })).toBe(5);
+    expect(travelMinutes(paris, nowhere)).toBe(20);
+    expect(travelMinutes(paris, { lat: 48.87, lng: 2.35 })).toBe(12);
+    // whoever lives around the corner goes before somebody we know nothing about
+    const day = { startsAt: "2026-10-04T09:00:00Z", capacityMinutes: 480 };
+    const { plans } = suggestRoute(
+      [{ ...paris, id: "t", deadline: "2026-10-04T15:00:00Z", durationMinutes: 60 }],
+      [
+        { ...nowhere, ...day, id: "a" },
+        { lat: 48.86, lng: 2.35, ...day, id: "b" },
+      ],
+    );
+    expect(plans.map((p) => p.stops.length)).toEqual([0, 1]);
+  });
   it("escalates unassigned same-day changeovers by time left", () => {
     const base: ExistingTask & { timezone: string } = {
       id: "t",
@@ -219,6 +296,124 @@ describe("routing and escalation (OPS-2, OPS-4)", () => {
     expect(
       dueEscalations([{ ...base, isSameDay: false }], new Date(deadline - 3_600_000).toISOString()),
     ).toEqual([]);
+  });
+});
+
+describe("hours agreed with a guest (OPS-1a, UP-5)", () => {
+  const stay = (over: Partial<Stay>): Stay => ({
+    bookingId: "b1",
+    unitId: "u1",
+    arrivalDate: day(4),
+    departureDate: day(6),
+    status: "new",
+    ...over,
+  });
+  const next = (over: Partial<Stay> = {}): Stay =>
+    stay({ bookingId: "b2", arrivalDate: day(6), departureDate: day(8), ...over });
+  const house = { checkInTime: "16:00", checkOutTime: "11:00", cleanMinutes: 120 };
+
+  it("a late check-out and an early check-in move the clean's window, on that day only", () => {
+    const plan = (stays: Stay[]) =>
+      planTurnovers(stays, house).map((t) => [t.date, t.windowFrom, t.windowTo]);
+    expect(plan([stay({}), next()])).toEqual([
+      [day(6), "11:00", "15:30"],
+      [day(8), "11:00", "23:59"],
+    ]);
+    expect(plan([stay({ checkOut: "13:00" }), next()])[0]).toEqual([day(6), "13:00", "15:30"]);
+    expect(plan([stay({}), next({ checkIn: "14:00" })])[0]).toEqual([day(6), "11:00", "13:30"]);
+    // promised hours that cannot both be kept: the clean is still shown with the time it takes
+    expect(plan([stay({ checkOut: "15:00" }), next({ checkIn: "13:00" })])[0]).toEqual([
+      day(6),
+      "15:00",
+      "17:00",
+    ]);
+  });
+
+  it("reports the day on which promised hours leave no time to clean, and only that one", () => {
+    expect(turnoverClashes([stay({}), next()], house)).toEqual([]);
+    expect(turnoverClashes([stay({ checkOut: "13:00" }), next()], house)).toEqual([]);
+    expect(turnoverClashes([stay({ checkOut: "15:00" }), next()], house)).toEqual([
+      {
+        unitId: "u1",
+        date: day(6),
+        departingBookingId: "b1",
+        arrivingBookingId: "b2",
+        leaves: "15:00",
+        arrives: "16:00",
+      },
+    ]);
+    // house times that are tight by themselves are the host's choice
+    expect(turnoverClashes([stay({}), next()], { ...house, checkInTime: "12:00" })).toEqual([]);
+    // another unit, or a guest who cancelled, is nobody in the way
+    expect(turnoverClashes([stay({ checkOut: "15:00" }), next({ unitId: "u2" })], house)).toEqual(
+      [],
+    );
+    expect(
+      turnoverClashes([stay({ checkOut: "15:00" }), next({ status: "cancelled" })], house),
+    ).toEqual([]);
+  });
+
+  it("a window never ends before it begins, whatever was agreed", () => {
+    const clock = fc
+      .integer({ min: 0, max: 47 })
+      .map((h) => `${String(Math.floor(h / 2)).padStart(2, "0")}:${h % 2 ? "30" : "00"}`);
+    fc.assert(
+      fc.property(fc.option(clock), fc.option(clock), (checkOut, checkIn) => {
+        for (const t of planTurnovers([stay({ checkOut }), next({ checkIn })], house))
+          expect(t.windowFrom <= t.windowTo).toBe(true);
+      }),
+    );
+  });
+});
+
+describe("a house that is also sold in parts (COMB-4)", () => {
+  // the family has the whole villa; the couple then arrives in a flat that is one of its floors
+  const family: Stay = {
+    bookingId: "family",
+    unitId: "villa",
+    arrivalDate: day(4),
+    departureDate: day(6),
+    status: "new",
+  };
+  const couple: Stay = {
+    bookingId: "couple",
+    unitId: "villa",
+    arrivalDate: day(6),
+    departureDate: day(8),
+    status: "new",
+    elsewhere: true,
+  };
+  const house = { checkInTime: "16:00", checkOutTime: "11:00", cleanMinutes: 120 };
+
+  it("has to be clean for whoever arrives in any of its rooms", () => {
+    expect(planTurnovers([family, couple], house)).toMatchObject([
+      {
+        date: day(6),
+        type: "changeover",
+        isSameDay: true,
+        windowTo: "15:30",
+        arrivingBookingId: "couple",
+      },
+      // and nothing on the 8th: the clean after the couple belongs to the flat
+    ]);
+    expect(planTurnovers([couple], house)).toEqual([]);
+  });
+
+  it("names the guest of the listing itself when two arrive on the same day", () => {
+    const next: Stay = { ...family, bookingId: "next", arrivalDate: day(6), departureDate: day(9) };
+    for (const stays of [
+      [family, couple, next],
+      [next, couple, family],
+    ])
+      expect(planTurnovers(stays, house)[0]).toMatchObject({ arrivingBookingId: "next" });
+  });
+
+  it("says when promised hours leave no time before they come, and only about its own guests", () => {
+    expect(turnoverClashes([{ ...family, checkOut: "15:00" }, couple], house)).toMatchObject([
+      { departingBookingId: "family", arrivingBookingId: "couple", leaves: "15:00" },
+    ]);
+    const next: Stay = { ...family, bookingId: "next", arrivalDate: day(8), departureDate: day(9) };
+    expect(turnoverClashes([{ ...couple, checkOut: "15:00" }, next], house)).toEqual([]);
   });
 });
 
@@ -257,7 +452,21 @@ describe("access credentials (INV-14)", () => {
         },
         true,
       ),
-    ).toBe("reissue");
+    ).toBe("extend");
+    // a stay that lost a night, or moved, gets a new code
+    for (const to of [
+      { arrival: "2026-10-04", departure: "2026-10-05" },
+      { arrival: "2026-10-05", departure: "2026-10-07" },
+    ])
+      expect(
+        credentialActionForDiff(
+          {
+            ...noDiff,
+            datesChanged: { from: { arrival: "2026-10-04", departure: "2026-10-06" }, to },
+          },
+          true,
+        ),
+      ).toBe("reissue");
     expect(
       credentialActionForDiff(
         { ...noDiff, statusChanged: { from: "new", to: "cancelled" } },

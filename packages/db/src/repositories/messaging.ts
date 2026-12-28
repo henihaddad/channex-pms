@@ -1,12 +1,18 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
+  addressLine,
+  answerBy,
+  DomainError,
   firstResponseDue,
   guestGuideVariables,
+  hasCheckInLink,
   Id,
   matchesView,
+  Money,
   normaliseSections,
   providerCode,
   slaState,
+  wayInVariables,
   type AutomationRule,
   type AutomationTrigger,
   type BookingForAutomation,
@@ -24,6 +30,10 @@ import {
 } from "@pms/core";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { DrizzleAutopilotRepository } from "./autopilot.js";
+import { BOOKING_DUE } from "./booking-money.js";
+import { listingPhone } from "./listing-words.js";
+import { AGREED_TIME } from "./upsells.js";
 
 export interface ThreadRow {
   id: string;
@@ -37,6 +47,8 @@ export interface ThreadRow {
   guestName: string;
   guestLanguage: string | null;
   preview: string;
+  /** Who wrote the line of the preview; a rule writes "by itself". */
+  previewFrom: "guest" | "team" | "automation";
   unreadCount: number;
   lastMessageAt: string | null;
   lastInboundAt: string | null;
@@ -108,6 +120,12 @@ export interface BookingRequestRow {
   respondBy: string | null;
   providerInsertedAt: string;
   guestName: string | null;
+  /** The home's clock: a deadline is read where it applies. */
+  timezone: string;
+  /** Whether a room is free for the whole stay; null when the request is closed or without dates. */
+  free: boolean | null;
+  /** The booking a change is asked for, as it stands now. */
+  now: { arrival: string; departure: string; guests: number } | null;
 }
 
 interface RequestRaw {
@@ -127,6 +145,9 @@ interface RequestRaw {
   respond_by: string | null;
   provider_inserted_at: string;
   guest_name_enc: string | null;
+  timezone: string;
+  free: boolean | null;
+  now: BookingRequestRow["now"];
 }
 
 function requestOutcome(word: string | undefined): string {
@@ -140,13 +161,30 @@ function requestOutcome(word: string | undefined): string {
   return "resolved_elsewhere";
 }
 
+const A_DAY = "^\\d{4}-\\d{2}-\\d{2}$";
+
 const REQUEST_SELECT = sql`select r.id, r.property_id, p.title as property_title, r.provider_event_id, r.kind,
       r.provider, r.thread_id, r.booking_id, r.state, r.details, r.resolution,
       r.resolved_at::text as resolved_at, r.resolved_by, r.respond_by::text as respond_by,
-      r.provider_inserted_at::text as provider_inserted_at, t.guest_name_enc
+      r.provider_inserted_at::text as provider_inserted_at, t.guest_name_enc, p.timezone,
+      case when b.id is not null then json_build_object('arrival', b.arrival_date, 'departure', b.departure_date,
+        'guests', (select coalesce(sum(coalesce((br.occupancy->>'adults')::int, 0) + coalesce((br.occupancy->>'children')::int, 0)), 0)
+          from booking_room br where br.booking_id = b.id)) end as now,
+      case when r.state in ('open', 'deciding') and r.details->>'checkIn' ~ ${A_DAY} and r.details->>'checkOut' ~ ${A_DAY} then exists (
+        select 1 from room_type rt where rt.property_id = r.property_id and rt.archived_at is null
+          -- the room that was asked for, where the channel names one that is mapped
+          and rt.id = coalesce((select x.id from room_type x where x.property_id = r.property_id
+            and x.channex_room_type_id = r.details->>'roomTypeId' limit 1), rt.id)
+          and not exists (
+            select 1 from generate_series((r.details->>'checkIn')::date, (r.details->>'checkOut')::date - 1, interval '1 day') n(at)
+              left join availability_day a on a.room_type_id = rt.id and a.date = n.at::date
+            where coalesce(a.available, 0) < 1
+              -- the guest's own nights are taken by the booking that is to change
+              and (b.id is null or n.at::date < b.arrival_date or n.at::date >= b.departure_date))) end as free
     from booking_request r
     join property p on p.id = r.property_id
-    left join message_thread t on t.id = r.thread_id`;
+    left join message_thread t on t.id = r.thread_id
+    left join booking b on b.id = r.booking_id and r.kind = 'alteration_request'`;
 
 export interface QueuedOutbound {
   id: string;
@@ -159,6 +197,12 @@ export interface QueuedOutbound {
   attachmentProviderRefs: string[];
   guestEmail: string | null;
   guestName: string;
+  /** What our own mail needs around the words: the language, the place and the way back. */
+  guestLanguage: string | null;
+  bookingId: string | null;
+  departureDate: string | null;
+  propertyTitle: string;
+  contactEmail: string | null;
 }
 
 export interface RuleRow extends AutomationRule {
@@ -200,6 +244,9 @@ export interface ReviewRow {
 
 const later = (a: string | undefined, b: string): string => (a !== undefined && a > b ? a : b);
 const preview = (body: string): string => (body.length > 90 ? `${body.slice(0, 90)}…` : body);
+
+/** An outbound message that leaves the guest waiting (AUTO-3c; `answers.ts` says the same). */
+const NO_ANSWER = sql`(is_holding or automation_rule_id is not null)`;
 
 /** Threads, messages, templates, automation and reviews (spec 09). Bodies and guest names are sealed. */
 export class DrizzleMessagingRepository {
@@ -275,14 +322,13 @@ export class DrizzleMessagingRepository {
         providerUpdatedAt: t.updatedAt ?? nowIso,
       });
     }
-    const known = new Set(
-      (
-        await rawRows<{ pid: string }>(
-          this.tx,
-          sql`select provider_message_id as pid from message where thread_id = ${threadId} and provider_message_id is not null`,
-        )
-      ).map((r) => r.pid),
+    const stored = await rawRows<{ pid: string; no_answer: boolean }>(
+      this.tx,
+      sql`select provider_message_id as pid, ${NO_ANSWER} as no_answer from message where thread_id = ${threadId} and provider_message_id is not null`,
     );
+    const known = new Set(stored.map((r) => r.pid));
+    // "we have passed this on" comes back like any other message, and still answers nothing
+    const noAnswer = new Set(stored.filter((r) => r.no_answer).map((r) => r.pid));
     let newInbound = 0;
     let lastInbound: string | undefined;
     let lastOutbound: string | undefined;
@@ -290,16 +336,26 @@ export class DrizzleMessagingRepository {
     for (const m of t.messages) {
       // every outbound message the provider shows us, stored already or not: a thread whose
       // reply we recorded before we tracked this still heals itself on the next poll
-      if (m.direction === "outbound") lastOutbound = later(lastOutbound, m.sentAt);
+      const answered = lastOutbound;
+      if (m.direction === "outbound" && !noAnswer.has(m.id))
+        lastOutbound = later(lastOutbound, m.sentAt);
       if (known.has(m.id)) continue;
       if (m.direction === "outbound") {
-        // one of ours? match the oldest queued/sent message without a provider id and the same body
-        const [ours] = await rawRows<{ id: string }>(
+        // one of ours, sent a moment ago and not marked yet? Sealing the same words twice gives
+        // two different texts, so the candidates are opened and compared
+        const unmarked = await rawRows<{ id: string; body_enc: string; no_answer: boolean }>(
           this.tx,
-          sql`select m.id from message m where m.thread_id = ${threadId} and m.kind = 'guest_message' and m.direction = 'outbound'
-              and m.provider_message_id is null and m.body_enc = ${await this.crypto.seal(m.body)} order by m.sent_at asc limit 1`,
+          sql`select id, body_enc, ${NO_ANSWER} as no_answer from message where thread_id = ${threadId} and kind = 'guest_message'
+              and direction = 'outbound' and provider_message_id is null order by sent_at asc`,
         );
+        let ours: (typeof unmarked)[number] | undefined;
+        for (const candidate of unmarked) {
+          if ((await this.crypto.open(candidate.body_enc)).trim() !== m.body.trim()) continue;
+          ours = candidate;
+          break;
+        }
         if (ours) {
+          if (ours.no_answer) lastOutbound = answered;
           await this.tx.execute(
             sql`update message set provider_message_id = ${m.id}, delivery_state = 'sent' where id = ${ours.id}`,
           );
@@ -307,8 +363,9 @@ export class DrizzleMessagingRepository {
           continue;
         }
       }
+      const messageId = Id.next();
       await this.tx.insert(s.message).values({
-        id: Id.next(),
+        id: messageId,
         orgId: this.orgId,
         threadId,
         kind: "guest_message",
@@ -326,6 +383,7 @@ export class DrizzleMessagingRepository {
           id: Id.next(),
           orgId: this.orgId,
           threadId,
+          messageId,
           filename: a.filename,
           contentType: a.contentType,
           storageRef: `provider:${a.id}`,
@@ -346,7 +404,7 @@ export class DrizzleMessagingRepository {
           last_message_at = greatest(coalesce(last_message_at, ${lastInbound}), ${lastInbound}),
           first_response_due_at = case when last_outbound_at is null or last_outbound_at < ${lastInbound} then ${due} else first_response_due_at end,
           first_response_at = case when last_outbound_at is null or last_outbound_at < ${lastInbound} then null else first_response_at end,
-          automation_handover = true, state = case when state = 'closed' then 'open' else state end,
+          automation_handover = true, state = 'open', state_reason = null,
           snoozed_until = null, updated_at = now()
         where id = ${threadId}`);
     }
@@ -377,6 +435,7 @@ export class DrizzleMessagingRepository {
 
   // ---- inbox reads (MSG-1, spec 09 §9.1) --------------------------------------------------
 
+  /** While the guest waits, the preview is their question and not what a rule sent after it. */
   private async rows(where: ReturnType<typeof sql>, nowIso: string): Promise<ThreadRow[]> {
     const rows = await rawRows<{
       id: string;
@@ -405,17 +464,23 @@ export class DrizzleMessagingRepository {
       booking_status: string | null;
       ops_state: string | null;
       preview_enc: string | null;
+      preview_from: ThreadRow["previewFrom"] | null;
     }>(
       this.tx,
       sql`select t.id, t.property_id, p.title as property_title, p.timezone, t.provider, t.provider_thread_id, t.kind, t.state,
             t.guest_name_enc, t.guest_language, t.unread_count, t.last_message_at::text, t.last_inbound_at::text, t.last_outbound_at::text,
             t.first_response_due_at::text, t.assignee_id, u.name as assignee_name, t.snoozed_until::text, t.tags, t.automation_handover,
             t.booking_id, b.arrival_date::text, b.departure_date::text, b.status as booking_status, b.ops_state,
-            (select m.body_enc from message m where m.thread_id = t.id and m.kind = 'guest_message' order by m.sent_at desc limit 1) as preview_enc
+            pv.body_enc as preview_enc, pv.writer as preview_from
           from message_thread t
           join property p on p.id = t.property_id
           left join "user" u on u.id = t.assignee_id
           left join booking b on b.id = t.booking_id
+          left join lateral (
+            select m.body_enc, case when m.direction = 'inbound' then 'guest' when m.author_type = 'automation' then 'automation' else 'team' end as writer
+              from message m where m.thread_id = t.id and m.kind = 'guest_message' and not m.is_holding
+                and (m.automation_rule_id is null or t.last_inbound_at is null or t.last_outbound_at >= t.last_inbound_at)
+              order by m.sent_at desc limit 1) pv on true
           where ${where}
           order by coalesce(t.last_inbound_at, t.last_message_at, t.created_at) desc
           limit 500`,
@@ -434,6 +499,7 @@ export class DrizzleMessagingRepository {
         guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : "Guest",
         guestLanguage: r.guest_language,
         preview: r.preview_enc ? preview(await this.crypto.open(r.preview_enc)) : "",
+        previewFrom: r.preview_from ?? "guest",
         unreadCount: r.unread_count,
         lastMessageAt: r.last_message_at,
         lastInboundAt: r.last_inbound_at,
@@ -495,13 +561,12 @@ export class DrizzleMessagingRepository {
     });
   }
 
-  /** MSG-2: the nav badge and the filter counts. */
+  /** MSG-2: the nav badge (`needsReply`) and the filter counts. */
   async counts(
     userId: string,
     nowIso: string,
   ): Promise<{
     open: number;
-    unread: number;
     needsReply: number;
     breaching: number;
     assignedToMe: number;
@@ -510,7 +575,6 @@ export class DrizzleMessagingRepository {
     const ctx = { nowIso, userId };
     return {
       open: rows.length,
-      unread: rows.reduce((a, r) => a + r.unreadCount, 0),
       needsReply: rows.filter((r) => matchesView(toThread(r), "needs_reply", ctx)).length,
       breaching: rows.filter((r) => matchesView(toThread(r), "breaching_sla", ctx)).length,
       assignedToMe: rows.filter((r) => matchesView(toThread(r), "assigned_to_me", ctx)).length,
@@ -595,8 +659,7 @@ export class DrizzleMessagingRepository {
       }>(
         this.tx,
         sql`select b.id, b.ota_reservation_code, b.arrival_date::text, b.departure_date::text, b.status, b.ops_state, b.currency, b.total_amount_minor,
-              (select coalesce(sum(fl.amount_minor), 0) - coalesce((select sum(p.amount_minor) from payment p join folio f2 on f2.id = p.folio_id where f2.booking_id = b.id), 0)
-                 from folio_line fl join folio f on f.id = fl.folio_id where f.booking_id = b.id)::int as balance_minor,
+              ${BOOKING_DUE}::bigint as balance_minor,
               (select rt.title from booking_room br join room_type rt on rt.id = br.room_type_id where br.booking_id = b.id limit 1) as room_type,
               (select u.name from booking_room br join unit u on u.id = br.assigned_unit_id where br.booking_id = b.id limit 1) as unit,
               (select count(*)::int from booking b2 where b2.guest_id = b.guest_id and b2.id <> b.id and b2.status <> 'cancelled') as previous_stays
@@ -647,7 +710,6 @@ export class DrizzleMessagingRepository {
     return id;
   }
 
-  /** An outbound guest message, queued for `message.deliver`. Staff replies stop the SLA clock and end the automation handover. */
   /** Spec 10 §10.6: a message typed in the guest portal lands as an inbound message on the direct thread. */
   async addInboundGuestMessage(
     threadId: string,
@@ -675,12 +737,18 @@ export class DrizzleMessagingRepository {
         last_message_at = greatest(coalesce(last_message_at, ${sentAt}), ${sentAt}),
         first_response_due_at = case when last_outbound_at is null or last_outbound_at < ${sentAt} then ${due} else first_response_due_at end,
         first_response_at = case when last_outbound_at is null or last_outbound_at < ${sentAt} then null else first_response_at end,
-        automation_handover = true, state = case when state = 'closed' then 'open' else state end,
+        automation_handover = true, state = 'open', state_reason = null,
         snoozed_until = null, updated_at = now()
       where id = ${threadId}`);
     return id;
   }
 
+  /**
+   * An outbound guest message, queued for `message.deliver`. A reply stops the response clock;
+   * one from the team also ends the automation handover, and so does an automatic answer that
+   * left nothing open (`answersAll`). A `holding` message answers nothing, and neither does what
+   * a rule sends at its hour (AUTO-3c): the thread keeps waiting and the clock keeps running.
+   */
   async queueGuestMessage(
     threadId: string,
     m: {
@@ -690,6 +758,10 @@ export class DrizzleMessagingRepository {
       sentAt: string;
       templateId?: string | null;
       automation?: { ruleId: string; version: number; name: string };
+      answersAll?: boolean;
+      holding?: boolean;
+      /** The autopilot decision whose draft the person started from. */
+      draftOf?: string | null;
     },
   ): Promise<string> {
     const id = Id.next();
@@ -707,12 +779,39 @@ export class DrizzleMessagingRepository {
       automationRuleId: m.automation?.ruleId ?? null,
       automationRuleVersion: m.automation?.version ?? null,
       automationRuleName: m.automation?.name ?? null,
+      isHolding: m.holding ?? false,
       sentAt: m.sentAt,
     });
+    if (hasCheckInLink(m.body)) {
+      // messages are sealed, so this is the only moment to see that the guest got the link
+      await this.tx.execute(sql`
+        insert into pre_checkin (booking_id, org_id, link_sent_at)
+        select t.booking_id, t.org_id, ${m.sentAt}::timestamptz from message_thread t
+         where t.id = ${threadId} and t.org_id = ${this.orgId} and t.booking_id is not null
+        on conflict (booking_id) do update set link_sent_at = greatest(pre_checkin.link_sent_at, excluded.link_sent_at)`);
+    }
+    if (m.authorType === "staff") {
+      await new DrizzleAutopilotRepository(this.tx, this.orgId, this.crypto).settleByReply(
+        threadId,
+        {
+          body: m.body,
+          messageId: id,
+          by: m.authorId,
+          nowIso: m.sentAt,
+          draftOf: m.draftOf ?? null,
+        },
+      );
+    }
+    if (m.holding || m.automation) {
+      await this.tx.execute(sql`
+        update message_thread set last_message_at = greatest(coalesce(last_message_at, ${m.sentAt}), ${m.sentAt}), updated_at = now()
+        where id = ${threadId}`);
+      return id;
+    }
     await this.tx.execute(sql`
       update message_thread set last_outbound_at = ${m.sentAt}, last_message_at = greatest(coalesce(last_message_at, ${m.sentAt}), ${m.sentAt}),
         first_response_at = case when first_response_at is null and last_inbound_at is not null then ${m.sentAt} else first_response_at end,
-        automation_handover = case when ${m.authorType === "staff"} then false else automation_handover end,
+        automation_handover = case when ${m.authorType === "staff" || m.answersAll === true} then false else automation_handover end,
         updated_at = now()
       where id = ${threadId}`);
     return id;
@@ -731,11 +830,19 @@ export class DrizzleMessagingRepository {
       guest_name_enc: string | null;
       email_enc: string | null;
       refs: string[] | null;
+      guest_language: string | null;
+      booking_id: string | null;
+      departure_date: string | null;
+      property_title: string;
+      contact_email: string | null;
     }>(
       this.tx,
       sql`select m.id, m.thread_id, t.provider_thread_id, t.provider, t.property_id, m.body_enc, m.attempts, t.guest_name_enc, g.email_enc,
+            coalesce(t.guest_language, g.language) as guest_language, t.booking_id, b.departure_date::text,
+            p.title as property_title, p.settings->'content'->>'email' as contact_email,
             (select array_agg(a.provider_ref) from attachment a where a.message_id = m.id and a.provider_ref is not null) as refs
-          from message m join message_thread t on t.id = m.thread_id left join guest g on g.id = t.guest_id
+          from message m join message_thread t on t.id = m.thread_id join property p on p.id = t.property_id
+          left join guest g on g.id = t.guest_id left join booking b on b.id = t.booking_id
           where m.kind = 'guest_message' and m.direction = 'outbound' and m.delivery_state = 'queued'
           order by m.sent_at asc limit ${limit}`,
     );
@@ -752,6 +859,11 @@ export class DrizzleMessagingRepository {
         attachmentProviderRefs: r.refs ?? [],
         guestEmail: r.email_enc ? await this.crypto.open(r.email_enc) : null,
         guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : "Guest",
+        guestLanguage: r.guest_language,
+        bookingId: r.booking_id,
+        departureDate: r.departure_date,
+        propertyTitle: r.property_title,
+        contactEmail: r.contact_email,
       });
     return out;
   }
@@ -778,11 +890,13 @@ export class DrizzleMessagingRepository {
     threadId: string,
     state: "open" | "closed" | "no_reply_needed",
     reason: string | null,
+    nowIso: string,
   ): Promise<void> {
     await this.tx.execute(sql`
       update message_thread set state = ${state}, state_reason = ${reason},
+        closed_at = ${state === "open" ? null : nowIso}::timestamptz,
         automation_handover = case when ${state !== "open"} then false else automation_handover end,
-        first_response_at = case when ${state === "no_reply_needed"} and first_response_at is null then now() else first_response_at end,
+        first_response_at = case when ${state === "no_reply_needed"} and first_response_at is null then ${nowIso}::timestamptz else first_response_at end,
         updated_at = now() where id = ${threadId}`);
   }
 
@@ -893,6 +1007,31 @@ export class DrizzleMessagingRepository {
     createdBy: string;
   }): Promise<string> {
     const id = t.id ?? Id.next();
+    // a message is all the texts of one name: a new name goes to every language it is written in
+    const [clash] = await rawRows<{ id: string }>(
+      this.tx,
+      sql`select there.id from message_template there
+          where there.org_id = ${this.orgId} and there.name = ${t.name}
+            and there.archived_at is null and there.id <> ${id}
+            and (there.locale = ${t.locale} or exists (
+              select 1 from message_template mine
+              join message_template sibling on sibling.org_id = mine.org_id
+                and sibling.name = mine.name and sibling.archived_at is null
+              where mine.id = ${id} and mine.name <> ${t.name}
+                and sibling.id <> ${id} and sibling.locale = there.locale))
+          limit 1`,
+    );
+    if (clash)
+      throw new DomainError("template_exists", "This message has a text in this language already", {
+        id: clash.id,
+      });
+    await this.tx.execute(
+      sql`update message_template sibling set name = ${t.name}, updated_at = now()
+          from message_template mine
+          where mine.id = ${id} and mine.org_id = ${this.orgId} and mine.name <> ${t.name}
+            and sibling.org_id = mine.org_id and sibling.name = mine.name
+            and sibling.archived_at is null and sibling.id <> mine.id`,
+    );
     await this.tx
       .insert(s.messageTemplate)
       .values({
@@ -925,6 +1064,24 @@ export class DrizzleMessagingRepository {
   async archiveTemplate(id: string): Promise<void> {
     await this.tx.execute(
       sql`update message_template set archived_at = now() where id = ${id} and org_id = ${this.orgId}`,
+    );
+    // what sent it goes on with the same message in another language,
+    await this.tx.execute(
+      sql`update automation_rule r set template_id = other.id, updated_at = now()
+          from message_template gone
+          cross join lateral (
+            select t.id from message_template t
+            where t.org_id = gone.org_id and t.name = gone.name and t.archived_at is null
+            order by (t.locale = 'en') desc, t.created_at, t.id
+            limit 1
+          ) other
+          where gone.id = ${id} and gone.org_id = ${this.orgId}
+            and r.template_id = gone.id and r.org_id = gone.org_id`,
+    );
+    // and stops when that was the last one: a rule without words fails for every guest
+    await this.tx.execute(
+      sql`update automation_rule set enabled = false, updated_at = now()
+          where template_id = ${id} and org_id = ${this.orgId} and enabled`,
     );
   }
 
@@ -1041,7 +1198,24 @@ export class DrizzleMessagingRepository {
     today: string,
     pastDays: number,
     futureDays: number,
+    /** Stays that were booked or changed since then, however far away they are. */
+    touchedSince: string,
   ): Promise<AutomationBooking[]> {
+    return this.automationBookings(
+      sql`(b.departure_date >= (${today}::date - ${pastDays}::int) and b.arrival_date <= (${today}::date + ${futureDays}::int)
+           or b.created_at >= ${touchedSince} or b.updated_at >= ${touchedSince})`,
+    );
+  }
+
+  /** The conversation of one booking, opened if the guest never wrote; null when it has no property yet. */
+  async threadOf(bookingId: string): Promise<string | null> {
+    const existing = await this.threadForBooking(bookingId);
+    if (existing) return existing.id;
+    const [b] = await this.automationBookings(sql`b.id = ${bookingId}`);
+    return b ? this.ensureThreadForBooking(b) : null;
+  }
+
+  private async automationBookings(where: SQL): Promise<AutomationBooking[]> {
     const rows = await rawRows<{
       id: string;
       channex_booking_id: string;
@@ -1064,8 +1238,7 @@ export class DrizzleMessagingRepository {
             coalesce(b.last_revision_inserted_at, b.updated_at::text) as updated_at, ss.checked_in_at::text
           from booking b join property p on p.id = b.property_id
           left join stay_state ss on ss.booking_id = b.id
-          where b.mapping_state = 'mapped' and p.archived_at is null
-            and b.departure_date >= (${today}::date - ${pastDays}::int) and b.arrival_date <= (${today}::date + ${futureDays}::int)`,
+          where b.mapping_state = 'mapped' and p.archived_at is null and ${where}`,
     );
     return rows.map((r) => ({
       bookingId: r.id,
@@ -1140,6 +1313,7 @@ export class DrizzleMessagingRepository {
   }
 
   /** AUTO-2 inputs: automated messages already sent (or queued) on the thread today and in total. */
+  /** What rules have sent here; an answer of the autopilot is not one of them. */
   async automationCounts(
     threadId: string,
     localDate: string,
@@ -1148,38 +1322,22 @@ export class DrizzleMessagingRepository {
     const [r] = await rawRows<{ today: number; stay: number }>(
       this.tx,
       sql`select count(*) filter (where (sent_at at time zone ${timezone})::date = ${localDate}::date)::int as today, count(*)::int as stay
-          from message where thread_id = ${threadId} and author_type = 'automation' and kind = 'guest_message' and delivery_state <> 'failed'`,
+          from message where thread_id = ${threadId} and automation_rule_id is not null and kind = 'guest_message' and delivery_state <> 'failed'`,
     );
     return { today: r?.today ?? 0, stay: r?.stay ?? 0 };
   }
 
-  async accessCredentialFor(bookingId: string): Promise<{
-    id: string;
-    validFrom: string;
-    validTo: string;
-    masked: string;
-    valueEnc: string;
-  } | null> {
-    const [r] = await rawRows<{
-      id: string;
-      valid_from: string;
-      valid_to: string;
-      value_masked: string;
-      value_enc: string;
-    }>(
+  /** Since when the code of each stay works. Asked once a minute, so it is one question for all of them. */
+  async accessCredentials(
+    bookingIds: string[],
+  ): Promise<ReadonlyMap<string, { id: string; validFrom: string }>> {
+    if (bookingIds.length === 0) return new Map<string, { id: string; validFrom: string }>();
+    const rows = await rawRows<{ bookingId: string; id: string; validFrom: string }>(
       this.tx,
-      sql`select id, valid_from::text, valid_to::text, value_masked, value_enc from access_credential
-          where booking_id = ${bookingId} and revoked_at is null order by issued_at desc limit 1`,
+      sql`select distinct on (booking_id) booking_id as "bookingId", id, valid_from::text as "validFrom" from access_credential
+          where ${inArray(s.accessCredential.bookingId, bookingIds)} and revoked_at is null order by booking_id, issued_at desc`,
     );
-    return r
-      ? {
-          id: r.id,
-          validFrom: r.valid_from,
-          validTo: r.valid_to,
-          masked: r.value_masked,
-          valueEnc: r.value_enc,
-        }
-      : null;
+    return new Map(rows.map((r) => [r.bookingId, { id: r.id, validFrom: r.validFrom }]));
   }
 
   /** The access-window automation delivered the code (spec 08 §8.4 delivery state). */
@@ -1236,6 +1394,18 @@ export class DrizzleMessagingRepository {
         lastInboundAt: r.last_inbound_at,
       });
     return out;
+  }
+
+  /** Which of these have run already. */
+  async haveRun(dedupeKeys: string[]): Promise<ReadonlySet<string>> {
+    if (dedupeKeys.length === 0) return new Set<string>();
+    const rows = await this.tx
+      .select({ key: s.automationRun.dedupeKey })
+      .from(s.automationRun)
+      .where(
+        and(eq(s.automationRun.orgId, this.orgId), inArray(s.automationRun.dedupeKey, dedupeKeys)),
+      );
+    return new Set(rows.map((r) => r.key));
   }
 
   async hasRun(dedupeKey: string): Promise<boolean> {
@@ -1306,6 +1476,7 @@ export class DrizzleMessagingRepository {
       ruleName: string;
       ruleVersion: number;
       propertyTitle: string;
+      timezone: string;
       bookingId: string | null;
       state: string;
       reason: string | null;
@@ -1318,6 +1489,7 @@ export class DrizzleMessagingRepository {
       rule_name: string;
       rule_version: number;
       property_title: string;
+      timezone: string;
       booking_id: string | null;
       state: string;
       reason: string | null;
@@ -1325,7 +1497,7 @@ export class DrizzleMessagingRepository {
       executed_at: string;
     }>(
       this.tx,
-      sql`select ar.id, r.name as rule_name, ar.rule_version, p.title as property_title, ar.booking_id, ar.state, ar.reason, ar.scheduled_for::text, ar.executed_at::text
+      sql`select ar.id, r.name as rule_name, ar.rule_version, p.title as property_title, p.timezone, ar.booking_id, ar.state, ar.reason, ar.scheduled_for::text, ar.executed_at::text
           from automation_run ar join automation_rule r on r.id = ar.rule_id join property p on p.id = ar.property_id
           where ar.org_id = ${this.orgId} order by ar.executed_at desc limit ${limit}`,
     );
@@ -1334,6 +1506,7 @@ export class DrizzleMessagingRepository {
       ruleName: r.rule_name,
       ruleVersion: r.rule_version,
       propertyTitle: r.property_title,
+      timezone: r.timezone,
       bookingId: r.booking_id,
       state: r.state,
       reason: r.reason,
@@ -1343,11 +1516,16 @@ export class DrizzleMessagingRepository {
   }
 
   /** Everything a template can interpolate for a booking (spec 09 §9.3), PII opened here only. */
-  async templateContext(bookingId: string): Promise<TemplateContext | null> {
+  /**
+   * What a text to this guest can say. `held` leaves out how to get in, while that waits for
+   * the online check-in (spec 10 §10.6a).
+   */
+  async templateContext(bookingId: string, held = false): Promise<TemplateContext | null> {
     const [b] = await rawRows<{
       arrival_date: string;
       departure_date: string;
       total_amount_minor: number;
+      due_minor: number;
       currency: string;
       ota_reservation_code: string | null;
       channex_booking_id: string;
@@ -1357,6 +1535,7 @@ export class DrizzleMessagingRepository {
       language: string | null;
       property_title: string;
       address: Record<string, string>;
+      timezone: string;
       settings: Record<string, unknown>;
       unit_name: string | null;
       unit_access: Record<string, string> | null;
@@ -1364,12 +1543,20 @@ export class DrizzleMessagingRepository {
       code_enc: string | null;
       valid_from: string | null;
       valid_to: string | null;
+      check_in: string | null;
+      check_out: string | null;
     }>(
       this.tx,
-      sql`select b.arrival_date::text, b.departure_date::text, b.total_amount_minor, b.currency, b.ota_reservation_code, b.channex_booking_id,
-            p.id as property_id, g.name_enc, g.surname_enc, g.language, p.title as property_title, p.address, p.settings,
+      sql`select b.arrival_date::text, b.departure_date::text, b.total_amount_minor, ${BOOKING_DUE}::bigint as due_minor, b.currency, b.ota_reservation_code, b.channex_booking_id,
+            p.id as property_id, g.name_enc, g.surname_enc, g.language, p.title as property_title, p.address, p.timezone, p.settings,
             u.name as unit_name, u.access as unit_access, u.attributes as unit_attributes,
-            ac.value_enc as code_enc, ac.valid_from::text, ac.valid_to::text
+            ac.value_enc as code_enc,
+            to_char(ac.valid_from at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as valid_from,
+            to_char(ac.valid_to at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as valid_to,
+            coalesce(${AGREED_TIME("early_check_in", sql`b.id`, sql`b.arrival_date`)},
+              (select pol.check_in_time from policy pol where pol.property_id = p.id order by pol.id limit 1)) as check_in,
+            coalesce(${AGREED_TIME("late_check_out", sql`b.id`, sql`b.departure_date`)},
+              (select pol.check_out_time from policy pol where pol.property_id = p.id order by pol.id limit 1)) as check_out
           from booking b join property p on p.id = b.property_id
           left join guest g on g.id = b.guest_id
           left join booking_room br on br.booking_id = b.id
@@ -1381,27 +1568,32 @@ export class DrizzleMessagingRepository {
     const nights = Math.round(
       (Date.parse(b.departure_date) - Date.parse(b.arrival_date)) / 86_400_000,
     );
-    const money = (minor: number) => `${(minor / 100).toFixed(2)} ${b.currency}`;
+    const money = (minor: number) => Money.of(minor, b.currency).toString();
+    // what we owe the guest is not a balance to pay
+    const dueMinor = Math.max(0, Number(b.due_minor));
     const access = b.unit_access ?? {};
     const attrs = b.unit_attributes ?? {};
-    const settings = b.settings;
+    const phone = listingPhone(b.settings);
     // The guest guide as `{{guide.*}}` (spec 10 §10.6b). Only a published guide feeds a
     // template: GUIDE-1 holds whether the words reach the guest through the portal or a
     // message. The guest's own language first, then the org's fallback.
-    const guide = guestGuideVariables(
-      (
-        await rawRows<{ locale: string; sections: GuideSection[]; published: boolean }>(
-          this.tx,
-          sql`select locale, sections, published from property_guide where property_id = ${b.property_id}`,
-        )
-      ).map((g): PropertyGuide => ({
-        propertyId: b.property_id,
-        locale: g.locale,
-        sections: normaliseSections(g.sections),
-        published: g.published,
-        updatedAt: null,
-      })),
-      b.language,
+    const guides = (
+      await rawRows<{ locale: string; sections: GuideSection[]; published: boolean }>(
+        this.tx,
+        sql`select locale, sections, published from property_guide where property_id = ${b.property_id}`,
+      )
+    ).map((g): PropertyGuide => ({
+      propertyId: b.property_id,
+      locale: g.locale,
+      sections: normaliseSections(g.sections),
+      published: g.published,
+      updatedAt: null,
+    }));
+    const kept = new Set(held ? wayInVariables(guides) : []);
+    const guide = Object.fromEntries(
+      Object.entries(guestGuideVariables(guides, b.language)).filter(
+        ([key]) => !kept.has(`guide.${key}`),
+      ),
     );
     const ctx: TemplateContext = {
       guest: {
@@ -1414,33 +1606,34 @@ export class DrizzleMessagingRepository {
         departure: b.departure_date,
         nights,
         total: money(Number(b.total_amount_minor)),
+        balance: money(dueMinor),
         reference: b.ota_reservation_code ?? b.channex_booking_id,
       },
       unit: {
         ...(b.unit_name ? { name: b.unit_name } : {}),
         ...(attrs.wifi_name ? { wifi_name: attrs.wifi_name } : {}),
         ...(attrs.wifi_password ? { wifi_password: attrs.wifi_password } : {}),
-        ...(access.instructions ? { access_instructions: access.instructions } : {}),
+        ...(access.instructions && !held ? { access_instructions: access.instructions } : {}),
       },
       property: {
         name: b.property_title,
-        address: Object.values(b.address).filter(Boolean).join(", "),
-        ...(typeof settings.check_in_time === "string"
-          ? { check_in_time: settings.check_in_time }
-          : {}),
-        ...(typeof settings.check_out_time === "string"
-          ? { check_out_time: settings.check_out_time }
-          : {}),
-        ...(typeof settings.contact_phone === "string"
-          ? { contact_phone: settings.contact_phone }
-          : {}),
+        address: addressLine(b.address),
+        ...(b.check_in ? { check_in_time: b.check_in } : {}),
+        ...(b.check_out ? { check_out_time: b.check_out } : {}),
+        ...(phone ? { contact_phone: phone } : {}),
       },
       access: {
-        ...(b.code_enc ? { code: await this.crypto.open(b.code_enc) } : {}),
+        ...(b.code_enc && !held ? { code: await this.crypto.open(b.code_enc) } : {}),
         ...(b.valid_from ? { valid_from: b.valid_from } : {}),
         ...(b.valid_to ? { valid_to: b.valid_to } : {}),
       },
       ...(Object.keys(guide).length > 0 ? { guide } : {}),
+      facts: {
+        totalMinor: Number(b.total_amount_minor),
+        dueMinor,
+        currency: b.currency,
+        timezone: b.timezone,
+      },
     };
     return ctx;
   }
@@ -1818,8 +2011,7 @@ export class DrizzleMessagingRepository {
           sql`select id from booking where property_id = ${propertyId} and channex_booking_id = ${e.bookingId}`,
         )
       : [];
-    const respondBy =
-      e.details.respondBy ?? (e.details.checkIn ? `${e.details.checkIn}T23:59:59.000Z` : null);
+    const respondBy = answerBy(e);
     const remoteState = e.resolved ? requestOutcome(e.resolution ?? e.status) : "open";
     const rows = await this.tx
       .insert(s.bookingRequest)
@@ -1870,6 +2062,14 @@ export class DrizzleMessagingRepository {
         order by (r.state = 'open') desc, r.respond_by asc nulls last, r.provider_inserted_at desc limit 200`,
     );
     return Promise.all(rows.map((r) => this.requestRow(r)));
+  }
+
+  /** The requests somebody can still answer, the one that lapses first in front. */
+  async requestsWaiting(nowIso: string): Promise<BookingRequestRow[]> {
+    const now = Date.parse(nowIso);
+    return (await this.listRequests()).filter(
+      (r) => r.state === "open" && (r.respondBy === null || Date.parse(r.respondBy) > now),
+    );
   }
 
   async request(id: string): Promise<BookingRequestRow | null> {
@@ -1955,7 +2155,31 @@ export class DrizzleMessagingRepository {
       guestName:
         r.details?.guestName ??
         (r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : null),
+      timezone: r.timezone,
+      free: r.free,
+      now: r.now,
     };
+  }
+
+  /** What the guest wrote last, by conversation. */
+  async guestWords(threadIds: string[]): Promise<Record<string, string>> {
+    if (threadIds.length === 0) return {};
+    const rows = await this.tx
+      .selectDistinctOn([s.message.threadId], { id: s.message.threadId, body: s.message.bodyEnc })
+      .from(s.message)
+      .where(
+        and(
+          eq(s.message.orgId, this.orgId),
+          inArray(s.message.threadId, threadIds),
+          eq(s.message.authorType, "guest"),
+        ),
+      )
+      .orderBy(s.message.threadId, desc(s.message.sentAt));
+    return Object.fromEntries(
+      await Promise.all(
+        rows.map(async (r) => [r.id, await this.crypto.open(r.body)] as [string, string]),
+      ),
+    );
   }
 
   async users(): Promise<Array<{ id: string; name: string }>> {

@@ -1,8 +1,10 @@
 "use client";
 
-import { useActionState, useEffect, useId, useState, useTransition } from "react";
+import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import type { MessageTemplate, ReplyDraft, ReplyPhrases } from "@pms/core";
-import { Alert, Select, SubmitButton, Textarea, announce, cn } from "@/components/ui";
+import { AutopilotIcon } from "@/components/autopilot-bubbles";
+import Link from "@/components/link";
+import { Alert, Button, Select, SubmitButton, Textarea, announce, cn } from "@/components/ui";
 import {
   addNoteAction,
   previewTemplateAction,
@@ -25,6 +27,10 @@ interface Props {
   replyPhrases: ReplyPhrases;
   /** True when the thread has something from the guest to answer. */
   canSuggest: boolean;
+  /** What the autopilot left for a person (spec 09 §9.11, AP-5): a draft, a part of one, or a reason. */
+  autopilot: AutopilotOffer | null;
+  /** A letter another page prepared (spec 08 §8.11a): in the box, for a person to read and send. */
+  letter: { text: string; note: string } | null;
   labels: {
     replyMode: string;
     noteMode: string;
@@ -38,6 +44,8 @@ interface Props {
     preview: string;
     noteHint: string;
     missing: string;
+    /** Why "{{access.code}}" is still in the text: it waits for the online check-in. */
+    waits: string;
     switchConfirm: string;
     suggest: string;
     suggesting: string;
@@ -50,6 +58,19 @@ interface Props {
     guideLink: string;
     draftNote: string;
   };
+}
+
+export interface AutopilotOffer {
+  decisionId: string;
+  /** "Left to you" or "A draft is ready below". */
+  title: string;
+  /** Why it did not send this itself, or what the draft was made from. */
+  lines: string[];
+  body: string | null;
+  /** `null` fills the box straight away; a label waits for a click, because it is only part of an answer. */
+  useLabel: string | null;
+  /** Where the missing answer is written down. */
+  link: { href: string; label: string } | null;
 }
 
 const initial: ComposerState = {};
@@ -74,12 +95,51 @@ export function Composer(p: Props) {
   const [text, setText] = useState("");
   const [templateId, setTemplateId] = useState("");
   const [missing, setMissing] = useState<string[]>([]);
+  const [waits, setWaits] = useState(false);
   const [draft, setDraft] = useState<ReplyDraft | null>(null);
+  /** The autopilot's draft in the box, and the last one offered: each fills the box once. */
+  const [draftOf, setDraftOf] = useState("");
+  const [offered, setOffered] = useState("");
+  const [lettered, setLettered] = useState("");
+  const [isLetter, setIsLetter] = useState(false);
   const [pending, start] = useTransition();
   const [suggesting, startSuggest] = useTransition();
   const [sent, sendAction] = useActionState(sendReplyFormAction, initial);
   const [noted, noteAction] = useActionState(addNoteAction, initial);
   const noteHintId = useId();
+
+  // somebody came here to send this letter; the autopilot's draft can wait for the next look
+  const offer = p.letter ? null : p.autopilot;
+  const useOffer = () => {
+    if (!offer?.body) return;
+    setText(offer.body);
+    setDraftOf(offer.decisionId);
+    setTemplateId("");
+    setMissing([]);
+    setWaits(false);
+    setDraft(null);
+  };
+  if (p.letter && lettered !== p.letter.text) {
+    setLettered(p.letter.text);
+    if (text === "") {
+      setText(p.letter.text);
+      setIsLetter(true);
+    }
+  }
+  // they came here for the letter, and the box is at the foot of the conversation
+  const box = useRef<HTMLFormElement>(null);
+  const hasLetter = p.letter !== null;
+  useEffect(() => {
+    if (hasLetter) box.current?.scrollIntoView({ block: "center" });
+  }, [hasLetter]);
+  // never over something a person has typed
+  if (offer?.body && offer.useLabel === null && offered !== offer.decisionId) {
+    setOffered(offer.decisionId);
+    if (text === "") {
+      setText(offer.body);
+      setDraftOf(offer.decisionId);
+    }
+  }
 
   // clear the box only after the server said yes; a failed send keeps the text
   useEffect(() => {
@@ -88,7 +148,16 @@ export function Composer(p: Props) {
       setText("");
       setTemplateId("");
       setMissing([]);
+      setWaits(false);
       setDraft(null);
+      setDraftOf("");
+      setIsLetter(false);
+      // sent once: loading the page again does not put the letter back into the box
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("offer")) {
+        url.searchParams.delete("offer");
+        window.history.replaceState(null, "", url);
+      }
     }, 0);
     return () => clearTimeout(h);
   }, [sent]);
@@ -114,7 +183,9 @@ export function Composer(p: Props) {
       if (r) {
         setText(r.text);
         setMissing(r.missing);
+        setWaits(r.held);
         setDraft(null);
+        setDraftOf("");
       }
     });
   };
@@ -130,7 +201,11 @@ export function Composer(p: Props) {
       setDraft(r);
       setTemplateId("");
       setMissing([]);
-      if (r.body.trim()) setText(r.body);
+      setWaits(false);
+      if (r.body.trim()) {
+        setText(r.body);
+        setDraftOf("");
+      }
       // the draft lands without moving focus; say so (WCAG 4.1.3)
       announce(
         `${r.origin === "llm" ? p.labels.draftedByModel : p.labels.draftedFromGuide} ${p.labels.draftReady}`,
@@ -151,7 +226,8 @@ export function Composer(p: Props) {
     );
   return (
     <div className="flex flex-col gap-2.5" data-testid="composer" data-mode={mode}>
-      <div className="flex flex-wrap items-center gap-2">
+      {/* one line on a phone, to swipe along: the room is for the conversation */}
+      <div className="scrollbar-none flex items-center gap-2 *:shrink-0 max-lg:-mx-4 max-lg:overflow-x-auto max-lg:px-4 max-lg:py-0.5 lg:flex-wrap">
         {p.canSend ? (
           <button
             type="button"
@@ -216,10 +292,27 @@ export function Composer(p: Props) {
         ) : null}
       </div>
       {mode === "guest" ? (
-        <form action={sendAction} className="flex flex-col gap-2.5" data-testid="guest-composer">
+        <form
+          ref={box}
+          action={sendAction}
+          className="flex flex-col gap-2.5"
+          data-testid="guest-composer"
+        >
           <input type="hidden" name="threadId" value={p.threadId} />
           <input type="hidden" name="propertyId" value={p.propertyId} />
           <input type="hidden" name="templateId" value={templateId} />
+          <input type="hidden" name="draftOf" value={draftOf} />
+          {isLetter && p.letter && text.trim() !== "" ? (
+            <p
+              className="rounded-xl border border-accent/30 bg-selected px-3 py-2.5 text-[13px]"
+              data-testid="letter-note"
+            >
+              {p.letter.note}
+            </p>
+          ) : null}
+          {offer && !draft ? (
+            <OfferNote offer={offer} inBox={draftOf === offer.decisionId} onUse={useOffer} />
+          ) : null}
           {pending ? (
             <p className="text-xs text-muted" role="status">
               {p.labels.preview}
@@ -228,6 +321,15 @@ export function Composer(p: Props) {
           {missing.length ? (
             <p className="text-xs text-danger" data-testid="missing-vars">
               {p.labels.missing}: {missing.join(", ")}
+            </p>
+          ) : null}
+          {waits ? (
+            <p
+              className="rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground"
+              role="status"
+              data-testid="text-waits"
+            >
+              {p.labels.waits}
             </p>
           ) : null}
           {draft ? (
@@ -268,10 +370,18 @@ export function Composer(p: Props) {
           ) : null}
           <Textarea
             name="body"
+            // the language of the answer, once there is one
+            dir={text ? "auto" : undefined}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={submitOnModEnter}
-            rows={4}
+            rows={isLetter ? 9 : 4}
+            // small on a phone until somebody writes in it
+            className={
+              isLetter
+                ? undefined
+                : "max-lg:not-focus:placeholder-shown:h-12 max-lg:not-focus:placeholder-shown:min-h-0"
+            }
             required
             aria-label={p.labels.replyMode}
             data-testid="guest-body"
@@ -297,6 +407,8 @@ export function Composer(p: Props) {
           </p>
           <Textarea
             name="body"
+            // the language of the answer, once there is one
+            dir={text ? "auto" : undefined}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={submitOnModEnter}
@@ -314,6 +426,54 @@ export function Composer(p: Props) {
           </div>
         </form>
       )}
+    </div>
+  );
+}
+
+/** Why this message is still here, in one line, and what the autopilot has ready for it. */
+function OfferNote({
+  offer,
+  inBox,
+  onUse,
+}: {
+  offer: AutopilotOffer;
+  inBox: boolean;
+  onUse: () => void;
+}) {
+  const ready = offer.body !== null && offer.useLabel === null;
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2.5 text-[13px]",
+        ready ? "border-accent/30 bg-selected" : "border-border bg-surface-secondary",
+      )}
+      data-testid="autopilot-offer"
+      data-ready={ready ? "1" : "0"}
+    >
+      <AutopilotIcon
+        name={ready ? "draft" : "person"}
+        size={16}
+        className={ready ? "text-accent" : "text-muted"}
+      />
+      <p className="min-w-0 flex-1 basis-56">
+        <strong className="font-semibold">{offer.title}</strong>
+        {offer.lines.length > 0 ? (
+          <span className="text-muted"> · {offer.lines.join(" ")}</span>
+        ) : null}
+        {offer.link ? (
+          <>
+            {" "}
+            <Link href={offer.link.href} className="font-semibold text-accent hover:underline">
+              {offer.link.label}
+            </Link>
+          </>
+        ) : null}
+      </p>
+      {offer.body && offer.useLabel && !inBox ? (
+        <Button size="sm" variant="secondary" onClick={onUse} data-testid="autopilot-use-part">
+          {offer.useLabel}
+        </Button>
+      ) : null}
     </div>
   );
 }

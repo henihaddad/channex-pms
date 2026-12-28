@@ -77,6 +77,15 @@ export interface StatementExpense {
   hasReceipt: boolean;
 }
 
+/**
+ * An expense that was approved after the statement of its own month had gone out. It is billed on the
+ * next one, under the terms of the day it was made on.
+ */
+export interface LateExpense extends StatementExpense {
+  version: number;
+  rule: DeductibleRule;
+}
+
 export interface OwnerStayNight {
   blockId: string;
   date: string;
@@ -91,6 +100,8 @@ export interface StatementAdjustment {
   amountMinor: number;
   originStatementId: string | null;
   originBookingId: string | null;
+  /** What the amount is made of (STMT-1). */
+  detail?: Record<string, string | number | boolean | null>;
 }
 
 export interface StatementInput {
@@ -100,8 +111,11 @@ export interface StatementInput {
   segments: AgreementTerms[];
   nights: StatementNight[];
   expenses: StatementExpense[];
+  lateExpenses: LateExpense[];
   ownerStays: OwnerStayNight[];
   adjustments: StatementAdjustment[];
+  /** What earlier statements said was carried forward and none has taken up yet; below zero, the owner owes it. */
+  openingBalanceMinor: number;
   /** Hold-back retained on the previous statement, released now (PAY-3). */
   holdBackReleasedMinor: number;
   /** Owner-stay nights already used this calendar year before the period. */
@@ -109,6 +123,7 @@ export interface StatementInput {
 }
 
 export type StatementLineKind =
+  | "balance_forward"
   | "booking_revenue"
   | "ota_commission"
   | "withheld_tax"
@@ -146,6 +161,8 @@ export interface StatementSegmentSummary {
 }
 
 export interface StatementTotals {
+  /** Brought over from earlier statements that were not paid out. */
+  openingBalance: number;
   grossRevenue: number;
   otaCommission: number;
   withheldTax: number;
@@ -160,8 +177,9 @@ export interface StatementTotals {
   holdBackReleased: number;
   /** Sum of every line: what the owner is owed for the period. */
   netDue: number;
-  /** What is paid now: net due, or zero when below the agreement's minimum (carried forward). */
+  /** What is paid now: net due, or zero when that is below the agreement's minimum or below nothing. */
   payable: number;
+  /** What was not paid now and opens the next statement (PAY-3); below zero when the owner owes it. */
   carriedForward: number;
   estimatedCommissionNights: number;
 }

@@ -1,4 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
+import { May } from "@/components/doors";
 import {
   Card,
   Chip,
@@ -58,34 +59,37 @@ export default async function UnmappedPage() {
                 rate: b.rooms[0]?.otaRateCode ?? "?",
               })}
             </p>
-            <form action={resolveUnmappedAction} className="mt-2 flex flex-wrap items-end gap-2">
-              <input type="hidden" name="bookingId" value={b.id} />
-              <input type="hidden" name="propertyId" value={b.propertyId} />
-              <Select
-                name="pick"
-                id={`pick-${b.id}`}
-                label={t("roomAndRate")}
-                className="max-w-md"
-                defaultValue={
-                  b.suggestions[0]
-                    ? `${b.suggestions[0].roomTypeId}|${b.suggestions[0].ratePlanId}`
-                    : ""
-                }
-                size="sm"
-              >
-                {b.suggestions.map((s) => (
-                  <option key={s.ratePlanId} value={`${s.roomTypeId}|${s.ratePlanId}`}>
-                    {s.roomTypeTitle} / {s.ratePlanTitle}
-                  </option>
-                ))}
-              </Select>
-              <input type="hidden" name="roomTypeId" value={b.suggestions[0]?.roomTypeId ?? ""} />
-              <input type="hidden" name="ratePlanId" value={b.suggestions[0]?.ratePlanId ?? ""} />
-              <SubmitButton testId="resolve" size="sm">
-                {t("resolve")}
-              </SubmitButton>
-              <span className="text-xs text-muted">{t("thenFixMapping")}</span>
-            </form>
+            <May do="booking:resolve_unmapped">
+              {" "}
+              <form action={resolveUnmappedAction} className="mt-2 flex flex-wrap items-end gap-2">
+                <input type="hidden" name="bookingId" value={b.id} />
+                <input type="hidden" name="propertyId" value={b.propertyId} />
+                <Select
+                  name="pick"
+                  id={`pick-${b.id}`}
+                  label={t("roomAndRate")}
+                  className="max-w-md"
+                  defaultValue={
+                    b.suggestions[0]
+                      ? `${b.suggestions[0].roomTypeId}|${b.suggestions[0].ratePlanId}`
+                      : ""
+                  }
+                  size="sm"
+                >
+                  {b.suggestions.map((s) => (
+                    <option key={s.ratePlanId} value={`${s.roomTypeId}|${s.ratePlanId}`}>
+                      {s.roomTypeTitle} / {s.ratePlanTitle}
+                    </option>
+                  ))}
+                </Select>
+                <input type="hidden" name="roomTypeId" value={b.suggestions[0]?.roomTypeId ?? ""} />
+                <input type="hidden" name="ratePlanId" value={b.suggestions[0]?.ratePlanId ?? ""} />
+                <SubmitButton testId="resolve" size="sm">
+                  {t("resolve")}
+                </SubmitButton>
+                <span className="text-xs text-muted">{t("thenFixMapping")}</span>
+              </form>
+            </May>
           </div>
         ))}
       </Card>

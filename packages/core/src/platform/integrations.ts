@@ -73,12 +73,13 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
   {
     key: "ical",
     group: "distribution",
-    name: "iCal export",
+    name: "Calendar links (iCal)",
     summary:
-      "A read-only feed of each property's closed nights for any site that only reads iCal. Import from iCal is not built: Channex carries the channels that matter.",
-    status: "partial",
-    href: "/channels",
-    spec: "05 CX-9",
+      "For any site without a connection: nights booked there close here, and nights booked here close there. Read every ten minutes, checked for double bookings after every reading.",
+    status: "built",
+    href: "/channels/calendars",
+    port: "CalendarReader",
+    spec: "06 §6.7a",
   },
   {
     key: "stripe_payments",

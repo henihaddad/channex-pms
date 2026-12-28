@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { confirmAction, type ConfirmState } from "../../../book.actions";
 import { Alert, Button, Field, TextareaField } from "@/components/ui";
 import { CardChallenge, CardField } from "@/components/card-field";
+import { HostedPayment, ResumeOnReturn } from "@/components/hosted-payment";
 
 const FORM_ID = "checkout-form";
 
@@ -26,36 +27,6 @@ type Guest = {
   requests?: string | null;
   consent?: boolean;
 };
-
-/**
- * Whop's hosted checkout (ADR-0014): the guest is sent to pay there. On the way out the page
- * goes by itself; the button is the way back in when the guest returns without having paid.
- */
-function HostedPayment({ url, go, label }: { url: string; go: boolean; label: string }) {
-  useEffect(() => {
-    if (go) window.location.assign(url);
-  }, [go, url]);
-  return (
-    <a
-      href={url}
-      className="inline-flex h-12 items-center justify-center rounded-xl bg-accent px-5 text-base font-semibold text-accent-foreground"
-      data-testid="continue-to-payment"
-    >
-      {label}
-    </a>
-  );
-}
-
-/** Back from the hosted checkout: confirm again once, so the server reads what was paid. */
-function ResumeOnReturn({ formId }: { formId: string }) {
-  const sent = useRef(false);
-  useEffect(() => {
-    if (sent.current) return;
-    sent.current = true;
-    (document.getElementById(formId) as HTMLFormElement | null)?.requestSubmit();
-  }, [formId]);
-  return null;
-}
 
 /**
  * One form, one idempotency key (BE-6): a double click sends the same key twice and
@@ -193,15 +164,18 @@ export function CheckoutForm({
                 placeholder={labels.requestsPlaceholder}
                 defaultValue={g?.requests ?? undefined}
               />
-              <label className="inline-flex items-center gap-2.5 text-[13px] text-muted">
-                <input
-                  type="checkbox"
-                  name="consent"
-                  defaultChecked={g?.consent ?? false}
-                  className="size-4 accent-accent"
-                />
-                {labels.consent}
-              </label>
+              {/* an offer has a reminder of its own, so there is nothing to agree to */}
+              {labels.consent ? (
+                <label className="inline-flex items-center gap-2.5 text-[13px] text-muted">
+                  <input
+                    type="checkbox"
+                    name="consent"
+                    defaultChecked={g?.consent ?? false}
+                    className="size-4 accent-accent"
+                  />
+                  {labels.consent}
+                </label>
+              ) : null}
             </div>
           </Section>
           <Section title={needsPayment ? labels.payment : undefined}>

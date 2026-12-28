@@ -5,7 +5,7 @@ import { z } from "zod";
 import { Id, type ExpenseCategory } from "@pms/core";
 import {
   DrizzleIdentityRepository,
-  DrizzleMessagingRepository,
+  DrizzleOwnerCorrectionsRepository,
   enqueueOutbox,
   rawRows,
   sql,
@@ -15,25 +15,45 @@ import {
   type PayoutRow,
   type StatementLineRow,
   type StatementRow,
+  type WrittenLine,
 } from "@pms/db";
-import { generateDueStatements, generateStatement, initiatePayout, sendStatement } from "@pms/jobs";
+import {
+  approveStatements,
+  generateDueStatements,
+  generateStatement,
+  initiatePayout,
+  sendStatement,
+  sendStatements,
+  takeBackStatementLine,
+  writeStatementLine,
+  type OwnerDeps,
+} from "@pms/jobs";
+import { portfolioToday } from "@/server/today";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
 import { container } from "@/server/container";
+import { EXPENSE_CATEGORIES } from "@/lib/agreement-terms";
+import { decimalToMinor } from "@/lib/amounts";
+import { isId } from "@/lib/from-address";
 import { HttpProblem } from "@/server/errors";
 import { identity } from "@/server/auth-flows";
-import { EXPENSE_CATEGORIES, owners, propertyCurrency, termsFromForm } from "@/server/owners";
+import {
+  ownerConversation,
+  owners,
+  propertyCurrency,
+  saveAgreement,
+  type AgreementProblem,
+} from "@/server/owners";
 
 const org = { scope: "organization" as const };
-/** Driver errors wrap the database message in `cause`; read the whole chain. */
-const errorChain = (e: unknown): string => {
-  let out = "";
-  let cur: unknown = e;
-  for (let i = 0; i < 5 && cur instanceof Error; i++) {
-    out += ` ${cur.message}`;
-    cur = cur.cause;
-  }
-  return out;
-};
+const ownerDeps = (c: Awaited<ReturnType<typeof container>>): OwnerDeps => ({
+  db: c.db.db,
+  clock: c.clock,
+  crypto: c.crypto,
+  log: c.log,
+  mailer: c.mailer,
+  payouts: c.payouts,
+  appUrl: c.config.NEXT_PUBLIC_APP_URL,
+});
 const propertyScope = {
   scope: "property" as const,
   resolveScope: (fd: FormData) => ({ kind: "property" as const, id: String(fd.get("propertyId")) }),
@@ -68,7 +88,7 @@ export const loadOwnersBoard = withPermission<[], OwnersBoard>(
       repo.orgSetting("statement_auto_send"),
       repo.orgSetting("statement_auto_send_days"),
     ]);
-    const today = (await container()).clock.today("UTC").toString();
+    const today = (await portfolioToday(ctx)).toString();
     return {
       owners: list,
       agreements,
@@ -85,19 +105,7 @@ export const generateDueStatementsAction = withPermission<[FormData], void>(
   { ...org, subject: () => ({ kind: "organization", id: "statements" }) },
   async (ctx) => {
     const c = await container();
-    await generateDueStatements(
-      {
-        db: c.db.db,
-        clock: c.clock,
-        crypto: c.crypto,
-        log: c.log,
-        mailer: c.mailer,
-        payouts: c.payouts,
-        appUrl: c.config.NEXT_PUBLIC_APP_URL,
-      },
-      ctx.orgId,
-      (fn) => fn(ctx.tx),
-    );
+    await generateDueStatements(ownerDeps(c), ctx.orgId, (fn) => fn(ctx.tx));
     revalidatePath("/owners", "layout");
   },
 );
@@ -257,36 +265,25 @@ export const addDocumentAction = withPermission<[FormData], void>(
   },
 );
 
-/** AGR-1..3: a version 1 or a new version; overlaps are refused by the database (INV-12). */
-export const saveAgreementAction = withPermission<[FormData], void>(
+/** AGR-1..3: a first version or a new one; what is wrong with it goes back to the form. */
+export const saveAgreementAction = withPermission<
+  [AgreementProblem | null, FormData],
+  AgreementProblem | null
+>(
   "agreement:manage",
   {
-    ...propertyScope,
-    subject: (fd) => ({ kind: "owner_agreement", id: String(fd.get("agreementKey") ?? "new") }),
+    scope: "property",
+    resolveScope: (_, fd) => ({ kind: "property", id: String(fd.get("propertyId")) }),
+    subject: (_, fd) => ({
+      kind: "owner_agreement",
+      id: String(fd.get("agreementKey") ?? "") || "new",
+    }),
   },
-  async (ctx, fd) => {
-    const currency = await propertyCurrency(ctx, String(fd.get("propertyId")));
-    const terms = termsFromForm(fd, currency);
-    if (!terms.effectiveFrom)
-      throw new HttpProblem(422, "invalid", "Effective-from date is required");
-    try {
-      await (
-        await owners(ctx)
-      ).saveAgreement({
-        ...terms,
-        agreementKey: String(fd.get("agreementKey") ?? "") || null,
-        createdBy: ctx.userId,
-      });
-    } catch (e) {
-      if (/INV-12|overlaps/.test(errorChain(e)))
-        throw new HttpProblem(
-          409,
-          "agreement_overlap",
-          "Another agreement already covers these units and dates (INV-12)",
-        );
-      throw e;
-    }
-    revalidatePath(`/owners/${terms.ownerId}`);
+  async (ctx, _, fd) => {
+    const saved = await saveAgreement(ctx, fd);
+    if ("problem" in saved) return saved.problem;
+    revalidatePath(`/owners/${saved.ownerId}`);
+    return null;
   },
 );
 
@@ -298,6 +295,7 @@ export const listExpenses = withPermission<
     rows: ExpenseRow[];
     properties: Array<{ id: string; title: string; currency: string }>;
     fourEyes: boolean;
+    me: string;
   }
 >("expense:read", { ...org, audit: false }, async (ctx, f) => {
   const repo = await owners(ctx);
@@ -309,6 +307,7 @@ export const listExpenses = withPermission<
     rows: await repo.listExpenses({ state: f.state ?? null }),
     properties,
     fourEyes: (await repo.orgSetting("expense_four_eyes")) === "on",
+    me: ctx.userId,
   };
 });
 
@@ -317,47 +316,39 @@ const expenseSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   category: z.enum(EXPENSE_CATEGORIES as [ExpenseCategory, ...ExpenseCategory[]]),
   vendor: z.string().nullable(),
-  description: z.string().min(1),
-  amount: z.coerce.number().positive(),
+  description: z.string().trim().min(1),
   rebillable: z.boolean(),
   rebillReason: z.string().nullable(),
 });
-export const createExpenseAction = withPermission<[FormData], void>(
+export type NewExpense =
+  { ok: true; id: string } | { ok: false; code: "fields" | "amount" | "billed" | "not_billed" };
+/** The receipt follows on its own (`PUT /api/v1/expenses/:id/receipt`): a photo is too large for a form. */
+export const createExpenseAction = withPermission<[FormData], NewExpense>(
   "expense:create",
   propertyScope,
   async (ctx, fd) => {
-    const e = expenseSchema.parse({
+    const read = expenseSchema.safeParse({
       propertyId: fd.get("propertyId"),
       date: fd.get("date"),
       category: fd.get("category"),
       vendor: String(fd.get("vendor") ?? "").trim() || null,
       description: fd.get("description"),
-      amount: fd.get("amount"),
       rebillable: fd.get("rebillable") === "on",
       rebillReason: String(fd.get("rebillReason") ?? "").trim() || null,
     });
+    if (!read.success) return { ok: false, code: "fields" };
+    const e = read.data;
+    const currency = await propertyCurrency(ctx, e.propertyId);
+    const amountMinor = decimalToMinor(String(fd.get("amount") ?? ""), currency);
+    if (!amountMinor) return { ok: false, code: "amount" };
     const repo = await owners(ctx);
     const suggested = await repo.suggestRebillable(e.propertyId, e.category, e.date);
     if (e.rebillable !== suggested && !e.rebillReason)
-      throw new HttpProblem(
-        422,
-        "reason_required",
-        `The agreement suggests ${suggested ? "rebillable" : "absorbed"}; give a reason to override`,
-      );
-    const receipt = fd.get("receipt");
-    const receiptRef =
-      receipt instanceof File && receipt.size > 0
-        ? `data:${receipt.type};name=${receipt.name};len=${String(receipt.size)}`
-        : null;
-    await repo.createExpense({
-      ...e,
-      unitId: null,
-      amountMinor: Math.round(e.amount * 100),
-      currency: await propertyCurrency(ctx, e.propertyId),
-      receiptRef,
-      submittedBy: ctx.userId,
-    });
+      return { ok: false, code: suggested ? "billed" : "not_billed" };
+    const by = { unitId: null, submittedBy: ctx.userId };
+    const id = await repo.createExpense({ ...e, ...by, amountMinor, currency });
     revalidatePath("/owners/expenses");
+    return { ok: true, id };
   },
 );
 
@@ -385,11 +376,19 @@ export const approveExpenseAction = withPermission<[FormData], void>(
 
 // ---- statements (spec 17 §17.2, STMT-5) ----------------------------------------------------
 
-export const listStatements = withPermission<[{ state?: string | null }], StatementRow[]>(
-  "statement:read",
-  { ...org, audit: false },
-  async (ctx, f) => (await owners(ctx)).statements({ state: f.state ?? null }),
-);
+/** The list, and after how many days an approved statement goes out by itself (null: never). */
+export const listStatements = withPermission<
+  [{ state?: string | null }],
+  { rows: StatementRow[]; sentAfterDays: number | null }
+>("statement:read", { ...org, audit: false }, async (ctx, f) => {
+  const repo = await owners(ctx);
+  const bySelf = (await repo.orgSetting("statement_auto_send")) !== "off";
+  const days = Number((await repo.orgSetting("statement_auto_send_days")) ?? 7);
+  return {
+    rows: await repo.statements({ state: f.state ?? null }),
+    sentAfterDays: bySelf ? days : null,
+  };
+});
 
 export interface StatementView {
   statement: StatementRow & { lines: StatementLineRow[]; payouts: PayoutRow[] };
@@ -398,6 +397,10 @@ export interface StatementView {
   history: StatementRow[];
   /** The agreement version in force at the end of the period, for the split. */
   agreement: AgreementRow | null;
+  /** Lines written by hand for the next statement, while there is no draft they stand on. */
+  waiting: WrittenLine[];
+  /** What the owner asked about it and what was answered; `mine` is the owner's side. */
+  conversation: Awaited<ReturnType<typeof ownerConversation>>;
   fourEyesThreshold: number;
   payoutProvider: string;
 }
@@ -422,11 +425,16 @@ export const loadStatement = withPermission<[{ id: string }], StatementView | nu
           (a) => a.agreementKey === statement.agreementKey && a.effectiveFrom < statement.periodTo,
         )
         .at(-1) ?? null;
+    const corrections = new DrizzleOwnerCorrectionsRepository(ctx.tx, ctx.orgId);
     return {
       statement,
       previous,
       history,
       agreement,
+      waiting: await corrections.written(statement.agreementKey, null),
+      conversation: statement.disputeThreadId
+        ? await ownerConversation(ctx, statement.disputeThreadId)
+        : [],
       fourEyesThreshold: await repo.fourEyesThreshold(),
       payoutProvider: c.payouts.kind,
     };
@@ -444,23 +452,23 @@ export const generateStatementAction = withPermission<[FormData], void>(
     const from = `${month}-01`;
     const d = new Date(`${from}T00:00:00Z`);
     d.setUTCMonth(d.getUTCMonth() + 1);
-    const r = await generateStatement(
-      {
-        db: c.db.db,
-        clock: c.clock,
-        crypto: c.crypto,
-        log: c.log,
-        mailer: c.mailer,
-        payouts: c.payouts,
-        appUrl: c.config.NEXT_PUBLIC_APP_URL,
-      },
-      ctx.orgId,
-      String(fd.get("agreementKey")),
-      { from, to: d.toISOString().slice(0, 10) },
-      (fn) => fn(ctx.tx),
+    const agreementKey = String(fd.get("agreementKey"));
+    // one that was approved or has gone out is shown as it is, never written a second time
+    const done = (await (await owners(ctx)).statements({ agreementKey })).find(
+      (s) => s.periodFrom === from && !["draft", "void"].includes(s.state),
     );
-    if (!r) throw new HttpProblem(422, "no_agreement", "No agreement version covers that period");
+    const st =
+      done ??
+      (await generateStatement(
+        ownerDeps(c),
+        ctx.orgId,
+        agreementKey,
+        { from, to: d.toISOString().slice(0, 10) },
+        (fn) => fn(ctx.tx),
+      ));
+    if (!st) throw new HttpProblem(422, "no_agreement", "No agreement version covers that period");
     revalidatePath("/owners", "layout");
+    ctx.goTo(`/owners/statements/${st.id}`);
   },
 );
 
@@ -473,26 +481,100 @@ export const approveStatementAction = withPermission<[FormData], void>(
   },
 );
 
+/** An approved statement that has not gone out yet: back to a draft, to be changed. */
+export const reopenStatementAction = withPermission<[FormData], void>(
+  "statement:approve",
+  { ...org, subject: (fd) => ({ kind: "owner_statement", id: String(fd.get("id")) }) },
+  async (ctx, fd) => {
+    await (await owners(ctx)).reopen(String(fd.get("id")));
+    revalidatePath(`/owners/statements/${String(fd.get("id"))}`);
+  },
+);
+
+export type LineProblem = "text" | "amount" | "approved" | "gone";
+
+/** STMT-10: a line written by hand; the amount is typed without a sign, the side gives it one. */
+export const writeStatementLineAction = withPermission<
+  [LineProblem | null, FormData],
+  LineProblem | null
+>(
+  "statement:generate",
+  { ...org, subject: (_, fd) => ({ kind: "owner_statement", id: String(fd.get("statementId")) }) },
+  async (ctx, _, fd) => {
+    const statementId = String(fd.get("statementId"));
+    const st = isId(statementId) ? await (await owners(ctx)).statement(statementId) : null;
+    if (!st) return "gone";
+    const text = String(fd.get("text") ?? "").trim();
+    if (text === "" || text.length > 120) return "text";
+    const amount = decimalToMinor(String(fd.get("amount") ?? ""), st.currency);
+    if (!amount) return "amount";
+    const c = await container();
+    const line = {
+      statementId,
+      text,
+      amountMinor: fd.get("side") === "manager" ? -amount : amount,
+      by: ctx.userId,
+    };
+    const done = await writeStatementLine(ownerDeps(c), ctx.orgId, line, (fn) => fn(ctx.tx));
+    if (done === "approved") return "approved";
+    revalidatePath("/owners", "layout");
+    return done === "not_found" ? "gone" : null;
+  },
+);
+
+export const takeBackStatementLineAction = withPermission<[FormData], void>(
+  "statement:generate",
+  { ...org, subject: (fd) => ({ kind: "owner_adjustment", id: String(fd.get("id")) }) },
+  async (ctx, fd) => {
+    const c = await container();
+    const id = String(fd.get("id"));
+    if (isId(id)) await takeBackStatementLine(ownerDeps(c), ctx.orgId, id, (fn) => fn(ctx.tx));
+    revalidatePath("/owners", "layout");
+  },
+);
+
 export const sendStatementAction = withPermission<[FormData], void>(
   "statement:send",
   { ...org, subject: (fd) => ({ kind: "owner_statement", id: String(fd.get("id")) }) },
   async (ctx, fd) => {
     const c = await container();
-    await sendStatement(
-      {
-        db: c.db.db,
-        clock: c.clock,
-        crypto: c.crypto,
-        log: c.log,
-        mailer: c.mailer,
-        payouts: c.payouts,
-        appUrl: c.config.NEXT_PUBLIC_APP_URL,
-      },
-      ctx.orgId,
-      String(fd.get("id")),
-      (fn) => fn(ctx.tx),
-    );
+    await sendStatement(ownerDeps(c), ctx.orgId, String(fd.get("id")), (fn) => fn(ctx.tx));
     revalidatePath(`/owners/statements/${String(fd.get("id"))}`);
+  },
+);
+
+const several = { ...org, subject: () => ({ kind: "owner_statement", id: "several" }) };
+const chosen = (fd: FormData) => fd.getAll("id").map(String).filter(isId);
+
+/** STMT-5: every draft of the list that carries no flag, approved in one go. */
+export const approveStatementsAction = withPermission<[FormData], void>(
+  "statement:approve",
+  { ...several, auditInput: (fd) => ({ ids: chosen(fd) }) },
+  async (ctx, fd) => {
+    await approveStatements(
+      ownerDeps(await container()),
+      ctx.tx,
+      ctx.orgId,
+      chosen(fd),
+      ctx.userId,
+    );
+    revalidatePath("/owners/statements");
+  },
+);
+
+/** STMT-5: every approved statement of the list, each mailed to its owner. */
+export const sendStatementsAction = withPermission<[FormData], void>(
+  "statement:send",
+  { ...several, auditInput: (fd) => ({ ids: chosen(fd) }) },
+  async (ctx, fd) => {
+    const { sent, failed } = await sendStatements(
+      ownerDeps(await container()),
+      ctx.orgId,
+      chosen(fd),
+      (fn) => ctx.tx.transaction(fn),
+    );
+    revalidatePath("/owners/statements");
+    ctx.goTo(`/owners/statements?sent=${String(sent)}&failed=${String(failed)}`);
   },
 );
 
@@ -558,6 +640,6 @@ async function queuePayoutExecution(ctx: ActorCtx, payoutId: string): Promise<vo
 
 export const listPayouts = withPermission<[], PayoutRow[]>(
   "payout:read",
-  { ...org, audit: false },
+  { ...org, audit: false, opens: () => "/owners/payouts" },
   async (ctx) => (await owners(ctx)).payouts({}),
 );

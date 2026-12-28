@@ -20,6 +20,11 @@ cp .env.example .env
 docker compose -f compose.selfhost.yml up -d
 ```
 
+Compose doesn't start while one of the three keys is missing, and says which. On your own computer
+leave `PUBLIC_URL` and `PUBLIC_HOST` out and open `https://localhost`; the browser warns once, because
+nobody has signed that certificate. To look around with invented data and no account anywhere, use the
+quick start in the [README](../README.md) instead.
+
 The `migrate` service runs every migration once and exits; `web` and `worker` start when it
 has finished; Caddy obtains a certificate for `PUBLIC_HOST`. Open `https://pms.example/signup`,
 create the organization, add a property, connect a channel. The onboarding checklist on the
@@ -35,10 +40,21 @@ console tracks the five steps to the first pushed rate.
 | `CHANNEX_API_KEY`, `CHANNEX_ENV` | Provider credentials; without a key the in-memory FakeProvider runs (development only)              |
 | `NEXT_PUBLIC_APP_URL`            | Public base URL used in mails and the booking widget                                                |
 | `MAIL_TRANSPORT`, `SMTP_URL`     | `console` or `smtp`                                                                                 |
+| `VAPID_PRIVATE_KEY`              | Optional: the key notifications are signed with; without it one is made from `PMS_MASTER_KEY`       |
 | `STRIPE_SECRET_KEY`              | Enables Stripe for guest payments, owner payouts and (hosted mode) billing                          |
 | `WHOP_API_KEY`                   | Whop company key: guest payments and billing through Whop instead of Stripe (ADR-0014)              |
-| `PMS_MODE`                       | `hosted` turns on plans, quotas and billing; unset means self-hosted with everything included       |
+| `PMS_MODE`                       | `hosted` (web and worker) turns on plans, trials, quotas and billing; unset: everything is included |
 | `PMS_SELLER_COUNTRY`             | Hosted mode: the operator's VAT country                                                             |
+
+The Postgres of a hosting provider (RDS, Cloud SQL, Neon and the like) works as well as the one of
+Compose. Give the app a database that its role owns, version 16 or later, and let the role make other
+roles (`CREATEROLE`), because the first migration makes `pms_app`, which every request takes on. It need
+not be a superuser: `db:migrate` gives it what else it has to be able to do and says so.
+
+Notifications on phones need no account anywhere. The worker calls the push services of the browsers
+(`fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com`, `*.notify.windows.com`), so
+allow those when outgoing traffic is filtered, and serve the app over HTTPS: browsers refuse
+notifications without it.
 
 ## Vercel (fallback, ADR-0009)
 
@@ -116,13 +132,44 @@ docker compose -f compose.selfhost.yml exec web pnpm --filter @pms/db operator:g
 
 ## Backups
 
-`scripts/backup.sh` writes a `pg_dump` custom-format archive to `backups/`; `scripts/restore.sh`
-restores one into an empty database. Run the backup nightly from cron and keep 35 days
-(spec 13 §13.4). Object storage (MinIO) holds attachments and exports: back up its volume
-alongside. The restore drill runs in CI on every push (`.github/workflows/drills.yml`) so the
-procedure is known to work with the current schema.
+`scripts/backup.sh` writes the database to `backups/` (a `pg_dump` archive) and lets go of archives
+older than 35 days (spec 13 §13.4). Everything is in it: photos, receipts and sent statements are kept
+in the database too. Have cron run it every night, and copy the archives to another machine:
+
+```
+15 3 * * *  cd /srv/channex-pms && scripts/backup.sh
+```
+
+`PMS_MASTER_KEY` is not in the archive and has to be kept apart from it. Without that key the guests'
+details in an archive stay sealed, for you too.
+
+To go back to a backup:
+
+```sh
+docker compose -f compose.selfhost.yml stop web worker
+# the database as it is now stays there under another name until you are sure
+docker compose -f compose.selfhost.yml exec postgres psql -U pms postgres \
+  -c 'alter database pms rename to pms_damaged' -c 'create database pms'
+scripts/restore.sh backups/pms-….dump
+docker compose -f compose.selfhost.yml up -d
+```
+
+On a new server, take the old `.env` along and start the database alone
+(`docker compose -f compose.selfhost.yml up -d --wait postgres`), then run `scripts/restore.sh` and
+start the rest. A restore is all or nothing: an archive that is damaged leaves the database empty. The
+same scripts work with a Postgres of your own when `DATABASE_URL` is set and its client tools are
+installed.
+
+CI rehearses both on every push to `main` (`.github/workflows/drills.yml`), and signs in to what was
+restored.
 
 ## Upgrades
 
-Releases are tagged. `docs/runbooks/upgrade-and-rollback.md` is the procedure; every release
-notes its migration duration in the CHANGELOG.
+Releases are tagged, and every release notes its migration duration in the CHANGELOG. Make a backup, then:
+
+```sh
+git fetch --tags && git checkout vX.Y
+docker compose -f compose.selfhost.yml up -d --build
+```
+
+`docs/runbooks/upgrade-and-rollback.md` has the way back.

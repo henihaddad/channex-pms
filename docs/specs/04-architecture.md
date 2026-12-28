@@ -209,7 +209,7 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | Queue | Concurrency | Notes |
 |---|---|---|
 | `webhook.ingest` | high | Tiny, fast, never calls Channex synchronously. |
-| `ari.push` | **1 per property** | Serialised per property so pushes cannot race. Coalescing window 2–5 s. |
+| `ari.push` | **1 per property** | Serialised per property so pushes cannot race. A push takes whatever waits when it runs ([05 §5.4.1](./05-channex-integration.md)). |
 | `booking.process` | medium | Revision application + ack. |
 | `booking.ack_sweep` | 1 | Safety net: re-ack anything unacked after 5 min. |
 | `messages.sync` | medium | Thread/message pull, send retries. |
@@ -218,6 +218,22 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | `reports.build` | low | Aggregate rollups, scheduled exports. |
 | `notify.deliver` | high | Email/push/webhook fan-out. |
 | `dlq.*` | — | Dead letters, operator-visible and replayable from the UI. |
+
+**Events.** What a transaction changes is told through `outbox_event`, and `routeEvent`
+(`packages/jobs/src/worker/route.ts`) names the queue. A test reads the source for the events the
+application writes and fails when nothing in the worker takes one. An event that a queue refuses is
+logged (`outbox.event.refused`), stays in the outbox and is tried again, behind the others once it
+has been refused five times. BullMQ keeps `:` in job ids for itself, so the self-hosted worker writes
+an event's key with `|` instead.
+
+**Timetable.** What runs by the clock stands in `SCHEDULE` (`packages/jobs/src/worker/runtime.ts`), which
+the self-hosted worker and the one on Cloudflare share, and in [operate.md](../operate.md). A test reads the
+source and fails when a job that waits for no event is on neither: until December 2026 the figures behind the
+reports, the alerts, the reports by e-mail and the check of owner statements were written and never started.
+A job for every organization goes through them one after the other (`eachOrg`): trouble at one holds up nobody
+behind it. That one is tried once more at the end, when a deadlock or a lost connection is over, and then logged
+with its id; only when it was trouble at every one has the job failed. Work by listing, hold, payout or quote
+goes the same way (`oneByOne`).
 
 **Priority rule:** anything that can lose money (booking ingest, ack, ARI push)
 outranks anything cosmetic (reports, thumbnails). Under saturation we shed
@@ -228,7 +244,10 @@ report jobs, never sync jobs.
 Defence in depth, because a cross-tenant leak is the one bug that ends the project:
 
 1. **Postgres row-level security** on every tenant table, keyed on `org_id` from a
-   session variable set per transaction.
+   session variable set per transaction. The connection takes on the role `pms_app` for that,
+   which owns nothing and passes no policy. As itself it signs people in and looks for
+   organizations with something to do; on a server whose owner is a role like any other,
+   `packages/db/rights.sql` lets it, and changes nothing for `pms_app`.
 2. **A repository layer** that refuses to build a query without a tenant context.
 3. **A CI test** that enumerates routes and asserts each rejects a foreign-tenant
    ID with `403`/`404`.
@@ -277,21 +296,55 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   |---|---|---|
   | `GET /api/v1/today` | `booking:read` | `get_today` |
   | `GET /api/v1/properties/inventory` | `property:read` | `list_properties` |
+  | `GET /api/v1/properties/combined` (which listings are the same rooms, [06 §6.7b](./06-inventory-and-rates.md#67b-combined-listings)) | `room_type:read` | `list_combined_listings` |
+  | `PUT /api/v1/properties/combined` (organization scope; `previewOnly` says what would close and saves nothing) | `room_type:update` | `set_combined_listing` |
   | `GET /api/v1/ari/calendar?firstNight&lastNight&propertyId` (≤ 62 nights) | `ari:read` | `get_calendar` |
+  | `GET /api/v1/ari/history?propertyId&ratePlanId&night` (who or what changed a night, [06 CAL-8](./06-inventory-and-rates.md)) | `ari:read` | `get_price_history` |
   | `PUT /api/v1/ari/prices` | `ari:update_rate` | `set_prices` |
   | `PUT /api/v1/ari/availability` (open/close = stop-sell) | `ari:update_restriction` | `set_availability` |
   | `PUT /api/v1/ari/min-stay` | `ari:update_restriction` | `set_min_stay` |
+  | `GET /api/v1/pricing/suggestions?propertyId&days&limit` | `yield_rule:read` | `list_price_suggestions` |
+  | `GET /api/v1/pricing/explain?propertyId&ratePlanId&night` (the sum behind one price, [06 §6.5](./06-inventory-and-rates.md)) | `yield_rule:read` | `explain_price` |
+  | `POST /api/v1/pricing/suggestions/apply` | `ari:bulk_execute` | `apply_price_suggestions` |
+  | `PUT /api/v1/pricing/smart` (mode, base, limits, goal) | `yield_rule:update` | `set_smart_pricing` |
+  | `GET /api/v1/pricing/channels?propertyId` (what a channel keeps, what is added there, what is left, [06 §6.6a](./06-inventory-and-rates.md#66a-prices-on-each-channel)) | `yield_rule:read` | `get_channel_prices` |
+  | `PUT /api/v1/pricing/channels` | `yield_rule:update` | `set_channel_markup` |
+  | `GET /api/v1/opportunities?propertyId&kind&limit` (what to fix and what it is worth, [11 §11.8](./11-dashboards-and-analytics.md#118-opportunities)) | `report:read` | `list_opportunities` |
+  | `POST /api/v1/opportunities/apply` | `ari:bulk_execute` | `apply_opportunities` |
+  | `POST /api/v1/opportunities/dismiss` (a week, or for good) | `ari:bulk_execute` | `dismiss_opportunities` |
   | `GET /api/v1/reservations` (views, filters, `q`) | `booking:read` | `list_reservations` |
   | `GET /api/v1/reservations/{id}` | `booking:read` | `get_reservation` |
   | `POST /api/v1/reservations` (direct booking) | `booking:create` | `create_reservation` |
   | `POST /api/v1/reservations/{id}/cancel` (direct only) | `booking:cancel` | `cancel_reservation` |
+  | `GET /api/v1/reservations/double-bookings` (audited; who wants the same bed, who came last, which homes are free, [08 §8.11a](./08-operations-and-turnover.md#811a-double-bookings-and-the-way-out)) | `booking:read` | `list_double_bookings` |
+  | `GET /api/v1/reservations/{id}/extras` (what the calendar allows for this stay, with prices, or why not, [10 §10.5a](./10-booking-engine.md#105a-extras-around-a-stay)) | `booking:read` | `get_stay_extras` |
+  | `POST /api/v1/reservations/{id}/extras` | `booking:modify` | `add_stay_extra` |
+  | `GET /api/v1/extras` (what guests asked for, checked against the calendar) | `booking:read` | `list_extra_requests` |
+  | `POST /api/v1/extras/{id}/answer` | `booking:modify` | `answer_extra_request` |
+  | `GET /api/v1/payment-requests?reservationId` (who was asked for money and has not paid; with a reservation, its links and instalments, [10 §10.4c](./10-booking-engine.md#104c-payment-links)) | `folio:read` | `list_payment_requests` |
+  | `POST /api/v1/reservations/{id}/payment-requests` (a link for what is open, a part of it, or something new; `send` writes to the guest) | `charge:create` | `request_payment` |
+  | `GET /api/v1/quotes?show=waiting\|all&propertyId` (prices offered to one guest, what became of them, [10 §10.5b](./10-booking-engine.md#105b-quotes)) | `booking:read` | `list_quotes` |
+  | `POST /api/v1/quotes` (`send` writes to the guest; taken dates are refused with the homes that are free) | `booking:create` | `create_quote` |
+  | `POST /api/v1/quotes/{id}` (`action`: extend, send_again, withdraw or book) | `booking:create` | `update_quote` |
+  | `GET /api/v1/reservations/{id}/check-in` (what is done, whose answers are missing, whether the door code waits; never an answer, [10 §10.6a](./10-booking-engine.md#106a-online-check-in)) | `booking:read` | `get_check_in` |
+  | `POST /api/v1/reservations/{id}/check-in/link` (writes to the guest) | `message:send` | `send_check_in_link` |
+  | `POST /api/v1/reservations/{id}/check-in/let-in` | `booking:modify` | `let_guest_in` |
+  | `GET /api/v1/registrations` (stays an authority has to hear of, by file and deadline) | `booking:read` | `list_registrations` |
+  | `POST /api/v1/reservations/{id}/registration` (keeps the record, reports nobody) | `booking:modify` | `mark_registration_sent` |
+  | `GET /api/v1/cleans?from&until&propertyId&show=all\|nobody` (≤ 62 days; who cleans what and how far they are, [08 §8.7a](./08-operations-and-turnover.md#87a-a-cleaner-without-an-account)) | `turnover:read` | `list_cleans` |
+  | `POST /api/v1/cleans/{id}` (`cleanerId` or `nobody`, and a note; both people are told) | `turnover:assign` | `assign_clean` |
+  | `GET /api/v1/cleaners` (who there is, which home is whose; never a link and never how to get in) | `turnover:assign` | `list_cleaners` |
   | `GET /api/v1/conversations?filter=needs_reply\|all…` | `message:read` | `list_conversations` |
   | `GET /api/v1/conversations/{id}` (audited) | `message:read` | `read_conversation` |
   | `POST /api/v1/conversations/{id}/messages` | `message:send` | `send_message` |
   | `POST /api/v1/conversations/{id}/notes` | `message:send` | `add_note` |
+  | `GET /api/v1/autopilot?messages` (audited; what it did and why, [09 §9.11](./09-messaging-and-inbox.md#911-inbox-autopilot)) | `message:read` | `get_autopilot` |
+  | `PUT /api/v1/autopilot` (organization scope: all listings, or one) | `automation:manage` | `set_autopilot` |
   | `GET /api/v1/reviews?filter=needs_reply\|all` | `review:read` | `list_reviews` |
   | `POST /api/v1/reviews/{id}/reply` | `review:respond` | `reply_to_review` |
   | `GET /api/v1/channels` | `channel:read` | `list_channels` |
+  | `GET /api/v1/channels/calendars?propertyId` (calendars of sites without a connection, both directions, [06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection)) | `channel:read` | `list_calendar_links` |
+  | `POST /api/v1/channels/calendars` (reads the address at once; the address is kept out of the audit log) | `channel:create` | `add_calendar_link` |
   | `GET /api/v1/sync-health` | `ari:read` | `get_sync_health` |
   | `GET /api/v1/channels/airbnb/connect-link?propertyId` | `channel:read` | `connect_airbnb` |
   | `GET /api/v1/channels/airbnb/listings?connectionId` (reads Airbnb live) | `channel:read` | `list_airbnb_listings` |
@@ -307,8 +360,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   needs `channel_account:manage`. `list_airbnb_listings` shows every listing on the account,
   which property links it and with what connection state, and the closest property by name.
   `import_airbnb_listing` is the console's match-or-create import (shared code,
-  `server/airbnb.ts`) for one listing, and the only write landing on the organization rather
-  than one property (`orgWide`); a new property is provisioned by the worker, so
+  `server/airbnb.ts`) for one listing. It lands on the organization rather than one property
+  (`orgWide`), as only `set_autopilot` and `set_combined_listing` do besides it; a new property is provisioned by the worker, so
   `activate_channel` answers "still being set up, try again in a minute" until the property
   and its plans exist on the channel manager. The connection tools take `propertyId` with the
   connection id, and refuse a connection of another property, so a key scoped to one property
@@ -323,7 +376,8 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
   same queue as the console's composer (the channel, or email for a direct booking); an
   internal note needs `message:send` here (the console's note composer sits under
   `message:read`) so a read-only key never writes. Reading a conversation does not mark it
-  read for the team. Searching reservations by `q` also matches the lead guest's decrypted
+  read for the team; its `autopilot` field carries the draft in the host's own words, or the
+  reason there is none, so an assistant repeats the guide instead of inventing an answer. Searching reservations by `q` also matches the lead guest's decrypted
   name on a bounded page, since names are sealed in SQL. The existing per-cell routes
   (`PATCH /api/v1/ari/rates`, `/restrictions`, `POST /api/v1/ari/bulk`, `GET
   /api/v1/ari/grid`, `GET|POST /api/v1/properties`) stay as they were. The OpenAPI document
@@ -436,7 +490,7 @@ Defence in depth, because a cross-tenant leak is the one bug that ends the proje
 
 | Target | Contents |
 |---|---|
-| **Docker Compose** (default, self-host) | `web`, `worker`, `migrate`, `postgres`, `redis`, `minio`, `caddy` (ADR-0002: no separate `api` app). One `.env`, one command, seedable demo data. |
+| **Docker Compose** (default, self-host) | `web`, `worker`, `migrate`, `postgres`, `redis`, `caddy` (ADR-0002: no separate `api` app). One `.env`, one command, seedable demo data. |
 | **Helm chart** (portfolio / SaaS) | Separately scaled `web` and `worker` deployments, HPA, managed Postgres/Redis/S3, external secrets. |
 | **Single-container demo** | For evaluation only; SQLite is explicitly *not* supported — the ARI model needs Postgres. |
 | **Cloudflare Workers** (hosted service, ADR-0008, ADR-0013) | `apps/web` built with vinext (Vite) on the custom domain `app.otabridge.com`, placed next to the database (`aws:eu-central-1`, Frankfurt), `apps/worker-cf` on Queues + Cron Trigger + a Durable Object lease, Neon Postgres in AWS eu-central-1 (Frankfurt, since 2026-12-03) behind Hyperdrive, Resend for mail. Same packages, no Redis; realtime polls. The jobs Worker is pinned next to the database (`placement.region` = `aws:eu-central-1`) and runs its cron and queue work through its own placed fetch handler (ADR-0012). |

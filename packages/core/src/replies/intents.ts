@@ -10,16 +10,20 @@ import type { GuideSectionKind } from "../guides/types.js";
 
 /** Diacritics folded and Arabic normalised, so "Wi-Fi", "wifi" and "واي-فاي" all land. */
 export function normaliseQuestion(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "") // Latin accents
-    .replace(/[ً-ْـ]/g, "") // Arabic harakat and tatweel
-    .replace(/[أإآ]/g, "ا") // alef forms
-    .replace(/ى/g, "ي") // alef maqsura
-    .replace(/ة/g, "ه") // ta marbuta
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+  return (
+    text
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "") // Latin accents
+      // Arabic vowel signs, tatweel, and the hamza that NFD takes off its letter: left in, it cuts
+      // "أين" in two and no word list knows either half
+      .replace(/[\u064b-\u065f\u0670\u0640]/g, "")
+      .replace(/[أإآ]/g, "ا") // alef forms
+      .replace(/ى/g, "ي") // alef maqsura
+      .replace(/ة/g, "ه") // ta marbuta
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()
+  );
 }
 
 /**
@@ -323,5 +327,5 @@ export function detectIntents(question: string): readonly GuideSectionKind[] {
     if (score > 0) scored.push({ kind, score, longest });
   }
   // more distinct hits first, then the more specific phrase ("check out" over "out")
-  return scored.sort((a, b) => b.score - a.score || b.longest - a.longest).map((s) => s.kind);
+  return [...scored].sort((a, b) => b.score - a.score || b.longest - a.longest).map((s) => s.kind);
 }

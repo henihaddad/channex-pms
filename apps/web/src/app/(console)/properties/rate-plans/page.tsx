@@ -27,6 +27,7 @@ export default async function RatePlansPage() {
       <PageHeader title={t("title")} titleOnPhone={false} description={t("tabs.plansLead")} />
       <DataTable
         testId="rate-plans-table"
+        stack
         columns={[
           t("cols.property"),
           t("cols.ratePlan"),

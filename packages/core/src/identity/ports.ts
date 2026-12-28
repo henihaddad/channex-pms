@@ -27,6 +27,10 @@ export interface Mailer {
     template: string;
     locale: string;
     params: Record<string, string>;
+    /** Where an answer to this mail should go, when a person reads that mailbox. */
+    replyTo?: string;
+    /** The same key twice is the same mail: a retry never sends it again. */
+    key?: string;
   }): Promise<void>;
 }
 
@@ -57,10 +61,18 @@ export interface IdentityRepository {
   /** The session whose previous refresh token hashes to this (the rotation grace window). */
   findSessionByPrevRefreshHash(hash: string): Promise<Session | null>;
   findSessionById(id: Id): Promise<Session | null>;
-  updateSession(id: Id, patch: Partial<Omit<Session, "id" | "userId">>): Promise<void>;
-  revokeAllSessions(userId: Id, at: string): Promise<void>;
+  updateSession(
+    id: Id,
+    patch: Partial<Omit<Session, "id" | "userId" | "openedBy" | "openedAt">>,
+  ): Promise<void>;
+  /** All of them, or all but the one that asked. */
+  revokeAllSessions(userId: Id, at: string, except?: Id): Promise<void>;
+  /** The ones that still open the console. */
+  listSessions(userId: Id, now: string): Promise<Session[]>;
 
   createMagicLink(link: MagicLink): Promise<void>;
   /** Atomically consume: returns the link only if unused and unexpired, marking it used. */
   consumeMagicLink(tokenHash: string, now: string): Promise<MagicLink | null>;
+  /** After a mistyped code the question stays open until it runs out. */
+  reopenMagicLink(id: Id): Promise<void>;
 }

@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { draftInvoice, LAUNCH_PLANS, peakUnits, tieredAmount, vatFor, prorate } from "./plans.js";
-import { consoleAccess, dunningStep, nextTenantState, syncRunsIn } from "./lifecycle.js";
+import {
+  consoleAccess,
+  dunningStep,
+  leavingUntil,
+  nextTenantState,
+  stateHere,
+} from "./lifecycle.js";
 import { QUOTA_EXEMPT, quotaCheck } from "./quotas.js";
 import { pluginRetryDelayMs, pluginWants } from "./plugins.js";
 import type { TenantEvent, TenantState, UsageRecord, WorkKind } from "./types.js";
@@ -115,21 +121,45 @@ describe("tenant lifecycle (spec 12 §12.3)", () => {
     "dunning_exhausted",
     "reactivated",
     "offboarding_requested",
+    "offboarding_withdrawn",
     "retention_expired",
     "purged",
   ];
-  it("follows the diagram and never leaves offboarding", () => {
+  it("follows the diagram", () => {
     expect(nextTenantState("trial", "plan_chosen")).toBe("active");
     expect(nextTenantState("active", "payment_failed")).toBe("past_due");
     expect(nextTenantState("past_due", "dunning_exhausted")).toBe("suspended");
     expect(nextTenantState("suspended", "reactivated")).toBe("active");
     expect(nextTenantState("trial", "payment_failed")).toBeNull();
-    for (const e of EVENTS) expect(nextTenantState("offboarding", e)).toBeNull();
   });
-  it("sync keeps running in every state that still holds data; the console closes on suspension", () => {
-    for (const s of STATES) expect(syncRunsIn(s)).toBe(s !== "offboarding");
-    expect(consoleAccess("suspended")).toBe("billing_only");
-    expect(consoleAccess("past_due")).toBe("full");
+  it("everybody can leave, and only their own word takes it back", () => {
+    for (const s of STATES)
+      if (s !== "offboarding")
+        expect(nextTenantState(s, "offboarding_requested")).toBe("offboarding");
+    for (const e of EVENTS)
+      if (e !== "offboarding_withdrawn") expect(nextTenantState("offboarding", e)).toBeNull();
+    // back to where they were, so that leaving and staying is no way around a bill
+    for (const from of ["trial", "active", "past_due", "suspended", "expired"] as const)
+      expect(nextTenantState("offboarding", "offboarding_withdrawn", from)).toBe(from);
+    expect(nextTenantState("active", "offboarding_withdrawn", "trial")).toBeNull();
+    expect(leavingUntil("2026-12-28T14:05:00Z")).toBe("2027-01-27");
+  });
+  it("the console closes on suspension, and stays as it was for whoever leaves", () => {
+    const at = { hosted: true };
+    expect(consoleAccess("suspended", at)).toBe("billing_only");
+    expect(consoleAccess("past_due", at)).toBe("full");
+    expect(consoleAccess("offboarding", { ...at, leftFrom: "active" })).toBe("full");
+    expect(consoleAccess("offboarding", { ...at, leftFrom: "suspended" })).toBe("billing_only");
+  });
+  it("a trial counts and closes the console only where plans are sold", () => {
+    for (const s of STATES) expect(stateHere(s, true)).toBe(s);
+    expect(consoleAccess("expired", { hosted: true })).toBe("billing_only");
+    // self-hosted: no plan to choose, so nothing to run out of
+    expect(stateHere("trial", false)).toBe("active");
+    expect(consoleAccess("expired", { hosted: false })).toBe("full");
+    // what an operator or the tenant decided stays decided
+    for (const s of ["active", "past_due", "suspended", "offboarding"] as const)
+      expect(stateHere(s, false)).toBe(s);
   });
   it("dunning retries on days 3, 5, 7 and suspends after the 14-day grace", () => {
     expect(dunningStep("2026-06-01", 0, "2026-06-02")).toEqual({ kind: "none" });

@@ -35,13 +35,29 @@ export interface StatementReservation {
 
 const FEE_KINDS = new Set(["ota_commission", "withheld_tax"]);
 
-/** "Ana Silva · Airbnb · night 2026-10-03" → guest and channel. */
-function parseRevenueLabel(description: string): { guest: string; channel: string } {
-  const head = description.replace(/ · night \S+$/, "");
-  const cut = head.lastIndexOf(" · ");
-  return cut < 0
-    ? { guest: head, channel: "" }
-    : { guest: head.slice(0, cut), channel: head.slice(cut + 3) };
+const BETWEEN = " · ";
+
+/**
+ * "Ana Silva · Airbnb · night 2026-10-03" as its guest, its channel and the rest. A name may hold the
+ * sign that parts the line, so the line is read from its end. Null for a line of another form.
+ */
+export function lineLabel(text: string): { guest: string; channel: string; rest: string } | null {
+  const second = text.lastIndexOf(BETWEEN);
+  const first = second < BETWEEN.length ? -1 : text.lastIndexOf(BETWEEN, second - BETWEEN.length);
+  if (first < 0) return null;
+  return {
+    guest: text.slice(0, first),
+    channel: text.slice(first + BETWEEN.length, second),
+    rest: text.slice(second + BETWEEN.length),
+  };
+}
+
+/** The guest and the channel of a night on a statement. */
+export function nightLabel(text: string): { guest: string; channel: string } | null {
+  const label = lineLabel(text);
+  return label && /^night \S+$/.test(label.rest)
+    ? { guest: label.guest, channel: label.channel }
+    : null;
 }
 
 /** Revenue and channel-fee lines grouped per reservation, earliest stay first. */
@@ -67,9 +83,9 @@ export function statementReservations(lines: readonly StatementLineLike[]): Stat
       by.set(l.bookingId, r);
     }
     if (l.kind === "booking_revenue") {
-      const { guest, channel } = parseRevenueLabel(l.description);
-      r.guest = guest;
-      r.channel = channel;
+      const label = nightLabel(l.description);
+      r.guest = label?.guest ?? l.description.split(BETWEEN)[0]!;
+      r.channel = label?.channel ?? "";
       const stay = typeof l.basis.stay === "string" ? l.basis.stay.split("→") : [];
       if (stay.length === 2) {
         r.arrival = stay[0]!;

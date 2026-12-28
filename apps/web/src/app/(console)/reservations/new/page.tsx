@@ -1,5 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/ui";
+import { minorToDecimal } from "@/lib/amounts";
 import { guard } from "@/server/guard";
 import { listProperties } from "../../properties/properties.actions";
 import { loadProperty } from "../../properties/[id]/property.actions";
@@ -10,7 +11,11 @@ export async function generateMetadata() {
   return { title: t("newReservation") };
 }
 
-/** New reservation (spec 08 §8.11): prefilled from ?propertyId, ?arrivalDate, ?departureDate and ?guest. */
+/**
+ * New reservation (spec 08 §8.11): prefilled from the address. The calendar and the palette pass
+ * where, when and who; the way out of a double booking (spec 08 §8.11a) also passes the room, the
+ * people, what they paid (`total`, minor units) and the nights that are kept free for them.
+ */
 export default async function NewBookingPage({
   searchParams,
 }: {
@@ -24,16 +29,20 @@ export default async function NewBookingPage({
   ]);
   const first = properties.find((p) => p.id === sp.propertyId) ?? properties[0];
   // the first property's rooms come with the page: no request after the form appears
-  const inventory: Inventory = first
-    ? await guard(() => loadProperty(first.id)).then((d) => ({
-        roomTypes: d.roomTypes.map((r) => ({
-          id: r.id,
-          title: r.title,
-          maxOccupancy: r.maxOccupancy,
-        })),
-        ratePlans: d.ratePlans.map((r) => ({ id: r.id, title: r.title, roomTypeId: r.roomTypeId })),
-      }))
-    : { roomTypes: [], ratePlans: [] };
+  const detail = first ? await guard(() => loadProperty(first.id)) : null;
+  const inventory: Inventory = {
+    roomTypes: (detail?.roomTypes ?? []).map((r) => ({
+      id: r.id,
+      title: r.title,
+      maxOccupancy: r.maxOccupancy,
+    })),
+    ratePlans: (detail?.ratePlans ?? []).map((r) => ({
+      id: r.id,
+      title: r.title,
+      roomTypeId: r.roomTypeId,
+    })),
+  };
+  const total = /^\d{1,12}$/.test(sp.total ?? "") ? Number(sp.total) : null;
   // ICU as written: the form formats plurals itself, in the page's locale
   const messages = t.raw("new") as Record<string, string>;
   return (
@@ -50,6 +59,13 @@ export default async function NewBookingPage({
           arrivalDate: sp.arrivalDate,
           departureDate: sp.departureDate,
           guest: sp.guest,
+          roomTypeId: sp.roomTypeId,
+          adults: sp.adults,
+          children: sp.children,
+          total:
+            detail && total !== null ? minorToDecimal(total, detail.property.currency) : undefined,
+          currency: detail?.property.currency,
+          kept: sp.kept,
         }}
         initialInventory={inventory}
         messages={messages}

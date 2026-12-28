@@ -18,6 +18,7 @@ export type AuthErrorKey =
   | "currencyRequired"
   | "credentialsInvalid"
   | "locked"
+  | "codesLocked"
   | "challengeExpired"
   | "codeInvalid"
   | "invitationInvalid"

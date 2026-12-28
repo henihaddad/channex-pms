@@ -39,16 +39,23 @@ export const unitBlock = pgTable(
     dateFrom: date("date_from", { mode: "string" }).notNull(),
     /** Exclusive. */
     dateTo: date("date_to", { mode: "string" }).notNull(),
-    reason: text("reason").notNull(), // maintenance|owner_stay|staff|renovation
+    reason: text("reason").notNull(), // maintenance|owner_stay|staff|renovation|guest_extra|calendar_link|rebooking
     reducesAvailability: boolean("reduces_availability").notNull().default(true),
     note: text("note"),
     ownerId: uuid("owner_id"),
     maintenanceIssueId: uuid("maintenance_issue_id"),
+    /** Closed by a stay in another site's calendar (spec 06 §6.7a), not by a person here. */
+    calendarLinkId: uuid("calendar_link_id"),
+    /** Kept free for a guest who was booked twice: the claim it is for (spec 08 §8.11a). */
+    keptFor: uuid("kept_for"),
     createdBy: uuid("created_by"),
     createdAt: ts("created_at").notNull().default(now()),
     cancelledAt: ts("cancelled_at"),
   },
-  (t) => [index("unit_block_property_dates_idx").on(t.propertyId, t.dateFrom, t.dateTo)],
+  (t) => [
+    index("unit_block_property_dates_idx").on(t.propertyId, t.dateFrom, t.dateTo),
+    index("unit_block_room_type_idx").on(t.roomTypeId),
+  ],
 );
 
 export const crew = pgTable("crew", {
@@ -98,7 +105,10 @@ export const checklist = pgTable("checklist", {
   archivedAt: ts("archived_at"),
 });
 
-/** Generated from booking diffs; keyed by (unit, date, type) (spec 03 §3.6, OPS-1). */
+/**
+ * Generated from booking diffs; one per unit, date and type (spec 03 §3.6, OPS-1). A cancelled one
+ * is history and does not stand in the way of a new one.
+ */
 export const turnoverTask = pgTable(
   "turnover_task",
   {
@@ -134,6 +144,11 @@ export const turnoverTask = pgTable(
       .default([])
       .$type<Array<{ ref: string; takenAt: string; lat?: number; lng?: number }>>(),
     notes: text("notes"),
+    /** Who was asked and could not (spec 08 §8.7a), so that nobody is asked for it twice. */
+    declined: jsonb("declined")
+      .notNull()
+      .default([])
+      .$type<Array<{ by: string; name: string; at: string; why?: string }>>(),
     durationActualMinutes: integer("duration_actual_minutes"),
     escalatedLevel: text("escalated_level"),
     lastChange: text("last_change"),
@@ -146,7 +161,9 @@ export const turnoverTask = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
   },
   (t) => [
-    uniqueIndex("turnover_task_key_idx").on(t.unitId, t.date, t.type),
+    uniqueIndex("turnover_task_key_idx")
+      .on(t.unitId, t.date, t.type)
+      .where(sql`${t.state} <> 'cancelled'`),
     index("turnover_task_property_date_idx").on(t.propertyId, t.date),
     index("turnover_task_assignee_idx").on(t.assigneeId, t.date),
   ],
@@ -249,7 +266,7 @@ export const folio = pgTable(
     createdAt: ts("created_at").notNull().default(now()),
     closedAt: ts("closed_at"),
   },
-  (t) => [index("folio_booking_idx").on(t.bookingId)],
+  (t) => [index("folio_booking_idx").on(t.bookingId), index("folio_property_idx").on(t.propertyId)],
 );
 
 export const folioLine = pgTable(
@@ -274,6 +291,8 @@ export const folioLine = pgTable(
   },
   (t) => [
     index("folio_line_folio_idx").on(t.folioId),
+    // lines are only ever added, so the newest ones lie together
+    index("folio_line_created_idx").using("brin", t.createdAt),
     uniqueIndex("folio_line_posting_key_idx").on(t.postingKey),
   ],
 );
@@ -295,6 +314,8 @@ export const payment = pgTable(
     providerRef: text("provider_ref"),
     receivedAt: ts("received_at").notNull().default(now()),
     createdBy: text("created_by"),
+    /** On a refund, whose amount is below zero: the payment that it gives back, or a part of. */
+    refundOf: uuid("refund_of"),
   },
   (t) => [index("payment_folio_idx").on(t.folioId)],
 );
@@ -395,18 +416,24 @@ export const bookingAcknowledgement = pgTable(
 );
 
 /** Front desk (hotel kind): check-in/out state per booking room. */
-export const stayState = pgTable("stay_state", {
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => organization.id),
-  bookingRoomId: uuid("booking_room_id")
-    .primaryKey()
-    .references(() => bookingRoom.id, { onDelete: "cascade" }),
-  bookingId: uuid("booking_id").notNull(),
-  state: text("state").notNull().default("expected"), // expected|checked_in|checked_out|no_show
-  checkedInAt: ts("checked_in_at"),
-  checkedOutAt: ts("checked_out_at"),
-  noShowReason: text("no_show_reason"),
-  updatedBy: text("updated_by"),
-  updatedAt: ts("updated_at").notNull().default(now()),
-});
+export const stayState = pgTable(
+  "stay_state",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id),
+    bookingRoomId: uuid("booking_room_id")
+      .primaryKey()
+      .references(() => bookingRoom.id, { onDelete: "cascade" }),
+    bookingId: uuid("booking_id").notNull(),
+    state: text("state").notNull().default("expected"), // expected|checked_in|checked_out|no_show
+    checkedInAt: ts("checked_in_at"),
+    checkedOutAt: ts("checked_out_at"),
+    /** The guest wrote that they had gone (spec 09 §9.11): the cleaner can start, nobody checked them out. */
+    guestLeftAt: ts("guest_left_at"),
+    noShowReason: text("no_show_reason"),
+    updatedBy: text("updated_by"),
+    updatedAt: ts("updated_at").notNull().default(now()),
+  },
+  (t) => [index("stay_state_booking_idx").on(t.bookingId)],
+);

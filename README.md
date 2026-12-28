@@ -69,17 +69,27 @@ API.** So we build the other half, the product, in the open:
 ## Key capabilities
 
 - **Portfolio-first channel manager**: connect OTAs, map inventory, push rates and availability,
-  watch channel health, at 200 listings, not just 20.
+  watch channel health, at 200 listings, not just 20. Calendar links for the sites Channex does not
+  reach, and combined listings for a house that is also sold by the floor.
 - **Reservations that are never silently lost**: every OTA booking with full revision history,
-  reconciled continuously against the provider.
+  reconciled continuously against the provider, and an alarm with a way out when two guests hold
+  the same night.
+- **Prices that explain themselves**: smart pricing shows the sum behind every price, opportunities
+  say what to fix today and what it is worth, and every night remembers who changed it.
 - **Turnover operations instead of a front desk**: cleaning coordination, same-day changeovers, a
-  cleaner app, access codes, self check-in, maintenance. Hotel-kind properties get a real front desk.
+  cleaner app or a link that needs no account, access codes, maintenance. Hotel-kind properties get
+  a real front desk.
+- **Online check-in and extras**: signature, guest registration files for Portugal, Spain and Italy,
+  early check-in and late check-out offered only when the calendar allows.
 - **Unified guest inbox**: Booking.com, Airbnb and Expedia threads in one place, with templates,
-  automation and response-time SLAs.
+  automation, response-time SLAs, and an autopilot that answers in your own words only and says why
+  it did or didn't.
 - **Owner management, the module no channel manager ships**: agreements, auto-generated monthly
   statements, expenses, payouts and an owner portal.
-- **Commission-free direct booking engine**: multi-property search, treated as a first-class channel.
-- **Dashboards per role**: occupancy, ADR, RevPAR, pace and channel mix.
+- **Commission-free direct booking engine**: multi-property search, treated as a first-class channel,
+  with quotes and payment links for the guests who write first.
+- **Dashboards per role**: occupancy, ADR, RevPAR, pace and channel mix, a morning brief by mail, and
+  a phone that rings only when somebody is needed.
 - **Real roles**: fifteen personas from org owner to cleaner to property owner, scoped grants,
   everything audited.
 - **Self-hosted or hosted, same codebase**: no crippled community build. Your data is yours and
@@ -94,26 +104,31 @@ git clone https://github.com/henihaddad/channex-pms.git
 cd channex-pms
 pnpm install
 cp .env.example .env
-pnpm infra:up          # Postgres 16, Redis 7, MinIO
+pnpm infra:up          # Postgres 16, Redis 7
+pnpm db:migrate        # creates the tables
+pnpm showcase          # ten invented listings with every feature at work; prints the sign-in
 pnpm dev               # apps/web on :3000, apps/worker
 pnpm check             # lint, typecheck, test, build
 ```
 
+Without a Channex key everything runs against the built-in fake provider. Leave `pnpm showcase` out
+to start with an empty account at `http://localhost:3000/signup`.
+
 Self-hosting is one command with Docker Compose (`compose.selfhost.yml`: web, worker, one-shot
-migrate, Postgres, Redis, MinIO, Caddy); [docs/install.md](./docs/install.md) has the full path:
+migrate, Postgres, Redis, Caddy); [docs/install.md](./docs/install.md) has the full path:
+
+```sh
+# set PMS_MASTER_KEY, PMS_SESSION_KEY, CHANNEX_API_KEY, PUBLIC_URL and PUBLIC_HOST in .env first
+docker compose -f compose.selfhost.yml up -d
+```
+
+The target is under sixty minutes from there to the first OTA booking on screen.
 
 The hosted service runs the same code with the web app on Vercel next to its Neon Postgres and
 the job worker on Cloudflare (Queues and a Cron Trigger); see
 [ADR-0009](docs/adr/0009-web-app-on-vercel-next-to-the-database.md),
 [ADR-0008](docs/adr/0008-cloudflare-deployment-target.md) and the hosting sections of
 [docs/install.md](docs/install.md).
-
-```sh
-# set PMS_MASTER_KEY, PMS_SESSION_KEY, CHANNEX_API_KEY and PUBLIC_URL in .env first
-docker compose up
-```
-
-The target is under sixty minutes from `docker compose up` to the first OTA booking on screen.
 
 ## Self-hosted and hosted, with a parity guarantee
 

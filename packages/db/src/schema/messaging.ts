@@ -35,11 +35,14 @@ export const messageThread = pgTable(
     kind: text("kind").notNull().default("booking"), // booking|inquiry
     state: text("state").notNull().default("open"), // open|closed|no_reply_needed
     stateReason: text("state_reason"),
+    /** What the guest wrote until then needs no answer; it stays when a new message opens the thread. */
+    closedAt: ts("closed_at"),
     guestNameEnc: text("guest_name_enc"),
     guestLanguage: text("guest_language"),
     unreadCount: integer("unread_count").notNull().default(0),
     lastMessageAt: ts("last_message_at"),
     lastInboundAt: ts("last_inbound_at"),
+    /** The last answer: a person's, or the autopilot's. What a rule sends at its hour is none (AUTO-3c). */
     lastOutboundAt: ts("last_outbound_at"),
     firstResponseDueAt: ts("first_response_due_at"),
     /** Set when the SLA clock stops; a later inbound restarts it (KPI source). */
@@ -49,6 +52,8 @@ export const messageThread = pgTable(
     tags: jsonb("tags").notNull().default([]).$type<string[]>(),
     /** AUTO-3: a guest replied after the last automated message; cleared when a human answers or closes. */
     automationHandover: boolean("automation_handover").notNull().default(false),
+    /** The autopilot stays out of this conversation until then (spec 09 §9.11). */
+    autopilotPausedUntil: ts("autopilot_paused_until"),
     providerUpdatedAt: ts("provider_updated_at"),
     createdAt: ts("created_at").notNull().default(now()),
     updatedAt: ts("updated_at").notNull().default(now()),
@@ -57,6 +62,7 @@ export const messageThread = pgTable(
     uniqueIndex("message_thread_provider_idx").on(t.propertyId, t.providerThreadId),
     index("message_thread_inbox_idx").on(t.orgId, t.state, t.lastInboundAt),
     index("message_thread_booking_idx").on(t.bookingId),
+    index("message_thread_guest_idx").on(t.guestId),
   ],
 );
 
@@ -88,6 +94,8 @@ export const message = pgTable(
     automationRuleId: uuid("automation_rule_id"),
     automationRuleVersion: integer("automation_rule_version"),
     automationRuleName: text("automation_rule_name"),
+    /** "We have passed this on": it reaches the guest but answers nothing, so the response clock runs on. */
+    isHolding: boolean("is_holding").notNull().default(false),
     sentAt: ts("sent_at").notNull(),
     createdAt: ts("created_at").notNull().default(now()),
   },
@@ -141,7 +149,12 @@ export const messageTemplate = pgTable(
     updatedAt: ts("updated_at").notNull().default(now()),
     archivedAt: ts("archived_at"),
   },
-  (t) => [uniqueIndex("message_template_name_idx").on(t.orgId, t.name, t.locale)],
+  (t) => [
+    // an archived text does not keep its name to itself
+    uniqueIndex("message_template_name_idx")
+      .on(t.orgId, t.name, t.locale)
+      .where(sql`archived_at is null`),
+  ],
 );
 
 /** Rules over triggers (spec 09 §9.5). Every change bumps `version`; runs record the version they used (AUTO-4). */
@@ -240,6 +253,7 @@ export const review = pgTable(
   (t) => [
     uniqueIndex("review_provider_idx").on(t.propertyId, t.providerReviewId),
     index("review_org_idx").on(t.orgId, t.responseState, t.insertedAt),
+    index("review_booking_idx").on(t.bookingId),
   ],
 );
 
@@ -292,7 +306,7 @@ export const bookingRequest = pgTable(
     resolution: jsonb("resolution"),
     resolvedAt: ts("resolved_at"),
     resolvedBy: uuid("resolved_by").references(() => user.id),
-    /** When the OTA stops waiting: Airbnb's `non_response_at`, else 24 h after arrival. */
+    /** When the OTA stops waiting (`answerBy` in core): Airbnb's own hour, else 24 h after the guest asked. */
     respondBy: ts("respond_by"),
     providerInsertedAt: ts("provider_inserted_at").notNull(),
     createdAt: ts("created_at").notNull().default(now()),

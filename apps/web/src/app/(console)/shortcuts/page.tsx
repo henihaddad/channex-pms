@@ -35,6 +35,8 @@ export default async function ShortcutsPage() {
         { keys: [t("typeNumber")], label: t("setPrice") },
         { keys: ["B", "/", "O"], label: t("blockOpen") },
         { keys: ["M"], label: t("minStay") },
+        { keys: ["H"], label: t("history") },
+        { keys: ["R", "/", "Q"], label: t("bookOrQuote") },
         { keys: ["↵"], label: t("save") },
         { keys: ["←", "→"], label: t("week") },
         { keys: ["T"], label: t("today") },

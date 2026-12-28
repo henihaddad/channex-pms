@@ -2,8 +2,9 @@ import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Card, Chip, DataTable, SubmitButton } from "@/components/ui";
 import { guard } from "@/server/guard";
+import { myRights } from "@/server/my-rights";
 import { loadDashboard, refreshRollupsAction } from "./reports.actions";
-import { money as fmtMoney } from "@/lib/format";
+import { elapsed, instant, money as fmtMoney, signed } from "@/lib/format";
 import { Kpi, pct } from "./kpi";
 
 /**
@@ -14,23 +15,24 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
   const t = await getTranslations("dashboard");
   const tr = await getTranslations("reports");
   const locale = await getLocale();
-  const d = await guard(() => loadDashboard({ propertyId }));
+  const [d, rights] = await Promise.all([guard(() => loadDashboard({ propertyId })), myRights()]);
   const money = (minor: number | null, currency: string) => fmtMoney(minor, currency, locale);
   // plain words on the tile, the formula in the tooltip; the acronym stays in the formula
   const name = (k: string) => tr(`metric.${k}`);
   const how = (k: string) => tr(`metricHint.${k}`);
-  const vs = (change: string) => tr("vsPrevious", { pct: change });
+  const vs = (sign: "+" | "−", change: string) =>
+    tr("vsPrevious", { pct: signed(sign, change, locale) });
   const m = d.month.current;
   const cur = d.month.currency;
   const fresh = d.month.freshness
-    ? d.month.freshness.slice(0, 16).replace("T", " ")
+    ? t("freshness", { ago: elapsed(instant(d.month.freshness), new Date(), locale) })
     : t("noRollup");
   const showFinance = d.role === "finance" || d.role === "portfolio" || d.role === "viewer";
   return (
     <>
       <Card
         title={t("thisMonth")}
-        description={t("freshness", { at: fresh })}
+        description={fresh}
         actions={
           <form action={refreshRollupsAction}>
             <SubmitButton variant="ghost" size="sm" testId="refresh-rollups">
@@ -40,7 +42,7 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
         }
       >
         <span className="sr-only" data-testid="freshness">
-          {t("freshness", { at: fresh })}
+          {fresh}
         </span>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="month-kpis">
           <Kpi
@@ -145,12 +147,14 @@ export async function MonthOverview({ propertyId }: { propertyId: string | null 
         <Card
           title={t("league")}
           actions={
-            <Link
-              className="text-xs font-semibold text-accent hover:underline"
-              href={`/api/v1/reports/kpi_summary.csv?from=${d.month.period.from}&to=${d.month.period.to}`}
-            >
-              {t("exportCsv")}
-            </Link>
+            rights.may("export:execute") ? (
+              <Link
+                className="text-xs font-semibold text-accent hover:underline"
+                href={`/api/v1/reports/kpi_summary.csv?from=${d.month.period.from}&to=${d.month.period.to}`}
+              >
+                {t("exportCsv")}
+              </Link>
+            ) : null
           }
         >
           <DataTable

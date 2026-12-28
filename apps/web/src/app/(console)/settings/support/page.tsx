@@ -1,6 +1,9 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { May } from "@/components/doors";
 import { Card, Field, Label, SectionTitle, SubmitButton } from "@/components/ui";
+import { clock, dayClock, instant } from "@/lib/format";
 import { guard } from "@/server/guard";
+import { dayHere } from "@/server/today";
 import {
   decideImpersonationAction,
   grantSupportAccessAction,
@@ -15,7 +18,11 @@ export async function generateMetadata() {
 
 /** Support (spec 12 §12.6, spec 02 §2.7): pre-granted access, impersonation approvals, the diagnostics bundle. */
 export default async function SupportPage() {
-  const t = await getTranslations("support");
+  const [t, locale, { zone }] = await Promise.all([
+    getTranslations("support"),
+    getLocale(),
+    dayHere(),
+  ]);
   const v = await guard(() => loadSupport());
   return (
     <div className="space-y-6">
@@ -25,22 +32,26 @@ export default async function SupportPage() {
         {v.access ? (
           <div className="mt-2 flex items-center gap-3 text-sm">
             <span data-testid="support-access-active">
-              {t("active", { time: v.access.expiresAt.slice(0, 16).replace("T", " ") })}
+              {t("active", { time: dayClock(v.access.expiresAt, zone, locale) })}
             </span>
-            <form action={revokeSupportAccessAction}>
-              <SubmitButton variant="secondary" testId="revoke-support-access" size="sm">
-                {t("revoke")}
-              </SubmitButton>
-            </form>
+            <May do="org:update">
+              <form action={revokeSupportAccessAction}>
+                <SubmitButton variant="secondary" testId="revoke-support-access" size="sm">
+                  {t("revoke")}
+                </SubmitButton>
+              </form>
+            </May>
           </div>
         ) : (
-          <form action={grantSupportAccessAction} className="mt-2 flex items-end gap-2">
-            <Field label={t("hours")} name="hours" type="number" defaultValue="24" />
-            <Label>
-              <input type="checkbox" name="writeAllowed" /> {t("writeAllowed")}
-            </Label>
-            <SubmitButton testId="grant-support-access">{t("grant")}</SubmitButton>
-          </form>
+          <May do="org:update">
+            <form action={grantSupportAccessAction} className="mt-2 flex items-end gap-2">
+              <Field label={t("hours")} name="hours" type="number" defaultValue="24" />
+              <Label>
+                <input type="checkbox" name="writeAllowed" /> {t("writeAllowed")}
+              </Label>
+              <SubmitButton testId="grant-support-access">{t("grant")}</SubmitButton>
+            </form>
+          </May>
         )}
       </Card>
       <Card title={t("requests")}>
@@ -55,25 +66,27 @@ export default async function SupportPage() {
             >
               <p>
                 <strong>{r.state}</strong> · {t("reason")}: {r.reason} · {t("operator")}:{" "}
-                {r.operatorId.slice(0, 8)} · {r.createdAt.slice(0, 16)}
+                {r.operatorId.slice(0, 8)} · {dayClock(r.createdAt, zone, locale)}
                 {r.breakGlass ? " · break-glass" : ""}
               </p>
               {r.state === "requested" ? (
-                <div className="mt-1 flex gap-2">
-                  {(["approve", "approve_write", "deny"] as const).map((d) => (
-                    <form key={d} action={decideImpersonationAction}>
-                      <input type="hidden" name="id" value={r.id} />
-                      <input type="hidden" name="decision" value={d} />
-                      <SubmitButton variant="secondary" testId={`impersonation-${d}`} size="sm">
-                        {d === "approve"
-                          ? t("approve")
-                          : d === "approve_write"
-                            ? t("approveWrite")
-                            : t("deny")}
-                      </SubmitButton>
-                    </form>
-                  ))}
-                </div>
+                <May do="org:update">
+                  <div className="mt-1 flex gap-2">
+                    {(["approve", "approve_write", "deny"] as const).map((d) => (
+                      <form key={d} action={decideImpersonationAction}>
+                        <input type="hidden" name="id" value={r.id} />
+                        <input type="hidden" name="decision" value={d} />
+                        <SubmitButton variant="secondary" testId={`impersonation-${d}`} size="sm">
+                          {d === "approve"
+                            ? t("approve")
+                            : d === "approve_write"
+                              ? t("approveWrite")
+                              : t("deny")}
+                        </SubmitButton>
+                      </form>
+                    ))}
+                  </div>
+                </May>
               ) : null}
               {r.transcript.length ? (
                 <details className="mt-1 text-xs">
@@ -81,7 +94,7 @@ export default async function SupportPage() {
                   <ul>
                     {r.transcript.map((x, i) => (
                       <li key={i}>
-                        {x.at.slice(11, 19)} {x.action}
+                        {clock(instant(x.at), zone, locale)} {x.action}
                       </li>
                     ))}
                   </ul>

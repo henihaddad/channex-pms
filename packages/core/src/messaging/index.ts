@@ -7,11 +7,22 @@ export {
   medianFirstResponseMinutes,
   type SlaState,
 } from "./sla.js";
-export { interpolate, pickVariant, promotionalWarnings, TEMPLATE_VARIABLES } from "./templates.js";
+export {
+  fillIn,
+  type FilledPiece,
+  type FilledText,
+  interpolate,
+  pickVariant,
+  promotionalWarnings,
+  TEMPLATE_VARIABLES,
+  variablesIn,
+  wayInVariables,
+} from "./templates.js";
 export {
   guardAutomation,
   inQuietHours,
   nextAllowed,
+  reachOf,
   scheduledAt,
   ruleApplies,
   DEFAULT_LIMITS,
@@ -20,3 +31,4 @@ export {
 } from "./automation.js";
 export { parseInquiry, type InquiryCard } from "./inquiry.js";
 export { channelCapabilities, providerCode } from "./capabilities.js";
+export { answerBy, expectedPayout } from "./requests.js";

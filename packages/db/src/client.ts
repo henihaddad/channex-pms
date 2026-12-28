@@ -14,11 +14,26 @@ export async function migrationsFolder(): Promise<string> {
   return path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), "../migrations");
 }
 
+async function migrateWith(
+  db: Db,
+  migrate: (config: { migrationsFolder: string }) => Promise<void>,
+): Promise<boolean> {
+  const { giveRights } = await import("./rights.js");
+  // a database out of a backup has lost them, and a new migration may have some of its own to give
+  const before = await giveRights(db);
+  await migrate({ migrationsFolder: await migrationsFolder() });
+  // a managed server gives its owner fewer than a superuser has, also to a table that is new
+  return (await giveRights(db)) || before;
+}
+
 export interface DbHandle {
   db: Db;
   driver: "pg" | "pglite";
-  /** Run pending migrations. Only ever called by the explicit migrate job or the test harness. */
-  migrate(): Promise<void>;
+  /**
+   * Run pending migrations. Only ever called by the explicit migrate job or the test harness.
+   * True when it had to give the app rights that the server or a backup had left out.
+   */
+  migrate(): Promise<boolean>;
   close(): Promise<void>;
 }
 
@@ -46,6 +61,14 @@ export interface ConnectPgOptions {
    */
   scope?: () => RequestScope | undefined;
 }
+
+/**
+ * A connection that the database closes (a restart, a failover, a proxy with an idle limit) is an `error`
+ * event of its client, and one that nobody listens to ends a Node process: the worker went down with every
+ * restart of Postgres. Whoever is using the connection hears of it from their next query, and gives it back;
+ * it is not used again.
+ */
+const survive = (client: pg.ClientBase) => client.on("error", () => undefined);
 
 type ConnectCallback = (
   err: Error | undefined,
@@ -93,6 +116,7 @@ class PerRequestPool extends pg.Pool {
   private async fresh(): Promise<pg.PoolClient> {
     const client = new pg.Client({ connectionString: this.connectionString });
     await client.connect();
+    survive(client);
     let released = false;
     const release = () => {
       if (released) return;
@@ -223,11 +247,15 @@ export function connectPg(connectionString: string, opts: ConnectPgOptions = {})
   const pool = opts.perRequest
     ? new PerRequestPool(connectionString, opts.scope)
     : new pg.Pool({ connectionString, max: opts.max ?? 10 });
+  pool.on("connect", survive);
+  pool.on("error", (err) =>
+    console.warn(`db: lost an idle connection (${err.message}); the next query opens another`),
+  );
   const db = drizzlePg(pool, { schema, casing: "snake_case" });
   return {
     db,
     driver: "pg",
-    migrate: async () => migratePg(db, { migrationsFolder: await migrationsFolder() }),
+    migrate: () => migrateWith(db, (config) => migratePg(db, config)),
     close: () => pool.end(),
   };
 }
@@ -246,7 +274,7 @@ export async function connectPglite(dataDir?: string): Promise<DbHandle> {
   return {
     db,
     driver: "pglite",
-    migrate: async () => migrate(db, { migrationsFolder: await migrationsFolder() }),
+    migrate: () => migrateWith(db, (config) => migrate(db, config)),
     close: () => client.close(),
   };
 }

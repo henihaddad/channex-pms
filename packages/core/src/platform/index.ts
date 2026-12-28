@@ -11,8 +11,10 @@ export {
 } from "./plans.js";
 export {
   nextTenantState,
-  syncRunsIn,
+  LEAVING_DAYS,
+  leavingUntil,
   consoleAccess,
+  stateHere,
   DUNNING,
   dunningStep,
   trialEndsOn,

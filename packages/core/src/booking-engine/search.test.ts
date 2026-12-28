@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
+  accessRevealOpen,
   activeHoldsByDate,
+  countedDiscount,
+  directDiscountMinor,
   holdExpiry,
   icsFor,
+  arrivalDays,
+  departureDays,
+  nearestStays,
+  nightlyPrices,
   promoDiscount,
   quote,
   searchOffers,
-  accessRevealOpen,
-  nightlyPrices,
 } from "./search.js";
 import type { Offer, PromoCode, SearchableRoomType } from "./types.js";
 
@@ -199,6 +204,96 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
     expect([...nightlyPrices([rt], dates, 3).values()].every((v) => v === null)).toBe(true);
   });
 
+  describe("the days a guest can press on the calendar", () => {
+    const home = (
+      nights: ReadonlyArray<{ free?: boolean; min?: number; cta?: boolean; ctd?: boolean }>,
+    ): SearchableRoomType => ({
+      roomTypeId: "rt",
+      title: "Villa",
+      maxOccupancy: 4,
+      availability: new Map(nights.map((n, i) => [day(i + 1), n.free === false ? 0 : 1])),
+      ratePlans: [
+        {
+          ratePlanId: "rp",
+          title: "Standard",
+          currency: "EUR",
+          directOnly: false,
+          mealPlan: null,
+          cells: nights.map((n, i) => ({
+            ratePlanId: "rp",
+            date: day(i + 1),
+            values: {
+              rate: 10_000,
+              ...(n.min ? { minStayArrival: n.min } : {}),
+              ...(n.cta ? { closedToArrival: true } : {}),
+              ...(n.ctd ? { closedToDeparture: true } : {}),
+            },
+          })),
+        },
+      ],
+    });
+    const two = { adults: 2, children: 0 };
+
+    it("begins only where a whole stay fits, and ends no sooner than the minimum", () => {
+      // three free nights, a taken one, then five free ones; four nights at least
+      const rt = home([4, 4, 4, 0, 4, 4, 4, 4, 4].map((min) => (min ? { min } : { free: false })));
+      const days = Array.from({ length: 9 }, (_, i) => day(i + 1));
+      expect([...arrivalDays([rt], days, two)]).toEqual([day(5), day(6)]);
+      expect(departureDays([rt], day(5), two)).toEqual([day(9), day(10)]);
+      expect(departureDays([rt], day(1), two)).toEqual([]);
+    });
+
+    it("knows a day that is closed to arrivals or departures, and a party that is too large", () => {
+      const rt = home([{ cta: true }, {}, { ctd: true }, {}]);
+      const days = [1, 2, 3, 4].map(day);
+      expect([...arrivalDays([rt], days, two)]).toEqual([day(2), day(3), day(4)]);
+      expect(departureDays([rt], day(2), two)).toEqual([day(3), day(5)]);
+      expect(arrivalDays([rt], days, { adults: 5, children: 0 }).size).toBe(0);
+    });
+
+    it("finds the nearest stay of the same length on either side of dates that are gone", () => {
+      const free = [1, 1, 1, 0, 0, 1, 0, 1, 1, 1].map((n) => ({ free: n === 1 }));
+      const wish = { arrivalDate: day(4), departureDate: day(6), ...two };
+      expect(nearestStays([home(free)], wish, day(1))).toEqual([
+        { arrivalDate: day(2), departureDate: day(4) },
+        { arrivalDate: day(8), departureDate: day(10) },
+      ]);
+      // never before today, and nothing at all for a stay without nights
+      expect(nearestStays([home(free)], wish, day(3)).map((s) => s.arrivalDate)).toEqual([day(8)]);
+      expect(nearestStays([home(free)], { ...wish, departureDate: day(4) }, day(1))).toEqual([]);
+    });
+
+    it("offers exactly the stays that the search would sell", () => {
+      const night = fc.record({
+        free: fc.boolean(),
+        min: fc.integer({ min: 0, max: 4 }),
+        cta: fc.boolean(),
+        ctd: fc.boolean(),
+      });
+      fc.assert(
+        fc.property(fc.array(night, { minLength: 3, maxLength: 9 }), (nights) => {
+          const rt = home(nights);
+          const last = nights.length;
+          for (let a = 1; a <= last; a++) {
+            const sold = [];
+            for (let d = a + 1; d <= last + 1; d++)
+              if (
+                searchOffers("p", [rt], {
+                  arrivalDate: day(a),
+                  departureDate: day(d),
+                  ...two,
+                }).length > 0
+              )
+                sold.push(day(d));
+            expect(departureDays([rt], day(a), two)).toEqual(sold);
+            expect(arrivalDays([rt], [day(a)], two).size).toBe(sold.length > 0 ? 1 : 0);
+          }
+        }),
+        { numRuns: 60 },
+      );
+    });
+  });
+
   it("quotes itemise room, extras, discount, VAT and city tax and state what is due now (BE-1)", () => {
     const offer: Offer = {
       propertyId: "p",
@@ -240,7 +335,7 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
       promo,
       taxes: { vatBps: 1000, cityTaxPerPersonNightMinor: 200, cityTaxMaxNights: 7 },
       guarantee: { kind: "deposit_percent", percentBps: 3000 },
-      nowIso: "2026-05-01T00:00:00Z",
+      today: "2026-05-01",
       arrivalDate: "2026-06-01",
       departureDate: "2026-06-04",
     });
@@ -257,7 +352,7 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
         { ...promo, minNights: 5 },
         offer,
         { arrivalDate: "2026-06-01", departureDate: "2026-06-04" },
-        "2026-05-01T00:00:00Z",
+        "2026-05-01",
       ).reason,
     ).toMatch(/nights/);
     expect(
@@ -265,7 +360,7 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
         { ...promo, singleUse: true, uses: 1 },
         offer,
         { arrivalDate: "2026-06-01", departureDate: "2026-06-04" },
-        "2026-05-01T00:00:00Z",
+        "2026-05-01",
       ).discountMinor,
     ).toBe(0);
     expect(
@@ -277,11 +372,66 @@ describe("direct search (BE-2, BE-4, BE-5)", () => {
         promo: null,
         taxes: { vatBps: 0, cityTaxPerPersonNightMinor: 0, cityTaxMaxNights: null },
         guarantee: { kind: "pay_at_property" },
-        nowIso: "2026-05-01T00:00:00Z",
+        today: "2026-05-01",
         arrivalDate: "2026-06-01",
         departureDate: "2026-06-04",
       }).dueNowMinor,
     ).toBe(0);
+  });
+
+  it("a code and a direct discount never add up: the larger one counts and is named (BE-12)", () => {
+    const code = (value: number, kind: "percent" | "amount" = "percent"): PromoCode => ({
+      code: "SUMMER",
+      kind,
+      value,
+      validFrom: null,
+      validTo: null,
+      stayFrom: null,
+      stayTo: null,
+      minNights: null,
+      maxUses: null,
+      uses: 0,
+      singleUse: true,
+      active: true,
+      propertyId: null,
+    });
+    const weekly = { kind: "weekly" as const, bps: 800, threshold: 7 };
+    // the stay's own discount is larger: the code stays unused and the guest is told
+    expect(countedDiscount(50_000, { code: code(5), minor: 2_500 }, weekly)).toEqual({
+      minor: 4_000,
+      discount: { kind: "weekly", bps: 800, threshold: 7 },
+      promoCode: null,
+      promoBeaten: true,
+    });
+    // the code is larger
+    expect(countedDiscount(50_000, { code: code(10), minor: 5_000 }, weekly)).toEqual({
+      minor: 5_000,
+      discount: { kind: "promo", bps: 1000, threshold: null },
+      promoCode: "SUMMER",
+      promoBeaten: false,
+    });
+    expect(
+      countedDiscount(50_000, { code: code(6_000, "amount"), minor: 6_000 }, null).discount,
+    ).toEqual({ kind: "promo", bps: null, threshold: null });
+    // a draw keeps a single-use code for another stay
+    expect(countedDiscount(50_000, { code: code(8), minor: 4_000 }, weekly).promoCode).toBeNull();
+    // a code that does not apply to the stay is not "beaten"
+    expect(countedDiscount(50_000, { code: code(10), minor: 0 }, weekly).promoBeaten).toBe(false);
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 5_000_000 }),
+        fc.integer({ min: 0, max: 100 }),
+        fc.integer({ min: 0, max: 9_000 }),
+        (room, percent, bps) => {
+          const minor = Math.round((room * percent) / 100);
+          const own = directDiscountMinor(room, { bps });
+          const r = countedDiscount(room, { code: code(percent), minor }, { ...weekly, bps });
+          expect(r.minor).toBe(Math.max(minor, own));
+          expect(r.minor).toBeLessThanOrEqual(room);
+          expect(r.discount === null).toBe(r.minor === 0);
+        },
+      ),
+    );
   });
 
   it("holds expire after 15 minutes; the access code reveals inside its window; the .ics is well-formed", () => {

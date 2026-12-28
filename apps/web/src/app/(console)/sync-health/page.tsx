@@ -1,8 +1,10 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import type { DifferingNight } from "@pms/db";
+import { May } from "@/components/doors";
 import {
   Card,
   Chip,
+  cn,
   PageHeader,
   Stat,
   SubmitButton,
@@ -14,7 +16,7 @@ import {
   Tr,
 } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { day, elapsed, money } from "@/lib/format";
+import { day, elapsed, fromTo, money } from "@/lib/format";
 import { forceResyncAction } from "../properties/[id]/property.actions";
 import { loadSyncHealth, loadSyncOverview, verifyNowAction } from "./sync-health.actions";
 
@@ -77,6 +79,10 @@ export default async function SyncHealthPage() {
   const rows = ranges(o.differing);
   const peak = Math.max(1, ...s.perHour);
   const ago = (iso: string) => elapsed(iso, new Date(), locale);
+  const count = (n: number) =>
+    new Intl.NumberFormat(locale === "en" ? "en-GB" : locale, { numberingSystem: "latn" }).format(
+      n,
+    );
 
   const value = (r: DifferingNight, raw: string): string => {
     if (!raw) return "—";
@@ -115,17 +121,17 @@ export default async function SyncHealthPage() {
         />
         <Stat
           label={t("drift")}
-          value={<span className={drift ? "text-warning" : undefined}>{drift}</span>}
+          value={<span className={drift ? "text-warning" : undefined}>{count(drift)}</span>}
           hint={s.lastVerifiedAt ? t("verified", { ago: ago(s.lastVerifiedAt) }) : t("notVerified")}
         />
         <Stat
           label={t("sent")}
-          value={String(s.changesSent24h)}
+          value={count(s.changesSent24h)}
           hint={t("failed", { n: s.failedCells })}
         />
         <Stat
           label={t("received")}
-          value={String(s.bookingsReceived24h)}
+          value={count(s.bookingsReceived24h)}
           hint={s.unackedBookings ? t("unacked", { n: s.unackedBookings }) : t("noneLost")}
         />
         <Stat label={t("kept")} value={String(CHECKED_NIGHTS)} hint={t("rolling")} />
@@ -141,23 +147,28 @@ export default async function SyncHealthPage() {
                   {t("verifyQueued")}
                 </Chip>
               ) : (
-                <form action={verifyNowAction}>
-                  <SubmitButton
-                    size="sm"
-                    variant="secondary"
-                    testId="verify-now"
-                    pendingLabel={t("verifying")}
-                  >
-                    {t("verifyNow")}
-                  </SubmitButton>
-                </form>
+                <May do="ari:force_resync">
+                  <form action={verifyNowAction}>
+                    <SubmitButton
+                      size="sm"
+                      variant="secondary"
+                      testId="verify-now"
+                      pendingLabel={t("verifying")}
+                    >
+                      {t("verifyNow")}
+                    </SubmitButton>
+                  </form>
+                </May>
               )
             }
           >
             <p className="text-sm text-muted">{t("differBody")}</p>
             {rows.length === 0 ? (
-              <p className="mt-3 text-sm font-medium text-success" data-testid="nothing-differs">
-                {t("nothingDiffers")}
+              <p
+                className={cn("mt-3 text-sm font-medium", s.lastVerifiedAt && "text-success")}
+                data-testid="nothing-differs"
+              >
+                {s.lastVerifiedAt ? t("nothingDiffers") : t("notComparedYet")}
               </p>
             ) : (
               <Table className="mt-3" dense data-testid="differing">
@@ -185,7 +196,7 @@ export default async function SyncHealthPage() {
                       <Td className="whitespace-nowrap">
                         {r.to === r.date
                           ? day(r.date, locale)
-                          : `${day(r.date, locale)} → ${day(r.to, locale)}`}
+                          : fromTo(day(r.date, locale), day(r.to, locale), locale)}
                       </Td>
                       <Td>{value(r, r.local)}</Td>
                       <Td>{value(r, r.channel)}</Td>
@@ -205,18 +216,20 @@ export default async function SyncHealthPage() {
                                 <p className="mt-1 break-words">{r.lastError}</p>
                               </details>
                             ) : null}
-                            <form action={forceResyncAction}>
-                              <input type="hidden" name="propertyId" value={r.propertyId} />
-                              <SubmitButton
-                                size="sm"
-                                variant="secondary"
-                                pendingLabel={t("retrying")}
-                                aria-label={t("retryLabel", { property: r.propertyTitle })}
-                                testId="retry-failed"
-                              >
-                                {t("retry")}
-                              </SubmitButton>
-                            </form>
+                            <May do="ari:force_resync">
+                              <form action={forceResyncAction}>
+                                <input type="hidden" name="propertyId" value={r.propertyId} />
+                                <SubmitButton
+                                  size="sm"
+                                  variant="secondary"
+                                  pendingLabel={t("retrying")}
+                                  aria-label={t("retryLabel", { property: r.propertyTitle })}
+                                  testId="retry-failed"
+                                >
+                                  {t("retry")}
+                                </SubmitButton>
+                              </form>
+                            </May>
                           </div>
                         )}
                       </Td>
@@ -307,8 +320,8 @@ export default async function SyncHealthPage() {
               ))}
             </div>
             <div className="mt-1 flex justify-between text-xs text-muted">
-              <span>−24 h</span>
-              <span>−12 h</span>
+              <span>{t("hoursAgo", { n: 24 })}</span>
+              <span>{t("hoursAgo", { n: 12 })}</span>
               <span>{t("now")}</span>
             </div>
           </Card>

@@ -1,36 +1,55 @@
 import Link from "@/components/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { AuthCard, AuthFootnote, authLinkClass } from "../auth-card";
+import { asApp } from "@/lib/as-app";
+import { Alert } from "@/components/ui";
 import { LoginForm } from "./login-form";
 
 export async function generateMetadata({
   searchParams,
 }: {
-  searchParams: Promise<{ link?: string }>;
+  searchParams: Promise<{ link?: string; forgot?: string }>;
 }) {
-  const [t, sp] = await Promise.all([getTranslations("auth"), searchParams]);
-  return { title: sp.link === "1" ? t("linkTitle") : t("signIn") };
+  const [t, sp, locale] = await Promise.all([getTranslations("auth"), searchParams, getLocale()]);
+  return {
+    title: t(sp.forgot === "1" ? "forgotTitle" : sp.link === "1" ? "linkTitle" : "signIn"),
+    // a phone that came here from the code on a computer can be set up before it is signed in
+    ...asApp(`/app.webmanifest?lang=${locale}`),
+  };
 }
 
 /**
- * Sign in with a password, or have a sign-in link emailed (spec 02 §2.6). "Forgot?"
- * opens the link-only form: the link signs you in, and a second factor still applies.
+ * Sign in with a password, or have a sign-in link emailed (spec 02 §2.6). "Forgot?" asks for a link
+ * that leads to a new password; a second factor still applies. Somebody who has just accepted an
+ * invitation with an account of their own reads that it worked.
  */
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ link?: string; next?: string }>;
+  searchParams: Promise<{
+    link?: string;
+    forgot?: string;
+    next?: string;
+    joined?: string;
+    error?: string;
+  }>;
 }) {
   const sp = await searchParams;
   // the action checks it is a same-site path before following it
   const next = typeof sp.next === "string" ? sp.next : "";
   const t = await getTranslations("auth");
-  const linkOnly = sp.link === "1";
+  const forgot = sp.forgot === "1";
+  const linkOnly = forgot || sp.link === "1";
   return (
-    <AuthCard title={linkOnly ? t("linkTitle") : t("signIn")}>
-      {linkOnly ? <p className="-mt-2 text-sm text-muted">{t("linkHint")}</p> : null}
+    <AuthCard title={t(forgot ? "forgotTitle" : linkOnly ? "linkTitle" : "signIn")}>
+      {sp.joined === "1" ? <Alert tone="success">{t("joined")}</Alert> : null}
+      {sp.error === "invalid" ? <Alert>{t("linkInvalid")}</Alert> : null}
+      {linkOnly ? (
+        <p className="-mt-2 text-sm text-muted">{t(forgot ? "forgotHint" : "linkHint")}</p>
+      ) : null}
       <LoginForm
         linkOnly={linkOnly}
+        forgot={forgot}
         next={next}
         labels={{
           email: t("email"),
@@ -39,7 +58,7 @@ export default async function LoginPage({
           submitting: t("signingIn"),
           forgot: t("forgot"),
           or: t("or"),
-          emailLink: t("emailLink"),
+          emailLink: t(forgot ? "forgotSend" : "emailLink"),
           sending: t("sendingLink"),
         }}
       />

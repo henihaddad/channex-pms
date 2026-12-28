@@ -1,8 +1,9 @@
 import { cache } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
+import { May } from "@/components/doors";
 import { Card, Chip, PageTitle } from "@/components/ui";
 import { guard } from "@/server/guard";
-import { day } from "@/lib/format";
+import { dayInWords } from "@/lib/format";
 import { listPropertiesBrief, loadConnection } from "../channels.actions";
 import { channelOf } from "../channel-meta";
 import { mappingLabels } from "../mapping-labels";
@@ -62,13 +63,16 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
           >
             {t(`states.${state}`)}
           </Chip>
-          {c.readiness.ready
-            ? td("ready")
-            : td("notReady", { issues: c.readiness.issues.join("; ") })}
+          {/* what is live already needs no word about being ready for it */}
+          {!c.readiness.ready
+            ? td("notReady", { issues: c.readiness.issues.join("; ") })
+            : c.state === "active"
+              ? null
+              : td("ready")}
         </p>
         {c.expectedRemovalDate ? (
           <p className="mt-2 text-sm text-danger" data-testid="removal-scheduled">
-            {t("removalScheduled", { date: day(c.expectedRemovalDate, locale) })}
+            {t("removalScheduled", { date: dayInWords(c.expectedRemovalDate, locale, true) })}
           </p>
         ) : null}
         <details className="mt-3 text-xs text-muted">
@@ -85,22 +89,25 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
         </details>
       </Card>
       {c.adapterCode === "AirBNB" && c.settings.managedIn === "channex" ? (
-        <Card title={t("importTitle")}>
-          <AirbnbImport
-            connectionId={c.id}
-            properties={await listPropertiesBrief()}
-            labels={{
-              load: t("importLoad"),
-              hint: t("importHint"),
-              none: t("importNone"),
-              newProperty: t("importNew"),
-              target: t("importTarget"),
-              run: t.raw("importRun") as string,
-              done: t.raw("importDone") as string,
-              failed: tw("failed"),
-            }}
-          />
-        </Card>
+        <May do="channel_account:manage">
+          {" "}
+          <Card title={t("importTitle")}>
+            <AirbnbImport
+              connectionId={c.id}
+              properties={await listPropertiesBrief()}
+              labels={{
+                load: t("importLoad"),
+                hint: t("importHint"),
+                none: t("importNone"),
+                newProperty: t("importNew"),
+                target: t("importTarget"),
+                run: t.raw("importRun") as string,
+                done: t.raw("importDone") as string,
+                failed: tw("failed"),
+              }}
+            />
+          </Card>
+        </May>
       ) : null}
       <Card title={tm("title", { channel })}>
         <ConnectionMapping
@@ -122,20 +129,23 @@ export default async function ConnectionPage({ params }: { params: Promise<{ id:
         />
       </Card>
       {c.state !== "active" && c.state !== "removed" ? (
-        <Card title={td("activateTitle")}>
-          <p className="mb-3 text-sm text-muted">{td("activateBody", { channel })}</p>
-          <ActivateButton
-            connectionId={c.id}
-            channel={channel}
-            labels={{
-              label: td("activateButton"),
-              pending: tw("activating"),
-              live: tw.raw("live") as string,
-              notReadyNoReason: tw.raw("notReadyNoReason") as string,
-              failed: tw("failed"),
-            }}
-          />
-        </Card>
+        <May do="channel:activate">
+          {" "}
+          <Card title={td("activateTitle")}>
+            <p className="mb-3 text-sm text-muted">{td("activateBody", { channel })}</p>
+            <ActivateButton
+              connectionId={c.id}
+              channel={channel}
+              labels={{
+                label: td("activateButton"),
+                pending: tw("activating"),
+                live: tw.raw("live") as string,
+                notReadyNoReason: tw.raw("notReadyNoReason") as string,
+                failed: tw("failed"),
+              }}
+            />
+          </Card>
+        </May>
       ) : null}
       {v.events.length > 0 ? (
         <Card title={t("events")}>

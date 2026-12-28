@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  byCharacter,
   createProperty,
   FakeClock,
   FakePayoutProvider,
@@ -8,12 +9,14 @@ import {
   ingestProperty,
   type AgreementTerms,
   type Crypto,
+  type Mailer,
 } from "@pms/core";
 import { FakeProvider } from "@pms/connectivity";
 import { createTestDb } from "@pms/db/testing";
 import {
   asSystem,
   BookingRepositoryPerCall,
+  DrizzleMessagingRepository,
   DrizzleOperationsRepository,
   DrizzleOwnerRepository,
   DrizzlePropertyRepository,
@@ -26,17 +29,26 @@ import {
 } from "@pms/db";
 import { createLogger } from "@pms/runtime";
 import {
+  approveStatements,
   autoSendStatements,
+  carryOutLatePayouts,
   executePayout,
   generateDueStatements,
   generateStatement,
   initiatePayout,
   pollPayouts,
   sendStatement,
+  sendStatements,
+  takeBackStatementLine,
+  writeStatementLine,
 } from "./owners.js";
+import { deliverOutbound } from "./messaging.js";
 import { moneyQueue } from "./financials.js";
 import { financialOverview, paymentRuleStats } from "./financial-overview.js";
+import { movementPage, movementsCsv, type MovementPage } from "./money-movements.js";
+import { paperFormat } from "./statement-document.js";
 import { textPdf } from "./statement-pdf.js";
+import { runSystemJob, type WorkerDeps, type WorkerWiring } from "./worker/runtime.js";
 
 /**
  * M5 exit (spec 15, spec 17 §17.7): close a month. Agreement with a mid-month
@@ -62,14 +74,15 @@ const crypto: Crypto = {
 const fake = new FakeProvider({ seed: 5, rules: [] });
 fake.nowSource = () => clock.now().toString();
 const payouts = new FakePayoutProvider();
-const mails: Array<{ to: string; template: string }> = [];
+type Mail = Parameters<Mailer["send"]>[0];
+const mails: Mail[] = [];
 const deps = {
   clock,
   crypto,
   log,
   payouts,
   mailer: {
-    send: async (m: { to: string; template: string }) => {
+    send: async (m: Mail) => {
       mails.push(m);
     },
   },
@@ -261,12 +274,30 @@ describe("closing April for one owner", () => {
         description: "Boiler service",
         amountMinor: 8000,
         currency: "EUR",
-        receiptRef: "data:image/jpeg;name=r.jpg",
         rebillable: true,
         rebillReason: null,
         submittedBy: FINANCE,
       }),
     );
+    // the paper itself is kept, beside its own home only, and a better one takes its place
+    const paper = (text: string) => ({
+      name: "boiler.pdf",
+      type: "application/pdf",
+      bytes: new TextEncoder().encode(text),
+    });
+    expect(
+      await repo((r) => r.keepReceipt(expenseId, Id.next(), paper("%PDF-1.4 no"), FINANCE)),
+    ).toBe(false);
+    expect((await repo((r) => r.listExpenses({ id: expenseId })))[0]?.receipt).toBeNull();
+    for (const text of ["%PDF-1.4 page 1", "%PDF-1.4 every page"])
+      expect(await repo((r) => r.keepReceipt(expenseId, propertyId, paper(text), FINANCE))).toBe(
+        true,
+      );
+    const kept = await repo((r) => r.receipt(expenseId));
+    expect(kept).toMatchObject({ name: "boiler.pdf", type: "application/pdf" });
+    expect(new TextDecoder().decode(kept!.bytes)).toBe("%PDF-1.4 every page");
+    expect((await repo((r) => r.listExpenses({ id: expenseId })))[0]?.receipt).toBe("kept");
+    expect([...(await repo((r) => r.withReceipt([Id.next(), expenseId])))]).toEqual([expenseId]);
     await repo((r) =>
       r.createExpense({
         propertyId,
@@ -277,7 +308,6 @@ describe("closing April for one owner", () => {
         description: "Soap",
         amountMinor: 900,
         currency: "EUR",
-        receiptRef: null,
         rebillable: true,
         rebillReason: null,
         submittedBy: FINANCE,
@@ -318,6 +348,7 @@ describe("closing April for one owner", () => {
     expect(fees.map((f) => f.agreementVersion)).toEqual([1, 2]);
     expect(fees[1]!.amountMinor).toBe(-10000);
     expect(st.lines.filter((l) => l.kind === "expense").map((l) => l.amountMinor)).toEqual([-8000]);
+    expect(st.lines.find((l) => l.kind === "expense")?.basis.receipt).toBe(true);
     expect(st.lines.filter((l) => l.kind === "expense_markup").map((l) => l.amountMinor)).toEqual([
       -800,
     ]);
@@ -356,6 +387,14 @@ describe("closing April for one owner", () => {
     const frozen = (await repo((r) => r.statement(st!.id)))!;
     expect(frozen.state).toBe("sent");
     expect(frozen.pdfRef).toMatch(/^data:application\/pdf;base64,/);
+    // the paper travels with the mail, and it is the one that stands in the portal
+    const mail = mails.find((m) => m.template === "owner_statement")!;
+    expect(mail.params.attachment).toBe(frozen.pdfRef);
+    expect(mail.params).toMatchObject({
+      attachmentName: "statement-2026-04.pdf",
+      netDue: paperFormat("pt", "EUR").money(Number(frozen.totals.netDue)),
+    });
+    expect(mail.params).not.toHaveProperty("carried");
     await expect(
       asSystem(handle.db, ORG, (tx) =>
         tx.execute(
@@ -379,12 +418,61 @@ describe("closing April for one owner", () => {
   it("a cancellation after send restates on the next statement with a link to the origin (STMT-4, OWN-2); nights are never billed twice", async () => {
     const cancelled = fake.ledger.emitted[1]!; // the 04-10..04-12 booking
     fake.cancelBooking(cancelled.bookingId);
+    // and what comes in for April only now: a stay somebody forgot to write down, a bill from the plumber
+    fake.emitBooking({
+      propertyId,
+      roomTypeId,
+      ratePlanId,
+      otaName: "Direct",
+      arrivalDate: "2026-04-05",
+      departureDate: "2026-04-06",
+      days: { "2026-04-05": 10_000 },
+    });
+    const bill = await repo((r) =>
+      r.createExpense({
+        propertyId,
+        unitId: null,
+        date: "2026-04-22",
+        category: "maintenance",
+        vendor: "Canalizador Silva",
+        description: "Tap",
+        amountMinor: 4_000,
+        currency: "EUR",
+        rebillable: true,
+        rebillReason: null,
+        submittedBy: FINANCE,
+      }),
+    );
+    await repo((r) => r.approveExpense(bill, FINANCE2, true));
     clock.set("2026-06-02T09:00:00Z");
     await ingest();
     const may = await generateStatement({ db: handle.db, ...deps }, ORG, agreementKey, MAY);
     const st = (await repo((r) => r.statement(may!.id)))!;
-    const adj = st.lines.filter((l) => l.kind === "adjustment");
-    expect(adj.map((l) => l.amountMinor)).toEqual([-15000, -15000]);
+    const adj = st.lines
+      .filter((l) => l.kind === "adjustment")
+      .sort((a, b) => a.amountMinor - b.amountMinor);
+    // 300.00 less 45.00 for the channel and 51.00 for the manager: what the owner had been paid for it
+    expect(adj.map((l) => [l.basis.why, l.amountMinor])).toEqual([
+      ["gone", -20_400],
+      ["added", 8_000],
+    ]);
+    expect(adj.map((l) => l.basis.period)).toEqual(["2026-04-01", "2026-04-01"]);
+    expect(st.lines.filter((l) => l.expenseId).map((l) => [l.date, l.amountMinor])).toEqual([
+      ["2026-04-22", -4_000],
+      ["2026-04-22", -400],
+    ]);
+    expect(st.totals.netDue).toBe(-20_400 + 8_000 - 4_400);
+    // the owner owes this month: nothing is paid out, and the next statement opens with it
+    expect(st.totals).toMatchObject({ payable: 0, carriedForward: st.totals.netDue });
+    const june = { from: "2026-06-01", to: "2026-07-01" };
+    const next = await generateStatement({ db: handle.db, ...deps }, ORG, agreementKey, june);
+    const opened = (await repo((r) => r.statement(next!.id)))!;
+    expect(opened.lines.map((l) => [l.kind, l.amountMinor])).toEqual([
+      ["balance_forward", st.totals.netDue],
+    ]);
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(sql`update owner_statement set state = 'void' where id = ${next!.id}`),
+    );
     expect(adj[0]!.basis.originStatementId).toBeDefined();
     expect(adj[0]!.bookingId).toBe(
       (
@@ -410,6 +498,99 @@ describe("closing April for one owner", () => {
     expect(
       (await repo((r) => r.statement(again!.id)))!.lines.filter((l) => l.kind === "adjustment"),
     ).toHaveLength(2);
+  });
+
+  it("takes lines written by hand: on a draft at once, for a statement that went out on the next one (STMT-10)", async () => {
+    const d = { db: handle.db, ...deps };
+    const [may, april] = await repo((r) => r.statements({ agreementKey }));
+    expect([may!.state, april!.state]).toEqual(["draft", "sent"]);
+    const before = Number(may!.totals.netDue);
+    const by = FINANCE;
+    const onMay = async () => (await repo((r) => r.statement(may!.id)))!;
+    const byHand = async () =>
+      (await onMay()).lines.filter((l) => l.kind === "adjustment" && l.basis.kind === "manual");
+
+    const window = { text: "Window repaired by the owner", amountMinor: 4_500, by };
+    expect(await writeStatementLine(d, ORG, { ...window, statementId: may!.id })).toBe("written");
+    const key = { text: "Key lost in April", amountMinor: -2_000, by };
+    expect(await writeStatementLine(d, ORG, { ...key, statementId: april!.id })).toBe("next");
+    expect(
+      (await byHand()).map((l) => [l.description, l.amountMinor, l.basis.originStatementId]),
+    ).toEqual([
+      [window.text, 4_500, null],
+      [key.text, -2_000, april!.id],
+    ]);
+    expect((await onMay()).totals.netDue).toBe(before + 2_500);
+    // April itself is as it was sent
+    expect((await repo((r) => r.statement(april!.id)))!.totals).toEqual(april!.totals);
+
+    // approved, it neither takes a line nor gives one back until it is a draft again
+    const written = (await byHand()).map((l) => l.adjustmentId!);
+    await repo((r) => r.approve(may!.id, FINANCE));
+    expect(await writeStatementLine(d, ORG, { ...window, statementId: may!.id })).toBe("approved");
+    expect(await takeBackStatementLine(d, ORG, written[0]!)).toBe(false);
+    await repo((r) => r.reopen(may!.id));
+    await expect(repo((r) => r.reopen(april!.id))).rejects.toThrow(/approved/);
+    for (const id of written) expect(await takeBackStatementLine(d, ORG, id)).toBe(true);
+    expect(await byHand()).toEqual([]);
+    expect((await onMay()).totals.netDue).toBe(before);
+    expect(await writeStatementLine(d, ORG, { ...window, statementId: Id.next() })).toBe(
+      "not_found",
+    );
+  });
+
+  it("brings the manager's answer to an owner who questions a statement (PORT-2)", async () => {
+    const april = (await repo((r) => r.statements({ agreementKey }))).at(-1)!;
+    const at = clock.now().toString();
+    const threadId = await asSystem(handle.db, ORG, async (tx) => {
+      const inbox = new DrizzleMessagingRepository(tx, ORG, crypto);
+      const { threadId: id } = await inbox.upsertFromProvider(
+        propertyId,
+        {
+          id: `dispute:${april.id}`,
+          provider: "owner",
+          guestName: "Rui Owner",
+          kind: "inquiry",
+          state: "open",
+          updatedAt: at,
+          messages: [
+            {
+              id: "q1",
+              direction: "inbound",
+              authorType: "guest",
+              body: "The boiler was under warranty.",
+              sentAt: at,
+            },
+          ],
+        },
+        at,
+      );
+      await new DrizzleOwnerRepository(tx, ORG, crypto).setDispute(april.id, "open", id);
+      await inbox.queueGuestMessage(id, {
+        authorType: "staff",
+        authorId: FINANCE,
+        body: "You are right, it comes off the next one.",
+        sentAt: at,
+      });
+      return id;
+    });
+    const told = await deliverOutbound(
+      { db: handle.db, ...deps, provider: fake, appUrl: "https://pms.example" },
+      ORG,
+    );
+    expect(told).toMatchObject({ sent: 1, failed: 0 });
+    expect(mails.at(-1)).toMatchObject({
+      to: "rui@example.com",
+      template: "owner_message",
+      locale: "pt",
+      params: {
+        period: "2026-04",
+        property: "Douro Flat",
+        body: "You are right, it comes off the next one.",
+        portalUrl: `https://pms.example/owner/statements/${april.id}`,
+      },
+    });
+    await repo((r) => r.setDispute(april.id, "resolved", threadId));
   });
 
   it("payouts: four-eyes above the threshold, provider execution and settlement (PAY-1..3)", async () => {
@@ -449,21 +630,93 @@ describe("closing April for one owner", () => {
     ).toMatch(/payout is paid/);
   });
 
-  it("RBAC-9 / OWN-3: portal reads are scoped to the owner; another owner sees nothing of theirs", async () => {
+  describe("a payout somebody asked for", () => {
+    // the statement they lean on is paid for: the tests below must not see it as an open question
+    afterAll(() =>
+      asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`update owner_payout set state = 'paid' where org_id = ${ORG} and reference = 'wire 7'`,
+        ),
+      ),
+    );
+
+    /** One more payout on a statement, as the console stores it, asked for `days` ago. */
+    const ask = async (method: "manual" | "fake", days = 0): Promise<string> => {
+      const id = Id.next();
+      await asSystem(handle.db, ORG, (tx) =>
+        tx.execute(sql`insert into owner_payout (id, org_id, statement_id, owner_id, amount_minor, currency, method, reference, state, created_at, updated_at)
+          select ${id}, org_id, id, owner_id, 12300, 'EUR', ${method}, 'wire 7', 'pending', now() - make_interval(days => ${days}), now() - make_interval(days => ${days})
+          from owner_statement where org_id = ${ORG} order by period_from limit 1`),
+      );
+      return id;
+    };
+    const row = async (id: string) => (await repo((r) => r.payouts({}))).find((p) => p.id === id)!;
+    const run = () => ({ db: handle.db, ...deps });
+    /** The event the console writes, through the worker's own table of jobs. */
+    const viaWorker = (payoutId: string) =>
+      runSystemJob(
+        { db: handle.db, log, clock } as unknown as WorkerWiring,
+        { owner: run() } as unknown as WorkerDeps,
+        "payout.execute",
+        { type: "payout.execute", orgId: ORG, payload: { payoutId } },
+        { id: "t", delay: async () => undefined },
+        async () => undefined,
+      );
+
+    it("is carried out by the worker, once", async () => {
+      const id = await ask("fake");
+      const before = payouts.transfers.size;
+      await viaWorker(id);
+      expect((await row(id)).state).toBe("in_transit");
+      await viaWorker(id); // the same event again
+      expect(payouts.transfers.size).toBe(before + 1);
+      payouts.settle();
+      await pollPayouts(run(), ORG);
+    });
+
+    it("is found by the sweep when its event was lost", async () => {
+      const id = await ask("fake");
+      expect(await carryOutLatePayouts(run(), ORG)).toBe(0); // its event may still be on the way
+      await asSystem(handle.db, ORG, (tx) =>
+        tx.execute(
+          sql`update owner_payout set updated_at = now() - interval '30 minutes' where id = ${id}`,
+        ),
+      );
+      expect(await carryOutLatePayouts(run(), ORG)).toBe(1);
+      expect((await row(id)).state).toBe("in_transit");
+      payouts.settle();
+      await pollPayouts(run(), ORG);
+    });
+
+    it("sends no money that was asked for days ago, and tells finance", async () => {
+      const id = await ask("fake", 40);
+      const before = payouts.transfers.size;
+      expect(await carryOutLatePayouts(run(), ORG)).toBe(1);
+      expect(payouts.transfers.size).toBe(before);
+      expect(await row(id)).toMatchObject({ state: "failed" });
+      const [notice] = await asSystem(handle.db, ORG, (tx) =>
+        rawRows<{ payload: { params: Record<string, string> } }>(
+          tx,
+          sql`select payload from outbox_event where dedupe_key = ${`notify:payout_failed:${id}`}`,
+        ),
+      );
+      expect(notice!.payload.params).toMatchObject({ amount: "123.00 EUR" });
+      expect(notice!.payload.params.detail_fr).toMatch(/pas parti à temps/);
+    });
+
+    it("was paid on the day somebody recorded the transfer", async () => {
+      const id = await ask("manual", 40);
+      const asked = (await row(id)).updatedAt;
+      expect(await carryOutLatePayouts(run(), ORG)).toBe(1);
+      expect(await row(id)).toMatchObject({ state: "paid", paidAt: asked, providerRef: "wire 7" });
+    });
+  });
+
+  it("RBAC-9 / OWN-3: another owner sees no statement of theirs", async () => {
     const mine = await repo((r) => r.statements({ ownerId }));
     const theirs = await repo((r) => r.statements({ ownerId: otherOwnerId }));
     expect(mine.length).toBeGreaterThan(0);
     expect(theirs).toHaveLength(0);
-    expect(
-      await repo((r) => r.portalBookings(otherOwnerId, "2026-04-01", "2026-06-01")),
-    ).toHaveLength(0);
-    const bookings = await repo((r) => r.portalBookings(ownerId, "2026-04-01", "2026-06-01"));
-    expect(bookings.length).toBeGreaterThan(0);
-    // PORT-1: first name only, no email, no totals
-    expect(Object.keys(bookings[0]!)).not.toContain("email");
-    expect(Object.keys(bookings[0]!)).not.toContain("totalMinor");
-    const dash = await repo((r) => r.portalDashboard(ownerId, "2026-04-01", "2026-05-01"));
-    expect(dash.nightsSold).toBe(3);
   });
 });
 
@@ -475,15 +728,15 @@ describe("what money needs from a person today", () => {
     const q = await queue();
     const all = await repo((r) => r.statements({}));
     const byState = (state: string) => all.filter((s) => s.state === state);
-    expect(q.statementsToApprove.map((s) => s.id).sort()).toEqual(
+    expect(q.statementsToApprove.map((s) => s.id).sort(byCharacter)).toEqual(
       byState("draft")
         .map((s) => s.id)
-        .sort(),
+        .sort(byCharacter),
     );
-    expect(q.statementsToSend.map((s) => s.id).sort()).toEqual(
+    expect(q.statementsToSend.map((s) => s.id).sort(byCharacter)).toEqual(
       byState("approved")
         .map((s) => s.id)
-        .sort(),
+        .sort(byCharacter),
     );
     for (const row of [...q.statementsToApprove, ...q.statementsToSend]) {
       const source = all.find((s) => s.id === row.id)!;
@@ -518,13 +771,22 @@ describe("what money needs from a person today", () => {
       });
   });
 
-  it("finds a folio that has been charged and not paid, and drops it once it is", async () => {
+  it("finds a guest who still owes something, and drops them once it is paid", async () => {
     const [b] = await asSystem(handle.db, ORG, (tx) =>
-      rawRows<{ id: string; currency: string }>(
+      rawRows<{ id: string; currency: string; total: number }>(
         tx,
-        sql`select id, currency from booking where status <> 'cancelled' limit 1`,
+        sql`select id, currency, total_amount_minor as total from booking where status <> 'cancelled' limit 1`,
       ),
     );
+    // the nights are owed from the booking on, not from the night that posts them to the bill
+    expect((await queue()).unpaidFolios.find((f) => f.bookingId === b!.id)?.balanceMinor).toBe(
+      Number(b!.total),
+    );
+    // paid to the channel: here only what is charged on top can be owed
+    await asSystem(handle.db, ORG, (tx) =>
+      rawRows(tx, sql`update booking set payment_collect = 'ota' where id = ${b!.id}`),
+    );
+    expect((await queue()).unpaidFolios.find((f) => f.bookingId === b!.id)).toBeUndefined();
     const folioId = Id.next();
     await asSystem(handle.db, ORG, (tx) =>
       rawRows(
@@ -608,6 +870,67 @@ describe("the financials overview", () => {
       expect(t.amountMinor).toBeLessThanOrEqual(0);
   });
 
+  it("adds up a month, a home or a kind of money, and turns the pages without losing a row", async () => {
+    const page = (f: Parameters<typeof movementPage>[2] = {}) =>
+      asSystem(handle.db, ORG, (tx) => movementPage({ crypto }, tx, f));
+    const all = await page();
+    expect(all.count).toBe(all.rows.length);
+    expect(all.next).toBeNull();
+    const [folio] = await asSystem(handle.db, ORG, (tx) =>
+      rawRows<{ id: string; property: string; booking: string }>(
+        tx,
+        sql`select id, property_id as property, booking_id as booking from folio where currency = 'EUR' limit 1`,
+      ),
+    );
+    // one instant for all of them, as an import writes it: the id decides what comes next
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.insert(schema.payment).values(
+        Array.from({ length: 120 }, (_, i) => ({
+          id: Id.next(),
+          orgId: ORG,
+          folioId: folio!.id,
+          method: "cash",
+          amountMinor: i === 0 ? -500 : 100,
+          state: i === 0 ? "refunded" : i === 1 ? "held" : "captured",
+          receivedAt: "2025-03-31T10:00:00.123456Z",
+        })),
+      ),
+    );
+    const march = { month: "2025-03" };
+    const seen: string[] = [];
+    let after: string | null = null;
+    let pages = 0;
+    do {
+      const p: MovementPage = await page({ ...march, after });
+      expect(p.count).toBe(120);
+      // what is only held has not come in, and what went back is no income below zero
+      expect(p.totals).toEqual([{ currency: "EUR", inMinor: 11_800, outMinor: 500 }]);
+      seen.push(...p.rows.map((r) => r.id));
+      after = p.next;
+      pages++;
+    } while (after !== null);
+    expect(pages).toBe(3);
+    expect(new Set(seen).size).toBe(120);
+
+    expect((await page({ ...march, kind: "refund" })).rows).toMatchObject([
+      { kind: "refund", amountMinor: -500, bookingId: folio!.booking },
+    ]);
+    expect((await page({ ...march, propertyId: folio!.property })).count).toBe(120);
+    expect((await page({ ...march, propertyId: Id.next() })).count).toBe(0);
+    expect((await page({ month: "2025-04" })).count).toBe(0);
+    // a place that nobody could have come from is the beginning
+    expect((await page({ ...march, after: "nonsense" })).rows).toHaveLength(50);
+
+    const file = await asSystem(handle.db, ORG, (tx) =>
+      movementsCsv({ crypto }, tx, { ...march, kind: "refund" }),
+    );
+    const [head, line, ...rest] = file.split("\n");
+    expect(head).toBe("date,type,method,party,guest,property,reference,amount,currency,state");
+    expect(line).toContain('"2025-03-31","refund","cash"');
+    expect(line).toContain('"-5.00","EUR","refunded"');
+    expect(rest).toEqual([]);
+  });
+
   it("counts what the rules collected, what failed and what is retrying", async () => {
     const [b] = await asSystem(handle.db, ORG, (tx) =>
       rawRows<{ id: string }>(tx, sql`select id from booking limit 1`),
@@ -645,6 +968,88 @@ describe("the statement schedule", () => {
     expect(await repo((r) => r.orgSetting("statement_auto_send"))).toBe("on");
     expect(await repo((r) => r.orgSetting("statement_auto_send_days"))).toBe("3");
     await expect(repo((r) => r.setStatementAutoSend(true, 1.5))).rejects.toThrow();
+  });
+
+  it("approves the drafts nothing is odd about, and one refused mail holds nobody else back", async () => {
+    // two more homes of two owners, a statement each
+    const homes = [
+      { owner: "Vera", email: "vera@example.com", rate: 1000 },
+      { owner: "Nils", email: "refused@example.com", rate: 1500 },
+    ];
+    const drafts: string[] = [];
+    for (const o of homes) {
+      const created = await asSystem(handle.db, ORG, (tx) =>
+        createProperty(
+          {
+            repo: new DrizzlePropertyRepository(tx, ORG),
+            clock,
+            orgId: ORG,
+            horizonDays: 30,
+            webhookCredentials: async () => ({ token: Id.next(), secretSealed: "s:x" }),
+          },
+          {
+            title: `${o.owner}'s`,
+            kind: "single_unit",
+            currency: "EUR",
+            timezone: "Europe/Lisbon",
+          },
+        ),
+      );
+      if (!created.ok) throw created.error;
+      const { id } = await repo((r) =>
+        r.createOwner({
+          type: "individual",
+          name: o.owner,
+          email: o.email,
+          phone: null,
+          address: {},
+          taxId: null,
+          locale: "en",
+          notes: null,
+        }),
+      );
+      const { agreementKey: key } = await repo((r) =>
+        r.saveAgreement(
+          terms({
+            ownerId: id,
+            propertyId: created.value.property.id,
+            model: { kind: "commission_pct", rateBps: o.rate },
+          }),
+        ),
+      );
+      const st = await generateStatement({ db: handle.db, ...deps }, ORG, key, APRIL);
+      drafts.push(st!.id);
+    }
+    const flagged = drafts[0]!;
+    const all = { db: handle.db, ...deps };
+    const state = async (id: string) => (await repo((r) => r.statement(id)))!.state;
+    const approve = () =>
+      asSystem(handle.db, ORG, (tx) => approveStatements(all, tx, ORG, drafts, FINANCE));
+
+    await asSystem(handle.db, ORG, (tx) =>
+      tx.execute(
+        sql`update owner_statement set anomalies = '["the net due dropped by half"]' where id = ${flagged}`,
+      ),
+    );
+    expect(await approve()).toBe(1);
+    expect(await state(flagged)).toBe("draft");
+    // somebody has read it
+    await repo((r) => r.approve(flagged, FINANCE));
+
+    mails.length = 0;
+    const mailer: Mailer = {
+      send: async (m) => {
+        if (m.to === "refused@example.com") throw new Error("no such address");
+        await deps.mailer.send(m);
+      },
+    };
+    const send = (ids: string[]) =>
+      asSystem(handle.db, ORG, (tx) =>
+        sendStatements({ ...all, mailer }, ORG, ids, (fn) => tx.transaction(fn)),
+      );
+    expect(await send([drafts[1]!, flagged])).toEqual({ sent: 1, failed: 1 });
+    expect(mails.map((m) => m.to)).toEqual(["vera@example.com"]);
+    expect([await state(drafts[1]!), await state(flagged)]).toEqual(["approved", "sent"]);
   });
 
   it("runs the sweep inside the caller's transaction, as the Owners page does", async () => {

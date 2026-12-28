@@ -8,6 +8,7 @@
  * bytes come in through the crypto port's functions; storage is the db package's.
  */
 import { API_KEY_PREFIX } from "./api-key.js";
+import { baseUrl } from "../shared/text.js";
 
 /** An access token is an API key (same table, same resolver) with an expiry and its own prefix. */
 export const OAUTH_ACCESS_TOKEN_PREFIX = `${API_KEY_PREFIX}oat_`;
@@ -276,7 +277,7 @@ export function validateClientMetadata(
 
 /** The MCP server's canonical URI: `<app>/api/mcp`, no trailing slash. */
 export function mcpResource(appUrl: string): string {
-  return `${appUrl.replace(/\/+$/, "")}/api/mcp`;
+  return `${baseUrl(appUrl)}/api/mcp`;
 }
 
 /** Scheme and host compared case-insensitively, a trailing slash ignored, nothing else. */
@@ -284,7 +285,7 @@ export function resourceMatches(requested: string, ours: string): boolean {
   const a = parseUrl(requested);
   const b = parseUrl(ours);
   if (!a || !b || a.hash || requested.includes("#")) return false;
-  const path = (u: URL) => u.pathname.replace(/\/+$/, "");
+  const path = (u: URL) => baseUrl(u.pathname);
   return a.origin === b.origin && path(a) === path(b) && a.search === b.search;
 }
 

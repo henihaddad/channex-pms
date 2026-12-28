@@ -113,8 +113,25 @@ export interface TemplateContext {
     contact_phone?: string;
   };
   access?: { code?: string; valid_from?: string; valid_to?: string };
+  /**
+   * What this guest can add to the stay right now, in a few sentences, their own page
+   * (spec 10 §10.5a) and the online check-in on it (§10.6a). Worked out only for a text that
+   * uses them.
+   */
+  stay?: { offers?: string; page?: string; check_in?: string; pay?: string };
   /** The property's guest guide, flattened by `guideVariables` (spec 10 §10.6b). */
   guide?: Readonly<Record<string, string>>;
+  /**
+   * What it takes to write the days, hours and amounts above in the language of a text. They
+   * are ISO dates and plain numbers until then; whoever words them drops this part.
+   */
+  facts?: {
+    totalMinor: number;
+    /** What the guest still owes; 0 when nothing is left, or when their channel collected it. */
+    dueMinor: number;
+    currency: string;
+    timezone: string;
+  };
 }
 
 export type AutomationTrigger =
@@ -122,7 +139,9 @@ export type AutomationTrigger =
   | "before_arrival"
   | "access_window"
   | "checked_in"
+  | "after_arrival"
   | "mid_stay"
+  | "before_departure"
   | "checkout_day"
   | "after_departure"
   | "inquiry_received"
@@ -142,6 +161,8 @@ export interface AutomationRule {
     propertyIds?: string[];
     minNights?: number;
     maxNights?: number;
+    /** Only while something of the online check-in is missing (spec 10 §10.6a). */
+    checkIn?: "open";
   };
   templateId: string;
   quietHours?: { from: string; to: string };
@@ -162,5 +183,7 @@ export interface GuardContext {
   propertyKillSwitch: boolean;
   /** For access_window: the credential's validity start; never send before it. */
   accessValidFrom?: string | null;
+  /** The text says how to get in, or links to the check-in the door code waits for. */
+  essential?: boolean;
   limits?: { perDay: number; perStay: number };
 }

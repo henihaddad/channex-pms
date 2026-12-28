@@ -4,6 +4,11 @@ import { z } from "zod";
 export const configSchema = z.object({
   /** Deployment mode. Independent of NODE_ENV, which build tools set for their own reasons. */
   PMS_ENV: z.enum(["development", "test", "production"]).default("development"),
+  /**
+   * "hosted" is the service that sells plans: trials end, quotas count, invoices are written
+   * (spec 12 §12.5). Anything else is somebody's own installation, with everything included.
+   */
+  PMS_MODE: z.string().optional(),
   DATABASE_URL: z.string().optional(),
   PGLITE_DATA_DIR: z.string().optional(),
   REDIS_URL: z.string().default("redis://localhost:6379"),
@@ -21,6 +26,12 @@ export const configSchema = z.object({
   /** HTTPS mail API (the transport Cloudflare Workers can use). */
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().default("OTAbridge <no-reply@otabridge.com>"),
+  /**
+   * The key notifications to phones are signed with (RFC 8292): 32 bytes, base64url. Without one it
+   * follows from PMS_MASTER_KEY, so there is nothing to set up. Phones rung with another key have
+   * to be switched on again.
+   */
+  VAPID_PRIVATE_KEY: z.string().optional(),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(4),
   /**
    * "off" skips the password re-check before sensitive actions (spec 02 §2.6). For an install
@@ -31,6 +42,9 @@ export const configSchema = z.object({
 });
 
 export type Config = z.infer<typeof configSchema>;
+
+/** Whether this installation sells plans; the app and the worker have to give the same answer. */
+export const isHosted = (config: Pick<Config, "PMS_MODE">): boolean => config.PMS_MODE === "hosted";
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = configSchema.safeParse(env);

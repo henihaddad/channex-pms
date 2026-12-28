@@ -2,7 +2,8 @@ import { cache } from "react";
 import { createHash } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { withoutTenant, DrizzleIdentityRepository } from "@pms/db";
-import type { Id, Session } from "@pms/core";
+import { deviceName, type Id, type Session } from "@pms/core";
+import { resolveLocale } from "../i18n/request";
 import { container } from "./container";
 
 export const COOKIES = {
@@ -62,6 +63,12 @@ export async function deviceFingerprint(): Promise<string> {
     .digest("hex");
 }
 
+/** This browser, whatever version it is by now: its own cookie, hashed. Null before the first sign-in. */
+export async function thisBrowser(): Promise<string | null> {
+  const dev = (await cookies()).get(COOKIES.device)?.value;
+  return dev ? createHash("sha256").update(dev).digest("hex") : null;
+}
+
 /**
  * The access token. The cookie lapses a minute before the token does, so a request that
  * carries it never meets an expired token; with the cookie gone the proxy refreshes first.
@@ -83,12 +90,21 @@ export async function setSessionCookies(input: {
   orgId?: Id;
 }): Promise<void> {
   const jar = await cookies();
-  await setAccessCookie(input.userId, input.sessionId);
+  await Promise.all([setAccessCookie(input.userId, input.sessionId), nameSession(input.sessionId)]);
   jar.set(COOKIES.refresh, input.refreshToken, {
     ...base,
     expires: new Date(input.refreshExpiresAt),
   });
   if (input.orgId) jar.set(COOKIES.org, input.orgId, { ...base, maxAge: 60 * 60 * 24 * 365 });
+}
+
+/** What the list of somebody's devices calls this one, and which browser it is (spec 02 §2.6a). */
+async function nameSession(sessionId: Id): Promise<void> {
+  const [c, h, browser] = await Promise.all([container(), headers(), thisBrowser()]);
+  const name = deviceName(h.get("user-agent") ?? "");
+  await withoutTenant(c.db.db, (tx) =>
+    new DrizzleIdentityRepository(tx).updateSession(sessionId, { deviceName: name, browser }),
+  );
 }
 
 export async function clearSessionCookies(): Promise<void> {
@@ -111,10 +127,8 @@ export async function setCurrentOrg(orgId: Id): Promise<void> {
   jar.set(COOKIES.org, orgId, { ...base, maxAge: 60 * 60 * 24 * 365 });
 }
 
-export async function currentLocale(): Promise<string> {
-  const jar = await cookies();
-  return jar.get(COOKIES.locale)?.value ?? "en";
-}
+/** The language on the screen: a refusal, an invitation or a file reads like the page it came from. */
+export const currentLocale = (): Promise<string> => resolveLocale();
 
 export async function requestId(): Promise<string> {
   const h = await headers();

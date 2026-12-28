@@ -1,6 +1,9 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { WhenOpen } from "@/components/doors";
 import { Card, LinkButton, PageHeader } from "@/components/ui";
+import { longDate } from "@/lib/format";
 import { guard } from "@/server/guard";
+import { dayHere } from "@/server/today";
 import { listGroups, listTemplates } from "../properties.actions";
 import { PropertyWizard, type WizardLabels } from "./wizard";
 import { loadOrganization } from "../../settings/organization/organization.actions";
@@ -29,9 +32,11 @@ const TZ: Record<string, string> = {
 export default async function NewPropertyPage() {
   const t = await getTranslations("properties");
   const w = await getTranslations("properties.wizard");
-  const [templates, groups, org] = await guard(() =>
-    Promise.all([listTemplates(), listGroups(), loadOrganization()]),
-  );
+  const [[templates, groups, org], { today }, locale] = await Promise.all([
+    guard(() => Promise.all([listTemplates(), listGroups(), loadOrganization()])),
+    dayHere(),
+    getLocale(),
+  ]);
   const labels: WizardLabels = {
     basics: w("basics"),
     firstRoom: w("firstRoom"),
@@ -58,6 +63,7 @@ export default async function NewPropertyPage() {
     sleeps: w("sleeps"),
     baseRate: w("baseRate"),
     baseRateHint: w("baseRateHint"),
+    priceWrong: w("priceWrong"),
     minStay: w("minStay"),
     addRoomType: w("addRoomType"),
     remove: w("remove"),
@@ -66,6 +72,7 @@ export default async function NewPropertyPage() {
     none: w("none"),
     groups: w("groups"),
     templateName: w("templateName"),
+    templateDefault: w("templateDefault", { day: longDate(today, locale) }),
     saveTemplate: w("saveTemplate"),
     create: w("create"),
     creating: w("creating"),
@@ -113,14 +120,22 @@ export default async function NewPropertyPage() {
                 </li>
               ))}
             </ol>
-            <Card className="gap-3">
-              <p className="text-sm leading-relaxed text-muted">
-                <strong className="text-foreground">{w("airbnb.title")}</strong> {w("airbnb.body")}
-              </p>
-              <LinkButton href="/properties/import" variant="secondary" fullWidth className="mt-3">
-                {t("importAirbnb")}
-              </LinkButton>
-            </Card>
+            <WhenOpen href="/properties/import">
+              <Card className="gap-3">
+                <p className="text-sm leading-relaxed text-muted">
+                  <strong className="text-foreground">{w("airbnb.title")}</strong>{" "}
+                  {w("airbnb.body")}
+                </p>
+                <LinkButton
+                  href="/properties/import"
+                  variant="secondary"
+                  fullWidth
+                  className="mt-3"
+                >
+                  {t("importAirbnb")}
+                </LinkButton>
+              </Card>
+            </WhenOpen>
           </aside>
           <PropertyWizard
             templates={templates.map((x) => ({ id: x.id, name: x.name }))}

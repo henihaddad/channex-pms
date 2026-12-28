@@ -58,6 +58,17 @@ export class MemoryAriStore implements AriCellStore {
     });
   }
 
+  async settlePast(_p: string, today: string): Promise<number> {
+    let settled = 0;
+    for (const row of [...this.rate.values(), ...this.availability.values()]) {
+      if (row.date >= today || row.state === "synced" || row.state === "past") continue;
+      row.state = "past";
+      delete row.lastError;
+      settled += 1;
+    }
+    return settled;
+  }
+
   async loadPending(): Promise<PendingAri> {
     const pendingStates = new Set<SyncState>(["pending", "failed", "conflicted"]);
     return {
@@ -138,6 +149,7 @@ export class MemoryAriStore implements AriCellStore {
       synced: 0,
       failed: 0,
       conflicted: 0,
+      past: 0,
     };
     for (const r of this.rate.values()) out[r.state] += 1;
     for (const r of this.availability.values()) out[r.state] += 1;

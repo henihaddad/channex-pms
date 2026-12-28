@@ -2,11 +2,11 @@ import { cache } from "react";
 import { asSystem, DrizzleMessagingRepository, rawRows, sql } from "@pms/db";
 import { container } from "./container";
 
-/** MSG-2: unread and SLA counts for the global nav; a read of counts only, no bodies. */
+/** MSG-2: who waits for an answer, and how many past the target, for the global nav. */
 async function inboxBadgeUncached(
   orgId: string,
   userId: string,
-): Promise<{ unread: number; breaching: number; reviewsToAnswer: number }> {
+): Promise<{ waiting: number; breaching: number; reviewsToAnswer: number }> {
   try {
     const c = await container();
     return await asSystem(c.db.db, orgId, async (tx) => {
@@ -20,13 +20,13 @@ async function inboxBadgeUncached(
         sql`select count(*)::int as n from review where org_id = ${orgId} and response_state = 'pending'`,
       );
       return {
-        unread: counts.unread,
+        waiting: counts.needsReply,
         breaching: counts.breaching,
         reviewsToAnswer: Number(r?.n ?? 0),
       };
     });
   } catch {
-    return { unread: 0, breaching: 0, reviewsToAnswer: 0 };
+    return { waiting: 0, breaching: 0, reviewsToAnswer: 0 };
   }
 }
 

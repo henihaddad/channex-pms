@@ -1,3 +1,4 @@
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { getTranslations } from "next-intl/server";
 import { Button, Card, Chip, EmptyState, PageHeader, Textarea } from "@/components/ui";
@@ -51,24 +52,26 @@ export default async function AmenitiesPage() {
               ))}
             </ul>
           )}
-          <details className="mt-3">
-            <summary className="cursor-pointer text-sm font-semibold text-accent">
-              {t("editAmenities")}
-            </summary>
-            <form action={saveAmenitiesAction} className="mt-3 space-y-2">
-              <input type="hidden" name="propertyId" value={p.id} />
-              <Textarea
-                name="amenities"
-                rows={6}
-                defaultValue={p.amenities.join("\n")}
-                aria-label={t("amenitiesLabel", { title: p.title })}
-              />
-              <p className="text-xs text-muted">{t("amenitiesHint")}</p>
-              <Button type="submit" size="sm">
-                {t("saveAmenities")}
-              </Button>
-            </form>
-          </details>
+          <May do="property:update">
+            <details className="mt-3">
+              <summary className="cursor-pointer text-sm font-semibold text-accent">
+                {t("editAmenities")}
+              </summary>
+              <form action={saveAmenitiesAction} className="mt-3 space-y-2">
+                <input type="hidden" name="propertyId" value={p.id} />
+                <Textarea
+                  name="amenities"
+                  rows={6}
+                  defaultValue={p.amenities.join("\n")}
+                  aria-label={t("amenitiesLabel", { title: p.title })}
+                />
+                <p className="text-xs text-muted">{t("amenitiesHint")}</p>
+                <Button type="submit" size="sm">
+                  {t("saveAmenities")}
+                </Button>
+              </form>
+            </details>
+          </May>
         </Card>
       ))}
     </div>

@@ -1,14 +1,20 @@
 import Link from "@/components/link";
+import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { channelComparison, Money } from "@pms/core";
-import { asSystem, rawRows, sql, withoutTenant } from "@pms/db";
+import { byCharacter, channelComparison, directDiscountMinor, Money } from "@pms/core";
+import { asSystem } from "@pms/db";
 import { searchPortfolio, type StorefrontResult } from "@pms/jobs";
+import { storefrontAt } from "@/server/booking-engine";
 import { container } from "@/server/container";
-import { money, nightsBetween } from "@/lib/format";
+import { amenityName } from "@/lib/amenities";
+import { money, nightsBetween, townAndCountry } from "@/lib/format";
+import { Dots } from "@/components/dots";
 import { Eyebrow, Photo, tint } from "@/components/site";
+import { cn } from "@/components/ui";
 import { BookFooter, BookHeader } from "./chrome";
-import { searchLabels, stayRange } from "./labels";
-import { SearchForm, type SearchParams } from "./search-form";
+import { discountLabel, searchLabels, stayRange, type BookT } from "./labels";
+import { SearchForm } from "./search-form";
+import { addressWith, searchOf, type SearchParams } from "./search-params";
 
 export async function generateMetadata() {
   const t = await getTranslations("book");
@@ -19,8 +25,9 @@ export async function generateMetadata() {
  * Portfolio storefront (spec 10 §10.3; persona: the guest who found the place on an OTA
  * and came to book direct). The manager's brand, the hero, the search pill, one card per
  * enabled property with its nightly price for the dates (and what it costs on the OTA it
- * is listed on), then why booking direct pays. Server-rendered for SEO; nothing loads
- * from a third party.
+ * is listed on), then why booking direct pays. A manager with homes in several towns shows
+ * them as buttons. Server-rendered for SEO; nothing loads from a third party. The address names the
+ * manager: a page with the homes of all of them would be nobody's.
  */
 export default async function StorefrontPage({
   searchParams,
@@ -28,21 +35,19 @@ export default async function StorefrontPage({
   searchParams: Promise<SearchParams & { org?: string }>;
 }) {
   const sp = await searchParams;
-  const [t, locale] = await Promise.all([getTranslations("book"), getLocale()]);
-  const c = await container();
-  const orgs = await withoutTenant(c.db.db, (tx) =>
-    rawRows<{ org_id: string; name: string }>(
-      tx,
-      sql`select distinct s.org_id, o.name from booking_engine_settings s join organization o on o.id = s.org_id where s.enabled ${sp.org ? sql`and s.org_id = ${sp.org}` : sql``} order by o.name`,
-    ),
-  );
-  const adults = Number(sp.adults ?? 2);
-  const children = Number(sp.children ?? 0);
+  const [t, locale, c, org] = await Promise.all([
+    getTranslations("book"),
+    getLocale(),
+    container(),
+    storefrontAt(sp.org),
+  ]);
+  if (!org) notFound();
+  const { arrival, departure, adults, children } = searchOf(sp);
   const q =
-    sp.arrival && sp.departure
+    arrival !== null && departure !== null
       ? {
-          arrivalDate: sp.arrival,
-          departureDate: sp.departure,
+          arrivalDate: arrival,
+          departureDate: departure,
           adults,
           children,
           promoCode: sp.promo ?? null,
@@ -52,23 +57,16 @@ export default async function StorefrontPage({
     .concat(sp.attributes ?? [])
     .flatMap((a) => a.split(","))
     .filter(Boolean);
-  // one search per organization, side by side: the page waits for the slowest, not the sum
-  const results: StorefrontResult[] = (
-    await Promise.all(
-      orgs.map((o) =>
-        asSystem(c.db.db, o.org_id, (tx) => searchPortfolio(c, tx, o.org_id, q, { attributes })),
-      ),
-    )
-  ).flat();
-  const allAttributes = [...new Set(results.flatMap((r) => r.property.settings.attributes))].sort();
-  const mapped = results.filter((r) => r.property.settings.lat && r.property.settings.lng);
-  const query = new URLSearchParams(
-    Object.entries(sp).filter(([k, v]) => k !== "attributes" && typeof v === "string" && v) as [
-      string,
-      string,
-    ][],
-  ).toString();
-  const org = orgs.length === 1 ? { id: orgs[0]!.org_id, name: orgs[0]!.name } : null;
+  const found: StorefrontResult[] = await asSystem(c.db.db, org.id, (tx) =>
+    searchPortfolio(c, tx, org.id, q, { attributes }),
+  );
+  const allAttributes = [...new Set(found.flatMap((r) => r.property.settings.attributes))].sort(
+    byCharacter,
+  );
+  const towns = townsOf(found);
+  const town = townKey(sp.town);
+  const results = town ? found.filter((r) => townKey(r.property.address.city) === town) : found;
+  const toPlace = addressWith({ ...sp }, { attributes: null, town: null, error: null });
   const embed = Boolean(sp.embed);
   const nights = q ? nightsBetween(q.arrivalDate, q.departureDate) : 0;
   const party = [
@@ -96,6 +94,7 @@ export default async function StorefrontPage({
               sp={sp}
               attributes={allAttributes}
               labels={searchLabels(t)}
+              locale={locale}
             />
           </div>
         </div>
@@ -119,6 +118,30 @@ export default async function StorefrontPage({
                 </p>
               ) : null}
             </div>
+            {towns.length > 1 || town ? (
+              <nav
+                aria-label={t("towns.label")}
+                className="-mt-1 flex flex-wrap gap-1.5"
+                data-testid="towns"
+              >
+                {[{ name: t("towns.all"), key: "", count: found.length }, ...towns].map((x) => (
+                  <Link
+                    key={x.key}
+                    href={`/book${addressWith({ ...sp }, { town: x.key ? x.name : null, error: null })}#stays`}
+                    scroll={false}
+                    aria-current={x.key === town ? "true" : undefined}
+                    className={cn(
+                      "rounded-full border px-3.5 py-2 text-[13px] font-semibold",
+                      x.key === town
+                        ? "border-foreground bg-foreground text-white"
+                        : "border-border bg-surface text-foreground hover:bg-default",
+                    )}
+                  >
+                    <bdi>{x.name}</bdi> <span className="font-normal opacity-70">{x.count}</span>
+                  </Link>
+                ))}
+              </nav>
+            ) : null}
             {results.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-border bg-surface px-5 py-8 text-center text-sm text-muted">
                 {q ? t("noResults") : t("noPlaces")}
@@ -133,7 +156,7 @@ export default async function StorefrontPage({
                   <PlaceCard
                     r={r}
                     tone={tint(String(i))}
-                    href={`/book/${r.property.id}${query ? `?${query}` : ""}`}
+                    href={`/book/${r.property.id}${toPlace === "?" ? "" : toPlace}`}
                     t={t}
                     locale={locale}
                     priority={i === 0}
@@ -141,7 +164,6 @@ export default async function StorefrontPage({
                 </li>
               ))}
             </ul>
-            {mapped.length > 0 ? <Map results={mapped} label={t("map")} /> : null}
           </div>
         </section>
         {embed ? null : (
@@ -169,7 +191,20 @@ export default async function StorefrontPage({
   );
 }
 
-type T = Awaited<ReturnType<typeof getTranslations<"book">>>;
+const townKey = (name: string | undefined): string => (name ?? "").trim().toLowerCase();
+
+/** The towns these places are in, the one with the most places first. */
+function townsOf(found: StorefrontResult[]): Array<{ key: string; name: string; count: number }> {
+  const towns = new Map<string, { key: string; name: string; count: number }>();
+  for (const { property } of found) {
+    const key = townKey(property.address.city);
+    if (!key) continue;
+    const town = towns.get(key) ?? { key, name: property.address.city!.trim(), count: 0 };
+    town.count++;
+    towns.set(key, town);
+  }
+  return [...towns.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
 
 /** One place: photo with its badge, title and rating, where and who it sleeps, the nightly price. */
 function PlaceCard({
@@ -183,26 +218,39 @@ function PlaceCard({
   r: StorefrontResult;
   href: string;
   tone: string;
-  t: T;
+  t: BookT;
   locale: string;
   /** The first card: its photo is the page's largest paint. */
   priority?: boolean;
 }) {
   const p = r.property;
-  const perNight = r.from ? Math.round(r.from.roomMinor / r.from.nights) : p.minRateMinor;
+  // what a night costs before the discount is what the channels start from as well
+  const listNight = r.from ? Math.round(r.from.roomMinor / r.from.nights) : p.minRateMinor;
+  const perNight = r.from
+    ? Math.round(
+        (r.from.roomMinor - directDiscountMinor(r.from.roomMinor, r.direct)) / r.from.nights,
+      )
+    : listNight;
   const compare =
-    perNight !== null
-      ? channelComparison(Money.of(perNight, p.currency), p.pricing, p.listedOn)
+    listNight !== null
+      ? channelComparison(
+          Money.of(listNight, p.currency),
+          p.pricing,
+          p.listedOn,
+          r.from?.nights ?? 1,
+        )
       : null;
   const badge = r.from?.directOnly
     ? { text: t("directOnly"), cls: "bg-accent text-white" }
     : r.from && p.kind === "multi_unit" && r.from.available <= 2
       ? { text: t("roomsLeft", { count: r.from.available }), cls: "bg-surface text-foreground" }
       : p.settings.attributes[0]
-        ? { text: p.settings.attributes[0], cls: "bg-foreground text-white" }
+        ? { text: amenityName(p.settings.attributes[0], locale), cls: "bg-foreground text-white" }
         : null;
-  const where = [p.address.city, p.address.country].filter(Boolean).join(", ");
-  const facts = [where, p.sleeps ? t("sleeps", { count: p.sleeps }) : null].filter(Boolean);
+  const facts = [
+    townAndCountry(p.address, locale),
+    p.sleeps ? t("sleeps", { count: p.sleeps }) : null,
+  ].filter(Boolean);
   return (
     <Link
       href={href}
@@ -226,14 +274,20 @@ function PlaceCard({
       </Photo>
       <div className="flex flex-col gap-2 px-[18px] pt-4 pb-[18px]">
         <div className="flex items-baseline justify-between gap-3">
-          <h3 className="text-[17px] font-bold tracking-[-0.01em] text-foreground">{p.title}</h3>
+          <h3 className="text-[17px] font-bold tracking-[-0.01em] text-foreground">
+            <bdi>{p.title}</bdi>
+          </h3>
           {p.reviews.count > 0 ? (
             <span className="text-[13px] whitespace-nowrap text-muted">
               ★ {(p.reviews.ratingSum / p.reviews.count / 2).toFixed(1)} · {p.reviews.count}
             </span>
           ) : null}
         </div>
-        {facts.length ? <p className="text-[13px] text-muted">{facts.join(" · ")}</p> : null}
+        {facts.length ? (
+          <p className="text-[13px] text-muted">
+            <Dots parts={facts} />
+          </p>
+        ) : null}
         <p className="mt-1.5 text-[15px]">
           {perNight === null ? (
             <span className="text-muted">{t("chooseDates")}</span>
@@ -244,45 +298,27 @@ function PlaceCard({
                 {money(perNight, p.currency, locale)}
               </strong>{" "}
               <span className="text-muted">/ {t("night")}</span>
-              {compare ? (
-                <span
-                  className="ms-1.5 text-[13px] text-muted line-through"
-                  title={t("onChannel", {
-                    price: money(compare.price.minor, p.currency, locale),
-                    channel: t(`channel.${compare.channel}`),
-                  })}
-                >
-                  {money(compare.price.minor, p.currency, locale)}
-                </span>
-              ) : null}
             </>
           )}
         </p>
+        {r.direct || compare ? (
+          <p className="flex flex-wrap gap-x-2.5 gap-y-1 text-[13px]">
+            {r.direct ? (
+              <span className="font-semibold text-accent" data-testid="card-discount">
+                {discountLabel(t, r.direct, locale)}
+              </span>
+            ) : null}
+            {compare ? (
+              <span className="text-muted" data-testid="card-compare">
+                {t("onChannel", {
+                  price: money(compare.price.minor, p.currency, locale),
+                  channel: t(`channel.${compare.channel}`),
+                })}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
       </div>
     </Link>
-  );
-}
-
-/** A dependency-free map: positions normalised into an SVG, so no tile server is ever contacted (BE-11). */
-function Map({ results, label }: { results: StorefrontResult[]; label: string }) {
-  const lats = results.map((r) => Number(r.property.settings.lat));
-  const lngs = results.map((r) => Number(r.property.settings.lng));
-  const span = (xs: number[]) => Math.max(0.01, Math.max(...xs) - Math.min(...xs));
-  const x = (lng: number) => 20 + ((lng - Math.min(...lngs)) / span(lngs)) * 560;
-  const y = (lat: number) => 280 - ((lat - Math.min(...lats)) / span(lats)) * 240;
-  return (
-    <figure className="rounded-[18px] border border-border bg-surface p-3">
-      <svg viewBox="0 0 600 300" role="img" aria-label={label} className="h-48 w-full">
-        {results.map((r, i) => (
-          <g key={r.property.id}>
-            <circle cx={x(lngs[i]!)} cy={y(lats[i]!)} r={6} className="fill-accent" />
-            <text x={x(lngs[i]!) + 9} y={y(lats[i]!) + 4} className="fill-foreground text-xs">
-              {r.property.title}
-            </text>
-          </g>
-        ))}
-      </svg>
-      <figcaption className="text-xs text-muted">{label}</figcaption>
-    </figure>
   );
 }

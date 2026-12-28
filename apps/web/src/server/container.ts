@@ -6,8 +6,12 @@ import {
   createCrypto,
   createLogger,
   createTokenService,
+  fetchCalendarReader,
+  isHosted,
   loadConfig,
+  nodeCalendarReader,
   selectMailer,
+  selectPushSender,
   totpVerifier,
   DEV_MASTER_KEY,
   DEV_SESSION_KEY,
@@ -16,9 +20,11 @@ import {
   type TokenService,
 } from "@pms/runtime";
 import {
+  FakeCalendarReader,
   FakeLockProvider,
   NoLlmProvider,
   type BillingProvider,
+  type CalendarReader,
   type PaymentProvider,
   type PayoutProvider,
   type ConnectivityProvider,
@@ -27,12 +33,13 @@ import {
   type LockProvider,
   type Mailer,
   type PasswordHasher,
+  type PushSender,
   type TotpVerifier,
 } from "@pms/core";
 import { selectMoneyProviders, whopKeyFrom, type FakeProvider } from "@pms/connectivity";
 import { selectProvider } from "@pms/jobs";
 import { Redis } from "ioredis";
-import { recordingMailer, testHooksEnabled } from "./test-hooks";
+import { recordingMailer, recordingPush, testHooksEnabled } from "./test-hooks";
 import { cfContext } from "./cf-context";
 
 export interface WebContainer {
@@ -65,6 +72,12 @@ export interface WebContainer {
    * Nothing here ever sends; a human presses send.
    */
   llm: LlmProvider;
+  /** Reads the calendars of sites without a connection (spec 06 §6.7a). */
+  calendars: CalendarReader;
+  /** The same reader when it is the one in memory, for the test hook that fills it. */
+  fakeCalendars?: FakeCalendarReader;
+  /** Rings the phones of the team (spec 09 §9.13); its public key is what a browser registers with. */
+  push: PushSender;
   /** Hosted mode has plans and quotas; self-hosted has neither (parity guarantee). */
   hosted: boolean;
 }
@@ -110,6 +123,7 @@ async function build(): Promise<WebContainer> {
     ? new Redis(process.env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 })
     : null;
   redis?.on("error", (e: Error) => log.warn({ err: e.message }, "redis.error"));
+  const fakeCalendars = testHooksEnabled() ? new FakeCalendarReader() : null;
   return {
     config,
     log,
@@ -123,7 +137,10 @@ async function build(): Promise<WebContainer> {
     payments: money.payments,
     billing: money.billing,
     llm: new NoLlmProvider(),
-    hosted: process.env.PMS_MODE === "hosted" || testHooksEnabled(),
+    calendars: fakeCalendars ?? (cfContext() ? fetchCalendarReader() : nodeCalendarReader()),
+    ...(fakeCalendars ? { fakeCalendars } : {}),
+    push: selectPushSender(config, log, testHooksEnabled() ? recordingPush : undefined),
+    hosted: isHosted(config) || testHooksEnabled(),
     crypto: createCrypto(config.PMS_MASTER_KEY ?? DEV_MASTER_KEY),
     hasher: argon2Hasher,
     totp: totpVerifier,

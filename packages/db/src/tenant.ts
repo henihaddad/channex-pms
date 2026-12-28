@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { PgTransaction } from "drizzle-orm/pg-core";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import type { Db, Schema } from "./client.js";
+import { withoutValues } from "./quiet-errors.js";
 
 export interface Actor {
   type: "user" | "service_account" | "system" | "guest" | "owner" | "automation";
@@ -34,13 +35,24 @@ export async function withTenant<T>(
   ctx: TenantContext,
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
-  return db.transaction(async (tx) => {
-    // one round trip for the role switch and every setting: on a remote database each statement costs a hop
+  return transaction(db, async (tx) => {
+    // one round trip for the role switch and every setting: on a remote database each statement costs a hop.
+    // A channel gives its times without saying that they are UTC, and a server may be set to local time.
     await tx.execute(
-      sql`select set_config('role', 'pms_app', true), set_config('app.org_id', ${ctx.orgId}, true), set_config('app.actor_id', ${ctx.actor.id}, true), set_config('app.actor_type', ${ctx.actor.type}, true), set_config('app.request_id', ${ctx.requestId ?? ""}, true)`,
+      sql`select set_config('role', 'pms_app', true), set_config('app.org_id', ${ctx.orgId}, true), set_config('app.actor_id', ${ctx.actor.id}, true), set_config('app.actor_type', ${ctx.actor.type}, true), set_config('app.request_id', ${ctx.requestId ?? ""}, true), set_config('TimeZone', 'UTC', true)`,
     );
-    return fn(tx as unknown as Tx);
+    return fn(tx);
   });
+}
+
+/** What goes wrong in it leaves without the values that were in the query (PRIV-2). */
+async function transaction<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  try {
+    return await db.transaction((tx) => fn(tx as unknown as Tx));
+  } catch (err) {
+    withoutValues(err);
+    throw err;
+  }
 }
 
 /** Worker-side variant: same isolation, system actor. */
@@ -63,7 +75,7 @@ export function asSystem<T>(
  * org tables returns nothing: global tables only.
  */
 export function withoutTenant<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => fn(tx as unknown as Tx));
+  return transaction(db, fn);
 }
 
 /** Rows of a raw `execute` result, whichever driver produced it. */
@@ -78,5 +90,10 @@ export async function rawRows<T = Record<string, unknown>>(
   executor: { execute(q: SQL): Promise<unknown> },
   query: SQL,
 ): Promise<T[]> {
-  return rowsOf<T>(await executor.execute(query));
+  try {
+    return rowsOf<T>(await executor.execute(query));
+  } catch (err) {
+    withoutValues(err);
+    throw err;
+  }
 }

@@ -1,4 +1,5 @@
 import {
+  byCharacter,
   dominantCurrency,
   planPayments,
   monthsEnding,
@@ -12,39 +13,25 @@ import {
   type PaymentRule,
 } from "@pms/core";
 import {
+  BOOKING_DUE,
   DrizzleOwnerRepository,
   DrizzlePaymentRuleRepository,
   DrizzlePropertyRepository,
+  onDaysThere,
+  portfolioToday,
   rawRows,
   sql,
   type Tx,
 } from "@pms/db";
+import { transactions, type TransactionRow } from "./money-movements.js";
 
 /**
  * The Financials overview (spec 11 §11.5b, design board "Financials"): how money is doing
  * this month, where it came from, and the money moving in and out. Every figure is read
  * from the table that owns it: revenue from the room-night facts the KPIs use, money
- * received from folio payments, balances from folios, expenses and owner payables from the
- * owner ledger. Sums are kept per currency and never added across currencies (rule 4).
+ * received from folio payments, balances from the rule every page goes by (`BOOKING_DUE`),
+ * expenses and owner payables from the owner ledger. Sums are kept per currency and never added across currencies (rule 4).
  */
-
-export interface TransactionRow {
-  id: string;
-  kind: "payment" | "refund" | "expense" | "owner_payout";
-  /** A calendar day for expenses, the day of the instant for payments and payouts. */
-  date: string;
-  /** "card", "cash", "ota_collected"…; the expense category; the payout method. */
-  method: string;
-  /** Who: the vendor of an expense, the owner of a payout. */
-  party: string | null;
-  propertyTitle: string | null;
-  reference: string | null;
-  bookingId: string | null;
-  /** Signed: money in positive, money out negative. */
-  amountMinor: number;
-  currency: string;
-  state: string;
-}
 
 export interface BalanceDueRow {
   bookingId: string;
@@ -88,47 +75,17 @@ const nextMonth = (iso: string): string => {
 };
 const prevMonth = (iso: string): string => monthStart(shiftDate(monthStart(iso), -1));
 
-/** Payments, refunds, expenses and owner payouts, newest first. */
-export async function transactions(tx: Tx, limit: number): Promise<TransactionRow[]> {
-  return rawRows<TransactionRow>(
-    tx,
-    sql`select * from (
-          select p.id, case when p.amount_minor < 0 or p.state = 'refunded' then 'refund' else 'payment' end as kind,
-                 p.received_at::date::text as date, p.method, null::text as party,
-                 pr.title as "propertyTitle",
-                 coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-                 b.id as "bookingId", p.amount_minor::int as "amountMinor", f.currency, p.state,
-                 p.received_at as at
-          from payment p join folio f on f.id = p.folio_id
-            join property pr on pr.id = f.property_id
-            left join booking b on b.id = f.booking_id
-          union all
-          select e.id, 'expense', e.date::text, e.category, e.vendor, pr.title, e.description, null,
-                 -e.amount_minor::int, e.currency, e.state, e.date::timestamptz
-          from owner_expense e join property pr on pr.id = e.property_id
-          where e.state <> 'rejected'
-          union all
-          select op.id, 'owner_payout', coalesce(op.paid_at, op.created_at)::date::text, op.method,
-                 o.name, pr.title, op.reference, null, -op.amount_minor::int, op.currency, op.state,
-                 coalesce(op.paid_at, op.created_at)
-          from owner_payout op join owner o on o.id = op.owner_id
-            join owner_statement st on st.id = op.statement_id
-            join property pr on pr.id = st.property_id
-        ) t order by at desc, id limit ${limit}`,
-  );
-}
-
 export async function financialOverview(
   deps: { crypto: Crypto; clock: Clock },
   tx: Tx,
   orgId: string,
 ): Promise<FinancialOverview> {
-  const today = deps.clock.today("UTC").toString();
+  const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
   const from = monthStart(today);
   const to = nextMonth(today);
   const prevFrom = prevMonth(today);
   // "same days": the 1st up to today's day-of-month, capped at the previous month's end
-  const prevTo = [shiftDate(prevFrom, Number(today.slice(8, 10))), from].sort()[0]!;
+  const prevTo = [shiftDate(prevFrom, Number(today.slice(8, 10))), from].sort(byCharacter)[0]!;
   const months = monthsEnding(today.slice(0, 7), 7);
   const [org] = await rawRows<{ currency: string }>(
     tx,
@@ -156,14 +113,15 @@ export async function financialOverview(
   const received = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,
     sql`select f.currency, sum(p.amount_minor)::int as minor, count(*)::int as n
-        from payment p join folio f on f.id = p.folio_id
-        where p.state = 'captured' and p.amount_minor > 0 and p.received_at >= ${from}::date
-          and p.received_at < ${to}::date
+        from payment p join folio f on f.id = p.folio_id join property pr on pr.id = f.property_id
+        where p.state = 'captured' and p.amount_minor > 0
+          and ${onDaysThere(sql`p.received_at`, from, to, sql`pr.timezone`)}
         group by 1`,
   );
   const [scheduled] = await rawRows<{ n: number }>(
     tx,
-    sql`select count(*)::int as n from payment_schedule where state = 'scheduled'`,
+    sql`select count(*)::int as n from payment_schedule
+        where state = 'scheduled' and amount_minor > 0`,
   );
   const due = await rawRows<{
     bookingId: string;
@@ -177,25 +135,18 @@ export async function financialOverview(
     balanceMinor: number;
   }>(
     tx,
-    // charged minus received, the arithmetic of the guest portal and the money queue
-    sql`select f.booking_id as "bookingId",
-               coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
-               g.name_enc as "nameEnc", g.surname_enc as "surnameEnc", pr.title as "propertyTitle",
-               b.arrival_date::text as arrival, b.departure_date::text as departure, f.currency,
-               (coalesce(li.total, 0) - coalesce(pm.total, 0))::int as "balanceMinor"
-        from folio f
-          join booking b on b.id = f.booking_id
-          join property pr on pr.id = f.property_id
-          left join guest g on g.id = b.guest_id
-          left join lateral (
-            select sum(amount_minor)::int as total from folio_line l where l.folio_id = f.id
-          ) li on true
-          left join lateral (
-            select sum(amount_minor)::int as total from payment p
-            where p.folio_id = f.id and p.state in ('captured', 'refunded')
-          ) pm on true
-        where b.status <> 'cancelled' and coalesce(li.total, 0) - coalesce(pm.total, 0) > 0
-        order by b.arrival_date, "balanceMinor" desc`,
+    // what each guest owes, by the one rule that the list, their own page and a payment link go by
+    sql`select * from (
+          select b.id as "bookingId",
+                 coalesce(b.ota_reservation_code, b.channex_booking_id) as reference,
+                 g.name_enc as "nameEnc", g.surname_enc as "surnameEnc", pr.title as "propertyTitle",
+                 b.arrival_date::text as arrival, b.departure_date::text as departure, b.currency,
+                 ${BOOKING_DUE}::int as "balanceMinor"
+          from booking b
+            join property pr on pr.id = b.property_id
+            left join guest g on g.id = b.guest_id
+        ) due where "balanceMinor" > 0
+        order by arrival, "balanceMinor" desc`,
   );
   const expenses = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,
@@ -250,7 +201,7 @@ export async function financialOverview(
     ),
     draftStatements: drafts.length,
     revenueByMonth: revenueByMonth(monthly, months, currency),
-    transactions: await transactions(tx, 8),
+    transactions: await transactions(deps, tx, 8),
     balanceDueRows: await Promise.all(
       due.slice(0, 5).map(async (d) => {
         const name = await open(d.nameEnc);
@@ -288,11 +239,11 @@ export interface PaymentRuleStats {
 
 /** The four tiles above the payment rules: what the rules collected, failed, hold and refunded. */
 export async function paymentRuleStats(deps: { clock: Clock }, tx: Tx): Promise<PaymentRuleStats> {
-  const since = shiftDate(deps.clock.today("UTC").toString(), -30);
+  const since = sql`${deps.clock.now().toString()}::timestamptz - interval '30 days'`;
   const collected = await rawRows<{ currency: string; minor: number; n: number }>(
     tx,
     sql`select currency, sum(amount_minor)::int as minor, count(*)::int as n from payment_schedule
-        where state = 'paid' and settled_at >= ${since}::date group by 1`,
+        where state = 'paid' and settled_at >= ${since} group by 1`,
   );
   const [failures] = await rawRows<{ failed: number; retrying: number }>(
     tx,
@@ -309,7 +260,7 @@ export async function paymentRuleStats(deps: { clock: Clock }, tx: Tx): Promise<
     tx,
     sql`select f.currency, sum(abs(p.amount_minor))::int as minor, count(*)::int as n
         from payment p join folio f on f.id = p.folio_id
-        where (p.state = 'refunded' or p.amount_minor < 0) and p.received_at >= ${since}::date
+        where (p.state = 'refunded' or p.amount_minor < 0) and p.received_at >= ${since}
         group by 1`,
   );
   return {
@@ -349,7 +300,7 @@ export async function paymentRulesView(
     id: p.id,
     title: p.title,
   }));
-  const today = deps.clock.today("UTC").toString();
+  const today = (await portfolioToday(tx, orgId, deps.clock)).toString();
   const [org] = await rawRows<{ currency: string }>(
     tx,
     sql`select default_currency as currency from organization where id = ${orgId}`,

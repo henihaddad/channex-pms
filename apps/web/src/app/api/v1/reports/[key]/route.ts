@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { REPORT_CATALOGUE, runReport, toCsv, toPdf } from "@pms/jobs";
+import { REPORT_CATALOGUE, reportRights, runReport, toCsv, toPdf } from "@pms/jobs";
 import { withPermission } from "@/server/with-permission";
 import { assertQuota } from "@/server/quota";
 import { container } from "@/server/container";
@@ -40,10 +40,17 @@ const respond = (input: Input, result: Awaited<ReturnType<typeof runReport>>): R
         },
       });
 
-/** Export centre (spec 11 §11.3): CSV or PDF of any catalogue report; financial reports need `report:read_financial`, and every export is audited (`export:execute`). */
+/**
+ * Export centre (spec 11 §11.3): CSV or PDF of any catalogue report, for whoever may export and
+ * has the rights that the report takes on the screen; every export is audited.
+ */
 export const GET = withPermission.route<Input>(
   "export:execute",
-  { scope: "organization", input: parse, auditInput: (i) => i },
+  {
+    scope: "organization",
+    input: parse,
+    also: (i) => reportRights(i.key),
+  },
   async (ctx, input) => {
     await assertQuota(ctx, "export");
     const def = REPORT_CATALOGUE.find((r) => r.key === input.key);
@@ -51,7 +58,7 @@ export const GET = withPermission.route<Input>(
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.from) || !/^\d{4}-\d{2}-\d{2}$/.test(input.to))
       throw new HttpProblem(422, "range", "from and to are required (YYYY-MM-DD)");
     const c = await container();
-    const result = await runReport(ctx.tx, ctx.orgId, c.crypto, input.key, {
+    const result = await runReport(ctx.tx, ctx.orgId, c, input.key, {
       from: input.from,
       to: input.to,
       propertyId: input.propertyId,

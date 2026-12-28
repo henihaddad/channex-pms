@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
-import { AuthError, ThrottleError, TransientError } from "@pms/core";
+import {
+  answerBy,
+  AuthError,
+  inForce,
+  ThrottleError,
+  toTell,
+  TransientError,
+  type RestrictionValues,
+} from "@pms/core";
 import { ChannexProvider, maskPan, parseTestResult, pushResult } from "./provider.js";
 import { loadFixtures, ReplayTransport } from "../transport/fixtures.js";
 
@@ -100,6 +108,37 @@ describe("ChannexProvider contract (fixtures)", () => {
     expect(body.values[1]).toMatchObject({ rate: -5, stop_sell: true });
   });
 
+  it("takes a rule away by saying so: Channex refuses an empty value, and 0 is no maximum stay", async () => {
+    const { p, http } = provider();
+    const cleared = { rate: 12000, minStay: null, minStayArrival: null, maxStay: null } as unknown;
+    await p.pushRatesAndRestrictions(
+      {
+        propertyId: PROPERTY,
+        entries: [
+          {
+            ratePlanId: "rp",
+            dateFrom: "2028-03-06",
+            dateTo: "2028-03-07",
+            ...toTell(cleared as RestrictionValues),
+          },
+        ],
+      },
+      meta,
+    );
+    expect((http.calls[0]?.body as { values: unknown[] }).values).toEqual([
+      {
+        property_id: PROPERTY,
+        rate_plan_id: "rp",
+        date_from: "2028-03-06",
+        date_to: "2028-03-07",
+        rate: 12000,
+        min_stay_arrival: 1,
+        min_stay_through: 1,
+        max_stay: 0,
+      },
+    ]);
+  });
+
   it("pushResult: a warning it cannot place is kept as text, a string warning too", () => {
     const sent = [{ rate_plan_id: "a", date_from: "2028-01-01", date_to: "2028-01-02", rate: 1 }];
     const r = pushResult(
@@ -160,6 +199,24 @@ describe("ChannexProvider contract (fixtures)", () => {
       minStay: 2,
       stopSell: true,
     });
+  });
+
+  it("reads the answer recorded on staging as the night we wrote, rules nobody set included", async () => {
+    const http = new ReplayTransport(
+      loadFixtures(resolve(import.meta.dirname, "../../fixtures/recorded")),
+    );
+    const snap = await new ChannexProvider(http).readAri(
+      {
+        propertyId: "9c77db62-2e34-44de-8003-7d1a2c4404e8",
+        dateFrom: "2026-11-01",
+        dateTo: "2026-11-03",
+        currencies: { "ceb6aa12-6c7f-4d5f-889e-d3da904d054f": "EUR" },
+      },
+      meta,
+    );
+    const { ratePlanId: _plan, date: _date, ...night } = snap.restrictions[0]!;
+    expect(night).toMatchObject({ maxStay: 0, minStayArrival: 2, closedToArrival: false });
+    expect(inForce(night)).toEqual(inForce({ rate: 12345, minStay: 2, stopSell: false }));
   });
 
   it("parses the documented booking revision: money in minor units, masked card, nullable inventory refs", async () => {
@@ -515,6 +572,114 @@ describe("ChannexProvider channel screen (docs fixtures)", () => {
     expect(http.calls[1]).toMatchObject({ method: "DELETE", path: `/api/v1/channels/${CH}` });
   });
 
+  it("puts a markup on one mapping with PUT /channels/{id} and sends every other mapping back as it was", async () => {
+    const { p, http } = provider();
+    const CH = "7c0e2b1a-0000-4000-8000-0000000000a1";
+    const RATED = "a35f1fd4-63c6-4fbc-8fbe-359869bd9958";
+    const first = {
+      room_type_code: "586818903",
+      rate_plan_code: "16385046",
+      occupancy: 2,
+      pricing_type: "Standard",
+      primary_occ: true,
+      readonly: false,
+    };
+    const r = await p.setChannelMarkups(
+      { id: CH },
+      [
+        { ratePlanId: RATED, markupBps: 1835 },
+        { ratePlanId: "rp-not-mapped", markupBps: 1835 },
+      ],
+      meta,
+    );
+    expect(r).toEqual({ missing: ["rp-not-mapped"] });
+    expect(http.calls.map((c) => [c.method, c.path])).toEqual([
+      ["GET", `/api/v1/channels/${CH}`],
+      ["PUT", `/api/v1/channels/${CH}`],
+    ]);
+    // the documented shape: steps of [rule, decimal string] under the restriction's name
+    expect(http.calls[1]?.body).toEqual({
+      channel: {
+        channel: "BookingCom",
+        rate_plans: [
+          {
+            rate_plan_id: RATED,
+            settings: { ...first, derived_option: { rate: [["increase_by_percent", "18.35"]] } },
+          },
+          {
+            rate_plan_id: "b46f2fe5-63c6-4fbc-8fbe-359869bd9959",
+            settings: { ...first, room_type_code: "586818904", derived_option: {} },
+          },
+        ],
+      },
+    });
+  });
+
+  it("writes nothing when the channel already has the markup, and says so when mappings were lost", async () => {
+    const { p, http } = provider();
+    const CH = "7c0e2b1a-0000-4000-8000-0000000000a1";
+    // 0 on a mapping without a rule: nothing to change, so no full synchronisation is caused
+    await p.setChannelMarkups(
+      { id: CH },
+      [{ ratePlanId: "b46f2fe5-63c6-4fbc-8fbe-359869bd9959", markupBps: 0 }],
+      meta,
+    );
+    expect(http.calls.map((c) => c.method)).toEqual(["GET"]);
+    // the answer carries another percentage than the one sent: never taken for done
+    await expect(
+      p.setChannelMarkups(
+        { id: CH },
+        [{ ratePlanId: "a35f1fd4-63c6-4fbc-8fbe-359869bd9958", markupBps: 1000 }],
+        meta,
+      ),
+    ).rejects.toThrow(/did not keep/);
+  });
+
+  it("creates mappings with their markup from the start, on a hotel and on an Airbnb listing", async () => {
+    const { p, http } = provider();
+    await p.updateChannel(
+      { id: "7c0e2b1a-0000-4000-8000-000000000001" },
+      {
+        adapterCode: "BookingCom",
+        mappings: [
+          { ratePlanId: "rp1", roomCode: "R1", rateCode: "RP1", markupBps: 1765 },
+          { ratePlanId: "rp2", roomCode: "R2", rateCode: "RP1", markupBps: 0 },
+        ],
+      },
+      meta,
+    );
+    expect(http.calls[0]?.body).toEqual({
+      channel: {
+        channel: "BookingCom",
+        rate_plans: [
+          {
+            rate_plan_id: "rp1",
+            settings: {
+              room_type_code: "R1",
+              rate_plan_code: "RP1",
+              derived_option: { rate: [["increase_by_percent", "17.65"]] },
+            },
+          },
+          { rate_plan_id: "rp2", settings: { room_type_code: "R2", rate_plan_code: "RP1" } },
+        ],
+      },
+    });
+    await p.mapListing(
+      { id: "3d5a8f2e-1c4b-4a0e-9f7d-2b6c8e1a5d90" },
+      { ratePlanId: "rp-remote-1", listingId: "12345678", markupBps: 1805 },
+      meta,
+    );
+    expect(http.calls[1]?.body).toEqual({
+      mapping: {
+        rate_plan_id: "rp-remote-1",
+        settings: {
+          listing_id: "12345678",
+          derived_option: { rate: [["increase_by_percent", "18.05"]] },
+        },
+      },
+    });
+  });
+
   it("updates a property's settings with PUT /properties/{id} (state_length to our horizon)", async () => {
     const { p, http } = provider();
     await p.updatePropertySettings({ id: PROPERTY }, { state_length: 730 }, meta);
@@ -637,10 +802,10 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
       meta,
     );
     expect(cal.currency).toBe("EUR");
-    expect(cal.days.map((d) => [d.date, d.available, d.price, d.minNights])).toEqual([
-      ["2026-10-01", true, 140, 2],
-      ["2026-10-02", false, 140, 2],
-      ["2026-10-03", true, 160, 2],
+    expect(cal.days.map((d) => [d.date, d.available, d.priceMinor, d.minNights])).toEqual([
+      ["2026-10-01", true, 14000, 2],
+      ["2026-10-02", false, 14000, 2],
+      ["2026-10-03", true, 16000, 2],
     ]);
     await p.removeMapping({ id: CHANNEL }, "8a1c2e3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e", meta);
     expect(http.calls[5]).toMatchObject({
@@ -810,8 +975,12 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
         respondBy: "2026-09-13T10:48:10.000Z",
       },
     });
-    // a reservation request carries the stay as a booking revision (`bms`)
+    // a reservation request carries the stay as a booking revision (`bms`), and no hour until which
+    // Airbnb waits: that is a day after `inserted_at`, which Channex writes in UTC without saying so
+    expect(page.events[1]!.details.respondBy).toBeUndefined();
+    expect(answerBy(page.events[1]!)).toBe("2026-09-16T20:00:11.416Z");
     expect(page.events[1]).toMatchObject({
+      insertedAt: "2026-09-15T20:00:11.416184Z",
       details: { checkIn: "2026-11-03", checkOut: "2026-11-06", guests: 3, guestName: "Dana Ruiz" },
     });
     // an alteration names the booking it alters and may already be decided on Airbnb
@@ -820,12 +989,21 @@ describe("ChannexProvider Airbnb through Channex (docs fixtures)", () => {
       resolved: true,
       resolution: "accept",
     });
+    // the inquiry as documented names its nights, not the day the guest leaves
+    const documented = await p.listLiveFeed(
+      { propertyId: "3e8f5809-3a1e-4f80-90a2-38d33e37b317" },
+      meta,
+    );
+    expect(documented.events[0]).toMatchObject({
+      kind: "inquiry",
+      details: { checkIn: "2026-09-07", checkOut: "2026-09-10", nights: 3, guestName: "David" },
+    });
     const done = await p.resolveLiveFeedEvent(
       { id: "9a52c05b-ea75-4fad-aaab-21741c3be253" },
       { kind: "reservation_request", accept: true },
       meta,
     );
-    expect(http.calls[1]).toMatchObject({
+    expect(http.calls.at(-1)).toMatchObject({
       method: "POST",
       path: "/api/v1/live_feed/9a52c05b-ea75-4fad-aaab-21741c3be253/resolve",
       body: { resolution: { accept: true } },

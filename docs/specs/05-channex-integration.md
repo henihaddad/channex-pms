@@ -123,7 +123,7 @@ The heart of the system. Channex splits the write path exactly as we do:
 flowchart LR
   A[Change source] --> B[Write desired value<br/>sync_state=pending]
   B --> C[Outbox event ari.changed]
-  C --> D[Coalescer<br/>debounce 2-5s per property]
+  C --> D[One push at a time per property,<br/>taking whatever waits]
   D --> E[Batch builder<br/>compress to date ranges]
   E --> F[Rate-limited pusher<br/>token bucket per org]
   F --> G{Response}
@@ -138,6 +138,18 @@ flowchart LR
 
 Change sources: calendar cell edits, bulk edits, yield rules, booking-driven
 availability recalculation, imports, public API, plugins.
+
+**Every change is told.** A transaction that writes cells writes one `ari.changed`, however many
+cells it touched, and never relies on the event of another transaction: that one may have been sent
+before this change could be seen. Coalescing happens at the other end. The push reads all pending
+cells of the property when it runs, so changes made while another push is under way, or while the
+rate limit holds one back, go out together, and an event that finds nothing left to send costs no
+call. (Until 2026-12-27 the event's key held a three-second clock bucket. A change that fell into a
+bucket whose event had already gone out was never told, and a night could stay open on the channels
+until the next change of the property or the nightly check.)
+
+**Nothing waits for ever.** `ari.sweep` looks every five minutes for prices and free nights that have
+been `pending` or `in_flight` for longer than that, whose push died or never came, and sends them.
 
 ### 5.4.2 Availability is derived, not typed
 
@@ -173,8 +185,10 @@ same payload. Our builder exploits that.
   `days` for rates and restrictions only; on availability it is undocumented but
   honoured (verified on staging 2026-09-17), so both endpoints use it.
 - **Past dates.** Channex refuses dates before today on `/restrictions` (on staging
-  it moves `date_from` forward and warns). Pending cells before the property-local
-  today are failed with that reason and never sent.
+  it moves `date_from` forward and warns). Each push first settles what still waits for
+  a night before the property-local today, or was refused for it, as `past`: it is never
+  sent, and it counts neither as waiting nor as refused. Whatever marks a whole calendar
+  for sending (an activated channel, a new rate plan, a forced resync) starts with today.
 - **Warnings.** A 200 lists only the entries Channex rejected and echoes each one
   (rate plan or room type, dates, `days`) with no index; a warning is matched back
   to the sent entry by those keys, never by position.
@@ -214,6 +228,7 @@ same payload. Our builder exploits that.
 pending → in_flight → synced
                 ↘ failed → (retry) → in_flight
                 ↘ conflicted (drift detected) → pending
+anything but synced → past, once the night is over
 ```
 
 Every ARI cell carries `sync_state`, `synced_at`, `attempts`, `last_error`, and
@@ -228,7 +243,11 @@ Because Channex is a mirror, we verify it:
 
 1. **Nightly full reconcile** per property, off-peak in property-local time: read
    ARI back for the horizon, compare against desired values, and record
-   `ari_drift_cells`. Differences re-enter the push pipeline.
+   `ari_drift_cells`. Differences are pushed again at once. Channex answers with
+   every rule, also those nobody set (`max_stay: 0`, `closed_to_arrival: false`) and
+   with two minimum stays for our one, so both sides are compared by what a guest
+   would meet, not as written; and a night that differs is sent with every rule
+   spelled out, because the difference may be a rule we never set.
 2. **Post-push verification** — sampled read-back (default 5% of batches, 100% for
    the first week of a new property or channel) to catch silent no-ops. Read-back
    rates are decimal strings in the plan's currency, parsed with that currency's
@@ -358,7 +377,17 @@ flowchart TD
 - **BK-8** OTA commission (available for Booking.com and Airbnb) and *collected*
   taxes withheld by the OTA are stored distinctly from ordinary taxes — the payout
   reconciliation in [11](./11-dashboards-and-analytics.md) depends on that
-  distinction.
+  distinction. `channelCharges` in `core/reservations` is the one place that says what a
+  reported line does to the money:
+  - `is_inclusive` means that the price of the nights holds it. Only a withheld tax that is
+    in the price comes off it: we never see it. One the channel collects on top and pays
+    itself (Booking.com's city tax) was never in any amount of ours, and nothing comes off.
+  - An Airbnb booking carries what Airbnb pays out, so what it withheld is gone from the
+    amounts already, whatever the line's `is_inclusive` says.
+  - A line of type `fee` among the taxes (an extra guest, the cleaning) is an extra and ours.
+- **BK-9** Amounts are read in the currency's own places: none for yen, three for dinars. An
+  amount with more places than its currency has is rounded, and refuses no booking. A virtual
+  card's balance has the scale its own `virtual_card_decimal_places` names.
 
 ## 5.7 Unmapped bookings
 
@@ -379,7 +408,9 @@ regardless of our data model.
 5. Block check-in until resolved (front desk needs a real room), but never block
    messaging the guest.
 6. Alert immediately: an unmapped booking is unsold-inventory risk *and* an
-   overbooking risk.
+   overbooking risk. The people closest to the property get a mail at once
+   (`booking_unmapped`, [09 §9.12](./09-messaging-and-inbox.md)), and Today lists it until
+   it has a room.
 
 ## 5.8 Messaging sync
 
@@ -477,7 +508,8 @@ language, and a runbook entry. "Sync failed" with no explanation is a bug.
   The page leads with the host's questions (design canvas "Sync health"): is everything
   healthy, how many nights differ from a channel and when we last checked, how many changes
   went out and bookings came in during the last 24 hours, and how many nights the nightly
-  check covers (365, rolling). Below sit the nights that differ, grouped into date ranges,
+  check covers (365, rolling). "Every night matches" is said only after a comparison; before the first
+  one the page, and the Channels board with it, says that nothing has been compared yet. Below sit the nights that differ, grouped into date ranges,
   with what we hold, what the channel last accepted, and whether the night was re-sent or
   failed (with the provider's reason). "Verify now" (`ari:force_resync`) queues the same
   reconciliation the nightly job runs (CX-7) for the organization's live properties; the
@@ -493,7 +525,8 @@ language, and a runbook entry. "Sync failed" with no explanation is a bug.
   Expedia, Vrbo, Direct, and "Other" for anything else Channex carries): its status, how many
   properties and rooms use it, which rooms are not assigned yet, and the one action the card
   needs (connect, assign rooms, manage). "Rooms per channel" lists every room with the
-  channel room it maps to. For channels we do not connect, each property publishes a
-  read-only iCal feed of its closed nights at an unguessable address derived from the
-  property's webhook token (persona: the independent host who also lists on a site Channex
-  does not cover).
+  channel room it maps to. For sites Channex does not cover, the page leads to the calendar
+  links of [06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection),
+  which read that site's calendar and give it ours. Each property also publishes a read-only
+  iCal feed of its closed nights at an unguessable address derived from the property's webhook
+  token, for an owner or a cleaner who follows one place in a calendar of their own.

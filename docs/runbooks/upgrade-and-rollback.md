@@ -6,7 +6,7 @@
 
 **Blast radius.** Migrations are forward-only (spec 12 §12.8); rolling back means restoring the backup taken before the upgrade.
 
-**Immediate mitigation.** Upgrade: `git fetch && git checkout vX.Y`, `pnpm install`, `pnpm build`, `pnpm --filter @pms/db db:migrate`, restart worker then web, check `/api/health` and Sync Health. Rollback: stop services, `scripts/restore.sh` the pre-upgrade dump, check out the previous tag, restart.
+**Immediate mitigation.** Upgrade: `git fetch && git checkout vX.Y`, `pnpm install`, `pnpm build`, `pnpm --filter @pms/db db:migrate`, restart worker then web, check `/api/health` and Sync Health. With Compose, `docker compose -f compose.selfhost.yml up -d --build` does all of it after the checkout. Rollback: stop services, check out the previous tag, `scripts/restore.sh` the pre-upgrade dump into an empty database ([the commands](../install.md#backups)), restart.
 
 **Root cause.** The drills workflow (`.github/workflows/drills.yml`) rehearses exactly this against the previous tag on every push to main.
 

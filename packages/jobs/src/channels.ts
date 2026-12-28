@@ -25,6 +25,9 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { markAllPending, queueAriPush } from "./ari-events.js";
+import { isAirbnbViaChannex, markupSent, wantedMarkup } from "./channel-markup.js";
+import { queueChannelPrices } from "./channel-prices.js";
+import { eachOrg } from "./each-org.js";
 
 export interface ChannelDeps {
   db: Db;
@@ -70,6 +73,8 @@ export async function activateConnection(
     dedupeKey: `channel:${connectionId}:${op}`,
     requestId: `channel:${connectionId}`,
   });
+  // the channel starts with the price the host asked for there, not with the direct one
+  const markupBps = await run((tx) => wantedMarkup(tx, conn));
   let channexChannelId = conn.channexChannelId;
   if (!channexChannelId) {
     const ref = await deps.provider.createChannel(
@@ -77,7 +82,7 @@ export async function activateConnection(
         adapterCode: conn.adapterCode,
         propertyId: idMap.property.remote,
         settings: conn.settings,
-        mappings: await remoteMappings(deps, orgId, conn, mappings, idMap, run, meta),
+        mappings: await remoteMappings(deps, orgId, conn, mappings, idMap, markupBps, run, meta),
       },
       meta("create"),
     );
@@ -85,20 +90,23 @@ export async function activateConnection(
     await run((tx) =>
       new DrizzleChannelRepository(tx, orgId).updateConnection(connectionId, {
         channexChannelId: ref.id,
+        ...markupSent(markupBps, deps.clock.now().toString()),
       }),
     );
   }
   if (isAirbnbViaChannex(conn)) {
     await refuseTakenListings(orgId, connectionId, channexChannelId, mappings, run);
-    await ensureListingMappings(deps, {
+    const fresh = await ensureListingMappings(deps, {
       channexChannelId,
       remotePropertyId: idMap.property.remote,
       wanted: mappings.map((m) => ({
         ratePlanId: remotePlan.get(m.ratePlanId) ?? m.ratePlanId,
         listingId: m.roomCode,
+        markupBps,
       })),
       meta,
     });
+    if (fresh) await noteMarkup(deps, orgId, connectionId, markupBps, run);
   }
   const readiness = await deps.provider.checkReadiness({ id: channexChannelId }, meta("readiness"));
   if (!readiness.ready) {
@@ -129,8 +137,10 @@ export async function activateConnection(
       readiness: { ready: readiness.ready, issues: readiness.issues },
       lastError: null,
     });
-    await markAllPending(tx, conn.propertyId);
+    await markAllPending(tx, conn.propertyId, now);
     await queueAriPush(tx, orgId, conn.propertyId, now, "channel.activate");
+    // a connection kept from before may still add what was asked for then
+    await queueChannelPrices(tx, orgId, conn.propertyId, now);
   });
   return { activated: true, readiness };
 }
@@ -146,6 +156,7 @@ async function remoteMappings(
   conn: { adapterCode: string; propertyId: string; settings: Record<string, unknown> },
   mappings: Array<{ ratePlanId: string; roomCode: string; rateCode: string; occupancy?: number }>,
   idMap: { property: { remote: string }; ratePlans: Array<{ local: string; remote: string }> },
+  markupBps: number,
   run: TxRunner,
   meta: (op: string) => CallMeta,
 ): Promise<ChannelSpec["mappings"]> {
@@ -181,6 +192,8 @@ async function remoteMappings(
       ...(options.pricingType ? { pricingType: options.pricingType } : {}),
       primaryOcc,
       readonly: rate?.readonly ?? false,
+      // the set replaces the stored one as a whole, its price rules included (spec 06 §6.6a)
+      ...(markupBps > 0 ? { markupBps } : {}),
     };
   });
 }
@@ -210,14 +223,18 @@ export async function syncMappings(
     dedupeKey: `channel:${connectionId}:${op}:${String(deps.clock.now().epochMilliseconds)}`,
     requestId: `channel:${connectionId}`,
   });
+  // a price rule that was never ours is not started by a change of mappings
+  const ours = conn.sentMarkupBps !== null;
+  const markupBps = ours ? await run((tx) => wantedMarkup(tx, conn)) : 0;
   await deps.provider.updateChannel(
     { id: conn.channexChannelId },
     {
       adapterCode: conn.adapterCode,
-      mappings: await remoteMappings(deps, orgId, conn, mappings, idMap, run, meta),
+      mappings: await remoteMappings(deps, orgId, conn, mappings, idMap, markupBps, run, meta),
     },
     meta("update"),
   );
+  if (ours) await noteMarkup(deps, orgId, connectionId, markupBps, run);
   return { pushed: true };
 }
 
@@ -248,9 +265,11 @@ export async function pauseConnection(
       new DrizzleChannelRepository(tx, orgId).listMappings(connectionId),
     );
     const remotePlan = new Map(idMap.ratePlans.map((r) => [r.local, r.remote]));
+    const markupBps = await run((tx) => wantedMarkup(tx, conn));
     const wanted = mappings.map((m) => ({
       ratePlanId: remotePlan.get(m.ratePlanId) ?? m.ratePlanId,
       listingId: m.roomCode,
+      markupBps,
     }));
     if (paused)
       await removeListingMappings(deps, {
@@ -261,12 +280,13 @@ export async function pauseConnection(
       });
     else {
       await refuseTakenListings(orgId, connectionId, conn.channexChannelId, mappings, run);
-      await ensureListingMappings(deps, {
+      const fresh = await ensureListingMappings(deps, {
         channexChannelId: conn.channexChannelId,
         remotePropertyId: idMap.property.remote,
         wanted,
         meta,
       });
+      if (fresh) await noteMarkup(deps, orgId, connectionId, markupBps, run);
     }
   } else if (conn.channexChannelId) {
     await deps.provider.setChannelActive(
@@ -282,8 +302,9 @@ export async function pauseConnection(
       isActive: !paused,
     });
     if (!paused) {
-      await markAllPending(tx, conn.propertyId);
+      await markAllPending(tx, conn.propertyId, now);
       await queueAriPush(tx, orgId, conn.propertyId, now, "channel.resume");
+      await queueChannelPrices(tx, orgId, conn.propertyId, now);
     }
   });
 }
@@ -311,9 +332,20 @@ async function refuseTakenListings(
   if (taken.length > 0) throw new Error(listingConflictMessage(taken));
 }
 
-/** Airbnb authorised through Channex (CH-5): the provider channel belongs to the host's account. */
-function isAirbnbViaChannex(conn: { adapterCode: string; settings: Record<string, unknown> }) {
-  return conn.adapterCode === "AirBNB" && conn.settings.managedIn === "channex";
+/** The mappings were just made or replaced with this markup: the connection has it now. */
+async function noteMarkup(
+  deps: Omit<ChannelDeps, "db">,
+  orgId: string,
+  connectionId: string,
+  markupBps: number,
+  run: TxRunner,
+): Promise<void> {
+  await run((tx) =>
+    new DrizzleChannelRepository(tx, orgId).updateConnection(
+      connectionId,
+      markupSent(markupBps, deps.clock.now().toString()),
+    ),
+  );
 }
 
 const MAPPING_WAIT_MS = 45_000;
@@ -323,17 +355,18 @@ const MAPPING_POLL_MS = 3_000;
  * Make the provider hold exactly the wanted listing mappings for a property: create the
  * missing ones (Channex rejects a listing mapped twice, so the existing ones are skipped)
  * and wait until they appear on the connection — Airbnb confirms a mapping asynchronously,
- * in about thirty seconds, and activation refuses a connection without mappings.
+ * in about thirty seconds, and activation refuses a connection without mappings. Answers
+ * whether every one of them was made now, so all of them carry the markup that was given.
  */
 async function ensureListingMappings(
   deps: Omit<ChannelDeps, "db">,
   input: {
     channexChannelId: string;
     remotePropertyId: string;
-    wanted: Array<{ ratePlanId: string; listingId: string }>;
+    wanted: Array<{ ratePlanId: string; listingId: string; markupBps: number }>;
     meta: (op: string) => { dedupeKey: string; requestId: string };
   },
-): Promise<void> {
+): Promise<boolean> {
   const current = async () => {
     const remote = await deps.provider.listChannels(input.remotePropertyId, input.meta("list"));
     return remote.find((r) => r.id === input.channexChannelId)?.mappings ?? [];
@@ -344,22 +377,27 @@ async function ensureListingMappings(
     if (held.has(w.listingId)) continue;
     await deps.provider.mapListing(
       { id: input.channexChannelId },
-      { ratePlanId: w.ratePlanId, listingId: w.listingId },
+      {
+        ratePlanId: w.ratePlanId,
+        listingId: w.listingId,
+        ...(w.markupBps > 0 ? { markupBps: w.markupBps } : {}),
+      },
       input.meta(`map:${w.listingId}`),
     );
     created++;
   }
-  if (created === 0) return;
+  if (created === 0) return false;
+  const fresh = created === input.wanted.length;
   const deadline = deps.clock.now().epochMilliseconds + MAPPING_WAIT_MS;
   for (;;) {
     const have = new Set((await current()).map((m) => m.listingId ?? m.roomCode ?? ""));
-    if (input.wanted.every((w) => have.has(w.listingId))) return;
+    if (input.wanted.every((w) => have.has(w.listingId))) return fresh;
     if (deps.clock.now().epochMilliseconds >= deadline) {
       deps.log.warn(
         { channel: input.channexChannelId, wanted: input.wanted.length, have: have.size },
         "airbnb.mapping.pending",
       );
-      return;
+      return fresh;
     }
     await (deps.sleep ?? defaultSleep)(MAPPING_POLL_MS);
   }
@@ -465,14 +503,14 @@ export async function pollChannelHealth(
   deps: ChannelDeps,
 ): Promise<{ checked: number; regressions: number }> {
   const orgs = await withoutTenant(deps.db, (tx) =>
-    rawRows<{ org_id: string }>(
+    rawRows<{ id: string }>(
       tx,
-      sql`select distinct org_id from channel_connection where archived_at is null and state in ('active','error') and channex_channel_id is not null`,
+      sql`select distinct org_id as id from channel_connection where archived_at is null and state in ('active','error') and channex_channel_id is not null`,
     ),
   );
   let checked = 0;
   let regressions = 0;
-  for (const { org_id: orgId } of orgs) {
+  const poll = async (orgId: string) => {
     const conns = await asSystem(deps.db, orgId, (tx) =>
       new DrizzleChannelRepository(tx, orgId).listConnections(),
     );
@@ -583,7 +621,13 @@ export async function pollChannelHealth(
         });
       }
     }
-  }
+  };
+  await eachOrg(
+    deps.log,
+    "channel.health_poll",
+    orgs.map((o) => o.id),
+    poll,
+  );
   deps.log.info({ checked, regressions }, "channel.health_poll");
   return { checked, regressions };
 }

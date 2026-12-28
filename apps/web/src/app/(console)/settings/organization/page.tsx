@@ -1,4 +1,4 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Card, SectionTitle } from "@/components/ui";
 import { guard } from "@/server/guard";
 import { LOCALES } from "@/i18n/request";
@@ -20,6 +20,7 @@ const nativeName = (code: string): string => {
 export default async function OrganizationPage() {
   const t = await getTranslations("org");
   const org = await guard(() => loadOrganization());
+  const country = new Intl.DisplayNames([await getLocale()], { type: "region" });
   const languages = LOCALES.map((code) => ({ code, name: nativeName(code) }));
   return (
     <div className="space-y-6">
@@ -38,7 +39,7 @@ export default async function OrganizationPage() {
           }}
         />
         <p className="mt-4 text-xs text-muted">
-          /{org.slug} · {org.country} · {org.defaultCurrency} · {org.state}
+          /{org.slug} · {country.of(org.country)} · {org.defaultCurrency}
         </p>
       </Card>
     </div>

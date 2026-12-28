@@ -49,7 +49,8 @@ export class LocalDate {
 
   /** Signed number of days from this date until `other`. */
   daysUntil(other: LocalDate): number {
-    return this.plain.until(other.plain, { largestUnit: "days" }).days;
+    // the polyfill writes out every duration it makes, which takes twenty times as long
+    return dayNumber(other.toString()) - dayNumber(this.toString());
   }
 
   compare(other: LocalDate): -1 | 0 | 1 {
@@ -77,3 +78,46 @@ export class LocalDate {
     return this.toString();
   }
 }
+
+/**
+ * Whole days since 1 January 1970 for an ISO date. Loops over thousands of nights compare and
+ * index by this integer; anything else uses `LocalDate`. No time zone is involved: the text is
+ * a calendar date and UTC is only the ruler it is measured with.
+ */
+export function dayNumber(iso: string): number {
+  return Math.round(Date.parse(`${iso}T00:00:00Z`) / 86_400_000);
+}
+
+/**
+ * French writes the first day of a month "1er janvier"; the formats of its locale say "1 janvier".
+ * Takes a day or a stretch of days as `Intl` wrote it, and leaves every other language alone.
+ */
+export const firstOfMonth = (text: string, locale: string): string =>
+  /^fr\b/i.test(locale)
+    ? text.replace(
+        /(^|[^\d\p{L}])1(?=[\s\u00a0\u202f]*[–-]|[\s\u00a0\u202f]\p{L})/gu,
+        (_, before: string) => `${before}1er`,
+      )
+    : text;
+
+/** One format for each time zone: making one takes forty times as long as using it. */
+function perZone(
+  locale: string,
+  how: Intl.DateTimeFormatOptions,
+): (iso: string, timeZone: string) => string {
+  const made = new Map<string, Intl.DateTimeFormat>();
+  return (iso, timeZone) => {
+    const format = made.get(timeZone) ?? new Intl.DateTimeFormat(locale, { ...how, timeZone });
+    made.set(timeZone, format);
+    return format.format(new Date(iso));
+  };
+}
+
+/** The hour a clock on the wall of a place shows at an instant, "18:40". */
+export const clockIn = perZone("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** Where a day begins first: no listing's calendar is further ahead than this clock. */
+export const DAY_BEGINS_AT = "Pacific/Kiritimati";
+
+/** The calendar day it is at a place when an instant happens there. */
+export const dayIn = perZone("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" });

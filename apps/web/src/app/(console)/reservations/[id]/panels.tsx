@@ -10,8 +10,9 @@ import {
   revealInstrument,
   type ChangeDatesState,
 } from "../reservations.actions";
+import { useMay } from "@/components/doors";
 import { Alert, Button, DateInput, Select, SubmitButton } from "@/components/ui";
-import { money } from "@/lib/format";
+import { dayClock, money } from "@/lib/format";
 
 /** A small key hint next to a button ("C"). */
 export function Kbd({ children }: { children: string }) {
@@ -61,10 +62,6 @@ export function ReservationHotkeys() {
 }
 
 const KINDS = ["door_code", "smart_lock", "lockbox", "key_handover"] as const;
-/** "14 Nov 15:00": the same reading as the server-rendered validity (UTC clock time). */
-const whenUtc = (iso: string, locale: string) =>
-  `${new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(iso))} ${iso.slice(11, 16)}`;
-
 /** The door code tile: masked until revealed (audited per view), or issued here. */
 export function DoorCodeTile({
   bookingId,
@@ -73,7 +70,10 @@ export function DoorCodeTile({
   status,
   labels,
   locale,
+  timeZone,
 }: {
+  /** The home's: a door code opens on the clock of the door. */
+  timeZone: string;
   bookingId: string;
   propertyId: string;
   credential: { id: string; valueMasked: string; validity: string } | null;
@@ -95,6 +95,7 @@ export function DoorCodeTile({
   const [issued, setIssued] = useState<{ value: string; validity: string } | null>(null);
   const [type, setType] = useState("door_code");
   const [pending, start] = useTransition();
+  const may = useMay();
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-card border border-border p-4">
       <span className="text-xs font-semibold text-muted">{labels.title}</span>
@@ -116,6 +117,10 @@ export function DoorCodeTile({
               data-testid="revealed-code"
             >
               {shown}
+            </strong>
+          ) : !may("access_credential:read") ? (
+            <strong className="font-display text-2xl font-bold tracking-tight">
+              {credential.valueMasked}
             </strong>
           ) : (
             <button
@@ -140,7 +145,7 @@ export function DoorCodeTile({
       ) : (
         <>
           <strong className="font-display text-lg font-bold text-muted">{labels.notIssued}</strong>
-          {status !== "cancelled" ? (
+          {status !== "cancelled" && may("access_credential:issue") ? (
             <div className="mt-1 flex flex-col items-start gap-1.5">
               <Button
                 size="sm"
@@ -156,8 +161,8 @@ export function DoorCodeTile({
                     setIssued({
                       value: r.value,
                       validity: labels.validity
-                        .replace("{from}", whenUtc(r.validFrom, locale))
-                        .replace("{to}", whenUtc(r.validTo, locale)),
+                        .replace("{from}", dayClock(r.validFrom, timeZone, locale))
+                        .replace("{to}", dayClock(r.validTo, timeZone, locale)),
                     });
                   })
                 }
@@ -165,7 +170,7 @@ export function DoorCodeTile({
                 {labels.issue}
               </Button>
               <details className="text-xs text-muted">
-                <summary className="cursor-pointer hover:text-foreground">
+                <summary className="cursor-pointer list-none hover:text-foreground [&::-webkit-details-marker]:hidden">
                   {labels.kinds[type] ?? type} <span aria-hidden="true">▾</span>
                 </summary>
                 <Select
@@ -218,10 +223,11 @@ export function GuestContact({
     phone: string | null;
   } | null>(null);
   const [pending, start] = useTransition();
+  const may = useMay()("booking:read_pii");
   const value = (v: string | null | undefined, has: boolean) =>
     pii ? (v ?? labels.none) : has ? labels.onFile : labels.none;
   const reveal =
-    !pii && (hasEmail || hasPhone) ? (
+    may && !pii && (hasEmail || hasPhone) ? (
       <button
         type="button"
         className="ms-2 text-xs font-semibold text-accent underline"

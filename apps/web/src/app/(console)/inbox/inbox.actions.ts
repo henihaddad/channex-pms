@@ -4,9 +4,13 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import {
+  DomainError,
   interpolate,
   parseInquiry,
   promotionalWarnings,
+  TEMPLATE_VARIABLES,
+  variablesIn,
+  type AutomationRule,
   type AutomationTrigger,
   type InboxView,
   type MessageTemplate,
@@ -16,9 +20,12 @@ import {
 import {
   DrizzleChannelRepository,
   DrizzlePropertyRepository,
+  ownerThread,
   rawRows,
   sql,
+  type AutopilotState,
   type BookingRequestRow,
+  type OwnerThread,
   type RuleRow,
   type ReviewRow,
   type ThreadDetail,
@@ -30,7 +37,9 @@ import {
   suggestThreadReply,
   type FirstResponseKpi,
 } from "@pms/jobs";
+import { portfolioToday } from "@/server/today";
 import { withPermission, type ActorCtx } from "@/server/with-permission";
+import { autopilot, threadAutopilot, type ThreadAutopilot } from "@/server/autopilot";
 import { container } from "@/server/container";
 import { HttpProblem } from "@/server/errors";
 import {
@@ -41,6 +50,7 @@ import {
   queueDelivery,
   queueThreadClose,
   saveTemplateBody,
+  templateDeps,
   TRIGGERS,
 } from "@/server/inbox";
 import { snoozeUntil } from "./snooze";
@@ -62,19 +72,19 @@ const threadScope = {
   resolveScope: (fd: FormData) => ({ kind: "property" as const, id: String(fd.get("propertyId")) }),
   subject: (fd: FormData) => ({ kind: "message_thread", id: String(fd.get("threadId")) }),
 };
-const todayIso = () => new Date().toISOString().slice(0, 10);
 
 export interface InboxListing {
   rows: ThreadRow[];
   counts: {
     open: number;
-    unread: number;
     needsReply: number;
     breaching: number;
     assignedToMe: number;
   };
   properties: Array<{ id: string; title: string }>;
   view: InboxView;
+  /** Conversations whose answer waits to go out, or whose draft is ready to be read. */
+  autopilot: Record<string, AutopilotState>;
 }
 
 /** CXMSG-1: the properties whose channel manager has no Messages application, so the inbox can say so. */
@@ -106,7 +116,7 @@ export const listInbox = withPermission<
     view,
     userId: ctx.userId,
     nowIso,
-    today: todayIso(),
+    today: (await portfolioToday(ctx)).toString(),
     propertyId: f.propertyId ?? null,
     provider: f.provider ?? null,
     search: f.q ?? null,
@@ -116,6 +126,7 @@ export const listInbox = withPermission<
     counts: await repo.counts(ctx.userId, nowIso),
     properties: await repo.propertyIds(),
     view,
+    autopilot: Object.fromEntries(await (await autopilot(ctx)).openStates(rows.map((r) => r.id))),
   };
 });
 
@@ -127,19 +138,28 @@ export interface ThreadView {
   inquiry: ReturnType<typeof parseInquiry> | null;
   /** The Airbnb request this conversation is about, with its decision buttons (spec 09 §9.8). */
   request: BookingRequestRow | null;
+  /** The statement an owner is asking about (spec 17 PORT-2). */
+  statement: OwnerThread | null;
   /** The property's time zone: deadlines and snooze times read in it. */
   timeZone: string;
+  /** What the autopilot makes of the guest's last message, and what it sent here itself. */
+  autopilot: ThreadAutopilot;
+  /** The clock the autopilot's times are measured with. */
+  nowIso: string;
 }
 
-/** Opening a thread marks it read; bodies are opened under `message:read` and audited. */
-export const loadThread = withPermission<[{ threadId: string }], ThreadView | null>(
+/**
+ * Opening a thread marks it read; bodies are opened under `message:read` and audited. A `peek`
+ * is the page showing the first conversation before anybody has picked one: it stays unread.
+ */
+export const loadThread = withPermission<[{ threadId: string; peek?: boolean }], ThreadView | null>(
   "message:read",
   { scope: "organization", subject: (i) => ({ kind: "message_thread", id: i.threadId }) },
-  async (ctx, { threadId }) => {
+  async (ctx, { threadId, peek }) => {
     const repo = await messaging(ctx);
     const detail = await repo.detail(threadId, new Date().toISOString());
     if (!detail) return null;
-    if (detail.unreadCount > 0) await repo.markRead(threadId);
+    if (detail.unreadCount > 0 && !peek) await repo.markRead(threadId);
     const system = detail.messages.find((m) => m.authorType === "system");
     const [zone] = await rawRows<{ timezone: string }>(
       ctx.tx,
@@ -152,6 +172,9 @@ export const loadThread = withPermission<[{ threadId: string }], ThreadView | nu
       templates: await repo.listTemplates(),
       users: await repo.users(),
       request: await repo.requestForThread(threadId),
+      statement: detail.provider === "owner" ? await ownerThread(ctx.tx, threadId) : null,
+      autopilot: await threadAutopilot(ctx, threadId, detail.propertyId),
+      nowIso: (await container()).clock.now().toString(),
       inquiry:
         detail.kind === "inquiry" && system ? parseInquiry(system.body, system.sentAt) : null,
     };
@@ -172,6 +195,12 @@ async function queueReply(ctx: ActorCtx, fd: FormData): Promise<ComposerState> {
   await assertThreadInProperty(ctx, threadId, String(fd.get("propertyId")));
   const body = String(fd.get("body") ?? "").trim();
   if (body === "") return { error: t("errors.emptyMessage") };
+  // a guest never reads "{{access.code}}": whatever is still open in a template is filled in first
+  const open = variablesIn(body).filter(
+    (v) => (TEMPLATE_VARIABLES as readonly string[]).includes(v) || v.startsWith("guide."),
+  );
+  if (open.length > 0)
+    return { error: t("errors.openVariables", { fields: open.map((v) => `{{${v}}}`).join(", ") }) };
   const repo = await messaging(ctx);
   const templateId = String(fd.get("templateId") ?? "") || null;
   const id = await repo.queueGuestMessage(threadId, {
@@ -180,6 +209,8 @@ async function queueReply(ctx: ActorCtx, fd: FormData): Promise<ComposerState> {
     body,
     sentAt: new Date().toISOString(),
     templateId,
+    // the autopilot's draft was in the box: its log says whether it was changed
+    draftOf: String(fd.get("draftOf") ?? "") || null,
   });
   await queueDelivery(ctx, id);
   revalidatePath("/inbox");
@@ -289,7 +320,14 @@ export const setThreadStateAction = withPermission<[FormData], void>(
     } as never);
     if (state === "no_reply_needed" && !caps.noReplyNeeded)
       throw new HttpProblem(422, "unsupported", "This channel has no 'no reply needed' control");
-    await (await messaging(ctx)).setState(threadId, state, String(fd.get("reason") ?? "") || null);
+    await (
+      await messaging(ctx)
+    ).setState(
+      threadId,
+      state,
+      String(fd.get("reason") ?? "") || null,
+      (await container()).clock.now().toString(),
+    );
     if (state !== "open" && caps.closeThread)
       await queueThreadClose(
         ctx,
@@ -317,10 +355,9 @@ export const tagThreadAction = withPermission<[FormData], void>(
 /** Composer preview with real values (spec 09 §9.3): what the guest will read, before send. */
 export const previewTemplateAction = withPermission<
   [{ templateId: string; bookingId: string | null }],
-  { text: string; missing: string[] } | null
+  { text: string; missing: string[]; held: boolean } | null
 >("template:read", { scope: "organization", audit: false }, async (ctx, i) => {
-  const c = await container();
-  return renderTemplate(ctx.tx, ctx.orgId, c.crypto, i.templateId, i.bookingId);
+  return renderTemplate(await templateDeps(), ctx.tx, ctx.orgId, i.templateId, i.bookingId);
 });
 
 /**
@@ -341,25 +378,11 @@ export const suggestReplyAction = withPermission<
   async (ctx, i) => {
     const c = await container();
     await assertThreadInProperty(ctx, i.threadId, i.propertyId);
-    return suggestThreadReply(
-      ctx.tx,
-      ctx.orgId,
-      c.crypto,
-      i.threadId,
-      i.phrases,
-      c.clock.now().toString(),
-      c.llm,
-    );
+    return suggestThreadReply(c, ctx.tx, ctx.orgId, i.threadId, i.phrases, c.llm);
   },
 );
 
 // ---- templates ------------------------------------------------------------------------------
-
-export const listTemplates = withPermission<[], Array<MessageTemplate & { warnings: string[] }>>(
-  "template:read",
-  { scope: "organization", audit: false },
-  async (ctx) => (await messaging(ctx)).listTemplates(),
-);
 
 const templateSchema = z.object({
   id: z.string().optional(),
@@ -369,14 +392,22 @@ const templateSchema = z.object({
   channelScope: z.array(z.string()).nullable(),
   body: z.string().min(1),
 });
+/** What the editor gets back when a text cannot be saved; otherwise the page opens on it. */
+export interface TemplateState {
+  problem?: "exists";
+  /** The text that is there already. */
+  id?: string;
+}
+
 /** AUTO-7: the editor warns on promotional patterns; the warning is stored with the template. */
-export const saveTemplateAction = withPermission<[FormData], void>(
+export const saveTemplateAction = withPermission<[TemplateState, FormData], TemplateState>(
   "template:manage",
   {
     scope: "organization",
-    subject: (fd) => ({ kind: "message_template", id: String(fd.get("id") ?? "new") }),
+    subject: (_, fd) => ({ kind: "message_template", id: String(fd.get("id") ?? "new") }),
+    auditInput: (_, fd) => Object.fromEntries(fd),
   },
-  async (ctx, fd) => {
+  async (ctx, _, fd) => {
     const scope = fd.getAll("channelScope").map(String).filter(Boolean);
     const t = templateSchema.parse({
       id: String(fd.get("id") ?? "") || undefined,
@@ -386,15 +417,22 @@ export const saveTemplateAction = withPermission<[FormData], void>(
       channelScope: scope.length ? scope : null,
       body: fd.get("body"),
     });
-    await (
-      await messaging(ctx)
-    ).saveTemplate({
-      ...t,
-      id: t.id ?? null,
-      warnings: promotionalWarnings(t.body),
-      createdBy: ctx.userId,
-    });
-    revalidatePath("/inbox/templates");
+    try {
+      const id = await (
+        await messaging(ctx)
+      ).saveTemplate({
+        ...t,
+        id: t.id ?? null,
+        warnings: promotionalWarnings(t.body),
+        createdBy: ctx.userId,
+      });
+      revalidatePath("/inbox/templates");
+      ctx.goTo(`/inbox/templates?edit=${id}&saved=1`);
+      return {};
+    } catch (e) {
+      if (!(e instanceof DomainError) || e.code !== "template_exists") throw e;
+      return { problem: "exists", id: String(e.details?.id) };
+    }
   },
 );
 
@@ -407,6 +445,7 @@ export const archiveTemplateAction = withPermission<[FormData], void>(
   async (ctx, fd) => {
     await (await messaging(ctx)).archiveTemplate(String(fd.get("id")));
     revalidatePath("/inbox/templates");
+    ctx.goTo("/inbox/templates");
   },
 );
 
@@ -479,11 +518,12 @@ export const saveRuleAction = withPermission<[FormData], void>(
       providers: fd.getAll("providers").map(String).filter(Boolean),
       minNights: opt("minNights"),
     });
-    const conditions: Record<string, unknown> = {};
+    const conditions: NonNullable<AutomationRule["conditions"]> = {};
     if (r.providers.length) conditions.providers = r.providers;
     if (r.minNights !== null) conditions.minNights = r.minNights;
     const propertyIds = fd.getAll("propertyIds").map(String).filter(Boolean);
     if (propertyIds.length) conditions.propertyIds = propertyIds;
+    if (fd.get("checkIn") === "open") conditions.checkIn = "open";
     const repo = await messaging(ctx);
     // the board edits a rule and its message together: a changed body updates the rule's template
     await saveTemplateBody(repo, r.templateId, fd.get("body"), ctx.userId);
@@ -520,7 +560,13 @@ export const killSwitchAction = withPermission<[FormData], void>(
 /** AUTO-5: render the rule's template against the next upcoming booking and mail it to the signed-in user. */
 export const testSendAction = withPermission<
   [FormData],
-  { text: string; missing: string[]; sentTo: string | null; bookingId: string | null }
+  {
+    text: string;
+    missing: string[];
+    held: boolean;
+    sentTo: string | null;
+    bookingId: string | null;
+  }
 >(
   "automation:manage",
   {
@@ -532,13 +578,14 @@ export const testSendAction = withPermission<
     const repo = await messaging(ctx);
     const rule = (await repo.listRules()).find((r) => r.id === String(fd.get("id")));
     if (!rule) throw new HttpProblem(404, "not_found", "Rule not found");
-    const next = await repo.nextUpcomingBooking(todayIso());
+    const next = await repo.nextUpcomingBooking((await portfolioToday(ctx)).toString());
     const rendered = await renderTemplate(
+      await templateDeps(),
       ctx.tx,
       ctx.orgId,
-      c.crypto,
       rule.templateId,
       next?.id ?? null,
+      true,
     );
     if (!rendered) throw new HttpProblem(404, "not_found", "Template not found");
     const to = await currentUserEmail(ctx);
@@ -552,6 +599,7 @@ export const testSendAction = withPermission<
     return {
       text: rendered.text,
       missing: rendered.missing,
+      held: rendered.held,
       sentTo: to,
       bookingId: next?.id ?? null,
     };

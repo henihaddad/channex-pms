@@ -8,6 +8,63 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Repairs (personas: the operations coordinator and the maintenance technician, spec 02 and 08 §8.8): one is
+  given to somebody of the team, who gets a mail about it, or to a company, or to both. Every repair says
+  when nobody sleeps in the home, a technician finds their own ones with the address, and a whole house can
+  be taken off sale and put back on sale from the same page.
+
+- The console shows each role its own part (personas: everybody who works in it without owning the business,
+  spec 02 §2.4a). The menu, the tabs, the settings and the search list the pages that open for whoever is signed
+  in, a cleaner starts on the day's cleans and a technician on the repairs, Today and the morning brief list what
+  the reader can put right, and no link and no button ends at a refusal. Settings that a role can read and not
+  change say so first and read like a page. Where something is closed all the same, the page says that the role
+  does not include it and who can change that.
+
+- An invitation says in one sentence what the role sees (persona: the owner-operator, spec 02 §2.2).
+
+- The month calendar shows stays as bars with the guest's name, in the colour of their channel, says why
+  a night is closed, and lists who stays below the month (persona: the owner-operator on a phone, spec 02
+  and 06 CAL-9). A listing with several room types has a button for each, and a night with rooms left
+  stays on sale and says how many. A finger that moves up or down scrolls the page again.
+
+- A conversation opens at its newest message and has the whole screen of a phone, with the name leading
+  to the reservation and an open Airbnb request above the messages (persona: guest relations, spec 02 and
+  09 §9.1).
+
+- The booking site (persona: the guest, spec 02 and 10 §10.2, §10.3): the storefront's map without streets or
+  names gave way to towns as buttons, amenities are in the guest's language, and "See the area on a map"
+  opens OpenStreetMap about a kilometre around the place, without a marker.
+
+- Alerts put the way to the fix first, a property's booking site has a tab of its own, and closed nights,
+  crews, check-ins and extras say what they are about in fewer words (persona: every console user, spec 02).
+
+- `pnpm showcase` fills the database with every feature at work (persona: whoever tries OTAbridge or
+  works on a screen, CONTRIBUTING): ten listings, two weeks of automatic messages and
+  autopilot answers behind them, quotes and payment links waiting, online check-ins, cleans with
+  photos, owner statements, a double booking to solve. It prints the pages worth opening.
+
+- A quote that was never sent says so in the list, instead of "waiting for the guest" (persona: the
+  reservations agent, spec 02).
+
+- Closed nights on the calendar say why, once per stretch instead of in every night, and nights
+  closed by a block are hatched in the month view instead of looking booked (persona: every console
+  user, spec 02). The list of blocks fits on a phone. The Channels page leads to calendar links for
+  every site it cannot connect.
+
+- Messages to guests write "Monday 12 October at 14:00", "€412.50" and a postal address, in the
+  language of the template, where they used to show `2026-10-12T14:00:00Z`, `412.5` and a list of
+  words (personas: the guest, and guest relations who wrote the template). A reply that still holds
+  a `{{variable}}` cannot be sent, and the template picker says when a text has to wait for the
+  online check-in.
+
+- Automatic messages (persona: guest relations, spec 02): up to two a day and twelve a stay instead
+  of one and four, counting only what a rule sent; a message that says how to get in is never held
+  back by those limits; a guest who books late still gets the messages that were due before they
+  booked.
+
+- The country of a property can be chosen in its details; it decides whose guests an authority
+  wants to hear of (persona: the owner-operator, spec 02).
+
 - The hosted database moved to Neon in Frankfurt (AWS eu-central-1) with all its data, and both
   Workers (`otabridge-app` and `otabridge-jobs`) are placed there (`placement.region` =
   `aws:eu-central-1`, ADR-0012, ADR-0013; persona: the host, spec 02).
@@ -27,7 +84,504 @@ All notable changes to this project are documented here. The format follows
   Cloudflare deploy workflow ships it from `main`. `next dev` and `next build` are unchanged for
   local work and tests. React is 19.3.1.
 
+- Updated Next.js (16.4.6), Vite, ws, zod, wrangler and what they bring along to versions without a known
+  serious hole; `pnpm audit --audit-level high` finds nothing (persona: the self-hoster, spec 02 and 13 §13.5).
+
 ### Fixed
+
+- A cleaner without a signal can say yes to all new cleans at once, and change the language of their page
+  (persona: the cleaner, spec 02 and 08 CLN-4). Both ended on an error page. They count on the screen at once now
+  and are sent when the signal is back, like everything else there, and a yes to all is a yes to the cleans that
+  were on the page and not to one that came later.
+
+- `/book` shows the places of the manager its address names (persona: the guest, spec 02 and 10 §10.3), by the
+  short name or the id. Without one it opens only on an installation with a single booking site.
+
+- The tax a channel withholds and the cleaning fee a guest pays reach the owner's statement and the reports
+  (personas: the property owner and finance, spec 02 and 17 §17.2). Both were looked up under the wrong number
+  and never found, so an owner paid for no tax and an owner who gets the cleaning fee never got it. The next
+  draft carries the difference as correction lines, each with its stay. A city tax that the channel collects on
+  top and pays itself comes off nothing, on the reservation page either: it was never in the price.
+
+- Prices in currencies without cents or with three places (persona: the owner-operator in Japan or Tunisia,
+  spec 02 and 05 BK-9). Adding a listing by hand, from a file or from Airbnb, a price plan that adds a fixed
+  amount and the amounts in automatic messages all counted in hundredths: 250 dinars became 25, and 18,000 yen
+  1,800,000. Every amount is read in its currency's own places now, a price that cannot be read says so on the
+  form instead of becoming 0, and a booking with more places than its currency has is no longer refused.
+
+- The figures behind the reports, the alerts, the reports by e-mail and the check of owner statements against
+  the revenue report run by themselves (personas: the owner-operator, the revenue manager and finance, spec 02
+  and 11 §11.5). The worker knew how, and its timetable listed none of the four: figures were only as new as the
+  last press on *Refresh now*, and no scheduled report was ever sent. They follow within a quarter of an hour
+  now and are worked out several times faster, back to the first stay of the last three years. A test fails when
+  a job is left off the timetable again, and trouble at one organization holds up none of the others.
+
+- Trouble at one organization holds up nobody else, in every one of the worker's jobs (persona: the operator,
+  spec 02 and 04 §4.5). One listing with a time zone that does not exist kept the calendars, the night audit and
+  the picture of the day from everybody whose turn came after it. Where something goes wrong it is tried once
+  more at the end, then logged with the organization. A hold that cannot be settled keeps no other guest from
+  their booking, and what is purged at night is purged kind by kind.
+
+- OTAbridge runs on the Postgres of a hosting provider whose database role is not a superuser, such as RDS or
+  Cloud SQL (persona: the operator, spec 02 and docs/install.md). Nobody could sign up there: the role was not
+  allowed to take on `pms_app`, and the policies that keep organizations apart held it back as well. The migrate
+  step gives it the rights it needs. The database tests pass on such a server.
+
+- A query that fails is written into the log with its statement, code and constraint, and without the values it
+  was given (persona: the operator, spec 02 and 13 PRIV-2).
+
+- The self-hosted worker (persona: the operator, spec 02 and docs/operate.md): a job of the night that failed is
+  tried again for half an hour, where it used to be lost until the next night. Jobs that are over no longer pile
+  up in Redis, some twenty thousand a day. An installation that has run for months is cleared when it starts,
+  and a job that is no longer on the timetable leaves it.
+
+- Alerts weigh what is usual (persona: the owner-operator, spec 02 and 11 ALRT-4). A villa with a booking a month
+  is no longer told after two weeks that its channel is broken, one cancelled stay is no spike, one bad review no
+  trend, and a push that is under way no fault. An owner statement and the report no longer differ because the
+  agreement began in the middle of the month, and a stay that changed after its statement went out is a piece of
+  news, since the next statement puts it right.
+
+- Pages that look up a guest's stays, reviews or conversations, a listing's photos or its terms no longer read
+  the whole table for each of them (migration 0054).
+
+- "Today" is the day where the listings are (personas: everybody who works in the console, the owner and the
+  guest, spec 02 and 11 §11.5). Much of the app went by the day in London. In New York tomorrow began at seven
+  in the evening: the front page turned to the next day, tonight got no suggested price any more, a night booked
+  twice was no longer reported on its last evening and a promo code ended before its own was over. In Tokyo the
+  new day began at nine in the morning. What is about one listing goes by the day there now. Pages about several
+  go by the day at most of them, and the front page says when some are on another one. Bookings, cancellations
+  and payments count on the day they happened at the listing, and the bookings that come along with a newly
+  connected channel on the day they were made.
+
+- *Cancelled this week* lists what was cancelled in the last seven days (persona: the reservations agent,
+  spec 02 and 08 §8.1). It listed the cancelled stays that had been booked in the last seven days.
+
+- The installation starts again (persona: whoever runs OTAbridge themselves, spec 02, 04 §4.8 and 12 §12.4).
+  `docker compose up` and `pnpm infra:up` pulled MinIO, which is no longer published where they looked, and
+  stopped there. Nothing ever stored a file in it, so it is gone. Compose says which key is missing instead of
+  starting an app that answers every page with an error, `/api/health` is only well when the app is set up and
+  its database answers, and a checkout that somebody has worked in can be built as an image too.
+
+- A restored backup is a database that the app can work with (persona: whoever runs OTAbridge themselves,
+  spec 02 and 12 §12.8, NFR-6). A backup carries no rights, so on a new server every page ended at a role that
+  did not exist. `scripts/restore.sh` gives the rights back, takes archives read by newer Postgres clients, and
+  leaves nothing behind when an archive is damaged. Without `DATABASE_URL`, it and `scripts/backup.sh` work on
+  the Compose installation, whose database cannot be reached from outside.
+
+- The weekly load test measures the app (persona: whoever works on OTAbridge, CONTRIBUTING, spec 13 §13.7).
+  Its tenant was refused, its session was never sent, its listing took no bookings and its dates had passed, so
+  what it measured was how fast the app says no.
+
+- The booking site of a manager with many listings opens several times faster (persona: the guest, spec 02 and
+  10 §10.3): it asked the database six questions for every listing, and asks seven for all of them now. Days
+  between two dates, the day at a place and amounts of money are computed faster everywhere.
+
+- The inbox no longer says that automation is paused on a conversation whose answer from the autopilot is
+  about to leave (persona: guest relations, spec 02 and 09 AP-5).
+
+- A click on a night of the calendar could take the same night of the listings below it as well, because the
+  page scrolled to the grid under the pointer, and a price typed then was set for all of them (personas: the
+  owner-operator and the revenue manager, spec 02 and 06 CAL-2). A click takes one night of one listing.
+
+- The price history of a night follows the calendar while it is open (persona: the revenue manager, spec 02
+  and 06 CAL-8). Opened right after a save it could miss a part of that save.
+
+- A restart of the database stopped the worker of a self-hosted installation, and with it every sync and
+  every mail until somebody started it again (persona: whoever runs OTAbridge themselves, spec 02 and
+  13 §13.6). It goes on now with new connections.
+
+- A console page that refuses somebody or doesn't exist had two main parts, one inside of the other, and a
+  screen reader offered both (persona: whoever works in the console with a screen reader, spec 13 §13.8).
+  There is one now.
+
+- Five links on *Pricing & availability* looked like plain text (persona: the owner-operator, spec 02 and 06).
+
+- One mistyped code at the second step ended the sign-in, with a message that it had taken too long (persona:
+  everybody who signs in, spec 02 §2.6). The next code can be typed now, and five wrong ones in a row close the
+  second step for a quarter of an hour. The entry in the authenticator app is called OTAbridge.
+
+- A repair that was to be billed to the owner never reached a statement, although their portal said so
+  (personas: finance and the property owner, spec 02 and 08 §8.8). Ticking the box before the repair was done
+  made no expense, and neither did ticking it afterwards. The cost disappeared with the next save, and was
+  read with two decimals whatever the currency. The cost stays now, and once the repair is done it becomes
+  one expense that waits for approval, where the agreement lets the owner pay for repairs.
+
+- The repairs page refused the technician it was made for, and no screen could give a repair to anybody
+  (persona: the maintenance technician, spec 02 and 08 §8.8).
+
+- A right to one's own rows opens only what narrows to them (personas: the cleaner, the maintenance
+  technician, the viewer and the property owner, spec 02 §2.4, RBAC-10). Handlers that never applied that
+  filter answered it like a full right; they refuse it now, and those made for it (the cleaner's day, the
+  calendar, the portal) say so where they declare their permission. A report that lists bookings or
+  statements takes the right to read those, a schedule the right to export, and closing an alert for everybody
+  more than looking at the numbers (spec 11 §11.3, §11.4).
+
+- Somebody who works for two organizations was kept in the first: "Switch organization" led to a page
+  without a choice (persona: the reservations agent of two houses, spec 02 §2.4a). The account menu lists the
+  organizations now, and a cleaner finds the other hosts at the foot of their page.
+
+- Every way in asks for the second factor of whoever has switched one on, and leads to where they were
+  going (personas: the owner-operator, the property owner, spec 02 §2.6, RBAC-12). An invitation says who it
+  is from, for which address and as what, and one that is over says so at once. Somebody who has an account
+  accepts it and signs in as always, instead of being asked for a password that was then ignored, and the
+  console opens in the organization they joined.
+
+- A sign-in link for the console that had run out led to the property owners' sign-in page (persona:
+  everybody who works in the console, spec 02 §2.6). It leads to the page that sends a new one.
+
+- An `org_admin` could make and remove owners of the organization, which the spec keeps for its owners
+  (persona: the owner-operator, spec 02 §2.2, RBAC-11). The role "Property owner" is no longer offered on
+  the team page: given there it opened nothing. A property owner gets access on their own page.
+
+- A budget was saved with two decimals whatever the currency of the listing, so a budget in Tunisian dinars
+  was ten times too small and one in yen a hundred times too large (persona: the portfolio manager, spec 02
+  and 11 §11.2).
+
+- A self-hosted installation closed its own console fourteen days after sign-up (persona: whoever runs
+  OTAbridge themselves, spec 02 and 12 "Parity guarantee"): "Your trial has ended. Choose a plan to
+  continue", on an installation that has no plans, so there was no way back in. Trials count and end on
+  the hosted service only, and an installation that is closed already opens again with the update. On the
+  hosted service a closed console leads to the billing page instead of "You don't have access to this
+  page".
+
+- Nobody could leave the platform (persona: the owner-operator, spec 02 §2.4 and 12 §12.3): no role held
+  the right to press the button, so it ended in an error for everybody, and what it announced was not
+  built. The console would have stayed open, the channels would have gone on selling, and there was no
+  way to "come back" before everything was deleted. The owner of the organization can leave now.
+  Everything keeps working for thirty days, every page says until when, the export is made at once,
+  *Settings → Billing* names the channels that are still connected, and "Stay with OTAbridge" takes it
+  back until the last day.
+
+- The self-hosted worker knew no processor but Stripe (personas: finance and whoever runs OTAbridge
+  themselves, spec 02, ADR-0014). With Whop, or with none, it worked with the stand-in of development,
+  which says yes to everything: refunds, instalments and invoices were written down as paid, and owner
+  payouts as on their way, with nobody having sent anything. It follows the same keys as the app now, and
+  without a processor it says that no money can be moved.
+
+- The quick start never reached the database it had just started (persona: whoever tries OTAbridge or
+  works on a screen, CONTRIBUTING). Nothing read the `.env` it asks for, Turborepo kept the settings of the
+  shell from the app and the worker as well, and no step made the tables: each of the two ran on an
+  empty database of its own, and the worker failed at everything. `pnpm dev`, `pnpm db:migrate` and
+  `pnpm showcase` read `.env` now. In development every page of the console reported an error of its
+  frame, and *More channels* showed an error page where Channex's own screen opens.
+
+- A reservations list with a view that does not exist shows everything, instead of the name of a missing
+  text (persona: the reservations agent, spec 02).
+
+- Nights that are over no longer count as refused by the channels (persona: the operator who reads Sync
+  health, spec 02 and 05 §5.4.1, §5.4.5). A channel that was activated or resumed, a new rate plan or a
+  forced resync queued the whole calendar, the nights behind us with it. No channel takes those, so they
+  stayed on Today, Sync health and the alerts for good, and a listing whose first push came after
+  midnight never went live. They are left alone now, and the ones that count today are settled with the next
+  push of their listing. Setting a listing up again no longer stops because its calendar was sent before.
+
+- Owner statements took too much, too little or nothing at all when something came in late (personas: the
+  property owner and finance, spec 02 and 17 §17.2, §17.4):
+  - a night that was cancelled or changed in price after its statement had gone out was taken back at its
+    full price, so the owner paid for the channel's fee and the manager's commission on it, and a second
+    change of the same night was dropped without a word;
+  - a guaranteed rent came out too low by what the channel had kept;
+  - an amount below the minimum payout was "carried forward" and never reached another statement, and
+    neither did a statement that ended below zero;
+  - an expense approved after the statement of its month was never billed, and a stay that came in late for
+    a month that was closed was never paid to the owner.
+
+  The next draft puts all of it right, also for statements that have gone out already: look at it before
+  you approve it. Each correction is one line for each stay, with its reason. Migration
+  `0051_owner_adjustments`.
+
+- An owner who questioned a statement was never answered: the box to write in was switched off (personas:
+  the property owner and the portfolio manager, spec 02 and 17 PORT-2). The answer goes out by mail now and stands on
+  the statement's page, for both.
+
+- In the portal an owner of a whole house *and* of one flat in a building saw the stays in every flat of that
+  building; closed nights, issues and reviews were never narrowed to their flat; and a former owner went
+  on seeing the stays of a home that had changed hands (persona: the property owner, spec 02 and 17 PORT-1). What is
+  theirs is decided in one place now, agreement by agreement and day by day. Reviews that Airbnb still
+  hides are not shown before Airbnb shows them.
+
+- Nights an owner kept for themselves closed the first flat of the building, whoever it belonged to, and
+  were refused as soon as any flat was booked on them (persona: the property owner, spec 02 and 17 PORT-3).
+
+- When approved statements go out by themselves at night, one refused mail no longer holds back every
+  statement after it (persona: finance, spec 02 and 17 STMT-5).
+
+- "Suggest routing" placed every home and every crew in the middle of Lisbon, whatever their address, and gave
+  cleans that were somebody's to somebody else (persona: the operations coordinator, spec 02 and 08 OPS-2). It
+  goes by each home's place on the map now, plans with cleaners who have only a link, asks nobody again
+  for a clean they declined, and shows the order on the board and to the cleaner. Migration
+  `0052_crew_start` takes the prefilled Lisbon coordinates off the crews.
+
+- The booking site (persona: the guest, spec 02 and 10 §10.2): a house for ten could not be booked there for
+  eight, because the page offered six adults at most; a press on a free night often led to "nothing is
+  available", because of a minimum stay nobody had mentioned; a phone showed only the first photo of a
+  place; and a mistyped date in the address ended on an error page.
+
+- The file of a report asks for the right to read that report as well as for the right to export, as the
+  spec always said (persona: `org_admin`, spec 02 and 11 §11.3). None of the built-in roles could export
+  what it may not read, so nobody loses anything.
+
+- Opening *Payouts* or the Airbnb import asked for the password and then led somewhere else instead of to the
+  page (persona: finance, spec 02 §2.6). Channels and Sync health no longer say that every night matches
+  before anything was compared (persona: the operator who reads Sync health, spec 05 CX-8).
+
+- French dates say "1er janvier", French texts use one word for a listing instead of four, 28 Arabic
+  counts have their plural forms, and numbers, phone numbers and texts typed on an Arabic screen no longer read
+  backwards (persona: everybody who reads French or Arabic, spec 13 §13.8). The billing page writes its
+  dates out.
+
+- A guest's question left *Needs reply*, and its response clock stopped, as soon as an automatic message
+  went out after it, even "we have your message" (persona: guest relations, spec 02 and 09 AUTO-3c).
+  Nobody was asked to answer any more. What a rule sends at its hour is no answer now: the conversation
+  waits, the list shows the guest's words instead of ours, and the phone rings. The number beside *Inbox*
+  counts the guests who wait; it counted unread messages. Migration `0050_conversations_closed_at`
+  brings back the questions of the last two days that had been hidden this way.
+
+- An Airbnb request to book showed the day of arrival as its deadline, often weeks away, although Airbnb
+  drops it after 24 hours (persona: the reservations agent, spec 02 and 09 §9.2). Requests now say until
+  when they can be answered on the home's own clock, whether the nights are free, what the host would
+  receive with its currency, what the guest wrote, and what each answer does. No reason for declining is
+  picked in advance: "Dates not available" makes Airbnb keep those nights closed. "Cancel booking" on a
+  change is called what it is, withdrawing the change. A pre-approval can keep the nights off Instant Book.
+
+- The alert about empty nights counted eight nights as "the next 7" and warned about nights nobody could
+  book: the owner's stay, a night closed by another calendar, the floors of a villa sold as a whole
+  (persona: the revenue manager, spec 02 and 11 ALRT-3).
+
+- On a phone the language could not be changed, because its menu is only in the header of the desktop
+  (persona: everybody who works from a phone, spec 02); it is in the account menu now. The logo in the
+  phone's menu is painted again. The cleaner app could not be installed as an app: no page named its
+  manifest, and it had no icons (persona: the cleaner, spec 02).
+
+- The receipt of an owner's expense was never kept, only its file name, although the owner was told
+  "receipt attached" (personas: finance and the property owner, spec 02 and 17 §17.3). It is kept now,
+  a photo or a PDF, can be added later, and the owner opens it beside the line of their statement.
+  A new expense that differs from the agreement says so in the form instead of failing, and its
+  amount follows the currency of the property.
+
+- On a phone, seven pages were wider than the screen (Financials, Payment rules, Expenses, Reports,
+  Guests, Team & roles, Blocks), card buttons covered the title beside them, and short tables showed
+  two of their columns (persona: everybody who works from a phone, spec 02 and 13 §13.8). Rows are
+  small cards there now.
+
+- An address that was cut off or mistyped answered with a server error instead of "this page doesn't
+  exist", and the booking site said "You are booked" for a booking that does not exist (personas: the
+  guest and the team, spec 02). The booking site can be linked by the organization's own name
+  (`/book?org=casa-atlantico`).
+
+- Alerts were always in English, and an open one kept the text of the day it was raised: on Monday it
+  still spoke of last week's empty nights (persona: the property manager, spec 02 and 11 §11.4). Every
+  reader now gets them in their language, and they say how things are today.
+
+- The hours of a door code and the timeline of a reservation were shown in UTC instead of on the clock
+  of the home: a code that opens at 15:00 in Paris read "from 14:00" (personas: guest relations and the
+  front desk, spec 02 and 08 §8.2).
+
+- Searching the reservations by e-mail address never found anything (persona: the reservations agent,
+  spec 02 and 08 §8.1). The search now takes a part of a guest's name, or a whole e-mail address or
+  phone number, whatever the channel wrote on the booking.
+
+- Exports: a guest's name that begins like a formula is no longer run by Excel, and amounts in
+  currencies with no or three decimals are written right (persona: finance, spec 02 and 08 §8.1).
+
+- What owners are to be paid was listed statement by statement instead of added up (persona: finance,
+  spec 02). In Arabic, arrows between two dates point the way the line runs.
+
+- Mails to the team always came in English, whatever language somebody read the console in (personas:
+  everybody of the team, spec 02 and 13 §13.8): the language chosen in the header stayed in the browser,
+  sign-up did not keep it and an invitation set English. The account now keeps the language somebody
+  signs up, accepts an invitation or signs in with, and the one they choose later. Invitations and
+  refusals ("those nights are taken") come in the language on the screen as well when the browser
+  decides it, not only once it was picked in the header.
+
+- The menu shows which section a page belongs to also where the page has an address of its own, such
+  as Reviews in the Inbox (persona: every console user, spec 02). The alert about a channel without
+  bookings no longer names the host's own booking site, which has no connection that could break. On the
+  Today page in Arabic, lines that begin with a Latin name read in the right order.
+
+- The nightly comparison with the channels called every night different, because Channex also
+  answers with the rules nobody set (`max_stay: 0`) and with two minimum stays for our one (personas:
+  the revenue manager and the operator who reads Sync health, spec 02 and 05 §5.4.6). Sync health
+  showed a whole calendar of drifted nights, the alert about it was raised for every listing, and the
+  next change of one price sent them all again. Only real differences count now, and they are sent
+  again at once instead of waiting for the next change.
+
+- A maximum stay could never be taken away again (persona: the revenue manager, spec 02 and 06 §6.4):
+  the calendar ignored the emptied field, the form for future nights announced the change and made
+  none, and the API stored nothing for the `null` it promised to read as "clear". Undoing the first
+  minimum or maximum stay of a night left an empty value, which Channex refuses, so that night was
+  stuck from then on. A cleared rule is now stored and sent as what it means. Importing an Airbnb
+  listing onto an existing property moves the rate plans that follow its base plan too.
+
+- A clean that somebody had accepted or started could not be given to anybody else, and nobody told a
+  cleaner that a clean was theirs, only when it moved or was cancelled (personas: the operations
+  coordinator and the cleaner, spec 02 and 08 §8.6). Both people hear about it now. The mail about a
+  moved clean no longer says "to 23:59" when nobody arrives that day.
+
+- The photos of the cleaner app were never sent: only their file name and size were kept. They are
+  uploaded now, wait on the phone while there is no signal, and stand on the page of the clean and
+  with the issue they belong to (personas: the cleaner and the operations coordinator, 08 §8.7,
+  OPS-8). Two quick taps no longer undo each other, and the app shows how to get in, as the spec
+  always said.
+
+- Once somebody had opened the cleaner app, the phone went on keeping a copy of every page of the
+  console it showed (persona: every console user, spec 02). Only the cleaners' own pages are kept
+  now, and the old copies are thrown away.
+
+- "Thank you for booking" went only to guests who arrive within two weeks, nobody was told that their
+  booking for next month was cancelled, and a message set for a month before arrival or a week after
+  check-out never went out (personas: guest relations and the guest, spec 02 and 09 §9.5). Rules
+  reach as far as they say now.
+
+- A template that was archived kept its name for good, so a new text of that name could not be saved;
+  giving one language of a message a new name cut the other languages off from the rule that sends
+  them; and archiving the text of a rule made it fail for every guest without a word (persona: guest
+  relations, spec 02 and 09 §9.3; migration `0043_template_names`). A phone number in an Arabic
+  message is the right way round.
+
+- The checkout of the booking site (personas: the guest who books direct, and finance; spec 10 §10.2
+  and §10.4). Two guests who pressed at the same moment could both get the last room; a card was
+  charged before anybody looked whether the room of an expired hold was still free; the booking took
+  the night's prices from the calendar of that moment instead of the ones the guest had agreed to;
+  and money that arrived on a payment page half an hour late, or while the booking failed, was
+  taken without a booking and without a word. The guest who is second is told so now, nobody pays
+  for a room that is gone, the price is the one that was shown, and late money becomes the booking
+  or, when the nights are taken, a notice to finance.
+
+- A booking made on the site reached the channels only with the worker's next round, up to a minute
+  later, on the hosted service (persona: the owner-operator, spec 02). It goes out at once now. The
+  confirmation mail is right in currencies without cents, and what is due now is in the guest's
+  language.
+
+- Payment rules never collected anything (personas: finance and the owner-operator, spec 10 §10.4b).
+  The daily run stopped with an error at the first instalment that was due, so no balance was ever
+  charged; one refused card gave an instalment up although six tries were promised; an instalment
+  whose day had already passed when the guest booked was dropped, and so was the part of a rule at
+  booking that the checkout did not take. Instalments are collected every day now, and follow the
+  bill and the dates of the stay.
+
+- Money that goes back to a guest (personas: finance, the owner-operator and the guest, spec 02 and
+  08 §8.9). A refund by the team sent nothing: it only marked the payment, and what the guest owed
+  went up by twice the sum. It goes back through the payment service now, whole or in part, or is
+  written down when somebody gave it back by hand. A guest who cancelled got only their first card
+  payment back, extras and city tax stayed on the bill, and a refund that failed was silent. All
+  their cards are refunded, the bill is put right, and finance hears of what is left to do by hand.
+  The team's cancellation charges the fee of the home's own policy instead of a fixed one, says what
+  goes back before the button is pressed, and can leave the fee out.
+
+- A new payment rule was lost when "Save" asked for the password; it is asked before the form opens
+  now, and fixed amounts are right in currencies without cents or with three decimals (persona:
+  finance, spec 02). On a direct stay what was charged on top is part of the total.
+
+- What a guest owes was worked out in six ways that disagreed (personas: everybody who asks a guest
+  for money, and the guest). Airbnb stays looked unpaid, because Channex leaves open who collected
+  them; the guest's page asked again for nights that the channel had already taken; Financials
+  missed stays to come and counted nights a channel had been paid for. There is one rule now, in
+  every list, report, message and page, and a guest who is owed something is shown as such.
+
+- A guest who had booked on a channel could "cancel" on our page for them. Only our copy of the
+  booking went and its nights opened again, while the channel still expected the guest. The page
+  sends them to the channel now (persona: the property manager, spec 02).
+
+- Whoever books on the booking site is written to in their own language (persona: the guest). Every
+  online booking was filed as English, whatever the page or the browser said.
+
+- After "Confirm it is you" the page says that nothing has been done yet and the button has to be
+  pressed again; it looked as if the refund or the payout had gone out (persona: finance).
+
+- A rate plan 10% under its parent was shown as "−1000%" on the pricing page and in the calendar
+  settings, and in Arabic the minus stood behind the number (persona: the property manager,
+  spec 02).
+
+- A change of a price or a free night could stay here and never reach the channels (persona: the
+  owner-operator, spec 02). When two changes of a listing fell within the same three seconds and the
+  first was already on its way, nothing told the worker about the second: a booked night could stay
+  open on the other channels until the next change or the nightly check. Every change is told by
+  itself now, and a sweep looks every five minutes for anything that still waits. The same rule kept
+  the second booking of a minute from pricing its listing again.
+
+- A self-hosted worker did not take most of what the application asked of it (persona: the operator
+  who hosts it, spec 02). BullMQ refuses a job id unless it holds no colon or two of them, most kinds
+  of events had one or more than two, and the refusal was swallowed: a booking from one channel did
+  not close its nights on the others or plan its clean, webhooks were not read, answers to booking
+  requests did not reach Airbnb. Refusals are logged now, and an event that is refused again and
+  again no longer holds up the others. The hosted service was not affected. After the update such a
+  worker first catches up on everything that waited; notices older than two days are not mailed.
+
+- "Pay the owner" was never carried out (persona: finance, spec 02): the worker did not know the
+  event, so payouts and recorded bank transfers stayed "pending". They run within seconds, and an
+  hourly sweep finds the ones that were missed: transfers somebody recorded are marked paid on the day
+  they were recorded, and an automatic one that was asked for more than two days ago is not sent but
+  handed back. Finance gets a mail when a payout fails, and the reason is in their language.
+
+- A booking a channel sent for a room that is not assigned here is told to the team by mail at once
+  (persona: the property manager, spec 02). Its nights stay open for other guests until it has a
+  room, and only the Today page said so.
+
+- A clean could be gone for good (persona: the operations coordinator, spec 02). When somebody booked
+  the day the guests leave and cancelled again, the clean after those guests did not come back,
+  because the cancelled task stood in its way. A unit has one clean a day now: it stays the same task
+  with the same person when the next arrival comes or goes, and they are told of the new deadline.
+  Every home is also planned again once a night (migration `0039_live_cleans`).
+
+- Moving one stay to another room set the start of every clean of the house to 10:00, whatever its
+  check-out time (persona: the operations coordinator, spec 02).
+
+- A card added on the payment processor's own page was not saved: going back to the billing page undid
+  it (persona: the owner-operator, spec 02).
+
+- Channels showed the booking site as a broken channel, "Other · Needs attention · Assign rooms", and
+  counted its rooms as not assigned; a property listed "Direct" twice (persona: the property manager,
+  spec 02). A connected Expedia or Vrbo says what it does instead of how to connect it.
+
+- Availability is worked out in one place now. Until December 2026 a cancelled booking could open a
+  night the owner stays in, or one that was closed for maintenance, on every channel (persona: the
+  owner-operator, spec 02).
+
+- Dates in Arabic read "from ← to" in the direction of the text, and names in Latin letters no
+  longer jump to the other side of a line (persona: every console user, spec 02).
+
+- The booking site compared itself with channel prices that were only planned. It now compares with
+  what the channel was really sent, says so in words instead of a struck price, and claims nothing
+  for a week or more, where a channel may give a discount of its own (persona: the guest, spec 02).
+
+- French texts no longer break a line before a colon, a question mark or a closing guillemet
+  (persona: every console user, spec 02).
+
+- Guests without an email address and a phone number were merged with every other guest of the same
+  surname, so one guest's name and language could appear on somebody else's booking (persona: the
+  reservations agent, spec 02). They are recognised within one booking only now.
+
+- Automation (persona: guest relations, spec 02): an automatic answer to an inquiry or to a message
+  outside office hours could reach the guest with a raw `{{variable}}` in it when that variable had
+  no value. It is not sent any more, and the run says which one was missing. Reasons in the run list
+  are in the reader's language.
+
+- Suggested replies read Arabic questions with a hamza as two words and missed them (persona: guest
+  relations, spec 02).
+
+- Date fields have the height of the other fields and show their hint and their error; on a phone the
+  open tab of a section is scrolled into view (persona: every console user, spec 02).
+
+- Inbox (persona: guest relations, spec 02): a conversation marked "no reply needed" opens again
+  when the guest writes; our own messages no longer appear twice when the channel sends them back;
+  photos and files a guest attached are listed with the message; the note that the automation
+  stepped aside appears only when there was an automatic message; the first conversation opens by
+  itself on a computer; in Arabic, a guest's English sentence reads in its own direction.
+
+- Messages that the console recorded for a colleague (a changed cleaning job, a disputed
+  statement, an owner's stay) were written to a queue nobody read. They are delivered now.
+
+- The set-up card on the front page, the Airbnb import page and the note about who has seen a
+  guest's contact details showed the name of a label instead of its text ("onboarding.progress"). A test
+  now fails when a label that needs a number is read without one, or is missing in French or Arabic
+  (persona: every console user, spec 02).
+
+- The front page no longer says the same thing twice (persona: every console user, spec 02): low
+  occupancy alerts that Opportunities covers, and alerts about a row already under "Needs you",
+  are left out, and Activity lists bookings and changes only. Channels read "Airbnb" and
+  "Booking.com" everywhere instead of the provider's codes. On a phone, a section's front page
+  has no empty strip above its tabs.
 
 - Console pages are faster (persona: the host working in the console, spec 02). Links no longer
   prefetch: under vinext every prefetch of a console page was a full server render that the click
@@ -47,6 +601,219 @@ All notable changes to this project are documented here. The format follows
   were searched at once.
 
 ### Added
+
+- **Your account** (account menu; personas: everybody who signs in, spec 02 §2.6a). A new password, two-step
+  sign-in with an authenticator app and eight recovery codes, and the list of the devices one is signed in on,
+  each of which can be signed out from there. Every change that matters sends a mail. "Forgot?" sends a link
+  that leads to choosing a new password, and the team page says who has two-step sign-in.
+
+- Month end for owners (personas: finance and the portfolio manager, spec 02 and 17 §17.1, §17.2): approve
+  every draft without a flag in one press and send them all in a second one; a statement as a proper PDF in
+  the owner's language (English or French), attached to the mail; a line written by hand, on a draft or for
+  the next statement; and an agreement form that shows only the fields that matter, starts from the terms in
+  force and says what a month would leave the owner while the terms are typed.
+
+- The owner portal (persona: the property owner, spec 02 and 17 §17.5): a month calendar for each home on
+  which two taps keep nights for themselves, and one press gives them back; their agreement in plain
+  sentences; and the same statement as the manager's, down to the receipt.
+
+- The booking site (persona: the guest, spec 02 and 10 §10.2, §10.3): all photos to swipe through; a calendar of
+  prices on which two taps pick a stay, out of days that can really be booked; the nearest free dates
+  when the wished ones are gone; and on a phone the price at the bottom of the page and the total above the
+  payment form. On the page of their stay guests copy the Wi-Fi password, call the emergency number and see
+  what is still to pay with one press.
+
+- *Transactions* can be narrowed to a month, a listing and a kind, adds up what came in and went out, and
+  exports the same rows (persona: finance, spec 02 and 11 FIN-6). Financials names guests, owners and homes
+  instead of reservation codes.
+
+- An open Airbnb request stands near the top of *Today* and of the morning brief, with the hour until which
+  it can be answered (personas: the reservations agent and the owner-operator, spec 02 and 11 §11.2).
+
+- **OTAbridge on the phone** (Today → On your phone, spec 09 §9.13; personas: the owner-operator, the
+  property manager, guest relations, the operations coordinator, and the cleaner). The console, the
+  cleaner app and each cleaner's page can be put on the Home Screen, and ring there: for new bookings,
+  changes and cancellations, guests who wait, Airbnb requests with the hour until which they can be
+  answered, and everything the team gets a mail about. Until now nobody was told about a booking or a
+  guest's message at all. It rings only when somebody is needed: not for a "thank you", not for what
+  the autopilot has answered or a colleague takes care of, and not in quiet hours unless a guest is in
+  the home or arrives today. Each person chooses what rings and whether names may stand on a locked
+  screen, and sees what stayed silent and why. What is sent is encrypted for that one browser. A code
+  to scan hands the console, or their link, to a phone. Nothing to configure (`VAPID_PRIVATE_KEY` is
+  optional). Migration `0049_phones`.
+
+- **Morning brief** (personas: the owner-operator, the property manager and the operations coordinator,
+  spec 02 and 11 §11.2a): one e-mail a day with what waits for you, who comes and goes, the cleaning, the
+  new bookings and what was done without you, at the hour and on the days each person chooses, in their
+  language. It comes only when there is something to say, shows only what its reader may see in the
+  console, and never names a guest. *Today → Morning brief* shows this morning's before you start
+  it. The Today page also lists cleans of today and tomorrow that nobody is down for.
+
+- **Price history on the calendar** (spec 06 CAL-8; personas: the revenue manager, and the
+  owner-operator who wonders why a price moved). For every night: who or what changed it, when, what
+  it was and what it became, whether the channels have the price it holds now, the last prices as a
+  line, and one press to put an old price back. From the panel, the menu, the key `H` and the phone.
+  Smart pricing, bulk changes, undo, price imports and plans that follow another are in it too;
+  before, only an endpoint existed and it missed all of those. API and assistant tool
+  `get_price_history` (`GET /api/v1/ari/history`, which answers in this new form and needs
+  `ari:read` instead of `audit:read`), SDK `pricing.history`. Kept for thirteen months. Migration
+  `0045_price_history`.
+
+- **Cleaners without an account** (Operations → Cleaners, spec 08 §8.7a; personas: the cleaner, and
+  the owner-operator or operations coordinator who hands out the work). Whoever cleans gets a
+  personal link by WhatsApp, SMS or e-mail, with no app and no password: their jobs, how to get in
+  from the day before, *I'll do it* or *I can't*, the list with photos, what is running out and what
+  is broken, in English, French, Spanish, Portuguese or Arabic. It goes on working without a signal
+  and sends everything later. *Who cleans what* names the regular cleaner of each home, so new cleans
+  are theirs by themselves; one mail in the evening lists tomorrow, and a calendar feed puts the jobs
+  into their phone. Every clean has a page of its own for the team, with the photos, who said no and
+  why, and a note for the cleaner. API and assistant tools: `list_cleans`, `assign_clean`,
+  `list_cleaners`; the SDK has `cleans.list`, `cleans.assign` and `cleans.cleaners`. Migration
+  `0044_cleaning_links`.
+
+- Ready-made messages (personas: the owner-operator and guest relations, spec 02; spec 09 §9.5a): the
+  eight messages nearly every host ends up writing, from "thank you for booking" to the goodbye, in
+  five languages and with a switch each or one for all. Each is shown as the guest of a listing would
+  read it, and the page names what is not written down yet, at which listing, with a link to write it.
+  A rule can be set for the morning after arrival.
+
+- The template page (persona: guest relations, spec 02; spec 09 §9.3) lists a message once with all
+  its languages and what sends it, and shows what a guest will read while the text is typed. Values
+  are put in by a button, texts can be edited at last, and words between `[[` and `]]` are left out
+  where what they mention is not known.
+
+- Quotes (personas: the owner-operator, reservations and the guest, spec 02 and 10 §10.5b). Give one
+  guest a price for their stay, by mail or by a link you pass on yourself. The form starts from your
+  own direct price, says which of your rules the stay breaks without standing in the way, and names
+  the homes that are free when the one you picked is not. The dates can be kept free until the offer
+  ends, on every channel and with the guest's name on your calendar. Price, dates and time can
+  still be changed after it was sent, under the same link, and the guest books in the ordinary
+  checkout, also when the listing has no booking site. You see when it was opened, the guest is
+  reminded once, and what ends today is on the front page. In the API and for assistants:
+  `list_quotes`, `create_quote`, `update_quote`.
+
+- Payment links (personas: reservations, finance, the owner-operator and the guest, spec 02 and
+  10 §10.4c). Ask a guest for everything that is open, a part of it, or something new that goes on
+  the bill, and see the message in their language before it goes. The link asks for what is open at
+  the moment it is paid, shows when it was sent, opened and paid, reminds once and then tells you.
+  A guest who has it open on two tabs pays once, and both say so.
+  Instalments of the payment rules ask for themselves the same way, also for reservations your team
+  makes, and guests can pay what is open from their own page, where they see what comes next.
+  `{{stay.pay}}` puts the link into your own messages, which then only go to guests who still owe
+  something. In the API and for assistants: `list_payment_requests`, `request_payment`, and `askByRules` when a
+  reservation is made.
+
+- **Calendar links** (spec 06 §6.7a; personas: the owner-operator who also sells on a site without
+  a connection, and the reservations agent). *Channels → Calendar links* reads the calendar of any
+  site that shares one, every ten minutes, and gives that site a calendar of ours without its own
+  nights in it. Before anything is saved the page says what would happen: how many stays close
+  their nights, how many are on the calendar already, and who wants nights that are taken. A
+  calendar that cannot be read, arrives incomplete or is suddenly empty never opens a night; the
+  team hears of it, and the page says what is wrong and what to do on that site. Guests who booked
+  there are on the portfolio calendar and leave a flat to clean. New API operations and MCP tools:
+  `list_calendar_links`, `add_calendar_link`.
+
+- **Combined listings** (spec 06 §6.7b; personas: the owner-operator who rents out a house whole and
+  by the floor, and the property manager of a guesthouse with a family suite). A stay in the whole
+  closes its parts and a stay in any part closes the whole, on every channel. The page says which
+  nights would close, and which double bookings nobody could see until now, before it is saved.
+  New API operations and MCP tools: `list_combined_listings`, `set_combined_listing`.
+
+- **Double bookings and a way out** (spec 08 §8.11a; personas: the owner-operator on the worst
+  morning of their year, and the reservations agent). Two stays in one bed are looked for after
+  every booking and every calendar reading, across channels, linked calendars, closed nights and
+  combined listings, and the team hears of each once. *Reservations → Double bookings* says who came
+  last and which of the host's other homes are free on all of their nights, keeps one free while
+  they decide, opens the conversation with a letter in the guest's language, makes the booking there
+  at the price they agreed to, and ends the stay here without a fee. Nothing is sent by itself. New
+  API operation and MCP tool: `list_double_bookings`.
+
+- **Prices on each channel** (spec 06 §6.6a; personas: the owner-operator and the revenue manager).
+  *Channels → Prices* shows what every channel keeps, measured on the account's own bookings, what
+  is added there, and who gets which part of a typical night. One button adds exactly enough to
+  keep the host's price: 15.5 % of a raised price takes 18.35 %, not 15.5 %. The percentage is now
+  really sent to the channel; the page says "On Airbnb since 18 Dec" only once the channel has it,
+  shows a refusal in the channel's own words, and has an undo. A markup typed before it could be
+  sent is never sent by itself, because it may already stand in the channel's extranet. New API
+  operations and MCP tools: `get_channel_prices`, `set_channel_markup`.
+
+- **Discounts for guests who book direct** (spec 10 BE-12; personas: the owner-operator and the
+  guest). A week or more, a month or more, early bird and last minute count on the booking site now;
+  they used to be saved and change nothing. A stay gets the largest one it earns, never the sum, and
+  a promo code worth less is not used up. The card, the booking panel, checkout and the
+  confirmation name the discount and show the price before it.
+
+- **Online check-in** (spec 10 §10.6a; personas: the owner-operator who does the paperwork, the
+  reservations agent and the guest). Guests say when they arrive, who comes and what the country of
+  the listing wants to know, and sign the house rules, on the page of their stay: one question set
+  for each person, checked like the authority checks it, nothing lost when they stop halfway.
+  Portugal (SIBA), Spain (SES.Hospedajes) and Italy (Alloggiati Web) give the host the authority's
+  own file to upload, France the police form to sign. *Reservations → Online check-in* shows first
+  what has to be reported and until when, then who arrives and what is missing; the link goes out
+  with one click or by itself, a week and a day before. The door code, and every message that says
+  how to get in, can wait until the guest is done and goes out the moment they are. The answers are
+  deleted when the law says so, a copy of a passport is never asked for, and of guests from Airbnb
+  only what its rules since November 2026 allow. New API operations and MCP tools: `get_check_in`,
+  `send_check_in_link`, `let_guest_in`, `list_registrations`, `mark_registration_sent`; `get_today`
+  counts the stays to report; new template variable `{{stay.check_in}}`.
+
+- **Extras around a stay** (spec 10 §10.5a; personas: the owner-operator, the property manager and
+  the guest). An earlier check-in, a later check-out and extra nights, offered only when they can be
+  kept: worked out from the calendar, the other guests' hours and the time a clean takes, with the
+  price including taxes, and with the reason when it is not possible. Each is off, asks the host
+  first, or is agreed right away. A yes moves the clean and tells the cleaner, gives the door code its
+  new hours, puts the price on the bill, takes a night off sale that could no longer be cleaned for,
+  and writes to the guest in their language. *Reservations → Extras* has the settings with a preview
+  of the next guests, the open requests checked against the calendar, and two switches that tell
+  guests before they arrive and before they leave. The team can give any of it from the reservation
+  or the conversation, at another price or for free. The autopilot answers "can we check in early?"
+  with the hours that are really free. The host's own extras can be changed, described and set to
+  "Ask me first". New API operations and MCP tools: `get_stay_extras`, `add_stay_extra`,
+  `list_extra_requests`, `answer_extra_request`; new template variables `{{stay.offers}}` and
+  `{{stay.page}}` and the automation trigger *Before departure*.
+
+- **Inbox autopilot** (spec 09 §9.11; personas: guest relations, the property manager, and the
+  owner-operator who is asleep). It answers what the guest guide already answers (Wi-Fi, parking,
+  times, the way in, house rules and ten more topics, in English, French, Spanish, Portuguese and
+  Arabic), only when it understands every word of the message, and leaves the rest to the team with
+  the reason in one sentence. Three steps: off, writes drafts, answers on its own. *Inbox →
+  Autopilot* shows what it would have done with last month's real messages, reads any sentence the
+  host tries, and lists what guests asked that is written nowhere. In a conversation, an answer
+  waits a few minutes with *Send now*, *Change it* and *Don't send*; "That was wrong" keeps it out.
+  A reported problem opens a maintenance issue and tells the guest at once; "we just left" shows
+  *Guests left* on the turnover board and in the cleaner's app. No language model is involved. New
+  API operations and MCP tools: `get_autopilot`, `set_autopilot`; `read_conversation` returns its
+  draft or its reason.
+
+- **Notices to the team by mail** (spec 09 §9.12; personas: the cleaner, the operations coordinator,
+  the property manager, finance). A changed or cancelled cleaning job, a changeover without a
+  cleaner, guests who left, a problem a guest or an owner reported, an owner's stay and a disputed
+  statement reach the one person concerned, in their language, with a link to the right page.
+  Mails are designed now, in the guest's language with the property's name on them, with a link to
+  the guest's page and the calendar file attached.
+
+- **Opportunities** (spec 11 §11.8; personas: the owner-operator with ten minutes a day, the
+  revenue manager and the portfolio manager). One list of what is worth fixing today, the
+  biggest and most urgent first, each with what it is worth at the prices already in the
+  calendar: free nights between two stays that nobody can book, nights left closed, smart prices
+  waiting, listings behind the others, balances due before arrival, nights without a price,
+  reviews to answer, a missing channel, a missing guest guide. Calendar fixes take one button for
+  every listing at once, go out to the channels as an ordinary bulk change and can be undone;
+  "What you fixed" counts the bookings that came in afterwards on the nights it opened. The front
+  page shows the first three. New API operations and MCP tools: `list_opportunities`,
+  `apply_opportunities`, `dismiss_opportunities`.
+
+- **Smart pricing** (spec 06 §6.5; personas: the revenue manager and the owner-operator who
+  prices by hand). A price for every open night, worked out from the account's own bookings,
+  with the working shown: base price, month, weekday, event, demand, lead time and gap, each
+  with its amount, and the amounts add up to the price. *Calendar → Smart pricing* sets up every
+  listing in one step, as suggestions; the studio recalculates the year while a number moves,
+  looks back over the last 90 nights, and applies or undoes the changes. Automatic mode runs
+  every night and after every booking, keeps prices typed by hand, shortens the minimum stay
+  when a gap could not be booked otherwise, and never crosses the property's price limits. The
+  calendar's night panel answers "Why this price?". New API operations and MCP tools:
+  `list_price_suggestions`, `explain_price`, `apply_price_suggestions`, `set_smart_pricing`; a
+  "Prices & availability" key can now change smart pricing settings.
 
 - Claude can run the Airbnb account end to end (spec 04 §4.7a, spec 07 CH-5, persona "the host
   who runs the business through Claude", spec 02). New tools and API routes:

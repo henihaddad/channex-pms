@@ -1,13 +1,7 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import {
-  Card,
-  ConfirmSubmit,
-  DataTable,
-  Field,
-  PageHeader,
-  Select,
-  SubmitButton,
-} from "@/components/ui";
+import { homeName } from "@pms/jobs";
+import { Card, ConfirmSubmit, Field, PageHeader, Select, SubmitButton } from "@/components/ui";
+import Link from "@/components/link";
 import { guard } from "@/server/guard";
 import { day } from "@/lib/format";
 import {
@@ -47,21 +41,26 @@ export default async function BlocksPage() {
   const t = await getTranslations("operations");
   const locale = await getLocale();
   const { blocks, units } = await guard(() => loadBlocks());
+  // those of a linked calendar open when that site says so, and are looked after over there
+  const ours = blocks.filter((b) => b.linkId === null);
+  const elsewhere = blocks.length - ours.length;
   const reason = (k: string) => (t.has(`blockReason.${k}`) ? t(`blockReason.${k}`) : k);
   const unitStatus = (k: string) => (t.has(`unitState.${k}`) ? t(`unitState.${k}`) : k);
+  const unitName = (u: { propertyTitle: string; name: string }) =>
+    homeName({ propertyTitle: u.propertyTitle, unitName: u.name, oneUnit: false });
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t("blocksTitle")} description={t("blockHint")} />
       <Card title={t("addBlock")}>
         <form
           action={createBlockAction}
-          className="grid grid-cols-1 items-end gap-3 text-sm sm:grid-cols-2 lg:grid-cols-6"
+          className="grid grid-cols-1 items-start gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4"
           data-testid="block-form"
         >
           <Select name="unit" label={t("unit")} required className="lg:col-span-2">
             {units.map((u) => (
               <option key={u.id} value={`${u.propertyId}:${u.roomTypeId}:${u.id}`}>
-                {u.propertyTitle} · {u.name}
+                {unitName(u)}
               </option>
             ))}
           </Select>
@@ -72,62 +71,88 @@ export default async function BlocksPage() {
             type="date"
             description={t("lastNightHint")}
           />
-          <Select name="reason" label={t("reason")} defaultValue="owner_stay">
+          <Select
+            name="reason"
+            label={t("reason")}
+            defaultValue="owner_stay"
+            className="lg:col-span-2"
+          >
             {REASONS.map((r) => (
               <option key={r} value={r}>
                 {reason(r)}
               </option>
             ))}
           </Select>
-          <SubmitButton pendingLabel={t("adding")}>{t("addBlock")}</SubmitButton>
+          <SubmitButton className="lg:mt-6.5" pendingLabel={t("adding")}>
+            {t("addBlock")}
+          </SubmitButton>
         </form>
       </Card>
       <Card title={t("blocks")}>
-        <DataTable
-          testId="blocks"
-          empty={t("noBlocks")}
-          columns={[
-            t("unit"),
-            t("nights"),
-            t("reason"),
-            { label: <span className="sr-only">{t("colActions")}</span>, align: "end" },
-          ]}
-          rowKey={(_r, i) => blocks[i]!.id}
-          rows={blocks.map((b) => {
-            const where = `${b.propertyTitle} · ${b.unitName ?? t("wholeRoomType")}`;
-            const nights = t("blockNights", {
-              from: day(b.dateFrom, locale),
-              to: day(lastNightOf(b.dateTo), locale),
-            });
-            return [
-              where,
-              nights,
-              <span key="r">
-                {reason(b.reason)}
-                {b.reducesAvailability ? "" : ` · ${t("noAvailabilityImpact")}`}
-              </span>,
-              <form key="x" action={cancelBlockAction}>
-                <input type="hidden" name="blockId" value={b.id} />
-                <ConfirmSubmit
-                  title={t("removeBlockTitle")}
-                  body={t("removeBlockBody", { where, nights })}
-                  confirmLabel={t("removeBlockConfirm")}
-                  cancelLabel={t("removeBlockCancel")}
-                  pendingLabel={t("removing")}
-                  aria-label={t("removeBlockLabel", { where, nights })}
-                  testId="remove-block"
+        <div className="flex flex-col gap-3 text-sm" data-testid="blocks">
+          {ours.length === 0 ? <p className="text-muted">{t("noBlocks")}</p> : null}
+          <ul className="flex flex-col divide-y divide-border">
+            {ours.map((b) => {
+              const where = b.unitName
+                ? unitName({ propertyTitle: b.propertyTitle, name: b.unitName })
+                : `${b.propertyTitle} · ${t("wholeRoomType")}`;
+              const last = lastNightOf(b.dateTo);
+              const nights =
+                last === b.dateFrom
+                  ? day(last, locale)
+                  : t("blockNights", { from: day(b.dateFrom, locale), to: day(last, locale) });
+              return (
+                <li
+                  key={b.id}
+                  className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
+                  data-testid="block"
                 >
-                  {t("remove")}
-                </ConfirmSubmit>
-              </form>,
-            ];
-          })}
-        />
+                  <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-0.5 sm:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)]">
+                    <span className="font-medium">
+                      <bdi>{where}</bdi>
+                    </span>
+                    <span>{nights}</span>
+                    <span className="text-muted">
+                      {reason(b.reason)}
+                      {b.reducesAvailability ? "" : ` · ${t("noAvailabilityImpact")}`}
+                    </span>
+                  </div>
+                  <form action={cancelBlockAction}>
+                    <input type="hidden" name="blockId" value={b.id} />
+                    <ConfirmSubmit
+                      title={t("removeBlockTitle")}
+                      body={t("removeBlockBody", { where, nights })}
+                      confirmLabel={t("removeBlockConfirm")}
+                      cancelLabel={t("removeBlockCancel")}
+                      pendingLabel={t("removing")}
+                      aria-label={t("removeBlockLabel", { where, nights })}
+                      testId="remove-block"
+                    >
+                      {t("remove")}
+                    </ConfirmSubmit>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
+          {elsewhere > 0 ? (
+            <p className="text-muted" data-testid="blocks-elsewhere">
+              {t("fromCalendars", { n: elsewhere })}{" "}
+              <Link
+                href="/channels/calendars"
+                closed="gone"
+                className="font-semibold text-accent hover:underline"
+              >
+                {t("seeCalendars")}
+              </Link>
+            </p>
+          ) : null}
+        </div>
       </Card>
       <Card title={t("unitStatus")} description={t("unitStatusHint")}>
         <ul className="text-sm">
           {units.map((u) => {
-            const name = `${u.propertyTitle} · ${u.name}`;
+            const name = unitName(u);
             return (
               <li
                 key={u.id}

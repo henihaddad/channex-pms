@@ -11,6 +11,14 @@ export interface Stay {
   arrivalDate: string;
   departureDate: string;
   status: "new" | "modified" | "cancelled";
+  /** Agreed for this stay instead of the house times (spec 10 §10.5a). */
+  checkIn?: string | null;
+  checkOut?: string | null;
+  /**
+   * Arrives in these rooms under another listing (spec 06 §6.7b: a floor of a house that is also
+   * sold whole). The clean has to be ready for them; the one after they leave is planned there.
+   */
+  elsewhere?: boolean;
 }
 
 /** What planning produces: one task per (unit, date, type) (spec 03 §3.6 TurnoverTask). */
@@ -61,18 +69,26 @@ export interface ChecklistProgress {
   photoRef?: string;
 }
 
-export interface RoutePoint {
+/** A spot on the map; null when nobody has put it there. */
+export interface Spot {
+  lat: number | null;
+  lng: number | null;
+}
+export interface RoutePoint extends Spot {
   id: string;
-  lat: number;
-  lng: number;
+  /** The listing: two flats of one house are next door to each other, on the map or not. */
+  place?: string;
   /** ISO instant by which the task must be done. */
   deadline: string;
   durationMinutes: number;
+  /** Whose clean it is already: it stays theirs, and only finds its place in their day. */
+  workerId?: string | null;
+  /** Who was asked and could not. */
+  declinedBy?: readonly string[];
 }
-export interface RouteWorker {
+/** The spot is where their day begins. */
+export interface RouteWorker extends Spot {
   id: string;
-  lat: number;
-  lng: number;
   /** ISO instant the worker can start. */
   startsAt: string;
   capacityMinutes: number;
@@ -105,6 +121,15 @@ export interface LockProvider {
     type: CredentialType;
   }): Promise<{ value: string; providerRef: string | null }>;
   revoke(input: { unitRef: string; providerRef: string | null }): Promise<void>;
+  /**
+   * The same code for other hours: a late check-out, an extra night. A lock that cannot do it
+   * leaves this out, and the guest gets a new code instead.
+   */
+  move?(input: {
+    unitRef: string;
+    providerRef: string | null;
+    window: CredentialWindow;
+  }): Promise<void>;
 }
 
 export type FolioLineKind =
@@ -131,11 +156,16 @@ export type PaymentMethod = "card" | "cash" | "bank_transfer" | "ota_collected" 
 export interface Payment {
   id: Id;
   method: PaymentMethod;
+  /** What came in. A refund is a payment of its own with the amount below zero. */
   amountMinor: number;
   receivedAt: string;
   /** Captured, or a held deposit (pre-authorisation) not yet captured. */
   state: "captured" | "held" | "released" | "refunded";
   reason?: string;
+  /** Taken by the payment service, so that is where it can be sent back from. */
+  online?: boolean;
+  /** On a refund: the payment that it gives back, or a part of. */
+  refundOf?: Id;
 }
 
 export interface TouristTaxRule {

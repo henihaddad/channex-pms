@@ -17,11 +17,11 @@ export {
   type IngestSummary,
 } from "./ingest.js";
 export { MemoryBookingRepository } from "./memory-repo.js";
+export { channelCharges, type ChannelCharges } from "./channel-charges.js";
 export {
   bookingBalance,
   stayStatus,
   stayPhase,
-  checkinFormState,
   splitFullName,
   revisionEvent,
   spreadTotal,
@@ -29,6 +29,12 @@ export {
   type BalanceInput,
   type StayStatus,
   type StayPhase,
-  type CheckinFormState,
   type RevisionEvent,
 } from "./front-office.js";
+export {
+  doubleBookings,
+  rankOtherListings,
+  type Claim,
+  type DoubleBooking,
+  type OtherListing,
+} from "./double-bookings.js";

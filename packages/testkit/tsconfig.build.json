@@ -11,5 +11,5 @@
     "types": ["node"]
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts", "src/seed/cli.ts"]
+  "exclude": ["src/**/*.test.ts", "src/seed/cli.ts", "src/seed/showcase-cli.ts"]
 }

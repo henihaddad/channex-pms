@@ -56,6 +56,7 @@ export function ConsoleShell({
     more: string;
     search: string;
     skip: string;
+    account: string;
   };
   /** The alerts bell, shown in the phone header as well. */
   bell: ReactNode;
@@ -136,7 +137,7 @@ export function ConsoleShell({
         <ul className="flex flex-col gap-0.5">
           {sections.map((s) => (
             <li key={s.item.href}>
-              <NavLink {...s.item} />
+              <NavLink {...s.item} within={s === current} />
             </li>
           ))}
         </ul>
@@ -145,7 +146,7 @@ export function ConsoleShell({
         <ul className="flex flex-col gap-0.5">
           {footerSections.map((s) => (
             <li key={s.item.href}>
-              <NavLink {...s.item} />
+              <NavLink {...s.item} within={s === current} />
             </li>
           ))}
         </ul>
@@ -155,7 +156,8 @@ export function ConsoleShell({
   );
 
   return (
-    <div className="flex min-h-screen">
+    // clear of the camera and the round corners of a phone held sideways
+    <div className="flex min-h-screen pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-[60] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-float"
@@ -199,10 +201,10 @@ export function ConsoleShell({
 
       <div ref={page} className="flex min-w-0 flex-1 flex-col">
         <div className="bridge-rail h-[3px] w-full" aria-hidden="true" />
-        <header className="sticky top-0 z-30 border-b border-border bg-surface">
+        <header className="phone-chrome sticky top-0 z-30 border-b border-border bg-surface">
           <div className="flex items-center gap-3 px-4 py-2.5 lg:hidden">
             <span className="min-w-0 flex-1 truncate font-display text-lg font-bold">
-              {current?.item.label ?? ""}
+              {current?.item.label ?? (pathname === "/account" ? labels.account : "")}
             </span>
             <button
               type="button"
@@ -246,14 +248,11 @@ export function ConsoleShell({
         </main>
         <nav
           aria-label={labels.menu}
-          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="phone-chrome fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
           data-testid="phone-tabs"
         >
           {phoneTabs.map((tab) => {
-            const active =
-              tab.href === "/"
-                ? pathname === "/"
-                : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+            const active = tab.href === current?.item.href;
             return (
               <Link
                 key={tab.href}

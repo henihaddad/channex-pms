@@ -225,6 +225,167 @@
       "when": 1794327447323,
       "tag": "0031_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798371053357,
+      "tag": "0032_smart_pricing",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798373940403,
+      "tag": "0033_opportunities",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798377862867,
+      "tag": "0034_autopilot",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798383688119,
+      "tag": "0035_stay_extras",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798389887534,
+      "tag": "0036_online_check_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798398764915,
+      "tag": "0037_channel_markups",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798402061720,
+      "tag": "0038_calendar_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798409198095,
+      "tag": "0039_live_cleans",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798412398211,
+      "tag": "0040_refunds",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798416495929,
+      "tag": "0041_payment_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798420998253,
+      "tag": "0042_stay_quotes",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798426581034,
+      "tag": "0043_template_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798428131723,
+      "tag": "0044_cleaning_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798433754727,
+      "tag": "0045_price_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798436284784,
+      "tag": "0046_morning_brief",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798438755426,
+      "tag": "0047_alert_facts",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798440049195,
+      "tag": "0048_expense_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798442691845,
+      "tag": "0049_phones",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798450294744,
+      "tag": "0050_conversations_closed_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798454766683,
+      "tag": "0051_owner_adjustments",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798460090262,
+      "tag": "0052_crew_start",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798472707693,
+      "tag": "0053_your_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798487457100,
+      "tag": "0054_fresh_figures",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { nightEdits, nightRange, splitFullName, type InboxView } from "@pms/core";
+import { nightEdits, nightRange, splitFullName, type FilingState, type InboxView } from "@pms/core";
 import {
   DrizzleChannelRepository,
   DrizzlePropertyRepository,
@@ -14,6 +14,8 @@ import type { ActorCtx } from "../with-permission";
 import { container } from "../container";
 import { HttpProblem } from "../errors";
 import { applyCellEdits } from "../ari";
+import { autopilot } from "../autopilot";
+import { deskUnits } from "../check-in-desk";
 import { assertThreadInProperty, messaging, providerLabel, queueDelivery } from "../inbox";
 import { cancelDirectBooking, createStaffBooking } from "../reservations";
 import { op, type Op } from "./op";
@@ -25,6 +27,35 @@ import {
   pauseChannel,
   resumeChannel,
 } from "./channel-ops";
+import { getChannelPrices, setChannelMarkup } from "./channel-price-ops";
+import {
+  applyPriceSuggestions,
+  explainPrice,
+  getPriceHistory,
+  listPriceSuggestions,
+  setSmartPricing,
+} from "./pricing-ops";
+import { applyOpportunitiesOp, dismissOpportunities, listOpportunities } from "./opportunity-ops";
+import { conversationAutopilot, getAutopilot, setAutopilot } from "./autopilot-ops";
+import {
+  getCheckIn,
+  letGuestInOp,
+  listRegistrations,
+  markRegistrationSent,
+  sendCheckInLink,
+} from "./check-in-ops";
+import { addStayExtra, answerExtraRequest, getStayExtras, listExtraRequests } from "./extras-ops";
+import { listPaymentRequests, requestPayment } from "./payment-ops";
+import { assignCleanOp, listCleaners, listCleans } from "./cleaning-ops";
+import { createQuote, listQuotes, updateQuote } from "./quote-ops";
+import {
+  addCalendarLink,
+  listCalendarLinks,
+  listCombinedListings,
+  listDoubleBookings,
+  setCombinedListing,
+} from "./sold-once-ops";
+import { portfolioToday } from "../today";
 
 // ---- shared bits -------------------------------------------------------------------------
 
@@ -33,16 +64,6 @@ const id = z.string().min(1).max(64);
 const limit = (max: number, dflt: number) => z.coerce.number().int().min(1).max(max).default(dflt);
 const byProperty = (i: { propertyId: string }) => ({ kind: "property" as const, id: i.propertyId });
 const MAX_CALENDAR_NIGHTS = 62;
-
-/** "Today" is a property-local date (spec 08): the portfolio takes its oldest property's zone. */
-async function portfolioToday(ctx: ActorCtx): Promise<string> {
-  const c = await container();
-  const [tz] = await rawRows<{ timezone: string }>(
-    ctx.tx,
-    sql`select timezone from property where archived_at is null order by created_at limit 1`,
-  );
-  return c.clock.today(tz?.timezone ?? "UTC").toString();
-}
 
 /** The rate plans a range edit touches: the ones named, else every base plan of the property. */
 async function ratePlansFor(ctx: ActorCtx, propertyId: string, named?: string[]) {
@@ -194,7 +215,7 @@ export const getCalendar = op({
               date,
               priceMinor: v.rate ?? null,
               ...(v.minStay !== undefined ? { minStay: v.minStay } : {}),
-              ...(v.maxStay !== undefined ? { maxStay: v.maxStay } : {}),
+              ...(v.maxStay ? { maxStay: v.maxStay } : {}),
               stopSell: v.stopSell ?? false,
               ...(v.closedToArrival ? { closedToArrival: true } : {}),
               ...(v.closedToDeparture ? { closedToDeparture: true } : {}),
@@ -291,27 +312,21 @@ export const listReservations = op({
     from: day.optional(),
     to: day.optional(),
     status: z.enum(["new", "modified", "cancelled", "active"]).optional(),
-    q: z.string().max(100).optional().describe("Guest name or booking code"),
+    q: z
+      .string()
+      .max(100)
+      .optional()
+      .describe(
+        "Booking code, part of a guest's name, or their whole e-mail address or phone number",
+      ),
     limit: limit(100, 25),
     offset: z.coerce.number().int().min(0).default(0),
   }),
   rest: { method: "GET", path: "/api/v1/reservations" },
   run: async (ctx, i) => {
-    const today = await portfolioToday(ctx);
+    const today = (await portfolioToday(ctx)).toString();
     const repo = await reservationsRepo(ctx);
-    let { rows, total } = await repo.list(i, today);
-    if (i.q) {
-      // guest names are sealed: SQL matches codes and channel guest lists; the lead guest's
-      // name is matched here, on the (bounded) decrypted page the list opens anyway
-      const needle = i.q.toLowerCase();
-      const wider = await repo.list({ ...i, q: undefined, limit: 500, offset: 0 }, today);
-      const seen = new Set(rows.map((r) => r.id));
-      const byName = wider.rows.filter(
-        (r) => !seen.has(r.id) && r.guestFullName.toLowerCase().includes(needle),
-      );
-      total += byName.length;
-      rows = [...rows, ...byName].slice(0, i.limit);
-    }
+    const { rows, total } = await repo.list(i, today);
     return {
       today,
       total,
@@ -415,6 +430,12 @@ export const createReservation = op({
       .optional()
       .describe("Total for the stay in minor units, overriding the rate plan's price"),
     note: z.string().max(2000).optional().describe("Internal note on the reservation"),
+    askByRules: z
+      .boolean()
+      .default(false)
+      .describe(
+        "Let the host's payment rules ask the guest for the money on their days, by a payment link in the guest's language (email needed)",
+      ),
   }),
   rest: { method: "POST", path: "/api/v1/reservations", status: 201 },
   run: async (ctx, i) => {
@@ -426,6 +447,7 @@ export const createReservation = op({
       totalMinor: i.totalMinor ?? null,
       payment: "later",
       source: "staff",
+      byRules: i.askByRules,
     });
     if (!r.ok) throw new HttpProblem(422, "not_sellable", r.error, r.reasons.join("; "));
     return { reservationId: r.bookingId, status: "new" };
@@ -436,7 +458,7 @@ export const cancelReservation = op({
   name: "cancel_reservation",
   title: "Cancel a direct reservation",
   description:
-    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel; the cancellation policy fee, if any, is added to the folio. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
+    "Cancel a direct reservation (one created here, by phone or walk-in) and reopen its nights on every channel; the cancellation policy fee, if any, is added to the folio. No money is sent: toGiveBackMinor is what the guest is owed, and a person sends it back from the reservation page. OTA reservations (Airbnb, Booking.com…) must be cancelled on the OTA; this tool refuses them.",
   permission: "booking:cancel",
   scope: "property",
   write: true,
@@ -486,16 +508,16 @@ export const listConversations = op({
   rest: { method: "GET", path: "/api/v1/conversations" },
   run: async (ctx, i) => {
     const nowIso = new Date().toISOString();
-    const rows = await (
-      await messaging(ctx)
-    ).list({
+    const repo = await messaging(ctx);
+    const rows = await repo.list({
       view: i.filter,
       userId: ctx.userId,
       nowIso,
-      today: await portfolioToday(ctx),
+      today: (await portfolioToday(ctx)).toString(),
       propertyId: i.propertyId ?? null,
       search: i.q ?? null,
     });
+    const auto = await (await autopilot(ctx)).openStates(rows.slice(0, i.limit).map((r) => r.id));
     return {
       filter: i.filter,
       total: rows.length,
@@ -512,6 +534,8 @@ export const listConversations = op({
         lastMessage: t.preview,
         lastMessageAt: t.lastMessageAt,
         replyDueAt: t.firstResponseDueAt,
+        // waiting: an answer goes out by itself; ready: a draft waits for a person
+        ...(auto.has(t.id) ? { autopilot: auto.get(t.id) } : {}),
         reservationId: t.bookingId,
         arrival: t.arrivalDate,
         departure: t.departureDate,
@@ -524,7 +548,7 @@ export const readConversation = op({
   name: "read_conversation",
   title: "Read a conversation",
   description:
-    "Read a guest conversation: every message in order (guest, host, automation, internal notes), plus the reservation it belongs to. Reading here does not mark it read for the team.",
+    "Read a guest conversation: every message in order (guest, host, automation, internal notes), plus the reservation it belongs to. When a message still waits for an answer, autopilot says what the inbox autopilot made of it: an answer that goes out by itself at sendsAt, a draft in the host's own words to send with send_message, or why it was left to the team. Reading here does not mark it read for the team.",
   permission: "message:read",
   scope: "organization",
   write: false,
@@ -543,6 +567,7 @@ export const readConversation = op({
       language: d.guestLanguage,
       state: d.state,
       reservation: d.booking,
+      autopilot: await conversationAutopilot(ctx, d.id, d.propertyId),
       messages: d.messages.slice(-i.limit).map((m) => ({
         id: m.id,
         at: m.sentAt,
@@ -752,11 +777,14 @@ export const getSyncHealth = op({
   },
 });
 
+/** An authority has to hear of these guests now, or should have by now. */
+const TO_REPORT: ReadonlySet<FilingState> = new Set(["late", "changed", "open", "form"]);
+
 export const getToday = op({
   name: "get_today",
   title: "Today at a glance",
   description:
-    "The day's summary: who arrives and leaves today, how many are in house, and what needs the host (conversations waiting for a reply, changed or unmapped reservations, nights a channel refused).",
+    "The day's summary: who arrives and leaves today, how many are in house, and what needs the host (conversations waiting for a reply, changed or unmapped reservations, nights a channel refused, stays whose guests an authority has to hear of now, see list_registrations).",
   permission: "booking:read",
   scope: "organization",
   write: false,
@@ -764,7 +792,7 @@ export const getToday = op({
   schema: z.object({}),
   rest: { method: "GET", path: "/api/v1/today" },
   run: async (ctx) => {
-    const today = await portfolioToday(ctx);
+    const today = (await portfolioToday(ctx)).toString();
     const repo = await reservationsRepo(ctx);
     const brief = (r: Awaited<ReturnType<typeof repo.list>>["rows"][number]) => ({
       reservationId: r.id,
@@ -785,6 +813,7 @@ export const getToday = op({
     const sync = await new DrizzleSyncHealthRepository(ctx.tx, ctx.orgId).summary(
       new Date().toISOString(),
     );
+    const registrations = (await deskUnits(ctx)).flatMap((u) => u.stays);
     return {
       today,
       arrivals: arrivals.rows.filter((r) => r.status !== "cancelled").map(brief),
@@ -796,6 +825,7 @@ export const getToday = op({
         reservationsChanged: modified,
         reservationsUnmapped: unmapped,
         nightsRefusedByChannel: sync.failedCells + sync.conflictedCells,
+        staysToReport: registrations.filter((s) => TO_REPORT.has(s.state)).length,
       },
     };
   },
@@ -809,17 +839,51 @@ export const OPS: readonly Op[] = [
   setPrices,
   setAvailability,
   setMinStay,
+  listPriceSuggestions,
+  explainPrice,
+  getPriceHistory,
+  applyPriceSuggestions,
+  setSmartPricing,
+  getChannelPrices,
+  setChannelMarkup,
+  listOpportunities,
+  applyOpportunitiesOp,
+  dismissOpportunities,
+  listCombinedListings,
+  setCombinedListing,
   listReservations,
   getReservation,
   createReservation,
   cancelReservation,
+  listQuotes,
+  createQuote,
+  updateQuote,
+  listDoubleBookings,
+  getStayExtras,
+  addStayExtra,
+  listExtraRequests,
+  answerExtraRequest,
+  listPaymentRequests,
+  requestPayment,
+  getCheckIn,
+  sendCheckInLink,
+  letGuestInOp,
+  listRegistrations,
+  markRegistrationSent,
+  listCleans,
+  assignCleanOp,
+  listCleaners,
   listConversations,
   readConversation,
   sendMessage,
   addNote,
+  getAutopilot,
+  setAutopilot,
   listReviews,
   replyToReview,
   listChannels,
+  listCalendarLinks,
+  addCalendarLink,
   getSyncHealth,
   connectAirbnb,
   listAirbnbListings,

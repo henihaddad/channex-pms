@@ -1,6 +1,8 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Card, SectionTitle, SubmitButton, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
+import { clock, instant } from "@/lib/format";
 import { guard } from "@/server/guard";
+import { dayHere } from "@/server/today";
 import { InstallForm } from "./install-form";
 import { loadPlugins, retryDeliveriesAction, setPluginEnabledAction } from "./plugins.actions";
 
@@ -11,7 +13,11 @@ export async function generateMetadata() {
 
 /** Plugins (spec 12 §12.7, ADR-0004): install with an explicit permission grant, enable, retry, watch deliveries. */
 export default async function PluginsPage() {
-  const t = await getTranslations("plugins");
+  const [t, locale, { zone }] = await Promise.all([
+    getTranslations("plugins"),
+    getLocale(),
+    dayHere(),
+  ]);
   const { plugins, deliveries } = await guard(() => loadPlugins());
   return (
     <div className="space-y-6">
@@ -35,7 +41,7 @@ export default async function PluginsPage() {
                 <span className="text-xs">
                   {p.enabled ? t("enabled") : t("disabled")}
                   {p.breakerOpenUntil
-                    ? ` · ${t("breaker", { time: p.breakerOpenUntil.slice(11, 16) })}`
+                    ? ` · ${t("breaker", { time: clock(instant(p.breakerOpenUntil), zone, locale) })}`
                     : ""}
                 </span>
               </div>

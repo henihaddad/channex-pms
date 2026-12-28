@@ -60,6 +60,7 @@ export default async function IntegrationsPage({
   const { configured, usage, channexEnv } = await guard(() => loadIntegrations());
   const inUse: Record<string, boolean | undefined> = {
     channex: usage.channelConnections > 0,
+    ical: usage.calendarLinks > 0,
     booking_engine: usage.bookingSites > 0,
     pricing: usage.rateImports > 0,
     plugins: usage.plugins > 0,
@@ -114,7 +115,11 @@ export default async function IntegrationsPage({
         ) : null}
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[13px]">
           {action ? (
-            <Link href={action.href} className="font-semibold text-accent hover:underline">
+            <Link
+              href={action.href}
+              closed="gone"
+              className="font-semibold text-accent hover:underline"
+            >
               {action.label}
             </Link>
           ) : null}

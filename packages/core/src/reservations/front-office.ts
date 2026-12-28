@@ -1,5 +1,6 @@
 import { LocalDate } from "../shared/local-date.js";
 import type { RevisionDiff } from "./types.js";
+import { byCharacter } from "../shared/text.js";
 
 /**
  * How a reservation reads at the front office (spec 08 §8.1, §8.2): the status, the balance and
@@ -7,9 +8,16 @@ import type { RevisionDiff } from "./types.js";
  * and the guest list say the same thing about the same booking.
  */
 
-/** Who owes what. `ota`: the channel collected and nothing is owed here; `none`: nothing charged. */
+/**
+ * Who owes what. `ota`: the channel collected and nothing is owed here; `credit`: the guest paid
+ * more than they owe, so something goes back to them; `none`: nothing charged.
+ */
 export type BalanceState =
-  { kind: "ota" } | { kind: "paid" } | { kind: "due"; dueMinor: number } | { kind: "none" };
+  | { kind: "ota" }
+  | { kind: "paid" }
+  | { kind: "due"; dueMinor: number }
+  | { kind: "credit"; creditMinor: number }
+  | { kind: "none" };
 
 export interface BalanceInput {
   status: string;
@@ -20,7 +28,7 @@ export interface BalanceInput {
   roomChargesMinor: number;
   /** Every other folio line: extras, cleaning, tourist tax, fees, adjustments. */
   otherChargesMinor: number;
-  /** Captured minus refunded payments. */
+  /** What came in less what went back (`paidOf`). */
   paidMinor: number;
 }
 
@@ -39,7 +47,10 @@ export function bookingBalance(i: BalanceInput): BalanceState {
         : Math.max(i.totalMinor, i.roomChargesMinor);
   const due = room + i.otherChargesMinor - i.paidMinor;
   if (due > 0) return { kind: "due", dueMinor: due };
-  if (i.paymentCollect === "ota" && i.status !== "cancelled") return { kind: "ota" };
+  // on a stay the channel collected, a payment here is its payout written down: nobody's to have back
+  if (i.paymentCollect === "ota")
+    return i.status === "cancelled" ? { kind: "none" } : { kind: "ota" };
+  if (due < 0) return { kind: "credit", creditMinor: -due };
   if (i.paidMinor > 0) return { kind: "paid" };
   return { kind: "none" };
 }
@@ -85,27 +96,6 @@ export function stayPhase(today: string, arrival: string, departure: string): St
   if (t.isBefore(d)) return { kind: "in_house", nightsLeft: t.daysUntil(d) };
   if (t.equals(d)) return { kind: "departs_today" };
   return { kind: "departed", daysAgo: d.daysUntil(t) };
-}
-
-/** The online check-in form (spec 10 §10.6): done, short of guests, or not started. */
-export type CheckinFormState =
-  | { kind: "done"; listed: number }
-  | { kind: "missing_guests"; missing: number; listed: number }
-  | { kind: "not_started"; listed: 0 };
-
-/**
- * A saved form with no names on it still lists the person who booked: they filled it in.
- * Everyone else the booking expects has to be named for the registration.
- */
-export function checkinFormState(i: {
-  completedAt: string | null;
-  guestsListed: number;
-  guestsExpected: number;
-}): CheckinFormState {
-  if (!i.completedAt) return { kind: "not_started", listed: 0 };
-  const listed = Math.max(1, i.guestsListed);
-  const missing = Math.max(0, i.guestsExpected - listed);
-  return missing > 0 ? { kind: "missing_guests", missing, listed } : { kind: "done", listed };
 }
 
 /**
@@ -165,7 +155,7 @@ export function spreadTotal(
   nightly: Readonly<Record<string, number>>,
   totalMinor: number,
 ): Record<string, number> {
-  const dates = Object.keys(nightly).sort();
+  const dates = Object.keys(nightly).sort(byCharacter);
   if (dates.length === 0) return {};
   const base = dates.reduce((a, d) => a + Math.max(0, nightly[d] ?? 0), 0);
   const out: Record<string, number> = {};

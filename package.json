@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "turbo run dev",
+    "dev": "node scripts/with-env.mjs turbo run dev --filter=@pms/web --filter=@pms/worker --env-mode=loose",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
@@ -20,7 +20,8 @@
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
     "test:integration": "turbo run test:integration",
-    "db:migrate": "turbo run db:migrate"
+    "db:migrate": "node scripts/with-env.mjs turbo run db:migrate --env-mode=loose",
+    "showcase": "node scripts/with-env.mjs turbo run showcase --filter=@pms/testkit --env-mode=loose --ui=stream --output-logs=new-only --log-prefix=none --"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260902.1",
@@ -34,7 +35,7 @@
     "turbo": "^2.10.12",
     "typescript": "^5",
     "typescript-eslint": "^8.69.0",
-    "wrangler": "^4.128.0"
+    "wrangler": "^4.164.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -42,6 +43,9 @@
       "msgpackr-extract",
       "unrs-resolver",
       "workerd"
-    ]
+    ],
+    "overrides": {
+      "ws@>=8.0.0 <8.23.0": "^8.23.4"
+    }
   }
 }

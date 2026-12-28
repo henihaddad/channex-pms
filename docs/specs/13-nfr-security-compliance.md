@@ -19,6 +19,7 @@ permanently, so this spec is a gate, not a wish list.
 | Availability integrity | Overbooking via race conditions | Per-property serialised pushes, keep-back buffers, holds during checkout, overbooking alerts |
 | Audit log | Tampering to hide an action | Append-only, per-org hash chain, no update/delete grants |
 | Webhook endpoint | Forged bookings, replay, DoS | Path token + secret header, IP allowlist, size limits, pull-authoritative-state, dedupe |
+| Addresses a host types (calendars of other sites) | Our server made to fetch from a private network, or an answer without an end | Checked for what the address says and for where every connection leads, redirects included; ten seconds, two megabytes; sealed ([06 §6.7a](./06-inventory-and-rates.md#67a-calendar-links-with-sites-that-have-no-connection), LINK-2) |
 | Tenant isolation | One customer reading another's data | RLS + tenant-scoped repositories + CI cross-tenant tests + prefixed storage keys |
 | Availability of service | DoS, provider outage, queue saturation | Rate limits, circuit breakers, priority lanes, graceful degradation |
 
@@ -62,7 +63,9 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 - **PRIV-1** PII is encrypted at rest with per-tenant keys; keys are managed by a
   KMS in SaaS mode and by an operator-supplied master key when self-hosted.
 - **PRIV-2** PII never appears in logs, traces, error reports, or analytics
-  payloads. A CI check greps log/telemetry calls for known-sensitive field names.
+  payloads. A CI check greps log/telemetry calls for known-sensitive field names. An error of the
+  database keeps the statement, the code and the constraint, and loses the values that were given
+  to it before it leaves `packages/db`.
 - **PRIV-3** Non-production environments use synthetic data. Copying production
   data into staging is prohibited by policy and by tooling.
 - **PRIV-4** Any AI feature is opt-in per property, discloses where data is sent,
@@ -75,10 +78,14 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | Booking + revisions (financial core) | 7 years | Usually a legal minimum for tax. |
 | Guest PII on bookings | 25 months after departure, then pseudonymised | Configurable per jurisdiction. |
 | Message bodies + attachments | 25 months after departure | Metadata retained for aggregates. |
-| ID / registration documents | Statutory minimum for the jurisdiction, else 30 days | Off unless required. |
+| Answers of the online check-in (identity, address, contact) | What the country's law sets: Portugal 1 year, Spain 3 years, France 6 months, Italy until the file was sent; else 30 days after departure | Asked only where required ([10 §10.6a](./10-booking-engine.md#106a-online-check-in)); never a copy of a document. The day, the number of people and the file number of the report stay. |
+| Photos of a clean | 90 days; those of an open problem until it is solved | Made smaller on the phone, without place or camera ([08 §8.7](./08-operations-and-turnover.md#87-the-cleaner-app), OPS-8). Longer than any site gives a guest or a host to complain. |
+| Receipts of owner expenses | 7 years, with the statement they belong to | The paper behind a line of a statement ([17 §17.3](./17-owner-management.md#173-expenses), EXP-3). |
+| Signed house rules (text, name, signature, time, address of the device) | With the booking they belong to | The proof of what was agreed; sealed like guest PII. |
 | Payment instrument metadata | Per Channex/OTA window, typically days | Purged aggressively. |
 | Audit log | 2 years (7 for financial and security events) | Append-only. |
-| ARI history | 13 months | Enough for YoY comparison. |
+| ARI history (`rate_change`, the price history of a night) | 13 months | Enough for YoY comparison. |
+| What a phone rang for (`phone_notice`), and browsers that were signed out | 30 days | Ids, never a guest's name or words ([09 §9.13](./09-messaging-and-inbox.md#913-on-the-phone), RING-7). |
 | Inbound webhook payloads | 90 days | Debugging window. |
 | Provider call logs (redacted) | 30 days | |
 | Backups | 35 days PITR | Erasure requests are re-applied after any restore, tracked as a task. |
@@ -86,17 +93,21 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 ## 13.5 Application security
 
 - OWASP ASVS L2 as the baseline; the OWASP Top 10 covered by explicit tests.
-- Argon2id password hashing, TOTP 2FA, breached-password checks, account lockout
+- Argon2id password hashing, TOTP 2FA with recovery codes that are stored as hashes
+  ([02 §2.6a](./02-personas-and-rbac.md#26a-your-account)), breached-password checks, account lockout
   with backoff, secure session cookies (`HttpOnly`, `Secure`, `SameSite=Lax`).
 - Strict CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy`, subresource
   integrity on the widget; CSRF protection on cookie-authenticated routes.
 - Input validation on every boundary via a shared schema library; output encoding by
-  default in the view layer.
+  default in the view layer. Text that somebody typed or pasted is read in time proportional
+  to its length: no regular expression that goes back over it.
 - Parameterised queries only; no string-built SQL, enforced by lint.
 - File uploads: type and size limits, malware scanning, stored off the app domain,
   served via short-lived signed URLs, never executed.
 - Secrets in environment or a secret manager — never in the repo. Pre-commit and CI
-  secret scanning. Documented rotation for every credential type.
+  secret scanning. Documented rotation for every credential type. A value that only looks like
+  a secret (the Wi-Fi password of a made-up home, the example of an RFC) is listed in
+  `.gitleaks.toml` with what it is.
 - Dependencies: lockfiles, automated update PRs, CVE gating in CI, an SBOM
   published per release, and signed release artefacts.
 - SAST on every PR; DAST against staging on a schedule.
@@ -114,6 +125,7 @@ sub-processor list, records-of-processing documentation, and a data-flow diagram
 | RTO | ≤ 1 hour |
 | Booking loss | **Zero tolerance.** Any confirmed loss is a P0 with a public post-mortem. |
 | Degraded-mode behaviour | Local edits and check-ins continue during a provider outage; queues drain on recovery |
+| Restart of the database | The web app and the worker keep running: a lost connection fails the transaction that was using it, and the next query opens another |
 
 Backups nightly plus continuous WAL; restores tested quarterly and documented for
 self-hosters. Failure injection for provider outages and Redis loss is part of CI
@@ -146,11 +158,30 @@ managed Postgres).
   ([06 §6.2](./06-inventory-and-rates.md#62-the-calendar-grid)).
 - i18n from day one: externalised strings, ICU pluralisation, locale-aware dates,
   numbers and currencies, RTL layout support, and per-user locale independent of
-  property locale. An interface language is offered only once its catalogue is complete:
+  property locale: a browser starts in its own language, the header changes it, and the account
+  keeps the one somebody signed in with or chose last, because mails to the team come in it
+  ([09 §9.12](./09-messaging-and-inbox.md#912-team-notices-and-emails)). An interface language is offered only once its catalogue is complete:
   today English, French and Arabic; Spanish and Portuguese stay as drafts (2026-11-23).
-  Single-key shortcuts can be switched off per device (WCAG 2.1.4).
+  Single-key shortcuts can be switched off per device (WCAG 2.1.4). French typography (the space
+  that must not break before a colon, a question mark or a closing guillemet) is added when the
+  catalogue is loaded, so translators write plain spaces.
+  - A date inside a sentence is written out ("Friday 14 November"), because a French short form ends
+    in a full stop; the first of a month is "1er" in French, in mails, papers and pages alike.
+  - A listing is one word in each language ("logement", "الوحدة"); an amenity a host typed is shown in
+    the guest's language when it is one of the usual ones, otherwise as it was typed.
+  - Arabic counts have all their forms (one, two, few, many). Amounts, hours, phone numbers and
+    addresses keep their own direction inside an Arabic line, fields for them are typed left to right,
+    and a text area follows the language that is written in it.
+- Messages to guests write days, hours, amounts and addresses the way a person would in the language
+  of the message ("lundi 12 octobre à 15:00", "412,50 €"), never as stored.
 - Housekeeping and front-desk surfaces are usable one-handed on a phone, with large
   touch targets and offline tolerance.
+- No page is wider than a phone. A table with a few columns shows each row as a small card there
+  (`DataTable stack`); one with many numbers scrolls sideways inside its frame.
+- Every page has one `<main>`, a page that refuses somebody or doesn't exist too: a screen reader jumps
+  to the main part of a page, and finds one.
+- An address that is cut off or mistyped answers "this page doesn't exist" (404), never an error;
+  a guest's page does not send them to the console's sign-in.
 - Every error message states what happened, why, and what to do next, and carries a
   trace ID.
 
@@ -158,11 +189,12 @@ managed Postgres).
 
 Not glamorous, and a genuine reason properties abandon software:
 
-- **Guest registration / police reporting** — several countries (Italy Alloggiati,
-  Spain SES/Hospedajes, Portugal SEF/AIMA, Greece, Croatia eVisitor) require guest
-  data submission on arrival. Modelled as **plugins** implementing a
-  `GuestRegistrationProvider` port so jurisdictions can be added without touching
-  core.
+- **Guest registration / police reporting**: Portugal (SIBA), Spain (SES.Hospedajes), Italy
+  (Alloggiati Web) and France (the police form) are built in: guests answer online, the host gets
+  the authority's file or the sheet to sign ([10 §10.6a](./10-booking-engine.md#106a-online-check-in)).
+  The host uploads the file; sending it directly needs the host's own access to the authority's web
+  service and stays a **plugin** behind a `GuestRegistrationProvider` port, as do further countries
+  such as Greece and Croatia (eVisitor).
 - **Tourist / city tax** — per-jurisdiction rules (per person per night, age
   exemptions, seasonal caps) as configurable tax logic.
 - **Fiscal invoicing** — gapless sequential numbering, credit notes, and hooks for

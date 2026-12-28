@@ -12,6 +12,7 @@ import {
   type RestrictionEntry,
   type RestrictionValues,
   DEFAULT_BATCH_LIMITS,
+  inForce,
 } from "@pms/core";
 import { buildAvailabilityBatch, buildRestrictionBatch } from "../batch/build.js";
 import { expandDates } from "../batch/dates.js";
@@ -33,7 +34,7 @@ export interface PushContext {
   verifySampleRate?: number;
   /**
    * The property-local date. Channex refuses past dates on /restrictions (docs: ari; on staging
-   * it moves `date_from` to today with a warning), so cells before it are not pushed.
+   * it moves `date_from` to today with a warning), so cells before it are settled, not pushed.
    */
   today?: string;
   /** Rate plan id → currency, for parsing read-back rates in the plan's exponent. */
@@ -71,8 +72,15 @@ export async function pushProperty(ctx: PushContext): Promise<PushSummary> {
     summary.skipped = "breaker_open";
     throw new RetryLater(30_000, "circuit breaker open");
   }
-  const loaded = await ctx.store.loadPending(ctx.propertyId);
-  const pending = ctx.today ? await dropPast(ctx, loaded, ctx.today) : loaded;
+  if (ctx.today) {
+    const over = await ctx.store.settlePast(ctx.propertyId, ctx.today);
+    if (over > 0)
+      ctx.log?.info(
+        { propertyId: ctx.propertyId, cells: over, today: ctx.today },
+        "ari.push.past_nights",
+      );
+  }
+  const pending = await ctx.store.loadPending(ctx.propertyId);
   if (pending.rate.length === 0 && pending.availability.length === 0) {
     summary.skipped = "nothing_pending";
     return summary;
@@ -121,45 +129,6 @@ export async function pushProperty(ctx: PushContext): Promise<PushSummary> {
 }
 
 type Entry = AvailabilityEntry | RestrictionEntry;
-
-export const PAST_DATE_REASON = "past date: the channel manager only takes today and later";
-
-/** Cells before the property's today fail with a reason instead of going out (docs: ari, "Past dates are not allowed"). */
-async function dropPast(
-  ctx: PushContext,
-  pending: Awaited<ReturnType<AriCellStore["loadPending"]>>,
-  today: string,
-): Promise<typeof pending> {
-  const past: CellOutcome[] = [
-    ...pending.rate
-      .filter((c) => c.date < today)
-      .map((c): CellOutcome => ({
-        kind: "rate",
-        ratePlanId: c.ratePlanId,
-        date: c.date,
-        version: c.version,
-        status: "failed",
-        reason: PAST_DATE_REASON,
-      })),
-    ...pending.availability
-      .filter((c) => c.date < today)
-      .map((c): CellOutcome => ({
-        kind: "availability",
-        roomTypeId: c.roomTypeId,
-        date: c.date,
-        version: c.version,
-        status: "failed",
-        reason: PAST_DATE_REASON,
-      })),
-  ];
-  if (past.length === 0) return pending;
-  await ctx.store.applyOutcomes(ctx.propertyId, past);
-  ctx.log?.warn({ propertyId: ctx.propertyId, cells: past.length, today }, "ari.push.past_dates");
-  return {
-    rate: pending.rate.filter((c) => c.date >= today),
-    availability: pending.availability.filter((c) => c.date >= today),
-  };
-}
 
 const REFERENCE_RETRY_MS = 15_000;
 
@@ -312,16 +281,18 @@ export async function verify(ctx: PushContext, dateFrom: string, dateTo: string)
     snapshot.restrictions.map((r) => ({
       ratePlanId: r.ratePlanId,
       date: r.date,
-      values: stripUndefined<RestrictionValues>({
-        rate: r.rate,
-        minStay: r.minStay,
-        minStayArrival: r.minStayArrival,
-        minStayThrough: r.minStayThrough,
-        maxStay: r.maxStay,
-        closedToArrival: r.closedToArrival,
-        closedToDeparture: r.closedToDeparture,
-        stopSell: r.stopSell,
-      }),
+      values: inForce(
+        stripUndefined<RestrictionValues>({
+          rate: r.rate,
+          minStay: r.minStay,
+          minStayArrival: r.minStayArrival,
+          minStayThrough: r.minStayThrough,
+          maxStay: r.maxStay,
+          closedToArrival: r.closedToArrival,
+          closedToDeparture: r.closedToDeparture,
+          stopSell: r.stopSell,
+        }),
+      ),
     })),
     snapshot.availability,
   );
@@ -361,10 +332,14 @@ export async function verify(ctx: PushContext, dateFrom: string, dateTo: string)
   return conflicted.length;
 }
 
-/** The desired values a read-back can confirm: `rates` never comes back, so it is not compared. */
+/**
+ * The desired values a read-back can confirm: `rates` never comes back, so it is not compared. The
+ * mirror answers with every rule, also those nobody set (docs: ari), so both sides are compared by
+ * what they mean: comparing them as written would call every night of the calendar a difference.
+ */
 function verifiable(v: RestrictionValues): RestrictionValues {
   const { rates: _rates, ...rest } = v;
-  return rest;
+  return inForce(rest);
 }
 
 function stripUndefined<T extends object>(o: { [K in keyof T]: T[K] | undefined }): T {

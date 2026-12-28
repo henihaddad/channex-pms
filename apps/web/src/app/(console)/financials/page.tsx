@@ -3,10 +3,11 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { channelBucket } from "@pms/core";
 import { Card, DataTable, LinkButton, PageHeader, SectionTitle, Stat } from "@/components/ui";
 import { BUCKET_COLOR, Legend, StackedBars, amounts } from "@/components/finance";
-import { channelLabel, dayMonth, money } from "@/lib/format";
+import { channelLabel, dayMonth, money, percent, signed } from "@/lib/format";
 import { guard } from "@/server/guard";
 import { loadFinancialOverview, loadFinancials } from "./financials.actions";
 import { TransactionsTable } from "./transactions-table";
+import { WhoAndWhere } from "./who";
 
 export async function generateMetadata() {
   const t = await getTranslations("financials");
@@ -72,7 +73,11 @@ export default async function FinancialsPage() {
             change === null
               ? t("revenueMtdHint")
               : t("vsSameDays", {
-                  change: `${change >= 0 ? "+" : ""}${String(change)}%`,
+                  change: signed(
+                    change >= 0 ? "+" : "−",
+                    percent(Math.abs(change), { ratio: false, locale }),
+                    locale,
+                  ),
                   month: monthName(prevMonthOf(o.month), locale),
                 })
           }
@@ -105,7 +110,7 @@ export default async function FinancialsPage() {
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(300px,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(300px,1fr)]">
         <div className="flex min-w-0 flex-col gap-5">
           <Card
             title={t("revenueByMonth")}
@@ -185,9 +190,13 @@ export default async function FinancialsPage() {
               </ul>
             )}
             {o.balanceDueCount > o.balanceDueRows.length ? (
-              <p className="mt-2 text-xs text-muted">
-                {t("andMore", { n: o.balanceDueCount - o.balanceDueRows.length })}
-              </p>
+              <Link
+                href="/reservations?view=balance_due"
+                className="mt-3 inline-block text-[13px] font-semibold text-accent hover:underline"
+                data-testid="balance-due-all"
+              >
+                {t("seeAllN", { n: o.balanceDueCount })}
+              </Link>
             ) : null}
           </Card>
 
@@ -236,14 +245,15 @@ export default async function FinancialsPage() {
 
       <SectionTitle>{t("waiting")}</SectionTitle>
       <p className="-mt-4 max-w-[640px] text-sm text-muted">{t("lead")}</p>
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
         <Card title={t("statementsToApprove")} description={t("statementsToApproveHint")}>
           <DataTable
             testId="statements-to-approve"
+            stack
             columns={[t("owner"), t("period"), { label: t("net"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.statementsToApprove.map((s) => [
-              s.owner,
+              <WhoAndWhere key="who" who={s.owner} where={[s.property]} />,
               monthName(s.period, locale, "long"),
               fmt(s.netMinor, s.currency),
               <Link
@@ -260,10 +270,11 @@ export default async function FinancialsPage() {
         <Card title={t("statementsToSend")} description={t("statementsToSendHint")}>
           <DataTable
             testId="statements-to-send"
+            stack
             columns={[t("owner"), t("period"), { label: t("net"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.statementsToSend.map((s) => [
-              s.owner,
+              <WhoAndWhere key="who" who={s.owner} where={[s.property]} />,
               monthName(s.period, locale, "long"),
               fmt(s.netMinor, s.currency),
               <Link
@@ -280,13 +291,19 @@ export default async function FinancialsPage() {
         <Card title={t("payoutsToRecord")} description={t("payoutsToRecordHint")}>
           <DataTable
             testId="payouts-to-record"
+            stack
             columns={[t("owner"), t("state"), { label: t("amount"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.payoutsToRecord.map((p) => [
-              p.owner,
+              <WhoAndWhere key="who" who={p.owner} where={[p.property]} />,
               t(`payoutState.${p.state}`),
               fmt(p.amountMinor, p.currency),
-              <Link key={p.id} href="/owners/payouts" className="text-accent hover:underline">
+              <Link
+                key={p.id}
+                href="/owners/payouts"
+                closed="gone"
+                className="text-accent hover:underline"
+              >
                 {t("open")}
               </Link>,
             ])}
@@ -296,6 +313,7 @@ export default async function FinancialsPage() {
         <Card title={t("expensesToApprove")} description={t("expensesToApproveHint")}>
           <DataTable
             testId="expenses-to-approve"
+            stack
             columns={[t("property"), t("what"), { label: t("amount"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
             rows={d.expensesToApprove.map((e) => [
@@ -312,8 +330,9 @@ export default async function FinancialsPage() {
         <Card title={t("instalmentsDue")} description={t("instalmentsDueHint")}>
           <DataTable
             testId="instalments-due"
+            stack
             columns={[
-              t("reference"),
+              { label: t("guest"), className: "sm:min-w-36" },
               t("due"),
               { label: t("amount"), align: "end" },
               t("attempts"),
@@ -321,16 +340,50 @@ export default async function FinancialsPage() {
             ]}
             empty={t("nothingWaiting")}
             rows={d.instalmentsDue.map((i) => [
-              i.reference,
+              <WhoAndWhere key="who" who={i.guest ?? i.reference} where={[i.property]} />,
               dayMonth(i.dueOn, locale),
               fmt(i.amountMinor, i.currency),
               String(i.attempts),
               <Link
                 key={i.id}
-                href="/financials/payment-rules"
+                href={`/reservations/${i.bookingId}#payment-links`}
                 className="text-accent hover:underline"
               >
-                {t("rules")}
+                {t("open")}
+              </Link>,
+            ])}
+          />
+        </Card>
+
+        <Card title={t("paymentLinks")} description={t("paymentLinksHint")}>
+          <DataTable
+            testId="payment-links-waiting"
+            stack
+            columns={[
+              { label: t("guest"), className: "sm:min-w-36" },
+              t("what"),
+              { label: t("amount"), align: "end" },
+              t("state"),
+              actionsCol,
+            ]}
+            empty={t("nothingWaiting")}
+            rows={d.paymentLinks.map((r) => [
+              <WhoAndWhere key="who" who={r.guest ?? r.reference} where={[r.property]} />,
+              <bdi key="for">{r.label ?? t("wholeBalance")}</bdi>,
+              fmt(r.amountMinor, r.currency),
+              <span key="state" className="whitespace-nowrap">
+                {r.seenOn
+                  ? t("linkOpened", { day: dayMonth(r.seenOn, locale) })
+                  : r.sentOn
+                    ? t("linkSent", { day: dayMonth(r.sentOn, locale) })
+                    : t("linkMade")}
+              </span>,
+              <Link
+                key={r.id}
+                href={`/reservations/${r.bookingId}#payment-links`}
+                className="text-accent hover:underline"
+              >
+                {t("open")}
               </Link>,
             ])}
           />
@@ -339,19 +392,24 @@ export default async function FinancialsPage() {
         <Card title={t("unpaidFolios")} description={t("unpaidFoliosHint")}>
           <DataTable
             testId="unpaid-folios"
-            columns={[t("reference"), { label: t("balance"), align: "end" }, actionsCol]}
+            stack
+            columns={[t("guest"), t("gone"), { label: t("balance"), align: "end" }, actionsCol]}
             empty={t("nothingWaiting")}
-            rows={d.unpaidFolios.map((f) => [
-              f.reference,
-              fmt(f.balanceMinor, f.currency),
-              <Link
-                key={f.bookingId}
-                href={`/reservations/${f.bookingId}`}
-                className="text-accent hover:underline"
-              >
-                {t("open")}
-              </Link>,
-            ])}
+            rows={d.unpaidFolios
+              // the rest is not late: whoever still comes, or is still here, stands under "Balance due"
+              .filter((f) => f.departure <= o.today)
+              .map((f) => [
+                <WhoAndWhere key="who" who={f.guest ?? f.reference} where={[f.property]} />,
+                dayMonth(f.departure, locale),
+                fmt(f.balanceMinor, f.currency),
+                <Link
+                  key={f.bookingId}
+                  href={`/reservations/${f.bookingId}#payment-links`}
+                  className="text-accent hover:underline"
+                >
+                  {t("askForIt")}
+                </Link>,
+              ])}
           />
         </Card>
       </div>

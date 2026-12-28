@@ -1,3 +1,5 @@
+import { dayHere } from "@/server/today";
+import { May } from "@/components/doors";
 import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { TaskRow } from "@pms/db";
@@ -5,6 +7,7 @@ import {
   Card,
   Chip,
   cn,
+  DataTable,
   EmptyState,
   LinkButton,
   PageHeader,
@@ -15,7 +18,8 @@ import {
 import { OperationsPreview } from "@/components/previews";
 import { guard } from "@/server/guard";
 import { currentSession } from "@/server/session";
-import { day } from "@/lib/format";
+import { clock, day, fromTo } from "@/lib/format";
+import { isDay } from "@/lib/from-address";
 import {
   assignTaskAction,
   loadWeekBoard,
@@ -33,7 +37,6 @@ const shift = (iso: string, n: number) => {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
-const todayIso = () => new Date().toISOString().slice(0, 10);
 const VIEWS = ["board", "list", "cleaner"] as const;
 type View = (typeof VIEWS)[number];
 type Tone = "warning" | "default" | "info" | "success";
@@ -57,8 +60,8 @@ export default async function OperationsPage({
   searchParams: Promise<{ date?: string; view?: string }>;
 }) {
   const { date: qd, view: qv } = await searchParams;
-  const today = todayIso();
-  const from = qd ?? today;
+  const { today } = await dayHere();
+  const from = isDay(qd) ? qd : today;
   const view: View = VIEWS.includes(qv as View) ? (qv as View) : "board";
   const t = await getTranslations("operations");
   const tb = await getTranslations("operations.board");
@@ -75,14 +78,20 @@ export default async function OperationsPage({
     (x) => x.state !== "inspected" && x.state !== "done",
   ).length;
   const openIssues = w.issues.filter((i) => i.state !== "closed");
+  const cleaners = w.people.filter((p) => p.cleans);
   const title = (x: TaskRow) =>
     x.unitName && x.unitName !== x.propertyTitle
       ? `${x.propertyTitle} · ${x.unitName}`
       : x.propertyTitle;
   const what = (x: TaskRow) =>
-    `${tb(`type.${x.type}`)} · ${x.windowFrom}${x.isSameDay ? ` → ${x.windowTo}` : ""}${
+    `${tb(`type.${x.type}`)} · ${x.isSameDay ? fromTo(x.windowFrom, x.windowTo, locale).replaceAll(" ", "\u00a0") : x.windowFrom}${
       x.type === "inspection" && x.arrivalTime ? ` ${tb("arrival", { time: x.arrivalTime })}` : ""
     }`;
+  // the home is free: the clean can start before its window does
+  const left = (x: TaskRow) =>
+    x.guestsLeftAt && !["done", "inspected"].includes(x.state)
+      ? tb("guestsLeft", { time: clock(x.guestsLeftAt, x.timezone, locale) })
+      : null;
   const href = (p: Record<string, string>) => {
     const q = new URLSearchParams({
       ...(qd ? { date: qd } : {}),
@@ -94,42 +103,49 @@ export default async function OperationsPage({
     return `/operations${s ? `?${s}` : ""}`;
   };
 
-  const assignForm = (x: TaskRow) => (
-    <form action={assignTaskAction} className="mt-2 flex items-center gap-1">
-      <input type="hidden" name="taskId" value={x.id} />
-      <Select
-        name="assigneeId"
-        defaultValue={x.assigneeId ?? ""}
-        testId="assignee"
-        size="sm"
-        aria-label={tb("cleaner")}
-      >
-        <option value="">{t("unassigned")}</option>
-        {session ? <option value={session.userId}>{t("me")}</option> : null}
-        {w.members.map((m) => (
-          <option key={m.userId} value={m.userId}>
-            {m.name} ({m.crewName})
-          </option>
-        ))}
-      </Select>
-      <SubmitButton variant="secondary" size="sm">
-        {t("assign")}
-      </SubmitButton>
-      {x.state === "done" ? (
-        <button
-          formAction={taskStateAction}
-          name="state"
-          value="inspected"
-          className="text-xs font-semibold text-accent hover:underline pointer-coarse:min-h-11"
-        >
+  const inspectForm = (x: TaskRow) => (
+    <May do="turnover:update">
+      <form action={taskStateAction} className="mt-2">
+        <input type="hidden" name="taskId" value={x.id} />
+        <input type="hidden" name="state" value="inspected" />
+        <SubmitButton variant="secondary" size="sm">
           {t("inspect")}
-        </button>
-      ) : null}
-    </form>
+        </SubmitButton>
+      </form>
+    </May>
+  );
+  const assignForm = (x: TaskRow) => (
+    <May do="turnover:assign">
+      <form
+        key={x.assigneeId ?? ""}
+        action={assignTaskAction}
+        className="mt-2 flex items-center gap-1"
+      >
+        <input type="hidden" name="taskId" value={x.id} />
+        <Select
+          name="assigneeId"
+          defaultValue={x.assigneeId ?? ""}
+          testId="assignee"
+          size="sm"
+          aria-label={tb("cleaner")}
+        >
+          <option value="">{t("unassigned")}</option>
+          {w.people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.id === session?.userId ? t("me") : p.name}
+            </option>
+          ))}
+        </Select>
+        <SubmitButton variant="secondary" size="sm">
+          {t("assign")}
+        </SubmitButton>
+      </form>
+    </May>
   );
 
   const card = (x: TaskRow) => {
     const s = status(x);
+    const cannot = x.assigneeId ? undefined : x.declined.at(-1);
     const escalation = w.escalations.find((e) => e.taskId === x.id);
     return (
       <div
@@ -142,13 +158,42 @@ export default async function OperationsPage({
         data-state={x.state}
       >
         <div className="flex items-start justify-between gap-2">
-          <span className="font-semibold">{title(x)}</span>
+          <Link
+            href={`/operations/cleans/${x.id}`}
+            className="min-w-0 font-semibold hover:underline"
+            data-testid="open-clean"
+          >
+            <bdi>{title(x)}</bdi>
+          </Link>
           <Chip size="sm" color={s.tone} className="shrink-0">
             {tb(`state.${s.key}`)}
           </Chip>
         </div>
         <p className="mt-1 text-sm text-muted">{what(x)}</p>
-        <p className="mt-1 text-sm">{x.assigneeName ?? t("unassigned")}</p>
+        {left(x) ? (
+          <Chip size="sm" color="success" className="mt-1.5" data-testid="guests-left">
+            {left(x)}
+          </Chip>
+        ) : null}
+        <p className="mt-1 text-sm">
+          <bdi>{x.assigneeName ?? t("unassigned")}</bdi>
+          {x.assigneeId && x.sequence ? (
+            <span className="text-muted"> · {tb("stop", { n: x.sequence })}</span>
+          ) : null}
+          {x.photoCount > 0 ? (
+            <span className="text-muted"> · {tb("photos", { n: x.photoCount })}</span>
+          ) : null}
+        </p>
+        {cannot ? (
+          <p className="mt-1 text-sm text-warning-soft-foreground" data-testid="cannot">
+            {tb("cannot", { name: cannot.name })}
+            {cannot.why ? (
+              <q className="block" dir="auto">
+                {cannot.why}
+              </q>
+            ) : null}
+          </p>
+        ) : null}
         {x.progress.some((p) => p.key.startsWith("restock:") && p.done) ? (
           <p className="mt-1 text-xs text-muted">
             {tb("restock", {
@@ -164,13 +209,17 @@ export default async function OperationsPage({
             {t("countdown", { minutes: Math.max(0, escalation.minutesLeft) })}
           </p>
         ) : null}
-        {!x.assigneeId || x.state === "done" ? (
+        {x.state === "done" ? (
+          inspectForm(x)
+        ) : x.state === "inspected" ? null : !x.assigneeId ? (
           assignForm(x)
         ) : (
-          <details className="mt-1 text-xs text-muted">
-            <summary className="cursor-pointer hover:text-foreground">{tb("change")}</summary>
-            {assignForm(x)}
-          </details>
+          <May do="turnover:assign">
+            <details className="mt-1 text-xs text-muted">
+              <summary className="cursor-pointer hover:text-foreground">{tb("change")}</summary>
+              {assignForm(x)}
+            </details>
+          </May>
         )}
       </div>
     );
@@ -199,7 +248,7 @@ export default async function OperationsPage({
           value={String(openIssues.length)}
           hint={
             openIssues[0]
-              ? `${openIssues[0].category} · ${openIssues[0].propertyTitle}`
+              ? tb("latestIssue", { home: `\u2068${openIssues[0].propertyTitle}\u2069` })
               : tb("noIssues")
           }
         />
@@ -216,13 +265,14 @@ export default async function OperationsPage({
         />
         <Stat
           label={tb("cleaners")}
-          value={String(w.cleaners.length)}
+          value={String(cleaners.length)}
+          href="/operations/cleaners"
           hint={
-            w.cleaners.length
-              ? `${w.cleaners
+            cleaners.length
+              ? `${cleaners
                   .slice(0, 3)
-                  .map((n) => n.split(" ")[0])
-                  .join(", ")}${w.cleaners.length > 3 ? `, +${w.cleaners.length - 3}` : ""}`
+                  .map((p) => p.name.split(" ")[0])
+                  .join(", ")}${cleaners.length > 3 ? `, +${cleaners.length - 3}` : ""}`
               : tb("noCleaners")
           }
         />
@@ -295,12 +345,14 @@ export default async function OperationsPage({
           <LinkButton href="/cleaner" variant="secondary" size="sm">
             {tb("cleanerPreview")}
           </LinkButton>
-          <form action={suggestRouteAction}>
-            <input type="hidden" name="date" value={from} />
-            <SubmitButton variant="secondary" size="sm">
-              {t("suggestRouting")}
-            </SubmitButton>
-          </form>
+          <May do="turnover:assign">
+            <form action={suggestRouteAction}>
+              <input type="hidden" name="date" value={from} />
+              <SubmitButton variant="secondary" size="sm">
+                {t("suggestRouting")}
+              </SubmitButton>
+            </form>
+          </May>
         </div>
       </div>
 
@@ -359,8 +411,15 @@ export default async function OperationsPage({
                       data-state={x.state}
                     >
                       <td className="py-2 pe-3 whitespace-nowrap">{day(x.date, locale)}</td>
-                      <td className="py-2 pe-3 font-medium">{title(x)}</td>
-                      <td className="py-2 pe-3 text-muted">{what(x)}</td>
+                      <td className="py-2 pe-3 font-medium">
+                        <Link href={`/operations/cleans/${x.id}`} className="hover:underline">
+                          <bdi>{title(x)}</bdi>
+                        </Link>
+                      </td>
+                      <td className="py-2 pe-3 text-muted">
+                        {what(x)}
+                        {left(x) ? ` · ${left(x)}` : ""}
+                      </td>
                       <td className="py-2 pe-3">{x.assigneeName ?? t("unassigned")}</td>
                       <td className="py-2">
                         <Chip size="sm" color={s.tone}>
@@ -396,9 +455,15 @@ export default async function OperationsPage({
                         data-state={x.state}
                       >
                         <span>
-                          <span className="font-medium">{title(x)}</span>
+                          <Link
+                            href={`/operations/cleans/${x.id}`}
+                            className="font-medium hover:underline"
+                          >
+                            <bdi>{title(x)}</bdi>
+                          </Link>
                           <span className="block text-xs text-muted">
                             {day(x.date, locale)} · {what(x)}
+                            {left(x) ? ` · ${left(x)}` : ""}
                           </span>
                         </span>
                         <Chip size="sm" color={s.tone} className="shrink-0">
@@ -418,64 +483,57 @@ export default async function OperationsPage({
       <Card
         title={tb("issuesTitle")}
         actions={
-          <LinkButton href="/maintenance" size="sm" variant="secondary">
-            {tb("reportIssue")}
-          </LinkButton>
+          <May do="maintenance:create">
+            <LinkButton href="/maintenance#report" size="sm" variant="secondary">
+              {tb("reportIssue")}
+            </LinkButton>
+          </May>
         }
       >
         {w.issues.length === 0 ? (
           <p className="text-sm text-muted">{tb("noIssues")}</p>
         ) : (
-          <div className="overflow-x-auto rounded-card border border-default">
-            <table className="w-full text-sm" data-testid="issues">
-              <thead className="bg-surface-secondary text-left text-xs text-muted">
-                <tr>
-                  <th className="px-3 py-2 font-medium">{tb("col.issue")}</th>
-                  <th className="px-3 py-2 font-medium">{tb("col.property")}</th>
-                  <th className="px-3 py-2 font-medium">{tb("col.reported")}</th>
-                  <th className="px-3 py-2 font-medium">{tb("col.assigned")}</th>
-                  <th className="px-3 py-2 font-medium">{tb("col.status")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {w.issues.map((i) => (
-                  <tr key={i.id} className="border-t border-default align-top">
-                    <td className="px-3 py-2">
-                      <Link href="/maintenance" className="font-medium hover:underline">
-                        {i.description}
-                      </Link>
-                      <span className="block text-xs text-muted">
-                        {tb(
-                          `via.${i.reportedVia === "guest" || i.reportedVia === "cleaner" || i.reportedVia === "owner" ? i.reportedVia : "staff"}`,
-                        )}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2">
-                      {i.unitName && i.unitName !== i.propertyTitle
-                        ? `${i.propertyTitle} · ${i.unitName}`
-                        : i.propertyTitle}
-                    </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
-                      {day(i.createdAt.slice(0, 10), locale)}
-                    </td>
-                    <td className="px-3 py-2">{i.assigneeName ?? t("unassigned")}</td>
-                    <td className="px-3 py-2">
-                      <Chip
-                        size="sm"
-                        color={
-                          i.state === "closed" ? "success" : i.state === "open" ? "warning" : "info"
-                        }
-                      >
-                        {tb(
-                          `issue.${i.state === "assigned" || i.state === "in_progress" || i.state === "closed" ? i.state : "open"}`,
-                        )}
-                      </Chip>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            testId="issues"
+            dense
+            stack
+            columns={[
+              tb("col.issue"),
+              tb("col.property"),
+              { label: tb("col.reported"), className: "whitespace-nowrap" },
+              tb("col.assigned"),
+              tb("col.status"),
+            ]}
+            rowKey={(_, n) => w.issues[n]!.id}
+            rows={w.issues.map((i) => [
+              <span key="what">
+                <Link href="/maintenance" className="font-medium hover:underline" dir="auto">
+                  {i.description}
+                </Link>
+                <span className="block text-xs text-muted">
+                  {tb(
+                    `via.${i.reportedVia === "guest" || i.reportedVia === "cleaner" || i.reportedVia === "owner" ? i.reportedVia : "staff"}`,
+                  )}
+                </span>
+              </span>,
+              <bdi key="where">
+                {i.unitName && i.unitName !== i.propertyTitle
+                  ? `${i.propertyTitle} · ${i.unitName}`
+                  : i.propertyTitle}
+              </bdi>,
+              day(i.createdOn, locale),
+              i.assigneeName ? <bdi key="who">{i.assigneeName}</bdi> : t("unassigned"),
+              <Chip
+                key="state"
+                size="sm"
+                color={i.state === "closed" ? "success" : i.state === "open" ? "warning" : "info"}
+              >
+                {tb(
+                  `issue.${i.state === "assigned" || i.state === "in_progress" || i.state === "closed" ? i.state : "open"}`,
+                )}
+              </Chip>,
+            ])}
+          />
         )}
       </Card>
     </div>

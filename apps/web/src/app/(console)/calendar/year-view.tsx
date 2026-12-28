@@ -8,7 +8,8 @@ import { withPermission } from "@/server/with-permission";
 import { CalendarViewSwitch } from "@/components/calendar-view";
 import type { CalendarLabels } from "@/components/calendar-labels";
 import { addDays, fmt, HATCH, mondayIndex } from "@/components/calendar-shared";
-import { money, percent } from "@/lib/format";
+import { May } from "@/components/doors";
+import { fromTo, money, percent } from "@/lib/format";
 import { removeSeasonAction } from "./calendar.actions";
 import { AddSeasonForm, PropertySelect } from "./year-forms";
 
@@ -56,12 +57,14 @@ export async function YearView({
   propertyId,
   properties,
   from: fromParam,
+  today,
   tipsCount,
   labels: L,
 }: {
   propertyId: string;
   properties: Array<{ id: string; title: string }>;
   from: string;
+  today: string;
   tipsCount: number;
   labels: CalendarLabels;
 }) {
@@ -94,7 +97,6 @@ export async function YearView({
     new Intl.DateTimeFormat(dateLocale, { day: "numeric", month: "short", timeZone: "UTC" }).format(
       new Date(`${iso}T00:00:00Z`),
     );
-  const today = new Date().toISOString().slice(0, 10);
   const q = (f: string) => `/calendar?view=year&propertyId=${propertyId}&from=${f}`;
 
   return (
@@ -118,6 +120,7 @@ export async function YearView({
         <span className="hidden text-muted xl:inline">{L.yearHint}</span>
         <Link
           href={`/calendar/settings?propertyId=${propertyId}`}
+          closed="gone"
           className="inline-flex h-[34px] items-center rounded-full border border-border bg-surface px-3 font-semibold"
         >
           {L.pricingSettings}
@@ -201,10 +204,18 @@ export async function YearView({
 
       <Card
         title={fmt(L.seasonsOf, { property: d.title })}
-        actions={<AddSeasonForm propertyId={propertyId} labels={L} from={from} />}
+        actions={
+          <May do="yield_rule:update">
+            <AddSeasonForm propertyId={propertyId} labels={L} from={from} />
+          </May>
+        }
       >
         {d.seasons.length === 0 ? (
-          <p className="text-sm text-muted">{L.seasonsEmpty}</p>
+          <p className="text-sm text-muted">
+            <May do="yield_rule:update" otherwise={L.seasonsNone}>
+              {L.seasonsEmpty}
+            </May>
+          </p>
         ) : (
           <Table>
             <THead>
@@ -234,24 +245,29 @@ export async function YearView({
                       </span>
                     </Td>
                     <Td>
-                      {s.ranges.map((r) => `${shortDate(r.from)} → ${shortDate(r.to)}`).join(" · ")}
+                      {s.ranges
+                        .map((r) => fromTo(shortDate(r.from), shortDate(r.to), locale))
+                        .join(" · ")}
                     </Td>
                     <Td>{money(p.weekdayMinor, d.currency, locale)}</Td>
                     <Td>{money(p.weekendMinor, d.currency, locale)}</Td>
                     <Td>{p.minStay ?? "—"}</Td>
                     <Td className="text-end">
                       {s.propertyId ? (
-                        <form action={removeSeasonAction}>
-                          <input type="hidden" name="propertyId" value={propertyId} />
-                          <input type="hidden" name="seasonId" value={s.id} />
-                          <SubmitButton
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`${L.remove} · ${s.name}`}
-                          >
-                            {L.remove}
-                          </SubmitButton>
-                        </form>
+                        <May do="yield_rule:update">
+                          {" "}
+                          <form action={removeSeasonAction}>
+                            <input type="hidden" name="propertyId" value={propertyId} />
+                            <input type="hidden" name="seasonId" value={s.id} />
+                            <SubmitButton
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`${L.remove} · ${s.name}`}
+                            >
+                              {L.remove}
+                            </SubmitButton>
+                          </form>
+                        </May>
                       ) : (
                         <span className="text-xs text-muted">{L.orgWide}</span>
                       )}

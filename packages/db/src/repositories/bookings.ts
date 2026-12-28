@@ -268,11 +268,19 @@ export class DrizzleBookingRepository implements BookingRepository {
     }));
   }
 
-  /** Guests are deduplicated per org by an email+phone hash; PII columns are sealed (spec 03 §3.5). */
+  /**
+   * Guests are deduplicated per org by an email+phone hash; PII columns are sealed (spec 03 §3.5).
+   * A channel that tells neither (Airbnb, until the booking is confirmed) leaves only a surname,
+   * and two people called Silva are two people: such a guest is known within one booking only.
+   */
   private async upsertGuest(rev: BookingRevisionPayload): Promise<string> {
     const c = rev.customer;
+    const email = (c.email ?? "").trim().toLowerCase();
+    const phone = (c.phone ?? "").replace(/\D/g, "");
     const dedupeHash = this.crypto.sha256Hex(
-      `${(c.email ?? "").toLowerCase()}|${(c.phone ?? "").replace(/\D/g, "")}|${c.surname.toLowerCase()}`,
+      email || phone
+        ? `${email}|${phone}|${c.surname.toLowerCase()}`
+        : `booking:${rev.bookingId}|${c.name.toLowerCase()}|${c.surname.toLowerCase()}`,
     );
     const [existing] = await this.tx
       .select({ id: s.guest.id })

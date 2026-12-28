@@ -121,8 +121,8 @@ The webhook receiver and the worker both need a **long-running Node runtime**.
 Serverless-only hosting cannot run BullMQ consumers, and edge runtimes cannot hold
 a Postgres pool. Therefore:
 
-- **Self-host:** Docker Compose — `web`, `worker`, `postgres`, `redis`, `minio`,
-  `caddy`. One command, as promised in [04 §4.8](./04-architecture.md#48-deployment-topology).
+- **Self-host:** Docker Compose — `web`, `worker`, `postgres`, `redis`, `caddy`.
+  One command, as promised in [04 §4.8](./04-architecture.md#48-deployment-topology).
 - **SaaS:** containers on a normal host (Fly.io, Railway, Render, Hetzner + Docker,
   or ECS). `web` and `worker` scale independently; managed Postgres and Redis.
 - Vercel may host the marketing site if we want its preview workflow, but the
@@ -158,7 +158,7 @@ a Postgres pool. Therefore:
 | i18n | next-intl + ICU | RTL from day one. |
 | Dates | Temporal (polyfilled) | **A night is a `LocalDate`, never an instant.** |
 | Money | Integer minor units in a `Money` value object | Floats banned by lint rule. |
-| Object storage | S3-compatible (MinIO self-host) | Photos, attachments, statements, exports. |
+| Files | In Postgres | Cleaning photos and receipts, made small by the phone before they leave it, and the PDF of a sent statement. An S3-compatible store becomes a port when files outgrow a row; nothing uses one today, so the install has no service for it. |
 | Email | React Email + pluggable transport | |
 | Payments | Whop on the hosted service (ADR-0014), Stripe supported, behind a `PaymentProvider` port | Also `BillingProvider` for subscriptions, `PayoutProvider` for owner payouts. |
 | Testing | Vitest, Testcontainers, Playwright, fast-check | Property-based tests for ARI diffing, date compression, money, and statement maths. |

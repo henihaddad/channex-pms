@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { LocalDate } from "./local-date.js";
+import { firstOfMonth, LocalDate } from "./local-date.js";
 import { DateRange } from "./date-range.js";
 import { bookingReference, Id } from "./id.js";
 
@@ -10,6 +10,24 @@ const date = offset.map((n) => EPOCH.plusDays(n));
 const range = fc
   .tuple(offset, fc.integer({ min: 1, max: 60 }))
   .map(([s, len]) => DateRange.of(EPOCH.plusDays(s), EPOCH.plusDays(s + len)));
+
+describe("the first of a month", () => {
+  const written = (iso: string, locale: string) =>
+    firstOfMonth(
+      new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(iso)),
+      locale,
+    );
+  it("is an ordinal in French, and only that day of only that language", () => {
+    expect(written("2027-01-01", "fr-FR")).toBe("1er janvier 2027");
+    expect(written("2027-01-11", "fr")).toBe("11 janvier 2027");
+    expect(written("2027-01-21", "fr")).toBe("21 janvier 2027");
+    expect(written("2027-01-01", "en-GB")).toBe("1 January 2027");
+    expect(written("2027-01-01", "es-ES")).toBe("1 de enero de 2027");
+    expect(firstOfMonth("1–15 novembre 2026", "fr")).toBe("1er–15 novembre 2026");
+    expect(firstOfMonth("28 nov. – 1 déc.", "fr")).toBe("28 nov. – 1er déc.");
+    expect(firstOfMonth("vendredi 1 janvier à 01:00", "fr")).toBe("vendredi 1er janvier à 01:00");
+  });
+});
 
 describe("LocalDate", () => {
   it("parses and prints ISO dates only", () => {

@@ -36,6 +36,20 @@ function merge(base: Messages, over: Messages): Messages {
   return out;
 }
 
+/**
+ * French has a space before : ; ? ! and inside « », where a line must not break: the files are
+ * written with the plain space everybody types.
+ */
+const french = (m: Messages): Messages =>
+  Object.fromEntries(
+    Object.entries(m).map(([k, v]) => [
+      k,
+      typeof v === "string"
+        ? v.replace(/« /g, "«\u00a0").replace(/ (?=[:;?!»])/g, "\u00a0")
+        : french(v as Messages),
+    ]),
+  );
+
 /** The merged catalogue per locale, built once per server instance instead of on every request. */
 const merged = new Map<Locale, Messages>();
 
@@ -46,7 +60,7 @@ export default getRequestConfig(async () => {
     const en = (await import("../messages/en.json")).default as Messages;
     const own =
       locale === "en" ? en : ((await import(`../messages/${locale}.json`)).default as Messages);
-    messages = locale === "en" ? en : merge(en, own);
+    messages = locale === "en" ? en : merge(en, locale === "fr" ? french(own) : own);
     merged.set(locale, messages);
   }
   return { locale, messages };

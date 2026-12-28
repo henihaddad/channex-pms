@@ -4,6 +4,8 @@ import {
   deriveCells,
   descendants,
   derivationChain,
+  nightChange,
+  settled,
   type DerivedOption,
   type Id,
   type PropertyRecord,
@@ -19,6 +21,7 @@ import {
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
 import { DrizzleAriStore } from "./ari.js";
+import { DrizzlePriceHistoryRepository } from "./price-history.js";
 
 export interface PropertySummary {
   id: string;
@@ -423,9 +426,10 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     );
     const [cleaner] = await rawRows<{ name: string; tasks: number }>(
       this.tx,
-      sql`select u.name, count(*)::int as tasks from turnover_task t join "user" u on u.id = t.assignee_id
-          where t.property_id = ${propertyId} and t.date >= ${today}::date - 60
-          group by u.name order by count(*) desc, u.name limit 1`,
+      sql`select coalesce(u.name, c.name) as name, count(*)::int as tasks from turnover_task t
+          left join "user" u on u.id = t.assignee_id left join cleaner c on c.id = t.assignee_id
+          where t.property_id = ${propertyId} and t.date >= ${today}::date - 60 and coalesce(u.name, c.name) is not null
+          group by 1 order by count(*) desc, 1 limit 1`,
     );
     const [upcoming] = await rawRows<{ n: number }>(
       this.tx,
@@ -902,8 +906,9 @@ export class DrizzlePropertyRepository implements PropertyRepository {
   }
 
   /**
-   * Write rate cells and re-derive every descendant for the same dates in the
-   * same transaction, so a parent edit never leaves a child stale (spec 06 §6.1).
+   * Write rate cells and re-derive every descendant for the same dates in the same transaction,
+   * so a parent edit never leaves a child stale (spec 06 §6.1). Every write to a price goes
+   * through here, so this is also where what changed is written down (CAL-8).
    */
   async applyRateCells(
     propertyId: string,
@@ -911,47 +916,61 @@ export class DrizzlePropertyRepository implements PropertyRepository {
     source: string,
     updatedBy?: string,
   ): Promise<{ written: number; derived: number }> {
+    if (cells.length === 0) return { written: 0, derived: 0 };
     const store = new DrizzleAriStore(this.tx);
     const graph = await this.planGraph(propertyId);
-    let derived = 0;
-    for (const c of cells)
-      await store.setRate(
-        propertyId,
-        this.orgId,
-        c.ratePlanId,
-        c.date,
-        c.values,
-        source,
-        updatedBy,
-      );
-    const byPlan = new Map<string, RateCell[]>();
-    for (const c of cells) byPlan.set(c.ratePlanId, [...(byPlan.get(c.ratePlanId) ?? []), c]);
-    for (const [planId, planCells] of byPlan) {
-      const dates = planCells.map((c) => c.date);
-      const min = dates.reduce((a, b) => (a < b ? a : b));
-      const max = dates.reduce((a, b) => (a > b ? a : b));
-      for (const childId of descendants(planId, graph)) {
-        const child = graph.get(childId)!;
-        const parentCells = (await this.rateCells(child.parentRatePlanId!, min, max)).filter((c) =>
-          dates.includes(c.date),
-        );
-        const childCells = child.derivedOption
-          ? deriveCells(parentCells, childId, child.derivedOption)
-          : [];
-        for (const c of childCells)
-          await store.setRate(
-            propertyId,
-            this.orgId,
-            c.ratePlanId,
-            c.date,
-            c.values,
-            "derived",
-            updatedBy,
-          );
-        derived += childCells.length;
-      }
+    const typed = new Map<string, RateCell>();
+    for (const c of cells) {
+      const key = `${c.ratePlanId}|${c.date}`;
+      typed.set(key, { ...c, values: { ...typed.get(key)?.values, ...settled(c.values) } });
     }
-    return { written: cells.length, derived };
+    const plans = [...new Set(cells.map((c) => c.ratePlanId))];
+    const followers = new Map(plans.map((id) => [id, descendants(id, graph)]));
+    const before = await store.lockRates(
+      [...new Set([...plans, ...[...followers.values()].flat()])],
+      [...new Set(cells.map((c) => c.date))],
+    );
+    const after = new Map(before);
+    const write = (key: string, values: RestrictionValues) =>
+      after.set(key, { ...after.get(key), ...values });
+    for (const [key, c] of typed) write(key, c.values);
+
+    // parents first: a grandchild follows what its parent has just become
+    const followed = new Map<string, RateCell>();
+    for (const planId of plans)
+      for (const childId of followers.get(planId)!) {
+        const { parentRatePlanId, derivedOption } = graph.get(childId)!;
+        if (!derivedOption) continue;
+        const parent = [...typed.values()].flatMap((c) => {
+          const values = after.get(`${parentRatePlanId!}|${c.date}`);
+          return c.ratePlanId === planId && values
+            ? [{ ratePlanId: parentRatePlanId!, date: c.date, values }]
+            : [];
+        });
+        for (const c of deriveCells(parent, childId, derivedOption)) {
+          const values = settled(c.values);
+          followed.set(`${childId}|${c.date}`, { ...c, values });
+          write(`${childId}|${c.date}`, values);
+        }
+      }
+
+    await store.setRates(propertyId, this.orgId, [...typed.values()], source, updatedBy);
+    await store.setRates(propertyId, this.orgId, [...followed.values()], "derived", updatedBy);
+
+    const history = new DrizzlePriceHistoryRepository(this.tx, this.orgId);
+    const changed = (list: Iterable<string>) =>
+      [...list].flatMap((key) => {
+        const change = nightChange(before.get(key) ?? {}, after.get(key)!);
+        const [ratePlanId, night] = key.split("|") as [string, string];
+        return change ? [{ ratePlanId, night, change }] : [];
+      });
+    const by = { propertyId, changedBy: updatedBy ?? null };
+    await history.record(
+      { ...by, source },
+      changed([...typed.keys()].filter((k) => !followed.has(k))),
+    );
+    await history.record({ ...by, source: "derived" }, changed(followed.keys()));
+    return { written: cells.length, derived: followed.size };
   }
 
   // ---- horizon (PROV-5, spec 06 §6.7) ----------------------------------------------

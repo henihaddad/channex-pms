@@ -19,6 +19,8 @@ export interface MemberRow {
   roleKey: string | null;
   scopeType: string;
   expiresAt: string | null;
+  /** They are asked for a code from an app as well as their password. */
+  twoStep: boolean;
 }
 
 /** Read loader: permission-checked and row-scoped, not audited (reads of non-PII are not events). */
@@ -28,7 +30,8 @@ export const listMembers = withPermission<[], MemberRow[]>(
   async (ctx) =>
     rawRows<MemberRow>(
       ctx.tx,
-      sql`select g.id as "grantId", u.id as "userId", u.name, u.email, g.role_key as "roleKey", g.scope_type as "scopeType", g.expires_at as "expiresAt"
+      sql`select g.id as "grantId", u.id as "userId", u.name, u.email, g.role_key as "roleKey", g.scope_type as "scopeType", g.expires_at as "expiresAt",
+               u.totp_enabled as "twoStep"
         from "grant" g join "user" u on u.id = g.subject_id
         where g.subject_type = 'user' and g.revoked_at is null order by u.name`,
     ),
@@ -92,7 +95,10 @@ export const inviteMember = withPermission<[InviteState, FormData], InviteState>
         },
       });
     } catch (e) {
-      if (e instanceof HttpProblem) return { error: t("errors.invite") };
+      if (e instanceof HttpProblem)
+        return {
+          error: t(e.code === "identity.owners_only" ? "errors.ownersOnly" : "errors.invite"),
+        };
       throw e;
     }
     revalidatePath("/settings/members");
@@ -125,7 +131,9 @@ export const revokeMember = withPermission<[FormData], void>(
           ? t("errors.lastOwner")
           : r.error.code === "identity.self_lockout"
             ? t("errors.selfLockout")
-            : t("errors.remove");
+            : r.error.code === "identity.owners_only"
+              ? t("errors.ownersOnly")
+              : t("errors.remove");
       throw new HttpProblem(409, r.error.code, why, why);
     }
     revalidatePath("/settings/members");

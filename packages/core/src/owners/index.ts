@@ -4,10 +4,18 @@ export {
   segmentFor,
   nightsInPeriod,
   allocateOverNights,
-  restatementAdjustments,
+  lateExpenses,
+  lastDay,
   fourEyesRequired,
   periodEndingBefore,
 } from "./statement.js";
+export {
+  billedNights,
+  corrections,
+  type EarlierCorrection,
+  type NightValue,
+  type SentStatement,
+} from "./restatement.js";
 export {
   FakePayoutProvider,
   UnconfiguredPayoutProvider,
@@ -22,3 +30,10 @@ export {
   type StatementLineLike,
   type StatementReservation,
 } from "./statement-view.js";
+export {
+  readLine,
+  readNote,
+  readNotes,
+  type LineFacts,
+  type NoteFacts,
+} from "./statement-lines.js";
