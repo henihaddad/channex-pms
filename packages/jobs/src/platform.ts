@@ -33,6 +33,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import type { TxRunner } from "./channels.js";
+import { eachOrg } from "./each-org.js";
 
 /** Every plan is priced in euros (spec 12 §12.5); a card is set up for that currency. */
 const BILLING_CURRENCY = "EUR";
@@ -351,12 +352,10 @@ export async function meterUsage(deps: PlatformDeps, orgId?: string): Promise<nu
   const orgs = orgId
     ? [orgId]
     : await withoutTenant(deps.db, (tx) => new DrizzleOperatorRepository(tx).syncingOrgIds());
-  let n = 0;
-  for (const org of orgs) {
-    await asSystem(deps.db, org, (tx) => repoFor(deps, tx, org).recordUsage(date));
-    n++;
-  }
-  return n;
+  const done = await eachOrg(deps.log, "usage.meter", orgs, (org) =>
+    asSystem(deps.db, org, (tx) => repoFor(deps, tx, org).recordUsage(date)),
+  );
+  return done.length;
 }
 
 /** Quota decision for a piece of work in an org (QUOTA-1). Self-hosted (no subscription) has no quotas. */
@@ -385,9 +384,9 @@ export async function closeBillingPeriods(
     ? [orgId]
     : await withoutTenant(deps.db, (tx) => new DrizzleOperatorRepository(tx).syncingOrgIds());
   const out = { invoiced: 0, failed: 0 };
-  for (const org of orgs) {
+  await eachOrg(deps.log, "billing.close", orgs, async (org) => {
     const sub = await asSystem(deps.db, org, (tx) => repoFor(deps, tx, org).subscription());
-    if (!sub || sub.periodTo > today) continue;
+    if (!sub || sub.periodTo > today) return;
     const r = await invoicePeriod(
       deps,
       org,
@@ -402,7 +401,7 @@ export async function closeBillingPeriods(
     await asSystem(deps.db, org, (tx) =>
       repoFor(deps, tx, org).updateSubscription({ periodFrom: nextFrom, periodTo: nextTo }),
     );
-  }
+  });
   return out;
 }
 
@@ -506,11 +505,11 @@ export async function runDunning(
     ? [orgId]
     : await withoutTenant(deps.db, (tx) => new DrizzleOperatorRepository(tx).syncingOrgIds());
   const out = { retried: 0, recovered: 0, suspended: 0, notified: 0 };
-  for (const org of orgs) {
+  await eachOrg(deps.log, "dunning.run", orgs, async (org) => {
     const sub = await asSystem(deps.db, org, (tx) => repoFor(deps, tx, org).subscription());
-    if (!sub?.paymentFailedOn) continue;
+    if (!sub?.paymentFailedOn) return;
     const step = dunningStep(sub.paymentFailedOn, sub.dunningRetries, today);
-    if (step.kind === "none") continue;
+    if (step.kind === "none") return;
     if (step.kind === "retry") {
       const paid = await collectOpenInvoice(deps, org, (fn) => asSystem(deps.db, org, fn));
       out.retried++;
@@ -544,7 +543,7 @@ export async function runDunning(
           });
       }
     }
-  }
+  });
   return out;
 }
 
@@ -561,22 +560,20 @@ export async function expireTrials(deps: PlatformDeps & { hosted: boolean }): Pr
       sql`select o.id, s.trial_ends_on::text as ends from organization o left join subscription s on s.org_id = o.id where o.state = 'trial' and o.archived_at is null`,
     ),
   );
-  let n = 0;
-  for (const r of rows) {
-    const [plan] = await withoutTenant(deps.db, (tx) =>
-      rawRows<{ trial_days: number }>(tx, sql`select trial_days from plan where key = 'starter'`),
+  const endsOn = new Map(rows.map((r) => [r.id, r.ends]));
+  const [plan] = await withoutTenant(deps.db, (tx) =>
+    rawRows<{ trial_days: number }>(tx, sql`select trial_days from plan where key = 'starter'`),
+  );
+  const over = await eachOrg(deps.log, "trials.expire", [...endsOn.keys()], async (id) => {
+    const org = await asSystem(deps.db, id, (tx) => repoFor(deps, tx, id).orgState());
+    const ends = endsOn.get(id) ?? trialEndsOn(org.createdAt, Number(plan?.trial_days ?? 14));
+    if (ends > today) return false;
+    const moved = await asSystem(deps.db, id, (tx) =>
+      transitionTenant(deps, tx, id, "trial_ended", { type: "system", id: "billing" }),
     );
-    const org = await asSystem(deps.db, r.id, (tx) => repoFor(deps, tx, r.id).orgState());
-    const ends = r.ends ?? trialEndsOn(org.createdAt, Number(plan?.trial_days ?? 14));
-    if (ends > today) continue;
-    if (
-      await asSystem(deps.db, r.id, (tx) =>
-        transitionTenant(deps, tx, r.id, "trial_ended", { type: "system", id: "billing" }),
-      )
-    )
-      n++;
-  }
-  return n;
+    return Boolean(moved);
+  });
+  return over.filter(Boolean).length;
 }
 
 // ---- plugins (§12.7, ADR-0004) -----------------------------------------------------------------------------
@@ -595,7 +592,7 @@ export async function deliverPluginEvents(
         )
       ).map((r) => r.org_id);
   const out = { queued: 0, delivered: 0, failed: 0 };
-  for (const org of orgs) {
+  await eachOrg(deps.log, "plugins.deliver", orgs, async (org) => {
     out.queued += await asSystem(deps.db, org, async (tx) => {
       const repo = repoFor(deps, tx, org);
       let queued = 0;
@@ -618,7 +615,7 @@ export async function deliverPluginEvents(
       if (r) out.delivered++;
       else out.failed++;
     }
-  }
+  });
   return out;
 }
 
@@ -750,9 +747,8 @@ export async function runExports(deps: PlatformDeps, orgId?: string): Promise<nu
           ),
         )
       ).map((r) => r.org_id);
-  let n = 0;
-  for (const org of orgs)
-    n += await asSystem(deps.db, org, async (tx) => {
+  const built = await eachOrg(deps.log, "exports.run", orgs, (org) =>
+    asSystem(deps.db, org, async (tx) => {
       const repo = repoFor(deps, tx, org);
       let done = 0;
       for (const id of await repo.pendingExports()) {
@@ -778,8 +774,9 @@ export async function runExports(deps: PlatformDeps, orgId?: string): Promise<nu
         done++;
       }
       return done;
-    });
-  return n;
+    }),
+  );
+  return built.reduce((n, k) => n + k, 0);
 }
 
 /** Tenants whose time to change their mind is over are purged; the certificate is the audit row on the operator log. */
@@ -790,8 +787,7 @@ export async function purgeOffboardedTenants(deps: PlatformDeps): Promise<number
   const left = await withoutTenant(deps.db, (tx) =>
     new DrizzleOperatorRepository(tx).leftBefore(cutoff),
   );
-  let n = 0;
-  for (const id of left) {
+  const purged = await eachOrg(deps.log, "tenants.purge", left, async (id) => {
     const done = await withoutTenant(deps.db, (tx) =>
       new DrizzleOperatorRepository(tx).purgeTenant(id),
     );
@@ -804,9 +800,8 @@ export async function purgeOffboardedTenants(deps: PlatformDeps): Promise<number
         detail: { tables: done.tables, certificate: `deleted ${deps.clock.now().toString()}` },
       }),
     );
-    n++;
-  }
-  return n;
+  });
+  return purged.length;
 }
 
 // ---- operator job requests (§12.1) ---------------------------------------------------------------------------

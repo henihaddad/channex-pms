@@ -33,6 +33,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { systemRunner, type TxRunner } from "./channels.js";
+import { oneByOne } from "./each-org.js";
 import { guestMoney } from "./guest-format.js";
 import { refreshInstalments } from "./instalments.js";
 import { notifyTeam } from "./notifications.js";
@@ -713,11 +714,11 @@ export async function followUpPaymentLinks(
   deps: PaymentJobDeps,
 ): Promise<{ reminded: number; told: number }> {
   const since = new Date(deps.clock.now().epochMilliseconds - 12 * 3_600_000).toISOString();
-  const links = await withoutTenant(deps.db, (tx) => linksToFollowUp(tx, since));
-  const out = { reminded: 0, told: 0 };
-  for (const l of links) {
-    if (!daytime(deps.clock, l.timezone)) continue;
-    const step = await asSystem(deps.db, l.orgId, async (tx) => {
+  const links = (await withoutTenant(deps.db, (tx) => linksToFollowUp(tx, since))).filter((l) =>
+    daytime(deps.clock, l.timezone),
+  );
+  const followUp = (l: (typeof links)[number]) =>
+    asSystem(deps.db, l.orgId, async (tx) => {
       const link = await readLink(deps, tx, l.orgId, l.requestId, true);
       if (link?.asked.state !== "open") return null;
       const { request: r, stay, asked } = link;
@@ -745,8 +746,11 @@ export async function followUpPaymentLinks(
       }
       return next;
     });
-    if (step === "remind") out.reminded++;
-    if (step === "tell_team") out.told++;
-  }
-  return out;
+  const steps = await oneByOne(links, followUp, (l, err) => {
+    deps.log.error({ orgId: l.orgId, requestId: l.requestId, err }, "payments.follow_up.failed");
+  });
+  return {
+    reminded: steps.filter((s) => s === "remind").length,
+    told: steps.filter((s) => s === "tell_team").length,
+  };
 }

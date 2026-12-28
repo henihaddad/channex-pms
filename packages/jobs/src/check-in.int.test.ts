@@ -103,7 +103,7 @@ const sent = (stays: Array<{ bookingId: string; fingerprint?: string }>, number:
     markSent(house.deps(), tx, house.ORG, { stays, number, userId: house.MANAGER }),
   );
 const night = () =>
-  forgetAnswers({ db: house.handle.db, clock: house.clock, crypto: house.crypto });
+  forgetAnswers({ db: house.handle.db, clock: house.clock, crypto: house.crypto, log: house.log });
 
 const refused = async (p: Promise<unknown>): Promise<string> => {
   try {

@@ -24,16 +24,38 @@ export async function oneByOne<I, T>(
   return done;
 }
 
-/** A job that every organization has a part in: trouble at one of them is logged as `<job>.failed`. */
-export function eachOrg<T>(
-  log: Pick<Logger, "error">,
+/**
+ * A job that every organization has a part in. Where it went wrong it is tried once more when the
+ * others are through, because a deadlock or a lost connection is over by then: many of these jobs
+ * would not come round again before the next night. What goes wrong twice is logged as
+ * `<job>.failed` with the organization.
+ */
+export async function eachOrg<T>(
+  log: Pick<Logger, "error" | "warn">,
   job: string,
   orgs: readonly string[],
   work: (orgId: string) => Promise<T>,
 ): Promise<T[]> {
-  return oneByOne(orgs, work, (orgId, err) => {
-    log.error({ orgId, err }, `${job}.failed`);
-  });
+  const done: T[] = [];
+  const again: string[] = [];
+  for (const orgId of orgs)
+    try {
+      done.push(await work(orgId));
+    } catch (err) {
+      again.push(orgId);
+      log.warn({ orgId, err }, `${job}.once_more`);
+    }
+  if (again.length === 0) return done;
+  try {
+    done.push(
+      ...(await oneByOne(again, work, (orgId, err) => {
+        log.error({ orgId, err }, `${job}.failed`);
+      })),
+    );
+  } catch (err) {
+    if (done.length === 0) throw err;
+  }
+  return done;
 }
 
 /** Every organization that has a listing. */

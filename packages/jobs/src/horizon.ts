@@ -10,6 +10,7 @@ import { asSystem, DrizzlePropertyRepository, withoutTenant, type Db } from "@pm
 import type { Logger } from "@pms/runtime";
 import { orgsWithProperties, queueAriPush } from "./ari-events.js";
 import { recomputeAvailability } from "./availability.js";
+import { eachOrg, oneByOne } from "./each-org.js";
 
 /**
  * Rolling horizon (spec 06 §6.7, PROV-5): every live rate plan always has
@@ -25,16 +26,16 @@ export async function extendHorizons(deps: {
   const orgs = await withoutTenant(deps.db, (tx) => orgsWithProperties(tx, ["syncing", "live"]));
   let plans = 0;
   let cells = 0;
-  for (const orgId of orgs) {
+  await eachOrg(deps.log, "horizon.extend", orgs, async (orgId) => {
     const ends = await asSystem(deps.db, orgId, (tx) =>
       new DrizzlePropertyRepository(tx, orgId).horizonEnds(),
     );
     const touched = new Set<string>();
-    for (const e of ends) {
+    const extend = async (e: (typeof ends)[number]) => {
       const today = deps.clock.today(e.timezone);
       const target = today.plusDays(days - 1);
       const last = LocalDate.parse(e.lastDate);
-      if (!last.isBefore(target)) continue;
+      if (!last.isBefore(target)) return;
       const from = last.isBefore(today.minusDays(1)) ? today.minusDays(1) : last;
       const n = await asSystem(deps.db, orgId, async (tx) => {
         const repo = new DrizzlePropertyRepository(tx, orgId);
@@ -86,11 +87,14 @@ export async function extendHorizons(deps: {
         cells += n;
         touched.add(e.propertyId);
       }
-    }
+    };
+    await oneByOne(ends, extend, ({ propertyId, ratePlanId }, err) => {
+      deps.log.error({ orgId, propertyId, ratePlanId, err }, "horizon.extend.plan_failed");
+    });
     const now = deps.clock.now().epochMilliseconds;
     for (const propertyId of touched)
       await asSystem(deps.db, orgId, (tx) => queueAriPush(tx, orgId, propertyId, now, "horizon"));
-  }
+  });
   deps.log.info({ plans, cells }, "horizon.extended");
   return { plans, cells };
 }

@@ -24,6 +24,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import type { TxRunner } from "./channels.js";
+import { eachOrg, oneByOne } from "./each-org.js";
 import { notifyTeam } from "./notifications.js";
 import { PAYOUT_REASON, payoutReason } from "./payout-reasons.js";
 import { paperFormat, statementDocument } from "./statement-document.js";
@@ -190,7 +191,7 @@ export async function generateDueStatements(
         )
       ).map((r) => r.org_id);
   const out = { generated: 0, refreshed: 0 };
-  for (const org of orgs) {
+  await eachOrg(deps.log, "statements.sweep", orgs, async (org) => {
     const inOrg: TxRunner = run && orgId ? run : (fn) => asSystem(deps.db, org, fn);
     const keys = await inOrg(async (tx) => {
       const repo = repoFor(deps, tx, org);
@@ -230,7 +231,7 @@ export async function generateDueStatements(
         );
       }
     }
-  }
+  });
   return out;
 }
 
@@ -335,8 +336,7 @@ export async function autoSendStatements(deps: OwnerDeps, orgId?: string): Promi
           ),
         )
       ).map((r) => r.org_id);
-  let sent = 0;
-  for (const org of orgs) {
+  const sent = await eachOrg(deps.log, "statements.autosend", orgs, async (org) => {
     const ids = await asSystem(deps.db, org, async (tx) => {
       const repo = repoFor(deps, tx, org);
       const enabled = (await repo.orgSetting("statement_auto_send")) !== "off";
@@ -345,9 +345,9 @@ export async function autoSendStatements(deps: OwnerDeps, orgId?: string): Promi
         Number((await repo.orgSetting("statement_auto_send_days")) ?? 7),
       );
     });
-    sent += (await sendStatements(deps, org, ids)).sent;
-  }
-  return sent;
+    return (await sendStatements(deps, org, ids)).sent;
+  });
+  return sent.reduce((n, k) => n + k, 0);
 }
 
 /**
@@ -500,22 +500,25 @@ export async function pollPayouts(
     ),
   );
   const out = { paid: 0, failed: 0 };
-  for (const r of rows) {
+  const poll = async (r: (typeof rows)[number]) => {
     const o = await deps.payouts.getTransfer(r.provider_ref);
-    if (o.state === "in_transit" || o.state === "pending") continue;
+    if (o.state === "in_transit" || o.state === "pending") return;
     if (o.state === "paid") {
       await asSystem(deps.db, r.org_id, (tx) =>
         repoFor(deps, tx, r.org_id).updatePayout(r.id, { state: "paid" }),
       );
       out.paid++;
-      continue;
+      return;
     }
     const [p] = await asSystem(deps.db, r.org_id, async (tx) =>
       (await repoFor(deps, tx, r.org_id).payouts({})).filter((x) => x.id === r.id),
     );
     if (p) await payoutFailed(deps, r.org_id, p, o.failureReason ?? null);
     out.failed++;
-  }
+  };
+  await oneByOne(rows, poll, (r, err) => {
+    deps.log.error({ orgId: r.org_id, payoutId: r.id, err }, "payouts.poll.failed");
+  });
   return out;
 }
 

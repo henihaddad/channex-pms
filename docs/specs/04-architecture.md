@@ -230,8 +230,10 @@ an event's key with `|` instead.
 the self-hosted worker and the one on Cloudflare share, and in [operate.md](../operate.md). A test reads the
 source and fails when a job that waits for no event is on neither: until December 2026 the figures behind the
 reports, the alerts, the reports by e-mail and the check of owner statements were written and never started.
-A job for every organization goes through them one after the other (`eachOrg`): trouble at one is logged with
-its id and holds up nobody behind it, and only when it was trouble at every one has the job failed.
+A job for every organization goes through them one after the other (`eachOrg`): trouble at one holds up nobody
+behind it. That one is tried once more at the end, when a deadlock or a lost connection is over, and then logged
+with its id; only when it was trouble at every one has the job failed. Work by listing, hold, payout or quote
+goes the same way (`oneByOne`).
 
 **Priority rule:** anything that can lose money (booking ingest, ack, ARI push)
 outranks anything cosmetic (reports, thumbnails). Under saturation we shed

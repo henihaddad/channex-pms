@@ -16,11 +16,11 @@ import {
   portfolioToday,
   rawRows,
   sql,
-  withoutTenant,
   type Db,
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { eachOrg, orgsWithListings } from "./each-org.js";
 import { notifyTeam } from "./notifications.js";
 
 export interface WatchDeps {
@@ -132,15 +132,13 @@ export async function watchDoubleBookingsIn(
 
 /** Everybody with a calendar, now and then: whatever missed its event is found all the same. */
 export async function watchAllDoubleBookings(deps: WatchDeps): Promise<{ told: number }> {
-  const orgs = await withoutTenant(deps.db, (tx) =>
-    rawRows<{ id: string }>(
-      tx,
-      sql`select distinct org_id as id from property where archived_at is null`,
-    ),
+  const done = await eachOrg(
+    deps.log,
+    "double_booking.watch",
+    await orgsWithListings(deps.db),
+    (id) => watchDoubleBookings(deps, id),
   );
-  let told = 0;
-  for (const { id } of orgs) told += (await watchDoubleBookings(deps, id)).told;
-  return { told };
+  return { told: done.reduce((n, r) => n + r.told, 0) };
 }
 
 /** What people call a listing: the house, and the room in it when there are several kinds. */

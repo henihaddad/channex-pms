@@ -21,6 +21,7 @@ import {
 } from "@pms/db";
 import type { ChannelDeps } from "./channels.js";
 import { takesPrices } from "./channel-markup.js";
+import { eachOrg } from "./each-org.js";
 import type { Lease } from "./worker/lease.js";
 
 export interface ChannelPriceDeps extends ChannelDeps {
@@ -74,7 +75,7 @@ export async function pushChannelPrices(
         )
       ).map((r) => r.org_id);
   const total = { sent: 0, failed: 0 };
-  for (const orgId of orgs) {
+  await eachOrg(deps.log, "channel.prices", orgs, async (orgId) => {
     const due = (
       await asSystem(deps.db, orgId, (tx) =>
         new DrizzleChannelPriceRepository(tx, orgId).connections(),
@@ -89,7 +90,7 @@ export async function pushChannelPrices(
       total.sent += r.sent;
       total.failed += r.failed;
     }
-  }
+  });
   if (total.sent + total.failed > 0) deps.log.info(total, "channel.prices");
   return total;
 }

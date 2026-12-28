@@ -50,6 +50,7 @@ import {
   takeNights,
   type EngineDeps,
 } from "./booking-engine.js";
+import { eachOrg, oneByOne } from "./each-org.js";
 import { guestMoment, guestMoney } from "./guest-format.js";
 import { daytime } from "./payment-requests.js";
 import { guestLanguageOf } from "./stay-extra-phrases.js";
@@ -663,12 +664,11 @@ export async function quotesOnTheirLastDay(
 export async function remindOfQuotes(deps: StayQuoteJobDeps): Promise<number> {
   const nowIso = nowOf(deps);
   const before = new Date(Date.parse(nowIso) + DAY).toISOString();
-  let sent = 0;
-  for (const { orgId, id, timezone } of await withoutTenant(deps.db, (tx) =>
-    quotesEndingSoon(tx, { nowIso, before }),
-  )) {
-    if (!daytime(deps.clock, timezone)) continue;
-    const done = await asSystem(deps.db, orgId, async (tx) => {
+  const ending = (
+    await withoutTenant(deps.db, (tx) => quotesEndingSoon(tx, { nowIso, before }))
+  ).filter((q) => daytime(deps.clock, q.timezone));
+  const remind = ({ orgId, id }: (typeof ending)[number]) =>
+    asSystem(deps.db, orgId, async (tx) => {
       const quotes = quotesOf(deps, tx, orgId);
       await quotes.lock(id);
       const q = await quotes.get(id, nowIso);
@@ -678,16 +678,17 @@ export async function remindOfQuotes(deps: StayQuoteJobDeps): Promise<number> {
       await queueQuoteMail(deps, tx, orgId, id, "reminder");
       return true;
     });
-    if (done) sent++;
-  }
-  return sent;
+  const sent = await oneByOne(ending, remind, ({ orgId, id }, err) => {
+    deps.log.error({ orgId, quoteId: id, err }, "quotes.remind.failed");
+  });
+  return sent.filter(Boolean).length;
 }
 
 /** Whom a quote was for is kept for this long after it ended, for a guest who comes back to it. */
 const KEPT_DAYS = 180;
 
 export async function forgetOldQuotes(
-  deps: Pick<StayQuoteJobDeps, "db" | "clock">,
+  deps: Pick<StayQuoteJobDeps, "db" | "clock" | "log">,
 ): Promise<number> {
   const before = new Date(deps.clock.now().epochMilliseconds - KEPT_DAYS * DAY).toISOString();
   const orgs = await withoutTenant(deps.db, (tx) =>
@@ -696,8 +697,11 @@ export async function forgetOldQuotes(
       sql`select distinct org_id as id from stay_quote where guest_enc is not null and valid_until < ${before}`,
     ),
   );
-  let gone = 0;
-  for (const { id } of orgs)
-    gone += await asSystem(deps.db, id, (tx) => eraseOldQuoteGuests(tx, before));
-  return gone;
+  const gone = await eachOrg(
+    deps.log,
+    "retention.quotes",
+    orgs.map((o) => o.id),
+    (orgId) => asSystem(deps.db, orgId, (tx) => eraseOldQuoteGuests(tx, before)),
+  );
+  return gone.reduce((n, k) => n + k, 0);
 }

@@ -96,6 +96,12 @@ All notable changes to this project are documented here. The format follows
   now and are worked out several times faster, back to the first stay of the last three years. A test fails when
   a job is left off the timetable again, and trouble at one organization holds up none of the others.
 
+- Trouble at one organization holds up nobody else, in every one of the worker's jobs (persona: the operator,
+  spec 02 and 04 §4.5). One listing with a time zone that does not exist kept the calendars, the night audit and
+  the picture of the day from everybody whose turn came after it. Where something goes wrong it is tried once
+  more at the end, then logged with the organization. A hold that cannot be settled keeps no other guest from
+  their booking, and what is purged at night is purged kind by kind.
+
 - Alerts weigh what is usual (persona: the owner-operator, spec 02 and 11 ALRT-4). A villa with a booking a month
   is no longer told after two weeks that its channel is broken, one cancelled stay is no spike, one bad review no
   trend, and a push that is under way no fault. An owner statement and the report no longer differ because the

@@ -76,6 +76,7 @@ import { queueAriPush } from "./ari-events.js";
 import { fullNights, recomputeAvailability } from "./availability.js";
 import type { TxRunner } from "./channels.js";
 import { checkInFor, type StayCheckIn } from "./check-in.js";
+import { eachOrg } from "./each-org.js";
 import { guestMoney } from "./guest-format.js";
 import { acceptQuote, paidTooLate } from "./hold-notices.js";
 import { issueCredential } from "./operations.js";
@@ -572,11 +573,12 @@ export async function expireHolds(deps: EngineDeps, orgId?: string): Promise<num
         )
       ).map((r) => r.org_id);
   let released = 0;
-  for (const org of orgs) {
+  await eachOrg(deps.log, "holds.expire", orgs, async (org) => {
     const { expired, open } = await asSystem(deps.db, org, async (tx) => {
       const repo = repoFor(deps, tx, org);
       return { expired: await repo.expiredHolds(nowIso), open: await repo.paymentsToCheck(nowIso) };
     });
+    // a hold that cannot be settled keeps no other guest from a room or from their booking
     for (const h of [...expired, ...open]) {
       const paid = h.paymentIntentId ? await readPayment(deps, h.id, h.paymentIntentId) : null;
       try {
@@ -584,16 +586,17 @@ export async function expireHolds(deps: EngineDeps, orgId?: string): Promise<num
           settleHold(deps, tx, org, h, paid, nowIso),
         );
         if (step === "released") released++;
-      } catch (e) {
-        // the money is taken: keep the room and say so loudly rather than release it
-        if (paid?.status !== "succeeded") throw e;
+      } catch (err) {
+        // when the money is taken the room is kept, and this says so loudly
         deps.log.error(
-          { holdId: h.id, payment: paid.intentId, err: e instanceof Error ? e.message : String(e) },
-          "booking_engine.paid_hold_not_converted",
+          { orgId: org, holdId: h.id, ...(paid ? { payment: paid.intentId } : {}), err },
+          paid?.status === "succeeded"
+            ? "booking_engine.paid_hold_not_converted"
+            : "booking_engine.hold_not_settled",
         );
       }
     }
-  }
+  });
   return released;
 }
 

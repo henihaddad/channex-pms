@@ -1,5 +1,7 @@
 import { LocalDate, type Clock } from "@pms/core";
 import { asSystem, rawRows, rowsOf, schema, sql, type Db } from "@pms/db";
+import type { Logger } from "@pms/runtime";
+import { oneByOne } from "../each-org.js";
 
 /**
  * Nightly on-the-books snapshot (spec 11 §11.5, Q14). Runs hourly; each
@@ -31,16 +33,15 @@ export async function runOtbSnapshots(
   db: Db,
   clock: Clock,
   source: SnapshotSource,
-  log: { info: (o: object, m: string) => void },
+  log: Pick<Logger, "info" | "error">,
 ): Promise<number> {
   const props = await rawRows<{ id: string; org_id: string; timezone: string; currency: string }>(
     db,
     sql`select id, org_id, timezone, currency from property where state <> 'archived' and archived_at is null`,
   );
-  let written = 0;
-  for (const p of props) {
+  const snapshot = async (p: (typeof props)[number]): Promise<number> => {
     const local = clock.now().toZonedDateTimeISO(p.timezone);
-    if (local.hour < 2) continue;
+    if (local.hour < 2) return 0;
     const today = LocalDate.of(local.year, local.month, local.day);
     const n = await asSystem(db, p.org_id, async (tx) => {
       const existing = rowsOf(
@@ -68,11 +69,15 @@ export async function runOtbSnapshots(
         .onConflictDoNothing();
       return rows.length;
     });
-    written += n;
     if (n > 0)
       log.info({ propertyId: p.id, rows: n, snapshotDate: today.toString() }, "otb.snapshot");
-  }
-  return written;
+    return n;
+  };
+  // a day that is missed can't be made up for, so one listing in disorder costs no other its own
+  const written = await oneByOne(props, snapshot, (p, err) => {
+    log.error({ orgId: p.org_id, propertyId: p.id, err }, "otb.snapshot.failed");
+  });
+  return written.reduce((n, k) => n + k, 0);
 }
 
 /** Until M2/M3 land, the source is inventory-less: zero rows, so nothing is written but the job runs. */

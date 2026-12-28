@@ -9,6 +9,7 @@ import {
   type Db,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { eachOrg } from "../each-org.js";
 
 export interface BookingDeps {
   db: Db;
@@ -55,7 +56,7 @@ export async function processAckSweep(deps: BookingDeps, jobId: string): Promise
   const orgs = await withoutTenant(deps.db, (tx) =>
     new DrizzleOperatorRepository(tx).syncingOrgIds(),
   );
-  for (const orgId of orgs) {
+  await eachOrg(deps.log, "booking.ack_sweep", orgs, async (orgId) => {
     const repo = new BookingRepositoryPerCall(deps.db, orgId, deps.crypto);
     const r = await ackSweep(
       {
@@ -69,7 +70,7 @@ export async function processAckSweep(deps: BookingDeps, jobId: string): Promise
       { dedupeKey: `ack.sweep:${jobId}:${orgId}`, requestId: `job:${jobId}` },
     );
     if (r.reacked || r.alerted || r.failed) deps.log.warn({ orgId, ...r }, "booking.ack_sweep");
-  }
+  });
 }
 
 /** Polling reconciler (HOOK-6): bookings every minute regardless of webhooks. */

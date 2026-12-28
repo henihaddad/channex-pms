@@ -34,6 +34,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { eachOrg, oneByOne } from "./each-org.js";
 import { notifyTeam } from "./notifications.js";
 
 /**
@@ -714,8 +715,8 @@ export async function tellOfTomorrow(
     );
     lists.set(key, l);
   }
-  for (const l of lists.values())
-    await asSystem(deps.db, l.orgId, (tx) =>
+  const tell = (l: { orgId: string; to: string; date: string; lines: string[] }) =>
+    asSystem(deps.db, l.orgId, (tx) =>
       notifyTeam(tx, l.orgId, now.toString(), {
         kind: "cleans_tomorrow",
         to: l.to,
@@ -725,23 +726,33 @@ export async function tellOfTomorrow(
         dedupeKey: `${l.to}:${l.date}`,
       }),
     );
-  return lists.size;
+  const told = await oneByOne([...lists.values()], tell, (l, err) => {
+    deps.log.error({ orgId: l.orgId, userId: l.to, err }, "ops.tomorrow.failed");
+  });
+  return told.length;
 }
 
 /** OPS-8: photos go when nobody can complain any more; those of an open problem stay with it. */
-export async function forgetCleanPhotos(deps: { db: Db; clock: Clock }): Promise<number> {
+export async function forgetCleanPhotos(deps: {
+  db: Db;
+  clock: Clock;
+  log: Logger;
+}): Promise<number> {
   const before = deps.clock
     .now()
     .subtract({ hours: KEEP_PHOTOS_DAYS * 24 })
     .toString();
   const orgs = await withoutTenant(deps.db, (tx) =>
-    rawRows<{ org_id: string }>(
+    rawRows<{ id: string }>(
       tx,
-      sql`select distinct org_id from clean_photo where created_at < ${before}`,
+      sql`select distinct org_id as id from clean_photo where created_at < ${before}`,
     ),
   );
-  let gone = 0;
-  for (const { org_id: orgId } of orgs)
-    gone += await asSystem(deps.db, orgId, (tx) => eraseOldCleanPhotos(tx, before));
-  return gone;
+  const gone = await eachOrg(
+    deps.log,
+    "retention.photos",
+    orgs.map((o) => o.id),
+    (orgId) => asSystem(deps.db, orgId, (tx) => eraseOldCleanPhotos(tx, before)),
+  );
+  return gone.reduce((n, k) => n + k, 0);
 }

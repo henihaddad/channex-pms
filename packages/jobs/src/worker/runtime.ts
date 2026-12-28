@@ -27,22 +27,17 @@ import {
 import { overduePushes } from "../ari-events.js";
 import { orgsWithAutopilot, runAutopilot } from "../autopilot.js";
 import { sendBriefs } from "../brief.js";
-import { forgetAnswers } from "../check-in.js";
 import { expireHolds, sendAbandonmentMails } from "../booking-engine.js";
 import { followBill } from "../instalments.js";
 import { checkPaymentAttempts, followUpPaymentLinks } from "../payment-requests.js";
 import { collectDuePayments } from "../payments.js";
 import { pollChannelHealth } from "../channels.js";
 import { pushChannelPrices } from "../channel-prices.js";
-import {
-  forgetOldCalendarEntries,
-  judgeCalendarsAgain,
-  readDueCalendars,
-} from "../calendar-links.js";
+import { judgeCalendarsAgain, readDueCalendars } from "../calendar-links.js";
 import { watchAllDoubleBookings, watchDoubleBookings } from "../double-bookings.js";
 import { eachOrg } from "../each-org.js";
 import { extendHorizons } from "../horizon.js";
-import { forgetPriceHistory, runScheduledRateImports } from "../pricing.js";
+import { runScheduledRateImports } from "../pricing.js";
 import { runAllSmartPricing, runSmartPricing } from "../smart-pricing.js";
 import {
   closeThreadRemote,
@@ -57,12 +52,11 @@ import {
   deliverRequestDecision,
   pollRequests,
 } from "../messaging.js";
-import { forgetCleanPhotos, tellOfTomorrow } from "../cleaning.js";
+import { tellOfTomorrow } from "../cleaning.js";
 import { deliverNotice } from "../notifications.js";
-import { forgetOldRings, ringPhones, tellOfBooking } from "../phone.js";
+import { ringPhones, tellOfBooking } from "../phone.js";
 import {
   escalateTurnovers,
-  purgeCardMetadata,
   replanEveryHome,
   replanForExtra,
   replanOperations,
@@ -92,7 +86,8 @@ import {
   type ProvisioningJob,
 } from "../provisioning.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
-import { deliverQuote, forgetOldQuotes, remindOfQuotes } from "../stay-quotes.js";
+import { forgetWhatIsOver } from "../retention.js";
+import { deliverQuote, remindOfQuotes } from "../stay-quotes.js";
 import { tellOfUnmappedBooking } from "../unmapped.js";
 import { processAriPush, type AriPushJob, type JobControl } from "./ari-push.js";
 import { verifyAllAuditChains } from "./audit-verify.js";
@@ -435,7 +430,12 @@ async function deliverOutbox(w: WorkerWiring, d: WorkerDeps): Promise<void> {
     w.db,
     sql`select distinct org_id from message where delivery_state = 'queued' union select distinct org_id from review_response where delivery_state = 'queued'`,
   );
-  for (const o of orgs) await deliverOutbound(d.messaging, o.org_id);
+  await eachOrg(
+    w.log,
+    "messages.deliver",
+    orgs.map((o) => o.org_id),
+    (orgId) => deliverOutbound(d.messaging, orgId),
+  );
 }
 
 /** The scheduled jobs of the `system` queue, by name. */
@@ -694,14 +694,19 @@ export async function runSystemJob(
       return;
     }
     case "holds.abandoned": {
-      let sent = 0;
-      for (const o of await withoutTenant(db, (tx) =>
-        rawRows<{ org_id: string }>(
+      const orgs = await withoutTenant(db, (tx) =>
+        rawRows<{ id: string }>(
           tx,
-          sql`select distinct org_id from booking_engine_settings where abandonment_emails`,
+          sql`select distinct org_id as id from booking_engine_settings where abandonment_emails`,
         ),
-      ))
-        sent += await sendAbandonmentMails(d.engine, o.org_id);
+      );
+      const mails = await eachOrg(
+        log,
+        name,
+        orgs.map((o) => o.id),
+        (orgId) => sendAbandonmentMails(d.engine, orgId),
+      );
+      const sent = mails.reduce((n, k) => n + k, 0);
       if (sent > 0) log.info({ sent }, "holds.abandoned.run");
       return;
     }
@@ -759,12 +764,7 @@ export async function runSystemJob(
         }),
         daily_close: async () => ({ ...(await runDailyCloses({ db, clock: w.clock, log })) }),
         "retention.purge": async () => ({
-          ...(await purgeCardMetadata({ db, clock: w.clock, log })),
-          ...(await forgetAnswers({ db, clock: w.clock, crypto: w.crypto, log })),
-          quotes: await forgetOldQuotes({ db, clock: w.clock }),
-          photos: await forgetCleanPhotos({ db, clock: w.clock }),
-          priceChanges: await forgetPriceHistory({ db, clock: w.clock }),
-          rings: await forgetOldRings({ db, clock: w.clock }),
+          ...(await forgetWhatIsOver({ db, clock: w.clock, crypto: w.crypto, log })),
         }),
         "statements.sweep": async (orgId) => ({
           ...(await generateDueStatements(d.owner, orgId ?? undefined)),
@@ -776,22 +776,11 @@ export async function runSystemJob(
       if (n > 0) log.info({ handled: n }, "ops.jobs.run");
       return;
     }
-    case "retention.purge": {
-      const r = await purgeCardMetadata({ db, clock: w.clock, log });
-      const answers = await forgetAnswers({ db, clock: w.clock, crypto: w.crypto, log });
-      const calendarEntries = await forgetOldCalendarEntries(d.calendars);
-      const quotes = await forgetOldQuotes({ db, clock: w.clock });
-      const photos = await forgetCleanPhotos({ db, clock: w.clock });
-      const priceChanges = await forgetPriceHistory({ db, clock: w.clock });
-      const rings = await forgetOldRings({ db, clock: w.clock });
-      log.info(
-        { ...r, ...answers, calendarEntries, quotes, photos, priceChanges, rings },
-        "retention.purge.run",
-      );
+    case "retention.purge":
+      await forgetWhatIsOver({ db, clock: w.clock, crypto: w.crypto, log });
       return;
-    }
     case "audit.verify": {
-      for (const r of await verifyAllAuditChains(db, w.sha256Hex))
+      for (const r of await verifyAllAuditChains(db, w.sha256Hex, log))
         if (!r.ok) log.error({ orgId: r.orgId, brokenAtSeq: r.brokenAtSeq }, "audit.chain.broken");
       return;
     }

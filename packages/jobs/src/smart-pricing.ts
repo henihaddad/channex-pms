@@ -34,6 +34,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { queueAriPush } from "./ari-events.js";
+import { eachOrg } from "./each-org.js";
 
 export interface SmartPricingDeps {
   db: Db;
@@ -324,12 +325,16 @@ async function standDown(
 /** The nightly sweep over every account that uses smart pricing. */
 export async function runAllSmartPricing(deps: SmartPricingDeps): Promise<SmartRunResult[]> {
   const orgs = await withoutTenant(deps.db, (tx) =>
-    rawRows<{ org_id: string }>(
+    rawRows<{ id: string }>(
       tx,
-      sql`select distinct org_id from smart_pricing where settings->>'mode' in ('suggest', 'automatic')`,
+      sql`select distinct org_id as id from smart_pricing where settings->>'mode' in ('suggest', 'automatic')`,
     ),
   );
-  const out: SmartRunResult[] = [];
-  for (const o of orgs) out.push(...(await runSmartPricing(deps, o.org_id)));
-  return out;
+  const done = await eachOrg(
+    deps.log,
+    "smart_pricing.nightly",
+    orgs.map((o) => o.id),
+    (orgId) => runSmartPricing(deps, orgId),
+  );
+  return done.flat();
 }

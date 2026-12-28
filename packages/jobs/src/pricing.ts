@@ -21,6 +21,7 @@ import {
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { queueAriPush } from "./ari-events.js";
+import { eachOrg } from "./each-org.js";
 
 export interface RateImportDeps {
   db: Db;
@@ -241,19 +242,26 @@ async function applyPlan(
 const KEEP_CHANGES_DAYS = 396;
 
 /** What changed a price longer ago than that is forgotten (CAL-8). */
-export async function forgetPriceHistory(deps: { db: Db; clock: Clock }): Promise<number> {
+export async function forgetPriceHistory(deps: {
+  db: Db;
+  clock: Clock;
+  log: Logger;
+}): Promise<number> {
   const before = deps.clock
     .now()
     .subtract({ hours: KEEP_CHANGES_DAYS * 24 })
     .toString();
   const orgs = await withoutTenant(deps.db, (tx) =>
-    rawRows<{ org_id: string }>(
+    rawRows<{ id: string }>(
       tx,
-      sql`select distinct org_id from rate_change where changed_at < ${before}`,
+      sql`select distinct org_id as id from rate_change where changed_at < ${before}`,
     ),
   );
-  let gone = 0;
-  for (const { org_id: orgId } of orgs)
-    gone += await asSystem(deps.db, orgId, (tx) => erasePriceHistory(tx, before));
-  return gone;
+  const gone = await eachOrg(
+    deps.log,
+    "retention.price_changes",
+    orgs.map((o) => o.id),
+    (orgId) => asSystem(deps.db, orgId, (tx) => erasePriceHistory(tx, before)),
+  );
+  return gone.reduce((n, k) => n + k, 0);
 }

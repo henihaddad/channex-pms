@@ -47,6 +47,7 @@ import {
   type Tx,
 } from "@pms/db";
 import type { Logger } from "@pms/runtime";
+import { eachOrg } from "./each-org.js";
 import { GUEST_LOCALES, guestMoney } from "./guest-format.js";
 import { notifyTeam } from "./notifications.js";
 import { guestLanguageOf } from "./stay-extra-phrases.js";
@@ -882,15 +883,14 @@ export async function forgetAnswers(deps: {
   db: Db;
   clock: Clock;
   crypto: Crypto;
-  log?: Logger;
+  log: Logger;
 }): Promise<{ stays: number }> {
   const at = deps.clock.now().toString();
   const orgs = await withoutTenant(deps.db, (tx) =>
-    rawRows<{ org_id: string }>(tx, sql`select distinct org_id from pre_checkin`),
+    rawRows<{ id: string }>(tx, sql`select distinct org_id as id from pre_checkin`),
   );
-  let stays = 0;
-  for (const { org_id: orgId } of orgs)
-    stays += await asSystem(deps.db, orgId, async (tx) => {
+  const forget = (orgId: string) =>
+    asSystem(deps.db, orgId, async (tx) => {
       const repo = checkInRepo(deps, tx, orgId);
       let gone = 0;
       for (const k of await repo.kept(at.slice(0, 10))) {
@@ -903,6 +903,13 @@ export async function forgetAnswers(deps: {
       }
       return gone;
     });
-  if (stays > 0) deps.log?.info({ stays }, "checkin.answers_deleted");
+  const done = await eachOrg(
+    deps.log,
+    "retention.answers",
+    orgs.map((o) => o.id),
+    forget,
+  );
+  const stays = done.reduce((n, k) => n + k, 0);
+  if (stays > 0) deps.log.info({ stays }, "checkin.answers_deleted");
   return { stays };
 }

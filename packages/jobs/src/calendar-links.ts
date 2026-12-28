@@ -31,6 +31,7 @@ import {
 } from "@pms/db";
 import { fullNights, recomputeAvailability } from "./availability.js";
 import { watchDoubleBookingsIn } from "./double-bookings.js";
+import { eachOrg } from "./each-org.js";
 import { notifyTeam } from "./notifications.js";
 import { replanProperty, type OpsDeps } from "./operations.js";
 
@@ -511,7 +512,7 @@ export async function readDueCalendars(
   );
   let read = 0;
   const changed = new Map<string, { orgId: string; propertyId: string }>();
-  for (const { id: orgId } of orgs) {
+  const readAll = async (orgId: string) => {
     const due = await asSystem(deps.db, orgId, (tx) =>
       new DrizzleCalendarLinkRepository(tx, orgId, deps.crypto).due(now),
     );
@@ -531,7 +532,13 @@ export async function readDueCalendars(
         if ("propertyId" in r && r.changed)
           changed.set(r.propertyId, { orgId, propertyId: r.propertyId });
       }
-  }
+  };
+  await eachOrg(
+    deps.log,
+    "calendar.sweep",
+    orgs.map((o) => o.id),
+    readAll,
+  );
   return { read, changed: [...changed.values()] };
 }
 
@@ -560,18 +567,24 @@ export async function judgeCalendarsAgain(
 }
 
 /** Stays of last year, and what the sites had written about them, are nobody's business any more. */
-export async function forgetOldCalendarEntries(deps: CalendarDeps): Promise<number> {
+export async function forgetOldCalendarEntries(
+  deps: Pick<CalendarDeps, "db" | "clock" | "crypto" | "log">,
+): Promise<number> {
   const orgs = await withoutTenant(deps.db, (tx) =>
     rawRows<{ id: string }>(tx, sql`select distinct org_id as id from calendar_link`),
   );
-  let gone = 0;
-  for (const { id } of orgs)
-    gone += await asSystem(deps.db, id, async (tx) =>
-      new DrizzleCalendarLinkRepository(tx, id, deps.crypto).forgetGone(
-        (await portfolioToday(tx, id, deps.clock)).minusDays(90).toString(),
+  const gone = await eachOrg(
+    deps.log,
+    "retention.calendar_entries",
+    orgs.map((o) => o.id),
+    (id) =>
+      asSystem(deps.db, id, async (tx) =>
+        new DrizzleCalendarLinkRepository(tx, id, deps.crypto).forgetGone(
+          (await portfolioToday(tx, id, deps.clock)).minusDays(90).toString(),
+        ),
       ),
-    );
-  return gone;
+  );
+  return gone.reduce((n, k) => n + k, 0);
 }
 
 const inMinutes = (iso: string, minutes: number): string =>

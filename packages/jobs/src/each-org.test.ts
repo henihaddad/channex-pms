@@ -4,25 +4,48 @@ import { eachOrg, oneByOne } from "./each-org.js";
 const away = new Error("the database is away");
 
 describe("work for every organization", () => {
-  it("goes on behind the one where something went wrong, and says which one it was", async () => {
+  const run = async (orgs: string[], work: (org: string) => Promise<string>) => {
     const lines: unknown[] = [];
     const seen: string[] = [];
-    const done = await eachOrg(
-      { error: (...line: unknown[]) => void lines.push(line) },
-      "alerts.compute",
-      ["a", "b", "c"],
-      async (org) => {
-        seen.push(org);
-        if (org === "b") throw away;
-        return org.toUpperCase();
-      },
+    const log = {
+      warn: (...line: unknown[]) => void lines.push(line),
+      error: (...line: unknown[]) => void lines.push(line),
+    };
+    const done = await eachOrg(log, "alerts.compute", orgs, (org) => {
+      seen.push(org);
+      return work(org);
+    });
+    return { seen, done, lines };
+  };
+
+  it("goes on behind the one where something went wrong, and says which one it was", async () => {
+    const r = await run(["a", "b", "c"], (org) =>
+      org === "b" ? Promise.reject(away) : Promise.resolve(org.toUpperCase()),
     );
-    expect(seen).toEqual(["a", "b", "c"]);
-    expect(done).toEqual(["A", "C"]);
-    expect(lines).toEqual([[{ orgId: "b", err: away }, "alerts.compute.failed"]]);
+    expect(r.seen).toEqual(["a", "b", "c", "b"]);
+    expect(r.done).toEqual(["A", "C"]);
+    expect(r.lines).toEqual([
+      [{ orgId: "b", err: away }, "alerts.compute.once_more"],
+      [{ orgId: "b", err: away }, "alerts.compute.failed"],
+    ]);
   });
 
-  it("has failed when it went wrong everywhere, so that the queue tries it again", async () => {
+  it("has nothing lost when it was only for a moment", async () => {
+    let deadlock = true;
+    const r = await run(["a"], (org) => {
+      if (!deadlock) return Promise.resolve(org.toUpperCase());
+      deadlock = false;
+      return Promise.reject(away);
+    });
+    expect(r.done).toEqual(["A"]);
+    expect(r.lines).toEqual([[{ orgId: "a", err: away }, "alerts.compute.once_more"]]);
+  });
+
+  it("has failed when it went wrong everywhere twice", async () => {
+    await expect(run(["a", "b"], () => Promise.reject(away))).rejects.toBe(away);
+  });
+
+  it("has failed when it went wrong with every single one", async () => {
     const trouble: string[] = [];
     const work = () => Promise.reject(away);
     await expect(oneByOne(["a", "b"], work, (id) => void trouble.push(id))).rejects.toBe(away);

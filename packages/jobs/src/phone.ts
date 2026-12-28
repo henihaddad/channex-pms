@@ -41,6 +41,7 @@ import {
   type PhoneStay,
   type PhoneText,
 } from "@pms/runtime";
+import { eachOrg } from "./each-org.js";
 
 export interface PhoneDeps {
   db: Db;
@@ -612,9 +613,10 @@ export async function ringOnce(
 }
 
 /** Spec 13 §13.4: what rang is remembered for a month, so that somebody can look up why. */
-export async function forgetOldRings(deps: Pick<PhoneDeps, "db" | "clock">): Promise<number> {
+export async function forgetOldRings(
+  deps: Pick<PhoneDeps, "db" | "clock" | "log">,
+): Promise<number> {
   const before = later(deps.clock.now().toString(), -30 * DAY);
-  let gone = 0;
   const orgs = await withoutTenant(deps.db, (tx) =>
     rawRows<{ id: string }>(
       tx,
@@ -622,6 +624,11 @@ export async function forgetOldRings(deps: Pick<PhoneDeps, "db" | "clock">): Pro
           union select org_id from push_device where silent_since < ${before}`,
     ),
   );
-  for (const o of orgs) gone += await asSystem(deps.db, o.id, (tx) => forgetRings(tx, before));
-  return gone;
+  const gone = await eachOrg(
+    deps.log,
+    "retention.rings",
+    orgs.map((o) => o.id),
+    (orgId) => asSystem(deps.db, orgId, (tx) => forgetRings(tx, before)),
+  );
+  return gone.reduce((n, k) => n + k, 0);
 }
