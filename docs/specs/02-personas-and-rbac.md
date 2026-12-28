@@ -213,6 +213,29 @@ that a page forgot is then a closed door, not everybody's rows (RBAC-10).
 This table is **normative**: `packages/authz/roles.ts` is generated from it and a
 test asserts they agree. Changing a cell means changing the spec.
 
+## 2.4a What each role sees
+
+Personas: everybody who works in the console and does not own the business. A menu full of doors that end in
+"you don't have access" is a console made for somebody else.
+
+- **Only pages that open.** The menu, the tabs, the settings and the search list what opens for whoever is
+  signed in. A section whose own page is closed starts on its first page that opens, and is called what that
+  page is called when nothing else is left in it.
+- **Everybody starts on a page of theirs**: Today for whoever reads reports, the day's cleans for a cleaner,
+  the repairs for a technician, the portal for a property owner.
+- **A part that takes another right is left out**, never shown empty or as an error. Today lists what needs
+  *the reader*: a row that leads to a page they cannot open is somebody else's to do. Names of guests, the
+  arrivals and the activity take `booking:read`; "worth doing" takes `ari:bulk_execute`.
+- **A button is there for whoever it works for.** It asks for the right that its own action asks for, so the two
+  cannot drift apart. Somebody who may only read a listing's details gets them as they are, without a form to
+  save.
+- **A refusal says what it is**: "Your role doesn't include this", that nothing was changed, and who can give
+  another role. It never looks like something broke.
+- **Somebody who works for two organizations** changes between them in the account menu, a cleaner at the foot
+  of their page.
+
+None of this is a control (RBAC-2): each page and each action asks again on the server.
+
 ## 2.5 Custom roles
 
 `org_owner` / `org_admin` may clone a system role and adjust it. Custom roles:

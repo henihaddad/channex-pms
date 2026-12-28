@@ -3,6 +3,7 @@ import Link from "@/components/link";
 import {
   Alert,
   Card,
+  Chip,
   ConfirmSubmit,
   Field,
   Label,
@@ -18,9 +19,18 @@ import {
 import { guard } from "@/server/guard";
 import { CardField } from "@/components/card-field";
 import { container } from "@/server/container";
+import { myRights } from "@/server/my-rights";
 import { HostedCardButton, SaveHostedCard } from "./hosted-card";
-import { money } from "@/server/booking-engine";
-import { dayInWords, fromTo, longDate, percent } from "@/lib/format";
+import {
+  day,
+  dayInWords,
+  fromTo,
+  instant,
+  longDate,
+  longMoment,
+  money,
+  percent,
+} from "@/lib/format";
 import {
   attachCardAction,
   cancelSubscriptionAction,
@@ -36,7 +46,19 @@ export async function generateMetadata() {
   return { title: t("title") };
 }
 
-/** Plan, usage, invoices, export and leaving (spec 12 §12.3, §12.5). Self-hosted sees export only. */
+const STATE_TONE = {
+  trial: "info",
+  active: "success",
+  past_due: "warning",
+  suspended: "danger",
+  expired: "danger",
+  offboarding: "warning",
+} as const;
+
+/**
+ * Plan, usage, invoices, export and leaving (spec 12 §12.3, §12.5). Self-hosted sees export only.
+ * Whoever may read the bills but not decide about them (finance) sees no button that would refuse.
+ */
 export default async function BillingPage({
   searchParams,
 }: {
@@ -47,9 +69,13 @@ export default async function BillingPage({
   const processor = (await container()).billing.kind;
   const cardParam = (await searchParams).card;
   const cardReturn = cardParam === "saved";
-  const t = await getTranslations("billing");
-  const locale = await getLocale();
-  const v = await guard(() => loadBilling());
+  const [t, locale, v, rights] = await Promise.all([
+    getTranslations("billing"),
+    getLocale(),
+    guard(() => loadBilling()),
+    myRights(),
+  ]);
+  const manages = rights.may("billing:manage");
   const off = (bps: number) => percent(bps / 10_000, { locale });
   const kb = (bytes: number) =>
     new Intl.NumberFormat(locale, {
@@ -75,9 +101,11 @@ export default async function BillingPage({
             </p>
           ) : null}
           <p className="text-sm text-muted">{t("leavingExport")}</p>
-          <form action={stayAction}>
-            <SubmitButton testId="stay">{t("stay")}</SubmitButton>
-          </form>
+          {manages ? (
+            <form action={stayAction}>
+              <SubmitButton testId="stay">{t("stay")}</SubmitButton>
+            </form>
+          ) : null}
         </Card>
       ) : null}
       {sub?.paymentFailedOn ? (
@@ -99,13 +127,12 @@ export default async function BillingPage({
       ))}
       {v.hosted ? (
         <Card data-testid="billing-plan" data-state={v.state}>
-          <h2 className="font-semibold">
+          <h2 className="flex flex-wrap items-center gap-2 font-semibold">
             {t("currentPlan")}: {sub ? sub.plan.name : t("noPlan")}{" "}
-            <span
-              className="ms-2 rounded bg-background px-2 py-0.5 text-xs"
-              data-testid="tenant-state"
-            >
-              {v.state}
+            <span data-testid="tenant-state" data-state={v.state}>
+              <Chip size="sm" color={STATE_TONE[v.state]}>
+                {t(`states.${v.state}`)}
+              </Chip>
             </span>
           </h2>
           {sub?.trialEndsOn && v.state === "trial" ? (
@@ -118,75 +145,82 @@ export default async function BillingPage({
               {t("cancelled", { date: longDate(sub.periodTo, locale) })}
             </p>
           ) : null}
-          <form action={choosePlanAction} className="mt-3 space-y-3" data-testid="plan-form">
-            <div className="grid gap-3 sm:grid-cols-3">
-              {v.plans.map((p) => (
-                <Label key={p.key} data-testid="plan-card" data-plan={p.key}>
-                  <input
-                    type="radio"
-                    name="planKey"
-                    value={p.key}
-                    defaultChecked={sub ? sub.plan.key === p.key : p.key === "growth"}
-                    data-testid={`plan-radio-${p.key}`}
-                  />{" "}
-                  <strong>{p.name}</strong>
-                  <p className="text-xs text-muted">
-                    {money(p.tiers[0]!.unitMinor, p.currency)} {t("perUnit")}
-                  </p>
-                  <ul className="mt-1 text-xs text-muted">
-                    {p.tiers.map((tier) => (
-                      <li key={tier.fromUnits}>
-                        {t("from", { n: tier.fromUnits })}: {money(tier.unitMinor, p.currency)}
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-1 text-xs text-muted">
-                    {t("annual", { pct: off(p.annualDiscountBps) })} ·{" "}
-                    {p.addOns
-                      .map((a) => `${a.name} ${money(a.monthlyMinor, p.currency)}`)
-                      .join(", ")}
-                  </p>
+          {manages ? (
+            <form action={choosePlanAction} className="mt-3 space-y-3" data-testid="plan-form">
+              <div className="grid gap-3 sm:grid-cols-3">
+                {v.plans.map((p) => (
+                  <Label key={p.key} data-testid="plan-card" data-plan={p.key}>
+                    <input
+                      type="radio"
+                      name="planKey"
+                      value={p.key}
+                      defaultChecked={sub ? sub.plan.key === p.key : p.key === "growth"}
+                      data-testid={`plan-radio-${p.key}`}
+                    />{" "}
+                    <strong>{p.name}</strong>
+                    <p className="text-xs text-muted">
+                      {money(p.tiers[0]!.unitMinor, p.currency, locale)} {t("perUnit")}
+                    </p>
+                    <ul className="mt-1 text-xs text-muted">
+                      {p.tiers.map((tier) => (
+                        <li key={tier.fromUnits}>
+                          {t("from", { n: tier.fromUnits })}:{" "}
+                          {money(tier.unitMinor, p.currency, locale)}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-1 text-xs text-muted">
+                      {t("annual", { pct: off(p.annualDiscountBps) })} ·{" "}
+                      {p.addOns
+                        .map((a) => `${a.name} ${money(a.monthlyMinor, p.currency, locale)}`)
+                        .join(", ")}
+                    </p>
+                  </Label>
+                ))}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <Field
+                  label={t("billingName")}
+                  name="billingName"
+                  defaultValue={sub?.billingName ?? ""}
+                />
+                <Field
+                  label={t("billingEmail")}
+                  name="billingEmail"
+                  type="email"
+                  defaultValue={sub?.billingEmail ?? ""}
+                />
+                <Field
+                  label={t("vatId")}
+                  name="vatId"
+                  required={false}
+                  defaultValue={sub?.vatId ?? ""}
+                />
+              </div>
+              <div className="flex flex-wrap gap-4 text-xs">
+                <Label>
+                  <input type="checkbox" name="annual" defaultChecked={sub?.annual} />{" "}
+                  {t("annual", { pct: off(1500) })}
                 </Label>
-              ))}
-            </div>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <Field
-                label={t("billingName")}
-                name="billingName"
-                defaultValue={sub?.billingName ?? ""}
-              />
-              <Field
-                label={t("billingEmail")}
-                name="billingEmail"
-                type="email"
-                defaultValue={sub?.billingEmail ?? ""}
-              />
-              <Field
-                label={t("vatId")}
-                name="vatId"
-                required={false}
-                defaultValue={sub?.vatId ?? ""}
-              />
-            </div>
-            <div className="flex flex-wrap gap-4 text-xs">
-              <Label>
-                <input type="checkbox" name="annual" defaultChecked={sub?.annual} />{" "}
-                {t("annual", { pct: off(1500) })}
-              </Label>
-              <Label>
-                <input
-                  type="checkbox"
-                  name="addOn"
-                  value="priority_support"
-                  defaultChecked={sub?.addOns.includes("priority_support")}
-                />{" "}
-                {t("prioritySupport")}
-              </Label>
-            </div>
-            <SubmitButton testId="choose-plan">
-              {sub ? t("changePlan") : t("subscribe")}
-            </SubmitButton>
-          </form>
+                <Label>
+                  <input
+                    type="checkbox"
+                    name="addOn"
+                    value="priority_support"
+                    defaultChecked={sub?.addOns.includes("priority_support")}
+                  />{" "}
+                  {t("prioritySupport")}
+                </Label>
+              </div>
+              <SubmitButton testId="choose-plan">
+                {sub ? t("changePlan") : t("subscribe")}
+              </SubmitButton>
+            </form>
+          ) : (
+            <p className="text-sm text-muted" data-testid="billing-reader">
+              {t("onlyOwner", { org: v.leaving.org })}
+            </p>
+          )}
         </Card>
       ) : null}
       {v.hosted && sub ? (
@@ -196,7 +230,7 @@ export default async function BillingPage({
               ? `${sub.paymentMethod.brand} •••• ${sub.paymentMethod.last4}`
               : t("noMethod")}
           </p>
-          {processor === "whop" ? (
+          {!manages ? null : processor === "whop" ? (
             <div className="mt-2 flex flex-col gap-2">
               <p className="text-xs text-muted">{t("hostedCardHint")}</p>
               {cardParam === "failed" ? <Alert>{t("cardNotSaved")}</Alert> : null}
@@ -270,9 +304,9 @@ export default async function BillingPage({
             <TBody>
               {v.invoices.map((i) => (
                 <Tr key={i.id} data-testid="invoice-row" data-state={i.state}>
-                  <Td>{fromTo(i.periodFrom, i.periodTo, locale)}</Td>
-                  <Td className="text-end">{money(i.totalMinor, i.currency)}</Td>
-                  <Td>{i.state}</Td>
+                  <Td>{fromTo(day(i.periodFrom, locale), day(i.periodTo, locale), locale)}</Td>
+                  <Td className="text-end">{money(i.totalMinor, i.currency, locale)}</Td>
+                  <Td>{t(i.state === "paid" ? "paid" : "open")}</Td>
                   <Td className="text-end">
                     <details>
                       <summary className="cursor-pointer text-xs underline">{t("explain")}</summary>
@@ -294,12 +328,12 @@ export default async function BillingPage({
                           ).lines ?? []
                         ).map((l) => (
                           <li key={l.key}>
-                            {l.description}: {money(l.amountMinor, i.currency)}
+                            {l.description}: {money(l.amountMinor, i.currency, locale)}
                           </li>
                         ))}
                         <li>
                           {(i.draft as { vat?: { note: string } }).vat?.note}:{" "}
-                          {money(i.vatMinor, i.currency)}
+                          {money(i.vatMinor, i.currency, locale)}
                         </li>
                       </ul>
                       {i.pdfUrl ? (
@@ -317,15 +351,17 @@ export default async function BillingPage({
       ) : null}
       <Card title={t("export")}>
         <p className="text-xs text-muted">{v.hosted ? t("exportHint") : t("selfHostedExport")}</p>
-        <form action={requestExportAction} className="mt-2">
-          <SubmitButton variant="secondary" testId="request-export">
-            {t("requestExport")}
-          </SubmitButton>
-        </form>
+        {rights.may("export:execute") ? (
+          <form action={requestExportAction} className="mt-2">
+            <SubmitButton variant="secondary" testId="request-export">
+              {t("requestExport")}
+            </SubmitButton>
+          </form>
+        ) : null}
         <ul className="mt-2 text-sm" data-testid="exports">
           {v.exports.map((e) => (
             <li key={e.id} data-testid="export-row" data-state={e.state}>
-              {e.createdAt.slice(0, 16)} ·{" "}
+              {longMoment(instant(e.createdAt), "UTC", locale)} UTC ·{" "}
               {e.state === "ready" ? t("exportReady") : t("exportRequested")}
               {e.state === "ready" ? (
                 <a
@@ -340,7 +376,7 @@ export default async function BillingPage({
           ))}
         </ul>
       </Card>
-      {v.hosted && sub && !sub.cancelAtPeriodEnd ? (
+      {v.hosted && manages && sub && !sub.cancelAtPeriodEnd ? (
         <Card title={t("cancel")}>
           <p className="text-xs text-muted">{t("cancelHint")}</p>
           <form action={cancelSubscriptionAction} className="mt-2">
@@ -358,7 +394,7 @@ export default async function BillingPage({
           </form>
         </Card>
       ) : null}
-      {v.state !== "offboarding" ? (
+      {v.state !== "offboarding" && rights.may("org:delete") ? (
         <Card title={t("leave")}>
           <p className="text-xs text-muted">{t("leaveHint")}</p>
           <form action={leavePlatformAction} className="mt-2">

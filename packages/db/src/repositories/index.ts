@@ -268,7 +268,7 @@ export {
   type OwnerMonthFigures,
 } from "./owner-homes.js";
 export { ownerThread, type OwnerThread } from "./owner-threads.js";
-export { rightsOf, type Rights } from "./rights.js";
+export { rightsHere, rightsOf, type Rights, type RightsHere } from "./rights.js";
 export {
   DrizzlePhoneRepository,
   forgetRings,

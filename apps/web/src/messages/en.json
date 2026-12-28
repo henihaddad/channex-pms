@@ -2270,7 +2270,8 @@
     "guestsLeft": "Guests left at {time}",
     "access": "How to get in",
     "photoUnreadable": "This picture cannot be read. Please take it again.",
-    "photoRefused": "This picture was not kept. Please try again."
+    "photoRefused": "This picture was not kept. Please try again.",
+    "otherHosts": "You also clean for"
   },
   "inbox": {
     "title": "Inbox",
@@ -3792,8 +3793,8 @@
     "period": "Period",
     "total": "Total",
     "status": "Status",
-    "paid": "paid",
-    "open": "open",
+    "paid": "Paid",
+    "open": "Open",
     "pdf": "PDF",
     "explain": "Explain",
     "lines": "Lines",
@@ -3837,7 +3838,16 @@
     "leavingExport": "Take your data with you. The export below was made when you decided to leave; ask for a fresh one before you go, because nothing that happened since is in it.",
     "leavingBanner": "You are leaving OTAbridge. Everything is kept until {date} and then deleted for good.",
     "leavingChange": "Change your mind",
-    "stay": "Stay with OTAbridge"
+    "stay": "Stay with OTAbridge",
+    "states": {
+      "trial": "Trial",
+      "active": "Active",
+      "past_due": "Payment failed",
+      "suspended": "Suspended",
+      "expired": "Trial over",
+      "offboarding": "Leaving"
+    },
+    "onlyOwner": "Only the owner of {org} can change the plan or the card."
   },
   "plugins": {
     "title": "Plugins",

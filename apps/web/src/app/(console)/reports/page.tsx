@@ -19,8 +19,10 @@ import {
 } from "@/components/ui";
 import { BUCKET_COLOR, Columns, Donut } from "@/components/finance";
 import { channelName } from "@/lib/channels";
+import { opens } from "@/lib/console-map";
 import { dayMonth, money, signed } from "@/lib/format";
 import { guard } from "@/server/guard";
+import { myRights } from "@/server/my-rights";
 import { MonthOverview } from "./month-overview";
 import { OverviewFilters } from "./overview-filters";
 import {
@@ -57,7 +59,8 @@ const FEATURED = [
  * Reports (spec 11 §11.2–11.3, design board "Reports"). It leads with the dictionary's KPIs
  * for a trailing window against the one before, occupancy by week and revenue by channel,
  * then the reports as cards. A card runs its report below with filters, CSV/PDF export and
- * an email schedule; this month's overview and the property league table follow.
+ * an email schedule; this month's overview and the property league table follow. The reader
+ * finds the reports they may run, and files, schedules and budgets only where they may have them.
  */
 export default async function ReportsPage({
   searchParams,
@@ -68,10 +71,12 @@ export default async function ReportsPage({
   const t = await getTranslations("reports");
   const locale = await getLocale();
   const days = PERIODS.find((p) => String(p) === sp.days) ?? 30;
-  const [v, o] = await Promise.all([
+  const [v, o, rights] = await Promise.all([
     guard(() => listReports()),
     guard(() => loadReportsOverview({ days, propertyId: sp.property ?? null })),
+    myRights(),
   ]);
+  const mayExport = rights.may("export:execute");
   const from = sp.from ?? monthAgo();
   const to = sp.to ?? todayIso();
   const def = sp.key ? v.catalogue.find((r) => r.key === sp.key) : null;
@@ -143,12 +148,14 @@ export default async function ReportsPage({
             allProperties: t("allProperties"),
           }}
         />
-        <AnchorButton
-          href={`/api/v1/reports/kpi_summary.csv?from=${o.window.from}&to=${o.window.to}${sp.property ? `&property=${sp.property}` : ""}`}
-          size="sm"
-        >
-          {t("exportCsvLong")}
-        </AnchorButton>
+        {mayExport ? (
+          <AnchorButton
+            href={`/api/v1/reports/kpi_summary.csv?from=${o.window.from}&to=${o.window.to}${sp.property ? `&property=${sp.property}` : ""}`}
+            size="sm"
+          >
+            {t("exportCsvLong")}
+          </AnchorButton>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="reports-kpis">
@@ -262,17 +269,19 @@ export default async function ReportsPage({
             </li>
           );
         })}
-        <li>
-          <Link
-            href="/settings/billing"
-            className="flex h-full flex-col gap-1 rounded-card border border-border bg-surface px-4.5 py-4 transition-colors hover:border-accent"
-          >
-            <strong className="text-[15px] font-bold text-foreground">
-              {t("exportEverything")}
-            </strong>
-            <span className="text-[13px] text-muted">{t("exportEverythingHint")}</span>
-          </Link>
-        </li>
+        {mayExport && opens(rights, "/settings/billing") ? (
+          <li>
+            <Link
+              href="/settings/billing"
+              className="flex h-full flex-col gap-1 rounded-card border border-border bg-surface px-4.5 py-4 transition-colors hover:border-accent"
+            >
+              <strong className="text-[15px] font-bold text-foreground">
+                {t("exportEverything")}
+              </strong>
+              <span className="text-[13px] text-muted">{t("exportEverythingHint")}</span>
+            </Link>
+          </li>
+        ) : null}
       </ul>
       <details className="-mt-2">
         <summary className="cursor-pointer text-sm text-muted select-none hover:text-foreground">
@@ -317,18 +326,22 @@ export default async function ReportsPage({
                   ))}
                 </Select>
                 <SubmitButton testId="run-report">{t("run")}</SubmitButton>
-                <AnchorButton
-                  href={`/api/v1/reports/${def.key}.csv?${qs}`}
-                  data-testid="export-csv"
-                >
-                  {t("exportCsv")}
-                </AnchorButton>
-                <AnchorButton
-                  href={`/api/v1/reports/${def.key}.pdf?${qs}`}
-                  data-testid="export-pdf"
-                >
-                  {t("exportPdf")}
-                </AnchorButton>
+                {mayExport ? (
+                  <>
+                    <AnchorButton
+                      href={`/api/v1/reports/${def.key}.csv?${qs}`}
+                      data-testid="export-csv"
+                    >
+                      {t("exportCsv")}
+                    </AnchorButton>
+                    <AnchorButton
+                      href={`/api/v1/reports/${def.key}.pdf?${qs}`}
+                      data-testid="export-pdf"
+                    >
+                      {t("exportPdf")}
+                    </AnchorButton>
+                  </>
+                ) : null}
               </FormRow>
             </form>
           </Card>
@@ -352,7 +365,7 @@ export default async function ReportsPage({
               />
             </Card>
           ) : null}
-          {result ? (
+          {result && mayExport ? (
             <Card title={t("schedule")} description={t("scheduleHint")}>
               <form action={saveScheduleAction} data-testid="schedule-form">
                 <input type="hidden" name="reportKey" value={result.key} />
@@ -400,74 +413,86 @@ export default async function ReportsPage({
 
       <MonthOverview propertyId={sp.property ?? null} />
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
-        <Card title={t("schedules")}>
-          {v.schedules.length === 0 ? (
-            <EmptyState
-              title={t("noSchedules")}
-              description={t("noSchedulesHint")}
-              action={
-                <LinkButton href={`/reports?key=kpi_summary&${qs}#result`} size="sm">
-                  {t("runFirst")}
-                </LinkButton>
-              }
-            />
-          ) : (
-            <DataTable
-              columns={[
-                t("report"),
-                t("cadenceLabel"),
-                t("format"),
-                t("lastSent"),
-                { label: <span className="sr-only">{t("actions")}</span>, align: "end" },
-              ]}
-              rows={v.schedules.map((s) => [
-                <span key="n" data-testid="schedule-row">
-                  <span className="font-medium text-foreground">{s.name}</span>
-                  <span className="text-muted"> · {name(s.reportKey, s.reportKey)}</span>
-                  <span className="block text-xs text-muted">{s.recipients.join(", ")}</span>
-                </span>,
-                t.has(`cadence.${s.cadence}`) ? t(`cadence.${s.cadence}`) : s.cadence,
-                s.format.toUpperCase(),
-                s.lastSentAt ? dayMonth(s.lastSentAt.slice(0, 10), locale) : "—",
-                <form key="d" action={deleteScheduleAction}>
-                  <input type="hidden" name="id" value={s.id} />
-                  <SubmitButton variant="ghost" size="sm">
-                    {t("remove")}
-                  </SubmitButton>
-                </form>,
-              ])}
-              dense
-            />
-          )}
-        </Card>
-
-        <Card title={t("budgets")}>
-          <form action={saveBudgetAction}>
-            <FormRow>
-              <Select name="propertyId" label={t("property")} className="w-56">
-                {v.properties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </Select>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="bmonth">{t("month")}</Label>
-                <Input id="bmonth" type="month" name="month" className="w-44" />
-              </div>
-              <Field label={t("budgetRevenue")} name="roomRevenue" type="number" className="w-44" />
-              <Field
-                label={t("budgetOccupancy")}
-                name="occupancy"
-                type="number"
-                required={false}
-                className="w-44"
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 empty:hidden lg:grid-cols-[repeat(2,minmax(0,1fr))]">
+        {mayExport ? (
+          <Card title={t("schedules")}>
+            {v.schedules.length === 0 ? (
+              <EmptyState
+                title={t("noSchedules")}
+                description={t("noSchedulesHint")}
+                action={
+                  <LinkButton href={`/reports?key=kpi_summary&${qs}#result`} size="sm">
+                    {t("runFirst")}
+                  </LinkButton>
+                }
               />
-              <SubmitButton variant="secondary">{t("saveBudget")}</SubmitButton>
-            </FormRow>
-          </form>
-        </Card>
+            ) : (
+              <DataTable
+                columns={[
+                  t("report"),
+                  t("cadenceLabel"),
+                  t("format"),
+                  t("lastSent"),
+                  { label: <span className="sr-only">{t("actions")}</span>, align: "end" },
+                ]}
+                rows={v.schedules.map((s) => [
+                  <span key="n" data-testid="schedule-row">
+                    <span className="font-medium text-foreground">{s.name}</span>
+                    <span className="text-muted"> · {name(s.reportKey, s.reportKey)}</span>
+                    <span className="block text-xs text-muted">{s.recipients.join(", ")}</span>
+                  </span>,
+                  t.has(`cadence.${s.cadence}`) ? t(`cadence.${s.cadence}`) : s.cadence,
+                  s.format.toUpperCase(),
+                  s.lastSentAt ? dayMonth(s.lastSentAt.slice(0, 10), locale) : "—",
+                  <form key="d" action={deleteScheduleAction}>
+                    <input type="hidden" name="id" value={s.id} />
+                    <SubmitButton variant="ghost" size="sm">
+                      {t("remove")}
+                    </SubmitButton>
+                  </form>,
+                ])}
+                dense
+              />
+            )}
+          </Card>
+        ) : null}
+
+        {rights.may("report:read_financial") ? (
+          <Card title={t("budgets")}>
+            <form action={saveBudgetAction}>
+              <FormRow>
+                <Select name="propertyId" label={t("property")} className="w-56">
+                  {v.properties.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </Select>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="bmonth">{t("month")}</Label>
+                  <Input id="bmonth" type="month" name="month" required className="w-44" />
+                </div>
+                <Field
+                  label={t("budgetRevenue")}
+                  name="roomRevenue"
+                  type="number"
+                  min={0}
+                  className="w-44"
+                />
+                <Field
+                  label={t("budgetOccupancy")}
+                  name="occupancy"
+                  type="number"
+                  min={0}
+                  max={100}
+                  required={false}
+                  className="w-44"
+                />
+                <SubmitButton variant="secondary">{t("saveBudget")}</SubmitButton>
+              </FormRow>
+            </form>
+          </Card>
+        ) : null}
       </div>
     </div>
   );

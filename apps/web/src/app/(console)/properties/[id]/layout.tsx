@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
+import { opens } from "@/lib/console-map";
+import { myRights } from "@/server/my-rights";
 import { TabsOverride } from "../tabs-override";
 
 /**
@@ -16,7 +18,7 @@ export default async function PropertyLayout({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const t = await getTranslations("properties.detailTabs");
+  const [t, rights] = await Promise.all([getTranslations("properties.detailTabs"), myRights()]);
   const base = `/properties/${id}`;
   return (
     <TabsOverride
@@ -30,7 +32,7 @@ export default async function PropertyLayout({
         { href: `${base}#photos`, label: t("photos") },
         { href: `${base}#rules`, label: t("rules") },
         { href: `${base}#settings`, label: t("settings") },
-      ]}
+      ].filter((tab) => opens(rights, tab.href))}
     >
       {children}
     </TabsOverride>

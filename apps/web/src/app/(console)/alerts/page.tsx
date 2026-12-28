@@ -4,6 +4,8 @@ import { noisyTypes, type AlertType } from "@pms/core";
 import { Card, Chip, EmptyState, LinkButton, PageHeader, SubmitButton, cn } from "@/components/ui";
 import { alertText } from "@/components/alert-text";
 import { guard } from "@/server/guard";
+import { myRights } from "@/server/my-rights";
+import { opens } from "@/lib/console-map";
 import { day } from "@/lib/format";
 import { alertStateAction, listAlerts } from "../reports/reports.actions";
 
@@ -30,7 +32,8 @@ export default async function AlertsPage({
     getLocale(),
   ]);
   const current = STATES.find((s) => s === sp.state) ?? "open";
-  const v = await guard(() => listAlerts({ state: current }));
+  const [v, rights] = await Promise.all([guard(() => listAlerts({ state: current })), myRights()]);
+  const mayClose = rights.may("booking:read");
   const noisy = new Set(noisyTypes(v.stats.map((s) => ({ ...s, type: s.type as AlertType }))));
   const type = (k: string) => (t.has(`types.${k}`) ? t(`types.${k}`) : k.replace(/_/g, " "));
   const severity = (k: string) => (t.has(`severity.${k}`) ? t(`severity.${k}`) : k);
@@ -63,7 +66,11 @@ export default async function AlertsPage({
           />
         ) : null}
         {v.rows
-          .map((row) => ({ ...row, ...alertText(row, tw, locale) }))
+          .map((row) => ({
+            ...row,
+            ...alertText(row, tw, locale),
+            link: opens(rights, row.link) ? row.link : null,
+          }))
           .map((a) => (
             <div
               key={a.id}
@@ -87,9 +94,13 @@ export default async function AlertsPage({
                   >
                     {severity(a.severity)}
                   </Chip>
-                  <Link className="hover:underline" href={a.link}>
-                    {a.title}
-                  </Link>
+                  {a.link ? (
+                    <Link className="hover:underline" href={a.link}>
+                      {a.title}
+                    </Link>
+                  ) : (
+                    a.title
+                  )}
                 </p>
                 <p className="mt-0.5 text-muted">{a.detail}</p>
                 <p className="mt-0.5 text-xs text-muted">
@@ -99,7 +110,7 @@ export default async function AlertsPage({
               </div>
               {a.state === "open" || a.state === "acknowledged" ? (
                 <div className="flex flex-wrap gap-2">
-                  {a.state === "open" ? (
+                  {mayClose && a.state === "open" ? (
                     <form action={alertStateAction}>
                       <input type="hidden" name="id" value={a.id} />
                       <input type="hidden" name="state" value="acknowledged" />
@@ -113,26 +124,30 @@ export default async function AlertsPage({
                       </SubmitButton>
                     </form>
                   ) : null}
-                  <form action={alertStateAction}>
-                    <input type="hidden" name="id" value={a.id} />
-                    <input type="hidden" name="state" value="actioned" />
-                    <SubmitButton
-                      variant="secondary"
-                      testId="action-alert"
+                  {mayClose ? (
+                    <form action={alertStateAction}>
+                      <input type="hidden" name="id" value={a.id} />
+                      <input type="hidden" name="state" value="actioned" />
+                      <SubmitButton
+                        variant="secondary"
+                        testId="action-alert"
+                        size="sm"
+                        aria-label={t("actionedLabel", { title: a.title })}
+                      >
+                        {t("actioned")}
+                      </SubmitButton>
+                    </form>
+                  ) : null}
+                  {a.link ? (
+                    <LinkButton
+                      href={a.link}
                       size="sm"
-                      aria-label={t("actionedLabel", { title: a.title })}
+                      variant="primary"
+                      aria-label={t("goTo", { title: a.title })}
                     >
-                      {t("actioned")}
-                    </SubmitButton>
-                  </form>
-                  <LinkButton
-                    href={a.link}
-                    size="sm"
-                    variant="primary"
-                    aria-label={t("goTo", { title: a.title })}
-                  >
-                    {t("go")}
-                  </LinkButton>
+                      {t("go")}
+                    </LinkButton>
+                  ) : null}
                 </div>
               ) : null}
             </div>

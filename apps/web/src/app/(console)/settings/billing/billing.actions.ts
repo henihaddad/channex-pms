@@ -15,13 +15,13 @@ import {
   transitionTenant,
   type TxRunner,
 } from "@pms/jobs";
-import { leavingUntil, stateHere, type Plan } from "@pms/core";
+import { leavingUntil, stateHere, type Plan, type TenantState } from "@pms/core";
 import { withPermission } from "@/server/with-permission";
 import { container } from "@/server/container";
 
 export interface BillingView {
   hosted: boolean;
-  state: string;
+  state: TenantState;
   createdAt: string;
   plans: Plan[];
   subscription: SubscriptionRow | null;

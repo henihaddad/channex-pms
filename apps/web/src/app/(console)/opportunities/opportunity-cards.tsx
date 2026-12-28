@@ -46,10 +46,13 @@ const add = (xs: readonly Opportunity[]): number => xs.reduce((n, o) => n + (o.v
 export function OpportunityCards({
   cards,
   today,
+  mayFix = true,
   compact = false,
 }: {
   cards: OpportunityCard[];
   today: string;
+  /** Whoever only reads sees what each thing is worth, without the buttons that change prices. */
+  mayFix?: boolean;
   /** The home page's version: titles and buttons, the details are one click away. */
   compact?: boolean;
 }) {
@@ -216,6 +219,7 @@ export function OpportunityCards({
             key={card.kind}
             card={card}
             today={today}
+            mayFix={mayFix}
             left={left}
             toggle={(key) => {
               const next = new Set(left);
@@ -275,6 +279,7 @@ function fixText(card: Pick<OpportunityCard, "kind" | "lines">, t: T): string {
 function FullCard({
   card,
   today,
+  mayFix,
   left,
   toggle,
   fix,
@@ -282,6 +287,7 @@ function FullCard({
 }: {
   card: OpportunityCard;
   today: string;
+  mayFix: boolean;
   left: ReadonlySet<string>;
   toggle: (key: string) => void;
   fix: (items: Opportunity[], label: string, propertyId?: string) => React.ReactNode;
@@ -314,7 +320,7 @@ function FullCard({
           <h2 className="text-base font-bold">{cardTitle(now, t)}</h2>
           <p className="mt-1 max-w-prose text-sm leading-relaxed text-muted">{cardWhy(card, t)}</p>
         </div>
-        {card.fixable ? <div>{fix(chosen, fixText(now, t))}</div> : null}
+        {card.fixable && mayFix ? <div>{fix(chosen, fixText(now, t))}</div> : null}
       </div>
       <ul className="mt-4 divide-y divide-border border-t border-border sm:grid sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-4">
         {lines.map((line) => {
@@ -354,6 +360,18 @@ function FullCard({
                     {line.items.map((o) => {
                       const dates = nightRange(String(o.detail.from), String(o.detail.to), locale);
                       const on = !left.has(o.key);
+                      const look = cn(
+                        "rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors",
+                        on
+                          ? "border-transparent bg-accent-soft text-accent-soft-foreground"
+                          : "border-border-control bg-surface text-muted line-through",
+                      );
+                      if (!mayFix)
+                        return (
+                          <span key={o.key} className={look} data-testid="gap">
+                            {dates}
+                          </span>
+                        );
                       return (
                         <button
                           key={o.key}
@@ -362,12 +380,7 @@ function FullCard({
                           title={t("pickNight", { dates })}
                           onClick={() => toggle(o.key)}
                           data-testid="gap"
-                          className={cn(
-                            "rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors pointer-coarse:min-h-9",
-                            on
-                              ? "border-transparent bg-accent-soft text-accent-soft-foreground"
-                              : "border-border-control bg-surface text-muted line-through",
-                          )}
+                          className={cn(look, "pointer-coarse:min-h-9")}
                         >
                           {dates}
                         </button>
@@ -389,8 +402,8 @@ function FullCard({
                     : null}
                 </span>
               )}
-              <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:justify-end">
-                {card.fixable ? (
+              <div className="col-span-2 flex flex-wrap items-center gap-2 empty:hidden sm:col-span-1 sm:justify-end">
+                {!mayFix ? null : card.fixable ? (
                   <>
                     {first?.fix.type === "smart_prices" || first?.fix.type === "discount" ? (
                       <LinkButton
@@ -418,7 +431,7 @@ function FullCard({
                     {linkText(line, card.kind, t)}
                   </LinkButton>
                 ) : null}
-                {later(line)}
+                {mayFix ? later(line) : null}
               </div>
             </li>
           );

@@ -247,7 +247,7 @@ export function ConsoleShell({
         </main>
         <nav
           aria-label={labels.menu}
-          className="phone-chrome fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="phone-chrome fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
           data-testid="phone-tabs"
         >
           {phoneTabs.map((tab) => {

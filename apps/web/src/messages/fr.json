@@ -2270,7 +2270,8 @@
     "guestsLeft": "Voyageurs partis à {time}",
     "access": "Comment entrer",
     "photoUnreadable": "Cette image est illisible. Merci de la reprendre.",
-    "photoRefused": "Cette image n’a pas été gardée. Merci de réessayer."
+    "photoRefused": "Cette image n’a pas été gardée. Merci de réessayer.",
+    "otherHosts": "Vous faites aussi le ménage pour"
   },
   "inbox": {
     "title": "Boîte de réception",
@@ -3792,8 +3793,8 @@
     "period": "Période",
     "total": "Total",
     "status": "Statut",
-    "paid": "payée",
-    "open": "ouverte",
+    "paid": "Payée",
+    "open": "À payer",
     "pdf": "PDF",
     "explain": "Détail",
     "lines": "Lignes",
@@ -3837,7 +3838,16 @@
     "leavingExport": "Emportez vos données. L'export ci-dessous a été préparé quand vous avez décidé de partir ; demandez-en un nouveau avant votre départ, car rien de ce qui s'est passé depuis n'y figure.",
     "leavingBanner": "Vous quittez OTAbridge. Tout est conservé jusqu'au {date}, puis supprimé définitivement.",
     "leavingChange": "Changer d'avis",
-    "stay": "Rester chez OTAbridge"
+    "stay": "Rester chez OTAbridge",
+    "states": {
+      "trial": "Essai",
+      "active": "Actif",
+      "past_due": "Paiement refusé",
+      "suspended": "Suspendu",
+      "expired": "Essai terminé",
+      "offboarding": "Départ en cours"
+    },
+    "onlyOwner": "Seul le propriétaire de {org} peut changer de forfait ou de carte."
   },
   "plugins": {
     "title": "Extensions",

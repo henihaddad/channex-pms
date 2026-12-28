@@ -15,10 +15,12 @@ export function Fixed({
   done,
   aside,
   today,
+  mayFix,
 }: {
   done: OpportunityActionRow[];
   aside: OpportunitiesView["aside"];
   today: string;
+  mayFix: boolean;
 }) {
   const t = useTranslations("opportunities");
   const locale = useLocale();
@@ -79,7 +81,7 @@ export function Fixed({
                           : t("done.waiting")}
                   </p>
                 </div>
-                {d.state === "applied" && d.operationId ? (
+                {mayFix && d.state === "applied" && d.operationId ? (
                   <Button
                     size="sm"
                     variant="secondary"
@@ -124,19 +126,21 @@ export function Fixed({
                     ? t("aside.until", { day: dayMonth(a.until, locale) })
                     : t("aside.forGood")}
                 </Chip>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    run(
-                      () => restoreOpportunityAction({ propertyId: a.propertyId, keys: [a.key] }),
-                      t("note.back"),
-                    )
-                  }
-                >
-                  {t("aside.back")}
-                </Button>
+                {mayFix ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      run(
+                        () => restoreOpportunityAction({ propertyId: a.propertyId, keys: [a.key] }),
+                        t("note.back"),
+                      )
+                    }
+                  >
+                    {t("aside.back")}
+                  </Button>
+                ) : null}
               </li>
             ))}
           </ul>

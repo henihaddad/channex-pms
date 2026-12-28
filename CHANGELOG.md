@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- The console shows each role its own part (personas: everybody who works in it without owning the business,
+  spec 02 §2.4a). The menu, the tabs, the settings and the search list the pages that open for whoever is signed
+  in, a cleaner starts on the day's cleans and a technician on the repairs, Today lists what the reader can
+  do something about, and a button is there for whoever it works for. Where something is closed all the same, the
+  page says that the role does not include it and who can change that. Finance sees the plan without buttons that
+  refuse.
+
 
 - The month calendar shows stays as bars with the guest's name, in the colour of their channel, says why
   a night is closed, and lists who stays below the month (persona: the owner-operator on a phone, spec 02
@@ -77,6 +84,10 @@ All notable changes to this project are documented here. The format follows
   calendar, the portal) say so where they declare their permission. A report that lists bookings or
   statements takes the right to read those, a schedule the right to export, and closing an alert for everybody
   more than looking at the numbers (spec 11 §11.3, §11.4).
+- Somebody who works for two organizations was kept in the first: "Switch organization" led to a page
+  without a choice (persona: the reservations agent of two houses, spec 02 §2.4a). The account menu lists the
+  organizations now, and a cleaner finds the other hosts at the foot of their page.
+
 
 - A budget was saved with two decimals whatever the currency of the listing, so a budget in Tunisian dinars
   was ten times too small and one in yen a hundred times too large (persona: the portfolio manager, spec 02

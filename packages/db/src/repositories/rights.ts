@@ -1,4 +1,11 @@
-import { evaluate, PERMISSIONS, type Grant, type Permission, type RoleKey } from "@pms/authz";
+import {
+  evaluate,
+  PERMISSIONS,
+  type Decision,
+  type Grant,
+  type Permission,
+  type RoleKey,
+} from "@pms/authz";
 import { sql } from "drizzle-orm";
 import { rawRows, type Tx } from "../tenant.js";
 
@@ -9,18 +16,14 @@ export type Rights = (
   propertyId?: string | null,
 ) => boolean;
 
-/**
- * What these people may do now, for work that happens while nobody is signed in: a mail or a
- * phone must not tell somebody who left the team, or whose role changed, what the console no
- * longer shows them. Rights to their own things only (`⊙` in spec 02 §2.4) do not count.
- */
-export async function rightsOf(
+type Asked = (userId: string, permission: Permission, propertyId?: string | null) => Decision;
+
+async function deciding(
   tx: Tx,
   orgId: string,
   userIds: readonly string[],
   nowIso: string,
-): Promise<Rights> {
-  if (userIds.length === 0) return () => false;
+): Promise<Asked> {
   const grants = await rawRows<{
     userId: string;
     role: RoleKey;
@@ -56,8 +59,8 @@ export async function rightsOf(
         expiresAt: g.expiresAt,
       },
     ]);
-  return (userId, permission, propertyId = null) => {
-    const d = evaluate({
+  return (userId, permission, propertyId = null) =>
+    evaluate({
       grants: own.get(userId) ?? [],
       permission,
       target:
@@ -67,8 +70,47 @@ export async function rightsOf(
       graph: { orgId, groupProperties },
       now: nowIso,
     });
+}
+
+/**
+ * What these people may do now, for work that happens while nobody is signed in: a mail or a
+ * phone must not tell somebody who left the team, or whose role changed, what the console no
+ * longer shows them. Rights to their own things only (`⊙` in spec 02 §2.4) do not count.
+ */
+export async function rightsOf(
+  tx: Tx,
+  orgId: string,
+  userIds: readonly string[],
+  nowIso: string,
+): Promise<Rights> {
+  if (userIds.length === 0) return () => false;
+  const ask = await deciding(tx, orgId, userIds, nowIso);
+  return (userId, permission, propertyId) => {
+    const d = ask(userId, permission, propertyId);
     return d.allow && d.rowFilter === undefined;
   };
+}
+
+/** What somebody may do in the whole organization, and what only to their own things. */
+export interface RightsHere {
+  all: ReadonlySet<Permission>;
+  /** `⊙`: their tasks, their problems to solve. Never counted as the right to all of them. */
+  own: ReadonlySet<Permission>;
+}
+
+export async function rightsHere(
+  tx: Tx,
+  orgId: string,
+  userId: string,
+  nowIso: string,
+): Promise<RightsHere> {
+  const ask = await deciding(tx, orgId, [userId], nowIso);
+  const [all, own] = [new Set<Permission>(), new Set<Permission>()];
+  for (const p of PERMISSIONS) {
+    const d = ask(userId, p);
+    if (d.allow) (d.rowFilter ? own : all).add(p);
+  }
+  return { all, own };
 }
 
 /** Everything somebody may do in the whole organization now. */
@@ -78,6 +120,5 @@ export async function rightsEverywhere(
   userId: string,
   nowIso: string,
 ): Promise<ReadonlySet<Permission>> {
-  const may = await rightsOf(tx, orgId, [userId], nowIso);
-  return new Set(PERMISSIONS.filter((p) => may(userId, p)));
+  return (await rightsHere(tx, orgId, userId, nowIso)).all;
 }

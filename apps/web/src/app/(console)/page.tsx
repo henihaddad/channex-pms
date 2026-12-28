@@ -1,4 +1,5 @@
 import Link from "@/components/link";
+import { redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { alertText } from "@/components/alert-text";
@@ -6,13 +7,15 @@ import { Dots } from "@/components/dots";
 import { PhoneInvite } from "@/components/phone-invite";
 import { Card, Chip, EmptyState, LinkButton, PageHeader, Stat } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
+import { opens, startPage } from "@/lib/console-map";
 import { guard, partOf } from "@/server/guard";
+import { myRights } from "@/server/my-rights";
 import { topOpportunities } from "@/server/opportunities";
 import { whoIs } from "@/server/phone";
 import { withPermission } from "@/server/with-permission";
 import { currentOrgId, currentSession } from "@/server/session";
 import { consoleContext } from "@/server/console-context";
-import { currentUserProfile, memberships } from "@/server/auth-flows";
+import { currentRoleKey, currentUserProfile, memberships } from "@/server/auth-flows";
 import {
   capital,
   channelLabel,
@@ -55,6 +58,7 @@ const loadWorthDoing = withPermission(
  * person (each row says which booking or owner and has the button that clears it), who arrives
  * and what is still open for them, what happened, and the week ahead. Before the first property
  * is live the page is the first-run checklist instead. The month's KPIs live on Reports.
+ * It shows each role its own part (spec 02 §2.4a), and whoever's day is another page starts there.
  */
 export async function generateMetadata() {
   const t = await getTranslations("nav");
@@ -67,18 +71,25 @@ export default async function TodayPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  // independent reads in one round; the session, org and context are cached from the layout
-  const [t, tt, tn, tp, locale, d, session, orgId] = await Promise.all([
+  const [rights, session, orgId] = await Promise.all([
+    myRights(),
+    currentSession(),
+    currentOrgId(),
+  ]);
+  if (!session) throw new Error("no session");
+  const start = startPage(rights);
+  if (start !== "/") redirect(start);
+  if (!opens(rights, "/") && orgId && (await currentRoleKey(session.userId, orgId)) === "owner")
+    redirect("/owner");
+  // independent reads in one round; the org and context are cached from the layout
+  const [t, tt, tn, tp, locale, d] = await Promise.all([
     getTranslations("dashboard"),
     getTranslations("dashboard.t"),
     getTranslations("nav"),
     getTranslations("phone.invite"),
     getLocale(),
     guard(() => loadDashboard({ propertyId: sp.property ?? null })),
-    currentSession(),
-    currentOrgId(),
   ]);
-  if (!session) throw new Error("no session");
   const [orgs, me, cx] = await Promise.all([
     memberships(session.userId),
     currentUserProfile(session.userId),
@@ -87,7 +98,8 @@ export default async function TodayPage({
   const org = orgs.find((o) => o.orgId === orgId) ?? orgs[0];
   const setup = cx?.onboarding ?? null;
   const connect = setup?.find((tr) => tr.key === "connect");
-  const firstRun = Boolean(connect && !connect.done) && !d.details.anyBooking;
+  const firstRun =
+    Boolean(connect && !connect.done) && !d.details.anyBooking && rights.may("property:create");
   const firstName = (me?.name ?? "").trim().split(/\s+/)[0] ?? "";
 
   const dateLine = written(
@@ -112,6 +124,7 @@ export default async function TodayPage({
               ? tt("syncedAgo", { ago: elapsed(d.details.lastSyncAt, new Date(), locale) })
               : tt("noChannel")
           }
+          href={opens(rights, "/sync-health") ? "/sync-health" : null}
         />
       </div>
     </PageHeader>
@@ -181,7 +194,7 @@ export default async function TodayPage({
     );
   }
 
-  const arrivals = await guard(() => listReservations({ view: "arrivals_today", limit: 8 }));
+  const arrivals = await partOf(() => listReservations({ view: "arrivals_today", limit: 8 }));
   const since = shiftDays(d.today, -1);
   const [atRisk, asked, quotes, homeless, booked, modified, worth, messages, topp, ta] =
     await Promise.all([
@@ -189,20 +202,22 @@ export default async function TodayPage({
       partOf(() => loadRequestsWaiting()),
       partOf(() => loadQuotesEndingToday()),
       partOf(() => loadCleansForNobody(d.today)),
-      guard(() => listReservations({ dateType: "booked", from: since, limit: 12 })),
-      guard(() => listReservations({ view: "modified_since_yesterday", limit: 12 })),
-      guard(() => loadWorthDoing()),
+      partOf(() => listReservations({ dateType: "booked", from: since, limit: 12 })),
+      partOf(() => listReservations({ view: "modified_since_yesterday", limit: 12 })),
+      rights.may("ari:bulk_execute") ? guard(() => loadWorthDoing()) : null,
       getMessages(),
       getTranslations("opportunities"),
       getTranslations("alertWords"),
     ]);
-  const recent = {
-    rows: [...new Map([...booked.rows, ...modified.rows].map((r) => [r.id, r])).values()],
-  };
+  const recent =
+    booked && modified
+      ? [...new Map([...booked.rows, ...modified.rows].map((r) => [r.id, r])).values()]
+      : null;
   const cur = d.month.currency;
   const det = d.details;
   const syncIssues = d.queue.failedCells + d.queue.conflictedCells;
   const showOps = d.role !== "viewer";
+  const bookings = rights.may("booking:read");
 
   // the four numbers, each with the line that says what is behind it
   const weekdayLastWeek = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
@@ -453,6 +468,8 @@ export default async function TodayPage({
       href: "/reservations?view=payment_action_needed",
       cta: tt("need.cta.expiringCards"),
     });
+  // what the reader cannot open is somebody else's to do, and none of their business
+  const mine = needs.filter((n) => opens(rights, n.href));
   // an alert that only repeats a row above is left to the bell; a slow week is an opportunity
   // with a button below, not a row that opens a list of alerts
   const said = new Set<string>([
@@ -463,10 +480,10 @@ export default async function TodayPage({
     "double_booking",
     "calendar_unreadable",
   ]);
-  const open = d.alerts.filter((a) => !said.has(a.type));
-  const alerts = open.slice(0, Math.max(0, 8 - needs.length));
+  const open = d.alerts.filter((a) => !said.has(a.type) && opens(rights, a.link));
+  const alerts = open.slice(0, Math.max(0, 8 - mine.length));
   for (const a of alerts.map((row) => ({ ...row, ...alertText(row, ta, locale) })))
-    needs.push({
+    mine.push({
       key: `alert-${a.id}`,
       title: a.title,
       sub: a.detail,
@@ -485,8 +502,8 @@ export default async function TodayPage({
     if (sameDay) return clock(at.toISOString(), "UTC", locale);
     return iso.slice(0, 10) === yesterday ? tt("act.yesterday") : dayMonth(iso, locale);
   };
-  const activity = recent.rows
-    .map((r) => {
+  const activity = recent
+    ?.map((r) => {
       const isNew = r.createdAt.slice(0, 10) >= shiftDays(d.today, -1) && r.status !== "cancelled";
       // each part keeps its own direction: a Latin name first would turn an Arabic line around
       const line = (...parts: string[]) =>
@@ -557,55 +574,53 @@ export default async function TodayPage({
         />
       ) : null}
 
-      {showOps ? (
-        <section
-          className="grid grid-cols-2 gap-3 lg:grid-cols-4"
-          data-testid="today-board"
-          aria-label={t("today")}
-        >
-          <Stat
-            href="/reservations?view=arrivals_today"
-            label={t("arrivals")}
-            value={String(d.board.arrivals)}
-            hint={d.board.arrivals > 0 ? tt("formsDone", { n: det.arrivalsFormsDone }) : undefined}
-          />
-          <Stat
-            href="/reservations?view=departures_today"
-            label={t("departures")}
-            value={String(d.board.departures)}
-            hint={
-              det.sameDayChangeovers > 0
-                ? tt("changeovers", { n: det.sameDayChangeovers })
-                : undefined
-            }
-          />
-          <Stat
-            className="hidden lg:flex"
-            label={t("occupancyTonight")}
-            value={percent(
-              d.board.occupancyTonightBps === null ? null : d.board.occupancyTonightBps / 10_000,
-            )}
-            hint={t("unitsTonight", {
-              sold: d.board.roomsSoldTonight,
-              total: d.board.roomsAvailable,
-            })}
-            testId="occupancy-tonight"
-          />
-          <Stat
-            className="hidden lg:flex"
-            label={t("revenueToday")}
-            value={money(d.board.revenueTodayMinor, cur, locale)}
-            hint={
-              revDelta === null
-                ? undefined
-                : tt("vsLastWeek", {
-                    delta: signed(revDelta >= 0 ? "+" : "−", `${Math.abs(revDelta)}%`, locale),
-                    weekday: weekdayLastWeek,
-                  })
-            }
-          />
-        </section>
-      ) : null}
+      <section
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        data-testid="today-board"
+        aria-label={t("today")}
+      >
+        <Stat
+          href={bookings ? "/reservations?view=arrivals_today" : undefined}
+          label={t("arrivals")}
+          value={String(d.board.arrivals)}
+          hint={d.board.arrivals > 0 ? tt("formsDone", { n: det.arrivalsFormsDone }) : undefined}
+        />
+        <Stat
+          href={bookings ? "/reservations?view=departures_today" : undefined}
+          label={t("departures")}
+          value={String(d.board.departures)}
+          hint={
+            det.sameDayChangeovers > 0
+              ? tt("changeovers", { n: det.sameDayChangeovers })
+              : undefined
+          }
+        />
+        <Stat
+          className="hidden lg:flex"
+          label={t("occupancyTonight")}
+          value={percent(
+            d.board.occupancyTonightBps === null ? null : d.board.occupancyTonightBps / 10_000,
+          )}
+          hint={t("unitsTonight", {
+            sold: d.board.roomsSoldTonight,
+            total: d.board.roomsAvailable,
+          })}
+          testId="occupancy-tonight"
+        />
+        <Stat
+          className="hidden lg:flex"
+          label={t("revenueToday")}
+          value={money(d.board.revenueTodayMinor, cur, locale)}
+          hint={
+            revDelta === null
+              ? undefined
+              : tt("vsLastWeek", {
+                  delta: signed(revDelta >= 0 ? "+" : "−", `${Math.abs(revDelta)}%`, locale),
+                  weekday: weekdayLastWeek,
+                })
+          }
+        />
+      </section>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-5">
@@ -614,12 +629,12 @@ export default async function TodayPage({
               title={t("needsYou")}
               data-testid="action-queue"
               actions={
-                <span className="text-xs text-muted">{t("things", { n: needs.length })}</span>
+                <span className="text-xs text-muted">{t("things", { n: mine.length })}</span>
               }
             >
-              {needs.length === 0 ? <EmptyState title={t("queueEmpty")} className="py-2" /> : null}
+              {mine.length === 0 ? <EmptyState title={t("queueEmpty")} className="py-2" /> : null}
               <ul className="flex flex-col" data-testid="alerts-widget">
-                {needs.map((n) => (
+                {mine.map((n) => (
                   <li
                     key={n.key}
                     className="flex items-center justify-between gap-3 border-b border-border/70 py-3 last:border-b-0"
@@ -653,7 +668,7 @@ export default async function TodayPage({
             </Card>
           ) : null}
 
-          {showOps && worth.cards.length > 0 ? (
+          {worth && worth.cards.length > 0 ? (
             <Card
               title={topp("home")}
               actions={
@@ -674,7 +689,7 @@ export default async function TodayPage({
             </Card>
           ) : null}
 
-          {showOps ? (
+          {arrivals ? (
             <Card title={t("arrivingToday")}>
               {arrivals.rows.length === 0 ? (
                 <EmptyState title={t("noArrivalsToday")} className="py-1" />
@@ -744,54 +759,56 @@ export default async function TodayPage({
         </div>
 
         <div className="flex flex-col gap-5">
-          <Card
-            title={t("activity")}
-            actions={
-              <Link
-                href="/reservations?view=modified_since_yesterday"
-                className="text-xs font-semibold text-accent hover:underline"
-              >
-                {tt("all")}
-              </Link>
-            }
-          >
-            {activity.length === 0 ? (
-              <p className="text-sm text-muted">{t("nothingYet")}</p>
-            ) : (
-              <ul className="flex flex-col">
-                {activity.map((a, i) => (
-                  <li
-                    key={i}
-                    className="flex items-start gap-3 border-b border-border/70 py-2.5 text-sm last:border-b-0"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "mt-1.5 h-2 w-2 shrink-0 rounded-full",
-                        a.tone === "danger"
-                          ? "bg-danger"
-                          : a.tone === "warning"
-                            ? "bg-badge"
-                            : "bg-accent",
-                      )}
-                    />
-                    <Link href={a.href} className="min-w-0 flex-1 hover:underline">
-                      {a.lead ? (
-                        <strong className="font-semibold">
-                          <bdi>{a.lead}</bdi>
-                        </strong>
-                      ) : null}{" "}
-                      {a.text}
-                      <span className="block truncate text-xs text-muted">
-                        <Dots parts={a.sub} />
-                      </span>
-                    </Link>
-                    <span className="shrink-0 text-xs text-muted tabular-nums">{when(a.at)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+          {activity ? (
+            <Card
+              title={t("activity")}
+              actions={
+                <Link
+                  href="/reservations?view=modified_since_yesterday"
+                  className="text-xs font-semibold text-accent hover:underline"
+                >
+                  {tt("all")}
+                </Link>
+              }
+            >
+              {activity.length === 0 ? (
+                <p className="text-sm text-muted">{t("nothingYet")}</p>
+              ) : (
+                <ul className="flex flex-col">
+                  {activity.map((a, i) => (
+                    <li
+                      key={i}
+                      className="flex items-start gap-3 border-b border-border/70 py-2.5 text-sm last:border-b-0"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "mt-1.5 h-2 w-2 shrink-0 rounded-full",
+                          a.tone === "danger"
+                            ? "bg-danger"
+                            : a.tone === "warning"
+                              ? "bg-badge"
+                              : "bg-accent",
+                        )}
+                      />
+                      <Link href={a.href} className="min-w-0 flex-1 hover:underline">
+                        {a.lead ? (
+                          <strong className="font-semibold">
+                            <bdi>{a.lead}</bdi>
+                          </strong>
+                        ) : null}{" "}
+                        {a.text}
+                        <span className="block truncate text-xs text-muted">
+                          <Dots parts={a.sub} />
+                        </span>
+                      </Link>
+                      <span className="shrink-0 text-xs text-muted tabular-nums">{when(a.at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          ) : null}
 
           <Card title={t("next7")}>
             <div className="grid grid-cols-7 gap-2" data-testid="next7">
@@ -823,9 +840,11 @@ export default async function TodayPage({
             </div>
             <p className="mt-3 text-sm text-muted">
               {softText}{" "}
-              <Link href="/calendar" className="font-semibold text-accent hover:underline">
-                {tt("openCalendar")}
-              </Link>
+              {opens(rights, "/calendar") ? (
+                <Link href="/calendar" className="font-semibold text-accent hover:underline">
+                  {tt("openCalendar")}
+                </Link>
+              ) : null}
             </p>
           </Card>
         </div>
@@ -844,16 +863,18 @@ function SyncPill({
   issues,
   issuesText,
   okText,
+  href,
 }: {
   issues: number;
   issuesText: string;
   okText: string;
+  /** Null for whoever the page behind it is closed to. */
+  href: string | null;
 }) {
-  return (
-    <Link href="/sync-health">
-      <Chip color={issues > 0 ? "warning" : "success"}>{issues > 0 ? issuesText : okText}</Chip>
-    </Link>
+  const pill = (
+    <Chip color={issues > 0 ? "warning" : "success"}>{issues > 0 ? issuesText : okText}</Chip>
   );
+  return href ? <Link href={href}>{pill}</Link> : pill;
 }
 
 function PersonCard({
