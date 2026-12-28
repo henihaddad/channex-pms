@@ -23,6 +23,7 @@ What to watch, what runs when, and where to look when something is off.
 | `provisioning.sweep`, `plugins.deliver`, `ops.jobs`                                  | 30 s         | Properties still being set up; signed plugin deliveries; operator-requested jobs |
 | `messages.poll`, `requests.poll`                                                     | 2 min        | Threads and Airbnb requests for properties without webhooks                      |
 | `channel.health_poll`, `booking_rules.tick`                                          | 5 min        | Connections that stopped; nights that open or close by a booking rule            |
+| `ari.sweep`                                                                          | 5 min        | Sends again what is still on its way to the channels and was asked for by nobody |
 | `alerts.compute`, `payments.collect`                                                 | 15 min       | Alerts; guests' payments that fall due                                           |
 | `otb.snapshot`, `payouts.poll`, `daily_close`, `holds.abandoned`, `reviews.sweep`    | hourly       | Snapshots, payouts, night audit, abandoned checkouts, reviews                    |
 | `horizon.extend`, `rates.import`                                                     | 02:15, 02:40 | Roll the 730-day ARI horizon; prices from an outside engine                      |

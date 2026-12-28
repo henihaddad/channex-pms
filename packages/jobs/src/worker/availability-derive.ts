@@ -1,4 +1,5 @@
 import type { DomainEvent, RevisionDiff } from "@pms/core";
+import { byText } from "@pms/core";
 import { asSystem, claimEvent, type Db } from "@pms/db";
 import type { Logger } from "@pms/runtime";
 import { recomputeAvailability } from "../availability.js";
@@ -6,7 +7,7 @@ import { recomputeAvailability } from "../availability.js";
 /**
  * Consumer of booking.revision_applied: recompute availability for the room
  * types and dates the diff touched (spec 05 §5.4.2) and queue an ARI push.
- * Idempotent through processed_event; coalesced through the ari.changed dedupe key.
+ * Idempotent through processed_event; several revisions waiting together share one push.
  */
 export async function deriveAvailability(
   db: Db,
@@ -24,7 +25,7 @@ export async function deriveAvailability(
   return asSystem(db, event.orgId, async (tx) => {
     if (!(await claimEvent(tx, event.orgId, "availability.derive", event.dedupeKey))) return total;
     for (const [roomTypeId, dates] of touched) {
-      const sorted = [...dates].sort();
+      const sorted = [...dates].sort(byText);
       // an unmapped or unknown room type counts nothing
       const r = await recomputeAvailability(
         tx,

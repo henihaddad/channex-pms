@@ -213,7 +213,7 @@ Redis-backed (BullMQ), all jobs idempotent, all with a `dedupe_key`.
 | Queue | Concurrency | Notes |
 |---|---|---|
 | `webhook.ingest` | high | Tiny, fast, never calls Channex synchronously. |
-| `ari.push` | **1 per property** | Serialised per property so pushes cannot race. Coalescing window 2–5 s. |
+| `ari.push` | **1 per property** | Serialised per property so pushes cannot race. Changes made before a push leaves share it ([05 §5.4.1](./05-channex-integration.md#541-pipeline)). |
 | `booking.process` | medium | Revision application + ack. |
 | `booking.ack_sweep` | 1 | Safety net: re-ack anything unacked after 5 min. |
 | `messages.sync` | medium | Thread/message pull, send retries. |
@@ -235,6 +235,14 @@ a table of its own, so a page can say "on its way", "done" or "refused, because 
 not hold up the ones behind it; every event is tried as often as its queue allows (`TRIES`,
 `packages/jobs/src/worker/route.ts`), with a doubling wait. What an event written by a job asks for
 is taken up right after that job, not at the next tick.
+
+**"Look at this again" is asked for once, and never dropped.** Prices that changed, a channel that
+has news: one event is enough for all that happened before somebody looks, so an asking that still
+waits in the outbox is shared (`enqueueCoalesced`). One that has left is not shared: whoever took it
+may have read the old state already. The shared event stays locked until the change it stands for is
+committed, and the publisher passes over locked rows, so it cannot leave too early. A window of time
+("one push every three seconds") must not be used for this: what falls into the window behind a push
+that has left is lost.
 
 **Priority rule:** anything that can lose money (booking ingest, ack, ARI push)
 outranks anything cosmetic (reports, thumbnails). Under saturation we shed

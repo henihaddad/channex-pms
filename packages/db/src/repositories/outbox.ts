@@ -27,6 +27,30 @@ export async function enqueueOutbox(
 }
 
 /**
+ * "Look at this again" (spec 05 §5.4.1): prices that changed, a channel that has news. One event is
+ * enough for everything that happened before somebody looks, so one that still waits for the same
+ * thing is shared. One that has left is not: whoever took it may have read the old state already.
+ *
+ * The shared event stays locked until this transaction is over, and the publisher passes over
+ * locked rows, so it cannot leave before the change it stands for can be seen. Nobody waits here:
+ * an event somebody else holds counts as gone, and at worst two looks are asked for.
+ */
+export async function enqueueCoalesced(
+  tx: Tx,
+  event: Omit<DomainEvent, "id" | "dedupeKey">,
+): Promise<void> {
+  const waiting = rowsOf(
+    await tx.execute(sql`
+      select id from outbox_event
+      where published_at is null and type = ${event.type} and aggregate ->> 'id' = ${event.aggregate.id}
+      limit 1 for update skip locked`),
+  );
+  if (waiting.length > 0) return;
+  const id = Id.next();
+  await enqueueOutbox(tx, { ...event, id, dedupeKey: `${event.type}:${event.aggregate.id}:${id}` });
+}
+
+/**
  * Something was written here that somebody may have to hear of (spec 09 §9.11): once the
  * transaction is committed, the worker looks. One event for a transaction, however much it wrote.
  */

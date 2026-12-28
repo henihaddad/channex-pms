@@ -1,6 +1,8 @@
 export { selectProvider } from "./provider.js";
 export {
   queueAriPush,
+  queueLeftBehind,
+  sweepAri,
   markAllPending,
   markBrokenPending,
   pendingCellCount,

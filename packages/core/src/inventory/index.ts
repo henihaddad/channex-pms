@@ -19,6 +19,7 @@ export {
   type AriCellStore,
   type CellOutcome,
   type CellRef,
+  type DesiredAri,
   type PendingAri,
 } from "./ports.js";
 export {

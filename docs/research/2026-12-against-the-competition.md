@@ -100,6 +100,11 @@ merged, these should come along:
   for `main` alone is ready on its own branch.
 - The last room could be sold twice when two people booked in the same moment, and a changed number of
   rooms put a room on sale on nights that were already overbooked.
+- **A change made within three seconds of an earlier one at the same place could stay off every
+  channel**, for example a room just sold on the booking site. The nightly check saw such differences
+  and never repaired them. Found by a browser test that failed one time in many.
+- The libraries of `6a9dccf` have 6 critical and 23 high holes that are public, some of them in
+  Next.js itself. Whatever is merged, take the versions from here.
 - Approved owner payouts were never carried out in production: only the test hook read the event.
 - "Refund" wrote the refund down and never told the card processor. Instalments due after the booking
   were never collected.

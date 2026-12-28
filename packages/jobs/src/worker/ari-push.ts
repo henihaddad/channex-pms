@@ -2,6 +2,7 @@ import type { AriCellStore, Clock, ConnectivityProvider, PendingAri } from "@pms
 import { AriStorePerCall, asSystem, rawRows, sql, type Db } from "@pms/db";
 import { pushProperty, RetryLater, type CircuitBreaker, type RateLimiter } from "@pms/sync";
 import type { Logger } from "@pms/runtime";
+import { PUSH_TRIED_MS, queueLeftBehind } from "../ari-events.js";
 import type { Lease } from "./lease.js";
 
 export interface AriPushDeps {
@@ -18,6 +19,8 @@ export interface AriPushDeps {
 export interface AriPushJob {
   orgId: string;
   propertyId: string;
+  /** When the push was asked for: one that cannot get through does not try for ever. */
+  askedAt?: string;
 }
 
 /** What a processor may ask of the queue it runs on, whichever queue that is (BullMQ, Cloudflare Queues, the test SimQueue). */
@@ -28,8 +31,9 @@ export interface JobControl {
 }
 
 /**
- * ari.push processor: serialised per property, coalesced by the outbox dedupe
- * key, retried via delayed re-enqueue on throttle/outage (spec 05 §5.4.4).
+ * ari.push processor: one at a time per property, coalesced in the outbox, tried again later on a
+ * throttle or an outage (spec 05 §5.4.4). After a quarter of an hour it gives its place in the
+ * queue back: the nights stay pending, and `ari.sweep` asks for them again.
  */
 export async function processAriPush(
   deps: AriPushDeps,
@@ -59,8 +63,20 @@ export async function processAriPush(
       log: deps.log,
     });
     deps.log.info({ orgId, propertyId, ...summary }, "ari.push.done");
+    // the sample read back differs: a night that was not sent a moment ago goes out again
+    if (summary.driftCells > 0)
+      await asSystem(deps.db, orgId, (tx) =>
+        queueLeftBehind(tx, orgId, propertyId, deps.clock.now().epochMilliseconds, "check"),
+      );
   } catch (e) {
     if (e instanceof RetryLater) {
+      const tried = data.askedAt
+        ? deps.clock.now().epochMilliseconds - Date.parse(data.askedAt)
+        : 0;
+      if (tried > PUSH_TRIED_MS) {
+        deps.log.warn({ orgId, propertyId, reason: e.reason }, "ari.push.left_to_sweep");
+        return;
+      }
       deps.log.warn({ orgId, propertyId, delayMs: e.delayMs, reason: e.reason }, "ari.push.retry");
       await ctl.delay(e.delayMs);
       return;

@@ -132,7 +132,7 @@ The heart of the system. Channex splits the write path exactly as we do:
 flowchart LR
   A[Change source] --> B[Write desired value<br/>sync_state=pending]
   B --> C[Outbox event ari.changed]
-  C --> D[Coalescer<br/>debounce 2-5s per property]
+  C --> D[Coalescer<br/>shared per property while it waits]
   D --> E[Batch builder<br/>compress to date ranges]
   E --> F[Rate-limited pusher<br/>token bucket per org]
   F --> G{Response}
@@ -143,10 +143,19 @@ flowchart LR
   G -->|5xx / timeout| L[retry w/ jitter<br/>circuit breaker per org]
   H --> M[Nightly drift check<br/>read back and compare]
   M -->|mismatch| B
+  N[Sweep every 5 min<br/>nights nobody asks for any more] --> C
 ```
 
 Change sources: calendar cell edits, bulk edits, yield rules, booking-driven
 availability recalculation, imports, public API, plugins.
+
+**A change is never forgotten on its way.** All changes at a place that are made before its push
+leaves share that push; a change made after it has left asks for its own, however short after
+([04 §4.5](./04-architecture.md#45-queues)). A push that cannot get through (throttle, outage) tries
+for a quarter of an hour and then gives its place in the queue back. `ari.sweep` looks every five
+minutes for nights that still wait and that nobody has asked for in that quarter of an hour, whatever
+the reason (a queue that lost its jobs, a worker that died), and asks for them again. A night of a
+rate plan the channel manager does not know yet waits for the setup.
 
 ### 5.4.2 Availability is derived, not typed
 
@@ -246,16 +255,22 @@ Because Channex is a mirror, we verify it:
 
 1. **Nightly full reconcile** per property, off-peak in property-local time: read
    ARI back for the horizon, compare against desired values, and record
-   `ari_drift_cells`. Differences re-enter the push pipeline.
+   `ari_drift_cells`. Only nights the channel had taken are compared, as they stood before the read:
+   one that is still on its way is no difference, and one the channel refused keeps its reason until
+   somebody edits it. What differs becomes `conflicted`, and the check itself asks for the push that
+   puts it right. A night that keeps coming back different is sent again after 10 minutes, then 20,
+   40 and so on, in the end once a day, so that a value a channel never takes does not use up the
+   place's requests; an edit starts it over.
 2. **Post-push verification** — sampled read-back (default 5% of batches, 100% for
    the first week of a new property or channel) to catch silent no-ops. Read-back
    rates are decimal strings in the plan's currency, parsed with that currency's
    exponent (the push job passes plan → currency; the provider looks it up
    otherwise). Per-occupancy `rates` cannot be read back (`GET /restrictions` has
    no such value), so a cell priced by occupancy is compared on everything else.
-3. **`ari` webhook** as a change signal: any ARI change reported for a property we
-   did not originate refreshes our mirror and flags an external edit (someone
-   editing in the Channex dashboard or an OTA extranet directly).
+3. **`ari` webhook** as a change signal: a reported ARI change asks for the same check, so an edit
+   made in the Channex dashboard or an OTA extranet is found and put right within a minute or two.
+   Our own pushes come back as this webhook too: one check a minute per property, at the end of the
+   minute, sees everything reported in it.
 4. **Force resync** — an operator action (`ari:force_resync`) that marks a
    date range and rate-plan set as `pending` and re-pushes everything. This is the
    "just make it right" button every support conversation eventually needs.

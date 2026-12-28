@@ -14,6 +14,7 @@ export { DrizzleTeamRepository, type LeftWork, type MemberRow, type StillDoes } 
 export { DrizzleAuditWriter } from "./audit.js";
 export {
   askNews,
+  enqueueCoalesced,
   enqueueOutbox,
   drainOutbox,
   claimEvent,

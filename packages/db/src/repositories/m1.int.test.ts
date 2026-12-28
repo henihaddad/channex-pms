@@ -11,7 +11,7 @@ import {
 import { createTestDb } from "../testing/index.js";
 import type { DbHandle } from "../client.js";
 import { sql } from "drizzle-orm";
-import { withoutTenant, withTenant } from "../tenant.js";
+import { rawRows, withoutTenant, withTenant } from "../tenant.js";
 import * as s from "../schema/index.js";
 import { DrizzleAriStore } from "./ari.js";
 import { roomUse } from "./booking-rules.js";
@@ -131,8 +131,33 @@ describe("DrizzleAriStore", () => {
         },
       ]);
       expect((await store.loadPending(PROP)).availability).toHaveLength(0); // validation failures wait for an edit
-      await store.markConflicted(PROP, [{ kind: "rate", ratePlanId: RP, date: "2026-10-01" }]);
+      // a check found both different: only what the channel had taken, and as it was read, counts
+      const rate = { kind: "rate" as const, ratePlanId: RP, date: "2026-10-01" };
+      await store.markConflicted(PROP, [
+        { ...rate, version: 1 },
+        { kind: "availability", roomTypeId: RT, date: "2026-10-01", version: 1 },
+      ]);
+      expect(await store.health(PROP)).toEqual({ synced: 1, failed: 1 });
+      const [refused] = await rawRows<{ last_error: string }>(
+        tx,
+        sql`select last_error from availability_day where room_type_id = ${RT} and date = '2026-10-01'`,
+      );
+      expect(refused?.last_error).toBe("validation");
+      await store.markConflicted(PROP, [{ ...rate, version: 2 }]);
       expect((await store.loadPending(PROP)).rate).toHaveLength(1);
+      const desired = await store.loadDesired(PROP, "2026-10-01", "2026-10-01");
+      expect(desired.rate).toEqual([
+        {
+          ratePlanId: RP,
+          date: "2026-10-01",
+          values: { rate: 12000, minStay: 2 },
+          version: 2,
+          state: "conflicted",
+        },
+      ]);
+      expect(desired.availability).toMatchObject([
+        { availability: 1, version: 1, state: "failed" },
+      ]);
     });
   });
 });

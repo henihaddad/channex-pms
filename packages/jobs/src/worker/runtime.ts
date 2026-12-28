@@ -80,6 +80,7 @@ import {
   runProvisioning,
   type ProvisioningJob,
 } from "../provisioning.js";
+import { sweepAri } from "../ari-events.js";
 import { publishAri, type RealtimePublisher } from "../realtime.js";
 import { refundAsked } from "../refunds.js";
 import { sendChannelReport } from "../channel-reports.js";
@@ -96,7 +97,7 @@ import {
 } from "./booking-process.js";
 import type { Lease } from "./lease.js";
 import { runOtbSnapshots } from "./otb-snapshot.js";
-import { reconcileProperty } from "./reconcile.js";
+import { reconcileProperty, untilMinuteEnds } from "./reconcile.js";
 import { processWebhook } from "./webhook-ingest.js";
 
 /** Everything a worker process wires once at boot; the queue library is not part of it. */
@@ -225,7 +226,7 @@ export async function handleQueueJob(
       }
       await processAriPush(
         { ...d.ari, provider: await mappedProvider(w, orgId, propertyId) },
-        { orgId, propertyId },
+        { orgId, propertyId, ...(ev.occurredAt ? { askedAt: ev.occurredAt } : {}) },
         ctl,
       );
       if (await markLiveIfSynced(w.db, orgId, propertyId))
@@ -287,6 +288,10 @@ export async function handleQueueJob(
     case QUEUES.reconcileAri: {
       const ev = data as DomainEvent | { orgId: string; propertyId: string; timezone: string };
       const payload = "type" in ev ? (ev.payload as { orgId: string; propertyId: string }) : ev;
+      if ("type" in ev) {
+        const waitMs = untilMinuteEnds(ev.occurredAt, w.clock.now().epochMilliseconds);
+        if (waitMs > 0) return ctl.delay(waitMs);
+      }
       const [prop] = await rawRows<{ timezone: string }>(
         w.db,
         sql`select timezone from property where id = ${payload.propertyId}`,
@@ -483,6 +488,11 @@ export async function runSystemJob(
     case "channel.health_poll":
       await pollChannelHealth(d.channel);
       return;
+    case "ari.sweep": {
+      const places = await sweepAri({ db, clock: w.clock });
+      if (places > 0) log.warn({ places }, "ari.sweep.asked_again");
+      return;
+    }
     case "ops.escalate":
       await escalateTurnovers(d.ops);
       return;
@@ -749,6 +759,8 @@ export const SCHEDULE: ReadonlyArray<{ name: string; every?: number; pattern?: s
   // OPS-11: what an event missed, and the bookings the plan has just come near enough to
   { name: "cleaning.nightly", pattern: "20 3 * * *" },
   { name: "channel.health_poll", every: 300_000 },
+  // nights whose push got lost, or that a channel shows differently
+  { name: "ari.sweep", every: 300_000 },
   { name: "ops.escalate", every: 60_000 },
   { name: "messages.poll", every: 120_000 },
   { name: "requests.poll", every: 120_000 },

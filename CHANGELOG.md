@@ -230,6 +230,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Libraries are past their known holes: Next.js 16.5.3 (critical ones in 16.3), Vite, the MCP SDK,
+  `ws`, zod, BullMQ, Wrangler and what they bring along (`cross-spawn`, `proxy-addr`, `body-parser`,
+  `hono` …). `pnpm audit` named 6 critical and 23 high ones; no critical or high one is left.
+
 - A login that may see its own work only sees its own work only. The right "own rows only", which
   cleaners, technicians and owners have in many places, was handed to the pages and read by none of
   them, so a cleaner's login could open every reservation, the guest list and every property by
@@ -257,6 +261,16 @@ All notable changes to this project are documented here. The format follows
   channex_property_id is not null group by 1 having count(*) > 1`.
 
 ### Fixed
+
+- A change always reaches the channels (spec 05 §5.4.1; persona: whoever would have to turn a guest
+  away). Changes at one place were bundled by the clock, three seconds at a time, so one made just
+  after a push had left was sent only with the next change, hours or days later: a room sold on the
+  booking site could stay open on Airbnb and Booking.com. Changes share a push only while it waits
+  now. Webhooks were bundled the same way.
+  - The nightly check noticed when a channel showed another price or count than the calendar, and did
+    nothing about it. It sends those nights again. It no longer takes nights that are still on their
+    way, or that the channel refused, for a difference, which wiped the reason of the refusal.
+  - Nights whose push got lost are found every five minutes and sent again (`ari.sweep`).
 
 - An Airbnb request nobody answered stayed open for ever, one Airbnb would not take an answer for
   showed "Sending" for ever, and when somebody had decided on Airbnb first, our record claimed our own

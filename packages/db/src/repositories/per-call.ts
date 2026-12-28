@@ -1,15 +1,14 @@
 import type {
   AriCellStore,
-  AvailabilityCell,
   BookingProjection,
   BookingRepository,
   BookingRevisionPayload,
   CellOutcome,
   CellRef,
   Crypto,
+  DesiredAri,
   DomainEvent,
   PendingAri,
-  RateCell,
   RevisionDiff,
   StoredRevisionRef,
 } from "@pms/core";
@@ -74,14 +73,10 @@ export class AriStorePerCall implements AriCellStore {
   applyOutcomes(propertyId: string, outcomes: CellOutcome[]): Promise<void> {
     return this.run((s) => s.applyOutcomes(propertyId, outcomes));
   }
-  markConflicted(propertyId: string, cells: CellRef[]): Promise<void> {
+  markConflicted(propertyId: string, cells: Array<CellRef & { version: number }>): Promise<void> {
     return this.run((s) => s.markConflicted(propertyId, cells));
   }
-  loadDesired(
-    propertyId: string,
-    dateFrom: string,
-    dateTo: string,
-  ): Promise<{ rate: RateCell[]; availability: AvailabilityCell[] }> {
+  loadDesired(propertyId: string, dateFrom: string, dateTo: string): Promise<DesiredAri> {
     return this.run((s) => s.loadDesired(propertyId, dateFrom, dateTo));
   }
 }

@@ -6,7 +6,13 @@ import type { DbHandle } from "../client.js";
 import { asSystem, withoutTenant, withTenant, type Tx } from "../tenant.js";
 import { DrizzleAuditWriter } from "./audit.js";
 import { DrizzleIdentityRepository } from "./identity.js";
-import { claimEvent, drainOutbox, enqueueOutbox, pendingOutboxCount } from "./outbox.js";
+import {
+  claimEvent,
+  drainOutbox,
+  enqueueCoalesced,
+  enqueueOutbox,
+  pendingOutboxCount,
+} from "./outbox.js";
 import * as s from "../schema/index.js";
 
 let handle: DbHandle;
@@ -132,6 +138,68 @@ describe("outbox", () => {
       claimEvent(tx, ORG, "availability", "test:1"),
     );
     expect([first, second]).toEqual([true, false]);
+  });
+
+  describe("asking to look at something again", () => {
+    const place = Id.next();
+    const look = (tx: Tx, id: Id = place, type = "ari.changed") =>
+      enqueueCoalesced(tx, {
+        orgId: ORG,
+        type,
+        aggregate: { kind: "property", id },
+        payload: {},
+        occurredAt: "2026-09-02T00:00:00Z",
+      });
+    const act = <T>(fn: (tx: Tx) => Promise<T>): Promise<T> =>
+      withTenant(handle.db, { orgId: ORG, actor }, fn);
+    const waiting = () => act((tx) => pendingOutboxCount(tx, ORG));
+    const publish = async (): Promise<string[]> => {
+      const got: string[] = [];
+      await drainOutbox(handle.db, { publish: async (e) => void got.push(e.type) });
+      return got;
+    };
+
+    it("shares the asking that still waits, and never one that has left", async () => {
+      await act(async (tx) => {
+        await look(tx);
+        await look(tx);
+      });
+      await act((tx) => look(tx));
+      expect(await waiting()).toBe(1);
+      // another place and another kind of look are askings of their own
+      await act((tx) => look(tx, Id.next()));
+      await act((tx) => look(tx, place, "booking.pull"));
+      expect(await publish()).toEqual(["ari.changed", "ari.changed", "booking.pull"]);
+      // a change made right after the event has left: whoever took it may have read already
+      await act((tx) => look(tx));
+      expect(await publish()).toEqual(["ari.changed"]);
+      expect(await publish()).toEqual([]);
+    });
+
+    // two transactions at once need a server; the in-process database has one connection
+    it.skipIf(!process.env.TEST_DATABASE_URL && !process.env.DATABASE_URL)(
+      "does not leave before the change that shares it can be seen",
+      async () => {
+        await act((tx) => look(tx));
+        let commit = (): void => undefined;
+        const held = new Promise<void>((resolve) => (commit = resolve));
+        let asked = (): void => undefined;
+        const shares = new Promise<void>((resolve) => (asked = resolve));
+        const change = act(async (tx) => {
+          await look(tx);
+          asked();
+          await held;
+        });
+        await shares;
+        expect(await publish()).toEqual([]);
+        // a third change does not wait for the second: it asks for itself
+        await act((tx) => look(tx));
+        expect(await publish()).toEqual(["ari.changed"]);
+        commit();
+        await change;
+        expect(await publish()).toEqual(["ari.changed"]);
+      },
+    );
   });
 });
 

@@ -309,6 +309,7 @@ describe("metering and plans (§12.5)", () => {
     expect(await orgState()).toBe("suspended");
     expect((await deliverMails()).at(-1)).toBe("billing_suspended");
     // sync keeps running: an availability change in a suspended org still queues its push
+    await deliverMails();
     const before = await run((tx) =>
       rawRows<{ n: number }>(
         tx,
