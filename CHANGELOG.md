@@ -115,6 +115,9 @@ All notable changes to this project are documented here. The format follows
 - Explore with sample data (persona: the host deciding whether to move, spec 02). One press opens a
   separate workspace with eleven listings, their bookings, messages, owners and cleanings, where
   nothing reaches a channel, a guest or a bank.
+- `pnpm demo` (persona: the host deciding whether to move, spec 02; spec 12 §12.3b): from a copy of the
+  repository to the sample portfolio in one command, without Docker, a database or an account. It
+  prints the address and a login. `pnpm sample` puts the same portfolio into your own database.
 - Everybody who books has a page (personas: the property manager, the reservations agent; spec 08
   §8.12). Somebody who came through Booking.com and books again through Expedia, or directly, is
   recognised by their address or number when the name does not say otherwise, and all their stays,
@@ -225,6 +228,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The quick start in the README works on a fresh copy of the repository. `pnpm dev` stopped because
+  nothing had built the packages, nobody read the `.env` you had just made, an empty variable in it
+  counted as a wrong one, and the step that makes the tables was missing (persona: whoever installs
+  it).
 - Searching reservations for a whole name found nothing: "Ana Silva" is found now, in any order, and
   so are the names of who comes along and a part of the reservation code (persona: the reservations
   agent; spec 08 §8.1).

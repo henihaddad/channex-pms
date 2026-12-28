@@ -143,7 +143,11 @@ colleague (spec 02).
   §8.12](./08-operations-and-turnover.md#812-guests)).
 - **It ends.** A banner says where you are, with "Back to my workspace" and "Delete the sample".
   A sample nobody deletes is purged after 60 days by `tenants.purge`.
-- The same builder seeds a local database: `pnpm --filter @pms/testkit seed:sample`.
+- The same builder seeds a local database: `pnpm sample`. **`pnpm demo`** goes from a copy of the
+  repository to this portfolio in one command, without Docker, a database or an account anywhere: it
+  builds the web app, lets it keep its data in a file (`data/demo`, PGlite) and prints an address and
+  a login. The worker is not part of it, so what waits to be sent keeps waiting. Persona: whoever
+  looks at the product before they decide to install it (spec 01).
 
 ## 12.4 Quotas and fair use (SaaS mode)
 

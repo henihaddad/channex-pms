@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { Id, IdentityService, SystemClock } from "@pms/core";
-import { connect, DrizzleIdentityRepository, withTenant } from "@pms/db";
+import {
+  connect,
+  DrizzleIdentityRepository,
+  DrizzleOperatorRepository,
+  withoutTenant,
+  withTenant,
+} from "@pms/db";
 import { argon2Hasher, createCrypto, totpVerifier, DEV_MASTER_KEY } from "@pms/runtime";
 import { createSampleWorkspace } from "@pms/jobs";
 import { DEMO_PASSWORD } from "./demo.js";
@@ -47,6 +53,9 @@ const made = await createSampleWorkspace(
   { db: handle.db, clock, crypto, log: silent, mailer: { send: async () => {} } },
   { userId: user.id },
 );
+// the demo opens on the portfolio, not on the empty company that signing up made
+if (process.env.SAMPLE_ONLY === "1")
+  await withoutTenant(handle.db, (tx) => new DrizzleOperatorRepository(tx).purgeTenant(ownOrg));
 console.log(
   JSON.stringify({ email, password: DEMO_PASSWORD, ms: Date.now() - started, ...made }, null, 2),
 );

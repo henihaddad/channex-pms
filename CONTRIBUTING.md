@@ -65,10 +65,16 @@ Requires Node.js 22, pnpm 10 (`corepack enable`) and Docker.
 pnpm install
 cp .env.example .env
 pnpm infra:up        # Postgres 16, Redis 7, MinIO via docker-compose.yml
+pnpm db:migrate      # the tables; run it again after every pull
+pnpm sample          # a sample portfolio to work with; prints a login
 pnpm dev             # apps/web on http://localhost:3000 and apps/worker
 pnpm check           # lint, typecheck, test, build, what CI runs
 pnpm format          # Prettier
 ```
+
+The web app, the worker, the migrations and the sample all read the `.env` at the root; a variable
+that is set in the shell wins. `pnpm demo` needs neither Docker nor a `.env` and shows the product
+as it is built, without the worker.
 
 `packages/core` is framework-free by lint rule; the worker is a separate process; every Server
 Action and route handler will be permission-wrapped (see [spec 14 §14.3](./docs/specs/14-tech-stack.md)

@@ -9,7 +9,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "turbo run dev",
+    "demo": "node scripts/demo.mjs",
+    "dev": "turbo run dev --env-mode=loose --filter=@pms/web --filter=@pms/worker",
+    "sample": "turbo run seed:sample --env-mode=loose --output-logs=new-only",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
@@ -20,7 +22,7 @@
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
     "test:integration": "turbo run test:integration",
-    "db:migrate": "turbo run db:migrate"
+    "db:migrate": "turbo run db:migrate --env-mode=loose"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260902.1",

@@ -398,11 +398,13 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
               <span className="max-lg:hidden">{t("sample.body")}</span>
             </span>
             <span className="flex shrink-0 gap-2">
-              <form action={leaveSampleAction}>
-                <SubmitButton variant="secondary" size="sm" testId="sample-leave">
-                  {t("sample.leave")}
-                </SubmitButton>
-              </form>
+              {orgs.some((o) => !o.sample) ? (
+                <form action={leaveSampleAction}>
+                  <SubmitButton variant="secondary" size="sm" testId="sample-leave">
+                    {t("sample.leave")}
+                  </SubmitButton>
+                </form>
+              ) : null}
               <form action={deleteSampleAction}>
                 <ConfirmSubmit
                   variant="ghost"

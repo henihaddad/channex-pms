@@ -19,8 +19,8 @@
     "lint": "eslint src",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
-    "seed": "tsx src/seed/cli.ts",
-    "seed:sample": "tsx src/seed/sample-cli.ts",
+    "seed": "tsx --env-file-if-exists=../../.env src/seed/cli.ts",
+    "seed:sample": "tsx --env-file-if-exists=../../.env src/seed/sample-cli.ts",
     "test:integration": "vitest run --passWithNoTests --config vitest.int.config.ts",
     "chaos": "tsx src/chaos/cli.ts"
   },

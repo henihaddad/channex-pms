@@ -8,6 +8,7 @@
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },
     "dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
     },
@@ -39,6 +40,12 @@
       "dependsOn": ["^build"]
     },
     "db:migrate": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "env": ["DATABASE_URL"]
+    },
+    "seed:sample": {
+      "dependsOn": ["^build"],
       "cache": false,
       "env": ["DATABASE_URL"]
     }

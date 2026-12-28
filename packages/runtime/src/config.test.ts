@@ -8,3 +8,11 @@ describe("PMS_STEP_UP", () => {
     expect(() => loadConfig({ PMS_STEP_UP: "no" })).toThrow(/PMS_STEP_UP/);
   });
 });
+
+describe("a variable without a value", () => {
+  it("counts as not set, as in a copied .env.example", () => {
+    const env = { PMS_MASTER_KEY: "", PMS_SESSION_KEY: "", SMTP_URL: "", LOG_LEVEL: "" };
+    expect(loadConfig(env)).toEqual(loadConfig({}));
+    expect(() => loadConfig({ ...env, PMS_ENV: "production" })).toThrow(/Production requires/);
+  });
+});
