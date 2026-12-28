@@ -194,7 +194,8 @@ function teamContent(
         ...plain(c.magicSubject, c.magicText),
         button: button(
           c.magicButton,
-          `${appUrl}/api/v1/auth/magic?token=${encodeURIComponent(mail.params.token ?? "")}`,
+          // a link that has run out leads back to the page that sends a new one
+          `${appUrl}/api/v1/auth/magic?token=${encodeURIComponent(mail.params.token ?? "")}${mail.params.purpose === "login" ? "&from=login" : ""}`,
         ),
         notes: [c.magicNote],
       };

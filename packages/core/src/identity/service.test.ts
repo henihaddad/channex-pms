@@ -327,10 +327,98 @@ describe("IdentityService", () => {
     if (!r.ok || r.value.kind !== "totp_required") throw new Error("expected totp challenge");
     expect(r.value.purpose).toBe("login");
     expect((await svc.completeTotpLogin(r.value.challengeToken, "123456")).ok).toBe(true);
-    // an owner-portal link signs in directly: the owner role has no TOTP requirement
-    const { token: owner } = await svc.requestMagicLink(signup.email, "owner_portal", "en");
-    const o = await svc.consumeMagicLink(owner!, "dev-4");
-    expect(o.ok && o.value.kind).toBe("session");
-    expect(o.ok && o.value.purpose).toBe("owner_portal");
+  });
+
+  it("asks for the second factor whatever the link was for, and remembers where it led", async () => {
+    const { svc } = setup();
+    const su = await svc.signUp(signup);
+    if (!su.ok) throw new Error();
+    const portal = async () => {
+      const { token } = await svc.requestMagicLink(signup.email, "owner_portal", "en");
+      const r = await svc.consumeMagicLink(token!, "dev-4");
+      if (!r.ok) throw new Error(r.error.message);
+      expect(r.value.purpose).toBe("owner_portal");
+      return r.value;
+    };
+    // whoever has not switched it on goes straight to the portal
+    expect((await portal()).kind).toBe("session");
+    await svc.beginTotpEnrolment(su.value.user.id);
+    await svc.confirmTotpEnrolment(su.value.user.id, "123456");
+    const asked = await portal();
+    if (asked.kind !== "totp_required") throw new Error("expected totp challenge");
+    const done = await svc.completeTotpLogin(asked.challengeToken, "123456");
+    expect(done.ok && done.value.purpose).toBe("owner_portal");
+  });
+
+  describe("an invitation to an address that has an account", () => {
+    const invite = async (svc: IdentityService, by: Id, email: string) => {
+      const inv = await svc.invite({
+        orgId: Id.next(),
+        email,
+        invitedBy: by,
+        locale: "en",
+        orgName: "Other House",
+        grant: {
+          roleKey: "cleaner",
+          customRoleId: null,
+          scopeType: "organization",
+          scopeId: Id.next(),
+          overrides: null,
+          expiresAt: null,
+        },
+      });
+      if (!inv.ok) throw new Error(inv.error.message);
+      return inv.value.token;
+    };
+
+    it("makes them a member and signs nobody in: they do that as always", async () => {
+      const { repo, svc } = setup();
+      const su = await svc.signUp(signup);
+      if (!su.ok) throw new Error();
+      const token = await invite(svc, su.value.user.id, signup.email);
+      expect(await svc.readInvitation(token)).toEqual({
+        email: "ana@example.com",
+        roleKey: "cleaner",
+        known: true,
+      });
+      const sessions = repo.sessions.size;
+      const acc = await svc.acceptInvitation(token, {
+        name: "Somebody else",
+        password: "a password of their own",
+        deviceFingerprint: "d",
+      });
+      expect(acc.ok && acc.value.tokens).toBeNull();
+      expect(repo.sessions.size).toBe(sessions);
+      expect(repo.grants.filter((g) => g.subjectId === su.value.user.id)).toHaveLength(2);
+      // the account is as it was
+      expect((await svc.login(signup.email, signup.password, "d")).ok).toBe(true);
+      expect((await svc.login(signup.email, "a password of their own", "d")).ok).toBe(false);
+      expect((await repo.findUserById(su.value.user.id))?.name).toBe(signup.name);
+      expect(await svc.readInvitation(token)).toBeNull();
+    });
+
+    it("lets a property owner, whom only links let in so far, choose a password", async () => {
+      const { svc } = setup();
+      const su = await svc.signUp(signup);
+      const owner = await svc.createPasswordlessUser({
+        email: "rita@example.com",
+        name: "Rita",
+        locale: "pt",
+      });
+      if (!su.ok || !owner.ok) throw new Error();
+      const token = await invite(svc, su.value.user.id, "rita@example.com");
+      expect(await svc.readInvitation(token)).toMatchObject({ known: false });
+      expect((await svc.acceptInvitation(token, { name: "Rita", deviceFingerprint: "d" })).ok).toBe(
+        false,
+      );
+      const acc = await svc.acceptInvitation(token, {
+        name: "Rita Sousa",
+        password: "a strong password!",
+        deviceFingerprint: "d",
+      });
+      expect(acc.ok && acc.value.tokens).toBeTruthy();
+      expect(acc.ok && acc.value.user).toMatchObject({ id: owner.value.id, locale: "pt" });
+      expect((await svc.login("rita@example.com", "a strong password!", "d")).ok).toBe(true);
+    });
   });
 });

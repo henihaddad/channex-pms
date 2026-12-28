@@ -209,7 +209,7 @@
     "code": "Code",
     "continue": "Continue",
     "acceptInvite": "Accept invitation",
-    "setPassword": "Choose a password (new accounts only)",
+    "setPassword": "Choose a password",
     "stepUpTitle": "Confirm it is you",
     "stepUpHint": "This action is sensitive. Enter your password again to continue; you will not be asked again for five minutes.",
     "stepUpSubmit": "Confirm",
@@ -251,7 +251,15 @@
       "sessionExpired": "Your session has ended. Sign in again."
     },
     "stepUpAgain": "This action is sensitive. Enter your password to go back to the page, and press the button there once more. You will not be asked again for five minutes.",
-    "stepUpConfirmed": "Thank you, it is you. Nothing has been done yet: press the button once more."
+    "stepUpConfirmed": "Thank you, it is you. Nothing has been done yet: press the button once more.",
+    "inviteTitle": "Join {org}",
+    "inviteRole": "Your role",
+    "inviteEmail": "You sign in with",
+    "inviteKnown": "This address has an account already. Accept, and sign in the way you always do: your password stays the same.",
+    "inviteOver": "This invitation is no longer valid",
+    "inviteOverHint": "An invitation works once, and for a limited time. If you have accepted this one already, sign in as always. Otherwise ask the person who invited you for a new one.",
+    "joined": "You're on the team. Sign in as always to start.",
+    "linkInvalid": "That link has been used or has expired. Ask for a new one here."
   },
   "dashboard": {
     "welcome": "Welcome, {name}",

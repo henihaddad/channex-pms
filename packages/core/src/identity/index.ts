@@ -7,4 +7,6 @@ export {
   type IdentityConfig,
   type SignUpInput,
   type LoginResult,
+  type OpenInvitation,
+  type SignInPurpose,
 } from "./service.js";

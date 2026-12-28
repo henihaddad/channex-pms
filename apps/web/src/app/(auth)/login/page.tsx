@@ -2,6 +2,7 @@ import Link from "@/components/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { AuthCard, AuthFootnote, authLinkClass } from "../auth-card";
 import { asApp } from "@/lib/as-app";
+import { Alert } from "@/components/ui";
 import { LoginForm } from "./login-form";
 
 export async function generateMetadata({
@@ -19,12 +20,13 @@ export async function generateMetadata({
 
 /**
  * Sign in with a password, or have a sign-in link emailed (spec 02 §2.6). "Forgot?"
- * opens the link-only form: the link signs you in, and a second factor still applies.
+ * opens the link-only form: the link signs you in, and a second factor still applies. Somebody who has
+ * just accepted an invitation with an account of their own reads that it worked.
  */
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ link?: string; next?: string }>;
+  searchParams: Promise<{ link?: string; next?: string; joined?: string; error?: string }>;
 }) {
   const sp = await searchParams;
   // the action checks it is a same-site path before following it
@@ -33,6 +35,8 @@ export default async function LoginPage({
   const linkOnly = sp.link === "1";
   return (
     <AuthCard title={linkOnly ? t("linkTitle") : t("signIn")}>
+      {sp.joined === "1" ? <Alert tone="success">{t("joined")}</Alert> : null}
+      {sp.error === "invalid" ? <Alert>{t("linkInvalid")}</Alert> : null}
       {linkOnly ? <p className="-mt-2 text-sm text-muted">{t("linkHint")}</p> : null}
       <LoginForm
         linkOnly={linkOnly}

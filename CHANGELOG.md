@@ -106,6 +106,15 @@ All notable changes to this project are documented here. The format follows
   without a choice (persona: the reservations agent of two houses, spec 02 §2.4a). The account menu lists the
   organizations now, and a cleaner finds the other hosts at the foot of their page.
 
+- Every way in asks for the second factor of whoever has switched one on, and leads to where they were
+  going (personas: the owner-operator, the property owner, spec 02 §2.6, RBAC-12). An invitation says who it
+  is from, for which address and as what, and one that is over says so at once. Somebody who has an account
+  accepts it and signs in as always, instead of being asked for a password that was then ignored, and the
+  console opens in the organization they joined.
+
+- A sign-in link for the console that had run out led to the property owners' sign-in page (persona:
+  everybody who works in the console, spec 02 §2.6). It leads to the page that sends a new one.
+
 - An `org_admin` could make and remove owners of the organization, which the spec keeps for its owners
   (persona: the owner-operator, spec 02 §2.2, RBAC-11). The role "Property owner" is no longer offered on
   the team page: given there it opened nothing. A property owner gets access on their own page.

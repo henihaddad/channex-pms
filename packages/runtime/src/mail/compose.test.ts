@@ -196,6 +196,14 @@ describe("mail", () => {
     ).toBe("A Bcc: x@y.z invites you to their team");
   });
 
+  it("sends whoever holds an old sign-in link back to the page that makes a new one", () => {
+    const link = (purpose: string) =>
+      renderMail(mail("magic_link", "en", { token: "t0k/en", purpose }), APP);
+    expect(link("login").text).toContain(`${APP}/api/v1/auth/magic?token=t0k%2Fen&from=login`);
+    expect(link("login").html).toContain("magic?token=t0k%2Fen&amp;from=login");
+    expect(link("owner_portal").text).not.toContain("from=");
+  });
+
   it("says what a notice of a newer version says, even without a wording for it", () => {
     const m = renderMail(
       mail("staff_notice", "en", { kind: "tomorrow", text: "Something new happened" }),

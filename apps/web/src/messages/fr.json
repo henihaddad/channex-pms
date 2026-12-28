@@ -209,7 +209,7 @@
     "code": "Code",
     "continue": "Continuer",
     "acceptInvite": "Accepter l'invitation",
-    "setPassword": "Choisissez un mot de passe (nouveaux comptes)",
+    "setPassword": "Choisissez un mot de passe",
     "stepUpTitle": "Confirmez votre identité",
     "stepUpHint": "Cette action est sensible. Saisissez à nouveau votre mot de passe ; il ne vous sera pas redemandé pendant cinq minutes.",
     "stepUpSubmit": "Confirmer",
@@ -251,7 +251,15 @@
       "sessionExpired": "Votre session a pris fin. Reconnectez-vous."
     },
     "stepUpAgain": "Cette action est sensible. Saisissez votre mot de passe pour revenir à la page, puis appuyez une nouvelle fois sur le bouton. Il ne vous sera pas redemandé pendant cinq minutes.",
-    "stepUpConfirmed": "Merci, c’est bien vous. Rien n’est encore fait : appuyez une nouvelle fois sur le bouton."
+    "stepUpConfirmed": "Merci, c’est bien vous. Rien n’est encore fait : appuyez une nouvelle fois sur le bouton.",
+    "inviteTitle": "Rejoindre {org}",
+    "inviteRole": "Votre rôle",
+    "inviteEmail": "Vous vous connectez avec",
+    "inviteKnown": "Cette adresse a déjà un compte. Acceptez, puis connectez-vous comme d'habitude : votre mot de passe reste le même.",
+    "inviteOver": "Cette invitation n'est plus valable",
+    "inviteOverHint": "Une invitation ne sert qu'une fois, et pendant un temps limité. Si vous avez déjà accepté celle-ci, connectez-vous comme d'habitude. Sinon, demandez-en une nouvelle à la personne qui vous a invité.",
+    "joined": "Vous faites partie de l'équipe. Connectez-vous comme d'habitude pour commencer.",
+    "linkInvalid": "Ce lien a déjà servi ou a expiré. Demandez-en un nouveau ici."
   },
   "dashboard": {
     "welcome": "Bienvenue, {name}",

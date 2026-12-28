@@ -1,6 +1,14 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { Id, IdentityService, type Invitation } from "@pms/core";
+import {
+  Id,
+  IdentityService,
+  type Invitation,
+  type IssuedTokens,
+  type OpenInvitation,
+  type SignInPurpose,
+  type User,
+} from "@pms/core";
 import {
   asSystem,
   DrizzleAuditWriter,
@@ -19,10 +27,12 @@ import { HttpProblem } from "./errors";
 import {
   clearSessionCookies,
   clientIp,
+  currentOrgId,
   currentSession,
   deviceFingerprint,
   requestId,
   setAccessCookie,
+  setCurrentOrg,
   setSessionCookies,
   thisBrowser,
   COOKIES,
@@ -118,27 +128,58 @@ export async function loginFlow(email: string, password: string): Promise<LoginO
   );
   if (!r.ok) fail(r.error.code, r.error.message, r.error.code === "identity.locked" ? 423 : 401);
   if (r.value.kind === "totp_required") {
-    const jar = await cookies();
-    jar.set("pms_totp", r.value.challengeToken, {
+    await askForCode(r.value.challengeToken);
+    return { kind: "totp_required" };
+  }
+  return { kind: "session", orgId: await signedIn(r.value, "login") };
+}
+
+/** The password or the link was right, and there is a second factor: the browser holds the question. */
+async function askForCode(challengeToken: string): Promise<void> {
+  (await cookies()).set("pms_totp", challengeToken, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 300,
+  });
+}
+
+/** Everything that goes with being signed in, however somebody did it. */
+async function signedIn(
+  v: { user: User; tokens: IssuedTokens },
+  purpose: SignInPurpose,
+): Promise<Id | null> {
+  const c = await container();
+  // the owner's group scopes every portal permission check without a database read inside the transaction (ADR-0007)
+  const [home] =
+    purpose === "owner_portal"
+      ? await withoutTenant(c.db.db, (tx) =>
+          rawRows<{ org_id: string; group_id: string | null }>(
+            tx,
+            sql`select org_id, group_id from owner where user_id = ${v.user.id} and archived_at is null order by created_at limit 1`,
+          ),
+        )
+      : [];
+  const orgId = (home?.org_id as Id | undefined) ?? (await pickOrg(v.user.id));
+  // an owner's language was chosen by whoever looks after their homes, statements included
+  if (purpose === "login") await keepLanguage(v.user, await resolveLocale());
+  await ringsOnlyFor(v.user.id);
+  await setSessionCookies({
+    userId: v.user.id,
+    sessionId: v.tokens.sessionId,
+    refreshToken: v.tokens.refreshToken,
+    refreshExpiresAt: v.tokens.refreshExpiresAt,
+    ...(orgId ? { orgId } : {}),
+  });
+  if (home?.group_id)
+    (await cookies()).set(OWNER_SCOPE_COOKIE, home.group_id, {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
       path: "/",
-      maxAge: 300,
     });
-    return { kind: "totp_required" };
-  }
-  const orgId = await pickOrg(r.value.user.id);
-  await keepLanguage(r.value.user, await resolveLocale());
-  await ringsOnlyFor(r.value.user.id);
-  await setSessionCookies({
-    userId: r.value.user.id,
-    sessionId: r.value.tokens.sessionId,
-    refreshToken: r.value.tokens.refreshToken,
-    refreshExpiresAt: r.value.tokens.refreshExpiresAt,
-    ...(orgId ? { orgId } : {}),
-  });
-  return { kind: "session", orgId };
+  return orgId;
 }
 
 /**
@@ -174,7 +215,7 @@ export async function keepLanguage(user: { id: Id; locale?: string }, locale: st
 export async function requestMagicLinkFlow(
   email: string,
   locale: string,
-  purpose: "owner_portal" | "login" = "owner_portal",
+  purpose: SignInPurpose = "owner_portal",
 ): Promise<void> {
   const c = await container();
   await withoutTenant(c.db.db, async (tx) =>
@@ -184,56 +225,22 @@ export async function requestMagicLinkFlow(
 
 /**
  * Consume a sign-in link and say where to go next: the owner portal for an owner link,
- * the console for a console link, the TOTP step when the user has a second factor.
+ * the console for a console link, the TOTP step first when the user has a second factor.
  */
-export async function magicLinkFlow(token: string): Promise<{ next: "/owner" | "/" | "/totp" }> {
+export async function magicLinkFlow(token: string): Promise<{ next: string }> {
   const c = await container();
   const fp = await deviceFingerprint();
   const r = await withoutTenant(c.db.db, async (tx) =>
     (await identity(tx)).consumeMagicLink(token, fp),
   );
   if (!r.ok) fail(r.error.code, r.error.message, 401);
-  const jar = await cookies();
-  const v = r.value;
-  if (v.kind === "totp_required") {
-    jar.set("pms_totp", v.challengeToken, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 300,
-    });
-    return { next: "/totp" };
+  const next = r.value.purpose === "owner_portal" ? "/owner" : "/";
+  if (r.value.kind === "totp_required") {
+    await askForCode(r.value.challengeToken);
+    return { next: next === "/" ? "/totp" : `/totp?next=${encodeURIComponent(next)}` };
   }
-  const ownerLink = v.purpose === "owner_portal";
-  // the owner's group scopes every portal permission check without a database read inside the transaction (ADR-0007)
-  const [ownerRow] = ownerLink
-    ? await withoutTenant(c.db.db, (tx) =>
-        rawRows<{ org_id: string; group_id: string | null }>(
-          tx,
-          sql`select org_id, group_id from owner where user_id = ${v.user.id} and archived_at is null order by created_at limit 1`,
-        ),
-      )
-    : [];
-  const orgId = (ownerRow?.org_id as Id | undefined) ?? (await pickOrg(v.user.id));
-  // an owner's language was chosen by whoever looks after their homes, statements included
-  if (!ownerLink) await keepLanguage(v.user, await resolveLocale());
-  await ringsOnlyFor(v.user.id);
-  await setSessionCookies({
-    userId: v.user.id,
-    sessionId: v.tokens.sessionId,
-    refreshToken: v.tokens.refreshToken,
-    refreshExpiresAt: v.tokens.refreshExpiresAt,
-    ...(orgId ? { orgId } : {}),
-  });
-  if (ownerRow?.group_id)
-    jar.set(OWNER_SCOPE_COOKIE, ownerRow.group_id, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-    });
-  return { next: ownerLink ? "/owner" : "/" };
+  await signedIn(r.value, r.value.purpose);
+  return { next };
 }
 
 export const OWNER_SCOPE_COOKIE = "pms_owner_scope";
@@ -248,17 +255,7 @@ export async function totpFlow(code: string): Promise<{ orgId: Id | null }> {
   );
   if (!r.ok) fail(r.error.code, r.error.message, 401);
   jar.delete("pms_totp");
-  const orgId = await pickOrg(r.value.user.id);
-  await keepLanguage(r.value.user, await resolveLocale());
-  await ringsOnlyFor(r.value.user.id);
-  await setSessionCookies({
-    userId: r.value.user.id,
-    sessionId: r.value.tokens.sessionId,
-    refreshToken: r.value.tokens.refreshToken,
-    refreshExpiresAt: r.value.tokens.refreshExpiresAt,
-    ...(orgId ? { orgId } : {}),
-  });
-  return { orgId };
+  return { orgId: await signedIn(r.value, r.value.purpose) };
 }
 
 export async function refreshFlow(): Promise<boolean> {
@@ -299,11 +296,39 @@ export async function logoutFlow(): Promise<void> {
   await clearSessionCookies();
 }
 
+/** What the page behind an invitation says; null when nobody can accept it any more. */
+export async function readInvitation(
+  orgId: string,
+  token: string,
+): Promise<(OpenInvitation & { org: string }) | null> {
+  if (!Id.is(orgId)) return null;
+  const c = await container();
+  return withTenant(
+    c.db.db,
+    { orgId, actor: { type: "user", id: "invitee" }, requestId: await requestId() },
+    async (tx) => {
+      const found = await (await identity(tx)).readInvitation(token);
+      const [o] = found
+        ? await rawRows<{ name: string }>(
+            tx,
+            sql`select name from organization where id = ${orgId}`,
+          )
+        : [];
+      return found && o ? { ...found, org: o.name } : null;
+    },
+  );
+}
+
+/**
+ * Somebody accepts an invitation. Whoever had no way in of their own starts at once; an account that
+ * has one stays closed until its holder signs in as always, and then opens in the new organization.
+ */
 export async function acceptInviteFlow(
-  orgId: Id,
+  orgId: string,
   token: string,
   acceptor: { name: string; password?: string },
-): Promise<{ orgId: Id }> {
+): Promise<{ orgId: Id; signedIn: boolean }> {
+  if (!Id.is(orgId)) fail("identity.invitation_invalid", "Invitation is invalid or expired", 422);
   const c = await container();
   const [fp, rid, locale] = await Promise.all([deviceFingerprint(), requestId(), resolveLocale()]);
   const r = await withTenant(
@@ -327,14 +352,21 @@ export async function acceptInviteFlow(
       return res.value;
     },
   );
-  await setSessionCookies({
-    userId: r.user.id,
-    sessionId: r.tokens.sessionId,
-    refreshToken: r.tokens.refreshToken,
-    refreshExpiresAt: r.tokens.refreshExpiresAt,
-    orgId,
-  });
-  return { orgId };
+  if (r.tokens) {
+    await ringsOnlyFor(r.user.id);
+    await setSessionCookies({
+      userId: r.user.id,
+      sessionId: r.tokens.sessionId,
+      refreshToken: r.tokens.refreshToken,
+      refreshExpiresAt: r.tokens.refreshExpiresAt,
+      orgId,
+    });
+    return { orgId, signedIn: true };
+  }
+  // a console somebody else has open in this browser stays where it is
+  const here = await currentSession();
+  if (!here || here.userId === r.user.id) await setCurrentOrg(orgId);
+  return { orgId, signedIn: here?.userId === r.user.id };
 }
 
 export async function inviteInTx(
@@ -405,9 +437,10 @@ async function membershipsUncached(
 /** Once per request: the layout and the page share it (React `cache`). */
 export const memberships = cache(membershipsUncached);
 
+/** The organization this browser was in last, when they work for it; the first of theirs otherwise. */
 async function pickOrg(userId: Id): Promise<Id | null> {
-  const list = await memberships(userId);
-  return list[0]?.orgId ?? null;
+  const [list, last] = await Promise.all([memberships(userId), currentOrgId()]);
+  return (list.find((o) => o.orgId === last) ?? list[0])?.orgId ?? null;
 }
 
 /** Step-up (spec 02 §2.6): re-enter the password; the session carries `step_up_at` for five minutes. */

@@ -3,7 +3,6 @@
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { z } from "zod";
-import type { Id } from "@pms/core";
 import { publicAction } from "@/server/public";
 import {
   acceptInviteFlow,
@@ -124,14 +123,17 @@ export const totpAction = publicAction<[FormState, FormData], FormState>(
 export const acceptInviteAction = publicAction<[FormState, FormData], FormState>(
   "auth",
   async (_prev, fd) => {
-    const state = await guarded(() =>
-      acceptInviteFlow(field(fd, "orgId") as Id, field(fd, "token"), {
+    // somebody who has an account signs in to it as always, and is told that they are in
+    let next = "/login?joined=1";
+    const state = await guarded(async () => {
+      const r = await acceptInviteFlow(field(fd, "orgId"), field(fd, "token"), {
         name: field(fd, "name"),
-        ...(field(fd, "password") ? { password: field(fd, "password") } : {}),
-      }),
-    );
+        password: field(fd, "password"),
+      });
+      if (r.signedIn) next = "/";
+    });
     if (failed(state)) return { ...state, values: { name: field(fd, "name") } };
-    redirect("/");
+    redirect(next);
   },
 );
 

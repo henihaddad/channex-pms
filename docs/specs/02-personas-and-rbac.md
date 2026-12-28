@@ -267,10 +267,21 @@ access).
   else ([08 §8.7a](./08-operations-and-turnover.md#87a-a-cleaner-without-an-account)).
 - Console users can ask for a **sign-in link** instead of typing the password ("Email
   me a sign-in link"; "Forgot?" opens the link-only form). The answer never says
-  whether the address has an account. The link replaces the password, never the
-  second factor: a user with TOTP enabled lands on the TOTP step. A TOTP challenge
-  token is never accepted as a sign-in link. An owner-portal link lands in the owner
-  portal, a console link in the console.
+  whether the address has an account. An owner-portal link lands in the owner
+  portal, a console link in the console, and a link that has been used or has run out on
+  the page that sends a new one of the same kind.
+- **The second factor stands behind every way in.** A password, a console link and an
+  owner-portal link each lead a user with TOTP enabled to the TOTP step, and from there to
+  where they were going (RBAC-12). A TOTP challenge token is never accepted as a sign-in
+  link.
+- **An invitation** says which organization it comes from, for which address and as what,
+  before it asks for anything; one that has been used or has run out says that. Accepting it
+  makes the account behind the address a member. It signs in only somebody who had no way in
+  of their own yet: a new account, or a property owner whom only links let in so far. They
+  choose a password there. Whoever has a password or a second factor keeps both, is told that
+  they are on the team, and signs in as always.
+- Signing in opens the organization this browser was in last, or has just joined; with none of
+  those, the first one of theirs.
 - Sign-up asks for the country and currency from ISO lists named in the visitor's
   language (country guessed from the browser's language region, currency following
   it), and derives the URL slug (shown as the "web address") from the organization name,
@@ -382,3 +393,6 @@ operators to authorise.
   that declare that they narrow to them; every other handler MUST refuse it as if there were no right.
 - **RBAC-11** Who owns the organization is the owners' to say: only an active `org_owner` may invite or
   remove one. An `org_admin` runs everything else.
+- **RBAC-12** No link opens an account that asks for more than a link: with a second factor enabled every
+  way in MUST ask for it, and accepting an invitation MUST NOT start a session for an account that has a
+  password or a second factor.
