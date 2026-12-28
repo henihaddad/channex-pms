@@ -73,7 +73,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     tauth,
     publicKey,
   ] = await Promise.all([
-    orgId ? inboxBadge(orgId, session.userId) : { unread: 0, breaching: 0, reviewsToAnswer: 0 },
+    orgId ? inboxBadge(orgId, session.userId) : { waiting: 0, breaching: 0, reviewsToAnswer: 0 },
     reservationBadges(orgId),
     orgId ? consoleContext(orgId) : null,
     memberships(session.userId),
@@ -125,12 +125,12 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       item: {
         href: "/inbox",
         label: t("inbox"),
-        badge: badge.unread,
+        badge: badge.waiting,
         alert: badge.breaching > 0,
         badgeLabel:
           badge.breaching > 0
-            ? t("inboxBadgeLate", { unread: badge.unread, late: badge.breaching })
-            : t("inboxBadge", { unread: badge.unread }),
+            ? t("inboxBadgeLate", { n: badge.waiting, late: badge.breaching })
+            : t("inboxBadge", { n: badge.waiting }),
         testId: "nav-inbox",
       },
       firstTab: t("tabs.conversations"),
@@ -551,7 +551,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         <PhoneKeeper
           who={whoIs(org.orgId, session.userId)}
           publicKey={publicKey}
-          waiting={badge.unread}
+          waiting={badge.waiting}
         />
       ) : null}
       <ConsoleShell
@@ -573,7 +573,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         bell={bell}
         phoneTabs={[
           { href: "/", label: t("dashboard") },
-          { href: "/inbox", label: t("inbox"), badge: badge.unread },
+          { href: "/inbox", label: t("inbox"), badge: badge.waiting },
           { href: "/calendar", label: t("calendar") },
           { href: "/reservations", label: t("bookings") },
         ]}

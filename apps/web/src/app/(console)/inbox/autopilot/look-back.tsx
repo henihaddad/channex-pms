@@ -159,9 +159,11 @@ function Example({ e, guideLocale }: { e: LookBackExample; guideLocale: string }
           · <bdi>{e.propertyTitle}</bdi> · {day(e.at, locale)}, {clock(e.at, e.timezone, locale)}
         </span>
         <span className={cn(would && "font-semibold text-foreground")}>
-          {e.answeredAfter === null
-            ? t("back.nobody")
-            : t("back.youAfter", { time: minutesText(e.answeredAfter, locale) })}
+          {e.really
+            ? t(e.really.by === "team" ? "back.youAfter" : "back.autoAfter", {
+                time: minutesText(e.really.minutes, locale),
+              })
+            : t(e.waiting ? "back.nobody" : "back.settled")}
         </span>
       </p>
       {e.question.map((q, i) => (

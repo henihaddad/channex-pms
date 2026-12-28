@@ -416,9 +416,7 @@ export default async function InboxPage({
             ) : null}
             <ul className="flex flex-col overflow-y-auto">
               {listing.rows.map((r) => {
-                const youLast =
-                  r.lastOutboundAt !== null &&
-                  (r.lastInboundAt === null || r.lastOutboundAt >= r.lastInboundAt);
+                const ours = r.previewFrom !== "guest";
                 const selected = open?.detail.id === r.id;
                 const auto = listing.autopilot[r.id];
                 return (
@@ -494,13 +492,15 @@ export default async function InboxPage({
                       </p>
                       {/* cut at the end of the guest's own language, not of the console's */}
                       <p
-                        dir={youLast ? undefined : "auto"}
+                        dir={ours ? undefined : "auto"}
                         className={cn(
                           "mt-1.5 truncate text-[13px] ltr:text-left rtl:text-right",
-                          youLast ? "text-muted" : "text-foreground",
+                          ours ? "text-muted" : "text-foreground",
                         )}
                       >
-                        {youLast ? `${t("row.you")}: ` : ""}
+                        {ours
+                          ? `${t(r.previewFrom === "automation" ? "row.auto" : "row.you")}: `
+                          : ""}
                         {r.preview}
                       </p>
                       {auto || r.tags.length > 0 ? (

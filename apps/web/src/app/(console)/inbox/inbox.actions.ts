@@ -75,7 +75,6 @@ export interface InboxListing {
   rows: ThreadRow[];
   counts: {
     open: number;
-    unread: number;
     needsReply: number;
     breaching: number;
     assignedToMe: number;
@@ -316,7 +315,14 @@ export const setThreadStateAction = withPermission<[FormData], void>(
     } as never);
     if (state === "no_reply_needed" && !caps.noReplyNeeded)
       throw new HttpProblem(422, "unsupported", "This channel has no 'no reply needed' control");
-    await (await messaging(ctx)).setState(threadId, state, String(fd.get("reason") ?? "") || null);
+    await (
+      await messaging(ctx)
+    ).setState(
+      threadId,
+      state,
+      String(fd.get("reason") ?? "") || null,
+      (await container()).clock.now().toString(),
+    );
     if (state !== "open" && caps.closeThread)
       await queueThreadClose(
         ctx,

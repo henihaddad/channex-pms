@@ -188,8 +188,8 @@
     "skipToContent": "Skip to content",
     "languageMenu": "Language: {name}",
     "dunning": "Your last payment failed. We'll retry on days 3, 5 and 7; after 14 days the console is suspended. Your channels keep syncing.",
-    "inboxBadge": "{unread, plural, one {# unread conversation} other {# unread conversations}}",
-    "inboxBadgeLate": "{unread, plural, one {# unread conversation} other {# unread conversations}}, {late} past the reply target"
+    "inboxBadge": "{n, plural, =0 {Nobody waits for a reply} one {# conversation needs a reply} other {# conversations need a reply}}",
+    "inboxBadgeLate": "{n, plural, one {# conversation needs a reply} other {# conversations need a reply}}, {late} past the reply target"
   },
   "auth": {
     "signIn": "Sign in",
@@ -2500,7 +2500,8 @@
       "inHouse": "in house",
       "leftOn": "left {day}",
       "yesterday": "yesterday",
-      "you": "You"
+      "you": "You",
+      "auto": "Automatic"
     },
     "auto": {
       "lead": "The guest journey, as a timeline. Each rule is one message at one moment; you can read the whole stay top to bottom.",
@@ -4962,7 +4963,9 @@
       "without": "Without you",
       "withYou": "Left to you",
       "open": "Open the conversation",
-      "legend": "What happened to each message"
+      "legend": "What happened to each message",
+      "autoAfter": "The autopilot answered after {time}",
+      "settled": "Closed without an answer"
     },
     "missing": {
       "title": "Asked, but written nowhere",

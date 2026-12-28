@@ -351,6 +351,13 @@
       "when": 1798442691845,
       "tag": "0049_phones",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798450294744,
+      "tag": "0050_conversations_closed_at",
+      "breakpoints": true
     }
   ]
 }

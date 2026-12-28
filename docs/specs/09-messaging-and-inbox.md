@@ -20,7 +20,8 @@ behind "⋯"), a search box and the property filter above the list, and the
 **conversation** beside it; the first conversation opens by itself without being marked as read. A row shows the guest, how long they have waited (a chip in
 words, "Overdue" or "20 min left", amber past the target), property ·
 channel · where they are in the stay, and the last line ("You: …" when we wrote
-last). The conversation header carries the booking in one line (property, dates,
+last, "Automatic: …" when a rule or the autopilot did). While the guest waits, that line is their
+question, also when a rule has sent something since. The conversation header carries the booking in one line (property, dates,
 nights, channel) with Reservation and Assign; close, no-reply-needed, snooze and
 tags sit behind "⋯". Messages read as a chat, and a pill says how long ago the guest
 wrote against the reply target. Keys: J / K next and previous conversation, R reply,
@@ -38,7 +39,7 @@ Filters and views:
 
 | View | Definition |
 |---|---|
-| **Needs reply** *(default)* | Open, last message inbound, no staff reply since |
+| **Needs reply** *(default)* | Open, last message inbound, no answer since: neither a person's nor the autopilot's (AUTO-3c) |
 | **Past target** | First-response due within 30 min, or already past the target |
 | **Assigned to me** | — |
 | **Unassigned** | Open with no assignee |
@@ -54,8 +55,9 @@ OTA references.
 
 - **MSG-1** Portfolio roles get a **cross-property inbox** with a property column;
   property roles see only theirs.
-- **MSG-2** Unread and SLA counts appear in the global nav badge and are pushed in
-  realtime.
+- **MSG-2** The nav badge counts the conversations in *Needs reply*, the number the Inbox opens with
+  and the app's icon shows, and turns amber when one is past the target. It does not count unread
+  messages: what the autopilot answered or somebody closed asks nothing of anybody.
 
 ## 9.2 Conversation view
 
@@ -248,6 +250,12 @@ Requirements:
 - **AUTO-3b Nobody is asked twice.** A rule can carry the condition *only while the online check-in
   is not done*. It then goes to those guests only, and waits when one of them got the link in the
   last 20 hours, from whichever rule or colleague.
+- **AUTO-3c A message at its hour is no answer.** The door code goes out on the day before arrival
+  whatever the guest has just asked, and "we have your message" goes out at night. Neither takes the
+  question off *Needs reply*, stops the response clock, keeps the autopilot from reading it or the
+  phone from ringing. An answer is what a person wrote, here or in the channel's app, or a full
+  answer of the autopilot. (Until December 2026 any outbound message counted, so a question that
+  came in just before a scheduled message was gone from the list with nobody having read it.)
 - **AUTO-4** Every automated message is labelled in the thread with its rule and
   version, and is fully audited.
 - **AUTO-5** Test-send to a staff address before enabling, plus a preview against a
@@ -365,8 +373,9 @@ What the code does, where it refines the text above:
 - **Views** are evaluated in code from the thread's timestamps (`slaState`, `matchesView`) over the
   org's open threads; full-text search covers guest name, preview, property and tags. Body search
   across sealed messages is deferred.
-- **SLA** defaults: first response 30 min, resolution 24 h; the deadline stops at the first staff
-  reply or at "no reply needed" and restarts on the next inbound. The KPI page reports the median
+- **SLA** defaults: first response 30 min, resolution 24 h; the deadline stops at the first answer
+  (AUTO-3c) or at "no reply needed" and restarts on the next inbound. `message_thread.last_outbound_at`
+  is the last answer, not the last message. The KPI page reports the median
   per property, channel and agent over (inbound, first staff reply) pairs.
 - **Automation anchors.** Event triggers use the provider timestamps of the first (`booking_confirmed`)
   and latest (`booking_cancelled`) revision and the check-in time; scheduled triggers use
@@ -501,7 +510,9 @@ deployment.
 - **AP-9 Coming and going.** "We land at nine tonight" fills in the arrival time. "We just left, the
   keys are in the box" tells the assigned cleaner that the home is free and shows *Guests left* with
   the time on the turnover board, in the cleaner's app and in the reservation's timeline; nobody is
-  checked out by it. "Thank you!" closes the conversation without an answer.
+  checked out by it. "Thank you!" closes the conversation without an answer. What was closed that
+  way, by it or by a person, is not dug up again with the guest's next question
+  (`message_thread.closed_at`); opening the conversation again brings it back.
 
 - **AP-10 Hours from the calendar.** "Can we come at noon?" is answered with the hours that are
   really free that day and their prices, or with the reason there are none

@@ -8,6 +8,7 @@ import {
 import { sql } from "drizzle-orm";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { answeredSince } from "./answers.js";
 
 export type PhonePerson = { kind: "user" | "cleaner"; id: string };
 
@@ -94,9 +95,8 @@ const iso = (column: ReturnType<typeof sql>) =>
 const among = (ids: readonly string[]) =>
   sql`(select value::uuid from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`;
 
-/** The last answer to message `m` of thread `t`, whoever gave it (the same rule as the autopilot's). */
-const ANSWERED = sql`exists (select 1 from message o where o.thread_id = t.id and o.kind = 'guest_message'
-  and o.direction = 'outbound' and not o.is_holding and o.delivery_state is distinct from 'failed' and o.sent_at >= m.sent_at)`;
+/** Message `m` of thread `t` has its answer. */
+const ANSWERED = answeredSince(sql`m.sent_at`);
 const NEWEST = sql`join lateral (select id, sent_at, created_at, body_enc from message where thread_id = t.id
   and kind = 'guest_message' and direction = 'inbound' and author_type = 'guest'
   order by sent_at desc, created_at desc limit 1) m on true`;

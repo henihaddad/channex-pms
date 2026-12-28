@@ -618,6 +618,45 @@ describe("a conversation as it was at a moment", () => {
     expect(factsAt(t, property, at("15", "10:00"))!.facts.acknowledged).toBe(false);
   });
 
+  it("does not take what a rule sent at its hour for an answer (AUTO-3c)", () => {
+    const t = thread([
+      say("automation", at("01", "09:00"), "Thank you for booking!", { byRule: true }),
+      say("guest", at("14", "09:00"), "Is there parking?"),
+      say("automation", at("14", "09:21"), "Please check in online.", { byRule: true }),
+      say("guest", at("14", "09:30"), "Hello?"),
+    ]);
+    const { facts } = factsAt(t, property, at("14", "09:31"))!;
+    expect(facts.messages.map((m) => m.text)).toEqual(["Is there parking?", "Hello?"]);
+    // but somebody has said hello already, and no person has written yet
+    expect(facts).toMatchObject({ answeredBefore: true, teamWroteAt: null });
+    // the look-back asks who really answered
+    const said = { ...t, messages: [...t.messages, say("automation", at("14", "09:40"), "Yes.")] };
+    const [first] = replay(said, property, at("13", "00:00"), SENDING, phrasesFor);
+    expect(first).toMatchObject({ answer: { by: "autopilot", minutes: 40 }, waiting: false });
+  });
+
+  it("does not dig up what somebody closed without an answer", () => {
+    const t = thread(
+      [
+        say("guest", at("02", "09:00"), "We are four adults from Madrid"),
+        say("guest", at("14", "09:00"), "What's the wifi password?"),
+      ],
+      { closedAt: at("02", "10:00") },
+    );
+    const texts = (closedAt: string | null, now: string) =>
+      factsAt({ ...t, closedAt }, property, now)?.facts.messages.map((m) => m.text) ?? null;
+    expect(texts(at("02", "10:00"), at("14", "09:05"))).toEqual(["What's the wifi password?"]);
+    // opened again by a person: it needs an answer after all
+    expect(texts(null, at("14", "09:05"))).toHaveLength(2);
+    // closed after the last message: nothing is waiting, and before that hour it still was
+    expect(texts(at("14", "10:00"), at("14", "10:01"))).toBeNull();
+    expect(texts(at("14", "10:00"), at("14", "09:30"))).toHaveLength(2);
+    expect(replay(t, property, at("01", "00:00"), SENDING, phrasesFor)[0]).toMatchObject({
+      answer: null,
+      waiting: false,
+    });
+  });
+
   it("keeps the code back while it waits for the check-in", () => {
     const link = "https://x.test/check-in";
     const question = [say("guest", at("13", "17:00"), "What is the door code?")];
@@ -655,11 +694,11 @@ describe("a conversation as it was at a moment", () => {
       say("guest", at("15", "18:00"), "The shower is leaking"),
     ]);
     const played = replay(t, property, at("05", "00:00"), SENDING, phrasesFor);
-    expect(played.map((r) => [r.messages.length, r.decision.send, r.answeredAfter])).toEqual([
-      [2, true, 90],
+    expect(played.map((r) => [r.messages.length, r.decision.send, r.answer, r.waiting])).toEqual([
+      [2, true, { by: "team", minutes: 90 }, false],
       // the first answer did not help, so a person gets it, with the leak after it
-      [1, false, null],
-      [2, false, null],
+      [1, false, null, true],
+      [2, false, null, true],
     ]);
     expect(played[1]!.decision.reasons).toEqual([{ kind: "asked_again", topic: "wifi" }]);
     expect(askedIn(played[0]!.decision)).toEqual(["wifi"]);

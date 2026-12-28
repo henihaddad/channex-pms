@@ -149,8 +149,10 @@ export interface LookBackExample {
   /** What a person would have had to write down for it to answer. */
   missing: { topic: AutopilotTopic; subject: AutopilotSubject | null }[];
   reasons: HoldReason[];
-  /** Minutes until a person really answered; `null` when nobody did. */
-  answeredAfter: number | null;
+  /** Who really answered, after how many minutes; `null` when nobody did. */
+  really: Replayed["answer"];
+  /** Nobody answered, and nobody said that it needs no answer. */
+  waiting: boolean;
 }
 
 export interface MissingThing {
@@ -226,7 +228,8 @@ export async function autopilotLookBack(ctx: ActorCtx): Promise<LookBack> {
     parts: r.decision.parts.map(partOf),
     missing: [...r.decision.missing],
     reasons: [...r.decision.reasons],
-    answeredAfter: r.answeredAfter,
+    really: r.answer,
+    waiting: r.waiting,
   });
   const reasons = new Map<HoldKind, number>();
   for (const r of left) {
@@ -238,8 +241,10 @@ export async function autopilotLookBack(ctx: ActorCtx): Promise<LookBack> {
     answered: answered.length,
     closed: closed.length,
     left: left.length,
-    teamMinutes: median(answered.flatMap((r) => (r.answeredAfter === null ? [] : r.answeredAfter))),
-    neverAnswered: answered.filter((r) => r.answeredAfter === null).length,
+    teamMinutes: median(
+      answered.flatMap((r) => (r.answer?.by === "team" ? [r.answer.minutes] : [])),
+    ),
+    neverAnswered: answered.filter((r) => r.waiting).length,
     examples: varied(answered, (r) => r.decision.parts.map((p) => p.topic).join(), 6).map(example),
     leftExamples: varied(
       left,

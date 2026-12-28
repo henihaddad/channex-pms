@@ -246,7 +246,7 @@ describe("answers in the host's own words", () => {
     expect(await orgsWithAutopilot(handle.db)).toEqual([]);
     expect(await run()).toMatchObject({ read: 0, sent: 0 });
     expect(await decisions(g.threadId)).toEqual([]);
-    await inbox((r) => r.setState(g.threadId, "closed", null));
+    await inbox((r) => r.setState(g.threadId, "closed", null, clock.now().toString()));
   });
 
   it("writes a draft and sends nothing in the first step", async () => {

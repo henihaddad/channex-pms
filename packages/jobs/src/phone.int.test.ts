@@ -368,6 +368,23 @@ describe("a guest who writes", () => {
     ]);
   });
 
+  it("still rings when a rule has sent its own message in the meantime (AUTO-3c)", async () => {
+    const b = await later();
+    await rings();
+    const thread = await h.writes(b.remote, "Is there a cot?", "airbnb");
+    const rule = await h.rule({ trigger: "checked_in", body: "Please check in online." });
+    await h.inbox((r) =>
+      r.queueGuestMessage(thread, {
+        authorType: "automation",
+        authorId: null,
+        body: "Please check in online.",
+        sentAt: nowIso(),
+        automation: { ruleId: rule, version: 1, name: "Check-in" },
+      }),
+    );
+    expect((await rings()).map((s) => s.body)).toEqual(["Is there a cot?"]);
+  });
+
   it("rings after a while when the autopilot does not read", async () => {
     await settings("send");
     const b = await later();

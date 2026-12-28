@@ -22,6 +22,7 @@ import {
 import { eq, sql } from "drizzle-orm";
 import * as s from "../schema/index.js";
 import { rawRows, type Tx } from "../tenant.js";
+import { answeredSince } from "./answers.js";
 import { AGREED_TIME, DrizzleStayExtraRepository } from "./upsells.js";
 
 export type AutopilotState =
@@ -160,11 +161,6 @@ const uuids = (ids: readonly string[]) =>
   )}]::uuid[]`;
 
 const squeeze = (text: string): string => text.replace(/\s+/gu, " ").trim();
-
-/** The last answer on a thread `t`, whoever gave it: holding messages and failed ones answer nothing. */
-const ANSWERED_SINCE = (at: ReturnType<typeof sql>) =>
-  sql`exists (select 1 from message o where o.thread_id = t.id and o.kind = 'guest_message' and o.direction = 'outbound'
-      and not o.is_holding and o.delivery_state is distinct from 'failed' and o.sent_at >= ${at})`;
 
 /** The inbox autopilot's settings, facts and log (spec 09 §9.11). */
 export class DrizzleAutopilotRepository {
@@ -312,7 +308,7 @@ export class DrizzleAutopilotRepository {
           where t.org_id = ${this.orgId} and t.state = 'open' and t.last_inbound_at >= ${sinceIso}
             and t.property_id = any(${uuids(propertyIds)}) and last.sent_at >= ${sinceIso}
             and not exists (select 1 from autopilot_decision d where d.message_id = last.id)
-            and not ${ANSWERED_SINCE(sql`last.sent_at`)}
+            and not ${answeredSince(sql`last.sent_at`)}
           order by last.sent_at limit 200`,
     );
     return rows.map((r) => r.id);
@@ -340,6 +336,7 @@ export class DrizzleAutopilotRepository {
       guest_name_enc: string | null;
       guest_language: string | null;
       paused_until: string | null;
+      closed_at: string | null;
       arrival_date: string | null;
       departure_date: string | null;
       status: string | null;
@@ -352,7 +349,7 @@ export class DrizzleAutopilotRepository {
     }>(
       this.tx,
       sql`select t.id, t.property_id, t.provider, t.state, t.booking_id, t.guest_name_enc,
-            coalesce(t.guest_language, g.language) as guest_language, t.autopilot_paused_until::text as paused_until,
+            coalesce(t.guest_language, g.language) as guest_language, t.autopilot_paused_until::text as paused_until, t.closed_at::text,
             b.arrival_date::text, b.departure_date::text, b.status,
             (select sum(coalesce((br.occupancy->>'adults')::int, 0) + coalesce((br.occupancy->>'children')::int, 0))
               from booking_room br where br.booking_id = b.id)::int as guests,
@@ -374,10 +371,12 @@ export class DrizzleAutopilotRepository {
       body_enc: string;
       sent_at: string;
       is_holding: boolean;
+      by_rule: boolean;
       has_files: boolean;
     }>(
       this.tx,
       sql`select m.id, m.thread_id, m.direction, m.author_type, m.body_enc, m.sent_at::text, m.is_holding,
+            m.automation_rule_id is not null as by_rule,
             exists (select 1 from attachment a where a.message_id = m.id) as has_files
           from message m where m.thread_id = any(${list}) and m.kind = 'guest_message' and m.author_type <> 'system'
             and m.delivery_state is distinct from 'failed'
@@ -398,6 +397,7 @@ export class DrizzleAutopilotRepository {
         sentAt: new Date(m.sent_at).toISOString(),
         hasFiles: m.has_files,
         holding: m.is_holding,
+        byRule: m.by_rule,
       });
     }
     const out: AutopilotThreadRow[] = [];
@@ -411,6 +411,7 @@ export class DrizzleAutopilotRepository {
         guestName: t.guest_name_enc ? await this.crypto.open(t.guest_name_enc) : null,
         guestLanguage: t.guest_language,
         pausedUntil: t.paused_until,
+        closedAt: t.closed_at,
         stay:
           t.arrival_date && t.departure_date
             ? {
@@ -532,7 +533,7 @@ export class DrizzleAutopilotRepository {
           from message_thread t, message m
           where t.id = d.thread_id and m.id = d.message_id and d.org_id = ${this.orgId}
             and d.state in ('waiting', 'ready', 'held')
-            and (t.state <> 'open' or ${ANSWERED_SINCE(sql`m.sent_at`)})`,
+            and (t.state <> 'open' or ${answeredSince(sql`m.sent_at`)})`,
     );
   }
 

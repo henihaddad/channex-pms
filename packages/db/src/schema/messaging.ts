@@ -35,11 +35,14 @@ export const messageThread = pgTable(
     kind: text("kind").notNull().default("booking"), // booking|inquiry
     state: text("state").notNull().default("open"), // open|closed|no_reply_needed
     stateReason: text("state_reason"),
+    /** What the guest wrote until then needs no answer; it stays when a new message opens the thread. */
+    closedAt: ts("closed_at"),
     guestNameEnc: text("guest_name_enc"),
     guestLanguage: text("guest_language"),
     unreadCount: integer("unread_count").notNull().default(0),
     lastMessageAt: ts("last_message_at"),
     lastInboundAt: ts("last_inbound_at"),
+    /** The last answer: a person's, or the autopilot's. What a rule sends at its hour is none (AUTO-3c). */
     lastOutboundAt: ts("last_outbound_at"),
     firstResponseDueAt: ts("first_response_due_at"),
     /** Set when the SLA clock stops; a later inbound restarts it (KPI source). */

@@ -642,6 +642,9 @@ export async function runAutomation(
         wayIn.set(propertyId, wayInVariables(await guides(tx, orgId, propertyId)));
       return wayIn.get(propertyId)!.some((v) => says.get(rule.id)?.has(v));
     };
+    const codes = rules.some((r) => r.trigger === "access_window")
+      ? await repo.accessCredentials(bookings.map((b) => b.bookingId))
+      : new Map<string, { id: string; validFrom: string }>();
     const candidates: Candidate[] = [];
     for (const rule of rules)
       for (const b of bookings) {
@@ -662,7 +665,7 @@ export async function runAutomation(
             scheduledFor = b.checkedInAt ?? null;
             break;
           case "access_window": {
-            const cred = await repo.accessCredentialFor(b.bookingId);
+            const cred = codes.get(b.bookingId);
             if (!cred) continue;
             credentialId = cred.id;
             accessValidFrom = cred.validFrom;
@@ -695,8 +698,9 @@ export async function runAutomation(
         });
       }
     const asked = new Set<string>();
+    const ran = await repo.haveRun(candidates.map((c) => c.dedupeKey));
     for (const c of candidates) {
-      if (await repo.hasRun(c.dedupeKey)) continue;
+      if (ran.has(c.dedupeKey)) continue;
       if (c.rule.conditions?.checkIn) {
         // an invitation and a reminder due together, for a late booking: the second one waits
         const last = c.checkIn?.linkSentAt;

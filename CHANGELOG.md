@@ -48,6 +48,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A guest's question left *Needs reply*, and its response clock stopped, as soon as an automatic message
+  went out after it, even "we have your message" (persona: guest relations, spec 02 and 09 AUTO-3c).
+  Nobody was asked to answer any more. What a rule sends at its hour is no answer now: the conversation
+  waits, the list shows the guest's words instead of ours, and the phone rings. The number beside *Inbox*
+  counts the guests who wait; it counted unread messages. Migration `0050_conversations_closed_at`
+  brings back the questions of the last two days that had been hidden this way.
+
+- An Airbnb request to book showed the day of arrival as its deadline, often weeks away, although Airbnb
+  drops it after 24 hours (persona: the reservations agent, spec 02 and 09 §9.2). Requests now say until
+  when they can be answered on the home's own clock, whether the nights are free, what the host would
+  receive with its currency, what the guest wrote, and what each answer does. No reason for declining is
+  picked in advance: "Dates not available" makes Airbnb keep those nights closed. "Cancel booking" on a
+  change is called what it is, withdrawing the change. A pre-approval can keep the nights off Instant Book.
+
+- The alert about empty nights counted eight nights as "the next 7" and warned about nights nobody could
+  book: the owner's stay, a night closed by another calendar, the floors of a villa sold as a whole
+  (persona: the revenue manager, spec 02 and 11 ALRT-3).
+
 - On a phone the language could not be changed, because its menu is only in the header of the desktop
   (persona: everybody who works from a phone, spec 02); it is in the account menu now. The logo in the
   phone's menu is painted again. The cleaner app could not be installed as an app: no page named its

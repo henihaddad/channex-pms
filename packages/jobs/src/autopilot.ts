@@ -241,6 +241,7 @@ async function closeThread(
     thread.id,
     "no_reply_needed",
     "autopilot",
+    nowIso,
   );
   if (!channelCapabilities(thread.provider).noReplyNeeded) return;
   await enqueueOutbox(tx, {

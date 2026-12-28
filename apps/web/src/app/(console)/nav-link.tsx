@@ -11,7 +11,7 @@ export interface NavItem {
   badge?: number;
   /** Something in the count is past its target (a guest waiting too long): the badge turns red. */
   alert?: boolean;
-  /** What the count means, for screen readers ("3 unread, 1 past the reply target"). */
+  /** What the count means, for screen readers ("3 conversations need a reply, 1 past the reply target"). */
   badgeLabel?: string;
   testId?: string;
 }

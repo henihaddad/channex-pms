@@ -46,6 +46,8 @@ export interface ThreadRow {
   guestName: string;
   guestLanguage: string | null;
   preview: string;
+  /** Who wrote the line of the preview; a rule writes "by itself". */
+  previewFrom: "guest" | "team" | "automation";
   unreadCount: number;
   lastMessageAt: string | null;
   lastInboundAt: string | null;
@@ -242,6 +244,9 @@ export interface ReviewRow {
 const later = (a: string | undefined, b: string): string => (a !== undefined && a > b ? a : b);
 const preview = (body: string): string => (body.length > 90 ? `${body.slice(0, 90)}…` : body);
 
+/** An outbound message that leaves the guest waiting (AUTO-3c; `answers.ts` says the same). */
+const NO_ANSWER = sql`(is_holding or automation_rule_id is not null)`;
+
 /** Threads, messages, templates, automation and reviews (spec 09). Bodies and guest names are sealed. */
 export class DrizzleMessagingRepository {
   constructor(
@@ -316,13 +321,13 @@ export class DrizzleMessagingRepository {
         providerUpdatedAt: t.updatedAt ?? nowIso,
       });
     }
-    const stored = await rawRows<{ pid: string; is_holding: boolean }>(
+    const stored = await rawRows<{ pid: string; no_answer: boolean }>(
       this.tx,
-      sql`select provider_message_id as pid, is_holding from message where thread_id = ${threadId} and provider_message_id is not null`,
+      sql`select provider_message_id as pid, ${NO_ANSWER} as no_answer from message where thread_id = ${threadId} and provider_message_id is not null`,
     );
     const known = new Set(stored.map((r) => r.pid));
     // "we have passed this on" comes back like any other message, and still answers nothing
-    const holding = new Set(stored.filter((r) => r.is_holding).map((r) => r.pid));
+    const noAnswer = new Set(stored.filter((r) => r.no_answer).map((r) => r.pid));
     let newInbound = 0;
     let lastInbound: string | undefined;
     let lastOutbound: string | undefined;
@@ -331,15 +336,15 @@ export class DrizzleMessagingRepository {
       // every outbound message the provider shows us, stored already or not: a thread whose
       // reply we recorded before we tracked this still heals itself on the next poll
       const answered = lastOutbound;
-      if (m.direction === "outbound" && !holding.has(m.id))
+      if (m.direction === "outbound" && !noAnswer.has(m.id))
         lastOutbound = later(lastOutbound, m.sentAt);
       if (known.has(m.id)) continue;
       if (m.direction === "outbound") {
         // one of ours, sent a moment ago and not marked yet? Sealing the same words twice gives
         // two different texts, so the candidates are opened and compared
-        const unmarked = await rawRows<{ id: string; body_enc: string; is_holding: boolean }>(
+        const unmarked = await rawRows<{ id: string; body_enc: string; no_answer: boolean }>(
           this.tx,
-          sql`select id, body_enc, is_holding from message where thread_id = ${threadId} and kind = 'guest_message'
+          sql`select id, body_enc, ${NO_ANSWER} as no_answer from message where thread_id = ${threadId} and kind = 'guest_message'
               and direction = 'outbound' and provider_message_id is null order by sent_at asc`,
         );
         let ours: (typeof unmarked)[number] | undefined;
@@ -349,7 +354,7 @@ export class DrizzleMessagingRepository {
           break;
         }
         if (ours) {
-          if (ours.is_holding) lastOutbound = answered;
+          if (ours.no_answer) lastOutbound = answered;
           await this.tx.execute(
             sql`update message set provider_message_id = ${m.id}, delivery_state = 'sent' where id = ${ours.id}`,
           );
@@ -429,6 +434,7 @@ export class DrizzleMessagingRepository {
 
   // ---- inbox reads (MSG-1, spec 09 §9.1) --------------------------------------------------
 
+  /** While the guest waits, the preview is their question and not what a rule sent after it. */
   private async rows(where: ReturnType<typeof sql>, nowIso: string): Promise<ThreadRow[]> {
     const rows = await rawRows<{
       id: string;
@@ -457,17 +463,23 @@ export class DrizzleMessagingRepository {
       booking_status: string | null;
       ops_state: string | null;
       preview_enc: string | null;
+      preview_from: ThreadRow["previewFrom"] | null;
     }>(
       this.tx,
       sql`select t.id, t.property_id, p.title as property_title, p.timezone, t.provider, t.provider_thread_id, t.kind, t.state,
             t.guest_name_enc, t.guest_language, t.unread_count, t.last_message_at::text, t.last_inbound_at::text, t.last_outbound_at::text,
             t.first_response_due_at::text, t.assignee_id, u.name as assignee_name, t.snoozed_until::text, t.tags, t.automation_handover,
             t.booking_id, b.arrival_date::text, b.departure_date::text, b.status as booking_status, b.ops_state,
-            (select m.body_enc from message m where m.thread_id = t.id and m.kind = 'guest_message' and not m.is_holding order by m.sent_at desc limit 1) as preview_enc
+            pv.body_enc as preview_enc, pv.writer as preview_from
           from message_thread t
           join property p on p.id = t.property_id
           left join "user" u on u.id = t.assignee_id
           left join booking b on b.id = t.booking_id
+          left join lateral (
+            select m.body_enc, case when m.direction = 'inbound' then 'guest' when m.author_type = 'automation' then 'automation' else 'team' end as writer
+              from message m where m.thread_id = t.id and m.kind = 'guest_message' and not m.is_holding
+                and (m.automation_rule_id is null or t.last_inbound_at is null or t.last_outbound_at >= t.last_inbound_at)
+              order by m.sent_at desc limit 1) pv on true
           where ${where}
           order by coalesce(t.last_inbound_at, t.last_message_at, t.created_at) desc
           limit 500`,
@@ -486,6 +498,7 @@ export class DrizzleMessagingRepository {
         guestName: r.guest_name_enc ? await this.crypto.open(r.guest_name_enc) : "Guest",
         guestLanguage: r.guest_language,
         preview: r.preview_enc ? preview(await this.crypto.open(r.preview_enc)) : "",
+        previewFrom: r.preview_from ?? "guest",
         unreadCount: r.unread_count,
         lastMessageAt: r.last_message_at,
         lastInboundAt: r.last_inbound_at,
@@ -547,13 +560,12 @@ export class DrizzleMessagingRepository {
     });
   }
 
-  /** MSG-2: the nav badge and the filter counts. */
+  /** MSG-2: the nav badge (`needsReply`) and the filter counts. */
   async counts(
     userId: string,
     nowIso: string,
   ): Promise<{
     open: number;
-    unread: number;
     needsReply: number;
     breaching: number;
     assignedToMe: number;
@@ -562,7 +574,6 @@ export class DrizzleMessagingRepository {
     const ctx = { nowIso, userId };
     return {
       open: rows.length,
-      unread: rows.reduce((a, r) => a + r.unreadCount, 0),
       needsReply: rows.filter((r) => matchesView(toThread(r), "needs_reply", ctx)).length,
       breaching: rows.filter((r) => matchesView(toThread(r), "breaching_sla", ctx)).length,
       assignedToMe: rows.filter((r) => matchesView(toThread(r), "assigned_to_me", ctx)).length,
@@ -734,8 +745,8 @@ export class DrizzleMessagingRepository {
   /**
    * An outbound guest message, queued for `message.deliver`. A reply stops the response clock;
    * one from the team also ends the automation handover, and so does an automatic answer that
-   * left nothing open (`answersAll`). A `holding` message answers nothing: the thread keeps
-   * waiting for a person and the clock keeps running (spec 09 §9.11).
+   * left nothing open (`answersAll`). A `holding` message answers nothing, and neither does what
+   * a rule sends at its hour (AUTO-3c): the thread keeps waiting and the clock keeps running.
    */
   async queueGuestMessage(
     threadId: string,
@@ -790,7 +801,7 @@ export class DrizzleMessagingRepository {
         },
       );
     }
-    if (m.holding) {
+    if (m.holding || m.automation) {
       await this.tx.execute(sql`
         update message_thread set last_message_at = greatest(coalesce(last_message_at, ${m.sentAt}), ${m.sentAt}), updated_at = now()
         where id = ${threadId}`);
@@ -878,11 +889,13 @@ export class DrizzleMessagingRepository {
     threadId: string,
     state: "open" | "closed" | "no_reply_needed",
     reason: string | null,
+    nowIso: string,
   ): Promise<void> {
     await this.tx.execute(sql`
       update message_thread set state = ${state}, state_reason = ${reason},
+        closed_at = ${state === "open" ? null : nowIso}::timestamptz,
         automation_handover = case when ${state !== "open"} then false else automation_handover end,
-        first_response_at = case when ${state === "no_reply_needed"} and first_response_at is null then now() else first_response_at end,
+        first_response_at = case when ${state === "no_reply_needed"} and first_response_at is null then ${nowIso}::timestamptz else first_response_at end,
         updated_at = now() where id = ${threadId}`);
   }
 
@@ -1313,33 +1326,17 @@ export class DrizzleMessagingRepository {
     return { today: r?.today ?? 0, stay: r?.stay ?? 0 };
   }
 
-  async accessCredentialFor(bookingId: string): Promise<{
-    id: string;
-    validFrom: string;
-    validTo: string;
-    masked: string;
-    valueEnc: string;
-  } | null> {
-    const [r] = await rawRows<{
-      id: string;
-      valid_from: string;
-      valid_to: string;
-      value_masked: string;
-      value_enc: string;
-    }>(
+  /** Since when the code of each stay works. Asked once a minute, so it is one question for all of them. */
+  async accessCredentials(
+    bookingIds: string[],
+  ): Promise<ReadonlyMap<string, { id: string; validFrom: string }>> {
+    if (bookingIds.length === 0) return new Map<string, { id: string; validFrom: string }>();
+    const rows = await rawRows<{ bookingId: string; id: string; validFrom: string }>(
       this.tx,
-      sql`select id, valid_from::text, valid_to::text, value_masked, value_enc from access_credential
-          where booking_id = ${bookingId} and revoked_at is null order by issued_at desc limit 1`,
+      sql`select distinct on (booking_id) booking_id as "bookingId", id, valid_from::text as "validFrom" from access_credential
+          where ${inArray(s.accessCredential.bookingId, bookingIds)} and revoked_at is null order by booking_id, issued_at desc`,
     );
-    return r
-      ? {
-          id: r.id,
-          validFrom: r.valid_from,
-          validTo: r.valid_to,
-          masked: r.value_masked,
-          valueEnc: r.value_enc,
-        }
-      : null;
+    return new Map(rows.map((r) => [r.bookingId, { id: r.id, validFrom: r.validFrom }]));
   }
 
   /** The access-window automation delivered the code (spec 08 §8.4 delivery state). */
@@ -1396,6 +1393,18 @@ export class DrizzleMessagingRepository {
         lastInboundAt: r.last_inbound_at,
       });
     return out;
+  }
+
+  /** Which of these have run already. */
+  async haveRun(dedupeKeys: string[]): Promise<ReadonlySet<string>> {
+    if (dedupeKeys.length === 0) return new Set<string>();
+    const rows = await this.tx
+      .select({ key: s.automationRun.dedupeKey })
+      .from(s.automationRun)
+      .where(
+        and(eq(s.automationRun.orgId, this.orgId), inArray(s.automationRun.dedupeKey, dedupeKeys)),
+      );
+    return new Set(rows.map((r) => r.key));
   }
 
   async hasRun(dedupeKey: string): Promise<boolean> {

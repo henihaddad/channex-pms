@@ -38,6 +38,8 @@ export interface AutopilotThread {
   messages: readonly AutopilotMessage[];
   /** What it already sent here on its own. */
   sent: ReadonlyArray<{ topics: readonly string[]; at: string }>;
+  /** Somebody said then that what the guest had written needs no answer. */
+  closedAt?: string | null;
 }
 
 export interface AutopilotMessage {
@@ -48,7 +50,12 @@ export interface AutopilotMessage {
   hasFiles: boolean;
   /** "We have passed this on": it answers nothing. */
   holding: boolean;
+  /** A rule sent it at its hour, whatever the guest had just asked: no answer either (AUTO-3c). */
+  byRule?: boolean;
 }
+
+/** The words of a person, or an answer of the autopilot. */
+const isAnswer = (m: AutopilotMessage): boolean => m.from !== "guest" && !m.holding && !m.byRule;
 
 /** What the answers are made from: the same for every conversation of a property. */
 export interface AutopilotProperty {
@@ -93,11 +100,11 @@ export function factsAt(
     return age >= 0 && age < hours * HOUR;
   };
   const past = thread.messages.filter((m) => Date.parse(m.sentAt) <= now);
-  const answers = past.filter((m) => m.from !== "guest" && !m.holding);
-  const last = answers.at(-1);
+  const closed = thread.closedAt ? Date.parse(thread.closedAt) : 0;
   const waiting = past
-    .slice(last ? past.indexOf(last) + 1 : 0)
-    .filter((m) => m.from === "guest" && (m.text.trim() !== "" || m.hasFiles));
+    .slice(past.findLastIndex(isAnswer) + 1)
+    .filter((m) => m.from === "guest" && (m.text.trim() !== "" || m.hasFiles))
+    .filter((m) => closed > now || Date.parse(m.sentAt) > closed);
   const newest = waiting.at(-1);
   if (!newest) return null;
   const first = (thread.guestName ?? "").trim().split(/\s+/u)[0] ?? "";
@@ -124,7 +131,7 @@ export function factsAt(
         code: thread.access?.code ?? null,
         checkIn: thread.waits?.link ?? null,
       },
-      answeredBefore: answers.length > 0,
+      answeredBefore: past.some((m) => m.from !== "guest" && !m.holding),
       answered: thread.sent.filter((s) => within(s.at, ASKED_AGAIN_HOURS)).flatMap((s) => s.topics),
       sentToday: thread.sent.filter((s) => within(s.at, 24)).length,
       teamWroteAt: past.filter((m) => m.from === "staff").at(-1)?.sentAt ?? null,
@@ -152,8 +159,10 @@ export interface Replayed {
   at: string;
   messages: readonly string[];
   decision: AutopilotDecision;
-  /** Minutes until somebody really answered; `null` when nobody did. */
-  answeredAfter: number | null;
+  /** Who really answered, and after how many minutes; `null` when nobody did. */
+  answer: { by: "team" | "autopilot"; minutes: number } | null;
+  /** Nobody answered, and nobody said that it needs no answer. */
+  waiting: boolean;
 }
 
 /**
@@ -186,7 +195,7 @@ export function replay(
     );
     if (!at) continue;
     const decision = decide(at.facts, settings, phrasesFor);
-    const reply = thread.messages.slice(i + 1).find((x) => x.from === "staff");
+    const reply = thread.messages.slice(i + 1).find(isAnswer);
     out.push({
       threadId: thread.id,
       propertyId: thread.propertyId,
@@ -194,9 +203,13 @@ export function replay(
       at: m.sentAt,
       messages: at.facts.messages.map((x) => x.text),
       decision,
-      answeredAfter: reply
-        ? Math.round((Date.parse(reply.sentAt) - Date.parse(m.sentAt)) / 60_000)
+      answer: reply
+        ? {
+            by: reply.from === "staff" ? "team" : "autopilot",
+            minutes: Math.round((Date.parse(reply.sentAt) - Date.parse(m.sentAt)) / 60_000),
+          }
         : null,
+      waiting: !reply && !(thread.closedAt && Date.parse(thread.closedAt) >= Date.parse(m.sentAt)),
     });
     if (!decision.send) continue;
     sent.push({ topics: askedIn(decision), at: m.sentAt });

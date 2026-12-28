@@ -180,8 +180,8 @@
     "skipToContent": "Aller au contenu",
     "languageMenu": "Langue : {name}",
     "dunning": "Votre dernier paiement a échoué. Nous réessaierons aux jours 3, 5 et 7 ; après 14 jours, la console est suspendue. Vos canaux continuent de se synchroniser.",
-    "inboxBadge": "{unread, plural, one {# conversation non lue} other {# conversations non lues}}",
-    "inboxBadgeLate": "{unread, plural, one {# conversation non lue} other {# conversations non lues}}, {late} en retard de réponse",
+    "inboxBadge": "{n, plural, =0 {Personne n’attend de réponse} one {# conversation attend une réponse} other {# conversations attendent une réponse}}",
+    "inboxBadgeLate": "{n, plural, one {# conversation attend une réponse} other {# conversations attendent une réponse}}, {late} en retard de réponse",
     "searchHint": "⌘K",
     "languages": {
       "en": "English",
@@ -2499,7 +2499,8 @@
       "inHouse": "sur place",
       "leftOn": "parti le {day}",
       "yesterday": "hier",
-      "you": "Vous"
+      "you": "Vous",
+      "auto": "Automatique"
     },
     "auto": {
       "lead": "Le parcours client, en frise. Chaque règle est un message à un moment ; vous lisez tout le séjour de haut en bas.",
@@ -4962,7 +4963,9 @@
       "without": "Sans vous",
       "withYou": "Laissés à vous",
       "open": "Ouvrir la conversation",
-      "legend": "Ce qu’est devenu chaque message"
+      "legend": "Ce qu’est devenu chaque message",
+      "autoAfter": "Le pilote automatique a répondu après {time}",
+      "settled": "Classé sans réponse"
     },
     "missing": {
       "title": "Demandé, mais écrit nulle part",
