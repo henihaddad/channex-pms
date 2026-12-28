@@ -1739,7 +1739,7 @@ export class DrizzleOperatorRepository {
       order.push(t);
     };
     for (const t of tables) visit(t, new Set());
-    // the triggers that keep history honest let this one organization go (migration 0032)
+    // the triggers that keep history honest let this one organization go (migration 0052)
     await this.tx.execute(sql`select set_config('app.purge_org', ${orgId}, true)`);
     for (const t of order)
       await this.tx.execute(

@@ -20,6 +20,7 @@ import {
   BookingRepositoryPerCall,
   DrizzleChannelRepository,
   DrizzleMessagingRepository,
+  DrizzleReservationRepository,
   DrizzlePropertyRepository,
   rawRows,
   schema,
@@ -90,8 +91,8 @@ async function ingest(): Promise<void> {
     requestId: "t",
   });
 }
-const messages = (threadId: string) =>
-  asSystem(handle.db, ORG, (tx) =>
+const messages = async (threadId: string) => {
+  const all = await asSystem(handle.db, ORG, (tx) =>
     rawRows<{
       kind: string;
       direction: string | null;
@@ -104,6 +105,8 @@ const messages = (threadId: string) =>
       sql`select kind, direction, author_type, delivery_state, body_enc, automation_rule_name from message where thread_id = ${threadId} order by sent_at, created_at`,
     ),
   );
+  return Promise.all(all.map(async (m) => ({ ...m, body: await crypto.open(m.body_enc) })));
+};
 
 beforeAll(async () => {
   handle = await createTestDb();
@@ -751,7 +754,7 @@ describe("what a guest leaves empty", () => {
       arrivalDate: at,
       departureDate: "2026-11-03",
       days: { [at]: 10000 },
-      guest: { name: "Sukarno", surname: "", email: "sukarno@example.com" },
+      customer: { name: "Sukarno", surname: "", email: "sukarno@example.com" },
     });
     await ingest();
     // docs: messages-collection, `message` "Can be empty, if `attachments` is present"
