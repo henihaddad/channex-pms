@@ -235,7 +235,8 @@ tools freeze the sum when the link is made
   unknown each say so, and what to do. The guest portal has the same thing as a button, **Pay
   €290.00 now**, and says on which days the next instalments are asked for.
 - **PAY-5 Paid once.** The same card for the same sum is the same payment however often the button
-  is pressed; while one card is being charged, another one has to wait; a try whose guest never came
+  is pressed, and a second tab says that it is paid, also when the first one was quicker by a
+  moment; while one card is being charged, another one has to wait; a try whose guest never came
   back from their bank is looked up again (`payments.check`), and money that arrives through an old
   page is always recorded. If two did pay, the reservation says that the guest paid too much. A
   link takes at most ten tries a day.

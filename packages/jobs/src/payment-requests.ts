@@ -451,6 +451,13 @@ export async function payRequest(
     return { state: "paid", amountMinor: begun.request.paidMinor ?? 0 };
   const redirect = deps.payments.checkout === "redirect";
   const token = i.paymentMethodToken?.trim() || null;
+  /** Nothing is open: another tab paid while this one looked, or the host took the link back. */
+  const nothingOpen = async (): Promise<PayOutcome> => {
+    const now = await run((tx) => repoOf(deps, tx, orgId).get(i.requestId));
+    return now?.state === "paid"
+      ? { state: "paid", amountMinor: now.paidMinor ?? 0 }
+      : { state: "gone" };
+  };
 
   // what was begun earlier may have been paid meanwhile, on another tab or a hosted page
   for (const a of begun.attempts.filter((x) => x.state === "open" && x.intentId)) {
@@ -464,17 +471,11 @@ export async function payRequest(
       return { state: "declined", reason: intent.failureReason ?? "Payment was not accepted" };
   }
 
-  if (begun.asked.state !== "open") return { state: "gone" };
+  if (begun.asked.state !== "open") return nothingOpen();
   if (!redirect && !token) throw new PaymentLinkError("card", "A payment method is required");
   const method = token ? deps.crypto.sha256Hex(token).slice(0, 32) : "";
   const attempt = await run((tx) => beginAttempt(deps, tx, orgId, i.requestId, method));
-  if (!attempt) {
-    // paid by another tab between the first look and this one, or taken back by the host
-    const now = await run((tx) => repoOf(deps, tx, orgId).get(i.requestId));
-    return now?.state === "paid"
-      ? { state: "paid", amountMinor: now.paidMinor ?? 0 }
-      : { state: "gone" };
-  }
+  if (!attempt) return nothingOpen();
   const intent = await deps.payments.createIntent({
     amountMinor: attempt.amountMinor,
     currency: attempt.currency,

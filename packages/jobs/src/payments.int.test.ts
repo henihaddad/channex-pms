@@ -6,9 +6,10 @@ import {
   DrizzlePaymentRuleRepository,
   rawRows,
   sql,
+  type Tx,
 } from "@pms/db";
 import { cancelStay } from "./cancellation.js";
-import { systemRunner } from "./channels.js";
+import { systemRunner, type TxRunner } from "./channels.js";
 import { moneyQueue } from "./financials.js";
 import { openTestHouse } from "./house.fixtures.js";
 import { paymentsAhead } from "./instalments.js";
@@ -74,13 +75,39 @@ const plan = (stay: string, list: Instalment[]) => rules((r) => r.saveSchedule(s
 const schedule = async (stay: string) =>
   (await rules((r) => r.listSchedule(stay))).map((i) => [i.name, i.dueOn, i.amountMinor, i.state]);
 const open = async (stay: string) => (await links((r) => r.stay(stay)))!.openMinor;
-const pay = (requestId: string, token: string | null = "tok_visa") =>
+const pay = (
+  requestId: string,
+  token: string | null = "tok_visa",
+  run = systemRunner(h.handle.db, h.ORG),
+) =>
   payRequest(
     deps,
     h.ORG,
     { requestId, paymentMethodToken: token, returnUrl: "https://pms.example/pay/x?paid=1" },
-    systemRunner(h.handle.db, h.ORG),
+    run,
   );
+/** The database, and what somebody else does there just before its nth question. */
+const meanwhile = (nth: number, doThis: () => Promise<unknown>): TxRunner => {
+  let asked = 0;
+  return (work) =>
+    systemRunner(
+      h.handle.db,
+      h.ORG,
+    )((tx) =>
+      work(
+        new Proxy(tx, {
+          get: (real, key) =>
+            key === "execute"
+              ? async (query: Parameters<Tx["execute"]>[0]) => {
+                  asked += 1;
+                  if (asked === nth) await doThis();
+                  return real.execute(query);
+                }
+              : (Reflect.get(real, key) as unknown),
+        }),
+      ),
+    );
+};
 /** A guest whose stay was made at the desk, with an address to write to. */
 const book = (from: string, to: string, over: Parameters<typeof h.direct>[2] = {}) =>
   h.direct(from, to, { email: "guest@example.com", ...over });
@@ -246,6 +273,20 @@ describe("payment links (spec 10 §10.4c)", () => {
     expect(await pay(id, "tok_other")).toEqual({ state: "paid", amountMinor: 15_000 });
     expect(await open(stay)).toBe(0);
     expect(charges(stay)).toHaveLength(1);
+  });
+
+  it("say that they are paid when another tab was quicker, whatever was read before that", async () => {
+    day("2026-10-06");
+    for (const nth of [1, 2, 3, 4, 5]) {
+      const stay = await book(`2027-0${String(nth)}-10`, `2027-0${String(nth)}-12`);
+      const id = await ask(stay);
+      const other = meanwhile(nth, () => pay(id));
+      expect(await pay(id, "tok_visa", other), `question ${String(nth)}`).toEqual({
+        state: "paid",
+        amountMinor: 20_000,
+      });
+      expect(charges(stay)).toHaveLength(1);
+    }
   });
 
   it("are not paid with two cards at the same moment", async () => {

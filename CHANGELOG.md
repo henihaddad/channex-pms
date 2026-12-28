@@ -696,6 +696,7 @@ All notable changes to this project are documented here. The format follows
   10 §10.4c). Ask a guest for everything that is open, a part of it, or something new that goes on
   the bill, and see the message in their language before it goes. The link asks for what is open at
   the moment it is paid, shows when it was sent, opened and paid, reminds once and then tells you.
+  A guest who has it open on two tabs pays once, and both say so.
   Instalments of the payment rules ask for themselves the same way, also for reservations your team
   makes, and guests can pay what is open from their own page, where they see what comes next.
   `{{stay.pay}}` puts the link into your own messages, which then only go to guests who still owe
