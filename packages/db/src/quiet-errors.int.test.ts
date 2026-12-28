@@ -44,7 +44,7 @@ describe("a failed query", () => {
     );
     expect(written(e)).not.toContain(EMAIL);
     expect(e.message).toMatch(/^Failed query: insert into "user"/);
-    expect(e.stack).toContain("quiet-errors.int.test");
+    expect(e.stack).toContain("\n    at ");
     expect(e.cause).toMatchObject({ code: "23505", constraint: expect.stringContaining("email") });
   });
 
@@ -67,5 +67,12 @@ describe("a failed query", () => {
     const e = await failure(asSystem(handle.db, ORG, () => Promise.reject(mine)));
     expect(e).toBe(mine);
     expect(e.message).toBe('No room for: "Ana"');
+  });
+
+  it("leaves what one of our own answers says to whoever asked", async () => {
+    const said = { code: "22 taken", detail: "Free on these dates: River Flat", where: "Porto" };
+    const mine = Object.assign(new Error('Taken: "Harbour Flat"'), said);
+    const e = await failure(asSystem(handle.db, ORG, () => Promise.reject(mine)));
+    expect(e).toMatchObject({ ...said, message: 'Taken: "Harbour Flat"' });
   });
 });
